@@ -21,7 +21,7 @@ import (
 // amendment for R-4 adds it to authz.go: a tile manager in a person's own
 // session; accepted on a tile without a record (the store outlives an
 // opt-out); never closed by the ship-dark switch (it only removes).
-var purgeAct = act{what: "purging a checkpoint", rule: ruleManager, post: true, optIn: true}
+var purgeAct = act{what: "purging a checkpoint", rule: ruleManager, post: true, optIn: true, imp: impFree}
 
 // purgeOp is the route's Op, "purge": POST /deployments/purge.
 const purgeOp = Op("purge")

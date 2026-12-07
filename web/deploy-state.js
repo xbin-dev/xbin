@@ -51,7 +51,8 @@ const OP_NAME = { pause: 'Pause live reload', resume: 'Resume live reload', relo
 
 // The deploy log's `how` values that move code: a terminal says where the
 // code now is. Pause, resume and attach are told by the record's line.
-const CODE_MOVES = new Set(['deploy', 'promote', 'rollback', 'reload-now']);
+// An imported tile's update (how import, D288) moves main's code too.
+const CODE_MOVES = new Set(['deploy', 'promote', 'rollback', 'reload-now', 'import']);
 
 const MINUS = '−';
 const LAYOUT_TIP = 'deployments — live reload, deploy, promote, roll back';
@@ -534,6 +535,7 @@ function howPhrase(e) {
   if (e.how === 'promote') return e.from ? `promoted from ${e.from}` : 'promoted';
   if (e.how === 'rollback') return 'rolled back';
   if (e.how === 'reload-now') return 'Reload now';
+  if (e.how === 'import') return 'updated from the repository';
   return 'deployed';
 }
 

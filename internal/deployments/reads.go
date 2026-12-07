@@ -41,6 +41,11 @@ func (p *Plane) Diff(ctx context.Context, pr auth.Principal, tile string, from, 
 	if !ok {
 		return checkpoint.DiffResult{}, fmt.Errorf("%s: %w", tile, checkpoint.ErrNothingToDiff)
 	}
+	if from.WorkTree || to.WorkTree {
+		if err := unfilled(tile, rec); err != nil {
+			return checkpoint.DiffResult{}, err // an imported tile's empty work tree is no side of a diff (D288)
+		}
+	}
 	req := checkpoint.DiffRequest{Source: p.source(c), By: actor(pr), Path: path, Stat: stat}
 	for _, s := range []struct {
 		spec DiffSpec

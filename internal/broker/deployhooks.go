@@ -162,6 +162,11 @@ func (p brokerPolicy) PrimarySummary(tile string) (string, bool, bool, bool) {
 	return "", false, false, false
 }
 
+// brokerPolicy answers /components' import entry (D288, imports.go).
+var _ server.ImportSummaryPolicy = brokerPolicy{}
+
+func (p brokerPolicy) ImportSummary(tile string) *server.ImportInfo { return p.b.importInfo(tile) }
+
 // brokerPolicy names every deployment of a tile, so origins mode maps each
 // deployment's origin label back to (tile, deployment) (WP-38).
 var _ server.DeploymentNamesPolicy = brokerPolicy{}

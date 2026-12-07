@@ -188,6 +188,11 @@ type componentInfo struct {
 	// above describe the primary's code; manifestError, roles, uses and deps
 	// the work tree. Deployments are never rows.
 	Deployments *deploymentsSummary `json:"deployments,omitempty"`
+	// Import marks an imported tile (D288, importsummary.go): {spec,
+	// version, update?, held?}. For one, roles, uses and deps above are the
+	// import's — the code its primary runs — with what a filled work tree
+	// adds. Absent for every other tile.
+	Import *ImportInfo `json:"import,omitempty"`
 	// Partition is the tile's partition mode and PartitionErr why its
 	// request is invalid; both absent for a tile that neither asks for nor
 	// records one (partitionrow.go).
@@ -256,13 +261,13 @@ func (s *Server) apiComponents(w http.ResponseWriter, r *http.Request) {
 		if st := s.Reg.LifecycleState(c.Path); st != registry.StateEnabled {
 			ci.State = st
 		}
-		if wt := c.WorkTreeManifest(); wt.Expose != nil { // the roles its authors are writing
-			ci.Roles = wt.Expose.Roles
+		if roles, declared := c.OfferedRoles(); declared { // the roles its authors are writing (an imported tile's: its repository's)
+			ci.Roles = roles
 		}
 		if len(c.Manifest.Uses) > 0 {
 			ci.Uses = c.Manifest.Uses
 		}
-		ci.Deployments = s.primarySummary(c.Path)
+		ci.Deployments, ci.Import = s.primarySummary(c.Path), s.importSummary(c.Path)
 		ci.Backend = s.backendOf(c.Path)
 		partitionOf(&ci, c)
 		out = append(out, ci)
@@ -303,13 +308,13 @@ func (s *Server) apiComponent(w http.ResponseWriter, r *http.Request) {
 		ci.Sandbox = s.sandboxExtras(c.Path)
 		ci.Origin = s.tileOriginURL(c.Path)
 	}
-	if wt := c.WorkTreeManifest(); wt.Expose != nil {
-		ci.Roles = wt.Expose.Roles
+	if roles, declared := c.OfferedRoles(); declared {
+		ci.Roles = roles
 	}
 	if len(c.Manifest.Uses) > 0 {
 		ci.Uses = c.Manifest.Uses
 	}
-	ci.Deployments = s.primarySummary(c.Path)
+	ci.Deployments, ci.Import = s.primarySummary(c.Path), s.importSummary(c.Path)
 	partitionOf(&ci, c)
 	WriteJSON(w, http.StatusOK, map[string]any{"component": ci, "apiDoc": s.apiDocOf(c.Path)})
 }

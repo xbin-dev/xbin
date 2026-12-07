@@ -268,6 +268,8 @@ func TestPreviewScope(t *testing.T) {
 		{"tile: the shell's frame", tile, frame("/api/xbin/components", "root"), false},
 		{"screen: the PR badge", screen, person("/api/xbin/code/prs/summary"), true},
 		{"screen: git", screen, person("/api/xbin/git/remote-info?url=https://example.com/x.git"), false},
+		{"screen: looking a repository up", screen, person("/api/xbin/imports/resolve?source=example.com/x"), false}, // it dials out (D288)
+		{"screen: the imported tiles", screen, person("/api/xbin/imports"), false},
 		{"screen: the vault", screen, person("/api/xbin/vault/x"), false},
 		{"screen: a tile's API in person, on it", screen, person("/api/apps/a/x"), true},
 		{"screen: a tile's API in person, not on it", screen, person("/api/apps/b/x"), false},

@@ -425,10 +425,12 @@ curl -s -H "Authorization: Bearer $XBIN_TOKEN" "$XBIN_URL/api/xbin/deployments/d
 - The log lists every attempt newest first — queued and running ones, and
   failed ones, included — with who, when, how (`pause`, `reload-now`, `resume`, `attach`, `add`,
   `deploy`, `promote` with its `from`, `rollback`, `restart`, `reassign`,
-  `protect`, and `partition-switch` — a tile manager switched the tile's
-  partition mode, deleting its data, with no checkpoint; see
-  [partitions.md](partitions.md)), from which session, and the checkpoint
-  before and after. A deploy, roll back or promote onto the primary of code
+  `protect`, `import` — a commit of an imported tile's repository was put
+  on `main`, by a person or by `xbind`; see
+  [imported-tiles.md](/docs/imported-tiles.md) — and `partition-switch` — a
+  tile manager switched the tile's partition mode, deleting its data, with
+  no checkpoint; see [partitions.md](partitions.md)), from which session,
+  and the checkpoint before and after. A deploy, roll back or promote onto the primary of code
   that asks for another `partition` says so in its dry run
   (`impact.partition`): on a tile that holds data, its primary doesn't run
   until a tile manager switches or keeps the current mode.
@@ -965,6 +967,15 @@ The rules for an agent working on a tile, beyond the workspace `AGENTS.md`:
   under the new owner's ceilings.
 - **Clone, templates and imports** copy the work tree only: the new tile
   starts in the zero state.
+- **An imported tile** ([imported-tiles.md](/docs/imported-tiles.md)) is the
+  other kind of import: its code stays its git repository's. Its record has
+  `import`, its `main` is the primary and is pinned to a checkpoint xbind
+  made from one commit, and its directory is empty. Nobody deploys other
+  code onto its `main` or moves its primary — a tile manager and a
+  workspace admin included: those requests answer 409 with `refusal:
+  "imported"`. Its other deployments, a restart, its data and its settings
+  are as on any tile. It has no work tree to clone: a clone of it is
+  refused.
 - **Removing and re-creating.** A tile created at a path never inherits a
   removed tile's deployments: creation drops the path's deployment record, so
   the new tile starts in the zero state. The old checkpoint store, and a

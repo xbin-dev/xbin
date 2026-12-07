@@ -13,6 +13,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -177,63 +178,17 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 	if path == "" {
 		path = "apps/" + repoNameFromURL(url)
 	}
-	// Importing creates a tile at `path` — same authority as /create (create
-	// patterns work; the confused-deputy clamp applies to attributed humans).
-	owner, msg := b.resolveCreateOwner(auth.PrincipalOf(r), body.Owner)
-	if msg != "" {
-		server.WriteError(w, http.StatusForbidden, msg, "/docs/auth.md")
-		return
-	}
-	if ok, msg := b.canCreateAt(auth.PrincipalOf(r), path, owner); !ok {
-		server.WriteError(w, http.StatusForbidden, msg, "/docs/auth.md")
-		return
-	}
-	if !util.ComponentPathOK(path) || util.ReservedTop[strings.Split(path, "/")[0]] {
-		server.WriteError(w, http.StatusBadRequest, "bad or reserved import path: "+path)
-		return
-	}
-	release, ok := b.claimCreation(path) // one creation at a path at a time
+	owner, release, ok := b.checkTileAt(w, r, path, body.Owner)
 	if !ok {
-		server.WriteError(w, http.StatusConflict, creationBusy(path))
 		return
 	}
 	defer release()
-	if err := b.guardNewComponentTree(path); err != nil {
-		server.WriteError(w, http.StatusConflict, err.Error())
-		return
-	}
-	// The target is made by this call beneath the workspace, following no
-	// link (newtiledir.go, the sweep of 2026-11-27, H2): the path may sit in
-	// a tree a session still writes. It exists (empty) before the clone so
-	// the sandbox can bind it.
-	dst, err := makeTileDir(b.Reg.Root, path)
-	switch {
-	case errors.Is(err, errTileDirExists):
-		server.WriteError(w, http.StatusConflict, path+" already exists")
-		return
-	case errors.Is(err, errTileDirLink):
-		server.WriteError(w, http.StatusConflict, "can't import to "+path+": "+err.Error())
-		return
-	case err != nil:
-		server.WriteError(w, http.StatusInternalServerError, err.Error())
+	dst, tc, ok := b.makeTileAt(w, r, path)
+	if !ok {
 		return
 	}
 	defer dst.Close()
-	// the directory made just above is this call's proof that nothing was
-	// there: only now the names (tilenames.go); a refused claim removes it
-	tc, ok := b.claimTileNames(w, r, path)
-	if !ok {
-		if err := removeTileDir(dst, b.Reg.Root, path); err != nil {
-			slog.Warn("the refused creation's directory couldn't be removed", "tile", path, "err", err)
-		}
-		return
-	}
-	tc.tree = madeTree(b.Reg.Root, path, dst) // a refusal removes the import (createundo.go)
 	defer tc.finish()
-	// A removed tile's deployment state at the path goes before the tree is
-	// written, so the first Rescan composes the new tile in the zero state
-	// (D119i) — put back if the import is refused.
-	tc.resetDeployments()
 	target := filepath.Join(b.Reg.Root, filepath.FromSlash(path)) // git's directory, bound from the workspace root (remoteGit, tileGit: D257)
 	if _, err := remoteGit(r.Context(), b.Reg.Root, target, 5*time.Minute, "clone", "--", url, target); err != nil {
 		tc.refuse(w, http.StatusBadGateway, "clone failed: "+firstLine(err.Error()))
@@ -297,6 +252,77 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 	server.WriteJSON(w, http.StatusOK, out)
 }
 
+// checkTileAt is what a route that brings a tile in from outside — a clone
+// of a repository (/git/import), an imported tile (/imports) — checks
+// before it makes anything at path: the owner the new tile gets, the create
+// authority at the path (the same as /create: create patterns work; the
+// confused-deputy clamp applies to attributed humans), the path itself, one
+// creation there at a time, and no nesting either way. false: answered.
+// release ends the claim on the path.
+func (b *Broker) checkTileAt(w http.ResponseWriter, r *http.Request, path, ownerAsk string) (owner string, release func(), ok bool) {
+	owner, msg := b.resolveCreateOwner(auth.PrincipalOf(r), ownerAsk)
+	if msg != "" {
+		server.WriteError(w, http.StatusForbidden, msg, "/docs/auth.md")
+		return "", nil, false
+	}
+	if ok, msg := b.canCreateAt(auth.PrincipalOf(r), path, owner); !ok {
+		server.WriteError(w, http.StatusForbidden, msg, "/docs/auth.md")
+		return "", nil, false
+	}
+	if !util.ComponentPathOK(path) || util.ReservedTop[strings.Split(path, "/")[0]] {
+		server.WriteError(w, http.StatusBadRequest, "bad or reserved import path: "+path)
+		return "", nil, false
+	}
+	release, ok = b.claimCreation(path) // one creation at a path at a time
+	if !ok {
+		server.WriteError(w, http.StatusConflict, creationBusy(path))
+		return "", nil, false
+	}
+	if err := b.guardNewComponentTree(path); err != nil {
+		release()
+		server.WriteError(w, http.StatusConflict, err.Error())
+		return "", nil, false
+	}
+	return owner, release, true
+}
+
+// makeTileAt makes the new tile's directory and takes its names, once
+// checkTileAt passed. The target is made by this call beneath the
+// workspace, following no link (newtiledir.go, the sweep of 2026-11-27, H2):
+// the path may sit in a tree a session still writes. It exists (empty)
+// before anything is written, so a sandbox can bind it. The directory is
+// this call's proof that nothing was there: only then the names
+// (tilenames.go); a refused claim removes it. Last, a removed tile's
+// deployment state at the path goes before the tree is written, so the
+// first Rescan composes the new tile in the zero state (D119i) — put back if
+// the route is refused. false: answered. The caller closes dst and defers
+// tc.finish.
+func (b *Broker) makeTileAt(w http.ResponseWriter, r *http.Request, path string) (dst *os.Root, tc *tileClaim, ok bool) {
+	dst, err := makeTileDir(b.Reg.Root, path)
+	switch {
+	case errors.Is(err, errTileDirExists):
+		server.WriteError(w, http.StatusConflict, path+" already exists")
+		return nil, nil, false
+	case errors.Is(err, errTileDirLink):
+		server.WriteError(w, http.StatusConflict, "can't import to "+path+": "+err.Error())
+		return nil, nil, false
+	case err != nil:
+		server.WriteError(w, http.StatusInternalServerError, err.Error())
+		return nil, nil, false
+	}
+	tc, ok = b.claimTileNames(w, r, path)
+	if !ok {
+		if err := removeTileDir(dst, b.Reg.Root, path); err != nil {
+			slog.Warn("the refused creation's directory couldn't be removed", "tile", path, "err", err)
+		}
+		dst.Close()
+		return nil, nil, false
+	}
+	tc.tree = madeTree(b.Reg.Root, path, dst) // a refusal removes what was made (createundo.go)
+	tc.resetDeployments()
+	return dst, tc, true
+}
+
 // unresolvedUses returns human-readable descriptions of a component's `uses`
 // targets that reference something that doesn't exist — a resource in no scope,
 // or a component that isn't installed. These are otherwise silent (the grant/env
@@ -309,31 +335,49 @@ func (b *Broker) unresolvedUses(comp string) []string {
 	}
 	var out []string
 	for _, u := range c.Manifest.Uses {
-		t := u.Target
-		switch {
-		case strings.HasPrefix(t, "res:"):
-			if _, res, ok := b.parseRes(t); !ok || res == nil {
-				out = append(out, comp+": uses "+t+" — no such resource (typo, or a stale pre-rename scope?)")
-			}
-		case strings.HasPrefix(t, "net:"), strings.HasPrefix(t, "gpu:"), strings.HasPrefix(t, "cap:"),
-			t == "code", t == "xbin", strings.HasPrefix(t, "xbin:"):
-			// capability targets — always resolvable ("code" = read-all-source;
-			// cap:* / xbin* are reserved names, never component paths)
-		case strings.HasPrefix(t, "code:"):
-			if _, ok := b.Reg.Component(strings.TrimPrefix(t, "code:")); !ok {
-				out = append(out, comp+": uses "+t+" — no such component to read source of")
-			}
-		default:
-			name := t
-			if i := strings.IndexByte(name, ':'); i >= 0 {
-				name = name[:i]
-			}
-			if _, ok := b.Reg.Component(name); !ok {
-				out = append(out, comp+": uses "+t+" — no such component")
-			}
+		if why := b.missingUse(u.Target, "", nil); why != "" {
+			out = append(out, comp+": uses "+u.Target+" — "+why)
 		}
 	}
 	return out
+}
+
+// missingUse says why target t of a `uses` names something that exists
+// nowhere in the workspace, "" when it names something that does (or a
+// capability, which always resolves). A resource of tile's own scope that
+// own declares counts as there: the scope.json of code that isn't
+// registered yet (a version of an import about to be installed).
+func (b *Broker) missingUse(t, tile string, own *registry.ScopeManifest) string {
+	switch {
+	case strings.HasPrefix(t, "res:"):
+		if _, res, ok := b.parseRes(t); !ok || res == nil {
+			// (t is "res:<scope>/<name>": the scope is the tile's own here)
+			rest := strings.TrimPrefix(t, "res:")
+			if name, mine := strings.CutPrefix(rest, tile+"/"); mine && tile != "" && own != nil {
+				if _, declared := own.Resources[name]; declared {
+					return ""
+				}
+			}
+			return "no such resource (typo, or a stale pre-rename scope?)"
+		}
+	case strings.HasPrefix(t, "net:"), strings.HasPrefix(t, "gpu:"), strings.HasPrefix(t, "cap:"),
+		t == "code", t == "xbin", strings.HasPrefix(t, "xbin:"):
+		// capability targets — always resolvable ("code" = read-all-source;
+		// cap:* / xbin* are reserved names, never component paths)
+	case strings.HasPrefix(t, "code:"):
+		if _, ok := b.Reg.Component(strings.TrimPrefix(t, "code:")); !ok {
+			return "no such component to read source of"
+		}
+	default:
+		name := t
+		if i := strings.IndexByte(name, ':'); i >= 0 {
+			name = name[:i]
+		}
+		if _, ok := b.Reg.Component(name); !ok {
+			return "no such component"
+		}
+	}
+	return ""
 }
 
 // rootHasFile reports whether name in r's directory is a regular file —

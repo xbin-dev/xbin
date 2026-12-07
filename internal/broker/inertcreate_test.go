@@ -87,6 +87,13 @@ func createRoutes(t *testing.T) []createRoute {
 			w := call(t, b.apiGitImport, who, "POST", "/git/import", fmt.Sprintf(`{"url":"https://example.invalid/x.git","path":%q}`, p), nil)
 			return w.Code, w.Body.String()
 		}},
+		// an imported tile (D288): a creation like the others, from a source
+		// of local repositories and through a real deployments plane
+		{"import", func(b *Broker, who auth.Principal, p string) (int, string) {
+			ensureImports(t, b)
+			w := call(t, b.apiImportsCreate, who, "POST", "/imports", fmt.Sprintf(`{"source":%q,"path":%q}`, srcStatic, p), nil)
+			return w.Code, w.Body.String()
+		}},
 	}
 }
 
@@ -158,6 +165,9 @@ func TestNoTileIsMadeThroughAnInertEntry(t *testing.T) {
 					code, body := rt.call(b, who, c.path)
 					_, err := os.Lstat(filepath.Join(b.Reg.Root, filepath.FromSlash(c.path), "xbin.json"))
 					wrote := err == nil
+					if _, registered := b.Reg.Component(c.path); rt.name == "import" && registered {
+						wrote = true // an imported tile has no file of its own: made means registered
+					}
 					h, _ := b.Reg.NameHolder(c.path)
 					if c.made {
 						if code != 200 || !wrote {
@@ -221,7 +231,7 @@ func TestARefusedCreationChangesNothing(t *testing.T) {
 		routes     []string
 		prep       func(t *testing.T, b *Broker)
 	}
-	all := []string{"create", "builtin", "template", "clone", "git import"}
+	all := []string{"create", "builtin", "template", "clone", "git import", "import"}
 	refusals := []refusal{
 		{"'~' in the path", "apps/a~b", false, all, nil},
 		{"a name another path holds", keySibling, false, all, nil},
@@ -234,6 +244,9 @@ func TestARefusedCreationChangesNothing(t *testing.T) {
 		{"an unknown builtin", "apps/left", false, []string{"builtin"}, nil},
 		{"uses that don't resolve, after the copy", "apps/left", false, []string{"clone"}, nil},
 		{"a clone that fails, after the claim", "apps/left", false, []string{"git import"}, nil},
+		{"a fetch that fails, after the claim", "apps/left", false, []string{"import"}, func(t *testing.T, b *Broker) {
+			ensureImports(t, b).unreachable = true
+		}},
 	}
 	for _, admin := range []bool{false, true} {
 		for _, rf := range refusals {

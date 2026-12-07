@@ -269,6 +269,7 @@ type Broker struct {
 	// in the clear.
 	AllowInsecureVault bool
 	DeploymentHooks    // installed by the deployments plane; nil-safe (deployhooks.go)
+	ImportHooks        // imported tiles: the plane, the source, the update checker (imports.go)
 	DeploymentAnswers  // the same, for deployments beyond main (deploydata.go)
 }
 
@@ -462,6 +463,7 @@ func (b *Broker) Register(srv *server.Server) {
 	b.registerPartitionLimits(srv)
 	b.registerTileLimits(srv) // GET/POST/DELETE /limits, POST /limits/dismiss (D203; tilelimits_api.go)
 	b.registerTileNames(srv)  // GET /tile-names, POST /tile-names/assign|release (tilenames.go)
+	b.registerImports(srv)    // GET /imports/resolve, POST /imports, GET /imports (imports.go)
 	b.delegateHides = srv.DelegateHides
 	// the notice that names the workspace agent's page (agentpagealert.go; server.AgentPageDismissRoute)
 	b.agentPage = srv

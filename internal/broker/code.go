@@ -177,6 +177,12 @@ func (b *Broker) EnsureComponentRepos() {
 		if c.Sealed {
 			continue // xbind's own read-only tree, no repo (D227)
 		}
+		if c.Unfilled {
+			// An imported tile whose work tree was never filled (D288): the
+			// directory holds no code, and is made a repository only when an
+			// editable deployment fills it, from the import's own commit.
+			continue
+		}
 		if err := gitInitComponent(b.Reg.Root, c.Dir); err != nil {
 			slog.Debug("git init component", "path", c.Path, "err", err)
 		}
@@ -265,7 +271,8 @@ func (b *Broker) requireCodeRead(w http.ResponseWriter, r *http.Request, comp st
 // Walked inside an os.Root at the component's directory: links are not
 // listed and never followed, and a directory swapped for one while the walk
 // runs lists nothing from outside the tile. writable: whether this caller
-// could write files there now (codeTreeWritable).
+// could write files there now, and when not, readonly: the word for why
+// (codeTreeReadonly).
 func (b *Broker) apiCodeTree(w http.ResponseWriter, r *http.Request) {
 	comp, _, ok := b.component(w, r)
 	if !ok {
@@ -274,12 +281,23 @@ func (b *Broker) apiCodeTree(w http.ResponseWriter, r *http.Request) {
 	if !b.requireCodeRead(w, r, comp) {
 		return
 	}
-	type file struct {
-		Path string `json:"path"`
-		Size int64  `json:"size"`
+	var files []codeFile
+	// An imported tile whose work tree was never filled has no files of its
+	// own: what is listed is the version its main runs (imports_code.go).
+	root, err := fsutil.OpenRootIn(b.Reg.Root, comp)
+	if at, _, unfilled, ierr := b.unfilledImport(comp); unfilled {
+		if root != nil {
+			root.Close()
+		}
+		if root, err = nil, ierr; ierr == nil {
+			root, err = os.OpenRoot(at) // xbind's own materialized tree, under .xbin/deploy
+		}
+		if err != nil {
+			server.WriteError(w, http.StatusServiceUnavailable, "the version "+comp+" runs can't be read: "+err.Error())
+			return
+		}
 	}
-	var files []file
-	if root, err := fsutil.OpenRootIn(b.Reg.Root, comp); err == nil {
+	if err == nil {
 		defer root.Close()
 		_ = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
@@ -300,13 +318,29 @@ func (b *Broker) apiCodeTree(w http.ResponseWriter, r *http.Request) {
 			if info != nil {
 				sz = info.Size()
 			}
-			files = append(files, file{Path: p, Size: sz})
+			files = append(files, codeFile{Path: p, Size: sz})
 			return nil
 		})
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
-	server.WriteJSON(w, http.StatusOK, map[string]any{"component": comp, "files": files,
-		"writable": b.codeTreeWritable(auth.PrincipalOf(r), comp)})
+	out := map[string]any{"component": comp, "files": files}
+	readonlyInto(out, b.codeTreeReadonly(auth.PrincipalOf(r), comp))
+	server.WriteJSON(w, http.StatusOK, out)
+}
+
+// codeFile is one row of GET /code/tree.
+type codeFile struct {
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+}
+
+// readonlyInto sets an answer's writable, and — when it is false — readonly,
+// the word for why (a write's own refusal word: codewrite.go).
+func readonlyInto(out map[string]any, why string) {
+	out["writable"] = why == ""
+	if why != "" {
+		out["readonly"] = why
+	}
 }
 
 // GET /code/file?component=<path>&file=<rel> — one file's current content.
@@ -322,8 +356,9 @@ func (b *Broker) apiCodeTree(w http.ResponseWriter, r *http.Request) {
 // inside the tile (CLAUDE.md -> AGENTS.md) still reads.
 //
 // Beside content: rev (the bytes' SHA-256, also the answer's strong ETag:
-// If-None-Match answers 304) and writable (whether this caller could PUT
-// the file now, codewrite.go). at=head: the file as committed at HEAD
+// If-None-Match answers 304), writable (whether this caller could PUT the
+// file now, codewrite.go) and, when it is false, readonly: the word for
+// why. at=head: the file as committed at HEAD
 // (codeFileAtHead).
 func (b *Broker) apiCodeFile(w http.ResponseWriter, r *http.Request) {
 	comp, dir, ok := b.component(w, r)
@@ -348,7 +383,20 @@ func (b *Broker) apiCodeFile(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "bad file path")
 		return
 	}
-	f, err := fsutil.OpenIn(b.Reg.Root, comp, clean)
+	// An imported tile whose work tree was never filled: the file is the
+	// version its main runs, opened beneath that materialized tree as the
+	// /c/ plane opens a checkpoint's files (imports_code.go).
+	at, _, unfilled, ierr := b.unfilledImport(comp)
+	var f *os.File
+	switch {
+	case unfilled && ierr != nil:
+		server.WriteError(w, http.StatusServiceUnavailable, "the version "+comp+" runs can't be read: "+ierr.Error())
+		return
+	case unfilled:
+		f, err = fsutil.OpenBeneath(at, clean)
+	default:
+		f, err = fsutil.OpenIn(b.Reg.Root, comp, clean)
+	}
 	if err != nil {
 		server.WriteError(w, http.StatusNotFound, "no such file")
 		return
@@ -384,8 +432,9 @@ func (b *Broker) apiCodeFile(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	server.WriteJSON(w, http.StatusOK, map[string]any{"path": rel, "content": string(data), "rev": rev,
-		"writable": b.codeWritable(auth.PrincipalOf(r), comp, clean, fi, data)})
+	out := map[string]any{"path": rel, "content": string(data), "rev": rev}
+	readonlyInto(out, b.codeFileReadonly(auth.PrincipalOf(r), comp, clean, fi, data))
+	server.WriteJSON(w, http.StatusOK, out)
 }
 
 // GET /git/log?component=<path>&limit=N — commits touching the component.

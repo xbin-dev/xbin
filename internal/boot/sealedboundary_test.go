@@ -106,6 +106,8 @@ func boundaryReqs() map[string][]boundaryReq {
 		"POST /builtins/import":           {{body: map[string]any{"name": "admin", "path": "xbin/adm"}}},
 		"POST /builtins/update":           {{body: map[string]any{"id": P, "mode": "replace"}}},
 		"POST /git/import":                {{body: map[string]any{"url": "https://example.invalid/x.git", "path": "xbin/imp"}}},
+		"POST /imports":                   {{body: map[string]any{"source": "example.invalid/x", "path": "xbin/imp"}}},
+		"GET /imports":                    {{path: "/imports?tile=" + P}},
 		"PUT /iface-instances":            {{body: map[string]any{"component": P, "instances": map[string]string{"a": "/a"}}}},
 		"PUT /ingress-hosts":              {{body: map[string]any{"component": P, "hosts": []string{"a.example.com"}}}},
 		"PUT /chrome":                     {{body: map[string]any{"path": P, "approved": true}}},

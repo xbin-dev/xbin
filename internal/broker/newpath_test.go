@@ -41,12 +41,14 @@ func newPathRoutes(b *Broker) []struct {
 		{"git import", b.apiGitImport, func(p string) string {
 			return fmt.Sprintf(`{"url":"https://example.invalid/x.git","path":%q}`, p)
 		}},
+		{"import", b.apiImportsCreate, func(p string) string { return fmt.Sprintf(`{"source":%q,"path":%q}`, srcStatic, p) }},
 	}
 }
 
 func TestACreationWritesThePathItChecked(t *testing.T) {
 	b, st := adoptFx(t)
 	root := b.Reg.Root
+	ensureImports(t, b) // POST /imports is one of the routes (imports_test.go)
 	// the chrome is there, as in every workspace: a directory a member may
 	// not make a tile of
 	nsWrite(t, root, map[string]string{"root/index.html": "<html>the workspace's page</html>"})

@@ -91,8 +91,12 @@ func (p *Plane) subjectOf(tile, dep string) Subject {
 // subjectFrom is the subject a record gives; the zero state's (seq 0) is no
 // record.
 func subjectFrom(tile, dep string, r *Record) Subject {
-	return Subject{Tile: tile, Deployment: dep, Primary: r.Primary, Protected: r.ProtectedPrimary,
+	s := Subject{Tile: tile, Deployment: dep, Primary: r.Primary, Protected: r.ProtectedPrimary,
 		Record: r.Seq > 0, Seq: uint64(max(r.Seq, 0))}
+	if r.Import != nil {
+		s.Imported = r.Import.Spec
+	}
+	return s
 }
 
 // current is tile's record as an operation reads it: the zero state's for a
@@ -271,6 +275,9 @@ func (p *Plane) source(c *registry.Component) checkpoint.Source {
 // store (a tile's first opt-in, or one whose store went missing); a dry run
 // never does.
 func (p *Plane) capture(ctx context.Context, o *op, dry bool) (checkpoint.Result, error) {
+	if err := unfilled(o.tile, o.rec); err != nil {
+		return checkpoint.Result{}, err // an imported tile's empty work tree feeds nothing (authz_import.go)
+	}
 	res, err := p.store().Capture(ctx, checkpoint.CaptureRequest{Source: p.source(o.c), By: o.by, Create: !dry})
 	if err == nil && res.Branch != "" {
 		if o.captured == nil {
@@ -580,7 +587,7 @@ func runResume(ctx context.Context, p *Plane, g Grant, r *ResumeRequest) (any, e
 // setting is at its default.
 func optOut(r *Record, y string) bool {
 	d := r.Deployments[util.MainDeployment]
-	return y == util.MainDeployment && len(r.Deployments) == 1 && r.Primary == util.MainDeployment &&
+	return y == util.MainDeployment && len(r.Deployments) == 1 && r.Primary == util.MainDeployment && r.Import == nil &&
 		!r.ProtectedPrimary && len(r.Edges) == 0 && d != nil && d.Deliveries == nil && !d.AlwaysOn && len(d.Limits) == 0
 }
 

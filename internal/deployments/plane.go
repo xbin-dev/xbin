@@ -133,6 +133,7 @@ type Plane struct {
 	// registration files through RemoveDeploymentFile, whose prune takes it.
 	DropDeploymentFiles func(tile, dep string) error
 	DataHooks           // the broker's data namespace acts (datahooks.go)
+	ImportHooks         // what imported tiles ask of the broker and the update checker (imports.go)
 	// TileLimits are a tile's cgroup caps, today's per-component ones (zero
 	// without cgroup delegation): every deployment's ceiling (D127n), in
 	// LimitsFor; TileCeiling, when set, a tile's own (limits.go, D203).
@@ -581,6 +582,11 @@ func (p *Plane) PinnedPrimary(rel string) (*registry.PinnedCode, bool) {
 	}
 	if pr, ok := p.prep.get(rel, *d.Checkpoint); ok {
 		if pr.pc != nil {
+			if rec.Import != nil { // an imported tile: the registry composes it from the import (D288)
+				pc := *pr.pc
+				pc.Imported, pc.Seeded = true, rec.Import.filled()
+				return &pc, true
+			}
 			return pr.pc, true
 		}
 		return &registry.PinnedCode{ManifestErr: fmt.Sprintf("%s: the primary (%s) is pinned to checkpoint %s, which can't be prepared: %s",
@@ -606,12 +612,23 @@ func (p *Plane) RewriteDeploymentOwner(tile, ownerRef string) error {
 
 // ResetDeploymentState drops path's record, whatever it holds, its journal
 // and its view repository before a creation path assigns the new tile's
-// owner (D119i), so the new tile starts in the zero state. The checkpoint
-// store stays, a leftover. No record: nothing to reset.
+// owner (D119i), so the new tile starts in the zero state; what an import
+// kept beside the record goes too (D288). The checkpoint store stays, a
+// leftover. No record: nothing to reset.
 func (p *Plane) ResetDeploymentState(path string) error {
 	if p.idx == nil {
 		return nil
 	}
+	if err := p.resetRecord(path); err != nil {
+		return err
+	}
+	p.dropImportLeft(path) // an import's state and stage go with its record (imports.go)
+	return nil
+}
+
+// resetRecord is ResetDeploymentState's record half: the record, whatever it
+// holds, and what is derived from it.
+func (p *Plane) resetRecord(path string) error {
 	if err := p.idx.remove(path, -1); err != nil {
 		return err
 	}
@@ -650,7 +667,7 @@ func (p *Plane) DeploymentLeftovers(path string) []string {
 	if _, err := os.Lstat(storeDir(p.Root, path)); err == nil {
 		out = append(out, "checkpoint store")
 	}
-	return out
+	return append(out, p.importLeftovers(path)...)
 }
 
 // ---- the server's questions (server.Policy, through the broker) ----

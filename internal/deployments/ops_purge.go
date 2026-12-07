@@ -122,6 +122,9 @@ func runPurge(ctx context.Context, p *Plane, g Grant, r *PurgeRequest) (any, err
 		warn("purging a checkpoint", o.tile, err)
 	}
 	p.forgetPurged(o.tile, cp.Hash)
+	if o.rec.Import != nil {
+		p.dropImportStage(o.tile) // the import's stage may hold the purged version's objects: the next fetch makes it again
+	}
 	if rec := p.current(o.tile); o.state == RecordActive && rec != nil && rec.Seq > 0 {
 		p.syncView(ctx, o.tile, rec)
 		p.pruneAfterPurge(ctx, o.tile)

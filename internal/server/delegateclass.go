@@ -369,6 +369,7 @@ var delegateClasses = map[string]delegateRow{
 	"POST /create":          dNever(neverCode),
 	"POST /clone":           dNever(neverCode),
 	"POST /git/import":      dNever(neverCode),
+	"POST /imports":         dNever(neverCode), // an imported tile is made by a plan line a person approves, never by a call (D288)
 	"POST /builtins/import": dNever(neverCode),
 	"POST /builtins/update": dNever(neverCode),
 	"POST /code/prs":        dNever(neverCode),
@@ -545,6 +546,8 @@ var delegateClasses = map[string]delegateRow{
 	"GET /git/diff":                   dNo(noNotYet),
 	"GET /git/activity":               dNo(noNotYet),
 	"GET /git/remote-info":            dNo(noNotYet),
+	"GET /imports/resolve":            dNo(noNotYet), // it dials out (D288)
+	"GET /imports":                    dNo(noNotYet),
 	"GET /code/prs":                   dNo(noNotYet),
 	"GET /code/prs/summary":           dNo(noNotYet),
 	"GET /code/pr":                    dNo(noNotYet),

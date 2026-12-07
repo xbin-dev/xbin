@@ -251,14 +251,29 @@ func (b *Broker) defaultOrgOwner(userID, why string) (ref, msg string) {
 // People's personal binds naming the path go as well (a person's consent to
 // wire the removed tile, never the new one's; personalbind.go).
 func (b *Broker) assignOwner(path, ref string) {
+	b.forgetRemovedTile(path)
+	if err := b.resetDeploymentState(path); err != nil {
+		slog.Error("a removed tile's deployment record couldn't be reset for the new tile", "tile", path, "err", err)
+	}
+	b.setNewOwner(path, ref)
+}
+
+// forgetRemovedTile is assignOwner's first step, alone: what a removed tile
+// left at path that is no access decision — its cron jobs and bus
+// subscriptions, people's personal binds, its partition mail. A creation
+// that makes the tile's deployment record itself (an imported tile,
+// imports.go) calls it once the tile stands, and never the reset.
+func (b *Broker) forgetRemovedTile(path string) {
 	if n := b.cron.forget(path) + b.bus.forget(path) + b.dropDormantAt(path); n > 0 {
 		slog.Info("dropped a removed tile's cron jobs and bus subscriptions", "tile", path, "count", n)
 	}
 	b.personalBindsTileCreated(path)
 	b.mailTileCreated(path) // a removed tile's partition mail there (partitionmail_bell.go)
-	if err := b.resetDeploymentState(path); err != nil {
-		slog.Error("a removed tile's deployment record couldn't be reset for the new tile", "tile", path, "err", err)
-	}
+}
+
+// setNewOwner is assignOwner's last step, alone: the owner entry of a new
+// tile; nothing for a workspace-owned one.
+func (b *Broker) setNewOwner(path, ref string) {
 	if b.Users == nil || ref == "" {
 		return
 	}

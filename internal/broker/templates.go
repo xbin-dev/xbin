@@ -123,6 +123,9 @@ func (b *Broker) templateNewCheckFor(p auth.Principal, body templateNewBody, qui
 		if !ok || !c.IsTemplate() || quiet && !b.attributedCanRead(p, c.Path) {
 			return templateNewPlan{}, &refused{http.StatusNotFound, "no such template: " + body.Source, ""}
 		}
+		if c.Unfilled { // an imported template has no files in the workspace to copy (D288)
+			return templateNewPlan{}, &refused{http.StatusConflict, noFilesToCopy(c.Path), "/docs/imported-tiles.md"}
+		}
 		plan.src = c
 	}
 	var normal bool

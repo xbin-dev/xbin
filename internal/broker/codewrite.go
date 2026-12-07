@@ -43,6 +43,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -143,13 +144,18 @@ func (b *Broker) codeWriteRefusal(p auth.Principal, comp, clean string) *codeRef
 	if err := sealedNone(t.Tile, sealedNoEdit); err != nil {
 		return refuseCode(http.StatusBadRequest, "sealed", err.Error())
 	}
+	if spec, unfilled := b.unfilledTile(t.Tile); unfilled {
+		// whoever asks: the tile has no files of its own, its code is its
+		// repository's (D288)
+		return refuseCode(http.StatusConflict, deployments.RefusalImported, importedNoEdit(t.Tile, spec))
+	}
 	if !p.CanTerminalTile(t.Tile) {
 		return refuseCode(http.StatusForbidden, "access", "editing "+t.Tile+"'s files needs terminal level on it (the level a shell there needs): ask its owner or an admin")
 	}
 	// the file's path in its tile, whichever directory of it comp names
 	// (component=apps/x/data&file=db.json is apps/x's data/db.json); a
 	// tile's own path may hold such a name (apps/data), and the tile itself
-	// (clean "": codeTreeWritable) is no path in it
+	// (clean "": codeTreeReadonly) is no path in it
 	rel := ""
 	if full != t.Tile {
 		rel = strings.TrimPrefix(full, t.Tile+"/")
@@ -162,33 +168,43 @@ func (b *Broker) codeWriteRefusal(p auth.Principal, comp, clean string) *codeRef
 	return nil
 }
 
-// codeTreeWritable is GET /code/tree's writable: whether its caller could
-// write files in comp now — make a new one, change one there (the rule of
-// codeWriteRefusal, for the directory itself: a person with terminal level
-// on its tile, comp not in a directory nothing is edited in). What the
-// tree's New file and the assistant's edits are offered by (D287); each
-// file still answers its own (codeWritable).
-func (b *Broker) codeTreeWritable(p auth.Principal, comp string) bool {
-	return b.codeWriteRefusal(p, comp, "") == nil
+// codeTreeReadonly is GET /code/tree's writable, as the word for why not:
+// "" when its caller could write files in comp now — make a new one, change
+// one there (the rule of codeWriteRefusal, for the directory itself: a
+// person with terminal level on its tile, comp not in a directory nothing
+// is edited in) — else that refusal's word (access, path, sealed,
+// imported). What the tree's New file and the assistant's edits are offered
+// by (D287); each file still answers its own (codeFileReadonly).
+func (b *Broker) codeTreeReadonly(p auth.Principal, comp string) string {
+	if ref := b.codeWriteRefusal(p, comp, ""); ref != nil {
+		return ref.refusal
+	}
+	return ""
 }
 
-// codeWritable is GET /code/file's writable: whether its caller could PUT
-// the file it just read (fi, data) now — a writer (codeWriteRefusal), a
-// file the editor can hold (its bytes are text the answer's content
-// carries as they are: valid UTF-8), and one the write takes as it is: a
-// regular file at its own path with no link on the way (the read follows a
-// link that stays in the tile; the write never does).
-func (b *Broker) codeWritable(p auth.Principal, comp, clean string, fi os.FileInfo, data []byte) bool {
-	if !utf8.Valid(data) || b.codeWriteRefusal(p, comp, clean) != nil {
-		return false
+// codeFileReadonly is GET /code/file's writable, as the word for why not:
+// "" when its caller could PUT the file it just read (fi, data) now — a
+// writer (codeWriteRefusal: else its word), a file the editor can hold (its
+// bytes are text the answer's content carries as they are, valid UTF-8:
+// else "binary"), and one the write takes as it is: a regular file at its
+// own path with no link on the way (the read follows a link that stays in
+// the tile; the write never does: else "notfile").
+func (b *Broker) codeFileReadonly(p auth.Principal, comp, clean string, fi os.FileInfo, data []byte) string {
+	if ref := b.codeWriteRefusal(p, comp, clean); ref != nil {
+		return ref.refusal
+	}
+	if !utf8.Valid(data) {
+		return "binary"
 	}
 	f, err := fsutil.OpenNoSymlinks(b.Reg.Root, path.Join(comp, clean))
 	if err != nil {
-		return false
+		return "notfile"
 	}
 	defer f.Close()
-	nfi, err := f.Stat()
-	return err == nil && nfi.Mode().IsRegular() && os.SameFile(fi, nfi)
+	if nfi, err := f.Stat(); err != nil || !nfi.Mode().IsRegular() || !os.SameFile(fi, nfi) {
+		return "notfile"
+	}
+	return ""
 }
 
 // etagMatches reports whether an If-None-Match header names the strong

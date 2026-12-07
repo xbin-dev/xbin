@@ -373,6 +373,7 @@ func TestDeployAuthzMatrix(t *testing.T) {
 				{op: deployments.OpPrimary, dep: "dev"}, {op: deployments.OpPrimary, dep: "dev", protected: true},
 				{op: deployments.OpProtect}, {op: deployments.OpUnprotect, protected: true},
 				{op: deployments.OpDeliveries, dep: "dev"}, {op: deployments.OpAlwaysOn, dep: "dev"},
+				{op: deployments.OpImportManage}, // an import's updates and settings (D288)
 			},
 			want: map[string]string{azGAdminWS: azOK, azGManager: azOK, azGTerm: azManager, azGToken: azSession,
 				azGPerson: azManager, azGOwnLow: azSession, azGCred: azSession, azGViewAs: azReadOnly,
@@ -399,6 +400,19 @@ func TestDeployAuthzMatrix(t *testing.T) {
 				{op: deployments.OpBackupSchedule, dep: "dev"}},
 			want: plus(map[string]string{azGAdminWS: azOK, azGManager: azAdminAct, azGTerm: azAdminAct, azGToken: azAdminAct,
 				azGPerson: azAdminAct, azGOwnLow: azAdminAct, azGCred: azAdminAct, azGViewAs: azReadOnly}, azFrameReasons(azAdminAct)),
+		},
+		{
+			// D288: asking an import's source what it publishes is the write
+			// audience's, a noTerminal account's included — it moves no code
+			// itself; what follows is the tile's update policy. Not a read: it
+			// dials out, so never a view-as session's.
+			name:  "an import's check: the write audience",
+			cells: []azCell{{op: deployments.OpImportCheck}},
+			want: map[string]string{azGAdminWS: azOK, azGManager: azOK, azGTerm: azOK, azGToken: azOK,
+				azGPerson: azNeedWrite, azGOwnLow: azOK, azGCred: azNeedWrite, azGViewAs: azReadOnly,
+				azGAdminFrame: azOK, azGAdminFrameLow: azNeedWrite, azGViewAsFrame: azReadOnly},
+			override: map[string]string{"a writer": azOK, "a noTerminal account holding terminal": azOK,
+				"a terminal token whose user lost access": azNeedWrite},
 		},
 		{
 			name:  "reads: the state",
@@ -524,6 +538,9 @@ func TestNoTerminalCannotOperate(t *testing.T) {
 	tess, tessToken := f.person(t, "tess"), f.token(t, "tess", azCRM)
 
 	for _, op := range deployments.MutatingActs() {
+		if op == deployments.OpImportCheck {
+			continue // the write audience's (D288): it asks the source, and operates no deployment
+		}
 		for _, protected := range []bool{false, true} {
 			s := deployments.Subject{Tile: azCRM, Deployment: "dev", Protected: protected, Record: true, Seq: 3}
 			for _, p := range []auth.Principal{nora, noraToken} {

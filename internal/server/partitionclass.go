@@ -345,6 +345,8 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /git/diff":                   PartitionNeutral,
 	"GET /git/activity":               PartitionNeutral,
 	"GET /git/remote-info":            PartitionNeutral,
+	"GET /imports/resolve":            PartitionNeutral, // imported tiles (D288): a workspace matter, as /git/remote-info
+	"GET /imports":                    PartitionNeutral,
 	"POST /code/prs":                  PartitionNeutral,
 	"GET /code/prs":                   PartitionNeutral,
 	"GET /code/prs/summary":           PartitionNeutral,
@@ -362,6 +364,7 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /create":          GlobalOnlyRefused,
 	"POST /clone":           GlobalOnlyRefused,
 	"POST /git/import":      GlobalOnlyRefused,
+	"POST /imports":         GlobalOnlyRefused,
 	"POST /templates/new":   GlobalOnlyRefused,
 	"POST /builtins/import": GlobalOnlyRefused,
 	"POST /builtins/update": GlobalOnlyRefused,

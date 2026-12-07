@@ -284,6 +284,9 @@ func (t tileRef) subject(dep string) deployments.Subject {
 	s := deployments.Subject{Tile: t.c.Path, Deployment: dep, Record: t.active()}
 	if r := t.found.Record; r != nil {
 		s.Primary, s.Protected, s.Seq = r.Primary, r.ProtectedPrimary, uint64(max(r.Seq, 0))
+		if r.Import != nil {
+			s.Imported = r.Import.Spec // the lock of an imported tile is judged on it (D288)
+		}
 	}
 	return s
 }
@@ -370,6 +373,9 @@ func (a *deploymentsAPI) state(ctx context.Context, pr auth.Principal, t tileRef
 	}
 	if rec.LiveReloadSince != nil {
 		out["liveReloadSince"] = rec.LiveReloadSince
+	}
+	if rec.Import != nil { // an imported tile (D288): the record's import, whole for the write audience
+		out["import"] = rec.Import
 	}
 	rows := []map[string]any{}
 	for _, name := range deploymentOrder(rec) {
@@ -590,6 +596,9 @@ func (a *deploymentsAPI) checkpointOf(ctx context.Context, tile, tree string) ma
 func readerView(full map[string]any, rec *deployments.Record) map[string]any {
 	out := pick(full, "tile", "record", "schema", "features", "owner", "primary", "protectedPrimary")
 	out["view"], out["liveReload"], out["deployments"] = "reader", "", []map[string]any{}
+	if im := rec.Import; im != nil { // a reader: the source and the version it runs, nothing of how its updates stand
+		out["import"] = map[string]any{"spec": im.Spec, "url": im.URL, "folder": im.Folder, "follow": im.Follow, "current": im.Current.Version}
+	}
 	if rec.LiveReload == rec.Primary {
 		out["liveReload"] = rec.Primary
 	}
@@ -624,7 +633,7 @@ func readerView(full map[string]any, rec *deployments.Record) map[string]any {
 // principals: the full view restricted to the primary and d.
 func deploymentView(full map[string]any, rec *deployments.Record, d string) map[string]any {
 	out := pick(full, "tile", "selected", "record", "schema", "seq", "features", "owner", "primary",
-		"liveReloadSince", "protectedPrimary", "caller")
+		"liveReloadSince", "protectedPrimary", "caller", "import")
 	out["view"] = "deployment"
 	for _, k := range []string{"liveReload", "lastLiveReload"} {
 		if out[k] = ""; full[k] == rec.Primary || full[k] == d {
@@ -725,7 +734,13 @@ func noRecord(tile string, status int) *dpe {
 		Msg: tile + " has no deployments yet: pause live reload or add a deployment first"}
 }
 
-func writeDeployError(w http.ResponseWriter, e *dpe) { server.WriteError(w, e.Status, e.Msg, e.Docs()) }
+func writeDeployError(w http.ResponseWriter, e *dpe) {
+	if e.Refusal != "" { // a refusal with a word a client acts on ("imported", D288)
+		server.WriteJSON(w, e.Status, map[string]string{"error": e.Msg, "docs": e.Docs(), "refusal": e.Refusal})
+		return
+	}
+	server.WriteError(w, e.Status, e.Msg, e.Docs())
+}
 
 // writeDeployErr answers an error of the plane (its *Error as it says) or
 // of a read's source (the store's conditions by status; a capture refused

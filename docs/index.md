@@ -62,6 +62,9 @@ overview is the map that puts them in context.
   the tiles that use them: repo credentials, pull requests, issues, CI and
   events
 - [bx.md](/docs/bx.md) — the `bx` CLI
+- [imported-tiles.md](/docs/imported-tiles.md) — a tile whose code comes
+  from a git repository, or a folder of one: importing it, what the folder
+  must hold, what the lock means
 - [tile-deployments.md](/docs/tile-deployments.md) — pausing a tile's live
   reload, Reload now, named deployments (`/c/<tile>+<name>/`), deploying and
   promoting, the deploy log, rolling back, protecting the primary, and
