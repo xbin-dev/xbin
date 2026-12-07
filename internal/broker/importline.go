@@ -6,6 +6,8 @@ package broker
 //	tile.import     {source, name?, owner?, follow?}      POST /imports {source, path, owner, follow?}   a plan's line
 //	import.update   {tile, to?}                           POST /imports/update {tile, to, expect}
 //	import.settings {tile, mode?, wait?, follow?, hold?}  POST /imports/settings {tile, policy?, follow?, hold?}
+//	import.attach   {tile, source, follow?}               POST /imports/attach {tile, source, follow?}   (importline_attach.go)
+//	import.detach   {tile}                                POST /imports/detach {tile}                    (importline_attach.go)
 //
 // Each line is applied as the approving person, through the route people
 // use by hand (the server's adminCallOut), with their rights at Apply.
@@ -24,10 +26,11 @@ package broker
 //     tile.create. It stands alone in its plan: a later line naming its
 //     tile is refused (the server's plan.go) — what the tile is is known
 //     only once it is fetched.
-//   - UPDATES AND SETTINGS ARE A TILE MANAGER'S. A person who manages the
-//     tile applies them themselves (a personal line); anyone else reads the
-//     line and the refusal (an admin's line: "needs an admin"). Judged
-//     again as the approver at Apply, as every line is.
+//   - UPDATES, SETTINGS, FOLLOWING AND STOPPING ARE A TILE MANAGER'S. A
+//     person who manages the tile applies them themselves (a personal
+//     line); anyone else reads the line and the refusal (an admin's line:
+//     "needs an admin"). Judged again as the approver at Apply, as every
+//     line is.
 //   - PINNED TO WHAT WAS SHOWN. An update names the exact commit and the
 //     commit main runs now (expect): a version newer than the one shown, or
 //     a main that moved, makes the line stale at Apply, and the route
@@ -52,6 +55,8 @@ const (
 	ChangeTileImport     = delegation.KindTileImport
 	ChangeImportUpdate   = delegation.KindImportUpdate
 	ChangeImportSettings = delegation.KindImportSettings
+	ChangeImportAttach   = delegation.KindImportAttach
+	ChangeImportDetach   = delegation.KindImportDetach
 )
 
 // ImportFacts is what an import line reads of imported tiles: xbind's own
@@ -71,6 +76,10 @@ type ImportFacts interface {
 	// deployments.Plane.MayManageImport). p is the person's own principal —
 	// the one a preview is judged as, or the approver's at Apply.
 	MayManageImport(p auth.Principal, tile string) error
+	// MayAttachImport is nil when p may make tile — a tile that exists and
+	// isn't imported — follow a repository: a tile manager, on a tile that
+	// can follow one (deployments.Plane.MayAttachImport).
+	MayAttachImport(p auth.Principal, tile string) error
 }
 
 // ImportVersions is xbind's record of an imported tile's versions.
@@ -93,7 +102,7 @@ func (b *Broker) SetImportFacts(f ImportFacts) { b.importFacts = f }
 
 const importOff = "this xbin doesn't import tiles from git repositories"
 
-// previewImport describes one of the three kinds (the file comment).
+// previewImport describes one of the five kinds (the file comment).
 func (b *Broker) previewImport(p auth.Principal, op delegation.ChangeOp, planned []delegation.PlannedTile) (delegation.ChangePreview, error) {
 	if b.importFacts == nil {
 		return delegation.ChangePreview{}, errors.New(importOff)
@@ -103,17 +112,28 @@ func (b *Broker) previewImport(p auth.Principal, op delegation.ChangeOp, planned
 		return b.previewTileImport(p, op, planned)
 	case ChangeImportUpdate:
 		return b.previewImportUpdate(p, op, planned)
+	case ChangeImportAttach:
+		return b.previewImportAttach(p, op, planned)
+	case ChangeImportDetach:
+		return b.previewImportDetach(p, op, planned)
 	}
 	return b.previewImportSettings(p, op, planned)
 }
 
-// followWords: what an import follows, said in a line.
-func followWords(f *delegation.ImportFollow) string {
+// followWords: what an import follows, said in a line. nil: what the route
+// resolves — the repository's version tags when it has any, else its
+// default branch (xbind can't know which without dialing). own: the
+// repository's own version tags, named as @v* (no prefix detected).
+func followWords(f *delegation.ImportFollow, own bool) string {
 	switch {
+	case f == nil && own:
+		return "it follows version tags like v1.2.3"
 	case f == nil:
-		return "it follows the repository's default branch"
+		return "it follows the repository's version tags, or its default branch when it has none"
+	case f.Kind == gitsrc.FollowTags && f.Name != "":
+		return "it follows version tags like " + f.Name + "v1.2.3"
 	case f.Kind == gitsrc.FollowTags:
-		return "it follows the repository's version tags"
+		return "it follows version tags"
 	case f.Kind == gitsrc.FollowPin && commitRe.MatchString(f.Name):
 		return "it is pinned to the commit " + shortCommit(f.Name) + " and never updates"
 	case f.Kind == gitsrc.FollowPin:
@@ -122,18 +142,26 @@ func followWords(f *delegation.ImportFollow) string {
 	return "it follows branch " + f.Name
 }
 
-// followOf is what a typed '@ref' makes an import follow (nil: the
-// default branch).
-func followOf(ref string) *delegation.ImportFollow {
+// followOf is what a typed '@ref' makes an import follow, read without
+// asking the repository: nil for none (the route resolves it) and for "*"
+// (own: the repository's own version tags, which the route reads from the
+// text's @v*); version tags for latest and a prefix; a pin for a commit
+// and for a version tag; a branch for any other name (the route refuses
+// one that is a tag there, rather than pin what the line said it follows).
+func followOf(ref string) (f *delegation.ImportFollow, own bool) {
 	switch {
 	case ref == "":
-		return nil
+		return nil, false
+	case ref == "*":
+		return nil, true
 	case ref == "latest":
-		return &delegation.ImportFollow{Kind: gitsrc.FollowTags}
-	case commitRe.MatchString(ref), versionTagRe.MatchString(ref):
-		return &delegation.ImportFollow{Kind: gitsrc.FollowPin, Name: ref}
+		return &delegation.ImportFollow{Kind: gitsrc.FollowTags}, false
+	case strings.HasSuffix(ref, "*"):
+		return &delegation.ImportFollow{Kind: gitsrc.FollowTags, Name: strings.TrimSuffix(ref, "*")}, false
+	case commitRe.MatchString(ref), versionTagRe.MatchString(ref), prefixedTagRe.MatchString(ref):
+		return &delegation.ImportFollow{Kind: gitsrc.FollowPin, Name: ref}, false
 	}
-	return &delegation.ImportFollow{Kind: gitsrc.FollowBranch, Name: ref}
+	return &delegation.ImportFollow{Kind: gitsrc.FollowBranch, Name: ref}, false
 }
 
 // checkFollow refuses a follow that isn't one.
@@ -145,8 +173,8 @@ func checkFollow(f *delegation.ImportFollow) error {
 		return err
 	}
 	switch {
-	case f.Kind == gitsrc.FollowTags && f.Name != "":
-		return errors.New(`follow {"kind": "tags"} names nothing: it follows the highest version tag`)
+	case f.Kind == gitsrc.FollowTags && strings.Contains(f.Name, "*"):
+		return errors.New(`follow {"kind": "tags", "name": …} names the tags' prefix ("calendar-" for calendar-v1.2.0), or nothing for the highest version tag`)
 	case (f.Kind == gitsrc.FollowBranch || f.Kind == gitsrc.FollowPin) && f.Name == "":
 		return fmt.Errorf(`follow {"kind": %q} names the %s`, f.Kind, map[bool]string{true: "branch", false: "tag or commit"}[f.Kind == gitsrc.FollowBranch])
 	case f.Kind != gitsrc.FollowBranch && f.Kind != gitsrc.FollowTags && f.Kind != gitsrc.FollowPin:
@@ -294,9 +322,9 @@ func (b *Broker) previewTileImport(p auth.Principal, op delegation.ChangeOp, pla
 		return delegation.ChangePreview{Line: "Import a tile from a source xbin refuses", Blocked: err.Error(),
 			Before: mustJSON(map[string]any{"tile": nil}), Call: delegation.AdminCall{Method: http.MethodPost, Path: "/imports"}}, nil
 	}
-	follow := followOf(src.Ref)
+	follow, own := followOf(src.Ref)
 	switch {
-	case a.Follow != nil && follow != nil:
+	case a.Follow != nil && (follow != nil || own):
 		return delegation.ChangePreview{}, errors.New("say what it follows once: an @ref in the source, or follow")
 	case a.Follow != nil:
 		follow = a.Follow
@@ -307,6 +335,10 @@ func (b *Broker) previewTileImport(p auth.Principal, op delegation.ChangeOp, pla
 	target := importPath(a.Name, src.Spec)
 	if err := lineNames("spec", src.Spec, "path", target); err != nil {
 		return delegation.ChangePreview{}, err
+	}
+	sent := src.Spec
+	if own {
+		sent += "@v*" // the repository's own version tags: the route reads them from the text (a follow of tags would detect a prefix)
 	}
 	self := ""
 	if p.UserID != "" {
@@ -320,7 +352,7 @@ func (b *Broker) previewTileImport(p auth.Principal, op delegation.ChangeOp, pla
 	default:
 		return delegation.ChangePreview{}, errors.New("a plan makes a tile its person's, or an org's they may create in (owner: \"org:<id>\") — never another person's")
 	}
-	body := map[string]any{"source": src.Spec, "path": target, "owner": owner}
+	body := map[string]any{"source": sent, "path": target, "owner": owner}
 	if follow != nil {
 		body["follow"] = follow
 	}
@@ -332,7 +364,7 @@ func (b *Broker) previewTileImport(p auth.Principal, op delegation.ChangeOp, pla
 		whose = "the workspace's"
 	}
 	pv := delegation.ChangePreview{Call: delegation.AdminCall{Method: http.MethodPost, Path: "/imports", Body: mustJSON(body)},
-		Line:   fmt.Sprintf("Import the tile %s from %s — %s", target, src.Spec, followWords(follow)),
+		Line:   fmt.Sprintf("Import the tile %s from %s — %s", target, src.Spec, followWords(follow, own)),
 		Before: mustJSON(map[string]any{"tile": nil}), BeforeText: "nothing at " + target,
 		After: mustJSON(map[string]any{"tile": target, "owner": owner, "source": src.Spec, "follow": follow}), AfterText: "a new tile, " + whose,
 		UndoByHand: "xbin doesn't delete tiles: deleting " + target + " is yours to do, from the tile's own menu"}
@@ -550,6 +582,9 @@ func modeWords(mode string) string {
 func followShort(f delegation.ImportFollow) string {
 	switch f.Kind {
 	case gitsrc.FollowTags:
+		if f.Name != "" {
+			return "version tags like " + f.Name + "v1.2.3"
+		}
 		return "version tags"
 	case gitsrc.FollowPin:
 		return f.Name

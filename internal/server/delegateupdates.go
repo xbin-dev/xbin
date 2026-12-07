@@ -144,7 +144,7 @@ func (s *Server) apiDelegateUpdates(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusInternalServerError, "the builtins' updates can't be read: "+err.Error(), delegationDocs)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"builtins": u.builtins, "instances": u.instances,
+	WriteJSON(w, http.StatusOK, map[string]any{"builtins": u.builtins, "instances": u.instances, "imports": u.imports,
 		"leftOut": map[string]int{"hiddenByYou": u.hidden, "blocked": u.blocked}})
 }
 
@@ -152,6 +152,7 @@ func (s *Server) apiDelegateUpdates(w http.ResponseWriter, r *http.Request) {
 type updatesRead struct {
 	builtins        []builtinUpdateView
 	instances       []instanceUpdateView
+	imports         []importUpdateView // imported tiles (delegateimports.go, D291)
 	hidden, blocked int
 }
 
@@ -160,7 +161,7 @@ type updatesRead struct {
 func (s *Server) delegateUpdates(p auth.Principal, only string) (updatesRead, error) {
 	src, ok := s.ChangeSets.(UpdatesSource)
 	if !ok {
-		return updatesRead{builtins: []builtinUpdateView{}, instances: []instanceUpdateView{}}, nil
+		return updatesRead{builtins: []builtinUpdateView{}, instances: []instanceUpdateView{}, imports: []importUpdateView{}}, nil
 	}
 	person := personOf(p)
 	h, hasHandle := s.handleOf(p)
@@ -229,7 +230,8 @@ func (s *Server) delegateUpdates(p auth.Principal, only string) (updatesRead, er
 		}
 		instances = append(instances, v)
 	}
-	return updatesRead{builtins: builtinsOut, instances: instances, hidden: hidden, blocked: blocked}, nil
+	imports := s.importRows(person, func(tile string) bool { return keep(tile, true) })
+	return updatesRead{builtins: builtinsOut, instances: instances, imports: imports, hidden: hidden, blocked: blocked}, nil
 }
 
 // updateBriefOf is xbind's brief for the update of tile that a tile agent

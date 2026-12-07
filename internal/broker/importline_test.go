@@ -65,6 +65,15 @@ func (f *fakeImports) MayManageImport(p auth.Principal, tile string) error {
 	return &deployments.Error{Status: http.StatusForbidden, Kind: deployments.KindAuthority, Msg: "only " + tile + "'s managers change its import: its owner and the workspace's admins"}
 }
 
+// MayAttachImport: a manager of a tile that isn't imported (apps/pg's
+// managers are named "<user> apps/pg" too).
+func (f *fakeImports) MayAttachImport(p auth.Principal, tile string) error {
+	if _, ok := f.ImportOf(tile); ok {
+		return &deployments.Error{Status: http.StatusConflict, Kind: deployments.KindState, Refusal: "imported", Msg: tile + " follows a repository already"}
+	}
+	return f.MayManageImport(p, tile)
+}
+
 func (f *fakeImports) set(fn func(f *fakeImports)) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -205,10 +214,12 @@ func (a lineActs) Check(_ context.Context, tile string, _ bool) (imports.Item, i
 	return a.item(tile), 0, nil
 }
 func (a lineActs) Fetch(context.Context, string, string) (string, error) { return "", nil }
-func (a lineActs) Detach(context.Context, string, string) error          { return nil }
-func (a lineActs) Item(tile string) (imports.Item, bool)                 { return a.item(tile), true }
-func (a lineActs) Defaults() imports.PolicyWire                          { return imports.PolicyWire{} }
-func (a lineActs) Kick()                                                 {}
+func (a lineActs) Detach(ctx context.Context, tile, by string) error {
+	return a.fail(a.routes.took("/imports/detach", byPrincipal(ctx, by), map[string]any{"tile": tile}))
+}
+func (a lineActs) Item(tile string) (imports.Item, bool) { return a.item(tile), true }
+func (a lineActs) Defaults() imports.PolicyWire          { return imports.PolicyWire{} }
+func (a lineActs) Kick()                                 {}
 
 // importWorld is accessWorld with apps/x (alice's) imported, following
 // branch main at v1.2.0 with v1.3.0 seen, and apps/pu (the workspace's)
@@ -256,7 +267,7 @@ func (w *csWorld) planOnce(t *testing.T, user, items string) delegation.ChangeSe
 	return cs
 }
 
-const knowsAll = `"knows":["access.set","builtin.update","tile.import","import.update","import.settings"]`
+const knowsAll = `"knows":["access.set","builtin.update","tile.import","import.update","import.settings","import.attach","import.detach"]`
 
 func importOutOf(t *testing.T, it delegation.ChangeItem) delegation.ImportOut {
 	t.Helper()
@@ -276,12 +287,12 @@ func importOutOf(t *testing.T, it delegation.ChangeItem) delegation.ImportOut {
 func TestImportLineWords(t *testing.T) {
 	w, _, routes := importWorld(t)
 	cases := []struct{ args, line, warn string }{
-		{`{"source":"github.com/acme/tiles/calendar"}`, "Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's default branch", "CODE: it runs that repository's code, and its later versions as they are published"},
+		{`{"source":"github.com/acme/tiles/calendar"}`, "Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's version tags, or its default branch when it has none", "CODE: it runs that repository's code, and its later versions as they are published"},
 		{`{"source":"https://github.com/acme/tiles/tree/main/calendar","name":"Cal"}`, "Import the tile apps/cal from github.com/acme/tiles/calendar — it follows branch main", "and its later versions"},
 		{`{"source":"github.com/acme/calendar@v1.2.0"}`, "Import the tile apps/calendar from github.com/acme/calendar — it is pinned to v1.2.0 and never updates", "CODE: it runs that repository's code"},
-		{`{"source":"github.com/acme/calendar@latest","name":"apps/team-cal"}`, "Import the tile apps/team-cal from github.com/acme/calendar — it follows the repository's version tags", "and its later versions"},
+		{`{"source":"github.com/acme/calendar@latest","name":"apps/team-cal"}`, "Import the tile apps/team-cal from github.com/acme/calendar — it follows version tags", "and its later versions"},
 		{`{"source":"github.com/acme/calendar@8c1d2aa"}`, "Import the tile apps/calendar from github.com/acme/calendar — it is pinned to the commit 8c1d2aa and never updates", "CODE:"},
-		{`{"source":"git@example.com:acme/repo.git//tiles/calendar","follow":{"kind":"tags"}}`, "Import the tile apps/calendar from git@example.com:acme/repo.git//tiles/calendar — it follows the repository's version tags", "CODE:"},
+		{`{"source":"git@example.com:acme/repo.git//tiles/calendar","follow":{"kind":"tags"}}`, "Import the tile apps/calendar from git@example.com:acme/repo.git//tiles/calendar — it follows version tags", "CODE:"},
 	}
 	for _, c := range cases {
 		cs := w.planOnce(t, "alice", `[{"kind":"tile.import","args":`+c.args+`,"why":"a calendar"}]`)

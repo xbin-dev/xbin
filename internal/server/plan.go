@@ -145,7 +145,7 @@ func (s *Server) setFor(a delegateActor, cs delegation.ChangeSet) delegation.Cha
 			cs.Items[i] = accessForAgent(it)
 		case delegation.KindBuiltinUpdate: // applied, proposed or failed — nothing of the files (D248; changeset_builtin.go)
 			cs.Items[i] = builtinForAgent(it)
-		case delegation.KindTileImport, delegation.KindImportUpdate, delegation.KindImportSettings: // its arguments, unless it could apply it (D291; changeset_import.go)
+		case delegation.KindTileImport, delegation.KindImportUpdate, delegation.KindImportSettings, delegation.KindImportAttach, delegation.KindImportDetach: // its arguments, unless it could apply it (D291; changeset_import.go)
 			cs.Items[i] = importForAgent(it)
 		}
 	}

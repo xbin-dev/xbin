@@ -651,7 +651,11 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 			if it.Kind == delegation.KindAgentStart {
 				status, msg, out = s.planStart(ctx, agent, pv, it.Start, it.SigninUse, it.SigninTrust)
 			} else {
-				status, msg, out = s.adminCallOut(ctx, approver, pv.Call)
+				if it.Kind == delegation.KindImportAttach { // its dry run first, then the act naming what it fetched (changeset_import.go)
+					status, msg, out = s.attachCallOut(ctx, approver, pv.Call)
+				} else {
+					status, msg, out = s.adminCallOut(ctx, approver, pv.Call)
+				}
 				switch {
 				case it.Kind == delegation.KindBuiltinUpdate && status < 300: // updated, installed, or filed as a proposal (changeset_builtin.go)
 					out = builtinOut(builtinTileOf(it.ChangeOp, pv), out)

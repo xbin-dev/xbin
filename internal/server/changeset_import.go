@@ -15,17 +15,27 @@ package server
 //     the tile it makes, or a path under it, is refused at the proposal —
 //     what the tile is (its manifest, its slots) is known only once xbind
 //     fetched it, and no line is written by dialing;
-//   - import.update and import.settings are held to the conversation in an
-//     admin_propose set too, as a plan's lines are (holdAccessLines,
-//     applyChangeSet);
+//   - import.update, import.settings, import.attach and import.detach are
+//     held to the conversation in an admin_propose set too, as a plan's
+//     lines are (holdAccessLines, applyChangeSet);
+//   - an import.attach line is applied as the route's dry run and then its
+//     act, both as the approver, the act naming the checkpoint and the
+//     record's seq the dry run answered (expect, seq): what a protected
+//     main requires, and on any tile what keeps a repository that moved in
+//     between from putting anything else on main (the act is refused, and
+//     nothing changes). The line was written without fetching anything; the
+//     dry run is the approver's own look, made as they apply it;
 //   - applied, the route's answer is the line's out: {path, pendingGrants}
-//     for an import, {tile, deploy, version, held?} for an update, {tile}
-//     for settings.
+//     for an import, {tile, deploy, version, held?} for an update, {tile,
+//     deploy} for an attach, {tile} for settings and a detach.
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
 	"strings"
 
+	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/delegation"
 )
 
@@ -58,19 +68,16 @@ func importForAgent(it delegation.ChangeItem) delegation.ChangeItem {
 
 // heldInAnySet: a kind held to its conversation in an admin_propose set
 // too, as a plan's line is — a person's access, a builtin's update, an
-// imported tile's update or settings.
+// imported tile's update, settings, following or stopping.
 func heldInAnySet(kind string) bool {
-	switch kind {
-	case delegation.KindAccessSet, delegation.KindBuiltinUpdate, delegation.KindImportUpdate, delegation.KindImportSettings:
-		return true
-	}
-	return false
+	return kind == delegation.KindAccessSet || kind == delegation.KindBuiltinUpdate || delegation.ImportTileKind(kind)
 }
 
-// importTileOf is an import.update or import.settings line's tile ("" for
-// another kind).
+// importTileOf is the tile an import line about a tile that exists names
+// (import.update, import.settings, import.attach, import.detach); "" for
+// another kind.
 func importTileOf(op delegation.ChangeOp) string {
-	if op.Kind != delegation.KindImportUpdate && op.Kind != delegation.KindImportSettings {
+	if !delegation.ImportTileKind(op.Kind) {
 		return ""
 	}
 	var a struct {
@@ -141,9 +148,44 @@ func importOut(op delegation.ChangeOp, pv delegation.ChangePreview, answer json.
 		_ = json.Unmarshal(answer, &a)
 		_ = json.Unmarshal(pv.After, &shown)
 		out.Tile, out.Deploy, out.Version, out.Held = importTileOf(op), a.Deploy, shown.Version, shown.Held
+	case delegation.KindImportAttach:
+		var a struct {
+			Deploy int64 `json:"deploy"`
+		}
+		_ = json.Unmarshal(answer, &a)
+		out.Tile, out.Deploy = importTileOf(op), a.Deploy
 	default:
 		out.Tile = importTileOf(op)
 	}
 	raw, _ := json.Marshal(out)
 	return raw
+}
+
+// attachCallOut applies an import.attach line's call as p (the file
+// comment): POST /imports/attach's dry run, then the act with the
+// checkpoint and seq it answered.
+func (s *Server) attachCallOut(ctx context.Context, p auth.Principal, c delegation.AdminCall) (int, string, json.RawMessage) {
+	var body map[string]any
+	if err := json.Unmarshal(c.Body, &body); err != nil {
+		return http.StatusBadRequest, "the line's call doesn't parse: " + err.Error(), nil
+	}
+	body["dryRun"] = true
+	dry := c
+	dry.Body, _ = json.Marshal(body)
+	status, msg, answer := s.adminCallOut(ctx, p, dry)
+	if status >= 300 {
+		return status, msg, answer
+	}
+	var looked struct {
+		Checkpoint string `json:"checkpoint"`
+		Seq        *int64 `json:"seq"`
+	}
+	if err := json.Unmarshal(answer, &looked); err != nil || looked.Checkpoint == "" || looked.Seq == nil {
+		return http.StatusBadGateway, "xbin's look at the repository answered no version to deploy: nothing was changed", nil
+	}
+	delete(body, "dryRun")
+	body["expect"], body["seq"] = looked.Checkpoint, *looked.Seq
+	act := c
+	act.Body, _ = json.Marshal(body)
+	return s.adminCallOut(ctx, p, act)
 }

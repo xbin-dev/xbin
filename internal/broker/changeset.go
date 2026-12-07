@@ -18,6 +18,8 @@ package broker
 //	builtin.update {id}                                  POST   /builtins/update {id, mode: "safe"} (builtinline.go, D248)
 //	import.update  {tile, to?}                           POST   /imports/update (importline.go, D291)
 //	import.settings {tile, mode?, wait?, follow?, hold?} POST   /imports/settings (importline.go, D291)
+//	import.attach  {tile, source, follow?}               POST   /imports/attach (importline_attach.go, D291)
+//	import.detach  {tile}                                POST   /imports/detach (importline_attach.go, D291)
 //
 // The list is closed: there is no kind that names a route, so nothing
 // outside it — users, passwords, devices, SSO, the vault, view-as, policy
@@ -83,7 +85,8 @@ const (
 
 // ChangeKinds lists the kinds a change set may hold.
 func ChangeKinds() []string {
-	return []string{ChangeGrantAdd, ChangeGrantRevoke, ChangeBindingSet, ChangeBindingRemove, ChangeOrgShare, ChangeLimitsSet, ChangeAccessSet, ChangeBuiltinUpdate, ChangeImportUpdate, ChangeImportSettings}
+	return []string{ChangeGrantAdd, ChangeGrantRevoke, ChangeBindingSet, ChangeBindingRemove, ChangeOrgShare, ChangeLimitsSet, ChangeAccessSet, ChangeBuiltinUpdate, ChangeImportUpdate, ChangeImportSettings,
+		ChangeImportAttach, ChangeImportDetach}
 }
 
 // strictArgs decodes a kind's arguments: unknown keys are an error, so a
@@ -256,8 +259,8 @@ func (b *Broker) previewChange(p auth.Principal, op delegation.ChangeOp, planned
 		pv, err = b.previewAccess(p, op, planned) // personal or an admin's by the by-hand rule (accessline.go)
 	case ChangeBuiltinUpdate:
 		pv, err = b.previewBuiltinUpdate(p, op, planned) // always an admin's: POST /builtins/update {mode: "safe"} (builtinline.go)
-	case ChangeTileImport, ChangeImportUpdate, ChangeImportSettings:
-		pv, err = b.previewImport(p, op, planned) // written without dialing: POST /imports, …/update, …/settings (importline.go)
+	case ChangeTileImport, ChangeImportUpdate, ChangeImportSettings, ChangeImportAttach, ChangeImportDetach:
+		pv, err = b.previewImport(p, op, planned) // written without dialing: POST /imports, …/update, …/settings, …/attach, …/detach (importline.go)
 	default:
 		return delegation.ChangePreview{}, fmt.Errorf("no such kind of change (one of %s)", strings.Join(ChangeKinds(), ", "))
 	}

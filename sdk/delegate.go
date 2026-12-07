@@ -421,7 +421,8 @@ func (a StandingApproval) Covers(method, path string) bool {
 // Change is one operation of a change set or a plan. Kind is one of a
 // closed list — grant.add, grant.revoke, binding.set, binding.remove,
 // org.share, limits.set, access.set, builtin.update, import.update,
-// import.settings; a plan's also tile.create, agent.start, tile.import —
+// import.settings, import.attach, import.detach; a plan's also
+// tile.create, agent.start, tile.import —
 // and Args its arguments (docs/protocol/delegation.md §Change sets,
 // §Plans). Why is the agent's reason, shown to the person as the agent's.
 type Change struct {

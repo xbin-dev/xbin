@@ -45,6 +45,7 @@ func (st *State) wireImportService(dp *deployments.Plane, brk *broker.Broker) er
 	}
 	brk.ImportSource = remote
 	brk.SetImportService(svc)
+	brk.SetImportFacts(broker.ImportFactsOf(dp, svc)) // the workspace agent's import lines (D291)
 	dp.ImportGone = svc.Reset
 	st.importSvc, st.importSrc = svc, remote
 	return nil

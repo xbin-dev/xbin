@@ -102,6 +102,7 @@ func (b *Broker) TileStanding(person auth.Principal, tile string, adminRead bool
 			st.Alerts = append(st.Alerts, strings.TrimSpace(a.Kind+": "+a.Message))
 		}
 	}
+	st.Import = b.standingImport(person, tile) // GET /imports?tile='s item, in short (importrows.go)
 	return st
 }
 

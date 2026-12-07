@@ -94,6 +94,9 @@ type TileStanding struct {
 	// what xbind flags about it (GET /tile-status' tile alerts).
 	Report *StandingReport `json:"report,omitempty"`
 	Alerts []string        `json:"alerts,omitempty"`
+	// Import is an imported tile's source and version, and for its write
+	// audience how its updates stand (delegateimports.go); nil for any other.
+	Import *StandingImport `json:"import,omitempty"`
 }
 
 // StandingReport is a tile's own status line.
@@ -248,6 +251,9 @@ func (s *Server) apiDelegateTile(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(st.Alerts) > 0 {
 			out["alerts"] = st.Alerts
+		}
+		if st.Import != nil {
+			out["import"] = st.Import // an imported tile: its source and version, and how its updates stand (delegateimports.go, D291)
 		}
 	}
 	out["sessions"] = s.standingSessions(p, tile)
