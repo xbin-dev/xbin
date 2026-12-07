@@ -358,3 +358,34 @@ func TestAttachBindsTheReviewedCommit(t *testing.T) {
 		t.Errorf("the tile follows %+v, want it at the reviewed commit %s", rec.Import, reviewed)
 	}
 }
+
+// D292 — a tile whose folder was put there by hand is a repository of its
+// own only from xbind's next start. Following a repository makes it one at
+// once: what its manager is told to do next (link the files to the
+// repository's history, in the tile's terminal) needs a repository there,
+// and the listing says how the work tree stands instead of git's refusal.
+func TestAttachMakesTheFolderARepository(t *testing.T) {
+	b, st, _, _ := attachFx(t)
+	mallory := principalFor(t, st, "mallory")
+	dir := filepath.Join(b.Reg.Root, attachTile)
+	if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if isRepo(dir) {
+		t.Fatal("premise: the folder is no repository")
+	}
+	code, out := attachCall(t, b, mallory, `{"tile":"`+attachTile+`","source":"`+srcSame+`"}`)
+	if code != 200 || out["item"] == nil {
+		t.Fatalf("the act: %d %v", code, out)
+	}
+	if !isRepo(dir) {
+		t.Fatal("the folder is still no repository after it follows one")
+	}
+	wt := out["item"].(map[string]any)["workTree"].(map[string]any)
+	if wt["error"] != nil || wt["linked"] != false || wt["adopted"] != true || wt["dirty"] != false {
+		t.Errorf("the item's workTree: %v", wt)
+	}
+	if body, _ := os.ReadFile(filepath.Join(dir, "index.html")); string(body) != attachFiles["index.html"] {
+		t.Errorf("the tile's own file: %q", body)
+	}
+}

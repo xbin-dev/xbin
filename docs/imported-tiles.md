@@ -218,6 +218,10 @@ Then the deployment is added as on any tile: it follows the work tree with
 live reload, at `/c/<tile>+dev/`, with its own empty data. From here the
 folder is yours: edit, commit, branch, run a coding agent, as on any tile.
 `main` keeps running the repository's version whatever you do there.
+A deployment added without live reload (`bx deployment add dev`, no
+`--attach`) runs a checkpoint of the folder: `bx live-reload resume <tile>
+--to dev` makes it follow your saves, and `bx deploy --to dev` ships them
+once.
 
 - **Nothing is fetched** for it: the files come from what xbind already
   holds.
