@@ -5473,14 +5473,40 @@ here: cut from the old end, never reword.
       ten kinds of caller and asserts a refusal changes nothing.
     - *A roll back names only a version the tile ran.* `to` is the
       version main runs, an entry of `seen`, or a version the deploy log
-      says an import installed (its entries of how `import` carry the
-      version from their checkpoint's facts; `Plane.ImportRan`). Any other
+      says an import installed (its entries of how `import` name the
+      version each installed — below; `Plane.ImportRan`). Any other
       commit is refused (`unknown-version`), even one the host hands out:
       on some hosts a fork's commit is fetchable by its id through the
       parent repository, so "a commit the repository will give us" is no
       version it published. A version tag the tile never ran is installed
       by pinning the tile to it (a settings change, which asks the
       repository first).
+    - *Each install names its own version (fixed 2026-12-07, found by a
+      run against a real repository).* Which version an entry installed
+      was read from the checkpoint it deployed, and checkpoints are
+      addressed by tree: two versions whose folder holds the same files —
+      the usual case in a repository of several tiles, where most commits
+      and release tags don't touch a given folder — are one checkpoint,
+      which keeps the first one's facts. A tile that followed `master`
+      (04213d0), then the version tags (v0.3.90, the same files), then
+      `master` again had every entry say 04213d0, and a roll back to
+      v0.3.90 was refused; and an install whose files main already ran
+      moved `current` with no entry at all. Now the attempt carries the
+      version xbind fetched and admitted, as it carries its capture's
+      branch (D131): set by the three makers of an import attempt
+      (create, install, attach), journaled (an install xbind restarted
+      under still names it), and written as `Xbin-Ran-*` trailers of the
+      entry (not `Xbin-Import-*`, which mark import commits for `bx import
+      upstream`; an older reader skips keys it doesn't know). Only an
+      entry of how `import` carries one: the log refuses it on another
+      and drops one read there. The entry's `import` and `ImportRan` read
+      the entry's own version — D293's source-and-folder rule included —
+      and the checkpoint's facts only for an entry written before; the
+      checkpoint must still be kept, as before. An install whose files
+      main runs is a deploy like any other, committed at once without the
+      runner, as a static tile's is: nothing is built or restarted, and it
+      has its id, its answer and its entry. Nothing a request names
+      reaches the list: a person's `to` only picks among the entries.
     - *Tags are read as gitsrc reads them.* The policy orders version
       tags with `gitsrc.TagLess` and the follow's prefix (`follow.name` of
       a tags follow: `calendar-`, `tiles/calendar/`, "" the repository's

@@ -290,6 +290,7 @@ type fakeRunner struct {
 	// until closed (a crash test never closes them).
 	before, after chan struct{}
 	started       chan string
+	committed     chan error // each Deploy's commit, as it returns: a test waits on the swap, not the clock
 	commitErrs    []error
 	identical     []bool // each Deploy's Code.Identical
 }
@@ -298,7 +299,7 @@ func (r *fakeRunner) Deploy(ctx context.Context, c *registry.Component, dep stri
 	r.mu.Lock()
 	r.deploys = append(r.deploys, c.Path+"/"+dep+"@"+code.Tree)
 	r.identical = append(r.identical, code.Identical)
-	fail, before, after, started := r.fail, r.before, r.after, r.started
+	fail, before, after, started, committed := r.fail, r.before, r.after, r.started, r.committed
 	r.mu.Unlock()
 	progress("build", "running", nil)
 	if started != nil {
@@ -315,6 +316,9 @@ func (r *fakeRunner) Deploy(ctx context.Context, c *registry.Component, dep stri
 	r.mu.Lock()
 	r.commitErrs = append(r.commitErrs, err)
 	r.mu.Unlock()
+	if committed != nil {
+		committed <- err
+	}
 	if after != nil {
 		<-after
 	}

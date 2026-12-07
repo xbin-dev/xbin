@@ -117,10 +117,10 @@ func (s *importSwap) applyAttach(p *Plane, r *Record) error {
 // InstallImport installs version f of tile's source, fetched into st, on
 // main: it records the version's checkpoint (feed import), judges it, and
 // queues the deploy (how import) through the usual build, health check and
-// swap. It answers the deploy's id — WaitImport follows it — or 0 when
-// nothing was to deploy: the version's tree is the one main runs (a commit
-// that changed another folder of the repository), and `current` moved at
-// once.
+// swap. It answers the deploy's id, which WaitImport follows. When the
+// version's tree is the one main runs (a commit that changed another folder
+// of the repository) nothing is built or restarted: that deploy has
+// committed, `current` with it, or failed by the time this returns.
 //
 // The record's `current` moves, and o.Hold or o.ClearHold applies, in the
 // commit of the swap; a failed deploy leaves main and the import as they
@@ -195,15 +195,35 @@ func (p *Plane) InstallImport(ctx context.Context, tile string, f gitsrc.Fetched
 	swap := &importSwap{spec: im.Spec, version: p.versionOf(f, by).Version, by: by, hold: o.Hold, clearHold: o.ClearHold}
 
 	if *d.Checkpoint == tree && d.State != "failed" && p.tail(tile, main) == nil && !p.down(in.c, main) {
-		// The files main runs are this version's already: no deploy, the
-		// import alone moves.
-		rec, err := p.commit(in, nil, func(r *Record) error { return swap.apply(p, r) })
-		if err != nil {
+		// The files main runs are this version's already: nothing is built,
+		// restarted or rescanned, and the import alone moves — by a deploy
+		// all the same, whose log entry names the version as every
+		// install's does: what a roll back may name.
+		a := in.newAttempt(checkpoint.HowImport, main, tree)
+		a.Feed, a.imp, a.Ran, a.same = checkpoint.FeedImport, swap, ranOf(im.Source, f), true
+		if err := p.accept(ctx, tile, in.rec, a); err != nil {
 			return 0, opError(tile, err)
 		}
+		rec, err := p.commit(in, nil, func(r *Record) error {
+			r.NextDeploy = max(r.NextDeploy, a.ID+1)
+			return swap.apply(p, r)
+		})
+		if err != nil {
+			p.discard(a) // nothing moved: as an operation that didn't commit
+			return 0, opError(tile, err)
+		}
+		p.q.mu.Lock()
+		a.Swapped, a.Phase = true, "swap"
+		if t := p.q.tiles[tile]; t != nil {
+			if werr := p.writeJournalLocked(tile, t); werr != nil {
+				warn("journaling a swap", tile, werr)
+			}
+		}
+		p.q.mu.Unlock()
 		p.publishRecord(tile, rec, by, []string{"import"})
 		p.syncView(ctx, tile, rec) // import/main moves to the version, though no file did (import_chain.go)
-		return 0, nil
+		p.finish(a, resultOK, nil)
+		return a.ID, nil
 	}
 	if tail := p.tail(tile, main); tail != nil {
 		p.q.mu.Lock()
@@ -216,7 +236,7 @@ func (p *Plane) InstallImport(ctx context.Context, tile string, f gitsrc.Fetched
 	}
 	p.prep.put(tile, preparation{tree: tree, pc: pc})
 	a := in.newAttempt(checkpoint.HowImport, main, tree)
-	a.Feed, a.imp = checkpoint.FeedImport, swap
+	a.Feed, a.imp, a.Ran = checkpoint.FeedImport, swap, ranOf(im.Source, f)
 	if err := p.accept(ctx, tile, in.rec, a); err != nil {
 		return 0, opError(tile, err)
 	}
@@ -262,9 +282,9 @@ func (p *Plane) importReview(c *registry.Component, tile string, pc *registry.Pi
 
 // WaitImport waits for deploy of tile, an id InstallImport answered, to
 // finish: ok when it installed the version, errText the reason when it
-// failed or was cancelled (main keeps running what it ran). Deploy 0 — the
-// install that needed none — is ok at once. err is ctx's, or an id the tile
-// never had.
+// failed or was cancelled (main keeps running what it ran). Deploy 0 (none:
+// InstallImport no longer answers it) is ok at once. err is ctx's, or an id
+// the tile never had.
 func (p *Plane) WaitImport(ctx context.Context, tile string, deploy int64) (ok bool, errText string, err error) {
 	if deploy == 0 {
 		return true, "", nil

@@ -1024,7 +1024,9 @@ The rules for an agent working on a tile, beyond the workspace `AGENTS.md`:
   the tile's wait, or when a tile manager presses Update now — or when a
   manager **rolls back** to a commit it ran (updates are then held). Each
   such deploy is in the log with `how: "import"` and the commit it
-  installed; a failed one leaves `main` as it was. The updates, their
+  installed (`import`), its own even where two commits have the same files
+  and so one checkpoint; one that changed no file builds and restarts
+  nothing. A failed one leaves `main` as it was. The updates, their
   clock and who is told: [imported-tiles.md](/docs/imported-tiles.md#updates).
 - **Removing and re-creating.** A tile created at a path never inherits a
   removed tile's deployments: creation drops the path's deployment record, so

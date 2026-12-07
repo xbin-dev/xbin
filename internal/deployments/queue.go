@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/checkpoint"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -72,6 +73,12 @@ type attempt struct {
 	Phase           string `json:"phase,omitempty"`
 	Error           string `json:"error,omitempty"`
 	Branch          string `json:"branch,omitempty"` // the work tree's branch at this attempt's capture (D131)
+	// Ran is the version an install of an import installs (how import): the
+	// commit xbind fetched and admitted, never one a request named. Its
+	// deploy-log entry names it (D289), journaled so that the entry written
+	// after a restart still does; the checkpoint's facts name the first
+	// version recorded with its tree.
+	Ran *checkpoint.ImportFacts `json:"ran,omitempty"`
 	// Pointer is pointerRequest when the record's pointer was written at
 	// request time; Swapped, when the swap committed it.
 	Pointer string `json:"pointer,omitempty"`

@@ -189,7 +189,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   workspace's defaults are `imports: {mode, wait, every}` of `GET/PUT
   /workspace-settings`. **Additive:** `GET /imports` items gain `next` and
   `installing`; the deploy log's import entries `import: {commit, tag?,
-  subject?}`; `GET /alerts` the kinds `import-update`, `import-review`,
+  subject?}`, the version each install installed — every install has one,
+  also of a version whose files main already ran (it builds and restarts
+  nothing), and two versions with the same files are each named by their
+  own; `GET /alerts` the kinds `import-update`, `import-review`,
   `import-failed`, `import-unreachable` for the tile's managers (and one
   push notice each, kinds `tile.import-…`); the `imports` event the ops
   `checked`, `available`, `installing`, `updated`, `failed`, `review`,
