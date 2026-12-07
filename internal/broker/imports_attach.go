@@ -75,6 +75,10 @@ type attachBody struct {
 	// protected primary.
 	Expect string `json:"expect"`
 	Seq    *int64 `json:"seq"`
+	// Commit is the version the dry run answered (its full commit): the act
+	// is refused when the source names another now — a release retagged, a
+	// branch moved — so the tile follows what its manager looked at (D292).
+	Commit string `json:"commit"`
 }
 
 // planeRefusal answers an error of the plane on an imports route: its
@@ -93,7 +97,7 @@ func planeRefusal(w http.ResponseWriter, err error) {
 }
 
 // POST /imports/attach {tile, source, follow?, policy?, dryRun?, expect?,
-// seq?} — make the tile at tile follow a repository, or a folder of one: its
+// seq?, commit?} — make the tile at tile follow a repository, or a folder of one: its
 // main runs that code from then on, and updates with it; its path, data,
 // grants, deployments and files stay. Tile managers, in their own session.
 //
@@ -160,6 +164,11 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 	if f := body.Follow; f != nil && f.Kind != "" && f.Kind != src.Follow.Kind {
 		importRefusal(w, http.StatusBadRequest, "ref", fmt.Sprintf("%s has no %s %q to follow.", src.Spec,
 			map[string]string{gitsrc.FollowBranch: "branch", gitsrc.FollowPin: "tag or commit", gitsrc.FollowTags: "version tags"}[f.Kind], f.Name))
+		return
+	}
+	if c := strings.TrimSpace(body.Commit); c != "" && !body.DryRun && c != res.Version.Commit {
+		importRefusal(w, http.StatusConflict, "moved", fmt.Sprintf("%s names %s now, not the %s you looked at: look at what changes again, then follow it.",
+			src.Spec, shortCommit(res.Version.Commit), shortCommit(c)))
 		return
 	}
 	// A dry run's version lands in a stage of its own, removed again; the

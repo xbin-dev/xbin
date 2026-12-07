@@ -109,6 +109,16 @@ With `bx`, in a terminal: `bx import github.com/acme/tiles/calendar` (it
 shows what it would create and asks), `bx import ls`, `bx import status
 apps/calendar` ([bx.md](/docs/bx.md)).
 
+In the shell: right-click → **Create a new tile** → **Import from git**.
+Paste the source; the dialog looks it up and shows what it found — the
+tile's title, the repository and folder, what it will follow (the version
+tags first when the repository has them, their prefix shown:
+`version tags calendar-v… (newest calendar-v1.3.0)`), the version, whether
+it has a backend and what it asks for — or why it can't be imported here.
+Enter imports it; the tile appears on the screen with its window on the
+Deploy panel, whose **Source** section says where its code comes from and
+how it updates.
+
 ## What must be at the folder
 
 - An `xbin.json`, or an `index.html`, at the folder you name (the
@@ -300,6 +310,12 @@ curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X POST "$XBIN_URL/api/xbin/impor
 - `expect` (the dry run's `checkpoint`) and `seq` (its `seq`) make the act
   refuse anything else than what you looked at; on a protected primary
   they are required.
+
+In the tile window: **Deploy** → *tile-wide* → **Follow a git
+repository…** (offered to tile managers, in their own session). Paste the
+source; the dialog says what changes — identical, or how many files differ,
+with the difference to look at — and **Follow** does the act above with
+the dry run's `checkpoint` and `seq`.
 
 Putting the tile's code into the repository in the first place is your own
 git's work: copy the tile's files into a folder of the repository, commit,

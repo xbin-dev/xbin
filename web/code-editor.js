@@ -411,6 +411,12 @@ export class FileBuffer {
     }
     if (rev && rev !== m.base && this.stale !== rev) { this.stale = rev; this._changed(); }
   }
+  /** recheck(): read the file whole again — what may be done to it changed (an imported tile's folder was filled, D292), its bytes perhaps not. */
+  async recheck() {
+    if (this.dead) return;
+    const r = await getFile(this.component, this.path);
+    if (!this.dead) this._fromDisk(r);
+  }
   _setWritable(on) {
     this.writable = on;
     this._dispatch({ effects: this._ro.reconfigure(EditorState.readOnly.of(!on)) });

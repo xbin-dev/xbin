@@ -89,7 +89,16 @@ func TestAttachRoute(t *testing.T) {
 		t.Fatal("the dry run opted the tile in")
 	}
 
-	code, out = attachCall(t, b, mallory, `{"tile":"`+attachTile+`","source":"`+srcSame+`","expect":"`+fmt.Sprint(out["checkpoint"])+`","seq":0,"policy":{"mode":"notify"}}`)
+	// the act names the commit the dry run answered (D292, the tile window sends it): another is refused before anything changes
+	reviewed, checkpoint := fmt.Sprint(out["version"].(map[string]any)["commit"]), fmt.Sprint(out["checkpoint"])
+	code, moved := attachCall(t, b, mallory, `{"tile":"`+attachTile+`","source":"`+srcSame+`","expect":"`+checkpoint+`","seq":0,"commit":"`+strings.Repeat("0", 40)+`"}`)
+	if code != http.StatusConflict || moved["refusal"] != "moved" || !strings.Contains(fmt.Sprint(moved["error"]), "not the 0000000 you looked at") {
+		t.Fatalf("an act naming another commit: %d %v", code, moved)
+	}
+	if dp.Lookup(attachTile).State != deployments.RecordNone {
+		t.Fatal("the refused act opted the tile in")
+	}
+	code, out = attachCall(t, b, mallory, `{"tile":"`+attachTile+`","source":"`+srcSame+`","expect":"`+checkpoint+`","seq":0,"commit":"`+reviewed+`","policy":{"mode":"notify"}}`)
 	if code != 200 || out["deploy"] == float64(0) || out["item"] == nil {
 		t.Fatalf("the act: %d %v", code, out)
 	}

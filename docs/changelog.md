@@ -134,8 +134,6 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   folder of that repository (a monorepo's `tiles/calendar`), and is told the
   next steps: merge, tag a release, `bx import attach`. xbind is not involved
   ([bx.md](/docs/bx.md#notes-per-command)).
-  never forces a push, and asks before pushing (or needs `--yes`). xbind is
-  not involved ([bx.md](/docs/bx.md#notes-per-command)).
 - **Changing an imported tile, and making an existing tile one** (D292,
   [imported-tiles.md](/docs/imported-tiles.md#changing-an-imported-tile)).
   **The editable deployment:** `POST /deployments/add` that reads the work
@@ -171,6 +169,20 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-06
 
+- **Imported tiles in the shell and the tile window** (D290, D292,
+  [imported-tiles.md](/docs/imported-tiles.md)). Create a new tile →
+  Import from git imports a repository or a folder of one in one act; the
+  Deploy panel's Source section, its acts and the status bar's chip follow
+  the tile's `imports` events; **Follow a git repository…** (Deploy →
+  tile-wide, tile managers) makes an existing tile follow one; an editable
+  deployment's row says how its files stand to the import, with the git
+  commands to copy. `GET /api/xbin/imports/resolve` now also answers
+  `tagPrefix`, the release tags' prefix (`calendar-` of `calendar-v1.2.0`;
+  `""` for the repository's own or none), whatever the source follows, and
+  `POST /api/xbin/imports/attach` takes `commit` (the dry run's
+  `version.commit`): an act whose source names another version now is
+  refused with 409 `moved`. Additive
+  ([protocol/imports.md](/docs/protocol/imports.md)).
 - **The tile window has an Assistant** (D287). A coding assistant beside
   the editor: **Assist** in the window's tool strip, **Assistant** in a
   file's head, or Ctrl/Cmd+L in the editor (which also adds the selection

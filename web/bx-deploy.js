@@ -61,8 +61,11 @@ import * as dsPanel from '/vendor/deploy-panel.js';
 import * as branch from '/vendor/deploy-branch.js';
 import * as DI from '/vendor/deploy-import.js';
 import '/vendor/bx-import-source.js';
-import { importItem, ensureImport, watchImport, loadImport } from '/vendor/import-store.js';
-import { WORDS as IW, editableName, editableParts, versionText } from '/vendor/import-model.js';
+import '/vendor/bx-import-follow.js';
+import { importItem, ensureImport, watchImport, loadImport, setImportItem } from '/vendor/import-store.js';
+import { WORDS as IW, FOLLOW, editableName, editableParts, versionText, workTreeView, fillsSentence, detachedLine } from '/vendor/import-model.js';
+import { standingCss, standingLine, standingBlock } from '/vendor/deploy-import-view.js';
+import { refreshFrameInfo } from '/vendor/frame-info.js';
 
 const ds = { ...dsState, ...dsPanel };
 
@@ -136,9 +139,11 @@ export class BxDeployments extends LitElement {
     _said: { state: true },   // the last result, in the polite live region
     _drill: { state: true },  // narrow: the main pane is shown instead of the side list
     _imp: { state: true },    // the tile's import (GET /imports item, import-store.js), or null
+    _following: { state: true }, // Follow a git repository… is open (<bx-import-follow>, D292)
+    _detached: { state: true },  // the version main kept when this panel stopped following its repository
   };
 
-  static styles = [scrollCss, codeCss, css`
+  static styles = [scrollCss, codeCss, standingCss, css`
     /* UI text in the UI face; checkpoints, names and code in the code face (D184) */
     :host { display: flex; flex-direction: column; height: 100%; min-height: 0; font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif);
       color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); }
@@ -275,12 +280,14 @@ export class BxDeployments extends LitElement {
   }
   get _imported() { return !!this._imp?.import; }
   // the view models, as an imported tile's panel draws them (deploy-import.js)
-  _acts(s, name, o) { return DI.actions(ds.panelActions(s, name, o), s, name, this._imported); }
+  _acts(s, name, o) { const a = DI.actions(ds.panelActions(s, name, o), s, name, this._imported); return name ? a : DI.tileWide(a, s, this._imported); }
+  // how the work tree stands to the import, for an editable deployment's row and page (D292)
+  _standing(s, name) { return DI.standing(s, name, this._imported, workTreeView(this._imp?.workTree)); }
   _head(s, o) { return DI.header(ds.panelHeader(s, o), s, this._imported); }
   _logRows(s, name, o) { return DI.logRows(ds.logRows(s, name, this._log, o), s, name, this._imported); }
   updated(ch) {
     if (ch.has('component') && this.component && this.component !== this._for) {
-      Object.assign(this, { _state: null, _sel: undefined, _log: null, _undo: null, _review: null, _error: '', _said: '' });
+      Object.assign(this, { _state: null, _sel: undefined, _log: null, _undo: null, _review: null, _error: '', _said: '', _following: false, _detached: '' });
       this._load();
     }
   }
@@ -399,6 +406,7 @@ export class BxDeployments extends LitElement {
           const cur = dry.body.state?.tile === this.component ? dry.body.state : s;
           this._state = cur;
           const c = ds.confirmation(op, { state: cur, impact: dry.body.impact, deployment: x.deployment, ...x }, this._opts());
+          if (dry.body.impact?.fills) c.spec = { ...c.spec, message: [fillsSentence(dry.body.impact.fills), c.spec.message].filter(Boolean).join('\n') }; // an imported tile's folder, filled first (D292): said first
           let values, err;
           for (;;) {
             const a = await this._ask(err ? { ...c.spec, error: err } : c.spec);
@@ -551,6 +559,21 @@ export class BxDeployments extends LitElement {
     return done;
   }
 
+  // the tile follows a repository now (or will, once its backend's deploy
+  // goes through: the imports event says so): its row and item again
+  async _followed(d) {
+    const tile = this.component;
+    this._detached = '';
+    await refreshFrameInfo(tile).catch(() => { });
+    if (d?.item?.import) setImportItem(tile, d.item);
+    else {
+      loadImport(tile, { force: true });
+      // a backend's deploy runs on: said here until its imports event brings the Source section
+      if (d?.deploy) this._said = FOLLOW.deploying;
+    }
+    this._load();
+  }
+
   async _reassign() {
     const s = this._state;
     if (!this.frame?._ask) return null;
@@ -618,6 +641,7 @@ export class BxDeployments extends LitElement {
       case 'deliveries': case 'alwaysOn': return this._run(op, { deployment: X, on: !a.on, quiet: a.on });
       case 'open': window.open(ds.overview(s, X, o).url, '_blank'); return true;
       case 'reassign': return this._reassign();
+      case 'followRepo': this._following = true; return true; // Follow a git repository… (D292): its own dialog
       case 'protect': case 'unprotect': return this._run(op);
       case 'blockEdges': return this._blockEdges();
       case 'vaultCopy': return this._vaultCopy(X);
@@ -630,6 +654,7 @@ export class BxDeployments extends LitElement {
   _select(name) {
     this._sel = name; this._review = null; this._error = ''; this._log = null; this._drill = true;
     if (name === '' || (this._tab === 'view' && dep(this._state, name)?.primary)) this._tab = 'overview';
+    if (this._standing(this._state, name)) loadImport(this.component, { force: true }); // commits made in a terminal since: the standing asked again
     this._loadLog();
   }
 
@@ -668,6 +693,7 @@ export class BxDeployments extends LitElement {
     if (this._imported && !h.text && !h.actions.length && !h.offers?.length && !this._error && !this._said) return nothing;
     return html`<div class="head">
       ${s.record ? html`<div class="sentence">${h.text}</div>` : nothing}
+      ${this._detached && !this._imported && s.liveReload !== (s.primary || 'main') ? html`<div class="sentence" data-detached>${detachedLine(this._detached, !!s.liveReload)}</div>` : nothing}
       ${!s.record || !h.actions.length ? nothing : html`<div class="btns">${h.actions.map((a) => this._button(a))}</div>${this._whys(h.actions)}`}
       ${!h.offers?.length ? nothing : html`<div class="btns offers" aria-label="Follow the branch">${h.offers.map((a) => this._button(a))}</div>${this._whys(h.offers)}`}
       ${this._error ? html`<div class="err" role="alert"><bx-icon name="error"></bx-icon>${this._error}</div>` : nothing}
@@ -676,7 +702,7 @@ export class BxDeployments extends LitElement {
   }
 
   _zero(s, o) {
-    return html`<div class="zero">${ds.zeroPanel(s, o).map((p) => html`<div>
+    return html`<div class="zero">${DI.zero(ds.zeroPanel(s, o), s, this._imported).map((p) => html`<div>
       <div><b>${p.lead}</b> — ${p.text}</div>
       ${p.id ? html`<div class="btns" style="margin-top:6px">${this._button({ ...p, label: p.lead })}</div>${p.enabled || !p.why ? nothing : html`<div class="why">${p.why}</div>`}` : nothing}
     </div>`)}</div>`;
@@ -691,6 +717,7 @@ export class BxDeployments extends LitElement {
           ${r.target ? html`<span class="pill target" title=${ds.TAG.devApiTitle(s, r.name)}>${ds.TAG.devApi}</span>` : nothing}
           ${r.liveReload ? html`<span class="pill lr" title=${ds.TAG.liveReloadTitle(s, r.name)}>${glyphed(ds.TAG.liveReload, ds.TAG.liveReloadIcon)}</span>` : nothing}</span>
         <span class="m"><span class=${r.code === DI.WORDS.runsImport ? '' : 'mono'}>${glyphed(r.code, r.icon)}</span> · ${this._status(r.status)}${r.lastDeployFailed ? html` · <span class="bad">last deploy failed</span>` : nothing}</span>
+        ${standingLine(this._standing(s, r.name))}
         ${r.data || r.deliveries || r.branch ? html`<span class="m">${r.branch ? html`<bx-icon name="branch"></bx-icon> <span class="mono">${r.branch}</span>${r.data || r.deliveries ? ' · ' : ''}` : nothing}${[r.data, r.deliveries].filter(Boolean).join(' · ')}</span>` : nothing}
       </button>`)}
       ${this._imported && !DI.editables(s).length ? this._editableRow(s, add) : html`<button class="row add" ?disabled=${!add.enabled || this._busy} title=${add.why || nothing}
@@ -735,7 +762,8 @@ export class BxDeployments extends LitElement {
     return html`<div class="kv">${v.lines.map(([k, t, icon]) => html`<span class="k">${k}</span><span>${glyphed(t, icon)}</span>`)}
         <span class="k">url</span><span><a href=${v.url} target="_blank" rel="noopener">${v.url}</a></span></div>
       ${v.gitLine ? html`<div class="git">${v.gitLine} <button class="btn" @click=${() => navigator.clipboard?.writeText('git fetch xbin-deploy')}
-          aria-label="copy git fetch xbin-deploy">copy</button><div class="why">${v.gitNote}</div></div>` : nothing}`;
+          aria-label="copy git fetch xbin-deploy">copy</button><div class="why">${v.gitNote}</div></div>` : nothing}
+      ${standingBlock(this._standing(s, name), (t) => navigator.clipboard?.writeText(t))}`;
   }
 
   _logTab(s, o, name) {
@@ -807,11 +835,13 @@ export class BxDeployments extends LitElement {
     const s = this._state, o = this._opts();
     if (!s) return html`<div class="pane muted">${this._loaded ? this._loadError : '…'}</div>`;
     const src = this._imported ? html`<bx-import-source tile=${s.tile} .frame=${this.frame} .deploying=${dep(s, s.primary || 'main')?.status?.deploying || null}
-      @bx-import-diff=${(e) => this._importDiff(e.detail)} @bx-import-log=${() => this._importLog()} @bx-import-detached=${() => this._load()}
+      @bx-import-diff=${(e) => this._importDiff(e.detail)} @bx-import-log=${() => this._importLog()} @bx-import-detached=${(e) => { this._detached = e.detail?.version || ''; this._load(); }}
       @bx-import-acted=${() => { if (this._review?.op === DI.IMPORT_OP) this._review = null; }}></bx-import-source>` : nothing;
-    if (!s.record) return html`${src}${this._header(s, o)}${this._zero(s, o)}`;
+    const fl = this._following ? html`<bx-import-follow open tile=${s.tile} @bx-import-followed=${(e) => this._followed(e.detail)}
+      @bx-import-follow-close=${() => { this._following = false; }}></bx-import-follow>` : nothing;
+    if (!s.record) return html`${src}${fl}${this._header(s, o)}${this._zero(s, o)}`;
     const drill = this._drill; // the drill-down applies only while the panel is narrow (@container dbody)
-    return html`${src}${this._header(s, o)}
+    return html`${src}${fl}${this._header(s, o)}
       <div class=${'body' + (drill ? ' drill' : '')}>
         ${this._side(s, o)}
         <section class="main">
@@ -858,6 +888,9 @@ export class BxDeployments extends LitElement {
       get imported() { return el._imported; },
       createEditable: () => el.createEditable(),
       source() { return el.renderRoot?.querySelector('bx-import-source')?.testApi?.() ?? null; }, // the Source section (D290)
+      follow() { return el.renderRoot?.querySelector('bx-import-follow')?.testApi?.() ?? null; }, // Follow a git repository… (D292)
+      standing(name) { const v = el._standing(s(), name); return v ? { facts: v.facts, blocks: v.blocks.map((b) => b.text + (b.code ? ` ${b.code}${b.after || ''}` : '')), commands: v.blocks.flatMap((b) => b.commands || []) } : null; },
+      get detached() { return el.renderRoot?.querySelector('[data-detached]')?.textContent.trim() || ''; },
     };
   }
 }

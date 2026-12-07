@@ -16,7 +16,7 @@ of a row say who may call it.
 GET    /imports/resolve            whoever may create a tile. ?source=<text>[&ref=<branch|tag|commit|latest>]
                                    → {source: {spec, url, folder, follow: {kind, name?}},
                                    defaultBranch, tags: [version tags, newest
-                                   first, at most 50], version: {commit, tag?,
+                                   first, at most 50], tagPrefix, version: {commit, tag?,
                                    subject, committed}, tile: {title?, runtime,
                                    hasIndex, uses: [{target, role}], partition?,
                                    native?} | null, notATile?: "<sentence>",
@@ -29,7 +29,12 @@ GET    /imports/resolve            whoever may create a tile. ?source=<text>[&re
                                    address of a known host (…/tree/<ref>/<folder>).
                                    follow.kind is branch (name: the branch),
                                    tags (the highest version tag) or pin (name:
-                                   one tag or commit). version is the commit
+                                   one tag or commit). tags are the source's
+                                   version tags whatever it follows, and
+                                   tagPrefix their prefix ("calendar-" of
+                                   calendar-v1.2.0; "" for the repository's own
+                                   v1.2.0, or none), so a look-up of a branch
+                                   can offer them too. version is the commit
                                    that names now. tile is what the folder
                                    declares (its xbin.json, and whether an
                                    index.html is there); null with notATile when
@@ -176,7 +181,7 @@ POST   /imports/detach             a tile manager, in their own session. body {t
                                    update is being installed.
 POST   /imports/attach             a tile manager, in their own session. body {tile, source, follow?:
                                    {kind, name?}, policy?: {mode?, wait?},
-                                   dryRun?, expect?, seq?} — make an existing
+                                   dryRun?, expect?, seq?, commit?} — make an existing
                                    tile follow a repository, in place: its main
                                    runs the source's version from then on and
                                    updates with it; its path, data, secrets,
@@ -214,7 +219,10 @@ POST   /imports/attach             a tile manager, in their own session. body {t
                                    without deployments included. expect (the
                                    dry run's checkpoint) and seq refuse an act
                                    on anything else (409); on a protected
-                                   primary both are required (400). Refusals
+                                   primary both are required (400). commit
+                                   (the dry run's version.commit) refuses it
+                                   with 409 moved when the source names
+                                   another version now. Refusals
                                    {error, refusal?}: resolve's own; 403 for
                                    anyone but a tile manager in their own
                                    session, judged before anything dials out;

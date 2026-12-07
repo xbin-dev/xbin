@@ -66,3 +66,24 @@ test('the primary\'s deploy log has no Roll back; dev\'s keeps its own', () => {
   assert.ok(DI.logRows(before, s, 'main', true).every((r) => !r.rollback));
   assert.equal(DI.logRows(before, s, 'dev', true), before);
 });
+
+test('Follow a git repository…: a tile manager in their own session, on a tile that follows none (D292)', () => {
+  const mgr = (s) => ({ ...s, caller: { ...s.caller, manager: true } });
+  const acts = panelActions(mgr(onDev()), '', opts);
+  assert.deepEqual(ids(DI.tileWide(acts, mgr(onDev()), false)).slice(-1), ['followRepo']);
+  assert.equal(DI.tileWide(acts, mgr(onDev()), false).at(-1).label, 'Follow a git repository…');
+  assert.equal(DI.tileWide(acts, onDev(), false), acts, 'not a tile manager: nothing');
+  assert.equal(DI.tileWide(acts, mgr(onDev()), true), acts, 'imported already: nothing');
+  assert.equal(DI.tileWide(acts, { ...mgr(onDev()), import: { spec: 'x' } }, false), acts, 'the state says it is imported: nothing');
+  assert.equal(DI.tileWide(acts, { ...mgr(onDev()), caller: { ...mgr(onDev()).caller, humanSession: false } }, false), acts, 'an agent\'s or a tile\'s session: nothing');
+  const z = DI.zero([{ id: 'pause', lead: 'Pause live reload' }], mgr(onDev()), false);
+  assert.deepEqual(z.map((e) => e.id), ['pause', 'followRepo'], 'the zero state offers it too');
+});
+
+test('how the work tree stands to the import: on an editable deployment only', () => {
+  const view = { facts: ['1 commit not in the repository'], blocks: [] };
+  assert.equal(DI.standing(onDev(), 'dev', true, view), view);
+  assert.equal(DI.standing(onDev(), 'main', true, view), null, 'the primary runs the import');
+  assert.equal(DI.standing(onDev(), 'dev', false, view), null, 'not imported');
+  assert.equal(DI.standing(onDev(), 'dev', true, null), null);
+});

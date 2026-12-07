@@ -136,11 +136,24 @@ export function repoLink(rec) {
 }
 
 // followParts(follow, opts): what an import follows — "branch main",
-// "version tags", "only v1.2.0 (pinned)"; opts.newest adds "(newest v1.3.0)"
+// "version tags", "only v1.2.0 (pinned)"; opts.newest adds "(newest v1.3.0)".
+// A tags follow's prefix (follow.name, "calendar-") shows as the tags' form,
+// "version tags calendar-v…", from a tag of theirs (opts.newest, opts.sample)
 export function followParts(f, opts = {}) {
-  if (f?.kind === 'tags') return opts.newest ? ['version tags (newest ', { mono: opts.newest }, ')'] : ['version tags'];
+  if (f?.kind === 'tags') {
+    const form = tagsForm(f.name, opts.newest || opts.sample);
+    return [...(form ? ['version tags ', { mono: form }] : ['version tags']), ...(opts.newest ? [' (newest ', { mono: opts.newest }, ')'] : [])];
+  }
   if (f?.kind === 'pin') return ['only ', { mono: pinText(f.name) }, ' (pinned)'];
   return ['branch ', { mono: f?.name || 'main' }];
+}
+// tagsForm(prefix, tag): "calendar-v…" for the prefix calendar- whose tags
+// read calendar-v1.2.0, "calendar@…" for calendar@1.2.0; '' without a prefix
+export function tagsForm(prefix, tag) {
+  const p = String(prefix || '');
+  if (!p) return '';
+  const rest = String(tag || '').startsWith(p) ? String(tag).slice(p.length) : 'v';
+  return `${p}${/^v/i.test(rest) ? rest[0] : ''}…`;
 }
 const isHex = (s) => /^[0-9a-f]{7,40}$/i.test(String(s || ''));
 const pinText = (name) => (isHex(name) && String(name).length > 12 ? short(name) : String(name || ''));
@@ -249,7 +262,9 @@ export function stateOf(item, opts = {}) {
   if (!rec) return 'upToDate';
   if (rec.follow?.kind === 'pin') return 'pinned';
   if (rec.hold) return 'held';
-  if (opts.installing) return 'installing';
+  // an install of the version main runs now is over (the item may say so a moment after its swap)
+  const inst = opts.installing || (item.installing?.commit ? item.installing : null);
+  if (inst && !(inst.commit && inst.commit === rec.current?.commit)) return 'installing';
   if (st.failed?.commit && (!next || next.commit === st.failed.commit) && st.failed.commit !== rec.current?.commit) return 'failed';
   if (st.review?.commit && st.review.commit !== rec.current?.commit) return 'review';
   if (next?.commit && next.commit !== rec.current?.commit) {
@@ -288,7 +303,7 @@ export function sourceView(item, opts = {}) {
   const href = repoLink(rec);
   rows.push({ id: 'repo', label: 'Repository', parts: [{ mono: repoText(rec) }], ...(href ? { href } : {}) });
   if (rec.folder) rows.push({ id: 'folder', label: 'Folder', parts: [{ mono: rec.folder }] });
-  rows.push({ id: 'follows', label: 'Follows', parts: followParts(rec.follow), ...(set ? { action: { id: 'follow', label: WORDS.change } } : {}) });
+  rows.push({ id: 'follows', label: 'Follows', parts: followParts(rec.follow, { sample: rec.current?.tag }), ...(set ? { action: { id: 'follow', label: WORDS.change } } : {}) });
   const by = who(cur.by);
   rows.push({ id: 'version', label: 'Version', parts: [{ mono: versionText(cur) }], subject: cur.subject || '',
     sub: cur.at ? `Installed ${ago(cur.at, now)}${by ? ` by ${by}` : ''}.` : '', title: cur.at ? exact(cur.at) : '' });
@@ -325,8 +340,9 @@ function boxOf(item, kind, { now, upd, set, chk, opts }) {
           ...(chk || upd ? [{ id: 'diff', label: WORDS.whatChanges, commit: next.commit, version: versionText(v) }] : [])] };
     }
     case 'installing': {
-      const c = opts.installing?.commit || next.commit || '';
-      const v = c ? versionOf(item, c, opts.installing?.tag || next.tag) : null;
+      const inst = opts.installing || item.installing || null;
+      const c = inst?.commit || next.commit || '';
+      const v = c ? versionOf(item, c, inst?.tag || next.tag) : null;
       return { kind, tone: 'info', parts: v ? ['Installing ', { mono: versionText(v) }, '…'] : ['Installing an update…'],
         phase: opts.installing?.phase || '', actions: [] };
     }
@@ -378,11 +394,17 @@ export function prevVersion(entries, current, item) {
   return null;
 }
 
-// checkedSaid(item, opts): the line after a person's check
+// checkedSaid(item, opts): the line after a person's check. The check may
+// have started an install (the tile's policy: by themselves, no wait),
+// which may even be over by the answer: opts.before is the commit main ran
+// before the check, opts.deploy the install the answer names.
 export function checkedSaid(item, opts = {}) {
   const kind = stateOf(item, opts);
   if (kind === 'checkFailed') return '';
   if (kind === 'pinned') return newerTags(item).length ? 'Checked: newer tags exist.' : 'Checked: no newer tags.';
+  const cur = item?.import?.current, inst = item?.installing || opts.installing;
+  if (inst?.commit && inst.commit !== cur?.commit) return `Checked: ${versionText(versionOf(item, inst.commit, inst.tag))} is newer. Installing it.`;
+  if (opts.before && cur?.commit && cur.commit !== opts.before) return `Checked: ${versionText(cur)} is newer, and installed.`;
   const n = item?.next?.commit && item.next.commit !== item.import?.current?.commit ? versionText(versionOf(item, item.next.commit, item.next.tag)) : '';
   return n ? `Checked: ${n} is newer.` : 'Checked: no newer version.';
 }
@@ -420,8 +442,9 @@ export function chipView(item, row, opts = {}) {
     return { icon: 'download', text: 'Imported', version: v, tone: '', title: `Imported from ${row.spec}, at ${v}.` };
   }
   const rec = item.import, kind = stateOf(item, opts), cur = versionText(rec.current), next = item.next;
-  const ic = opts.installing?.commit && typeof opts.installing.commit === 'string' ? opts.installing.commit : '';
-  const nv = ic ? versionText(versionOf(item, ic, opts.installing.tag)) : next?.commit ? versionText(versionOf(item, next.commit, next.tag)) : '';
+  const inst = opts.installing || item.installing || null;
+  const ic = inst?.commit && typeof inst.commit === 'string' ? inst.commit : '';
+  const nv = ic ? versionText(versionOf(item, ic, inst.tag)) : next?.commit ? versionText(versionOf(item, next.commit, next.tag)) : '';
   const spec = rec.spec;
   switch (kind) {
     case 'available': case 'installing':
@@ -491,26 +514,34 @@ export function addressProblem(text) {
 }
 
 // followValue(f) / followOf(v): a follow as a select's value and back —
-// "branch:main", "tags", "pin:v1.2.0"
-export const followValue = (f) => (f?.kind === 'tags' ? 'tags' : f?.kind === 'pin' ? `pin:${f.name}` : `branch:${f?.name || 'main'}`);
+// "branch:main", "tags" (the repository's own version tags, or those
+// detected), "tags:calendar-" (the version tags of a prefix), "pin:v1.2.0"
+export const followValue = (f) => (f?.kind === 'tags' ? (f.name ? `tags:${f.name}` : 'tags') : f?.kind === 'pin' ? `pin:${f.name}` : `branch:${f?.name || 'main'}`);
 export function followOf(v) {
   const s = String(v || '');
   if (s === 'tags') return { kind: 'tags' };
   const [k, ...rest] = s.split(':'), name = rest.join(':');
+  if (k === 'tags') return name ? { kind: 'tags', name } : { kind: 'tags' };
   return k === 'pin' ? { kind: 'pin', name } : { kind: 'branch', name: name || 'main' };
 }
-// refOf(value): the resolve route's ref for a follow — a branch's or a tag's name, "latest" for version tags
-export const refOf = (v) => { const f = followOf(v); return f.kind === 'tags' ? 'latest' : f.name; };
+// refOf(value): the resolve route's ref for a follow — a branch's or a tag's
+// name; version tags "latest", or "<prefix>*" for the tags of a prefix
+export const refOf = (v) => { const f = followOf(v); return f.kind === 'tags' ? (f.name ? `${f.name}*` : 'latest') : f.name; };
 
-// followOptions(answer, max): the Follows select — the default branch, the
-// branch the address named, version tags, each version tag pinned (the
-// newest `max`), and a pin the address named
+// followOptions(answer, max): the Follows select — version tags first when
+// the repository has them (their prefix shown: "version tags calendar-v…
+// (newest calendar-v1.3.0)"), the default branch, the branch the address
+// named, each version tag pinned (the newest `max`), and a pin the address
+// named. It starts on what the answer follows: version tags when the
+// address named nothing and the repository has them, else the branch.
 export function followOptions(a, max = 10) {
-  const src = a?.source || {}, f = src.follow || {}, tags = (a?.tags || []).map(String), out = [];
+  const src = a?.source || {}, tags = (a?.tags || []).map(String), out = [];
+  const prefix = typeof a?.tagPrefix === 'string' ? a.tagPrefix : src.follow?.kind === 'tags' ? src.follow.name || '' : '';
+  const f = src.follow?.kind === 'tags' ? { kind: 'tags', ...(src.follow.name || prefix ? { name: src.follow.name || prefix } : {}) } : src.follow || {};
   const add = (follow, parts) => { const value = followValue(follow); if (!out.some((o) => o.value === value)) out.push({ value, label: plain(parts) }); };
+  if (tags.length || f.kind === 'tags') { const t = f.kind === 'tags' ? f : { kind: 'tags', ...(prefix ? { name: prefix } : {}) }; add(t, followParts(t, { newest: tags[0] })); }
   if (a?.defaultBranch) add({ kind: 'branch', name: a.defaultBranch }, followParts({ kind: 'branch', name: a.defaultBranch }));
   if (f.kind === 'branch' && f.name) add(f, followParts(f));
-  if (tags.length || f.kind === 'tags') add({ kind: 'tags' }, followParts({ kind: 'tags' }, { newest: tags[0] }));
   for (const t of tags.slice(0, max)) add({ kind: 'pin', name: t }, followParts({ kind: 'pin', name: t }));
   if (f.kind === 'pin' && f.name) add(f, followParts(f));
   const value = followValue(f.kind ? f : { kind: 'branch', name: a?.defaultBranch });
@@ -562,6 +593,9 @@ export function foundView(a) {
 // answerOf(r): a resolve answer ({status, body}) → {state: 'found', answer} | {state: 'error', error, lines}
 export function answerOf(r) {
   const b = r?.body && typeof r.body === 'object' ? r.body : {};
+  // a tile this host would refuse to import (a backend without isolation,
+  // uses that exist nowhere here): said in place of the card, as a refusal
+  if (r?.status === 200 && b.tile && b.refused?.error) return { state: 'error', error: b.refused.error, lines: String(b.refused.error).split('\n').filter(Boolean), refusal: b.refused.refusal || '' };
   if (r?.status === 200 && b.tile) return { state: 'found', answer: b };
   if (r?.status === 200) {
     const e = b.notATile || 'There is no tile there: it has no xbin.json or index.html.';
@@ -577,10 +611,15 @@ export function answerOf(r) {
 // then never shown. A text that can't be an address is answered without a
 // request. onState({state: 'idle'|'busy'|'found'|'error', text, answer?, error?, lines?}).
 // get(text, ref, signal) → {status, body}.
+// A 429 (xbind asks people to look repositories up less often) is said as
+// xbind words it, and the look-up as one types waits until the time its
+// Retry-After names (else a minute) before it asks by itself again; Enter
+// and a Follows change are a person's own asks, and go at once.
+// get(...) may answer retryAfter (seconds, the header's value).
 export class Lookup {
-  constructor({ get, onState, delay = 400, timers = globalThis }) {
-    this.get = get; this.onState = onState; this.delay = delay; this.timers = timers;
-    this.gen = 0; this.timer = null; this.ctl = null; this.text = '';
+  constructor({ get, onState, delay = 400, timers = globalThis, now = () => Date.now() }) {
+    this.get = get; this.onState = onState; this.delay = delay; this.timers = timers; this.clock = now;
+    this.gen = 0; this.timer = null; this.ctl = null; this.text = ''; this.quietUntil = 0;
   }
   _cancel() {
     this.gen++;
@@ -592,8 +631,8 @@ export class Lookup {
     this._cancel();
     this.text = String(text || '').trim();
     if (!this.text) { this.onState({ state: 'idle', text: '' }); return; }
-    const g = this.gen;
-    this.timer = this.timers.setTimeout(() => { this.timer = null; if (g === this.gen) this.now(this.text); }, this.delay);
+    const g = this.gen, wait = Math.max(this.delay, this.quietUntil - this.clock());
+    this.timer = this.timers.setTimeout(() => { this.timer = null; if (g === this.gen) this.now(this.text); }, wait);
   }
   async now(text, ref = '') {
     this._cancel();
@@ -610,9 +649,85 @@ export class Lookup {
     }
     if (g !== this.gen) return null; // a newer look-up replaced this one
     this.ctl = null;
+    if (r?.status === 429) { const sec = Number(r.retryAfter); this.quietUntil = this.clock() + (Number.isFinite(sec) && sec > 0 ? sec : 60) * 1000; }
     const s = { ...answerOf(r), text: t };
     this.onState(s);
     return s;
   }
   stop() { this._cancel(); }
 }
+
+// ---- the work tree beside the import (D292: GET /imports?tile='s workTree) ----
+
+const UPSTREAM = 'bx import upstream';
+export const LINK_COMMANDS = ['git fetch xbin-deploy', 'git merge --allow-unrelated-histories import/main'];
+export const MERGE_COMMANDS = ['git fetch xbin-deploy', 'git merge import/main'];
+const atLeast = (n) => (n >= 100 ? '100 or more' : String(n)); // xbind counts to 100
+
+// workTreeView(workTree) → null | {facts: [string], blocks: [{text, commands?, code?}]}:
+// how the files an editable deployment runs stand to the import — the
+// deployment's row says the facts ("2 commits not in the repository", "the
+// import is 1 version ahead"), its page the sentences with the commands that
+// act on them, run in the tile's terminal. null while there is nothing to
+// say (never filled, or xbind couldn't tell: its `error`).
+export function workTreeView(wt) {
+  if (!wt?.seeded || wt.error || wt.linked === undefined) return null;
+  const facts = [], blocks = [];
+  if (wt.linked === false) {
+    facts.push('not linked to the repository');
+    blocks.push({ text: 'Your files here are not linked to the repository\'s history yet. Link them once, in the tile\'s terminal:', commands: LINK_COMMANDS });
+  }
+  const ahead = Number(wt.ahead) || 0, behind = Number(wt.behind) || 0;
+  if (wt.linked !== false && ahead > 0) {
+    facts.push(`${atLeast(ahead)} ${ahead === 1 ? 'commit' : 'commits'} not in the repository`);
+    const it = ahead === 1 ? 'it' : 'them';
+    blocks.push({ text: `${ahead === 1 ? 'One commit here is' : `${atLeast(ahead)} commits here are`} not in the repository. Send ${it} as a branch with`, code: UPSTREAM,
+      after: ` in the tile's terminal. Once the repository has ${it}, main gets ${it} with an update.` });
+  }
+  if (wt.linked !== false && behind > 0) {
+    facts.push(`the import is ${atLeast(behind)} ${behind === 1 ? 'version' : 'versions'} ahead`);
+    blocks.push({ text: `The import is ${atLeast(behind)} ${behind === 1 ? 'version' : 'versions'} ahead of your files here. Bring ${behind === 1 ? 'it' : 'them'} in, in the tile's terminal:`, commands: MERGE_COMMANDS });
+  }
+  if (wt.dirty) facts.push('changes not committed');
+  if (!facts.length) facts.push('in step with the import');
+  return { facts, blocks };
+}
+
+// fillsSentence(fills): the add confirmation's line when xbind fills the
+// tile's folder first (the dry run's impact.fills, "<spec>@<version>")
+export const fillsSentence = (fills) => (fills ? `The tile's folder is filled from ${fills} first.` : '');
+
+// ---- following a repository: an existing tile (D292, POST /imports/attach) ----
+
+export const FOLLOW = Object.freeze({
+  title: 'Follow a git repository',
+  action: 'Follow a git repository…',
+  act: 'Follow',
+  showDiff: 'Show the difference',
+  hideDiff: 'Hide the difference',
+  heading: 'What changes',
+  checking: 'Comparing it with what main runs…',
+  // the act answered while a backend's deploy runs on (item null)
+  deploying: 'xbind is deploying the repository\'s version to main. The tile follows the repository once that deploy goes through.',
+});
+
+// attachChanges(dry) → {lines: [string], diff: bool}: the "What changes"
+// block from the attach's dry run — what main runs from now on, whether the
+// repository's version is what main runs, and that the files here stay
+export function attachChanges(dry) {
+  const lines = ['main runs the repository\'s code from now on, and updates with it.'];
+  let diff = false;
+  if (dry?.same === true) lines.push('The repository\'s version is identical to what main runs now.');
+  else if (dry?.same === false) {
+    const n = Number(dry.changed) || 0;
+    lines.push(n ? `${n} ${n === 1 ? 'file differs' : 'files differ'} from what main runs now.` : 'Its files differ from what main runs now.');
+    diff = !!dry.checkpoint;
+  } else if (dry?.note) lines.push(String(dry.note));
+  lines.push('Your files here stay as they are. You change main by getting changes into the repository.');
+  return { lines, diff };
+}
+
+// detachedLine(version, attached): after Stop following, beside the act that
+// makes main follow the work tree again — Resume live reload on main, or
+// Attach live reload to main while live reload is on another deployment
+export const detachedLine = (v, attached = false) => `main keeps running ${v || 'its version'}. ${attached ? 'Attach live reload to main' : 'Resume live reload'} to make this an ordinary tile again.`;

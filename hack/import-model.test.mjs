@@ -210,7 +210,7 @@ test('the create dialog: a folder of a repository', () => {
     ['Asks for', '2 grants. You approve them after the import.']]);
   const f = M.followOptions(a);
   assert.equal(f.value, 'branch:main');
-  assert.deepEqual(f.options.map((x) => x.label), ['branch main', 'version tags (newest v1.3.0)', 'only v1.3.0 (pinned)', 'only v1.2.1 (pinned)', 'only v1.2.0 (pinned)']);
+  assert.deepEqual(f.options.map((x) => x.label), ['version tags (newest v1.3.0)', 'branch main', 'only v1.3.0 (pinned)', 'only v1.2.1 (pinned)', 'only v1.2.0 (pinned)'], 'version tags first, both always offered');
   assert.equal(M.tileName(a, []), 'calendar');
   assert.equal(M.tileName(a, ['apps/calendar', 'apps/calendar-2']), 'calendar-3');
   assert.equal(M.pathFor(a, 'My Calendar'), 'apps/my-calendar');
@@ -233,6 +233,88 @@ test('the create dialog: a whole repository, static, following version tags', ()
   assert.deepEqual(M.followOf('branch:release/1'), { kind: 'branch', name: 'release/1' });
   assert.equal(M.refOf('tags'), 'latest');
   assert.equal(M.refOf('branch:main'), 'main');
+});
+
+test('the Follows select: a monorepo folder whose releases carry a prefix (calendar-v1.3.0)', () => {
+  const a = resolveFolder({ source: { ...resolveFolder().source, follow: { kind: 'tags', name: 'calendar-' } }, tags: ['calendar-v1.3.0', 'calendar-v1.2.0'], tagPrefix: 'calendar-' });
+  const f = M.followOptions(a);
+  assert.equal(f.value, 'tags:calendar-', 'it starts on the version tags, the prefix kept');
+  assert.deepEqual(f.options.map((x) => x.label).slice(0, 3), ['version tags calendar-v… (newest calendar-v1.3.0)', 'branch main', 'only calendar-v1.3.0 (pinned)']);
+  assert.deepEqual(M.followOf(f.value), { kind: 'tags', name: 'calendar-' });
+  assert.equal(M.refOf(f.value), 'calendar-*', 'a look-up of the prefix\'s tags');
+  // the address named the branch: the branch first chosen, the releases still offered first
+  const b = M.followOptions({ ...a, source: { ...a.source, follow: { kind: 'branch', name: 'main' } } });
+  assert.equal(b.value, 'branch:main');
+  assert.equal(b.options[0].value, 'tags:calendar-');
+  // changesets: calendar@1.2.0
+  assert.equal(M.tagsForm('calendar@', 'calendar@1.2.0'), 'calendar@…');
+  assert.equal(M.tagsForm('', 'v1.2.0'), '');
+  // the Source section's Follows row says the form, from the version it runs
+  const it = item({ import: { follow: { kind: 'tags', name: 'calendar-' }, current: { ...item().import.current, tag: 'calendar-v1.2.0' } } });
+  assert.equal(M.plain(M.sourceView(it).rows.find((r) => r.id === 'follows').parts), 'version tags calendar-v…');
+  assert.equal(M.plain(M.sourceView(item({ import: { follow: { kind: 'tags' } } })).rows.find((r) => r.id === 'follows').parts), 'version tags');
+});
+
+test('a look-up of a tile this host would refuse: said in place of the card', () => {
+  const r = M.answerOf({ status: 200, body: resolveFolder({ refused: { refusal: 'uses', error: 'It can\'t be imported: it uses apps/contacts, which doesn\'t exist in this workspace.\nIt can\'t be imported: it uses svc:mail, which doesn\'t exist in this workspace.' } }) });
+  assert.equal(r.state, 'error');
+  assert.equal(r.lines.length, 2);
+  assert.equal(r.refusal, 'uses');
+  assert.equal(M.answerOf({ status: 200, body: resolveFolder() }).state, 'found');
+});
+
+test('an install xbind runs: the item\'s own installing', () => {
+  const it = item({ installing: { commit: C.next, tag: 'v1.3.0', by: 'xbind', deploy: 4 }, state: { seen: [{ commit: C.next, tag: 'v1.3.0', seen: at(-1) }] }, next: { commit: C.next, tag: 'v1.3.0' } });
+  assert.equal(M.stateOf(it), 'installing');
+  assert.equal(M.plain(M.sourceView(it).box.parts), 'Installing v1.3.0…');
+  assert.equal(M.chipView(it, null).version, 'v1.3.0');
+  // a moment after the swap the item may still name the install: main runs it, so it is over
+  const over = item({ installing: { commit: C.next, tag: 'v1.3.0' }, import: { current: { commit: C.next, tag: 'v1.3.0' } } });
+  assert.equal(M.stateOf(over), 'upToDate');
+  assert.equal(M.stateOf(over, { installing: { commit: C.next } }), 'upToDate');
+});
+
+test('the line after a check that installed what it found', () => {
+  const inst = item({ installing: { commit: C.next, tag: 'v1.3.0', by: 'xbind', deploy: 5 } });
+  assert.equal(M.checkedSaid(inst, { before: C.cur }), 'Checked: v1.3.0 is newer. Installing it.');
+  const done = item({ import: { current: { commit: C.next, tag: 'v1.3.0', subject: 'Release 1.3.0' } } });
+  assert.equal(M.checkedSaid(done, { before: C.cur }), 'Checked: v1.3.0 is newer, and installed.');
+  assert.equal(M.checkedSaid(item(), { before: C.cur }), 'Checked: no newer version.');
+});
+
+test('the work tree beside the import (workTree)', () => {
+  assert.equal(M.workTreeView(null), null);
+  assert.equal(M.workTreeView({ seeded: false }), null);
+  assert.equal(M.workTreeView({ seeded: true }), null, 'the listing\'s word alone: nothing computed');
+  assert.equal(M.workTreeView({ seeded: true, linked: true, ahead: 0, behind: 0, dirty: false, error: 'git failed' }), null);
+  assert.deepEqual(M.workTreeView({ seeded: true, linked: true, ahead: 0, behind: 0, dirty: false }).facts, ['in step with the import']);
+  const w = M.workTreeView({ seeded: true, linked: true, ahead: 2, behind: 1, dirty: true });
+  assert.deepEqual(w.facts, ['2 commits not in the repository', 'the import is 1 version ahead', 'changes not committed']);
+  assert.equal(w.blocks[0].code, 'bx import upstream');
+  assert.deepEqual(w.blocks[1].commands, ['git fetch xbin-deploy', 'git merge import/main']);
+  assert.deepEqual(M.workTreeView({ seeded: true, linked: true, ahead: 1, behind: 0 }).facts, ['1 commit not in the repository']);
+  assert.deepEqual(M.workTreeView({ seeded: true, linked: true, ahead: 100, behind: 0 }).facts, ['100 or more commits not in the repository']);
+  const u = M.workTreeView({ seeded: true, adopted: true, linked: false, ahead: 0, behind: 0 });
+  assert.deepEqual(u.facts, ['not linked to the repository']);
+  assert.match(u.blocks[0].text, /^Your files here are not linked to the repository's history yet\./);
+  assert.deepEqual(u.blocks[0].commands, ['git fetch xbin-deploy', 'git merge --allow-unrelated-histories import/main']);
+  for (const x of [w, u]) for (const s of [...x.facts, ...x.blocks.map((b) => b.text)]) assert.ok(!/·/.test(s), s);
+});
+
+test('following a repository: the add\'s fill, What changes, after Stop following', () => {
+  assert.equal(M.fillsSentence('github.com/acme/tiles/calendar@v1.2.0'), 'The tile\'s folder is filled from github.com/acme/tiles/calendar@v1.2.0 first.');
+  assert.equal(M.fillsSentence(''), '');
+  const same = M.attachChanges({ same: true, checkpoint: 'c:1' });
+  assert.deepEqual(same.lines, ['main runs the repository\'s code from now on, and updates with it.', 'The repository\'s version is identical to what main runs now.',
+    'Your files here stay as they are. You change main by getting changes into the repository.']);
+  assert.equal(same.diff, false);
+  const differ = M.attachChanges({ same: false, changed: 3, checkpoint: 'c:2' });
+  assert.equal(differ.lines[1], '3 files differ from what main runs now.');
+  assert.equal(differ.diff, true);
+  assert.equal(M.attachChanges({ same: false, changed: 1, checkpoint: 'c:2' }).lines[1], '1 file differs from what main runs now.');
+  assert.equal(M.attachChanges({ same: null, note: 'apps/x has no deployments yet: main starts running the repository\'s version.' }).lines[1], 'apps/x has no deployments yet: main starts running the repository\'s version.');
+  assert.equal(M.detachedLine('v1.2.0'), 'main keeps running v1.2.0. Resume live reload to make this an ordinary tile again.');
+  assert.equal(M.detachedLine('v1.2.0', true), 'main keeps running v1.2.0. Attach live reload to main to make this an ordinary tile again.');
 });
 
 test('the create dialog\'s errors', () => {
@@ -291,6 +373,26 @@ test('the look-up: a newer look-up replaces an older one\'s answer', async () =>
   release();
   assert.equal(await first, null, 'the older answer is dropped');
   assert.deepEqual(shown, ['github.com/acme/tiles/calendar']);
+});
+
+test('the look-up: a 429 is said, and typing asks again only after the time xbind names', async () => {
+  const timers = clock(), asked = [], states = [];
+  let t = 1000;
+  const L = new M.Lookup({ timers, now: () => t, get: async (x) => { asked.push(x); return asked.length === 1
+    ? { status: 429, retryAfter: '30', body: { error: 'Too many look-ups of repositories: try again in 30 seconds.' } } : { status: 200, body: resolveFolder() }; },
+    onState: (s) => states.push(s) });
+  await L.now('github.com/acme/tiles/calendar');
+  assert.equal(states.at(-1).state, 'error');
+  assert.equal(states.at(-1).error, 'Too many look-ups of repositories: try again in 30 seconds.');
+  L.input('github.com/acme/tiles/calendar2');
+  timers.tick(400); t += 400;
+  await new Promise((r) => setImmediate(r));
+  assert.equal(asked.length, 1, 'typing doesn\'t ask before the time xbind named');
+  timers.tick(29600); t += 29600;
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(asked, ['github.com/acme/tiles/calendar', 'github.com/acme/tiles/calendar2'], 'then it asks');
+  await L.now('github.com/acme/notes');
+  assert.equal(asked.at(-1), 'github.com/acme/notes', 'Enter is a person\'s own ask');
 });
 
 test('the look-up: no address, no request; an empty field is idle', async () => {
