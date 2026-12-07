@@ -163,3 +163,8 @@ test('Follow after the repository moved on: one line naming both versions', () =
   assert.equal(M.movedLine('calendar-v1.1.0', 'calendar-v1.2.0'),
     'The repository moved on since you looked: it names calendar-v1.2.0 now, not calendar-v1.1.0. What changes below is for calendar-v1.2.0.');
 });
+
+test('Stop following says how to follow again, not that it can\'t be undone', () => {
+  const d = M.detachDialog(item());
+  assert.equal(d.message, 'apps/calendar keeps running 3f2a1c9 and stops updating. It becomes a tile you edit here. You can make it follow the repository again later with Follow a git repository in its Deploy panel.');
+});

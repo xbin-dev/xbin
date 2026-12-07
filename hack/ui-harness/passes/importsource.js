@@ -167,7 +167,7 @@ async function importSource(browser) {
   src(page, (s) => s.act('detach'));
   await waitFor(page, (t, s) => !!t.frameFor(s)?.testApi()?.dialog, TILE, { label: 'Stop following: its confirmation' });
   const dlg = await fr(page, TILE, (f) => f.dialog);
-  check(/keeps running 3f2a1c9 and stops updating\. It becomes a tile you edit here\. This can't be undone/.test(dlg?.message || ''), `Stop following asks first (${dlg?.message})`);
+  check(/keeps running 3f2a1c9 and stops updating\. It becomes a tile you edit here\. You can make it follow the repository again later with Follow a git repository in its Deploy panel\.$/.test(dlg?.message || ''), `Stop following asks first (${dlg?.message})`);
   await ishot(page, `import-source-stop-following-confirm-${THEME}`, { fullPage: false });
   await fr(page, TILE, (f) => { f.answerDialog(null, {}); return true; });
   await settle(page);

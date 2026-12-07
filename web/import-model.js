@@ -436,7 +436,7 @@ export function rollbackDialog(item, prev) {
 export function detachDialog(item) {
   const v = versionText(item?.import?.current);
   return { title: 'Stop following this repository',
-    message: `${item?.tile || 'The tile'} keeps running ${v} and stops updating. It becomes a tile you edit here. This can't be undone; import it again to follow the repository again.`,
+    message: `${item?.tile || 'The tile'} keeps running ${v} and stops updating. It becomes a tile you edit here. You can make it follow the repository again later with Follow a git repository in its Deploy panel.`,
     buttons: [{ label: 'Cancel', value: null }, { label: 'Stop following', value: 'ok', danger: true }] };
 }
 
