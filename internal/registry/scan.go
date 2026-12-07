@@ -374,7 +374,7 @@ func (sc *scan) build(rel string, tr tileRead, kept string) {
 		sc.comps[rel], sc.pinned[rel] = composePinned(c, pc, parsed || !hasManifest && c.HasIndex), pc
 	}
 	cc := sc.comps[rel]
-	if cc != nil && len(cc.Manifest.Deps) > 0 {
+	if cc != nil && len(cc.Manifest.Deps) > 0 && !cc.Unfilled { // (an imported tile's empty directory gets no deps/ links: importview.go)
 		if why := depsProblem(sc.r.Root, rel); why != "" { // what deps.Reconcile refuses, once per scan
 			cc.addErr(why)
 		}

@@ -190,7 +190,8 @@ func TestShipDarkClosesOnlyGrowth(t *testing.T) {
 	open, shut := azPlane(), azPlane()
 	shut.OptInClosed = true
 	stays := map[Op]bool{OpRemove: true, OpReset: true, OpUnprotect: true, OpRestart: true, OpRunNow: true, OpPurge: true,
-		OpBranchClear: true}
+		OpBranchClear: true,
+		OpImportCheck: true} // asking an import's source creates nothing; the install it may lead to is closed (D288)
 
 	for _, op := range MutatingActs() {
 		s := Subject{Tile: "apps/crm", Deployment: "dev", Record: true, Seq: 1}

@@ -202,6 +202,9 @@ func (p *Plane) feedCheck(o *op, dep, confirm string, follow bool) (branchCheck,
 	if confirm != "" && confirm != ConfirmOtherBranch {
 		return branchCheck{}, badRequest(fmt.Sprintf("bad request body: confirm takes %q here", ConfirmOtherBranch))
 	}
+	if err := unfilled(o.tile, o.rec); err != nil {
+		return branchCheck{}, err // an imported tile's empty work tree feeds nothing (authz_import.go)
+	}
 	return p.checkBranch(o, dep, o.rec.AssignedBranch(dep), confirm, follow)
 }
 

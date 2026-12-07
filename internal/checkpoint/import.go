@@ -384,3 +384,38 @@ func (s *Store) recordImport(ctx context.Context, dir, q string, req ImportReque
 	s.remember(req.Tile, known)
 	return Result{Checkpoint: m.checkpoint(req.Tree, known), New: !held}, nil
 }
+
+// Remove removes everything the store keeps for tile: its store, its view
+// repository and its materialized trees, under the store lock, and the
+// directories that held them once they are empty. It is the undo of a
+// creation that made the store and was then refused (an import whose code
+// can't be used): never for a tile a deployment record governs.
+func (s *Store) Remove(ctx context.Context, tile string) error {
+	if !cleanRel(tile) || !singleLine(tile) {
+		return fmt.Errorf("checkpoint: bad tile path %q", tile)
+	}
+	release, err := s.acquire(ctx, tile)
+	if err != nil {
+		return err
+	}
+	defer release()
+	trees := s.TreesDir(tile)
+	var first error
+	for _, d := range []string{s.Dir(tile), s.ViewDir(tile), s.viewTmp(tile), s.viewOld(tile), trees} {
+		if err := os.RemoveAll(d); err != nil && first == nil {
+			first = fmt.Errorf("removing the checkpoint store of %s: %w", tile, err)
+		}
+	}
+	handedOut.Range(func(k, _ any) bool {
+		if root := k.(string); filepath.Dir(root) == trees {
+			handedOut.Delete(root)
+		}
+		return true
+	})
+	s.forget(tile)
+	s.parent.Lock()
+	_ = os.Remove(s.storesDir())       // only when empty
+	_ = os.Remove(filepath.Dir(trees)) // .xbin/deploy, only when empty
+	s.parent.Unlock()
+	return first
+}

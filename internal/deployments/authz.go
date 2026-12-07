@@ -78,6 +78,14 @@ const (
 	OpBranchClear    Op = "branch/clear" // branch with branch:null
 )
 
+// The acts on an imported tile's import (D288, authz_import.go): no route of
+// the /deployments family; the /imports routes ask MayManageImport and
+// MayCheckImport, and xbind's own installs carry OpImportManage.
+const (
+	OpImportManage Op = "import/manage" // installing a version, rolling back, holding, settings, stop following
+	OpImportCheck  Op = "import/check"  // asking the source what it publishes now
+)
+
 // rule is a row of the authority table: who may do an act.
 type rule int
 
@@ -122,46 +130,52 @@ type act struct {
 	// acts its deployments tab offers. Every other manager act stays a
 	// person's own session's.
 	frame bool
+	// imp is what the act is to an imported tile's lock (authz_import.go):
+	// every act has one, and an act nobody classified is refused there.
+	imp importRule
 }
 
 // acts is the authority table, one entry per Op.
 var acts = map[Op]act{
-	OpState:        {what: "reading deployments", rule: ruleRead, read: true},
-	OpLog:          {what: "the deploy log", rule: ruleLog, read: true},
-	OpDiff:         {what: "a diff", rule: ruleWrite, read: true},
-	OpDiffWorkTree: {what: "a diff of the work tree", rule: ruleTerminal, read: true},
-	OpFetch:        {what: "fetching checkpoints", rule: ruleWrite, read: true},
-	OpBackups:      {what: "listing a deployment's backups", rule: ruleAdmin, read: true},
+	OpState:        {what: "reading deployments", rule: ruleRead, read: true, imp: impFree},
+	OpLog:          {what: "the deploy log", rule: ruleLog, read: true, imp: impFree},
+	OpDiff:         {what: "a diff", rule: ruleWrite, read: true, imp: impFree},
+	OpDiffWorkTree: {what: "a diff of the work tree", rule: ruleTerminal, read: true, imp: impFree},
+	OpFetch:        {what: "fetching checkpoints", rule: ruleWrite, read: true, imp: impFree},
+	OpBackups:      {what: "listing a deployment's backups", rule: ruleAdmin, read: true, imp: impFree},
 
-	OpPause:     {what: "pausing live reload", rule: ruleTerminal, post: true, grows: true, optIn: true},
-	OpResume:    {what: "resuming live reload", rule: ruleLive, post: true, grows: true},
-	OpReloadNow: {what: "reloading now", rule: ruleCode, post: true, grows: true},
-	OpAttach:    {what: "attaching live reload", rule: ruleLive, post: true, grows: true},
-	OpAdd:       {what: "adding a deployment", rule: ruleTerminal, post: true, grows: true, optIn: true},
-	OpRemove:    {what: "removing a deployment", rule: ruleTerminal, post: true},
-	OpDeploy:    {what: "deploying", rule: ruleCode, post: true, grows: true},
-	OpRestart:   {what: "restarting a deployment", rule: ruleTerminal},
-	OpPromote:   {what: "promoting", rule: ruleCode, post: true, grows: true},
-	OpRollback:  {what: "rolling back", rule: ruleCode, post: true, grows: true},
+	OpPause:     {what: "pausing live reload", rule: ruleTerminal, post: true, grows: true, optIn: true, imp: impOnPrimary},
+	OpResume:    {what: "resuming live reload", rule: ruleLive, post: true, grows: true, imp: impOnPrimary},
+	OpReloadNow: {what: "reloading now", rule: ruleCode, post: true, grows: true, imp: impOnPrimary},
+	OpAttach:    {what: "attaching live reload", rule: ruleLive, post: true, grows: true, imp: impOnPrimary},
+	OpAdd:       {what: "adding a deployment", rule: ruleTerminal, post: true, grows: true, optIn: true, imp: impFree},
+	OpRemove:    {what: "removing a deployment", rule: ruleTerminal, post: true, imp: impFree},
+	OpDeploy:    {what: "deploying", rule: ruleCode, post: true, grows: true, imp: impOnPrimary},
+	OpRestart:   {what: "restarting a deployment", rule: ruleTerminal, imp: impFree},
+	OpPromote:   {what: "promoting", rule: ruleCode, post: true, grows: true, imp: impOnPrimary},
+	OpRollback:  {what: "rolling back", rule: ruleCode, post: true, grows: true, imp: impOnPrimary},
 
-	OpPrimary:    {what: "reassigning the primary", rule: ruleManager, post: true, grows: true, frame: true},
-	OpProtect:    {what: "protecting the primary", rule: ruleManager, post: true, grows: true, optIn: true, frame: true},
-	OpUnprotect:  {what: "unprotecting the primary", rule: ruleManager, optIn: true, frame: true},
-	OpEdge:       {what: "setting an edge policy", rule: ruleManager, post: true, grows: true},
-	OpDeliveries: {what: "switching deliveries", rule: ruleManager, post: true, grows: true, frame: true},
-	OpAlwaysOn:   {what: "switching alwaysOn", rule: ruleManager, post: true, grows: true, frame: true},
-	OpLimits:     {what: "setting resource limits", rule: ruleManager, post: true, grows: true},
+	OpPrimary:    {what: "reassigning the primary", rule: ruleManager, post: true, grows: true, frame: true, imp: impTile},
+	OpProtect:    {what: "protecting the primary", rule: ruleManager, post: true, grows: true, optIn: true, frame: true, imp: impTile},
+	OpUnprotect:  {what: "unprotecting the primary", rule: ruleManager, optIn: true, frame: true, imp: impTile},
+	OpEdge:       {what: "setting an edge policy", rule: ruleManager, post: true, grows: true, imp: impFree},
+	OpDeliveries: {what: "switching deliveries", rule: ruleManager, post: true, grows: true, frame: true, imp: impFree},
+	OpAlwaysOn:   {what: "switching alwaysOn", rule: ruleManager, post: true, grows: true, frame: true, imp: impFree},
+	OpLimits:     {what: "setting resource limits", rule: ruleManager, post: true, grows: true, imp: impFree},
 
-	OpSeed:           {what: "seeding a deployment's data", rule: ruleManager, post: true, grows: true},
-	OpReset:          {what: "resetting a deployment's data", rule: ruleReset, post: true},
-	OpVaultCopy:      {what: "copying vault values", rule: ruleManager, post: true, grows: true},
-	OpBackup:         {what: "backing up a deployment's data", rule: ruleAdmin, post: true, grows: true},
-	OpRestore:        {what: "restoring a deployment's data", rule: ruleAdmin, post: true, grows: true},
-	OpBackupSchedule: {what: "scheduling a deployment's backups", rule: ruleAdmin, post: true, grows: true},
-	OpRunNow:         {what: "running a job now", rule: ruleTerminal, post: true},
-	OpPurge:          {what: "purging a checkpoint", rule: ruleManager, post: true, optIn: true},
-	OpBranch:         {what: "assigning a deployment's branch", rule: ruleTerminal, post: true, grows: true},
-	OpBranchClear:    {what: "clearing a deployment's branch", rule: ruleTerminal},
+	OpSeed:           {what: "seeding a deployment's data", rule: ruleManager, post: true, grows: true, imp: impFree},
+	OpReset:          {what: "resetting a deployment's data", rule: ruleReset, post: true, imp: impFree},
+	OpVaultCopy:      {what: "copying vault values", rule: ruleManager, post: true, grows: true, imp: impFree},
+	OpBackup:         {what: "backing up a deployment's data", rule: ruleAdmin, post: true, grows: true, imp: impFree},
+	OpRestore:        {what: "restoring a deployment's data", rule: ruleAdmin, post: true, grows: true, imp: impFree},
+	OpBackupSchedule: {what: "scheduling a deployment's backups", rule: ruleAdmin, post: true, grows: true, imp: impFree},
+	OpRunNow:         {what: "running a job now", rule: ruleTerminal, post: true, imp: impFree},
+	OpPurge:          {what: "purging a checkpoint", rule: ruleManager, post: true, optIn: true, imp: impFree},
+	OpBranch:         {what: "assigning a deployment's branch", rule: ruleTerminal, post: true, grows: true, imp: impFree},
+	OpBranchClear:    {what: "clearing a deployment's branch", rule: ruleTerminal, imp: impFree},
+
+	OpImportManage: {what: "managing an imported tile's updates", rule: ruleManager, grows: true, frame: true, imp: impFree},
+	OpImportCheck:  {what: "checking an imported tile for updates", rule: ruleWrite, imp: impFree},
 }
 
 // refinements lists the Ops a route may be judged as instead of its own,
@@ -193,6 +207,9 @@ type Subject struct {
 	// Seq is the record's sequence number when this was read (0 without a
 	// record).
 	Seq uint64
+	// Imported is the source's spec when the tile is imported (D288), "" for
+	// every other tile: the lock of authz_import.go reads it.
+	Imported string
 }
 
 func (s Subject) primary() string {
@@ -230,6 +247,9 @@ type Can struct {
 	OK   bool   `json:"ok"`
 	Why  string `json:"why,omitempty"`
 	Kind string `json:"kind,omitempty"`
+	// Refusal is the refusal's word where it has one a client acts on:
+	// "imported" (RefusalImported, D288).
+	Refusal string `json:"refusal,omitempty"`
 }
 
 // Audience is what a principal may learn about a tile's deployments: the
@@ -442,6 +462,9 @@ func (p *Plane) judge(pr auth.Principal, op Op, s Subject, viewAs bool) *Error {
 	}
 	if e := p.authority(pr, a, s); e != nil || a.read {
 		return e
+	}
+	if e := importLock(a, s); e != nil {
+		return e // whoever asks, tile managers and workspace admins included (D288)
 	}
 	if p.OptInClosed && grows(op, a, s) {
 		return closed(a.what)

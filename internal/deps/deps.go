@@ -50,6 +50,13 @@ func Reconcile(reg *registry.Registry) []string {
 		if c.Sealed {
 			continue // xbind's own read-only tree: no deps/ links are made in it
 		}
+		if c.Unfilled {
+			// An imported tile whose work tree was never filled (D288): its
+			// deps are the import's, served from the checkpoint its primary
+			// runs, and its directory stays empty until an editable
+			// deployment fills it — a deps/ made here would be in the way.
+			continue
+		}
 		want := map[string]string{} // link name → workspace-relative target
 		for _, d := range c.Manifest.Deps {
 			if !util.ComponentPathOK(d) {

@@ -7,7 +7,12 @@ package deployments
 // to; what the update checker last saw lives beside the record, not in it
 // (internal/imports).
 
-import "github.com/xbin-dev/xbin/internal/gitsrc"
+import (
+	"encoding/json"
+
+	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/gitsrc"
+)
 
 // Update modes of an import's policy. "" is the workspace's default.
 const (
@@ -22,6 +27,8 @@ type ImportRecord struct {
 	Current       ImportVersion  `json:"current"`
 	Hold          *ImportHold    `json:"hold,omitempty"`   // updates are held at a version
 	Seeded        *ImportSeeding `json:"seeded,omitempty"` // the work tree was filled from the import (D292); absent: never
+
+	extra map[string]json.RawMessage // fields of `import` this xbind doesn't know, kept verbatim (importrecord.go)
 }
 
 // ImportPolicy is a tile's own update policy; an empty field takes the
@@ -66,6 +73,10 @@ type ImportInstall struct {
 	Reviewed  bool        // a person decided: install even where a person must decide
 	Hold      *ImportHold // set with the install (a roll back holds where it lands)
 	ClearHold bool        // a person's Update now resumes updates
+	// Principal is the person who decided, when one did: their authority to
+	// manage the import is judged at the request and again where the swap
+	// commits, as every operation's is. nil: xbind's own install.
+	Principal *auth.Principal
 }
 
 // ImportReview is the error for a version only a person may install: it

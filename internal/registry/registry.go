@@ -367,6 +367,12 @@ type Component struct {
 	CodeRoot   string        // the host directory holding the view's code when it isn't Dir (a materialized checkpoint); "" = Dir
 	WorkTree   *WorkTreeScan // the work tree's own scan while the primary is pinned
 	Kept       bool          // registered for its pinned primary though the work tree has neither xbin.json nor index.html, or a broken xbin.json
+	// Imported: the tile's code is a git repository's (D288), and its
+	// tile-level manifest fields are the import's (importview.go). Unfilled:
+	// its work tree was never filled, so the directory holds no code of the
+	// tile's and nothing reads it as such — no manifest, no repository, no
+	// deps/ links. Both false for every other tile.
+	Imported, Unfilled bool
 
 	// Sealed marks a sealed component (sealed.go): its code is the running
 	// xbind's own, Dir a read-only tree xbind materialized from its embedded
@@ -424,6 +430,11 @@ type PinnedCode struct {
 	// when the checkpoint has none. Rescan composes it into the tile's scope
 	// while the tile roots one (D127n).
 	Scope *ScopeManifest
+	// Imported: the tile is an imported one (D288) and this is the version
+	// its primary runs; Seeded: its work tree was filled from the import.
+	// The hook sets them from the tile's record, on a copy: a checkpoint
+	// read says neither (importview.go).
+	Imported, Seeded bool
 }
 
 // IsTemplate reports whether the component is a template blueprint (not

@@ -177,6 +177,12 @@ func (b *Broker) EnsureComponentRepos() {
 		if c.Sealed {
 			continue // xbind's own read-only tree, no repo (D227)
 		}
+		if c.Unfilled {
+			// An imported tile whose work tree was never filled (D288): the
+			// directory holds no code, and is made a repository only when an
+			// editable deployment fills it, from the import's own commit.
+			continue
+		}
 		if err := gitInitComponent(b.Reg.Root, c.Dir); err != nil {
 			slog.Debug("git init component", "path", c.Path, "err", err)
 		}

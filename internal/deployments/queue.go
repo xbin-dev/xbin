@@ -81,6 +81,11 @@ type attempt struct {
 	g      Grant
 	forced bool          // restart:true: a new generation of the current code (Restart)
 	done   chan struct{} // closed when it finishes
+	// imp is what an install of an imported tile's version writes into the
+	// record's `import` with its swap (import_install.go); nil for every
+	// other attempt. In memory only: an install xbind restarted under is
+	// logged as interrupted, and the import stays where it was.
+	imp *importSwap
 }
 
 // restarter is the runner's Restart where the runner has one: a new
@@ -568,7 +573,11 @@ func (p *Plane) commitSwap(a *attempt) error {
 			return moved(a.tile)
 		}
 		primary = a.Deployment == r.Primary
-		if *d.Checkpoint == a.Tree && d.State == "" {
+		if a.imp != nil {
+			if err := a.imp.apply(p, r); err != nil { // the import moves with the pointer, or neither does
+				return err
+			}
+		} else if *d.Checkpoint == a.Tree && d.State == "" {
 			return errNoChange
 		}
 		d.Checkpoint, d.State = &a.Tree, ""
@@ -580,7 +589,11 @@ func (p *Plane) commitSwap(a *attempt) error {
 	case err != nil:
 		return err
 	default:
-		p.publishRecord(a.tile, rec, a.By, []string{"deployments"})
+		what := []string{"deployments"}
+		if a.imp != nil {
+			what = append(what, "import")
+		}
+		p.publishRecord(a.tile, rec, a.By, what)
 		if primary {
 			p.prep.keep(a.tile, a.Tree)
 			p.primaryCodeMoved()

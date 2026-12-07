@@ -229,6 +229,9 @@ func (r *Registry) pinnedPrimary(rel string) (*PinnedCode, bool) {
 // parse) the tile is Kept: registered for its pinned primary, with the
 // checkpoint's tile-level fields and the work tree's error surfaced.
 func composePinned(wt *Component, pc *PinnedCode, valid bool) *Component {
+	if pc.Imported {
+		return composeImported(wt, pc, valid)
+	}
 	c := &Component{Path: wt.Path, Dir: wt.Dir, ManifestErr: wt.ManifestErr,
 		HasIndex: pc.HasIndex, Native: pc.Native, NativeErr: pc.NativeErr,
 		WorkTree: &WorkTreeScan{Manifest: wt.Manifest, HasIndex: wt.HasIndex, Native: wt.Native, NativeErr: wt.NativeErr}}
@@ -369,7 +372,8 @@ func viewInputs(c *Component) [sha256.Size]byte {
 		HasIndex, Kept                             bool
 		Manifest                                   Manifest
 		WorkTree                                   *WorkTreeScan
-	}{c.Dir, c.Scope, c.ManifestErr, c.Native, c.NativeErr, c.HasIndex, c.Kept, c.Manifest, c.WorkTree})
+		Imported, Unfilled                         bool `json:",omitempty"`
+	}{c.Dir, c.Scope, c.ManifestErr, c.Native, c.NativeErr, c.HasIndex, c.Kept, c.Manifest, c.WorkTree, c.Imported, c.Unfilled})
 	return sha256.Sum256(b)
 }
 

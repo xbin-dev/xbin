@@ -56,7 +56,7 @@ func (p *Plane) SetAsideDeploymentState(path string) (undo func() error, keep fu
 		moves[f] = to
 	}
 	unlock()
-	if err := p.ResetDeploymentState(path); err != nil { // the record is gone from its place: the index forgets it, the view goes
+	if err := p.resetRecord(path); err != nil { // the record is gone from its place: the index forgets it, the view goes
 		putBack(moves)
 		p.readmit(path)
 		if aside != "" {
@@ -65,7 +65,9 @@ func (p *Plane) SetAsideDeploymentState(path string) (undo func() error, keep fu
 		return nil, nil, err
 	}
 	if aside == "" {
-		return none, func() {}, nil
+		// no record: what an import left beside one goes all the same, once
+		// the creation is through
+		return none, func() { p.dropImportLeft(path) }, nil
 	}
 	undo = func() error {
 		unlock := x.lock(path)
@@ -75,7 +77,10 @@ func (p *Plane) SetAsideDeploymentState(path string) (undo func() error, keep fu
 		_ = os.Remove(aside) // emptied, unless a name was taken meanwhile
 		return err
 	}
-	keep = func() { _ = os.RemoveAll(aside) } // xbind's own (data/deployments)
+	keep = func() {
+		_ = os.RemoveAll(aside) // xbind's own (data/deployments)
+		p.dropImportLeft(path)  // the removed tile's import state and stage: gone with its record (imports.go)
+	}
 	return undo, keep, nil
 }
 

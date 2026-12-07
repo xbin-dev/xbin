@@ -97,6 +97,9 @@ func (p *Plane) pausedSince(tile string) (string, bool) {
 	if err != nil || rec == nil || rec.LiveReload != "" {
 		return "", false
 	}
+	if rec.Import != nil && !rec.Import.filled() {
+		return "", false // an imported tile's work tree was never filled: there is nothing to have drifted (D288)
+	}
 	d := rec.Deployments[cmp.Or(rec.LastLiveReload, rec.Primary)]
 	if d == nil || d.Checkpoint == nil {
 		return "", false

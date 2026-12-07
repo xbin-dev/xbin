@@ -25,6 +25,9 @@ type Error struct {
 	Status int
 	Kind   string // KindAuthority, KindPolicy or KindState for a refusal; "" for a bad request or a failure
 	Msg    string
+	// Refusal is the refusal's word, where a client acts on one: the answer
+	// carries it beside the text ("imported": RefusalImported).
+	Refusal string
 }
 
 // The kinds of a refusal, as a Can reports them.
@@ -46,7 +49,7 @@ func (e *Error) Docs() string {
 }
 
 // Can is the refusal as a permission the state reports.
-func (e *Error) Can() Can { return Can{Why: e.Msg, Kind: e.Kind} }
+func (e *Error) Can() Can { return Can{Why: e.Msg, Kind: e.Kind, Refusal: e.Refusal} }
 
 // Handler is what an operation registers; R is its route's request body.
 type Handler[R any] struct {

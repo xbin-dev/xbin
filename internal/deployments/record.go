@@ -47,6 +47,13 @@ type Record struct {
 	Edges            map[string]string            `json:"edges,omitempty"` // non-primary edge policy overrides; a value this xbind doesn't know reads as block (D127s)
 	NextDeploy       int64                        `json:"nextDeploy"`
 	Deployments      map[string]*DeploymentRecord `json:"deployments"`
+	// Import marks an imported tile (D288, importrecord.go): its code is a git
+	// repository's, main is its primary and pinned, and no operation puts
+	// other code on main or moves the primary (authz_import.go). An xbind
+	// that predates it keeps the field as one it doesn't know, and treats
+	// the tile as any tile with a pinned main: no schema bump, since such a
+	// tile keeps serving exactly the code it ran.
+	Import *ImportRecord `json:"import,omitempty"`
 
 	extra map[string]json.RawMessage // fields this xbind doesn't know, kept verbatim
 }
@@ -178,6 +185,7 @@ func (r *Record) Clone() *Record {
 		c.LiveReloadSince = &s
 	}
 	c.Edges = cloneMap(r.Edges)
+	c.Import = r.Import.clone()
 	c.extra = cloneMap(r.extra)
 	if r.Deployments != nil {
 		c.Deployments = make(map[string]*DeploymentRecord, len(r.Deployments))
@@ -289,7 +297,7 @@ func (r *Record) validate() error {
 	case r.ProtectedPrimary && r.LiveReload == r.Primary:
 		return fmt.Errorf("live reload drives the protected primary %s", r.Primary) // D127m
 	}
-	return nil
+	return r.validateImport() // D288 (importrecord.go)
 }
 
 // fullTreeID reports whether s is a full git object id: 40 lowercase hex
@@ -335,6 +343,7 @@ func (r *Record) fields() []field {
 		{"edges", &r.Edges, len(r.Edges) == 0},
 		{"nextDeploy", &r.NextDeploy, false},
 		{"deployments", &r.Deployments, false},
+		{"import", &r.Import, r.Import == nil},
 	}
 }
 
