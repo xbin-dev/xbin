@@ -296,7 +296,8 @@ async function importRefusals(browser) {
     person = null;
 
     // 5. an imported tile whose fetches fail
-    const made = await admin.ctx.request.post(`${URL}/api/xbin/imports`, { data: { source: SOURCE, path: TILE } });
+    // (its own policy installs at once: the workspace's default waits a day since D294, and a version that waits fetches nothing)
+    const made = await admin.ctx.request.post(`${URL}/api/xbin/imports`, { data: { source: SOURCE, path: TILE, policy: { mode: 'auto', wait: '0s' } } });
     check(made.ok(), `${TILE} imported (${made.status()})`);
     const v2 = repo.commit({ 'tasks/index.html': PAGE('1.1.0') }, 'Tasks 1.1.0');
     repo.tag('tasks-v1.1.0');
