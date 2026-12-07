@@ -155,7 +155,7 @@ async function importSignIn(browser) {
   const sshDir = path.join(tmp, `sshd-signin-${THEME}-${process.pid}`);
   const HD = process.env.HARNESS_DIR || '';
   const T = { wrong: secret('wrong'), one: secret('one'), two: secret('two'), three: secret('three'), ws: secret('ws'), admin: secret('admin') };
-  let admin, person, phone, sshd = null, wasPrivate = null, sealed = false;
+  let admin, person, phone, sshd = null, wasPrivate = null, sealed = false, sshLink = '';
   const tiles = [];
   try {
     // the git server's certificate where the gitca xbind's git reads it (XBIN_HARNESS_GIT_CAINFO)
@@ -363,7 +363,12 @@ async function importSignIn(browser) {
     } else {
       const keyed = remote.repo('acme/keyed');
       keyed.commit(files('cards', 'Cards'), 'Cards 1.0.0');
-      const SSH = `${sshd.url(keyed)}/cards`; // (the bare repository's path ends in .git: where the repository ends)
+      // the repositories by a path without "@" (a run's directory has one, which a source reads as its ref): a link to them above it
+      const segs = remote.root.split('/'), at = segs.findIndex((x) => x.includes('@'));
+      sshLink = at < 0 ? remote.root : path.join(segs.slice(0, at).join('/') || '/', `signin-srv-${THEME}-${process.pid}`);
+      if (sshLink !== remote.root) { fs.rmSync(sshLink, { force: true }); fs.symlinkSync(remote.root, sshLink); }
+      const sshUrl = (name) => `ssh://${sshd.user}@127.0.0.1:${sshd.port}${sshLink}/${name}.git`;
+      const SSH = `${sshUrl('acme/keyed')}/cards`; // (.git: where the repository ends)
       const made = [];
       person.page.on('response', async (resp) => {
         if (resp.request().method() === 'POST' && new globalThis.URL(resp.url()).pathname === '/api/xbin/imports/signins') made.push(await resp.json().catch(() => null));
@@ -438,8 +443,7 @@ async function importSignIn(browser) {
     if (sshd) {
       await phone.page.keyboard.press('Escape');
       await importTab(phone.page);
-      const k2 = remote.repo('acme/keyed');
-      await paste(phone.page, `${IMP} #src`, `${sshd.url(k2)}/cards`);
+      await paste(phone.page, `${IMP} #src`, `ssh://${sshd.user}@127.0.0.1:${sshd.port}${sshLink}/acme/keyed.git/cards`);
       await until(async () => ((await dialog(phone.page)).form === 'ssh' ? 1 : null), 60000);
       // (this pass asks xbind to dial more often than a person does: a 429 is waited out, as a person would)
       for (let i = 0; i < 4; i++) {
@@ -513,6 +517,7 @@ async function importSignIn(browser) {
     if (admin) await closeCtx(admin.ctx, admin.page).catch(() => {});
     if (sshd?.stop) await sshd.stop().catch(() => {});
     if (path.isAbsolute(sshDir) && /sshd-signin-/.test(path.basename(sshDir))) fs.rmSync(sshDir, { recursive: true, force: true });
+    if (sshLink && /signin-srv-/.test(path.basename(sshLink))) fs.rmSync(sshLink, { force: true }); // (the link alone)
     await remote.close();
   }
   done();
