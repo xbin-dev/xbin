@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -206,14 +207,17 @@ func TestFetchHostileTree(t *testing.T) {
 		inner := append([]byte("100644 config\x00"), raw...)
 		innerID := repo.Git(t, inner, "hash-object", "-t", "tree", "-w", "--literally", "--stdin")
 		rawInner, _ := hex.DecodeString(innerID)
-		root := append([]byte("40000 "+name+"\x00"), rawInner...)
+		// the hostile entry beside the tile's folder (names sort: "." before "t")
+		root := append(append(append([]byte("40000 "+name+"\x00"), rawInner...), []byte("40000 tile\x00")...), rawInner...)
 		rootID := repo.Git(t, root, "hash-object", "-t", "tree", "-w", "--literally", "--stdin")
 		c := repo.CommitTree(t, rootID)
-		_, err := r.Fetch(ctx(t), stage(t, r, strings.Repeat(string(rune('a'+i)), 32)), src(repo.URL, "", branch("main")), c)
-		if err == nil {
-			t.Errorf("a tree with %q was fetched", name)
-		} else if !strings.Contains(err.Error(), "refuses") {
-			t.Errorf("%q: %v", name, err)
+		for j, folder := range []string{"", "tile"} { // a folder import fetches every tree of the commit: refused too
+			_, err := r.Fetch(ctx(t), stage(t, r, strings.Repeat(string(rune('a'+i)), 31)+strconv.Itoa(j)), src(repo.URL, folder, branch("main")), c)
+			if err == nil {
+				t.Errorf("folder %q: a tree with %q was fetched", folder, name)
+			} else if !strings.Contains(err.Error(), "refuses") {
+				t.Errorf("folder %q, %q: %v", folder, name, err)
+			}
 		}
 	}
 }
