@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,7 +73,7 @@ func (s *sim) heads() gitsrc.Heads {
 			vs = append(vs, v)
 		}
 		slices.SortFunc(vs, func(a, b gitsrc.Version) int {
-			if tagLess(a.Tag, b.Tag) {
+			if gitsrc.TagLess(s.rec.Follow.Name, a.Tag, b.Tag) {
 				return 1
 			}
 			return -1
@@ -445,8 +446,8 @@ func TestObserveSeen(t *testing.T) {
 	if st := Fit(tr, st); len(st.Seen) != 20 || st.Seen[0].Tag != "v1.21" {
 		t.Fatalf("after v1.20: %d %s", len(st.Seen), st.Seen[0].Tag)
 	}
-	// a folder's own tags order by their version
-	if !tagLess("calendar/v1.9", "calendar/v1.10") || tagLess("calendar/v2", "v1.10") {
+	// a folder's own tags order by their version (gitsrc's reading, of the follow's prefix)
+	if !gitsrc.TagLess("calendar/", "calendar/v1.9", "calendar/v1.10") || gitsrc.TagLess("calendar/", "calendar/v2", "v1.10") {
 		t.Fatal("folder tags")
 	}
 	// another source: what was seen goes, the check's time stays
@@ -471,5 +472,39 @@ func TestCandidateError(t *testing.T) {
 	})
 	if c != nil || err == nil || calls != 2 || !slices.Equal(subjects(after.Seen), []string{"b"}) {
 		t.Fatalf("%v %v %d %v", c, err, calls, subjects(after.Seen))
+	}
+}
+
+// D289 — version tags of a prefix (spec §2.1, read as gitsrc reads them):
+// a folder import following calendar-v* or tiles/calendar/v* orders its
+// tags by their version, newest last; a tag of another prefix or another
+// form (v2.0.0-rc1, a tile's sibling's) is no version of it.
+func TestObservePrefixedTags(t *testing.T) {
+	for _, prefix := range []string{"calendar-", "tiles/calendar/"} {
+		rec := deployments.ImportRecord{Source: gitsrc.Source{Spec: "github.com/acme/tiles/calendar", URL: "https://github.com/acme/tiles", Folder: "tiles/calendar",
+			Follow: gitsrc.Follow{Kind: gitsrc.FollowTags, Name: prefix}},
+			Current: deployments.ImportVersion{Version: gitsrc.Version{Commit: id("a"), Tag: prefix + "v1.2.0"}}}
+		h := gitsrc.Heads{Versions: []gitsrc.Version{
+			{Commit: id("d"), Tag: prefix + "v1.10.0"}, {Commit: id("c"), Tag: prefix + "v1.3.0"}, {Commit: id("b"), Tag: prefix + "v1.2.1"},
+			{Commit: id("a"), Tag: prefix + "v1.2.0"}, {Commit: id("z"), Tag: prefix + "v1.1.9"},
+			{Commit: id("x"), Tag: "mail-v9.0.0"}, {Commit: id("y"), Tag: prefix + "v2.0.0-rc1"},
+		}}
+		st, ob := Observe(rec, State{}, h, t0)
+		var got []string
+		for _, e := range st.Seen {
+			got = append(got, e.Tag)
+		}
+		want := []string{prefix + "v1.2.1", prefix + "v1.3.0", prefix + "v1.10.0"}
+		if strings.Join(got, " ") != strings.Join(want, " ") || len(ob.Added) != 3 {
+			t.Errorf("%s: seen %v (added %d), want %v", prefix, got, len(ob.Added), want)
+		}
+		if n := newest(st); n == nil || n.Tag != prefix+"v1.10.0" {
+			t.Errorf("%s: newest %+v", prefix, n)
+		}
+		// after an install of v1.3.0, the older two go
+		rec.Current = deployments.ImportVersion{Version: gitsrc.Version{Commit: id("c"), Tag: prefix + "v1.3.0"}}
+		if st := Fit(rec, st); len(st.Seen) != 1 || st.Seen[0].Tag != prefix+"v1.10.0" {
+			t.Errorf("%s: after v1.3.0: %+v", prefix, st.Seen)
+		}
 	}
 }

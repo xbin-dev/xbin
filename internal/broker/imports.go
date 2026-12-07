@@ -190,11 +190,13 @@ func followRef(f *gitsrc.Follow) (string, error) {
 	case f == nil || f.Kind == "" && f.Name == "":
 		return "", nil
 	case f.Kind == gitsrc.FollowTags && f.Name == "":
-		return "latest", nil
+		return "latest", nil // the version tags, their prefix detected
+	case f.Kind == gitsrc.FollowTags:
+		return f.Name + "*", nil // the version tags of that prefix: calendar-v1.2.0 for "calendar-"
 	case (f.Kind == gitsrc.FollowBranch || f.Kind == gitsrc.FollowPin) && f.Name != "":
 		return f.Name, nil
 	}
-	return "", errors.New(`follow is {"kind":"branch","name":"<branch>"}, {"kind":"tags"} or {"kind":"pin","name":"<tag or commit>"}`)
+	return "", errors.New(`follow is {"kind":"branch","name":"<branch>"}, {"kind":"tags","name"?:"<tags' prefix>"} or {"kind":"pin","name":"<tag or commit>"}`)
 }
 
 // stageTile is what the folder a fetch left in a stage declares, read with
@@ -407,6 +409,9 @@ func (b *Broker) apiImportsResolve(w http.ResponseWriter, r *http.Request) {
 		sourceErr(w, err)
 		return
 	}
+	if fetched.Tag == "" {
+		fetched.Tag = res.Version.Tag
+	}
 	found, err := b.readStage(ctx, stage)
 	if err != nil {
 		importRefusal(w, http.StatusBadGateway, "", err.Error())
@@ -567,6 +572,9 @@ func (b *Broker) apiImportsCreate(w http.ResponseWriter, r *http.Request) {
 		refuse(status, refusal, msg, nil)
 		return
 	}
+	if fetched.Tag == "" {
+		fetched.Tag = res.Version.Tag // a fetch names a pin's tag only: the version tag the follow found is the resolve's
+	}
 	found, err := b.readStage(ctx, stage)
 	if err == nil {
 		err = tc.wrote(nil) // the tests' late refusal
@@ -693,6 +701,9 @@ func (b *Broker) importDryRun(w http.ResponseWriter, r *http.Request, path strin
 	if err != nil {
 		sourceErr(w, err)
 		return
+	}
+	if fetched.Tag == "" {
+		fetched.Tag = v.Tag
 	}
 	found, err := b.readStage(ctx, stage)
 	if err != nil {

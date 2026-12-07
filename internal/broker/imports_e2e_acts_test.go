@@ -389,3 +389,42 @@ func TestImportE2ETwoFoldersOneRepository(t *testing.T) {
 		t.Errorf("apps/cal serves %q", got)
 	}
 }
+
+// covers D289 spec §1a — a release is a version tag: a folder whose
+// releases are tagged calendar-v1.2.0 (release-please's form) is imported
+// following those tags when no follow is named; a commit on the branch
+// installs nothing, a new release installs; another tile's release in the
+// same repository is no version of this one.
+func TestImportE2EFollowsReleaseTags(t *testing.T) {
+	x := newE2E(t)
+	first := x.repo.Head(t, "main")
+	x.repo.Tag(t, "calendar-v1.0.0", first)
+	x.repo.Tag(t, "mail-v3.0.0", first)
+	out := x.importAs("mallory", "calendar", "apps/cal", "")
+	im := out["import"].(map[string]any)
+	if f := im["follow"].(map[string]any); f["kind"] != "tags" || f["name"] != "calendar-" || im["current"].(map[string]any)["tag"] != "calendar-v1.0.0" {
+		t.Fatalf("an import of a folder with releases: %v", im)
+	}
+	c2 := x.repo.Commit(t, map[string]string{"calendar/index.html": "<h1>unreleased</h1>\n"}, gittest.Msg("Work in progress"))
+	x.check("mallory", "apps/cal", true)
+	if commit, _ := x.running("apps/cal"); commit != first {
+		t.Fatalf("a commit that is no release installed: %s", commit)
+	}
+	x.repo.Tag(t, "mail-v3.1.0", c2)
+	x.advance(time.Minute)
+	if _, it := x.check("mallory", "apps/cal", true); it["next"] != nil {
+		t.Fatalf("another tile's release is a version of this one: %v", it)
+	}
+	c3 := x.repo.Commit(t, map[string]string{"calendar/index.html": "<h1>week 2</h1>\n"}, gittest.Msg("Release 1.1"))
+	x.repo.Tag(t, "calendar-v1.1.0", c3)
+	x.advance(time.Minute)
+	_, it := x.check("mallory", "apps/cal", true)
+	x.finish("apps/cal", it)
+	rec := x.dp.Lookup("apps/cal").Record.Import
+	if rec.Current.Commit != c3 || rec.Current.Tag != "calendar-v1.1.0" {
+		t.Fatalf("the new release: %+v", rec.Current)
+	}
+	if info := x.b.importInfo("apps/cal"); info == nil || info.Version != "calendar-v1.1.0" {
+		t.Errorf("/components' import: %+v", info)
+	}
+}

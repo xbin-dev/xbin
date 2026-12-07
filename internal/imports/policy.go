@@ -6,7 +6,6 @@ package imports
 // guess: they read as mode notify.
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -120,9 +119,10 @@ func CheckPolicy(p deployments.ImportPolicy) (deployments.ImportPolicy, error) {
 // repository's to answer (a check).
 func CheckFollow(f gitsrc.Follow) error {
 	switch f.Kind {
-	case gitsrc.FollowTags:
-		if f.Name != "" {
-			return errors.New("an import that follows version tags names no branch or tag")
+	case gitsrc.FollowTags: // Name is the tags' prefix: "" the repository's own v1.2.3, "calendar-", "tiles/calendar/"
+		if len(f.Name) > 200 || strings.HasPrefix(f.Name, "-") || strings.ContainsAny(f.Name, "*?[\\:~^") ||
+			strings.ContainsFunc(f.Name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+			return fmt.Errorf("%q can't begin a version tag's name: write a prefix as calendar- or tiles/calendar/", cut(f.Name, 40))
 		}
 		return nil
 	case gitsrc.FollowBranch, gitsrc.FollowPin:

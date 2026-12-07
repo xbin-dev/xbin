@@ -119,7 +119,9 @@ func TestEffective(t *testing.T) {
 	}
 	for f, ok := range map[gitsrc.Follow]bool{
 		{Kind: "branch", Name: "main"}: true, {Kind: "branch", Name: "feature/x"}: true, {Kind: "tags"}: true, {Kind: "pin", Name: "v1.2.0"}: true,
-		{Kind: "branch"}: false, {Kind: "tags", Name: "main"}: false, {Kind: "pin"}: false, {Kind: "branch", Name: "-x"}: false,
+		{Kind: "tags", Name: "calendar-"}: true, {Kind: "tags", Name: "tiles/calendar/"}: true, // the tags' prefix (spec §2.1)
+		{Kind: "tags", Name: "cal v"}: false, {Kind: "tags", Name: "cal*"}: false, {Kind: "tags", Name: "-x"}: false,
+		{Kind: "branch"}: false, {Kind: "pin"}: false, {Kind: "branch", Name: "-x"}: false,
 		{Kind: "branch", Name: "a b"}: false, {Kind: "branch", Name: "a\nb"}: false, {Kind: "commit", Name: "x"}: false,
 	} {
 		if err := CheckFollow(f); (err == nil) != ok {
