@@ -552,15 +552,12 @@ func (p *pass) warnings() []string {
 	return []string{fmt.Sprintf("%d special files (FIFOs, sockets, devices) left out: %s", len(special), strings.Join(firstPaths(special), ", "))}
 }
 
-// recordScript is run 2: the quarantined objects move into the store inside
-// the sandbox, a no-clobber rename each (a directory the store lacks moves
+// moveObjects is how a run's quarantined objects reach the store, inside the
+// sandbox: a no-clobber rename each (a directory the store lacks moves
 // whole; a symlink moves as a symlink), and whatever stays behind must be in
-// the store already. Then the retention and view commits, both refs in one
-// transaction.
-const recordScript = `S=$1 Q=$2 T=$3 V=$4
-g() { hg --git-dir="$S" "$@"; }
-unlock "$S"
-cd "$Q/objects" || exit 80
+// the store already. It ends in the store's directory. $S is the store, $Q
+// the quarantine; it resets the positional parameters.
+const moveObjects = `cd "$Q/objects" || exit 80
 set --
 for d in ??; do
 	[ -d "$d" ] && [ ! -h "$d" ] || continue
@@ -584,7 +581,15 @@ left=$(find . -mindepth 2 ! -type d \( -path './??/*' -o -path './pack/pack-*' \
 done)
 if [ -n "$left" ]; then echo "objects that didn't reach the store:$left" >&2; exit 81; fi
 cd "$S" || exit 80
-C=$(g commit-tree -F "$Q/msg" "$T") || exit 82
+`
+
+// recordScript is run 2: the quarantined objects move into the store
+// (moveObjects), then the retention and view commits, both refs in one
+// transaction.
+const recordScript = `S=$1 Q=$2 T=$3 V=$4
+g() { hg --git-dir="$S" "$@"; }
+unlock "$S"
+` + moveObjects + `C=$(g commit-tree -F "$Q/msg" "$T") || exit 82
 VC=$(g commit-tree -F "$Q/view.msg" "$V") || exit 82
 printf 'create refs/xbin/checkpoints/%s %s\nupdate refs/xbin/views/%s %s\n' "$T" "$C" "$T" "$VC" | g update-ref --stdin || exit 83
 printf '%s %s\n' "$C" "$VC"
@@ -640,6 +645,7 @@ func commitMessages(tile, tree, id string, m meta) (string, string) {
 		c.WriteString("Xbin-Work-Tree-Branch: " + m.branch + "\n")
 		v.WriteString("Xbin-Work-Tree-Branch: " + m.branch + "\n")
 	}
+	m.imp.trailers(&c) // an import checkpoint's source, on its retention commit (import.go)
 	return c.String(), v.String()
 }
 

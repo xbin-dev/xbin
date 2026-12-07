@@ -38,7 +38,7 @@ type LogEntry struct {
 	From            string    // promote: the deployment the code came from
 	Checkpoint      string    // the attempted checkpoint's full tree id; "" when no checkpoint was made
 	Previous        string    // the checkpoint the deployment ran before; "" for the work tree
-	Feed            string    // how the checkpoint was made: FeedWorkTree, or "" without one
+	Feed            string    // how the checkpoint was made: FeedWorkTree or FeedImport, or "" without one
 	FollowsWorkTree bool      // resume and attach: the deployment follows the work tree afterwards
 	By              string    // who acted: the principal's From()
 	Via             string    // the principal's Via, verbatim
@@ -62,7 +62,12 @@ const (
 )
 
 // LogHows are the operations an entry names (11-contract §1.1's how).
-var LogHows = []string{"deploy", "promote", "rollback", "reload-now", "resume", "pause", "attach", "add", "protect", "reassign", "restart", "partition-switch"}
+var LogHows = []string{"deploy", "promote", "rollback", "reload-now", "resume", "pause", "attach", "add", "protect", "reassign", "restart", "partition-switch", HowImport}
+
+// HowImport is the how of a deploy that installs a version of an imported
+// tile's source (D288): xbind's update, or a person's. An xbind that
+// predates it leaves such entries out of the log it reads.
+const HowImport = "import"
 
 // MaxLogError bounds an entry's error text: its first line, in bytes.
 const MaxLogError = 500

@@ -17,7 +17,8 @@ package checkpoint
 //     Xbin-Previous of later entries, which are names, not content. A chain is
 //     rewritten from its oldest entry, as GC trims one, and its ref moves only
 //     from the head it had;
-//   - its retention root and its git view are deleted;
+//   - its retention root and its git view are deleted, and the versions an
+//     import recorded with its tree (import.go), which would keep its objects;
 //   - the store's persistent index goes: git keeps the objects an index names,
 //     and it may name the checkpoint's blobs (the next capture re-hashes the
 //     work tree, as after a refused one);
@@ -107,6 +108,10 @@ if g show-ref -q --verify "refs/xbin/views/$T"; then
 	TX="${TX}delete refs/xbin/views/$T
 "
 fi
+for line in $(g for-each-ref --format='%(refname):%(tree)' ` + importVersions + `); do
+	if [ "${line#*:}" = "$T" ]; then TX="${TX}delete ${line%%:*}
+"; fi
+done
 printf '%s' "$TX" | g update-ref --stdin || exit 83
 rm -f -- "$S/index" || exit 84
 g reflog expire --expire=now --all || exit 85

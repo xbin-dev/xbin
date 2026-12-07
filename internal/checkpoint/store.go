@@ -104,7 +104,7 @@ func DefaultCaps() Caps {
 type Checkpoint struct {
 	ID   string    `json:"id"`   // "c:" and the shortest unique prefix of at least 7 digits, now
 	Hash string    `json:"hash"` // the full tree id
-	Feed string    `json:"feed"` // how it was made: "work-tree"
+	Feed string    `json:"feed"` // how it was made: "work-tree", or "import" (FeedImport)
 	At   time.Time `json:"at"`   // its first capture
 	By   string    `json:"by"`   // who acted then
 	// WorkTreeHead is the commit the tile's own repository had checked out
@@ -114,6 +114,9 @@ type Checkpoint struct {
 	// Xbin-Work-Tree-Branch trailer, D131): "" when detached, unknown, or
 	// the capture predates the trailer.
 	WorkTreeBranch string `json:"-"`
+	// Import is what an import checkpoint was first recorded from (import.go,
+	// D288): the source, the commit and the folder. nil for every other feed.
+	Import *ImportFacts `json:"-"`
 }
 
 // FeedWorkTree names checkpoints captured from the work tree.
@@ -181,6 +184,7 @@ type meta struct {
 	feed   string
 	head   string
 	branch string
+	imp    *ImportFacts // feed import: what it was recorded from (import.go)
 }
 
 func (s *Store) state(tile string) *tileState {
@@ -475,7 +479,7 @@ func shortID(tree string, known map[string]meta) string {
 
 func (m meta) checkpoint(tree string, known map[string]meta) Checkpoint {
 	return Checkpoint{ID: shortID(tree, known), Hash: tree, Feed: m.feed, At: m.at, By: m.by, WorkTreeHead: m.head,
-		WorkTreeBranch: m.branch}
+		WorkTreeBranch: m.branch, Import: m.imp.clone()}
 }
 
 // Resolve finds the checkpoint of tile an id names, only in tile's own
@@ -538,8 +542,12 @@ func (s *Store) List(ctx context.Context, tile string) ([]Checkpoint, error) {
 
 // knownFormat prints one line per checkpoint of a store: its tree, then its
 // retention commit's time and trailers, NUL-separated. Trailer values are
-// single-line: xbind writes them.
-const knownFormat = `%(refname:lstrip=3)%00%(committerdate:unix)%00%(trailers:key=Xbin-By,valueonly,separator=)%00%(trailers:key=Xbin-Feed,valueonly,separator=)%00%(trailers:key=Xbin-Work-Tree-Head,valueonly,separator=)%00%(trailers:key=Xbin-Work-Tree-Branch,valueonly,separator=)`
+// single-line: xbind writes them. An import checkpoint's facts follow
+// (importFormat), empty for every other.
+const knownFormat = `%(refname:lstrip=3)%00%(committerdate:unix)%00%(trailers:key=Xbin-By,valueonly,separator=)%00%(trailers:key=Xbin-Feed,valueonly,separator=)%00%(trailers:key=Xbin-Work-Tree-Head,valueonly,separator=)%00%(trailers:key=Xbin-Work-Tree-Branch,valueonly,separator=)` + importFormat
+
+// knownFields is how many fields knownFormat prints.
+const knownFields = 6 + importFields
 
 const knownScript = `hg --git-dir="$1" for-each-ref --format='` + knownFormat + `' refs/xbin/checkpoints/ || exit 1
 `
@@ -595,7 +603,7 @@ func parseKnown(out []byte) map[string]meta {
 	k := map[string]meta{}
 	for _, line := range strings.Split(string(out), "\n") {
 		f := strings.Split(line, "\x00")
-		if len(f) != 6 || !fullID(f[0]) {
+		if len(f) != knownFields || !fullID(f[0]) {
 			continue
 		}
 		m := meta{by: f[2], feed: f[3]}
@@ -608,6 +616,7 @@ func parseKnown(out []byte) map[string]meta {
 		if BranchNameOK(f[5]) {
 			m.branch = f[5]
 		}
+		m.imp = parseImportFacts(f[6:])
 		k[f[0]] = m
 	}
 	return k

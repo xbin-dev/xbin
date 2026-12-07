@@ -9,7 +9,10 @@ package checkpoint
 //   - a checkpoint's retention root (and its git view) stays while the
 //     checkpoint is one of keep's, among the last 20 successful entries of a
 //     deploy log (roll-back targets), or younger than 24 hours; the rest are
-//     deleted;
+//     deleted, and with each the versions an import recorded with its tree
+//     (import.go). An import checkpoint recorded and never deployed — fetched
+//     for a diff — has no rule of its own: it stays its 24 hours, and a later
+//     install or diff records it again from the stage;
 //   - unreachable objects older than an hour are pruned, and at most once a
 //     day the store is repacked (repack -a -d drops what no ref reaches).
 //
@@ -108,6 +111,10 @@ for line in $(g for-each-ref --format='%(refname:lstrip=3):%(committerdate:unix)
 done
 for t in $(g for-each-ref --format='%(refname:lstrip=3)' refs/xbin/views/); do
 	case "$LIVE" in *" $t "*) ;; *) TX="${TX}delete refs/xbin/views/$t
+" ;; esac
+done
+for line in $(g for-each-ref --format='%(refname):%(tree)' ` + importVersions + `); do
+	case "$LIVE" in *" ${line#*:} "*) ;; *) TX="${TX}delete ${line%%:*}
 " ;; esac
 done
 if [ -n "$TX" ]; then printf '%s' "$TX" | g update-ref --stdin || exit 62; fi
