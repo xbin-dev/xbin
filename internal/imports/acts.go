@@ -57,6 +57,23 @@ func (s *Service) Update(ctx context.Context, tile string, r UpdateRequest) (int
 	} else if it.Import.Hold != nil {
 		o.ClearHold = true
 	}
+	// The slot first: once failed or review is cleared nothing blocks the
+	// version, and a loop pass in between would start an install of its own
+	// (unreviewed, by xbind) and leave the person refused as busy.
+	run, joined, err := s.claim(ctx, tile, target, r.By)
+	if err != nil {
+		return 0, s.item(tile), err
+	}
+	if run == nil { // that version's install was under way: this is it
+		return joined, s.item(tile), nil
+	}
+	if cur, ok := s.cfg.Plane.ImportOf(tile); !ok || cur.Import.Current.Commit == target.Commit {
+		s.release(tile, run) // installed while we waited for the slot
+		if !ok {
+			return 0, Item{}, notImported(tile)
+		}
+		return 0, s.item(tile), refuse("up-to-date", "%s already runs %s.", tile, Version(target.Commit, target.Tag))
+	}
 	_, _, _ = s.mutate(tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
 		changed := st.Failed != nil || st.Review != nil && (r.Reviewed || st.Review.Commit != target.Commit)
 		st.Failed = nil
@@ -65,8 +82,11 @@ func (s *Service) Update(ctx context.Context, tile string, r UpdateRequest) (int
 		}
 		return changed
 	})
+	if h := s.hooks.afterClear; h != nil {
+		h(tile)
+	}
 	s.retell(tile) // what was told is over: this install's own end is told afresh
-	deploy, err := s.install(ctx, it, target, o)
+	deploy, err := s.installClaimed(ctx, it, target, o, run)
 	s.retell(tile)
 	return deploy, s.item(tile), err
 }
@@ -261,6 +281,17 @@ func (s *Service) Settings(ctx context.Context, tile, by string, policy *deploym
 	}
 	now := s.clock.Now()
 	p := s.policy(it)
+	v := h.Versions[0]
+	head := Seen{Commit: v.Commit, Tag: v.Tag, Subject: v.Subject}
+	var run *installRun
+	var deploy int64
+	if v.Commit != it.Import.Current.Commit && it.Import.Hold == nil {
+		// the slot before the new head enters seen, so the loop can't start
+		// its own install of it in between (as in Update)
+		if run, deploy, err = s.claim(ctx, tile, head, by); err != nil {
+			return s.item(tile), 0, err
+		}
+	}
 	var ob Observation
 	it, _, _ = s.mutate(tile, &it.Import, func(cur deployments.ImportedTile, st *State) bool {
 		*st, ob = Observe(cur.Import, *st, h, now) // Fit forgot the old follow's
@@ -272,10 +303,8 @@ func (s *Service) Settings(ctx context.Context, tile, by string, policy *deploym
 		return true
 	})
 	s.publishChecked(it, ob)
-	v := h.Versions[0]
-	var deploy int64
-	if v.Commit != it.Import.Current.Commit && it.Import.Hold == nil {
-		deploy, err = s.install(ctx, it, Seen{Commit: v.Commit, Tag: v.Tag, Subject: v.Subject}, deployments.ImportInstall{By: by})
+	if run != nil {
+		deploy, err = s.installClaimed(ctx, it, head, deployments.ImportInstall{By: by}, run)
 	}
 	s.retell(tile)
 	s.Kick()
@@ -421,7 +450,7 @@ func (s *Service) itemOf(it deployments.ImportedTile, st State, now time.Time) I
 	}
 	s.mu.Lock()
 	if in := s.runLocked(it.Tile).installing; in != nil {
-		c := *in
+		c := in.Installing
 		out.Installing = &c
 	}
 	s.mu.Unlock()

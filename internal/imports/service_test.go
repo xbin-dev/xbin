@@ -45,6 +45,45 @@ func (r *rig) ctx() context.Context {
 	return ctx
 }
 
+// The acts as a test takes them: the loop settled first, so what it does on
+// the last act's kick or a move of the clock is over before the next act
+// (in xbind both run at once; the tests that force that are below).
+func (r *rig) check(tile string, install bool) (imports.Item, int64, error) {
+	r.settle()
+	return r.svc.Check(r.ctx(), tile, install)
+}
+
+func (r *rig) update(tile string, q imports.UpdateRequest) (int64, imports.Item, error) {
+	r.settle()
+	return r.svc.Update(r.ctx(), tile, q)
+}
+
+func (r *rig) settings(tile string, p *deployments.ImportPolicy, f *gitsrc.Follow) (imports.Item, int64, error) {
+	r.settle()
+	return r.svc.Settings(r.ctx(), tile, "user:ana", p, f)
+}
+
+func (r *rig) resume(tile string) (imports.Item, error) {
+	r.settle()
+	return r.svc.Resume(r.ctx(), tile, "user:ana")
+}
+
+func (r *rig) fetch(tile, v string) (string, error) {
+	r.settle()
+	return r.svc.Fetch(r.ctx(), tile, v)
+}
+
+func (r *rig) detach(tile string) error {
+	r.settle()
+	return r.svc.Detach(r.ctx(), tile, "user:ana")
+}
+
+// advance moves the clock and lets the loop do what it asks.
+func (r *rig) advance(d time.Duration) {
+	r.clk.Advance(d)
+	r.settle()
+}
+
 func refusal(err error) string {
 	var ae *imports.ActError
 	if errors.As(err, &ae) {
@@ -65,31 +104,31 @@ func TestServiceCheckShares(t *testing.T) {
 	r.start()
 	heads := func() int { return len(r.remote.Calls("heads")) }
 
-	look, _, err := r.svc.Check(r.ctx(), "apps/a", false)
+	look, _, err := r.check("apps/a", false)
 	if err != nil || heads() != 1 || look.Next == nil || look.Next.Commit != vs[1].Commit {
 		t.Fatalf("a look: %+v %v (%d calls)", look.Next, err, heads())
 	}
 	if it, _ := r.svc.Item("apps/a"); len(it.State.Seen) != 0 || !it.State.Check.Last.IsZero() {
 		t.Fatalf("a look changed the state: %+v", it.State)
 	}
-	if _, _, _ = r.svc.Check(r.ctx(), "apps/a", true); heads() != 2 {
+	if _, _, _ = r.check("apps/a", true); heads() != 2 {
 		t.Fatalf("an install check served by a look: %d calls", heads())
 	}
 	for range 3 {
-		if _, _, _ = r.svc.Check(r.ctx(), "apps/a", true); heads() != 2 {
+		if _, _, _ = r.check("apps/a", true); heads() != 2 {
 			t.Fatalf("a check within 30 s asked again: %d calls", heads())
 		}
-		if _, _, _ = r.svc.Check(r.ctx(), "apps/a", false); heads() != 2 {
+		if _, _, _ = r.check("apps/a", false); heads() != 2 {
 			t.Fatalf("a look within 30 s asked again: %d calls", heads())
 		}
 	}
-	r.clk.Advance(31 * time.Second)
-	if _, _, _ = r.svc.Check(r.ctx(), "apps/a", true); heads() != 3 {
+	r.advance(31 * time.Second)
+	if _, _, _ = r.check("apps/a", true); heads() != 3 {
 		t.Fatalf("31 s later: %d calls", heads())
 	}
 
 	// concurrent: the second request waits for the first's answer
-	r.clk.Advance(31 * time.Second)
+	r.advance(31 * time.Second)
 	entered, release := make(chan struct{}, 8), make(chan struct{})
 	r.remote.Gate = func(op string, src gitsrc.Source) {
 		entered <- struct{}{}
@@ -139,7 +178,6 @@ func TestServiceBounds(t *testing.T) {
 	}
 	built := make(chan struct{})
 	build := sync.OnceFunc(func() { close(built) })
-	t.Cleanup(build) // a failing test still lets Close end
 	r.plane.Hold = func(tile string, deploy int64) {
 		if tile == "apps/t0" {
 			<-built
@@ -152,6 +190,7 @@ func TestServiceBounds(t *testing.T) {
 	r.svc = svc
 	svc.Start()
 	t.Cleanup(svc.Close)
+	t.Cleanup(build) // runs first: a failing test still lets Close end
 	waitFor(t, "four remote calls under way", func() bool { mu.Lock(); defer mu.Unlock(); return in == 4 })
 	close(release)
 	// apps/t0's build waits; every other tile finishes
@@ -162,8 +201,10 @@ func TestServiceBounds(t *testing.T) {
 	if _, _, err := svc.Check(r.ctx(), "apps/t1", true); err != nil {
 		t.Fatalf("a check while another tile builds: %v", err)
 	}
-	if _, _, err := svc.Update(r.ctx(), "apps/t0", imports.UpdateRequest{By: "user:ana"}); refusal(err) != "up-to-date" && refusal(err) != "busy" {
-		t.Fatalf("a second install of apps/t0: %v", err)
+	// update now of the version being built joins that install
+	t0 := r.plane.Installs("apps/t0")
+	if deploy, _, err := svc.Update(r.ctx(), "apps/t0", imports.UpdateRequest{By: "user:ana"}); err != nil || len(t0) != 1 || deploy != t0[0].Deploy {
+		t.Fatalf("update now of apps/t0 while it builds: %d %v (installs %+v)", deploy, err, t0)
 	}
 	build()
 	r.settle()
@@ -207,21 +248,20 @@ func TestServiceUpdateRollBack(t *testing.T) {
 	r := newRig(t)
 	vs := r.addBranch("apps/a", calURL, deployments.ImportPolicy{Mode: "notify"}, 1)
 	r.start()
-	ctx := r.ctx()
-	if _, _, err := r.svc.Check(ctx, "apps/a", true); err != nil {
+	if _, _, err := r.check("apps/a", true); err != nil {
 		t.Fatal(err)
 	}
 	if a, ok := r.note.AlertOf("apps/a"); !ok || a.Kind != imports.AlertUpdate || len(r.note.Pushes("apps/a")) != 1 {
 		t.Fatalf("notify: %+v %v", a, r.note.Pushes("apps/a"))
 	}
-	if _, _, err := r.svc.Update(ctx, "apps/a", imports.UpdateRequest{Expect: vs[1].Commit, By: "user:ana"}); refusal(err) != "moved" {
+	if _, _, err := r.update("apps/a", imports.UpdateRequest{Expect: vs[1].Commit, By: "user:ana"}); refusal(err) != "moved" {
 		t.Fatalf("expect another version: %v", err)
 	}
-	if _, _, err := r.svc.Update(ctx, "apps/a", imports.UpdateRequest{To: "v9", By: "user:ana"}); refusal(err) != "unknown-version" ||
+	if _, _, err := r.update("apps/a", imports.UpdateRequest{To: "v9", By: "user:ana"}); refusal(err) != "unknown-version" ||
 		!strings.Contains(err.Error(), `publishes no version "v9"`) {
 		t.Fatalf("an unknown version: %v", err)
 	}
-	deploy, item, err := r.svc.Update(ctx, "apps/a", imports.UpdateRequest{Expect: vs[0].Commit[:7], By: "user:ana"})
+	deploy, item, err := r.update("apps/a", imports.UpdateRequest{Expect: vs[0].Commit[:7], By: "user:ana"})
 	if err != nil || deploy == 0 {
 		t.Fatalf("update now: %d %v", deploy, err)
 	}
@@ -233,11 +273,11 @@ func TestServiceUpdateRollBack(t *testing.T) {
 	if _, ok := r.note.AlertOf("apps/a"); ok {
 		t.Fatal("the update alert stayed")
 	}
-	if _, _, err := r.svc.Update(ctx, "apps/a", imports.UpdateRequest{By: "user:ana"}); refusal(err) != "up-to-date" {
+	if _, _, err := r.update("apps/a", imports.UpdateRequest{By: "user:ana"}); refusal(err) != "up-to-date" {
 		t.Fatalf("nothing newer: %v", err)
 	}
 	// roll back to c0 by its full id: installed and held there
-	if _, _, err := r.svc.Update(ctx, "apps/a", imports.UpdateRequest{To: vs[0].Commit, By: "user:ana"}); err != nil {
+	if _, _, err := r.update("apps/a", imports.UpdateRequest{To: vs[0].Commit, By: "user:ana"}); err != nil {
 		t.Fatal(err)
 	}
 	r.settle()
@@ -246,18 +286,18 @@ func TestServiceUpdateRollBack(t *testing.T) {
 		t.Fatalf("after the roll back: %+v %+v", rec.Current, rec.Hold)
 	}
 	// held: a check sees c1 again and installs nothing, tells nothing
-	r.clk.Advance(time.Minute)
-	if _, deploy, _ := r.svc.Check(ctx, "apps/a", true); deploy != 0 {
+	r.advance(time.Minute)
+	if _, deploy, _ := r.check("apps/a", true); deploy != 0 {
 		t.Fatal("a held import installed")
 	}
 	if _, ok := r.note.AlertOf("apps/a"); ok {
 		t.Fatal("a held import alerts")
 	}
 	// resume in mode auto: c1 installs at once
-	if _, _, err := r.svc.Settings(ctx, "apps/a", "user:ana", &deployments.ImportPolicy{Mode: "auto"}, nil); err != nil {
+	if _, _, err := r.settings("apps/a", &deployments.ImportPolicy{Mode: "auto"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.svc.Resume(ctx, "apps/a", "user:ana"); err != nil {
+	if _, err := r.resume("apps/a"); err != nil {
 		t.Fatal(err)
 	}
 	r.settle()
@@ -272,8 +312,8 @@ func TestServiceUpdateRollBack(t *testing.T) {
 		}
 		return ""
 	}
-	r.clk.Advance(time.Minute)
-	if _, _, err := r.svc.Check(ctx, "apps/a", true); err != nil {
+	r.advance(time.Minute)
+	if _, _, err := r.check("apps/a", true); err != nil {
 		t.Fatalf("a check that meets a review: %v", err)
 	}
 	it, _ := r.svc.Item("apps/a")
@@ -283,15 +323,15 @@ func TestServiceUpdateRollBack(t *testing.T) {
 	if a, _ := r.note.AlertOf("apps/a"); a.Kind != imports.AlertReview || !strings.Contains(a.Message, "asks for another partition mode") {
 		t.Fatalf("review alert: %+v", a)
 	}
-	r.clk.Advance(time.Minute)
-	if _, deploy, _ := r.svc.Check(ctx, "apps/a", true); deploy != 0 || len(r.note.Pushes("apps/a")) != 2 {
+	r.advance(time.Minute)
+	if _, deploy, _ := r.check("apps/a", true); deploy != 0 || len(r.note.Pushes("apps/a")) != 2 {
 		t.Fatalf("a review retried or told twice: %d %v", deploy, r.note.Pushes("apps/a"))
 	}
 	var rv *deployments.ImportReview
-	if _, _, err := r.svc.Update(ctx, "apps/a", imports.UpdateRequest{By: "user:ana"}); !errors.As(err, &rv) {
+	if _, _, err := r.update("apps/a", imports.UpdateRequest{By: "user:ana"}); !errors.As(err, &rv) {
 		t.Fatalf("update now without a review: %v", err)
 	}
-	if _, _, err := r.svc.Update(ctx, "apps/a", imports.UpdateRequest{By: "user:ana", Reviewed: true}); err != nil {
+	if _, _, err := r.update("apps/a", imports.UpdateRequest{By: "user:ana", Reviewed: true}); err != nil {
 		t.Fatal(err)
 	}
 	r.settle()
@@ -328,8 +368,7 @@ func TestServiceFailed(t *testing.T) {
 		return ""
 	}
 	r.start()
-	ctx := r.ctx()
-	if _, deploy, _ := r.svc.Check(ctx, "apps/a", true); deploy == 0 {
+	if _, deploy, _ := r.check("apps/a", true); deploy == 0 {
 		t.Fatal("no install")
 	}
 	r.settle()
@@ -340,11 +379,11 @@ func TestServiceFailed(t *testing.T) {
 	if a, _ := r.note.AlertOf("apps/a"); a.Kind != imports.AlertFailed || !strings.Contains(a.Message, "main keeps running "+vs[0].Commit[:7]) {
 		t.Fatalf("alert: %+v", a)
 	}
-	r.clk.Advance(time.Minute)
-	if _, deploy, _ := r.svc.Check(ctx, "apps/a", true); deploy != 0 || len(r.plane.Installs("apps/a")) != 1 || len(r.note.Pushes("apps/a")) != 1 {
+	r.advance(time.Minute)
+	if _, deploy, _ := r.check("apps/a", true); deploy != 0 || len(r.plane.Installs("apps/a")) != 1 || len(r.note.Pushes("apps/a")) != 1 {
 		t.Fatalf("retried by itself or told again: %d installs, %d pushes", len(r.plane.Installs("apps/a")), len(r.note.Pushes("apps/a")))
 	}
-	if _, _, err := r.svc.Update(ctx, "apps/a", imports.UpdateRequest{By: "user:ana"}); err != nil {
+	if _, _, err := r.update("apps/a", imports.UpdateRequest{By: "user:ana"}); err != nil {
 		t.Fatalf("a person's try again: %v", err)
 	}
 	r.settle()
@@ -352,8 +391,8 @@ func TestServiceFailed(t *testing.T) {
 		t.Fatalf("try again: %d installs, %v", n, r.note.Pushes("apps/a"))
 	}
 	r.remote.Commit(calURL, "main", "c2")
-	r.clk.Advance(time.Minute)
-	r.svc.Check(ctx, "apps/a", true)
+	r.advance(time.Minute)
+	r.check("apps/a", true)
 	r.settle()
 	if it, _ := r.svc.Item("apps/a"); it.State.Failed != nil || it.Import.Current.Subject != "c2" {
 		t.Fatalf("a newer version: %+v %+v", it.State.Failed, it.Import.Current)
@@ -417,26 +456,25 @@ func TestServiceSettingsFetchDetach(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.start()
-	ctx := r.ctx()
 	if it, _ := r.svc.Item("apps/a"); !strings.HasPrefix(it.State.Check.Error, "The update checker's record of apps/a couldn't be read") {
 		t.Fatalf("a corrupt state: %+v", it.State.Check)
 	}
-	r.svc.Check(ctx, "apps/a", true)
+	r.check("apps/a", true)
 	if it, _ := r.svc.Item("apps/a"); it.State.Check.Error != "" || len(it.State.Seen) != 1 {
 		t.Fatalf("after a check: %+v", it.State)
 	}
 	// fetch a seen version for the diff: a checkpoint, no deploy
-	if cp, err := r.svc.Fetch(ctx, "apps/a", vs[1].Commit[:8]); err != nil || !strings.HasPrefix(cp, "c:") || len(r.plane.Installs("")) != 0 {
+	if cp, err := r.fetch("apps/a", vs[1].Commit[:8]); err != nil || !strings.HasPrefix(cp, "c:") || len(r.plane.Installs("")) != 0 {
 		t.Fatalf("fetch: %q %v", cp, err)
 	}
-	if _, err := r.svc.Fetch(ctx, "apps/a", "deadbeef"); refusal(err) != "unknown-version" {
+	if _, err := r.fetch("apps/a", "deadbeef"); refusal(err) != "unknown-version" {
 		t.Fatalf("fetch an unseen version: %v", err)
 	}
 	// a follow nothing publishes changes nothing
-	if _, _, err := r.svc.Settings(ctx, "apps/a", "user:ana", nil, &gitsrc.Follow{Kind: "branch", Name: "gone"}); refusal(err) != "unknown-version" {
+	if _, _, err := r.settings("apps/a", nil, &gitsrc.Follow{Kind: "branch", Name: "gone"}); refusal(err) != "unknown-version" {
 		t.Fatalf("follow a missing branch: %v", err)
 	}
-	if _, _, err := r.svc.Settings(ctx, "apps/a", "user:ana", &deployments.ImportPolicy{Wait: "1d"}, nil); refusal(err) != "invalid" || !strings.HasPrefix(err.Error(), "Wait must be") {
+	if _, _, err := r.settings("apps/a", &deployments.ImportPolicy{Wait: "1d"}, nil); refusal(err) != "invalid" || !strings.HasPrefix(err.Error(), "Wait must be") {
 		t.Fatalf("a bad wait: %v", err)
 	}
 	if rec, _ := r.plane.Record("apps/a"); rec.Follow.Name != "main" || rec.Policy.Wait != "" {
@@ -444,7 +482,7 @@ func TestServiceSettingsFetchDetach(t *testing.T) {
 	}
 	// following another branch: checked at once, what was seen forgotten,
 	// its head installed at once
-	it, deploy, err := r.svc.Settings(ctx, "apps/a", "user:ana", nil, &gitsrc.Follow{Kind: "branch", Name: "next"})
+	it, deploy, err := r.settings("apps/a", nil, &gitsrc.Follow{Kind: "branch", Name: "next"})
 	if err != nil || deploy == 0 {
 		t.Fatalf("follow next: %d %v", deploy, err)
 	}
@@ -454,19 +492,19 @@ func TestServiceSettingsFetchDetach(t *testing.T) {
 		t.Fatalf("after follow next: %+v %+v", it.Import, it.State)
 	}
 	// a pin: no update but to its own version
-	if _, _, err := r.svc.Settings(ctx, "apps/a", "user:ana", nil, &gitsrc.Follow{Kind: "pin", Name: vs[0].Commit}); err != nil {
+	if _, _, err := r.settings("apps/a", nil, &gitsrc.Follow{Kind: "pin", Name: vs[0].Commit}); err != nil {
 		t.Fatal(err)
 	}
 	r.settle()
 	if it, _ := r.svc.Item("apps/a"); it.Import.Current.Commit != vs[0].Commit || !it.State.Check.Next.IsZero() {
 		t.Fatalf("pinned: %+v %+v", it.Import.Current, it.State.Check)
 	}
-	if _, _, err := r.svc.Update(ctx, "apps/a", imports.UpdateRequest{To: vs[1].Commit, By: "user:ana"}); refusal(err) != "pinned" {
+	if _, _, err := r.update("apps/a", imports.UpdateRequest{To: vs[1].Commit, By: "user:ana"}); refusal(err) != "pinned" {
 		t.Fatalf("update a pin: %v", err)
 	}
 	// detach: the state, the stage and the alert go
 	key := util.TileKey("apps/a")
-	if err := r.svc.Detach(ctx, "apps/a", "user:ana"); err != nil {
+	if err := r.detach("apps/a"); err != nil {
 		t.Fatal(err)
 	}
 	if imports.NewStore(r.root).Exists("apps/a") || strings.Contains(strings.Join(r.remote.Stages(), " "), key) {

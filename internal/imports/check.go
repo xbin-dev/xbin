@@ -188,30 +188,81 @@ func withoutCommits(seen []Seen, gone map[string]bool) []Seen {
 	return out
 }
 
-// install fetches version e into the tile's stage and has the plane deploy
-// it to main (spec §4.4). It returns once the plane queued the deploy; a
-// goroutine waits for its end and records it: ok, the record's current
-// moved and seen loses it and every older version; not, failed is set and
-// the managers told. A version only a person may install becomes review
-// (the *deployments.ImportReview is returned). One install per tile at a
-// time.
+// install claims the tile's install slot for e and installs it; an
+// install of e already under way is joined (its deploy answered).
 func (s *Service) install(ctx context.Context, it deployments.ImportedTile, e Seen, o deployments.ImportInstall) (int64, error) {
-	tile := it.Tile
-	s.mu.Lock()
-	tr := s.runLocked(tile)
-	if in := tr.installing; in != nil {
-		s.mu.Unlock()
-		return 0, refuse("busy", "An update of %s to %s is being installed; wait for it to finish.", tile, Version(in.Commit, in.Tag))
+	run, joined, err := s.claim(ctx, it.Tile, e, o.By)
+	if err != nil || run == nil {
+		return joined, err
 	}
-	in := &Installing{Commit: e.Commit, Tag: e.Tag, By: o.By}
-	tr.installing = in
-	s.jobs++
-	s.wg.Add(1)
-	s.mu.Unlock()
+	return s.installClaimed(ctx, it, e, o, run)
+}
+
+// claim takes tile's install slot for e (one install per tile at a time).
+// When an install of the same version is under way it waits until that one
+// is queued and answers its deploy (joined, run nil) — a person's "Update
+// now" pressed while xbind installs that very version gets that install,
+// not a refusal — or, when it ended without a deploy (a review, a failure),
+// takes the slot itself. Another version under way: refused, busy.
+func (s *Service) claim(ctx context.Context, tile string, e Seen, by string) (run *installRun, joined int64, err error) {
+	s.mu.Lock()
+	for {
+		tr := s.runLocked(tile)
+		cur := tr.installing
+		if cur == nil {
+			run = &installRun{Installing: Installing{Commit: e.Commit, Tag: e.Tag, By: by}, queued: make(chan struct{})}
+			tr.installing = run
+			s.jobs++
+			s.wg.Add(1)
+			s.mu.Unlock()
+			return run, 0, nil
+		}
+		if cur.Commit != e.Commit {
+			s.mu.Unlock()
+			return nil, 0, refuse("busy", "An update of %s to %s is being installed; wait for it to finish.", tile, Version(cur.Commit, cur.Tag))
+		}
+		if cur.Deploy == 0 {
+			s.mu.Unlock()
+			if h := s.hooks.joining; h != nil {
+				h(tile)
+			}
+			select {
+			case <-cur.queued:
+			case <-ctx.Done():
+				return nil, 0, ctx.Err()
+			}
+			s.mu.Lock()
+		}
+		if cur.Deploy != 0 {
+			d := cur.Deploy
+			s.mu.Unlock()
+			return nil, d, nil
+		}
+	}
+}
+
+// release gives back a slot claim took and nothing was queued with.
+func (s *Service) release(tile string, run *installRun) {
+	s.jobDone(tile, func(tr *tileRun) {
+		if tr.installing == run {
+			tr.installing = nil
+		}
+		run.settleLocked()
+	})
+}
+
+// installClaimed fetches version e into the tile's stage and has the plane
+// deploy it to main (spec §4.4), in the slot run. It returns once the plane
+// queued the deploy; a goroutine waits for its end and records it: ok, the
+// record's current moved and seen loses it and every older version; not,
+// failed is set and the managers told. A version only a person may install
+// becomes review (the *deployments.ImportReview is returned).
+func (s *Service) installClaimed(ctx context.Context, it deployments.ImportedTile, e Seen, o deployments.ImportInstall, run *installRun) (int64, error) {
+	tile := it.Tile
 	waiting := false
 	defer func() {
 		if !waiting {
-			s.jobDone(tile, func(tr *tileRun) { tr.installing = nil })
+			s.release(tile, run)
 		}
 	}()
 	now := s.clock.Now()
@@ -252,11 +303,12 @@ func (s *Service) install(ctx context.Context, it deployments.ImportedTile, e Se
 		return 0, refuse("failed", "%s couldn't be installed: %s.", Version(e.Commit, f.Tag), trimStop(why))
 	}
 	s.mu.Lock()
-	in.Deploy = deploy
+	run.Deploy = deploy
+	run.settleLocked()
 	s.mu.Unlock()
 	waiting = true
 	go func() {
-		defer s.jobDone(tile, func(tr *tileRun) { tr.installing = nil })
+		defer s.release(tile, run)
 		ok, text, err := s.cfg.Plane.WaitImport(s.ctx, tile, deploy)
 		switch {
 		case err != nil:

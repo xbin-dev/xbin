@@ -73,6 +73,15 @@ type Service struct {
 	parkedAt time.Time // the instant its timer is set for
 	kicked   bool      // a kick the loop hasn't taken yet
 	started  bool
+
+	hooks testHooks // nil in xbind; export_test.go sets them
+}
+
+// testHooks are where a test forces an interleaving.
+type testHooks struct {
+	afterClear func(tile string) // Update: the slot is held, failed and review just cleared
+	passDone   func()            // the loop: a pass ended
+	joining    func(tile string) // an install of the same version is under way: about to wait for it
 }
 
 // tileRun is what the service holds of one import.
@@ -84,7 +93,7 @@ type tileRun struct {
 	loop       bool        // a loop job runs
 	checking   *flight     // a check under way
 	last       *flight     // the check that ended last
-	installing *Installing // an install under way
+	installing *installRun // an install under way
 	retryAt    time.Time   // a remote error: a waiting version is tried again then
 	alert      string      // the alert last set, "" none
 	synced     bool        // the alert was set since the service started
@@ -109,6 +118,23 @@ type Installing struct {
 	Tag    string `json:"tag,omitempty"`
 	By     string `json:"by"`
 	Deploy int64  `json:"deploy,omitempty"` // 0 until the plane queued it
+}
+
+// installRun is a tile's install slot, held from before the state that let
+// the install go is changed until its deploy ends: while it is held the
+// loop leaves the tile alone. Guarded by Service.mu.
+type installRun struct {
+	Installing
+	queued chan struct{} // closed once Deploy is set, or the attempt ended without one
+	closed bool
+}
+
+// settleLocked closes run.queued once: whoever waits to join it looks again.
+func (run *installRun) settleLocked() {
+	if !run.closed {
+		run.closed = true
+		close(run.queued)
+	}
 }
 
 // New makes the service; Start runs its loop.
@@ -285,6 +311,9 @@ func (s *Service) pass() time.Time {
 		}
 	}
 	s.mu.Unlock()
+	if h := s.hooks.passDone; h != nil {
+		h()
+	}
 	return wake
 }
 

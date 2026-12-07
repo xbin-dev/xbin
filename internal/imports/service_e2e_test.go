@@ -29,6 +29,8 @@ type rig struct {
 	set    *importstest.Settings
 	svc    *imports.Service
 	trace  []string
+	// before, when set, runs between New and Start (test hooks)
+	before func(*imports.Service)
 }
 
 func newRig(t *testing.T) *rig {
@@ -45,6 +47,9 @@ func (r *rig) start() {
 		r.t.Fatal(err)
 	}
 	r.svc = svc
+	if r.before != nil {
+		r.before(svc)
+	}
 	svc.Start()
 	r.t.Cleanup(svc.Close)
 	r.settle()
