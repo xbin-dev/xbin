@@ -291,9 +291,21 @@ is a sentence for people, `refusal` a word for clients.
 
 `GET /imports/resolve`, `POST /imports`, `POST /imports/attach` and the
 older `GET /git/remote-info` ([code.md](/docs/protocol/code.md)) make xbind
-talk to a git host for the caller: git runs on the host's network, with the
-daemon's own ssh key, against an address the caller chose. Each is held to
-this, after its own authority and before anything dials (D293):
+talk to a git host for the caller, against an address the caller chose.
+
+The three imports routes, and every check and install the update service
+makes, reach **public hosts only** unless the workspace setting
+`imports.privateHosts` is true ([workspace.md](/docs/protocol/workspace.md),
+[imported-tiles.md §Which hosts](/docs/imported-tiles.md#which-hosts)): a
+source whose host is the server itself or inside its network answers `502
+{refusal: "unreachable"}` with a sentence that names the host, its address
+and the setting, before anything is dialed. They follow no redirect (`502
+unreachable`, `<address> answers with a redirect: …`), and no `error`
+carries text the far end wrote. `GET /git/remote-info` and `POST
+/git/import` keep the reach they had: whatever the server reaches.
+
+Each of the four is also held to this, after its own authority and before
+anything dials (D293):
 
 - **Whose request it is** (the two GETs). A browser sends a GET by itself —
   a link on any page, a redirect, a typed address — and that carries the
