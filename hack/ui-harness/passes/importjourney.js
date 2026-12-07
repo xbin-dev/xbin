@@ -10,14 +10,17 @@
 //      window on the Deploy panel, the Source section (repository, folder,
 //      what it follows, the version), the chip; the tile's page is the
 //      imported tile's own;
-//   3. a new release tagged in the repository; Check for updates: it
-//      installs (the workspace's default, by themselves without a wait),
-//      the Source section and the chip follow from xbind's answers and
-//      `imports` events, and the page is the new version's;
+//   3. a new release tagged in the repository; Check for updates finds it,
+//      and it waits its day (the workspace's default, D294: "It installs by
+//      itself in 1 day"); the tile's own wait set to none: the release
+//      installs by itself at once, the Source section and the chip follow
+//      from xbind's answers and `imports` events, and the page is the new
+//      version's;
 //   4. More → Roll back to the version before: its question, main back on
 //      it, Updates held (by admin); Resume updates: xbind checks the
 //      repository at once by itself and installs the release again (no
-//      Check pressed); a Check after it finds nothing newer;
+//      Check pressed, the tile's own wait none); a Check after it finds
+//      nothing newer;
 //   5. a phone (390 px): the Source section in the window's sheet.
 const os = require('os');
 const path = require('path');
@@ -97,7 +100,8 @@ async function importJourney(browser) {
     check(follow === 'tags:calendar-', `Follows starts on the version tags of the folder's prefix (${follow})`);
     check(options[0] === 'version tags calendar-v… (newest calendar-v1.0.0)' && options[1] === 'branch main' && !options.some((o) => /notes-v/.test(o)),
       `version tags first, their prefix shown, the branch offered too, another tile's releases not (${options.join(' | ')})`);
-    check(/^Updates install by themselves when the repository changes\./.test(await page.locator(`${IMP} p.upd`).textContent()), 'the sentence follows the workspace\'s default');
+    const upd = await page.locator(`${IMP} p.upd`).textContent();
+    check(/^Updates install by themselves, one day after a version is first seen\./.test(upd), `the sentence follows the workspace's default: a day's wait (${upd})`);
     const name = await page.locator(`${IMP} #nm`).inputValue();
     const TILE = `apps/${name}`;
     check(/^calendar(-\d+)?$/.test(name), `the name, prefilled (${name})`);
@@ -135,12 +139,19 @@ async function importJourney(browser) {
     await src(page, TILE, (s) => s.cancel());
     await settle(page);
 
-    // 3. a new release; Check for updates installs it
+    // 3. a new release; Check for updates finds it, and it waits its day (D294)
     const v2 = repo.commit({ 'calendar/index.html': PAGE('1.1.0') }, 'Calendar 1.1.0: weeks start on Monday');
     repo.tag('calendar-v1.1.0');
     await src(page, TILE, (s) => s.act('check'));
     const said = await src(page, TILE, (s) => s.said);
-    check(/^Checked: calendar-v1\.1\.0 is newer(\. Installing it\.|, and installed\.)$/.test(said), `the line after the check says what it started (${said})`);
+    check(said === 'Checked: calendar-v1.1.0 is newer.', `the check finds it and installs nothing yet (${said})`);
+    const waits = await until(async () => { const x = await view(page, TILE); return x?.kind === 'available' ? x : null; }, 15000);
+    check(!!waits && /^First seen just now\. It installs by itself in 1 day\.$/.test(waits.box?.text || '') && row(waits, 'version')?.text === 'calendar-v1.0.0',
+      `the release waits a day, the workspace's default (${waits?.box?.text})`);
+    await ishot(page.locator(`bx-frame[src="${TILE}"] .pop`).first(), `real-journey-waits-a-day-${THEME}`);
+    // this tile's own wait: none — what waited installs by itself at once
+    const own = await ctx.request.post(`${URL}/api/xbin/imports/settings`, { data: { tile: TILE, policy: { mode: 'auto', wait: '0s' } } });
+    check(own.ok(), `the tile's own setting: by themselves, no wait (${own.status()})`);
     let sawInstalling = false;
     const installed = await until(async () => {
       const x = await view(page, TILE);
@@ -151,6 +162,8 @@ async function importJourney(browser) {
     const quiet = await until(async () => { const x = await view(page, TILE); return x?.box === null ? x : null; }, 15000);
     check(!!quiet, `and then nothing waits: no box (${JSON.stringify((await view(page, TILE))?.box)})`);
     check(/by xbind\.$/.test(row(installed, 'version')?.sub || ''), `installed by xbind, as the tile's policy does (${row(installed, 'version')?.sub})`);
+    check(row(installed, 'updates')?.sub === 'This tile\'s own setting.' && row(installed, 'updates')?.text === 'Install by themselves when the repository changes.',
+      `Source: Updates is the tile's own now (${row(installed, 'updates')?.text} / ${row(installed, 'updates')?.sub})`);
     check((await fr(page, TILE, (f) => f.deploy.importChip))?.version === 'calendar-v1.1.0', 'the chip follows');
     const shown = await until(async () => ((await pageText(page, TILE)) === 'Calendar 1.1.0' ? 'auto' : null), 8000) || ((await pageText(page, TILE, true)) === 'Calendar 1.1.0' ? 'reload' : null);
     check(!!shown, `the page is the new version's (${shown === 'auto' ? 'the open page followed' : 'after a reload'})`);

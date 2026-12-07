@@ -212,6 +212,10 @@ type ChangePreview struct {
 	Blocked               string    // why the handler would refuse it; "" when it would apply
 	Inverse               *ChangeOp // what undoes it, when something does
 	Call                  AdminCall
+	// Notes are what xbind says of a line that a person reads and that
+	// doesn't untick it, as a warning does: "CODE: it runs that
+	// repository's code…" of an import line (D294). Same form as a warning.
+	Notes []string
 	// Forbidden: the person themselves may not make this change (the
 	// handler's 403): the preview then says the line and the refusal, and
 	// nothing of the state behind it.
@@ -297,6 +301,11 @@ type ChangeItem struct {
 	AfterText  string   `json:"afterText,omitempty"`
 	Effects    []string `json:"effects,omitempty"`
 	Warnings   []string `json:"warnings,omitempty"`
+	// Notes: what xbind says of the line that a person reads and that
+	// doesn't untick it (ChangePreview.Notes) — a review shows them where
+	// it shows a warning, as a note; a warning starts its line unticked. A
+	// client that doesn't read the field shows the line without them.
+	Notes []string `json:"notes,omitempty"`
 	// Blocked: why this operation can't be applied at all (the handler's
 	// refusal at the dry run). A blocked item is never applied.
 	Blocked string `json:"blocked,omitempty"`

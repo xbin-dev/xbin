@@ -46,7 +46,7 @@ func TestBootWiresTheImportLines(t *testing.T) {
 		t.Fatalf("an update of a tile that isn't imported: %+v %v", pv, err)
 	}
 	pv, err = st.Broker.PreviewPlanned(owner, delegation.ChangeOp{Kind: delegation.KindTileImport, Args: json.RawMessage(`{"source":"github.com/acme/tiles/calendar@v1.2.0"}`)}, nil)
-	if err != nil || !strings.HasPrefix(pv.Line, "Import the tile apps/calendar from github.com/acme/tiles/calendar — it is pinned to v1.2.0") || len(pv.Warnings) != 1 {
+	if err != nil || !strings.HasPrefix(pv.Line, "Import the tile apps/calendar from github.com/acme/tiles/calendar — it is pinned to v1.2.0") || len(pv.Notes) != 1 || len(pv.Warnings) != 0 { // its CODE: a note, which leaves it ticked (D294)
 		t.Fatalf("an import line: %+v %v", pv, err)
 	}
 }

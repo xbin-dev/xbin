@@ -2,9 +2,11 @@
 // policy, from the workspace's defaults to one tile's own (D289, D290, ui.md
 // §B2, §C) on the real backend, the repository served by ../gitremote.js.
 // As admin:
-//   1. the admin console's Imported tiles: Tell tile managers and Check
-//      every week saved through /workspace-settings (read back from it);
-//      the table lists the tile the pass imported, Up to date;
+//   1. the admin console's Imported tiles: a fresh workspace's defaults —
+//      Install by themselves, a wait of 1 day (D294); Tell tile managers and
+//      Check every week saved through /workspace-settings (read back from
+//      it); the table lists the tile the pass imported, Up to date (its
+//      first version installed at once, whatever the wait);
 //   2. the tile's Source section reads them: "A tile manager is told and
 //      installs them." — "The workspace's setting.";
 //   3. Change… on Updates: Install by themselves, 3 days — "This tile's own
@@ -53,6 +55,9 @@ async function importAdminReal(browser) {
     // 1. the console: the defaults saved through /workspace-settings
     await gotoTab(page, 'settings', 'Imported tiles');
     await waitSel(page, `${SEC} [data-imports-defaults]`, { timeout: 15000 });
+    const fresh = { mode: await page.locator(`${SEC} input[name="mode"][value="auto"]`).isChecked(), wait: await page.locator(`${SEC} #wait`).inputValue() };
+    check(before?.mode === 'auto' && before?.wait === '24h' && fresh.mode && fresh.wait === '24h',
+      `a fresh workspace's defaults: by themselves, a day after a version is first seen (${JSON.stringify(before)}; the form ${JSON.stringify(fresh)})`);
     await page.locator(`${SEC} input[name="mode"][value="notify"]`).check();
     const notify = await until(async () => { const s = (await (await api('GET', 'workspace-settings')).json()).imports; return s?.mode === 'notify' ? s : null; }, 10000);
     check(!!notify, `Tell tile managers is saved (${JSON.stringify(notify)})`);

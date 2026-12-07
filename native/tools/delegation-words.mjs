@@ -166,7 +166,8 @@ export const requests = [
 ];
 
 const item = (n, o = {}) => ({ n, kind: 'grant.add', args: {}, line: `Give Invoices read access to Orders (${n})`, before: 'no access', after: 'read', ...o });
-// an imported tile's warnings (D291; internal/broker importline.go): its code, a change of what it follows
+// an imported tile's notes (D291, D294 — notes, not warnings: they leave the line ticked; internal/broker importline.go):
+// its code, a change of what it follows
 const IMPORT_CODE = "CODE: it runs that repository's code, and its later versions as they are published";
 const IMPORT_CODE_TAGS = 'CODE: it runs what the version tags hold now, and its later versions as they are published';
 export const changesets = [
@@ -192,13 +193,13 @@ export const changesets = [
   // a proposal that replaced an earlier one (D265)
   { id: 'cs_replaces', title: 'Wire up the export, again', state: 'proposed', created: t('09:10:00'), expires: '2026-11-23T09:10:00Z', replaces: { id: 'cs_1', created: t('09:00:00'), line: REPLACES_SET_LINE },
     items: [item(1)] },
-  // imported tiles (D291): their tags and warnings' icons (CODE:) — kept to four short lines: the vectors sit just under the
-  // 1 MiB guard, and the plan rules (NEVER_TICKED) are pinned by hack/agent-plan.test.mjs; not applied (the app has no
-  // port of their result words yet)
+  // imported tiles (D291, D294): their tags and notes' icons (CODE:), every line ticked — kept to four short lines: the
+  // vectors sit just under the 1 MiB guard, and the plan rules are pinned by hack/agent-plan.test.mjs; not applied (the
+  // app has no port of their result words yet)
   { id: 'cs_import', title: 'A calendar from GitHub', state: 'proposed', created: t('09:20:00'), expires: '2026-11-23T09:20:00Z', items: [
-    { n: 1, kind: 'tile.import', args: { source: 'github.com/acme/tiles/calendar' }, line: "Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's default branch", warnings: [IMPORT_CODE] },
-    { n: 2, kind: 'import.settings', args: { tile: 'apps/wiki', follow: { kind: 'tags' } }, line: 'apps/wiki: follow version tags instead of branch main', warnings: [IMPORT_CODE_TAGS] },
-    { n: 3, kind: 'import.attach', args: { tile: 'apps/crm', source: 'github.com/acme/crm' }, line: 'apps/crm follows github.com/acme/crm from now on', warnings: [IMPORT_CODE] },
+    { n: 1, kind: 'tile.import', args: { source: 'github.com/acme/tiles/calendar' }, line: "Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's default branch", notes: [IMPORT_CODE] },
+    { n: 2, kind: 'import.settings', args: { tile: 'apps/wiki', follow: { kind: 'tags' } }, line: 'apps/wiki: follow version tags instead of branch main', notes: [IMPORT_CODE_TAGS] },
+    { n: 3, kind: 'import.attach', args: { tile: 'apps/crm', source: 'github.com/acme/crm' }, line: 'apps/crm follows github.com/acme/crm from now on', notes: [IMPORT_CODE] },
     { n: 4, kind: 'import.detach', args: { tile: 'apps/wiki' }, line: 'apps/wiki stops following its repository' }] },
 ];
 
@@ -768,7 +769,7 @@ for (const r of requests) {
 for (const c of changesets) {
   const ticks = W.initialTicks(c);
   out.changesets.push({ json: c, ticks, review: W.reviewWords(c, ticks), need: W.needChangeTitle(c), results: W.resultsWords(c), ended: W.endedWords(c), card: W.changeSetCard(c, NOW),
-    items: c.items.map((it) => ({ tag: W.kindTag(it.kind), tickable: W.tickable(it), warnings: (it.warnings || []).map(W.warning), result: W.resultOf(it) })) });
+    items: c.items.map((it) => ({ tag: W.kindTag(it.kind), tickable: W.tickable(it), warnings: (it.warnings || []).map(W.warning), ...(it.notes ? { notes: it.notes.map(W.warning) } : {}), result: W.resultOf(it) })) });
 }
 for (const a of approvals) { const r = W.standingRow(a, NOW); out.approvals.push({ json: a, tile: r.tile, text: r.text, wider: r.wider, until: r.until }); }
 for (const row of audit) { const d = W.did(row); out.audit.push({ json: row, text: d.text, strong: d.strong, detail: d.detail, icon: d.icon, group: d.group }); }

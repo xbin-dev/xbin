@@ -81,6 +81,12 @@ func newE2EOn(t *testing.T, b *Broker, st *users.Store, dp *deployments.Plane) *
 	x.src.PrivateHosts = func() bool { return true } // the test's repository is served from this machine (gitsrc net.go)
 	b.ImportSource = x.src
 	x.set = wssettings.New(filepath.Join(b.Reg.Root, "data", "workspace-settings.json"))
+	// this workspace installs a version as soon as it is seen: these tests
+	// are about installing, and the default's day (D294) is
+	// internal/imports' TestServiceDefaultWaitsADay
+	if _, _, err := x.set.Apply(wssettings.Patch{Imports: &wssettings.ImportDefaults{Wait: "0s"}}); err != nil {
+		t.Fatal(err)
+	}
 	b.SetPartitionPush(x.pushes.push)
 	for _, u := range []string{"mallory", "wendy", "rita", "olly"} {
 		if _, ok := st.Get(u); ok {

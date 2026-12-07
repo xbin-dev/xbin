@@ -50,7 +50,7 @@ func imJSON(v any) string {
 }
 
 func imList(items ...map[string]any) string {
-	return imJSON(map[string]any{"defaults": map[string]any{"mode": "auto", "wait": "0s", "every": "24h"}, "items": items})
+	return imJSON(map[string]any{"defaults": map[string]any{"mode": "auto", "wait": "24h", "every": "24h"}, "items": items})
 }
 
 func imSub(m map[string]any, key string) map[string]any { return m[key].(map[string]any) }

@@ -6,14 +6,15 @@
  * workspace (the whole screen when it is narrow), never inside the dock's
  * frame.
  *
- * Every line, its before and after, its effects and its warnings are
- * xbind's own (written from the change itself); the agent's title and its
- * reason for an item are quoted, labelled as unchecked. An item with a
- * warning starts unticked; one xbind blocked is shown with its reason and
- * cannot be ticked. Nothing is applied until the person presses Apply —
- * their own click, on a button armed like the approval sheet's — and xbind
- * may first ask for a recent sign-in (the password, or signing in again:
- * the ticks are kept either way).
+ * Every line, its before and after, its effects, its warnings and its
+ * notes are xbind's own (written from the change itself); the agent's title
+ * and its reason for an item are quoted, labelled as unchecked. An item
+ * with a warning starts unticked (a note leaves it ticked: D294); one xbind
+ * blocked is shown with its reason and cannot be ticked. Nothing is
+ * applied until the person presses Apply — their own click, on a button
+ * armed like the approval sheet's — and xbind may first ask for a recent
+ * sign-in (the password, or signing in again: the ticks are kept either
+ * way).
  *
  *   properties  set      the change set, as GET /delegate/changesets/<id> answered
  *               person   who is asked
@@ -110,8 +111,9 @@ export class BxAgentChanges extends LitElement {
     .ba .b { background: var(--bx-diff-del-bg, #342429); } .ba .a { background: var(--bx-diff-add-bg, #1D302D); }
     .ba .lb { display: block; font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em);
       text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
-    .warning { display: flex; gap: 8px; align-items: flex-start; }
-    .warning .tag { flex: none; }
+    .warning, .note { display: flex; gap: 8px; align-items: flex-start; }
+    .warning .tag, .note .tag { flex: none; }
+    .note > span:last-child { color: var(--bx-muted, #A3A6B6); }
     .res { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; }
     .res.ok { color: var(--bx-ok, #A3CF5E); } .res.bad { color: var(--bx-danger, #FF7A7A); } .res.warn { color: var(--bx-warn, #F2994A); }
     .foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 16px; border-top: 1px solid var(--bx-border, #33353F); }
@@ -407,6 +409,7 @@ export class BxAgentChanges extends LitElement {
         <div class="line"><span>${it.line || it.kind}</span><span class="tag">${kindTag(it.kind)}</span>${notes.tag ? html`<span class="tag adm" data-admin=${notes.tag}>${notes.tag}</span>` : nothing}
           ${res && res.word ? html`<span class="res ${res.tone}" data-result=${it.result || ''}>${res.icon ? html`<bx-icon name=${res.icon}></bx-icon>` : nothing}${res.word}</span>` : nothing}</div>
         ${(it.warnings || []).map((w) => { const x = warning(w); return html`<div class="warning" data-warning=${x.tag}><span class="tag bad"><bx-icon name=${x.icon}></bx-icon>${x.tag}</span><span>${x.text}</span></div>`; })}
+        ${/* xbind's notes (D294): read like a warning, in a note's quiet tag — they leave the line ticked */ ''}${(it.notes || []).map((w) => { const x = warning(w); return html`<div class="note small" data-note=${x.tag}><span class="tag"><bx-icon name=${x.icon}></bx-icon>${x.tag}</span><span>${x.text}</span></div>`; })}
         ${it.blocked && review ? html`<div class="banner warn" data-blocked><bx-icon name="lock"></bx-icon><span><b>Can't be applied.</b> ${it.blocked}</span></div>` : nothing}
         ${review && notes.why ? html`<div class="small muted" data-why>${notes.why}</div>` : nothing}
         ${res && res.text ? html`<div class="small ${res.tone === 'bad' ? 'err' : 'muted'}">${res.text}</div>` : nothing}

@@ -205,8 +205,8 @@ GET    /workspace-settings        authenticated; the partitioned tiles'
                                    waits for them to confirm, or 24 h after
                                    they are notified.
                                    Imported tiles (D289): imports {mode,
-                                   wait, every}, default {"auto", "0s",
-                                   "24h"} — the update policy of every
+                                   wait, every}, default {"auto", "24h",
+                                   "24h"} (D294) — the update policy of every
                                    imported tile that doesn't set its own
                                    mode or wait: auto installs a version
                                    once this workspace has seen it for

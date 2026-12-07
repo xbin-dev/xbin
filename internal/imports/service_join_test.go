@@ -4,7 +4,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/gitsrc"
 	"github.com/xbin-dev/xbin/internal/imports"
 )
@@ -52,7 +51,7 @@ func (p *passes) after(t *testing.T, n int) {
 // refusal for the person.
 func TestServiceUpdateClaimsFirst(t *testing.T) {
 	r := newRig(t)
-	vs := r.addBranch("apps/a", calURL, deployments.ImportPolicy{}, 1)
+	vs := r.addBranch("apps/a", calURL, atOnce, 1)
 	r.dueAt("apps/a", start.Add(-1))
 	r.plane.Review = func(tile string, v gitsrc.Version) string {
 		if v.Commit == vs[1].Commit {
@@ -103,7 +102,7 @@ func TestServiceUpdateClaimsFirst(t *testing.T) {
 func TestServiceUpdateJoins(t *testing.T) {
 	t.Run("queued", func(t *testing.T) {
 		r := newRig(t)
-		vs := r.addBranch("apps/a", calURL, deployments.ImportPolicy{}, 1)
+		vs := r.addBranch("apps/a", calURL, atOnce, 1)
 		r.dueAt("apps/a", start.Add(-1))
 		built := make(chan struct{})
 		build := sync.OnceFunc(func() { close(built) })
@@ -133,7 +132,7 @@ func TestServiceUpdateJoins(t *testing.T) {
 		name := map[bool]string{false: "fetching", true: "fetching-then-review"}[review]
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
-			vs := r.addBranch("apps/a", calURL, deployments.ImportPolicy{}, 1)
+			vs := r.addBranch("apps/a", calURL, atOnce, 1)
 			r.dueAt("apps/a", start.Add(-1))
 			if review {
 				r.plane.Review = func(tile string, v gitsrc.Version) string { return "asks for another partition mode" }

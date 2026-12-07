@@ -7,13 +7,13 @@ import XbinRenderer
 // agent never calls the admin API — it proposes, the person ticks, xbind
 // applies what they ticked, as them.
 //
-// Every line, its before and after, its effects and its warnings are
+// Every line, its before and after, its effects, its warnings and notes are
 // xbind's, written from the change itself; the agent's title and reasons
 // are quoted as the agent's. Before sits above after (a phone is narrow),
 // in fixed places, never told apart by colour alone. An item with a warning
-// starts unticked; one xbind would refuse is shown with the reason and
-// can't be ticked. Applying asks Face ID here, and still shows xbind's own
-// recent-sign-in step when the server asks for it.
+// starts unticked (a note leaves it ticked, D294); one xbind would refuse is
+// shown with the reason and can't be ticked. Applying asks Face ID here, and
+// still shows xbind's own recent-sign-in step when the server asks for it.
 //
 // A PLAN (set.plan; §Plans) is reviewed in the same sheet, by the rules the
 // web's dialog follows (XbinCore PlanWords, held to agent-plan-words.js by
@@ -290,6 +290,16 @@ struct AgentChangeSetSheet: View {
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(XbinColor.dangerBackground, in: .xbinPlate)
             }
+            // xbind's notes (D294: an import's "CODE: …"): the warning's words in a note's quiet tag — the line stays ticked
+            ForEach(item.notes, id: \.self) { raw in
+                let w = DelegationWords.warning(raw)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    AgentTag(text: w.tag, symbol: XbinIcons.symbol(w.icon) ?? "info.circle")
+                    Text(verbatim: w.text).font(.callout).foregroundStyle(XbinColor.muted)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("changeset-note-\(item.n)")
+            }
             if !item.blocked.isEmpty {
                 Label { Text(verbatim: "Can't be applied. \(item.blocked)") } icon: { Image(systemName: "lock") }
                     .font(.callout).foregroundStyle(XbinColor.warn)
@@ -368,6 +378,10 @@ struct AgentChangeSetSheet: View {
         for raw in item.warnings {
             let w = DelegationWords.warning(raw)
             parts.append("Warning, \(w.tag.lowercased()): \(w.text)")
+        }
+        for raw in item.notes {
+            let w = DelegationWords.warning(raw)
+            parts.append("Note, \(w.tag.lowercased()): \(w.text)")
         }
         if !canTick, !item.blocked.isEmpty { parts.append(item.blocked) }
         if let b = item.before { parts.append("Before: \(b)") }

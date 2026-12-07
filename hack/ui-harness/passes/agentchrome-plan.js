@@ -9,9 +9,9 @@
 // — "needs an admin", Ask an admin; the admin's review of that request; a
 // kind this page doesn't know; hidden characters in a brief as escapes; a
 // builtin's update (D248) — an admin's line, a scaffold page's warned, and
-// what xbind made of it; (importChecks, D291) an imported tile's lines — the
-// import unticked with its CODE warning, an update and a settings change
-// ticked, Apply naming the five newer kinds, what xbind made of each, the
+// what xbind made of it; (importChecks, D291, D294) an imported tile's lines
+// — every one ticked, the import's and the follow's CODE: a note, not a
+// warning — Apply naming the five newer kinds, what xbind made of each, the
 // imported tile handed to the shell. And (planSigninChecks, D268 as amended: "accepting
 // 6 times is not great") a plan of starts on the person's saved sign-in:
 // each line warned — YOUR SIGN-IN, its fact, the sign-in's name, the risk —
@@ -223,7 +223,7 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
 const importPlan = (id, iso) => ({ ...plan(id, iso), title: 'A calendar from GitHub', items: [
   { n: 1, kind: 'tile.import', args: { source: 'github.com/acme/tiles/calendar' }, line: "Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's version tags, or its default branch when it has none",
     before: { tile: null }, after: { tile: 'apps/calendar' }, beforeText: 'nothing at apps/calendar', afterText: 'a new tile, yours', why: 'You asked for a calendar',
-    warnings: ["CODE: it runs that repository's code, and its later versions as they are published"],
+    notes: ["CODE: it runs that repository's code, and its later versions as they are published"],
     applyOut: { path: 'apps/calendar', pendingGrants: [{ from: 'apps/calendar', target: 'apps/contacts', role: 'reader' }] } },
   { n: 2, kind: 'import.update', args: { tile: 'apps/crm' }, line: 'Update apps/crm to v1.3.0', before: { version: 'v1.2.0' }, after: { version: 'v1.3.0' }, beforeText: 'runs v1.2.0', afterText: 'runs v1.3.0',
     why: 'It fixes the export', applyOut: { tile: 'apps/crm', deploy: 12, version: 'v1.3.0' } },
@@ -231,13 +231,13 @@ const importPlan = (id, iso) => ({ ...plan(id, iso), title: 'A calendar from Git
     applyOut: { tile: 'apps/crm' } },
   { n: 4, kind: 'import.attach', args: { tile: 'apps/notes', source: 'github.com/acme/mono/tiles/notes' }, line: "apps/notes follows github.com/acme/mono/tiles/notes from now on: main runs that repository's code, and updates with it",
     before: { import: null }, after: { import: { source: 'github.com/acme/mono/tiles/notes' } }, beforeText: 'runs its own code', afterText: "runs the code of github.com/acme/mono/tiles/notes: follows the repository's version tags, or its default branch when it has none",
-    why: 'Its code lives in the monorepo now', warnings: ["CODE: it runs that repository's code, and its later versions as they are published"], applyOut: { tile: 'apps/notes', deploy: 7 } },
+    why: 'Its code lives in the monorepo now', notes: ["CODE: it runs that repository's code, and its later versions as they are published"], applyOut: { tile: 'apps/notes', deploy: 7 } },
   { n: 5, kind: 'import.detach', args: { tile: 'apps/wiki' }, line: 'apps/wiki stops following github.com/acme/wiki; it keeps running v2.0.0', before: { follows: 'github.com/acme/wiki' }, after: { follows: null },
     beforeText: 'follows github.com/acme/wiki, runs v2.0.0', afterText: 'an ordinary tile, runs v2.0.0', why: 'You keep it as it is', applyOut: { tile: 'apps/wiki' } }] });
 
-// an import and a follow start unticked with their CODE: warning, the person's own tick; an update, a settings change and a stop
-// start ticked; Apply names the seven newer kinds; applied, what xbind made of each, and the imported tile handed to the shell as a
-// created one (D281)
+// every line starts ticked (D294, "one click is sacred"): an import's and a follow's CODE: is a note on the line, not a warning;
+// Apply names the seven newer kinds; applied, what xbind made of each, and the imported tile handed to the shell as a created one
+// (D281)
 async function importChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, DLG, ticks }) {
   const L1 = `${DLG} .item[data-n="1"]`;
   S.changesets.push(importPlan('pl7', iso));
@@ -245,19 +245,17 @@ async function importChecks({ page, S, check, refresh, sentTo, armed, text, shot
   await review(page, 'pl7');
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] .item[data-n="5"]`);
   const tags = await page.$$eval(`${DLG} .item .line .tag:not(.adm)`, (els) => els.map((e) => e.textContent.trim()).join(' '));
-  const icon = await page.$eval(`${L1} [data-warning] bx-icon`, (e) => e.getAttribute('name')).catch(() => '');
+  const icon = await page.$eval(`${L1} [data-note] bx-icon`, (e) => e.getAttribute('name')).catch(() => '');
   const l1 = await text(L1);
-  check((await ticks()) === '1- 2+ 3+ 4- 5+' && (await page.getAttribute(L1, 'data-line')) === 'ok' && !(await page.$eval(`${L1} input`, (e) => e.disabled)) && tags === 'import update settings follow stop following'
-    && (await page.getAttribute(`${L1} [data-warning]`, 'data-warning')) === 'CODE' && icon === 'code' && l1.includes("it runs that repository's code, and its later versions as they are published")
+  check((await ticks()) === '1+ 2+ 3+ 4+ 5+' && (await page.getAttribute(L1, 'data-line')) === 'ok' && !(await page.$eval(`${L1} input`, (e) => e.disabled)) && tags === 'import update settings follow stop following'
+    && (await page.getAttribute(`${L1} [data-note]`, 'data-note')) === 'CODE' && !(await page.$(`${DLG} .item [data-warning]`)) && icon === 'code' && l1.includes("it runs that repository's code, and its later versions as they are published")
     && /Before\s*nothing at apps\/calendar/.test(l1) && /After\s*a new tile, yours/.test(l1) && !l1.includes('·'),
-  `[${width}] an import and a follow: unticked with their CODE warning, the person's to tick; an update, a settings change and a stop ticked (${await ticks()}; ${tags}; ${icon})`);
+  `[${width}] every line ticked; an import's and a follow's CODE: a note on the line, not a warning (${await ticks()}; ${tags}; ${icon})`);
   await page.$eval(L1, (e) => e.scrollIntoView({ block: 'start' }));
   await shot(page, `agent-plan-import${tag}`, { fullPage: false });
   // the dock hands what an Apply here created to the shell (bx-agent-created): listened for on this page, which has no shell
   await page.evaluate(() => { window.importMade = []; window.addEventListener('bx-agent-created', (e) => window.importMade.push(...e.detail.tiles)); });
-  await page.check(`${L1} input`);
-  await page.check(`${DLG} .item[data-n="4"] input`);
-  await armed(['bx-agent-changes', 'button[data-apply]']);
+  await armed(['bx-agent-changes', 'button[data-apply]']); // nothing to tick: Apply is the one click
   await page.click(`${DLG} button[data-apply]`);
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`);
   const said = await page.$$eval(`${DLG} .item`, (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ')));

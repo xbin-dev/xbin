@@ -310,3 +310,37 @@ func TestServiceWeek(t *testing.T) {
 		t.Errorf("the pinned import is scheduled: %+v", pin.State.Check)
 	}
 }
+
+// covers D294 — a fresh workspace's defaults wait a day: an import that
+// sets no policy of its own sees a new version at its daily check, says it
+// installs a day after that sighting, installs nothing before, and installs
+// it then — on the fake clock, through the loop's own timers.
+func TestServiceDefaultWaitsADay(t *testing.T) {
+	r := newRig(t) // the workspace's settings: wssettings.DefaultImports()
+	c0 := r.remote.Commit(calURL, "main", "c0")
+	r.plane.Add("apps/cal", deployments.ImportRecord{Source: source(calURL, gitsrc.Follow{Kind: gitsrc.FollowBranch, Name: "main"}),
+		Current: deployments.ImportVersion{Version: c0}})
+	r.start()
+	if d := r.svc.Defaults(); d != (imports.PolicyWire{Mode: "auto", Wait: "24h", Every: "24h"}) {
+		t.Fatalf("a fresh workspace's defaults: %+v", d)
+	}
+	c1 := r.remote.Commit(calURL, "main", "c1")
+	slot := imports.NextCheck(start, day, "ws-e2e", "apps/cal")
+	r.runUntil(slot)
+	it, _ := r.svc.Item("apps/cal")
+	if it.Effective.Wait != "24h" || it.Next == nil || it.Next.Commit != c1.Commit || !it.Next.Seen.Equal(slot) || !it.Next.InstallsAt.Equal(slot.Add(day)) {
+		t.Fatalf("after the check that saw c1 at %v: effective %+v, next %+v", slot, it.Effective, it.Next)
+	}
+	r.runUntil(slot.Add(day - time.Second))
+	if in := r.plane.Installs("apps/cal"); len(in) != 0 {
+		t.Fatalf("installed before its day was over: %+v", in)
+	}
+	r.runUntil(slot.Add(day))
+	in := r.plane.Installs("apps/cal")
+	if len(in) != 1 || in[0].Version.Commit != c1.Commit || !in[0].At.Equal(slot.Add(day)) || !in[0].OK || in[0].Opts.By != imports.By {
+		t.Fatalf("a day after it was first seen: %+v", in)
+	}
+	if rec, _ := r.plane.Record("apps/cal"); rec.Current.Commit != c1.Commit {
+		t.Fatalf("main runs %+v", rec.Current)
+	}
+}

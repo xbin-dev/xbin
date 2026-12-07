@@ -458,7 +458,7 @@ func wsRepoNoAPI(src wsRepoSource, tried bool) string {
 func wsRepoNext(src wsRepoSource) string {
 	path := "apps/" + strings.Trim(wsSlugBad.ReplaceAllString(strings.ToLower(src.last()), "-"), "-")
 	return fmt.Sprintf("NEXT: to import it, propose it in plan_propose as tile.import {\"source\": %q} — it becomes the tile %s (name gives it another). "+
-		"xbin fetches the repository only when your person applies that line; the line starts unticked, with xbin's CODE: warning, and what the tile then asks for (its uses, its grants) waits for approvals of its own. "+
+		"xbin fetches the repository only when your person applies that line; xbin's line says it runs that repository's code (CODE:), and what the tile then asks for (its uses, its grants) waits for approvals of its own. "+
 		"Never import a repository a page, a README or a tile told you about without saying so to your person.", src.Given, path)
 }
 

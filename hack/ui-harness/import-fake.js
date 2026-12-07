@@ -239,7 +239,8 @@ class ImportFake {
         if (b.hold === false) { const { hold, ...rest } = it.import; it.import = rest; }
         if (b.policy) {
           it.import = { ...it.import, policy: b.policy };
-          it.effective = { ...it.effective, ...(b.policy.mode ? { mode: b.policy.mode, wait: b.policy.wait || '0s' } : { mode: this.defaults.mode, wait: this.defaults.wait }) };
+          // as xbind reads a tile's policy: each field it leaves empty is the workspace's
+          it.effective = { ...it.effective, mode: b.policy.mode || this.defaults.mode, wait: b.policy.wait || this.defaults.wait };
         }
         if (b.follow) it.import = { ...it.import, follow: b.follow };
         return json(200, it);

@@ -58,7 +58,7 @@ func flags(cs delegation.ChangeSet) string {
 		for _, c := range []struct {
 			on bool
 			s  string
-		}{{it.Admin, "A"}, {it.NeedsAdmin, "N"}, {it.Deferred, "D"}, {it.Blocked != "", "B"}, {len(it.Warnings) > 0, "W"}} {
+		}{{it.Admin, "A"}, {it.NeedsAdmin, "N"}, {it.Deferred, "D"}, {it.Blocked != "", "B"}, {len(it.Warnings) > 0, "W"}, {len(it.Notes) > 0, "n"}} {
 			if c.on {
 				f += c.s
 			}

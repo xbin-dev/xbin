@@ -18,6 +18,11 @@ import (
 	"github.com/xbin-dev/xbin/internal/wssettings"
 )
 
+// atOnce is a tile's own policy that installs a version as soon as it is
+// seen: what the tests about installing set, since the default waits a day
+// (D294).
+var atOnce = deployments.ImportPolicy{Wait: "0s"}
+
 // addBranch makes tile an import of url's main at its first commit c0;
 // more commits c1… are added on top.
 func (r *rig) addBranch(tile, url string, policy deployments.ImportPolicy, more int) []gitsrc.Version {
@@ -160,7 +165,7 @@ func TestServiceBounds(t *testing.T) {
 	r := newRig(t)
 	for i := range 10 {
 		tile := fmt.Sprintf("apps/t%d", i)
-		r.addBranch(tile, fmt.Sprintf("https://example.com/acme/t%d", i), deployments.ImportPolicy{}, 1)
+		r.addBranch(tile, fmt.Sprintf("https://example.com/acme/t%d", i), atOnce, 1)
 		r.dueAt(tile, start.Add(-time.Hour))
 	}
 	var mu sync.Mutex
@@ -293,8 +298,8 @@ func TestServiceUpdateRollBack(t *testing.T) {
 	if _, ok := r.note.AlertOf("apps/a"); ok {
 		t.Fatal("a held import alerts")
 	}
-	// resume in mode auto: c1 installs at once
-	if _, _, err := r.settings("apps/a", &deployments.ImportPolicy{Mode: "auto"}, nil); err != nil {
+	// resume in mode auto, no wait: c1 installs at once
+	if _, _, err := r.settings("apps/a", &deployments.ImportPolicy{Mode: "auto", Wait: "0s"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.resume("apps/a"); err != nil {
@@ -360,7 +365,7 @@ func TestServiceUpdateRollBack(t *testing.T) {
 // again is; a newer one goes through and the alert goes.
 func TestServiceFailed(t *testing.T) {
 	r := newRig(t)
-	vs := r.addBranch("apps/a", calURL, deployments.ImportPolicy{}, 1)
+	vs := r.addBranch("apps/a", calURL, atOnce, 1)
 	r.plane.Fail = func(tile string, v gitsrc.Version) string {
 		if v.Commit == vs[1].Commit {
 			return "the backend didn't build\nmain.go:3: undefined: x"
@@ -526,7 +531,7 @@ func TestServiceSettingsFetchDetach(t *testing.T) {
 // its source publishes without anyone checking by hand.
 func TestServiceActsDropTheSharedCheck(t *testing.T) {
 	r := newRig(t)
-	vs := r.addBranch("apps/a", calURL, deployments.ImportPolicy{Mode: "auto"}, 1)
+	vs := r.addBranch("apps/a", calURL, deployments.ImportPolicy{Mode: "auto", Wait: "0s"}, 1)
 	if off := imports.Offset("ws-e2e", "apps/a", day); off < time.Hour {
 		t.Fatalf("pick a tile whose instant isn't in the test's first hour (%v)", off)
 	}

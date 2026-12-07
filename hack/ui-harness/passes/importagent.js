@@ -7,12 +7,17 @@
 //
 // What it asserts, as the admin in the shell with the dock open: one prompt
 // gives ONE plan of one tile.import line, in xbind's words, with its CODE:
-// warning, unticked; nothing else waits. The person ticks it and applies it;
-// xbind imports the repository's folder as their tile (GET /imports says what
-// it runs and that they installed it), the tile opens on the screen as a
+// note — shown on the line as a note, not a warning — and TICKED (D294: "one
+// click is sacred"); nothing else waits. Apply is the one click: xbind
+// imports the repository's folder as their tile (GET /imports says what it
+// runs and that they installed it), the tile opens on the screen as a
 // created one does, its page is the repository's, and the agent's next turn
 // reads that the import was applied, with the grant its code asks for still
-// waiting. Screenshots: out/import-agent-{review,results,tile}.png.
+// waiting. Then a plan of two imports, both ticked: the person unticks the
+// second and applies the first — the first is imported, the second is not
+// fetched, and the agent is told it was left out (its plan card says so
+// per line, from what xbind told it). Screenshots:
+// out/import-agent-{review,results,tile,left-out}.png.
 //
 // The look first (repo_look, through the web read) is not driven here: the
 // web read reaches public addresses only, and a harness has no network — so
@@ -46,7 +51,7 @@ const freePort = () => new Promise((resolve, reject) => {
   s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
 });
 
-/** serveRepo(folder): a repository acme/tiles.git whose folder holds a tile, served read-only by git daemon. → {url, stop}. */
+/** serveRepo(folder): a repository acme/tiles.git whose folder holds a tile (and <folder>-two another), served read-only by git daemon. → {url, stop}. */
 async function serveRepo(folder) {
   const base = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'importagent-'));
   const work = path.join(base, 'work');
@@ -55,6 +60,9 @@ async function serveRepo(folder) {
   fs.mkdirSync(path.join(work, folder), { recursive: true });
   fs.writeFileSync(path.join(work, folder, 'xbin.json'), JSON.stringify({ title: 'Agenda', uses: [{ target: 'apps/welcome', role: 'reader' }] }));
   fs.writeFileSync(path.join(work, folder, 'index.html'), '<!doctype html><title>Agenda</title><h1 id="agenda">The agenda, from its repository</h1>\n');
+  fs.mkdirSync(path.join(work, `${folder}-two`), { recursive: true });
+  fs.writeFileSync(path.join(work, `${folder}-two`, 'xbin.json'), JSON.stringify({ title: 'Agenda two' }));
+  fs.writeFileSync(path.join(work, `${folder}-two`, 'index.html'), '<!doctype html><title>Agenda two</title><h1 id="agenda">The second agenda</h1>\n');
   fs.writeFileSync(path.join(work, 'README.md'), 'Tiles of the harness.\n');
   git(work, 'init', '-q');
   git(work, 'add', '-A');
@@ -82,7 +90,7 @@ async function importAgent(browser) {
     if (ships !== W.AGENT) { skip(`a workspace agent's import: this xbind ships no ${W.AGENT} (${JSON.stringify(ships)})`); return; }
     const found = await W.snapshot(call);
     try {
-      await drive({ check, page, call, folder, source: `${R.url}/${folder}` });
+      await drive({ check, page, call, folder, source: `${R.url}/${folder}`, base: R.url });
     } finally {
       await W.putBackChecked(browser, found, check);
     }
@@ -93,7 +101,19 @@ async function importAgent(browser) {
   }
 }
 
-async function drive({ check, page, call, folder, source }) {
+/** apply(page): presses Apply in the review — one click — and answers a step-up when xbind asks for a recent sign-in; → its results. */
+async function apply(page) {
+  await page.click(`${DLG} button[data-apply][aria-disabled="false"]`, { timeout: 20000 });
+  await page.waitForSelector(`${DLG} [role="dialog"]:is([data-view="results"], [data-view="stepup"])`, { timeout: 300000 });
+  if ((await page.getAttribute(`${DLG} [role="dialog"]`, 'data-view')) === 'stepup') { // (a sign-in older than ten minutes)
+    await page.fill(`${DLG} #pw`, 'admin');
+    await page.click(`${DLG} button[data-apply][aria-disabled="false"]`);
+    await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`, { timeout: 300000 });
+  }
+  return page.evaluate(() => { const r = document.querySelector('bx-agent-changes').shadowRoot; return { results: [...r.querySelectorAll('.item [data-result]')].map((e) => e.dataset.result).join(' '), text: r.querySelector('[role="dialog"]').innerText.replace(/\s+/g, ' ') }; });
+}
+
+async function drive({ check, page, call, folder, source, base }) {
   const tile = `apps/${folder}`;
   const spec = source.replace(/\.git\//, '.git//'); // the canonical spec of an address, the folder after //: what the record keeps
   const shown = `${spec.replace(/^git:\/\//, '')} (over git)`; // …and as the line says it: the host first, how git reaches it after
@@ -119,28 +139,22 @@ async function drive({ check, page, call, folder, source }) {
   const it = cs.items[0] || {};
   const want = `Import the tile ${tile} from ${shown} — it follows the repository's version tags, or its default branch when it has none`;
   check(sets.length === 1 && cs.items.length === 1 && it.kind === 'tile.import' && it.line === want, `one plan of one tile.import line, in xbind's words (${it.line})`);
-  check((it.warnings || []).length === 1 && it.warnings[0] === "CODE: it runs that repository's code, and its later versions as they are published" && !it.blocked && !it.admin,
-    `…warned CODE:, the person's own to apply (${JSON.stringify(it.warnings)})`);
+  check((it.notes || []).length === 1 && it.notes[0] === "CODE: it runs that repository's code, and its later versions as they are published" && !(it.warnings || []).length && !it.blocked && !it.admin,
+    `…its CODE: a note, not a warning, the person's own to apply (${JSON.stringify({ notes: it.notes, warnings: it.warnings })})`);
   const pending = (((await call('GET', '/delegate/requests')).data || {}).requests || []).filter((r) => r.state === 'pending');
   check(pending.length === 0, `nothing else waits: no single request (${pending.length})`);
   check(!fs.existsSync(path.join(process.env.WS || '', tile)) && (await call('GET', `/imports?tile=${encodeURIComponent(tile)}`)).status === 404, 'nothing is fetched or made by the proposal');
 
-  // ---- the review: the line unticked; the person ticks it and applies ----
+  // ---- the review: the line ticked, its CODE: a note; Apply is the one click ----
   await f.locator('.wsc-req[data-kind="changeset"] [data-marker]').last().click();
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"]`, { timeout: 20000 });
   const ticks = () => page.$$eval(`${DLG} .item`, (els) => els.map((e) => `${e.dataset.n}${e.querySelector('input').checked ? '+' : '-'}`).join(' '));
   const review = (await page.locator(`${DLG} [role="dialog"]`).innerText()).replace(/\s+/g, ' ');
-  check((await ticks()) === '1-' && review.includes(want) && /CODE/.test(review), `the review shows xbind's line and its warning, unticked (${await ticks()})`);
+  const marks = await page.evaluate(() => { const r = document.querySelector('bx-agent-changes').shadowRoot; return { notes: [...r.querySelectorAll('.item [data-note]')].map((e) => e.dataset.note), warnings: r.querySelectorAll('.item [data-warning]').length }; });
+  check((await ticks()) === '1+' && review.includes(want) && review.includes("it runs that repository's code") && marks.notes.join(' ') === 'CODE' && marks.warnings === 0,
+    `the review shows xbind's line ticked, its CODE: as a note (${await ticks()}, ${JSON.stringify(marks)})`);
   await shot(page, 'import-agent-review', { fullPage: false });
-  await page.check(`${DLG} .item[data-n="1"] input`);
-  await page.click(`${DLG} button[data-apply][aria-disabled="false"]`, { timeout: 20000 });
-  await page.waitForSelector(`${DLG} [role="dialog"]:is([data-view="results"], [data-view="stepup"])`, { timeout: 300000 });
-  if ((await page.getAttribute(`${DLG} [role="dialog"]`, 'data-view')) === 'stepup') { // (a sign-in older than ten minutes)
-    await page.fill(`${DLG} #pw`, 'admin');
-    await page.click(`${DLG} button[data-apply][aria-disabled="false"]`);
-    await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`, { timeout: 300000 });
-  }
-  const results = await page.evaluate(() => { const r = document.querySelector('bx-agent-changes').shadowRoot; return { results: [...r.querySelectorAll('.item [data-result]')].map((e) => e.dataset.result).join(' '), text: r.querySelector('[role="dialog"]').innerText.replace(/\s+/g, ' ') }; });
+  const results = await apply(page);
   check(results.results === 'applied' && results.text.includes(`Imported as ${tile}. What its code asks for waits for an approval: apps/welcome as reader.`),
     `applied: xbin imported it, and says what its code asks for waits (${results.text.slice(0, 240)})`);
   await shot(page, 'import-agent-results', { fullPage: false });
@@ -162,6 +176,29 @@ async function drive({ check, page, call, folder, source }) {
   const said = await f.waitForFunction(() => { const t = document.querySelector('.wsp-main').innerText; return /It’s imported\. Anything it asks for beyond that waits for an approval of its own\./.test(t) ? t : null; }, null, { timeout: 120000, polling: 250 })
     .then((h) => h.jsonValue(), () => '');
   check(!!said, 'the agent\'s next turn reads that the import was applied, and that what it asks for waits for an approval of its own');
+
+  // ---- two imports, both ticked: the person leaves the second out, and their agent is told ----
+  const two = `apps/${folder}-two`, three = `apps/${folder}-three`;
+  const before2 = await cards();
+  await f.fill(W.TA, `ws: plan_propose {"title":"Two more agendas","changes":[{"kind":"tile.import","args":{"source":"${base}/${folder}-two"},"why":"the second agenda"},{"kind":"tile.import","args":{"source":"${base}/${folder}-three"},"why":"the third agenda"}]}`);
+  await f.press(W.TA, 'Enter');
+  await f.waitForFunction((n) => document.querySelectorAll('.wsc-req[data-kind="changeset"]').length > n, before2, { timeout: 180000, polling: 250 });
+  await f.locator('.wsc-req[data-kind="changeset"] [data-marker]').last().click();
+  await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"]`, { timeout: 20000 });
+  check((await ticks()) === '1+ 2+', `a plan of two imports: both start ticked (${await ticks()})`);
+  await page.uncheck(`${DLG} .item[data-n="2"] input`);
+  check((await ticks()) === '1+ 2-', `the person unticks the second (${await ticks()})`);
+  const r2 = await apply(page);
+  check(r2.results === 'applied rejected', `the first is imported, the second left out (${r2.results})`);
+  const card = await f.waitForFunction(() => {
+    const c = [...document.querySelectorAll('.wsc-req[data-kind="changeset"]')].pop();
+    const res = c ? [...c.querySelectorAll('li[data-n]')].map((l) => `${l.dataset.n}:${l.dataset.result}`).join(' ') : '';
+    return res === '1:applied 2:rejected' ? c.innerText.replace(/\s+/g, ' ') : null;
+  }, null, { timeout: 120000, polling: 250 }).then((h) => h.jsonValue(), () => '');
+  check(/left out/.test(card || ''), `the agent is told: its plan's card says line 2 was left out by its person (${(card || '').slice(0, 200)})`);
+  check((await call('GET', `/imports?tile=${encodeURIComponent(two)}`)).status === 200 && (await call('GET', `/imports?tile=${encodeURIComponent(three)}`)).status === 404,
+    `${two} imported, ${three} not (nothing fetched for a line left out)`);
+  await shot(page, 'import-agent-left-out', { fullPage: false });
 }
 
 module.exports = { importAgent };

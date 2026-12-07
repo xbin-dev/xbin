@@ -13319,7 +13319,7 @@
        "source": "github.com/acme/tiles/calendar"
       },
       "line": "Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's default branch",
-      "warnings": [
+      "notes": [
        "CODE: it runs that repository's code, and its later versions as they are published"
       ]
      },
@@ -13333,7 +13333,7 @@
        }
       },
       "line": "apps/wiki: follow version tags instead of branch main",
-      "warnings": [
+      "notes": [
        "CODE: it runs what the version tags hold now, and its later versions as they are published"
       ]
      },
@@ -13345,7 +13345,7 @@
        "source": "github.com/acme/crm"
       },
       "line": "apps/crm follows github.com/acme/crm from now on",
-      "warnings": [
+      "notes": [
        "CODE: it runs that repository's code, and its later versions as they are published"
       ]
      },
@@ -13360,21 +13360,24 @@
     ]
    },
    "ticks": [
+    1,
+    2,
+    3,
     4
    ],
    "review": {
     "heading": "Your agent proposes 4 admin changes",
     "intro": "Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.",
-    "footer": "1 of 4 ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.",
-    "apply": "Apply 1 change…",
+    "footer": "4 of 4 ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.",
+    "apply": "Apply 4 changes…",
     "counts": [
-     3,
+     0,
      0
     ]
    },
    "need": {
     "title": "4 admin changes proposed",
-    "note": "3 have a warning"
+    "note": ""
    },
    "results": {
     "title": "Nothing was applied",
@@ -13385,7 +13388,7 @@
    "card": {
     "head": "4 admin changes proposed",
     "what": "",
-    "line": "3 have a warning · expires in 6 days",
+    "line": "expires in 6 days",
     "glyph": "shield",
     "tone": "warn",
     "waits": true,
@@ -13395,7 +13398,8 @@
     {
      "tag": "import",
      "tickable": true,
-     "warnings": [
+     "warnings": [],
+     "notes": [
       {
        "tag": "CODE",
        "icon": "code",
@@ -13412,7 +13416,8 @@
     {
      "tag": "settings",
      "tickable": true,
-     "warnings": [
+     "warnings": [],
+     "notes": [
       {
        "tag": "CODE",
        "icon": "code",
@@ -13429,7 +13434,8 @@
     {
      "tag": "follow",
      "tickable": true,
-     "warnings": [
+     "warnings": [],
+     "notes": [
       {
        "tag": "CODE",
        "icon": "code",
@@ -15189,7 +15195,7 @@
     "kind": "changeset",
     "id": "cs_import",
     "title": "4 admin changes proposed",
-    "note": "3 have a warning · expires in 6 days"
+    "note": "expires in 6 days"
    },
    {
     "kind": "request",

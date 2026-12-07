@@ -278,9 +278,10 @@ func importOutOf(t *testing.T, it delegation.ChangeItem) delegation.ImportOut {
 	return o
 }
 
-// covers D291 — xbind's line for an import: the new tile's path, the
-// source in its canonical form and what it will follow, always warned
-// (CODE:), so it starts unticked; personal by the person's own creation
+// covers D291 D294 — xbind's line for an import: the new tile's path, the
+// source in its canonical form and what it will follow, always saying it
+// runs outside code (CODE:) as a note, which leaves it ticked — never a
+// warning, which would untick it; personal by the person's own creation
 // rule, an admin's where only an admin's right lets it be made; a source
 // the reading refuses blocks the line with its sentence and nothing of
 // what was typed. Nothing is dialed: no route is called by a proposal.
@@ -297,26 +298,26 @@ func TestImportLineWords(t *testing.T) {
 	for _, c := range cases {
 		cs := w.planOnce(t, "alice", `[{"kind":"tile.import","args":`+c.args+`,"why":"a calendar"}]`)
 		it := cs.Items[0]
-		if it.Line != c.line || len(it.Warnings) != 1 || !strings.HasPrefix(it.Warnings[0], "CODE: ") || !strings.Contains(it.Warnings[0], c.warn) {
-			t.Errorf("%s:\n line %q\n warnings %v", c.args, it.Line, it.Warnings)
+		if it.Line != c.line || len(it.Warnings) != 0 || len(it.Notes) != 1 || !strings.HasPrefix(it.Notes[0], "CODE: ") || !strings.Contains(it.Notes[0], c.warn) {
+			t.Errorf("%s:\n line %q\n warnings %v\n notes %v", c.args, it.Line, it.Warnings, it.Notes)
 		}
 		if it.Admin || it.NeedsAdmin || it.Blocked != "" || it.BeforeText != "nothing at "+strings.Fields(it.Line)[3] || it.AfterText != "a new tile, yours" || it.Pin == "" {
 			t.Errorf("%s: flags %s %+v", c.args, flags(cs), it)
 		}
 	}
-	// a pin says it never updates; a branch says the workspace's default
+	// a pin says it never updates; a branch says the workspace's default: a day's wait (D294)
 	cs := w.planOnce(t, "alice", `[{"kind":"tile.import","args":{"source":"github.com/acme/calendar@v1.2.0"}},{"kind":"tile.import","args":{"source":"github.com/acme/other"}}]`)
 	if eff := strings.Join(cs.Items[0].Effects, "|"); !strings.Contains(eff, "it never updates by itself") {
 		t.Errorf("a pinned import's effects: %s", eff)
 	}
-	if eff := strings.Join(cs.Items[1].Effects, "|"); !strings.Contains(eff, "xbin checks it for new versions every day and installs each one by itself as soon as it is seen") {
+	if eff := strings.Join(cs.Items[1].Effects, "|"); !strings.Contains(eff, "xbin checks it for new versions every day and installs each one by itself one day after it is first seen (the workspace's default") {
 		t.Errorf("a followed import's effects: %s", eff)
 	}
 	// only an admin's right creates under tiles/: bob's line is an admin's, alice's blocked
-	if cs := w.planOnce(t, "bob", `[{"kind":"tile.import","args":{"source":"github.com/acme/calendar","name":"tiles/cal"}}]`); flags(cs) != "AW[]" {
+	if cs := w.planOnce(t, "bob", `[{"kind":"tile.import","args":{"source":"github.com/acme/calendar","name":"tiles/cal"}}]`); flags(cs) != "An[]" {
 		t.Errorf("an admin's import under tiles/: %s %+v", flags(cs), cs.Items[0])
 	}
-	if cs := w.planOnce(t, "alice", `[{"kind":"tile.import","args":{"source":"github.com/acme/calendar","name":"tiles/cal"}}]`); flags(cs) != "BW[]" {
+	if cs := w.planOnce(t, "alice", `[{"kind":"tile.import","args":{"source":"github.com/acme/calendar","name":"tiles/cal"}}]`); flags(cs) != "Bn[]" {
 		t.Errorf("a member's import under tiles/: %s", flags(cs))
 	}
 	// refused sources: the reading's sentence, nothing of what was typed
@@ -392,7 +393,7 @@ func TestImportLineAppliesThroughTheRouteAsTheApproverNow(t *testing.T) {
 	_, alice := w.session("alice")
 	cs := w.plan(t, "alice", `[{"kind":"tile.import","args":{"source":"github.com/acme/tiles/calendar@main"},"why":"a calendar"},
 		{"kind":"import.update","args":{"tile":"apps/x"}},{"kind":"import.settings","args":{"tile":"apps/x","mode":"notify","wait":"24h"}}]`)
-	if got := flags(cs); got != "W[] [] []" {
+	if got := flags(cs); got != "n[] [] []" {
 		t.Fatalf("flags: %s", got)
 	}
 	if it := cs.Items[1]; it.Line != "Update apps/x to v1.3.0" || it.BeforeText != "runs v1.2.0" || it.AfterText != "runs v1.3.0" {
@@ -520,9 +521,10 @@ func TestImportLineRefusals(t *testing.T) {
 	}
 }
 
-// covers D291 — the settings line: one phrase per change; following
-// something it doesn't run now is outside code chosen anew, so it is
-// warned (CODE:) and starts unticked; a pin to the version it runs is not.
+// covers D291 D294 — the settings line: one phrase per change; following
+// something it doesn't run now is outside code chosen anew, so the line
+// says so (CODE:, a note: it starts ticked); a pin to the version it runs
+// doesn't.
 func TestImportSettingsWords(t *testing.T) {
 	w, _, _ := importWorld(t)
 	cs := w.plan(t, "alice", `[{"kind":"import.settings","args":{"tile":"apps/x","follow":{"kind":"tags"}}},
@@ -537,13 +539,13 @@ func TestImportSettingsWords(t *testing.T) {
 			t.Errorf("line %d: %q", i+1, it.Line)
 		}
 	}
-	if w := cs.Items[0].Warnings; len(w) != 1 || w[0] != "CODE: it runs what the version tags hold now, and its later versions as they are published" {
-		t.Errorf("a new follow's warning: %v", w)
+	if n := cs.Items[0].Notes; len(n) != 1 || n[0] != "CODE: it runs what the version tags hold now, and its later versions as they are published" || len(cs.Items[0].Warnings) != 0 {
+		t.Errorf("a new follow's note: %v (warnings %v)", n, cs.Items[0].Warnings)
 	}
-	if len(cs.Items[2].Warnings) != 0 || len(cs.Items[1].Warnings) != 0 {
-		t.Errorf("a pin to what it runs, a hold: %v %v", cs.Items[2].Warnings, cs.Items[1].Warnings)
+	if len(cs.Items[2].Warnings)+len(cs.Items[2].Notes) != 0 || len(cs.Items[1].Warnings)+len(cs.Items[1].Notes) != 0 {
+		t.Errorf("a pin to what it runs, a hold: %+v %+v", cs.Items[2], cs.Items[1])
 	}
-	if it := cs.Items[1]; it.BeforeText != "follows branch main; installs updates by itself as soon as it is seen" || it.AfterText != "follows branch main; installs updates by itself as soon as it is seen; held at v1.2.0" {
+	if it := cs.Items[1]; it.BeforeText != "follows branch main; installs updates by itself one day after it is first seen" || it.AfterText != "follows branch main; installs updates by itself one day after it is first seen; held at v1.2.0" {
 		t.Errorf("a hold's before and after: %q → %q", it.BeforeText, it.AfterText)
 	}
 }
@@ -551,7 +553,7 @@ func TestImportSettingsWords(t *testing.T) {
 // covers D291 — the agent reads of a line it could not apply only its
 // arguments: of one that needs an admin (alice doesn't manage apps/pu), a
 // blocked one and a failed one — never xbind's line (the versions the
-// repository published), its effects, warnings, before/after, nor a
+// repository published), its effects, warnings, notes, before/after, nor a
 // route's error (the repository's words); of a line it could apply, the
 // line. The person's own session reads all of it.
 func TestImportLineRedactedForAgent(t *testing.T) {
@@ -561,7 +563,7 @@ func TestImportLineRedactedForAgent(t *testing.T) {
 	if got := flags(cs); got != "AN[]" {
 		t.Fatalf("alice's line about a tile she doesn't manage: %s %+v", got, cs.Items[0])
 	}
-	secrets := []string{"v2.0.0", "version tags", `"effects"`, `"warnings"`, `"before"`, `"after"`, "CODE", `"basis"`, "managers"}
+	secrets := []string{"v2.0.0", "version tags", `"effects"`, `"warnings"`, `"notes"`, `"before"`, `"after"`, "CODE", `"basis"`, "managers"}
 	leaks := func(body string) (out []string) {
 		for _, s := range secrets {
 			if strings.Contains(body, s) {

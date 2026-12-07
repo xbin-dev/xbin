@@ -163,6 +163,7 @@ func (b *Broker) preview(p auth.Principal, op delegation.ChangeOp, planned []del
 	}
 	if err == nil {
 		slices.Sort(pv.Warnings) // the basis of "what the person saw" (the server's changeBasis)
+		slices.Sort(pv.Notes)
 	}
 	return pv, err
 }

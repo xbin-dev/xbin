@@ -381,7 +381,7 @@ func (d *planLines) line(op delegation.ChangeOp, why string) (delegation.ChangeI
 		return delegation.ChangeItem{}, nil, fmt.Errorf("line %d (%s): %w", n, op.Kind, err)
 	}
 	it := delegation.ChangeItem{ChangeOp: op, Line: pv.Line, Before: pv.Before, After: pv.After, BeforeText: pv.BeforeText, AfterText: pv.AfterText,
-		Effects: pv.Effects, Warnings: pv.Warnings, Blocked: pv.Blocked, Power: pv.Power, Inverse: pv.Inverse, Basis: changeBasis(pv),
+		Effects: pv.Effects, Warnings: pv.Warnings, Notes: pv.Notes, Blocked: pv.Blocked, Power: pv.Power, Inverse: pv.Inverse, Basis: changeBasis(pv),
 		Admin: pv.Admin, Needs: pv.Uses, Deferred: pv.Deferred, Start: pv.Start, UndoByHand: pv.UndoByHand, Pin: pv.Pin}
 	if pv.Waits != nil {
 		it.Wait = &delegation.ItemWait{PlanWait: *pv.Waits}

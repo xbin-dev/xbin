@@ -3806,11 +3806,12 @@ agent sends the new tile's path as `name` — a name becomes
 `apps/<slug>`, none the source's last segment — and refuses, before
 anything is sent, a later line of the same plan that names that path or
 one under it: "import it first; plan the rest once it is there"). xbind
-words and warns it (`CODE:`), so it starts unticked. `import.update {tile,
+words it and notes it (`CODE:`, the item's `notes` — the agent's text
+reads `NOTE: CODE: …`); it starts ticked like any line (D294). `import.update {tile,
 to?}`, `import.settings {tile, mode?, wait?, follow?, hold?}` (a `follow`
 of `{"kind": "tags", "name": "calendar-"}` names the tags' prefix),
 `import.attach {tile, source, follow?}` (a tile that exists follows a
-repository from then on: warned `CODE:` too) and `import.detach {tile}`
+repository from then on: noted `CODE:` too) and `import.detach {tile}`
 (it stops following, keeping what it runs) are lines of plans and
 `admin_propose` sets. Each kind takes only those keys. What an applied
 line made is read from its `out`: the new tile's path and the grants it

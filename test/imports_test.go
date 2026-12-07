@@ -72,7 +72,9 @@ type impFx struct {
 }
 
 // startImported starts the daemon and the repository, imports the folder
-// and waits until main serves v1.
+// and waits until main serves v1. The tile's own wait is none: these tests
+// are about installing, and a version found by a check installs at once
+// (the default's day, D294, is internal/imports' TestServiceDefaultWaitsADay).
 func startImported(t *testing.T) *impFx {
 	t.Helper()
 	d := startIsolatedDaemon(t, isoOpts{})
@@ -80,7 +82,7 @@ func startImported(t *testing.T) *impFx {
 	x := &impFx{d: d, a: d.dl(), repo: srv.Repo(t, "acme/tiles")}
 	allowPrivateHosts(t, x.a)
 	x.c1 = x.repo.Commit(t, impFiles("v1"), gittest.Msg("First release"))
-	code, body := x.a.do("POST", "/api/xbin/imports", `{"source":"`+x.repo.URL+`/calendar","path":"`+impTile+`"}`)
+	code, body := x.a.do("POST", "/api/xbin/imports", `{"source":"`+x.repo.URL+`/calendar","path":"`+impTile+`","policy":{"mode":"auto","wait":"0s"}}`)
 	var out struct {
 		Path   string
 		Deploy int64

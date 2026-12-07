@@ -66,7 +66,8 @@ export function canTick(cs, ticks, item) {
 
 /**
  * planTicks(cs): the lines ticked when the review opens — never one with a
- * warning, one that can't be ticked, or one whose needed line isn't ticked;
+ * warning, one that can't be ticked, or one whose needed line isn't ticked
+ * (a line's notes — an import's "CODE: …", D294 — untick nothing);
  * and never an admin's line of the person's own plan but a binding
  * (binding.set, binding.remove — ADMIN_TICKED): ticking a grant, a share, a
  * limit, an access or a builtin's update is how an admin consents to it,
@@ -82,18 +83,14 @@ export function canTick(cs, ticks, item) {
  */
 /** ADMIN_TICKED: the kinds of an admin's line that start ticked on the person's own plan when they carry no warning (D279). */
 export const ADMIN_TICKED = Object.freeze(['binding.set', 'binding.remove']);
-/**
- * NEVER_TICKED: the kinds that never start ticked, whatever they carry — an
- * import, and a tile made to follow a repository, run code from outside
- * that the agent chose (D291): xbind always warns them, and a client that
- * failed to read the warning still leaves the tick to the person.
- */
-export const NEVER_TICKED = Object.freeze(['tile.import', 'import.attach']);
+// (An import and a follow of a repository start ticked like any line: the
+// owner's "preselect, one click is sacred" (D294). That they run outside
+// code is xbind's note on the line, which the review shows; until D294
+// they never started ticked.)
 export function planTicks(cs) {
   const ticks = [], asked = !!(cs && cs.from);
   for (const it of items(cs)) {
     if (CHOICES.warnedStartUnticked && it.warnings && it.warnings.length) continue;
-    if (NEVER_TICKED.includes(it.kind)) continue;
     if (namesSignin(it) && it.start.signInTrust) continue; // trusting the tile is its own lasting answer: theirs to give
     if (it.admin && !asked && !ADMIN_TICKED.includes(it.kind)) continue;
     if (canTick(cs, ticks, it)) ticks.push(it.n);

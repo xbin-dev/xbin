@@ -65,14 +65,17 @@ func personOf(p auth.Principal) auth.Principal {
 }
 
 // changeBasis is what the person was shown about an operation, hashed: the
-// state it replaces AND xbind's line, effects and warnings. An item whose
-// basis moved between the proposal and the approval is stale — a warning
-// that appeared since (the tile was published meanwhile, a network set
-// grew) is not something the person approved.
+// state it replaces AND xbind's line, effects, warnings and notes. An item
+// whose basis moved between the proposal and the approval is stale — a
+// warning that appeared since (the tile was published meanwhile, a network
+// set grew) is not something the person approved.
 func changeBasis(pv delegation.ChangePreview) string {
 	parts := []any{pv.Before, pv.After, pv.Line, pv.Effects, pv.Warnings}
 	if pv.Pin != "" { // what else the line was described from (a template's manifest, a start's resolved settings)
 		parts = append(parts, pv.Pin)
+	}
+	if len(pv.Notes) > 0 { // (only when there are: the basis of a line without notes is what it was)
+		parts = append(parts, map[string]any{"notes": pv.Notes})
 	}
 	b, _ := json.Marshal(parts)
 	return delegation.BodyHash(b)
@@ -97,7 +100,7 @@ func (s *Server) describeItemsOn(person auth.Principal, ops []delegation.ChangeO
 		}
 		tiles = append(tiles, pv.Tiles)
 		it := delegation.ChangeItem{ChangeOp: op, Line: pv.Line, Before: pv.Before, After: pv.After, BeforeText: pv.BeforeText, AfterText: pv.AfterText, Effects: pv.Effects,
-			Warnings: pv.Warnings, Blocked: pv.Blocked, Power: pv.Power, Inverse: pv.Inverse, Basis: changeBasis(pv)}
+			Warnings: pv.Warnings, Notes: pv.Notes, Blocked: pv.Blocked, Power: pv.Power, Inverse: pv.Inverse, Basis: changeBasis(pv)}
 		if i < len(whys) {
 			it.Why = whys[i]
 			if len(it.Why) > 500 {
