@@ -151,7 +151,8 @@ public struct TileSessions: Equatable, Sendable {
     public var agents = 0
     /// Agent sessions waiting on the user.
     public var needsYou = 0
-    /// Agent sessions mid-turn.
+    /// Agent sessions working — running, starting or cancelling, and not
+    /// waiting for the person (the D301 rule's "working": TileAgentNote).
     public var busy = 0
 
     public init(shells: Int = 0, agents: Int = 0, needsYou: Int = 0, busy: Int = 0) {
@@ -164,12 +165,13 @@ public struct TileSessions: Equatable, Sendable {
     public var total: Int { shells + agents }
     public var isEmpty: Bool { total == 0 }
 
-    /// For VoiceOver: "2 terminals, 1 agent, waiting for you".
+    /// For VoiceOver: "2 terminals, 1 agent, waiting for you", "1 agent, 1 working".
     public var spoken: String {
         var parts: [String] = []
         if shells > 0 { parts.append(shells == 1 ? "1 terminal" : "\(shells) terminals") }
         if agents > 0 { parts.append(agents == 1 ? "1 agent" : "\(agents) agents") }
         if needsYou > 0 { parts.append("waiting for you") }
+        if busy > 0 { parts.append("\(busy) working") }
         return parts.joined(separator: ", ")
     }
 }
@@ -297,7 +299,7 @@ public enum TermDirectory {
             if e.kind == .agent {
                 s.agents += 1
                 if e.needsYou { s.needsYou += 1 }
-                if e.isAgentBusy { s.busy += 1 }
+                if TileAgentNote.state(of: e) == .working { s.busy += 1 }
             } else {
                 s.shells += 1
             }

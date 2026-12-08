@@ -43,7 +43,7 @@ import Testing
         let by = TermDirectory.byTile(more)
         #expect(by["apps/x"] == TileSessions(shells: 2, agents: 2, needsYou: 1, busy: 1))
         #expect(by["apps/y"] == TileSessions(shells: 0, agents: 1) && by.count == 2)
-        #expect(by["apps/x"]?.spoken == "2 terminals, 2 agents, waiting for you" && by["apps/y"]?.spoken == "1 agent")
+        #expect(by["apps/x"]?.spoken == "2 terminals, 2 agents, waiting for you, 1 working" && by["apps/y"]?.spoken == "1 agent")
         #expect(by["apps/x"]?.total == 4 && TileSessions().isEmpty)
         // What the long-press list says of each.
         #expect(list.map(\.statusText) == ["waiting: 2 permissions", "working", "running", "running"])
