@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/agent"
+	"github.com/xbin-dev/xbin/internal/agentprefs"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/signins"
@@ -15,11 +17,12 @@ import (
 )
 
 // An agent-started session defaults to a harness that can run (the
-// journey's G8): with no saved choice, a preferred harness the connector
-// can't serve and nobody is signed in to gives way to the first one the
-// connector serves; a sign-in a session saw keeps the preferred one; the
-// person's saved choice always wins; and the answer says which run with no
-// sign-in. Without a connector offered to sessions, nothing changes.
+// journey's G8, D300): with no saved choice, a preferred harness the
+// connector can't serve and nobody is signed in to gives way to the one the
+// connector serves first (OpenCode); a sign-in a session saw keeps the
+// preferred one; the person's saved choice always wins; and the answer says
+// which run with no sign-in. Without a connector offered to sessions,
+// nothing changes.
 func TestDelegateStartDefaultsRunnable(t *testing.T) {
 	w := delegateWorld(t)
 	alice := delegateCred("d-alice")
@@ -59,7 +62,7 @@ func TestDelegateStartDefaultsRunnable(t *testing.T) {
 	// the connector serves Codex and OpenCode; nobody signed in to Claude Code
 	llm = rows(nil)
 	d := get()
-	if first == "claude" && d.Harness != "codex" {
+	if first == "claude" && d.Harness != "opencode" {
 		t.Fatalf("the default with Claude Code unusable: %q (%+v)", d.Harness, d.Harnesses)
 	}
 	for _, h := range d.Harnesses {
@@ -74,10 +77,14 @@ func TestDelegateStartDefaultsRunnable(t *testing.T) {
 	}
 
 	// a session saw alice signed in to Claude Code: the preferred one runs
+	// (the row says so, as the home a session there mounts does)
+	key := w.s.Term.LoginKey(auth.Principal{UserID: "alice"}, "apps/x")
 	llm = rows(&yes)
+	w.s.Term.NoteHomeLogin(key, "claude", true)
 	if d := get(); d.Harness != first {
 		t.Fatalf("signed in to the preferred one: %q", d.Harness)
 	}
+	w.s.Term.NoteHomeLogin(key, "claude", false)
 
 	// her saved choice (starts unasked, in Claude Code's asking mode she named) wins, even unusable
 	llm = rows(nil)
@@ -92,6 +99,191 @@ func TestDelegateStartDefaultsRunnable(t *testing.T) {
 	llm = map[string]*term.ProviderLLM{"claude": {Use: "own"}, "gemini": {Use: "own"}, "codex": {Use: "own"}, "opencode": {Use: "own"}}
 	if d := get(); d.Harness != first || anyNoSignIn(d) {
 		t.Fatalf("nothing runs on the connector: %+v", d)
+	}
+}
+
+// covers D300 — the coding agent a start that names none opens on: one the
+// person is signed in to (a login a session saw, or a saved sign-in the
+// approval offers), in the catalog's order; else one the workspace's
+// connector serves, OpenCode first; else the catalog's first. The tile's
+// rules filter first, a rule that gives a harness the connector makes its
+// login not the person's, and their own choices win over all of it.
+func TestDelegateStartDefaultRule(t *testing.T) {
+	type tc struct {
+		name      string
+		connector []string // the harnesses the workspace's connector serves (nil: none is offered to sessions)
+		forced    bool     // the tile's rules give every harness the connector alone
+		signedIn  []string // a session saw the person's own login of these
+		saved     string   // a saved sign-in the approval would offer, for this harness
+		deny      []string // the tile's orgs keep these out
+		remember  string   // the person's choice remembered for the tile
+		prefer    string   // the person's preference for the sessions their agent starts
+		unasked   bool     // their preference lets Claude Code start unasked (the policy's StartPrefs)
+		want      string
+	}
+	openAI := []string{"codex", "opencode"} // a connector of the OpenAI wire
+	for _, c := range []tc{
+		{name: "connector only", connector: openAI, want: "opencode"},
+		{name: "connector serving Claude Code too", connector: []string{"claude", "codex", "opencode"}, want: "opencode"},
+		{name: "connector, own Claude Code login", connector: openAI, signedIn: []string{"claude"}, want: "claude"},
+		{name: "connector, own Codex login", connector: openAI, signedIn: []string{"codex"}, want: "codex"},
+		{name: "no connector, own Codex login", signedIn: []string{"codex"}, want: "codex"},
+		{name: "no connector, nobody signed in", want: "claude"},
+		{name: "connector, opencode kept off the tile", connector: openAI, deny: []string{"opencode"}, want: "codex"},
+		{name: "connector, own login of one kept off the tile", connector: openAI, signedIn: []string{"claude"}, deny: []string{"claude"}, want: "opencode"},
+		{name: "the connector forced: a login is not the person's", connector: openAI, forced: true, signedIn: []string{"codex"}, want: "opencode"},
+		{name: "the connector forced, which can't serve the one signed in to", connector: openAI, forced: true, signedIn: []string{"claude"}, want: "opencode"},
+		{name: "connector, a saved Claude Code sign-in offered", connector: openAI, saved: "claude", want: "claude"},
+		{name: "remembered for the tile wins", connector: openAI, signedIn: []string{"codex"}, remember: "gemini", want: "gemini"},
+		{name: "the preference wins", connector: openAI, signedIn: []string{"codex"}, prefer: "gemini", want: "gemini"},
+		{name: "the remembered choice outranks the preference", connector: openAI, remember: "claude", prefer: "gemini", want: "claude"},
+		{name: "a harness that starts unasked wins", connector: openAI, signedIn: []string{"codex"}, unasked: true, want: "claude"},
+		{name: "a preference the tile doesn't allow: the rule", connector: openAI, prefer: "gemini", deny: []string{"gemini"}, want: "opencode"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := delegateWorld(t)
+			alice := delegateCred("d-alice")
+			if c.saved != "" {
+				w.s.Signins = signins.New(signins.Options{Dir: filepath.Join(t.TempDir(), "signins"), AllowPlaintext: true})
+				owner, others := "", []string(nil)
+				w.s.Term.Signins, w.s.Term.SigninDev = w.s.Signins, true
+				w.s.Term.SigninSource = testSource(&owner, &others)
+				if _, _, err := w.s.Signins.Save("alice", c.saved, "Personal", fakeSigninToken, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// what term's AgentLLM answers: the rows the connector serves, and what a session saw of each home
+			var llm map[string]*term.ProviderLLM
+			if c.connector != nil {
+				llm = map[string]*term.ProviderLLM{}
+				for _, id := range []string{"claude", "codex", "gemini", "opencode"} {
+					row := &term.ProviderLLM{Connector: slices.Contains(c.connector, id), Rule: "own-first", Forced: c.forced}
+					in := slices.Contains(c.signedIn, id)
+					if in {
+						row.SignedIn = &in
+					}
+					switch {
+					case !row.Connector && c.forced:
+						row.Use = "unavailable"
+					case c.forced:
+						row.Use, row.Rule = "connector", "connector"
+					case !row.Connector, in:
+						row.Use = "own"
+					default:
+						row.Use = "own-first"
+					}
+					llm[id] = row
+				}
+			}
+			saved := startLLMOf
+			startLLMOf = func(_ *Server, _ auth.Principal, _ string, _ []agent.Provider) map[string]*term.ProviderLLM {
+				return llm
+			}
+			t.Cleanup(func() { startLLMOf = saved })
+			key := w.s.Term.LoginKey(auth.Principal{UserID: "alice"}, "apps/x")
+			for _, id := range c.signedIn {
+				w.s.Term.NoteHomeLogin(key, id, true)
+			}
+			w.policy.set(func(p *dPolicy) {
+				p.denyHarness = map[string]bool{}
+				for _, id := range c.deny {
+					p.denyHarness[id] = true
+				}
+				if c.unasked {
+					p.prefs["alice"] = delegation.StartPrefs{Mode: "default", API: true}
+				}
+			})
+			if c.remember != "" {
+				if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: c.remember}, 1); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.prefer != "" {
+				if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"agentSessions":{"harness":"`+c.prefer+`"}}`)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rec := w.do(w.full, "GET", "/api/xbin/delegate/start-defaults?tile=apps/x", "", alice)
+			if rec.Code != 200 {
+				t.Fatalf("start-defaults: %d %s", rec.Code, rec.Body.String())
+			}
+			d := decode[startDefaultsView](t, rec)
+			if d.Harness != c.want {
+				t.Fatalf("the default: %q, want %q (%+v)", d.Harness, c.want, d.Harnesses)
+			}
+			// what an approval preselects and a start that names none opens on agree
+			if d.Chosen == nil || d.Chosen.Harness != c.want {
+				t.Fatalf("chosen: %+v, want %q", d.Chosen, c.want)
+			}
+			if strings.Contains(rec.Body.String(), "Personal") || strings.Contains(rec.Body.String(), "si_") {
+				t.Fatalf("start-defaults names a sign-in: %s", rec.Body.String())
+			}
+		})
+	}
+}
+
+// covers D300 — start-defaults with no tile: the workspace's view, by the
+// same rule (the workspace's lists, the person's own home, a saved sign-in
+// as a tile of their own would offer it); no chosen, nothing of the sign-in
+// but that one is offered; a tile's own rules still narrow its answer.
+func TestDelegateStartDefaultsNoTile(t *testing.T) {
+	w := delegateWorld(t)
+	alice := delegateCred("d-alice")
+	llm := map[string]*term.ProviderLLM{
+		"claude": {Use: "own"}, "gemini": {Use: "own"},
+		"codex": {Use: "own-first", Connector: true}, "opencode": {Use: "own-first", Connector: true},
+	}
+	var asked []string
+	saved := startLLMOf
+	startLLMOf = func(_ *Server, _ auth.Principal, tile string, _ []agent.Provider) map[string]*term.ProviderLLM {
+		asked = append(asked, tile)
+		return llm
+	}
+	t.Cleanup(func() { startLLMOf = saved })
+	get := func(path string) (startDefaultsView, string) {
+		t.Helper()
+		rec := w.do(w.full, "GET", path, "", alice)
+		if rec.Code != 200 {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+		return decode[startDefaultsView](t, rec), rec.Body.String()
+	}
+	d, body := get("/api/xbin/delegate/start-defaults")
+	if d.Tile != "" || d.Harness != "opencode" || d.Chosen != nil || len(d.Harnesses) != 4 || strings.Contains(body, `"chosen"`) {
+		t.Fatalf("no tile: %s", body)
+	}
+	if asked[len(asked)-1] != "" {
+		t.Fatalf("the connector was asked about %q", asked[len(asked)-1])
+	}
+	// a login a session saw in her own home
+	w.s.Term.NoteHomeLogin(w.s.Term.LoginKey(auth.Principal{UserID: "alice"}, ""), "codex", true)
+	if d, _ := get("/api/xbin/delegate/start-defaults"); d.Harness != "codex" {
+		t.Fatalf("her own Codex login: %+v", d)
+	}
+	// a tile's orgs can narrow it: here, their agent may not reach apps/x at all
+	w.policy.set(func(p *dPolicy) { p.deny["apps/x"] = fmt.Errorf("Finance keeps coding agents off its tiles") })
+	if rec := w.do(w.full, "GET", "/api/xbin/delegate/start-defaults?tile=apps/x", "", alice); rec.Code != 403 {
+		t.Fatalf("the tile's rules: %d %s", rec.Code, rec.Body.String())
+	}
+	if d, _ := get("/api/xbin/delegate/start-defaults"); len(d.Harnesses) != 4 {
+		t.Fatalf("no tile, under the workspace's rules alone: %+v", d)
+	}
+	w.policy.set(func(p *dPolicy) { delete(p.deny, "apps/x") })
+
+	// a saved sign-in: offered as a tile of her own would — that one exists, nothing of it
+	w2 := delegateWorld(t)
+	w2.s.Signins = signins.New(signins.Options{Dir: filepath.Join(t.TempDir(), "signins"), AllowPlaintext: true})
+	owner, others := "", []string(nil)
+	w2.s.Term.Signins, w2.s.Term.SigninDev = w2.s.Signins, true
+	w2.s.Term.SigninSource = testSource(&owner, &others)
+	if _, _, err := w2.s.Signins.Save("alice", "claude", "Personal", fakeSigninToken, false); err != nil {
+		t.Fatal(err)
+	}
+	rec := w2.do(w2.full, "GET", "/api/xbin/delegate/start-defaults", "", alice)
+	d2 := decode[startDefaultsView](t, rec)
+	if c, _ := d2.of("claude"); rec.Code != 200 || d2.Harness != "claude" || !c.SignInOffered ||
+		strings.Contains(rec.Body.String(), "Personal") || strings.Contains(rec.Body.String(), "si_") || strings.Contains(rec.Body.String(), "FAKEFAKE") {
+		t.Fatalf("no tile, a saved sign-in: %d %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -143,9 +335,9 @@ func TestDelegateStartDefaultsSavedSignIn(t *testing.T) {
 	if first != "claude" {
 		t.Skipf("the catalog's preferred harness here is %s", first)
 	}
-	// none saved: Claude Code can't run, the connector's first harness is the default
+	// none saved: Claude Code can't run, the harness the connector serves first is the default
 	d := get()
-	if c, _ := d.of("claude"); d.Harness != "codex" || c.SignIn == "saved" {
+	if c, _ := d.of("claude"); d.Harness != "opencode" || c.SignIn == "saved" {
 		t.Fatalf("nothing saved: %q %+v", d.Harness, c)
 	}
 	if x, _ := d.of("codex"); x.SignIn != "connector" || !x.NoSignIn {
@@ -156,13 +348,13 @@ func TestDelegateStartDefaultsSavedSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	// her workspace agent directs the sessions it starts, so a saved sign-in
-	// is never what one runs on by itself (decision A): the default stays
-	// the harness the workspace's model serves, and start-defaults says
-	// nothing of the sign-in — not that it would be used, not its label, not
-	// its id
+	// is never what one runs on by itself (decision A) — but the start's
+	// approval offers it, so Claude Code is the default again (D300): one
+	// she is signed in to. start-defaults says nothing of the sign-in beyond
+	// that one is offered — not its label, not its id
 	d = get()
 	c, _ := d.of("claude")
-	if d.Harness != "codex" || c.SignIn == "saved" || c.NoSignIn {
+	if d.Harness != "claude" || c.SignIn == "saved" || c.NoSignIn || !c.SignInOffered {
 		t.Fatalf("with a saved sign-in: %q %+v", d.Harness, c)
 	}
 	if b := w.do(w.full, "GET", "/api/xbin/delegate/start-defaults?tile=apps/x", "", alice).Body.String(); strings.Contains(b, "Personal") || strings.Contains(b, "si_") || strings.Contains(b, `"saved"`) {
