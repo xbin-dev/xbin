@@ -482,7 +482,8 @@ func (ag *Agent) wsPromptFor(run *Run, cfg Config) string {
 	if len(s.Tainted) > 0 {
 		fmt.Fprintf(&b, "This conversation holds data from: %s. It can move only to a model those orgs allow.\n", strings.Join(s.Tainted, ", "))
 	}
-	b.WriteString(wsNetLines(s.Conn.Reach)) // the web and MCP tools (ws_tools_web.go)
+	b.WriteString(wsNetLines(s.Conn.Reach))  // the web and MCP tools (ws_tools_web.go)
+	b.WriteString(ag.wsCodingAgents(ctx, s)) // which coding agents a tile agent could run on (ws_coding_agents.go)
 	if s.Plan != "" {
 		var steps []wsPlanStep
 		if json.Unmarshal([]byte(s.Plan), &steps) == nil && len(steps) > 0 {
