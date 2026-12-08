@@ -78,6 +78,15 @@ const meta = (name) => document.querySelector(`meta[name="${name}"]`)?.content ?
 const WORKSPACE = meta('xbin-workspace-origin');
 const PARENT = WORKSPACE || '*';
 
+// --- the boot indicator's second line (D298) ---
+// This module runs as soon as it arrives, long before the shell's module
+// graph on a slow link. theme.css draws "Loading the workspace…" on the
+// undefined <bx-shell>; in the top-level document the line under it — still
+// loading, how much has arrived — is /vendor/bx-boot.js's.
+if (window.top === window && document.querySelector('bx-shell:not(:defined)')) {
+  import('/vendor/bx-boot.js').catch(() => { /* cosmetic */ });
+}
+
 const self = meta('xbin-component');
 let frameToken = meta('xbin-frame-token');
 // The tile deployment this document belongs to, when it isn't the primary:

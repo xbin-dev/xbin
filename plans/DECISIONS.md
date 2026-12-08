@@ -4354,6 +4354,49 @@ here: cut from the old end, never reword.
     `github.com`) records the address that answers and says nothing of a
     move.
 
+- **D298 — An early loading indicator: drawn by theme.css on the page's
+  undefined root element, its second line from a small module** (2026-12-08;
+  the owner: "on slow links like 1Mbps some loading indicator loading early
+  would be nice", and no compression work). At 1 Mbps the person looked at
+  an empty page for ~20 s while the shell's 136-file module graph arrived.
+  - **CSS, in `/vendor/theme.css`**, so every existing workspace gets it
+    without a scaffold update (its root page links the sheet, and an
+    upgrade never rewrites a workspace's scaffold, docs/compat.md): `bx-shell:not(:defined)`, and xbind's six pages' root elements as
+    the body's child, draw a short accent bar (static under reduced motion)
+    over "Loading the workspace…" ("Loading…" on xbind's pages), fixed and
+    centred, from the first paint. The undefined shell takes the box and
+    canvas colour its own `:host` has had since v0.3 (`display: block;
+    height: 100vh`, `--bx-bg`), so nothing moves when it is defined, and
+    the page no longer flashes the body's panel colour first. Type
+    selectors only: a tile document using none of them never matches;
+    xbind's pages' elements are scoped to the body's child because
+    `<bx-agent-dock>` is also a part of the shell.
+  - **The second line, `/vendor/bx-boot.js`**: 2 s after the navigation
+    began, in a top-level document whose root element is still undefined
+    and drawn, "Still loading on a slow connection" and how much has
+    arrived (resource timing's transferSize, else encodedBodySize, else a
+    file count) as an element of its own, updated each second; gone, with
+    its timer and observer, at `whenDefined`. The element itself is never
+    touched (lit's upgrade is untouched); the line is a fixed sibling.
+    `xbin-client.js` imports it for an undefined top-level `<bx-shell>`
+    (xbin-client is the first module to run: it has no static imports and
+    precedes the shell's script); xbind's pages, which get no injection,
+    load it before their own module. A dynamic import rather than code in
+    xbin-client: the client is in every tile document and this is for one.
+    Measured at 1 Mbps (CDP throttling, 40 ms): the indicator by 0.93 s,
+    the line at 2.0 s, the shell at 21.4 s.
+  - **A page that never starts** (a shell module that fails to load or
+    throws — the self-modifying workspace's own failure) would otherwise
+    say "still loading" forever: 5 s after the load event with the element
+    still undefined (every root element is defined synchronously by its
+    module), `<html data-bx-boot="failed">` turns the indicator into "The
+    workspace didn't start" (the bar stops, in the danger colour) and the
+    line says the browser's console says why.
+  - Rejected: a placeholder in `workspace-template/root/index.html` (never
+    reaches an existing workspace); a determinate progress bar (the graph's
+    size isn't known up front); compression, bundling, lazy loading (the
+    owner: not now).
+
 - **D299 — Cache validators: never re-download bytes that did not change,
   never serve stale ones** (2026-12-08; the owner: "seems we don't have
   great frontend cache hints?"). Everything under `/c/` was `no-store`, so

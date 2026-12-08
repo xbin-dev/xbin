@@ -12,6 +12,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-09
 
+- frontend: **an early loading indicator** (D298). While the workspace's
+  `<bx-shell>` (or one of xbind's own pages' root elements) is not yet
+  defined, `/vendor/theme.css` draws a short accent bar over "Loading the
+  workspace…" from the first paint, and the undefined shell takes the box
+  and canvas colour it will have; on a slow link a line under it says how
+  much has arrived (`/vendor/bx-boot.js`, which `xbin-client.js` loads in a
+  top-level document), and a page whose element never gets defined says
+  it didn't start. Existing workspaces get it with no scaffold update; a
+  tile document using none of these elements is untouched
+  ([frontend-kit.md](/docs/frontend-kit.md) §The boot indicator).
 - serving: **a tile's files revalidate instead of downloading every time**
   (D299). Under `/c/`, a file that is not an HTML document (up to 1 MiB) is
   `Cache-Control: private, no-cache` with a strong `ETag` of its bytes and

@@ -594,6 +594,27 @@ override (§Theme precedence) it replaces the injected meta with the
 device's theme, keeping the person's on `<html data-bx-theme-person>`. A
 tile never needs it: its documents get the injection.
 
+### The boot indicator
+
+While a page's root element is not yet defined — `<bx-shell>` wherever
+it is, or the element of one of xbind's own pages as the body's child —
+`theme.css` draws a short accent bar over "Loading the workspace…"
+("Loading…" on xbind's pages), centred, from the first paint: on a slow
+link the shell's modules take a while, and the page says so instead of
+staying blank (D298). The undefined `<bx-shell>` takes the box and canvas
+colour its own `:host` gives it (`display: block; height: 100vh`), so
+nothing moves when it starts. In a top-level document `/vendor/bx-boot.js`
+(loaded by `xbin-client.js` for the shell, by xbind's pages themselves)
+adds a line under it 2 s after the navigation began — "Still loading on a
+slow connection" and how much has arrived — and, when the page finished
+loading and the element never was defined (a module failed or threw),
+turns the indicator into "The workspace didn't start" and points at the
+browser's console. All of it is gone the moment the element is defined.
+The rules match only these elements, so a tile document that links
+`theme.css` and uses none of them is untouched; a tile that nests a shell
+gets the indicator from CSS alone. A root page of your own needs nothing
+for it: keep `<bx-shell>` in the body and link `theme.css`.
+
 ## Screen modes: the size your tile is given
 
 A person picks how each screen is arranged (the screen tab's menu or the
