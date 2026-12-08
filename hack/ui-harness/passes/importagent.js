@@ -102,6 +102,10 @@ async function importAgent(browser) {
 }
 
 /** apply(page): presses Apply in the review — one click — and answers a step-up when xbind asks for a recent sign-in; → its results. */
+// the plan's review: in the dock's foot, where the input is, once the agent's turn ended (D302) — or xbin's dialog
+const reviewOf = (page) => page.evaluateHandle(() => { const f = document.querySelector('bx-shell')?.shadowRoot.querySelector('bx-agent-dock')?.shadowRoot.querySelector('bx-agent-foot');
+  return (f && f.shadowRoot.querySelector('bx-agent-changes')) || document.querySelector('bx-agent-changes'); });
+
 async function apply(page) {
   await page.click(`${DLG} button[data-apply][aria-disabled="false"]`, { timeout: 20000 });
   await page.waitForSelector(`${DLG} [role="dialog"]:is([data-view="results"], [data-view="stepup"])`, { timeout: 300000 });
@@ -110,7 +114,7 @@ async function apply(page) {
     await page.click(`${DLG} button[data-apply][aria-disabled="false"]`);
     await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`, { timeout: 300000 });
   }
-  return page.evaluate(() => { const r = document.querySelector('bx-agent-changes').shadowRoot; return { results: [...r.querySelectorAll('.item [data-result]')].map((e) => e.dataset.result).join(' '), text: r.querySelector('[role="dialog"]').innerText.replace(/\s+/g, ' ') }; });
+  return (await reviewOf(page)).evaluate((el) => { const r = el.shadowRoot; return { results: [...r.querySelectorAll('.item [data-result]')].map((e) => e.dataset.result).join(' '), text: r.querySelector('[role="dialog"]').innerText.replace(/\s+/g, ' ') }; });
 }
 
 async function drive({ check, page, call, folder, source, base }) {
@@ -145,12 +149,13 @@ async function drive({ check, page, call, folder, source, base }) {
   check(pending.length === 0, `nothing else waits: no single request (${pending.length})`);
   check(!fs.existsSync(path.join(process.env.WS || '', tile)) && (await call('GET', `/imports?tile=${encodeURIComponent(tile)}`)).status === 404, 'nothing is fetched or made by the proposal');
 
-  // ---- the review: the line ticked, its CODE: a note; Apply is the one click ----
-  await f.locator('.wsc-req[data-kind="changeset"] [data-marker]').last().click();
+  // ---- the review: the line ticked, its CODE: a note; Apply is the one click — where the input is once the turn ended (D302) ----
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"]`, { timeout: 20000 });
+  check(await page.evaluate(() => { const f = document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return !!(f && f.getAttribute('state') === 'expanded' && f.shadowRoot.querySelector('bx-agent-changes')); }),
+    'the plan\'s review is shown in the dock\'s foot by itself once the agent\'s turn ended: no click to open it (D302)');
   const ticks = () => page.$$eval(`${DLG} .item`, (els) => els.map((e) => `${e.dataset.n}${e.querySelector('input').checked ? '+' : '-'}`).join(' '));
   const review = (await page.locator(`${DLG} [role="dialog"]`).innerText()).replace(/\s+/g, ' ');
-  const marks = await page.evaluate(() => { const r = document.querySelector('bx-agent-changes').shadowRoot; return { notes: [...r.querySelectorAll('.item [data-note]')].map((e) => e.dataset.note), warnings: r.querySelectorAll('.item [data-warning]').length }; });
+  const marks = await (await reviewOf(page)).evaluate((el) => { const r = el.shadowRoot; return { notes: [...r.querySelectorAll('.item [data-note]')].map((e) => e.dataset.note), warnings: r.querySelectorAll('.item [data-warning]').length }; });
   check((await ticks()) === '1+' && review.includes(want) && review.includes("it runs that repository's code") && marks.notes.join(' ') === 'CODE' && marks.warnings === 0,
     `the review shows xbind's line ticked, its CODE: as a note (${await ticks()}, ${JSON.stringify(marks)})`);
   await shot(page, 'import-agent-review', { fullPage: false });
@@ -164,7 +169,8 @@ async function drive({ check, page, call, folder, source, base }) {
   const imp = item.import || {};
   check(imp.spec === spec && (imp.follow || {}).kind === 'branch' && (imp.follow || {}).name === 'main' && (imp.current || {}).by === 'user:admin' && /^[0-9a-f]{40}$/.test((imp.current || {}).commit || ''),
     `xbind imported it as the person, following the default branch (no version tags): ${JSON.stringify({ spec: imp.spec, follow: imp.follow, by: (imp.current || {}).by })}`);
-  await page.waitForFunction(() => !document.querySelector('bx-agent-changes'), null, { timeout: 15000 }).catch(() => {});
+  await page.waitForFunction(() => { const f = document.querySelector('bx-shell')?.shadowRoot.querySelector('bx-agent-dock')?.shadowRoot.querySelector('bx-agent-foot');
+    return !document.querySelector('bx-agent-changes') && !(f && f.shadowRoot.querySelector('bx-agent-changes')); }, null, { timeout: 15000 }).catch(() => {});
   await waitFor(page, (t, a) => t.isOpen(a), tile, { timeout: 20000, label: 'the imported tile on the screen' }).catch(() => {});
   check(!!(await sh(page, (t, a) => t.isOpen(a), tile)), `the imported tile opens on the screen as the review closes (${tile})`);
   const tf = await tileFrame(page, tile, { timeout: 60000 }).catch(() => null);

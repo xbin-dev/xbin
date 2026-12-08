@@ -212,6 +212,7 @@ const doneKeys = (f) => f.$$eval('.wsp-main .bxc-row[data-kind="assistant"]', (e
 const PENDING = /That needs your approval\. Nothing has run yet\./;
 
 async function say(f, message, timeout = 90000) {
+  await aside(f);
   const before = await doneKeys(f);
   await f.fill(TA, message);
   await f.press(TA, 'Enter');
@@ -220,9 +221,22 @@ async function say(f, message, timeout = 90000) {
   return h.jsonValue();
 }
 
-/** armed(page, sel…): wait until a chrome button takes a click (aria-disabled false) — through the shadow roots named. */
-const armed = (page, parts) => page.waitForFunction((s) => { const q = (root, ps) => ps.reduce((r, p) => r && (r.shadowRoot || r).querySelector(p), root);
-  const el = q(document, s); return el && el.getAttribute('aria-disabled') === 'false'; }, parts, { timeout: 8000 });
+/**
+ * aside(f): where xbin's chrome shows an approval in the composer's place (D302: the dock's foot), the person sets it
+ * aside to write — "Or tell your agent what to do instead…" — and the caret is back in the page's own box. Nothing is
+ * decided. Nothing when the box is there.
+ */
+async function aside(f) {
+  if (!(await f.$('.wsp-compose[hidden]'))) return;
+  await f.page().click('bx-agent-dock bx-agent-foot [data-foot-tell]');
+  await f.waitForSelector('.wsp-compose:not([hidden])', { timeout: 10000 });
+}
+
+/** armed(page, sel…): wait until a chrome button takes a click (aria-disabled false) — through the shadow roots named, and any
+ *  between them: the approval is the dock's own sheet, or in the dock's foot where the input is (D302: bx-agent-foot). */
+const armed = (page, parts) => page.waitForFunction((s) => {
+  const deep = (root, sel) => { const hit = root.querySelector(sel); if (hit) return hit; for (const el of root.querySelectorAll('*')) if (el.shadowRoot) { const x = deep(el.shadowRoot, sel); if (x) return x; } return null; };
+  const el = s.reduce((r, p) => r && deep(r.shadowRoot || r, p), document); return el && el.getAttribute('aria-disabled') === 'false'; }, parts, { timeout: 8000 });
 
 /** pickMain(f): the session in view is Main (the switcher's first row). */
 async function pickMain(f) {
@@ -363,10 +377,13 @@ async function drive(browser, { check, ctx, page, call, stamp }) {
   check((cards.refusals || []).some((r) => r.kind === 'hidden' && r.tile === HIDE) && refusal.some((r) => r[0] === 'hidden' && /Not connected in this session/.test(r[1]) && /Open scope/.test(r[1])),
     `a call to the tile left out is xbin's refusal, drawn with the way forward (${JSON.stringify(refusal).slice(0, 160)})`);
   const pend = await f.$$eval('.wsc-req', (els) => els.map((e) => ({ ...e.dataset, row: e.closest('.bxc-row') ? e.closest('.bxc-row').dataset.kind : '', text: e.textContent.replace(/\s+/g, ' ').trim() })));
-  check(reqs.length === 1 && pend.length === 1 && pend[0].state === 'pending' && pend[0].ref === reqs[0].id && pend[0].kind === 'call' && pend[0].row === 'tool'
+  // D302: at the end of the turn that filed it — its last row, the agent's own summary ("Done: …") — the filing call drawing nothing
+  const atEnd = await f.$eval('.wsc-req[data-state="pending"]', (c) => { const said = [...document.querySelectorAll('.wsp-main .bxc-row[data-kind="assistant"]')].filter((r) => /^\s*Done: /.test(r.textContent)).pop();
+    return !!said && !!(said.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) && !c.closest('.wsp-tail'); }).catch(() => false);
+  check(reqs.length === 1 && pend.length === 1 && pend[0].state === 'pending' && pend[0].ref === reqs[0].id && pend[0].kind === 'call' && atEnd
     && /Waiting for your approval/.test(pend[0].text) && pend[0].text.includes('PUT /note') && pend[0].text.includes(NOTE) && /expires in 2[34] h/.test(pend[0].text) && !/Review…|Allow/.test(pend[0].text)
     && (await f.$$('.wsc-req[data-state="pending"] button')).length === 1 && !!(await f.$('.wsc-req[data-state="pending"] [data-marker]')),
-  `a request card in place of the call that filed it: xbind's id, what, when it expires, and one control — the marker that opens it (D250) (${pend[0] && pend[0].text.slice(0, 120)})`);
+  `a request card at the end of the turn that filed it, after the agent's summary (D302): xbind's id, what, when it expires, and one control — the marker that shows it (D250) (${pend[0] && pend[0].text.slice(0, 120)})`);
   check(/A request waits for your approval/.test((await api(f)).said), `the page says so once, politely (${(await api(f)).said})`);
   check(!(await text(f, '.wsc-req')).includes(body), 'the card shows the call, not what it sends: that is xbin\'s to show');
   await shot(page, 'wsagent-page-turn', { fullPage: false });
@@ -495,4 +512,4 @@ async function drive(browser, { check, ctx, page, call, stamp }) {
   }
 }
 
-module.exports = { snapshot, putBack, putBackChecked, shipped, wsAgentPage, PENDING, AGENT, NOTE, DOCK, SHEET, TA, until, caller, noHolder, connectModel, agentOn, noteTile, nothingWaits, agentFrame, say, armed, pickMain };
+module.exports = { snapshot, putBack, putBackChecked, shipped, wsAgentPage, PENDING, AGENT, NOTE, DOCK, SHEET, TA, until, caller, noHolder, connectModel, agentOn, noteTile, nothingWaits, agentFrame, say, aside, armed, pickMain };

@@ -590,8 +590,9 @@ async function realHolderRun(browser, check, skip) {
   const agentAlert = async (c) => (((await c('GET', '/alerts')).data || {}).alerts || []).find((a) => a.kind === 'agent-page');
   const count = async () => { const e = await page.$(`${DOCK} [data-needs] [data-count]`); return e ? (await e.textContent()).trim() : ''; };
   const waitCount = (n) => R.until(async () => (await count()) === (n ? String(n) : ''), `Needs you counts ${n || 'nothing'}`, 20000, 100);
-  const sheetId = () => page.evaluate(() => { const s = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'); return s && s.request ? s.request.id : ''; });
-  const noSheet = () => page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'));
+  const sheetId = () => page.evaluate(() => { const d = document.querySelector('bx-agent-dock').shadowRoot, f = d.querySelector('bx-agent-foot'), s = d.querySelector('bx-agent-approve') || f?.shadowRoot.querySelector('bx-agent-approve'); return s && s.request ? s.request.id : ''; });
+  const noSheet = () => page.waitForFunction(() => { const d = document.querySelector('bx-agent-dock').shadowRoot; return !d.querySelector('bx-agent-approve') && !d.querySelector('bx-agent-foot')?.shadowRoot.querySelector('bx-agent-approve'); });
+  const inFoot = () => page.evaluate(() => { const f = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return f?.getAttribute('state') === 'expanded' && !!f.shadowRoot.querySelector('bx-agent-approve, bx-agent-changes'); }); // (D302: the foot)
   const put = (body, said) => `ws: tile_call {"tile":"${R.NOTE}","method":"PUT","path":"/note","body":"\\"${body}\\"","why":"${said}"}`;
   const dock = (fn, arg) => page.evaluate(`(${fn.toString()})(document.querySelector('bx-agent-dock'), ${JSON.stringify(arg ?? null)})`);
 
@@ -652,26 +653,26 @@ async function realHolderRun(browser, check, skip) {
   check((await count()) === '1' && /^\(1\) /.test(await page.title()), `[real] Needs you counts it without a reload — xbind's delegate event (${await page.title()})`);
   check((await note()).includes(`writes=${w0}`), '[real] nothing ran: the note is as it was');
   await f.waitForSelector(`.wsc-req[data-ref="${id1}"][data-state="pending"]`);
-  await f.click(`.wsc-req[data-ref="${id1}"] [data-marker]`); // (the card's one control: the marker that opens it, D250)
+  await f.click(`.wsc-req[data-ref="${id1}"] [data-marker]`); // (the card's one control: the marker that shows it, D250)
   await page.waitForSelector(`${SHEET} [role="dialog"]`);
   const sheet = await text(`${SHEET} [role="dialog"]`);
-  check((await sheetId()) === id1 && /xbin\s*approval/i.test(sheet) && /Your agent wants to change something in Wsnote/.test(sheet) && sheet.includes(`PUT /api/${R.NOTE}/note`) && sheet.includes(`"${body1}"`),
-    `[real] the page's Review… (xbin:agent-open-request {id}) opens the sheet, drawn from xbind's reading (${sheet.slice(0, 150)})`);
+  check((await sheetId()) === id1 && await inFoot() && /xbin\s*approval/i.test(sheet) && /Your agent wants to change something in Wsnote/.test(sheet) && sheet.includes(`PUT /api/${R.NOTE}/note`) && sheet.includes(`"${body1}"`),
+    `[real] the turn ended: xbind's reading of it in the dock's foot, where the input is — and the page's Show it (xbin:agent-open-request {id}) shows it there (D302) (${sheet.slice(0, 150)})`);
   check(sheet.includes(`${p1[0] ? p1[0].bodySize : '?'} bytes · shown in full`) && /you can write here/.test(sheet) && /xbin can't undo this/.test(sheet), `[real] …the body in full, the person's level in words (${(/Sends.*?Undo/.exec(sheet) || [''])[0].slice(0, 90)})`);
   check(/The agent's own words — not checked by xbin/i.test(sheet) && sheet.includes(`set the note ${stamp}`) && /Always, this exact action/.test(sheet) && /EVERY write to apps\/wsnote's API/.test(sheet),
     '[real] …the agent\'s sentence quoted as the agent\'s; the standing choices in xbind\'s own words');
   await shot(page, 'agent-chrome-real-approve', { fullPage: false });
   await page.keyboard.press('Escape');
   await noSheet();
-  check((await pending()).length === 1 && (await count()) === '1', '[real] Escape is "not now": the request still waits at xbind');
+  check((await pending()).length === 1 && (await count()) === '1', '[real] Escape is "not now": set aside, the request still waits at xbind');
   await page.click(`${DOCK} [data-needs]`);
   await page.waitForSelector(`${DOCK} bx-agent-needs li[data-id="${id1}"]`);
   const row = await text(`${DOCK} bx-agent-needs li[data-id="${id1}"]`);
   check(/Approve a change to Wsnote/.test(row) && /Review…/.test(row) && (await page.$$(`${DOCK} bx-agent-needs li`)).length === 1, `[real] the tray lists it (${row})`);
   await shot(page, 'agent-chrome-real-tray', { fullPage: false });
   await page.click(`${DOCK} bx-agent-needs li[data-id="${id1}"] button[data-act]`);
-  await page.waitForSelector(`${SHEET} [role="dialog"]`);
-  check((await sheetId()) === id1, '[real] …and its Review… opens the same sheet');
+  await page.waitForSelector(`${DOCK} .over bx-agent-approve [role="dialog"]`);
+  check((await sheetId()) === id1, '[real] …and its Review… opens the sheet, as ever');
   await R.armed(page, ['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
   await page.click(`${SHEET} button[data-allow]`);
   await noSheet();
@@ -792,12 +793,12 @@ async function realHolderRun(browser, check, skip) {
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"]`);
   const dl = await text(`${DLG} [role="dialog"]`);
   const ticks = await page.$$eval(`${DLG} .item`, (els) => els.map((e) => `${e.dataset.n}${e.querySelector('input').checked ? '+' : '-'}${e.querySelector('input').disabled ? 'x' : ''}`));
-  check((await page.evaluate(() => document.querySelector('bx-agent-changes').set.id)) === cid && /xbin · admin changes/i.test(dl) && /Your agent proposes 1 admin change/.test(dl) && dl.includes(sets[0].items[0].line)
+  check((await page.evaluate(() => document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot')?.shadowRoot.querySelector('bx-agent-changes')?.set?.id)) === cid && /xbin · admin changes/i.test(dl) && /Your agent proposes 1 admin change/.test(dl) && dl.includes(sets[0].items[0].line)
     && /The agent's title — not checked by xbin/i.test(dl) && dl.includes(`Let welcome read the note ${stamp}`) && /Agent's reason — not checked by xbin/i.test(dl) && /welcome shows the note/.test(dl),
-  `[real] the page's Review… (xbin:agent-open-changeset {id}) opens xbin's dialog over the page: xbind's line, the agent's title and reason quoted (${dl.slice(0, 140)}; ${ticks.join(' ')})`);
+  `[real] the change set in the dock's foot (D302) — and the page's Show it (xbin:agent-open-changeset {id}) shows it there: xbind's line, the agent's title and reason quoted (${dl.slice(0, 140)}; ${ticks.join(' ')})`);
   await shot(page, 'agent-chrome-real-changes', { fullPage: false });
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.querySelector('bx-agent-changes'));
+  await page.waitForFunction(() => { const f = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return !(f && f.shadowRoot.querySelector('bx-agent-changes')); });
   await page.click(`${DOCK} [data-needs]`);
   await page.waitForSelector(`${DOCK} bx-agent-needs li[data-kind="changeset"][data-id="${cid}"]`);
   await page.click(`${DOCK} bx-agent-needs li[data-id="${cid}"] button[data-act]`);

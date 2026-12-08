@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // The coding-agent keywords (D147 §7.2) win over the words they hold
@@ -150,6 +151,31 @@ func TestWsScriptWait(t *testing.T) {
 	conv = append(conv, turn{Role: "assistant"}, tool("workspace_map", "This session: 3 tiles"))
 	if p := script(conv, ""); p.Text != wsDone+wsPendingWords+" | This session: 3 tiles" {
 		t.Fatalf("the summary: %q", p.Text)
+	}
+}
+
+// A "sleep <ms>" step takes no turn of its own: the model's next answer —
+// the next call, or the summary — comes that much later (the approvalDock
+// pass: a turn still running after it filed a request).
+func TestWsScriptSleep(t *testing.T) {
+	user := func(s string) turn { return turn{Role: "user", Text: s} }
+	tool := func(name, s string) turn { return turn{Role: "tool", Tool: name, Text: s} }
+	conv := []turn{user(`ws: sleep 200 ;; tile_call {"tile":"apps/x","method":"PUT","path":"/note"} ;; sleep 3000 ;; sleep 500 ;; workspace_map ;; sleep 1500`)}
+	if p := script(conv, ""); len(p.Calls) != 1 || p.Calls[0].Name != "tile_call" || p.Delay != 200*time.Millisecond {
+		t.Fatalf("the first call, after its sleep: %+v", p)
+	}
+	conv = append(conv, turn{Role: "assistant"}, tool("tile_call", "Pending — request 1 waits for your person's decision in xbin."))
+	if p := script(conv, ""); len(p.Calls) != 1 || p.Calls[0].Name != "workspace_map" || p.Delay != 3500*time.Millisecond {
+		t.Fatalf("the next call, the sleeps before it added: %+v", p)
+	}
+	conv = append(conv, turn{Role: "assistant"}, tool("workspace_map", "This session: 3 tiles"))
+	if p := script(conv, ""); p.Text != wsDone+wsPendingWords+" | This session: 3 tiles" || p.Delay != 1500*time.Millisecond {
+		t.Fatalf("the summary, late: %+v", p)
+	}
+	for _, bad := range []string{"ws: sleep", "ws: sleep x", "ws: sleep -1", "ws: sleep 60001"} {
+		if p := script([]turn{user(bad)}, ""); len(p.Calls) != 1 || p.Calls[0].Name != "invalid_ws_script" {
+			t.Fatalf("%q: %+v", bad, p)
+		}
 	}
 }
 

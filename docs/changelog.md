@@ -69,6 +69,29 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   agent reads it each turn as a "Coding agents" line in its context, names
   a coding agent only when its person asked for one, and says so first
   when the one asked for needs a sign-in while another is ready.
+- workspace agent: **an approval the agent's turn filed sits at the end of
+  that turn, and — once the turn ended — xbin shows it where the message
+  box is** (D302). The agent template's page (`ws/place.js` `compose()`,
+  the native view too) places a request, a plan of admin changes and a
+  brief after the last line of the turn whose tool call filed them (a turn
+  ends at the person's next message or xbin's `[workspace updates — …]`),
+  at the tail while that turn runs, and leaves a decided one where it
+  waited; the filing call's row draws nothing. The marker is a quiet line
+  and **Show it**. The page tells its dock what waits —
+  `xbin:agent-waits {ids, busy, draft}`: xbind's request and change-set
+  ids, oldest first, at most 16, and two booleans — and the dock
+  (`<bx-agent-dock>`, `/xbin/agent`) shows the first one, as xbind lists
+  and reads it, in its new foot (`<bx-agent-foot>`) below the page's
+  frame: the approval sheet's own component (`<bx-agent-approve docked>`)
+  or the plan's review (`<bx-agent-changes docked>`, with Open full
+  review), armed afresh each time it appears, focus moved only to its
+  heading, and "Or tell your agent what to do instead…" under it, which
+  decides nothing. It tells the page `xbin:agent-docked {expanded,
+  focus?}`, and the page hides its composer meanwhile. A page that never
+  says what waits — an older one — has no foot; the sheet, the dialog,
+  Review all and the tray are as before. Protocol:
+  [delegation.md](/docs/protocol/delegation.md) §The chrome; builder page:
+  [workspace-agent.md](/docs/workspace-agent.md).
 
 ## 2026-12-08
 

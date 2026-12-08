@@ -4451,73 +4451,6 @@ here: cut from the old end, never reword.
     sign out. Ending a view-as clears nothing (the admin is still signed
     in). Browsers act on the header over https only; over plain http the
     files stay until the cache evicts them, as `/vendor/`'s always did.
-- **D301 — A tile says that a coding agent is working on it, and that its
-  page is loading: a strip of xbin's chrome under the tile's page, drawn by
-  `<bx-frame>`** (2026-12-08; the owner: *"when a workspace agent starts an
-  agent on a tile that's not exactly apparent; Not ideal in onboarding flows
-  where one of the first things a new person would do presumably is to ask
-  the workspace agent to create a tile that does something, and the user
-  would just see the starter template tile until the tile agent writes some
-  frontend eventually; Would be better that if a tile has an agent working
-  in the background and the tile is opened there should be some visual on
-  the agent"*; builder pages `docs/elements.md` §`<bx-frame>` (the agent
-  note, the loading bar), `docs/workspace-agent.md` §Using it; code
-  `web/frame-agent-note.js`).
-  - **What.** While one of the viewer's own coding-agent sessions on a tile
-    works, waits for them, or has just finished, the tile's frame draws a
-    28 px strip along its bottom edge: the coding agent's catalog name, its
-    state in words, *started by your workspace agent* (origin `agent`), its
-    last line, a count when several have something to say, a button that
-    opens the tile window on that session (`open({session})`, as the
-    shell's `bx-open-session` route does) and ×. It hides while the window
-    shows that session. Separately, while the iframe's document has not
-    fired `load`, a 2 px indeterminate bar at the frame's top edge, shown
-    only past 300 ms (a CSS animation delay, no timer).
-  - **The contract** (what the app is to say the same way). Per session,
-    from `GET /term/sessions?cwd=<tile>&compact=1` rows (kind `agent`: the
-    caller's own) patched by `term` op `status` `{status, pending,
-    questions, turn, needsSignin}`, the first that holds:
-    `exited` → nothing; `needsSignin` → *needs you to sign in*, **Sign
-    in**; `waiting_permission`, or `pending + questions > 0` → *needs your
-    answer*, **Answer**; `running | starting | cancelling` → *is working on
-    this tile*, **Open**; `error` after it worked → *failed*, **Open**,
-    until dismissed; `idle` after it worked → *finished*, **Open**, for a
-    minute or until the window is opened on it or it is dismissed. "After it
-    worked" means seen `running`, `cancelling`, `waiting_permission` or
-    with a request waiting since the page first saw it or last acknowledged
-    it, or its `turn` moved past the count then — so a session that only
-    started and idles, or one that finished before the page opened, says
-    nothing. Order: needs you, failed, working, finished; "N agents" counts
-    those shown. The last line is the row's `last`.
-  - **Why chrome, not the tile's page.** The page is the tile's: a fresh
-    tile shows the Starter's page, and whatever it shows next is the coding
-    agent's own work in progress — xbin can't write into it, and a tile must
-    not be able to draw or hide what xbin says about who works on it. So the
-    strip is outside the iframe, and the iframe is shorter by it (never an
-    overlay on the page's bottom, which would hide the tile's own controls).
-  - **Why in `<bx-frame>`, not the scaffold's card title bar.** Existing
-    workspaces keep their own shell scaffold (`shell/` is never rewritten by
-    an upgrade, docs/compat.md); `bx-frame` is served by xbind, so every
-    workspace gets the strip with the release — in every layout the shell
-    has (canvas, Tiled, Document mode, fixed width, floats, a small card),
-    in a tile shown twice, and wherever a page embeds a frame. The title bar
-    has no room for a sentence either.
-  - **How it stays cheap.** One store per tile on the page, shared by its
-    frames (what one acknowledges, both do); seeded only when the frame's
-    own restore listed an agent session; the listing again on the
-    directory's other ops, and for the last line on a status and every 4 s
-    while a session works, the frame intersects the viewport and the browser
-    tab is visible. A status for an id no listing has (an admin hears every
-    person's) asks once and is then ignored. No server change: every field
-    was already in the compact listing and the status event.
-  - **Rejected.** Following each session's `session.<id>` events for the
-    last line (a subscription per session per frame, for a line the compact
-    listing already keeps); a toast or the sidebar as the only signal (not
-    on the tile the person is looking at); a timer for the loading bar's
-    delay (CSS does it, and nothing is left running when the load is
-    quick); persisting a dismissal (a new state must show again; the state
-    is the server's). Not built: the iOS app's tile screen (a later track;
-    the contract above is for it).
 - **D300 — Which coding agent a tile agent opens on when nobody named
   one: one the person is signed in to, else one the workspace's model
   serves, OpenCode first; and the workspace agent is told which are
@@ -4589,3 +4522,146 @@ here: cut from the old end, never reword.
     coding agent the person is signed in to. Showing the resolved default
     in Preferences ("Sessions my workspace agent starts"): the person's
     page has no read of their agent's start defaults; left for later.
+- **D301 — A tile says that a coding agent is working on it, and that its
+  page is loading: a strip of xbin's chrome under the tile's page, drawn by
+  `<bx-frame>`** (2026-12-08; the owner: *"when a workspace agent starts an
+  agent on a tile that's not exactly apparent; Not ideal in onboarding flows
+  where one of the first things a new person would do presumably is to ask
+  the workspace agent to create a tile that does something, and the user
+  would just see the starter template tile until the tile agent writes some
+  frontend eventually; Would be better that if a tile has an agent working
+  in the background and the tile is opened there should be some visual on
+  the agent"*; builder pages `docs/elements.md` §`<bx-frame>` (the agent
+  note, the loading bar), `docs/workspace-agent.md` §Using it; code
+  `web/frame-agent-note.js`).
+  - **What.** While one of the viewer's own coding-agent sessions on a tile
+    works, waits for them, or has just finished, the tile's frame draws a
+    28 px strip along its bottom edge: the coding agent's catalog name, its
+    state in words, *started by your workspace agent* (origin `agent`), its
+    last line, a count when several have something to say, a button that
+    opens the tile window on that session (`open({session})`, as the
+    shell's `bx-open-session` route does) and ×. It hides while the window
+    shows that session. Separately, while the iframe's document has not
+    fired `load`, a 2 px indeterminate bar at the frame's top edge, shown
+    only past 300 ms (a CSS animation delay, no timer).
+  - **The contract** (what the app is to say the same way). Per session,
+    from `GET /term/sessions?cwd=<tile>&compact=1` rows (kind `agent`: the
+    caller's own) patched by `term` op `status` `{status, pending,
+    questions, turn, needsSignin}`, the first that holds:
+    `exited` → nothing; `needsSignin` → *needs you to sign in*, **Sign
+    in**; `waiting_permission`, or `pending + questions > 0` → *needs your
+    answer*, **Answer**; `running | starting | cancelling` → *is working on
+    this tile*, **Open**; `error` after it worked → *failed*, **Open**,
+    until dismissed; `idle` after it worked → *finished*, **Open**, for a
+    minute or until the window is opened on it or it is dismissed. "After it
+    worked" means seen `running`, `cancelling`, `waiting_permission` or
+    with a request waiting since the page first saw it or last acknowledged
+    it, or its `turn` moved past the count then — so a session that only
+    started and idles, or one that finished before the page opened, says
+    nothing. Order: needs you, failed, working, finished; "N agents" counts
+    those shown. The last line is the row's `last`.
+  - **Why chrome, not the tile's page.** The page is the tile's: a fresh
+    tile shows the Starter's page, and whatever it shows next is the coding
+    agent's own work in progress — xbin can't write into it, and a tile must
+    not be able to draw or hide what xbin says about who works on it. So the
+    strip is outside the iframe, and the iframe is shorter by it (never an
+    overlay on the page's bottom, which would hide the tile's own controls).
+  - **Why in `<bx-frame>`, not the scaffold's card title bar.** Existing
+    workspaces keep their own shell scaffold (`shell/` is never rewritten by
+    an upgrade, docs/compat.md); `bx-frame` is served by xbind, so every
+    workspace gets the strip with the release — in every layout the shell
+    has (canvas, Tiled, Document mode, fixed width, floats, a small card),
+    in a tile shown twice, and wherever a page embeds a frame. The title bar
+    has no room for a sentence either.
+  - **How it stays cheap.** One store per tile on the page, shared by its
+    frames (what one acknowledges, both do); seeded only when the frame's
+    own restore listed an agent session; the listing again on the
+    directory's other ops, and for the last line on a status and every 4 s
+    while a session works, the frame intersects the viewport and the browser
+    tab is visible. A status for an id no listing has (an admin hears every
+    person's) asks once and is then ignored. No server change: every field
+    was already in the compact listing and the status event.
+  - **Rejected.** Following each session's `session.<id>` events for the
+    last line (a subscription per session per frame, for a line the compact
+    listing already keeps); a toast or the sidebar as the only signal (not
+    on the tile the person is looking at); a timer for the loading bar's
+    delay (CSS does it, and nothing is left running when the load is
+    quick); persisting a dismissal (a new state must show again; the state
+    is the server's). Not built: the iOS app's tile screen (a later track;
+    the contract above is for it).
+- **D302 — The workspace agent's approvals: at the end of the turn that
+  filed them in the transcript, and the pending one in the dock's foot,
+  where the input is — drawn by xbin's chrome, never by the page**
+  (2026-12-08; batch 2026-12-08 T4; builder page `docs/workspace-agent.md`,
+  wire `docs/protocol/delegation.md` §The chrome, the template's `API.md`
+  §Workspace mode).
+  - **The owner's words.** "When a workspace agent does a toolcall which
+    generates an approval, the approvals scroll with the conversation, and
+    generally show up before the workspace agent writes some summary; At
+    minimum approvals should appear at the bottom of the turn, not at
+    toolcall, and ideally would take over input, such that approval must be
+    dealt with right there - I guess keeping input as 'dismiss and do
+    something else'". With his standing principle (2026-12-05): least
+    manual interaction, one click to accept.
+  - **What.** (A) `compose()` (`ws/place.js`; the web page and the native
+    tree alike) places a request, a plan of admin changes and a brief after
+    the last line of the turn whose call filed them — a turn ends at the
+    person's next message or xbin's `[workspace updates — …]` —, at the
+    tail while that turn still runs (always below what the agent has
+    written), in the order the turn filed them; a decided one stays where
+    it waited; the filing call's row draws nothing; a tile agent rides
+    after its request. `ask_user` and the steps plan are unchanged. The
+    marker is a quiet line and **Show it**, no arrow. `compose()` returns
+    `waits` (xbind's ids of what waits here, oldest first), the store
+    `waits()`. (B) The page posts `xbin:agent-waits {ids, busy, draft}`;
+    the dock keeps the ids its own reading of xbind lists as waiting for
+    the person and shows them in `<bx-agent-foot>`, a region of the dock
+    below the frame: a **strip** (what waits as xbind names it, Review)
+    while the turn runs, over a draft, once set aside or under another
+    overlay; else **expanded** — the request in `<bx-agent-approve docked>`
+    or the plan in `<bx-agent-changes docked>` (Open full review for the
+    dialog), xbind's reading by id, and "Or tell your agent what to do
+    instead…" under it — it sets what waits there aside (a strip) and gives
+    the page's composer the caret; Esc sets one aside and shows the next.
+    The dock tells the page `xbin:agent-docked
+    {expanded, focus?}` and the page hides its composer meanwhile (its
+    placeholder "Or ask for something else…" while something waits). The
+    marker and `review()` of an item in view show it in the foot; Review
+    all, the tray and the lists keep the sheet and the dialog. After a
+    decision the next one there is shown.
+  - **Plans: the full review docked, not the summary fallback.** The
+    review is the same element with a `docked` presentation — no scrim, not
+    modal, the dock's width (a container query puts before and after one
+    above the other under 560 px), at most ~78 % of the dock, scrolling
+    inside — and the same ticks, warnings, notes, Change…, sign-in lines,
+    Reject, Ask for changes, armed Apply and recent-sign-in step: nothing
+    of it needed a rewrite at 360–720 px (screenshots at 380 and 560). The
+    ticks and picks the person changed carry into Open full review as they
+    do across a sign-in (sessionStorage); a start line's sign-in answers
+    start again there from xbind's defaults, all shown. After Apply the foot keeps it until it closes itself, so D281's
+    hand-over (`bx-agent-created`) fires as from the dialog.
+  - **Why the chrome draws it (D232 unchanged).** The page renders what a
+    model wrote: it may say which ids wait and two booleans, nothing more.
+    The sheet hung from the top of the dock over the header because that is
+    a region the frame cannot draw in; the foot is likewise a region of the
+    dock the frame cannot draw in — the frame ends where it begins.
+  - **The rules (each asserted: hack/agent-foot.test.mjs, the
+    approvalDock pass).** S1 the foot is chrome DOM below the frame;
+    nothing approving overlaps it. S2 only xbind's reading is shown: ids
+    are intersected with xbind's lists and read by id; a malformed message
+    is none. S3 every expand is a new element, armed from its appearance
+    (600 ms, the person's own click, uncovered, never Enter) — when the
+    page's turn ended too —, re-armed when what it lists changes. S4
+    appearing never moves focus onto Allow or Apply: focus in the page
+    goes to the approval's heading, where Enter and Space decide nothing.
+    S5 no auto-expand over a draft (a message the person sends counts as a
+    running turn until the run says so). S6 decisions go through the
+    components' own calls. S7 setting aside, sending a message, closing
+    the dock decide nothing. S8 `/xbin/agent` and a narrow window are the
+    same code path.
+  - **Rejected.** The page drawing Allow (D232: never). Blocking the
+    model's turn on the request (the turn ends with its summary; the
+    decision comes back as an update). A second composer in the chrome
+    (the page's composer is the only one: the foot's input-like control
+    hands the caret back to it). Retrying a failed start in the foot (it
+    stays the tray's Try again).
