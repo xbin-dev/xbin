@@ -703,6 +703,10 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		s.Auth.DropSession(c.Value)
 	}
 	s.clearSessionCookie(w, r)
+	// A tile's files and xbind's pages are kept by the browser to be
+	// revalidated (D299): a sign-out drops them, so what the person could
+	// read does not stay on a shared machine. (Browsers honour it on https.)
+	w.Header().Set("Clear-Site-Data", `"cache"`)
 	http.Redirect(w, r, "/login", http.StatusFound)
 }
 

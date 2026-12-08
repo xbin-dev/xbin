@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // OpenAPI describes xbind's built-in API surface (/api/xbin/*) as an
@@ -802,10 +803,19 @@ func operation(e ep) oapi {
 
 // --- handler ---
 
+// openAPIBytes is the description as it is sent: the same for every caller
+// of one xbind, so it is encoded once.
+var openAPIBytes = sync.OnceValue(func() []byte {
+	b, _ := json.Marshal(OpenAPI())
+	return append(b, '\n')
+})
+
+// apiOpenAPI: revalidated under the ETag of its bytes (D299) — it is large
+// (over half a megabyte) and changes only with xbind.
 func (s *Server) apiOpenAPI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(OpenAPI())
+	w.Header().Set("Cache-Control", "private, no-cache")
+	serveValidated(w, r, openAPIBytes())
 }
 
 // --- small builders ---

@@ -29,9 +29,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   what changed, and an edit is still seen on the next load. Documents,
   redirects, refusals and larger files stay `no-store`; a refused request
   never gets a `304` or an `ETag`. `/xbin/*` pages and `/docs/` carry a
-  content `ETag` too ([protocol/core.md](/docs/protocol/core.md)). Nothing
-  to change in a tile: code that fetches its own files gets the current
-  bytes as before.
+  content `ETag` too ([protocol/core.md](/docs/protocol/core.md)), and so
+  does `GET /api/xbin/openapi.json` (over half a megabyte, the same for
+  every caller of one xbind: `private, no-cache`, was `no-store`). A
+  sign-out (`POST /logout` with the session cookie) answers
+  `Clear-Site-Data: "cache"`, so what the browser kept to revalidate does
+  not stay behind on a shared machine (browsers honour it over https).
+  Nothing to change in a tile: code that fetches its own files gets the
+  current bytes as before.
 
 ## 2026-12-08
 

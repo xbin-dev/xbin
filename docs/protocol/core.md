@@ -118,7 +118,8 @@ POST /login/device               {deviceId, nonce, signature} → {token,
                                  is also capped at that last SSO sign-in +
                                  the max TTL.
                                  Throttled; audit-logged
-POST /logout                     revoke the session (cookie → 302 /login;
+POST /logout                     revoke the session (cookie → 302 /login
+                                 with Clear-Site-Data: "cache", D299;
                                  an app session's Authorization: Bearer →
                                  204; a device-key session signs the device
                                  out: every session opened with its key

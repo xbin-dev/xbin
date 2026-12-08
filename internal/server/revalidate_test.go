@@ -364,3 +364,34 @@ func TestPagesRevalidate(t *testing.T) {
 	refused(t, "/docs/ signed out", w.do("/docs/a.md?raw=1", inm(ret)), http.StatusUnauthorized)
 	refused(t, "/docs/ missing", w.do("/docs/none.md?raw=1", ana, inm(`*`)), http.StatusNotFound)
 }
+
+// The API description is the same for every caller of one xbind and large:
+// it revalidates under its bytes' ETag like the pages do; signed out it is
+// refused, with no validator.
+func TestOpenAPIRevalidates(t *testing.T) {
+	w := newAssetWS(t, TileAssetsLegacy)
+	ana := w.session("ana")
+	rec := w.do("/api/xbin/openapi.json", ana)
+	et := rec.Header().Get("ETag")
+	if rec.Code != 200 || et == "" || et != contentETag(rec.Body.Bytes()) || rec.Header().Get("Cache-Control") != "private, no-cache" ||
+		!strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") || !strings.Contains(rec.Body.String(), `"openapi"`) {
+		t.Fatalf("the description: %d %v", rec.Code, rec.Header())
+	}
+	notModified(t, "the description If-None-Match", w.do("/api/xbin/openapi.json", ana, hdr("If-None-Match", et)), et,
+		map[string]string{"Cache-Control": "private, no-cache"})
+	refused(t, "the description signed out", w.do("/api/xbin/openapi.json", hdr("If-None-Match", et)), http.StatusUnauthorized)
+}
+
+// A sign-out tells the browser to drop what it kept to revalidate (D299):
+// the files a person could read don't stay behind on a shared machine.
+// Ending a view-as returns the admin to their own session and clears nothing.
+func TestSignOutClearsTheBrowserCache(t *testing.T) {
+	w := newAssetWS(t, TileAssetsLegacy)
+	rec := w.do("/logout", w.session("ana"), method("POST"))
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/login" || rec.Header().Get("Clear-Site-Data") != `"cache"` {
+		t.Fatalf("sign-out: %d → %q, Clear-Site-Data %q", rec.Code, rec.Header().Get("Location"), rec.Header().Get("Clear-Site-Data"))
+	}
+	if rec := w.do("/api/xbin/openapi.json", w.session("ana")); rec.Header().Get("Clear-Site-Data") != "" {
+		t.Errorf("an ordinary answer carries Clear-Site-Data: %q", rec.Header().Get("Clear-Site-Data"))
+	}
+}

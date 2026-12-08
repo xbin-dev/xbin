@@ -350,6 +350,7 @@ GET    /openapi.json              any. OpenAPI 3.1 spec of this built-in API,
                                    incl. the RBAC capability per endpoint
                                    (x-xbin-capability). Rendered by the API-docs
                                    tile; importable into Swagger UI / Postman.
+                                   private, no-cache with an ETag (D299).
 ```
 
 ### Tile deployments (`/deployments`, `/checkpoints`)

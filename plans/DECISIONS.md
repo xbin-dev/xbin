@@ -4441,3 +4441,13 @@ here: cut from the old end, never reword.
     bounded anyway; **`max-age` on any frozen URL**: a live system shows
     an edit on the next load; a service worker (a second cache to keep
     right).
+  - **Two things that follow from it.** `GET /api/xbin/openapi.json` (638
+    KiB, the same for every caller of one xbind, fetched by the API-docs
+    tile every time it is shown) was `no-store`: it is encoded once and
+    answered `private, no-cache` under its bytes' ETag. And since a
+    browser now KEEPS a tile's files (to revalidate them, which a signed
+    out browser cannot), a sign-out answers `Clear-Site-Data: "cache"`:
+    what a person could read does not stay on a shared machine after they
+    sign out. Ending a view-as clears nothing (the admin is still signed
+    in). Browsers act on the header over https only; over plain http the
+    files stay until the cache evicts them, as `/vendor/`'s always did.
