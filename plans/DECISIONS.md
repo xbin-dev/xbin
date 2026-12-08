@@ -4451,6 +4451,77 @@ here: cut from the old end, never reword.
     sign out. Ending a view-as clears nothing (the admin is still signed
     in). Browsers act on the header over https only; over plain http the
     files stay until the cache evicts them, as `/vendor/`'s always did.
+- **D300 — Which coding agent a tile agent opens on when nobody named
+  one: one the person is signed in to, else one the workspace's model
+  serves, OpenCode first; and the workspace agent is told which are
+  ready** (2026-12-09; the owner: "The workspace agent should know which
+  tile agent to select, eg in demo env where xbin llm is provided the
+  workspace agent should select opencode (which has xbin-provided llm
+  pre-setup), but when there is already user login to eg Claude Code the
+  workspace agent should then select claude — seems mostly it needs some
+  context and instructions"). RESOLVED.
+  - **The rule is xbind's, deterministic** (`defaultHarness`,
+    internal/server/delegatesessions.go), read by everything that fills a
+    start that names no coding agent: a request's preview, an unasked
+    start, a plan's start line, the approval's preselection (`startPick`)
+    and `GET /delegate/start-defaults`. Among the harnesses the tile's
+    rules allow (`SessionAllows` filters first, unchanged), in catalog
+    order: (1) one the person's preference lets start unasked; (2) the
+    first that would run on the person's own sign-in — `signIn "own"` (the
+    login an agent session last saw in the home a session there mounts;
+    never where a rule gives the harness the connector: `startSignIn` says
+    "connector" then, and a forced row is never "own") or `signInOffered`
+    (a saved sign-in the start's approval offers, D268); (3) the first the
+    workspace's connector serves (`noSignIn`), in `connectorFirst`'s order
+    (`["opencode"]`) and then the catalog's; (4) the first allowed. The
+    person's choice remembered for the tile and their preference (D250)
+    still win over all of it. Before, (2) and (3) were "the first allowed
+    unless it can't run, then the first the connector serves in catalog
+    order": Codex on a connector-only workspace, and Claude Code with a
+    sign-in prompt for someone signed in to Codex alone.
+  - **Why OpenCode first among the connector's.** xbin sets OpenCode up for
+    the connector (sdk/acp's opencodeConnector: the connector declared as
+    a provider, its models listed) and it runs any model the connector
+    offers as that model; Codex is shaped for OpenAI's Responses models
+    and Claude Code for Anthropic's (which the connector doesn't serve
+    today). A named, one-entry list beside the rule rather than a catalog
+    reorder or a flag on the provider: the order is the default rule's
+    preference, not a fact of the coding agent, and sdk/acp's exported
+    catalog order is what every list shows.
+  - **A saved sign-in counts as signed in.** A start the agent files is
+    approved by the person, and the approval names their saved sign-in
+    (approving accepts it, D268), so the default lands where their sign-in
+    is; this amends the D230 test's "the default stays the connector's"
+    once a sign-in is saved. A start under "start without asking" never
+    carries one and is decided by (1).
+  - **The workspace agent is told, and still doesn't choose.**
+    `GET /delegate/start-defaults` without `?tile=` answers the same facts
+    for no tile: the workspace's rules alone, the connector as it serves
+    the person, the logins seen in their own home, a saved sign-in as an
+    approval on a tile of their own (nobody else changes it) would offer
+    it (`SigninForPlanned` with such a source), no `chosen`. Authorisation
+    is the route's (`dRead`, the person's agent); it says nothing a tile's
+    answer doesn't (no sign-in id or label). Each turn's context gets a
+    "Coding agents" passage from it (ws_coding_agents.go: the default and
+    each one's state — ready on the person's sign-in, ready on the
+    workspace's model, ready with a saved sign-in on approval, needs a
+    sign-in), at most six lines, read at most every `wsConnFresh` (60 s,
+    a failure too) and left out when xbind doesn't answer. The static
+    prompt, `tile_agent_start`'s `harness`, `tile_agent_brief` and
+    `plan_propose`'s start line say the rule in a clause, keep "their pick
+    wins" and "name one only when your person asked", and say that when
+    the one asked for needs a sign-in while another is ready, the agent
+    tells them before it files. A brief's or a start's answer says why
+    xbin picked ("xbin's pick: one your person is signed in to" / "the
+    workspace's model serves it").
+  - **Rejected.** Letting the model choose the coding agent: it can't see
+    sign-ins, and a wrong pick costs a sign-in prompt or a refused start —
+    xbind has the facts and decides the same way for every client.
+    Reordering the catalog (OpenCode first): it would move every picker's
+    order and the person's own `+` launcher, and put OpenCode ahead of a
+    coding agent the person is signed in to. Showing the resolved default
+    in Preferences ("Sessions my workspace agent starts"): the person's
+    page has no read of their agent's start defaults; left for later.
 - **D301 — A tile says that a coding agent is working on it, and that its
   page is loading: a strip of xbin's chrome under the tile's page, drawn by
   `<bx-frame>`** (2026-12-08; the owner: *"when a workspace agent starts an
@@ -4557,74 +4628,79 @@ here: cut from the old end, never reword.
     sessions screen as the button's target (a second route to an agent
     session); the full session list for `turn` and `last` (the compact
     listing a tile is what the web reads, and only while a strip shows).
-- **D300 — Which coding agent a tile agent opens on when nobody named
-  one: one the person is signed in to, else one the workspace's model
-  serves, OpenCode first; and the workspace agent is told which are
-  ready** (2026-12-09; the owner: "The workspace agent should know which
-  tile agent to select, eg in demo env where xbin llm is provided the
-  workspace agent should select opencode (which has xbin-provided llm
-  pre-setup), but when there is already user login to eg Claude Code the
-  workspace agent should then select claude — seems mostly it needs some
-  context and instructions"). RESOLVED.
-  - **The rule is xbind's, deterministic** (`defaultHarness`,
-    internal/server/delegatesessions.go), read by everything that fills a
-    start that names no coding agent: a request's preview, an unasked
-    start, a plan's start line, the approval's preselection (`startPick`)
-    and `GET /delegate/start-defaults`. Among the harnesses the tile's
-    rules allow (`SessionAllows` filters first, unchanged), in catalog
-    order: (1) one the person's preference lets start unasked; (2) the
-    first that would run on the person's own sign-in — `signIn "own"` (the
-    login an agent session last saw in the home a session there mounts;
-    never where a rule gives the harness the connector: `startSignIn` says
-    "connector" then, and a forced row is never "own") or `signInOffered`
-    (a saved sign-in the start's approval offers, D268); (3) the first the
-    workspace's connector serves (`noSignIn`), in `connectorFirst`'s order
-    (`["opencode"]`) and then the catalog's; (4) the first allowed. The
-    person's choice remembered for the tile and their preference (D250)
-    still win over all of it. Before, (2) and (3) were "the first allowed
-    unless it can't run, then the first the connector serves in catalog
-    order": Codex on a connector-only workspace, and Claude Code with a
-    sign-in prompt for someone signed in to Codex alone.
-  - **Why OpenCode first among the connector's.** xbin sets OpenCode up for
-    the connector (sdk/acp's opencodeConnector: the connector declared as
-    a provider, its models listed) and it runs any model the connector
-    offers as that model; Codex is shaped for OpenAI's Responses models
-    and Claude Code for Anthropic's (which the connector doesn't serve
-    today). A named, one-entry list beside the rule rather than a catalog
-    reorder or a flag on the provider: the order is the default rule's
-    preference, not a fact of the coding agent, and sdk/acp's exported
-    catalog order is what every list shows.
-  - **A saved sign-in counts as signed in.** A start the agent files is
-    approved by the person, and the approval names their saved sign-in
-    (approving accepts it, D268), so the default lands where their sign-in
-    is; this amends the D230 test's "the default stays the connector's"
-    once a sign-in is saved. A start under "start without asking" never
-    carries one and is decided by (1).
-  - **The workspace agent is told, and still doesn't choose.**
-    `GET /delegate/start-defaults` without `?tile=` answers the same facts
-    for no tile: the workspace's rules alone, the connector as it serves
-    the person, the logins seen in their own home, a saved sign-in as an
-    approval on a tile of their own (nobody else changes it) would offer
-    it (`SigninForPlanned` with such a source), no `chosen`. Authorisation
-    is the route's (`dRead`, the person's agent); it says nothing a tile's
-    answer doesn't (no sign-in id or label). Each turn's context gets a
-    "Coding agents" passage from it (ws_coding_agents.go: the default and
-    each one's state — ready on the person's sign-in, ready on the
-    workspace's model, ready with a saved sign-in on approval, needs a
-    sign-in), at most six lines, read at most every `wsConnFresh` (60 s,
-    a failure too) and left out when xbind doesn't answer. The static
-    prompt, `tile_agent_start`'s `harness`, `tile_agent_brief` and
-    `plan_propose`'s start line say the rule in a clause, keep "their pick
-    wins" and "name one only when your person asked", and say that when
-    the one asked for needs a sign-in while another is ready, the agent
-    tells them before it files. A brief's or a start's answer says why
-    xbin picked ("xbin's pick: one your person is signed in to" / "the
-    workspace's model serves it").
-  - **Rejected.** Letting the model choose the coding agent: it can't see
-    sign-ins, and a wrong pick costs a sign-in prompt or a refused start —
-    xbind has the facts and decides the same way for every client.
-    Reordering the catalog (OpenCode first): it would move every picker's
-    order and the person's own `+` launcher, and put OpenCode ahead of a
-    coding agent the person is signed in to. Showing the resolved default
-    in Preferences ("Sessions my workspace agent starts"): the person's
-    page has no read of their agent's start defaults; left for later.
+- **D302 — The workspace agent's approvals: at the end of the turn that
+  filed them in the transcript, and the pending one in the dock's foot,
+  where the input is — drawn by xbin's chrome, never by the page**
+  (2026-12-08; batch 2026-12-08 T4; builder page `docs/workspace-agent.md`,
+  wire `docs/protocol/delegation.md` §The chrome, the template's `API.md`
+  §Workspace mode).
+  - **The owner's words.** "When a workspace agent does a toolcall which
+    generates an approval, the approvals scroll with the conversation, and
+    generally show up before the workspace agent writes some summary; At
+    minimum approvals should appear at the bottom of the turn, not at
+    toolcall, and ideally would take over input, such that approval must be
+    dealt with right there - I guess keeping input as 'dismiss and do
+    something else'". With his standing principle (2026-12-05): least
+    manual interaction, one click to accept.
+  - **What.** (A) `compose()` (`ws/place.js`; the web page and the native
+    tree alike) places a request, a plan of admin changes and a brief after
+    the last line of the turn whose call filed them — a turn ends at the
+    person's next message or xbin's `[workspace updates — …]` —, at the
+    tail while that turn still runs (always below what the agent has
+    written), in the order the turn filed them; a decided one stays where
+    it waited; the filing call's row draws nothing; a tile agent rides
+    after its request. `ask_user` and the steps plan are unchanged. The
+    marker is a quiet line and **Show it**, no arrow. `compose()` returns
+    `waits` (xbind's ids of what waits here, oldest first), the store
+    `waits()`. (B) The page posts `xbin:agent-waits {ids, busy, draft}`;
+    the dock keeps the ids its own reading of xbind lists as waiting for
+    the person and shows them in `<bx-agent-foot>`, a region of the dock
+    below the frame: a **strip** (what waits as xbind names it, Review)
+    while the turn runs, over a draft, once set aside or under another
+    overlay; else **expanded** — the request in `<bx-agent-approve docked>`
+    or the plan in `<bx-agent-changes docked>` (Open full review for the
+    dialog), xbind's reading by id, and "Or tell your agent what to do
+    instead…" under it — it sets what waits there aside (a strip) and gives
+    the page's composer the caret; Esc sets one aside and shows the next.
+    The dock tells the page `xbin:agent-docked
+    {expanded, focus?}` and the page hides its composer meanwhile (its
+    placeholder "Or ask for something else…" while something waits). The
+    marker and `review()` of an item in view show it in the foot; Review
+    all, the tray and the lists keep the sheet and the dialog. After a
+    decision the next one there is shown.
+  - **Plans: the full review docked, not the summary fallback.** The
+    review is the same element with a `docked` presentation — no scrim, not
+    modal, the dock's width (a container query puts before and after one
+    above the other under 560 px), at most ~78 % of the dock, scrolling
+    inside — and the same ticks, warnings, notes, Change…, sign-in lines,
+    Reject, Ask for changes, armed Apply and recent-sign-in step: nothing
+    of it needed a rewrite at 360–720 px (screenshots at 380 and 560). The
+    ticks and picks the person changed carry into Open full review as they
+    do across a sign-in (sessionStorage); a start line's sign-in answers
+    start again there from xbind's defaults, all shown. After Apply the foot keeps it until it closes itself, so D281's
+    hand-over (`bx-agent-created`) fires as from the dialog.
+  - **Why the chrome draws it (D232 unchanged).** The page renders what a
+    model wrote: it may say which ids wait and two booleans, nothing more.
+    The sheet hung from the top of the dock over the header because that is
+    a region the frame cannot draw in; the foot is likewise a region of the
+    dock the frame cannot draw in — the frame ends where it begins.
+  - **The rules (each asserted: hack/agent-foot.test.mjs, the
+    approvalDock pass).** S1 the foot is chrome DOM below the frame;
+    nothing approving overlaps it. S2 only xbind's reading is shown: ids
+    are intersected with xbind's lists and read by id; a malformed message
+    is none. S3 every expand is a new element, armed from its appearance
+    (600 ms, the person's own click, uncovered, never Enter) — when the
+    page's turn ended too —, re-armed when what it lists changes. S4
+    appearing never moves focus onto Allow or Apply: focus in the page
+    goes to the approval's heading, where Enter and Space decide nothing.
+    S5 no auto-expand over a draft (a message the person sends counts as a
+    running turn until the run says so). S6 decisions go through the
+    components' own calls. S7 setting aside, sending a message, closing
+    the dock decide nothing. S8 `/xbin/agent` and a narrow window are the
+    same code path.
+  - **Rejected.** The page drawing Allow (D232: never). Blocking the
+    model's turn on the request (the turn ends with its summary; the
+    decision comes back as an update). A second composer in the chrome
+    (the page's composer is the only one: the foot's input-like control
+    hands the caret back to it). Retrying a failed start in the foot (it
+    stays the tray's Try again).

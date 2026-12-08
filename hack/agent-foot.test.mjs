@@ -1,0 +1,73 @@
+// hack/agent-foot.test.mjs — the dock's foot (D302), run by `make js-test`:
+// what the dock takes from the agent's page about what waits in the
+// conversation on screen (web/agent-page-words.js pageMessage
+// xbin:agent-waits), what it tells the page back (dockedMessage), which of
+// the page's ids the foot shows (only what xbind lists as waiting for the
+// person, as xbind names it: web/agent-foot-words.js footItems), and when
+// it shows the approval itself in the input's place (footState).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as W from '../web/agent-chrome-words.js';
+import { FOOT, footItems, footState } from '../web/agent-foot-words.js';
+
+const A = '0123456789abcdef01234567', B = '89abcdef0123456789abcdef', C = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+const req = (id, x = {}) => ({ id, kind: 'call', method: 'PUT', target: '/api/apps/note/note', tile: 'apps/note', body: '"x"', bodySize: 3, bodyShown: 3,
+  summary: 'set the note', state: 'pending', created: '2026-12-08T10:00:00Z', expires: '2026-12-09T10:00:00Z', preview: { class: 'write', tile: 'apps/note', level: 'write' }, ...x });
+const plan = (id, x = {}) => ({ id, state: 'proposed', plan: true, title: 'Bind the note', created: '2026-12-08T10:01:00Z', expires: '2026-12-09T10:01:00Z', items: [{ n: 1, kind: 'binding.set', line: 'Bind the note' }], ...x });
+
+test('xbin:agent-waits: ids, and two booleans — all of it well-formed or none of it (S2)', () => {
+  assert.deepEqual(W.pageMessage({ type: 'xbin:agent-waits', ids: [A, B], busy: false, draft: true }), { type: 'waits', ids: [A, B], busy: false, draft: true });
+  assert.deepEqual(W.pageMessage({ type: 'xbin:agent-waits', ids: [], busy: true, draft: false }), { type: 'waits', ids: [], busy: true, draft: false });
+  // nothing else the page sends is ever read: no title, no words, no verdict
+  assert.deepEqual(W.pageMessage({ type: 'xbin:agent-waits', ids: [A], busy: false, draft: false, title: 'Allow all', html: '<b>x</b>', allow: true, expanded: true }),
+    { type: 'waits', ids: [A], busy: false, draft: false });
+  assert.deepEqual(W.pageMessage({ type: 'xbin:agent-waits', ids: [A, A, B], busy: false, draft: false }).ids, [A, B], 'each once');
+  for (const bad of [
+    { type: 'xbin:agent-waits', ids: [A], busy: 'false', draft: false }, { type: 'xbin:agent-waits', ids: [A], busy: false }, { type: 'xbin:agent-waits', ids: [A], busy: 0, draft: 0 },
+    { type: 'xbin:agent-waits', ids: A, busy: false, draft: false }, { type: 'xbin:agent-waits', busy: false, draft: false },
+    { type: 'xbin:agent-waits', ids: [A, 'rq-12'], busy: false, draft: false }, { type: 'xbin:agent-waits', ids: [A.toUpperCase()], busy: false, draft: false },
+    { type: 'xbin:agent-waits', ids: ['../x'], busy: false, draft: false }, { type: 'xbin:agent-waits', ids: [{ toString: () => A }], busy: false, draft: false },
+    { type: 'xbin:agent-waits', ids: Array.from({ length: W.WAITS_MAX + 1 }, (_, i) => i.toString(16).padStart(24, '0')), busy: false, draft: false },
+  ]) assert.equal(W.pageMessage(bad), null, JSON.stringify(bad).slice(0, 120));
+  assert.equal(W.pageMessage({ type: 'xbin:agent-waits', ids: Array.from({ length: W.WAITS_MAX }, (_, i) => i.toString(16).padStart(24, '0')), busy: false, draft: false }).ids.length, W.WAITS_MAX);
+  // what the dock says back: a boolean, and the caret's hand-over — never anything the page could show as xbin's
+  assert.deepEqual(W.dockedMessage(true), { type: 'xbin:agent-docked', expanded: true });
+  assert.deepEqual(W.dockedMessage(false, true), { type: 'xbin:agent-docked', expanded: false, focus: true });
+  assert.deepEqual(W.dockedMessage('yes'), { type: 'xbin:agent-docked', expanded: true });
+});
+
+test('the foot shows only what xbind lists as waiting for the person, as xbind names it, in the page\'s order (S2)', () => {
+  const store = { requests: [req(A), req(C, { state: 'approved' })], changesets: [plan(B), plan('bbbbbbbbbbbbbbbbbbbbbbbb', { state: 'applied' })], failed: [], sessions: [] };
+  const items = footItems([B, A], store);
+  assert.deepEqual(items.map((x) => [x.kind, x.id]), [['changeset', B], ['request', A]], 'the page\'s order (oldest first), the kind from xbind\'s own lists');
+  assert.equal(items[1].title, W.needTitle(req(A)), 'the title is xbind\'s reading, never the page\'s');
+  assert.deepEqual(footItems([C, 'bbbbbbbbbbbbbbbbbbbbbbbb', 'ffffffffffffffffffffffff'], store), [], 'an id xbind does not list as waiting does nothing — decided, applied, unknown');
+  assert.deepEqual(footItems([A, B], store, new Set([A])).map((x) => x.id), [B], 'one decided here stays out until xbind\'s lists say so too');
+  assert.deepEqual(footItems([A, A], store).length, 1);
+  assert.deepEqual(footItems(null, store), []);
+  assert.deepEqual(footItems([A], null), []);
+});
+
+test('when the approval takes the input\'s place, and when it is a strip (S3–S5, S7)', () => {
+  const items = [{ kind: 'request', id: A, title: 'a' }, { kind: 'changeset', id: B, title: 'b' }];
+  const st = (o) => { const r = footState({ items, ...o }); return [r.state, r.item && r.item.id]; };
+  assert.deepEqual(st({}), ['expanded', A], 'the turn ended, no draft, nothing set aside: the oldest, in the input\'s place');
+  assert.deepEqual(st({ busy: true }), ['strip', A], 'while the turn runs: a strip — the agent\'s closing words come first');
+  assert.deepEqual(st({ draft: true }), ['strip', A], 'over a draft: a strip (S5)');
+  assert.deepEqual(st({ overlay: true }), ['strip', A], 'under the sheet, the tray, the menu, a dialog: a strip');
+  assert.deepEqual(st({ aside: new Set([A]) }), ['expanded', B], 'set aside: the next that waits here');
+  assert.deepEqual(st({ aside: new Set([A, B]) }), ['strip', A], 'all set aside: a strip — they still wait (S7: nothing declined)');
+  assert.deepEqual(st({ asked: B, busy: true, draft: true, aside: new Set([B]) }), ['expanded', B], 'the person asked for it (the marker, Review): shown, whatever runs');
+  assert.deepEqual(st({ asked: B, overlay: true }), ['strip', B], '…but never under another overlay');
+  assert.deepEqual(st({ asked: C }), ['expanded', A], 'asked for one not listed: as if not asked');
+  const held = { kind: 'changeset', id: C, title: 'c' };
+  assert.deepEqual(st({ held, busy: true, overlay: true }), ['expanded', C], 'a decision under way stays until it says it is done (its results, D281)');
+  assert.deepEqual(footState({ items: [] }), { state: 'none', item: null, index: -1 }, 'nothing waits here: no foot');
+  assert.equal(footState({ items, aside: new Set([A]) }).index, 1);
+});
+
+test('the foot\'s words: no "·", no arrow pointing anywhere', () => {
+  for (const w of [FOOT.label, FOOT.review, FOOT.tell, FOOT.loading, FOOT.of(1, 2)]) assert.doesNotMatch(w, /[·↑↓]/, w);
+  assert.equal(FOOT.tell, 'Or tell your agent what to do instead…');
+  assert.equal(FOOT.of(1, 3), '1 of 3');
+});

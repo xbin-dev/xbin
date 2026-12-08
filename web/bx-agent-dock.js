@@ -9,6 +9,12 @@
  *     Resume, a menu (Approvals, What my agent did, Preferences), close;
  *   - below it, the agent's own page in a sandboxed frame — or, in its
  *     place, the state that explains why there is none (bx-agent-setup);
+ *   - below the frame, its foot (<bx-agent-foot>, D302): what waits for
+ *     the person's approval in the conversation on screen, where the input
+ *     is — a strip while the agent's turn runs, over a draft, or once set
+ *     aside; else the approval itself, in the composer's place (the page
+ *     hides its composer meanwhile): a region the frame cannot draw in,
+ *     like the sheet's;
  *   - and every trusted overlay: the Needs-you tray, the approval sheet
  *     (it hangs from the top of the dock, over the header: a region the
  *     frame cannot draw in), the lists, and the change-set dialog, which it
@@ -19,6 +25,8 @@
  * and ask the dock to show it — a message carrying an id and nothing else,
  * taken only from this dock's own frame (agent-chrome-words.js pageMessage:
  * xbin:agent-open-request {id}, xbin:agent-open-changeset {id},
+ * xbin:agent-waits {ids, busy, draft} — what waits in the conversation on
+ * screen, which the dock shows in its foot only as xbind lists and reads it,
  * xbin:open-session {session, tile}, and {session: "new", tile, draft} for a
  * new session of a tile's own agent with a draft the page suggests — shown as the page's, for the person to read
  * and edit, never as their words — unsent; xbin:agent-open {view} for a view that changes nothing — Needs you,
@@ -34,6 +42,7 @@
  *                         (xbin:agent-context {tile | screen})
  *               page      the agent's page, when it is not the holder's from the state (a test's)
  *   methods     toggle(), show(view), review(kind, id), focusComposer()
+ *               (review: an item of the conversation on screen is shown in the foot; anything else in the sheet or the dialog)
  *   events      bx-agent-dock {open, width}   the shell makes room
  *               bx-agent-open-session {tile, session, page?}   a waiting tile agent: the shell opens it (page: the agent's page asked)
  *               bx-agent-new-session {tile, draft}   (cancelable) a new session of the tile's own agent, the draft in its
@@ -49,8 +58,10 @@ import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore, call } from '/vendor/agent-chrome-store.js';
 import { infoFor, refreshFrameInfo, frameSource, SANDBOX } from '/vendor/frame-info.js';
-import { CHOICES, DRAFT_FROM, SIGNINS_MESSAGE, clampDock, contextMessage, dockState, handoffLink, pageMessage } from '/vendor/agent-chrome-words.js';
+import { CHOICES, DRAFT_FROM, SIGNINS_MESSAGE, clampDock, contextMessage, dockState, handoffLink, pageMessage, dockedMessage } from '/vendor/agent-chrome-words.js';
 import { batch } from '/vendor/agent-start-words.js';
+import { footItems, footState, FOOT } from '/vendor/agent-foot-words.js';
+import '/vendor/bx-agent-foot.js';
 import '/vendor/agent-signin.js';
 import '/vendor/bx-agent-approve.js';
 import '/vendor/bx-agent-changes.js';
@@ -64,6 +75,9 @@ export class BxAgentDock extends LitElement {
     _note: { state: true }, _w: { state: true }, _view: { state: true }, _tray: { state: true }, _menu: { state: true }, _sheet: { state: true }, _frame: { state: true }, _narrow: { state: true }, _err: { state: true },
     _handoff: { state: true }, // {tile, draft}: a new session the shell couldn't open — the plain link instead
     _signinFor: { state: true }, // a coding agent's id: the sign-in card the page asked for (D230)
+    _waits: { state: true }, // the page's xbin:agent-waits {ids, busy, draft} — null: it never said (today's dock, D302)
+    _asked: { state: true }, // the id the person asked to see in the foot (the marker, Review, the next after a decision)
+    _foot: { state: true }, // what the foot read from xbind: {kind, id, title, key, data}
   };
 
   static styles = [chromeCss, css`
@@ -88,6 +102,9 @@ export class BxAgentDock extends LitElement {
     .over { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; padding: 8px; }
     .over .scrim { position: absolute; inset: 0; background: var(--bx-scrim, rgba(0, 0, 0, 0.55)); }
     .over bx-agent-approve { position: relative; max-height: 100%; min-height: 0; display: flex; flex-direction: column; }
+    /* the foot (D302): below the frame, never over it — the approval at most ~60 % of the dock, a plan's review more, scrolling inside */
+    bx-agent-foot { flex: none; max-height: 60%; }
+    bx-agent-foot[state="expanded"][data-kind="changeset"] { max-height: 78%; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   `];
 
@@ -98,6 +115,10 @@ export class BxAgentDock extends LitElement {
     this._framed = ''; this._dialog = null; this._said = '';
     this._queue = null; // Review all: [{kind, id}] still to show, and how many it began with (D250)
     this._creating = new Map(); // a "Create the tile" allowed here: request id → {path, until} until the agent's call made it (D281)
+    this._waits = null; this._asked = ''; this._foot = null; // the foot (D302)
+    this._aside = new Set(); // ids the person set aside: a strip, while the dock lives — nothing declined
+    this._decided = new Set(); // ids decided here, kept out of the foot until xbind's lists say so too
+    this._epoch = 0; this._footWas = ''; this._told = undefined; this._footFocus = false;
     this.store = agentStore();
     this._onMsg = (e) => this._message(e);
     this._onResize = () => { this._narrow = window.innerWidth < CHOICES.narrow; };
@@ -122,7 +143,19 @@ export class BxAgentDock extends LitElement {
     this._dialog?.remove(); this._dialog = null;
   }
 
+  willUpdate() {
+    this._now = this._footNow();
+    // a new approval in the foot — an expand, another item, xbind's reading of it changed — is a new element, armed
+    // from its appearance (D302 S3): the epoch keys it
+    const now = this._now, f = this._foot;
+    const shown = now.state === 'expanded' && f && f.data && f.id === now.item.id ? `${f.id}\n${f.key}` : '';
+    this._fresh = !!shown && shown !== this._footWas;
+    if (this._fresh) this._epoch++;
+    this._footWas = shown;
+  }
+
   updated(ch) {
+    this._footSync();
     if (ch.has('open') || ch.has('_w') || ch.has('_narrow')) {
       this.style.width = this.full || this._narrow ? '' : `${this._w}px`;
       this.toggleAttribute('data-narrow', this._narrow);
@@ -166,9 +199,13 @@ export class BxAgentDock extends LitElement {
   /**
    * review(kind, id): show the approval for a request, or the review of a
    * change set — read from xbind here, by id; one that is not the person's,
-   * or is gone, shows nothing.
+   * or is gone, shows nothing. One that waits in the conversation on screen
+   * is shown in the foot, where the input is (D302); anything else — and a
+   * Review all's walk, the tray's rows (sheet: true) — in the sheet or the
+   * dialog.
    */
-  async review(kind, id, position = '') {
+  async review(kind, id, position = '', sheet = false) {
+    if (!position && !sheet && this._items().some((x) => x.id === id)) { this._showInFoot(id); return; }
     this.open = true; this._tray = false; this._menu = false;
     if (!position) { this._queue = null; this._note = ''; } // one item opened on its own ends a Review all
     if (kind === 'changeset') {
@@ -216,7 +253,8 @@ export class BxAgentDock extends LitElement {
       this._dialog = document.createElement('bx-agent-changes');
       this._dialog.addEventListener('bx-agent-done', (e) => {
         const made = (e.detail && e.detail.created) || [];
-        this._dialog?.remove(); this._dialog = null;
+        this._settled(e.detail); // (a plan of the conversation on screen: decided here, or set aside — D302)
+        this._dialog?.remove(); this._dialog = null; this.requestUpdate();
         if (made.length) this._opened(made); // the review is closed: the tiles its Apply created open on the screen (D281)
         if (!this._nextQueued()) this.renderRoot.querySelector('[data-needs]')?.focus();
       });
@@ -249,8 +287,8 @@ export class BxAgentDock extends LitElement {
   _sheetDone(e) {
     const v = e.detail.verdict, req = this._sheet && this._sheet.req;
     this._sheet = null;
-    const made = req && req.kind === 'template' && req.preview && req.preview.create && req.preview.create.path;
-    if (v === 'allow' && made) { this._creating.set(req.id, { path: String(made), until: Date.now() + 15 * 60e3 }); this._checkCreating(); }
+    this._settled(e.detail); // (one of the conversation on screen: decided here, or set aside — D302)
+    if (v === 'allow') this._watchCreate(req);
     if (this._queue) { // Review all: the next in the batch, whatever was decided ("later" too: it stays in the batch)
       if (!this._nextQueued()) this.updateComplete.then(() => this.renderRoot.querySelector('[data-needs]')?.focus());
       return;
@@ -258,6 +296,161 @@ export class BxAgentDock extends LitElement {
     // one at a time: after a decision the next one that waits is shown
     const next = v === 'later' ? null : this.store.requests.find((r) => r.state === 'pending' && r.id !== e.detail.id);
     if (next) this.review('request', next.id); else this.updateComplete.then(() => this.renderRoot.querySelector('[data-needs]')?.focus());
+  }
+
+  // a "Create the tile" the person allowed here (the sheet, the foot): the tile opens once the agent's call made it (D281)
+  _watchCreate(req) {
+    const made = req && req.kind === 'template' && req.preview && req.preview.create && req.preview.create.path;
+    if (made) { this._creating.set(req.id, { path: String(made), until: Date.now() + 15 * 60e3 }); this._checkCreating(); }
+  }
+
+  // ---- the foot (D302): what waits in the conversation on screen, where the input is ----
+  //
+  // WHICH: the page's ids (xbin:agent-waits), kept only where xbind lists them as waiting for this person
+  // (footItems), each read from xbind by id before it is shown. WHEN: expanded when the person asked for it, else
+  // once the turn ended, with no draft, not set aside, under no overlay (footState); a strip otherwise. Each
+  // expand draws a new approval, armed from that moment; it never takes focus by appearing, and the dock moves
+  // focus only to its heading (never onto Allow / Apply). Setting it aside, sending a message, closing the
+  // dock: none of them decides anything.
+
+  /** the page is framed and shown: only then has the conversation on screen a foot */
+  _framing() {
+    const st = dockState(this.store);
+    return !!this._frame && this._view === 'chat' && (st === 'page' || (!!this.page && st !== 'paused' && st !== 'hidden'));
+  }
+
+  // the frame (re)loaded: what its page said before is forgotten, and it hears the foot's state (it answers with what waits)
+  _loaded() {
+    this._frameLoaded = true; this._tell(); this._giveFocus();
+    this._waits = null; this._told = undefined; this._foot = null;
+    this._sayDocked(false);
+  }
+
+  _items() { return this._waits && this._framing() ? footItems(this._waits.ids, this.store, this._decided) : []; }
+
+  _overlay() { return !!(this._sheet || this._tray || this._menu || this._dialog); }
+
+  _footNow() {
+    // ids decided here leave the set once xbind's lists no longer hold them as waiting
+    for (const id of this._decided) if (!footItems([id], this.store).length) this._decided.delete(id);
+    const w = this._waits || { busy: false, draft: false };
+    const items = this._items(), f = this._foot;
+    const el = this.renderRoot && this.renderRoot.querySelector && this.renderRoot.querySelector('bx-agent-foot');
+    // a decision under way in the foot stays shown until it says it is done (its results, D281's hand-over)
+    const held = f && f.data && el && el.state === 'expanded' && el.holding ? { kind: f.kind, id: f.id, title: f.title, parts: [] } : null;
+    const now = { ...footState({ items, busy: w.busy, draft: w.draft, aside: this._aside, asked: this._asked, overlay: this._overlay(), held }), items };
+    if (now.state === 'expanded' && !held && (!f || f.id !== now.item.id || f.key !== this._listKey(now.item))) this._read(now.item);
+    return now;
+  }
+
+  // xbind's list entry of an item, as a key: when it changes, the foot reads the item again (and its approval is armed anew)
+  _listKey(it) {
+    const row = it.kind === 'changeset' ? (this.store.changesets || []).find((c) => c.id === it.id) : (this.store.requests || []).find((r) => r.id === it.id);
+    return row ? JSON.stringify(row) : '';
+  }
+
+  // the foot's item, read from xbind by id — what is shown; one xbind no longer holds as waiting is left out
+  async _read(it) {
+    const key = this._listKey(it), want = `${it.id}\n${key}`;
+    if (this._reading === want) return;
+    this._reading = want;
+    const data = it.kind === 'changeset' ? await this.store.changeset(it.id) : await this.store.request(it.id);
+    if (this._reading !== want) return;
+    this._reading = '';
+    if (data && !(it.kind === 'changeset' ? data.state === 'proposed' : data.state === 'pending')) { this._decided.add(it.id); this._foot = null; return; }
+    this._foot = { kind: it.kind, id: it.id, title: it.title, key, data: data || null };
+  }
+
+  // the marker, review() of an item in view, the strip's Review: show it here — the person asked
+  _showInFoot(id) {
+    this.open = true; this._tray = false; this._menu = false; this._queue = null; this._note = '';
+    this._aside.delete(id); this._asked = id; this._footFocus = 'heading';
+    if (this._foot && this._foot.id === id && !this._foot.data) this._foot = null; // (a read that failed: read it again)
+    this.requestUpdate();
+    this.updateComplete.then(() => this.renderRoot.querySelector('bx-agent-foot')?.scrollIntoView?.({ block: 'nearest' }));
+  }
+
+  // the sheet or the dialog ended on an item of the foot's: decided there, or set aside ("later") — but a plan whose full
+  // review the person opened from the foot ("Open full review") is back in the foot
+  _settled(d) {
+    const from = this._fullFrom;
+    this._fullFrom = '';
+    if (!d || !d.id || !this._items().some((x) => x.id === d.id)) return;
+    if (d.verdict !== 'later') this._decided.add(d.id);
+    else if (from === d.id) { this._asked = d.id; this._footFocus = 'heading'; } else { this._aside.add(d.id); if (this._asked === d.id) this._asked = ''; }
+  }
+
+  // the foot's approval is done: decided (the next that waits here is shown), gone, or set aside ("later": Esc, its ✕)
+  _footDone(e) {
+    e.stopPropagation();
+    const d = e.detail || {}, f = this._foot;
+    if (!f || d.id !== f.id) return;
+    if (d.verdict === 'later') { this._aside.add(f.id); this._asked = ''; this._footFocus = 'review'; this.requestUpdate(); return; }
+    this._decided.add(f.id);
+    if (d.verdict === 'allow') this._watchCreate(f.data);
+    if (d.created && d.created.length) this._opened(d.created); // a plan's Apply here created tiles: they open (D281)
+    this._foot = null;
+    const next = this._items().find((x) => !this._aside.has(x.id));
+    this._asked = next ? next.id : '';
+    this._footFocus = next ? 'heading' : 'composer';
+  }
+
+  // "Or tell your agent what to do instead…": what waits here is set aside — a strip; nothing declined — and the caret is
+  // in the page's composer (the next that waits doesn't take its place: the person chose to write)
+  _footAside(e) {
+    const id = e.detail && e.detail.id;
+    if (!id) return;
+    for (const x of this._items()) this._aside.add(x.id);
+    this._aside.add(id); this._asked = ''; this._footFocus = 'composer';
+    this.requestUpdate();
+  }
+
+  // the person works in the expanded approval: it stays while they do (a turn that starts meanwhile doesn't fold it)
+  _footEngaged(e) {
+    const f = this._foot;
+    if (!f || (e.type === 'keydown' && e.key === 'Escape') || this._aside.has(f.id) || this._asked === f.id) return;
+    if (this._now && this._now.state === 'expanded' && this._now.item.id === f.id) this._asked = f.id;
+  }
+
+  _sayDocked(expanded, focus = false) {
+    const frame = this.renderRoot.querySelector('iframe');
+    if (!frame || !frame.contentWindow) return;
+    this._told = expanded;
+    frame.contentWindow.postMessage(dockedMessage(expanded, focus), '*');
+  }
+
+  // after a draw: a new approval is armed from its appearance (a new element: keyed by the epoch); the page hears
+  // whether its composer's place is taken; focus moves — to the heading, never onto Allow — only from the composer the
+  // foot replaced, or where the person asked
+  _footSync() {
+    const now = this._now || { state: 'none' };
+    const el = this.renderRoot.querySelector('bx-agent-foot');
+    const expanded = !!this._footWas, fresh = this._fresh;
+    this._fresh = false;
+    const pos = expanded && now.items.length > 1 ? FOOT.of(now.index + 1, now.items.length) : '';
+    if (expanded && !fresh && pos !== this._footPos) el?.rearm?.(); // (what it lists changed under it: Allow waits again)
+    this._footPos = pos;
+    const want = this._footFocus;
+    const active = this.shadowRoot && this.shadowRoot.activeElement;
+    const fromComposer = !!active && (active.localName === 'iframe' || active === el);
+    // (set aside with Esc: the strip's Review — or, where the next that waits took its place, that one's heading)
+    if (expanded && el && (want === 'heading' || want === 'review' || (fresh && fromComposer))) { this._footFocus = ''; el.focusHeading(); } else if (!expanded && want === 'review') { this._footFocus = ''; el?.focusReview(); }
+    if (now.state === 'none' && want === 'heading') this._footFocus = ''; // (nothing came to be shown)
+    const toComposer = !expanded && want === 'composer';
+    if (toComposer) { this._footFocus = ''; this.renderRoot.querySelector('iframe')?.focus(); }
+    if (this._frameLoaded && (expanded !== this._told || toComposer)) this._sayDocked(expanded, toComposer);
+  }
+
+  _footView() {
+    const now = this._now;
+    if (!now || now.state === 'none' || !this._framing()) return nothing;
+    const f = this._foot && this._foot.id === now.item.id ? this._foot : null;
+    const state = now.state === 'expanded' && f && !f.data ? 'strip' : now.state; // (a read that failed: the strip, Review reads it again)
+    return html`<bx-agent-foot state=${state} data-kind=${now.item.kind} .item=${now.item} .data=${f ? f.data : null} .person=${this._person()} .epoch=${this._epoch}
+      .position=${now.items.length > 1 ? FOOT.of(now.index + 1, now.items.length) : ''} .count=${now.items.length}
+      @bx-agent-done=${this._footDone} @bx-foot-aside=${this._footAside} @bx-foot-review=${(e) => this._showInFoot(e.detail.id)}
+      @bx-agent-full=${(e) => { e.stopPropagation(); if (f && f.data && f.kind === 'changeset') { this._fullFrom = f.id; this._openDialog(f.data); this.requestUpdate(); } }}
+      @pointerdown=${this._footEngaged} @keydown=${this._footEngaged}></bx-agent-foot>`;
   }
 
   // ---- the agent's page ----
@@ -287,6 +480,9 @@ export class BxAgentDock extends LitElement {
     if (!frame || e.source !== frame.contentWindow) return;
     const m = pageMessage(e.data);
     if (!m) return;
+    // what waits in the conversation on screen (D302): the foot shows it as xbind lists and reads it — it shows nothing in the tray
+    // (the first since the frame loaded: the page hears the foot's state again — it may have missed the word sent at load)
+    if (m.type === 'waits') { if (!this._waits) this._told = undefined; this._waits = { ids: m.ids, busy: m.busy, draft: m.draft }; return; }
     if (m.type === 'review') this.review(m.kind, m.id);
     else if (m.type === 'session') {
       // a session that waits on a permission is answered here, in the tray (bx-agent-permits.js); a question, or one that waits on nothing, opens its tile
@@ -388,7 +584,7 @@ export class BxAgentDock extends LitElement {
       </header>
       ${this._menu ? html`<div class="menu" role="menu" @keydown=${this._key}>
         ${[['approvals', 'Approvals'], ['activity', 'What my agent did'], ['prefs', 'Preferences']].map(([v, label]) => html`<button role="menuitem" data-view=${v} @click=${() => this.show(v)}>${label}</button>`)}</div>` : nothing}
-      <div class="body" @bx-agent-review=${(e) => { e.stopPropagation(); this.review(e.detail.kind, e.detail.id); }} @bx-agent-review-all=${(e) => { e.stopPropagation(); this.reviewAll(e.detail.items); }}
+      <div class="body" @bx-agent-review=${(e) => { e.stopPropagation(); this.review(e.detail.kind, e.detail.id, '', true); }} @bx-agent-review-all=${(e) => { e.stopPropagation(); this.reviewAll(e.detail.items); }}
         @bx-agent-back=${() => { this._view = 'chat'; }}>
         ${this._tray ? html`<div class="tray" @keydown=${this._key}><bx-agent-needs></bx-agent-needs></div>` : nothing}
         ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
@@ -399,10 +595,11 @@ export class BxAgentDock extends LitElement {
           <button class="quiet" data-signin-close @click=${() => { this._signinFor = ''; }}>Close</button></span></div>` : nothing}
         ${this._view === 'approvals' ? html`<bx-agent-approvals></bx-agent-approvals>` : this._view === 'activity' ? html`<bx-agent-activity></bx-agent-activity>`
           : this._view === 'prefs' ? html`<bx-agent-prefs></bx-agent-prefs>`
-            : this._frame && (st === 'page' || (this.page && st !== 'paused' && st !== 'hidden')) ? html`<iframe src=${this._frame.url} title="Your workspace agent" sandbox=${this._frame.sandbox}
-                credentialless=${this._frame.credentialless ? '' : nothing} @load=${() => { this._frameLoaded = true; this._tell(); this._giveFocus(); }}></iframe>`
+            : this._framing() ? html`<iframe src=${this._frame.url} title="Your workspace agent" sandbox=${this._frame.sandbox}
+                credentialless=${this._frame.credentialless ? '' : nothing} @load=${() => this._loaded()}></iframe>`
               : html`<bx-agent-setup></bx-agent-setup>`}
       </div>
+      ${this._footView()}
       ${this._sheet ? html`<div class="over"><div class="scrim"></div>
         <bx-agent-approve .request=${this._sheet.req} .person=${this._person()} .position=${this._sheet.position} @bx-agent-done=${this._sheetDone}></bx-agent-approve></div>` : nothing}
       <div class="sr" aria-live="polite">${live}</div>`;

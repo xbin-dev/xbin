@@ -1,0 +1,118 @@
+/**
+ * bx-agent-foot.js — <bx-agent-foot>, the foot of xbin's dock for the
+ * workspace agent (/vendor/bx-agent-foot.js, D302): what waits for the
+ * person's approval in the conversation on screen, where the input is.
+ * Trusted chrome: it is drawn in the dock's own document, BELOW the agent's
+ * frame — the frame ends where the foot begins, so the page can draw
+ * neither over nor under it — and only from what the dock read from xbind
+ * (agent-foot-words.js): the page said which ids wait, nothing more.
+ *
+ *   properties  state     'strip' | 'expanded' (the dock's footState)
+ *               item      {kind, id, title, parts}: xbind's row of it
+ *               data      xbind's reading of it (GET …/requests/<id> or …/changesets/<id>), for expanded
+ *               position  "1 of 2" when more wait here ('' none)
+ *               count     how many wait here
+ *               person    who is asked
+ *               epoch     the dock's count of expands: each one draws a new approval, armed from that moment (S3)
+ *   methods     focusHeading()  focus on the approval's heading — never on a control that approves (S4)
+ *               focusReview()   focus on the strip's Review
+ *               rearm()         its approval's Allow / Apply waits again
+ *               holding         its approval's decision is under way (the dock keeps it shown)
+ *   events      bx-foot-review   the strip's Review: show it here
+ *               bx-foot-aside    "Or tell your agent what to do instead…": set it aside, the caret to the page's composer
+ *               (and, from the approval in it: bx-agent-done, bx-agent-full)
+ *
+ * strip: one line — what waits, as xbind names it, and Review. expanded:
+ * the approval itself, the SAME component and code path as the sheet
+ * (<bx-agent-approve docked>) or the plan's review (<bx-agent-changes
+ * docked>) — its choices, picks, sign-in lines, Deny / Reject, Allow / Apply
+ * armed as there — and under it a control that looks like the message box:
+ * clicking it, or tabbing to it, sets the approval aside and decides
+ * nothing.
+ */
+import { LitElement, html, css, nothing, keyed, guard } from '/vendor/lit-all.min.js';
+import '/vendor/bx-icons.js';
+import { chromeCss } from '/vendor/agent-chrome-css.js';
+import { FOOT } from '/vendor/agent-foot-words.js';
+import '/vendor/bx-agent-approve.js';
+import '/vendor/bx-agent-changes.js';
+
+export class BxAgentFoot extends LitElement {
+  static properties = {
+    state: { type: String, reflect: true }, item: { attribute: false }, data: { attribute: false },
+    position: { type: String }, count: { type: Number }, person: { type: String }, epoch: { type: Number },
+  };
+
+  static styles = [chromeCss, css`
+    :host { display: flex; flex-direction: column; min-height: 0; background: var(--bx-panel, #1F2028); }
+    :host(:not([state])), :host([state=""]) { display: none; }
+    .strip { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; min-height: 40px; box-sizing: border-box;
+      border-top: 2px solid var(--bx-warn, #F2994A); }
+    .strip > bx-icon { color: var(--bx-warn, #F2994A); flex: none; }
+    .strip .what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .strip .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+    .strip .k { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .strip .n { flex: none; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .exp { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+    .exp > bx-agent-approve, .exp > bx-agent-changes { flex: 1 1 auto; min-height: 0; }
+    /* what the person does instead of deciding: it looks like the message box it stands for */
+    .tell { flex: none; justify-content: flex-start; margin: 8px 12px; min-height: 36px; padding: 6px 8px; cursor: text; text-align: left;
+      font-weight: 400; color: var(--bx-subtle, #8E91A2); background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E); }
+    .tell:hover:not(:disabled) { background: var(--bx-panel, #1F2028); border-color: var(--bx-text, #E9EAF0); }
+  `];
+
+  constructor() {
+    super();
+    this.state = ''; this.item = null; this.data = null; this.position = ''; this.count = 0; this.person = ''; this.epoch = 0;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute('role', 'region');
+    this.setAttribute('aria-label', FOOT.label);
+  }
+
+  _approval() { return this.renderRoot && this.renderRoot.querySelector('bx-agent-approve, bx-agent-changes'); }
+
+  /** focusHeading(): focus on the approval's heading (tabindex -1): Enter and Space there decide nothing. */
+  async focusHeading() {
+    await this.updateComplete;
+    const a = this._approval();
+    if (!a) return;
+    await a.updateComplete;
+    a.focusHeading();
+  }
+
+  async focusReview() { await this.updateComplete; this.renderRoot.querySelector('[data-foot-review]')?.focus(); }
+
+  get holding() { const a = this._approval(); return !!(a && a.holding); }
+
+  /** rearm(): its approval's Allow / Apply waits again (what the foot lists changed under it). */
+  rearm() { this._approval()?.rearm?.(); }
+
+  _fire(name) { this.dispatchEvent(new CustomEvent(name, { detail: { id: this.item && this.item.id }, bubbles: true, composed: true })); }
+
+  // the person's own way to the message box: a click, or the keys that brought them here (Tab) — never a focus the
+  // chrome itself moved
+  _tellFocus(e) { if (e.currentTarget.matches(':focus-visible')) this._fire('bx-foot-aside'); }
+
+  render() {
+    const it = this.item;
+    if (!it || !this.state) return nothing;
+    if (this.state === 'expanded' && this.data) {
+      // handed xbind's reading once (guard): an approval that moved on by itself — a plan's results after Apply, a
+      // request read again — is never put back by the foot drawing again
+      const one = it.kind === 'changeset'
+        ? guard([this.data, this.epoch, this.person], () => html`<bx-agent-changes docked .set=${this.data} .person=${this.person}></bx-agent-changes>`)
+        : guard([this.data, this.epoch, this.person, this.position], () => html`<bx-agent-approve docked .request=${this.data} .person=${this.person} .position=${this.position}></bx-agent-approve>`);
+      return html`<div class="exp" data-foot-expanded data-kind=${it.kind} data-id=${it.id}>
+        ${keyed(`${this.epoch}:${it.kind}:${it.id}`, one)}
+        <button class="tell" data-foot-tell @click=${() => this._fire('bx-foot-aside')} @focus=${this._tellFocus}>${FOOT.tell}</button></div>`;
+    }
+    return html`<div class="strip" data-foot-strip data-kind=${it.kind} data-id=${it.id}><bx-icon name="shield"></bx-icon>
+      <span class="what"><span class="k">${this.state === 'expanded' ? FOOT.loading : FOOT.label}</span><span class="t" data-foot-title>${it.title}</span></span>
+      ${this.count > 1 && this.position ? html`<span class="n" data-foot-count>${this.position}</span>` : nothing}
+      <button class="primary" data-foot-review ?disabled=${this.state === 'expanded'} @click=${() => this._fire('bx-foot-review')}>${FOOT.review}</button></div>`;
+  }
+}
+if (!customElements.get('bx-agent-foot')) customElements.define('bx-agent-foot', BxAgentFoot);

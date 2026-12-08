@@ -25,6 +25,7 @@ export const W = Object.freeze({
   placeholderLater: 'Reply, or ask for something else…',
   placeholderQuestion: 'Or type your answer…',
   placeholderBrief: 'Or say what to change…',
+  placeholderWaits: 'Or ask for something else…',
   hint: 'Say what you want and how you’ll know it’s done. The agent works out the steps.',
   paused: 'Resume to send a message',
   reconnecting: 'Reconnecting…',
@@ -41,6 +42,9 @@ export const W = Object.freeze({
   // the conversation's marker for what waits (D250): it opens the one item in xbin's chrome — never an Allow of its own
   marker: 'Waiting for your approval',
   markerOpen: 'open it',
+  // …a quiet line and one button, at the end of the turn that filed it (D302): xbin shows it where the input is (or,
+  // in an older chrome, in its sheet) — the words point nowhere
+  markerShow: 'Show it',
   retryMarker: 'Try again in Waiting for you',
   open: 'Open',
   // a decided plan's line whose provider the person changed on xbin's review (D280): its line is the binding as applied
@@ -465,15 +469,18 @@ export function quotaOf(state) {
 /**
  * composerState(o): what the composer says and whether it sends —
  * {placeholder, disabled, note}, from the page's state: paused, a quota,
- * the connection, and the conversation (empty, a question, a brief).
+ * the connection, and the conversation (empty, a question, an approval the
+ * chrome docks — `waits` —, a brief).
  */
-export function composerState({ paused = false, quota = null, conn = 'live', updating = false, offline = false, off = false, empty = true, asking = false, brief = false } = {}) {
+export function composerState({ paused = false, quota = null, conn = 'live', updating = false, offline = false, off = false, empty = true, asking = false, brief = false, waits = false } = {}) {
   if (off) return { placeholder: 'Workspace agents are turned off', disabled: true, note: '' };
   if (paused && !CHOICES.typeWhilePaused) return { placeholder: W.paused, disabled: true, note: '' };
   if (quota) return { placeholder: quota.until, disabled: true, note: '' };
   if (updating) return { placeholder: W.reconnecting, disabled: true, note: '' };
   if (offline || conn !== 'live') return { placeholder: empty ? W.placeholder : W.placeholderLater, disabled: false, hold: true, note: offline ? W.keptOffline : '' };
   if (asking) return { placeholder: W.placeholderQuestion, disabled: false, note: '' };
+  // an approval waits, docked by xbin's chrome where this box is (D302): writing instead is the other way forward
+  if (waits) return { placeholder: W.placeholderWaits, disabled: false, note: '' };
   if (brief) return { placeholder: W.placeholderBrief, disabled: false, note: '' };
   return { placeholder: empty ? W.placeholder : W.placeholderLater, disabled: false, note: '' };
 }

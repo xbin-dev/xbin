@@ -108,6 +108,7 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 
 /* the composer */
 .wsp-compose { border-top: 1px solid var(--bx-border); padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; background: var(--bx-panel); }
+.wsp-compose[hidden] { display: none; } /* xbin's chrome shows an approval in its place (D302) */
 .wsp-ctx { display: flex; gap: 6px; align-items: center; }
 .bx .wsp-ctx .wsp-about { margin: 0; }
 .bx .wsp-ctx button.wsp-about { cursor: pointer; }
@@ -176,6 +177,9 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 /* the marker: what waits, opened in xbin's chrome — a link, never a filled button (D250) */
 .bx .wsc-marker { display: inline-flex; gap: 4px; align-items: center; font-weight: 600; color: var(--bx-warn); }
 .bx .wsc-marker[data-marker="retry"] { color: var(--bx-danger); }
+/* …what waits, said quietly at the end of its turn (D302): its words, and Show it */
+.wsc-waiting { color: var(--bx-warn); }
+.bx .wsc-marker[data-marker="approval"] { color: var(--bx-accent); flex: none; }
 .wsc-call { color: var(--bx-muted); }
 .bxc-host:has(.wsc-waits) { box-shadow: inset 2px 0 0 var(--bx-warn); }
 .bxc-host:has(.wsc-policy) { box-shadow: inset 2px 0 0 var(--bx-warn); }

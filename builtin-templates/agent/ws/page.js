@@ -157,6 +157,25 @@ const aboutChip = (a, extra = nothing) => html`<span class="wsp-about">${icon(a.
 
 const composer = () => root && root.querySelector('bx-chat-composer');
 
+// ---- what waits, docked by xbin's chrome where the input is (D302) ----------------------------------
+// The chrome is told the ids of what waits here, whether the turn runs and whether the composer holds a
+// draft — whenever that changes, and again whenever it says what it shows (a frame it loaded anew hears it
+// so). It reads each item from xbind; while it shows one in the input's place, the composer hides.
+
+let told = '';
+function tellDock(again = false) {
+  const m = dock.waitsMessage(store.dockWaits());
+  const key = JSON.stringify(m);
+  if (!again && key === told) return;
+  told = key;
+  dock.post(m);
+}
+function onDocked(d) {
+  store.onDocked(d);
+  tellDock(true);
+  if (d.focus) requestAnimationFrame(() => composer()?.focus()); // set aside to write: the caret in the box
+}
+
 // ---- the context chip (xbin:agent-context) ---------------------------------------------------------
 
 function contextChip() {
@@ -225,6 +244,7 @@ function paint() {
   if (chat) win.attach(sc); else win.detach();
   try { render(pageTpl(), root); } finally { painting = false; }
   if (chat) win.after();
+  tellDock();
   if (S.pop === 'scope' && S.scope.focus) {
     const el = root.querySelector(`.wsp-tree [data-key="${CSS.escape(S.scope.focus)}"]`);
     if (el && document.activeElement !== el && root.contains(document.activeElement) && document.activeElement.closest('.wsp-tree')) { el.tabIndex = 0; el.focus(); }
@@ -253,12 +273,12 @@ function pageTpl() {
     <main class="wsp-main" aria-label="conversation with your workspace agent" aria-busy=${v ? 'false' : 'true'}>
       ${S.view === 'notebook' ? notebookView(S.nb, nbAct) : chatTpl(v)}
     </main>
-    ${S.view === 'chat' ? html`<div class="wsp-compose">
+    ${S.view === 'chat' ? html`<div class="wsp-compose" ?hidden=${S.docked}>
       ${contextChip()}
       <bx-chat-composer .draft=${S.drafts.get(S.sel) || ''} .placeholder=${cs.placeholder} .label=${'Message to your workspace agent'} ?disabled=${cs.disabled || S.sel == null}
         ?sending=${S.sending || !!cs.hold} ?busy=${!!(v && busy(v.run.status))} .attach=${false} .queue=${v ? session.queued() : []}
         .queueHint=${'go in when the agent’s turn ends'}
-        @bx-chat-draft=${(e) => S.drafts.set(S.sel, e.detail.text)}
+        @bx-chat-draft=${(e) => { S.drafts.set(S.sel, e.detail.text); tellDock(); }}
         @bx-chat-send=${(e) => send(e.detail.text)}
         @bx-chat-stop=${() => store.stop()}
         @bx-chat-take-back=${(e) => store.takeBack(e.detail.id)}></bx-chat-composer>
@@ -293,7 +313,8 @@ function chatTpl(v) {
 
 /** testApi: what the browser tests read (never private state they would have to know). */
 export function testApi() {
-  return { sel: S.sel, view: S.view, pop: S.pop, context: S.context, sessions: S.sessions.map((s) => s.id), offline: !!offline(), updating: S.updating, said: S.said };
+  return { sel: S.sel, view: S.view, pop: S.pop, context: S.context, sessions: S.sessions.map((s) => s.id), offline: !!offline(), updating: S.updating, said: S.said,
+    docked: S.docked, waits: store.waits().map((w) => w.id) };
 }
 
 export function mount(doc = document) {
@@ -310,7 +331,7 @@ export function mount(doc = document) {
   globalThis.addEventListener('resize', narrow);
   doc.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.pop) closePop(); });
   doc.addEventListener('pointerdown', (e) => { if (S.pop && !e.target.closest('.wsp-pop, .wsp-strip button')) closePop(); });
-  dock.listen(store.onContext, globalThis.window, store.signinsChanged);
+  dock.listen(store.onContext, globalThis.window, store.signinsChanged, onDocked);
   // xbind's own events (a request decided, a change set, the switches), and the tick of running times (ws/store.js)
   store.wire();
   globalThis.wsAgentPage = { testApi };

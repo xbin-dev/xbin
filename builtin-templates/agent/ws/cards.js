@@ -5,10 +5,11 @@
 // change set, the editable brief, a refusal of xbin's, quick replies.
 //
 // None of them grants anything. ONE item a pending act (D250): a request
-// that waits is a compact marker — "Waiting for your approval ↑ open it" —
-// which asks xbin's chrome to open it by id (ws/dock.js); the chrome draws
-// the grant from xbind's own reading of the request, and the call itself is
-// the sheet's (its Details). A start that has a brief is the brief's card
+// that waits is a quiet marker line — "Waiting for your approval", Show it
+// — at the end of the turn that filed it (D302), which asks xbin's chrome to
+// show it by id (ws/dock.js); the chrome draws the grant from xbind's own
+// reading of the request where the input is (or in its sheet), and the call
+// itself is the chrome's (its Details). A start that has a brief is the brief's card
 // alone, carrying its request (ws/place.js): the brief's button is the
 // backend's — "Review and start…" opens xbind's approval of the start, and
 // only where the person's own preference lets tile agents start without
@@ -60,7 +61,11 @@ function sessionCard(a, act) {
 
 // marker: the compact control that opens the one item in xbin's chrome — a link, never a filled button, never an Allow
 const marker = (act, label, open, off, data = 'approval') => html`<button class="link wsc-marker" ?disabled=${off}
-  data-marker=${data} title=${off ? W.needsConnection : 'xbin shows it to you, in its own panel'} @click=${open}>${icon('shield')}<span>${label}</span><span aria-hidden="true">↑</span><span class="wsc-muted">${W.markerOpen}</span></button>`;
+  data-marker=${data} title=${off ? W.needsConnection : 'xbin shows it to you, in its own panel'} @click=${open}>${icon('shield')}<span>${label}</span></button>`;
+// what waits, said quietly where the turn that filed it ends (D302), and one button that asks xbin to show it — where
+// the input is, or in its sheet; never an Allow of its own
+const waitingLine = (act, open, off) => html`<span class="wsc-name wsc-waiting">${icon('shield')}<b>${W.marker}</b></span>
+  <button class="link wsc-marker" ?disabled=${off} data-marker="approval" title=${off ? W.needsConnection : 'xbin shows it to you, in its own panel'} @click=${open}>${W.markerShow}</button>`;
 const parts = (list) => (list && list.length ? html`<span class="wsc-parts">${list.map((p) => html`<span>${p}</span>`)}</span>` : nothing);
 
 function requestView(q, act) {
@@ -69,9 +74,10 @@ function requestView(q, act) {
   const head = local ? 'Ready to start' : w.head;
   const btn = local ? '' : w.button;
   const off = act.offline && btn === W.review;
-  if (btn === W.review) { // waiting: the compact marker, the what, when — the call is the sheet's (D250)
+  if (btn === W.review) { // waiting: the quiet marker line, the what, when — the call is xbin's (D250, D302)
     return html`<div class="wsc wsc-req wsc-waits" data-req=${q.id} data-ref=${q.ref || ''} data-state=${q.state || ''} data-kind=${w.kind}>
-      <div class="wsc-row">${marker(act, W.marker, () => act.review(q), off)}${parts(w.parts)}</div>
+      <div class="wsc-row">${waitingLine(act, () => act.review(q), off)}</div>
+      ${w.parts.length ? html`<div class="wsc-row">${parts(w.parts)}</div>` : nothing}
       <div class="wsc-what"><span class="wsc-quote" title="the agent’s words">${w.what}</span>${w.tile && !w.what.includes(w.tile) ? html` — <b>${w.tile}</b>` : nothing}</div></div>`;
   }
   const opens = btn === W.open; // of a decided plan, xbin's results
@@ -127,7 +133,7 @@ function briefView(blk, act) {
         <button ?disabled=${bag.busy} @click=${() => { bag.editing = false; bag.vals = null; act.repaint(); }}>Cancel</button>`
         : w.button ? html`<button class="primary wsc-start" ?disabled=${bag.busy || w.none || (act.offline && w.button !== W.start)} @click=${start}
           title=${w.button === W.start ? 'your preference lets tile agents start without asking: this click starts it' : 'xbin shows the start exactly as it will be sent, and asks you'}>${icon(w.button === W.start ? 'play' : 'shield')}${w.button}</button>` : nothing}
-      ${w.waiting && !editing ? marker(act, W.marker, () => act.review(w.request), act.offline) : nothing}
+      ${w.waiting && !editing ? waitingLine(act, () => act.review(w.request), act.offline) : nothing}
       ${w.retry && !editing ? marker(act, W.retryMarker, () => act.openNeeds(), act.offline, 'retry') : nothing}
       ${w.waiting && !editing ? parts(w.parts) : nothing}
     </div>

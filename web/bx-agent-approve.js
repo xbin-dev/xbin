@@ -15,6 +15,13 @@
  *   properties  request   the request, as GET /delegate/requests/<id> answered
  *               person    who is asked ("asking Ana Ruiz")
  *               position  "1 of 3" when more wait ('' none)
+ *               docked    drawn in the dock's foot, where the input is (D302):
+ *                         a dialog that is not modal — no focus of its own when it
+ *                         appears (its host moves focus, never onto Allow), no
+ *                         trap; the same choices, picks, sign-in lines and
+ *                         calls as the sheet, armed the same way
+ *   methods     focusHeading()   focus on its heading — read, never acted on
+ *               holding          a decision is under way (its host keeps it shown)
  *   events      bx-agent-done {id, verdict: 'allow' | 'deny' | 'later' | 'gone'}
  *
  * While the agent is stopped — workspace agents off, paused, held, no agent
@@ -217,7 +224,7 @@ export class WidenGuard {
 
 export class BxAgentApprove extends LitElement {
   static properties = {
-    request: { attribute: false }, person: { type: String }, position: { type: String },
+    request: { attribute: false }, person: { type: String }, position: { type: String }, docked: { type: Boolean, reflect: true },
     _choice: { state: true }, _duration: { state: true }, _step: { state: true }, _armed: { state: true }, _busy: { state: true }, _err: { state: true }, _all: { state: true },
     _stopped: { state: true }, _allBrief: { state: true }, _ticks: { state: true }, // _ticks: the start's own sign-in lines {signin, trust, all}
     _note: { state: true }, // "Ask for changes…": null closed, else the words so far (D269)
@@ -253,11 +260,15 @@ export class BxAgentApprove extends LitElement {
     .notebox { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--bx-border, #33353F); }
     .notebox textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 3.5em; }
     @media (prefers-reduced-motion: no-preference) { button.arming { transition: opacity .15s; } }
+    /* docked in the dock's foot (D302): the input's place — its top edge the sheet's, no shadow, it scrolls inside */
+    :host([docked]) { display: flex; flex-direction: column; min-height: 0; }
+    :host([docked]) .sheet { flex: 1 1 auto; min-height: 0; border-width: 2px 0 0; box-shadow: none; }
+    :host([docked]) .in { padding: 10px 12px; }
   `];
 
   constructor() {
     super();
-    this.request = null; this.person = ''; this.position = '';
+    this.request = null; this.person = ''; this.position = ''; this.docked = false;
     this._choice = 'once'; this._duration = ''; this._step = 'main'; this._armed = false; this._busy = false; this._err = ''; this._all = false;
     this._stopped = ''; // a 409's refusal: the agent stopped while the sheet was open
     this._allBrief = false;
@@ -290,8 +301,18 @@ export class BxAgentApprove extends LitElement {
   }
 
   updated(ch) {
-    if (ch.has('request') || ch.has('_step')) this.renderRoot.querySelector('h2')?.focus();
+    // docked, it never takes focus by appearing (its host decides, D302 S4): only its own second step, which the person opened
+    if (this.docked ? ch.has('_step') && ch.get('_step') !== undefined && ch.get('_step') !== this._step : ch.has('request') || ch.has('_step')) this.renderRoot.querySelector('h2')?.focus();
   }
+
+  /** focusHeading(): focus on the heading — where Enter and Space decide nothing (the dock's foot, D302). */
+  focusHeading() { this.renderRoot.querySelector('h2')?.focus(); }
+
+  /** rearm(): Allow (and every widening choice) waits again — what its host lists around it changed (D302). */
+  rearm() { this._arm(); }
+
+  /** holding: a decision is under way here — its host keeps it shown until it says it is done. */
+  get holding() { return !!this._busy; }
 
   connectedCallback() { super.connectedCallback(); this._unsub = this.store.subscribe(() => this.requestUpdate()); } // the switches, as they turn
   disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this._timer); if (this._unsub) this._unsub(); }
@@ -375,7 +396,7 @@ export class BxAgentApprove extends LitElement {
     if (e.key === 'Escape') { e.preventDefault(); this._done('later'); return; }
     // Enter never allows: on an Allow button it does nothing (Space, the person's deliberate press, does)
     if (e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('button[data-allow]')) { e.preventDefault(); return; }
-    if (e.key !== 'Tab') return;
+    if (e.key !== 'Tab' || this.docked) return; // (docked: no trap — it is the input's place, not a modal)
     const f = [...this.renderRoot.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea, [tabindex="0"]')].filter((x) => x.offsetParent !== null);
     if (!f.length) return;
     const at = this.renderRoot.activeElement, first = f[0], last = f[f.length - 1];
@@ -391,7 +412,7 @@ export class BxAgentApprove extends LitElement {
     const pending = req.state === 'pending' || retrying;
     const v = req.kind === 'session' && this._pick ? startView(req, this._pick) : null;
     const h = sheetHeading(req, v); // (the app's sheet says the same: agent-start-words.js)
-    return html`<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="h" aria-roledescription="xbin approval" data-kind=${req.kind} data-step=${this._step} @keydown=${this._key}>
+    return html`<div class="sheet" role="dialog" aria-modal=${this.docked ? nothing : 'true'} aria-labelledby="h" aria-roledescription="xbin approval" data-kind=${req.kind} data-step=${this._step} @keydown=${this._key}>
       <div class="xbar"><bx-icon name="shield"></bx-icon><span>xbin</span><span>approval</span>${this.position ? html`<span data-position>${this.position}</span>` : nothing}
         ${this.person ? html`<span class="who">asking ${this.person}</span>` : nothing}
         ${/* a way out that decides nothing — what Esc does: it waits in the list (D266) */ ''}<button class="xclose" data-close aria-label=${pending ? 'Close — decide later' : 'Close'} title=${pending ? 'Close — decide later' : 'Close'}

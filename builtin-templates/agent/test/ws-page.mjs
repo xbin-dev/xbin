@@ -65,24 +65,26 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const brief = await text(page, '.wsc-brief');
   ok('the brief: the four fields in its card', ['GOAL', 'DONE WHEN', 'LEAVE ALONE', 'CHECK BY'].every((w) => brief.toUpperCase().includes(w)) && brief.includes('Export open orders'), brief);
   const req = await page.$eval('.wsc-req[data-req="12"]', (e) => ({ t: e.innerText, btns: [...e.querySelectorAll('button')].map((b) => b.innerText.trim()) })).catch(() => null);
-  // ONE item a pending act (D250): the conversation's card is a marker that opens it in xbin's chrome — never a second approve
-  ok('a request that waits: what, for which tile, how long it has, one marker that opens it', req && req.t.includes('Waiting for your approval') && req.t.includes('Invoices') && /expires in/.test(req.t)
-    && req.btns.length === 1 && /Waiting for your approval[\s\S]*open it/.test(req.btns[0]) && !/Allow|Approve|Review…/.test(req.t), JSON.stringify(req));
+  // ONE item a pending act (D250): the conversation's card is a marker that asks xbin's chrome to show it — never a second
+  // approve; a quiet line and one button, its words pointing nowhere (D302)
+  ok('a request that waits: what, for which tile, how long it has, one button that asks xbin to show it', req && req.t.includes('Waiting for your approval') && req.t.includes('Invoices') && /expires in/.test(req.t)
+    && req.btns.length === 1 && req.btns[0] === 'Show it' && !/Allow|Approve|Review…|↑/.test(req.t), JSON.stringify(req));
   ok('…its facts are elements of their own: no "·"', !req.t.includes('·'), req && req.t);
-  ok('…in place of the call that filed it (its callId)', (await page.$$eval('.bxc-row', (rows) => rows.filter((r) => r.querySelector('.wsc-req[data-req="12"]')).map((r) => r.dataset.k))).join() === 'cc1');
-  ok('the brief in place of the tile_agent_brief call that wrote it (its callId)', (await page.$$eval('.bxc-row', (rows) => rows.filter((r) => r.querySelector('.wsc-brief')).map((r) => r.dataset.k))).join() === 'cb1');
+  // D302: what the turn filed sits at the END of the turn — at the tail while it still runs (it does here), below the
+  // last thing the agent wrote — and the calls that filed them draw nothing
+  const tail = await page.$eval('.wsp-tail', (t) => [...t.children].map((c) => c.dataset.card)).catch(() => []);
+  ok('…at the end of the turn that filed it: the tail while the turn runs, after the brief the turn wrote first', tail.indexOf('ws:req:12') > tail.indexOf('ws:brief:4') && tail.indexOf('ws:brief:4') >= 0, JSON.stringify(tail));
+  ok('…below every line of the conversation', await page.$eval('.wsp-tail', (t) => [...document.querySelectorAll('.wsp-main .bxc-row')].every((r) => !!(r.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING))).catch(() => false));
+  ok('…and the calls that filed them draw nothing in their place', (await page.$$eval('.bxc-row[data-k="cc1"], .bxc-row[data-k="cb1"]', (rows) => rows.map((r) => r.textContent.trim()).join(''))) === '');
   const ref = await text(page, '[data-refusal="policy"]');
   ok('xbin\'s refusal (cards.refusals, kind policy): the tile, the org\'s sentence, the rule, two ways forward', ref.includes('Ledger is blocked by a rule') && ref.includes('Finance allows private models only') && ref.includes('not something the agent can work around') && ref.includes('Change the model…') && ref.includes('Open scope'), ref);
   ok('…after the call it answers', (await page.$$eval('.bxc-row', (rows) => rows.filter((r) => r.dataset.k === 'cl1' && r.querySelector('[data-refusal="policy"]')).length)) === 1);
-  const agents = await page.$$eval('.wsc-agent', (cs) => cs.map((c) => ({ tile: c.dataset.tile, t: c.innerText, btn: c.querySelector('button').innerText.trim() })));
+  // (in their own order: #7 rides its brief at the end of the turn, #8 — of no request or brief — where it started in time)
+  const agents = await page.$$eval('.wsc-agent', (cs) => cs.map((c) => ({ id: c.dataset.agent, tile: c.dataset.tile, t: c.innerText, btn: c.querySelector('button').innerText.trim() })).sort((a, b) => a.id - b.id));
   ok('two tile agents: tile, coding agent, status as glyph and word, last line', agents.length === 2 && /Orders/.test(agents[0].t) && /Claude Code/.test(agents[0].t) && /working \d+:\d\d/.test(agents[0].t) && /3 of 5 cases pass/.test(agents[0].t), JSON.stringify(agents));
   ok('…the one that waits says so, and only the person can answer: Answer', agents[1] && /waiting for you/.test(agents[1].t) && /Only you can answer/.test(agents[1].t) && agents[1].btn === 'Answer', JSON.stringify(agents[1]));
   ok('…the other: Open', agents[0] && agents[0].btn === 'Open');
-  const started = await page.$$eval('.bxc-row', (rows) => rows.filter((r) => r.querySelector('.wsc-agent[data-agent="7"]')).map((r) => {
-    const br = r.querySelector('.wsc-brief'), ag = r.querySelector('.wsc-agent[data-agent="7"]');
-    return { k: r.dataset.k, after: !!br && !!(br.compareDocumentPosition(ag) & Node.DOCUMENT_POSITION_FOLLOWING) };
-  }));
-  ok('a tile agent sits after the request that started it (its request id): its brief\'s card, which carries that start', started.length === 1 && started[0].after, JSON.stringify(started));
+  ok('a tile agent sits right after the request that started it (its request id): its brief\'s card, which carries that start', tail[tail.indexOf('ws:brief:4') + 1] === 'ws:agent:7', JSON.stringify(tail));
   ok('…and the start is never a second card beside the brief (D250)', (await page.$$('.wsc-req[data-req="11"]')).length === 0);
   const ask = await page.$eval('.bxc-ask', (e) => ({ opts: [...e.querySelectorAll('.bxc-opt')].map((o) => o.innerText.trim()), other: !!e.querySelector('.bxc-other'), btns: [...e.querySelectorAll('button')].map((b) => b.innerText.trim()) })).catch(() => null);
   ok('the agent\'s question: its choices as rows, "something else", Answer and Skip', ask && ask.opts.length === 2 && ask.other && ask.btns.join('|') === 'Answer|Skip — let the agent look around first', JSON.stringify(ask));
@@ -128,6 +130,63 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   }
   ok('NO GRANT on the page, after it all', (await grants(page)).length === 0);
   ok('no page errors (conversation)', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+// ---- D302: what waits, at the end of the turn, and told to xbin's chrome, which docks it where the input is -----
+{
+  const REF = '0123456789abcdef0123abcd', PLAN = 'fedcba9876543210fedcba98';
+  const conv = { messages: [msg(1, 'user', 'Set the note to "hello".'),
+    msg(2, 'assistant', '', { toolCalls: [call('c1', 'tile_call', { tile: 'apps/note', method: 'PUT', path: '/note' })] }),
+    msg(3, 'tool', 'Pending — request 21 waits for your person\'s decision in xbin. Nothing has run.', { toolCallId: 'c1', name: 'tile_call' }),
+    msg(4, 'assistant', '', { toolCalls: [call('c2', 'change_admin', {})] }),
+    msg(5, 'tool', 'Pending — plan 22 waits for your person\'s decision in xbin.', { toolCallId: 'c2', name: 'change_admin' }),
+    msg(6, 'assistant', 'That needs your approval: setting the note, and the plan. Nothing has run yet.')] };
+  const cards = { requests: [
+    { id: 21, kind: 'call', ref: REF, callId: 'c1', tile: 'apps/note', title: 'Set the note', method: 'PUT', path: '/note', state: 'pending', createdMs: Date.now() - 60e3, expiresMs: Date.now() + 86000e3 },
+    { id: 22, kind: 'changeset', ref: PLAN, callId: 'c2', title: 'Bind the note to a provider', state: 'proposed', createdMs: Date.now() - 50e3, expiresMs: Date.now() + 86000e3 }] };
+  const seed = { sessions: fresh(SESSIONS).slice(0, 1).map((s) => ({ ...s, status: 'idle', agents: 0, requests: 2 })), full: FULL, empty: EMPTY, views: { 1: { ...fresh(conv), run: { status: 'idle' } } }, cards: { 1: fresh(cards) } };
+  const { ctx, page, errors } = await openWs(browser, seed);
+  const waits = () => page.evaluate(() => window.__waits);
+  const last = async () => (await waits()).slice(-1)[0] || null;
+  const asChrome = (m) => page.evaluate((x) => window.postMessage(x, '*'), m); // (at the top level the page is its own parent: as from the chrome)
+  // the turn ended: the cards after the agent's last words, in the order the turn filed them; the calls draw nothing
+  const order = await page.$$eval('.wsp-main .bxc-row', (rows) => rows.map((r) => [r.dataset.k, [...r.querySelectorAll('[data-req]')].map((e) => e.dataset.req).join(',')]));
+  const lastRow = order[order.length - 1] || [];
+  ok('the turn ended: what it filed sits after the agent\'s last words — its last row — request then plan', lastRow[1] === '21,22' && !(await page.$('.wsp-tail')), JSON.stringify(order));
+  ok('…the agent\'s summary is above them', await page.$eval('.wsc-req[data-req="21"]', (c) => { const said = [...document.querySelectorAll('.bxc-row[data-kind="assistant"]')].pop(); return !!said && /Nothing has run yet/.test(said.textContent) && !!(said.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING); }).catch(() => false));
+  // what the chrome is told: xbind's ids, oldest first, and two booleans — nothing else
+  ok('the page tells the chrome what waits here: xbind\'s ids, oldest first, the turn not running, no draft', JSON.stringify(await last()) === JSON.stringify({ type: 'xbin:agent-waits', ids: [REF, PLAN], busy: false, draft: false }), JSON.stringify(await waits()));
+  ok('…the composer as ever until the chrome says it docks (an older chrome: today\'s page)', (await page.$eval('bx-chat-composer textarea', (t) => t.placeholder)) === 'Reply, or ask for something else…' && !(await page.$('.wsp-compose[hidden]')));
+  await page.fill('bx-chat-composer textarea', 'actually, wait');
+  ok('a draft in the composer is said (draft: true)', await until(async () => { const m = await last(); return m && m.draft === true && m.busy === false; }), JSON.stringify(await last()));
+  await page.fill('bx-chat-composer textarea', '');
+  ok('…and its end (draft: false)', await until(async () => (await last()).draft === false));
+  const n = (await waits()).length;
+  await asChrome({ type: 'xbin:agent-docked', expanded: true });
+  ok('the chrome docks one: the composer hides — the chrome\'s foot is the input area', await until(async () => !!(await page.$('.wsp-compose[hidden]'))) && await page.$eval('.wsp-compose', (e) => getComputedStyle(e).display === 'none'));
+  ok('…and the page says what waits again (a frame the chrome loaded anew hears it so)', await until(async () => (await waits()).length > n) && (await last()).ids.join() === [REF, PLAN].join());
+  ok('…the testApi says so', (await page.evaluate(() => window.wsAgentPage.testApi())).docked === true);
+  await asChrome({ type: 'xbin:agent-docked', expanded: false, focus: true });
+  ok('set aside to write: the composer is back, the caret in it', await until(async () => !(await page.$('.wsp-compose[hidden]')) && await page.evaluate(() => !!document.activeElement && !!document.activeElement.closest('bx-chat-composer'))));
+  ok('…its placeholder offers the other way forward while something waits', (await page.$eval('bx-chat-composer textarea', (t) => t.placeholder)) === 'Or ask for something else…');
+  // what the chrome says is taken from the framing window alone, and strictly
+  await page.evaluate(() => new Promise((r) => { const f = document.createElement('iframe'); f.srcdoc = '<script>parent.postMessage({type:"xbin:agent-docked",expanded:true},"*")<\/script>'; f.onload = () => setTimeout(r, 100); document.body.append(f); }));
+  await asChrome({ type: 'xbin:agent-docked', expanded: 'yes' });
+  await page.waitForTimeout(100);
+  ok('…another frame\'s word, or a malformed one, hides nothing', !(await page.$('.wsp-compose[hidden]')));
+  // the marker asks the chrome to show it, by xbind's id
+  await page.click('.wsc-req[data-req="21"] [data-marker]');
+  ok('Show it asks the chrome for the request by its id', await until(async () => JSON.stringify((await posted(page)).slice(-1)[0]) === JSON.stringify({ type: 'xbin:agent-open-request', id: REF })), JSON.stringify(await posted(page)));
+  await page.click('.wsc-req[data-req="22"] [data-marker]');
+  ok('…and the plan by its id', await until(async () => JSON.stringify((await posted(page)).slice(-1)[0]) === JSON.stringify({ type: 'xbin:agent-open-changeset', id: PLAN })), JSON.stringify(await posted(page)));
+  // a new turn: said running at once (busy) — the page's own send counts before the run says so
+  await page.fill('bx-chat-composer textarea', 'Do the other thing first.');
+  await page.press('bx-chat-composer textarea', 'Enter');
+  ok('a message sent: the turn is said running at once (busy), the draft gone', await until(async () => { const m = await last(); return m && m.busy === true && m.draft === false; }), JSON.stringify(await last()));
+  ok('…and nothing of it ever says more than ids and two booleans', (await waits()).every((m) => JSON.stringify(Object.keys(m).sort()) === '["busy","draft","ids","type"]'));
+  ok('NO GRANT on the page (D302)', (await grants(page)).length === 0, (await grants(page)).join(', '));
+  ok('no page errors (D302)', errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 

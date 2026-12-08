@@ -2967,7 +2967,42 @@ xbin:agent-open-signin    {harness}        show the sign-in for one coding
                                            the card and talks to xbind; the
                                            page never sees a link, a code
                                            or a key (D230)
+xbin:agent-waits          {ids, busy,      what waits in the conversation on
+                           draft}          screen: request and change-set ids,
+                                           oldest first, at most 16, each
+                                           once; whether the agent's turn
+                                           runs; whether the composer holds
+                                           a draft — booleans. All of it
+                                           well-formed or the message is
+                                           ignored (D302)
 ```
+
+**Where the input is** (D302). The dock keeps the ids of
+`xbin:agent-waits` that its own reading of xbind lists as waiting for the
+person (a pending request, a proposed change set) — nothing the page says
+is shown, and an id xbind doesn't list does nothing — and shows them in
+its **foot**: its own region below the page's frame (the frame ends where
+the foot begins; the page can draw neither over nor under it). While the
+turn runs, over a draft, once the person set it aside, or under another of
+the dock's overlays, the foot is one line — what waits, titled as xbind
+names it, and Review. Otherwise — the turn ended, or the person asked:
+Review, the page's `xbin:agent-open-request {id}` / `…-changeset {id}`
+for an id in view, `review()` — the first that waits is shown there,
+read from xbind by id: a request in the approval sheet's own component, a
+change set in the review's own (its lines ticked as ever, Apply, "Open
+full review" for the dialog), each with the same calls, arming and
+recent-sign-in step as the sheet and the dialog; under it a control that
+looks like the message box, "Or tell your agent what to do instead…",
+which sets what waits there aside — a strip; nothing is declined, it
+still waits and counts — and gives the page's composer the caret (Esc or
+the approval's × sets that one aside, and the next there is shown). Each time it is shown it is a new
+approval, armed from that moment — when the page's turn ended too; it
+never takes focus by appearing, and where focus was in the page it moves
+to the approval's heading, never onto Allow or Apply. After a decision the
+next that waits there is shown. Setting aside, sending a message and
+closing the dock decide nothing. A Review all walk, the tray's rows, the
+lists and settled ones open the sheet and the dialog as before; a page
+that never sends `xbin:agent-waits` has no foot.
 
 A new session's `draft` is read as plain text — line ends made `\n`,
 control and invisible (bidi) characters dropped, capped — and never
@@ -3040,7 +3075,11 @@ opt-in off) is never held up.
 **What the chrome tells the page**: `{type: "xbin:agent-signins"}` after
 the person saved, changed or removed a coding-agent sign-in in the
 chrome's card — no data: the page reads `GET /delegate/start-defaults`
-again — and `{type: "xbin:agent-context", tile}`
+again —, `{type: "xbin:agent-docked", expanded}` once the frame has
+loaded and whenever its foot starts or stops showing an approval in the
+composer's place (the page hides its composer meanwhile and says what
+waits again; `focus: true` when the person set it aside to write: the
+composer takes the caret), and `{type: "xbin:agent-context", tile}`
 or `{…, screen}` when the dock was opened about a tile or a screen — once
 the frame has loaded, and when it changes. A shell opens it about a tile
 from the chip (the window in front) and from a tile's menu, **Ask my agent
