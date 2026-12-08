@@ -48,8 +48,8 @@ const j = (name, args) => `${name} ${JSON.stringify(args)}`;
 // hook-up itself: the tile agent's result and the assistant's own /tools (a
 // read) — which also shows the waiting line was applied.
 // (harness "fake": the scripted coding agent stands in for the one a
-// person's preferences and the connector resolve — Codex or OpenCode with
-// no sign-in. Its script rides in the brief's own words.)
+// person's preferences and the connector resolve — OpenCode with no
+// sign-in, D300. Its script rides in the brief's own words.)
 const SAY1 = 'Make a tool that rolls dice and give it to a new assistant I can chat with.';
 const PLAN = { title: 'A dice tool and an assistant that can use it', changes: [
   { kind: 'tile.create', args: { template: 'starter', name: 'Dice' }, why: 'The dice tool lives in a tile of its own' },

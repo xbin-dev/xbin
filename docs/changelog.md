@@ -55,6 +55,20 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   frame's top edge while the tile's document hasn't fired `load` (the first
   load, a reload, a grant's re-navigation), shown only once the load has
   taken 300 ms.
+- workspace agent: **a tile agent whose start names no coding agent runs
+  on one the person is signed in to, else on OpenCode on the workspace's
+  model** (D300; [workspace-agent.md](/docs/workspace-agent.md#which-coding-agent-a-tile-agent-runs-on)).
+  After the person's own choices (the tile's remembered one, their
+  preference), xbind picks the first coding agent, in the catalog's order,
+  that runs on their own sign-in — a login a session saw, or a saved
+  sign-in the approval offers — else the first the workspace's LLM
+  connector serves with OpenCode ahead of the rest (was: Codex), else the
+  first allowed. `GET /delegate/start-defaults` takes no `?tile=` too: the
+  same answer for the workspace's rules alone, with no `chosen`
+  ([protocol/delegation.md](/docs/protocol/delegation.md)). The workspace
+  agent reads it each turn as a "Coding agents" line in its context, names
+  a coding agent only when its person asked for one, and says so first
+  when the one asked for needs a sign-in while another is ready.
 
 ## 2026-12-08
 

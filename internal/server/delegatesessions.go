@@ -19,6 +19,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/signins"
 	"github.com/xbin-dev/xbin/internal/term"
 	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
@@ -467,7 +468,7 @@ type startHarness struct {
 // startDefaultsView is GET /delegate/start-defaults' answer.
 type startDefaultsView struct {
 	Tile      string         `json:"tile"`
-	Harness   string         `json:"harness"` // the default: the first the person lets start unasked, else the first allowed that can run (startDefaults)
+	Harness   string         `json:"harness"` // what a start that names none opens on (defaultHarness, then the person's own choices)
 	Harnesses []startHarness `json:"harnesses"`
 	Why       string         `json:"why,omitempty"` // no harness may run there: the rule's reason
 	// Chosen is what a start the agent files now would preselect on the
@@ -505,16 +506,10 @@ func (d startDefaultsView) netFor(id string) string  { h, _ := d.of(id); return 
 // person's preference for agent-started sessions (the policy's StartPrefs:
 // only a mode that asks starts unasked) or, where each start is approved,
 // the harness's work mode (D251). One
-// place: the preview of a start request, the unasked start and
-// GET /delegate/start-defaults all read it.
-//
-// The default, when no harness is the person's saved choice (one their
-// preference lets start unasked): the first allowed one that can run as
-// things are — on the person's own sign-in where an agent session saw
-// one, or on the workspace's LLM connector — else the first allowed. So a
-// start the agent asks for doesn't open on a coding agent the connector
-// can't serve and nobody is signed in to (the journey's G8: Claude Code
-// first in the catalog, on a workspace whose host provides the model).
+// place: the preview of a start request, the unasked start, a plan's start
+// line, the approval's preselection (startPick) and
+// GET /delegate/start-defaults all read it. The default is defaultHarness's,
+// then the person's own choices win over it (D250).
 func (s *Server) startDefaults(p auth.Principal, tile string) startDefaultsView {
 	out := startDefaultsView{Tile: tile, Harnesses: []startHarness{}}
 	pol := s.agentPolicy()
@@ -544,28 +539,7 @@ func (s *Server) startDefaults(p auth.Principal, tile string) startDefaultsView 
 		h.SignInOffered = h.signInID != ""
 		out.Harnesses = append(out.Harnesses, h)
 	}
-	for _, h := range out.Harnesses {
-		if !h.NeedsTicket {
-			out.Harness = h.ID // the person's saved choice: always wins
-			break
-		}
-	}
-	cands := out.Harnesses // (any coding agent may be the default: none is a danger for its mode, D251)
-	if first := cands; out.Harness == "" && len(first) > 0 &&
-		(llm != nil && !runsNow(llm[first[0].ID]) || llm == nil && first[0].SignIn == "needed") {
-		// the first allowed can't run as things are: the first the
-		// workspace's model serves — a session the agent starts has no
-		// sign-in of the person's unless they tick one on its approval
-		for _, h := range cands {
-			if h.NoSignIn {
-				out.Harness = h.ID
-				break
-			}
-		}
-	}
-	if out.Harness == "" && len(cands) > 0 {
-		out.Harness = cands[0].ID
-	}
+	out.Harness = defaultHarness(out.Harnesses, llm)
 	// the person's own: their choice remembered for this tile, then their
 	// preference — an allowed one wins over the workspace's default (D250)
 	prefs := s.startPrefsOf(p.UserID)
@@ -577,7 +551,7 @@ func (s *Server) startDefaults(p auth.Principal, tile string) startDefaultsView 
 	if len(out.Harnesses) > 0 {
 		out.Why = ""
 	} else if out.Why == "" {
-		out.Why = "no coding agent may run on " + tile
+		out.Why = "no coding agent may run on " + cmp.Or(tile, "a tile in this workspace")
 	}
 	return out
 }
@@ -602,13 +576,20 @@ var startLLMOf = func(s *Server, p auth.Principal, tile string, provs []agent.Pr
 // for a start they approve, and only where a session of their own there
 // would carry it: not where the connector serves by a rule or their own
 // choice (connectorServes); need is the trust line that goes with it where
-// the tile's source isn't only theirs. A var for tests.
+// the tile's source isn't only theirs. With no tile (start-defaults'
+// workspace view, D300) the offer is the one an approval on a tile of the
+// person's own, which nobody else changes, would make. A var for tests.
 var startSignIn = func(s *Server, p auth.Principal, tile string, prov agent.Provider, row *term.ProviderLLM, approved bool) (signIn, offer string, need *term.SigninTrust) {
 	if s.Term == nil {
 		return "", "", nil
 	}
 	if approved && !connectorServes(row) && s.Signins != nil && s.signinsAvail().OK {
-		if sg, trust := s.Term.SigninForStart(p, tile, prov, row != nil && row.Forced); sg != nil {
+		if tile == "" {
+			own := signins.Source{Owner: "user:" + p.UserID, OwnerKind: "you", OwnerID: p.UserID}
+			if sg := s.Term.SigninForPlanned(p, prov, own, row != nil && row.Forced); sg != nil {
+				offer = sg.ID
+			}
+		} else if sg, trust := s.Term.SigninForStart(p, tile, prov, row != nil && row.Forced); sg != nil {
 			offer, need = sg.ID, trust
 		}
 	}
@@ -667,11 +648,59 @@ func noSignIn(row *term.ProviderLLM) bool {
 	return row != nil && row.Connector && (row.Use == "connector" || row.Use == "own-first")
 }
 
-// runsNow: a session of this harness would start as things are — on the
-// connector, or on the person's own sign-in where a session saw one. nil
-// (sessions get nothing of the connector) says nothing against it.
-func runsNow(row *term.ProviderLLM) bool {
-	return row == nil || noSignIn(row) || row.Use == "own" && row.SignedIn != nil && *row.SignedIn
+// connectorFirst is the order a start that names no coding agent tries the
+// ones the workspace's LLM connector serves, ahead of the rest in the
+// catalog's (D300): OpenCode first. It runs whatever model the connector
+// offers as that model — its config set up by xbin, the connector's models
+// listed — where Codex and Claude Code are shaped for their makers' own.
+var connectorFirst = []string{"opencode"}
+
+// defaultHarness is the coding agent a start by a person's agent opens on
+// when it names none (D300), from hs — the harnesses the tile's rules allow
+// (SessionAllows), in the catalog's order — and llm, what a session of each
+// would run on (nil: sessions get nothing of the connector):
+//
+//  1. one the person's preference lets start unasked (!NeedsTicket): their
+//     saved choice;
+//  2. else the first that would run on the person's own sign-in: its home's
+//     login as an agent session last saw it there (SignIn "own" — never
+//     where a rule gives the harness the connector: startSignIn says
+//     "connector" then, and a forced row, which the connector alone may
+//     serve, is never theirs), or a saved sign-in the start's approval
+//     offers (SignInOffered);
+//  3. else the first the workspace's connector serves (NoSignIn: Use
+//     "connector" or "own-first"), in connectorFirst's order, then the
+//     catalog's;
+//  4. else the first allowed — it may need a sign-in, which its approval
+//     or its session asks for.
+//
+// The person's choice remembered for the tile and their preference for the
+// sessions their agent starts win over all of it (startDefaults, startPick).
+func defaultHarness(hs []startHarness, llm map[string]*term.ProviderLLM) string {
+	if len(hs) == 0 {
+		return ""
+	}
+	for _, h := range hs {
+		if !h.NeedsTicket {
+			return h.ID
+		}
+	}
+	for _, h := range hs {
+		if row := llm[h.ID]; (h.SignIn == "own" || h.SignInOffered) && (row == nil || !row.Forced) {
+			return h.ID
+		}
+	}
+	for _, id := range connectorFirst {
+		if i := slices.IndexFunc(hs, func(h startHarness) bool { return h.ID == id }); i >= 0 && hs[i].NoSignIn {
+			return id
+		}
+	}
+	for _, h := range hs {
+		if h.NoSignIn {
+			return h.ID
+		}
+	}
+	return hs[0].ID
 }
 
 // byTileQuery is the tile a request names in ?tile=.
@@ -684,15 +713,23 @@ func byTileQuery(_ *Server, _ auth.Principal, r *http.Request, _ string) string 
 // harnesses: [{id, name, mode, asks, net, api, needsTicket}], why?} — so
 // the agent can say it truthfully before it asks. The person's terminal
 // level on the tile is needed to start one at all (403 otherwise).
+//
+// With no ?tile= (D300): the same answer for no tile — the workspace's
+// rules alone (no org's), the connector as it serves the person, the
+// logins a session saw in their own home, a saved sign-in as an approval on
+// a tile of their own would offer it — and no chosen. A tile can still
+// narrow it: its orgs' lists and model rules, a home of its own.
 func (s *Server) apiStartDefaults(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.sessionCaller(w, r)
 	if !ok {
 		return
 	}
-	tile := strings.Trim(r.URL.Query().Get("tile"), "/")
-	if tile != "" {
-		tile = s.sessionTile(tile) // a directory inside a tile starts on that tile, and is decided on it
+	named := strings.Trim(r.URL.Query().Get("tile"), "/")
+	if named == "" {
+		WriteJSON(w, http.StatusOK, s.startDefaults(p, ""))
+		return
 	}
+	tile := s.sessionTile(named) // a directory inside a tile starts on that tile, and is decided on it
 	if tile == "" || !p.CanTerminalTileVia(tile) {
 		WriteError(w, http.StatusForbidden, p.UserID+" doesn't have terminal access there: their agent can't start a tile agent", delegationDocs)
 		return

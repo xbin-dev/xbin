@@ -237,7 +237,7 @@ POST   /delegate/sessions/<id>/taint
                                  403 for an org the person can't see; 409
                                  {code: "model_taint", orgs, reason} for
                                  one the session's model may not see
-GET    /delegate/start-defaults  the person's agent. ?tile= → {tile,
+GET    /delegate/start-defaults  the person's agent. [?tile=] → {tile,
                                  harness, harnesses: [{id, name, mode,
                                  asks, net, api, needsTicket, noSignIn,
                                  signIn?, signInOffered?}], why?}: what a tile agent
@@ -268,7 +268,17 @@ GET    /delegate/start-defaults  the person's agent. ?tile= → {tile,
                                  choice here, and names a coding agent,
                                  model or mode in a start only where the
                                  person named one. 403 without terminal
-                                 access to the tile
+                                 access to the tile. harness: what a
+                                 start that names none opens on (§What
+                                 a start leaves out). No ?tile= (D300):
+                                 the same for no tile, tile "" — the
+                                 workspace's rules alone, the logins a
+                                 session saw in the person's own home,
+                                 signInOffered as on a tile of their
+                                 own, no chosen. A tile can still narrow
+                                 it: its orgs' lists and model rules, a
+                                 fresh home of its own, its source's
+                                 trust, its remembered choice
 GET    /delegate/map            a person, or their agent. {user, tiles:
                                  [{tile, title, kind: "app" | "page",
                                  orgs, state, agent, tileAgents}],
@@ -1484,11 +1494,18 @@ hours; decided and withdrawn ones are kept a day, 200 a person at most.
 
 **What a start leaves out, xbind fills.** A start may name only its tile
 (`{cwd, kind: "agent"}`): the harness is the person's default for agent-
-started sessions among those the tile's orgs allow — the one their
-preference lets start unasked; without one, the first allowed that can run
-as things are: on the tile's own login where a session saw one, or
-on the workspace's LLM connector (`noSignIn`), so a start doesn't open on
-a coding agent the connector can't serve and nobody is signed in to.
+started sessions among those the tile's orgs allow (D300) — the one their
+preference lets start unasked; without one, the first, in the catalog's
+order, that runs on the person's own sign-in: a login a session saw there
+(`signIn: "own"` — never where a rule gives that coding agent the
+connector) or a saved sign-in the start's approval offers
+(`signInOffered`); else the first the workspace's LLM connector serves
+(`noSignIn`), OpenCode ahead of the rest — it runs whatever model the
+connector offers, set up by xbin; else the first allowed. So a start
+doesn't open on a coding agent the connector can't serve and nobody is
+signed in to, nor on the connector when the person is signed in to one.
+Their choice remembered for the tile and their preference for the sessions
+their agent starts (D250) win over all of it.
 
 **A session the agent starts has the person's saved sign-in only by
 their approval of that start** (D268, amending D230 and D267). The agent
@@ -1498,8 +1515,8 @@ tells the coding agent could expose a sign-in the session holds.
 - **A start under the person's "start without asking" preference has
   none**, on any tile: nobody accepted anything. `start-defaults` never
   says `signIn: "saved"`; it says what the session would run on
-  (`connector`, `own`, `needed`), and the default harness is one the
-  workspace's model serves.
+  (`connector`, `own`, `needed`), and `signInOffered` only that an
+  approval would offer one.
 - **A start the person approves** carries, in `preview.session` (and a
   plan line's `start`), `signIn` — what it runs on without the sign-in —
   and, where a session the person opened there themselves would carry

@@ -4159,7 +4159,14 @@ beside them are the model's, and neither is parsed out of the other.
 **A tile agent's start** is a ticket of the tile and the brief: the brief
 rides the start as the session's first prompt, so xbind shows it on the
 approval and sends it itself. The harness, mode and network are xbind's to
-resolve from the person's preferences and the tile's org's rules; a brief
+resolve from the person's preferences and the tile's org's rules — with
+none named, a coding agent the person is signed in to, else one the
+workspace's LLM connector serves, OpenCode first (D300; the order in
+docs/workspace-agent.md, "Which coding agent a tile agent runs on"). The
+agent is told which are ready in every turn's context ("Coding agents",
+from xbind's `GET /delegate/start-defaults` with no tile, read at most once
+a minute and left out when xbind doesn't answer); a brief's and a start's
+answer say why xbin picked the one it would run on. A brief
 carries a `harness` only when its person picked one of the allowed ones on
 its card (`PUT …/briefs/{bid} {harness}`; `GET …/briefs/{bid}/start-defaults`
 → `{defaults: {tile, harness, harnesses: [{id, name, mode, asks, net,
