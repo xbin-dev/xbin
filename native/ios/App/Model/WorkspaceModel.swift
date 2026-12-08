@@ -53,6 +53,10 @@ final class WorkspaceModel: Identifiable {
     /// What runs on each tile, counted (the rows' and cards' badges, D128):
     /// follows `sessions`, which the `term` events keep live.
     private(set) var tileSessions: [String: TileSessions] = [:]
+    /// The coding agents' names as the catalog says them (`GET
+    /// /agent/providers`), for a tile's agent note (D301): the well-known
+    /// ones until it answered.
+    private(set) var codingAgentNames: [String: String] = StartWords.providerNames
     var loading = false
     var lastError: String?
     /// Signing in failed in a way the user must act on (re-enroll, SSO, …).
@@ -81,6 +85,9 @@ final class WorkspaceModel: Identifiable {
     /// window shows the workspace.
     @ObservationIgnored private(set) lazy var events: WorkspaceEvents = makeEvents()
     @ObservationIgnored private var relist: Task<Void, Never>?
+    /// Each tile's agent note (D301), made when a tile's screen first showed it.
+    @ObservationIgnored private var agentNotes: [String: TileAgentNoteModel] = [:]
+    @ObservationIgnored private var askedNames = false
     @ObservationIgnored private var recatalog: Task<Void, Never>?
     /// The person's workspace agent here (D233): its state, what waits, and
     /// everything that grants.
@@ -364,6 +371,28 @@ final class WorkspaceModel: Identifiable {
     /// Agent sessions waiting on this user (the Needs-you inbox).
     var needsYou: [TermDirectoryEntry] { sessions.filter(\.needsYou) }
 
+    /// The note a tile's screen shows about the coding agents on it (D301):
+    /// one per tile, kept while the app runs.
+    func agentNote(for tile: String) -> TileAgentNoteModel {
+        if let n = agentNotes[tile] { return n }
+        let n = TileAgentNoteModel(tile: tile, workspace: self)
+        agentNotes[tile] = n
+        return n
+    }
+
+    /// Reads the coding agents' names once (a note has a session to name).
+    func askCodingAgentNames() {
+        guard !askedNames else { return }
+        askedNames = true
+        Task { [weak self] in
+            guard let list = try? await self?.agents.providers() else { self?.askedNames = false; return }
+            guard let self else { return }
+            var names = self.codingAgentNames
+            for p in list { names[p.id] = p.name }
+            self.codingAgentNames = names
+        }
+    }
+
     /// Everything that waits for the person here: those sessions, and what
     /// their workspace agent asked — approvals and proposed admin changes
     /// (D233). The inbox lists them; the badges count them.
@@ -417,6 +446,8 @@ final class WorkspaceModel: Identifiable {
         // A gap may have hidden a `native` too: re-read whoami with the list.
         e.onResync = { [weak self] in
             self?.scheduleRelist()
+            // …and what a tile's agent note says (D301): events sent while the socket was down are lost
+            if let notes = self?.agentNotes.values { for n in notes { n.refresh() } }
             Task { await self?.refreshWhoami() }
             // …and a request, a decision or a pause (D233)
             Task { await self?.agent.refresh() }
@@ -448,6 +479,7 @@ final class WorkspaceModel: Identifiable {
     /// Needs-you inbox follows it live), anything else re-lists.
     func apply(_ t: TermEvent) {
         agent.sessionsChanged() // a tile agent's card in the agent's conversation follows it
+        agentNotes[t.component]?.handle(t) // the tile's agent note, while a strip shows it (D301)
         // (a summary says whether the session waits for its person's sign-in, D267: the inbox, the badges and the
         // workspace agent's card follow it)
         guard t.op == .status,
