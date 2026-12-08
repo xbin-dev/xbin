@@ -590,12 +590,9 @@ async function realHolderRun(browser, check, skip) {
   const agentAlert = async (c) => (((await c('GET', '/alerts')).data || {}).alerts || []).find((a) => a.kind === 'agent-page');
   const count = async () => { const e = await page.$(`${DOCK} [data-needs] [data-count]`); return e ? (await e.textContent()).trim() : ''; };
   const waitCount = (n) => R.until(async () => (await count()) === (n ? String(n) : ''), `Needs you counts ${n || 'nothing'}`, 20000, 100);
-  // the approval the dock shows: its sheet over the header, or — one of the conversation on screen — its foot where the input is (D302)
-  const sheetId = () => page.evaluate(() => { const d = document.querySelector('bx-agent-dock').shadowRoot, f = d.querySelector('bx-agent-foot');
-    const s = d.querySelector('bx-agent-approve') || (f && f.shadowRoot.querySelector('bx-agent-approve')); return s && s.request ? s.request.id : ''; });
-  const noSheet = () => page.waitForFunction(() => { const d = document.querySelector('bx-agent-dock').shadowRoot, f = d.querySelector('bx-agent-foot');
-    return !d.querySelector('bx-agent-approve') && !(f && f.shadowRoot.querySelector('bx-agent-approve')); });
-  const inFoot = () => page.evaluate(() => { const f = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return !!(f && f.getAttribute('state') === 'expanded' && f.shadowRoot.querySelector('bx-agent-approve, bx-agent-changes')); });
+  const sheetId = () => page.evaluate(() => { const d = document.querySelector('bx-agent-dock').shadowRoot, f = d.querySelector('bx-agent-foot'), s = d.querySelector('bx-agent-approve') || f?.shadowRoot.querySelector('bx-agent-approve'); return s && s.request ? s.request.id : ''; });
+  const noSheet = () => page.waitForFunction(() => { const d = document.querySelector('bx-agent-dock').shadowRoot; return !d.querySelector('bx-agent-approve') && !d.querySelector('bx-agent-foot')?.shadowRoot.querySelector('bx-agent-approve'); });
+  const inFoot = () => page.evaluate(() => { const f = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return f?.getAttribute('state') === 'expanded' && !!f.shadowRoot.querySelector('bx-agent-approve, bx-agent-changes'); }); // (D302: the foot)
   const put = (body, said) => `ws: tile_call {"tile":"${R.NOTE}","method":"PUT","path":"/note","body":"\\"${body}\\"","why":"${said}"}`;
   const dock = (fn, arg) => page.evaluate(`(${fn.toString()})(document.querySelector('bx-agent-dock'), ${JSON.stringify(arg ?? null)})`);
 
@@ -796,8 +793,7 @@ async function realHolderRun(browser, check, skip) {
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"]`);
   const dl = await text(`${DLG} [role="dialog"]`);
   const ticks = await page.$$eval(`${DLG} .item`, (els) => els.map((e) => `${e.dataset.n}${e.querySelector('input').checked ? '+' : '-'}${e.querySelector('input').disabled ? 'x' : ''}`));
-  const docked = await page.evaluate(() => { const f = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); const c = f && f.shadowRoot.querySelector('bx-agent-changes'); return c && c.set ? c.set.id : ''; });
-  check(docked === cid && /xbin · admin changes/i.test(dl) && /Your agent proposes 1 admin change/.test(dl) && dl.includes(sets[0].items[0].line)
+  check((await page.evaluate(() => document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot')?.shadowRoot.querySelector('bx-agent-changes')?.set?.id)) === cid && /xbin · admin changes/i.test(dl) && /Your agent proposes 1 admin change/.test(dl) && dl.includes(sets[0].items[0].line)
     && /The agent's title — not checked by xbin/i.test(dl) && dl.includes(`Let welcome read the note ${stamp}`) && /Agent's reason — not checked by xbin/i.test(dl) && /welcome shows the note/.test(dl),
   `[real] the change set in the dock's foot (D302) — and the page's Show it (xbin:agent-open-changeset {id}) shows it there: xbind's line, the agent's title and reason quoted (${dl.slice(0, 140)}; ${ticks.join(' ')})`);
   await shot(page, 'agent-chrome-real-changes', { fullPage: false });
