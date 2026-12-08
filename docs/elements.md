@@ -735,7 +735,7 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   warning tone; *failed* (its turn failed while the page watched); *finished*
   (it went idle after working while the page watched — for a minute, or
   until the window is opened on it or it is dismissed). Then *started by your
-  workspace agent* when the session's `origin` is `agent`, its last line, a
+  workspace agent* when the session's `origin` is `agent`, its last line (the coding agent's own words: quoted and slanted, hidden characters shown), a
   count when several have something to say ("2 agents": the one that needs
   the viewer first, then a failure, then one that works), and a button —
   **Open**, **Answer**, **Sign in** — that opens the frame's window on that

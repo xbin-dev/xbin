@@ -139,9 +139,13 @@ GET  /c/<component-path>/[file]  component static files; HTML gets the
                                  private, no-cache with a strong ETag of
                                  the bytes served (the first 128 bits of
                                  their SHA-256, as /vendor/'s) and Vary:
-                                 Origin — every mode, the asset-token
-                                 plane, tile origins, pinned and
-                                 deployment code alike. If-None-Match
+                                 Origin — on the workspace's origin, in
+                                 every mode, pinned and deployment code
+                                 alike. Not where a sign-out could not
+                                 take it back: a file on the asset-token
+                                 plane (/c/~<token>/…: each document
+                                 load has new addresses) or on a tile's
+                                 own origin stays no-store. If-None-Match
                                  naming it is a 304 carrying the 200's
                                  headers (the sandbox CSP, nosniff, the
                                  asset plane's Referrer-Policy), answered

@@ -136,45 +136,69 @@ func TestTileFilesRevalidate(t *testing.T) {
 			// the ETag: the content's, the same on every request and at
 			// every path holding those bytes
 			first := as("/c/apps/a/dep.js")
-			et := validated(t, "dep.js", first, "export const x = 1;")
-			if again := validated(t, "dep.js again", as("/c/apps/a/dep.js"), "export const x = 1;"); again != et {
-				t.Errorf("the ETag moved between two requests: %q, %q", et, again)
+			et := contentETag([]byte("export const x = 1;"))
+			// Where the browser may keep a tile's file at all: on the
+			// workspace's origin, which a sign-out clears. The asset-token
+			// plane (the token is in the path: every document load has new
+			// addresses) and a tile's own origin (a sign-out on the
+			// workspace's origin does not reach it) keep nothing — no-store,
+			// no validator, whatever the request names, as before D299.
+			kept := mode == TileAssetsLegacy
+			if !kept {
+				for _, o := range [][]reqOpt{nil, {inm(et)}, {method("HEAD"), inm(et)}} {
+					rec := as("/c/apps/a/dep.js", o...)
+					head := len(o) == 2
+					if rec.Code != http.StatusOK || (!head && rec.Body.String() != "export const x = 1;") || rec.Header().Get("ETag") != "" || rec.Header().Get("Cache-Control") != "no-store" {
+						t.Errorf("dep.js on a plane that keeps nothing: %d %q, ETag %q, Cache-Control %q", rec.Code, rec.Body.String(), rec.Header().Get("ETag"), rec.Header().Get("Cache-Control"))
+					}
+				}
+				if mode == TileAssetsTokens && first.Header().Get("Content-Security-Policy") != "sandbox" {
+					t.Errorf("a sandboxed tile's file lost its CSP: %v", first.Header())
+				}
 			}
-			if same := validated(t, "same.js", as("/c/apps/a/same.js"), "export const x = 1;"); same != et {
-				t.Errorf("the same bytes at another path: %q, want %q", same, et)
-			}
-			if mode != TileAssetsOrigins && first.Header().Get("Content-Security-Policy") != "sandbox" {
-				t.Errorf("a sandboxed tile's file lost its CSP: %v", first.Header())
-			}
+			if kept {
+				if got := validated(t, "dep.js", first, "export const x = 1;"); got != et {
+					t.Errorf("the ETag is not the content's: %q, want %q", got, et)
+				}
+				if again := validated(t, "dep.js again", as("/c/apps/a/dep.js"), "export const x = 1;"); again != et {
+					t.Errorf("the ETag moved between two requests: %q, %q", et, again)
+				}
+				if same := validated(t, "same.js", as("/c/apps/a/same.js"), "export const x = 1;"); same != et {
+					t.Errorf("the same bytes at another path: %q, want %q", same, et)
+				}
+				if mode != TileAssetsOrigins && first.Header().Get("Content-Security-Policy") != "sandbox" {
+					t.Errorf("a sandboxed tile's file lost its CSP: %v", first.Header())
+				}
 
-			// If-None-Match: a 304 with the 200's policy headers (the
-			// sandbox CSP, nosniff, the asset plane's referrer policy), for
-			// HEAD too
-			notModified(t, "dep.js If-None-Match", as("/c/apps/a/dep.js", inm(et)), et, policyHeaders(first))
-			notModified(t, "dep.js If-None-Match list", as("/c/apps/a/dep.js", inm(`"0", `+et)), et, policyHeaders(first))
-			notModified(t, "dep.js HEAD If-None-Match", as("/c/apps/a/dep.js", method("HEAD"), inm(et)), et, policyHeaders(first))
+				// If-None-Match: a 304 with the 200's policy headers (the
+				// sandbox CSP, nosniff, the asset plane's referrer policy), for
+				// HEAD too
+				notModified(t, "dep.js If-None-Match", as("/c/apps/a/dep.js", inm(et)), et, policyHeaders(first))
+				notModified(t, "dep.js If-None-Match list", as("/c/apps/a/dep.js", inm(`"0", `+et)), et, policyHeaders(first))
+				notModified(t, "dep.js HEAD If-None-Match", as("/c/apps/a/dep.js", method("HEAD"), inm(et)), et, policyHeaders(first))
 
-			// a same-size rewrite, at once: a new ETag and the new bytes; the
-			// old ETag no longer matches
-			writeWS(t, w.root, map[string]string{"apps/a/dep.js": "export const y = 2;"})
-			et2 := validated(t, "dep.js rewritten", as("/c/apps/a/dep.js", inm(et)), "export const y = 2;")
-			if et2 == et {
-				t.Errorf("a changed file kept its ETag %q", et)
-			}
-			notModified(t, "dep.js rewritten If-None-Match", as("/c/apps/a/dep.js", inm(et2)), et2, policyHeaders(first))
-			// …and back: the first ETag again, for the first bytes
-			writeWS(t, w.root, map[string]string{"apps/a/dep.js": "export const x = 1;"})
-			notModified(t, "dep.js restored", as("/c/apps/a/dep.js", inm(et)), et, policyHeaders(first))
+				// a same-size rewrite, at once: a new ETag and the new bytes; the
+				// old ETag no longer matches
+				writeWS(t, w.root, map[string]string{"apps/a/dep.js": "export const y = 2;"})
+				et2 := validated(t, "dep.js rewritten", as("/c/apps/a/dep.js", inm(et)), "export const y = 2;")
+				if et2 == et {
+					t.Errorf("a changed file kept its ETag %q", et)
+				}
+				notModified(t, "dep.js rewritten If-None-Match", as("/c/apps/a/dep.js", inm(et2)), et2, policyHeaders(first))
+				// …and back: the first ETag again, for the first bytes
+				writeWS(t, w.root, map[string]string{"apps/a/dep.js": "export const x = 1;"})
+				notModified(t, "dep.js restored", as("/c/apps/a/dep.js", inm(et)), et, policyHeaders(first))
 
-			// a Range over the bytes read, and If-Range on the ETag
-			if rec := as("/c/apps/a/dep.js", hdr("Range", "bytes=0-5")); rec.Code != http.StatusPartialContent || rec.Body.String() != "export" {
-				t.Errorf("Range: %d %q", rec.Code, rec.Body.String())
-			}
-			if rec := as("/c/apps/a/dep.js", hdr("Range", "bytes=7-11"), hdr("If-Range", et)); rec.Code != http.StatusPartialContent || rec.Body.String() != "const" {
-				t.Errorf("If-Range on the ETag: %d %q", rec.Code, rec.Body.String())
-			}
-			if rec := as("/c/apps/a/dep.js", hdr("Range", "bytes=0-5"), hdr("If-Range", et2)); rec.Code != http.StatusOK || rec.Body.String() != "export const x = 1;" {
-				t.Errorf("If-Range on a stale ETag: %d %q, want the whole file", rec.Code, rec.Body.String())
+				// a Range over the bytes read, and If-Range on the ETag
+				if rec := as("/c/apps/a/dep.js", hdr("Range", "bytes=0-5")); rec.Code != http.StatusPartialContent || rec.Body.String() != "export" {
+					t.Errorf("Range: %d %q", rec.Code, rec.Body.String())
+				}
+				if rec := as("/c/apps/a/dep.js", hdr("Range", "bytes=7-11"), hdr("If-Range", et)); rec.Code != http.StatusPartialContent || rec.Body.String() != "const" {
+					t.Errorf("If-Range on the ETag: %d %q", rec.Code, rec.Body.String())
+				}
+				if rec := as("/c/apps/a/dep.js", hdr("Range", "bytes=0-5"), hdr("If-Range", et2)); rec.Code != http.StatusOK || rec.Body.String() != "export const x = 1;" {
+					t.Errorf("If-Range on a stale ETag: %d %q, want the whole file", rec.Code, rec.Body.String())
+				}
 			}
 
 			// over the bound: no-store, no ETag, streamed as before
@@ -298,9 +322,28 @@ func TestServeTileFileBound(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	serveTileFile(rec, httptest.NewRequest("GET", "/c/apps/a/f.js", nil), "f.js", fi, f)
+	serveTileFile(rec, httptest.NewRequest("GET", "/c/apps/a/f.js", nil), "f.js", fi, f, true)
 	if rec.Code != 200 || rec.Body.String() != grown || rec.Header().Get("ETag") != "" || rec.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("a file grown past the bound: %d %d bytes, %v", rec.Code, rec.Body.Len(), rec.Header())
+	}
+	// a plane that keeps nothing: a small file is no-store too, and an
+	// If-None-Match naming its bytes gets the bytes
+	small := filepath.Join(dir, "s.js")
+	if err := os.WriteFile(small, []byte("small"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sf, err := os.Open(small)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sf.Close()
+	sfi, _ := sf.Stat()
+	req := httptest.NewRequest("GET", "/c/~tok/apps/a/s.js", nil)
+	req.Header.Set("If-None-Match", contentETag([]byte("small")))
+	rec = httptest.NewRecorder()
+	serveTileFile(rec, req, "s.js", sfi, sf, false)
+	if rec.Code != 200 || rec.Body.String() != "small" || rec.Header().Get("ETag") != "" || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("keep=false: %d %q, %v", rec.Code, rec.Body.String(), rec.Header())
 	}
 }
 
@@ -393,5 +436,21 @@ func TestSignOutClearsTheBrowserCache(t *testing.T) {
 	}
 	if rec := w.do("/api/xbin/openapi.json", w.session("ana")); rec.Header().Get("Clear-Site-Data") != "" {
 		t.Errorf("an ordinary answer carries Clear-Site-Data: %q", rec.Header().Get("Clear-Site-Data"))
+	}
+	// the sign-in page, reached signed out (a session that expired, or was
+	// ended elsewhere, never passed /logout): the same — but only for the
+	// page's own navigation, and never while a session is live
+	nav := hdr("Sec-Fetch-Dest", "document")
+	if rec := w.do("/login", nav); rec.Code != http.StatusOK || rec.Header().Get("Clear-Site-Data") != `"cache"` {
+		t.Errorf("the sign-in page, signed out: %d, Clear-Site-Data %q", rec.Code, rec.Header().Get("Clear-Site-Data"))
+	}
+	if rec := w.do("/login", hdr("Sec-Fetch-Dest", "image")); rec.Header().Get("Clear-Site-Data") != "" {
+		t.Errorf("another site's embedded request for /login empties the cache: %q", rec.Header().Get("Clear-Site-Data"))
+	}
+	if rec := w.do("/login"); rec.Header().Get("Clear-Site-Data") != "" {
+		t.Errorf("/login without Fetch Metadata: %q", rec.Header().Get("Clear-Site-Data"))
+	}
+	if rec := w.do("/login", nav, w.session("bob")); rec.Header().Get("Clear-Site-Data") != "" {
+		t.Errorf("/login with a live session: %d, Clear-Site-Data %q", rec.Code, rec.Header().Get("Clear-Site-Data"))
 	}
 }

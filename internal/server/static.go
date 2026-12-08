@@ -212,7 +212,7 @@ func (s *Server) handleComponentStatic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.inertNonDocument(w, r, owner, comp)
-	serveTileFile(w, r, path.Base(name), fi, f) // revalidated (D299)
+	serveTileFile(w, r, path.Base(name), fi, f, true) // revalidated (D299)
 }
 
 // tileReadRefused is the /c/ plane's read gate for owner's files, which

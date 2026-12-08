@@ -76,7 +76,7 @@ import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
-import { uncovered, shown, hiddenLine, signinRow, WidenGuard, noteBox, standingEl } from '/vendor/bx-agent-approve.js';
+import { uncovered, onUnsettled, shown, hiddenLine, signinRow, WidenGuard, noteBox, standingEl } from '/vendor/bx-agent-approve.js';
 import { NOTE } from '/vendor/agent-decide-words.js';
 import { CHOICES, kindTag, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, clipNote, briefShown } from '/vendor/agent-chrome-words.js';
 import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, signinCount, SIGNIN_FOOT,
@@ -215,8 +215,12 @@ export class BxAgentChanges extends LitElement {
   /** holding: Apply is under way, a recent sign-in is asked for, or its results show — its host keeps it shown until it is done. */
   get holding() { return !!(this._busy || this._step || (this.set && this._view === 'results' && this._applied)); }
 
-  connectedCallback() { super.connectedCallback(); this._unsub = this.store.subscribe(() => this.requestUpdate()); }
-  disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this._timer); clearTimeout(this._closeTimer); if (this._unsub) this._unsub(); }
+  connectedCallback() {
+    super.connectedCallback();
+    this._unsub = this.store.subscribe(() => this.requestUpdate());
+    this._offSettle = onUnsettled(() => this._arm()); // back in front of the person (their attention, the dock opening): Apply waits again
+  }
+  disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this._timer); clearTimeout(this._closeTimer); if (this._unsub) this._unsub(); this._offSettle?.(); this._offSettle = null; }
 
   /** stopped: why nothing can be applied now ('' when it can) — xbind's 409, else the state (the asker's agent's, for a request from someone else: only xbind knows it). */
   get stopped() { return this._stopped || (this.asked ? '' : stopRefusal(this.store.state)); }
@@ -230,6 +234,10 @@ export class BxAgentChanges extends LitElement {
   _arm() { this._armed = false; clearTimeout(this._timer); this._timer = setTimeout(() => { this._armed = true; }, CHOICES.armMs); }
 
   _done(verdict, self = false) {
+    // a review whose plan was applied here closes as applied, whatever closed it — Esc, its ✕, while it says it is
+    // closing: never "later", which would set a decided plan aside (a foot held open on it, its tiles never handed
+    // over: D281, D302)
+    if (verdict === 'later' && this._applied && this._view === 'results') verdict = 'applied';
     clearTimeout(this._closeTimer);
     const created = this._created || [];
     this._created = [];

@@ -48,7 +48,7 @@ test('--changed: a pass module reaches its passes, a product file every pass, a 
   assert.deepEqual(m(['hack/ui-harness/passes/users.js']).names, ['users']);
   // agentchrome-plan.js is required by agentchrome.js: agentChrome's — and
   // approvalHome's, agentSigninRows' and approvalDock's, which draw on agentchrome.js's fake
-  assert.deepEqual(m(['hack/ui-harness/passes/agentchrome-plan.js']).names, ['agentChrome', 'agentDecide', 'agentSigninRows', 'approvalDock', 'approvalHome']);
+  assert.deepEqual(m(['hack/ui-harness/passes/agentchrome-plan.js']).names, ['agentChrome', 'agentDecide', 'agentSigninRows', 'approvalDock', 'approvalHome', 'approvalUnseen']);
   assert.equal(m(['web/bx-frame.js']).every, true);
   assert.equal(m(['hack/ui-harness/lib.js']).every, true);
   assert.equal(m(['plans/DECISIONS.md', 'internal/broker/x_test.go']).none, true);

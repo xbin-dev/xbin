@@ -61,6 +61,7 @@ import { infoFor, refreshFrameInfo, frameSource, SANDBOX } from '/vendor/frame-i
 import { CHOICES, DRAFT_FROM, SIGNINS_MESSAGE, clampDock, contextMessage, dockState, handoffLink, pageMessage, dockedMessage } from '/vendor/agent-chrome-words.js';
 import { batch } from '/vendor/agent-start-words.js';
 import { footItems, footState, FOOT } from '/vendor/agent-foot-words.js';
+import { unsettle } from '/vendor/agent-armed.js';
 import '/vendor/bx-agent-foot.js';
 import '/vendor/agent-signin.js';
 import '/vendor/bx-agent-approve.js';
@@ -161,7 +162,9 @@ export class BxAgentDock extends LitElement {
       this.toggleAttribute('data-narrow', this._narrow);
       this.dispatchEvent(new CustomEvent('bx-agent-dock', { detail: { open: this.open, width: this.open ? this._w : 0 }, bubbles: true, composed: true }));
     }
-    if (ch.has('open') && this.open) { this._resolveFrame(); this.store.refresh(); }
+    // opened — by the person, the shell, or the page's own message: whatever approval it holds (the sheet, the tray,
+    // the foot, a sign-in card) is only now in front of the person, and waits from now (agent-armed.js)
+    if (ch.has('open') && this.open) { unsettle(); this._resolveFrame(); this.store.refresh(); }
     if (ch.has('page')) this._resolveFrame();
     if (ch.has('context') || ch.has('_frame')) this._tell();
   }
@@ -205,7 +208,7 @@ export class BxAgentDock extends LitElement {
    * dialog.
    */
   async review(kind, id, position = '', sheet = false) {
-    if (!position && !sheet && this._items().some((x) => x.id === id)) { this._showInFoot(id); return; }
+    if (!position && !sheet && this._listed().some((x) => x.id === id)) { this._showInFoot(id); return; } // (it opens the dock: the approval is drawn, and armed, from then)
     this.open = true; this._tray = false; this._menu = false;
     if (!position) { this._queue = null; this._note = ''; } // one item opened on its own ends a Review all
     if (kind === 'changeset') {
@@ -326,7 +329,12 @@ export class BxAgentDock extends LitElement {
     this._sayDocked(false);
   }
 
-  _items() { return this._waits && this._framing() ? footItems(this._waits.ids, this.store, this._decided) : []; }
+  // what waits in the conversation on screen, as xbind lists it — whether or not the dock is open
+  _listed() { return this._waits && this._framing() ? footItems(this._waits.ids, this.store, this._decided) : []; }
+
+  // what the foot may show: nothing while the dock is closed — an approval drawn in it then would wait out its
+  // arming unseen, and be live the moment the dock opens (D302 S3)
+  _items() { return this.open ? this._listed() : []; }
 
   _overlay() { return !!(this._sheet || this._tray || this._menu || this._dialog); }
 
@@ -375,7 +383,7 @@ export class BxAgentDock extends LitElement {
   _settled(d) {
     const from = this._fullFrom;
     this._fullFrom = '';
-    if (!d || !d.id || !this._items().some((x) => x.id === d.id)) return;
+    if (!d || !d.id || !this._listed().some((x) => x.id === d.id)) return;
     if (d.verdict !== 'later') this._decided.add(d.id);
     else if (from === d.id) { this._asked = d.id; this._footFocus = 'heading'; } else { this._aside.add(d.id); if (this._asked === d.id) this._asked = ''; }
   }

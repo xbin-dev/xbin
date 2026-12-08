@@ -35,7 +35,7 @@
 import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { permView } from '/vendor/chat/asks.js';
-import { uncovered } from '/vendor/bx-agent-approve.js';
+import { uncovered, onUnsettled } from '/vendor/bx-agent-approve.js';
 import { CHOICES } from '/vendor/agent-chrome-words.js';
 import { chatCssText } from '/vendor/chat/css.js';
 
@@ -52,8 +52,11 @@ export class BxAgentPermits extends LitElement {
     this.session = ''; this.agentName = ''; this.armed = false; this._perms = null; this._err = ''; this._timer = 0; this._armTimer = 0; this._bags = new Map(); this._open = new Map();
   }
 
-  connectedCallback() { super.connectedCallback(); this.rearm(); this._read(); this._timer = setInterval(() => this._read(), POLL_MS); }
-  disconnectedCallback() { super.disconnectedCallback(); clearInterval(this._timer); clearTimeout(this._armTimer); }
+  connectedCallback() {
+    super.connectedCallback(); this.rearm(); this._read(); this._timer = setInterval(() => this._read(), POLL_MS);
+    this._offSettle = onUnsettled(() => this.rearm()); // back in front of the person: the card waits again
+  }
+  disconnectedCallback() { super.disconnectedCallback(); clearInterval(this._timer); clearTimeout(this._armTimer); this._offSettle?.(); this._offSettle = null; }
 
   createRenderRoot() {
     const root = super.createRenderRoot();

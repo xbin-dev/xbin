@@ -4451,6 +4451,18 @@ here: cut from the old end, never reword.
     sign out. Ending a view-as clears nothing (the admin is still signed
     in). Browsers act on the header over https only; over plain http the
     files stay until the cache evicts them, as `/vendor/`'s always did.
+  - **Kept only where a sign-out can take it back (the batch's security
+    review, F3).** `Clear-Site-Data` is the answering origin's. So
+    `serveTileFile` takes `keep`: a file on a tile's own origin
+    (`--tile-assets=origins`: the workspace origin's sign-out never reaches
+    `t-<id>.<tiles-domain>`) and a file on the asset-token plane (the token
+    is in the path, so each document load has new addresses — nothing would
+    ever be revalidated, the files would only pile up) stay `no-store`,
+    streamed, exactly as before. And a session that ends without `/logout`
+    (it expired; "sign out everywhere") never sent the header: the sign-in
+    page sends it too when a browser reaches it with no live session — on
+    the page's own navigation only (`Sec-Fetch-Dest: document`), so another
+    site's embedded request for `/login` cannot empty this origin's cache.
 - **D300 — Which coding agent a tile agent opens on when nobody named
   one: one the person is signed in to, else one the workspace's model
   serves, OpenCode first; and the workspace agent is told which are
@@ -4651,7 +4663,8 @@ here: cut from the old end, never reword.
     are intersected with xbind's lists and read by id; a malformed message
     is none. S3 every expand is a new element, armed from its appearance
     (600 ms, the person's own click, uncovered, never Enter) — when the
-    page's turn ended too —, re-armed when what it lists changes. S4
+    page's turn ended too —, re-armed when what it lists changes; and
+    nothing arms UNSEEN (below). S4
     appearing never moves focus onto Allow or Apply: focus in the page
     goes to the approval's heading, where Enter and Space decide nothing.
     S5 no auto-expand over a draft (a message the person sends counts as a
@@ -4659,6 +4672,33 @@ here: cut from the old end, never reword.
     components' own calls. S7 setting aside, sending a message, closing
     the dock decide nothing. S8 `/xbin/agent` and a narrow window are the
     same code path.
+  - **Nothing arms unseen (the batch's security review, F1 — confirmed
+    with a pass that allowed a request 6 ms after the dock appeared).** The
+    600 ms were a timer from the element's creation, and the foot expanded
+    inside a closed (`display: none`) dock: an approval nobody had asked to
+    see was live the moment the dock opened — by the person, or by the
+    page's own `xbin:agent-open-request`, which on a narrow screen (the
+    dock is the whole page, and the page can have the shell close it with
+    `xbin:open-session`) needed no act of the person at all. The same
+    clock ran with the tab hidden or the window behind another, so the
+    click that brought the window back met a live Allow; and the older
+    sheet had the narrow-screen case too. Now: (1) the foot shows nothing
+    while the dock is closed (`_items()`), so what it draws on opening is
+    new, and armed from then; (2) `agent-armed.js` keeps the person's
+    attention — `settled()`: the document visible and focused, and no
+    panel of approvals opened, for the arming time; `unsettle()`: the dock
+    calls it when it opens; a return of visibility or focus does it too —
+    and `uncovered()`, which EVERY widening control asks at the click (the
+    sheet, the plan's review, the tray's rows and bar, the permission
+    cards, "Trust this tile", a dialog's armed buttons), is false until
+    settled; (3) each of those components re-arms itself on `onUnsettled`,
+    so a control never looks ready while it is not. The pass
+    `approvalUnseen` is the review's proof turned around: each attack
+    allows nothing, then the same click at the same spot allows once the
+    approval has been in view for the arming time. Also from the review
+    (F2): a plan's review closed with Esc or ✕ while it says it is closing
+    reports `applied`, never `later` — the foot no longer holds an applied
+    plan open with its tiles not handed over (D281).
   - **Rejected.** The page drawing Allow (D232: never). Blocking the
     model's turn on the request (the turn ends with its summary; the
     decision comes back as an update). A second composer in the chrome

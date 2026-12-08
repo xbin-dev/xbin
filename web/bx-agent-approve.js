@@ -60,7 +60,7 @@ import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
 import '/vendor/agent-signin.js';
-import { uncovered } from '/vendor/agent-armed.js';
+import { uncovered, onUnsettled } from '/vendor/agent-armed.js';
 import { trustWords, offerWords } from '/vendor/agent-signins.js';
 import { homeRow, homeBody, homeQuestion } from '/vendor/agent-home-line.js';
 import { NOTE, noteOf } from '/vendor/agent-decide-words.js';
@@ -75,7 +75,7 @@ export const shown = (text) => reveal(text).parts.map((p) => (p.hidden ? html`<s
 /** hiddenLine(text): above text that holds a hidden character, the line that says so (nothing for text that holds none). */
 export const hiddenLine = (text) => (reveal(text).hidden ? html`<div class="small hidnote" data-hidden><bx-icon name="warning"></bx-icon><span>${HIDDEN_NOTE}</span></div>` : nothing);
 
-export { uncovered }; // (/vendor/agent-armed.js: shared with the sign-in card's trust button)
+export { uncovered, onUnsettled }; // (/vendor/agent-armed.js: shared with the sign-in card's trust button, the plan's review, the permission cards)
 
 /**
  * standingEl(standing): xbin's standing lines under a brief's text, where
@@ -314,8 +314,12 @@ export class BxAgentApprove extends LitElement {
   /** holding: a decision is under way here — its host keeps it shown until it says it is done. */
   get holding() { return !!this._busy; }
 
-  connectedCallback() { super.connectedCallback(); this._unsub = this.store.subscribe(() => this.requestUpdate()); } // the switches, as they turn
-  disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this._timer); if (this._unsub) this._unsub(); }
+  connectedCallback() {
+    super.connectedCallback();
+    this._unsub = this.store.subscribe(() => this.requestUpdate()); // the switches, as they turn
+    this._offSettle = onUnsettled(() => this._arm()); // back in front of the person (their attention, the dock opening): Allow waits again
+  }
+  disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this._timer); if (this._unsub) this._unsub(); this._offSettle?.(); this._offSettle = null; }
 
   /** stopped: why nothing can be allowed now ('' when it can) — xbind's 409, else the state. */
   get stopped() { return this._stopped || stopRefusal(this.store.state); }

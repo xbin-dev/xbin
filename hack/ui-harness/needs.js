@@ -126,6 +126,7 @@ const PASSES = {
   approvalsUx: { on: ['own'] },
   // D302: the foot — faked on a plain instance ([fake]: both widths), the real holder isolated ([real])
   approvalDock: { on: ['plain', 'iso'], parts: { plain: ['fake'], iso: ['real'] } },
+  approvalUnseen: {},
   agentSigninWait: { on: ['own'] },
   welcome: {}, // D278: the welcome tile's tour, notes and xbin:open-agent — every word of its plans the product's (D279, D280)
   // D290: imported tiles. Faked (import-fake.js): the states hard to reach

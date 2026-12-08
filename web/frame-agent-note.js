@@ -38,6 +38,7 @@ import { html, css, nothing, keyed } from 'lit';
 import '/vendor/bx-icons.js';
 import { agentProviders } from '/vendor/frame-launcher.js';
 import { onReconnect } from '/vendor/events-socket.js';
+import { revealed } from '/vendor/agent-chrome-words.js'; // (hidden characters in text that isn't xbin's, shown)
 
 const POLL_MS = 4000;      // the last line, at most this often, while a session works and its tile is seen
 const FINISHED_MS = 60000; // "finished" leaves by itself after a minute
@@ -284,7 +285,7 @@ function strip(f, { e, count }) {
       <span class="an-name" title=${name}>${name}</span>
       <span class="an-state"><span class="long">${w.word}</span><span class="short">${w.short}</span></span>
       ${e.origin === 'agent' ? html`<span class="an-origin">${ORIGIN_WORDS}</span>` : nothing}
-      ${e.last ? html`<span class="an-last" title=${e.last} aria-hidden="true">${e.last}</span>` : nothing}
+      ${e.last ? html`<span class="an-last" data-own-words title=${`The coding agent's own last line, not checked by xbin: ${revealed(e.last)}`} aria-hidden="true">“${revealed(e.last)}”</span>` : nothing}
       <span class="an-grow"></span>
       ${count > 1 ? html`<span class="an-count">${count} agents</span>` : nothing}
       <button class="an-open" aria-label=${`${w.verb} ${name} on ${f.src}`} @click=${() => openOn(f, e)}>${w.button}</button>
@@ -369,7 +370,8 @@ export const noteCss = css`
   .agent-note .an-state { flex: none; color: var(--bx-muted, #A3A6B6); }
   .agent-note .an-state .short { display: none; }
   .agent-note .an-origin { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--bx-subtle, #8E91A2); }
-  .agent-note .an-last { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--bx-muted, #A3A6B6); }
+  /* the session's last line is the coding agent's own words, never xbin's: quoted and slanted, as the chrome sets off an agent's words elsewhere */
+  .agent-note .an-last { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--bx-muted, #A3A6B6); font-style: italic; }
   .agent-note .an-grow { flex: 1 1 0; min-width: 0; margin-left: -8px; }
   .agent-note .an-count {
     flex: none; box-sizing: border-box; height: 20px; padding: 1px 6px; color: var(--bx-muted, #A3A6B6);

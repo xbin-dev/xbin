@@ -47,9 +47,17 @@ func contentETag(b []byte) string {
 // grew past the bound since its stat, is today's stream: no-store, no
 // validator. Last-Modified is still sent, but never used to answer 304:
 // only the ETag is.
-func serveTileFile(w http.ResponseWriter, r *http.Request, name string, fi os.FileInfo, f io.ReadSeeker) {
+//
+// keep says whether the browser may keep the file at all. It may only
+// where keeping helps and a sign-out can take it back (handleLogout's
+// Clear-Site-Data is the workspace origin's): not on a tile's own origin
+// (the origins mode: a sign-out on the workspace's origin does not reach
+// it) and not on the asset-token plane (the token is in the path, so each
+// document load has new addresses: nothing is ever revalidated, the files
+// would only pile up). Those stay no-store, streamed, as before D299.
+func serveTileFile(w http.ResponseWriter, r *http.Request, name string, fi os.FileInfo, f io.ReadSeeker, keep bool) {
 	h := w.Header()
-	if fi.Size() <= revalidateMax {
+	if keep && fi.Size() <= revalidateMax {
 		b, err := io.ReadAll(io.LimitReader(f, revalidateMax+1))
 		if err == nil && len(b) <= revalidateMax {
 			h.Set("Cache-Control", "private, no-cache")
@@ -84,4 +92,23 @@ func varyOn(h http.Header, token string) {
 		}
 	}
 	h.Add("Vary", token)
+}
+
+// clearKept tells the browser to drop what it kept of this origin to
+// revalidate — a tile's files, xbind's pages (D299): a sign-out sends it,
+// so what a person could read does not stay on a shared machine after
+// them. (Browsers act on it over https.)
+func clearKept(w http.ResponseWriter) {
+	w.Header().Set("Clear-Site-Data", `"cache"`)
+}
+
+// clearKeptSignedOut is clearKept for the sign-in page reached with no
+// live session: a session that expired, or was ended from elsewhere, never
+// passed /logout. Only on the page's own navigation — another site's
+// embedded request for /login must not be a way to empty this origin's
+// cache.
+func (s *Server) clearKeptSignedOut(w http.ResponseWriter, r *http.Request) {
+	if _, live := s.Auth.FromRequest(r); !live && r.Header.Get("Sec-Fetch-Dest") == "document" {
+		clearKept(w)
+	}
 }

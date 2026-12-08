@@ -23,7 +23,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   tile document using none of these elements is untouched
   ([frontend-kit.md](/docs/frontend-kit.md) §The boot indicator).
 - serving: **a tile's files revalidate instead of downloading every time**
-  (D299). Under `/c/`, a file that is not an HTML document (up to 1 MiB) is
+  (D299). Under `/c/` on the workspace's origin, a file that is not an HTML
+  document (up to 1 MiB) is
   `Cache-Control: private, no-cache` with a strong `ETag` of its bytes and
   `Vary: Origin`; `If-None-Match` is a `304` — so a reload fetches only
   what changed, and an edit is still seen on the next load. Documents,
@@ -33,8 +34,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   does `GET /api/xbin/openapi.json` (over half a megabyte, the same for
   every caller of one xbind: `private, no-cache`, was `no-store`). A
   sign-out (`POST /logout` with the session cookie) answers
-  `Clear-Site-Data: "cache"`, so what the browser kept to revalidate does
+  `Clear-Site-Data: "cache"`, and so does the sign-in page when a browser
+  reaches it signed out, so what the browser kept to revalidate does
   not stay behind on a shared machine (browsers honour it over https).
+  Where a sign-out could not take a file back it is not kept at all: the
+  asset-token plane (`/c/~<token>/…`) and a tile's own origin
+  (`--tile-assets=origins`) stay `no-store`.
   Nothing to change in a tile: code that fetches its own files gets the
   current bytes as before.
 - `<bx-frame>`: **a tile says that a coding agent is working on it** (D301).

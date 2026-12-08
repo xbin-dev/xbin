@@ -48,7 +48,7 @@ import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
 import { WidenGuard, shown, hiddenLine, signinName, noteBox, standingEl } from '/vendor/bx-agent-approve.js';
 import { NOTE, GROUP, pickable, pickSig, barFor, groupsOf, outcome, carries, selectAll, selectThese } from '/vendor/agent-decide-words.js';
-import { uncovered } from '/vendor/agent-armed.js';
+import { uncovered, onUnsettled } from '/vendor/agent-armed.js';
 import '/vendor/bx-agent-permits.js';
 import { standingRow, STANDING_NOTE, didByDay, DID_FILTERS, DID_NOTE, clock, stateWords, setupSteps, SETUP_INTRO, dockState, sessionModes, notOffered, MODE_DEFAULT, netPrefs, CHOICES, stopWords } from '/vendor/agent-chrome-words.js';
 import { batch, batchTitle, rowText, rowSeen, withSeenText, SHEET, SIGNED_OUT } from '/vendor/agent-start-words.js';
@@ -101,10 +101,11 @@ export class BxAgentNeeds extends StoreView {
   connectedCallback() {
     super.connectedCallback(); this.store.readSessions();
     this._ro = new ResizeObserver(() => this._measure());
+    this._offSettle = onUnsettled(() => { if (this.hasUpdated) this.rearm(); }); // back in front of the person: every row waits again
   }
-  disconnectedCallback() { super.disconnectedCallback(); this._ro?.disconnect(); this._ro = null; }
+  disconnectedCallback() { super.disconnectedCallback(); this._ro?.disconnect(); this._ro = null; this._offSettle?.(); this._offSettle = null; }
   /** rearm(): every permission card, and every row's Allow and Deny, waits again (something brought the tray into view — a page's message may). */
-  rearm() { for (const p of this.renderRoot.querySelectorAll('bx-agent-permits')) p.rearm(); this._shownAt = new WeakMap(); this._widen.rearm(); this.requestUpdate(); }
+  rearm() { for (const p of this.renderRoot.querySelectorAll('bx-agent-permits')) p.rearm(); this._shownAt = new WeakMap(); this._barAt = performance.now(); this._widen.rearm(); this.requestUpdate(); }
   // when each row's Allow and Deny came into view: they answer as Allow on the sheet does — not before CHOICES.armMs.
   // The list changing — a row gone (the agent can withdraw its own request), one come, the order — moves rows under
   // the pointer: every row's buttons, and its sign-in tick, wait again then (D251 review L1)

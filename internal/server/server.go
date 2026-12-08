@@ -548,6 +548,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	s.clearKeptSignedOut(w, r) // reached signed out: nothing kept stays (D299)
 	// the workspace's title/icon, or xbin's (D76); the person's theme (D184)
 	page := themed(s.brandPage(loginPageHTML, " — sign in"), r)
 	// SSO button — rendered only when configured AND startable (external-url
@@ -703,10 +704,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		s.Auth.DropSession(c.Value)
 	}
 	s.clearSessionCookie(w, r)
-	// A tile's files and xbind's pages are kept by the browser to be
-	// revalidated (D299): a sign-out drops them, so what the person could
-	// read does not stay on a shared machine. (Browsers honour it on https.)
-	w.Header().Set("Clear-Site-Data", `"cache"`)
+	clearKept(w) // what the browser kept to revalidate goes with the session (D299)
 	http.Redirect(w, r, "/login", http.StatusFound)
 }
 
