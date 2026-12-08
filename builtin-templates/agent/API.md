@@ -4318,6 +4318,7 @@ in a filled composer). The run's rows are `model/session.js` and
 | the scope panel | a sheet: four totals, the model, All · Connected · Not connected, an org a collapsible section whose first row ticks all of it (a mixed box: some), a tile a row with its state as a word — a blocked one disabled, the org's sentence once —, **Apply** and **Cancel** in the bottom bar; the what-if and "This session can't move to …" as its other screens |
 | the conversation | `transcript` rev 3: the plan as `plan` rev 2 (numbers, a tag per step, the note), a question as `question` rev 2 (choices as rows, "Something else", "Skip — let the agent look around first"), a brief, a redirect, a "can't" and a refusal as `card`s, the empty state in the transcript's `empty` slot (three lines of each list and three starters on a phone; a starter fills the composer) |
 | a request, a change set | `<request id kind>` — the request's `ref`, xbind's id, and nothing else: **the app** draws what waits and what came of it from xbind's own reading, and its Review… presents the app's own sheet |
+| what waits, where the input is (D302) | `<request id kind dock more busy>` right before the composer, in an app with `request` rev 2: the first of `waits()` (xbind's id, oldest first), how many more wait there, whether the turn runs. **The app** docks it above the composer — compact, Review… (its own sheet) and Not now (a quiet line; declines nothing), quiet while the turn runs — and the composer's placeholder is "Or ask for something else…" meanwhile. Not while paused; an older app keeps the card in the transcript alone |
 | a tile agent | `<session id tile>` — xbind's session id: the app draws its status and last line from xbind's session directory, and Open goes to the app's agent screen |
 | the composer | `composer` rev 2: the "About …" context chip (`context`; not connected: a warn chip whose tap opens the scope panel), quick replies (`replies`: the waiting question's choices, "Go ahead" / "Change the plan" — the agent's suggestions: a tap fills the composer, it never sends; xbin D241), the standing hint |
 | the notebook, one tool call in full | screens pushed over the conversation |
@@ -4338,8 +4339,8 @@ of the requests and plans that wait in the conversation in view, oldest
 first (`compose()`'s `waits`, the store's `waits()`), whether the turn runs,
 whether the composer holds a draft — and hides its composer while the dock
 says `xbin:agent-docked {expanded: true}` (D302); the native view sends
-neither: an app that docks what waits would take the same ids from
-`waits()`. The app tells the view what it was opened
+neither: it places the first of the same ids as a docked `request` node
+(the table above), and the app docks it. The app tells the view what it was opened
 about with `xbin:agent-context {tile}` | `{screen}` (`xbin.native.on('agent',
 …)`), read as strictly as the page reads it. An app that doesn't list the
 `agent` feature for the tile has no chrome to ask: the view says so in a

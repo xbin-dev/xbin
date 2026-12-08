@@ -36,6 +36,8 @@ const T3 = () => has('transcript', 3);
 const CARD = () => has('card') && T3();
 const REQUEST = () => has('request') && T3();
 const SESSION = () => has('session') && T3();
+// request rev 2 (D302): the approval that waits docks above the composer, where the input is
+const DOCK = () => has('request', 2) && T3();
 const D233 = () => has('card') || has('connection');
 
 // the web's glyph names → the vocabulary's icons (an older app has no plug or tick boxes)
@@ -141,15 +143,17 @@ function briefTpl(blk) {
   const buttons = editing
     ? [{ label: 'Save', role: 'primary', disabled: bag.busy, tap: save }, { label: 'Cancel', disabled: bag.busy, tap: () => { bag.editing = false; bag.vals = null; ctx.paint(); } }]
     : [w.button ? { label: w.button, role: 'primary', icon: w.button === W.start ? 'play' : 'shield', disabled: bag.busy || w.none || (st.offline() && w.button !== W.start), tap: start } : null,
-      // ONE item a pending start (D250): the marker opens the app's own approval of it — never an Allow of its own
-      w.waiting ? { label: `${W.marker} ↑ ${W.markerOpen}`, role: 'plain', icon: 'shield', disabled: st.offline(), tap: () => st.review(w.request) } : null,
+      // ONE item a pending start (D250): the marker opens the app's own approval of it — never an Allow of its own. The
+      // card says that it waits (a line of its own, below) and the button "Show it" (D302: the card sits at the end of
+      // its turn, nothing above it to point at — the web's waitingLine)
+      w.waiting ? { label: W.markerShow, role: 'plain', icon: 'shield', disabled: st.offline(), tap: () => st.review(w.request) } : null,
       w.editable && CARD() ? { label: 'Edit', icon: 'pencil', role: 'plain', tap: () => { bag.vals = Object.fromEntries(w.fields.map((f) => [f.key, f.value])); bag.editing = true; ctx.paint(); } } : null];
   return cardTpl({ icon: 'doc', title: w.title, badge: w.status,
     parts: [...fields, bag.err ? { notice: { tone: 'danger', text: bag.err } } : null,
       // what it would run on, a fact an element (D250: never one line joined with "·"); the person picks on the approval
       ...(w.editable && w.chips.length ? [{ caption: 'Runs on' }, ...w.chips.map((c) => ({ text: c.text, style: 'footnote', tone: c.tone === 'bad' ? 'danger' : c.tone === 'ok' ? 'ok' : 'muted' })),
         w.pickNote ? { text: w.pickNote, style: 'footnote', tone: 'muted' } : null] : []),
-      ...(w.waiting ? w.parts.map((p) => ({ text: p, style: 'footnote', tone: 'muted' })) : []),
+      ...(w.waiting ? [{ text: W.marker, style: 'footnote', tone: 'warn' }, ...w.parts.map((p) => ({ text: p, style: 'footnote', tone: 'muted' }))] : []),
       w.outcome ? { text: w.outcome, style: 'footnote' } : null,
       w.signin ? { notice: { tone: 'warn', text: w.signin.elsewhere } } : null], // the app has no sign-in card: say so (D230)
     note: w.editable ? w.note : '', buttons });
@@ -366,6 +370,26 @@ function emptyFallback(e) {
 // ---- the composer ------------------------------------------------------------------------------
 
 /**
+ * dockTpl(): what waits for the person's approval in this conversation,
+ * docked by the app above the composer (request rev 2, D302) — the first of
+ * store.waits() (xbind's ids, oldest first), how many more, and whether the
+ * agent's turn runs (the app shows it quietly then). The app draws it from
+ * its own reading of the id, as the transcript's card, with Review… — its
+ * own sheet — and a way to set it aside; nothing here approves. Not while
+ * paused (the app's bar says that), nor in an app before rev 2 (the card in
+ * the transcript is the way there).
+ */
+function dockTpl() {
+  if (!DOCK() || st.paused()) return nothing;
+  const w = st.waits();
+  if (!w.length) return nothing;
+  const id = w[0].id;
+  const q = ((st.S.cards && st.S.cards.requests) || []).find((r) => r.ref === id);
+  const kind = w[0].kind === 'changeset' ? 'changeset' : q && KINDS.includes(q.kind) ? q.kind : 'call';
+  return html`<request id=${id} kind=${kind} dock more=${w.length > 1 ? w.length - 1 : nothing} busy=${st.dockWaits().busy || nothing}/>`;
+}
+
+/**
  * composerTpl(pill): the message box — the context chip, the quick replies
  * and the hint (composer rev 2; rev 1: chips above the box). Paused, it is
  * read-only and keeps the draft in view (nothing can be sent until the
@@ -379,6 +403,7 @@ function emptyFallback(e) {
  */
 export function composerTpl(pill = '') {
   const S = st.S;
+  S.dockAware = DOCK(); // (the placeholder says the other way forward while one waits: ws/words.js composerState)
   if (st.paused()) {
     // the words the person typed stay where they were, read-only, until they resume
     return html`<composer value=${S.drafts.get(S.sel) || ''} placeholder=${W.paused} disabled hint=${has('composer', 2) ? W.keptPaused : nothing}></composer>`;
@@ -390,7 +415,7 @@ export function composerTpl(pill = '') {
   const replies = cs.disabled ? [] : st.replies();
   const hint = st.hint();
   const off = cs.disabled || S.sel == null;
-  return html`<composer value=${S.drafts.get(S.sel) || ''} placeholder=${cs.placeholder} ?busy=${st.busy()} ?disabled=${off}
+  return html`${dockTpl()}<composer value=${S.drafts.get(S.sel) || ''} placeholder=${cs.placeholder} ?busy=${st.busy()} ?disabled=${off}
       context=${c2 && chips.length ? chips : nothing} replies=${c2 && replies.length ? replies.map((r) => ({ id: r.id, label: r.label })) : nothing}
       hint=${c2 && hint ? hint : nothing}
       @input=${(e) => { S.drafts.set(S.sel, e.value); }} @send=${(e) => { S.drafts.set(S.sel, e.value); st.send(e.value); }} @stop=${() => st.stop()}
