@@ -379,19 +379,24 @@ struct LiveSquare: View {
 }
 
 /// What runs on a tile (D128): `>_ 2` for its terminals, the agents' glyph
-/// and 1 for its agents — on the accent when one waits for you. On rows,
-/// and in a corner of a screen's card (outside a widget's own tree).
+/// and 1 for its agents — on the accent when one waits for you; while one
+/// works (D301's "working": running, starting, cancelling), a square in the
+/// agents' colour that breathes before the glyph, and the badge's edge in
+/// that colour (still under Reduce Motion) — waiting for you outranks it.
+/// On rows, and in a corner of a screen's card (outside a widget's own tree).
 struct SessionsBadge: View {
     let sessions: TileSessions
 
     var body: some View {
         let waiting = sessions.needsYou > 0
+        let working = !waiting && sessions.busy > 0
         HStack(spacing: 4) {
             if sessions.shells > 0 {
                 Text(verbatim: ">_ \(sessions.shells)").font(.caption2.monospaced().bold())
             }
             if sessions.agents > 0 {
                 HStack(spacing: 2) {
+                    if working { WorkingMark(size: 7).padding(.trailing, 2) }
                     Image(systemName: waiting ? "exclamationmark.bubble.fill" : XbinGlyphs.symbol("agent")).font(.caption2.weight(.semibold))
                     Text(verbatim: "\(sessions.agents)").font(.caption2.monospacedDigit().bold())
                 }
@@ -399,6 +404,7 @@ struct SessionsBadge: View {
         }
         .padding(.horizontal, 6).padding(.vertical, 2)
         .background(waiting ? XbinColor.accent : XbinColor.fill, in: .xbinPlate)
+        .overlay { if working { RoundedRectangle.xbinPlate.strokeBorder(XbinColor.partAgent, lineWidth: 1) } }
         .foregroundStyle(waiting ? XbinColor.onAccent : XbinColor.muted)
         .fixedSize()
         .accessibilityElement(children: .ignore)

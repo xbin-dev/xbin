@@ -56,6 +56,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   change. It reads the `?compact=1` session listing and `term` op `status`
   events the frame already hears ([elements.md](/docs/elements.md)
   §`<bx-frame>`).
+- iOS app: **a tile's screen says it too** (D301) — the same strip, by the
+  same rules, under the tile's page or native view, its button opening the
+  session on the app's agent screen; Home's rows and a screen's cards show a
+  working agent on the tile's sessions badge.
 - `<bx-frame>`: **a loading bar** — a thin indeterminate bar along the
   frame's top edge while the tile's document hasn't fired `load` (the first
   load, a reload, a grant's re-navigation), shown only once the load has
@@ -97,6 +101,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   Review all and the tray are as before. Protocol:
   [delegation.md](/docs/protocol/delegation.md) §The chrome; builder page:
   [workspace-agent.md](/docs/workspace-agent.md).
+- iOS app and native vocabulary: **the approval that waits docks above the
+  composer in the app too** (D302) — `request` rev 2 adds `dock`, `more`
+  and `busy` ([native.md](/docs/native.md) §The workspace agent's nodes);
+  the agent's native view places the first that waits before its composer,
+  and the app draws it with Review… (its own sheet) and Not now.
 
 ## 2026-12-08
 

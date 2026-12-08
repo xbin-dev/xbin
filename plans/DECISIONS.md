@@ -4599,8 +4599,47 @@ here: cut from the old end, never reword.
     on the tile the person is looking at); a timer for the loading bar's
     delay (CSS does it, and nothing is left running when the load is
     quick); persisting a dismissal (a new state must show again; the state
-    is the server's). Not built: the iOS app's tile screen (a later track;
-    the contract above is for it).
+    is the server's). The iOS app's tile screen: below.
+  - **iOS** (2026-12-09; the owner: *"if a tile has an agent working in the
+    background and the tile is opened there should be some visual on the
+    agent to get the user some understanding that something is happening
+    in the background"*). The rule is one pure function in XbinTerm
+    (`TileAgentNote.state`), its bookkeeping a value (`TileAgentNoteStore`:
+    the order first listed, a status newer than the listing's question
+    keeps its word, an early status lands with its listing, an id no
+    listing has after one is another person's), held to the harness pass's
+    cases on Linux (`TileAgentNoteTests`). `TileScreen` (a web page or a
+    native view) puts a strip of the app's chrome under the tile in a stack
+    — the tile is shorter by it, never overlaid: the coding agent's catalog
+    name and the state's words (the short word where both don't fit),
+    *started by your workspace agent* and the last line on a second line
+    where there is room (at accessibility text sizes the words wrap and the
+    buttons go under them), "N agents", the button, ×; the warning tone
+    while it waits, a moving line on its top edge while it works. The button
+    opens the session by the app's existing route for a tile agent's
+    session, `.agent(cwd:session:)` — the inbox's, the workspace agent's
+    cards', the pushes' — which takes the tile's panel's place. One note a
+    tile a workspace, kept while the app runs (a dismissal and a finish
+    seen stay; two windows share it): the compact listing when a strip
+    appears and the session list has an agent there, on the directory's
+    ops, on a status (the last line), every 4 s while one works and the
+    strip is in front with the app active, and after an events-socket gap;
+    a finished session an agent screen shows (iPad side by side) is seen.
+    VoiceOver hears the name and the words when the strip comes or its
+    state changes; the button says "Open Claude Code on Notes" (the tile's
+    title: the web's label has the path, which reads badly aloud). The
+    sessions badge on Home's rows and a screen's cards: `TileSessions.busy`
+    follows the rule's *working* (cancelling counts now) and is drawn — a
+    square in the agents' colour that breathes before the glyph and the
+    badge's edge in it; still under Reduce Motion and under the UI tests
+    (a repeating animation keeps XCUITest from ever idling); one that waits
+    still turns the badge to the accent. VoiceOver: "…, 1 working".
+    Rejected: the web's 28 px (a touch target is 44 pt: the strip is 48 pt
+    and scales with the text); `safeAreaInset` (the web view ignores the
+    bottom safe area, so the page would run under the strip); the tile's
+    sessions screen as the button's target (a second route to an agent
+    session); the full session list for `turn` and `last` (the compact
+    listing a tile is what the web reads, and only while a strip shows).
 - **D302 — The workspace agent's approvals: at the end of the turn that
   filed them in the transcript, and the pending one in the dock's foot,
   where the input is — drawn by xbin's chrome, never by the page**
@@ -4705,3 +4744,32 @@ here: cut from the old end, never reword.
     (the page's composer is the only one: the foot's input-like control
     hands the caret back to it). Retrying a failed start in the foot (it
     stays the tray's Try again).
+  - **iOS** (2026-12-09). The native view docks the same thing with the
+    app's means: `request` rev 2 (`dock`, `more`, `busy`; an additive
+    revision of the existing trusted node, not a new kind). `composerTpl()`
+    places, right before the `composer`, `<request id kind dock more busy/>`
+    for the first of `store.waits()` — only where the app has rev 2 (an
+    older app's tree would not validate; it keeps the card in the
+    transcript alone) and not while paused — and the composer's placeholder
+    is "Or ask for something else…" meanwhile. `ScreenLayout` docks such a
+    node above the composer (the bottom inset, in the screen's order); the
+    app draws it (`AgentRequestDock`, `agent-request-dock:<id>`) from its
+    own reading of the id, worded as the transcript's card: expanded — what
+    waits, when it was asked, **Review…** and **Not now** — or, while the
+    turn runs or once set aside, one quiet line with Review…. Review… opens
+    the app's existing sheet (`scene.review`, its armed Allow and Face ID
+    unchanged): the dock has no Allow and no second path to one, and
+    presents nothing by itself. Not now is the app's own (kept while it
+    runs, per request) and declines nothing; the composer is usable all
+    along (the dock sits above it, never in its place). `more` is the
+    view's word, held to xbind's lists (never more than they hold besides
+    this one: S2); `busy` only chooses the quiet line. Rejected: hiding the
+    composer while the approval is expanded, as the web does (on a phone
+    the keyboard and the sheet are the whole screen; the composer below
+    the dock is the "tell your agent what to do instead" itself); opening
+    the sheet by itself when the turn ends (the person's tap opens it, as
+    every sheet of the app's); a new trusted node kind for the dock (the
+    same request, drawn where the input is). The native brief card's
+    marker of a start that waits follows the page's `waitingLine`: "Waiting
+    for your approval" as a line of the card and **Show it**, no arrow (the
+    card is at the end of its turn: nothing above it to point at).

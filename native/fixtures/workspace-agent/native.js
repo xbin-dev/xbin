@@ -5,7 +5,8 @@
 // approval requests and tile agents it names BY ID (`request`, `session` —
 // the app draws those from xbind's own reading; this tile says which, and
 // nothing about them), a settled question and a pending one as choice rows
-// with "Something else" over two pages, and the composer with what the next
+// with "Something else" over two pages, the request that waits docked above
+// the composer (request rev 2, D302), and the composer with what the next
 // message is about, quick replies and a hint.
 //
 // The script says go ahead (a quick reply), drops one context chip, taps the
@@ -137,11 +138,19 @@ const scopeSheet = () => html`
         </section>`}
   </sheet>`;
 
+// what waits for the person docks above the composer, where the input is (request rev 2, D302): the oldest, by id,
+// how many more, and that a turn runs (the app shows it quietly) — the app draws it, as the cards
+function dock() {
+  const waits = v.entries.filter((x) => x.type === 'request');
+  return waits.length ? html`<request id=${waits[0].id} kind=${waits[0].kind} dock more=${waits.length - 1} busy/>` : nothing;
+}
+
 const paint = () => render(!v ? nothing : html`
   <screen title="Workspace agent" subtitle=${v.session} style="scroll">
     <connection connected=${v.connection.connected} not=${v.connection.not} model=${v.connection.model} label=${v.connection.label}
                 @tap=${() => { scope = 'tiles'; paint(); }} @model=${() => { scope = 'model'; paint(); }}/>
     <transcript follow>${repeat(v.entries, (x) => x.key, entry)}</transcript>
+    ${dock()}
     <composer value=${draft} placeholder="Reply, or ask for something else…" hint=${v.hint} context=${context} replies=${replies}
               @input=${(e) => { draft = e.value; paint(); }} @send=${() => { draft = ''; paint(); }}
               @context=${(e) => { if (context.find((c) => c.id === e.id)?.tone === 'warn') { scope = 'tiles'; paint(); } }}

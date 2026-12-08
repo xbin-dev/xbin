@@ -90,11 +90,31 @@ import XbinCore
         #expect(XbinTrustedNode.placeholderTitle(type: "session") == "Tile agent" && XbinTrustedNode.placeholderTitle(type: "request") == "Approval request")
         #expect(XbinTrustedNode.session(id: "ts_1", tile: "t").id == "ts_1")
         // the vocabulary gives them no props beyond the id (and a kind, a tile) and no events
+        // (request rev 2, D302: where it is drawn — docked — and two hints of presentation; never what it says)
         let prims = try #require(try vocabJSON()["prims"]?.objectValue)
-        #expect(Set(prims["request"]?["props"]?.objectValue?.keys.map { $0 } ?? []) == ["id", "kind"])
+        #expect(Set(prims["request"]?["props"]?.objectValue?.keys.map { $0 } ?? []) == ["id", "kind", "dock", "more", "busy"])
         #expect(Set(prims["session"]?["props"]?.objectValue?.keys.map { $0 } ?? []) == ["id", "tile"])
         #expect(prims["request"]?["events"]?.objectValue?.isEmpty == true && prims["session"]?["events"]?.objectValue?.isEmpty == true)
         #expect(Set((prims["request"]?["props"]?["kind"]?["enum"]?.arrayValue ?? []).compactMap(\.stringValue)) == XbinTrustedNode.requestKinds)
+    }
+
+    /// D302: the request that waits, docked above the composer (request rev
+    /// 2) — the same id, drawn by the app; `more` and `busy` are only how it
+    /// is drawn, a count clamped to a sane number.
+    @Test func aDockedRequestIsTheSameIdDrawnWhereTheInputIs() throws {
+        #expect(XbinTrustedNode(type: "request", props: try props("workspace-agent", "r.0.2"))
+                == .dockedRequest(id: "7f3a91c2e0b4d5a6c7b8e9f0", kind: "session", more: 3, busy: true))
+        let quiet = try props(#"{"id":"0123456789abcdef01234567","kind":"changeset","dock":true}"#)
+        #expect(XbinTrustedNode(type: "request", props: quiet) == .dockedRequest(id: "0123456789abcdef01234567", kind: "changeset", more: 0, busy: false))
+        let odd = try props(#"{"id":"0123456789abcdef01234567","dock":true,"more":-4,"busy":"yes","text":"Allowed"}"#)
+        #expect(XbinTrustedNode(type: "request", props: odd) == .dockedRequest(id: "0123456789abcdef01234567", kind: "call", more: 0, busy: false))
+        let lots = try props(#"{"id":"0123456789abcdef01234567","dock":true,"more":1e12}"#)
+        #expect(XbinTrustedNode(type: "request", props: lots) == .dockedRequest(id: "0123456789abcdef01234567", kind: "call", more: 999, busy: false))
+        // the id rule holds docked too; `dock: false` is the transcript's card
+        #expect(XbinTrustedNode(type: "request", props: Props(["id": "..", "dock": .bool(true)])) == nil)
+        #expect(XbinTrustedNode(type: "request", props: Props(["id": "0123456789abcdef01234567", "dock": .bool(false)])) == .request(id: "0123456789abcdef01234567", kind: "call"))
+        #expect(XbinTrustedNode.dockedRequest(id: "a", kind: "changeset", more: 0, busy: false).placeholderTitle == "Admin changes")
+        #expect(XbinTrustedNode.dockedRequest(id: "a", kind: "call", more: 2, busy: true).id == "a")
     }
 
     // MARK: the transcript's empty slot
@@ -141,7 +161,7 @@ import XbinCore
     // MARK: composer rev 2
 
     @Test func composerContextRepliesAndHint() throws {
-        let c = ChatComposer(props: try props("workspace-agent", "r.0.2"))
+        let c = ChatComposer(props: try props("workspace-agent", "r.0.3")) // (r.0.2: the request docked above it, D302)
         #expect(c.context == [ChatContextChip(id: "apps/orders", label: "About Orders", icon: "box", tone: .accent),
                               ChatContextChip(id: "apps/ledger", label: "About Ledger — not connected", icon: "lock", tone: .warn)])
         #expect(c.replies == [ChatReply(id: "diff", label: "Show me what changed"), ChatReply(id: "stop", label: "Stop the tile agents")])

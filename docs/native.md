@@ -615,7 +615,7 @@ The app draws these with the same components as its own agent screen.
 | `composer` (rev 2) | the message composer; attachments are uploaded by the app | `value`, `placeholder`, `busy` bool, `disabled` bool, `attachments` [{id, name, mime, progress}], `accept`, `upload` {method, path}, `slash` [{name, hint, description}], `context` [{id, label, icon, tone}] (rev 2+), `replies` [{id, label}] (rev 2+), `hint` (rev 2+) | `input` {value}, `send` {value}, `stop`, `uploaded` {name, response}, `remove` {id}, `context` {id} (rev 2+), `remove-context` {id} (rev 2+), `reply` {id} (rev 2+) | `button` |
 | `card` | a card of the tile's own in a transcript: a title, then text, fields and rows, its buttons in a row at the bottom | `title`, `subtitle`, `icon` *icon*, `tone` *noticeTone*, `badge`, `note` | — | `text`, `markdown`, `field`, `picker`, `toggle`, `button`, `notice`, `row`, `step`, `badge` |
 | `connection` | the line that says what a conversation is connected to, above its transcript; a tap is the tile's to answer (its scope panel) | `connected`, `not`, `model`, `private` bool, `label`, `disabled` bool | `tap`, `model` | — |
-| `request` | an approval request of the person's workspace agent, by id. THE APP draws it — what waits, for which tile, what came of it, and Review… — from xbind's own reading of the request, and presents its own sheet; a tile names the id and nothing else | `id`, `kind` call·session·template·changeset | — | — |
+| `request` (rev 2) | an approval request of the person's workspace agent, by id. THE APP draws it — what waits, for which tile, what came of it, and Review… — from xbind's own reading of the request, and presents its own sheet; a tile names the id and nothing else | `id`, `kind` call·session·template·changeset, `dock` bool (rev 2+), `more` number (rev 2+), `busy` bool (rev 2+) | — | — |
 | `session` | a tile agent's session, by id. THE APP draws it — the tile, the coding agent, its status and last line — from xbind's session directory; Open (Answer when it waits for the person) goes to the app's own agent screen | `id`, `tile` | — | — |
 
 - `transcript` `anchor`: the key of a child (its key=, or its wire key): the view opens at it, and it keeps its place on screen when children are inserted or trimmed around it (a transcript stops following its end meanwhile).
@@ -639,6 +639,9 @@ The app draws these with the same components as its own agent screen.
 - `connection` `not`: what is not ("6 not connected"); absent: nothing is left out.
 - `connection` `private`: the model is marked private.
 - `connection` `label`: the whole line as one sentence, for VoiceOver.
+- `request` `dock`: a screen's child, docked above its composer where the input is (D302): the app draws what waits there — compact, with Review… and a way to set it aside; quiet while `busy` — and it decides nothing by itself.
+- `request` `more`: docked: how many more wait in the conversation besides it.
+- `request` `busy`: docked: the agent's turn runs (the app shows it in its quiet form).
 - `session` `tile`: the tile it runs in (named while the session is being looked up).
 <!-- /generated:prims-chat -->
 
@@ -681,6 +684,18 @@ by the app**.
   isn't the person's draws nothing, and the app draws them only for the tile
   it shows as the person's workspace agent — anywhere else they are an inert
   line. Previews draw a placeholder that says so.
+- **A docked `request`** (`request` rev 2, D302): placed as a child of the
+  `screen`, before its `composer`, with `dock` — `<request id=… kind=… dock
+  more=${n} busy/>` — it docks above the composer, where the input is: the
+  approval that waits in the conversation, drawn by the app compact (what
+  waits, as the transcript's card words it, and **Review…**, its own sheet),
+  with **Not now**, which sets it aside to a quiet line and declines
+  nothing; quiet while `busy` (the turn runs). `more` says how many more
+  wait there — the app shows no more than its own reading of what waits for
+  the person holds. It approves nothing: the sheet does, with its guards.
+  An app before rev 2 has no docked node: name it only when
+  `xbin.native.supports('request', 2)` (the card in the transcript is the
+  way there otherwise).
 
 **The agent bridge.** For that one tile the app lists the wire feature
 `agent` (`xbin.native.supports('agent')`), and two calls exist — the native

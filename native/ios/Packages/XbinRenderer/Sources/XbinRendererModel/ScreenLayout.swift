@@ -4,7 +4,8 @@ import XbinCore
 /// How a `screen` splits its children (the reference renderer's rules,
 /// web/xb/render-structure.js): its `toolbar`s go to the navigation bar's
 /// trailing end, its leading end or a bottom toolbar by `place` (rev 2); a
-/// `composer` and a bar-style `tabs` dock at the bottom; `sheet`s present
+/// `composer`, a bar-style `tabs` and a `request` with `dock` (rev 2,
+/// D302) dock at the bottom, in order; `sheet`s present
 /// over it — bottom sheets modally, drawers (`edge="leading"`) as an
 /// overlay; the rest is the body.
 @MainActor
@@ -31,12 +32,16 @@ public struct ScreenLayout {
         toolbar = all.first { $0.type == "toolbar" && ToolbarPlace($0) == .trailing }
         leadingToolbar = all.first { $0.type == "toolbar" && ToolbarPlace($0) == .leading }
         bottomToolbar = all.first { $0.type == "toolbar" && ToolbarPlace($0) == .bottom }
-        let dock = all.filter { $0.type == "composer" || ($0.type == "tabs" && $0.props.string("style") == "bar") }
+        let dock = all.filter { $0.type == "composer" || ($0.type == "tabs" && $0.props.string("style") == "bar") || Self.docksRequest($0) }
         docked = dock
         sheets = all.filter { $0.type == "sheet" && !SheetProps.isDrawer($0) }
         drawers = all.filter(SheetProps.isDrawer)
         body = all.filter { n in n.type != "toolbar" && n.type != "sheet" && !dock.contains { $0 === n } }
     }
+
+    /// A `request` with `dock` (rev 2, D302): the approval that waits docks
+    /// above the composer, where the input is, in the screen's order.
+    public static func docksRequest(_ n: XbinNode) -> Bool { n.type == "request" && n.props.bool("dock") }
 
     /// A list or form screen: the body is a grouped `List`/`Form`.
     public var isGrouped: Bool { style != .scroll }

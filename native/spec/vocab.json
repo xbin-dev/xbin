@@ -2105,7 +2105,7 @@
    }
   },
   "request": {
-   "rev": 1,
+   "rev": 2,
    "group": "chat",
    "doc": "an approval request of the person's workspace agent, by id. THE APP draws it — what waits, for which tile, what came of it, and Review… — from xbind's own reading of the request, and presents its own sheet; a tile names the id and nothing else",
    "props": {
@@ -2120,6 +2120,21 @@
       "template",
       "changeset"
      ]
+    },
+    "dock": {
+     "type": "bool",
+     "doc": "a screen's child, docked above its composer where the input is (D302): the app draws what waits there — compact, with Review… and a way to set it aside; quiet while `busy` — and it decides nothing by itself",
+     "since": 2
+    },
+    "more": {
+     "type": "number",
+     "doc": "docked: how many more wait in the conversation besides it",
+     "since": 2
+    },
+    "busy": {
+     "type": "bool",
+     "doc": "docked: the agent's turn runs (the app shows it in its quiet form)",
+     "since": 2
     }
    },
    "events": {},

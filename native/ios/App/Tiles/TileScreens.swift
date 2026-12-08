@@ -16,12 +16,17 @@ struct TileScreen: View {
 
     var body: some View {
         let info = Self.info(workspace, path)
-        switch forcedWeb != nil ? TileSurface.web : workspace.surfaceKind(for: info) {
-        case .native:
-            // A deep link's fragment reaches the native view too (D189).
-            NativeTileScreen(workspace: workspace, tile: info, fragment: fragment) { reason in forcedWeb = reason }
-        case .web:
-            WebTileScreen(workspace: workspace, tile: info, subpath: subpath, fragment: fragment, banner: forcedWeb)
+        VStack(spacing: 0) {
+            switch forcedWeb != nil ? TileSurface.web : workspace.surfaceKind(for: info) {
+            case .native:
+                // A deep link's fragment reaches the native view too (D189).
+                NativeTileScreen(workspace: workspace, tile: info, fragment: fragment) { reason in forcedWeb = reason }
+            case .web:
+                WebTileScreen(workspace: workspace, tile: info, subpath: subpath, fragment: fragment, banner: forcedWeb)
+            }
+            // A coding agent at work on the tile says so under it (D301): the
+            // tile is that much shorter while it does.
+            TileAgentStrip(workspace: workspace, tile: info)
         }
     }
 

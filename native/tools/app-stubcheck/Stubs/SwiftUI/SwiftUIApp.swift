@@ -285,3 +285,24 @@ public struct PagePresentationSizing: PresentationSizing {}
 extension PresentationSizing where Self == PagePresentationSizing {
     public static var page: PagePresentationSizing { PagePresentationSizing() }
 }
+
+// A tile's agent note (D301, Shell/Screens/TileAgentStrip.swift): the
+// first of its layouts that fits, a repeating animation, and VoiceOver
+// told when the note comes.
+public struct ViewThatFits<Content: View>: _Leaf {
+    public init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> Content) {}
+}
+extension Animation {
+    public static func easeInOut(duration: TimeInterval) -> Animation { Animation() }
+    public func repeatForever(autoreverses: Bool = true) -> Animation { self }
+}
+public protocol AccessibilityNotification {}
+extension AccessibilityNotification {
+    @MainActor public func post() {}
+}
+public struct _AccessibilityAnnouncement: AccessibilityNotification {
+    public init(_ announcement: String) {}
+}
+extension AccessibilityNotification where Self == _AccessibilityAnnouncement {
+    public typealias Announcement = _AccessibilityAnnouncement
+}

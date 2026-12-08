@@ -72,10 +72,15 @@ test('the conversation: the agent\'s cards where it made them, a request and a t
   assert.deepEqual(plan.p.tags.map((x) => x.text), ['done', 'working', 'needs your OK', 'reads only']);
   assert.match(plan.p.meta, /you said go ahead/);
   // a request xbind holds is named by xbind's id and nothing else: the app draws it
-  const reqs = all(t.root, { t: 'request' });
+  const reqs = all(t.root, { t: 'request', in: { t: 'transcript' } });
   // (a brief's start is its brief's card — one item a pending act, D250 — never a request node beside it)
   assert.deepEqual(reqs.map((n) => n.p), [{ id: 'rq-12', kind: 'call' }]);
-  assert.deepEqual(reqs.map((n) => n.e || []), [[]], 'a request node takes no event of the tile\'s');
+  // …and the one that waits, docked by the app above the composer where the input is (request rev 2, D302): its id, nothing else of it
+  const at = kids(t);
+  const docked = at.filter((n) => n.t === 'request');
+  assert.deepEqual(docked.map((n) => n.p), [{ id: 'rq-12', kind: 'call', dock: true }]);
+  assert.equal(at.indexOf(docked[0]) + 1, at.findIndex((n) => n.t === 'composer'), 'right before the composer');
+  assert.deepEqual([...reqs, ...docked].map((n) => n.e || []), [[], []], 'a request node takes no event of the tile\'s');
   // a tile agent is xbind's session, by id — #8 (of no request or brief) where it started in time, #7 after the brief
   // whose start started it, which sits at the end of the turn that wrote it (D302: ws/place.js, the web's placing)
   assert.deepEqual(all(t.root, { t: 'session' }).map((n) => n.p), [{ id: 'ts-8', tile: 'sales/invoices' }, { id: 'ts-7', tile: 'sales/orders' }]);
@@ -414,7 +419,7 @@ test('a switched-off agent: the refused message stays in the box, unsent, the re
   assert.equal(c.p.value, words, 'the words are still the composer\'s value after @send');
   assert.equal(c.p.disabled, false, 'and can be sent again');
   // the backend's sentence right at the composer, as a warning
-  const at = kids(r.tree);
+  const at = kids(r.tree).filter((n) => !(n.t === 'request' && n.p.dock)); // (what waits docks between them, D302)
   const i = at.findIndex((n) => n.t === 'composer');
   assert.deepEqual([at[i - 1].t, at[i - 1].p.tone, at[i - 1].p.text], ['notice', 'warn', OFF_SEND]);
   // the step of kind off: which switch, who changes it and where — drawn, warn, with the pause glyph
@@ -565,4 +570,54 @@ test('an app from before these nodes draws every state of this round without an 
       assert.ok(find(r.tree, { t: 'screen' }), name);
     }
   }
+});
+
+// ---- D302: the approval that waits, docked by the app above the composer (request rev 2) -------------------
+
+test('what waits docks above the composer: the oldest by xbind\'s id, how many more, quiet while the turn runs; an older app keeps the card', async () => {
+  // no question waits (the conversation before the agent asked), and a second request filed after the first
+  const views = { 1: { ...fresh(CONVERSATION), messages: fresh(CONVERSATION).messages.slice(0, 8), steps: [] } };
+  const cards = { ...fresh(CARDS), ask: null };
+  cards.requests = [...cards.requests, { id: 13, kind: 'template', ref: 'rq-13', tile: 'sales/leads', title: 'create sales/leads', state: 'pending', createdMs: NOW - 60e3, expiresMs: NOW + 86400e3 }];
+  const r = await run(talking({ views, cards: { 1: cards } }));
+  const at = kids(r.tree);
+  const docked = at.filter((n) => n.t === 'request');
+  assert.deepEqual(docked.map((n) => n.p), [{ id: 'rq-12', kind: 'call', dock: true, more: 1 }], 'the oldest that waits, and one more');
+  assert.equal(at[at.indexOf(docked[0]) + 1].t, 'composer', 'right above the composer');
+  assert.deepEqual(all(r.tree.root, { t: 'request', in: { t: 'transcript' } }).map((n) => n.p.id), ['rq-12', 'rq-13'], 'the cards stay in the transcript');
+  assert.equal(find(r.tree, { t: 'composer' }).p.placeholder, W.placeholderWaits, 'the box says the other way forward');
+  assert.ok(!json(docked).includes('Allow') && !json(docked).includes('title'), 'the page names the id; the app draws the rest');
+
+  // the agent's turn runs: the app shows it in its quiet form
+  const busy = await run(talking({ views: { 1: { ...views[1], run: { status: 'running' } } }, cards: { 1: cards } }));
+  assert.equal(kids(busy.tree).find((n) => n.t === 'request').p.busy, true);
+
+  // decided elsewhere: the next one docks, and nothing more
+  const left = { ...cards, requests: cards.requests.map((q) => (q.ref === 'rq-12' ? { ...q, state: 'used', decidedMs: NOW - 5e3 } : q)) };
+  const next = await run(talking({ views, cards: { 1: left } }));
+  assert.deepEqual(kids(next.tree).filter((n) => n.t === 'request').map((n) => n.p), [{ id: 'rq-13', kind: 'template', dock: true }]);
+
+  // paused: the app's bar says it, nothing docks
+  const state = { user: 'ana', mode: 'workspace', delegation: { workspace: true, paused: true, pausedAt: new Date(NOW - 60e3).toISOString() }, models: { default: 'hosted/big', models: [] } };
+  const paused = await run(talking({ views, cards: { 1: cards }, state }));
+  assert.equal(kids(paused.tree).filter((n) => n.t === 'request').length, 0);
+
+  // a start that waits, behind its brief (D250: one item): the brief's card says it waits, and "Show it" — no arrow (the card
+  // is at the end of its turn, nothing above it to point at); the start docks too, the oldest that waits
+  const asked = { ...cards, briefs: cards.briefs.map((b) => ({ ...b, state: 'asked' })),
+    requests: cards.requests.map((q) => (q.ref === 'rq-11' ? { ...q, state: 'pending', outcome: '', decidedMs: 0, result: '' } : q)) };
+  const start = await run(talking({ views, cards: { 1: asked } }));
+  const brief = find(start.tree, { t: 'card', p: { title: 'Brief for Orders’ agent' } });
+  assert.ok(all(brief, { t: 'text', p: { text: W.marker } }).length === 1, 'the card says that it waits');
+  assert.deepEqual(all(brief, { t: 'button' }).map((b) => b.p.label), [W.markerShow, 'Edit'], '"Show it" opens the app\'s approval; no Allow of the view\'s');
+  assert.ok(!json(start.tree).includes('↑'), 'no arrow anywhere');
+  assert.deepEqual(kids(start.tree).filter((n) => n.t === 'request').map((n) => n.p), [{ id: 'rq-11', kind: 'session', dock: true, more: 2 }]);
+
+  // an app with request rev 1: no docked node (its tree would not validate), the card in the transcript is the way there
+  const old = app();
+  old.prims.request = 1;
+  const r1 = await run(talking({ views, cards: { 1: cards } }), [], { caps: old });
+  assert.equal(kids(r1.tree).filter((n) => n.t === 'request').length, 0, 'nothing docked');
+  assert.equal(all(r1.tree.root, { t: 'request', in: { t: 'transcript' } }).length, 2);
+  assert.notEqual(find(r1.tree, { t: 'composer' }).p.placeholder, W.placeholderWaits, 'nor the docked placeholder');
 });

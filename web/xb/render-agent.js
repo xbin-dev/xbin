@@ -62,12 +62,15 @@ const REQUEST = {
 };
 const APP_DRAWN = 'Drawn by the xbin app from xbind’s own reading.';
 
+// docked (rev 2, D302): the same stub where the input is, saying how many more wait and whether the turn runs
 function request(n) {
   const p = P(n);
   const [ic, title] = REQUEST[p.kind] || REQUEST.call;
-  return html`<xb-request data-k=${n.k} class="card wstub">
+  const dock = p.dock === true;
+  const more = dock && Number(p.more) > 0 ? Number(p.more) : 0;
+  return html`<xb-request data-k=${n.k} class=${cls('card wstub', dock && 'docked', dock && p.busy === true && 'quiet')}>
     <span class="ws-ic">${icon(ic)}</span>
-    <span class="ws-text"><span class="ws-title">${title}</span><span class="ws-id">${str(p.id)}</span><span class="ws-note">${APP_DRAWN}</span></span>
+    <span class="ws-text"><span class="ws-title">${dock ? `Waits for your approval: ${title}` : title}</span>${more ? html`<span class="ws-note">${more} more</span>` : nothing}<span class="ws-id">${str(p.id)}</span><span class="ws-note">${APP_DRAWN}</span></span>
   </xb-request>`;
 }
 
