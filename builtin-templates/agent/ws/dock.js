@@ -43,6 +43,19 @@
 //                                                   to xbind — nothing of a
 //                                                   sign-in is ever in this
 //                                                   page (D230)
+//     xbin:agent-waits          {ids, busy, draft} what waits for the
+//                                                   person's approval in the
+//                                                   conversation on screen
+//                                                   (xbind's ids, oldest
+//                                                   first, at most 16),
+//                                                   whether the agent's turn
+//                                                   runs, whether the
+//                                                   composer holds a draft —
+//                                                   the chrome shows the
+//                                                   first in the input's
+//                                                   place once the turn
+//                                                   ended (D302), read from
+//                                                   xbind by id
 //   chrome → page
 //     xbin:agent-signins        {}                 the person's saved
 //                                                   sign-ins changed: read
@@ -53,6 +66,14 @@
 //                                                   a screen — offered as
 //                                                   the composer's context
 //                                                   chip
+//     xbin:agent-docked         {expanded, focus?} whether the chrome shows
+//                                                   an approval in the
+//                                                   input's place now: the
+//                                                   page hides its composer
+//                                                   meanwhile (D302); focus:
+//                                                   the person set it aside
+//                                                   to write — the composer
+//                                                   takes the caret
 //
 // A message in is taken only from the window that frames this page, read
 // strictly (a path, a short name), and decides nothing: a context chip is
@@ -66,7 +87,29 @@ export const MSG = Object.freeze({
   context: 'xbin:agent-context',
   openSignin: 'xbin:agent-open-signin',
   signins: 'xbin:agent-signins',
+  waits: 'xbin:agent-waits',
+  docked: 'xbin:agent-docked',
 });
+
+/** WAITS_MAX: the most ids xbin:agent-waits carries (the chrome reads no more: agent-page-words.js). */
+export const WAITS_MAX = 16;
+// xbind's request and change-set ids, as the chrome reads them
+const XBIND_ID = /^[0-9a-f]{24}$/;
+/**
+ * waitsMessage({ids, busy, draft}): what the chrome is told of the
+ * conversation on screen (D302) — xbind's ids of what waits there (oldest
+ * first, at most WAITS_MAX), and two booleans. Nothing else: the chrome
+ * reads each item from xbind itself.
+ */
+export function waitsMessage({ ids = [], busy = false, draft = false } = {}) {
+  const list = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && XBIND_ID.test(x));
+  return { type: MSG.waits, ids: [...new Set(list)].slice(0, WAITS_MAX), busy: busy === true, draft: draft === true };
+}
+/** dockedOf(data): the chrome's xbin:agent-docked, read strictly — {expanded, focus} — or null. */
+export function dockedOf(data) {
+  if (!data || typeof data !== 'object' || data.type !== MSG.docked || typeof data.expanded !== 'boolean') return null;
+  return { expanded: data.expanded, focus: data.focus === true };
+}
 
 // what an id may look like (the chrome reads the same shapes)
 const ID = /^[A-Za-z0-9_.:-]{1,80}$/;
@@ -135,15 +178,18 @@ export async function showSession(session, tile, win = globalThis.window, draft)
 }
 
 /**
- * listen(onContext, win, onSignins): take context messages from the framing
- * window — and its word that the person's saved sign-ins changed
- * (onSignins, no data) — returns the unsubscribe.
+ * listen(onContext, win, onSignins, onDocked): take context messages from
+ * the framing window — and its word that the person's saved sign-ins
+ * changed (onSignins, no data), and whether it shows an approval in the
+ * input's place (onDocked {expanded, focus}) — returns the unsubscribe.
  */
-export function listen(onContext, win = globalThis.window, onSignins = null) {
+export function listen(onContext, win = globalThis.window, onSignins = null, onDocked = null) {
   if (!win || typeof win.addEventListener !== 'function') return () => {};
   const h = (e) => {
     if (e.source !== win.parent) return; // only the chrome that frames this page
     if (onSignins && e.data && typeof e.data === 'object' && e.data.type === MSG.signins) { onSignins(); return; }
+    const d = onDocked ? dockedOf(e.data) : null;
+    if (d) { onDocked(d); return; }
     const c = contextOf(e.data);
     if (c) onContext(c);
   };

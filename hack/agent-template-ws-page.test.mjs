@@ -37,7 +37,27 @@ test('dock: the messages out carry ids only, and only ids that are ids', () => {
   // a coding agent's sign-in (D230): its id out, and nothing of a sign-in ever in
   assert.deepEqual(dock.openSignin('claude'), { type: 'xbin:agent-open-signin', harness: 'claude' });
   for (const bad of ['', 'Claude Code', '../x', null]) assert.equal(dock.openSignin(bad), null, String(bad));
-  assert.deepEqual(Object.values(dock.MSG).sort(), ['xbin:agent-context', 'xbin:agent-open-changeset', 'xbin:agent-open-request', 'xbin:agent-open-signin', 'xbin:agent-signins', 'xbin:open-session']);
+  assert.deepEqual(Object.values(dock.MSG).sort(), ['xbin:agent-context', 'xbin:agent-docked', 'xbin:agent-open-changeset', 'xbin:agent-open-request', 'xbin:agent-open-signin', 'xbin:agent-signins', 'xbin:agent-waits', 'xbin:open-session']);
+});
+
+test('dock: what waits here is told as xbind\'s ids and two booleans; what the chrome shows is read strictly (D302)', () => {
+  const A = '0123456789abcdef01234567', B = 'fedcba9876543210fedcba98';
+  assert.deepEqual(dock.waitsMessage({ ids: [A, B], busy: true, draft: false }), { type: 'xbin:agent-waits', ids: [A, B], busy: true, draft: false });
+  // only xbind's ids (24 hex digits), each once, at most 16; anything but true is false
+  assert.deepEqual(dock.waitsMessage({ ids: [A, 'rq-12', 'brief:4', A, 7, null, '../x'], busy: 'yes', draft: 1 }), { type: 'xbin:agent-waits', ids: [A], busy: false, draft: false });
+  assert.equal(dock.waitsMessage({ ids: Array.from({ length: 20 }, (_, i) => i.toString(16).padStart(24, '0')) }).ids.length, dock.WAITS_MAX);
+  assert.deepEqual(dock.waitsMessage(), { type: 'xbin:agent-waits', ids: [], busy: false, draft: false });
+  assert.deepEqual(Object.keys(dock.waitsMessage({ ids: [A], busy: true, draft: true, title: 'x', html: '<b>' })).sort(), ['busy', 'draft', 'ids', 'type'], 'nothing else rides on it');
+  assert.deepEqual(dock.dockedOf({ type: 'xbin:agent-docked', expanded: true }), { expanded: true, focus: false });
+  assert.deepEqual(dock.dockedOf({ type: 'xbin:agent-docked', expanded: false, focus: true, text: 'x' }), { expanded: false, focus: true });
+  for (const bad of [null, 'x', { type: 'xbin:agent-docked' }, { type: 'xbin:agent-docked', expanded: 'true' }, { type: 'xbin:agent-waits', expanded: true }]) assert.equal(dock.dockedOf(bad), null, JSON.stringify(bad));
+  // listen: the chrome's word, only from the framing window
+  const handlers = [], parent = {}, got = [];
+  const win = { parent, addEventListener: (t, h) => handlers.push(h), removeEventListener: () => {} };
+  dock.listen(() => got.push('context'), win, null, (d) => got.push(d));
+  handlers[0]({ source: {}, data: { type: 'xbin:agent-docked', expanded: true } });
+  handlers[0]({ source: parent, data: { type: 'xbin:agent-docked', expanded: true } });
+  assert.deepEqual(got, [{ expanded: true, focus: false }], 'from the chrome that frames the page alone, and not read as a context');
 });
 
 test('dock: a context message read strictly — a tile path or a screen, nothing else', () => {
@@ -341,11 +361,16 @@ test('compose: each card where the conversation made it; nothing lost; the redun
   assert.deepEqual(at('cp1').replace.map((b) => b.kind + ':' + (b.type || '')), ['plan:', 'host:replies'], 'the plan in place of its first call, with Go ahead while nothing started');
   assert.match(at('cp1').replace[0].meta, /^you said go ahead/);
   assert.equal(at('cp2').hide, true, 'a later plan call is hidden');
-  assert.deepEqual(at('cb1').replace.map((b) => b.k), ['ws:brief:4']);
+  // D302: a brief and a request sit at the END of the turn that filed them (here after s1, its last line), in the order
+  // the turn filed them; the calls that filed them are not drawn
+  const end = at('s1').after.map((b) => b.k);
+  assert.deepEqual(end.filter((k) => k !== 'ws:agent:9'), ['ws:brief:4', 'ws:agent:7', 'ws:req:12'], `the end of the turn: ${end}`);
+  assert.equal(at('cb1').hide, true, 'the brief\'s call is not drawn');
+  assert.equal(at('cc1').hide, true, 'the request\'s call is not drawn');
+  assert.equal(at('cb1').replace, null, 'nothing in place of the call');
   // ONE card a start (D250): the brief's card carries its request — no request card beside it — and the tile agent it started follows
-  assert.deepEqual(at('cb1').after.map((b) => b.k), ['ws:agent:7'], 'the tile agent its start started after the brief');
-  assert.equal(at('cb1').replace[0].data.request.id, 11, 'the brief carries its start request');
-  assert.deepEqual(at('cc1').replace.map((b) => b.k), ['ws:req:12'], 'a request in place of the call that filed it');
+  const brief = at('s1').after.find((b) => b.k === 'ws:brief:4');
+  assert.equal(brief.data.request.id, 11, 'the brief carries its start request');
   assert.equal(at('ca1').replace[0].kind, 'ask');
   assert.equal(at('ca1').replace[0].action, null, 'the newest question waits');
   assert.equal(at('s1').hide, true, 'the journal\'s "asked: …" is hidden');
@@ -356,10 +381,11 @@ test('compose: each card where the conversation made it; nothing lost; the redun
   for (const k of ['ws:brief:4', 'ws:req:12', 'ws:agent:7', 'ws:agent:9', 'ws:ref:3', 'ws:ref:2']) assert.equal(placed.filter((x) => x === k).length, 1, `${k} once`);
   assert.equal(placed.filter((x) => x === 'ws:req:11').length, 0, 'a brief\'s start is never a second card');
   assert.deepEqual(at('cc1').after.map((b) => b.k), ['ws:ref:3'], 'a refusal after the call it answers (its callId)');
-  // a host block's version moves with what it shows
-  const v1 = at('cc1').replace[0].v;
+  // a host block's version moves with what it shows — and a decided one stays where it waited (D302)
+  const v1 = at('s1').after.find((b) => b.k === 'ws:req:12').v;
   cards.requests[0].state = 'used';
-  assert.notEqual(compose(blocks, cards, {}, { words: W.W }).at.get('cc1').replace[0].v, v1);
+  const decided = compose(blocks, cards, {}, { words: W.W }).at.get('s1').after.find((b) => b.k === 'ws:req:12');
+  assert.notEqual(decided.v, v1);
   // a tile agent sits after the request that started it, by that request's id (its `request`) — whatever the
   // request's outcome says, and whichever brief it names; one whose request is off the list sits after the
   // tile_agent_start call that filed it (its `callId`); only a row from before those fields is matched by words
@@ -374,19 +400,20 @@ test('compose: each card where the conversation made it; nothing lost; the redun
   const B = compose(blocks, byId, { status: 'idle' }, { words: W.W });
   const where = (k) => [...B.at.entries()].filter(([, e]) => [...(e.replace || []), ...e.after].some((b) => b.k === k)).map(([id]) => id).join();
   assert.equal(where('ws:req:11'), '', 'the start\'s request is its brief\'s card (D250): no card of its own');
-  assert.equal(where('ws:agent:7'), 'cb1', 'a tile agent after the request that started it — its brief\'s card —, by the request\'s id — not after the request whose outcome names "#7"');
+  const next = (L2, k) => { const e = [...L2.at.values()].find((x) => x.after.some((b) => b.k === k)); const i = e ? e.after.findIndex((b) => b.k === k) : -1; return i >= 0 ? e.after[i + 1]?.k : undefined; };
+  assert.equal(next(B, 'ws:brief:4'), 'ws:agent:7', 'a tile agent right after the request that started it — its brief\'s card —, by the request\'s id — not after the request whose outcome names "#7"');
   assert.equal(where('ws:agent:8'), 'ca1', 'its request not on the list: after the call that filed it');
-  assert.notEqual(where('ws:agent:9'), 'cc1', 'a row with neither field is not agent #7: the words of request 12 name another');
+  assert.notEqual(where('ws:agent:9'), where('ws:req:12'), 'a row with neither field is not agent #7: the words of request 12 name another');
   byId.agents[2].id = 7; byId.agents.shift();
-  assert.equal(compose(blocks, byId, {}, { words: W.W }).at.get('cc1').after.some((b) => b.k === 'ws:agent:7'), true, 'a row from before the fields: by the outcome\'s words, as before');
+  assert.equal(next(compose(blocks, byId, {}, { words: W.W }), 'ws:req:12'), 'ws:agent:7', 'a row from before the fields: by the outcome\'s words, as before');
   // without a callId a card is not placed by the tool's words: by its brief, else by time
   const noIds = { briefs: [{ id: 4, tile: 'sales/orders', state: 'draft', createdMs: 0 }], requests: [{ id: 12, kind: 'call', ref: 'rq-12', state: 'pending', createdMs: 0 }] };
   const N = compose(blocks, noIds, { status: 'idle' }, { words: W.W });
   assert.equal(N.at.get('cb1'), undefined, 'a brief without a callId is not matched by "Brief 4 for"');
   assert.ok(!(N.at.get('cc1') || { replace: null }).replace, 'a request without a callId is not matched by "Pending — request 12"');
-  // a callId of a call not in view (an older page of the transcript): by time
+  // a callId of a call not in view (an older page of the transcript): by time — at the end of the turn it follows (m1's: cp1)
   const far = compose(blocks, { requests: [{ id: 12, kind: 'call', ref: 'rq-12', callId: 'gone', state: 'pending', createdMs: 0 }] }, {}, { words: W.W });
-  assert.deepEqual([far.at.get('m1').after.map((b) => b.k), far.at.get('cc1')], [['ws:req:12'], undefined]);
+  assert.deepEqual([far.at.get('cp1').after.map((b) => b.k), far.at.get('m1'), far.at.get('cc1')], [['ws:req:12'], undefined, undefined]);
   // no transcript yet: everything at the tail
   assert.equal(compose([], cards, {}, { words: W.W }).tail.length, 8, '(the start\'s request rides its brief\'s card)');
   // a redirect: a card of its own, carrying the tile and the person's own words before it
@@ -395,6 +422,52 @@ test('compose: each card where the conversation made it; nothing lost; the redun
   assert.deepEqual([R.type, R.data.tile, R.data.draft, R.data.waits], ['redirect', 'sales/orders', 'change line 40 in export.go', true]);
   const C = compose(red, { ask: { callId: 'r1', kind: 'cant', question: 'Q', choices: ['nearest'] } }, {}, { words: W.W }).at.get('cr1').replace[0];
   assert.deepEqual([C.type, C.data.choices], ['cant', ['nearest']], 'the cards\' ask wins over the call\'s arguments');
+});
+
+test('compose: a request waits at the end of the turn that filed it — the tail while it runs, after its last line once it ended, there when decided; what waits, oldest first (D302)', () => {
+  const A = '0123456789abcdef01234567', B = 'fedcba9876543210fedcba98', C = '00000000000000000000000c';
+  const blocks = [
+    { k: 'user', id: 'm1', text: 'set the note' },
+    tool('c1', 'tile_call', 'Pending — request 1 waits for your person\'s decision'),
+    { k: 'assistant', id: 'x1', text: 'That needs your approval. Nothing has run yet.' },
+  ];
+  const req = (x) => ({ id: 1, kind: 'call', ref: A, callId: 'c1', state: 'pending', createdMs: 0, ...x });
+  // the turn still runs: below whatever the agent writes next — the tail; the call's own row is not drawn
+  let L = compose(blocks, { requests: [req()] }, { status: 'running' }, { words: W.W });
+  assert.deepEqual([L.tail.map((b) => b.k), L.at.get('cc1').hide, L.at.get('x1')], [['ws:req:1'], true, undefined]);
+  // a line in flight (the model still writing) is no line yet: still the tail
+  L = compose([...blocks, { k: 'draft', id: 'draft-text', text: 'and…' }], { requests: [req()] }, { status: 'running' }, { words: W.W });
+  assert.deepEqual(L.tail.map((b) => b.k), ['ws:req:1']);
+  // ended: after its last line — the agent's summary — not in place of the call
+  L = compose(blocks, { requests: [req()] }, { status: 'idle' }, { words: W.W });
+  assert.deepEqual([L.tail.length, L.at.get('x1').after.map((b) => b.k), L.at.get('cc1').replace], [0, ['ws:req:1'], null]);
+  // xbin's word that it was decided starts a new turn: the card stays where it waited, the record of what came of it
+  const later = [...blocks, { k: 'user', id: 'u2', text: '[workspace updates — 10:02]\nrequest 1 was allowed' }, { k: 'assistant', id: 'x2', text: 'Done.' }];
+  for (const run of [{ status: 'running' }, { status: 'idle' }]) {
+    L = compose(later, { requests: [req({ state: 'used' })] }, run, { words: W.W });
+    assert.deepEqual([L.at.get('x1').after.map((b) => b.k), L.tail.length, L.at.get('x2')], [['ws:req:1'], 0, undefined], `decided, the next turn ${run.status}`);
+  }
+  // …and the person's next message ends a turn the same way
+  L = compose([...blocks, { k: 'user', id: 'u3', text: 'and the other one' }], { requests: [req()] }, { status: 'running' }, { words: W.W });
+  assert.deepEqual([L.at.get('x1').after.map((b) => b.k), L.tail.length], [['ws:req:1'], 0]);
+  // two filed in one turn: in the order the turn filed them; a plan of admin changes is placed the same way
+  const two = [...blocks.slice(0, 2), tool('c2', 'change_admin', 'Pending — plan 2'), blocks[2]];
+  L = compose(two, { requests: [req({ createdMs: 5 }), { id: 2, kind: 'changeset', ref: B, callId: 'c2', state: 'proposed', createdMs: 4 }] }, { status: 'idle' }, { words: W.W });
+  assert.deepEqual([L.at.get('x1').after.map((b) => b.k), L.at.get('cc2').hide], [['ws:req:1', 'ws:req:2'], true]);
+  // what waits here, oldest first: xbind's ids of the pending requests and proposed plans — a brief's start among
+  // them, not one the brief's own button confirms, nothing decided
+  L = compose(two, { briefs: [{ id: 9, tile: 'a/b', state: 'asked', createdMs: 1 }],
+    requests: [req({ createdMs: 5 }), { id: 2, kind: 'changeset', ref: B, callId: 'c2', state: 'proposed', createdMs: 4 }, { id: 3, kind: 'session', ref: C, brief: 9, state: 'pending', createdMs: 2 },
+      { id: 4, kind: 'session', ref: 'brief:9', brief: 9, state: 'pending', createdMs: 3 }, { id: 5, kind: 'call', ref: 'ffffffffffffffffffffffff', state: 'used', createdMs: 6 }] }, { status: 'idle' }, { words: W.W });
+  assert.deepEqual(L.waits, [{ kind: 'request', id: C }, { kind: 'changeset', id: B }, { kind: 'request', id: A }]);
+  assert.deepEqual(compose([], {}, {}, { words: W.W }).waits, []);
+});
+
+test('composer: while xbin\'s chrome docks an approval, the box asks for something else (D302)', () => {
+  assert.equal(W.composerState({ empty: false, waits: true }).placeholder, 'Or ask for something else…');
+  assert.equal(W.composerState({ empty: false, waits: true, asking: true }).placeholder, W.W.placeholderQuestion, 'the agent\'s question is answered here first');
+  assert.equal(W.composerState({ empty: false, waits: true, paused: true }).placeholder, W.W.paused);
+  assert.equal(W.composerState({ empty: false }).placeholder, W.W.placeholderLater);
 });
 
 test('a question: choices with something else, answered by the next message', () => {

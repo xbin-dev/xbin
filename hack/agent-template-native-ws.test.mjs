@@ -76,8 +76,9 @@ test('the conversation: the agent\'s cards where it made them, a request and a t
   // (a brief's start is its brief's card — one item a pending act, D250 — never a request node beside it)
   assert.deepEqual(reqs.map((n) => n.p), [{ id: 'rq-12', kind: 'call' }]);
   assert.deepEqual(reqs.map((n) => n.e || []), [[]], 'a request node takes no event of the tile\'s');
-  // a tile agent is xbind's session, by id
-  assert.deepEqual(all(t.root, { t: 'session' }).map((n) => n.p), [{ id: 'ts-7', tile: 'sales/orders' }, { id: 'ts-8', tile: 'sales/invoices' }]);
+  // a tile agent is xbind's session, by id — #8 (of no request or brief) where it started in time, #7 after the brief
+  // whose start started it, which sits at the end of the turn that wrote it (D302: ws/place.js, the web's placing)
+  assert.deepEqual(all(t.root, { t: 'session' }).map((n) => n.p), [{ id: 'ts-8', tile: 'sales/invoices' }, { id: 'ts-7', tile: 'sales/orders' }]);
   // the brief that started one, and xbin's refusal with the ways forward
   const brief = find(t, { t: 'card', p: { title: 'Brief for Orders’ agent' } });
   assert.equal(brief.p.badge, 'Started');
@@ -274,7 +275,7 @@ test('the brief: editable, and its one button files the start and asks the app t
   // what it will run on, from xbind: each fact its own element (D250), never one line joined with "·"
   assert.ok(find(card, { t: 'text', p: { text: 'Claude Code' } }) && find(card, { t: 'text', p: { text: 'asks before acting' } }), 'what it will run on, from xbind');
   assert.ok(!JSON.stringify(card).includes('·'), 'no "·" on the brief');
-  assert.deepEqual(all(find(r.snapshots.editing, { t: 'card' }), { t: 'field' }).map((f) => [f.p.label, f.p.kind]), [['Goal', 'multiline'], ['Done when', 'multiline'], ['Leave alone', 'multiline'], ['Check by', 'multiline']]);
+  assert.deepEqual(all(find(r.snapshots.editing, { t: 'card', p: { title: 'Brief for Orders’ agent' } }), { t: 'field' }).map((f) => [f.p.label, f.p.kind]), [['Goal', 'multiline'], ['Done when', 'multiline'], ['Leave alone', 'multiline'], ['Check by', 'multiline']]);
   assert.equal(JSON.parse(sent(r, 'PUT', /\/briefs\/4$/)[0].body).goal, 'Export as CSV and XLSX');
   assert.equal(sent(r, 'POST', /\/briefs\/4\/start$/).length, 1);
   assert.deepEqual(r.asked, [{ type: 'xbin:agent-open-request', id: 'rq-brief-4' }], 'the app opens xbind\'s request by its id');

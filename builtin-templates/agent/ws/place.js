@@ -3,13 +3,18 @@
 // (model/fold.js); what the agent started or asked for lives beside it, in
 // the session's cards (GET /ws/sessions/{id}/cards: requests, tile agents,
 // briefs, the plan). compose() puts each card where the conversation made
-// it — in place of the tool call that made it (the card's callId), after
-// the request that started it (a tile agent's `request`), or after the
-// line it follows in time — and says which rows the cards make
-// redundant (the journal's "asked: …" beside a question card, a plan's
-// later updates). The window of
-// rows stays the fold's (a row may draw several cards, or nothing), so the
-// session's paging is untouched. Pure: node-tested.
+// it — a request, a plan of admin changes and a brief at the END of the
+// turn that filed them (D302: after what the agent wrote about it, never
+// before its summary; at the tail while that turn still runs; a decided one
+// stays there as its record), the tool call that filed it no longer drawn;
+// a question and the steps plan in place of their call; a tile agent after
+// the request that started it (its `request`); a refusal after the call it
+// answers; else after the line it follows in time — and says which rows
+// the cards make redundant (the journal's "asked: …" beside a question
+// card, a plan's later updates), and which requests wait in this
+// conversation (`waits`: what xbin's chrome may dock where the input is).
+// The window of rows stays the fold's (a row may draw several cards, or
+// nothing), so the session's paging is untouched. Pure: node-tested.
 import { planBlock, refusalCard, clock } from './words.js';
 
 /** UPDATES: how the backend heads what xbin and the tile agents report (coord_workspace.go wsUpdatesHead). */
@@ -66,14 +71,21 @@ export function askBlock(b, answer, live, words, q = askOf(b, null)) {
     action: settled ? 'accept' : !live ? 'cancel' : null, by: settled ? 'you' : !live ? 'agent' : null, content: picked };
 }
 
+/** reviewable(q): a request xbin's chrome can open — xbind's own id (`ref`), not one the brief's own button confirms. */
+export const reviewable = (q) => !!(q && q.ref && !/^(brief|resume):/.test(q.ref));
+
 /**
- * compose(blocks, cards, run, opts) → {at, tail, live, plan}:
+ * compose(blocks, cards, run, opts) → {at, tail, live, plan, waits}:
  *   at    fold block id → {hide, replace: [block], after: [block], rev}
  *   tail  cards with no line held to sit after (the transcript is paged, or
- *         empty): drawn at its end
+ *         empty, or the turn that filed them still runs): drawn at its end
  *   live  what waits in the conversation: {ask: the question's block,
  *         brief: a brief waits for the person}
  *   plan  the plan block (null: none), with waitsForGo
+ *   waits what waits for the person's approval in this conversation, oldest
+ *         first: [{kind: 'request' | 'changeset', id}] — xbind's ids (`ref`)
+ *         of the pending requests and proposed change sets, a brief's start
+ *         among them (D302: the chrome docks them where the input is)
  * blocks are the fold's (model/fold.js: k, id, name, callId, args, result,
  * created, text); cards GET /ws/sessions/{id}/cards; run the run (status,
  * pendingState); opts {words, goAheadAt} — W of words.js, and (for a test)
@@ -92,11 +104,35 @@ export function compose(blocks, cards, run, opts = {}) {
   const times = new Map();
   let t = 0;
   for (const b of list) { if (b.created) t = b.created * 1000; times.set(b.id, t); }
+  const drafty = (b) => b.k === 'draft' || String(b.id).startsWith('draft-'); // the call in flight: not a line yet
   const anchorAt = (ms) => {
     let id = null;
-    for (const b of list) { if (b.k === 'draft' || String(b.id).startsWith('draft-')) continue; if (times.get(b.id) <= ms) id = b.id; else if (times.get(b.id)) break; }
+    for (const b of list) { if (drafty(b)) continue; if (times.get(b.id) <= ms) id = b.id; else if (times.get(b.id)) break; }
     return id;
   };
+  // turns (D302): a turn ends at the next person's message or xbin's "[workspace updates — …]" — both user-role
+  // messages. ends: a block's id → the last block of its turn; null for the last turn while it still runs (its cards
+  // sit at the tail, below whatever the agent writes next)
+  const running = ['running', 'awaiting', 'sleeping'].includes(r.status);
+  const ends = new Map();
+  {
+    let end = null, last = true;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const b = list[i];
+      if (drafty(b)) continue;
+      if (end == null) end = b.id;
+      ends.set(b.id, last && running ? null : end);
+      if (b.k === 'user') { end = null; last = false; }
+    }
+  }
+  const index = new Map(list.map((b, i) => [b.id, i]));
+  // a card at the end of the turn its anchor is in: placed last of all, so it follows that line's own cards (a
+  // refusal of the call), in the order the turn filed them; a tile agent rides just after its request's card
+  const late = [];
+  let seq = 0;
+  // (an anchor that is no line yet — the call in flight — is the running turn's: the tail)
+  const lateAt = (anchor) => ({ at: anchor != null && ends.has(anchor) ? ends.get(anchor) : null, n: anchor == null ? Infinity : index.get(anchor) ?? Infinity, s: seq++ });
+  const placeLate = (blk, pos, sub = 0) => late.push({ blk, pos, sub });
   // where each card goes: an anchor id (replace or after), or the tail
   const place = (blk, anchor, how = 'after') => {
     if (!anchor) { tail.push(blk); return; }
@@ -154,10 +190,10 @@ export function compose(blocks, cards, run, opts = {}) {
   }
   for (const b of list) if (b.k === 'step' && b.kind === 'ask' && (!b.detail || b.detail.kind === 'ask_user' || !b.detail.kind)) slot(b.id).hide = true;
 
-  // briefs: in place of the tile_agent_brief call that wrote them (their callId), else by time. ONE card a start
-  // (D250): a brief's card carries its latest request — waiting, or what came of it — and no request card of
-  // its own is drawn beside it
-  const briefAt = new Map(); // brief id → its card's anchor
+  // briefs: at the end of the turn whose tile_agent_brief call wrote them (their callId; the call's own row is not
+  // drawn), else of the turn they follow in time. ONE card a start (D250): a brief's card carries its latest
+  // request — waiting, or what came of it — and no request card of its own is drawn beside it
+  const briefAt = new Map(); // brief id → its card's place (lateAt)
   const briefs = Array.isArray(c.briefs) ? c.briefs : [];
   const reqsAll = Array.isArray(c.requests) ? c.requests : [];
   const ofBrief = new Map(); // brief id → its latest request
@@ -165,21 +201,24 @@ export function compose(blocks, cards, run, opts = {}) {
   for (const br of briefs) {
     const call = br.callId && byCall.get(br.callId);
     const blk = host('brief', 'ws:brief:' + br.id, ofBrief.has(br.id) ? { ...br, request: ofBrief.get(br.id) } : br);
-    if (call) { place(blk, call.id, 'replace'); briefAt.set(br.id, call.id); } else { const a = anchorAt(br.createdMs || 0); place(blk, a); briefAt.set(br.id, a); }
+    if (call) slot(call.id).hide = true;
+    const pos = lateAt(call ? call.id : anchorAt(br.createdMs || 0));
+    placeLate(blk, pos);
+    briefAt.set(br.id, pos);
   }
 
-  // requests: in place of the tool call that filed them (their callId), else after their brief's card (the brief's
-  // Start filed it), else by time
-  const reqAt = new Map();
+  // requests (a call, a start, a new tile, a plan of admin changes): at the end of the turn whose tool call filed
+  // them (their callId; the call's own row is not drawn), else of the turn they follow in time — waiting, or decided:
+  // a card never moves when it is decided (D302)
+  const reqAt = new Map(); // request id → its card's place (lateAt)
   const reqs = (Array.isArray(c.requests) ? c.requests : []).slice().sort((a, b) => (a.createdMs || 0) - (b.createdMs || 0) || a.id - b.id);
   for (const q of reqs) {
     if (q.brief && briefAt.has(q.brief)) { reqAt.set(q.id, briefAt.get(q.brief)); continue; } // its brief's card is the one card (D250)
-    const blk = host('request', 'ws:req:' + q.id, q);
     const call = q.callId && byCall.get(q.callId);
-    if (call && !(at.get(call.id) && at.get(call.id).replace)) { place(blk, call.id, 'replace'); reqAt.set(q.id, call.id); continue; }
-    const a = call ? call.id : q.brief && briefAt.has(q.brief) ? briefAt.get(q.brief) : anchorAt(q.createdMs || 0);
-    place(blk, a);
-    reqAt.set(q.id, a);
+    if (call) slot(call.id).hide = true;
+    const pos = lateAt(call ? call.id : anchorAt(q.createdMs || 0));
+    placeLate(host('request', 'ws:req:' + q.id, q), pos);
+    reqAt.set(q.id, pos);
   }
 
   // tile agents: after the request that started them — by its id (the agent's `request`), else after the
@@ -192,8 +231,8 @@ export function compose(blocks, cards, run, opts = {}) {
     const q = a.request ? reqs.find((x) => x.id === a.request)
       : a.callId ? null
       : reqs.find((x) => num(/tile agent #(\d+) started/, x.outcome) === a.id) || reqs.find((x) => x.kind === 'session' && a.brief && x.brief === a.brief && x.state === 'used');
-    const anchor = q ? reqAt.get(q.id) : call ? call.id : a.brief && briefAt.has(a.brief) ? briefAt.get(a.brief) : anchorAt(a.startedMs || 0);
-    place(blk, anchor);
+    const pos = q ? reqAt.get(q.id) : !call && a.brief && briefAt.has(a.brief) ? briefAt.get(a.brief) : null;
+    if (pos) placeLate(blk, pos, 1); else place(blk, call ? call.id : anchorAt(a.startedMs || 0));
   }
 
   // what xbin refused (cards.refusals: the call it answers, its kind): a card after the call, else by time
@@ -202,7 +241,14 @@ export function compose(blocks, cards, run, opts = {}) {
     place(host('refusal', 'ws:ref:' + (f.id || f.callId), f), call ? call.id : anchorAt(f.createdMs || 0));
   }
 
+  // the end-of-turn cards, last: after the line's own cards, in the order their turn filed them
+  late.sort((a, b) => a.pos.n - b.pos.n || a.pos.s - b.pos.s || a.sub - b.sub);
+  for (const x of late) place(x.blk, x.pos.at);
+
   for (const [, e] of at) e.rev = [e.hide ? 'h' : '', ...(e.replace || []).map((x) => x.k + '@' + x.v), ...e.after.map((x) => x.k + '@' + x.v)].join(',');
   const briefWaits = briefs.some((b) => b.state === 'draft' || b.state === 'asked');
-  return { at, tail, live: { ask: live, brief: briefWaits }, plan };
+  // what waits for the person's approval here, oldest first: xbind's ids, for the chrome to dock (D302)
+  const waits = reqs.filter((q) => reviewable(q) && (q.state === 'pending' || q.state === 'proposed'))
+    .map((q) => ({ kind: q.kind === 'changeset' ? 'changeset' : 'request', id: q.ref }));
+  return { at, tail, live: { ask: live, brief: briefWaits }, plan, waits };
 }

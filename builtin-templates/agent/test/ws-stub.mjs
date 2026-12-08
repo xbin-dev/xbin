@@ -14,7 +14,8 @@
 // and records every call in window.__calls; the live stream is driven with
 // window.__push(event), window.__bye() (the backend is being replaced) and
 // window.__drop(on) (the connection is lost until __drop(false)). Messages
-// the page posts to its chrome land in window.__posted; window.__event(e)
+// the page posts to its chrome land in window.__posted — what waits here
+// (xbin:agent-waits, D302) in window.__waits; window.__event(e)
 // feeds xbin.events (xbind's /ws/events: `delegate`).
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -48,9 +49,15 @@ export function WS_STUB(seed) {
   const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
   window.__calls = [];
   window.__posted = [];
+  window.__waits = [];
   window.__seed = seed;
-  // what the page posts to the chrome (at the top level the page is its own parent)
-  window.addEventListener('message', (e) => { if (e.data && typeof e.data.type === 'string' && e.data.type !== 'xbin:agent-context') window.__posted.push(e.data); });
+  // what the page posts to the chrome (at the top level the page is its own parent): what waits here (D302) apart, and
+  // never what the chrome says to the page (a test posts those as the chrome)
+  window.addEventListener('message', (e) => {
+    const t = e.data && typeof e.data.type === 'string' ? e.data.type : '';
+    if (t === 'xbin:agent-waits') window.__waits.push(e.data);
+    else if (t && t !== 'xbin:agent-context' && t !== 'xbin:agent-docked') window.__posted.push(e.data);
+  });
   const streams = new Set();
   let seq = 100, dropped = false;
   const enc = (o) => new TextEncoder().encode(`id: g.${o.seq || ++seq}\ndata: ${JSON.stringify(o)}\n\n`);

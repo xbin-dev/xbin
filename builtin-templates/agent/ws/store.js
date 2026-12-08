@@ -25,13 +25,13 @@ import { busy } from '../model/fold.js';
 import { ws, state as readState } from './api.js';
 import * as dock from './dock.js';
 import { W, CHOICES, quotaOf, composerState, clock, slug as slugOf, agentCard, requestCard, possessive } from './words.js';
-import { compose } from './place.js';
+import { compose, reviewable } from './place.js';
 import * as SM from './scope-model.js';
 
 export const errOf = (r, dflt) => (r && r.data && r.data.error) || dflt || `error ${r ? r.status : ''}`;
 
-/** A request the chrome can open: xbind's own id (`ref`), not one the brief's own button confirms. */
-export const reviewable = (q) => !!(q && q.ref && !/^(brief|resume):/.test(q.ref));
+/** A request the chrome can open: xbind's own id (`ref`), not one the brief's own button confirms (ws/place.js). */
+export { reviewable };
 
 export function createStore({ paint = () => {}, post = () => false, frame = null, hooks = {} } = {}) {
   const S = {
@@ -44,9 +44,11 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     context: null, drafts: new Map(), sending: false, sendErr: '', heldErr: '',
     conn0: 'live', lostAt: 0, updating: false, afterUpdate: null, loadedAt: 0,
     bags: new Map(), rev: 0, narrow: false, said: '',
+    // xbin's chrome docks what waits where the input is (D302): it said it can (dockAware), and whether it shows one now
+    dockAware: false, docked: false, awaitTurn: false,
   };
   const hook = (name, ...a) => (typeof hooks[name] === 'function' ? hooks[name](...a) : undefined);
-  let layout = { at: new Map(), tail: [], live: {}, plan: null };
+  let layout = { at: new Map(), tail: [], live: {}, plan: null, waits: [] };
 
   // a refresh asked for by several events in a row is one read
   const timers = {};
@@ -209,6 +211,11 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     S.context = null;
     if ((S.drafts.get(S.sel) || '').trim() === text) S.drafts.set(S.sel, '');
     S.whatCan = false;
+    // the turn this message starts counts as running from here, before the run says so: an approval that waits is not
+    // put in the composer's place between the send and the turn (D302)
+    S.awaitTurn = true;
+    clearTimeout(timers.awaitTurn);
+    timers.awaitTurn = setTimeout(() => { S.awaitTurn = false; paint(); }, 10000);
     paint();
     return true;
   }
@@ -222,7 +229,32 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
       paused: paused(), off: delegation().workspace === false,
       quota: quotaOf(S.state), conn: session.conn, updating: S.updating, offline: offline(),
       empty: !blocks.some((b) => b.k === 'user'), asking: !!(layout.live && layout.live.ask), brief: !!(layout.live && layout.live.brief),
+      waits: S.dockAware && waits().length > 0,
     });
+  }
+
+  // ---- what waits, docked by xbin's chrome where the input is (D302) ---------------------------------
+
+  /** waits(): what waits for the person's approval in the conversation in view, oldest first — [{kind, id}] (xbind's ids). */
+  const waits = () => (S.sel != null && S.view === 'chat' && layout.waits) || [];
+  /**
+   * dockWaits(): what the chrome is told (ws/dock.js waitsMessage) — the ids
+   * of what waits here, whether the agent's turn runs, whether the composer
+   * holds a draft: it decides whether to show the approval in the input's
+   * place. Nothing else of the page reaches it.
+   */
+  function dockWaits() {
+    const v = session.current();
+    const running = !!(v && busy(v.run.status));
+    if (running) S.awaitTurn = false; // (the turn a message started is seen running: the run says it from here)
+    const queued = v ? session.queued().length > 0 : false; // (a message queued for when the turn ends starts the next one)
+    return { ids: waits().map((w) => w.id), busy: running || queued || S.sending || !!S.awaitTurn, draft: !!String(S.drafts.get(S.sel) || '').trim() };
+  }
+  /** onDocked({expanded}): the chrome shows (or no longer shows) an approval in the input's place — the composer hides meanwhile. */
+  function onDocked(d) {
+    S.dockAware = true;
+    S.docked = !!d.expanded;
+    paint();
   }
 
   /** hint(): the standing line under the composer — a state's note, else the nudge until the first message ('' after). */
@@ -558,7 +590,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
   return {
     S, session, bag, soon, get layout() { return layout; }, place,
     loadState, loadSessions, loadCards, loadConnection, loadEmpty, current, select, boot, announce,
-    offline, paused, delegation, fill, send, stop, takeBack, composerNow, hint, hasUserMessage, replies, reply,
+    offline, paused, delegation, fill, send, stop, takeBack, composerNow, hint, hasUserMessage, replies, reply, waits, dockWaits, onDocked,
     tileName, onContext, dropContext, contextNow, review, openNeeds, chrome: (msg) => post(msg), startDefaults, signIn, signinsChanged, briefSave, briefStart,
     openScope, models, scope, counts, isPrivate, budget, sessions, openNotebook, notebook, showWhatCan,
     banners, needs, working, wire, busy: () => { const v = session.current(); return !!(v && busy(v.run.status)); },
