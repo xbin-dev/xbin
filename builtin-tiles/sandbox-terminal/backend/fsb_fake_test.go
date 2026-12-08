@@ -1934,6 +1934,13 @@ func (m *fsbManager) execOutput(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	st, code, sig := e.State, e.ExitCode, e.Signal
 	m.mu.Unlock()
+	if st != "running" {
+		// An ended exec's answer is all of its stream, and it may have ended
+		// after those bytes were read: what it wrote meanwhile is in the ring
+		// by now (reap ends it after its last byte), so read again, without
+		// waiting — else "exited" comes with a total short of its output.
+		start, end, total, ringStart, data = ring.read(r.Context(), since, limit, 0)
+	}
 	out := map[string]any{"start": start, "end": end, "total": total, "ringStart": ringStart,
 		"encoding": enc, "state": st, "exitCode": code, "signal": sig}
 	if enc == "base64" {
