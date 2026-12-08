@@ -333,7 +333,7 @@ function menuHTML(items, { small, phone, title }) {
 }
 
 // ---- the agent's conversation: what the person and the agent said, a plan's card, a tile agent's card ----
-// (ws/cards.js: a plan that waits is the marker "Waiting for your approval ↑ open it" and its title; a decided one
+// (ws/cards.js: a plan that waits is the quiet marker line "Waiting for your approval", Show it, and its title (D302); a decided one
 // says how many of its changes were applied, lists each line with its outcome, and Open)
 function itemHTML(it) {
   switch (it.kind) {
@@ -342,7 +342,7 @@ function itemHTML(it) {
     case 'plan': {
       const p = PLANS[it.plan];
       if (!it.res) {
-        return `<div class="it card plan waits" data-plan="${it.plan}"><div class="mkr" data-k="rev-${it.plan}">${I('shield')}<span>Waiting for your approval</span><span>↑</span><span class="mu">open it</span></div>
+        return `<div class="it card plan waits" data-plan="${it.plan}"><div class="mkr" data-k="rev-${it.plan}">${I('shield')}<span>Waiting for your approval</span><span class="mu">Show it</span></div>
           <div class="parts"><i class="ln w3"></i><i class="ln w1"></i></div><div class="what">${p.title}</div></div>`;
       }
       return `<div class="it card plan" data-plan="${it.plan}"><div class="ch">${I('shield')}<b>${it.head}</b><i class="ln tm"></i></div><div class="what">${p.title}</div>

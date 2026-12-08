@@ -313,8 +313,16 @@ async function importRefusals(browser) {
     const failing = await until(async () => { const v = await src((s) => s.view); return row(v, 'fetch') ? v : null; }, 60000);
     const fetchRow = row(failing, 'fetch');
     check(/^xbind couldn't fetch this repository: .+\.$/.test(fetchRow?.text || '') && !/remote:/.test(fetchRow?.text || ''), `the Fetching row says why, in xbind's words (${fetchRow?.text})`);
-    check(/^It tries again in (1 hour|60 minutes|59 minutes)\.$/.test(fetchRow?.sub || ''), `…and when xbind tries again (${fetchRow?.sub})`);
-    check(failing?.kind === 'available' && /It installs by itself in (1 hour|60 minutes|59 minutes)\.$/.test(failing.box?.text || ''), `the version waits for that, not "Installing" (${failing?.kind}: ${failing?.box?.text})`);
+    // when it tries again is the earlier of an hour after the failure and the tile's own daily instant (imports.RetryAt),
+    // so the words depend on the time of day: "in 1 hour" for 23 hours of it, fewer minutes in the hour before that
+    // instant. The pass reads the instant from xbind and holds the row to it, whatever the hour it runs at.
+    const held = await (await admin.ctx.request.get(`${URL}/api/xbin/imports?tile=${encodeURIComponent(TILE)}`)).json().catch(() => null);
+    const left = (Date.parse(held?.items?.[0]?.state?.fetch?.next || '') - Date.now()) / 60000;
+    const inWords = (m) => (m < 1 ? 'in a moment' : m < 60 ? `in ${m} minute${m === 1 ? '' : 's'}` : 'in 1 hour'); // (import-model.js inTime, under 90 minutes)
+    const may = new Set([-1, 0, 1].map((d) => inWords(Math.round(left) + d))); // (the view was drawn a moment before this read)
+    const when = (/^It tries again (.+)\.$/.exec(fetchRow?.sub || '') || [])[1] || '';
+    check(left > -1 && left <= 60.2 && may.has(when), `…and when xbind tries again: within the hour, the instant its state holds (${fetchRow?.sub}; ${Number.isFinite(left) ? left.toFixed(1) : '?'} min away)`);
+    check(failing?.kind === 'available' && !!when && (failing.box?.text || '').endsWith(`It installs by itself ${when}.`), `the version waits for that, not "Installing" (${failing?.kind}: ${failing?.box?.text})`);
     check(row(failing, 'version')?.text === 'tasks-v1.0.0', 'main still runs tasks-v1.0.0');
     await settle(admin.page);
     await ishot(admin.page.locator(`${sel} .pop`).first(), `r2-reach-fetch-failing-${THEME}`);

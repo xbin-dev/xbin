@@ -296,7 +296,7 @@ async function planWordsCheck(f, check) {
     [changes, "${stateText(it, 'after') ?? '—'}${change}</div>"],
     [changes, '<dt>Mode</dt>'], [changes, '<dt>Coding agent</dt>'], [changes, '<dt>Network</dt>'], [changes, '<dt>What it will be told</dt>'], [changes, 'sent exactly like this'],
     [changes, '<span class="lb">Before</span>'], [changes, '<span class="lb">After</span>'], [changes, "Agent's reason — not checked by xbin"], [changes, "The agent's title — not checked by xbin"],
-    [changes, '${it.undoByHand}.'], [cards, '<span aria-hidden="true">↑</span>']];
+    [changes, '${it.undoByHand}.'], [cards, '<b>${W.marker}</b>'], [cards, '>${W.markerShow}</button>']];
   const missing = lits.filter(([src, l]) => !src.includes(l)).map(([, l]) => l);
   check(!missing.length, `the review's and the cards' fixed words and xbind's format strings the tour draws are in the product's sources (${JSON.stringify(missing)} missing)`);
   const agent = WS.harness('claude'), rows = CW.sessionRows({ preview: { session: { asks: false, mode: 'auto', providerName: agent } } });
@@ -354,7 +354,7 @@ async function planWordsCheck(f, check) {
   await f.click('.steps .st[data-step="2"]');
   await sleep(120);
   let c = await readCards(f);
-  eq('p1 marker', (c.p1?.marker || []).join(' '), `${WS.W.marker} ↑ ${WS.W.markerOpen}`);
+  eq('p1 marker', (c.p1?.marker || []).join(' '), `${WS.W.marker} ${WS.W.markerShow}`);
   await f.click('.steps .st[data-step="7"]');
   await sleep(120);
   c = await readCards(f);
