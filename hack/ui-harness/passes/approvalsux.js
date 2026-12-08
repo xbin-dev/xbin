@@ -86,14 +86,17 @@ async function sheetChecks(check, P, label) {
   const from = await P.$$eval(`${SHEET} [data-from]`, (els) => els.map((e) => `${e.dataset.from}: ${e.textContent.trim()}`));
   check(from.length === 3, `${label}: each pick says where it came from (${JSON.stringify(from)})`);
   const before = await P.$eval(`${SHEET} [data-select="mode"]`, (e) => e.value);
+  const preset = await P.$eval(`${SHEET} [data-select="harness"]`, (e) => e.value);
   // the person switches the coding agent — the owner's switch to OpenCode: the scripted agent here, which names no default mode
   const opts = await P.$$eval(`${SHEET} [data-select="harness"] option`, (os) => os.map((o) => o.value));
   check(opts.includes(FAKE), `${label}: the coding agents the tile allows, ${FAKE} among them (${JSON.stringify(opts)})`);
+  // nobody named one, nobody is signed in to one, the workspace's model serves coding agents here: xbin's default is OpenCode (D300), in the mode it opens in itself
+  if (opts.includes('opencode')) check(preset === 'opencode' && before === '', `${label}: xbin's default on the workspace's model is OpenCode, in its own mode (D300) (${preset}, mode ${JSON.stringify(before)})`);
   await P.selectOption(`${SHEET} [data-select="harness"]`, FAKE);
   await sleep(300);
   const mode = await P.$eval(`${SHEET} [data-select="mode"]`, (e) => e.value);
   const from2 = await P.$$eval(`${SHEET} [data-from]`, (els) => Object.fromEntries(els.map((e) => [e.dataset.from, e.textContent.trim()])));
-  check(mode === 'auto' && before !== '', `${label}: picking a coding agent with no default mode (OpenCode's case) preselects its work mode, which acts without asking (D251) (${before} → ${mode})`);
+  check(mode === 'auto', `${label}: picking a coding agent with no default mode (OpenCode's case) preselects its work mode, which acts without asking (D251) (${before} → ${mode})`);
   check(/your pick/.test(from2.harness || ''), `${label}: the coding agent is the person's pick (${JSON.stringify(from2)})`);
   const chip = async () => P.$eval(`${SHEET} [data-mode-chip]`, (e) => e.textContent.trim()).catch(() => '');
   const fact = async () => P.$eval(`${SHEET} [data-mode-fact]`, (e) => e.textContent.trim()).catch(() => '');
