@@ -342,7 +342,7 @@ test('D233: the workspace agent\'s nodes are drawn; request and session are plac
   const have = new Set(drawn.keys);
   assert.deepEqual([...visible(tree.root)].filter((k) => !have.has(k)), [], 'nodes not drawn');
   assert.equal(drawn.unknown, 0, 'no placeholder primitive or icon');
-  assert.equal(drawn.stubs.length, 6);
+  assert.equal(drawn.stubs.length, 7, 'six in the transcript, and the one that waits docked above the composer (request rev 2, D302)');
   assert.ok(drawn.stubs.every(([controls, says]) => controls === 0 && says), 'a request or session draws no control here');
   // the plan: numbers, a tag a step, the quiet line beside the title
   assert.equal(await root.locator('xb-plan .pl-tag').count(), 5);

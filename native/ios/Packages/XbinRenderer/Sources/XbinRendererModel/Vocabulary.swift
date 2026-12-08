@@ -32,10 +32,11 @@ public enum XbinVocabulary {
         // transcript rev 3 — card, request and session as children, the
         // empty slot; question rev 2 — rows, "Something else", pages; plan
         // rev 2 — tags, numbers, a note; composer rev 2 — context chips,
-        // quick replies, a hint; and card, connection, request, session)
+        // quick replies, a hint; and card, connection, request, session;
+        // request rev 2, D302: docked above the composer)
         "transcript": 3, "message": 1, "thinking": 1, "toolcard": 1, "approval": 1, "question": 2,
         "plan": 2, "diff": 1, "activity": 1, "step": 1, "composer": 2,
-        "card": 1, "connection": 1, "request": 1, "session": 1,
+        "card": 1, "connection": 1, "request": 2, "session": 1,
         // 8.5 escape hatches (canvas rev 2, D208: fill, zoom, link)
         "terminal": 1, "canvas": 2,
     ]

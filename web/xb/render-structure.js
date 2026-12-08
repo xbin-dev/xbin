@@ -75,7 +75,8 @@ function screen(n, cx) {
   const trail = toolbarAt(all, 'trailing');
   const lead = toolbarAt(all, 'leading');
   const bottom = toolbarAt(all, 'bottom');
-  const docked = all.filter((c) => c.t === 'composer' || (c.t === 'tabs' && P(c).style === 'bar'));
+  // (a `request` with `dock`, rev 2 — the pending approval, D302 — docks above the composer, in the screen's order)
+  const docked = all.filter((c) => c.t === 'composer' || (c.t === 'tabs' && P(c).style === 'bar') || (c.t === 'request' && P(c).dock === true));
   const body = all.filter((c) => c.t !== 'toolbar' && !docked.includes(c));
   const chat = body.some((c) => c.t === 'transcript');
   // a canvas that fills (rev 2): the screen doesn't scroll around it — the

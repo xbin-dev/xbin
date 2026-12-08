@@ -25,6 +25,21 @@ import XbinCore
         #expect(screen.sheets.isEmpty && screen.drawers.isEmpty && screen.isChat)
     }
 
+    /// D302: a `request` with `dock` docks above the composer, in the
+    /// screen's order; one without stays in the body (the transcript's own
+    /// cards are its children anyway).
+    @Test func aDockedRequestDocksAboveTheComposer() throws {
+        let m = try model("workspace-agent")
+        let root = try #require(m.root)
+        let screen = try #require(root.children.first { $0.type == "screen" })
+        let layout = ScreenLayout(screen)
+        #expect(layout.docked.map(\.type) == ["request", "composer"])
+        #expect(layout.body.map(\.type) == ["connection", "transcript"] && layout.isChat)
+        #expect(ScreenLayout.docksRequest(layout.docked[0]))
+        let card = try #require(layout.body[1].children.first { $0.type == "request" })
+        #expect(!ScreenLayout.docksRequest(card))
+    }
+
     @Test func sheetOpenSplitsBottomSheetsFromItsClosedDrawer() throws {
         let m = try model("sheet-open")
         let layout = FragmentLayout(try #require(m.root).children)

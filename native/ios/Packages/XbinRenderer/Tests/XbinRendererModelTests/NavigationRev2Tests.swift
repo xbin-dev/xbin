@@ -160,9 +160,9 @@ import XbinCore
         #expect(rev3 == Set(XbinVocabulary.primitives.filter { $0.value >= 3 }.keys))
         // the navigation revision (D189), button's copyFormat (#34), the
         // document reader's canvas (D208), the workspace agent's question,
-        // plan and composer (D233)
+        // plan and composer (D233), the docked request (D302)
         #expect(rev2 == ["screen", "toolbar", "list", "actions", "sheet", "split", "menu", "transcript", "button", "canvas",
-                         "question", "plan", "composer"])
+                         "question", "plan", "composer", "request"])
         // split's halves (D208), the transcript's empty slot (D233)
         #expect(rev3 == ["split", "transcript"])
     }
