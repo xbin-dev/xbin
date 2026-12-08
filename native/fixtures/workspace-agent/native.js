@@ -103,7 +103,8 @@ function entry(x) {
     case 'plan': return html`<plan title="Plan" numbered meta=${meta || nothing} note=${meta ? nothing : x.note}
       entries=${x.steps.map((s) => ({ text: s.text, status: s.status }))} tags=${x.steps.map((s) => s.tag)}/>`;
     // by id: what waits, for which tile, and Review… are the app's, from xbind
-    case 'request': return html`<request id=${x.id} kind=${x.kind}/>`;
+    // (the one docked above the composer is a quiet line here: D302)
+    case 'request': return html`<request id=${x.id} kind=${x.kind} docked=${x === v.entries.find((y) => y.type === 'request') || nothing}/>`;
     case 'session': return html`<session id=${x.id} tile=${x.tile}/>`;
     case 'question': return html`<question title=${x.title} schema=${x.schema} style=${x.style} other=${x.other ?? nothing}
       ?paged=${x.paged} submitLabel=${x.submit ?? nothing} skipLabel=${x.skip ?? nothing} settled=${x.settled ?? nothing}

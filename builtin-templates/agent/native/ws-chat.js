@@ -102,7 +102,8 @@ function requestTpl(q) {
       parts: [w.result ? { text: w.result } : null, w.line && !local ? { text: w.line, style: 'footnote', tone: 'muted' } : null], note: local ? W.startFromBrief : '' });
   }
   const again = w.button === W.askAgain ? cardTpl({ buttons: [{ label: W.askAgain, tap: () => st.send(`Please ask again: ${q.title || w.what}`) }] }) : nothing;
-  if (REQUEST()) return html`<request id=${q.ref} kind=${KINDS.includes(q.kind) ? q.kind : 'call'}/>${again}`;
+  // the one docked above the composer (D302) is a quiet line here: the dock is where it is reviewed
+  if (REQUEST()) return html`<request id=${q.ref} kind=${KINDS.includes(q.kind) ? q.kind : 'call'} docked=${(q.ref && q.ref === dockedRef()) || nothing}/>${again}`;
   // an app from before the node can't review it: say so; what came of a decided one is words
   return w.waits ? html`<notice tone="warn" title=${W.updateToReview} text=${w.what}/>`
     : html`<notice tone=${w.tone === 'bad' ? 'danger' : w.tone === 'ok' ? 'ok' : 'muted'} title=${w.head} text=${[w.what, w.line, w.result].filter(Boolean).join(' · ')}/>`;
@@ -379,11 +380,17 @@ function emptyFallback(e) {
  * paused (the app's bar says that), nor in an app before rev 2 (the card in
  * the transcript is the way there).
  */
-function dockTpl() {
-  if (!DOCK() || st.paused()) return nothing;
+// dockedRef(): xbind's id of the request docked above the composer ('' none)
+function dockedRef() {
+  if (!DOCK() || st.paused()) return '';
   const w = st.waits();
-  if (!w.length) return nothing;
-  const id = w[0].id;
+  return w.length ? w[0].id : '';
+}
+
+function dockTpl() {
+  const id = dockedRef();
+  if (!id) return nothing;
+  const w = st.waits();
   const q = ((st.S.cards && st.S.cards.requests) || []).find((r) => r.ref === id);
   const kind = w[0].kind === 'changeset' ? 'changeset' : q && KINDS.includes(q.kind) ? q.kind : 'call';
   return html`<request id=${id} kind=${kind} dock more=${w.length > 1 ? w.length - 1 : nothing} busy=${st.dockWaits().busy || nothing}/>`;

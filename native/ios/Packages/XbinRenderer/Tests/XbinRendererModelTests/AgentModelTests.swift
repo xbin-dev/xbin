@@ -62,7 +62,8 @@ import XbinCore
     // MARK: request, session — drawn by the app
 
     @Test func trustedNodesCarryAnIdAndNothingElse() throws {
-        #expect(XbinTrustedNode(type: "request", props: try props("workspace-agent", "r.0.1.0:r1")) == .request(id: "7f3a91c2e0b4d5a6c7b8e9f0", kind: "session"))
+        // (r1 is the one docked above the composer: its card here is the quiet line, D302)
+        #expect(XbinTrustedNode(type: "request", props: try props("workspace-agent", "r.0.1.0:r1")) == .requestDockedBelow(id: "7f3a91c2e0b4d5a6c7b8e9f0", kind: "session"))
         #expect(XbinTrustedNode(type: "request", props: try props("workspace-agent", "r.0.1.0:r3")) == .request(id: "19e2c4a6b8d0e1f2a3b4c5d6", kind: "changeset"))
         #expect(XbinTrustedNode(type: "session", props: try props("workspace-agent", "r.0.1.0:s1")) == .session(id: "ts_41b0", tile: "apps/orders"))
         // Whatever else a tree says about one is never read: no text, no state, no button.
@@ -92,7 +93,7 @@ import XbinCore
         // the vocabulary gives them no props beyond the id (and a kind, a tile) and no events
         // (request rev 2, D302: where it is drawn — docked — and two hints of presentation; never what it says)
         let prims = try #require(try vocabJSON()["prims"]?.objectValue)
-        #expect(Set(prims["request"]?["props"]?.objectValue?.keys.map { $0 } ?? []) == ["id", "kind", "dock", "more", "busy"])
+        #expect(Set(prims["request"]?["props"]?.objectValue?.keys.map { $0 } ?? []) == ["id", "kind", "dock", "more", "busy", "docked"])
         #expect(Set(prims["session"]?["props"]?.objectValue?.keys.map { $0 } ?? []) == ["id", "tile"])
         #expect(prims["request"]?["events"]?.objectValue?.isEmpty == true && prims["session"]?["events"]?.objectValue?.isEmpty == true)
         #expect(Set((prims["request"]?["props"]?["kind"]?["enum"]?.arrayValue ?? []).compactMap(\.stringValue)) == XbinTrustedNode.requestKinds)
@@ -115,6 +116,12 @@ import XbinCore
         #expect(XbinTrustedNode(type: "request", props: Props(["id": "0123456789abcdef01234567", "dock": .bool(false)])) == .request(id: "0123456789abcdef01234567", kind: "call"))
         #expect(XbinTrustedNode.dockedRequest(id: "a", kind: "changeset", more: 0, busy: false).placeholderTitle == "Admin changes")
         #expect(XbinTrustedNode.dockedRequest(id: "a", kind: "call", more: 2, busy: true).id == "a")
+        // its card in the transcript, quiet meanwhile; `dock` wins over `docked` (a node is one or the other)
+        let below = try props(#"{"id":"0123456789abcdef01234567","kind":"call","docked":true}"#)
+        #expect(XbinTrustedNode(type: "request", props: below) == .requestDockedBelow(id: "0123456789abcdef01234567", kind: "call"))
+        let both = try props(#"{"id":"0123456789abcdef01234567","dock":true,"docked":true}"#)
+        #expect(XbinTrustedNode(type: "request", props: both) == .dockedRequest(id: "0123456789abcdef01234567", kind: "call", more: 0, busy: false))
+        #expect(XbinTrustedNode.requestDockedBelow(id: "a", kind: "changeset").placeholderTitle == "Admin changes")
     }
 
     // MARK: the transcript's empty slot

@@ -74,7 +74,8 @@ test('the conversation: the agent\'s cards where it made them, a request and a t
   // a request xbind holds is named by xbind's id and nothing else: the app draws it
   const reqs = all(t.root, { t: 'request', in: { t: 'transcript' } });
   // (a brief's start is its brief's card — one item a pending act, D250 — never a request node beside it)
-  assert.deepEqual(reqs.map((n) => n.p), [{ id: 'rq-12', kind: 'call' }]);
+  // (the one docked below is a quiet line in the transcript, D302: `docked`)
+  assert.deepEqual(reqs.map((n) => n.p), [{ id: 'rq-12', kind: 'call', docked: true }]);
   // …and the one that waits, docked by the app above the composer where the input is (request rev 2, D302): its id, nothing else of it
   const at = kids(t);
   const docked = at.filter((n) => n.t === 'request');
@@ -584,7 +585,9 @@ test('what waits docks above the composer: the oldest by xbind\'s id, how many m
   const docked = at.filter((n) => n.t === 'request');
   assert.deepEqual(docked.map((n) => n.p), [{ id: 'rq-12', kind: 'call', dock: true, more: 1 }], 'the oldest that waits, and one more');
   assert.equal(at[at.indexOf(docked[0]) + 1].t, 'composer', 'right above the composer');
-  assert.deepEqual(all(r.tree.root, { t: 'request', in: { t: 'transcript' } }).map((n) => n.p.id), ['rq-12', 'rq-13'], 'the cards stay in the transcript');
+  // the cards stay in the transcript: the docked one a quiet line (no Review… of its own: the dock is where it is reviewed),
+  // the one that waits after it in full
+  assert.deepEqual(all(r.tree.root, { t: 'request', in: { t: 'transcript' } }).map((n) => [n.p.id, n.p.docked ?? false]), [['rq-12', true], ['rq-13', false]]);
   assert.equal(find(r.tree, { t: 'composer' }).p.placeholder, W.placeholderWaits, 'the box says the other way forward');
   assert.ok(!json(docked).includes('Allow') && !json(docked).includes('title'), 'the page names the id; the app draws the rest');
 
@@ -596,11 +599,14 @@ test('what waits docks above the composer: the oldest by xbind\'s id, how many m
   const left = { ...cards, requests: cards.requests.map((q) => (q.ref === 'rq-12' ? { ...q, state: 'used', decidedMs: NOW - 5e3 } : q)) };
   const next = await run(talking({ views, cards: { 1: left } }));
   assert.deepEqual(kids(next.tree).filter((n) => n.t === 'request').map((n) => n.p), [{ id: 'rq-13', kind: 'template', dock: true }]);
+  assert.deepEqual(all(next.tree.root, { t: 'request', in: { t: 'transcript' } }).map((n) => [n.p.id, n.p.docked ?? false]), [['rq-12', false], ['rq-13', true]],
+    'the decided one in full (what came of it), the next a quiet line');
 
   // paused: the app's bar says it, nothing docks
   const state = { user: 'ana', mode: 'workspace', delegation: { workspace: true, paused: true, pausedAt: new Date(NOW - 60e3).toISOString() }, models: { default: 'hosted/big', models: [] } };
   const paused = await run(talking({ views, cards: { 1: cards }, state }));
   assert.equal(kids(paused.tree).filter((n) => n.t === 'request').length, 0);
+  assert.ok(all(paused.tree.root, { t: 'request', in: { t: 'transcript' } }).every((n) => n.p.docked === undefined), 'nothing docked: every card in full');
 
   // a start that waits, behind its brief (D250: one item): the brief's card says it waits, and "Show it" — no arrow (the card
   // is at the end of its turn, nothing above it to point at); the start docks too, the oldest that waits
@@ -618,6 +624,6 @@ test('what waits docks above the composer: the oldest by xbind\'s id, how many m
   old.prims.request = 1;
   const r1 = await run(talking({ views, cards: { 1: cards } }), [], { caps: old });
   assert.equal(kids(r1.tree).filter((n) => n.t === 'request').length, 0, 'nothing docked');
-  assert.equal(all(r1.tree.root, { t: 'request', in: { t: 'transcript' } }).length, 2);
+  assert.deepEqual(all(r1.tree.root, { t: 'request', in: { t: 'transcript' } }).map((n) => n.p.docked), [undefined, undefined], 'both cards in full');
   assert.notEqual(find(r1.tree, { t: 'composer' }).p.placeholder, W.placeholderWaits, 'nor the docked placeholder');
 });
