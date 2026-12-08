@@ -141,6 +141,7 @@ const PASSES = {
     /the ssh flow: no (sshd|ssh-keygen|ssh) on this machine|the ssh flow: sshd didn't listen/, // a machine without an sshd: the token flows still run
     /the tiles' own sign-ins list: this xbind answers GET \/imports\/signins\?all=1 with the workspace's alone/, // until the daemon names every tile's to an admin (F1)
   ]])) },
+  tileAgentNote: { on: ['plain', 'light'] }, // D301: the agent note and the loading bar (the scripted agent: unisolated)
   importMoved: { on: ['plain', 'light'] }, // D297: a repository that moved, real backend (gitremote.js rename/take)
   // three runs on three instances (HARNESS_PART): the faked matrix at each
   // width unisolated (the scripted coding agent is a host path), the real
