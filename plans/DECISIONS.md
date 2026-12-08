@@ -4516,8 +4516,47 @@ here: cut from the old end, never reword.
     on the tile the person is looking at); a timer for the loading bar's
     delay (CSS does it, and nothing is left running when the load is
     quick); persisting a dismissal (a new state must show again; the state
-    is the server's). Not built: the iOS app's tile screen (a later track;
-    the contract above is for it).
+    is the server's). The iOS app's tile screen: below.
+  - **iOS** (2026-12-09; the owner: *"if a tile has an agent working in the
+    background and the tile is opened there should be some visual on the
+    agent to get the user some understanding that something is happening
+    in the background"*). The rule is one pure function in XbinTerm
+    (`TileAgentNote.state`), its bookkeeping a value (`TileAgentNoteStore`:
+    the order first listed, a status newer than the listing's question
+    keeps its word, an early status lands with its listing, an id no
+    listing has after one is another person's), held to the harness pass's
+    cases on Linux (`TileAgentNoteTests`). `TileScreen` (a web page or a
+    native view) puts a strip of the app's chrome under the tile in a stack
+    — the tile is shorter by it, never overlaid: the coding agent's catalog
+    name and the state's words (the short word where both don't fit),
+    *started by your workspace agent* and the last line on a second line
+    where there is room (at accessibility text sizes the words wrap and the
+    buttons go under them), "N agents", the button, ×; the warning tone
+    while it waits, a moving line on its top edge while it works. The button
+    opens the session by the app's existing route for a tile agent's
+    session, `.agent(cwd:session:)` — the inbox's, the workspace agent's
+    cards', the pushes' — which takes the tile's panel's place. One note a
+    tile a workspace, kept while the app runs (a dismissal and a finish
+    seen stay; two windows share it): the compact listing when a strip
+    appears and the session list has an agent there, on the directory's
+    ops, on a status (the last line), every 4 s while one works and the
+    strip is in front with the app active, and after an events-socket gap;
+    a finished session an agent screen shows (iPad side by side) is seen.
+    VoiceOver hears the name and the words when the strip comes or its
+    state changes; the button says "Open Claude Code on Notes" (the tile's
+    title: the web's label has the path, which reads badly aloud). The
+    sessions badge on Home's rows and a screen's cards: `TileSessions.busy`
+    follows the rule's *working* (cancelling counts now) and is drawn — a
+    square in the agents' colour that breathes before the glyph and the
+    badge's edge in it; still under Reduce Motion and under the UI tests
+    (a repeating animation keeps XCUITest from ever idling); one that waits
+    still turns the badge to the accent. VoiceOver: "…, 1 working".
+    Rejected: the web's 28 px (a touch target is 44 pt: the strip is 48 pt
+    and scales with the text); `safeAreaInset` (the web view ignores the
+    bottom safe area, so the page would run under the strip); the tile's
+    sessions screen as the button's target (a second route to an agent
+    session); the full session list for `turn` and `last` (the compact
+    listing a tile is what the web reads, and only while a strip shows).
 - **D300 — Which coding agent a tile agent opens on when nobody named
   one: one the person is signed in to, else one the workspace's model
   serves, OpenCode first; and the workspace agent is told which are
