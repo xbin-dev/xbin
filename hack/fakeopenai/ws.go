@@ -27,10 +27,18 @@ package main
 // step names some) — what a model does after filing a request its person
 // has to approve. One prompt then plays a plan with approvals between its
 // steps (the UI harness's journeyAgent pass).
+//
+// A step "sleep <ms>" calls nothing either: the model's next answer (the
+// next call, or the summary) comes that much later — a turn that goes on
+// for a while after a step, as a real model's does while it writes (the UI
+// harness's approvalDock pass: a request filed mid-turn, the turn still
+// running).
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // wsSteps parses a "ws:" message; ok false when text carries none.
@@ -51,6 +59,15 @@ func wsSteps(text string) (steps []call, ok bool) {
 			continue
 		}
 		c := call{Name: name, Args: map[string]any{}}
+		if name == wsSleepStep { // the next answer comes later by this many milliseconds (at most a minute)
+			ms, err := strconv.Atoi(strings.TrimSpace(args))
+			if err != nil || ms < 0 || ms > 60000 {
+				return []call{{Name: "invalid_ws_script", Args: map[string]any{"step": part, "error": "sleep takes milliseconds, 0 to 60000"}}}, true
+			}
+			c.Args["ms"] = ms
+			steps = append(steps, c)
+			continue
+		}
 		if name == wsWaitStep { // a pause until xbin reports (the words it must carry, if any)
 			c.Args["for"] = strings.ToLower(strings.TrimSpace(args))
 			steps = append(steps, c)
@@ -70,10 +87,11 @@ func wsSteps(text string) (steps []call, ok bool) {
 const wsDone = "Done: "
 
 // wsWaitStep is the step that waits for a workspace update; wsWaitWords is
-// what the model says while it does.
+// what the model says while it does; wsSleepStep delays the next answer.
 const (
 	wsWaitStep  = "wait"
 	wsWaitWords = "That waits for you. I'll go on as soon as it is decided."
+	wsSleepStep = "sleep"
 )
 
 // wsScript answers a conversation whose last "ws:" script isn't finished:
@@ -100,8 +118,18 @@ func wsScript(conv []turn) (plan, bool) {
 		return plan{}, false
 	}
 	var results []string
-	done := 0 // steps behind us: calls answered, waits that an update ended
+	done := 0 // steps behind us: calls answered, waits that an update ended, sleeps passed
+	// sleeps take no turn: passed over where they stand, the ones before the next answer delay it
+	pass := func() (d time.Duration) {
+		for done < len(steps) && steps[done].Name == wsSleepStep {
+			ms, _ := steps[done].Args["ms"].(int)
+			d += time.Duration(ms) * time.Millisecond
+			done++
+		}
+		return d
+	}
 	for _, t := range conv[at+1:] {
+		pass()
 		if done < len(steps) && steps[done].Name == wsWaitStep {
 			text, _ := cutReminder(t.Text)
 			want, _ := steps[done].Args["for"].(string)
@@ -122,11 +150,12 @@ func wsScript(conv []turn) (plan, bool) {
 			return plan{}, false // summarized already: the script is over
 		}
 	}
+	delay := pass()
 	switch {
 	case done >= len(steps):
-		return plan{Fast: true, Text: wsDone + strings.Join(results, " | ")}, true
+		return plan{Fast: true, Delay: delay, Text: wsDone + strings.Join(results, " | ")}, true
 	case steps[done].Name == wsWaitStep:
-		return plan{Fast: true, Text: wsWaitWords}, true
+		return plan{Fast: true, Delay: delay, Text: wsWaitWords}, true
 	}
-	return plan{Fast: true, Calls: []call{steps[done]}}, true
+	return plan{Fast: true, Delay: delay, Calls: []call{steps[done]}}, true
 }

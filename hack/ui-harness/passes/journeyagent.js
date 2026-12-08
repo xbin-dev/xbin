@@ -108,7 +108,10 @@ async function journeyAgent(browser) {
     check(!/mcp-server/.test(JSON.stringify(tpl.data || '')), 'there is no MCP template to stamp: the tool is built');
 
     J.section('the one review');
-    await J.click('the plan\'s card: "Review…"', async () => { await f.locator('.wsc-req[data-kind="changeset"] [data-marker]').last().click(); await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"]`, { timeout: 20000 }); });
+    // D302: the turn ended — xbin shows the plan's review where the input is, the dock's foot: nothing to click to see it
+    await J.wait('the plan\'s review, where the input is', () => page.waitForSelector(`${DLG} [role="dialog"][data-view="review"]`, { timeout: 20000 }));
+    check(await page.evaluate(() => { const f = document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock')?.shadowRoot.querySelector('bx-agent-foot'); return !!(f && f.getAttribute('state') === 'expanded' && f.shadowRoot.querySelector('bx-agent-changes')); }).catch(() => false),
+      'the plan\'s review is in the dock\'s foot, in the composer\'s place, once the agent\'s turn ended (D302)');
     const review = await dlg();
     const lines = await page.$$eval(`${DLG} .item .line > span:first-child`, (els) => els.map((e) => e.textContent.trim()));
     check(/xbin · plan/i.test(review) && /Your agent proposes 5 changes/.test(review) && lines[0] === `Create the tile ${J0.DICE} from the template Starter (starter) — yours`
@@ -145,11 +148,15 @@ async function journeyAgent(browser) {
       await J.click('the review: apply', async () => { await page.click(`${DLG} button[data-apply][aria-disabled="false"]`); await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`, { timeout: 180000 }); });
     } else J.hand(2, 'applying an admin\'s line asks for the password when the sign-in is older than ten minutes: one field and one click (a plan of personal lines never asks)');
     // the results show in place and the review closes itself: four applied, one waiting — nothing to press
-    const shown = await page.evaluate(() => { const r = document.querySelector('bx-agent-changes').shadowRoot; return { results: [...r.querySelectorAll('.item [data-result]')].map((e) => e.dataset.result).join(' '), text: r.querySelector('[role="dialog"]').innerText.replace(/\s+/g, ' '), done: !!r.querySelector('button[data-done]'), closing: !!r.querySelector('[data-closing]') }; });
+    // the review: in the dock's foot (D302), or xbin's dialog over the workspace
+    const reviewEl = () => page.evaluateHandle(() => { const f = document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock')?.shadowRoot.querySelector('bx-agent-foot');
+      return (f && f.shadowRoot.querySelector('bx-agent-changes')) || document.querySelector('bx-agent-changes'); });
+    const shown = await (await reviewEl()).evaluate((el) => { const r = el.shadowRoot; return { results: [...r.querySelectorAll('.item [data-result]')].map((e) => e.dataset.result).join(' '), text: r.querySelector('[role="dialog"]').innerText.replace(/\s+/g, ' '), done: !!r.querySelector('button[data-done]'), closing: !!r.querySelector('[data-closing]') }; });
     check(shown.results === 'applied applied applied applied waiting' && /All 4 changes applied/.test(shown.text) && /1 line waits: xbin applies it by itself/.test(shown.text) && shown.closing && !shown.done,
       `the plan applied in order; its last line waits; the results ask for no click (${shown.results})`);
     await planShot('results');
-    await J.wait('the review closes itself into the plan\'s card', () => page.waitForFunction(() => !document.querySelector('bx-agent-changes'), null, { timeout: 10000 }));
+    await J.wait('the review closes itself into the plan\'s card', () => page.waitForFunction(() => { const f = document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock')?.shadowRoot.querySelector('bx-agent-foot');
+      return !document.querySelector('bx-agent-changes') && !(f && f.shadowRoot.querySelector('bx-agent-changes')); }, null, { timeout: 10000 }));
     await f.waitForSelector('.wsc-req[data-kind="changeset"] [data-lines] li[data-result]', { timeout: 30000 });
     const kept = () => f.$$eval('.wsc-req[data-kind="changeset"] [data-lines] li', (els) => els.map((e) => `${e.dataset.n}:${e.dataset.result}`).join(' '));
     const card0 = (await f.locator('.wsc-req[data-kind="changeset"]').last().innerText()).replace(/\s+/g, ' ');
