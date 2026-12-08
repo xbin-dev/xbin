@@ -36,7 +36,8 @@ export const ARM_MS = 600;
 // click that brings it back (the one that focuses the window, the next one after the dock opens) would land on a
 // live Allow that nobody has read. So each return of attention, and each opening of a panel of approvals
 // (unsettle()), starts the wait again for EVERY armed control: they all ask uncovered() at the click (D302).
-const attending = () => document.visibilityState === 'visible' && document.hasFocus();
+// (asked of a real page: a test's stand-in for document has no hasFocus — there the page is attended while visible)
+const attending = () => typeof document !== 'undefined' && document.visibilityState === 'visible' && (typeof document.hasFocus !== 'function' || document.hasFocus());
 let settledAt = performance.now(), wasAttending = attending();
 const unsettled = new Set();
 
@@ -54,10 +55,12 @@ export function onUnsettled(f) { unsettled.add(f); return () => unsettled.delete
 
 // (focus moving into a frame of this page blurs the window but the document still has focus: that is no leaving)
 const attention = () => { const now = attending(); if (now && !wasAttending) unsettle(); wasAttending = now; };
-document.addEventListener('visibilitychange', attention);
-window.addEventListener('focus', attention);
-window.addEventListener('blur', attention);
-window.addEventListener('pageshow', attention);
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', attention);
+  window.addEventListener('focus', attention);
+  window.addEventListener('blur', attention);
+  window.addEventListener('pageshow', attention);
+}
 
 /** uncovered(el): the person can see el, nothing is drawn over its middle — through every shadow root on the way — and their attention has been here for ARM_MS (settled()). */
 export function uncovered(el) {
