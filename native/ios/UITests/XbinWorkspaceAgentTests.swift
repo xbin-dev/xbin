@@ -871,8 +871,12 @@ extension E2E {
             first, later, waits, first, later, waits)).firstMatch
     }
 
-    /// A request card's Review… (the card is the app's).
-    func wsReview(_ id: String) -> XCUIElement { app.buttons.matching(identifier: "agent-review:\(id)").firstMatch }
+    /// A request's Review… (the app's): its card's in the conversation, or —
+    /// the one docked above the composer (D302), whose card there is a quiet
+    /// line without one — the dock's. Each keeps its own identifier.
+    func wsReview(_ id: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == %@ OR identifier == %@", "agent-review:\(id)", "agent-dock-review:\(id)")).firstMatch
+    }
 
     /// A start's pending act: xbin's card with Review…, or — a start the
     /// agent wrote a brief for — the brief's marker ("Waiting for your

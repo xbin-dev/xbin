@@ -54,18 +54,36 @@ enum AgentTone {
 
 /// A request for the person's approval, in the conversation: that it
 /// waits (for what, for which tile, until when) and **Review…** — the
-/// app's own sheet — or what came of it. It cannot approve.
+/// app's own sheet — or what came of it. It cannot approve. `dockedBelow`
+/// (the view's `docked`, D302): it is the one docked above the composer —
+/// while it waits, a quiet line here (the shield, "Waiting for your
+/// approval", what waits) with no button of its own: the dock is where it
+/// is reviewed. Decided, it is the card as ever.
 struct AgentRequestCard: View {
     let workspace: WorkspaceModel
     let id: String
     let isChangeSet: Bool
+    var dockedBelow = false
     @Environment(SceneModel.self) private var scene
     @ScaledMetric private var buttonHeight: CGFloat = 32
 
     var body: some View {
         let agent = workspace.agent
         Group {
-            if let card = card(agent) {
+            if let card = card(agent), dockedBelow, card.waits, card.button.hasPrefix("Review") {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: AgentTone.symbol(card.glyph)).foregroundStyle(AgentTone.color(card.tone)).accessibilityHidden(true)
+                    Text(verbatim: card.head).font(.footnote.weight(.semibold)).foregroundStyle(XbinColor.warn)
+                    if !card.what.isEmpty {
+                        Text(verbatim: card.what).font(.footnote).foregroundStyle(XbinColor.muted).lineLimit(2)
+                    }
+                }
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(Text("It is reviewed where the message box is."))
+                .accessibilityIdentifier("agent-request:\(id)")
+            } else if let card = card(agent) {
                 AgentCardFrame(tone: card.tone) {
                     VStack(alignment: .leading, spacing: 6) {
                         Label {
