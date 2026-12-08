@@ -87,6 +87,7 @@ import { deployCss, deployMount, onDeployEvent, keepTargets, setTarget, sessionE
 import { importOpen } from '/vendor/frame-import.js';
 import { frameBaseCss, frameCss } from '/vendor/frame-css.js';
 import { resizeCorner, resizeCss } from '/vendor/win-resize.js'; // the window's corner (D217)
+import { agentNote, noteCss, noteMount, noteUnmount, noteEvent, wrapClass, loadBar, loadBegan, frameLoaded } from '/vendor/frame-agent-note.js'; // the agent note, the loading bar (D301)
 
 // Shared z-order for all terminal windows on the page.
 let zTop = 2000;
@@ -167,7 +168,7 @@ export class BxFrame extends LitElement {
     popBounds: { attribute: false },
   };
 
-  static styles = [scrollCss, frameBaseCss, titlebarCss, launcherCss, deployCss, ideCss, statusCss, frameCss, resizeCss];
+  static styles = [scrollCss, frameBaseCss, titlebarCss, launcherCss, deployCss, ideCss, statusCss, frameCss, resizeCss, noteCss];
 
   constructor() {
     super();
@@ -212,6 +213,7 @@ export class BxFrame extends LitElement {
     this._restoring = this._restoreTerm();
     this._prepareFrame();
     deployMount(this); // the live reload state, when the tile's primary is pinned (frame-deploy.js)
+    noteMount(this); // a coding agent's work on the tile, said on it (frame-agent-note.js, D301)
   }
 
   // The appearance relay (D184, docs/protocol.md xbin:appearance): when this
@@ -428,6 +430,7 @@ export class BxFrame extends LitElement {
     window.removeEventListener('message', this._onMsg);
     window.removeEventListener(FRONT, this._onWinFront);
     document.removeEventListener('visibilitychange', this._onVisible);
+    noteUnmount(this);
     if (this._winTimer) this._flushWindow();
   }
 
@@ -458,8 +461,8 @@ export class BxFrame extends LitElement {
         // ambient badge when it isn't).
         if (e.component === this.src && this._termOpen) this._loadPRCount();
         break;
-      case 'term': // the session directory changed for this tile (D73); a status op carries its own row data
-        if (e.component === this.src && e.data?.op !== 'status') this._relist();
+      case 'term': // the session directory changed for this tile (D73); a status op carries its own row data (the agent note's, D301)
+        noteEvent(this, e); if (e.component === this.src && e.data?.op !== 'status') this._relist();
         break;
     }
   }
@@ -518,14 +521,14 @@ export class BxFrame extends LitElement {
       const f = deepActive();
       this._focusBefore = f === this._iframe ? null : f; // null: it was ours already
     }
-    this._inFlight = true;
+    this._inFlight = true; loadBegan(this); // (the loading bar's, D301)
     this._reloadingUntil = Date.now() + 15000; // until load; a cap if it never fires
   }
 
   _onFrameLoad() {
     // every load, the first one too: a choice that changed while the frame
     // was loading is corrected (the relay; D184)
-    this._postAppearance();
+    this._postAppearance(); frameLoaded(this); // (the loading bar goes, D301)
     if (this._navWant != null) this._postNav(); // navigate() while the document loaded
     if (!this._inFlight) return; // the initial load, not a reload
     this._inFlight = false;
@@ -939,13 +942,14 @@ export class BxFrame extends LitElement {
     const style = this._autoHeight ? nothing
       : `--bx-frame-height: ${this.height || this.style.height}`;
     return html`
-      <div class="frame-wrap" style=${style ?? nothing}
+      <div class="frame-wrap ${wrapClass(this)}" style=${style ?? nothing}
            @pointerenter=${() => { this._hover = true; }} @pointerleave=${() => { this._hover = false; }}>
         ${this._frame ? keyed(this._frameKey ?? 0, html`
           <iframe src=${this._frame.url} title=${this._page}
                   sandbox=${this._frame.sandboxed ? this._frame.sandbox : nothing}
                   credentialless=${this._frame.credentialless ? '' : nothing}
                   @load=${() => this._onFrameLoad()}></iframe>`) : nothing}
+        ${agentNote(this)}${loadBar(this)}
         ${this._buildError !== null ? html`
           <pre class="overlay"><b><bx-icon name="error"></bx-icon>build failed — ${this._page}</b>\n\n${this._buildError}</pre>` : nothing}
         ${this.hasAttribute('no-edit') ? nothing : html`

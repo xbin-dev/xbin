@@ -10,6 +10,27 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-09
+
+- `<bx-frame>`: **a tile says that a coding agent is working on it** (D301).
+  While one of the viewer's own coding-agent sessions on the tile works,
+  waits for them or has just finished, a 28 px strip of xbin's chrome along
+  the bottom of the frame names the coding agent and its state — *is
+  working on this tile*, *needs your answer*, *needs you to sign in*,
+  *failed*, *finished* — that the person's workspace agent started it, its
+  last line, and **Open** / **Answer** / **Sign in**, which open the tile
+  window on that session; × hides it until the state changes. It sits under
+  the page, never over it: while it shows, a fixed-height frame's iframe is
+  28 px shorter (an auto-height frame grows by the strip instead), so a page
+  that fills its viewport sees a smaller one then. Nothing for a tile to
+  change. It reads the `?compact=1` session listing and `term` op `status`
+  events the frame already hears ([elements.md](/docs/elements.md)
+  §`<bx-frame>`).
+- `<bx-frame>`: **a loading bar** — a thin indeterminate bar along the
+  frame's top edge while the tile's document hasn't fired `load` (the first
+  load, a reload, a grant's re-navigation), shown only once the load has
+  taken 300 ms.
+
 ## 2026-12-08
 
 - **BREAKING, narrowly — "Allow every private host"

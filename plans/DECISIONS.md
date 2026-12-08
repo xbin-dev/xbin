@@ -4353,3 +4353,71 @@ here: cut from the old end, never reword.
     redirect ends on the same canonical name (`www.github.com` to
     `github.com`) records the address that answers and says nothing of a
     move.
+
+- **D301 — A tile says that a coding agent is working on it, and that its
+  page is loading: a strip of xbin's chrome under the tile's page, drawn by
+  `<bx-frame>`** (2026-12-08; the owner: *"when a workspace agent starts an
+  agent on a tile that's not exactly apparent; Not ideal in onboarding flows
+  where one of the first things a new person would do presumably is to ask
+  the workspace agent to create a tile that does something, and the user
+  would just see the starter template tile until the tile agent writes some
+  frontend eventually; Would be better that if a tile has an agent working
+  in the background and the tile is opened there should be some visual on
+  the agent"*; builder pages `docs/elements.md` §`<bx-frame>` (the agent
+  note, the loading bar), `docs/workspace-agent.md` §Using it; code
+  `web/frame-agent-note.js`).
+  - **What.** While one of the viewer's own coding-agent sessions on a tile
+    works, waits for them, or has just finished, the tile's frame draws a
+    28 px strip along its bottom edge: the coding agent's catalog name, its
+    state in words, *started by your workspace agent* (origin `agent`), its
+    last line, a count when several have something to say, a button that
+    opens the tile window on that session (`open({session})`, as the
+    shell's `bx-open-session` route does) and ×. It hides while the window
+    shows that session. Separately, while the iframe's document has not
+    fired `load`, a 2 px indeterminate bar at the frame's top edge, shown
+    only past 300 ms (a CSS animation delay, no timer).
+  - **The contract** (what the app is to say the same way). Per session,
+    from `GET /term/sessions?cwd=<tile>&compact=1` rows (kind `agent`: the
+    caller's own) patched by `term` op `status` `{status, pending,
+    questions, turn, needsSignin}`, the first that holds:
+    `exited` → nothing; `needsSignin` → *needs you to sign in*, **Sign
+    in**; `waiting_permission`, or `pending + questions > 0` → *needs your
+    answer*, **Answer**; `running | starting | cancelling` → *is working on
+    this tile*, **Open**; `error` after it worked → *failed*, **Open**,
+    until dismissed; `idle` after it worked → *finished*, **Open**, for a
+    minute or until the window is opened on it or it is dismissed. "After it
+    worked" means seen `running`, `cancelling`, `waiting_permission` or
+    with a request waiting since the page first saw it or last acknowledged
+    it, or its `turn` moved past the count then — so a session that only
+    started and idles, or one that finished before the page opened, says
+    nothing. Order: needs you, failed, working, finished; "N agents" counts
+    those shown. The last line is the row's `last`.
+  - **Why chrome, not the tile's page.** The page is the tile's: a fresh
+    tile shows the Starter's page, and whatever it shows next is the coding
+    agent's own work in progress — xbin can't write into it, and a tile must
+    not be able to draw or hide what xbin says about who works on it. So the
+    strip is outside the iframe, and the iframe is shorter by it (never an
+    overlay on the page's bottom, which would hide the tile's own controls).
+  - **Why in `<bx-frame>`, not the scaffold's card title bar.** Existing
+    workspaces keep their own shell scaffold (`shell/` is never rewritten by
+    an upgrade, docs/compat.md); `bx-frame` is served by xbind, so every
+    workspace gets the strip with the release — in every layout the shell
+    has (canvas, Tiled, Document mode, fixed width, floats, a small card),
+    in a tile shown twice, and wherever a page embeds a frame. The title bar
+    has no room for a sentence either.
+  - **How it stays cheap.** One store per tile on the page, shared by its
+    frames (what one acknowledges, both do); seeded only when the frame's
+    own restore listed an agent session; the listing again on the
+    directory's other ops, and for the last line on a status and every 4 s
+    while a session works, the frame intersects the viewport and the browser
+    tab is visible. A status for an id no listing has (an admin hears every
+    person's) asks once and is then ignored. No server change: every field
+    was already in the compact listing and the status event.
+  - **Rejected.** Following each session's `session.<id>` events for the
+    last line (a subscription per session per frame, for a line the compact
+    listing already keeps); a toast or the sidebar as the only signal (not
+    on the tile the person is looking at); a timer for the loading bar's
+    delay (CSS does it, and nothing is left running when the load is
+    quick); persisting a dismissal (a new state must show again; the state
+    is the server's). Not built: the iOS app's tile screen (a later track;
+    the contract above is for it).

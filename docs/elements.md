@@ -718,6 +718,38 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   (docs/overview/09-terminals.md §Agent sessions). A tab whose session
   ended keeps its transcript, greyed, until you dismiss it. A long transcript
   shows its recent part; scrolling up loads earlier entries in place (D124).
+- **The agent note** (D301): while one of the viewer's own coding-agent
+  sessions on the tile works, waits for them or has just finished, a slim
+  strip of xbin's chrome along the frame's bottom edge says so — inside the
+  frame and under the iframe, never over it: the iframe is the strip's
+  height (28 px) shorter while it shows (a fixed-height frame keeps its
+  height; an auto-height one grows by the strip), and the tile can't draw in
+  it. It names the coding agent as the catalog does ("Claude Code",
+  "opencode"…) and its state: *is working on this tile* (running, starting,
+  cancelling); *needs your answer* (`waiting_permission`, or a permission or
+  question unanswered) and *needs you to sign in* (`needsSignin`), in the
+  warning tone; *failed* (its turn failed while the page watched); *finished*
+  (it went idle after working while the page watched — for a minute, or
+  until the window is opened on it or it is dismissed). Then *started by your
+  workspace agent* when the session's `origin` is `agent`, its last line, a
+  count when several have something to say ("2 agents": the one that needs
+  the viewer first, then a failure, then one that works), and a button —
+  **Open**, **Answer**, **Sign in** — that opens the frame's window on that
+  session (`open({session})`). It hides while the window shows that
+  session; its × hides it until the session's state changes. Narrower, the
+  last line goes first, then who started it, then the count; the name, the
+  state and the button stay. Two frames of one tile say the same. It reads
+  `GET /api/xbin/term/sessions?cwd=<tile>&compact=1` (the viewer's own
+  sessions) when the frame mounts on a tile that has one and on the
+  directory's `term` events, takes the state from `term` op `status`
+  ([protocol/events.md](/docs/protocol/events.md)), and asks again for the
+  last line every few seconds while a session works and the frame is on
+  screen — never while the browser tab is hidden. A live region
+  (`role="status"`), there while empty.
+- **Loading bar** (D301): until the iframe's document fires `load` — its
+  first load, a reload, the re-navigation after a grant change — a 2 px
+  indeterminate bar runs along the frame's top edge, shown only once the
+  load has taken 300 ms (`prefers-reduced-motion`: a still bar).
 - **The window is an IDE** (D202): down its left a tool strip — each tool
   a glyph and one word: **Files** (`folder`), **Changes** (`diff`),
   **PRs** (`branch`, with the open count), **Assist** (`chat`, the
