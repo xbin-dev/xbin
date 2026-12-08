@@ -864,20 +864,24 @@ extension E2E {
     /// The agent's composer, by either placeholder.
     var wsComposer: XCUIElement {
         // (exactly: the empty state's heading is "Ask for an outcome", without the ellipsis)
-        let first = "Ask for an outcome…", later = "Reply, or ask for something else…"
-        return app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == %@ OR placeholderValue == %@ OR label == %@ OR label == %@",
-                                                                    first, later, first, later)).firstMatch
+        // (while an approval waits, docked above it, D302: "Or ask for something else…")
+        let first = "Ask for an outcome…", later = "Reply, or ask for something else…", waits = "Or ask for something else…"
+        return app.descendants(matching: .any).matching(NSPredicate(
+            format: "placeholderValue == %@ OR placeholderValue == %@ OR placeholderValue == %@ OR label == %@ OR label == %@ OR label == %@",
+            first, later, waits, first, later, waits)).firstMatch
     }
 
     /// A request card's Review… (the card is the app's).
     func wsReview(_ id: String) -> XCUIElement { app.buttons.matching(identifier: "agent-review:\(id)").firstMatch }
 
     /// A start's pending act: xbin's card with Review…, or — a start the
-    /// agent wrote a brief for — the brief's marker, "Waiting for your
-    /// approval ↑ open it", which asks xbin's chrome to open the request by
-    /// its id (D250: one item a pending act, the brief's card alone).
+    /// agent wrote a brief for — the brief's marker ("Waiting for your
+    /// approval" as its note, and "Show it", D302), which asks xbin's chrome
+    /// to open the request by its id (D250: one item a pending act, the
+    /// brief's card alone).
     func wsStartReview(_ id: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", "agent-review:\(id)", "Waiting for your approval")).firstMatch
+        app.buttons.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@ OR label == %@",
+                                         "agent-review:\(id)", "Waiting for your approval", "Show it")).firstMatch
     }
 
     /// iOS's "Save Password?" comes up some seconds after a first sign-in,

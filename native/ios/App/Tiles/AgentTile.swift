@@ -202,6 +202,10 @@ struct AgentTileView: View {
             switch n {
             case .request(let id, let kind):
                 return AnyView(AgentRequestCard(workspace: workspace, id: id, isChangeSet: kind == "changeset").environment(scene))
+            case .dockedRequest(let id, let kind, let more, let busy):
+                // where the input is (D302): Review… opens the same sheet; nothing approves here
+                return AnyView(AgentRequestDock(workspace: workspace, id: id, isChangeSet: kind == "changeset", more: more, busy: busy)
+                    .environment(scene))
             case .session(let id, let tile):
                 return AnyView(AgentSessionCard(workspace: workspace, id: id, tileHint: tile, opened: opened).environment(scene).environment(nav))
             }

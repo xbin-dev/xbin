@@ -74,6 +74,10 @@ final class WorkspaceAgentModel {
     private(set) var missing: Set<String> = []
     /// The tile agents the conversation's cards show.
     private(set) var sessionRows: [String: AgentSessionRow] = [:]
+    /// Approvals the person set aside where the composer docks one (D302,
+    /// "Not now"): shown as a quiet line from then on. Nothing is declined;
+    /// kept while the app runs.
+    private(set) var setAsideDocked: Set<String> = []
     /// The sealed component whose native view is the agent's conversation.
     private(set) var holder: TileInfo?
     private(set) var providerNames: [String: String] = [:]
@@ -161,6 +165,11 @@ final class WorkspaceAgentModel {
     }
 
     func harnessName(_ id: String) -> String { providerNames[id] ?? "" }
+
+    /// "Not now" on the approval docked at the composer (D302): it decides
+    /// nothing — the request still waits, in its quiet line.
+    func setAside(_ id: String) { setAsideDocked.insert(id) }
+    func isSetAside(_ id: String) -> Bool { setAsideDocked.contains(id) }
 
     /// A saved sign-in's name from the person's own list ("" unknown, or none).
     func signInName(_ id: String) -> String { id.isEmpty ? "" : savedSignIns.first { $0.id == id }?.name ?? "" }
