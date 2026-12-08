@@ -358,6 +358,13 @@ export const noteCss = css`
     animation: bx-agent-note-pulse 1.6s ease-in-out infinite;
   }
   @keyframes bx-agent-note-pulse { 50% { background: var(--bx-part-tab-agent, #DB0072); } }
+  /* working: a line that keeps moving along the strip's top edge, the tile's whole width — the one thing on a
+     tile whose page hasn't changed yet (a starter page) that says something is being done to it */
+  .agent-note.work::before {
+    content: ''; position: absolute; top: 0; left: 0; height: 2px; width: 30%; pointer-events: none;
+    background: var(--bx-part-tab-agent, #DB0072); animation: bx-agent-note-go 2.2s ease-in-out infinite;
+  }
+  @keyframes bx-agent-note-go { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
   .agent-note .an-name { flex: none; min-width: 4ch; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   .agent-note .an-state { flex: none; color: var(--bx-muted, #A3A6B6); }
   .agent-note .an-state .short { display: none; }
@@ -391,7 +398,10 @@ export const noteCss = css`
   @container bx-agent-note (max-width: 600px) { .agent-note .an-origin { display: none; } }
   @container bx-agent-note (max-width: 440px) { .agent-note .an-count { display: none; } }
   @container bx-agent-note (max-width: 400px) { .agent-note .an-state .long { display: none; } .agent-note .an-state .short { display: inline; } .agent-note .an-name { flex-shrink: 1; } }
-  @media (prefers-reduced-motion: reduce) { .agent-note .an-pulse { animation: none; background: var(--bx-part-tab-agent, #DB0072); } }
+  @media (prefers-reduced-motion: reduce) {
+    .agent-note .an-pulse { animation: none; background: var(--bx-part-tab-agent, #DB0072); }
+    .agent-note.work::before { animation: none; width: 100%; opacity: 0.6; }
+  }
 
   /* the loading bar: the document hasn't loaded; shown only past 300 ms */
   .loadbar {
