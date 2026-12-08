@@ -4353,3 +4353,75 @@ here: cut from the old end, never reword.
     redirect ends on the same canonical name (`www.github.com` to
     `github.com`) records the address that answers and says nothing of a
     move.
+
+- **D300 — Which coding agent a tile agent opens on when nobody named
+  one: one the person is signed in to, else one the workspace's model
+  serves, OpenCode first; and the workspace agent is told which are
+  ready** (2026-12-09; the owner: "The workspace agent should know which
+  tile agent to select, eg in demo env where xbin llm is provided the
+  workspace agent should select opencode (which has xbin-provided llm
+  pre-setup), but when there is already user login to eg Claude Code the
+  workspace agent should then select claude — seems mostly it needs some
+  context and instructions"). RESOLVED.
+  - **The rule is xbind's, deterministic** (`defaultHarness`,
+    internal/server/delegatesessions.go), read by everything that fills a
+    start that names no coding agent: a request's preview, an unasked
+    start, a plan's start line, the approval's preselection (`startPick`)
+    and `GET /delegate/start-defaults`. Among the harnesses the tile's
+    rules allow (`SessionAllows` filters first, unchanged), in catalog
+    order: (1) one the person's preference lets start unasked; (2) the
+    first that would run on the person's own sign-in — `signIn "own"` (the
+    login an agent session last saw in the home a session there mounts;
+    never where a rule gives the harness the connector: `startSignIn` says
+    "connector" then, and a forced row is never "own") or `signInOffered`
+    (a saved sign-in the start's approval offers, D268); (3) the first the
+    workspace's connector serves (`noSignIn`), in `connectorFirst`'s order
+    (`["opencode"]`) and then the catalog's; (4) the first allowed. The
+    person's choice remembered for the tile and their preference (D250)
+    still win over all of it. Before, (2) and (3) were "the first allowed
+    unless it can't run, then the first the connector serves in catalog
+    order": Codex on a connector-only workspace, and Claude Code with a
+    sign-in prompt for someone signed in to Codex alone.
+  - **Why OpenCode first among the connector's.** xbin sets OpenCode up for
+    the connector (sdk/acp's opencodeConnector: the connector declared as
+    a provider, its models listed) and it runs any model the connector
+    offers as that model; Codex is shaped for OpenAI's Responses models
+    and Claude Code for Anthropic's (which the connector doesn't serve
+    today). A named, one-entry list beside the rule rather than a catalog
+    reorder or a flag on the provider: the order is the default rule's
+    preference, not a fact of the coding agent, and sdk/acp's exported
+    catalog order is what every list shows.
+  - **A saved sign-in counts as signed in.** A start the agent files is
+    approved by the person, and the approval names their saved sign-in
+    (approving accepts it, D268), so the default lands where their sign-in
+    is; this amends the D230 test's "the default stays the connector's"
+    once a sign-in is saved. A start under "start without asking" never
+    carries one and is decided by (1).
+  - **The workspace agent is told, and still doesn't choose.**
+    `GET /delegate/start-defaults` without `?tile=` answers the same facts
+    for no tile: the workspace's rules alone, the connector as it serves
+    the person, the logins seen in their own home, a saved sign-in as an
+    approval on a tile of their own (nobody else changes it) would offer
+    it (`SigninForPlanned` with such a source), no `chosen`. Authorisation
+    is the route's (`dRead`, the person's agent); it says nothing a tile's
+    answer doesn't (no sign-in id or label). Each turn's context gets a
+    "Coding agents" passage from it (ws_coding_agents.go: the default and
+    each one's state — ready on the person's sign-in, ready on the
+    workspace's model, ready with a saved sign-in on approval, needs a
+    sign-in), at most six lines, read at most every `wsConnFresh` (60 s,
+    a failure too) and left out when xbind doesn't answer. The static
+    prompt, `tile_agent_start`'s `harness`, `tile_agent_brief` and
+    `plan_propose`'s start line say the rule in a clause, keep "their pick
+    wins" and "name one only when your person asked", and say that when
+    the one asked for needs a sign-in while another is ready, the agent
+    tells them before it files. A brief's or a start's answer says why
+    xbin picked ("xbin's pick: one your person is signed in to" / "the
+    workspace's model serves it").
+  - **Rejected.** Letting the model choose the coding agent: it can't see
+    sign-ins, and a wrong pick costs a sign-in prompt or a refused start —
+    xbind has the facts and decides the same way for every client.
+    Reordering the catalog (OpenCode first): it would move every picker's
+    order and the person's own `+` launcher, and put OpenCode ahead of a
+    coding agent the person is signed in to. Showing the resolved default
+    in Preferences ("Sessions my workspace agent starts"): the person's
+    page has no read of their agent's start defaults; left for later.
