@@ -134,7 +134,8 @@ bx live-reload pause      # or: deploy → Pause live reload, in the terminal wi
 Everything a pinned deployment serves and runs comes from its checkpoint:
 
 - **Its pages.** `/c/<tile>/…` (or its deployment URL) serves the
-  checkpoint's files, in every asset mode, still `Cache-Control: no-store`;
+  checkpoint's files, in every asset mode, cached as the work tree's are
+  (documents `no-store`, other files revalidated under their bytes' ETag);
   saves don't show. A symlink in the checkpoint that points outside it
   answers 404; `deps/<name>/…` is served as the dependency tile's own `/c/`
   path (its primary, under its own access rules). `?native=1` is generated

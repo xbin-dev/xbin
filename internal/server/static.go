@@ -66,7 +66,9 @@ func (s *Server) sandboxDocument(w http.ResponseWriter, r *http.Request, compPat
 // HTML responses get the single sanctioned transform (decision D4): the merged
 // import map, component identity meta tags, a frame token, and the
 // xbin-client module are injected into <head>. Everything else is served
-// byte-exact. Cache-Control is no-store throughout: this is a live system.
+// byte-exact. This is a live system: documents are no-store (each holds a
+// frame token minted for its request), every other file revalidates on
+// every use under its content's ETag (serveTileFile, D299).
 func (s *Server) handleComponentStatic(w http.ResponseWriter, r *http.Request) {
 	rel := strings.TrimPrefix(r.URL.Path, "/c/")
 	_, cleaned, err := util.SafeJoin(s.Reg.Root, rel)
@@ -206,10 +208,11 @@ func (s *Server) handleComponentStatic(w http.ResponseWriter, r *http.Request) {
 			localRedirect(w, r, "./")
 			return
 		}
-	} else {
-		s.inertNonDocument(w, r, owner, comp)
+		http.ServeContent(w, r, path.Base(name), fi.ModTime(), f) // a document: no-store
+		return
 	}
-	http.ServeContent(w, r, path.Base(name), fi.ModTime(), f)
+	s.inertNonDocument(w, r, owner, comp)
+	serveTileFile(w, r, path.Base(name), fi, f) // revalidated (D299)
 }
 
 // tileReadRefused is the /c/ plane's read gate for owner's files, which
@@ -770,6 +773,9 @@ func htmlEscape(s string) string {
 
 // handleDocs serves the embedded builder docs. Markdown files are wrapped in
 // a small client-side viewer; ?raw=1 (and non-browser Accept) returns bytes.
+// Both revalidate under the ETag of the bytes written (D299): the viewer's
+// carry the person's appearance, and a .md URL without ?raw=1 answers by
+// Accept (Vary).
 func (s *Server) handleDocs(w http.ResponseWriter, r *http.Request) {
 	rel := strings.TrimPrefix(r.URL.Path, "/docs/")
 	if rel == "" {
@@ -780,17 +786,21 @@ func (s *Server) handleDocs(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if strings.HasSuffix(rel, ".md") && r.URL.Query().Get("raw") == "" &&
-		strings.Contains(r.Header.Get("Accept"), "text/html") {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		// The popup target of every shipped tile's links (ND11): its own
-		// browsing-context group, so a tile that opened it keeps no handle.
-		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
-		fmt.Fprintf(w, docViewerHTML, htmlEscape(rel), s.appearanceMetas(r))
-		return
+	h := w.Header()
+	h.Set("Cache-Control", "no-cache")
+	if strings.HasSuffix(rel, ".md") && r.URL.Query().Get("raw") == "" {
+		varyOn(h, "Accept")
+		if strings.Contains(r.Header.Get("Accept"), "text/html") {
+			h.Set("Content-Type", "text/html; charset=utf-8")
+			// The popup target of every shipped tile's links (ND11): its own
+			// browsing-context group, so a tile that opened it keeps no handle.
+			h.Set("Cross-Origin-Opener-Policy", "same-origin")
+			serveValidated(w, r, fmt.Appendf(nil, docViewerHTML, htmlEscape(rel), s.appearanceMetas(r)))
+			return
+		}
 	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	_, _ = w.Write(b)
+	h.Set("Content-Type", "text/plain; charset=utf-8")
+	serveValidated(w, r, b)
 }
 
 // docViewerHTML is the docs' reader (%[1]s the doc, %[2]s the person's

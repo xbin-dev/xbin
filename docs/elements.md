@@ -430,9 +430,13 @@ statically, the parse error shows in `bx ls` / `bx doctor` /
 ## Views
 
 `GET /c/<component>/` serves the component directory (`index.html` for the
-dir itself, correct MIME for everything, `Cache-Control: no-store` — it's a
-live system). HTML gets exactly one transform on the way out: xbind injects
-into `<head>`:
+dir itself, correct MIME for everything). It's a live system: a document
+is `Cache-Control: no-store`, and every other file up to 1 MiB is
+`private, no-cache` under a strong `ETag` of its bytes — the browser asks
+again on each load and an unchanged file is a `304`, so an edit shows on
+the next load and only the changed file travels (larger files are
+`no-store`; [protocol/core.md](/docs/protocol/core.md), D299). HTML gets
+exactly one transform on the way out: xbind injects into `<head>`:
 
 - the merged **import map** (workspace `xbin.json` `importMap` + scope
   overrides) — so `import { LitElement } from 'lit'` works with no build step

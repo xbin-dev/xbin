@@ -310,6 +310,9 @@ func TestZeroStateComponentsEntry(t *testing.T) {
 
 // The goldens: today's answers, masked as zsMask says. Hand-maintained —
 // never regenerated; a change here is a compat change (12-compat.md).
+// D299 changed one thing on purpose: a file that is not a document is
+// private, no-cache under its content's ETag, with Vary: Origin (it was
+// no-store); every document, refusal and redirect is as it was.
 var zsDocGoldens = map[string]string{
 	TileAssetsLegacy:  zsDocLegacy,
 	TileAssetsTokens:  zsDocTokens,
@@ -409,44 +412,52 @@ await boot("./native.js");
 == GET /c/apps/a/app.js as ana
 200
 Accept-Ranges: bytes
-Cache-Control: no-store
+Cache-Control: private, no-cache
 Content-Length: 20
 Content-Security-Policy: sandbox
 Content-Type: text/javascript; charset=utf-8
+Etag: "037ecd1db38c230c248787e60fd7bfc0"
 Last-Modified: <mtime>
+Vary: Origin
 X-Content-Type-Options: nosniff
 
 export const a = 1;
 == GET /c/apps/a/app.js by the tile's frame token
 200
 Accept-Ranges: bytes
-Cache-Control: no-store
+Cache-Control: private, no-cache
 Content-Length: 20
 Content-Security-Policy: sandbox
 Content-Type: text/javascript; charset=utf-8
+Etag: "037ecd1db38c230c248787e60fd7bfc0"
 Last-Modified: <mtime>
+Vary: Origin
 X-Content-Type-Options: nosniff
 
 export const a = 1;
 == GET /c/apps/a/app.js credential-less subresource
 200
 Accept-Ranges: bytes
-Cache-Control: no-store
+Cache-Control: private, no-cache
 Content-Length: 20
 Content-Security-Policy: sandbox
 Content-Type: text/javascript; charset=utf-8
+Etag: "037ecd1db38c230c248787e60fd7bfc0"
 Last-Modified: <mtime>
+Vary: Origin
 X-Content-Type-Options: nosniff
 
 export const a = 1;
 == GET /c/apps/a/x+y/file.txt as ana (a + directory inside a tile)
 200
 Accept-Ranges: bytes
-Cache-Control: no-store
+Cache-Control: private, no-cache
 Content-Length: 9
 Content-Security-Policy: sandbox
 Content-Type: text/plain; charset=utf-8
+Etag: "eb75e545d0256f6e9deb89c026e0cfe0"
 Last-Modified: <mtime>
+Vary: Origin
 X-Content-Type-Options: nosniff
 
 plus dir
@@ -485,11 +496,13 @@ X-Content-Type-Options: nosniff
 == GET /c/notes+ideas/n.js as ana
 200
 Accept-Ranges: bytes
-Cache-Control: no-store
+Cache-Control: private, no-cache
 Content-Length: 20
 Content-Security-Policy: sandbox
 Content-Type: text/javascript; charset=utf-8
+Etag: "e22445c7c5ef7b19b64996dfd7c78b39"
 Last-Modified: <mtime>
+Vary: Origin
 X-Content-Type-Options: nosniff
 
 export const n = 1;
@@ -677,22 +690,26 @@ await boot("./native.js");
 == GET /c/apps/a/app.js as ana
 200
 Accept-Ranges: bytes
-Cache-Control: no-store
+Cache-Control: private, no-cache
 Content-Length: 20
 Content-Security-Policy: sandbox
 Content-Type: text/javascript; charset=utf-8
+Etag: "037ecd1db38c230c248787e60fd7bfc0"
 Last-Modified: <mtime>
+Vary: Origin
 X-Content-Type-Options: nosniff
 
 export const a = 1;
 == GET /c/apps/a/app.js by the tile's frame token
 200
 Accept-Ranges: bytes
-Cache-Control: no-store
+Cache-Control: private, no-cache
 Content-Length: 20
 Content-Security-Policy: sandbox
 Content-Type: text/javascript; charset=utf-8
+Etag: "037ecd1db38c230c248787e60fd7bfc0"
 Last-Modified: <mtime>
+Vary: Origin
 X-Content-Type-Options: nosniff
 
 export const a = 1;
@@ -705,11 +722,13 @@ unauthorized — strict tile asset gating: tile files load only with a credentia
 == GET /c/apps/a/x+y/file.txt as ana (a + directory inside a tile)
 200
 Accept-Ranges: bytes
-Cache-Control: no-store
+Cache-Control: private, no-cache
 Content-Length: 9
 Content-Security-Policy: sandbox
 Content-Type: text/plain; charset=utf-8
+Etag: "eb75e545d0256f6e9deb89c026e0cfe0"
 Last-Modified: <mtime>
+Vary: Origin
 X-Content-Type-Options: nosniff
 
 plus dir
@@ -750,11 +769,13 @@ X-Content-Type-Options: nosniff
 == GET /c/notes+ideas/n.js as ana
 200
 Accept-Ranges: bytes
-Cache-Control: no-store
+Cache-Control: private, no-cache
 Content-Length: 20
 Content-Security-Policy: sandbox
 Content-Type: text/javascript; charset=utf-8
+Etag: "e22445c7c5ef7b19b64996dfd7c78b39"
 Last-Modified: <mtime>
+Vary: Origin
 X-Content-Type-Options: nosniff
 
 export const n = 1;
@@ -829,12 +850,14 @@ X-Content-Type-Options: nosniff
 == GET /c/~TOKEN/apps/a/app.js (the asset plane)
 200
 Accept-Ranges: bytes
-Cache-Control: no-store
+Cache-Control: private, no-cache
 Content-Length: 20
 Content-Security-Policy: sandbox
 Content-Type: text/javascript; charset=utf-8
+Etag: "037ecd1db38c230c248787e60fd7bfc0"
 Last-Modified: <mtime>
 Referrer-Policy: no-referrer
+Vary: Origin
 X-Content-Type-Options: nosniff
 
 export const a = 1;
@@ -847,24 +870,28 @@ not permitted to use this tile
 == GET /c/~TOKEN/apps/a/x+y/file.txt (the asset plane)
 200
 Accept-Ranges: bytes
-Cache-Control: no-store
+Cache-Control: private, no-cache
 Content-Length: 9
 Content-Security-Policy: sandbox
 Content-Type: text/plain; charset=utf-8
+Etag: "eb75e545d0256f6e9deb89c026e0cfe0"
 Last-Modified: <mtime>
 Referrer-Policy: no-referrer
+Vary: Origin
 X-Content-Type-Options: nosniff
 
 plus dir
 == GET /c/~TOKEN/notes+ideas/n.js (the asset plane)
 200
 Accept-Ranges: bytes
-Cache-Control: no-store
+Cache-Control: private, no-cache
 Content-Length: 20
 Content-Security-Policy: sandbox
 Content-Type: text/javascript; charset=utf-8
+Etag: "e22445c7c5ef7b19b64996dfd7c78b39"
 Last-Modified: <mtime>
 Referrer-Policy: no-referrer
+Vary: Origin
 X-Content-Type-Options: nosniff
 
 export const n = 1;
@@ -1017,11 +1044,13 @@ component api: GET /api/notes+ideas/x?y=1 from="notes+ideas" via="frame" user="a
 == GET /c/apps/a/app.js on its origin (tile cookie)
 200
 Accept-Ranges: bytes
-Cache-Control: no-store
+Cache-Control: private, no-cache
 Content-Length: 20
 Content-Security-Policy: frame-ancestors 'self' http://xbin.localhost:9260
 Content-Type: text/javascript; charset=utf-8
+Etag: "037ecd1db38c230c248787e60fd7bfc0"
 Last-Modified: <mtime>
+Vary: Origin
 X-Content-Type-Options: nosniff
 
 export const a = 1;

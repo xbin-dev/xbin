@@ -4353,3 +4353,48 @@ here: cut from the old end, never reword.
     redirect ends on the same canonical name (`www.github.com` to
     `github.com`) records the address that answers and says nothing of a
     move.
+
+- **D299 — Cache validators: never re-download bytes that did not change,
+  never serve stale ones** (2026-12-08; the owner: "seems we don't have
+  great frontend cache hints?"). Everything under `/c/` was `no-store`, so
+  the shell (35 files, 600 KB) and every tile's files were downloaded in
+  full on every load; `/xbin/*` pages said `no-cache` with no validator;
+  `/docs/` had neither.
+  - **`/c/` files that are not documents**, on every plane (legacy, the
+    strict modes, the asset-token plane, tile origins, pinned and
+    deployment code): `Cache-Control: private, no-cache`, a strong `ETag`
+    of the bytes served (SHA-256's first 128 bits, as `/vendor/`'s), `Vary:
+    Origin` (a sandboxed frame's `Origin: null` gets CORS headers the
+    page's own load doesn't), and `If-None-Match` answered 304 by
+    `http.ServeContent`. One function writes it (`serveTileFile`), at the
+    one place each plane wrote its 200 — after every gate, redirect and
+    header — so a refused, redirected or missing request gets that answer
+    and never a 304 or an ETag, and the 304 carries the 200's headers
+    (sandbox CSP, nosniff, the asset plane's referrer policy). Content-true
+    by construction: the file is read once (up to `revalidateMax`, 1 MiB),
+    hashed, and those same bytes are served or the 304 is; larger files,
+    or one that grew past the bound since its stat, keep today's no-store
+    stream. Last-Modified is still sent but never answers a 304 (the
+    content is served with a zero modtime). Documents (injected and
+    `inject: false`), the generated native documents, redirects and
+    refusals stay `no-store`: a document holds a frame token minted for
+    its request.
+  - **`/xbin/*` pages and `/docs/`**: `no-cache` as before plus the strong
+    ETag of the bytes written — the docs viewer carries the person's
+    appearance, so its ETag is theirs; a `.md` URL without `?raw=1`
+    answers by Accept (`Vary: Accept`).
+  - Measured (harness cacheHints, the seeded workspace): a cold load moves
+    4.24 MiB, the second 0.77 MiB — `/c/shell/` 598 → 6.5 KiB, `/vendor/`
+    2.24 MiB → 34 KiB; most of what is left is one API answer
+    (`/api/xbin/openapi.json`, 638 KiB, an API: out of scope). At 1 Mbps
+    (40 ms) the second load's shell is up in 1.9 s instead of 6.6 s. A
+    changed shell file comes back alone, 200, at once.
+  - Rejected: **immutable versioned module URLs** (or an import-map remap
+    to them): one module reachable under two URLs is evaluated twice —
+    custom elements defined twice — and docs/compat.md freezes shipped
+    URLs; **validators keyed on size/mtime/inode** (a hash cache by stat):
+    this project was bitten by exactly that (inode reuse on btrfs, a
+    same-size write within the timestamp's grain), and the read is
+    bounded anyway; **`max-age` on any frozen URL**: a live system shows
+    an edit on the next load; a service worker (a second cache to keep
+    right).

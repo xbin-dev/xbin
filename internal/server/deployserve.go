@@ -154,8 +154,9 @@ func (s *Server) servePinnedStatic(w http.ResponseWriter, r *http.Request, clean
 // comp is what the documents are served as: the registry's component (the
 // primary) or a non-primary deployment's view. root is the materialized
 // checkpoint open reads beneath, whose deps/ links re-dispatch; "" for a
-// work tree. Cache-Control stays no-store: pinned bytes change only by a
-// deploy, which reloads the frames.
+// work tree. Documents are no-store and other files revalidate under their
+// content's ETag (serveTileFile, D299), pinned or not: the ETag is the
+// bytes', so a deploy's new bytes are a new ETag, whatever their times.
 func (s *Server) serveCode(w http.ResponseWriter, r *http.Request, cleaned, owner, root string, comp *registry.Component, open func(string) (*os.File, os.FileInfo, error)) {
 	f, fi, err := open(cleaned)
 	if err != nil {
@@ -202,8 +203,10 @@ func (s *Server) serveCode(w http.ResponseWriter, r *http.Request, cleaned, owne
 			localRedirect(w, r, "./")
 			return
 		}
+		http.ServeContent(w, r, path.Base(name), fi.ModTime(), f) // a document: no-store
+		return
 	}
-	http.ServeContent(w, r, path.Base(name), fi.ModTime(), f)
+	serveTileFile(w, r, path.Base(name), fi, f) // revalidated (D299)
 }
 
 // openAssetFile is the asset-token plane's opener (tokens mode): openStrict

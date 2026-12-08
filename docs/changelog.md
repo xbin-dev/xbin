@@ -10,6 +10,19 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-09
+
+- serving: **a tile's files revalidate instead of downloading every time**
+  (D299). Under `/c/`, a file that is not an HTML document (up to 1 MiB) is
+  `Cache-Control: private, no-cache` with a strong `ETag` of its bytes and
+  `Vary: Origin`; `If-None-Match` is a `304` — so a reload fetches only
+  what changed, and an edit is still seen on the next load. Documents,
+  redirects, refusals and larger files stay `no-store`; a refused request
+  never gets a `304` or an `ETag`. `/xbin/*` pages and `/docs/` carry a
+  content `ETag` too ([protocol/core.md](/docs/protocol/core.md)). Nothing
+  to change in a tile: code that fetches its own files gets the current
+  bytes as before.
+
 ## 2026-12-08
 
 - **BREAKING, narrowly — "Allow every private host"

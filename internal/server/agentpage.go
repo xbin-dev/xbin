@@ -87,5 +87,5 @@ func (s *Server) handleAgentPage(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", agentPageCSP)
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("Referrer-Policy", "same-origin")
-	_, _ = w.Write(b)
+	serveValidated(w, r, b) // its ETag: a reload unchanged is a 304 (D299)
 }

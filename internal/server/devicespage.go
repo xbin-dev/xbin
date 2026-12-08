@@ -32,11 +32,11 @@ func (s *Server) handleDevicesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Cache-Control", "no-cache")
+	h.Set("Cache-Control", "no-cache") // revalidate: it changes on upgrade
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Content-Security-Policy", personPageCSP)
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("Referrer-Policy", "same-origin")
-	_, _ = w.Write(b)
+	serveValidated(w, r, b) // its ETag: a reload unchanged is a 304 (D299)
 }

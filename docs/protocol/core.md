@@ -130,7 +130,27 @@ GET  /                           redirect /c/root/
 GET  /c/<component-path>/[file]  component static files; HTML gets the
                                  <head> injection (import map, component
                                  meta, frame token, xbin-client.js) unless
-                                 manifest inject:false. Cache-Control: no-store.
+                                 manifest inject:false. Caching (D299):
+                                 an HTML document (injected or
+                                 inject:false), a redirect or a refusal
+                                 is Cache-Control: no-store; any other
+                                 file up to 1 MiB is Cache-Control:
+                                 private, no-cache with a strong ETag of
+                                 the bytes served (the first 128 bits of
+                                 their SHA-256, as /vendor/'s) and Vary:
+                                 Origin — every mode, the asset-token
+                                 plane, tile origins, pinned and
+                                 deployment code alike. If-None-Match
+                                 naming it is a 304 carrying the 200's
+                                 headers (the sandbox CSP, nosniff, the
+                                 asset plane's Referrer-Policy), answered
+                                 only after every check the 200 passes:
+                                 a request refused, redirected or not
+                                 found gets that answer and no ETag. A
+                                 change is a new ETag at once (it is the
+                                 content's, never a file's size or time);
+                                 Range and If-Range work. A file over 1
+                                 MiB is no-store, without an ETag.
                                  Auth: any principal that may read the tile
                                  (cookie RBAC; frame token for the tile
                                  itself; an element holding a code[:<tile>]
@@ -386,7 +406,12 @@ GET  /vendor/<file>              core elements + vendored libs (lit, xterm…);
                                  immutable; another ?v= is answered as
                                  without one (D184)
 GET  /docs/<file>.md             these docs (HTML viewer for browsers; ?raw=1
-                                 or non-HTML Accept for plain markdown)
+                                 or non-HTML Accept for plain markdown).
+                                 Cache-Control: no-cache with a strong
+                                 ETag of the bytes written (the viewer's
+                                 carry the person's appearance), a 304
+                                 on If-None-Match; Vary: Accept where the
+                                 URL answers both
 GET  /xbin/partitions            the partitions page (docs/partitions.md
                                  §Your partitions page): xbind's own static
                                  page — web/partitions.html as shipped, no
@@ -400,7 +425,10 @@ GET  /xbin/partitions            the partitions page (docs/partitions.md
                                  X-Frame-Options DENY, CSP frame-ancestors
                                  'none' (with default-src and script-src
                                  'self', no inline script), COOP
-                                 same-origin. /vendor/partitions.html is
+                                 same-origin. Cache-Control: no-cache
+                                 with a strong ETag of the page's bytes:
+                                 a reload of an unchanged page is a 304
+                                 (D299). /vendor/partitions.html is
                                  404: the page has no other copy
 GET  /xbin/limits                 the tile limits page (D203,
                                  docs/isolation.md; ?tile=<t> opens one

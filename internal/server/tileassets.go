@@ -206,8 +206,10 @@ func (s *Server) serveStrictStatic(w http.ResponseWriter, r *http.Request, clean
 			localRedirect(w, r, "./")
 			return
 		}
+		http.ServeContent(w, r, name, fi.ModTime(), f) // a document: no-store
+		return
 	}
-	http.ServeContent(w, r, name, fi.ModTime(), f)
+	serveTileFile(w, r, name, fi, f) // revalidated (D299)
 }
 
 // assetGate applies the strict mode's rules for one /c/ response and reports
@@ -333,7 +335,7 @@ func (s *Server) serveAssetToken(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "sandbox")
 	h.Set("Referrer-Policy", "no-referrer")
-	http.ServeContent(w, r, cleaned, fi.ModTime(), f)
+	serveTileFile(w, r, cleaned, fi, f) // revalidated (D299): never a document here
 }
 
 // assetHead is the strict modes' addition to the D4 injection, placed

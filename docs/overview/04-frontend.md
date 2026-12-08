@@ -47,8 +47,11 @@ which gets the **single sanctioned transform**: an injection into `<head>`
 
 Serving is gated by tile-level RBAC: a user loads only tiles they can
 *read* (D16); the chrome components (`root`, `shell`) are always loadable —
-the shell itself then only shows tiles the user may see. Everything is
-`Cache-Control: no-store`: this is a live system.
+the shell itself then only shows tiles the user may see. This is a live
+system: documents are `Cache-Control: no-store`; every other file (up to
+1 MiB) is revalidated on each load under a strong ETag of its bytes, so
+an unchanged one costs a `304` and an edited one is fetched at once
+(D299).
 
 `"inject": false` in the manifest opts a component out — its HTML is served
 byte-exact. The cost is the whole contract: no import map, no `window.xbin`,

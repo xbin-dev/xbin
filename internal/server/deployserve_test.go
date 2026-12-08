@@ -183,7 +183,8 @@ func pinnedApps(t *testing.T, mode string) (*pinned, string) {
 // every asset mode: its documents (with today's injection, for the tile the
 // URL names), files and directory indexes; work-tree edits — changed,
 // added or removed files, index.html and inject included — don't show
-// there; Cache-Control: no-store is kept. A nested component under the
+// there; its documents stay no-store and its other files revalidate under
+// the checkpoint's bytes' ETag (D299). A nested component under the
 // tile serves its own primary. A primary whose code can't be served
 // answers 404, never its work tree, for ?native=1 too.
 func TestPinnedPrimaryServesCheckpoint(t *testing.T) {
@@ -204,6 +205,9 @@ func TestPinnedPrimaryServesCheckpoint(t *testing.T) {
 			if strings.Contains(doc.Body.String(), "xbin-deployment") {
 				t.Errorf("a pinned main primary's document names a deployment: %s", doc.Body.String())
 			}
+			if doc.Header().Get("Cache-Control") != "no-store" || doc.Header().Get("ETag") != "" {
+				t.Errorf("a pinned document is cached: %v", doc.Header())
+			}
 			for url, want := range map[string]string{
 				"/c/apps/a/app.js":        "export const pinned = true;",
 				"/c/apps/a/sub/data.json": `{"pinned":1}`,
@@ -212,7 +216,8 @@ func TestPinnedPrimaryServesCheckpoint(t *testing.T) {
 				if rec.Code != 200 || rec.Body.String() != want {
 					t.Errorf("%s: %d %q, want the checkpoint's %q", url, rec.Code, rec.Body.String(), want)
 				}
-				if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+				if rec.Header().Get("Cache-Control") != "private, no-cache" || rec.Header().Get("ETag") != contentETag([]byte(want)) ||
+					rec.Header().Get("X-Content-Type-Options") != "nosniff" {
 					t.Errorf("%s headers: %v", url, rec.Header())
 				}
 			}
@@ -358,7 +363,7 @@ func TestPinnedServingUsesOpenBeneath(t *testing.T) {
 					t.Errorf("%s: %d %q (%v), want %s's %d %q (%v)", c.via, got.Code, got.Body.String(), got.Header(),
 						c.direct, want.Code, want.Body.String(), want.Header())
 				}
-				for _, h := range []string{"Content-Type", "Content-Security-Policy", "Cache-Control", "X-Content-Type-Options", "Referrer-Policy"} {
+				for _, h := range []string{"Content-Type", "Content-Security-Policy", "Cache-Control", "ETag", "Vary", "X-Content-Type-Options", "Referrer-Policy"} {
 					if got.Header().Get(h) != want.Header().Get(h) {
 						t.Errorf("%s %s: %q, want %q", c.via, h, got.Header().Get(h), want.Header().Get(h))
 					}

@@ -39,5 +39,5 @@ func (s *Server) handleLLMPage(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", personPageCSP)
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("Referrer-Policy", "same-origin")
-	_, _ = w.Write(b)
+	serveValidated(w, r, b) // its ETag: a reload unchanged is a 304 (D299)
 }
