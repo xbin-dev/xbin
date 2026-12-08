@@ -4704,3 +4704,32 @@ here: cut from the old end, never reword.
     (the page's composer is the only one: the foot's input-like control
     hands the caret back to it). Retrying a failed start in the foot (it
     stays the tray's Try again).
+  - **iOS** (2026-12-09). The native view docks the same thing with the
+    app's means: `request` rev 2 (`dock`, `more`, `busy`; an additive
+    revision of the existing trusted node, not a new kind). `composerTpl()`
+    places, right before the `composer`, `<request id kind dock more busy/>`
+    for the first of `store.waits()` — only where the app has rev 2 (an
+    older app's tree would not validate; it keeps the card in the
+    transcript alone) and not while paused — and the composer's placeholder
+    is "Or ask for something else…" meanwhile. `ScreenLayout` docks such a
+    node above the composer (the bottom inset, in the screen's order); the
+    app draws it (`AgentRequestDock`, `agent-request-dock:<id>`) from its
+    own reading of the id, worded as the transcript's card: expanded — what
+    waits, when it was asked, **Review…** and **Not now** — or, while the
+    turn runs or once set aside, one quiet line with Review…. Review… opens
+    the app's existing sheet (`scene.review`, its armed Allow and Face ID
+    unchanged): the dock has no Allow and no second path to one, and
+    presents nothing by itself. Not now is the app's own (kept while it
+    runs, per request) and declines nothing; the composer is usable all
+    along (the dock sits above it, never in its place). `more` is the
+    view's word, held to xbind's lists (never more than they hold besides
+    this one: S2); `busy` only chooses the quiet line. Rejected: hiding the
+    composer while the approval is expanded, as the web does (on a phone
+    the keyboard and the sheet are the whole screen; the composer below
+    the dock is the "tell your agent what to do instead" itself); opening
+    the sheet by itself when the turn ends (the person's tap opens it, as
+    every sheet of the app's); a new trusted node kind for the dock (the
+    same request, drawn where the input is). The native brief card's
+    marker of a start that waits follows the page's `waitingLine`: "Waiting
+    for your approval" as a line of the card and **Show it**, no arrow (the
+    card is at the end of its turn: nothing above it to point at).
