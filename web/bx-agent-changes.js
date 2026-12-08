@@ -60,6 +60,17 @@
  *   events      bx-agent-done {id, verdict: 'applied' | 'rejected' | 'later', self?: true, created?: [path…]}
  *                 (created: the tiles an Apply made here created — the dock hands them to the shell, D281)
  *               bx-agent-review {kind: 'changeset', id}   (Undo made a new set: review it)
+ *               bx-agent-full {id}   (docked: the person wants the whole dialog — the same set, its ticks kept)
+ *
+ * DOCKED (`docked`, D302): the same review, in the dock's foot where the
+ * input is — a dialog that is not modal: no scrim, the dock's width (its lines'
+ * before and after one above the other below 560 px), no focus of its own
+ * when it appears (its host moves focus, never onto Apply), no trap; every
+ * line, tick, warning, note, Change…, sign-in line, Reject, Ask for
+ * changes… and Apply — armed and stepped up as in the dialog, the same
+ * calls — and "Open full review", which asks its host for the dialog.
+ *   methods     focusHeading()   focus on its heading — read, never acted on
+ *               holding          Apply is under way, or its results show (its host keeps it shown)
  */
 import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
@@ -84,7 +95,7 @@ function keptPicks(cs) {
 
 export class BxAgentChanges extends LitElement {
   static properties = {
-    set: { attribute: false }, person: { type: String },
+    set: { attribute: false }, person: { type: String }, docked: { type: Boolean, reflect: true },
     _ticks: { state: true }, _signins: { state: true }, _view: { state: true }, _step: { state: true }, _busy: { state: true }, _err: { state: true }, _armed: { state: true },
     _stopped: { state: true }, _briefs: { state: true }, _closing: { state: true },
     _note: { state: true }, // "Ask for changes…": null closed, else the words so far (D269)
@@ -140,11 +151,24 @@ export class BxAgentChanges extends LitElement {
     .picklist .pickrow .pk { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
     .picklist .pickrow .pk b { font-weight: 600; }
     .pickline { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+    /* docked in the dock's foot (D302): the input's place, the dock's width — no scrim, no shadow, it scrolls inside */
+    :host([docked]) { position: static; inset: auto; z-index: auto; display: flex; flex-direction: column; min-height: 0; }
+    :host([docked]) .scrim { display: none; }
+    :host([docked]) .dlg { width: 100%; height: auto; max-height: 100%; flex: 1 1 auto; min-height: 0; border-width: 2px 0 0; box-shadow: none; container-type: inline-size; }
+    :host([docked]) .in { padding: 10px 12px; }
+    :host([docked]) .foot { padding: 8px 12px; }
+    :host([docked]) .item { padding: 8px; gap: 8px; }
+    @container (max-width: 560px) { .ba { grid-template-columns: 1fr; } .item dl.rows { grid-template-columns: 1fr; gap: 0 12px; } .item dl.rows dd { margin-bottom: 4px; } .foot .fw { min-width: 100%; } }
+    :host([docked]) .xbar { flex-wrap: wrap; row-gap: 2px; }
+    .xbar .full { margin: -2px 0 -2px auto; min-height: 24px; padding: 0 6px; gap: 4px; border: 0; background: none; color: inherit; text-transform: none; letter-spacing: 0;
+      font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); white-space: nowrap; }
+    .xbar .full:hover:not(:disabled) { background: none; box-shadow: inset 0 0 0 1px currentColor; }
+    .xbar .who ~ .full, .xbar .full ~ .xclose { margin-left: 4px; }
   `];
 
   constructor() {
     super();
-    this.set = null; this.person = '';
+    this.set = null; this.person = ''; this.docked = false;
     this._ticks = []; this._view = 'review'; this._step = null; this._busy = false; this._err = ''; this._armed = false;
     this._stopped = ''; this._briefs = []; this._closing = false; this._note = null; this._picks = {}; this._pickOpen = null; this._created = [];
     this._signins = {}; // n → {signin, trust, all}: a start line's own sign-in lines, ticked ("Use my … sign-in", "I trust this tile's source")
@@ -160,7 +184,7 @@ export class BxAgentChanges extends LitElement {
     if (!ch.has('set') || !this.set) return;
     const cs = this.set;
     if ((ch.get('set') || {}).id !== cs.id) { // another set: nothing of the last one's closing, its words, its lines' sign-in answers, what an Apply created
-      this._closing = false; clearTimeout(this._closeTimer); this._note = null; this._signins = {}; this._created = [];
+      this._closing = false; clearTimeout(this._closeTimer); this._note = null; this._signins = {}; this._created = []; this._applied = false;
       this._picks = keptPicks(cs); this._pickOpen = null; // its own picks, as kept across signing in again (D280)
     }
     if (cs.state !== 'proposed') { this._picks = {}; this._pickOpen = null; }
@@ -176,7 +200,20 @@ export class BxAgentChanges extends LitElement {
     this._arm();
   }
 
-  updated(ch) { if (ch.has('set') || ch.has('_view') || ch.has('_step')) this.renderRoot.querySelector('h2')?.focus(); }
+  updated(ch) {
+    // docked, it never takes focus by appearing (its host decides, D302 S4): only a view the person's own click opened
+    const moved = (k) => ch.has(k) && ch.get(k) !== undefined && ch.get(k) !== this[k];
+    if (this.docked ? moved('_view') || moved('_step') : ch.has('set') || ch.has('_view') || ch.has('_step')) this.renderRoot.querySelector('h2')?.focus();
+  }
+
+  /** focusHeading(): focus on the heading — where Enter and Space decide nothing (the dock's foot, D302). */
+  focusHeading() { this.renderRoot.querySelector('h2')?.focus(); }
+
+  /** rearm(): Apply waits again — what its host lists around it changed (D302). */
+  rearm() { this._arm(); }
+
+  /** holding: Apply is under way, a recent sign-in is asked for, or its results show — its host keeps it shown until it is done. */
+  get holding() { return !!(this._busy || this._step || (this.set && this._view === 'results' && this._applied)); }
 
   connectedCallback() { super.connectedCallback(); this._unsub = this.store.subscribe(() => this.requestUpdate()); }
   disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this._timer); clearTimeout(this._closeTimer); if (this._unsub) this._unsub(); }
@@ -299,6 +336,7 @@ export class BxAgentChanges extends LitElement {
       try { sessionStorage.removeItem(KEEP + this.set.id); sessionStorage.removeItem(PICKS + this.set.id); } catch { /* nothing kept */ }
       const chosen = this._ticks;
       this._created = createdTiles(r.set, chosen); // opened on the screen once the review closes (D281)
+      this._applied = true; // (its results are this review's own: a docked one stays until they are done, D302)
       this.set = r.set; this._view = 'results'; this._step = null;
       // every chosen line applied, nothing left to do here: the results show for a moment and the review closes
       // itself — the plan's card in the conversation keeps them. A failure stays open until the person closes it
@@ -370,7 +408,7 @@ export class BxAgentChanges extends LitElement {
     }
     if (e.key === 'Escape') { e.preventDefault(); this._done('later'); return; }
     if (e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('button[data-apply]')) { e.preventDefault(); return; }
-    if (e.key !== 'Tab') return;
+    if (e.key !== 'Tab' || this.docked) return; // (docked: no trap — it is the input's place, not a modal)
     const f = [...this.renderRoot.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea')].filter((x) => x.offsetParent !== null);
     if (!f.length) return;
     const at = this.renderRoot.activeElement, first = f[0], last = f[f.length - 1];
@@ -381,8 +419,9 @@ export class BxAgentChanges extends LitElement {
     const cs = this.set;
     if (!cs) return nothing;
     return html`<div class="scrim"></div>
-      <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="h" data-view=${this._step ? 'stepup' : this._view} @keydown=${this._key}>
+      <div class="dlg" role="dialog" aria-modal=${this.docked ? nothing : 'true'} aria-labelledby="h" data-view=${this._step ? 'stepup' : this._view} @keydown=${this._key}>
         <div class="xbar"><bx-icon name="shield"></bx-icon><span data-bar>${cs.plan ? planWords(cs, this._ticks).bar : 'xbin · admin changes'}</span>${this.person ? html`<span class="who">asking ${this.person}</span>` : nothing}
+          ${this.docked && this._view === 'review' && !this._step && !this._busy ? html`<button class="quiet full" data-full @click=${() => this.dispatchEvent(new CustomEvent('bx-agent-full', { detail: { id: cs.id }, bubbles: true, composed: true }))}><bx-icon name="expand"></bx-icon>Open full review</button>` : nothing}
           ${/* a way out that decides nothing — what Esc does: it waits in the list (D266) */ ''}<button class="xclose" data-close aria-label=${this._view === 'review' ? 'Close — decide later' : 'Close'}
             title=${this._view === 'review' ? 'Close — decide later' : 'Close'} @click=${() => this._done('later')}><bx-icon name="xmark"></bx-icon></button></div>
         ${this._step ? this._stepUp(cs) : this._view === 'results' ? this._results(cs) : this._review(this._shown())}

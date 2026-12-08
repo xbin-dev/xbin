@@ -3,7 +3,7 @@
  * (/vendor/agent-page-words.js): the strict reading of a message from the
  * page (pageMessage), a new session's draft as plain text (plainDraft,
  * DRAFT_FROM), what the dock tells the page (contextMessage,
- * SIGNINS_MESSAGE). Split from agent-chrome-words.js for the size budget
+ * SIGNINS_MESSAGE, dockedMessage). Split from agent-chrome-words.js for the size budget
  * (D253, as agent-result-words.js was, D219) and re-exported there, so the
  * elements, the vectors (native/tools/delegation-words.mjs) and the app's
  * port (AgentBridge.swift) read it as part of the chrome's words. Pure: no
@@ -64,11 +64,16 @@ export const handoffLink = (tile) => `/?tile=${encodeURIComponent(tilePath(tile)
  *                                     → {type: 'new-session', tile, draft}  (draft: plainDraft)
  *   xbin:agent-open {view}            → {type: 'open', view}  (needs | approvals | activity — never prefs)
  *   xbin:agent-open-signin {harness}  → {type: 'signin', harness}  (a coding agent's id: the chrome draws the sign-in, D230)
+ *   xbin:agent-waits {ids, busy, draft}
+ *                                     → {type: 'waits', ids, busy, draft}  (what waits in the conversation on screen,
+ *                                       oldest first: at most WAITS_MAX ids, each once; two booleans — D302)
  *
  * or null. Ids and a word — and a new session's draft, the person's own
  * words, kept as plain text for its composer: no other field of a message
  * is ever read (the dock fetches the request from xbind itself), and none
- * of them decides anything — a draft is never sent by being handed over.
+ * of them decides anything — a draft is never sent by being handed over,
+ * and what waits is only ever shown as xbind reads it, if xbind lists it as
+ * waiting for this person.
  */
 export function pageMessage(data) {
   if (!data || typeof data !== 'object') return null;
@@ -84,8 +89,27 @@ export function pageMessage(data) {
   if (data.type === 'xbin:agent-open-signin') return typeof data.harness === 'string' && HARNESS.test(data.harness) ? { type: 'signin', harness: data.harness } : null;
   // only views that change nothing: Preferences — where the agent's reach widens — opens from the chrome's own menu alone
   if (data.type === 'xbin:agent-open') return PAGE_VIEWS.includes(data.view) ? { type: 'open', view: data.view } : null;
+  // what waits in the conversation on screen (D302): ids, and whether the turn runs and the composer holds a draft — all
+  // of it well-formed or none of it
+  if (data.type === 'xbin:agent-waits') {
+    const ids = data.ids;
+    if (!Array.isArray(ids) || ids.length > WAITS_MAX || !ids.every((x) => typeof x === 'string' && ID.test(x))) return null;
+    if (typeof data.busy !== 'boolean' || typeof data.draft !== 'boolean') return null;
+    return { type: 'waits', ids: [...new Set(ids)], busy: data.busy, draft: data.draft };
+  }
   return null;
 }
+
+/** WAITS_MAX: the most ids xbin:agent-waits may carry (a session holds at most 10 waiting requests, and its plans). */
+export const WAITS_MAX = 16;
+
+/**
+ * dockedMessage(expanded, focus): what the dock tells the page of its foot
+ * (D302) — xbin:agent-docked {expanded}: an approval is shown in the
+ * input's place now (the page hides its composer meanwhile); focus: the
+ * person set it aside to write, the composer takes the caret.
+ */
+export const dockedMessage = (expanded, focus = false) => ({ type: 'xbin:agent-docked', expanded: !!expanded, ...(focus ? { focus: true } : {}) });
 
 // a coding agent's id, as the catalog spells them
 const HARNESS = /^[a-z][a-z0-9-]{0,31}$/;

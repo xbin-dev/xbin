@@ -212,14 +212,16 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     if ((S.drafts.get(S.sel) || '').trim() === text) S.drafts.set(S.sel, '');
     S.whatCan = false;
     // the turn this message starts counts as running from here, before the run says so: an approval that waits is not
-    // put in the composer's place between the send and the turn (D302)
-    S.awaitTurn = true;
+    // put in the composer's place between the send and the turn (D302) — until the run is seen at work, or the agent
+    // has answered after it (a turn quicker than this answer), or ten seconds passed
+    S.awaitTurn = { users: userCount() };
     clearTimeout(timers.awaitTurn);
     timers.awaitTurn = setTimeout(() => { S.awaitTurn = false; paint(); }, 10000);
     paint();
     return true;
   }
 
+  const userCount = () => (session.current() ? session.shown().blocks.filter((b) => b.k === 'user').length : 0);
   const hasUserMessage = () => { const v = session.current(); return !!(v && session.shown().blocks.some((b) => b.k === 'user')); };
 
   function composerNow() {
@@ -246,9 +248,16 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
   function dockWaits() {
     const v = session.current();
     const running = !!(v && busy(v.run.status));
-    if (running) S.awaitTurn = false; // (the turn a message started is seen running: the run says it from here)
+    if (S.awaitTurn && (running || answered(S.awaitTurn.users))) S.awaitTurn = false; // (the run says it from here)
     const queued = v ? session.queued().length > 0 : false; // (a message queued for when the turn ends starts the next one)
     return { ids: waits().map((w) => w.id), busy: running || queued || S.sending || !!S.awaitTurn, draft: !!String(S.drafts.get(S.sel) || '').trim() };
+  }
+  // the agent answered after the person's newest message: the transcript holds more of their messages than `users`, and the
+  // last line is not theirs
+  function answered(users) {
+    const blocks = session.current() ? session.shown().blocks.filter((b) => b.k !== 'draft' && !String(b.id).startsWith('draft-')) : [];
+    const last = blocks[blocks.length - 1];
+    return blocks.filter((b) => b.k === 'user').length > users && !!last && last.k !== 'user';
   }
   /** onDocked({expanded}): the chrome shows (or no longer shows) an approval in the input's place — the composer hides meanwhile. */
   function onDocked(d) {

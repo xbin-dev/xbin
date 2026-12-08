@@ -981,7 +981,7 @@ export const MODE_DEFAULT = 'Its default, which acts without asking';
 
 // ---- what the page may ask of the dock: its own module, re-exported (agent-page-words.js) ------------------
 
-export { DRAFT_MAX, DRAFT_FROM, plainDraft, handoffLink, pageMessage, SIGNINS_MESSAGE, PAGE_VIEWS, contextMessage } from './agent-page-words.js';
+export { DRAFT_MAX, DRAFT_FROM, plainDraft, handoffLink, pageMessage, SIGNINS_MESSAGE, PAGE_VIEWS, contextMessage, WAITS_MAX, dockedMessage } from './agent-page-words.js';
 
 /** clampDock(w, viewport): the dock's width — within its bounds, the whole page when the viewport is narrow. */
 export function clampDock(w, viewport) {
