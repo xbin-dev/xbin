@@ -4755,8 +4755,14 @@ here: cut from the old end, never reword.
     node above the composer (the bottom inset, in the screen's order); the
     app draws it (`AgentRequestDock`, `agent-request-dock:<id>`) from its
     own reading of the id, worded as the transcript's card: expanded — what
-    waits, when it was asked, **Review…** and **Not now** — or, while the
-    turn runs or once set aside, one quiet line with Review…. Review… opens
+    waits, when it was asked and when it expires (each its own element, no
+    "·"), **Review…** and **Not now** — or, while the turn runs or once set
+    aside, one quiet line with Review…. Its card in the transcript carries
+    `docked` (rev 2) meanwhile and is a quiet line there — the shield,
+    "Waiting for your approval", what waits — with no button of its own: one
+    Review… on screen, the dock's, which keeps it after Not now too. The
+    full card returns where nothing docks it: an older app, the second and
+    later that wait, a paused agent, and once it is decided. Review… opens
     the app's existing sheet (`scene.review`, its armed Allow and Face ID
     unchanged): the dock has no Allow and no second path to one, and
     presents nothing by itself. Not now is the app's own (kept while it

@@ -102,10 +102,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   [delegation.md](/docs/protocol/delegation.md) §The chrome; builder page:
   [workspace-agent.md](/docs/workspace-agent.md).
 - iOS app and native vocabulary: **the approval that waits docks above the
-  composer in the app too** (D302) — `request` rev 2 adds `dock`, `more`
-  and `busy` ([native.md](/docs/native.md) §The workspace agent's nodes);
-  the agent's native view places the first that waits before its composer,
-  and the app draws it with Review… (its own sheet) and Not now.
+  composer in the app too** (D302) — `request` rev 2 adds `dock`, `more`,
+  `busy` and `docked` ([native.md](/docs/native.md) §The workspace agent's
+  nodes); the agent's native view places the first that waits before its
+  composer, and the app draws it with Review… (its own sheet) and Not now,
+  its card in the transcript a quiet line meanwhile.
 
 ## 2026-12-08
 
