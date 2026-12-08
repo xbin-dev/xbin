@@ -3960,6 +3960,13 @@ here: cut from the old end, never reword.
       admin gate took — get 403. The other settings keep their gate. `bx
       import hosts add` works from bx signed in as the admin, not from a
       terminal.
+      **2026-12-08: `imports.privateHosts` follows the same rule.** The
+      fix above left the switch on the admin gate, and v0.3.91 shipped so:
+      a tile's credential could not add one host to the list and could
+      allow every private host at once, which made the list's gate moot.
+      Any write of the switch, on or off, is now a person's
+      (`TestAllowHostsAreWrittenByAPersonOnly`; migration note
+      `docs/changes/2026-12-08-private-hosts-write.md`).
 
 - **D296 — Sign-ins for private repositories: a token over https or an ssh
   key xbind makes, post-quantum where both ends take it, kept sealed and

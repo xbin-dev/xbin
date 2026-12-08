@@ -10,6 +10,21 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-08
+
+- **BREAKING, narrowly — "Allow every private host"
+  (`imports.privateHosts`) is changed from an admin's own session alone**
+  (D295; [migration note](/docs/changes/2026-12-08-private-hosts-write.md)).
+  `PUT /workspace-settings` with `imports.privateHosts` now follows the
+  rule `imports.allowHosts` has had since it shipped: a workspace admin in
+  their own session (a cookie, a device, the root token — not viewing as
+  someone), or the admin console's frame for its person. A terminal's or a
+  coding agent's credential, a frame or backend of a tile that holds the
+  xbin admin grant, and a view-as session get `403` with a sentence. In
+  v0.3.91 they could turn the switch on: code in an admin's tile could not
+  add one host to the list, and could allow every private host at once.
+  The admin console's checkbox works as before.
+
 ## 2026-12-07
 
 - app tunnel: the iroh sidecar is built with `serde_json` 1.0.157

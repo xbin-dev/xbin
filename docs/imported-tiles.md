@@ -899,6 +899,13 @@ apply at once to every import of the workspace, and so does taking a host
 off: the daily check of an import from it then fails with the sentence
 above (the tile keeps running what it runs).
 
+The list and the switch are changed by a workspace admin in their own
+session — the admin console, `bx` or the API signed in as them — never
+with a tile's credential (a terminal, a coding agent, a tile's frame or
+backend, whatever grant the tile holds) and never by a workspace agent:
+there the write answers `403` with a sentence that says so. Code that runs
+in an admin's tile does not decide what every member's imports may reach.
+
 **The Tile Manager's "from git"** (`GET /git/remote-info`, `POST
 /git/import`) follows the same host rule since 2026-12-07: a repository on
 the server's own network is refused there too, with the same sentence,
