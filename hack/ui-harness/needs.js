@@ -142,6 +142,10 @@ const PASSES = {
     /the tiles' own sign-ins list: this xbind answers GET \/imports\/signins\?all=1 with the workspace's alone/, // until the daemon names every tile's to an admin (F1)
   ]])) },
   importMoved: { on: ['plain', 'light'] }, // D297: a repository that moved, real backend (gitremote.js rename/take)
+  bootIndicator: {}, // D298: the boot indicator (dark and light inside the pass)
+  // D299: the second load's bytes on plain; the change step needs the
+  // workspace's own shell served (no --dev-overlay)
+  cacheHints: { on: ['plain', 'fixture'], skips: { plain: [/the change step: the harness xbind serves the source tree's shell/] } },
   // three runs on three instances (HARNESS_PART): the faked matrix at each
   // width unisolated (the scripted coding agent is a host path), the real
   // holder isolated
