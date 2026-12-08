@@ -500,6 +500,13 @@ Heading: "Your agent wants to change something in **Invoices**"
 - Afterwards the request card in the conversation settles: "Allowed once by
   you · 10:16" + what ran and its status ("used 10:16 · 200"), or "Denied
   by you", "Expired", "Withdrawn by the agent".
+- (D302, 2026-12-08) The request card sits at the end of the turn that
+  filed it — after what the agent wrote, at the bottom while the turn
+  runs — and settles in that place. Once the turn ended the approval
+  itself is drawn by the chrome where the composer was (the dock's foot,
+  below the agent's frame), with "Or tell your agent what to do
+  instead…" under it; the sheet over the header stays for Review all,
+  the tray and the lists.
 
 Creating a tile from a template uses the same sheet with the heading
 "Your agent wants to create a tile" and rows Template, Name and place,

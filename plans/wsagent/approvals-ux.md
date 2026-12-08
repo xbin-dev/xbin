@@ -56,11 +56,21 @@ card (`ws/cards.js:68`).
   is the brief card alone: `compose` draws no request card for a request
   whose `brief` it already drew, in the page and in the app.
 - In the conversation every pending item carries one compact marker,
-  "Waiting for your approval", with an arrow, that opens the one item in
-  xbin's chrome (the sheet) — a link-styled control, never a filled
-  button, never one that approves. A request card that waits shows what,
-  for which tile, and when it was asked and expires as two muted items;
-  the call itself is the sheet's (its Details).
+  "Waiting for your approval", that opens the one item in xbin's chrome
+  — a link-styled control, never a filled button, never one that
+  approves. A request card that waits shows what, for which tile, and
+  when it was asked and expires as two muted items; the call itself is
+  the chrome's (its Details).
+- **D302 (2026-12-08) moved where both sit.** The card sits at the END of
+  the turn that filed it — after the agent's summary, at the tail while
+  the turn runs, and there once decided; the filing call's row is not
+  drawn. The marker is a quiet line and one button, **Show it** (no arrow:
+  the approval is no longer only up in the sheet). Once the turn ended,
+  the first that waits in the conversation on screen is shown by the
+  chrome in the dock's foot, in the composer's place, with "Or tell your
+  agent what to do instead…" under it; a strip ("Review") while the turn
+  runs, over a draft, or once set aside. The batch, Review all and the
+  tray keep the sheet. Decision: plans/DECISIONS.md D302.
 - Everything that waits for the person is ONE batch in the dock and on
   `/xbin/agent`: the header button **Waiting for you** with a count badge
   opens the list; each item once, oldest first (the order asked), one
@@ -84,7 +94,7 @@ card (`ws/cards.js:68`).
 |  CHECK BY    Run the tile as a page and play it through ...            |
 |  Runs on   ( OpenCode ) ( acts without asking ) ( no sign-in needed ) |
 |            you choose on the approval                                  |
-|  [shield] Waiting for your approval  ↑ open it                         |
+|  [shield] Waiting for your approval                          Show it    |
 |  This is what the tile agent is told first. ...                        |
 +------------------------------------------------------------------------+
 ```
@@ -104,7 +114,7 @@ card (`ws/cards.js:68`).
 | ( OpenCode ) ( acts without asking ) |
 | ( no sign-in needed )                |
 | [shield] Waiting for your approval   |
-|          ↑ open it                   |
+|                              Show it |
 +--------------------------------------+
 ```
 

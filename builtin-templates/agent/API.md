@@ -4097,6 +4097,12 @@ beside them are the model's, and neither is parsed out of the other.
   among the newest listed. Both are absent on a row from before the
   fields; only then does the page fall back to the request whose outcome
   names it ("tile agent #N started") or that started its `brief`.
+  The call places a request's or a brief's card in its TURN (D302): the
+  card sits after the last line of the turn whose call filed it — a turn
+  ends at the person's next message or xbin's `[workspace updates — …]` —
+  and the call's own row draws nothing; while that turn still runs, at the
+  transcript's tail, below whatever the agent writes; decided, it stays
+  where it waited. Without a call in view, the turn it follows in time.
 - **A tile agent's card** (`cards.agents[]`): nothing on it is this
   backend's own knowledge of coding agents. `status` (`starting` \|
   `running` \| `idle` \| `ended` \| `failed` \| `stopped`), `turn` (the
@@ -4249,9 +4255,11 @@ drawn as "This session can't move to …" with a new session as the way
 forward; banners for paused, a stopping quota, turned off, xbin updating
 and back, no connection; the conversation — the run view, drawn with the
 chat kit's rows and window, with the session's cards set where the
-conversation made them (`ws/place.js`: a request in place of the call that
-filed it, a brief in place of `tile_agent_brief` — both by their `callId`,
-else a request after its brief, else by time —, a tile agent after the
+conversation made them (`ws/place.js`: a request, a plan of admin changes
+and a brief at the end of the turn whose call filed them — by their
+`callId`, else a request with its brief, else the turn they follow in
+time; at the tail while that turn runs; the call's own row not drawn
+(D302) —, a tile agent after the
 request that started it (its `request`, else its `callId`; a row with
 neither by the old reading of the outcome's words), the plan in place of
 its first `plan` call, a
@@ -4317,7 +4325,14 @@ draft}` (a redirect's hand-off), `xbin:agent-open-signin {harness}` (a
 brief that needs the person's sign-in to a coding agent: D230), and `xbin:agent-open {view}` — `needs`
 | `approvals` | `activity`, the app's own panels that change nothing, from
 the view's ⋯ (the web dock has them in its header; the chrome refuses any
-other view: Preferences are the app's own, in its shield menu). The app tells the view what it was opened
+other view: Preferences are the app's own, in its shield menu). The web
+page alone also posts `xbin:agent-waits {ids, busy, draft}` — xbind's ids
+of the requests and plans that wait in the conversation in view, oldest
+first (`compose()`'s `waits`, the store's `waits()`), whether the turn runs,
+whether the composer holds a draft — and hides its composer while the dock
+says `xbin:agent-docked {expanded: true}` (D302); the native view sends
+neither: an app that docks what waits would take the same ids from
+`waits()`. The app tells the view what it was opened
 about with `xbin:agent-context {tile}` | `{screen}` (`xbin.native.on('agent',
 …)`), read as strictly as the page reads it. An app that doesn't list the
 `agent` feature for the tile has no chrome to ask: the view says so in a
