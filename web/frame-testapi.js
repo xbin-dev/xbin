@@ -18,6 +18,7 @@ import { ideLayout, ideTestApi, codeTileOf } from '/vendor/frame-ide-view.js';
 import { aboutHome } from '/vendor/frame-home.js';
 import { buffersFor, setInlineProvider, inlineProvider } from '/vendor/code-buffers.js';
 import { realInline, registerInline } from '/vendor/frame-assist.js';
+import { noteTestApi, isLoading } from '/vendor/frame-agent-note.js';
 
 // The layouts open(layout) takes (the shell's tile menu): 'deployments'
 // once the tile's deployments state has loaded (frame-deploy.js hasLayout);
@@ -111,6 +112,10 @@ export function testApi(f) {
     get deploy() { return deployTestApi(f); }, // the live reload state and controls (frame-deploy.js)
     beginReload: () => f._beginReload(),
     notifyLoad: () => f._onFrameLoad(),
+    reload: () => f._reload(), // as a save's live reload does
+    get loading() { return isLoading(f); }, // the document hasn't fired load: the loading bar is drawn (D301)
+    // the agent note (D301): {shown, state, session, name, words, origin, last, count, button, sessions}
+    get agentNote() { return noteTestApi(f); },
     get terminalOpen() { return f._termOpen; },
     closeTerminal() { f._termOpen = false; },
     open: (layout) => f.open(layout),
