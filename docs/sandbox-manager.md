@@ -425,7 +425,9 @@ Offsets count bytes of the stream from its beginning. The answer carries
 the bytes from `since` (or the ring's oldest, `start > since` meaning the
 gap was dropped) up to `end`. With nothing past `since` and the exec still
 running it waits up to `waitMs` for more — and answers as soon as the exec
-ends. `text` is UTF-8 with invalid bytes
+ends. An answer whose `state` is no longer `running` has all of the stream
+in `total` (bytes the exec wrote as it ended included): a reader whose
+`end` reached it has read all. `text` is UTF-8 with invalid bytes
 replaced; `base64` is exact. A reader resumes from the last `end` it saw —
 across its own restarts, too.
 

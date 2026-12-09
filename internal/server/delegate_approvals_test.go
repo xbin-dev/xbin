@@ -356,7 +356,6 @@ func realDelegateWorld(t *testing.T, fakeArgs ...string) *dWorld {
 	return w
 }
 
-// waitIdle waits for a session to end its turn.
 // waitMode waits for session id to run in mode — a switch the person makes
 // is the coding agent's to take, and xbind's record follows it.
 func waitMode(t *testing.T, w *dWorld, id, mode string) {
@@ -372,17 +371,42 @@ func waitMode(t *testing.T, w *dWorld, id, mode string) {
 	t.Fatalf("session %s never in mode %s: %+v", id, mode, info)
 }
 
+// waitIdle waits for a session to end its turn: every prompt it took (its
+// brief too) answered, and idle after that. An idle read alone isn't it:
+// the session's row follows its event log, where a prompt's "running" can
+// land after the start or prompt that handed it over has answered — the
+// idle read then comes before that turn began, and the session is busy a
+// moment later.
 func waitIdle(t *testing.T, w *dWorld, id string) {
 	t.Helper()
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
-		if info, ok := w.s.Term.Info(id); ok && info.Status == "idle" {
-			return
+		took, _, _ := w.s.Term.AgentGlance(id) // counted as each prompt is handed over
+		// the turns' ends read before the status: one logged means its idle is the status after it
+		if turnsEnded(w, id) >= took {
+			if info, ok := w.s.Term.Info(id); ok && info.Status == "idle" {
+				return
+			}
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
 	info, _ := w.s.Term.Info(id)
-	t.Fatalf("session %s never idle: %+v", id, info)
+	took, _, _ := w.s.Term.AgentGlance(id)
+	t.Fatalf("session %s never idle after its %d prompts (%d ended): %+v", id, took, turnsEnded(w, id), info)
+}
+
+// turnsEnded is the last of session id's prompted turns whose end is
+// logged (a turn of the agent's own has no number).
+func turnsEnded(w *dWorld, id string) uint64 {
+	evs, _, _, _ := w.s.Term.AgentEvents(id, 0)
+	var last uint64
+	for _, e := range evs {
+		var d struct{ Turn uint64 }
+		if e.Type == agent.EvTurnEnd && json.Unmarshal(e.Data, &d) == nil {
+			last = max(last, d.Turn)
+		}
+	}
+	return last
 }
 
 // The person's pick is what opens: their coding agent, mode and model,
