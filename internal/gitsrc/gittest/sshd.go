@@ -1,14 +1,20 @@
 package gittest
 
 // sshd.go — a real sshd on this machine for tests of ssh sign-ins (D296):
-// started as the test's own user on a free high port, with its own host
-// key and authorized_keys, serving bare repositories on disk. A non-root
-// sshd lets in its own user alone, so that is the user an address names.
-// Tests skip, saying so, where there is no sshd.
+// run as the test's own user, with its own host key and authorized_keys,
+// serving bare repositories on disk. A non-root sshd lets in its own user
+// alone, so that is the user an address names. Tests skip, saying so,
+// where there is no sshd.
+//
+// The test holds the port itself, from before its first dial until it ends,
+// and runs sshd in inetd mode (-i) for each connection it accepts. A port
+// picked free, let go and then bound by a listening sshd could be taken in
+// between by any other process's listener — under load, another test's
+// server: that sshd couldn't bind, and the test dialed the other server
+// ("presented no ssh host key").
 
 import (
 	"bytes"
-	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -16,8 +22,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
-	"time"
 )
 
 // SSHD is one sshd a test started; stopped when the test ends.
@@ -26,8 +32,15 @@ type SSHD struct {
 	Port string
 	User string // the user it lets in (the test's own)
 
-	cmd   *exec.Cmd
 	extra []string
+	ln    net.Listener // the port, the test's for its whole life
+
+	mu     sync.Mutex
+	conf   string             // "" while stopped: connections are closed unanswered
+	procs  map[*exec.Cmd]bool // the sshd -i of each connection being served
+	errs   bytes.Buffer       // what they said on stderr, for a failing test
+	served sync.WaitGroup     // the accept loop and each connection's wait
+	closed bool
 }
 
 // SSHDPath is this machine's sshd; it skips t when there is none.
@@ -55,21 +68,32 @@ func NewSSHD(t testing.TB, extra ...string) *SSHD {
 	if err != nil {
 		t.Skip(err)
 	}
-	s := &SSHD{Dir: t.TempDir(), User: u.Username, extra: extra}
+	s := &SSHD{Dir: t.TempDir(), User: u.Username, extra: extra, procs: map[*exec.Cmd]bool{}}
 	s.NewHostKey(t)
 	if err := os.WriteFile(filepath.Join(s.Dir, "authorized_keys"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s.Port = freePort(t)
+	s.ln = listen(t)
+	_, s.Port, _ = net.SplitHostPort(s.ln.Addr().String())
+	t.Cleanup(func() {
+		s.close()
+		if t.Failed() {
+			s.mu.Lock()
+			t.Logf("gittest: sshd said: %s", s.errs.String())
+			s.mu.Unlock()
+		}
+	})
+	s.served.Add(1)
+	go s.serve(SSHDPath(t))
 	s.Start(t)
-	t.Cleanup(s.Stop)
 	return s
 }
 
 // The ports this machine's other work uses: never taken by a test.
 var reservedPorts = map[string]bool{"2222": true, "8697": true, "8891": true, "8893": true, "9874": true}
 
-func freePort(t testing.TB) string {
+// listen takes a high loopback port, kept until the test ends.
+func listen(t testing.TB) net.Listener {
 	t.Helper()
 	for range 50 {
 		l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -77,13 +101,13 @@ func freePort(t testing.TB) string {
 			t.Fatal(err)
 		}
 		_, port, _ := net.SplitHostPort(l.Addr().String())
-		_ = l.Close()
 		if n, _ := strconv.Atoi(port); n >= 10000 && !reservedPorts[port] {
-			return port
+			return l
 		}
+		_ = l.Close()
 	}
 	t.Fatal("gittest: no free high port")
-	return ""
+	return nil
 }
 
 // NewHostKey gives the sshd another host key (ed25519), from its next Start.
@@ -97,40 +121,106 @@ func (s *SSHD) NewHostKey(t testing.TB) {
 	}
 }
 
-// Start starts the sshd and waits until it listens.
+// Start writes the sshd's config and serves connections with it: each the
+// sshd of its own, as inetd starts one. A config this machine's sshd won't
+// take skips the test, as an sshd that won't start here does.
 func (s *SSHD) Start(t testing.TB) {
 	t.Helper()
-	cfg := fmt.Sprintf("Port %s\nListenAddress 127.0.0.1\nHostKey %s\nAuthorizedKeysFile %s\nPidFile %s\nStrictModes no\n"+
-		"PasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM no\nLogLevel ERROR\n%s\n",
-		s.Port, filepath.Join(s.Dir, "host_key"), filepath.Join(s.Dir, "authorized_keys"), filepath.Join(s.Dir, "sshd.pid"), strings.Join(s.extra, "\n"))
+	cfg := "HostKey " + filepath.Join(s.Dir, "host_key") + "\nAuthorizedKeysFile " + filepath.Join(s.Dir, "authorized_keys") +
+		"\nStrictModes no\n" +
+		"PasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM no\nLogLevel ERROR\n" + strings.Join(s.extra, "\n") + "\n"
 	conf := filepath.Join(s.Dir, "sshd_config")
 	if err := os.WriteFile(conf, []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s.cmd = exec.Command(SSHDPath(t), "-D", "-e", "-f", conf) // exec-ok: test helper: an sshd for the test, as its own user
-	var errb bytes.Buffer
-	s.cmd.Stderr = &errb
-	if err := s.cmd.Start(); err != nil {
-		t.Skipf("gittest: sshd won't start here: %v", err)
+	if out, err := exec.Command(SSHDPath(t), "-t", "-f", conf).CombinedOutput(); err != nil { // exec-ok: test helper: the test sshd's config, checked
+		t.Skipf("gittest: sshd won't start here: %v: %s", err, out)
 	}
-	for range 100 {
-		if c, err := net.DialTimeout("tcp", "127.0.0.1:"+s.Port, 100*time.Millisecond); err == nil {
-			_ = c.Close()
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	s.Stop()
-	t.Skipf("gittest: sshd didn't listen: %s", errb.String())
+	s.mu.Lock()
+	s.conf = conf
+	s.mu.Unlock()
 }
 
-// Stop ends the sshd.
+// Stop stops serving: a connection made until the next Start is closed
+// unanswered. The port stays the test's.
 func (s *SSHD) Stop() {
-	if s.cmd != nil && s.cmd.Process != nil {
-		_ = s.cmd.Process.Kill()
-		_ = s.cmd.Wait()
-		s.cmd = nil
+	s.mu.Lock()
+	s.conf = ""
+	s.mu.Unlock()
+}
+
+// serve accepts connections until the test ends: each one served by an
+// sshd -i of its own on the config of the moment.
+func (s *SSHD) serve(sshd string) {
+	defer s.served.Done()
+	for {
+		c, err := s.ln.Accept()
+		if err != nil {
+			return
+		}
+		s.mu.Lock()
+		conf, closed := s.conf, s.closed
+		s.mu.Unlock()
+		var f *os.File
+		if tc, ok := c.(*net.TCPConn); ok && conf != "" && !closed {
+			f, err = tc.File()
+		}
+		_ = c.Close()
+		if f == nil || err != nil {
+			continue
+		}
+		// exec-ok: test helper: an sshd for one connection, as the test's own user
+		cmd := exec.Command(sshd, "-i", "-e", "-f", conf)
+		cmd.Stdin, cmd.Stdout = f, f // the connection, as inetd hands it over
+		cmd.Stderr = &lockedWriter{&s.mu, &s.errs}
+		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			_ = f.Close()
+			continue
+		}
+		err = cmd.Start()
+		if err == nil {
+			s.procs[cmd] = true
+			s.served.Add(1)
+		}
+		s.mu.Unlock()
+		_ = f.Close()
+		if err != nil {
+			continue
+		}
+		go func() {
+			defer s.served.Done()
+			_ = cmd.Wait()
+			s.mu.Lock()
+			delete(s.procs, cmd)
+			s.mu.Unlock()
+		}()
 	}
+}
+
+// close ends it all: the port let go, every connection's sshd killed.
+func (s *SSHD) close() {
+	s.mu.Lock()
+	s.closed = true
+	for cmd := range s.procs {
+		_ = cmd.Process.Kill()
+	}
+	s.mu.Unlock()
+	_ = s.ln.Close()
+	s.served.Wait()
+}
+
+// lockedWriter appends to a buffer under a lock (the connections' stderr).
+type lockedWriter struct {
+	mu *sync.Mutex
+	b  *bytes.Buffer
+}
+
+func (w *lockedWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.Write(p)
 }
 
 // Authorize lets in the key public (its line), alone.
