@@ -12,6 +12,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-09
 
+- tile sandboxes: **an output read that says the exec ended has all of its
+  output**. `GET /api/xbin/sandboxes/<name>/execs/<id>/output` read the
+  bytes, then the exec's state: an exec that wrote its last bytes and
+  ended in between was answered `exited` with a `total` short of them, and
+  a reader that stops at an ended exec once `end` reaches `total` lost
+  them. Such an answer now reads the bytes again
+  ([protocol/sandboxes.md](/docs/protocol/sandboxes.md) §Output); the
+  sandbox-manager contract says the same of a manager's `…/output`
+  ([sandbox-manager.md](/docs/sandbox-manager.md)), and the reference
+  manager (`hack/fakesandbox`) keeps it.
 - frontend: **an early loading indicator** (D298). While the workspace's
   `<bx-shell>` (or one of xbind's own pages' root elements) is not yet
   defined, `/vendor/theme.css` draws a short accent bar over "Loading the

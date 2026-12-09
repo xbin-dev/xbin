@@ -206,7 +206,16 @@ func (m *Manager) ServeOutput(w http.ResponseWriter, r *http.Request) {
 		rg.Wait(r.Context(), since, time.Duration(waitMs)*time.Millisecond)
 		c = rg.Read(since, limit)
 	}
+	if m.outputRead != nil {
+		m.outputRead() // a test ends the exec here
+	}
 	x := e.info()
+	if x.State != ExecRunning && !c.ended {
+		// It ended after those bytes were read: its end is recorded once its
+		// output is read to the end (watchExec), so the rest is in the ring
+		// now — and an answer that says it ended carries all of its stream.
+		c = rg.Read(since, limit)
+	}
 	out := OutputChunk{Start: c.start, End: c.end, Total: c.total, RingStart: c.ringStart, Encoding: enc,
 		State: x.State, ExitCode: x.ExitCode, Signal: x.Signal}
 	if enc == "base64" {

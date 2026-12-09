@@ -298,6 +298,36 @@ func TestExecOutputLongPoll(t *testing.T) {
 	}
 }
 
+// An answer that says the exec ended carries all of its stream: an exec
+// that wrote its last bytes and ended after the read took the earlier ones
+// is read again — else a reader that stops at an ended exec once end
+// reaches total loses its tail.
+func TestExecOutputEndedIsAllOfIt(t *testing.T) {
+	fe := startedEnv(t)
+	for _, enc := range []string{"text", "base64"} {
+		x := fe.exec("sb-1", map[string]any{"argv": []string{"sh", "-c", "printf a; read x; printf b"}, "stdin": true})
+		fe.waitOutput("sb-1", x.ID, "a")
+		ended := false
+		fe.m.outputRead = func() { // "a" read: the rest comes, and the exec ends, before its state is looked at
+			if !ended {
+				ended = true
+				fe.want(fe.do(mgr, "POST", "/sandboxes/sb-1/execs/"+x.ID+"/stdin?eof=1", "\n"), http.StatusNoContent, "")
+				fe.waitEnded("sb-1", x.ID)
+			}
+		}
+		c := fe.output("sb-1", x.ID, "since=0&encoding="+enc)
+		fe.m.outputRead = nil
+		data := c.Data
+		if enc == "base64" {
+			b, _ := base64.StdEncoding.DecodeString(c.Data)
+			data = string(b)
+		}
+		if !ended || c.State != ExecExited || data != "ab" || c.End != 2 || c.Total != 2 {
+			t.Fatalf("%s: an exec that ended after its first bytes were read: %q %+v", enc, data, c)
+		}
+	}
+}
+
 // stdin: a stdin: true exec takes the raw body, eof closes it; an exec
 // without stdin refuses it, and one that ended is state.
 func TestExecStdin(t *testing.T) {

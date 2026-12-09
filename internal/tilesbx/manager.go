@@ -245,6 +245,9 @@ type Manager struct {
 	leafStats func(leaf string) (cgroup.Usage, bool)
 	// memTotal is Options.MemTotal (nil: hostMemBytes; hostMem).
 	memTotal func() int64
+	// outputRead, when set, runs in an output read between the bytes and
+	// the exec's state (a test ends the exec there; api_exec.go).
+	outputRead func()
 
 	mu     sync.Mutex // defs, live and the policy file
 	defs   *defStore

@@ -652,9 +652,10 @@ error.
   `since` (or the ring's oldest: `start > since` is a gap), at most `max`
   (default 64 KiB, cap 1 MiB); with nothing past `since` while the exec
   runs it waits up to `waitMs` (cap 30000) and answers as soon as the exec
-  ends. `text` never splits a character across two reads (`end` stops
-  before it) and replaces invalid bytes; `base64` is exact. A `since` past
-  `total` is 400.
+  ends. An answer whose `state` says it ended has all of its stream in
+  `total`: a reader whose `end` reached it has read all. `text` never
+  splits a character across two reads (`end` stops before it) and replaces
+  invalid bytes; `base64` is exact. A `since` past `total` is 400.
 - **stdin** (`POST …/stdin`, the raw body, at most `stdinMax`) goes to an
   exec started with `stdin: true`, or to a tty exec's terminal; `?eof=1`
   closes stdin after it (a tty's is 400: send `^D`). Without `stdin: true`
