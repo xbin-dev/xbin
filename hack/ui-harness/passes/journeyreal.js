@@ -163,7 +163,9 @@ async function journeyReal(browser) {
       await J.field('the review: the password (a sign-in older than ten minutes)', () => page.fill(`${DLG} #pw`, PERSON.password));
       await J.click('the review: apply', async () => { await page.click(`${DLG} button[data-apply][aria-disabled="false"]`); await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`, { timeout: 240000 }); });
     }
-    const results = await page.evaluate(() => { const r = document.querySelector('bx-agent-changes').shadowRoot; return [...r.querySelectorAll('.item')].map((e) => `${e.dataset.n}:${(e.querySelector('[data-result]') || { dataset: {} }).dataset.result || '?'}${e.querySelector('[data-error]') ? ` (${e.querySelector('[data-error]').textContent.trim().slice(0, 200)})` : ''}`).join(' '); });
+    // the review: in the dock's foot (D302), or xbin's dialog over the workspace
+    const results = await page.evaluate(() => { const f = document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock')?.shadowRoot.querySelector('bx-agent-foot');
+      const r = ((f && f.shadowRoot.querySelector('bx-agent-changes')) || document.querySelector('bx-agent-changes')).shadowRoot; return [...r.querySelectorAll('.item')].map((e) => `${e.dataset.n}:${(e.querySelector('[data-result]') || { dataset: {} }).dataset.result || '?'}${e.querySelector('[data-error]') ? ` (${e.querySelector('[data-error]').textContent.trim().slice(0, 200)})` : ''}`).join(' '); });
     say(`Apply: ${results}`);
     const applied = !/failed|refused|skipped/.test(results);
     check(applied, `every chosen line applied or waits (${results})`);
@@ -172,9 +174,17 @@ async function journeyReal(browser) {
       J.deadEnd(`a line of the plan was not applied: ${results}`);
       await page.click(`${DLG} button[data-close]`, { timeout: 3000 }).catch(() => {});
     } else {
-      await page.waitForFunction(() => !document.querySelector('bx-agent-changes'), null, { timeout: 15000 }).catch(() => {});
+      await page.waitForFunction(() => { const f = document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock')?.shadowRoot.querySelector('bx-agent-foot');
+        return !document.querySelector('bx-agent-changes') && !(f && f.shadowRoot.querySelector('bx-agent-changes')); }, null, { timeout: 15000 }).catch(() => {});
     }
     const tApplied = Date.now();
+    // D301: the tile the plan made is on the screen (D281) and says that its coding agent is working on it
+    try {
+      const note = page.locator('bx-shell bx-frame .agent-note[data-state]').first();
+      await note.waitFor({ state: 'visible', timeout: 60000 });
+      say(`the new tile says so on itself after ${((Date.now() - tApplied) / 1000).toFixed(0)} s: "${(await note.innerText()).replace(/\s+/g, ' ').trim()}"`);
+      await page.screenshot({ path: path.join(J0.SHOTS, 'real-tile-agent-note.png') }).catch(() => {});
+    } catch (e) { say(`no agent note on a tile within 60 s of Apply (${String(e.message || e).split('\n')[0]})`); }
 
     J.section('the tile agent builds (its permission requests are the person\'s)');
     const sessions = async () => [].concat((await call('GET', '/term/sessions?origin=agent&compact=1')).data || []).filter((x) => x && x.kind !== 'shell');
