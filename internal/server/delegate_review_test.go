@@ -204,19 +204,14 @@ func TestContinueIsJudgedOnTheLiveSession(t *testing.T) {
 	if rec := w.do(w.full, "POST", "/api/xbin/term/sessions", first, alice, header(HeaderTicket, req.ID)); rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &a) != nil {
 		t.Fatalf("the first start: %d %s", rec.Code, rec.Body.String())
 	}
-	var next delegation.Request
 	body := startBody("apps/mail", "Goal: and file it.", "continue", a.ID)
-	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(100 * time.Millisecond) {
-		waitIdle(t, w, a.ID)
-		if next = w.ask(alice, "POST", "/api/xbin/term/sessions", body); sessOf(next)["continue"] != nil {
-			if rec := w.do(w.full, "POST", "/api/xbin/delegate/requests/"+next.ID+"/approve", w.seen("alice", next.ID, `{"knows":["continue"]}`), person); rec.Code == 200 {
-				break
-			}
-		}
-		w.do(w.full, "DELETE", "/api/xbin/delegate/requests/"+next.ID, "", alice)
-		if time.Now().After(deadline) {
-			t.Fatal("the idle session was never offered to continue")
-		}
+	waitIdle(t, w, a.ID) // the brief's turn over: nothing makes the session busy until the follow-up
+	next := w.ask(alice, "POST", "/api/xbin/term/sessions", body)
+	if sessOf(next)["continue"] == nil {
+		t.Fatalf("the idle session isn't offered to continue: %v", sessOf(next))
+	}
+	if rec := w.do(w.full, "POST", "/api/xbin/delegate/requests/"+next.ID+"/approve", w.seen("alice", next.ID, `{"knows":["continue"]}`), person); rec.Code != 200 {
+		t.Fatalf("approve the continue: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := w.do(w.full, "GET", "/api/xbin/components/apps/mail", "", alice); rec.Code != 200 { // the conversation reads Finance's data
 		t.Fatalf("read apps/mail: %d", rec.Code)
