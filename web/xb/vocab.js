@@ -29,7 +29,8 @@
  * children, the `empty` slot), `question` rev 2 (choices as rows, "Something
  * else", pages), `plan` rev 2 (tags, numbers, a note), `composer` rev 2
  * (context chips, quick replies, a hint). `request` rev 2 (D302): `dock`,
- * `more`, `busy` — the pending approval docked above the composer.
+ * `more`, `busy` — the pending approval docked above the composer — and
+ * `docked`, its card in the transcript, quiet meanwhile.
  *
  * Schema (all plain JSON):
  *   prop:     {type: 'string'|'number'|'bool'|'json'|'array'|'object' | [types…],
@@ -305,7 +306,8 @@ const P = {
     props: { id: S, kind: en('call', 'session', 'template', 'changeset'),
       dock: since(2, { ...B, doc: 'a screen\'s child, docked above its composer where the input is (D302): the app draws what waits there — compact, with Review… and a way to set it aside; quiet while `busy` — and it decides nothing by itself' }),
       more: since(2, { ...N, doc: 'docked: how many more wait in the conversation besides it' }),
-      busy: since(2, { ...B, doc: 'docked: the agent\'s turn runs (the app shows it in its quiet form)' }) },
+      busy: since(2, { ...B, doc: 'docked: the agent\'s turn runs (the app shows it in its quiet form)' }),
+      docked: since(2, { ...B, doc: 'in a transcript: this is the request docked above the composer — the app draws it as a quiet line with no button of its own (the dock is where it is reviewed)' }) },
     events: {}, children: NONE },
   session: { rev: 1, group: 'chat', doc: 'a tile agent\'s session, by id. THE APP draws it — the tile, the coding agent, its status and last line — from xbind\'s session directory; Open (Answer when it waits for the person) goes to the app\'s own agent screen',
     props: { id: S, tile: { ...S, doc: 'the tile it runs in (named while the session is being looked up)' } },

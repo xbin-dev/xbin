@@ -4,8 +4,10 @@ import XbinRenderer
 
 /// The approval that waits in the workspace agent's conversation, docked
 /// above the composer where the input is (D302; the agent's view places a
-/// `request` with `dock`, rev 2): what waits, as the app words it from
-/// xbind's own reading of the id — the transcript card's words — and ONE
+/// `request` with `dock`, rev 2, and marks its card in the transcript
+/// `docked`, which is then a quiet line with no button): what waits, as the
+/// app words it from xbind's own reading of the id — the card's words, its
+/// facts apart — and ONE
 /// action, **Review…**, the app's own sheet with its guards (armed Allow,
 /// Face ID for what widens). Nothing here approves. **Not now** sets it
 /// aside for the conversation (it shrinks to its quiet line; nothing is
@@ -86,8 +88,21 @@ struct AgentRequestDock: View {
                 moreChip(others)
             }
             if !card.what.isEmpty { Text(verbatim: card.what).font(.callout) }
-            if !card.line.isEmpty {
-                Text(verbatim: card.line).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
+            // when it was asked and when it expires, each its own (no "·" in new UI): apart on one row, one under the
+            // other where they don't fit
+            if !card.facts.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        ForEach(Array(card.facts.enumerated()), id: \.offset) { i, f in
+                            if i > 0 { Spacer(minLength: 0) }
+                            Text(verbatim: f).fixedSize()
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(card.facts.enumerated()), id: \.offset) { _, f in Text(verbatim: f) }
+                    }
+                }
+                .font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
             }
             let buttons = Group {
                 Button {

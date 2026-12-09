@@ -193,6 +193,10 @@ public enum XbinTrustedNode: Sendable, Hashable {
     /// holds it to its own reading); `busy`: the agent's turn runs (quiet).
     /// Hints of presentation only: what it shows comes from xbind by `id`.
     case dockedRequest(id: String, kind: String, more: Int, busy: Bool)
+    /// `request` with `docked` (rev 2, D302): in the transcript, the card of
+    /// the one docked above the composer — the app draws it as a quiet line
+    /// with no button of its own (the dock is where it is reviewed).
+    case requestDockedBelow(id: String, kind: String)
     /// `session`: a tile agent's session. `tile` names where it runs while
     /// the app looks the session up.
     case session(id: String, tile: String)
@@ -214,6 +218,8 @@ public enum XbinTrustedNode: Sendable, Hashable {
             if p.bool("dock") {
                 let more = p.number("more").map { $0.isFinite ? Int(max(0, min($0, 999))) : 0 } ?? 0
                 self = .dockedRequest(id: id, kind: kind, more: more, busy: p.bool("busy"))
+            } else if p.bool("docked") {
+                self = .requestDockedBelow(id: id, kind: kind)
             } else {
                 self = .request(id: id, kind: kind)
             }
@@ -227,7 +233,7 @@ public enum XbinTrustedNode: Sendable, Hashable {
 
     public var id: String {
         switch self {
-        case .request(let id, _), .dockedRequest(let id, _, _, _), .session(let id, _): return id
+        case .request(let id, _), .dockedRequest(let id, _, _, _), .requestDockedBelow(let id, _), .session(let id, _): return id
         }
     }
 
@@ -235,7 +241,7 @@ public enum XbinTrustedNode: Sendable, Hashable {
     /// a snapshot): a neutral, inert line — never a button.
     public var placeholderTitle: String {
         switch self {
-        case .request(_, let kind), .dockedRequest(_, let kind, _, _):
+        case .request(_, let kind), .dockedRequest(_, let kind, _, _), .requestDockedBelow(_, let kind):
             return kind == "changeset" ? "Admin changes" : "Approval request"
         case .session(_, let tile):
             return tile.isEmpty ? "Tile agent" : "Tile agent · \(tile)"

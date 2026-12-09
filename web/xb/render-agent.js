@@ -68,7 +68,8 @@ function request(n) {
   const [ic, title] = REQUEST[p.kind] || REQUEST.call;
   const dock = p.dock === true;
   const more = dock && Number(p.more) > 0 ? Number(p.more) : 0;
-  return html`<xb-request data-k=${n.k} class=${cls('card wstub', dock && 'docked', dock && p.busy === true && 'quiet')}>
+  // (`docked`: the transcript's card of the one docked below — a quiet line)
+  return html`<xb-request data-k=${n.k} class=${cls('card wstub', dock && 'docked', (dock && p.busy === true || p.docked === true) && 'quiet')}>
     <span class="ws-ic">${icon(ic)}</span>
     <span class="ws-text"><span class="ws-title">${dock ? `Waits for your approval: ${title}` : title}</span>${more ? html`<span class="ws-note">${more} more</span>` : nothing}<span class="ws-id">${str(p.id)}</span><span class="ws-note">${APP_DRAWN}</span></span>
   </xb-request>`;

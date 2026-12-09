@@ -137,10 +137,16 @@ public enum DelegationWords {
 
     /// "asked 10:14 · expires in 23 h 58 min" (what of it is known).
     public static func asked(created: Date?, expires: Date?, now: Date = Date(), zone: TimeZone = .current) -> String {
+        askedParts(created: created, expires: expires, now: now, zone: zone).joined(separator: " · ")
+    }
+
+    /// The same facts, each its own: "asked 09:12", "expires in 23 h 59 min"
+    /// (new UI draws them as separate elements, never joined with "·").
+    public static func askedParts(created: Date?, expires: Date?, now: Date = Date(), zone: TimeZone = .current) -> [String] {
         var parts: [String] = []
         if let created { parts.append("asked \(clock(created, zone: zone))") }
         if let expires { parts.append(expires > now ? "expires in \(left(expires.timeIntervalSince(now)))" : "expired") }
-        return parts.joined(separator: " · ")
+        return parts
     }
 
     /// "48 bytes", "14 KiB", "3.2 MiB".
@@ -735,15 +741,19 @@ public enum DelegationWords {
         public var waits: Bool
         /// "Review…" while it waits, "" after.
         public var button: String
+        /// While it waits: the quiet line's facts, each its own ("asked
+        /// 09:12", "expires in …") — `line` is them joined; new UI (the
+        /// approval docked at the composer, D302) draws them apart.
+        public var facts: [String] = []
     }
 
     public static func requestCard(_ r: DelegateRequest, now: Date = Date(), zone: TimeZone = .current) -> RequestCard {
         let what = needTitle(r)
         switch r.kind == .unknown ? .unknown : r.state { // a kind this app doesn't know is never one to decide
         case .pending:
-            return RequestCard(head: "Waiting for your approval", what: what,
-                               line: asked(created: r.created, expires: r.expires, now: now, zone: zone),
-                               glyph: "shield", tone: "warn", waits: true, button: "Review…")
+            let facts = askedParts(created: r.created, expires: r.expires, now: now, zone: zone)
+            return RequestCard(head: "Waiting for your approval", what: what, line: facts.joined(separator: " · "),
+                               glyph: "shield", tone: "warn", waits: true, button: "Review…", facts: facts)
         case .approved:
             return RequestCard(head: settled(r, zone: zone), what: what, line: "running now…", glyph: "clock", tone: "", waits: false, button: "")
         case .used:
@@ -768,8 +778,9 @@ public enum DelegationWords {
         switch c.state {
         case .proposed:
             let exp = c.expires.map { $0 > now ? "expires in \(left($0.timeIntervalSince(now)))" : "expired" } ?? ""
-            return RequestCard(head: w.title, what: "", line: [w.note, exp].filter { !$0.isEmpty }.joined(separator: " · "),
-                               glyph: "shield", tone: "warn", waits: true, button: "Review…")
+            let facts = [w.note, exp].filter { !$0.isEmpty }
+            return RequestCard(head: w.title, what: "", line: facts.joined(separator: " · "),
+                               glyph: "shield", tone: "warn", waits: true, button: "Review…", facts: facts)
         case .applying: return RequestCard(head: w.title, what: "", line: "applying now…", glyph: "clock", tone: "", waits: false, button: "")
         case .applied, .partial:
             return RequestCard(head: resultsWords(c).title, what: "", line: "", glyph: c.state == .applied ? "check" : "warning",

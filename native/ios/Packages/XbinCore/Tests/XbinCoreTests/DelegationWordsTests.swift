@@ -351,6 +351,8 @@ import Testing
     @Test func cards() throws {
         func same(_ card: DelegationWords.RequestCard, _ w: JSONValue?, _ id: String) {
             #expect(card.head == s(w, "head") && card.what == s(w, "what") && card.line == s(w, "line"), "\(id): \(card)")
+            // the docked card's facts (D302): what waits says them apart; joined, they are the line
+            if card.button == "Review…" { #expect(!card.facts.isEmpty && card.facts.joined(separator: " · ") == card.line, "\(id): \(card.facts)") }
             #expect(card.glyph == s(w, "glyph") && card.tone == s(w, "tone") && card.waits == w?["waits"]?.boolValue && card.button == s(w, "button"), "\(id): \(card)")
         }
         let requests = try #require(v["requests"]?.arrayValue)
