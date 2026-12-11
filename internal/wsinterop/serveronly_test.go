@@ -14,11 +14,12 @@ import (
 var gorillaClient = regexp.MustCompile(`websocket\.(Dialer|DefaultDialer|NewClient)\b`)
 
 // xbind and bx speak gorilla/websocket as the server only: they upgrade,
-// they never dial. hack/vulncheck-allow.txt lets GO-2026-6278 ship on that
-// ground — gorilla's weak mask key is made for a client's frames alone
-// (conn.go: !c.isServer). A dial in shipped code makes the advisory apply:
-// take a gorilla with the fix (and drop the allow entry) before adding one.
-// Tests may dial; they aren't shipped.
+// they never dial. GO-2026-6278 does not reach them on that ground —
+// gorilla's weak mask key is made for a client's frames alone (conn.go:
+// !c.isServer), and since 2026-12 the advisory names the dialing calls, so
+// the release gate (make vulncheck) no longer needs an allow entry for it.
+// A dial in shipped code makes the advisory apply: take a gorilla with the
+// fix before adding one. Tests may dial; they aren't shipped.
 func TestGorillaIsServerSideOnly(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -50,6 +51,6 @@ func TestGorillaIsServerSideOnly(t *testing.T) {
 		}
 	}
 	if len(bad) > 0 {
-		t.Errorf("shipped code dials with gorilla/websocket (GO-2026-6278 then applies — see hack/vulncheck-allow.txt):\n  %s", strings.Join(bad, "\n  "))
+		t.Errorf("shipped code dials with gorilla/websocket (GO-2026-6278 then applies, and make vulncheck fails the release):\n  %s", strings.Join(bad, "\n  "))
 	}
 }
