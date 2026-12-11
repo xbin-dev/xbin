@@ -81,7 +81,7 @@ func installReadGuard(g *ReadGuardSpec) error {
 	if abi >= 2 {
 		access |= unix.LANDLOCK_ACCESS_FS_REFER
 	}
-	attr := unix.LandlockRulesetAttr{Access_fs: access}
+	attr := unix.LandlockRulesetAttr{Handled_access_fs: access}
 	fd, _, e := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET,
 		uintptr(unsafe.Pointer(&attr)), unsafe.Sizeof(attr), 0)
 	if e != 0 {

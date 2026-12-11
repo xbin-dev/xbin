@@ -32,6 +32,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   compressed answer's `Content-Length` is the compressed length — don't
   size a progress bar by it.
   [protocol/core.md](/docs/protocol/core.md) §Compression.
+- dependencies: **security updates**. xbind is built with `go-jose` 4.1.6
+  (SSO sign-in reads an identity provider's keys and tokens with it; 4.1.4
+  could be made to panic or to exhaust memory by a crafted key set or
+  token: GO-2026-6810, -6812, -6813), with `golang.org/x/net` 0.64.0
+  (GO-2026-7051: a crafted host name could cost the workspace agent's web
+  fetch excessive CPU; `x/crypto`, `x/sys` and `x/term` move with it) and
+  with Go 1.27.5 (its standard-library fixes of December, among them
+  GO-2026-7052 in the reverse proxy). The app tunnel's sidecar is built
+  with `serde` 1.0.230; 1.0.229 was withdrawn by its authors.
+
 ## 2026-12-09
 
 - tile sandboxes: **an output read that says the exec ended has all of its
