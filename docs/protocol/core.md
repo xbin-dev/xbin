@@ -7,6 +7,48 @@ the routes outside `/api/xbin/` — sign-in, component files
 (`/c/`), the proxy to tile backends (`/api/<tile>/`), `/vendor/`, `/docs/`,
 the built-in pages — and path tickets.
 
+## Compression
+
+xbind answers with `Content-Encoding: gzip` when the request names `gzip`
+in `Accept-Encoding` (D303). That holds on the console listener and the
+app's tunnel, for every route: a tile's files and documents, `/vendor/`,
+`/docs/`, xbind's pages, the `/api/xbin/` API, and what a tile's backend
+answers through `/api/<tile>/`. A client that does not ask gets every
+answer as before, and so does every call on the gateway socket
+(`$XBIN_GATEWAY`: a backend's calls stay on this host) and on the ingress
+listener (a published route is the tile's own answer).
+
+An answer is compressed when all of this holds:
+
+- the request is not a `HEAD`, and carries neither `Upgrade` (a WebSocket)
+  nor `Range` — a range is served from the plain bytes;
+- the answer has a body, is not a `206`, and has no `Content-Encoding` of
+  its own (a backend that compresses is passed through), no
+  `Content-Range`, and no `Cache-Control: no-transform` — a backend's way
+  to opt an answer out;
+- its `Content-Type` is text or a format built on it: `text/*` (never
+  `text/event-stream`), JSON and `+json`, JavaScript, XML and `+xml` (SVG),
+  `application/wasm`, NDJSON, YAML, TOML, and the uncompressed fonts and
+  icons (`font/ttf`, `font/otf`, `image/x-icon`, `image/bmp`);
+- it is 1 KiB or more: by its `Content-Length`, or by what was written
+  before the first flush. **An answer flushed before its first kilobyte is
+  a live stream and is never compressed** — an event feed, a followed log
+  (`/api/xbin/logs?follow=1` also says `no-transform`), the LLM
+  connector's relayed answers, a backend's long-poll that sends its head
+  first. A longer answer that flushes on its way is compressed, and each
+  flush still reaches the client at once.
+
+What a client decodes is the plain answer: the same status, header and
+bytes. On a compressed answer `Content-Length` is absent or the compressed
+length (read the body to its end; don't size a progress bar by it),
+`Accept-Ranges` is absent, and `Vary` gains `Accept-Encoding`. **The
+`ETag` is the plain answer's, unchanged** — xbind's ETags name content and
+are handed back (`If-None-Match`, a file API's `ifMatch`), so both forms
+share one, and a revalidation answers `304` whichever form the client
+kept. Each compressed answer carries a few bytes of filler of random
+length in its gzip header, so the same content is not the same length
+twice (a length on the wire then says less about the content).
+
 ## Core
 
 ```

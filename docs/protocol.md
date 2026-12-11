@@ -332,7 +332,7 @@ every credential of a tile that isn't partitioned, meet none of this.
 
 ### Core
 
-Moved to [protocol/core.md](/docs/protocol/core.md): every route outside `/api/xbin/`.
+Moved to [protocol/core.md](/docs/protocol/core.md): every route outside `/api/xbin/`, and what every route shares on the wire — gzip for a client that asks (§Compression).
 
 ### xbind API (`/api/xbin/…`)
 
@@ -563,6 +563,13 @@ a time, sub-paths traversal-stripped. The native runtime document
   edge policy (protocol/deployments.md), its cron jobs and bus subscriptions fire
   for it unless a tile manager switched its deliveries off, and its
   notifications are held.
+- Your answers through `/api/<tile>/` are gzip-compressed for a client
+  that asks (`Accept-Encoding: gzip`) when they are text or JSON of 1 KiB
+  or more ([protocol/core.md](/docs/protocol/core.md) §Compression, D303).
+  An answer you compress yourself (`Content-Encoding`), one you mark
+  `Cache-Control: no-transform`, and a stream you flush before its first
+  kilobyte (SSE, a long-poll) are passed on as they are; calls you receive
+  over the gateway from other backends are never compressed.
 - stdout/stderr → `.xbin/log/<compkey>.log` (`bx logs`), where a failed
   deploy of a checkpoint also writes its compiler output; a deployment
   beyond `main` logs to `.xbin/deploy/<tile-key>/d/<name>/backend.log`

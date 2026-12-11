@@ -26,6 +26,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/branding"
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/httpgz"
 	"github.com/xbin-dev/xbin/internal/mcpclient"
 	"github.com/xbin-dev/xbin/internal/preview"
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -330,7 +331,8 @@ func (s *Server) Handler() http.Handler {
 	s.registerCoreAPI()
 	s.registerPreviewAPI() // previews (preview.go, D234)
 	s.registerBrandingAPI()
-	return logRequests(s.tunnelGate(s.tileOrigins(nullOriginCORS(mux)))) // tunnelgate.go: the app tunnel (D204)
+	// gzip for what asks for it (D303); not on the gateway socket, where a tile's backend is a process on this host
+	return logRequests(httpgz.Handler(s.tunnelGate(s.tileOrigins(nullOriginCORS(mux))), auth.OnGateway)) // tunnelgate.go: the app tunnel (D204)
 }
 
 // nullOriginCORS lets sandboxed tile frames talk to their APIs at all. A

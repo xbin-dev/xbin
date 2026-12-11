@@ -8,6 +8,12 @@
 //   2. one shell file changed on disk (a comment appended): the next load
 //      fetches exactly that file, 200, with the new bytes, and nothing else
 //      of the shell; the file is put back byte for byte.
+//   3. D303: the first load's modules came compressed — every /c/shell/ and
+//      /vendor/ script or sheet of a kilobyte or more is Content-Encoding:
+//      gzip, and the load's bytes on the wire are under half of what they
+//      decode to. With MEASURE_SLOW=1 it also times a cold and a
+//      second load at 1 Mbps (40 ms), compressed and — the browser made to
+//      ask for identity — not, and prints the four (a measurement: no check).
 // Step 2 needs the workspace's own shell served: run.sh's default xbind
 // overlays the source tree's (--dev-overlay), so there it SKIPs, said so,
 // and the fixture instance (HARNESS_NO_OVERLAY=1) runs it. Live reload of a
@@ -28,16 +34,18 @@ const kind = (u) => {
 // netlog(cdp): every response the page's target sees, until the next reset
 function netlog(cdp) {
   let rows = new Map();
-  const row = (id) => { if (!rows.has(id)) rows.set(id, { id, url: '', status: 0, cached: false, bytes: 0, done: false }); return rows.get(id); };
+  const row = (id) => { if (!rows.has(id)) rows.set(id, { id, url: '', status: 0, cached: false, bytes: 0, decoded: 0, enc: '', done: false }); return rows.get(id); };
   cdp.on('Network.responseReceived', (e) => {
     const r = row(e.requestId);
     r.url = e.response.url;
+    for (const [k, v] of Object.entries(e.response.headers || {})) if (k.toLowerCase() === 'content-encoding') r.enc = String(v).toLowerCase();
     r.cached ||= !!(e.response.fromDiskCache || e.response.fromPrefetchCache || e.response.fromServiceWorker);
   });
   // the status on the wire: responseReceived reports a revalidated file as
   // the cache's 200; the network's own answer (a 304) is in the extra info
   cdp.on('Network.responseReceivedExtraInfo', (e) => { row(e.requestId).status = e.statusCode; });
   cdp.on('Network.requestServedFromCache', (e) => { row(e.requestId).cached = true; });
+  cdp.on('Network.dataReceived', (e) => { row(e.requestId).decoded += e.dataLength; });
   cdp.on('Network.loadingFinished', (e) => { const r = row(e.requestId); r.bytes = e.encodedDataLength; r.done = true; });
   return {
     reset: () => { rows = new Map(); },
@@ -69,6 +77,31 @@ async function load(page, net) {
 // immutable URL on a reload), the disk cache says so.
 const fetched = (rows, k) => rows.filter((r) => kind(r.url) === k && !r.cached && (r.status ? r.status !== 304 : r.bytes > 0));
 
+// measureSlow times the shell's start on a slow link: from the navigation to
+// <bx-shell> defined, cold and again, as the browser asks (gzip) and asking
+// for identity.
+async function measureSlow(page, cdp) {
+  const slow = { offline: false, latency: 40, downloadThroughput: 125000, uploadThroughput: 125000 };
+  const started = async () => {
+    const t0 = Date.now();
+    await page.goto(`${URL}/`, { waitUntil: 'commit', timeout: 180000 });
+    await page.waitForFunction(() => !!customElements.get('bx-shell'), null, { timeout: 180000 });
+    return ((Date.now() - t0) / 1000).toFixed(1);
+  };
+  for (const [name, headers] of [['gzip', {}], ['identity', { 'Accept-Encoding': 'identity' }]]) {
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await cdp.send('Network.setExtraHTTPHeaders', { headers });
+    await cdp.send('Network.clearBrowserCache');
+    await cdp.send('Network.emulateNetworkConditions', slow);
+    const cold = await started();
+    await page.waitForLoadState('networkidle', { timeout: 180000 }).catch(() => {});
+    const again = await started();
+    log(`cacheHints: at 1 Mbps (40 ms), ${name}: the shell starts ${cold} s after a cold navigation, ${again} s on the next`);
+  }
+  await cdp.send('Network.setExtraHTTPHeaders', { headers: {} });
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+}
+
 async function cacheHints(browser) {
   const { check, skip, done } = checker('cache-hints');
   const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 800 } });
@@ -99,6 +132,15 @@ async function cacheHints(browser) {
     check(got.length === 0, `the second load fetched no ${k === 'shell' ? '/c/shell/' : '/vendor/'} body (${got.map((r) => `${r.status} ${new globalThis.URL(r.url).pathname}`).join(', ') || 'all 304 or cached'})`);
   }
   check(b.total < a.total, `the first load: ${said(a)}; the second: ${said(b)}`);
+
+  // D303: what the first load fetched came compressed
+  const sheetOrScript = (r) => kind(r.url) !== 'other' && /\.(js|css)$/.test(new globalThis.URL(r.url).pathname);
+  const bodies = first.filter((r) => sheetOrScript(r) && !r.cached && r.status === 200 && r.decoded >= 1024);
+  const plain = bodies.filter((r) => r.enc !== 'gzip');
+  check(bodies.length > 20 && plain.length === 0, `the first load's ${bodies.length} scripts and sheets of 1 KiB or more came gzip (${plain.slice(0, 5).map((r) => `${r.enc || 'plain'} ${new globalThis.URL(r.url).pathname}`).join(', ') || 'all'})`);
+  const decoded = first.reduce((n, r) => n + r.decoded, 0);
+  check(a.total * 2 < decoded, `the first load: ${kb(a.total)} on the wire for ${kb(decoded)} decoded`);
+  if (process.env.MEASURE_SLOW) await measureSlow(page, cdp);
 
   if (!process.env.HARNESS_NO_OVERLAY) {
     skip('the change step: the harness xbind serves the source tree\'s shell (--dev-overlay); the fixture instance (HARNESS_NO_OVERLAY=1) runs it');

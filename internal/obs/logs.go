@@ -121,6 +121,11 @@ func (o *Plane) streamLog(w http.ResponseWriter, r *http.Request, open func() (*
 
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	if follow {
+		// a followed log is read as it grows: neither xbind (httpgz, D303)
+		// nor a proxy in front may compress it, whatever its tail's length
+		w.Header().Set("Cache-Control", "no-store, no-transform")
+	}
 	// no sniffing: URLSession otherwise holds back a text/plain stream's
 	// first 512 bytes, so a short log never shows while it is followed
 	w.Header().Set("X-Content-Type-Options", "nosniff")
