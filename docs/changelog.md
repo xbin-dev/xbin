@@ -15,21 +15,23 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - serving: **answers are gzip-compressed for a client that asks** (D303).
   A request that names `gzip` in `Accept-Encoding` — every browser, the
   app, `bx`, most HTTP libraries by default — gets text and JSON answers of
-  1 KiB or more as `Content-Encoding: gzip`, on every route of the console
+  1 KiB to 8 MiB as `Content-Encoding: gzip`, on every route of the console
   and the app's tunnel: a tile's files and documents, `/vendor/`, `/docs/`,
   the API, and a tile backend's answers through `/api/<tile>/`. A cold load
   of the workspace moves 1.6 MiB instead of 4.2, and at 1 Mbps the shell
   starts 8.5 s after the navigation instead of 21.6. Nothing to do in a
-  workspace or a tile: a client that doesn't ask gets what it got, the
-  decoded bytes and the `ETag` are the plain answer's, WebSockets, ranges,
-  event streams and any answer flushed before its first kilobyte are left
-  alone, and calls over the gateway socket and published (ingress) routes
-  are not compressed. A backend that wants one of its answers left as it
-  is says `Cache-Control: no-transform` (or compresses it itself). Worth
-  knowing if you read headers: a compressed answer has no `Content-Length`
-  of the plain bytes — don't size a progress bar by it.
+  workspace or a tile: a client that doesn't ask gets what it got, and the
+  decoded bytes and the `ETag` are the plain answer's. Only whole answers
+  are compressed — one that declared its `Content-Length`, or one finished
+  without a flush — so WebSockets, ranges, event streams and anything
+  flushed as it goes are sent as before, and so are calls over the gateway
+  socket and published (ingress) routes. **For a backend:** an answer is
+  compressed when it declares its `Content-Length`; one without is passed
+  on as it comes. `Cache-Control: no-transform` (or compressing it
+  yourself) leaves an answer as it is. Worth knowing if you read headers: a
+  compressed answer's `Content-Length` is the compressed length — don't
+  size a progress bar by it.
   [protocol/core.md](/docs/protocol/core.md) §Compression.
-
 ## 2026-12-09
 
 - tile sandboxes: **an output read that says the exec ended has all of its

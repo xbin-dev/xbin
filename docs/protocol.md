@@ -565,11 +565,12 @@ a time, sub-paths traversal-stripped. The native runtime document
   notifications are held.
 - Your answers through `/api/<tile>/` are gzip-compressed for a client
   that asks (`Accept-Encoding: gzip`) when they are text or JSON of 1 KiB
-  or more ([protocol/core.md](/docs/protocol/core.md) §Compression, D303).
-  An answer you compress yourself (`Content-Encoding`), one you mark
-  `Cache-Control: no-transform`, and a stream you flush before its first
-  kilobyte (SSE, a long-poll) are passed on as they are; calls you receive
-  over the gateway from other backends are never compressed.
+  to 8 MiB **and declare their `Content-Length`**
+  ([protocol/core.md](/docs/protocol/core.md) §Compression, D303). An
+  answer without one is passed on as it comes (it may be a stream), as is
+  one you compress yourself (`Content-Encoding`) or mark `Cache-Control:
+  no-transform`; calls you receive over the gateway from other backends
+  are never compressed.
 - stdout/stderr → `.xbin/log/<compkey>.log` (`bx logs`), where a failed
   deploy of a checkpoint also writes its compiler output; a deployment
   beyond `main` logs to `.xbin/deploy/<tile-key>/d/<name>/backend.log`

@@ -18,7 +18,8 @@ answer as before, and so does every call on the gateway socket
 (`$XBIN_GATEWAY`: a backend's calls stay on this host) and on the ingress
 listener (a published route is the tile's own answer).
 
-An answer is compressed when all of this holds:
+**Whole answers only.** An answer is taken in full, compressed and sent,
+or it is sent exactly as before. It is compressed when all of this holds:
 
 - the request is not a `HEAD`, and carries neither `Upgrade` (a WebSocket)
   nor `Range` — a range is served from the plain bytes;
@@ -30,24 +31,33 @@ An answer is compressed when all of this holds:
   `text/event-stream`), JSON and `+json`, JavaScript, XML and `+xml` (SVG),
   `application/wasm`, NDJSON, YAML, TOML, and the uncompressed fonts and
   icons (`font/ttf`, `font/otf`, `image/x-icon`, `image/bmp`);
-- it is 1 KiB or more: by its `Content-Length`, or by what was written
-  before the first flush. **An answer flushed before its first kilobyte is
-  a live stream and is never compressed** — an event feed, a followed log
-  (`/api/xbin/logs?follow=1` also says `no-transform`), the LLM
-  connector's relayed answers, a backend's long-poll that sends its head
-  first. A longer answer that flushes on its way is compressed, and each
-  flush still reaches the client at once.
+- it is complete, and 1 KiB to 8 MiB long. Complete means one of two
+  things: it declared its `Content-Length` and all of those bytes were
+  written, or it declared none and was finished without a flush;
+- compressed, it is smaller.
+
+So **an answer of no declared length that is flushed is a stream and is
+never compressed**: an event feed, a followed log (`/api/xbin/logs?follow=1`
+also says `no-transform`), the LLM connector's relayed answers, a
+long-poll. The proxy to a tile's backend flushes every piece it copies,
+which makes the rule for a backend simple: **its answer is compressed when
+it declares its `Content-Length`** (and is text or JSON of 1 KiB to 8 MiB),
+and passed on as it comes when it does not. An answer cut short of its
+declared length is a cut connection, as before, never a short answer that
+reads as whole.
 
 What a client decodes is the plain answer: the same status, header and
-bytes. On a compressed answer `Content-Length` is absent or the compressed
-length (read the body to its end; don't size a progress bar by it),
+bytes. On a compressed answer `Content-Length` is the compressed length
+(absent when the answer has trailers; don't size a progress bar by it),
 `Accept-Ranges` is absent, and `Vary` gains `Accept-Encoding`. **The
 `ETag` is the plain answer's, unchanged** — xbind's ETags name content and
 are handed back (`If-None-Match`, a file API's `ifMatch`), so both forms
 share one, and a revalidation answers `304` whichever form the client
-kept. Each compressed answer carries a few bytes of filler of random
-length in its gzip header, so the same content is not the same length
-twice (a length on the wire then says less about the content).
+kept. A compressed answer is one gzip stream made before its first byte is
+sent, with a few bytes of filler of random length in its gzip header: the
+same content is not the same length twice, and no part of an answer can be
+measured apart from the rest (a length on the wire then says less about
+the content).
 
 ## Core
 

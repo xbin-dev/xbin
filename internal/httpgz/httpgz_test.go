@@ -146,9 +146,8 @@ func TestCompressedAnswersHeader(t *testing.T) {
 	if got := strings.Join(h.Values("Vary"), ", "); got != "Origin, Accept-Encoding" {
 		t.Errorf("Vary = %q", got)
 	}
-	// the length, when there is one, is the compressed answer's (net/http
-	// gives a short one its length), never the handler's
-	if cl := h.Get("Content-Length"); (cl != "" && cl != strconv.Itoa(len(a.raw))) || h.Get("Accept-Ranges") != "" {
+	// the length is the compressed answer's, never the handler's
+	if cl := h.Get("Content-Length"); cl != strconv.Itoa(len(a.raw)) || h.Get("Accept-Ranges") != "" {
 		t.Errorf("Content-Length %q for %d bytes sent, Accept-Ranges %q on a compressed answer", cl, len(a.raw), h.Get("Accept-Ranges"))
 	}
 	if got := h.Get("Content-Type"); !strings.HasPrefix(got, "text/javascript") {
@@ -422,9 +421,10 @@ func TestLiveStreamIsLeftAlone(t *testing.T) {
 	}
 }
 
-// A long answer that flushes on its way is compressed, and each flush still
-// reaches the client at once, readable.
-func TestFlushInsideACompressedAnswer(t *testing.T) {
+// An answer of no declared length that flushes is a stream however long its
+// first part is: it is never compressed, and each flush reaches the client
+// at once.
+func TestFlushedAnswerOfNoDeclaredLengthIsLeftAlone(t *testing.T) {
 	first := text(3000)
 	url, next := stream(t, "application/x-ndjson", first, false)
 	req, _ := http.NewRequest(http.MethodGet, url, nil)
@@ -434,24 +434,49 @@ func TestFlushInsideACompressedAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if resp.Header.Get("Content-Encoding") != "gzip" {
-		t.Fatalf("not compressed: %v", resp.Header)
+	if resp.Header.Get("Content-Encoding") != "" {
+		t.Fatalf("a flushed answer was compressed: %v", resp.Header)
 	}
-	zr, err := gzip.NewReader(resp.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := readN(t, zr, len(first)); !bytes.Equal(got, first) {
+	if got := readN(t, resp.Body, len(first)); !bytes.Equal(got, first) {
 		t.Fatal("the first part changed")
 	}
 	for i := range 3 {
 		next <- struct{}{}
-		if got, want := string(readN(t, zr, len("event 0\n"))), fmt.Sprintf("event %d\n", i); got != want {
+		if got, want := string(readN(t, resp.Body, len("event 0\n"))), fmt.Sprintf("event %d\n", i); got != want {
 			t.Errorf("event %d: %q", i, got)
 		}
 	}
-	if rest, err := io.ReadAll(zr); err != nil || len(rest) != 0 {
+	if rest, err := io.ReadAll(resp.Body); err != nil || len(rest) != 0 {
 		t.Errorf("the end: %q, %v", rest, err)
+	}
+}
+
+// An answer that declared its length and its type is no stream: it is
+// compressed whole whatever it flushes on the way (a proxy flushes every
+// piece it copies), and what the handler does after its last byte doesn't
+// hold it back.
+func TestDeclaredAnswerIsCompressedWholeWhateverItFlushes(t *testing.T) {
+	body := text(90000)
+	after := make(chan struct{})
+	z, _ := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		for i := 0; i < len(body); i += 7000 {
+			_, _ = w.Write(body[i:min(i+7000, len(body))])
+			w.(http.Flusher).Flush()
+		}
+		if _, err := w.Write([]byte("more")); err != http.ErrContentLength {
+			t.Errorf("a write past the declared length: %v, want net/http's refusal", err)
+		}
+		w.(http.Flusher).Flush()
+		<-after // the answer is the client's before the handler returns
+	})
+	a := get(t, z, nil)
+	close(after)
+	if !a.zipped || !bytes.Equal(a.body, body) || a.header.Get("Content-Length") != strconv.Itoa(len(a.raw)) {
+		t.Errorf("zipped=%v, body equal=%v, Content-Length %q for %d bytes", a.zipped, bytes.Equal(a.body, body), a.header.Get("Content-Length"), len(a.raw))
 	}
 }
 
@@ -661,13 +686,27 @@ func TestSameAnswerWhateverTheHandlerDoes(t *testing.T) {
 			t.Fatalf("%s: %d with %d bytes, want %d with %d", what, got.status, len(got.body), want.status, len(want.body))
 		}
 		gh, wh := got.header.Clone(), want.header.Clone()
-		if got.zipped {
-			// flushed before its first byte it is a live stream — unless it
-			// said its type and its length up front
-			live := flushFirst && !(sized && ct != "")
-			if !Compressible(want.header.Get("Content-Type")) || total < MinSize || live || noTr || ownCoding {
-				t.Fatalf("%s: compressed", what)
+		// compressed exactly when it is whole and of a kind that compresses:
+		// it declared its length and its type (its flushes then wait with
+		// it), or it did not flush before it was complete — for a declared
+		// length that is its last byte, else the handler's return
+		early, written := flushFirst && total > 0, 0
+		for i, p := range parts {
+			written += len(p)
+			if flushAfter[i] && (written < total || !sized) {
+				early = true
 			}
+		}
+		if !sized && flushFirst {
+			early = true
+		}
+		whole := (sized && ct != "") || !early
+		bodied := want.status != http.StatusNoContent && want.status != http.StatusNotModified && want.status != http.StatusPartialContent
+		should := bodied && whole && Compressible(want.header.Get("Content-Type")) && total >= MinSize && !noTr && !ownCoding
+		if got.zipped != should {
+			t.Fatalf("%s: zipped=%v, want %v", what, got.zipped, should)
+		}
+		if got.zipped {
 			if gh.Get("Vary") != "Accept-Encoding" {
 				t.Fatalf("%s: Vary %q", what, gh["Vary"])
 			}

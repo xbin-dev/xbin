@@ -4781,46 +4781,66 @@ here: cut from the old end, never reword.
     card is at the end of its turn: nothing above it to point at).
 
 - **D303 — gzip for every client that asks, on the console and the app's
-  tunnel** (2026-12-11; the owner: "Gzip on http paths makes sense to add
-  broadly (seems pretty risk free?)", after D298 left compression out at his
-  word). xbind sent everything uncompressed: a cold load of the seeded
-  workspace moved 4.15 MiB, and at 1 Mbps the shell started 21.6 s after
-  the navigation.
+  tunnel: whole answers only** (2026-12-11; the owner: "Gzip on http paths
+  makes sense to add broadly (seems pretty risk free?)", after D298 left
+  compression out at his word). xbind sent everything uncompressed: a cold
+  load of the seeded workspace moved 4.15 MiB, and at 1 Mbps the shell
+  started 21.6 s after the navigation.
   - **One handler around the whole console handler** (`internal/httpgz`,
     mounted in `Server.Handler` inside the request log, outside every
     gate): a request that names gzip in `Accept-Encoding` gets text and
-    JSON answers of 1 KiB or more as `Content-Encoding: gzip`, whatever
+    JSON answers of 1 KiB to 8 MiB as `Content-Encoding: gzip`, whatever
     wrote them — a tile's files and documents, `/vendor/`, `/docs/`, the
     API, a tile backend's answer through the proxy. Level 5 of
     compress/flate (3.0 times smaller on the modules xbind serves at
-    120 MB/s a core; level 9: 3.1 times at 36), writers pooled.
-  - **"Risk free" is made true by what it leaves alone**, each rule with
-    its test: no `Accept-Encoding: gzip` (or `q=0`), `HEAD`, `Upgrade` (a
-    WebSocket is never wrapped: the hijack is the connection's own),
-    `Range` (served from the plain bytes; a compressed answer drops
-    `Accept-Ranges`); answers without a body, 206, a `Content-Encoding` of
-    their own (a backend that compresses), `Content-Range`, `Cache-Control:
-    no-transform` (a backend's opt-out; the followed log says it);
-    `text/event-stream` and every type that isn't text or built on it; and
-    **any answer flushed before its first kilobyte — a live stream** (the
-    agent event feed, the LLM relay, a long-poll that sends its head
-    first), which goes out plain at that flush, so no stream waits on a
-    compressor or holds one for its life. A longer answer that flushes
-    later is compressed and each flush is a gzip sync flush sent at once.
-    The gateway socket is skipped (`auth.OnGateway`: a backend's call stays
-    on this host — and every backend in the wild keeps the exact bytes it
-    got), the LLM-only listener and the ingress listener are not wrapped (a
-    published route is the tile's own answer).
+    120 MB/s a core; level 9: 3.1 times at 36).
+  - **It compresses whole answers only**: an answer is held, and when all
+    of it is there it is compressed in one go and sent — or it is sent
+    exactly as before, by net/http's own rules. Whole is one of two
+    things: the handler declared a `Content-Length` and wrote exactly that
+    (the answer goes out at its last byte), or it declared none and
+    returned without flushing. This one rule is what makes "risk free"
+    true, and each of its consequences has a test:
+    - **a stream is never compressed.** A flush of an answer of no
+      declared length sends it as it is from there (the agent event feed,
+      a followed log, the LLM relay, a long-poll); an answer that declared
+      its length and type is no stream, and its flushes wait with it. The
+      proxy to a tile's backend flushes every piece it copies, so a
+      backend's answer is compressed exactly when it declares its length —
+      settled by the answer, not by which goroutine ran first;
+    - **a cut answer stays cut.** A handler that writes less than it
+      declared (a file whose read fails half-way), or more, gets net/http's
+      refusal and a closed connection: the short body never reads as a
+      whole file. One that panics has sent nothing;
+    - **no part of an answer is on the wire before the rest**, so nothing
+      of it can be measured apart; it is one write with its
+      `Content-Length`;
+    - **a compressor is held only while it compresses**, never while a
+      client reads: at most one per core is in use (about 1 MiB each), a
+      client that stops reading pins the compressed bytes and nothing
+      else, and what is held of one answer is bounded (8 MiB; a longer one
+      streams as before, uncopied);
+    - a compressed answer is never larger than the plain one (else the
+      plain one is sent).
+  - **Left alone besides**: no `Accept-Encoding: gzip` (or `q=0`), `HEAD`,
+    `Upgrade` (a WebSocket is never wrapped), `Range` (served from the
+    plain bytes; a compressed answer drops `Accept-Ranges`); answers
+    without a body, 206, a `Content-Encoding` of their own, `Content-Range`,
+    `Cache-Control: no-transform` (a backend's opt-out); `text/event-stream`
+    and every type that isn't text or built on it. The gateway socket is
+    skipped (`auth.OnGateway`: a backend's call stays on this host — and
+    every backend in the wild keeps the exact bytes it got), the LLM-only
+    listener and the ingress listener are not wrapped.
   - **What a client decodes is the plain answer.** The status and header
     are fixed when net/http fixes them — at `WriteHeader` or the first
-    `Write` — though they may be sent later (a held copy; what a handler
-    sets afterwards is a trailer at most, as before); a handler that set no
+    `Write` — though they are sent later (a held copy; what a handler sets
+    afterwards is a trailer at most, as before); a handler that set no
     `Content-Type` gets the one net/http would have sniffed from the same
-    bytes; a short answer keeps its `Content-Length`; a handler that
-    panics leaves a cut stream, never one that reads as whole (no recover:
-    the panic keeps its stack). A test replays 400 scripted handlers —
-    header, status, writes and flushes in a drawn order — through the
-    handler and without it and requires the same status, header and bytes.
+    bytes; a short answer keeps its `Content-Length`. A test replays 400
+    scripted handlers — header, status, writes and flushes in a drawn
+    order — through the handler and without it and requires the same
+    status, header and bytes, and that an answer is compressed exactly
+    when the rule says.
   - **The ETag is the handler's, unchanged**, shared by both forms.
     xbind's ETags name content and clients hand them back — the browser's
     `If-None-Match` (D299), the code API's `rev`, the sandbox file API's
@@ -4834,23 +4854,36 @@ here: cut from the old end, never reword.
     compressed), is SameSite, and is dropped from tile contexts, so another
     site has only top-level navigations to ask with; a document's frame
     token is minted per load (a secret that differs each time tells
-    nothing); and every compressed answer carries 1–64 bytes of filler of
-    random length in its gzip header (`padding`), so one length says
-    nothing and thousands are needed per guess. The filler is on every
-    compressed answer, not only where a secret might be: one rule.
+    nothing); streams — where one party's words could be compressed
+    against another's — are never compressed; and every compressed answer
+    carries 1–64 bytes of filler of random length in its gzip header
+    (`padding`), which no observer can subtract because the answer is one
+    piece: one length says nothing and thousands are needed per guess.
+  - **The first form compressed as it went, and a review broke it**
+    (2026-12-11, an independent agent, each finding a failing test): a
+    file whose read failed half-way decoded as a whole, shorter file (the
+    length that would have exposed it was dropped); a write past the
+    declared length went through; every answer in flight held a 1 MiB
+    compressor for as long as its client took, `/vendor/` included,
+    signed out; the filler covered only an answer's first flushed piece;
+    and a proxied answer was compressed or not by a race between the
+    proxy's flush timer and its first write. All five are consequences of
+    sending compressed bytes before the answer is known to be whole; the
+    tests are kept (`whole_test.go`).
   - Measured (harness cacheHints, the seeded workspace): a cold load
     4.15 MiB → 1.59 MiB on the wire (`/c/shell/` 598 → 216 KiB, `/vendor/`
     2.2 MiB → 1.0 MiB); the second load 92 KiB. At 1 Mbps (40 ms) the
     shell starts 8.5 s after a cold navigation instead of 21.6; 1.9 s on
     the next, as before. The pass now requires every script and sheet of
     1 KiB or more to arrive gzip (`MEASURE_SLOW=1` prints the timings).
-  - Rejected: **brotli or zstd** (no encoder in the standard library; a
-    dependency for a few percent — gzip is what every client asks for);
-    **precompressed files in the binary** (covers `/vendor/` only: a
-    tile's files, the API and backends' answers are the larger half, and
-    they change); **rewriting the ETag per encoding** (above); **compressing
-    live streams** (a compressor per open stream for its life, and clients
-    that hold back a compressed stream's first bytes); **a switch to turn
+  - Rejected: **compressing as the answer is written** (above); **brotli
+    or zstd** (no encoder in the standard library; a dependency for a few
+    percent — gzip is what every client asks for); **precompressed files
+    in the binary** (covers `/vendor/` only: a tile's files, the API and
+    backends' answers are the larger half, and they change); **rewriting
+    the ETag per encoding** (above); **compressing a backend's answer of
+    no declared length** (it cannot be told from a stream; a backend that
+    wants it declares its length or compresses itself); **a switch to turn
     it off** (a client that wants plain bytes doesn't ask for gzip; a
     backend says `no-transform`); **compressing on the gateway socket**
     (CPU on both ends of a unix socket, and it would change what
