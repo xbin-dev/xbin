@@ -7,23 +7,27 @@
 //   - the request names gzip in Accept-Encoding (with a q above 0), is not
 //     a HEAD, and carries neither Upgrade (a WebSocket) nor Range;
 //   - the answer has a body (not 1xx, 204 or 304), is not a 206, and has no
-//     Content-Range, no Content-Encoding of its own (a backend that
-//     compresses is left alone) and no Cache-Control: no-transform;
+//     Content-Range, no Content-Encoding or Transfer-Encoding of its own (a
+//     backend that compresses is left alone) and no Cache-Control:
+//     no-transform;
 //   - its Content-Type is one that compresses (text, JSON, JavaScript, XML,
 //     SVG, wasm…; never text/event-stream) — the type net/http would have
 //     sniffed, when the handler set none;
-//   - it is complete, and MinSize to MaxSize long. Complete is one of two
-//     things: the handler declared a Content-Length and wrote exactly that
-//     many bytes, or it declared none and returned without ever flushing;
+//   - it is complete, MinSize to MaxSize long, and was never flushed.
+//     Complete is one of two things: the handler declared a Content-Length
+//     and wrote exactly that many bytes, or it declared none and returned;
 //   - compressed, it is smaller.
 //
 // Everything else is sent as before, by net/http's own rules. That is the
-// point of taking whole answers only: a handler that flushes an answer of
-// no declared length is streaming (an event feed, a followed log, a
-// model's relayed answer, a proxied backend that sends as it goes) and
-// goes out plain at that flush; one that writes less than it declared, or
-// more, gets net/http's refusal and a cut connection, not a short answer
-// that reads as whole; one that panics has sent nothing.
+// point of taking whole answers only. A flush means flush: the handler
+// wants what it wrote with its client now, so the answer goes out as it is
+// from there — an event feed, a followed log, a model's relayed answer, a
+// long-poll, a handler that waits on its client; nothing a handler flushed
+// is ever held back. A handler that writes less than it declared, or more,
+// gets net/http's refusal and a cut connection, not a short answer that
+// reads as whole; one that panics has sent nothing. xbind's reverse proxies
+// flush every piece they copy, whatever the backend meant: they say so up
+// front (Pass), and a backend's answer is passed on as it comes.
 //
 // What the client decodes is what it got before: the same status, header
 // and bytes. On a compressed answer Content-Encoding is gzip, the
@@ -41,10 +45,11 @@
 //
 // A compressed answer is one gzip stream, made at once: no part of it is
 // ever sent before the rest exists, so nothing of it can be measured apart
-// on the wire, and its gzip header carries a filler of random length (see
-// padding), so its length says less about its content. A compressor is
-// held only while it compresses, never while a client reads: at most
-// cap(slots) of them work at once.
+// on the wire, and its gzip header carries a filler whose length follows
+// from its content under a key of this process (see padding). What all
+// answers in hand take together is bounded (budget): past it, answers go
+// out as before. A compressor is held only while it compresses, never
+// while a client reads: at most cap(slots) of them work at once.
 package httpgz
 
 import (
@@ -52,7 +57,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/rand"
+	"hash/maphash"
 	"io"
 	"maps"
 	"net"
@@ -62,6 +67,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // MinSize is the shortest answer compressed: under it the gzip frame costs
@@ -89,6 +95,16 @@ var writers = sync.Pool{New: func() any {
 // memory compressors take (about 1 MiB each): compressing is CPU work of
 // milliseconds, so more at once than cores would only add memory.
 var slots = make(chan struct{}, max(4, runtime.GOMAXPROCS(0)))
+
+// budget bounds what all answers in hand take together — held while their
+// handlers write, and compressed while their clients read — and inHand is
+// that sum now. An answer that would pass the budget goes out as it is, as
+// before: clients that stop reading can pin this much through here and no
+// more, however many they are.
+var (
+	budget int64 = 64 << 20
+	inHand atomic.Int64
+)
 
 // Handler answers next's answers compressed, under the package's rules.
 // skip, when set, names requests to leave alone whatever they ask for.
@@ -178,10 +194,50 @@ type writer struct {
 	http.ResponseWriter
 	ctx    context.Context
 	state  int
+	plain  bool        // Pass was called: never held
 	code   int         // the status, once the handler fixed it; 0 before
 	length int64       // the handler's Content-Length, -1 without one
 	fixed  http.Header // the header as it was when the status was fixed, while held
 	buf    []byte      // what the handler wrote while held: at most MaxSize
+	taken  int64       // this answer's part of inHand
+}
+
+// Pass says the answer about to be written through w goes out as it is: it
+// is not held, whatever its headers say. xbind's reverse proxies call it —
+// they flush every piece they copy, so what a backend answers would be
+// held or not by which of the proxy's goroutines ran first. It reaches
+// through wrappers that have Unwrap, and does nothing where no Handler is.
+func Pass(w http.ResponseWriter) {
+	for {
+		switch t := w.(type) {
+		case *writer:
+			t.plain = true
+			if t.state == held && t.code != 0 {
+				_ = t.pass()
+			}
+			return
+		case interface{ Unwrap() http.ResponseWriter }:
+			w = t.Unwrap()
+		default:
+			return
+		}
+	}
+}
+
+// take adds n bytes to what this answer has in hand, if the budget allows.
+func (w *writer) take(n int64) bool {
+	if n > 0 && inHand.Add(n) > budget {
+		inHand.Add(-n)
+		return false
+	}
+	w.taken += n
+	return true
+}
+
+// give returns all this answer took.
+func (w *writer) give() {
+	inHand.Add(-w.taken)
+	w.taken = 0
 }
 
 // Unwrap lets http.ResponseController reach the connection (deadlines,
@@ -208,8 +264,9 @@ func (w *writer) WriteHeader(code int) {
 func (w *writer) fix(code int) {
 	w.code = code
 	h := w.Header()
-	if code == http.StatusNoContent || code == http.StatusNotModified || code == http.StatusPartialContent ||
-		h.Get("Content-Encoding") != "" || h.Get("Content-Range") != "" || noTransform(h) {
+	if w.plain || code == http.StatusNoContent || code == http.StatusNotModified || code == http.StatusPartialContent ||
+		h.Get("Content-Encoding") != "" || h.Get("Content-Range") != "" || noTransform(h) ||
+		h.Get("Transfer-Encoding") != "" { // net/http sniffs no type for it, and frames it its own way
 		w.send(nil)
 		return
 	}
@@ -223,8 +280,7 @@ func (w *writer) fix(code int) {
 			w.send(nil)
 			return
 		}
-		w.length = n
-		w.buf = make([]byte, 0, n)
+		w.length = n // no room is made for it yet: a declaration costs nothing
 	}
 	w.fixed = h.Clone()
 }
@@ -248,6 +304,9 @@ func (w *writer) Write(b []byte) (int, error) {
 	case passed:
 		return w.ResponseWriter.Write(b)
 	case done:
+		if len(b) == 0 {
+			return 0, nil
+		}
 		return 0, http.ErrContentLength // it wrote all it declared, and that went out
 	}
 	n := int64(len(w.buf)) + int64(len(b))
@@ -258,6 +317,23 @@ func (w *writer) Write(b []byte) (int, error) {
 			return 0, err
 		}
 		return w.ResponseWriter.Write(b)
+	}
+	if room := int64(cap(w.buf)); n > room {
+		// more room: for all of a declared answer at once, else doubling —
+		// if the budget has it; if not, the answer goes out as it is
+		grown := min(max(n, 2*room, 4096), MaxSize)
+		if w.length >= 0 {
+			grown = w.length
+		}
+		if !w.take(grown - room) {
+			if err := w.pass(); err != nil {
+				return 0, err
+			}
+			return w.ResponseWriter.Write(b)
+		}
+		buf := make([]byte, len(w.buf), grown)
+		copy(buf, w.buf)
+		w.buf = buf
 	}
 	w.buf = append(w.buf, b...)
 	if n == w.length {
@@ -271,6 +347,7 @@ func (w *writer) Write(b []byte) (int, error) {
 func (w *writer) pass() error {
 	buf := w.buf
 	w.buf = nil
+	defer w.give()
 	w.send(nil)
 	if len(buf) == 0 {
 		return nil
@@ -285,6 +362,7 @@ func (w *writer) pass() error {
 func (w *writer) finish() {
 	buf := w.buf
 	w.buf = nil
+	defer w.give()
 	ct, typed := "", false
 	if v, ok := w.fixed["Content-Type"]; ok {
 		ct, typed = v[0], true // not empty: fix passed that one
@@ -307,6 +385,11 @@ func (w *writer) finish() {
 		// Content-Encoding it sniffs nothing
 		w.fixed.Set("Content-Type", ct)
 	}
+	// from here the compressed answer is what is in hand, for as long as
+	// the client takes to read it
+	buf = nil
+	inHand.Add(int64(cap(z)) - w.taken)
+	w.taken = int64(cap(z))
 	w.send(z)
 	_, _ = w.ResponseWriter.Write(z)
 }
@@ -314,6 +397,9 @@ func (w *writer) finish() {
 // compress is b as one gzip stream, or nil when that is no smaller than b
 // (or the client went away while it waited its turn).
 func compress(ctx context.Context, b []byte) []byte {
+	if ctx.Err() != nil {
+		return nil // nobody is there to read it
+	}
 	select {
 	case slots <- struct{}{}:
 	case <-ctx.Done():
@@ -324,7 +410,7 @@ func compress(ctx context.Context, b []byte) []byte {
 	out.Grow(len(b)/3 + 2*padMax)
 	zw := writers.Get().(*gzip.Writer)
 	zw.Reset(&out)
-	zw.Comment = padding()
+	zw.Comment = padding(b)
 	_, err := zw.Write(b)
 	if cerr := zw.Close(); err == nil {
 		err = cerr
@@ -334,7 +420,10 @@ func compress(ctx context.Context, b []byte) []byte {
 	if err != nil || out.Len() >= len(b) {
 		return nil
 	}
-	return out.Bytes()
+	if z := out.Bytes(); cap(z)-len(z) <= len(z)/8 {
+		return z
+	}
+	return bytes.Clone(out.Bytes()) // not the buffer's spare room with it, while a client reads
 }
 
 // send writes the status and the header: the answer's own, or, given z,
@@ -402,40 +491,41 @@ func varyOnEncoding(h http.Header) {
 	h.Add("Vary", "Accept-Encoding")
 }
 
-// filler is what padding cuts from.
-var filler = strings.Repeat("x", padMax)
+// filler is what padding cuts from; fillerKey is this process's key to it.
+var (
+	filler    = strings.Repeat("x", padMax)
+	fillerKey = maphash.MakeSeed()
+)
 
-// padding is the gzip header's comment for one answer: 1 to padMax bytes,
-// the count drawn at random. A compressed answer's length depends on its
-// content, so where one answer holds both a secret and something its
-// requester chose, lengths observed on the wire can be made to tell the
-// secret (BREACH). The filler adds a random amount to every length, so one
-// observation tells nothing and thousands are needed per guess — and since
-// an answer is compressed whole and sent at once, there is no part of it
-// whose length could be observed without the filler. The browser plane's
-// rules — the session cookie is SameSite, a tile frame's request carries
-// none — already leave another site only top-level navigations to ask with.
-func padding() string {
-	var b [1]byte
-	_, _ = rand.Read(b[:]) // never fails
-	return filler[:1+int(b[0])%padMax]
+// padding is the gzip header's comment for the answer b: 1 to padMax bytes,
+// the count told by b's content under a key drawn when the process started.
+// A compressed answer's length depends on its content, so where one answer
+// holds both a secret and something its requester chose, lengths observed
+// on the wire can be made to tell the secret (BREACH): a guess that matches
+// compresses a byte or two shorter. The filler moves every answer's length
+// by an amount an observer can't compute, and that differs from one guess
+// to the next, so a shorter answer is no sign of a better guess. It is the
+// same for the same answer, so asking again takes nothing off it (a filler
+// drawn anew each time falls to the shortest of a few hundred tries). It
+// is a hurdle, not the defence: an attacker who can vary another part of
+// the answer, one that leaves the lengths alone, sees new fillers and can
+// take the shortest again. What keeps another site from asking at all is
+// the browser plane's own rules — the session cookie is SameSite, a tile
+// frame's request carries none, a document's frame token is minted for
+// each load — and no stream is ever compressed.
+func padding(b []byte) string {
+	return filler[:1+maphash.Bytes(fillerKey, b)%padMax]
 }
 
-// FlushError sends what the handler wrote so far. A flush of a held answer
-// of no declared length says it is a stream: it goes out as it is, now,
-// header first, and so does one whose type is not set yet (net/http would
-// tell its type from the bytes so far). An answer that declared its length
-// and its type is not a stream: it is held until all of it is there, and
-// its flushes wait with it.
+// FlushError sends what the handler wrote so far. A flush means flush: an
+// answer still held goes out as it is, now, header first, and stays plain —
+// the handler wants its client to have this before the rest exists.
 func (w *writer) FlushError() error {
 	if w.state == held {
 		if w.code == 0 {
 			w.fix(http.StatusOK) // a flush sends the header
 		}
 		if w.state == held {
-			if _, typed := w.fixed["Content-Type"]; typed && w.length >= 0 {
-				return nil
-			}
 			if err := w.pass(); err != nil {
 				return err
 			}
@@ -464,6 +554,7 @@ func (w *writer) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 // complete now, if the handler returned. One that panicked has sent
 // nothing, and sends nothing.
 func (w *writer) end(returned bool) {
+	defer w.give()
 	if w.state == held && returned && w.code != 0 {
 		w.finish()
 	}

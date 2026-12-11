@@ -11,40 +11,39 @@ the built-in pages — and path tickets.
 
 xbind answers with `Content-Encoding: gzip` when the request names `gzip`
 in `Accept-Encoding` (D303). That holds on the console listener and the
-app's tunnel, for every route: a tile's files and documents, `/vendor/`,
-`/docs/`, xbind's pages, the `/api/xbin/` API, and what a tile's backend
-answers through `/api/<tile>/`. A client that does not ask gets every
-answer as before, and so does every call on the gateway socket
-(`$XBIN_GATEWAY`: a backend's calls stay on this host) and on the ingress
-listener (a published route is the tile's own answer).
+app's tunnel, for what xbind itself serves: a tile's files and documents,
+`/vendor/`, `/docs/`, xbind's pages and the `/api/xbin/` API. A client
+that does not ask gets every answer as before.
 
 **Whole answers only.** An answer is taken in full, compressed and sent,
 or it is sent exactly as before. It is compressed when all of this holds:
 
 - the request is not a `HEAD`, and carries neither `Upgrade` (a WebSocket)
   nor `Range` — a range is served from the plain bytes;
-- the answer has a body, is not a `206`, and has no `Content-Encoding` of
-  its own (a backend that compresses is passed through), no
-  `Content-Range`, and no `Cache-Control: no-transform` — a backend's way
-  to opt an answer out;
+- the answer has a body, is not a `206`, and has no `Content-Encoding` or
+  `Transfer-Encoding` of its own, no `Content-Range`, and no
+  `Cache-Control: no-transform`;
 - its `Content-Type` is text or a format built on it: `text/*` (never
   `text/event-stream`), JSON and `+json`, JavaScript, XML and `+xml` (SVG),
   `application/wasm`, NDJSON, YAML, TOML, and the uncompressed fonts and
   icons (`font/ttf`, `font/otf`, `image/x-icon`, `image/bmp`);
-- it is complete, and 1 KiB to 8 MiB long. Complete means one of two
-  things: it declared its `Content-Length` and all of those bytes were
-  written, or it declared none and was finished without a flush;
+- it is complete, 1 KiB to 8 MiB long, and was never flushed. Complete
+  means it declared its `Content-Length` and all of those bytes were
+  written, or it declared none and its handler finished;
 - compressed, it is smaller.
 
-So **an answer of no declared length that is flushed is a stream and is
-never compressed**: an event feed, a followed log (`/api/xbin/logs?follow=1`
-also says `no-transform`), the LLM connector's relayed answers, a
-long-poll. The proxy to a tile's backend flushes every piece it copies,
-which makes the rule for a backend simple: **its answer is compressed when
-it declares its `Content-Length`** (and is text or JSON of 1 KiB to 8 MiB),
-and passed on as it comes when it does not. An answer cut short of its
-declared length is a cut connection, as before, never a short answer that
-reads as whole.
+**A flush is never held back**: an answer that is flushed before it is
+complete goes out as it is from there — an event feed, a followed log
+(`/api/xbin/logs?follow=1` also says `no-transform`), the LLM connector's
+relayed answers, a long-poll. An answer cut short of its declared length
+is a cut connection, as before, never a short answer that reads as whole.
+
+**What a tile's backend answers is passed on as it comes**, through
+`/api/<tile>/` and a sandbox's ports alike: xbind does not compress it (the
+proxy sends each piece on as it arrives, so an answer cannot be told from
+a stream). A backend that wants its answers compressed does it itself; its
+`Content-Encoding` is passed through. Calls on the gateway socket
+(`$XBIN_GATEWAY`) and on the ingress listener are not compressed either.
 
 What a client decodes is the plain answer: the same status, header and
 bytes. On a compressed answer `Content-Length` is the compressed length
@@ -54,10 +53,11 @@ bytes. On a compressed answer `Content-Length` is the compressed length
 are handed back (`If-None-Match`, a file API's `ifMatch`), so both forms
 share one, and a revalidation answers `304` whichever form the client
 kept. A compressed answer is one gzip stream made before its first byte is
-sent, with a few bytes of filler of random length in its gzip header: the
-same content is not the same length twice, and no part of an answer can be
-measured apart from the rest (a length on the wire then says less about
-the content).
+sent, with a few bytes of filler in its gzip header whose count follows
+from the content under a key of the running xbind: no part of an answer
+can be measured apart from the rest, and a shorter answer is no sign of a
+better guess at what is in it. Answers in hand take at most 64 MiB
+together; past that, answers go out uncompressed, as before.
 
 ## Core
 

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"fmt"
+	"hash/maphash"
 	"io"
 	"math/rand/v2"
 	"net"
@@ -451,21 +452,21 @@ func TestFlushedAnswerOfNoDeclaredLengthIsLeftAlone(t *testing.T) {
 	}
 }
 
-// An answer that declared its length and its type is no stream: it is
-// compressed whole whatever it flushes on the way (a proxy flushes every
-// piece it copies), and what the handler does after its last byte doesn't
-// hold it back.
-func TestDeclaredAnswerIsCompressedWholeWhateverItFlushes(t *testing.T) {
+// An answer that declared its length is whole at its last byte: it is
+// compressed and sent there, whatever the handler does next — and what it
+// writes next is refused as net/http refuses it (nothing, for nothing).
+func TestDeclaredAnswerGoesOutAtItsLastByte(t *testing.T) {
 	body := text(90000)
 	after := make(chan struct{})
 	z, _ := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 		w.WriteHeader(http.StatusOK)
-		w.(http.Flusher).Flush()
 		for i := 0; i < len(body); i += 7000 {
 			_, _ = w.Write(body[i:min(i+7000, len(body))])
-			w.(http.Flusher).Flush()
+		}
+		if _, err := w.Write(nil); err != nil {
+			t.Errorf("an empty write after the last byte: %v", err)
 		}
 		if _, err := w.Write([]byte("more")); err != http.ErrContentLength {
 			t.Errorf("a write past the declared length: %v, want net/http's refusal", err)
@@ -477,6 +478,64 @@ func TestDeclaredAnswerIsCompressedWholeWhateverItFlushes(t *testing.T) {
 	close(after)
 	if !a.zipped || !bytes.Equal(a.body, body) || a.header.Get("Content-Length") != strconv.Itoa(len(a.raw)) {
 		t.Errorf("zipped=%v, body equal=%v, Content-Length %q for %d bytes", a.zipped, bytes.Equal(a.body, body), a.header.Get("Content-Length"), len(a.raw))
+	}
+}
+
+// A flush means flush, declared length or not: what the handler wrote is
+// the client's at once, as it is, and the answer is never compressed. A
+// handler that waits on its client after a flush is not kept waiting.
+func TestAFlushIsNeverHeldBack(t *testing.T) {
+	half := text(2000)
+	for _, headFirst := range []bool{true, false} {
+		next := make(chan struct{})
+		srv := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/plain")
+			w.Header().Set("Content-Length", strconv.Itoa(2*len(half)))
+			if headFirst {
+				w.WriteHeader(http.StatusOK)
+				w.(http.Flusher).Flush()
+				<-next
+			}
+			_, _ = w.Write(half)
+			w.(http.Flusher).Flush()
+			<-next // until the client has the first half
+			_, _ = w.Write(half)
+		}), nil))
+		req, _ := http.NewRequest(http.MethodGet, srv.URL, nil)
+		req.Header.Set("Accept-Encoding", "gzip")
+		got := make(chan *http.Response, 1)
+		go func() {
+			resp, err := wire.Do(req) // returns with the head
+			if err != nil {
+				t.Error(err)
+			}
+			got <- resp
+		}()
+		if headFirst {
+			select {
+			case resp := <-got:
+				got <- resp
+				next <- struct{}{}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the head the handler flushed did not arrive")
+			}
+		}
+		resp := <-got
+		if resp == nil {
+			t.FailNow()
+		}
+		if resp.Header.Get("Content-Encoding") != "" || resp.Header.Get("Content-Length") != strconv.Itoa(2*len(half)) {
+			t.Errorf("headFirst=%v: a flushed answer was changed: %v", headFirst, resp.Header)
+		}
+		if b := readN(t, resp.Body, len(half)); !bytes.Equal(b, half) {
+			t.Errorf("headFirst=%v: the first half changed", headFirst)
+		}
+		next <- struct{}{}
+		if b := readN(t, resp.Body, len(half)); !bytes.Equal(b, half) {
+			t.Errorf("headFirst=%v: the second half changed", headFirst)
+		}
+		resp.Body.Close()
+		srv.Close()
 	}
 }
 
@@ -569,26 +628,56 @@ func TestSkip(t *testing.T) {
 	}
 }
 
-// The same content is not the same length twice: the filler's length is
-// drawn per answer, within its bound.
-func TestLengthVaries(t *testing.T) {
-	body := text(5000)
+// commentLen is the length of the filler in a compressed answer.
+func commentLen(t *testing.T, raw []byte) int {
+	t.Helper()
+	zr, err := gzip.NewReader(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(zr.Comment)
+}
+
+// The filler's length follows from the answer's content under the process's
+// key: the same answer has the same filler however often it is asked for
+// (asking again takes nothing off it), answers that differ have fillers all
+// over the range, and under another key the same answer has another.
+func TestFillerFollowsContentUnderAKey(t *testing.T) {
 	z, _ := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
-		_, _ = w.Write(body)
+		_, _ = w.Write(append([]byte("<p>"+r.URL.Query().Get("guess")+"</p>"), text(5000)...))
 	})
-	lens := map[int]bool{}
-	lo, hi := 1<<30, 0
-	for range 200 {
-		a := get(t, z, nil)
-		if !bytes.Equal(a.body, body) {
-			t.Fatal("the body changed")
-		}
-		lens[len(a.raw)] = true
-		lo, hi = min(lo, len(a.raw)), max(hi, len(a.raw))
+	same := map[int]bool{}
+	for range 50 {
+		a := get(t, z+"?guess=a", nil)
+		same[len(a.raw)] = true
 	}
-	if len(lens) < padMax/2 || hi-lo >= padMax {
-		t.Errorf("%d lengths between %d and %d over 200 answers, want most of %d", len(lens), lo, hi, padMax)
+	if len(same) != 1 {
+		t.Errorf("one answer, %d lengths: asking again changes its filler", len(same))
+	}
+	seen := map[int]bool{}
+	for i := range 400 {
+		n := commentLen(t, get(t, fmt.Sprintf("%s?guess=%d", z, i), nil).raw)
+		if n < 1 || n > padMax {
+			t.Fatalf("a filler of %d bytes", n)
+		}
+		seen[n] = true
+	}
+	if len(seen) < padMax*3/4 {
+		t.Errorf("400 answers that differ have %d filler lengths of %d", len(seen), padMax)
+	}
+	// another process: another key
+	body, was, moved := text(5000), fillerKey, 0
+	defer func() { fillerKey = was }()
+	at := len(padding(body))
+	for range 20 {
+		fillerKey = maphash.MakeSeed()
+		if len(padding(body)) != at {
+			moved++
+		}
+	}
+	if moved < 10 {
+		t.Errorf("the same answer's filler under 20 other keys differed %d times", moved)
 	}
 }
 
@@ -687,9 +776,8 @@ func TestSameAnswerWhateverTheHandlerDoes(t *testing.T) {
 		}
 		gh, wh := got.header.Clone(), want.header.Clone()
 		// compressed exactly when it is whole and of a kind that compresses:
-		// it declared its length and its type (its flushes then wait with
-		// it), or it did not flush before it was complete — for a declared
-		// length that is its last byte, else the handler's return
+		// it did not flush before it was complete — for a declared length
+		// that is its last byte, else the handler's return
 		early, written := flushFirst && total > 0, 0
 		for i, p := range parts {
 			written += len(p)
@@ -700,7 +788,7 @@ func TestSameAnswerWhateverTheHandlerDoes(t *testing.T) {
 		if !sized && flushFirst {
 			early = true
 		}
-		whole := (sized && ct != "") || !early
+		whole := !early
 		bodied := want.status != http.StatusNoContent && want.status != http.StatusNotModified && want.status != http.StatusPartialContent
 		should := bodied && whole && Compressible(want.header.Get("Content-Type")) && total >= MinSize && !noTr && !ownCoding
 		if got.zipped != should {

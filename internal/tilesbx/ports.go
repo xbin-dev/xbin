@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/httpgz"
 	"github.com/xbin-dev/xbin/internal/sandbox/vm/proto"
 )
 
@@ -297,6 +298,7 @@ func proxyPort(w http.ResponseWriter, r *http.Request, port int, tail string, di
 			writeErr(w, &Error{Refusal: RefNotListening, Msg: fmt.Sprintf("the server on port %d in the sandbox didn't answer: %v", port, err)})
 		},
 	}
+	httpgz.Pass(w) // what the port answers goes on as it comes: the copy below flushes every piece (D303)
 	rp.ServeHTTP(no1xx{w}, r)
 }
 

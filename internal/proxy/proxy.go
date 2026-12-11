@@ -29,6 +29,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/httpgz"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -407,6 +408,7 @@ func (px *Proxy) forward(w http.ResponseWriter, r *http.Request, tr *rerouting, 
 			jsonErr(w, http.StatusBadGateway, "backend error: "+err.Error(), "")
 		},
 	}
+	httpgz.Pass(w) // a backend's answer goes on as it comes: the copy below flushes every piece (D303)
 	rp.ServeHTTP(w, r)
 }
 

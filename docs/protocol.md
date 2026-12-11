@@ -563,14 +563,12 @@ a time, sub-paths traversal-stripped. The native runtime document
   edge policy (protocol/deployments.md), its cron jobs and bus subscriptions fire
   for it unless a tile manager switched its deliveries off, and its
   notifications are held.
-- Your answers through `/api/<tile>/` are gzip-compressed for a client
-  that asks (`Accept-Encoding: gzip`) when they are text or JSON of 1 KiB
-  to 8 MiB **and declare their `Content-Length`**
-  ([protocol/core.md](/docs/protocol/core.md) §Compression, D303). An
-  answer without one is passed on as it comes (it may be a stream), as is
-  one you compress yourself (`Content-Encoding`) or mark `Cache-Control:
-  no-transform`; calls you receive over the gateway from other backends
-  are never compressed.
+- Your answers through `/api/<tile>/` are passed on as they come: xbind
+  compresses what it serves itself for a client that asks (your tile's
+  files and documents among it), not what your backend answers
+  ([protocol/core.md](/docs/protocol/core.md) §Compression, D303). To
+  compress an answer, do it yourself and say so (`Content-Encoding`); it is
+  passed through.
 - stdout/stderr → `.xbin/log/<compkey>.log` (`bx logs`), where a failed
   deploy of a checkpoint also writes its compiler output; a deployment
   beyond `main` logs to `.xbin/deploy/<tile-key>/d/<name>/backend.log`

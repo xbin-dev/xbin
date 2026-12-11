@@ -12,7 +12,9 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"log"
@@ -22,8 +24,10 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -244,7 +248,7 @@ func TestALongWriteIsNotCopied(t *testing.T) {
 // No part of a compressed answer is ever on the wire before the rest: it
 // is one write of one gzip stream, so there is no piece of it whose length
 // could be read without the filler's. (An answer that flushes is never
-// compressed: TestFlushedAnswerOfNoDeclaredLengthIsLeftAlone.)
+// compressed: TestAFlushIsNeverHeldBack.)
 func TestACompressedAnswerIsOneWrite(t *testing.T) {
 	body := text(200000)
 	var writes []int
@@ -255,7 +259,6 @@ func TestACompressedAnswerIsOneWrite(t *testing.T) {
 		w.Header().Set("Content-Length", fmt.Sprint(len(body)))
 		for i := 0; i < len(body); i += 10000 {
 			_, _ = w.Write(body[i : i+10000])
-			w.(http.Flusher).Flush()
 		}
 	}), nil)
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -362,8 +365,16 @@ func TestBehindAFlushingProxy(t *testing.T) {
 		FlushInterval: -1,
 		ErrorLog:      log.New(io.Discard, "", 0), // /abort's read error, 16 times
 	}
-	front := httptest.NewServer(Handler(rp, nil))
+	// as xbind's proxies do: they say up front that the answer goes on as it comes
+	front := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		Pass(&wrapped{w}) // found through a wrapper's Unwrap
+		rp.ServeHTTP(w, r)
+	}), nil))
 	defer front.Close()
+	// a proxy that does not say so: the same bytes, compressed or not by
+	// which of its goroutines ran first
+	bare := httptest.NewServer(Handler(rp, nil))
+	defer bare.Close()
 
 	want := map[string]struct {
 		body   []byte
@@ -373,7 +384,7 @@ func TestBehindAFlushingProxy(t *testing.T) {
 		"/longpoll": {text(3000), false},
 		"/trailers": {text(5000), false},
 		"/early":    {text(5000), false},
-		"/sized":    {big, true},
+		"/sized":    {big, false},
 		"/unsized":  {big, false},
 	}
 	var wg sync.WaitGroup
@@ -386,6 +397,9 @@ func TestBehindAFlushingProxy(t *testing.T) {
 				b, zipped, err := fetch(t, front.URL+p)
 				if err != nil || !bytes.Equal(b, w.body) || zipped != w.zipped {
 					errs <- fmt.Sprintf("%s: %v, %d bytes want %d, zipped=%v want %v", p, err, len(b), len(w.body), zipped, w.zipped)
+				}
+				if b, _, err := fetch(t, bare.URL+p); err != nil || !bytes.Equal(b, w.body) {
+					errs <- fmt.Sprintf("%s without Pass: %v, %d bytes want %d", p, err, len(b), len(w.body))
 				}
 			}()
 		}
@@ -425,6 +439,124 @@ func TestBehindAFlushingProxy(t *testing.T) {
 	// the trailer of a proxied answer still arrives
 	if a := get(t, front.URL+"/trailers", nil); a.trailer.Get("X-Sum") != "42" {
 		t.Errorf("the proxied trailer: %v", a.trailer)
+	}
+}
+
+// wrapped is a ResponseWriter wrapper of the usual kind.
+type wrapped struct{ http.ResponseWriter }
+
+func (w *wrapped) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// What all answers in hand take together is bounded: with more answers
+// stuck on their clients than the budget has room for, the rest go out as
+// they are, and when the clients are done nothing is left taken.
+func TestBudgetBoundsWhatIsInHand(t *testing.T) {
+	was := budget
+	budget = 1 << 20
+	defer func() { budget = was }()
+	body := make([]byte, 0, 300<<10)
+	for i := 0; len(body) < 300<<10; i++ { // text that compresses by a third: 200 KiB in hand each
+		body = fmt.Appendf(body, "%x %d\n", sha256.Sum256(fmt.Append(nil, i)), i)
+	}
+	h := Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write(body)
+	}), nil)
+	const n = 24
+	in, let := make(chan struct{}, n), make(chan struct{})
+	var wg sync.WaitGroup
+	var zipped atomic.Int32
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r := httptest.NewRequest(http.MethodGet, "/", nil)
+			r.Header.Set("Accept-Encoding", "gzip")
+			w := &stalled{h: http.Header{}, in: in, let: let}
+			h.ServeHTTP(w, r)
+			if w.sent.Get("Content-Encoding") == "gzip" {
+				zipped.Add(1)
+			}
+		}()
+	}
+	for range n {
+		<-in
+	}
+	if got := inHand.Load(); got > budget {
+		t.Errorf("%d bytes in hand with a budget of %d", got, budget)
+	}
+	close(let)
+	wg.Wait()
+	if z := zipped.Load(); z == 0 || z == n {
+		t.Errorf("%d of %d answers compressed: the budget let none through, or held none back", z, n)
+	}
+	if got := inHand.Load(); got != 0 {
+		t.Errorf("%d bytes still taken when every answer is done", got)
+	}
+}
+
+// A declared length alone takes nothing: room is made when the body
+// comes, and given back when it is gone — also when the handler panics.
+func TestADeclarationAloneTakesNothing(t *testing.T) {
+	h := Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.Header().Set("Content-Length", strconv.Itoa(MaxSize))
+		w.WriteHeader(http.StatusOK)
+		if got := inHand.Load(); got != 0 {
+			t.Errorf("%d bytes taken for a declaration", got)
+		}
+		if r.URL.Query().Get("panic") != "" {
+			_, _ = w.Write(text(5000))
+			panic(http.ErrAbortHandler)
+		}
+	}), nil)
+	for _, q := range []string{"", "?panic=1"} {
+		r := httptest.NewRequest(http.MethodGet, "/"+q, nil)
+		r.Header.Set("Accept-Encoding", "gzip")
+		func() {
+			defer func() { _ = recover() }()
+			h.ServeHTTP(httptest.NewRecorder(), r)
+		}()
+		if got := inHand.Load(); got != 0 {
+			t.Errorf("%q: %d bytes still taken", q, got)
+		}
+	}
+}
+
+// A client that has gone is not compressed for.
+func TestAGoneClientCostsNoCompression(t *testing.T) {
+	body := text(1 << 20)
+	h := Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write(body)
+	}), nil)
+	for range 40 {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel() // the client hung up before the handler finished
+		r := httptest.NewRequest(http.MethodGet, "/", nil).WithContext(ctx)
+		r.Header.Set("Accept-Encoding", "gzip")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Result().Header.Get("Content-Encoding") == "gzip" {
+			t.Fatal("an answer to a client that had gone was compressed")
+		}
+	}
+}
+
+// A handler that frames its answer itself (Transfer-Encoding) gets no
+// sniffed Content-Type from net/http, and none here: it is left alone.
+func TestOwnTransferEncodingIsLeftAlone(t *testing.T) {
+	body := text(5000)
+	z, b := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Transfer-Encoding", "chunked")
+		_, _ = w.Write(body)
+	})
+	got, want := get(t, z, nil), get(t, b, nil)
+	if got.zipped || !bytes.Equal(got.body, want.body) {
+		t.Errorf("zipped=%v, body equal=%v", got.zipped, bytes.Equal(got.body, want.body))
+	}
+	if d := headerDiff(got.header, want.header); d != "" {
+		t.Errorf("header: %s", d)
 	}
 }
 

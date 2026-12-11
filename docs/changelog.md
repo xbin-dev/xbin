@@ -14,22 +14,21 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 - serving: **answers are gzip-compressed for a client that asks** (D303).
   A request that names `gzip` in `Accept-Encoding` — every browser, the
-  app, `bx`, most HTTP libraries by default — gets text and JSON answers of
-  1 KiB to 8 MiB as `Content-Encoding: gzip`, on every route of the console
-  and the app's tunnel: a tile's files and documents, `/vendor/`, `/docs/`,
-  the API, and a tile backend's answers through `/api/<tile>/`. A cold load
-  of the workspace moves 1.6 MiB instead of 4.2, and at 1 Mbps the shell
-  starts 8.5 s after the navigation instead of 21.6. Nothing to do in a
-  workspace or a tile: a client that doesn't ask gets what it got, and the
-  decoded bytes and the `ETag` are the plain answer's. Only whole answers
-  are compressed — one that declared its `Content-Length`, or one finished
-  without a flush — so WebSockets, ranges, event streams and anything
-  flushed as it goes are sent as before, and so are calls over the gateway
-  socket and published (ingress) routes. **For a backend:** an answer is
-  compressed when it declares its `Content-Length`; one without is passed
-  on as it comes. `Cache-Control: no-transform` (or compressing it
-  yourself) leaves an answer as it is. Worth knowing if you read headers: a
-  compressed answer's `Content-Length` is the compressed length — don't
+  app, `bx`, most HTTP libraries by default — gets what xbind itself
+  serves as `Content-Encoding: gzip` when it is text or JSON of 1 KiB to
+  8 MiB: a tile's files and documents, `/vendor/`, `/docs/`, xbind's pages
+  and the API, on the console and the app's tunnel. A cold load of the
+  workspace moves 1.6 MiB instead of 4.2, and at 1 Mbps the shell starts
+  8.5 s after the navigation instead of 21.6. Nothing to do in a workspace
+  or a tile: a client that doesn't ask gets what it got, and the decoded
+  bytes and the `ETag` are the plain answer's. Only whole answers are
+  compressed, and a flush is never held back, so WebSockets, ranges, event
+  streams and anything sent as it is produced go out as before. **What a
+  tile's backend answers is passed on as it comes, uncompressed** (xbind
+  can't tell its answer from a stream); a backend that compresses its own
+  answers is passed through. Calls over the gateway socket and published
+  (ingress) routes are not compressed. Worth knowing if you read headers:
+  a compressed answer's `Content-Length` is the compressed length — don't
   size a progress bar by it.
   [protocol/core.md](/docs/protocol/core.md) §Compression.
 - dependencies: **security updates**. xbind is built with `go-jose` 4.1.6

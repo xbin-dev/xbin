@@ -979,6 +979,7 @@ func (a *auditWriter) WriteHeader(code int) {
 	a.status = code
 	a.ResponseWriter.WriteHeader(code)
 }
+func (a *auditWriter) Unwrap() http.ResponseWriter { return a.ResponseWriter } // deadlines, flushes and httpgz.Pass reach through
 
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
