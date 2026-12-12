@@ -13,7 +13,11 @@
  *
  * The workspace's one teaching animation, and it keeps to that: it plays
  * once, by itself, when the stage is mostly in view; it pauses while the
- * tile or the tab is hidden; it never loops. The person can pause it, play
+ * tile or the tab is hidden; it never loops. It gives the eye time (PACE):
+ * the pointer travels and the scenes pause between their steps at half the
+ * tempo they were composed at, so each step can be taken in before the next;
+ * what the drawing itself does — typing, a part appearing, a transition, a
+ * press — keeps its own speed. The person can pause it, play
  * it, jump to a scene (the step markers, or the arrow keys) and replay it.
  * Every scene ends on a still that says what the scene taught, so the
  * markers work as a slideshow; with reduced motion the tour is only that —
@@ -32,13 +36,36 @@ import { iconSvg } from '/vendor/bx-icons.js';
 
 const CANCEL = Symbol('cancelled');
 
+// PACE: how much longer than composed the tour lets the eye have. The times
+// in the scenes below are the tempo the tour was composed at, which was too
+// quick to follow. Two kinds of time are told apart there:
+//
+//   t.wait(ms), t.move(k, ms)   a pause between steps, the pointer's travel:
+//                               times PACE — time for a person to see what
+//                               happened and where the pointer goes next
+//   t.tick(ms), press, hold     what the drawing itself does — a character
+//                               typed, a part appearing, a pulse on its way,
+//                               the click: as composed, like intro.css's
+//                               transitions, which nothing stretches
+const PACE = 2;
+
 // Clock: the scenes' time — sleeps that stop while the tour is paused and
-// end (rejecting with CANCEL) when it jumps elsewhere.
+// end (rejecting with CANCEL) when it jumps elsewhere. rate stretches a
+// sleep (the tour's pace) unless it is exact; setRate changes it for the
+// sleeps under way too.
 class Clock {
-  constructor() { this.timers = new Set(); this.paused = false; }
-  sleep(ms) {
+  constructor(rate = 1) { this.timers = new Set(); this.paused = false; this.rate = rate; }
+  setRate(rate) {
+    if (!(rate > 0) || rate === this.rate) return;
+    const paused = this.paused;
+    this.pause();
+    for (const t of this.timers) if (!t.exact) t.left = t.left * rate / this.rate;
+    this.rate = rate;
+    if (!paused) this.resume();
+  }
+  sleep(ms, exact = false) {
     return new Promise((res, rej) => {
-      const t = { left: ms, at: 0, id: 0, res, rej };
+      const t = { left: exact ? ms : ms * this.rate, exact, at: 0, id: 0, res, rej };
       t.go = () => { t.at = performance.now(); t.id = setTimeout(() => { this.timers.delete(t); res(); }, t.left); };
       this.timers.add(t);
       if (!this.paused) t.go();
@@ -174,7 +201,7 @@ const SCENES = [
       await t.move('composer', 700, 'l');
       await t.press('composer', tapOr(c));
       t.set({ focus: true });
-      for (let i = 1; i <= ASK.length; i++) { t.set({ comp: ASK.slice(0, i) }); await t.wait(22); }
+      for (let i = 1; i <= ASK.length; i++) { t.set({ comp: ASK.slice(0, i) }); await t.tick(22); }
       await t.wait(450);
       await t.move('send', 500);
       await t.press('send', tapOr(c));
@@ -219,7 +246,7 @@ const SCENES = [
       t.set(run('0:04', 'Laying out the page'));
       for (const [n, ms, time] of [[1, 240], [2, 550, '0:07'], [3, 170], [4, 170], [5, 550, '0:11'], [6, 450], [7, 400, '0:15'], [8, 240], [9, 160], [10, 160], [11, 450, '0:19']]) {
         t.set({ page: n, ...(time ? run(time, 'Laying out the page') : {}) });
-        await t.wait(ms);
+        await t.tick(ms);
       }
       t.set({ note: true });
       await t.wait(450);
@@ -240,12 +267,12 @@ const SCENES = [
       await t.move('cfg-addr', 500, 'l');
       await t.press('cfg-addr', tapOr(c));
       t.set({ fld: 'addr' });
-      for (let i = 1; i <= ADDR.length; i++) { t.set({ addr: ADDR.slice(0, i) }); await t.wait(28); }
+      for (let i = 1; i <= ADDR.length; i++) { t.set({ addr: ADDR.slice(0, i) }); await t.tick(28); }
       await t.wait(250);
       await t.move('cfg-key', 400, 'l');
       await t.press('cfg-key', tapOr(c));
       t.set({ fld: 'key' });
-      for (let i = 1; i <= KEYLEN; i++) { t.set({ key: i }); await t.wait(30); }
+      for (let i = 1; i <= KEYLEN; i++) { t.set({ key: i }); await t.tick(30); }
       await t.wait(250);
       await t.move('cfg-connect', 450);
       await t.press('cfg-connect', tapOr(c));
@@ -256,7 +283,7 @@ const SCENES = [
       t.set({ pane: 'dash', note: false, convo: [...ASKED, RUN('working', '0:33', 'Drawing the chart')] });
       await t.wait(350);
       // the numbers: the bars grow from the baseline, the values replace "—", the meters fill
-      for (let n = LAID + 1; n <= FILLED; n++) { t.set({ page: n }); await t.wait(n <= LAID + 6 ? 70 : 130); }
+      for (let n = LAID + 1; n <= FILLED; n++) { t.set({ page: n }); await t.tick(n <= LAID + 6 ? 70 : 130); }
       t.set({ convo: [...ASKED, RUN('working', '0:36', 'Drawing the chart')] });
       await t.wait(1300);
     },
@@ -281,12 +308,12 @@ const SCENES = [
       t.set({ win: true, rows: 0, ...(c.phone ? { dock: false, chip: false } : {}) });
       if (c.phone) t.ptrHide();
       await t.wait(350);
-      for (let r = 1; r <= ROWS - 2; r++) { t.set({ rows: r }); await t.wait(150); } // what it did so far
+      for (let r = 1; r <= ROWS - 2; r++) { t.set({ rows: r }); await t.tick(150); } // what it did so far
       await t.wait(600);
       t.set({ rows: ROWS - 1, convo: [...ASKED, RUN('working', '0:52', 'Running go build')] });
       await t.wait(700);
       t.set({ page: FILLED + 1 });
-      await t.wait(220);
+      await t.tick(220);
       t.set({ page: ALL });
       await t.wait(600);
       t.set({ rows: ROWS, convo: BUILT });
@@ -313,7 +340,7 @@ const SCENES = [
       await t.move('composer', 600, 'l');
       await t.press('composer', tapOr(c));
       t.set({ focus: true });
-      for (let i = 3; i < ASK2.length; i += 3) { t.set({ comp: ASK2.slice(0, i) }); await t.wait(18); } // (the viewer knows typing by now)
+      for (let i = 3; i < ASK2.length; i += 3) { t.set({ comp: ASK2.slice(0, i) }); await t.tick(18); } // (the viewer knows typing by now)
       t.set({ comp: ASK2 });
       await t.wait(300);
       await t.move('send', 400);
@@ -345,7 +372,7 @@ const SCENES = [
       t.set(card(undefined, run('0:03', 'Laying out the page')));
       await t.wait(450);
       // its page, as its code makes it: the heading, the schedule, a row per slot it declares ("not bound"), the PDF's frame, Send now
-      for (let n = 1; n <= BOT.length; n++) { t.set({ bot: n }); await t.wait(n === 3 || n === 4 ? 280 : 200); }
+      for (let n = 1; n <= BOT.length; n++) { t.set({ bot: n }); await t.tick(n === 3 || n === 4 ? 280 : 200); }
       t.set(card(undefined, run('0:19', 'Declared the crm and slack slots')));
       await t.wait(900);
       // xbin applies the two bindings that waited, by itself, one after the other: the rows say so, and so does the plan's card
@@ -374,14 +401,14 @@ const SCENES = [
       await t.move('bp-send', 600);
       await t.press('bp-send', tapOr(c));
       // pulled: new-users' numbers, through the crm binding (a phone shows one tile: the row lights)
-      if (!c.phone) { t.pulse('pg-chart', 'bp-crm', 650); await t.wait(560); }
+      if (!c.phone) { t.pulse('pg-chart', 'bp-crm', 650); await t.tick(560); }
       t.flash('bp-crm');
       await t.wait(300);
-      for (let i = 1; i <= SHEET; i++) { t.set({ sheet: i }); await t.wait(90); } // the PDF, made
+      for (let i = 1; i <= SHEET; i++) { t.set({ sheet: i }); await t.tick(90); } // the PDF, made
       await t.wait(250);
       // pushed: through the slack binding, to slack-bridge (not open: its row in the sidebar answers)
       t.flash('bp-slack');
-      if (!c.phone && !c.narrow) { t.pulse('bp-slack', 'row-slack', 700); await t.wait(620); t.flash('row-slack'); }
+      if (!c.phone && !c.narrow) { t.pulse('bp-slack', 'row-slack', 700); await t.tick(620); t.flash('row-slack'); }
       await t.wait(380);
       t.set({ sent: true, ptr: 'bp-send' });
       await t.wait(1700);
@@ -513,7 +540,7 @@ class Tour {
     this.stage = new Stage(root.querySelector('.tour-stage'));
     this.ptr = this.stage.el.querySelector('.s-ptr');
     this.tagEl = this.stage.el.querySelector('.s-tag');
-    this.clock = new Clock();
+    this.clock = new Clock(PACE);
     this.i = 0;
     this.seen = new Set();
     this.mode = 'still'; // still | playing | paused (by the person) | ended
@@ -537,8 +564,15 @@ class Tour {
 
   ctx() { return { phone: this.stage.phone, narrow: this.stage.narrow, touch: this.coarse.matches }; }
 
-  // what the welcome harness pass drives (docs/maintenance.md, UI harness): a scene's end drawn as it is, and back
-  testApi() { return { end: (i) => this._ends[i], draw: (S) => this.stage.render(S, true), back: () => this.still(this.i, false) }; }
+  // what the welcome harness pass drives (docs/maintenance.md, UI harness): a scene's end drawn as it is, and back;
+  // the tour's pace — read, or set (the pass plays most of the tour at the tempo it was composed at: its waits are that tempo's)
+  testApi() {
+    return { end: (i) => this._ends[i], draw: (S) => this.stage.render(S, true), back: () => this.still(this.i, false),
+      pace: (x) => { if (x !== undefined) this.setPace(x); return this.clock.rate; } };
+  }
+
+  // setPace: the pauses and the pointer's travel from now on (the pauses under way too)
+  setPace(x) { this.clock.setRate(x); }
 
   // the first frame, until the person or the tour moves on: scene 1's start (an empty screen) where the
   // tour will play by itself — its first frame then is the one already shown; scene 1's still under reduced motion
@@ -573,7 +607,8 @@ class Tour {
       S: () => st.S,
       set: (patch) => st.render({ ...st.S, ...patch }),
       hot: (k) => st.render({ ...st.S, menu: { ...st.S.menu, hot: k } }),
-      wait: (ms) => tour.clock.sleep(ms),
+      wait: (ms) => tour.clock.sleep(ms), // a pause: at the tour's pace
+      tick: (ms) => tour.clock.sleep(ms, true), // the drawing's own rhythm: as composed
       ptrAt: (k) => tour._ptrAt(k),
       ptrHide: () => tour.ptr.classList.remove('on'), // it fades out where it is
       untag() { // a dialog opened over where it was: the word goes at once
@@ -589,7 +624,7 @@ class Tour {
         tour._ptr = to;
         const a = `translate(${from.x}px, ${from.y}px)`, b = `translate(${to.x}px, ${to.y}px)`;
         tour.ptr.style.transform = b;
-        tour.ptr.animate([{ transform: a }, { transform: b }], { duration: ms, easing: 'cubic-bezier(0.45, 0, 0.2, 1)' });
+        tour.ptr.animate([{ transform: a }, { transform: b }], { duration: ms * tour.clock.rate, easing: 'cubic-bezier(0.45, 0, 0.2, 1)' });
         await tour.clock.sleep(ms);
       },
       async press(k, tag) {
@@ -597,7 +632,7 @@ class Tour {
         tour._tag(tag, /right-click/i.test(tag), right); // a menu opens below-right of a right-click: its word goes the other way
         tour.ptr.classList.add('down');
         el?.classList.add('press');
-        await tour.clock.sleep(220);
+        await tour.clock.sleep(220, true);
         el?.classList.remove('press');
         tour.ptr.classList.remove('down');
       },
@@ -605,7 +640,7 @@ class Tour {
         tour._tag('Press and hold');
         tour.ptr.classList.add('hold');
         st.k(k)?.classList.add('press');
-        await tour.clock.sleep(560);
+        await tour.clock.sleep(560, true);
         st.k(k)?.classList.remove('press');
         tour.ptr.classList.remove('hold');
       },
@@ -639,7 +674,7 @@ class Tour {
     Object.assign(el.style, { left: `${x}px`, top: `${y}px` });
     el.classList.add('on');
     clearTimeout(this._tagT);
-    this._tagT = setTimeout(() => el.classList.remove('on'), 900);
+    this._tagT = setTimeout(() => el.classList.remove('on'), 900 * this.clock.rate);
   }
 
   // ---- showing a scene ----
@@ -709,7 +744,7 @@ class Tour {
 
   _stop() {
     this.clock.cancel();
-    this.clock = new Clock();
+    this.clock = new Clock(this.clock.rate); // a new clock for the scene, at the tour's pace
     for (const a of this.stage.el.getAnimations({ subtree: true })) a.cancel();
   }
 
