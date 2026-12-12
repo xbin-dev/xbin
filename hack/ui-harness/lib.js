@@ -37,8 +37,13 @@ const log = process.env.HARNESS_LOG_TIME ? (...a) => console.log('[shots]', ...a
 // a network namespace of its own with xbind's port (and the journey
 // passes' own xbind's: passes/journey.js) relayed in (quietnet.js), so no
 // network change on this machine fails one of its requests
-const launch = (opts = {}) => require('./quietnet').launch(pw, opts,
-  [+new globalThis.URL(URL).port || 80, +process.env.JOURNEY_PORT || +(process.env.PORT || 8697) + 3], log);
+// HARNESS_LAYOUT_AUDIT=1: every screenshot also writes down the text that
+// doesn't fit its box (audit.js)
+const launch = async (opts = {}) => {
+  const browser = await require('./quietnet').launch(pw, opts,
+    [+new globalThis.URL(URL).port || 80, +process.env.JOURNEY_PORT || +(process.env.PORT || 8697) + 3], log);
+  return process.env.HARNESS_LAYOUT_AUDIT ? require('./audit').watch(browser, log) : browser;
+};
 
 // The system theme every context reports (D184: documents that opt in follow
 // it): dark unless HARNESS_THEME=light. Playwright's own default is light,
