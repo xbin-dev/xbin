@@ -4979,6 +4979,22 @@ here: cut from the old end, never reword.
     font, never its tracking. A new tile window opens 784px wide (was
     680) so its terminal still has 83 columns (768 until the tool strip
     grew to its longest word).
+  - **The layout follows the type, across** (the core elements' pass, an
+    audit of every screenshot against master): a box sized for the old
+    words is scaled about ×1.2 or sized by its content — the tile
+    window's tool strip is as wide as "Changes" (72px, was 56), the
+    workspace agent's dock opens at 480px and resizes from 432 (400 and
+    360; at 400 its title no longer fit beside Waiting for you), its
+    narrow header (Pause as its glyph) starts at 552px (460) and holds on
+    a phone's full-page dock too, a menu is at most 432px (360). Where a
+    row is full, what gives way is said in its rules: on a window's
+    status bar a short session name ("Bash", "left") never shrinks — the
+    network and target pickers, the live reload chip's words and a long
+    name do, each to a floor, their whole text in a tooltip (not the
+    narrow window's fold moved from 640 to 768px: a window between would
+    lose its tool strip's words and its pickers, which fit there). A
+    short label is never cut; a long one ellipsizes with a way to read
+    it; a sentence wraps.
   - **The app** (iOS) bundles Atkinson Hyperlegible Next 800 for large
     titles and Atkinson Hyperlegible Mono 500 and 800 for terminals and
     code, made from the same files (instantiated, merged, renamed).
