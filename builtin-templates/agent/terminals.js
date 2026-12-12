@@ -80,8 +80,8 @@ export function termDock(app) {
           class="sbxtab ${x.key === T.active ? 'on' : ''} ${x.ended ? 'ended' : ''}" data-tab=${x.key} aria-selected=${x.key === T.active ? 'true' : 'false'}
           title=${`${tabLabel(x)} — ${x.cwd || 'its workdir'}${x.ended ? ' (ended)' : ''}`} @click=${() => T.select(x.key)}>${tabIcon(x) ? html`<bx-icon name=${tabIcon(x)}></bx-icon>` : nothing}<span class="lb">${tabLabel(x)}</span><button
           class="x" data-close=${x.key} title="Close — ends the shell" aria-label="Close — ends the shell" @click=${(e) => { e.stopPropagation(); close(x.key); }}><bx-icon name="xmark"></bx-icon></button></span>`)}</div>` : nothing}
-      <div class="sbxthd">${h.icon ? html`<bx-icon name=${h.icon}></bx-icon>` : nothing}<b>${h.title}</b><span class="mono muted" title="the working directory">${h.where}</span>
-        <span class="muted">${h.manager}</span>
+      <div class="sbxthd">${h.icon ? html`<bx-icon name=${h.icon}></bx-icon>` : nothing}<b title=${h.title}>${h.title}</b><span class="mono muted" title=${`the working directory: ${h.where}`}>${h.where}</span>
+        <span class="muted" title=${h.manager}>${h.manager}</span>
         ${t.ended ? html`<span class="badge" id="sbxterm-ended">${t.ended}</span>` : nothing}
         <span style="flex:1"></span>
         ${h.retry ? html`${h.done ? html`<span class="muted" id="sbxterm-done">${h.done}</span>` : nothing}<button class="btn btnsm" id="sbxterm-retry"

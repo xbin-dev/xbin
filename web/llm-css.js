@@ -11,17 +11,17 @@ import { lockLabel } from '/vendor/llm-kit.js';
 
 export const llmCss = css`
   h3 { margin: 28px 0 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-    font: var(--bx-font-title, 600 15px/20px "Instrument Sans", system-ui, sans-serif); }
+    font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
   h3:first-child { margin-top: 0; }
   h4 { margin: 16px 0 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-    font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif); font-weight: 600; }
+    font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); font-weight: 600; }
   .hint { color: var(--bx-muted, #A3A6B6); max-width: 76ch; margin: 0 0 8px; }
   a { color: var(--bx-link, #8C9BFF); text-decoration: none; }
   a:hover { text-decoration: underline; }
-  code { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
+  code { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
   table { border-collapse: collapse; width: 100%; }
   th { text-align: left; padding: 4px 12px 4px 0; color: var(--bx-muted, #A3A6B6); border-bottom: 1px solid var(--bx-border-strong, #666A7E); white-space: nowrap;
-    font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+    font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
   td { padding: 6px 12px 6px 0; vertical-align: top; border-top: 1px solid var(--bx-border, #33353F); }
   tr.sub > td { border-top: 0; padding-top: 0; }
   th.num, td.num { text-align: right; white-space: nowrap; }
@@ -40,7 +40,7 @@ export const llmCss = css`
   .warnc { color: var(--bx-warn, #F2994A); }
   /* the host's lock reads as a sentence, not as micro caps: "Set by your host" */
   .badge.lock { color: var(--bx-info, #A9B4C6); border-color: var(--bx-info, #A9B4C6); background: var(--bx-info-bg, #30323B);
-    font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); letter-spacing: 0; text-transform: none; }
+    font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: 0; text-transform: none; }
   .note { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; margin: 0 0 12px; border-radius: var(--bx-radius, 2px);
     border: 1px solid var(--bx-info, #A9B4C6); background: var(--bx-info-bg, #30323B); color: var(--bx-text, #E9EAF0); }
   .note.warn { border-color: var(--bx-warn, #F2994A); background: var(--bx-warn-bg, #382F2C); }
@@ -58,7 +58,7 @@ export const llmCss = css`
   input:disabled, select:disabled { opacity: .6; cursor: default; }
   .limits { display: grid; grid-template-columns: repeat(4, minmax(7em, 1fr)) minmax(8em, max-content); gap: 4px 8px; align-items: end; max-width: 760px; }
   .limits label { display: flex; flex-direction: column; gap: 2px; color: var(--bx-muted, #A3A6B6);
-    font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .limits input, .limits select { width: 100%; }
   .use { display: grid; grid-template-columns: minmax(9em, max-content) minmax(6em, 14em) minmax(0, 1fr); gap: 4px 12px; align-items: center; margin: 4px 0; }
   .track { height: 6px; background: var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); overflow: hidden; }
@@ -78,7 +78,7 @@ export const llmCss = css`
     td, tfoot td { border: 0; padding: 1px 0; text-align: left; }
     td.num, td.acts { text-align: left; }
     td[data-l]::before { content: attr(data-l) " "; color: var(--bx-muted, #A3A6B6);
-      font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+      font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
   }
 `;
 

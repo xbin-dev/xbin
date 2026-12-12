@@ -74,13 +74,13 @@ export function listKeys(e) {
 // accent rule; section heads in micro caps.
 export const panelCss = css`
   :host { display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box;
-    font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif); color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); }
-  button, input { font: inherit; }
+    font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); }
+  button, input { font: inherit; letter-spacing: inherit; }
   :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: calc(-1 * var(--bx-focus-width, 3px)); }
   .list { flex: 1; overflow: auto; min-height: 0; padding: 2px 0 8px; }
   .row { display: flex; align-items: center; gap: 6px; box-sizing: border-box; width: 100%; min-height: 24px; padding: 0 8px; border: 0; margin: 0;
     background: none; color: var(--bx-text, #E9EAF0); text-align: left; cursor: pointer; white-space: nowrap;
-    font: var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace); }
+    font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
   .row:hover { background: var(--bx-hover, #2A2B34); }
   .row.on { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); box-shadow: inset 2px 0 0 var(--bx-accent, #8C9BFF); }
   .row .tw { display: inline-flex; width: 16px; flex: none; justify-content: center; color: var(--bx-muted, #A3A6B6); }
@@ -96,12 +96,12 @@ export const panelCss = css`
   .mi { color: var(--bx-diff-del, #FF8F8F); }
   .sec { display: flex; align-items: center; gap: 6px; box-sizing: border-box; width: 100%; height: 26px; padding: 0 8px; margin: 6px 0 0;
     border: 0; background: none; color: var(--bx-muted, #A3A6B6); text-align: left;
-    font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+    font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
   button.sec { cursor: pointer; }
   button.sec:hover { color: var(--bx-text, #E9EAF0); }
   .filter { flex: none; box-sizing: border-box; height: var(--bx-control-h, 28px); margin: 8px; padding: 0 8px;
     border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
-    background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); font: var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace); }
+    background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
   .filter::placeholder { color: var(--bx-subtle, #8E91A2); opacity: 1; }
   .filter:focus-visible { outline-offset: var(--bx-focus-offset, 2px); }
   .muted { color: var(--bx-muted, #A3A6B6); padding: 6px 10px; display: block; }
@@ -115,7 +115,7 @@ export const panelCss = css`
   .nf:hover, .nf[aria-expanded="true"] { color: var(--bx-text, #E9EAF0); background: var(--bx-hover, #2A2B34); }
   .newfile { flex: none; margin: 0 8px 8px; }
   .newfile .filter { width: 100%; margin: 0; }
-  .newfile .hint { display: block; padding: 4px 2px 0; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+  .newfile .hint { display: block; padding: 4px 2px 0; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .newfile .hint.bad { color: var(--bx-danger, #FF7A7A); }
 `;
 
@@ -287,26 +287,26 @@ export class BxCodeChanges extends LitElement {
   };
   static styles = [scrollCss, panelCss, css`
     .commit { display: block; box-sizing: border-box; width: 100%; padding: 6px 8px 6px 10px; border: 0; margin: 0; background: none; text-align: left;
-      color: var(--bx-text, #E9EAF0); cursor: pointer; border-bottom: 1px solid var(--bx-border, #33353F); font: inherit; }
+      color: var(--bx-text, #E9EAF0); cursor: pointer; border-bottom: 1px solid var(--bx-border, #33353F); font: inherit; letter-spacing: inherit; }
     .commit:hover { background: var(--bx-hover, #2A2B34); }
     .commit.on { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); box-shadow: inset 2px 0 0 var(--bx-accent, #8C9BFF); }
     .commit .subj { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .commit .meta { display: flex; align-items: baseline; gap: 6px; color: var(--bx-muted, #A3A6B6);
-      font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); font-variant-numeric: tabular-nums; }
-    .commit .meta .id { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
+      font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-variant-numeric: tabular-nums; }
+    .commit .meta .id { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
     .commit .meta .cnt { margin-left: auto; white-space: nowrap; }
     .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 4px 8px; }
     .cd { border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); padding: 6px 8px; }
-    .cd .v { font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); font-variant-numeric: tabular-nums; }
-    .cd .l { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif);
-      letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+    .cd .v { font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); font-variant-numeric: tabular-nums; }
+    .cd .l { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif);
+      letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
     .chart { display: flex; align-items: flex-end; gap: 1px; height: 56px; padding: 8px 8px 0; }
     .chart .col { position: relative; flex: 1; height: 100%; }
     .chart .b { position: absolute; bottom: 0; width: 100%; }
     .chart .b.loc { background: var(--bx-term-blue, #6F86FF); }
     .chart .b.up { background: var(--bx-term-magenta, #FF5FB0); }
     .axis { display: flex; justify-content: space-between; padding: 2px 8px 0; color: var(--bx-muted, #A3A6B6);
-      font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); font-variant-numeric: tabular-nums; }
+      font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-variant-numeric: tabular-nums; }
     .arow { display: flex; gap: 6px; padding: 2px 10px; }
     .arow .an { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .arow .ac { color: var(--bx-muted, #A3A6B6); font-variant-numeric: tabular-nums; }

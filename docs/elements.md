@@ -847,8 +847,11 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   ended or past session shows only the tile's controls, and no session
   none. A window under 640 px (and the phone sheet) shows the tools as
   glyphs alone, opens the side panel over the panes, and folds the
-  session's pickers into one chip whose menu holds the same choices; on the
-  phone sheet the panes don't split. A window restored open (a reload,
+  session's pickers into one chip whose menu holds the same choices — as a
+  wider window's status bar does where its full form doesn't fit (a short
+  session name, the tile API and GPU pickers are never cut short; the
+  network and target pickers, the live reload chip and a long name give
+  way first); on the phone sheet the panes don't split. A window restored open (a reload,
   another browser) loads the same pickers, VM toggle and base-update state
   as one opened by hand.
 - **Live reload**: the most specific mounted frame for a changed path
@@ -952,7 +955,7 @@ font size. The palette is *Workspace (follows the theme)* unless the person
 picks one: its colours are the `--bx-term-*` tokens, so an open terminal
 turns light or dark with the workspace, live; the named palettes include
 *Concrete Night* and *Concrete Day* (a dark terminal in a light workspace is
-one pick) (D184). The font is the `--bx-mono` token, JetBrains Mono. It speaks the terminal wire ([protocol/terminals.md](/docs/protocol/terminals.md) §The terminal
+one pick) (D184). The font is the `--bx-mono` token, Atkinson Hyperlegible Mono (borders and arrows, which it has no glyphs for, are drawn by the stack's next face, JetBrains Mono, scaled to the same cell). It speaks the terminal wire ([protocol/terminals.md](/docs/protocol/terminals.md) §The terminal
 wire) to one of two places:
 
 - **xbind's `/ws/term`** — the `cwd`, `net`, `gpu`, `api`, `vm` and

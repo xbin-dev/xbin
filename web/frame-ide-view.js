@@ -182,9 +182,10 @@ export function splitPane(f, id, dir) { set(f, M.split(f._ide, id, dir)); }
 export function closePane(f, id) { set(f, M.closePane(f._ide, id)); }
 export function dropTab(f, ref, to, zone) { set(f, M.drop(f._ide, ref, to, zone)); }
 
-// a narrow window widens when a panel opens beside the panes (as before D202)
+// a narrow window widens when a panel opens beside the panes (as before
+// D202): one at its default width (bx-frame's 784 px) is narrow
 function widen(f) {
-  if (SHEET.matches || !f._pop || f._pop.w >= 760) return;
+  if (SHEET.matches || !f._pop || f._pop.w >= 800) return;
   const box = { ...f._popBox(), w: 960 };
   f._setPopBox(f._bounds() ? box : clampBox(box));
   f._saveTerm(); f._popChanged();
@@ -609,25 +610,27 @@ export function ideTestApi(f) {
 export const ideCss = css`
   .ide { display: flex; flex: 1; min-height: 0; position: relative; background: var(--bx-panel, #1F2028); }
   .ide .grow { flex: 1; min-width: 0; }
-  /* the tool strip: a glyph and one word, down the left */
+  /* the tool strip: a glyph and one word, down the left — as wide as its
+     longest word ("Changes") and a little air either side, never narrower
+     than it was (D305: the words are wider than the 56 px it had) */
   .tools {
-    display: flex; flex-direction: column; gap: 2px; flex: none; box-sizing: border-box; width: 56px; padding: 6px 4px;
+    display: flex; flex-direction: column; gap: 2px; flex: none; box-sizing: border-box; min-width: 56px; padding: 6px 4px;
     background: var(--bx-panel-2, #262730); border-right: 1px solid var(--bx-border, #33353F);
   }
   .tools .grow { flex: 1; }
   .tool {
-    position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 5px;
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 3px 5px;
     border: 0; border-radius: var(--bx-radius, 2px); background: transparent; color: var(--bx-muted, #A3A6B6); cursor: pointer;
   }
-  .tool .tl { font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); }
+  .tool .tl { font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); white-space: nowrap; }
   .tool:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-control-hover, #33353F); }
   .tool.on { color: var(--bx-selection-text, #E9EAF0); background: var(--bx-selection, #262C5C); box-shadow: inset 2px 0 0 var(--bx-accent, #8C9BFF); }
   .tool .badge {
     position: absolute; top: 1px; right: 4px; min-width: 14px; box-sizing: border-box; padding: 0 3px;
-    font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); text-align: center;
+    font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); text-align: center;
     color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px);
   }
-  .ide.narrow .tools { width: 38px; }
+  .ide.narrow .tools { width: 38px; min-width: 0; }
   .ide.narrow .tool .tl { display: none; }
   .ide.narrow .tool .badge { right: 1px; }
   /* the side panel: a tool's list beside the panes (over them in a narrow window) */
@@ -637,9 +640,9 @@ export const ideCss = css`
   .shead, .dhead {
     display: flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box; height: var(--bx-titlebar-h, 28px); padding: 0 0 0 10px;
     border-bottom: 1px solid var(--bx-border, #33353F); color: var(--bx-muted, #A3A6B6);
-    font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase;
+    font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
   }
-  .dhead .sub { text-transform: none; letter-spacing: 0; font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); }
+  .dhead .sub { text-transform: none; letter-spacing: 0; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); }
   .sbody { flex: 1; min-height: 0; overflow: auto; }
   .sbody > * { display: block; min-height: 100%; }
   .center { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
@@ -651,11 +654,12 @@ export const ideCss = css`
   .ptabs .strip { display: flex; align-items: stretch; min-width: 0; flex: 0 1 auto; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
   .ptabs .strip::-webkit-scrollbar { display: none; }
   .ptab {
-    display: inline-flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box; max-width: 200px; padding: 0 2px 0 10px;
+    display: inline-flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box; max-width: 240px; padding: 0 2px 0 10px;
     border-right: 1px solid var(--bx-border, #33353F); color: var(--bx-muted, #A3A6B6); cursor: pointer; user-select: none;
   }
   .ptab .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ptab .note { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); }
+  /* a tab's note ("your agent") stays whole on its line: the label gives way (the tab's tooltip has it) */
+  .ptab .note { flex: none; white-space: nowrap; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .ptab:hover { color: var(--bx-text, #E9EAF0); }
   .ptab.on { color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); box-shadow: inset 0 2px 0 var(--bx-border-strong, #666A7E); }
   .pane.focus .ptab.on { box-shadow: inset 0 2px 0 var(--bx-accent, #8C9BFF); }

@@ -145,7 +145,7 @@ export const AGENT_CSS = css`
   .cn-not { color: var(--xb-muted); font-weight: 400; }
   .cn-model { margin-left: auto; font-family: var(--xb-mono); font-variant-ligatures: none; font-weight: 400; }
   .cn-model.tap { padding: 8px 10px; border-left: 0.5px solid var(--xb-separator); color: var(--xb-accent-text); }
-  .cn-priv { color: var(--xb-ok); font-family: inherit; }
+  .cn-priv { color: var(--xb-ok); font-family: inherit; letter-spacing: inherit; }
   .cn-chev { width: 12px; height: 12px; stroke-width: 2.6; }
   .cn-model.tap .ic { color: currentColor; }
   .connection.disabled { color: var(--xb-muted); }

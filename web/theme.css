@@ -34,13 +34,113 @@
    AA in both themes: body text 4.5:1, UI parts 3:1. */
 
 /* ---- fonts: self-hosted, OFL 1.1 (fonts/OFL-<family>.txt), pinned in
-   hack/vendor.sh. Instrument Sans and Bricolage Grotesque come as latin and
-   latin-ext halves (a name like Łukasz loads the second only when it shows
-   up); JetBrains Mono whole, with the box drawing, blocks and arrows
-   terminals draw. A sandboxed frame fetches them cross-origin (Origin:
-   null), which xbind answers. Each URL carries its file's version (?v=, the
-   first 8 hex digits of its SHA-256): xbind serves a font asked for with
-   its own version as immutable, so a reload draws from the cache. ---- */
+   hack/vendor.sh. Atkinson Hyperlegible Next (text) and Atkinson
+   Hyperlegible Mono (code, terminals) are variable fonts: one file per
+   style and script half (latin, latin-ext: a name like Łukasz loads the
+   second only when it shows up) holds every weight. Each family is declared
+   as the cuts the design draws in, a face per weight, so the weight a rule
+   asks for lands on the nearest cut, as it does in any family that ships a
+   regular and a bold:
+
+     Atkinson Hyperlegible Next          450 (what 400 and 500 ask for), 780
+                                         (600, 700, bold), 800; italics 450, 780
+     Atkinson Hyperlegible Next Display  600, 800: the same files at their
+                                         true weights, for headings and the hero
+     Atkinson Hyperlegible Mono          500 (400, 500), 800 (600 and up), both
+                                         with italics
+
+   That is why nothing in a tile or a shell has to change its font-weight:
+   400 draws the text weight and 600 or <b> the strong one. Atkinson Mono has
+   Latin only, so the mono stack continues in JetBrains Mono (whole: box
+   drawing, blocks, arrows, Greek, Cyrillic) as "JetBrains Mono Fit": the
+   same files scaled to Atkinson Mono's cell (advance 0.632em against 0.6em)
+   and line, so a border a terminal draws stays joined and a line with an
+   arrow in it is no taller. "JetBrains Mono" itself stays as it was for a
+   document that names it (below, with the other faces from before D305). A
+   sandboxed frame fetches them cross-origin
+   (Origin: null), which xbind answers. Each URL carries its file's version
+   (?v=, the first 8 hex digits of its SHA-256): xbind serves a font asked
+   for with its own version as immutable, so a reload draws from the
+   cache. ---- */
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-style: normal; font-weight: 450; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next.woff2?v=18b2a1a3") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-style: normal; font-weight: 450; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next-ext.woff2?v=7dae0c6c") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-style: normal; font-weight: 780; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next.woff2?v=18b2a1a3") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-style: normal; font-weight: 780; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next-ext.woff2?v=7dae0c6c") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-style: normal; font-weight: 800; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next.woff2?v=18b2a1a3") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-style: normal; font-weight: 800; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next-ext.woff2?v=7dae0c6c") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-style: italic; font-weight: 450; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next-italic.woff2?v=4a5037bf") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-style: italic; font-weight: 450; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next-italic-ext.woff2?v=c0c8da56") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-style: italic; font-weight: 780; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next-italic.woff2?v=4a5037bf") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-style: italic; font-weight: 780; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next-italic-ext.woff2?v=c0c8da56") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible Next Display"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next.woff2?v=18b2a1a3") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible Next Display"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next-ext.woff2?v=7dae0c6c") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible Next Display"; font-style: normal; font-weight: 800; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next.woff2?v=18b2a1a3") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible Next Display"; font-style: normal; font-weight: 800; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next-ext.woff2?v=7dae0c6c") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-mono.woff2?v=2706b1ee") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-mono-ext.woff2?v=3fa1fa7e") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; font-style: normal; font-weight: 800; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-mono.woff2?v=2706b1ee") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; font-style: normal; font-weight: 800; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-mono-ext.woff2?v=3fa1fa7e") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; font-style: italic; font-weight: 500; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-mono-italic.woff2?v=13db24b4") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; font-style: italic; font-weight: 500; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-mono-italic-ext.woff2?v=05c9dc1f") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; font-style: italic; font-weight: 800; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-mono-italic.woff2?v=13db24b4") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; font-style: italic; font-weight: 800; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-mono-italic-ext.woff2?v=05c9dc1f") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("fonts/jetbrains-mono-400.woff2?v=a9cb1cd8") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("fonts/jetbrains-mono-700.woff2?v=c503cc5e") format("woff2"); }
+@font-face { font-family: "JetBrains Mono Fit"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("fonts/jetbrains-mono-400.woff2?v=a9cb1cd8") format("woff2");
+  size-adjust: 105.333%; ascent-override: 93.42%; descent-override: 30%; line-gap-override: 0%; }
+@font-face { font-family: "JetBrains Mono Fit"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("fonts/jetbrains-mono-700.woff2?v=c503cc5e") format("woff2");
+  size-adjust: 105.333%; ascent-override: 93.42%; descent-override: 30%; line-gap-override: 0%; }
+/* The faces from before D305. Nothing of xbind's draws in them: they stay
+   declared, and their files served, for a document that names one itself
+   (docs/compat.md rule 3). A face is fetched only where it is drawn. */
 @font-face { font-family: "Instrument Sans"; font-style: normal; font-weight: 400; font-display: swap;
   src: url("fonts/instrument-sans-400.woff2?v=9a91efaa") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
@@ -59,12 +159,8 @@
 @font-face { font-family: "Instrument Sans"; font-style: italic; font-weight: 400; font-display: swap;
   src: url("fonts/instrument-sans-400-italic-ext.woff2?v=9b577c78") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 400; font-display: swap;
-  src: url("fonts/jetbrains-mono-400.woff2?v=a9cb1cd8") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 500; font-display: swap;
   src: url("fonts/jetbrains-mono-500.woff2?v=086c48df") format("woff2"); }
-@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 700; font-display: swap;
-  src: url("fonts/jetbrains-mono-700.woff2?v=c503cc5e") format("woff2"); }
 @font-face { font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 600; font-display: swap;
   src: url("fonts/bricolage-grotesque-600.woff2?v=b34fc8c1") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
@@ -224,26 +320,37 @@
   --bx-term-bright-cyan: #85DCEC;
   --bx-term-bright-white: #FFFFFF;
 
-  /* type: Instrument Sans for the UI, JetBrains Mono for code and
-     terminals, Bricolage Grotesque for headings and empty states. UI text
-     is 13px or larger: 11px only for caps micro labels, 12px only for
-     timestamps and meta (B2 Q8). */
-  --bx-sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --bx-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --bx-display: "Bricolage Grotesque", "Arial Black", "Helvetica Neue", Arial, system-ui, sans-serif;
+  /* type (D305): Atkinson Hyperlegible Next for text and headings,
+     Atkinson Hyperlegible Mono for code and terminals. Nothing is under
+     13px: 13px caps for micro labels, 14px for timestamps and meta, 14.5px
+     for UI text; the lines and rows are what they were. A role is a font
+     AND a tracking: the font shorthand carries no letter-spacing, and an em
+     of letter-spacing is fixed where it is declared (a child of another
+     size, or in the mono face, inherits the pixels, not the em), so a rule
+     that sets a role's font sets that role's tracking beside it
+     (make theme-check holds this). The weights are the families' cuts (the
+     @font-face rules above): 400 and 600 written in a rule draw the same
+     450 and 780. */
+  --bx-sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --bx-mono: "Atkinson Hyperlegible Mono", "JetBrains Mono Fit", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --bx-display: "Atkinson Hyperlegible Next Display", "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --bx-font: var(--bx-text-size)/var(--bx-text-line) var(--bx-sans);
-  --bx-font-micro: 600 11px/14px var(--bx-sans);
-  --bx-font-meta: 400 12px/16px var(--bx-sans);
-  --bx-font-ui: 400 var(--bx-text-size)/var(--bx-text-line) var(--bx-sans);
-  --bx-font-body: 400 14px/20px var(--bx-sans);
-  --bx-font-title: 600 16px/22px var(--bx-sans);
-  --bx-font-heading: 600 20px/26px var(--bx-display);
-  --bx-font-hero: 800 32px/36px var(--bx-display);
-  --bx-font-code: 400 var(--bx-term-size)/var(--bx-term-line) var(--bx-mono);
-  --bx-font-number: 600 var(--bx-text-size)/var(--bx-text-line) var(--bx-sans);
-  --bx-tracking-micro: 0.06em;
-  --bx-tracking-heading: -0.01em;
-  --bx-tracking-hero: -0.02em;
+  --bx-font-micro: 800 13px/14px var(--bx-sans);
+  --bx-font-meta: 450 14px/16px var(--bx-sans);
+  --bx-font-ui: 450 var(--bx-text-size)/var(--bx-text-line) var(--bx-sans);
+  --bx-font-body: 450 15.5px/20px var(--bx-sans);
+  --bx-font-title: 780 17.5px/22px var(--bx-sans);
+  --bx-font-heading: 600 21px/26px var(--bx-display);
+  --bx-font-hero: 800 33px/36px var(--bx-display);
+  --bx-font-code: 500 var(--bx-term-size)/var(--bx-term-line) var(--bx-mono);
+  --bx-font-number: 780 var(--bx-text-size)/var(--bx-text-line) var(--bx-sans);
+  --bx-tracking-ui: 0.04em;       /* --bx-font, -ui, -title, -number */
+  --bx-tracking-micro: 0.09em;    /* the caps' 0.06em and the labels' 0.03em */
+  --bx-tracking-meta: 0.03em;
+  --bx-tracking-body: 0.005em;
+  --bx-tracking-heading: 0em;
+  --bx-tracking-hero: -0.01em;
+  --bx-tracking-code: -0.025em;   /* --bx-font-code and the mono face wherever it is set */
 
   /* density: compact is the default (B2 Q10) */
   --bx-density: compact;
@@ -251,11 +358,11 @@
   --bx-control-h: 28px;
   --bx-pad: 12px;
   --bx-grid: 4px;
-  --bx-text-size: 13px;
+  --bx-text-size: 14.5px;
   --bx-text-line: 18px;
-  --bx-term-size: 12px;
+  --bx-term-size: 13px;
   --bx-term-line: 18px;
-  --bx-mono-size: 12px;           /* mono beside UI text: ids, paths, times */
+  --bx-mono-size: 13px;           /* mono beside UI text: ids, paths, times */
 
   /* layout sizes (product-ui 2) */
   --bx-titlebar-h: 28px;
@@ -487,11 +594,11 @@
   --bx-row: 32px;
   --bx-control-h: 32px;
   --bx-pad: 16px;
-  --bx-text-size: 14px;
+  --bx-text-size: 15.5px;
   --bx-text-line: 20px;
-  --bx-term-size: 13px;
+  --bx-term-size: 14px;
   --bx-term-line: 20px;
-  --bx-mono-size: 13px;
+  --bx-mono-size: 14px;
 }
 
 /* ---- the system's accessibility settings ---- */
@@ -522,6 +629,7 @@ body.bx {
   background: var(--bx-panel);
   color: var(--bx-text);
   font: var(--bx-font);
+  letter-spacing: var(--bx-tracking-ui);
 }
 
 /* The micro caps label (sidebar sections, property groups, table heads). */
@@ -549,6 +657,7 @@ body.bx {
   color: var(--bx-text);
   font: var(--bx-font);
   font-weight: 600;
+  letter-spacing: var(--bx-tracking-ui);
   cursor: pointer;
 }
 .bx button:hover, button.bx:hover { background: var(--bx-hover); }
@@ -566,14 +675,16 @@ body.bx {
   border-radius: var(--bx-radius);
   color: var(--bx-text);
   font: var(--bx-font);
+  letter-spacing: var(--bx-tracking-ui);
 }
 :where([data-bx-theme="auto"]) :is(.bx input, input.bx, .bx select, select.bx, .bx textarea, textarea.bx) { box-sizing: border-box; min-height: var(--bx-control-h); }
 .bx input[type="checkbox"], .bx input[type="radio"], .bx input[type="range"] { min-height: 0; padding: 0; }
 /* Defaults a .bx document's own rules override (no specificity): the
-   placeholder in subtle (product-ui 6), code in the mono face without
-   ligatures (JetBrains Mono would draw -> and => as arrows). */
+   placeholder in subtle (product-ui 6), code in the mono face at its own
+   tracking, without ligatures (the fallback, JetBrains Mono, would draw ->
+   and => as arrows). */
 :where(.bx) ::placeholder { color: var(--bx-subtle); opacity: 1; }
-:where(.bx) :where(pre, code, kbd, samp) { font-family: var(--bx-mono); font-variant-ligatures: none; }
+:where(.bx) :where(pre, code, kbd, samp) { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); font-variant-ligatures: none; }
 .bx :focus-visible, .bx:focus-visible {
   outline: var(--bx-focus-outline);
   outline-offset: var(--bx-focus-offset);
@@ -622,7 +733,7 @@ bx-shell:not(:defined) { display: block; height: 100vh; background: var(--bx-bg,
 }
 :is(bx-shell, body > :is(bx-agent-dock, bx-llm-page, bx-system-page, bx-limits-page, bx-partitions-page, bx-devices-page)):not(:defined)::after {
   content: "Loading the workspace…"; position: fixed; z-index: 1; left: 0; right: 0; top: 50%; padding: 0 16px;
-  text-align: center; font: var(--bx-font-ui, 400 13px/18px sans-serif); color: var(--bx-muted, #A3A6B6);
+  text-align: center; font: var(--bx-font-ui, 450 14.5px/18px sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-muted, #A3A6B6);
 }
 body > :is(bx-agent-dock, bx-llm-page, bx-system-page, bx-limits-page, bx-partitions-page, bx-devices-page):not(:defined)::after { content: "Loading…"; }
 @keyframes bx-boot-bar { from { background-position: -67% 0; } to { background-position: 167% 0; } }
@@ -632,7 +743,7 @@ body > :is(bx-agent-dock, bx-llm-page, bx-system-page, bx-limits-page, bx-partit
 [data-bx-boot-slow] {
   position: fixed; z-index: 1; left: 0; right: 0; top: 50%; margin-top: 28px; padding: 0 16px;
   display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px;
-  font: var(--bx-font-meta, 400 12px/16px sans-serif); color: var(--bx-muted, #A3A6B6);
+  font: var(--bx-font-meta, 450 14px/16px sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6);
 }
 [data-bx-boot-size] {
   padding: 0 6px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px);

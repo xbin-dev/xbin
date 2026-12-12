@@ -367,7 +367,7 @@ function checks(out) { // the checker files' PASS / FAIL / SKIP lines (lib.js ch
 // what a person may set for every run (the rest of HARNESS_* is the
 // profile's to set: a shell's HARNESS_ISOLATE must not turn plain runs into
 // isolated ones)
-const KEEP_ENV = ['HARNESS_LOG_TIME', 'HARNESS_TRACE_TERM', 'HARNESS_HOST_NET', 'HARNESS_OLD_SCAFFOLD', 'HARNESS_IROH'];
+const KEEP_ENV = ['HARNESS_LOG_TIME', 'HARNESS_TRACE_TERM', 'HARNESS_HOST_NET', 'HARNESS_OLD_SCAFFOLD', 'HARNESS_IROH', 'HARNESS_LAYOUT_AUDIT'];
 function baseEnv() {
   const env = { ...process.env };
   for (const k of Object.keys(env)) {
@@ -443,6 +443,8 @@ async function runOne(r, ctx) {
     // a green run's tree goes at once; its log stays beside the summary
     try { fs.copyFileSync(log, path.join(ctx.runDir, 'logs', `${path.basename(dir)}.log`)); } catch { /* */ }
     try { fs.copyFileSync(path.join(dir, 'out/shots.log'), path.join(ctx.runDir, 'logs', `${path.basename(dir)}.shots.log`)); } catch { /* */ }
+    // …and what the layout audit wrote down (HARNESS_LAYOUT_AUDIT, audit.js), where audit-diff.js reads it
+    try { fs.copyFileSync(path.join(dir, 'out/layout-audit.jsonl'), path.join(ctx.runDir, 'logs', `${path.basename(dir)}.layout-audit.jsonl`)); } catch { /* none: the audit is off */ }
     if (res.verdict === 'PASS' && !ctx.keep && !mountsIn(dir).length) {
       const why = removeTree(dir);
       if (why) { res.dir = dir; res.note = `its tree stays: ${why}`; }

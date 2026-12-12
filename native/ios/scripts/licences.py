@@ -5,6 +5,8 @@ it; by hand:
 
   licences.py --about <cargo-about json> --iroh-ffi <tag> --swiftterm <version> \
               --swiftterm-licence <LICENSE file> --out <json>
+  licences.py --fonts-only --out <json>    # after app-fonts.sh changes the faces: rewrites
+                                           # the Fonts group in place, no network
 
 The file: {"v":1, "source":{…}, "groups":[{"title","footer"?,"entries":[{"name",
 "version"?,"licence","url"?,"texts":[id…]}]}], "texts":{id: text}}. Texts are shared by
@@ -40,15 +42,72 @@ def vendor_pin(name):
     return m.group(1) if m else None
 
 
+def fonts_group(add):
+    """The faces (D185, D305): App/Resources/Fonts, their OFL texts beside them."""
+    fonts = os.path.join(ios, "App", "Resources", "Fonts")
+    entries = []
+    for name, file, url, pin in [
+        ("Atkinson Hyperlegible Next", "OFL-atkinson-hyperlegible-next.txt",
+         "https://github.com/googlefonts/atkinson-hyperlegible-next", None),
+        ("Atkinson Hyperlegible Mono", "OFL-atkinson-hyperlegible-mono.txt",
+         "https://github.com/googlefonts/atkinson-hyperlegible-next-mono", None),
+        ("JetBrains Mono", "OFL-jetbrains-mono.txt", "https://github.com/JetBrains/JetBrainsMono", "JETBRAINS_MONO"),
+    ]:
+        with open(os.path.join(fonts, file), encoding="utf-8") as f:
+            e = {"name": name, "licence": "OFL-1.1", "url": url, "texts": [add(f.read())]}
+        # Only JetBrains Mono's pin is the font's own version (the others
+        # are their npm packages').
+        v = vendor_pin(pin) if pin else None
+        if v:
+            e["version"] = v
+        entries.append(e)
+    return {"title": "Fonts", "entries": entries}
+
+
+def write(out, path):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(out, f, indent=1, sort_keys=True, ensure_ascii=False)
+        f.write("\n")
+    n = sum(len(g["entries"]) for g in out["groups"])
+    print("licences.py: %d entries, %d texts → %s" % (n, len(out["texts"]), os.path.relpath(path, repo)))
+
+
+def fonts_only(path):
+    """Rewrite the Fonts group of an existing list; the same bytes a full run gives."""
+    with open(path, encoding="utf-8") as f:
+        out = json.load(f)
+    texts = dict(out["texts"])
+
+    def add(text):
+        t = clean(text)
+        i = text_id(t)
+        texts[i] = t
+        return i
+
+    groups = [fonts_group(add) if g["title"] == "Fonts" else g for g in out["groups"]]
+    used = {i for g in groups for e in g["entries"] for i in e["texts"]}
+    out["groups"] = groups
+    out["texts"] = {i: t for i, t in texts.items() if i in used}
+    write(out, path)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--about", required=True, help="cargo-about generate --format json output")
-    ap.add_argument("--iroh-ffi", required=True, help="the iroh-ffi tag IrohLib is pinned to")
-    ap.add_argument("--swiftterm", required=True, help="SwiftTerm's exact version (project.yml)")
-    ap.add_argument("--swiftterm-licence", required=True, help="SwiftTerm's LICENSE at that version")
+    ap.add_argument("--fonts-only", action="store_true", help="rewrite only the Fonts group of --out")
+    ap.add_argument("--about", help="cargo-about generate --format json output")
+    ap.add_argument("--iroh-ffi", help="the iroh-ffi tag IrohLib is pinned to")
+    ap.add_argument("--swiftterm", help="SwiftTerm's exact version (project.yml)")
+    ap.add_argument("--swiftterm-licence", help="SwiftTerm's LICENSE at that version")
     ap.add_argument("--targets", default="", help="the targets cargo-about filtered for (for the record)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    if a.fonts_only:
+        fonts_only(a.out)
+        return
+    for k in ("about", "iroh_ffi", "swiftterm", "swiftterm_licence"):
+        if not getattr(a, k):
+            ap.error("--%s is required" % k.replace("_", "-"))
 
     texts = {}
 
@@ -68,21 +127,7 @@ def main():
          "url": "https://github.com/migueldeicaza/SwiftTerm", "texts": [st]},
     ]})
 
-    # The faces (D185): App/Resources/Fonts, their OFL texts beside them.
-    fonts = os.path.join(ios, "App", "Resources", "Fonts")
-    entries = []
-    for name, file, url, pin in [
-        ("Bricolage Grotesque", "OFL-bricolage-grotesque.txt", "https://github.com/ateliertriay/bricolage",
-         "FONTSOURCE_BRICOLAGE"),
-        ("JetBrains Mono", "OFL-jetbrains-mono.txt", "https://github.com/JetBrains/JetBrainsMono", "JETBRAINS_MONO"),
-    ]:
-        with open(os.path.join(fonts, file), encoding="utf-8") as f:
-            e = {"name": name, "licence": "OFL-1.1", "url": url, "texts": [add(f.read())]}
-        v = vendor_pin(pin)
-        if v and pin == "JETBRAINS_MONO":
-            e["version"] = v
-        entries.append(e)
-    groups.append({"title": "Fonts", "entries": entries})
+    groups.append(fonts_group(add))
 
     # IrohLib: every crate cargo-about found in iroh-ffi's graph for the iOS targets.
     with open(a.about, encoding="utf-8") as f:
@@ -122,12 +167,7 @@ def main():
         "groups": groups,
         "texts": texts,
     }
-    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
-    with open(a.out, "w", encoding="utf-8") as f:
-        json.dump(out, f, indent=1, sort_keys=True, ensure_ascii=False)
-        f.write("\n")
-    n = sum(len(g["entries"]) for g in groups)
-    print("licences.py: %d entries, %d texts → %s" % (n, len(texts), os.path.relpath(a.out, repo)))
+    write(out, a.out)
 
 
 if __name__ == "__main__":

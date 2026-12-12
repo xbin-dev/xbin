@@ -164,8 +164,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 }
 
 /// What SwiftUI can't style from a view (D185): navigation bars' large
-/// titles in Bricolage Grotesque 800, scaled with Dynamic Type (the inline
-/// titles, bar items and body stay the system font).
+/// titles in Atkinson Hyperlegible Next 800 (D305), scaled with Dynamic Type
+/// (the inline titles, bar items and body stay the system font).
 enum BaseTwoChrome {
     @MainActor static func apply() {
         update()

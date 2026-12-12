@@ -134,7 +134,7 @@ const loginPageHTML = pageOpen + `{{THEME}}
 <style>` + pageCSS + `
 a.sso{box-sizing:border-box;display:flex;align-items:center;justify-content:center;min-height:var(--bx-control-h);
   margin:0 0 12px;padding:4px 11px;background:var(--bx-panel);border:1px solid var(--bx-border-strong);
-  border-radius:var(--bx-radius);color:var(--bx-text);font:var(--bx-font);font-weight:600;text-decoration:none}
+  border-radius:var(--bx-radius);color:var(--bx-text);font:var(--bx-font); letter-spacing:var(--bx-tracking-ui);font-weight:600;text-decoration:none}
 a.sso:hover{background:var(--bx-hover)}
 .or{display:flex;align-items:center;gap:8px;margin:12px 0;color:var(--bx-subtle)}
 .or::before,.or::after{content:"";flex:1;border-top:1px solid var(--bx-border)}

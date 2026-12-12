@@ -18,19 +18,19 @@ import '/vendor/bx-limits.js';
 import '/vendor/limits-table.js';
 
 const pageCss = css`
-  :host { display: block; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif); }
+  :host { display: block; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
   :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
   main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; box-sizing: border-box; }
   main.one { max-width: 760px; }
   header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
   header .grow { flex: 1; }
-  h1 { font: var(--bx-font-heading, 600 20px/26px "Bricolage Grotesque", "Arial Black", system-ui, sans-serif);
-    letter-spacing: var(--bx-tracking-heading, -0.01em); margin: 0; display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+  h1 { font: var(--bx-font-heading, 600 21px/26px "Atkinson Hyperlegible Next Display", system-ui, sans-serif);
+    letter-spacing: var(--bx-tracking-heading, 0em); margin: 0; display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
   .lead { color: var(--bx-muted, #A3A6B6); max-width: 72ch; margin: 8px 0 16px; }
   a { color: var(--bx-link, #8C9BFF); text-decoration: none; }
   a:hover { text-decoration: underline; }
-  .small { font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
-  .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
+  .small { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+  .mono { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
   .banner { border: 1px solid var(--bx-danger, #FF7A7A); border-radius: var(--bx-radius, 2px); padding: 8px 12px; margin: 12px 0; background: var(--bx-danger-bg, #3A2B32); }
   .card { border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); padding: 12px; }
 `;

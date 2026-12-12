@@ -134,8 +134,9 @@ extension Color {
 
 /// Type roles (§10.2) → Dynamic Type text styles, so every native tile
 /// scales with the user's text size. Body and controls are the system font;
-/// the large title is Bricolage Grotesque 800 and `mono` JetBrains Mono
-/// (XbinFaces), both scaling with the text style they stand for.
+/// the large title is Atkinson Hyperlegible Next 800 and `mono` Atkinson
+/// Hyperlegible Mono 500 (XbinFaces, D305), both scaling with the text style
+/// they stand for.
 public enum XbinFont {
     public static func font(_ role: XbinTypeRole) -> Font {
         switch role {
@@ -154,25 +155,45 @@ public enum XbinFont {
         }
     }
 
-    /// Bricolage Grotesque 800 at a text style's size, scaling with it.
+    /// Atkinson Hyperlegible Next 800 at a text style's size, scaling with it.
     public static func display(_ style: Font.TextStyle, size: CGFloat? = nil) -> Font {
         .custom(XbinFaces.display, size: size ?? pointSize(style), relativeTo: style)
     }
 
-    /// JetBrains Mono at a text style's size, scaling with it.
-    public static func mono(_ style: Font.TextStyle, size: CGFloat? = nil) -> Font {
-        .custom(XbinFaces.mono, size: size ?? pointSize(style), relativeTo: style)
+    /// Atkinson Hyperlegible Mono 500 at a text style's size, scaling with
+    /// it; `bold` is its 800, the web's strong cut. Ask for bold here, not
+    /// with `.weight(_:)`: SwiftUI matches `.weight(.semibold)` and
+    /// `.weight(.bold)` on this pair to the 500 (iOS 27.2, measured), so the
+    /// emphasis would vanish (`.bold()` does reach the 800).
+    public static func mono(_ style: Font.TextStyle, size: CGFloat? = nil, bold: Bool = false) -> Font {
+        .custom(bold ? XbinFaces.monoBold : XbinFaces.mono, size: size ?? pointSize(style), relativeTo: style)
     }
 
-    /// Code: JetBrains Mono at the footnote size.
+    /// Code: Atkinson Hyperlegible Mono at the footnote size.
     public static let code = mono(.footnote)
 
-    /// A UIKit font in a bundled face (the terminal, the nav bar's large
-    /// title), or the system's when the face isn't registered.
+    /// A UIKit font in a bundled face (the nav bar's large title), or the
+    /// system's when the face isn't registered.
     public static func uiFont(_ face: String, size: CGFloat, fallbackWeight: UIFont.Weight = .regular,
                               monospaced: Bool = false) -> UIFont {
         if let f = UIFont(name: face, size: size) { return f }
         return monospaced ? .monospacedSystemFont(ofSize: size, weight: fallbackWeight) : .systemFont(ofSize: size, weight: fallbackWeight)
+    }
+
+    /// The terminal's face (and its key row's): Atkinson Hyperlegible Mono,
+    /// 500 or 800 for bold, continued in JetBrains Mono of the same weight
+    /// for every character it lacks — arrows, symbols, Greek, Cyrillic: Latin
+    /// only, it would leave them to whatever face the system picks — through
+    /// the font's cascade list; the system's monospace when the faces aren't
+    /// registered. SwiftTerm sets every glyph at its cell's origin and draws
+    /// box drawing, blocks and Powerline separators itself, at the cell.
+    public static func monoUIFont(size: CGFloat, bold: Bool = false) -> UIFont {
+        let face = bold ? XbinFaces.monoBold : XbinFaces.mono
+        guard let base = UIFont(name: face, size: size) else {
+            return .monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular)
+        }
+        let fallback = UIFontDescriptor(name: bold ? XbinFaces.monoBoldFallback : XbinFaces.monoFallback, size: size)
+        return UIFont(descriptor: base.fontDescriptor.addingAttributes([.cascadeList: [fallback]]), size: size)
     }
 
     /// iOS's default ("Large") point size of a text style.

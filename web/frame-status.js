@@ -15,7 +15,8 @@
  * sandbox: the tile's controls only. With no session, no pickers at all.
  *
  * A narrow window (under 640 px, and the phone's sheet) folds the session's
- * pickers into one chip whose menu holds the same choices; the live reload
+ * pickers into one chip whose menu holds the same choices, and so does a
+ * wider one whose full bar doesn't fit (folded, fitStatus); the live reload
  * chip stays on the bar in its compact form, so its state never hides.
  * The classes stay those the pickers had on the title bar (select.scope,
  * button.vm, button.upgrade, …).
@@ -33,6 +34,11 @@ const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)'
 // a session's tab label (the tab strips say the same)
 export const sessionLabel = (s) => (s.kind === 'agent' ? s.name || s.provider || 'Agent' : s.name || 'Bash');
 
+// a name this short ("Bash", "left", "Claude Code") is never cut on the
+// bar: the pickers give way first; a longer one (an agent's title) may
+// shrink, to 8 characters at least, its whole name in the tooltip
+const SHORT_NAME = 14;
+
 const restartsOf = (f) => `switching restarts the ${f._isAgent ? 'agent (its conversation resumes)' : 'terminal'}`;
 
 // the network scopes the session may pick (a VM can't share the host network)
@@ -41,16 +47,32 @@ function scopesOf(cur) {
     .filter((s) => !(cur?.vm && s.id === 'host'));
 }
 
+// folded(f): the bar's short form — the session's pickers in one chip, the
+// home's and the encryption's short words — in a narrow window (under 640 px,
+// the phone's sheet), and in a wider one whose full bar didn't fit: fitStatus
+// measures it after a render and keeps the window's width then (f._barFold);
+// bx-frame tries the full form again once the window is wider, or another
+// session is in view. The fold is the bar's only: the window's panes, tool
+// strip and side panel go by f._narrow.
+export const folded = (f) => f._narrow || !!f._barFold;
+export function fitStatus(f) {
+  if (folded(f)) return;
+  const bar = f.renderRoot?.querySelector('.status');
+  if (bar && bar.scrollWidth > bar.clientWidth + 1) f._barFold = f._popEl?.offsetWidth || 1;
+}
+
 // statusBar(f): the bar.
 export function statusBar(f) {
   const cur = f._sessions[f._active];
   const live = cur && !cur.ended && !cur.history;
+  const name = cur ? sessionLabel(cur) : '';
+  const fold = folded(f);
   return html`<div class="status" role="toolbar" aria-label="session settings">
-    ${cur ? html`<span class="who" title=${cur.ended ? 'this session has ended' : 'the session in view: these settings are its'}>
-        <bx-icon name=${cur.kind === 'agent' ? 'agent' : 'terminal'}></bx-icon><span class="lbl">${sessionLabel(cur)}</span>${cur.ended ? html`<span class="ended">ended</span>` : nothing}</span>`
+    ${cur ? html`<span class=${`who${name.length > SHORT_NAME ? ' long' : ''}`} title=${`${name}: ${cur.ended ? 'this session has ended' : 'the session in view, these settings are its'}`}>
+        <bx-icon name=${cur.kind === 'agent' ? 'agent' : 'terminal'}></bx-icon><span class="lbl">${name}</span>${cur.ended ? html`<span class="ended">ended</span>` : nothing}</span>`
       : html`<span class="who none">no session</span>`}
     ${live ? homeChip(f, cur) : nothing}${live ? encChip(f, cur) : nothing}
-    ${f._narrow
+    ${fold
       ? html`${importHidesLive(f) ? nothing : titleChip(f)}<span class="grow"></span>${live ? html`<button class="fold" title="this session's network, tile API, VM and GPU"
           aria-label="session settings" @click=${(e) => openFolded(f, e)}><bx-icon name="settings"></bx-icon><span class="lbl">${summary(f, cur)}</span><bx-icon name="chevron-down"></bx-icon></button>` : nothing}${layerButtons(f, true)}`
       : html`${live ? pickers(f, cur) : nothing}<span class="grow"></span>${layerButtons(f, false)}`}
@@ -72,7 +94,7 @@ function encChip(f, cur) {
   const w = encryptionWords(cur.home);
   if (!w.text) return nothing;
   return html`<a class=${'home-enc' + (w.tone ? ' ' + w.tone : '')} data-encryption=${cur.home.encryption} href=${ENC_DOCS} target="_blank" rel="noopener" title=${w.title}
-      aria-label=${'home: ' + w.text}><bx-icon name=${w.icon}></bx-icon>${f._narrow ? nothing : html`<span class="lbl">${w.text}</span>`}</a>`;
+      aria-label=${'home: ' + w.text}><bx-icon name=${w.icon}></bx-icon>${folded(f) ? nothing : html`<span class="lbl">${w.text}</span>`}</a>`;
 }
 const ENC_DOCS = '/docs/isolation.md#your-home-and-what-the-host-sees';
 
@@ -186,10 +208,17 @@ export const statusCss = css`
     height: var(--bx-titlebar-h, 28px); padding: 0 14px 0 8px; min-width: 0; overflow: hidden; white-space: nowrap;
     color: var(--bx-muted, #A3A6B6); background: var(--bx-titlebar, #1F2028);
     border-top: 1px solid var(--bx-border, #33353F);
-    font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif);
+    font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
   }
-  .status .who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; margin-right: 6px; color: var(--bx-text, #E9EAF0); }
+  /* what gives way when the bar is full, first to last: the network and the
+     target's long labels (their menus and tooltips have them whole), the
+     live reload chip's words (its tooltip says its state), a long session
+     name down to 8 characters; never a short name, the home, the tile API,
+     the VM, the GPU or the buttons at the end */
+  .status .who { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-right: 6px; color: var(--bx-text, #E9EAF0); }
   .status .who .lbl { overflow: hidden; text-overflow: ellipsis; max-width: 18ch; }
+  /* (a floor in the item's own terms: the bar's nowrap makes its words' min-content all of them) */
+  .status .who.long { flex: 0 1 auto; min-width: calc(22px + 8ch); }
   .status .who.none { color: var(--bx-muted, #A3A6B6); }
   .status .who .ended { color: var(--bx-muted, #A3A6B6); }
   .status .grow { flex: 1; min-width: 0; }
@@ -202,7 +231,7 @@ export const statusCss = css`
   .status button:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-control-hover, #33353F); }
   .status button.on { color: var(--bx-selection-text, #E9EAF0); background: var(--bx-selection, #262C5C); }
   .status button:disabled { opacity: 0.45; cursor: default; background: transparent; }
-  .status button.fold { min-width: 0; flex: 0 1 auto; border: 1px solid var(--bx-border, #33353F); }
+  .status button.fold { min-width: calc(48px + 4ch); flex: 0 1 auto; border: 1px solid var(--bx-border, #33353F); } /* its two glyphs and 4 characters at least */
   .status button.fold .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .status button.upgrade, .status button.offer {
     height: 22px; padding: 0 8px; font-weight: 600;
@@ -211,11 +240,13 @@ export const statusCss = css`
   .status button.upgrade:hover, .status button.offer:hover { color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent-hover, #A9B4FF); }
   .status button.lr, .status button.dentry { color: var(--bx-text, #E9EAF0); }
   .status button.lr.compact { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
+  .status button.lr:not(.compact) { flex: 0 1 auto; min-width: calc(32px + 6ch); } /* its glyph and 6 characters at least */
+  .status button.lr:not(.compact) .w { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .status button:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
   /* an imported tile's chip (D290): its glyph, its words, the version in the code face; a state in its status colour */
   .status button.imp { color: var(--bx-text, #E9EAF0); min-width: 0; flex: 0 1 auto; }
   .status button.imp .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .status button.imp .ver { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); color: var(--bx-muted, #A3A6B6); }
+  .status button.imp .ver { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); }
   .status button.imp bx-icon { color: var(--bx-muted, #A3A6B6); }
   .status button.imp.info bx-icon { color: var(--bx-info, #A9B4C6); }
   .status button.imp.warn bx-icon { color: var(--bx-warn, #F2994A); }
@@ -236,12 +267,13 @@ export const statusCss = css`
   .status a.home-enc:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-control-hover, #33353F); }
   .status a.home-enc.warn { color: var(--bx-warn, #F2994A); }
   select.scope {
-    flex: 0 1 auto; box-sizing: border-box; height: 22px; padding: 0 4px; cursor: pointer; min-width: 9ch;
+    flex: none; box-sizing: border-box; height: 22px; padding: 0 4px; cursor: pointer; min-width: 9ch;
     color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028);
     border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     /* the org scope's label names the sets ("org network (devs-net + …)"): capped, the tooltip has it all */
     max-width: 24ch; text-overflow: ellipsis;
   }
+  select.scope.net, select.scope.target { flex: 0 4 auto; }
   select.scope:focus-visible { outline-offset: 0; box-shadow: none; }
   /* the bar's right 14 px stay clear for the window's resize corner (win-resize.js), which phones don't have */
   @media (max-width: 820px) { .status { padding-right: 2px; } }

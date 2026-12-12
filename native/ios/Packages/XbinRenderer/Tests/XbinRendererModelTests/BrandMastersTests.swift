@@ -5,7 +5,8 @@ import XbinRendererModel
 /// The app's copies of the brand's masters stay the masters (D183, D185):
 /// the mark and wordmark A it draws (XbinBrandPaths), the mark's colours
 /// (XbinPalette), the app icon's fill and layers (AppIcon.icon), and the
-/// code face as the brand sets it — JetBrains Mono without its ligatures.
+/// code face as the product sets it — Atkinson Hyperlegible Mono and its
+/// JetBrains Mono fallback without ligatures (D305), every face bundled.
 /// The web's copies have TestBrandMarkIsTheMasters; a swap of a master (the
 /// wordmark, brand.md §13) fails here until the app follows. Read from the
 /// repository, so it runs wherever the tests see the source tree (Linux,
@@ -92,12 +93,28 @@ import XbinRendererModel
 
     @Test func theCodeFaceDrawsNoLigatures() throws {
         guard let root = Self.root() else { return }
-        for face in ["JetBrainsMono-Regular", "JetBrainsMono-Bold"] {
+        for face in [XbinFaces.mono, XbinFaces.monoBold, XbinFaces.monoFallback, XbinFaces.monoBoldFallback] {
             let data = try Data(contentsOf: root.appendingPathComponent("native/ios/App/Resources/Fonts/\(face).ttf"))
             let tags = Self.gsubFeatures(data)
             #expect(tags.contains("ccmp"), "\(face): read its GSUB features (\(tags.sorted()))")
             #expect(!tags.contains("calt") && !tags.contains("liga"),
                     "\(face) still has its ligatures: run native/ios/scripts/app-fonts.sh")
+        }
+    }
+
+    /// Every face XbinFaces names is a file in App/Resources/Fonts that the
+    /// app's Info.plist lists (UIAppFonts), and nothing else is: a face
+    /// that isn't registered is drawn in the system's, silently.
+    @Test func theFacesAreBundled() throws {
+        guard let root = Self.root() else { return }
+        let plist = try Data(contentsOf: root.appendingPathComponent("native/ios/Support/App-Info.plist"))
+        let info = try PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any]
+        #expect(info?["UIAppFonts"] as? [String] == XbinFaces.files, "App-Info.plist's UIAppFonts is XbinFaces.files")
+        let fonts = root.appendingPathComponent("native/ios/App/Resources/Fonts")
+        let ttfs = try FileManager.default.contentsOfDirectory(atPath: fonts.path).filter { $0.hasSuffix(".ttf") }
+        #expect(Set(ttfs) == Set(XbinFaces.files), "App/Resources/Fonts holds XbinFaces.files (\(ttfs.sorted()))")
+        for face in [XbinFaces.display, XbinFaces.mono, XbinFaces.monoBold, XbinFaces.monoFallback, XbinFaces.monoBoldFallback] {
+            #expect(XbinFaces.files.contains("\(face).ttf"), "\(face) is one of XbinFaces.files")
         }
     }
 

@@ -53,7 +53,7 @@ export class BxAdminSettings extends WithRouter(LitElement) {
   };
   static styles = [base, css`
     section { max-width: 620px; margin-bottom: 18px; }
-    section > h3 { margin: 0 0 4px; font: inherit; font-weight: 600; }
+    section > h3 { margin: 0 0 4px; font: inherit; letter-spacing: inherit; font-weight: 600; }
     .card { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: var(--bx-pad);
             background: var(--bx-panel); margin: 8px 0 12px; }
     .card h4 { margin: 0 0 8px; }
@@ -64,7 +64,7 @@ export class BxAdminSettings extends WithRouter(LitElement) {
     .bad { display: flex; gap: 6px; align-items: baseline; color: var(--bx-danger); margin: 8px 0 0 24px; }
     /* the setting's scope: a square badge */
     .scope { display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; margin-left: 6px; padding: 0 6px;
-             border-radius: var(--bx-radius); font: var(--bx-font-meta); color: var(--bx-muted); border: 1px solid var(--bx-border-strong); }
+             border-radius: var(--bx-radius); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); border: 1px solid var(--bx-border-strong); }
     /* asked before turning on: a warning, its tint and border */
     .ask { margin: 8px 0 0 24px; padding: 8px 12px; border-radius: var(--bx-radius);
            background: var(--bx-warn-bg); border: 1px solid var(--bx-warn); }

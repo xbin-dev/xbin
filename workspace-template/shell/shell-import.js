@@ -111,7 +111,7 @@ function choose(s, tab, keys) {
 const BLANK_TABS_CSS = html`<style>
   .ntabs { display: flex; gap: 0; margin: 0 0 12px; border-bottom: 1px solid var(--bx-border, #33353F); }
   .ntabs button.ntab { padding: 0 12px; min-height: var(--bx-row, 28px); border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
-    border-radius: 0; background: none; color: var(--bx-muted, #A3A6B6); font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif); cursor: pointer; }
+    border-radius: 0; background: none; color: var(--bx-muted, #A3A6B6); font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); cursor: pointer; }
   .ntabs button.ntab:hover { color: var(--bx-text, #E9EAF0); }
   .ntabs button.ntab[aria-selected="true"] { color: var(--bx-text, #E9EAF0); border-bottom-color: var(--bx-accent, #8C9BFF); font-weight: 600; }
   .ntabs button.ntab:focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: -3px; }
@@ -168,8 +168,8 @@ class BxImportTile extends LitElement {
     .field input { padding-right: 32px; }
     .field .look { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: inline-flex; color: var(--bx-muted, #A3A6B6); }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-    .hint { margin: 4px 0 0; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
-    .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: var(--bx-mono-size, 12px); }
+    .hint { margin: 4px 0 0; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+    .mono { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-size: var(--bx-mono-size, 13px); }
     .err { display: flex; flex-direction: column; gap: 4px; }
     .err .l { display: flex; gap: 6px; align-items: baseline; }
     .err .l > span { min-width: 0; overflow-wrap: anywhere; }
@@ -178,21 +178,21 @@ class BxImportTile extends LitElement {
     .after { margin: 4px 0 0; padding-left: 22px; color: var(--bx-muted, #A3A6B6); overflow-wrap: anywhere; }
     .after button { margin: 6px 0 0; }
     /* the field showed the short way: Keep git:// puts back what was typed */
-    .hint button.link { min-height: 0; margin: 0 0 0 8px; padding: 0; border: 0; background: none; color: var(--bx-link, #8C9BFF); font: inherit; text-decoration: underline; cursor: pointer; }
+    .hint button.link { min-height: 0; margin: 0 0 0 8px; padding: 0; border: 0; background: none; color: var(--bx-link, #8C9BFF); font: inherit; letter-spacing: inherit; text-decoration: underline; cursor: pointer; }
     .hint button.link:hover { background: none; color: var(--bx-text, #E9EAF0); }
     .card { margin: 12px 0 0; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
     .card.stale { opacity: .6; }
-    .card .ct { padding: 6px 12px; font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); border-bottom: 1px solid var(--bx-border, #33353F); overflow-wrap: anywhere; }
+    .card .ct { padding: 6px 12px; font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); border-bottom: 1px solid var(--bx-border, #33353F); overflow-wrap: anywhere; }
     .card .kv { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 0 12px; padding: 4px 12px 8px; align-items: baseline; }
     .card .k { color: var(--bx-muted, #A3A6B6); padding: 4px 0; }
     .card .v { padding: 4px 0; min-width: 0; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; }
     .card .v select { margin: -2px 0; }
-    .card .v .sub { flex-basis: 100%; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
-    .card .v button.link, .after button.link { min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--bx-link, #8C9BFF); font: inherit; font-weight: 400; text-decoration: underline; cursor: pointer; }
+    .card .v .sub { flex-basis: 100%; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+    .card .v button.link, .after button.link { min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--bx-link, #8C9BFF); font: inherit; letter-spacing: inherit; font-weight: 400; text-decoration: underline; cursor: pointer; }
     .card .v button.link:hover { background: none; color: var(--bx-text, #E9EAF0); }
     .stale { opacity: .6; }
     .card label.k { display: block; margin: 0; font: inherit; text-transform: none; letter-spacing: 0; }
-    .notes { margin: 0; padding: 0 12px 8px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .notes { margin: 0; padding: 0 12px 8px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .notes div + div { margin-top: 2px; }
     .owner { margin: 8px 0 0; color: var(--bx-muted, #A3A6B6); }
     .msg.upd { margin: 12px 0 0; color: var(--bx-muted, #A3A6B6); }

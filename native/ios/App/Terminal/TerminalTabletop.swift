@@ -105,11 +105,11 @@ struct TabletopKeyPanel: View {
     }
 
     /// A key as the key row draws its caps: square, in the terminal's
-    /// face (KeyRow, D185).
+    /// face, its arrows and symbols included (KeyRow, D185, D305).
     private func keyButton(_ key: AccessoryKey) -> some View {
         Button { controller.accessory(key) } label: {
             Text(verbatim: AccessorySlot.capLabel(key))
-                .font(.custom(XbinFaces.mono, fixedSize: 15))
+                .font(Font(KeyRow.font(15)))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, minHeight: 34)

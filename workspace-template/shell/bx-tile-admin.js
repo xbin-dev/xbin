@@ -55,30 +55,30 @@ export class BxTileAdmin extends LitElement {
 
   static styles = [scrollCss, baseCss, css`
     :host {
-      display: block; min-width: 0; font: var(--bx-font, 13px/18px system-ui, sans-serif);
+      display: block; min-width: 0; font: var(--bx-font, 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
       color: var(--bx-text, #E9EAF0); font-variant-numeric: tabular-nums;
     }
     .hd { display: flex; align-items: center; gap: 8px; padding: 6px 12px;
       border-bottom: 1px solid var(--bx-border, #33353F); }
-    .hd .t { font: var(--bx-font-code, 12px/18px ui-monospace, monospace); font-weight: 700;
+    .hd .t { font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-weight: 700;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .hd .st { margin-left: auto; }
-    .meta { font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); }
-    .code { font: var(--bx-font-code, 12px/18px ui-monospace, monospace); }
-    .err { color: var(--bx-danger, #FF7A7A); font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); padding: 4px 12px; }
+    .meta { font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+    .code { font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
+    .err { color: var(--bx-danger, #FF7A7A); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); padding: 4px 12px; }
     td .err, .sec.err { padding: 0; }
     details { border-bottom: 1px solid var(--bx-border, #33353F); }
     details:last-child { border-bottom: 0; }
     /* the sections' heads: micro caps rows */
     summary { cursor: pointer; user-select: none; list-style-position: inside; min-height: var(--bx-row, 28px); box-sizing: border-box;
-      padding: 6px 12px; font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em);
+      padding: 6px 12px; font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
       text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
     summary:hover { background: var(--bx-hover, #2A2B34); }
     summary:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
     .sec { padding: 2px 12px 12px; }
     /* badges: square, 20 px, a 1 px border */
     .pill { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; height: 20px; padding: 0 6px; margin: 1px 4px 1px 0;
-      font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); vertical-align: middle;
+      font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); vertical-align: middle;
       color: var(--bx-text, #E9EAF0); background: var(--bx-panel-2, #262730);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
     .pill bx-icon { color: var(--bx-muted, #A3A6B6); }
@@ -86,7 +86,7 @@ export class BxTileAdmin extends LitElement {
     .pill.on bx-icon, .pill.warn bx-icon { color: inherit; }
     .pill.off { color: var(--bx-muted, #A3A6B6); }
     .pill.warn { color: var(--bx-warn, #F2994A); border-color: var(--bx-warn, #F2994A); background: var(--bx-warn-bg, #382F2C); }
-    .mono { font-family: var(--bx-mono, ui-monospace, monospace); }
+    .mono { font-family: var(--bx-mono, ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
     .muted { color: var(--bx-muted, #A3A6B6); }
     table { border-collapse: collapse; width: 100%; }
     /* Control-heavy tables share the width; long refs ellipsize (the full

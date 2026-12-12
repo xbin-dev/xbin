@@ -51,18 +51,18 @@ export class BxHomeChoice extends LitElement {
       background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
       box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); padding: 16px;
-      font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif);
+      font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
     }
-    h3 { margin: 0 0 4px; font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); }
+    h3 { margin: 0 0 4px; font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
     .intro { margin: 0 0 12px; color: var(--bx-muted, #A3A6B6); }
     .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0 0 8px; }
     .fact { display: contents; }
-    dt { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif);
-      letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; padding-top: 3px; }
+    dt { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif);
+      letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; padding-top: 3px; }
     dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
     .chip { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding: 1px 6px; border-radius: var(--bx-radius, 2px);
-      border: 1px solid var(--bx-border, #33353F); background: var(--bx-bg, #0B0C12); font: var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace); }
-    button.link { border: 0; background: none; padding: 0; color: var(--bx-accent, #8C9BFF); cursor: pointer; font: inherit; text-decoration: underline; }
+      border: 1px solid var(--bx-border, #33353F); background: var(--bx-bg, #0B0C12); font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
+    button.link { border: 0; background: none; padding: 0; color: var(--bx-accent, #8C9BFF); cursor: pointer; font: inherit; letter-spacing: inherit; text-decoration: underline; }
     .err { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--bx-danger, #FF7A7A); color: var(--bx-danger, #FF7A7A);
       background: var(--bx-danger-bg, #3A2B32); border-radius: var(--bx-radius, 2px); }
     .choice { margin: 12px 0 0; padding: 12px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); }
@@ -77,7 +77,7 @@ export class BxHomeChoice extends LitElement {
     button.danger { color: var(--bx-danger, #FF7A7A); border-color: var(--bx-danger, #FF7A7A); }
     .forbidden { margin: 12px 0 0; color: var(--bx-muted, #A3A6B6); }
     .btns { display: flex; justify-content: flex-end; margin-top: 16px; }
-    button.act { box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; font-weight: 600; padding: 4px 11px; cursor: pointer;
+    button.act { box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; letter-spacing: inherit; font-weight: 600; padding: 4px 11px; cursor: pointer;
       border-radius: var(--bx-radius, 2px); border: 1px solid var(--bx-border-strong, #666A7E); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); }
     button.act:hover { background: var(--bx-hover, #2A2B34); }
     button.primary { background: var(--bx-accent, #8C9BFF); border-color: var(--bx-accent, #8C9BFF); color: var(--bx-accent-ink, #0B0C12); }

@@ -124,8 +124,8 @@ async function tileAssets(browser) {
   });
   await pref('DELETE');
   check(look.meta === 'light' && look.scheme === 'light', `${MODE}: the person's light reaches the tile's document (meta ${look.meta || 'none'}, --bx-scheme ${look.scheme})`);
-  check(look.loaded.includes('Instrument Sans') && look.loaded.includes('JetBrains Mono'), `${MODE}: the fonts load from /vendor/fonts/ (${look.loaded.join(', ') || 'none'})`);
-  check(look.body === 'Instrument Sans' && look.mono === 'JetBrains Mono', `${MODE}: …and the tile draws in them (${look.body}; ${look.mono})`);
+  check(look.loaded.includes('Atkinson Hyperlegible Next') && look.loaded.includes('Atkinson Hyperlegible Mono'), `${MODE}: the fonts load from /vendor/fonts/ (${look.loaded.join(', ') || 'none'})`);
+  check(look.body === 'Atkinson Hyperlegible Next' && look.mono === 'Atkinson Hyperlegible Mono', `${MODE}: …and the tile draws in them (${look.body}; ${look.mono})`);
   const p0 = await probe(f);
   const frameURL = new globalThis.URL(f.url());
   log(`tile-assets[${MODE}]: frame at ${frameURL.origin}${frameURL.pathname}`);

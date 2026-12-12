@@ -33,9 +33,9 @@ const style = document.createElement('style');
 style.textContent = `
   .projs-page .pneeds { border: 1px solid var(--bx-warn); background: var(--bx-warn-bg); border-radius: var(--bx-radius); padding: 8px 10px; margin: 0 0 10px; }
   .projs-page .pneeds[data-tone="bad"] { border-color: var(--bx-danger); background: var(--bx-danger-bg); }
-  .projs-page .pneeds h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font: var(--bx-font-title); color: var(--bx-warn); }
+  .projs-page .pneeds h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); color: var(--bx-warn); }
   .projs-page .pneeds[data-tone="bad"] h4 { color: var(--bx-danger); }
-  .projs-page .pneeds .pncount { font: var(--bx-font-meta); border: 1px solid currentColor; border-radius: var(--bx-radius); padding: 0 5px; }
+  .projs-page .pneeds .pncount { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); border: 1px solid currentColor; border-radius: var(--bx-radius); padding: 0 5px; }
   .projs-page .pneed { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; margin-top: 4px; background: var(--bx-panel);
     border-left: 3px solid var(--bx-warn); border-radius: var(--bx-radius); }
   .projs-page .pneed[data-tone="bad"] { border-left-color: var(--bx-danger); }
@@ -43,10 +43,10 @@ style.textContent = `
   .projs-page .pneed[data-tone="bad"] > bx-icon { color: var(--bx-danger); }
   .projs-page .pnbody { flex: 1; min-width: 0; }
   .projs-page .pnhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-  .projs-page .pnwho.mono { font-family: var(--bx-mono); }
+  .projs-page .pnwho.mono { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
   .projs-page .pntitle { font-weight: 600; overflow-wrap: anywhere; }
   .projs-page .pnwhy { color: var(--bx-muted); }
-  .projs-page .pnage { font: var(--bx-font-meta); }
+  .projs-page .pnage { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
   .projs-page .pntext { margin-top: 2px; overflow-wrap: anywhere; white-space: pre-wrap; }
   .projs-page .pnopen { flex: none; align-self: center; }
 `;

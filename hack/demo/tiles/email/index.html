@@ -30,7 +30,7 @@
     class TeamInbox extends LitElement {
       static properties = { _threads: { state: true }, _sel: { state: true }, _folder: { state: true }, _today: { state: true }, _dayName: { state: true }, _err: { state: true }, _replying: { state: true } };
       static styles = [scrollCss, css`
-        :host { display: grid; grid-template-columns: 184px minmax(240px, 300px) 1fr; height: 100%; font: var(--bx-font); color: var(--bx-text); background: var(--bx-panel); }
+        :host { display: grid; grid-template-columns: 184px minmax(240px, 300px) 1fr; height: 100%; font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); color: var(--bx-text); background: var(--bx-panel); }
         * { box-sizing: border-box; }
         ::selection { background: var(--bx-selection); color: var(--bx-selection-text); }
         ::placeholder { color: var(--bx-subtle); opacity: 1; }
@@ -43,12 +43,12 @@
         .f { display: flex; align-items: center; justify-content: space-between; min-height: var(--bx-row); padding: 0 8px; border-radius: var(--bx-radius); cursor: pointer; }
         .f:hover { background: var(--bx-hover); }
         .f.on { background: var(--bx-selection); color: var(--bx-selection-text); box-shadow: inset 2px 0 0 var(--bx-accent); font-weight: 600; }
-        .f b { font: var(--bx-font-meta); font-weight: 600; font-variant-numeric: tabular-nums; }
+        .f b { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); font-weight: 600; font-variant-numeric: tabular-nums; }
         .today { margin-top: 16px; padding: 8px; border-radius: var(--bx-radius); background: var(--bx-panel); border: 1px solid var(--bx-border); }
         .today h4 { margin: 0 0 6px; }
         .today div { padding: 2px 0; line-height: 1.35; }
-        .today b { font: var(--bx-font-meta); font-family: var(--bx-mono); margin-right: 6px; }
-        .today .src { margin-top: 6px; font: var(--bx-font-meta); color: var(--bx-muted); }
+        .today b { font: var(--bx-font-meta); font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); margin-right: 6px; }
+        .today .src { margin-top: 6px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
         .list { border-right: 1px solid var(--bx-border); overflow: auto; }
         .th { padding: 8px 12px 8px 20px; border-bottom: 1px solid var(--bx-border); cursor: pointer; position: relative; }
         .th:hover { background: var(--bx-hover); }
@@ -56,13 +56,13 @@
         .th .row { display: flex; gap: 6px; align-items: baseline; }
         .th .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .th.unread .who, .th.unread .s { font-weight: 600; }
-        .th .t { font: var(--bx-font-meta); color: var(--bx-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .th .t { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
         .th .s { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .th .p { color: var(--bx-muted); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         /* unread: the subject in weight, and a square */
         .th.unread::before { content: ''; position: absolute; left: 8px; top: 14px; width: 6px; height: 6px; background: currentColor; }
         .read { overflow: auto; padding: 16px 20px 24px; }
-        .read h2 { margin: 0 0 6px; font: var(--bx-font-title); }
+        .read h2 { margin: 0 0 6px; font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); }
         .labels { margin-bottom: 12px; display: flex; gap: 6px; }
         .badge { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius);
                  font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); white-space: nowrap; }
@@ -72,17 +72,17 @@
         .av { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--bx-radius);
               background: var(--bx-panel); border: 1px solid var(--bx-border); color: var(--bx-text); font-weight: 600; }
         .mh .n { font-weight: 600; }
-        .mh .e { font: var(--bx-font-meta); color: var(--bx-muted); }
-        .mh .t { margin-left: auto; font: var(--bx-font-meta); color: var(--bx-muted); white-space: nowrap; align-self: flex-start; }
-        .body { white-space: pre-wrap; font: var(--bx-font-body); }
+        .mh .e { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
+        .mh .t { margin-left: auto; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); white-space: nowrap; align-self: flex-start; }
+        .body { white-space: pre-wrap; font: var(--bx-font-body); letter-spacing: var(--bx-tracking-body); }
         .reply { display: flex; gap: 8px; }
-        .reply button { display: inline-flex; align-items: center; gap: 6px; min-height: var(--bx-control-h); padding: 4px 12px; font: inherit; font-weight: 600;
+        .reply button { display: inline-flex; align-items: center; gap: 6px; min-height: var(--bx-control-h); padding: 4px 12px; font: inherit; letter-spacing: inherit; font-weight: 600;
                         color: var(--bx-text); background: var(--bx-panel); border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); cursor: pointer; }
         .reply button:hover { background: var(--bx-hover); }
         .reply button.send { background: var(--bx-accent); border-color: var(--bx-accent); color: var(--bx-accent-ink); }
         .reply button.send:hover { background: var(--bx-accent-hover); border-color: var(--bx-accent-hover); }
         textarea { width: 100%; min-height: 110px; resize: vertical; background: var(--bx-panel); border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius);
-                   color: var(--bx-text); font: var(--bx-font-body); padding: 8px 10px; margin-bottom: 8px; }
+                   color: var(--bx-text); font: var(--bx-font-body); letter-spacing: var(--bx-tracking-body); padding: 8px 10px; margin-bottom: 8px; }
         .empty { color: var(--bx-muted); padding: 32px; text-align: center; }
         /* a phone: the thread list alone, full width */
         @media (max-width: 560px) {

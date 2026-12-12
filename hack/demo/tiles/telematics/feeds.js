@@ -20,7 +20,7 @@ class TelematicsFeeds extends LitElement {
     .n { font-weight: 600; }
     .w { color: var(--bx-muted); }
     .st { grid-column: 2; align-self: center; text-align: right; }
-    .t { font: var(--bx-font-meta); color: var(--bx-muted); margin-top: 4px; }
+    .t { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); margin-top: 4px; }
   `];
 
   constructor() { super(); this._feeds = null; }

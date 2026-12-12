@@ -22,25 +22,25 @@
     body.bx { background: var(--bx-bg); }
     main { max-width: 1100px; margin: 0 auto; padding: var(--bx-pad) var(--bx-pad) 28px; box-sizing: border-box; }
     header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-    header h3 { margin: 0; font: var(--bx-font-title); display: inline-flex; align-items: center; gap: 8px; }
+    header h3 { margin: 0; font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); display: inline-flex; align-items: center; gap: 8px; }
     h4 { margin: 16px 0 8px; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro);
          text-transform: uppercase; color: var(--bx-muted); }
-    h5 { margin: 12px 0 4px; font: inherit; font-weight: 600; }
+    h5 { margin: 12px 0 4px; font: inherit; letter-spacing: inherit; font-weight: 600; }
     .muted { color: var(--bx-muted); }
     /* meta and captions at 12px; running text (an explanation, an error) stays 13px */
-    .small { font: var(--bx-font-meta); }
-    div.small, .err.small, .note .small { font: inherit; }
+    .small { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+    div.small, .err.small, .note .small { font: inherit; letter-spacing: inherit; }
     .err { display: flex; gap: 6px; align-items: baseline; color: var(--bx-danger); margin: 8px 0; }
     .ok { color: var(--bx-ok); }
     .grow { flex: 1; }
-    code, .mono { font: var(--bx-font-code); }
+    code, .mono { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     .cmd { display: inline-block; padding: 4px 8px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius);
            background: var(--bx-code-bg); white-space: nowrap; overflow-x: auto; max-width: 100%; vertical-align: middle;
            box-sizing: border-box; }
     button.quiet { padding: 4px 6px; }
     button.icon { display: inline-flex; align-items: center; justify-content: center; min-width: var(--bx-control-h); padding: 0; }
-    body.bx textarea { width: 100%; min-height: 56px; font-family: var(--bx-mono); resize: vertical; }
-    body.bx input.mono { font-family: var(--bx-mono); }
+    body.bx textarea { width: 100%; min-height: 56px; font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); resize: vertical; }
+    body.bx input.mono { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
     .card { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 8px 12px; background: var(--bx-panel); margin: 8px 0; }
     /* a status badge: square, 20px, micro caps, a 1px border, its icon and word */

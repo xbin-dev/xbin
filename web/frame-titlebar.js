@@ -62,12 +62,12 @@ export const titlebarCss = css`
   .lsq { flex: none; box-sizing: border-box; width: 8px; height: 8px; margin-right: 8px; background: var(--bx-accent, #8C9BFF); }
   .lsq.building { background: transparent; border: 1px solid var(--bx-border-strong, #666A7E); }
   .lsq.failed { background: transparent; border: 1px solid var(--bx-danger, #FF7A7A); }
-  .lfail { flex: none; margin-right: 6px; font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); font-weight: 600; color: var(--bx-danger, #FF7A7A); }
+  .lfail { flex: none; margin-right: 6px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-weight: 600; color: var(--bx-danger, #FF7A7A); }
   /* the name (UI 600) and the path (mono, muted): the path gives way first */
   .titlebar .path { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
   .titlebar .path .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   .titlebar .path .dir { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-    font: var(--bx-font-code, 12px/18px ui-monospace, monospace); color: var(--bx-muted, #A3A6B6); }
+    font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); }
   .titlebar button.winx {
     display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
     width: 28px; height: 28px; padding: 0; border: 0; border-radius: 0; cursor: pointer;

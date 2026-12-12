@@ -51,8 +51,8 @@ export class BxAgentFoot extends LitElement {
     .strip > bx-icon { color: var(--bx-warn, #F2994A); flex: none; }
     .strip .what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .strip .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-    .strip .k { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
-    .strip .n { flex: none; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .strip .k { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+    .strip .n { flex: none; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .exp { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
     .exp > bx-agent-approve, .exp > bx-agent-changes { flex: 1 1 auto; min-height: 0; }
     /* what the person does instead of deciding: it looks like the message box it stands for */

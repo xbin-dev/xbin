@@ -43,9 +43,9 @@ const POLL_MS = 1500; // the next request of the same turn follows an answer; no
 
 export class BxAgentPermits extends LitElement {
   static properties = { session: { type: String }, agentName: { type: String, attribute: 'agent-name' }, armed: { type: Boolean, reflect: true }, _perms: { state: true }, _err: { state: true } };
-  static styles = [unsafeCSS(chatCssText), css`:host { display: block; } .none { font: var(--bx-font-meta); color: var(--bx-muted, #A3A6B6); padding: 4px 0; }
+  static styles = [unsafeCSS(chatCssText), css`:host { display: block; } .none { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted, #A3A6B6); padding: 4px 0; }
     :host(:not([armed])) .bxc-btns button { opacity: 0.55; }
-    .err { font: var(--bx-font-meta); color: var(--bx-danger, #FF7A7A); } .bxc-perm { margin-top: 6px; }`];
+    .err { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-danger, #FF7A7A); } .bxc-perm { margin-top: 6px; }`];
 
   constructor() {
     super();

@@ -11,8 +11,8 @@
 //     opts in, and the probe that didn't opt in stays Night;
 //   - density: a person's comfortable is there at the first frame (32 px
 //     rows, 14 px text), compact (28 px) otherwise;
-//   - fonts: the sandboxed frame draws in Instrument Sans and JetBrains
-//     Mono, fetched cross-origin from /vendor/fonts/ (whatever
+//   - fonts: the sandboxed frame draws in Atkinson Hyperlegible Next and
+//     Atkinson Hyperlegible Mono, fetched cross-origin from /vendor/fonts/ (whatever
 //     TILE_ASSETS mode the harness runs);
 //   - the hint cookie: the shell leaves xbin_theme equal to the choice
 //     (none for system);
@@ -196,9 +196,9 @@ async function appearance(browser) {
               const loaded = [...document.fonts].filter((x) => x.status === 'loaded').map((x) => `${x.family.replace(/"/g, '')} ${x.weight}`);
               return { loaded, t: getComputedStyle(document.getElementById('t')).fontFamily, m: getComputedStyle(document.getElementById('m')).fontFamily, origin: location.origin };
             });
-            check(fonts.loaded.includes('Instrument Sans 400') && fonts.loaded.some((x) => x.startsWith('JetBrains Mono')) && fonts.loaded.some((x) => x.startsWith('Bricolage Grotesque')),
+            check(fonts.loaded.includes('Atkinson Hyperlegible Next 450') && fonts.loaded.some((x) => x.startsWith('Atkinson Hyperlegible Mono')) && fonts.loaded.some((x) => x.startsWith('Atkinson Hyperlegible Next Display')),
               `${tag}: the sandboxed frame (origin ${fonts.origin}) loaded the fonts (${fonts.loaded.join(', ')})`);
-            check(/^"?Instrument Sans"?,/.test(fonts.t) && /^"?JetBrains Mono"?,/.test(fonts.m), `${tag}: …and draws in them (${fonts.t.split(',')[0]}; ${fonts.m.split(',')[0]})`);
+            check(/^"?Atkinson Hyperlegible Next"?,/.test(fonts.t) && /^"?Atkinson Hyperlegible Mono"?,/.test(fonts.m), `${tag}: …and draws in them (${fonts.t.split(',')[0]}; ${fonts.m.split(',')[0]})`);
             await P.page.screenshot({ path: `${OUT}/appearance-${sys}.png` });
           }
           for (const tile of [PROBE, CHROME, OLD]) await closeTile(P.page, tile);

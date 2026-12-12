@@ -113,7 +113,7 @@ struct PairingPage: View {
                 Text("Confirm on your computer:")
                     .font(.headline)
                 Text(verbatim: code)
-                    .font(XbinFont.mono(.largeTitle).weight(.bold))
+                    .font(XbinFont.mono(.largeTitle, bold: true))
                     .tracking(2)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)

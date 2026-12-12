@@ -90,12 +90,12 @@ export class BxImportSource extends LitElement {
   static styles = css`
     :host { display: block; flex: none; max-height: 60%; overflow: auto; box-sizing: border-box; padding: 8px 12px 12px;
       border-bottom: 1px solid var(--bx-border, #33353F); container: src / inline-size;
-      font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif); color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); }
-    button, select, input { font: inherit; color: inherit; }
+      font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); }
+    button, select, input { font: inherit; letter-spacing: inherit; color: inherit; }
     :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
-    .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: var(--bx-mono-size, 12px); }
+    .mono { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-size: var(--bx-mono-size, 13px); }
     .sh { display: flex; align-items: center; gap: 8px; min-height: var(--bx-row, 28px); }
-    .h { font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em);
+    .h { font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
       text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
     .grow { flex: 1; }
     .kv { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
@@ -103,7 +103,7 @@ export class BxImportSource extends LitElement {
     .v { min-width: 0; overflow-wrap: anywhere; }
     .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
     .subj { color: var(--bx-text, #E9EAF0); }
-    .sub { display: block; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .sub { display: block; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .a { justify-self: end; }
     a.repo { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
     a.repo:hover { text-decoration: underline; }
@@ -138,7 +138,7 @@ export class BxImportSource extends LitElement {
     .v.warn .line > span:first-child { color: var(--bx-warn, #F2994A); }
     .hint { display: block; margin-top: 4px; color: var(--bx-muted, #A3A6B6); overflow-wrap: anywhere; }
     .hint .btn { margin-top: 4px; }
-    .said { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .said { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .said:empty { display: none; }
     /* a form in place of a row's value */
     .form { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding: 8px 12px; border: 1px solid var(--bx-border-strong, #666A7E);

@@ -84,7 +84,7 @@ struct AgentNetRows: View {
                 if !shownPath.isEmpty, shownPath != m.call.server { Text(AgentReveal.attributed(shownPath, font: XbinFont.code)).foregroundStyle(XbinColor.muted) }
             }
             ApprovalRow(label: "Tool") {
-                Text(AgentReveal.attributed(m.call.tool, font: XbinFont.code.weight(.semibold)))
+                Text(AgentReveal.attributed(m.call.tool, font: XbinFont.mono(.footnote, bold: true)))
                 if !m.call.title.isEmpty { Text(AgentReveal.attributed(m.call.title, font: .callout)).foregroundStyle(XbinColor.muted) }
                 Text(verbatim: m.marked).font(.caption).foregroundStyle(m.call.readOnly ? XbinColor.muted : XbinColor.warn)
                 if !m.changedLine.isEmpty {

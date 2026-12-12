@@ -284,7 +284,7 @@ function strip(f, { e, count }) {
       <span class="an-mark" aria-hidden="true">${w.icon ? html`<bx-icon name=${w.icon}></bx-icon>` : html`<span class="an-pulse"></span>`}</span>
       <span class="an-name" title=${name}>${name}</span>
       <span class="an-state"><span class="long">${w.word}</span><span class="short">${w.short}</span></span>
-      ${e.origin === 'agent' ? html`<span class="an-origin">${ORIGIN_WORDS}</span>` : nothing}
+      ${e.origin === 'agent' ? html`<span class="an-origin" title=${ORIGIN_WORDS}>${ORIGIN_WORDS}</span>` : nothing}
       ${e.last ? html`<span class="an-last" data-own-words title=${`The coding agent's own last line, not checked by xbin: ${revealed(e.last)}`} aria-hidden="true">“${revealed(e.last)}”</span>` : nothing}
       <span class="an-grow"></span>
       ${count > 1 ? html`<span class="an-count">${count} agents</span>` : nothing}
@@ -347,7 +347,7 @@ export const noteCss = css`
     height: var(--bx-titlebar-h, 28px); overflow: hidden;
     border-top: 1px solid var(--bx-border, #33353F);
     background: var(--bx-titlebar, #1F2028); color: var(--bx-text, #E9EAF0);
-    font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif);
+    font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
   }
   .agent-note.none { height: 0; border: 0; }
   /* (the right 14 px stay clear for an embedder's resize corner: the shell's card has one there) */

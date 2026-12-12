@@ -386,7 +386,10 @@ pull() { # pull <command>
   rsync -a --delete -e "ssh ${XBIN_MAC_SSH_OPTS:-}" --rsync-path="$rsync_path" \
     "$XBIN_MAC:$rbase/out/$1/" "$pull_dir/$1/" || { say "nothing to pull for $1"; return 0; }
   say "results: $pull_dir/$1"
-  (cd "$pull_dir/$1" && find . -maxdepth 3 \( -name '*.png' -o -name '*.log' -o -name '*.xcresult' \) | sed 's|^\./|  |' | sort | head -n 40) >&2
+  # The first 40, read to the end: `head` would close the pipe on a longer
+  # listing and, under pipefail, end the run with SIGPIPE (141) in place of
+  # the Mac's status (a snapshots run pulls 500+ PNGs).
+  (cd "$pull_dir/$1" && find . -maxdepth 3 \( -name '*.png' -o -name '*.log' -o -name '*.xcresult' \) | sed 's|^\./|  |' | sort | sed -n '1,40p') >&2
 }
 
 status=0

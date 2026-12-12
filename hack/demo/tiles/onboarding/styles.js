@@ -2,7 +2,7 @@
 import { css } from 'lit';
 
 export const styles = css`
-  :host { display: block; height: 100%; overflow: auto; font: var(--bx-font); color: var(--bx-text); background: var(--bx-panel); }
+  :host { display: block; height: 100%; overflow: auto; font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); color: var(--bx-text); background: var(--bx-panel); }
   * { box-sizing: border-box; }
   ::selection { background: var(--bx-selection); color: var(--bx-selection-text); }
   :focus-visible { outline: var(--bx-focus-outline); outline-offset: var(--bx-focus-offset); box-shadow: var(--bx-focus-halo); }
@@ -16,7 +16,7 @@ export const styles = css`
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
   .card { background: var(--bx-panel); border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 12px 12px 8px; }
   .top { display: flex; align-items: flex-start; gap: 10px; }
-  .name { font: var(--bx-font-title); }
+  .name { font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); }
   .what { color: var(--bx-muted); margin-top: 2px; }
   .facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
   .chip { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius);
@@ -28,7 +28,7 @@ export const styles = css`
   /* progress: what's done in the ok colour, on a concrete track */
   .bar { height: 8px; background: var(--bx-panel-2); border: 1px solid var(--bx-border); overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--bx-ok); }
-  .prog { display: flex; justify-content: space-between; font: var(--bx-font-meta); font-variant-numeric: tabular-nums; color: var(--bx-muted); margin: 6px 0; }
+  .prog { display: flex; justify-content: space-between; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); font-variant-numeric: tabular-nums; color: var(--bx-muted); margin: 6px 0; }
   .prog b { color: var(--bx-text); font-weight: 600; }
   .next { padding: 6px 10px; border-radius: var(--bx-radius); background: var(--bx-panel-2); border: 1px solid var(--bx-border); margin-bottom: 4px; }
   .next span { color: var(--bx-muted); }
@@ -38,10 +38,10 @@ export const styles = css`
   .step { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; min-height: var(--bx-row); cursor: pointer; }
   .step input { margin: 0; }
   .step.done .st { color: var(--bx-muted); text-decoration: line-through; }
-  .step .due { display: inline-flex; align-items: center; gap: 4px; font: var(--bx-font-meta); font-variant-numeric: tabular-nums; color: var(--bx-muted); }
+  .step .due { display: inline-flex; align-items: center; gap: 4px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); font-variant-numeric: tabular-nums; color: var(--bx-muted); }
   .step.late .due { color: var(--bx-danger); }
-  .fold, .toggle { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; color: var(--bx-muted); font: inherit; padding: 4px 0; cursor: pointer; }
+  .fold, .toggle { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; color: var(--bx-muted); font: inherit; letter-spacing: inherit; padding: 4px 0; cursor: pointer; }
   .fold:hover, .toggle:hover { color: var(--bx-accent); }
-  footer { margin-top: 16px; font: var(--bx-font-meta); color: var(--bx-muted); }
+  footer { margin-top: 16px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
   .err { color: var(--bx-danger); }
 `;

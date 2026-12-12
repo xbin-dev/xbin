@@ -181,7 +181,7 @@ struct AddDeviceView: View {
                 Text(verbatim: "\(p.deviceName ?? "A new device") wants to join. Does it show this code?")
                     .font(.headline).multilineTextAlignment(.center)
                 Text(verbatim: code)
-                    .font(XbinFont.mono(.largeTitle).weight(.bold))
+                    .font(XbinFont.mono(.largeTitle, bold: true))
                     .tracking(2)
                     .accessibilityLabel(Text(verbatim: TunnelSAS.spoken(code)))
                     .accessibilityValue(Text(verbatim: code))

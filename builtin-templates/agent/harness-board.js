@@ -136,24 +136,24 @@ style.textContent = `
   }
   .hbhd { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; min-height: var(--bx-topbar-h); box-sizing: border-box;
     border-bottom: 1px solid var(--bx-border); min-width: 0; }
-  .hbhd .hbscope { flex: 1; min-width: 0; font: var(--bx-font-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hbhd .hbscope { flex: 1; min-width: 0; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bx .badge.hbfilter { cursor: pointer; text-transform: none; letter-spacing: 0; background: none; min-height: 0;
     color: var(--bx-warn); border-color: var(--bx-warn); }
   .bx .badge.hbfilter[data-on="1"] { background: var(--bx-warn-bg); }
   .hbbody { flex: 1; min-height: 0; overflow: auto; padding: 4px 8px 12px; }
   .hbbody .hbrow { min-width: 0; }
-  .hbbody .hbin { font: var(--bx-font-meta); margin: 8px 2px -2px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hbbody .hbin { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); margin: 8px 2px -2px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hbbody .hkid .hkline, .hbbody .hkid .hkmeta, .hbbody .hkid .hkpark, .hbbody .hkid .hkmsg { padding-left: 12px; }
   .hbbody .hkid .hkact { padding-left: 10px; }
   .hbbody .hkid .hkn { display: none; } /* the monogram says who (its title the name): the title gets the room */
   .hbempty { padding: 16px 8px; color: var(--bx-muted); }
   .hbtabs { display: flex; gap: 4px; min-width: 0; } .hbhd .hbsp { flex: 1; }
-  .hbtab { font: inherit; background: none; border: 0; border-bottom: 2px solid transparent; padding: 2px 8px; cursor: pointer; color: var(--bx-muted); white-space: nowrap; }
+  .hbtab { font: inherit; letter-spacing: inherit; background: none; border: 0; border-bottom: 2px solid transparent; padding: 2px 8px; cursor: pointer; color: var(--bx-muted); white-space: nowrap; }
   .hbtab[aria-selected="true"] { color: var(--bx-text); font-weight: 600; border-bottom-color: var(--bx-accent); } .hbtab .hbbadge { font-weight: 400; }
   .top .taskpin .taskdel { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px dashed var(--bx-border); }
   .taskdel .deleg { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
   .taskdel .deleg .lnk { cursor: pointer; overflow-wrap: anywhere; }
-  .taskdel .deleg .hkst { font: var(--bx-font-meta); }
+  .taskdel .deleg .hkst { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
   .taskdel .deleg .hkst[data-tone="run"] { color: var(--bx-text); } .taskdel .deleg .hkst[data-tone="warn"] { color: var(--bx-warn); }
   .taskdel .deleg .hkst[data-tone="bad"] { color: var(--bx-danger); } .taskdel .deleg .hkst[data-tone="ok"] { color: var(--bx-ok); }
   .taskdel .deltask { flex-basis: 100%; padding-left: 26px; color: var(--bx-muted); white-space: pre-wrap; overflow-wrap: anywhere; }

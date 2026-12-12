@@ -3,7 +3,7 @@
 <!-- Generated from web/theme.css by TestThemeTokensDoc (internal/docscheck/themetokens_test.go):
      edit the sheet, then UPDATE_DOCS=1 go test ./internal/docscheck -run TestThemeTokensDoc -->
 
-Every custom property `/vendor/theme.css` defines — 145 of them — with its
+Every custom property `/vendor/theme.css` defines — 149 of them — with its
 values. The page is generated from the sheet (`web/theme.css` in the xbin
 repo; `make check` fails when the two disagree), so a name that isn't in
 the list below is not a token of the theme. What the tokens are for, how a
@@ -138,32 +138,36 @@ document opts in to Day, and the rules for using them:
 | `--bx-term-bright-magenta` | terminals | `#FF8CC8` | `#D4007A` |  |  |
 | `--bx-term-bright-cyan` | terminals | `#85DCEC` | `#0891B2` |  |  |
 | `--bx-term-bright-white` | terminals | `#FFFFFF` | `#A6A9B8` |  |  |
-| `--bx-sans` | type | `"Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` |  |  |  |
-| `--bx-mono` | type | `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace` |  |  |  |
-| `--bx-display` | type | `"Bricolage Grotesque", "Arial Black", "Helvetica Neue", Arial, system-ui, sans-serif` |  |  |  |
+| `--bx-sans` | type | `"Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` |  |  |  |
+| `--bx-mono` | type | `"Atkinson Hyperlegible Mono", "JetBrains Mono Fit", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace` |  |  |  |
+| `--bx-display` | type | `"Atkinson Hyperlegible Next Display", "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` |  |  |  |
 | `--bx-font` | type | `var(--bx-text-size)/var(--bx-text-line) var(--bx-sans)` |  |  |  |
-| `--bx-font-micro` | type | `600 11px/14px var(--bx-sans)` |  |  |  |
-| `--bx-font-meta` | type | `400 12px/16px var(--bx-sans)` |  |  |  |
-| `--bx-font-ui` | type | `400 var(--bx-text-size)/var(--bx-text-line) var(--bx-sans)` |  |  |  |
-| `--bx-font-body` | type | `400 14px/20px var(--bx-sans)` |  |  |  |
-| `--bx-font-title` | type | `600 16px/22px var(--bx-sans)` |  |  |  |
-| `--bx-font-heading` | type | `600 20px/26px var(--bx-display)` |  |  |  |
-| `--bx-font-hero` | type | `800 32px/36px var(--bx-display)` |  |  |  |
-| `--bx-font-code` | type | `400 var(--bx-term-size)/var(--bx-term-line) var(--bx-mono)` |  |  |  |
-| `--bx-font-number` | type | `600 var(--bx-text-size)/var(--bx-text-line) var(--bx-sans)` |  |  |  |
-| `--bx-tracking-micro` | type | `0.06em` |  |  |  |
-| `--bx-tracking-heading` | type | `-0.01em` |  |  |  |
-| `--bx-tracking-hero` | type | `-0.02em` |  |  |  |
+| `--bx-font-micro` | type | `800 13px/14px var(--bx-sans)` |  |  |  |
+| `--bx-font-meta` | type | `450 14px/16px var(--bx-sans)` |  |  |  |
+| `--bx-font-ui` | type | `450 var(--bx-text-size)/var(--bx-text-line) var(--bx-sans)` |  |  |  |
+| `--bx-font-body` | type | `450 15.5px/20px var(--bx-sans)` |  |  |  |
+| `--bx-font-title` | type | `780 17.5px/22px var(--bx-sans)` |  |  |  |
+| `--bx-font-heading` | type | `600 21px/26px var(--bx-display)` |  |  |  |
+| `--bx-font-hero` | type | `800 33px/36px var(--bx-display)` |  |  |  |
+| `--bx-font-code` | type | `500 var(--bx-term-size)/var(--bx-term-line) var(--bx-mono)` |  |  |  |
+| `--bx-font-number` | type | `780 var(--bx-text-size)/var(--bx-text-line) var(--bx-sans)` |  |  |  |
+| `--bx-tracking-ui` | type | `0.04em` |  |  | --bx-font, -ui, -title, -number |
+| `--bx-tracking-micro` | type | `0.09em` |  |  | the caps' 0.06em and the labels' 0.03em |
+| `--bx-tracking-meta` | type | `0.03em` |  |  |  |
+| `--bx-tracking-body` | type | `0.005em` |  |  |  |
+| `--bx-tracking-heading` | type | `0em` |  |  |  |
+| `--bx-tracking-hero` | type | `-0.01em` |  |  |  |
+| `--bx-tracking-code` | type | `-0.025em` |  |  | --bx-font-code and the mono face wherever it is set |
 | `--bx-density` | density | `compact` |  | comfortable: `comfortable` |  |
 | `--bx-row` | density | `28px` |  | comfortable: `32px` |  |
 | `--bx-control-h` | density | `28px` |  | comfortable: `32px` |  |
 | `--bx-pad` | density | `12px` |  | comfortable: `16px` |  |
 | `--bx-grid` | density | `4px` |  |  |  |
-| `--bx-text-size` | density | `13px` |  | comfortable: `14px` |  |
+| `--bx-text-size` | density | `14.5px` |  | comfortable: `15.5px` |  |
 | `--bx-text-line` | density | `18px` |  | comfortable: `20px` |  |
-| `--bx-term-size` | density | `12px` |  | comfortable: `13px` |  |
+| `--bx-term-size` | density | `13px` |  | comfortable: `14px` |  |
 | `--bx-term-line` | density | `18px` |  | comfortable: `20px` |  |
-| `--bx-mono-size` | density | `12px` |  | comfortable: `13px` | mono beside UI text: ids, paths, times |
+| `--bx-mono-size` | density | `13px` |  | comfortable: `14px` | mono beside UI text: ids, paths, times |
 | `--bx-titlebar-h` | layout sizes | `28px` |  |  |  |
 | `--bx-topbar-h` | layout sizes | `40px` |  |  |  |
 | `--bx-statusbar-h` | layout sizes | `24px` |  |  |  |
@@ -202,10 +206,16 @@ In the sheet's order, each as its comment in the sheet says it:
   and the diff tints)
 - diffs: line text and line tints
 - terminals (product-ui 7): fg, bg, cursor, selection and the ANSI 16
-- type: Instrument Sans for the UI, JetBrains Mono for code and terminals,
-  Bricolage Grotesque for headings and empty states. UI text is 13px or
-  larger: 11px only for caps micro labels, 12px only for timestamps and meta
-  (B2 Q8).
+- type (D305): Atkinson Hyperlegible Next for text and headings, Atkinson
+  Hyperlegible Mono for code and terminals. Nothing is under 13px: 13px caps
+  for micro labels, 14px for timestamps and meta, 14.5px for UI text; the
+  lines and rows are what they were. A role is a font AND a tracking: the
+  font shorthand carries no letter-spacing, and an em of letter-spacing is
+  fixed where it is declared (a child of another size, or in the mono face,
+  inherits the pixels, not the em), so a rule that sets a role's font sets
+  that role's tracking beside it (make theme-check holds this). The weights
+  are the families' cuts (the @font-face rules above): 400 and 600 written
+  in a rule draw the same 450 and 780.
 - density: compact is the default (B2 Q10)
 - layout sizes (product-ui 2)
 - motion: confirm state changes, nothing else

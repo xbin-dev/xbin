@@ -121,8 +121,18 @@ async function blocksPass(browser) {
   // ---- the heading's level from its menu ----
   await blockMenu(page, hid, 'Heading level', 'Heading 1');
   check((await blocks(page)).find((b) => b.id === hid)?.level === 1, 'Heading level ▸ Heading 1');
-  const font = await sh(page, (t, id) => { const el = t.query(`[data-block="${id}"] .bh`); return el ? getComputedStyle(el).fontSize : ''; }, hid);
-  check(font === '32px', `an H1 is the hero size (${font})`);
+  // (the hero size is the token's, read where the heading is drawn: a probe set in --bx-font-hero beside it)
+  const font = await sh(page, (t, id) => {
+    const el = t.query(`[data-block="${id}"] .bh`);
+    if (!el) return { got: '', want: 'no heading' };
+    const probe = document.createElement('span');
+    probe.style.font = 'var(--bx-font-hero)';
+    el.parentNode.appendChild(probe);
+    const want = getComputedStyle(probe).fontSize;
+    probe.remove();
+    return { got: getComputedStyle(el).fontSize, want };
+  }, hid);
+  check(!!font.got && font.got === font.want, `an H1 is the hero size (${font.got}, the hero token's ${font.want})`);
 
   // ---- move: the grip drags the text block onto apps/pinned, which is pushed ----
   const before = await sh(page, (t) => t.openTiles.map(({ path, x, y }) => ({ path, x, y })));

@@ -63,23 +63,23 @@ export class BxWsagentPolicy extends LitElement {
   static properties = { _v: { state: true }, _draft: { state: true }, _busy: { state: true }, _err: { state: true }, _saved: { state: true } };
   static styles = css`
     :host { display: block; }
-    h3 { font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); color: var(--bx-muted, #A3A6B6);
+    h3 { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); color: var(--bx-muted, #A3A6B6);
       text-transform: uppercase; letter-spacing: 0.04em; margin: 16px 0 4px; }
-    .small { font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .small { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .muted { color: var(--bx-muted, #A3A6B6); }
-    .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
+    .mono { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
     fieldset { border: 0; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
     label { display: flex; gap: 8px; align-items: flex-start; }
     label input { margin-top: 3px; }
     label.off { opacity: .55; }
-    textarea { box-sizing: border-box; width: 100%; min-height: 56px; font: inherit; font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace);
+    textarea { box-sizing: border-box; width: 100%; min-height: 56px; font: inherit; font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); padding: 4px 8px; }
-    input[data-field=budget] { box-sizing: border-box; max-width: 16em; min-height: var(--bx-control-h, 28px); font: inherit; font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace);
+    input[data-field=budget] { box-sizing: border-box; max-width: 16em; min-height: var(--bx-control-h, 28px); font: inherit; font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); padding: 0 8px; }
-    .tag { display: inline-block; padding: 0 6px; margin-left: 6px; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); }
+    .tag { display: inline-block; padding: 0 6px; margin-left: 6px; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
-    button { box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; padding: 0 12px; font-weight: 600; cursor: pointer;
+    button { box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; letter-spacing: inherit; padding: 0 12px; font-weight: 600; cursor: pointer;
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); }
     button:hover { background: var(--bx-hover, #2A2B34); }
     .banner { border: 1px solid var(--bx-danger, #FF7A7A); border-radius: var(--bx-radius, 2px); padding: 8px 12px; margin: 8px 0; background: var(--bx-danger-bg, #3A2B32); overflow-wrap: anywhere; }

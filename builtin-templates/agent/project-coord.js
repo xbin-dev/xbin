@@ -329,7 +329,7 @@ style.textContent = `
   .main.pov-fit .projs-page.pov .povco { flex: 0 1 auto; min-height: 0; }
   .main.pov-fit .projs-page.pov .pcchat { flex: 0 1 auto; min-height: 100px; }
   /* the top bar: the project's name, its repos, Status, the tabs */
-  .top .title .prepos { font: var(--bx-font-meta); color: var(--bx-muted); margin-left: 8px; }
+  .top .title .prepos { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); margin-left: 8px; }
   .top .ptabs { display: inline-flex; gap: 2px; }
   .top .ptabs [aria-selected="true"] { background: var(--bx-panel-2); box-shadow: inset 0 -2px 0 var(--bx-accent); }
   .projs-page.povtab .pfeed, .projs-page.povtab .pset { margin-top: 0; }
@@ -358,13 +358,13 @@ style.textContent = `
   .pov .pch h3 { margin: 0; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); cursor: help; }
   .pov .pch .sp { flex: 1; }
   .pov .pch .pcst { gap: 5px; }
-  .pov .pch .pcmeta, .pov .pch .pcnote { font: var(--bx-font-meta); color: var(--bx-muted); }
+  .pov .pch .pcmeta, .pov .pch .pcnote { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
   @container pov (max-width: 560px) { .pov .pch .pcmeta { display: none; } .projs-page.pov .pbar .pq { flex: 1 1 120px; width: auto; } }
   .pov .pgoal { display: flex; gap: 8px; padding: 3px 26px 3px 8px; border-bottom: 1px solid var(--bx-border); background: var(--bx-panel-2); align-items: center;
     white-space: nowrap; min-width: 0; overflow: hidden; cursor: pointer; position: relative; }
   .pov .pgoal .gl { font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); flex: none; cursor: help; }
   .pov .pgoal .gt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .pov .pgoal .now { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--bx-font-meta); color: var(--bx-muted); }
+  .pov .pgoal .now { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
   .pov .pgoal .waits { display: inline-flex; gap: 4px; flex: none; }
   .pov .pgoal .exp { position: absolute; right: 6px; top: 5px; display: inline-flex; color: var(--bx-muted); }
   .pov .pgoal.open { white-space: normal; flex-wrap: wrap; align-items: baseline; }
@@ -377,13 +377,13 @@ style.textContent = `
   .pov .pcchat > .pcmsgs { flex: none; display: flex; flex-direction: column; min-width: 0; }
   .pov .pcchat[data-clip="1"]::before, .pov .pcchat[data-older]::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 44px; z-index: 1; pointer-events: none;
     background: linear-gradient(var(--bx-panel), transparent); }
-  .pov .pcearlier { position: absolute; top: 2px; left: 8px; z-index: 2; font: var(--bx-font-meta); color: var(--bx-muted); background: var(--bx-panel); padding: 0 4px; }
+  .pov .pcearlier { position: absolute; top: 2px; left: 8px; z-index: 2; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); background: var(--bx-panel); padding: 0 4px; }
   .pov .pcchat:not([data-clip="1"]):not([data-older]) .pcearlier { display: none; }
-  .pov .pcearlier .lnk, .pov .pcempty .lnk { border: 0; background: none; padding: 0; min-height: 0; font: inherit; color: var(--bx-link); cursor: pointer; }
+  .pov .pcearlier .lnk, .pov .pcempty .lnk { border: 0; background: none; padding: 0; min-height: 0; font: inherit; letter-spacing: inherit; color: var(--bx-link); cursor: pointer; }
   .pov .pcchat .msg { margin: 5px 0; max-width: 92ch; }
   .pov .pcchat .msg.user { align-self: flex-end; }
   .pov .pcchat .msg .acts { display: none; }
-  .pov .pcstep { font: var(--bx-font-meta); color: var(--bx-muted); border-left: 2px solid var(--bx-border); padding: 0 8px; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pov .pcstep { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); border-left: 2px solid var(--bx-border); padding: 0 8px; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pov .pcstep b { color: var(--bx-text); font-weight: 600; margin-right: 6px; }
   .pov .pcstep .run { color: var(--bx-accent); margin-left: 4px; }
   .pov .pcstep .bad { color: var(--bx-danger); margin-left: 4px; }

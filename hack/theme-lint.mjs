@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // hack/theme-lint.mjs — the light theme stays unbroken (D184): no colour,
-// radius, font stack, small type or emoji written outside the tokens, and
-// the tokens' own contrast pairs hold, in both themes. With
+// radius, font stack, small type or emoji written outside the tokens, a
+// role's font never without its tracking (D305), and the tokens' own
+// contrast pairs hold, in both themes. With
 // hack/theme-fallbacks.mjs it is `make theme-check` (docs/maintenance.md).
 //
 //   node hack/theme-lint.mjs [--checks colour,radius,…] [--theme file.css] [path…]
@@ -44,8 +45,18 @@
 //            relative size under 0.9em/rem/% of the text it sits in (under
 //            12px at the 13px UI size) and x-small, xx-small, smaller —
 //            including a var() fallback of a token theme.css doesn't
-//            define. 11px micro caps and 12px meta are the --bx-font-micro /
-//            --bx-font-meta tokens.
+//            define. The smallest type is 13px: the --bx-font-micro caps
+//            and the mono beside UI text (D305).
+//   tracking a rule that sets a role's font — a --bx-font* token, the
+//            --bx-mono / --bx-sans / --bx-display stack, or `font: inherit`
+//            (a control: the browser resets its letter-spacing) — without a
+//            letter-spacing in the same rule, or the same inline style
+//            (D305). The font shorthand carries no tracking, and an em of
+//            letter-spacing is fixed where it is declared, so a role's
+//            tracking is written beside its font: var(--bx-tracking-ui)
+//            with --bx-font, -ui, -title and -number, -micro, -meta, -body,
+//            -heading and -hero with theirs, -code with --bx-font-code and
+//            the mono stack, `inherit` with `font: inherit`.
 //   emoji    a pictographic emoji (the audit's ranges, an emoji presentation
 //            selector, a \u{1F…} escape) or one of the text glyphs plans'
 //            §1.6 replaces with a drawn one (✕ ⋯ ☰ ⚙ ✉ ✏ ★ ⏸ ▣ …) in UI
@@ -66,7 +77,7 @@ import { readTheme, dayTokens as themeDay, compatTokens } from './theme-fallback
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 export const TREES = ['web', 'workspace-template', 'builtin-tiles', 'builtin-templates', 'examples', 'hack/demo/tiles', 'internal/server'];
 const SKIP_DIRS = new Set(['vendor', 'node_modules', 'deps', 'data', 'test', 'testdata', '_backend', '.git']);
-export const CHECKS = ['colour', 'radius', 'font', 'small', 'emoji', 'contrast'];
+export const CHECKS = ['colour', 'radius', 'font', 'small', 'tracking', 'emoji', 'contrast'];
 
 // ---- comment stripping: comments become spaces, newlines stay ----------
 
@@ -505,6 +516,121 @@ function emojiFindings(line) {
 
 const LINE_CHECKS = { colour: colourFindings, radius: radiusFindings, font: fontFindings, small: smallFindings, emoji: emojiFindings };
 
+// ---- tracking: a role's font comes with its letter-spacing (D305) ---------
+
+// The role a font / font-family value sets, '' for none: the first token
+// that names one (the mono stack over a size token beside it), 'inherit'
+// for `font: inherit`.
+const ROLE_TOKENS = [
+  ['micro', /--bx-font-micro(?![\w-])/], ['meta', /--bx-font-meta(?![\w-])/], ['body', /--bx-font-body(?![\w-])/],
+  ['hero', /--bx-font-hero(?![\w-])/], ['heading', /--bx-font-heading(?![\w-])|--bx-display(?![\w-])/],
+  ['code', /--bx-font-code(?![\w-])|--bx-mono(?![\w-])/],
+  ['ui', /--bx-font(?:-ui|-title|-number)?(?![\w-])|--bx-sans(?![\w-])/],
+];
+export function roleOf(value) {
+  if (/^\s*inherit\s*(?:!important\s*)?$/.test(value)) return 'inherit';
+  for (const [role, re] of ROLE_TOKENS) if (re.test(value)) return role;
+  return '';
+}
+export const trackingOf = (role) => (role === 'inherit' ? 'inherit' : `var(--bx-tracking-${role})`);
+
+// The rule around the declaration at s[at]: [from, to) of the innermost
+// { … } when what stands between its brace and the declaration reads as
+// declarations; else the inline style or the string it is written in.
+function ruleAround(s, at) {
+  let depth = 0, open = -1;
+  for (let k = at - 1; k >= 0; k--) {
+    if (s[k] === '}') depth++;
+    else if (s[k] === '{') { if (depth === 0) { open = k; break; } depth--; }
+  }
+  if (open >= 0 && s[open - 1] !== '$') {
+    const before = s.slice(open + 1, at).replace(/\$\{[^{}]*\}/g, '').replace(/(["'])(?:\\.|(?!\1)[^\\\n])*\1/g, '').replace(/url\([^)]*\)/g, '');
+    if (!/[<=]/.test(before)) {
+      let d = 0, close = s.length;
+      for (let k = open + 1; k < s.length; k++) {
+        if (s[k] === '{') d++;
+        else if (s[k] === '}') { if (d === 0) { close = k; break; } d--; }
+      }
+      return [open + 1, close];
+    }
+  }
+  // not a rule: the style attribute, or the string, the declaration is
+  // written in (to its closing quote); its line where there is neither
+  const from = s.lastIndexOf('\n', at - 1) + 1;
+  const nl = s.indexOf('\n', at);
+  const to = nl < 0 ? s.length : nl;
+  let q = -1;
+  const attr = [...s.slice(from, at).matchAll(/style\s*=\s*(["'`])/g)].at(-1);
+  if (attr) {
+    const k = from + attr.index + attr[0].length - 1;
+    if (s.indexOf(attr[1], k + 1) >= at || s.indexOf(attr[1], k + 1) < 0) q = k;
+  }
+  if (q < 0) for (let k = at - 1; k >= from; k--) if (s[k] === '"' || s[k] === "'" || s[k] === '`') { q = k; break; }
+  if (q < 0) return [from, to];
+  const e = s.indexOf(s[q], at);
+  return [q + 1, e < 0 || e > to ? to : e];
+}
+
+// A rule's own text: nested blocks (and ${…}) blanked.
+function ownText(s, from, to) {
+  let out = '', depth = 0;
+  for (let k = from; k < to; k++) {
+    if (s[k] === '{') depth++;
+    if (depth === 0) out += s[k];
+    if (s[k] === '}') depth = Math.max(0, depth - 1);
+  }
+  return out;
+}
+
+// roleFonts(stripped) → every declaration that sets a role's font:
+// {at, end, prop, value, role, spaced, rule: [from, to), tracked}. `end` is
+// where the declaration ends (after its `;` when it has one, `semi`);
+// `tracked` is whether its rule declares a letter-spacing.
+export function roleFonts(s) {
+  const out = [];
+  for (const m of s.matchAll(/(^|[^\w-])(font(?:-family)?)(\s*):(\s*)/g)) {
+    const at = m.index + m[1].length;
+    const vStart = m.index + m[0].length;
+    let k = vStart, paren = 0;
+    for (; k < s.length; k++) {
+      const c = s[k];
+      if (c === '(') paren++;
+      else if (c === ')') { if (paren === 0) break; paren--; }
+      else if (paren === 0 && (c === ';' || c === '}' || c === '"' || c === "'" || c === '`' || c === '<' || c === '\n')) break;
+    }
+    const value = s.slice(vStart, k);
+    const role = roleOf(value);
+    if (!role) continue;
+    const semi = s[k] === ';';
+    const rule = ruleAround(s, at);
+    out.push({ at, end: semi ? k + 1 : vStart + value.trimEnd().length, semi, prop: m[2], value: value.trim(), role, spaced: m[4] !== '', rule,
+      tracked: /(^|[^\w-])letter-spacing\s*:/.test(ownText(s, rule[0], rule[1])) });
+  }
+  return out;
+}
+
+// One finding a rule: its first font declaration, and the tracking of the
+// role the rule ends up in (the mono stack over a size token's role).
+export function trackingFindings(stripped) {
+  const lineAt = (i) => stripped.slice(0, i).split('\n').length;
+  const rules = new Map();
+  for (const d of roleFonts(stripped)) {
+    if (d.tracked) continue;
+    const key = `${d.rule[0]}:${d.rule[1]}`;
+    if (!rules.has(key)) rules.set(key, []);
+    rules.get(key).push(d);
+  }
+  return [...rules.values()].map((ds) => {
+    const d = ds[0];
+    const named = ds.filter((x) => x.role !== 'inherit');
+    const role = named.some((x) => x.role === 'code') ? 'code' : named.length ? named.at(-1).role : 'inherit';
+    return {
+      line: lineAt(d.at),
+      literal: `${d.prop}: ${d.value.length > 48 ? `${d.value.slice(0, 45)}…` : d.value} without a letter-spacing in its rule (letter-spacing: ${trackingOf(role)})`,
+    };
+  });
+}
+
 // ---- contrast (plans' §1.4) ----------------------------------------------
 
 function rgbOf(hex) {
@@ -650,6 +776,9 @@ export function lint({ root = ROOT, paths = [], checks = CHECKS, css, allow = []
         for (const literal of LINE_CHECKS[check](line, tokens)) findings.push({ file, line: i + 1, check, literal });
       }
     });
+    if (checks.includes('tracking') && !allowed(file, 'tracking')) {
+      for (const f of trackingFindings(lines.join('\n'))) if (!ok(f.line - 1)) findings.push({ file, check: 'tracking', ...f });
+    }
   }
   if (checks.includes('contrast') && !allowed('web/theme.css', 'contrast')) {
     for (const f of contrastFindings(css)) findings.push({ file: 'web/theme.css', check: 'contrast', ...f });
@@ -673,7 +802,7 @@ function main(argv) {
     console.error(`theme-lint: ${findings.length} finding(s) (${counts}) — use the tokens (docs/frontend-kit.md §Theme), or give the line a reason: \`theme-ok: <why>\` or hack/theme-allow.txt (docs/maintenance.md)`);
     process.exit(1);
   }
-  console.log(`theme-lint: no colour, radius, font, small type or emoji outside the tokens; the contrast pairs hold (${counts})`);
+  console.log(`theme-lint: no colour, radius, font, small type or emoji outside the tokens; every role's font has its tracking; the contrast pairs hold (${counts})`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main(process.argv.slice(2));

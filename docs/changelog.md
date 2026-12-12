@@ -44,6 +44,69 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   again. [isolation.md](/docs/isolation.md) §Resource limits,
   [overview/09-terminals.md](/docs/overview/09-terminals.md) §Agent
   sessions.
+- theme: **new type: Atkinson Hyperlegible Next and Atkinson Hyperlegible
+  Mono, a size up** (D305). The workspace's text is set in Atkinson
+  Hyperlegible Next and its code and terminals in Atkinson Hyperlegible
+  Mono, in place of Instrument Sans, Bricolage Grotesque and JetBrains
+  Mono, and the type is larger: UI text 14.5px (was 13), timestamps and
+  meta 14px (12), the caps label 13px (11), running text 15.5px (14), mono
+  13px (12), headings 21px and 33px. Lines and rows are what they were. A
+  tile that styles with the tokens changes with the workspace and has
+  nothing to do. Worth knowing:
+  - **Text is wider.** The same words take about 15 % more width as UI
+    text, 25 % as meta, as a caps label or in bold, 11 % as running text
+    and 10 % in mono; a terminal's cell is 8px wide at the default size
+    (was 7), so it shows about an eighth fewer columns in the same width —
+    a new tile window opens 784px wide (was 680), which keeps its
+    terminal at 83 columns beside its tool strip. A layout that fit a
+    label exactly may now truncate or wrap it: look at your tile once
+    after the upgrade.
+  - **The workspace agent's dock is wider**: `<bx-agent-dock>` opens
+    480px wide (was 400) and resizes from 432px (was 360) to 720px, so
+    its header keeps its title whole; a width a person kept below 432px
+    opens at 432px. A shell that makes room on `bx-agent-dock {open,
+    width}` has nothing to do.
+  - **A tile window's status bar never cuts a short word**: a session's
+    short name, the tile API and GPU pickers stay whole; the network and
+    target pickers, the live reload chip and a long name give way first,
+    and where the bar still doesn't fit it folds its pickers into one
+    chip, as a window under 640px does ([elements.md](/docs/elements.md)).
+  - **Weights are written as before.** `font-weight: 400` draws the text
+    weight and `600`, `700` or `<b>` the strong one: the families are
+    served as the cuts the design draws in (Atkinson's 450 and 780; mono
+    500 and 800), so no rule has to name those numbers. `--bx-display`
+    keeps true 600 and 800 for headings.
+  - **Each role has a tracking**: `--bx-tracking-ui`, `-meta`, `-body` and
+    `-code` are new, beside `-micro`, `-heading` and `-hero` (whose values
+    changed: 0.09em, 0 and -0.01em). `body.bx` sets the UI one and `pre`,
+    `code`, `kbd`, `samp` in a `.bx` document the code one. Where your own
+    rule sets a role's font, set its tracking beside it — `font:
+    var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta)`,
+    `font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code)`
+    — and give a control that takes `font: inherit` a `letter-spacing:
+    inherit` too (the browser resets it on buttons and inputs). Without
+    it the text still reads; it is spaced as its parent is. The one
+    exception: an xterm.js terminal of your own takes the mono face with
+    `letter-spacing: 0` — with a tracking on it, xterm draws every glyph a
+    little further from its cell than the one before.
+  - **`/vendor/fonts/`** serves the two Atkinson families (variable woff2,
+    upright and italic) and JetBrains Mono 400 and 700, which the mono
+    stack continues in for what Atkinson Mono, Latin only, has no glyph
+    for (box drawing, arrows, Greek, Cyrillic), scaled to its cell.
+    Instrument Sans, Bricolage Grotesque and JetBrains Mono 500 stay
+    served and declared, though nothing of the workspace's draws in them:
+    a document that named one of those families itself, instead of
+    `--bx-sans`, `--bx-display` or `--bx-mono`, looks as it did.
+  - A person's own terminal font size (the terminal's settings menu) is
+    kept as they set it.
+  - **The iOS app follows**: its large titles are Atkinson Hyperlegible
+    Next 800, and its terminals, code and a native tile's `mono` text
+    Atkinson Hyperlegible Mono 500 with 800 for bold (a terminal draws
+    what it lacks in JetBrains Mono, as before); the native preview (`bx
+    preview --native`) draws the same ([native.md](/docs/native.md) §Tokens).
+  [frontend-kit.md](/docs/frontend-kit.md) §Theme,
+  [theme-tokens.md](/docs/theme-tokens.md), [design.md](/docs/design.md)
+  rule 5.
 - hosting: **`XBIN_TEMP_DEMO=on` — a temporary demo workspace whose first
   visit asks nothing** (D304; [auth.md §Temporary demo
   workspaces](/docs/auth.md#temporary-demo-workspaces)). For a workspace

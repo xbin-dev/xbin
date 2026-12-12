@@ -322,7 +322,7 @@ export function barDeploy(f) {
     return html`<button class="dentry" title=${vm.entry.title} aria-label=${vm.entry.title}
         @click=${(e) => openMenu(f, e)}>${labelled(vm.entry.text, vm.entry.icon)}</button>`;
   }
-  if (f._narrow) return nothing;
+  if (f._narrow || f._barFold) return nothing; // the folded bar has the chip in its compact form (frame-status.js folded)
   return html`${vm.chip ? chipButton(f, vm.chip, false) : nothing}${vm.offer ? html`<button class="offer" title=${vm.offer.title}
       aria-label=${words(vm.offer.label, vm.offer.icon)} @click=${() => act(f, 'reloadNow')}>${labelled(vm.offer.label, vm.offer.icon)}</button>` : nothing}`;
 }
@@ -497,7 +497,7 @@ export const deployCss = css`
   .titlebar button.offer:hover, .toolsrow button.offer:hover { color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent-hover, #A9B4FF); }
   .launcher .ldep { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 460px;
     padding: 8px 12px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730);
-    color: var(--bx-text, #E9EAF0); font: var(--bx-font-ui, 400 13px/18px system-ui, sans-serif); }
+    color: var(--bx-text, #E9EAF0); font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
   .launcher .ldep > bx-icon { color: var(--bx-muted, #A3A6B6); }
   .launcher .ldep.paused { border-color: var(--bx-warn, #F2994A); background: var(--bx-warn-bg, #382F2C); }
   .launcher .ldep.paused > bx-icon { color: var(--bx-warn, #F2994A); }
@@ -506,5 +506,5 @@ export const deployCss = css`
     color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF);
     border: 1px solid var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px); }
   .launcher .lreload:hover { background: var(--bx-accent-hover, #A9B4FF); border-color: var(--bx-accent-hover, #A9B4FF); }
-  .launcher .ldepnote { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); max-width: 460px; text-align: center; }
+  .launcher .ldepnote { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); max-width: 460px; text-align: center; }
 `;

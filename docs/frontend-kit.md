@@ -37,7 +37,7 @@ import '/vendor/bx-frame.js';
 | `/vendor/theme.css` | the design tokens (§Theme below: Concrete Night and Concrete Day, D184), the self-hosted fonts, opt-in `.bx` base and control styles, and the workspace's thin scrollbars (D123): on a mouse/trackpad a 6px bar whose thumb is drawn 3px and fattens under the pointer, the scroller the next wheel or key would move tinted in the focus colour (`[data-bx-scroll]`); touch keeps its native bars. Link it to take the theme; it is **never injected** into your document, and your document turns light only when it opts in (`<html data-bx-theme="auto">`). A document that links it also gets the focused-scroll tracker (below) from `xbin-client.js`; `<meta name="xbin-scroll-focus" content="off">` opts out |
 | `/vendor/bx-theme.js` | a document's appearance, for code that paints or follows the person (§Theme): `appearance()`, `setAppearance()`, `follows()`, `scheme()`, `token(name, el)`, `onAppearance(cb)`. Dependency-free |
 | `/vendor/bx-icons.js` | `<bx-icon name="lock">` and `iconSvg(name, {size, label})`: the workspace's drawn glyphs, 16px in `currentColor` (§Theme › Icons). Dependency-free |
-| `/vendor/fonts/` | Instrument Sans, JetBrains Mono and Bricolage Grotesque (woff2, SIL OFL 1.1, the licences beside them); `theme.css` loads them, each URL with its version, which xbind serves as immutable — a reload draws them from the cache. Use the `--bx-sans`, `--bx-mono` and `--bx-display` tokens rather than naming them |
+| `/vendor/fonts/` | Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono (variable woff2, upright and italic) and JetBrains Mono 400 and 700, which the mono stack continues in for what Atkinson Mono, Latin only, has no glyph for: box drawing, arrows, Greek, Cyrillic; and the faces from before D305 (Instrument Sans, Bricolage Grotesque, JetBrains Mono 500), which nothing of the workspace's draws in and which stay for a document that names them (all SIL OFL 1.1, the licences beside them); `theme.css` loads them, each URL with its version, which xbind serves as immutable — a reload draws them from the cache. Use the `--bx-sans`, `--bx-mono` and `--bx-display` tokens rather than naming them |
 | `/vendor/bx-scroll.js` | the scrollbar CSS for **shadow roots** (a document stylesheet does not reach them): `scrollCssText`, the same rules `theme.css` carries — a lit element puts `unsafeCSS(scrollCssText)` (or `/vendor/scroll-css.js`'s shared `scrollCss`) in its `static styles`. Importing it installs `installScrollFocus()` once per document: it keeps `data-bx-scroll` on the scroller the next scroll would move — the innermost scrollable under the mouse, the one a wheel actually latches onto (at its end, the next one out), or the focused element's on a scroll key — and hands off to/from framed documents (`xbin:scroll-focus`, [protocol.md](/docs/protocol.md)). Dependency-free |
 | `/vendor/chat/blocks.js`, `/vendor/chat/rev.js` | the **chat kit**'s contract ([The chat kit](#the-chat-kit) below says how the modules fit) — the kit is what xbind's Agent tab draws its transcript with, and what a tile's own chat can. `blocks.js` is pure (no lit, no DOM, no imports): the block model a transcript is a list of — JSDoc typedefs of every kind (`user`, `assistant`, `draft`, `thought`, `tool`, `agent`, `changes`, `plan`, `perm`, `ask`, `signin`, `notice`, `turn`, `gap`, and `host`: a card the host draws itself), each with a key `k` and a version `v`; the one record of a tool call (`ToolRecord`, `newToolRecord(id)`, `toolDone(status)`, `toolState(rec, hint)`); what a view may ask of its host (`ChatCtx`); a reducer's helpers — `block`, `up`, `bump`, `adopt`, `nest`, `inner`, `walk`, `find`, `Versions`, `plain`, `cached(block, slot, fn)` (a value memoized per version); `usageBadge(usage)` (`ctx 26% · $0.41`, its tone and title); `KINDS`, `TOOL_KINDS`, `TOOL_STATUS`, `TOOL_STATES`. `rev.js` exports `KIT`, the kit's revision (5: a plan's and a question's words in the host's; 3: the views; 2: `tools.js` and `ask.js`): import it with a guarded dynamic `import()` — an xbind without the kit answers 404 — and compare before relying on a newer kit. The shapes only grow: a field or an export is never removed or re-shaped |
 | `/vendor/chat/tools.js` | the chat kit's model of **one tool call**, read from its `ToolRecord` — pure (its one import is `blocks.js`), so a native view loads it too. The record from an agent's events: `mergeTool(rec, data, {cap})` (one `tool.call` / `tool.update`: fields replace, a content list is read into `text`, `diffs` and `terminal` and never loses the diffs or text a later list leaves out, `output` replaces then `outputDelta` appends, `files` = locations then diffs), `startsNewCall`, `ToolRecords` / `records(events)` (a whole log, the id-reuse rule included), `toolDiff`, `lineCounts`, `textLines`, `changeSet`, `firstText`, `OUTPUT_MAX`. Its words: `headline(rec)` — the harness's label, a `description` argument, a shell command read deterministically (`describeCommand`: "Python script (12 lines) → main.go", "Edit a.txt (sed)"), the title's first line, a reading by kind (`reading`: "Read a.go:10–49"), the tool's name — `subline(rec, said)` (an execute's `$ command` under a headline that says something else), `commandOf`, `inputCommand`, `inputPath`, `rawText`, `taskOf`, `placesOf`, `firstLine`, `oneLine`. What it came to: `outcome(rec)` (`exit 1`, `+3 −1`, `2 files …`, `12 lines`, `4 matches` as `{text, tone}`), `stateChip(rec, state)`, `diffTotals`. Output: `stripAnsi` (the one rule: CSI with any parameter byte, an OSC up to its own terminator — a hyperlink keeps its text — character-set designations, two-byte escapes), `outputTail(rec, n)` → `{text, cut, dropped}`, `OUTPUT_TAIL` (20 000). Diffs, as a patch or as the two texts: `diffFiles`, `diffPatch`, `unifiedDiff`, `joinPatches`, `patchLines` (a patch's lines with `bx-code.js` `diffHTML`'s classes, for drawing one plain), `filesStat`; a request's preview: `lineDiff`, `contentPreview`, `diffsPreview`, `patchOf`, `PREVIEW_LINES`. Plans: `isPlanApproval`, `planText`, `planPath` |
@@ -308,7 +308,7 @@ nothing in a tile's frame.
 
 | Module | What it is |
 |---|---|
-| `/vendor/bx-agent-dock.js` | `<bx-agent-dock>` — the side panel: xbin's header (title, **Needs you** with its count, Pause / Resume, a menu: Approvals, What my agent did, Preferences), the agent's own page in a sandboxed frame below it — or the state that explains why there is none — and every trusted overlay. Properties `open`, `full` (fill the page), `context` (`{tile}` or `{screen}`: told to the page), `page`; methods `toggle()`, `show(view)`, `review(kind, id)`; events `bx-agent-dock {open, width}` (the shell makes room; 360–720 px, remembered per person, the whole page under 640 px) and `bx-agent-open-session {tile, session}`; `bx-agent-new-session {tile, draft}` (cancelable) when the agent's page asks for a new session of a tile's own agent with the person's words — a shell that opens it (`open({session: "new", draft})`) takes the event, and where none does (an older shell, `/xbin/agent`) the dock shows a plain link to the tile and the words to copy |
+| `/vendor/bx-agent-dock.js` | `<bx-agent-dock>` — the side panel: xbin's header (title, **Needs you** with its count, Pause / Resume, a menu: Approvals, What my agent did, Preferences), the agent's own page in a sandboxed frame below it — or the state that explains why there is none — and every trusted overlay. Properties `open`, `full` (fill the page), `context` (`{tile}` or `{screen}`: told to the page), `page`; methods `toggle()`, `show(view)`, `review(kind, id)`; events `bx-agent-dock {open, width}` (the shell makes room; 432–720 px, 480 to start, remembered per person, the whole page under 640 px) and `bx-agent-open-session {tile, session}`; `bx-agent-new-session {tile, draft}` (cancelable) when the agent's page asks for a new session of a tile's own agent with the person's words — a shell that opens it (`open({session: "new", draft})`) takes the event, and where none does (an older shell, `/xbin/agent`) the dock shows a plain link to the tile and the words to copy |
 | `/vendor/bx-agent-approve.js` | `<bx-agent-approve>` — the approval sheet of one request (a tile call, a tile agent's start, a tile's creation), drawn from xbind's reading of it: properties `request`, `person`; event `bx-agent-done {id, verdict}`. Allow is armed 600 ms after the sheet shows and only while nothing covers it; Enter never allows; the wider grant has a second step |
 | `/vendor/bx-agent-changes.js` | `<bx-agent-changes>` — the review of an admin change set: a line an item with its before and after, warnings (a warned item starts unticked), blocked items with xbind's reason, the sign-in step, the results, Undo (which proposes a new set). Properties `set`, `person`; events `bx-agent-done`, `bx-agent-review` A **plan** (`set.plan`) is reviewed in the same dialog: lines that create a tile or start a tile agent (the coding agent, the mode and the brief "sent exactly like this"), what each line needs and what needs it (unticking a line unticks those), an `admin` line (unticked, "applied as you": the admin's own tick is the consent), `needsAdmin` lines with **Ask an admin**, and — for an admin — a request `from` another person. After an Apply in which every chosen line was applied a plan's review closes itself (`bx-agent-done {self: true}`); a failure keeps it open |
 | `/vendor/bx-agent-panels.js` | `<bx-agent-needs>` (what waits), `<bx-agent-approvals>` (standing approvals, **Take back**), `<bx-agent-activity>` (what the agent did, in sentences), `<bx-agent-prefs>`, `<bx-agent-setup>` (the states shown in place of the page) |
@@ -432,8 +432,8 @@ name that isn't there is not a token. The names and what they are for:
 | Elevation, shape | `--bx-shadow` (a card), `--bx-shadow-rest` / `-active` (windows), `--bx-shadow-pop` (menus, popovers, dialogs, toasts), `--bx-scrim`, `--bx-radius` (2px) | |
 | Code | `--bx-syn-keyword`, `-string`, `-number`, `-comment`, `-function`, `-type`, `-attr`, `-builtin`, `-deletion`, `-addition`; `--bx-diff-add`, `-del`, `-hunk`, `-context`, each with `-bg` | highlighted code and diffs |
 | Terminal | `--bx-term-bg`, `-fg`, `-cursor`, `-cursor-ink`, `-selection`, and the 16 ANSI colours `--bx-term-black` … `--bx-term-bright-white` | xterm's theme |
-| Type | `--bx-sans` (Instrument Sans), `--bx-mono` (JetBrains Mono), `--bx-display` (Bricolage Grotesque); `--bx-font` (the UI shorthand), `--bx-font-micro`, `-meta`, `-ui`, `-body`, `-title`, `-heading`, `-hero`, `-code`, `-number`; `--bx-tracking-micro` / `-heading` / `-hero` | `font: var(--bx-font-…)` |
-| Density | `--bx-row` (28px; 32px comfortable), `--bx-control-h`, `--bx-pad`, `--bx-grid` (4px), `--bx-text-size` / `-line`, `--bx-term-size` / `-line`, `--bx-mono-size` (mono beside UI text: ids, paths, times; 12px, 13px comfortable), `--bx-density` | compact or comfortable |
+| Type | `--bx-sans` (Atkinson Hyperlegible Next), `--bx-mono` (Atkinson Hyperlegible Mono), `--bx-display` (Atkinson Hyperlegible Next at its heading weights); `--bx-font` (the UI shorthand), `--bx-font-micro`, `-meta`, `-ui`, `-body`, `-title`, `-heading`, `-hero`, `-code`, `-number`; each role's tracking: `--bx-tracking-ui` (with `--bx-font`, `-ui`, `-title`, `-number`), `-micro`, `-meta`, `-body`, `-heading`, `-hero`, `-code` (with `--bx-font-code` and `--bx-mono`) | `font: var(--bx-font-…); letter-spacing: var(--bx-tracking-…)` |
+| Density | `--bx-row` (28px; 32px comfortable), `--bx-control-h`, `--bx-pad`, `--bx-grid` (4px), `--bx-text-size` / `-line`, `--bx-term-size` / `-line`, `--bx-mono-size` (mono beside UI text: ids, paths, times; 13px, 14px comfortable), `--bx-density` | compact or comfortable |
 | Layout, motion | `--bx-titlebar-h`, `--bx-topbar-h`, `--bx-statusbar-h`, `--bx-sidebar-w`, `--bx-rail-w`, `--bx-dock-w`, `--bx-elevated-h`; `--bx-ease-out`, `--bx-ease-in-out`, `--bx-dur-instant` / `-ui` / `-panel` / `-window` (0 under reduced motion) | |
 | The theme in force | `--bx-scheme` (`dark` or `light`) | for code that paints |
 
@@ -449,18 +449,39 @@ Rules of use:
   screen. A tile uses none ([design.md](/docs/design.md) rule 9).
 - **Corners** are `var(--bx-radius)` or 0: no pills, no circles (a status
   dot is an 8px square, an avatar a square).
-- **Type** is 13px or larger (`var(--bx-font)`, `--bx-font-ui`, `-body`,
-  `-title`); 11px only for the micro caps of section labels
-  (`--bx-font-micro` with `--bx-tracking-micro`, uppercase), 12px only for
-  timestamps and meta (`--bx-font-meta`). Mono for paths, commands,
-  hostnames, ids and times; display type for headings and empty states;
-  tabular figures (`font-variant-numeric: tabular-nums`) in tables and
-  numbers.
+- **Type** is the roles' tokens, never a size of your own: UI text
+  `var(--bx-font)` (14.5px on an 18px line; `--bx-font-ui`, `-title`,
+  `-number`), running text `--bx-font-body` (15.5px), timestamps and meta
+  `--bx-font-meta` (14px), the micro caps of section labels
+  `--bx-font-micro` (13px, uppercase), and nothing under 13px. Mono for
+  paths, commands, hostnames, ids and times; display type for headings and
+  empty states; tabular figures (`font-variant-numeric: tabular-nums`) in
+  tables and numbers.
+- **A role is a font and a tracking.** The `font` shorthand carries no
+  letter-spacing, and an em of letter-spacing is fixed where it is declared
+  (a child of another size, or in the mono face, inherits the pixels), so
+  the rule that sets a role's font sets its tracking beside it:
+  `font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta)`,
+  `font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code)`.
+  `body.bx` sets the UI tracking and `pre`, `code`, `kbd` and `samp` in a
+  `.bx` document the code one, so plain markup needs nothing. Text without
+  its tracking still reads; it is spaced as its parent is. The exception
+  is an element that lays out its own character grid (xterm): give it the
+  face with `letter-spacing: 0`. xterm's cell is the face's advance, and it
+  spaces its rows from glyph widths measured in its own elements, which
+  inherit a tracking: every glyph is then drawn that much wider than its
+  cell and a line runs past the screen's edge. `<bx-terminal>` and
+  `<bx-logs>` do this themselves.
+- **Weights** are written as always: `font-weight: 400` for text and `600`
+  (or `<b>`) for strong. The families are served as the cuts the design
+  draws in, so 400 draws Atkinson's 450 and 600 or 700 its 780 (mono: 500
+  and 800); headings (`--bx-display`) keep 600 and 800 as they are.
 - **Elevation**: windows `--bx-shadow-rest` / `-active`, anything that pops
   over `--bx-shadow-pop`, scrims `--bx-scrim`, cards a border.
 - **In a shadow root** the document's rules don't reach: give it
-  `button, input, select, textarea { font: inherit }`, the code font on
-  `pre, code`, `::placeholder { color: var(--bx-subtle); opacity: 1 }` and
+  `button, input, select, textarea { font: inherit; letter-spacing:
+  inherit }` (the browser resets both on a control), the code font and its
+  tracking on `pre, code`, `::placeholder { color: var(--bx-subtle); opacity: 1 }` and
   `:focus-visible { outline: var(--bx-focus-outline); outline-offset:
   var(--bx-focus-offset); box-shadow: var(--bx-focus-halo) }`.
 - **Fallbacks** are `var(--bx-x, <its Night value>)`, or none.

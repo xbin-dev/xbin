@@ -64,8 +64,8 @@ export class BxOrgAgents extends LitElement {
     _draft: { state: true }, _busy: { state: true }, _err: { state: true }, _saved: { state: true },
   };
   static styles = css`
-    :host { display: block; font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif); color: var(--bx-text, #E9EAF0); }
-    button, input, select { font: inherit; }
+    :host { display: block; font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-text, #E9EAF0); }
+    button, input, select { font: inherit; letter-spacing: inherit; }
     :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
     .grid { display: grid; grid-template-columns: minmax(9em, max-content) minmax(0, 1fr); gap: 8px 12px; align-items: start; }
     .grid > .k { padding-top: 4px; color: var(--bx-muted, #A3A6B6); }
@@ -75,7 +75,7 @@ export class BxOrgAgents extends LitElement {
     select, input[type="text"] { box-sizing: border-box; min-height: var(--bx-control-h, 28px); padding: 0 8px; max-width: 100%;
       background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
-    .hint { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .hint { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .pinline { display: flex; gap: 6px; align-items: baseline; margin: 0 0 10px; padding: 6px 10px;
       border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-info-bg, #30323B); }
     .pinline bx-icon { color: var(--bx-info, #A9B4C6); align-self: center; }

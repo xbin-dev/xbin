@@ -19,22 +19,22 @@ import '/vendor/bx-icons.js';
 import '/vendor/wsagent-policy.js';
 
 const pageCss = css`
-  :host { display: block; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif); }
+  :host { display: block; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
   :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
   main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; box-sizing: border-box; }
   header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
   header .grow { flex: 1; }
-  h1 { font: var(--bx-font-heading, 600 20px/26px "Bricolage Grotesque", "Arial Black", system-ui, sans-serif);
-    letter-spacing: var(--bx-tracking-heading, -0.01em); margin: 0; }
-  h2 { font: inherit; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
-  h3 { font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); color: var(--bx-muted, #A3A6B6);
+  h1 { font: var(--bx-font-heading, 600 21px/26px "Atkinson Hyperlegible Next Display", system-ui, sans-serif);
+    letter-spacing: var(--bx-tracking-heading, 0em); margin: 0; }
+  h2 { font: inherit; letter-spacing: inherit; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+  h3 { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); color: var(--bx-muted, #A3A6B6);
     text-transform: uppercase; letter-spacing: 0.04em; margin: 16px 0 4px; }
   .lead { color: var(--bx-muted, #A3A6B6); max-width: 72ch; margin: 8px 0 16px; }
   a { color: var(--bx-link, #8C9BFF); text-decoration: none; }
   a:hover { text-decoration: underline; }
-  .small { font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+  .small { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .muted { color: var(--bx-muted, #A3A6B6); }
-  .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
+  .mono { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
   .banner { border: 1px solid var(--bx-danger, #FF7A7A); border-radius: var(--bx-radius, 2px); padding: 8px 12px; margin: 12px 0;
     background: var(--bx-danger-bg, #3A2B32); overflow-wrap: anywhere; }
   .card { border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028);
@@ -42,7 +42,7 @@ const pageCss = css`
   .top { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
   .top .grow { flex: 1; min-width: 14em; }
   .badge { display: inline-block; padding: 0 8px; border-radius: var(--bx-radius, 2px); border: 1px solid var(--bx-border-strong, #666A7E);
-    font: var(--bx-font-meta, 400 12px/18px "Instrument Sans", system-ui, sans-serif); white-space: nowrap; }
+    font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); white-space: nowrap; }
   .badge.ok { border-color: var(--bx-ok, #A3CF5E); color: var(--bx-ok, #A3CF5E); }
   .badge.held { border-color: var(--bx-danger, #FF7A7A); color: var(--bx-danger, #FF7A7A); }
   .badge.off { color: var(--bx-muted, #A3A6B6); }
@@ -53,7 +53,7 @@ const pageCss = css`
   li { display: flex; align-items: center; gap: 8px; padding: 4px 0; flex-wrap: wrap; }
   li .grow { flex: 1; min-width: 10em; overflow-wrap: anywhere; }
   .row { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
-  button, select, input { box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit;
+  button, select, input { box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; letter-spacing: inherit;
     border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); }
   button { padding: 0 12px; cursor: pointer; font-weight: 600; }

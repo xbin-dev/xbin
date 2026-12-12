@@ -1091,8 +1091,13 @@ one of them never sees. Two scripts, both run, both must pass:
   than `0` or `var(--bx-radius…)`, an SVG `rx`/`ry` included; a **font**
   family outside `var(--bx-…)`; **small** type, a size under 13px — px,
   pt, a relative size under 0.9em/rem/%, `x-small`, `xx-small`,
-  `smaller`, a `var()` fallback of an undefined token included (11px
-  micro caps and 12px meta are `--bx-font-micro` / `--bx-font-meta`); an
+  `smaller`, a `var()` fallback of an undefined token included (13px, the
+  micro caps' and the mono's, is the smallest the tokens have); a role's
+  font without its **tracking** — a rule, or an inline style, that sets
+  `font` or `font-family` to a `--bx-font*` token, the `--bx-mono` /
+  `--bx-sans` / `--bx-display` stack or `inherit` and declares no
+  `letter-spacing` (D305: the shorthand carries none, and an em of it does
+  not follow a child's size; the message names the token to write); an
   **emoji**, or one of the text glyphs used as icons (`✕ ⋯ ☰ ⚙ ✉ ✏ ★ ⏸ ▣`
   and the rest D184 replaces with drawn glyphs; typography like `– « › →`
   is fine) — draw `<bx-icon>` instead; and the **contrast** pairs of the
@@ -1751,8 +1756,9 @@ Rules that keep it cheap to maintain:
   `bx-frame[src="apps/x"] .pop` reaches into a frame.
 - **Terminal windows**: the pickers of the session in view live on the
   window's status bar (D202), and only while it has a session; a window
-  under 640 px folds them into one chip's menu. `showPickers(page, src)`
-  opens that menu in a narrow window (an empty window has no pickers: a
+  under 640 px, or one whose bar doesn't fit them, folds them into one
+  chip's menu (`testApi().narrow` says so). `showPickers(page, src)`
+  opens that menu in a folded window (an empty window has no pickers: a
   pass that wants them starts a session first), and `PICKERS` scopes a
   selector to the status bar; never assume `.titlebar select.scope`. A
   session's element is in the window's stage, not in its pane: find it by

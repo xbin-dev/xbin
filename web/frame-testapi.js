@@ -128,7 +128,7 @@ export function testApi(f) {
     get activeTab() { return f._active; }, // the session in view (the status bar's)
     setActiveTab(i) { f._setActive(i | 0); },
     get layout() { return ideLayout(f); },
-    get narrow() { return f._narrow; },
+    get narrow() { return f._narrow || !!f._barFold; }, // the window is narrow, or its status bar folded for want of room (frame-status.js folded)
     // the folded status bar's menu (a narrow window's pickers) open or shut — before D202 the tools row
     setTools(v) { if (!v) f._menu = null; else f.renderRoot.querySelector('.status button.fold')?.click(); },
     // each resolves once the tab is there — after the home question where one is asked (D255): a pass that answers the

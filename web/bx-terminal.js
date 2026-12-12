@@ -59,8 +59,10 @@
  * the theme)", every terminal's until the person picks another, is built from
  * the --bx-term-* tokens at this element and rebuilt when the person's
  * appearance changes (onAppearance, /vendor/bx-theme.js), so an open terminal
- * changes with the shell. The face is the --bx-mono token (JetBrains Mono),
- * loaded before xterm measures its cells; the size is the person's pick, else
+ * changes with the shell. The face is the --bx-mono token (Atkinson
+ * Hyperlegible Mono; what it has no glyph for, a border or an arrow, the
+ * stack's next face draws in the same cell), loaded before xterm measures
+ * its cells; the size is the person's pick, else
  * the density's --bx-term-size. Bold is weight, never a brighter colour.
  */
 import { Predictor, srttUpdate } from '/vendor/term-predict.js';
@@ -81,11 +83,11 @@ function savedFontSize() {
   const n = Number(stored('bx-term-fontsize') ?? NaN);
   return n >= 7 && n <= 28 ? n : null;
 }
-// sizeOf(el): the --bx-term-size token at el (12 compact, 13 comfortable;
-// 12 where a document has no theme.css).
+// sizeOf(el): the --bx-term-size token at el (13 compact, 14 comfortable;
+// 13 where a document has no theme.css).
 function sizeOf(el) {
   const n = parseFloat(token('--bx-term-size', el));
-  return n >= 7 && n <= 28 ? n : 12;
+  return n >= 7 && n <= 28 ? n : 13;
 }
 
 // The palette the person picked (web/term-palettes.js), shared across
@@ -120,7 +122,7 @@ export class BxTerminal extends HTMLElement {
   // math stays exact (its canvas cell metrics ignore CSS zoom; its pointer
   // coords don't — the mismatch drifts selection/right-click, worse the further
   // from the top-left). See _applySettings in bx-shell.
-  #baseFont = savedFontSize() ?? 12; #ambient = 1;
+  #baseFont = savedFontSize() ?? 13; #ambient = 1; // #start reads the density's size (sizeOf) before xterm opens
   // the xterm theme in force (resolved once per change: #redraw reads it on
   // every write), and the subscriptions to the person's appearance and fonts
   #theme = null; #offLook = null; #onFonts = null;

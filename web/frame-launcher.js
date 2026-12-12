@@ -335,9 +335,9 @@ function vmSwitch(f, on) {
 
 export const launcherCss = css`
   .launcher { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 20px; overflow: auto;
-    color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); font: var(--bx-font-ui, 400 13px/18px system-ui, sans-serif); }
-  .launcher .lhead { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-code, 12px/18px ui-monospace, monospace); }
-  .launcher .lrecent > .lhead { font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+    color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
+  .launcher .lhead { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
+  .launcher .lrecent > .lhead { font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
   .launcher .lcards { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 460px; }
   .launcher .lcard { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; min-width: 140px;
     padding: 12px; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
@@ -345,9 +345,9 @@ export const launcherCss = css`
   .launcher .lcard:hover { background: var(--bx-hover, #2A2B34); }
   .launcher .lname { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
   .launcher .lname bx-icon { color: var(--bx-muted, #A3A6B6); }
-  .launcher .lsub { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); }
+  .launcher .lsub { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .launcher .lnot { display: flex; flex-direction: column; gap: 4px; width: min(460px, 100%); color: var(--bx-muted, #A3A6B6);
-    font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); }
+    font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .launcher .lnot b { color: var(--bx-text, #E9EAF0); font-weight: 600; }
   .launcher .lrecent { display: flex; flex-direction: column; gap: 6px; width: min(460px, 100%); }
   .launcher .lrow { display: flex; align-items: center; gap: 8px; }

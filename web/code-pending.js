@@ -253,8 +253,8 @@ const keys = Prec.highest(keymap.of([
   },
 ]));
 
-const UI = 'var(--bx-font-ui, 400 13px/18px "Instrument Sans", system-ui, sans-serif)';
-const CODE = 'var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace)';
+const UI = 'var(--bx-font-ui, 450 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif)';
+const CODE = 'var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace)';
 const theme = EditorView.theme({
   '.cm-pend-old': { backgroundColor: 'var(--bx-diff-del-bg, #342429)' },
   '.cm-pend-old-text': { backgroundColor: 'var(--bx-diff-del-bg, #342429)', textDecoration: 'line-through' },

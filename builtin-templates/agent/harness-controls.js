@@ -272,6 +272,6 @@ style.textContent = `
   .hslash .hsl { padding: 4px 12px; cursor: pointer; display: flex; gap: 8px; align-items: baseline; white-space: nowrap; }
   .hslash .hsl.on { background: var(--bx-selection); color: var(--bx-selection-text); }
   .hslash .hsd { overflow: hidden; text-overflow: ellipsis; }
-  .hsteer .hsn { font: var(--bx-font-meta); padding: 2px 8px; border-radius: var(--bx-radius); background: var(--bx-panel-2); border: 1px solid var(--bx-border); margin-top: 4px; }
+  .hsteer .hsn { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); padding: 2px 8px; border-radius: var(--bx-radius); background: var(--bx-panel-2); border: 1px solid var(--bx-border); margin-top: 4px; }
 `;
 document.head.append(style);

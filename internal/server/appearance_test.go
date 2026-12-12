@@ -437,13 +437,15 @@ func TestVendorFonts(t *testing.T) {
 	for _, mode := range []string{TileAssetsLegacy, TileAssetsTokens} {
 		w := newAssetWS(t, mode)
 		w.s.WebFS = os.DirFS(filepath.Join("..", "..", "web"))
-		for _, f := range []string{"instrument-sans-400.woff2", "instrument-sans-600-ext.woff2", "jetbrains-mono-400.woff2", "bricolage-grotesque-800.woff2"} {
+		for _, f := range []string{"atkinson-hyperlegible-next.woff2", "atkinson-hyperlegible-next-italic-ext.woff2", "atkinson-hyperlegible-mono.woff2", "jetbrains-mono-400.woff2",
+			// the faces from before D305 stay served (docs/compat.md rule 3)
+			"instrument-sans-400.woff2", "bricolage-grotesque-800.woff2", "jetbrains-mono-500.woff2"} {
 			rec := w.do("/vendor/fonts/"+f, hdr("Origin", "null"), hdr("Sec-Fetch-Mode", "cors"), hdr("Sec-Fetch-Site", "cross-site"), hdr("Sec-Fetch-Dest", "font"))
 			if rec.Code != 200 || rec.Header().Get("Content-Type") != "font/woff2" || rec.Header().Get("Access-Control-Allow-Origin") != "null" || !strings.HasPrefix(rec.Body.String(), "wOF2") {
 				t.Errorf("%s: /vendor/fonts/%s: %d %q ACAO %q", mode, f, rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Access-Control-Allow-Origin"))
 			}
 		}
-		if rec := w.do("/vendor/fonts/OFL-instrument-sans.txt"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "SIL Open Font License") {
+		if rec := w.do("/vendor/fonts/OFL-atkinson-hyperlegible-next.txt"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "SIL Open Font License") {
 			t.Errorf("%s: the licence: %d", mode, rec.Code)
 		}
 	}
@@ -493,7 +495,7 @@ func TestVendorCaching(t *testing.T) {
 	if other := w.do("/vendor/theme.css", hdr("If-None-Match", `"0000"`)); other.Code != 200 || other.Body.Len() == 0 {
 		t.Errorf("a stale ETag: %d, want the file", other.Code)
 	}
-	b, err := os.ReadFile(filepath.Join("..", "..", "web", "vendor", "fonts", "instrument-sans-400.woff2"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "vendor", "fonts", "atkinson-hyperlegible-next.woff2"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -504,7 +506,7 @@ func TestVendorCaching(t *testing.T) {
 		{"?v=00000000", "no-cache"},
 		{"", "no-cache"},
 	} {
-		rec := w.do("/vendor/fonts/instrument-sans-400.woff2"+c.q, hdr("Origin", "null"))
+		rec := w.do("/vendor/fonts/atkinson-hyperlegible-next.woff2"+c.q, hdr("Origin", "null"))
 		if rec.Code != 200 || rec.Header().Get("Cache-Control") != c.want || rec.Header().Get("Content-Type") != "font/woff2" || rec.Header().Get("Access-Control-Allow-Origin") != "null" {
 			t.Errorf("font %q: %d Cache-Control %q type %q ACAO %q", c.q, rec.Code, rec.Header().Get("Cache-Control"), rec.Header().Get("Content-Type"), rec.Header().Get("Access-Control-Allow-Origin"))
 		}
@@ -512,7 +514,7 @@ func TestVendorCaching(t *testing.T) {
 	if rec := w.do("/vendor/bx-theme.js?v=" + v); rec.Header().Get("Cache-Control") != "no-cache" {
 		t.Errorf("a ?v= outside fonts/ is not a version: %q", rec.Header().Get("Cache-Control"))
 	}
-	if rec := w.do("/vendor/fonts/instrument-sans-400.woff2", hdr("Range", "bytes=0-3")); rec.Code != http.StatusPartialContent || rec.Body.String() != "wOF2" {
+	if rec := w.do("/vendor/fonts/atkinson-hyperlegible-next.woff2", hdr("Range", "bytes=0-3")); rec.Code != http.StatusPartialContent || rec.Body.String() != "wOF2" {
 		t.Errorf("a range: %d %q", rec.Code, rec.Body.String())
 	}
 	// the page's own copy and a sandboxed frame's differ (CORS headers), so
@@ -523,7 +525,7 @@ func TestVendorCaching(t *testing.T) {
 		if o != "" {
 			opts = append(opts, hdr("Origin", o))
 		}
-		rec := w.do("/vendor/fonts/instrument-sans-400.woff2?v="+v, opts...)
+		rec := w.do("/vendor/fonts/atkinson-hyperlegible-next.woff2?v="+v, opts...)
 		if vary := rec.Header().Values("Vary"); len(vary) != 1 || vary[0] != "Origin" {
 			t.Errorf("Origin %q: Vary %q, want exactly Origin", o, vary)
 		}

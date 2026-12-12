@@ -31,11 +31,11 @@ export class BxMultiselect extends LitElement {
   // corners, the focus ring); its list a pop-over (border, --bx-shadow-pop)
   // of 28px rows.
   static styles = [scrollCss, css`
-    :host { display: inline-block; position: relative; min-width: 150px; font: inherit; }
+    :host { display: inline-block; position: relative; min-width: 150px; font: inherit; letter-spacing: inherit; }
     .control {
       width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 6px; min-height: var(--bx-control-h, 28px);
       background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E);
-      border-radius: var(--bx-radius, 2px); color: var(--bx-text, #E9EAF0); font: inherit;
+      border-radius: var(--bx-radius, 2px); color: var(--bx-text, #E9EAF0); font: inherit; letter-spacing: inherit;
       padding: 0 8px; cursor: pointer; text-align: left;
     }
     .control:focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px);
@@ -55,12 +55,12 @@ export class BxMultiselect extends LitElement {
     .menu.hidden { visibility: hidden; }
     .opt {
       display: flex; align-items: center; gap: 8px; min-height: var(--bx-row, 28px); padding: 0 12px;
-      font: inherit; cursor: pointer; user-select: none; white-space: nowrap;
+      font: inherit; letter-spacing: inherit; cursor: pointer; user-select: none; white-space: nowrap;
     }
     .opt:hover { background: var(--bx-hover, #2A2B34); }
     .opt input { margin: 0; flex: none; accent-color: var(--bx-accent, #8C9BFF); }
     .opt input:focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); }
-    .empty { padding: 4px 12px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .empty { padding: 4px 12px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   `];
 
   constructor() {

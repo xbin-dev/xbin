@@ -855,7 +855,7 @@ export class BxShell extends LitElement {
         <div class="shead" @pointerdown=${(e) => this._spawnDragStart(e, w.id)}>
           ${liveSquare(fr?.buildState || 'live', framedTile(w.src, this._components).row?.runtime, fr?.buildRetry)}
           ${spawnTitle(w.title, w.src, this._components, this._who)}
-          <span class="sfrom">${w.from}</span>
+          <span class="sfrom" title=${w.from}>${w.from}</span>
           <button class="wc close" title="close" aria-label="close ${w.title}" @click=${() => this._closeSpawn(w.id)}><bx-icon name="xmark"></bx-icon></button>
         </div>
         <div class="sbody">

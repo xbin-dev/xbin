@@ -43,8 +43,8 @@ export class BxLlmGw extends LitElement {
   // the focus ring), tables with 32px rows, tabular figures and a 2px rule
   // under the header.
   static styles = [scrollCss, css`
-    :host { display: block; font: var(--bx-font); color: var(--bx-text); background: var(--bx-panel); }
-    button, input, select { font: inherit; }
+    :host { display: block; font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); color: var(--bx-text); background: var(--bx-panel); }
+    button, input, select { font: inherit; letter-spacing: inherit; }
     ::placeholder { color: var(--bx-subtle); opacity: 1; }
     :focus-visible { outline: var(--bx-focus-outline); outline-offset: var(--bx-focus-offset); box-shadow: var(--bx-focus-halo); }
     .body { padding: var(--bx-pad); }
@@ -53,7 +53,7 @@ export class BxLlmGw extends LitElement {
          text-transform: uppercase; color: var(--bx-muted); }
     h4:first-child { margin-top: 0; }
     .muted { color: var(--bx-muted); }
-    .hint { font: var(--bx-font-meta); color: var(--bx-muted); }
+    .hint { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
     input, select { box-sizing: border-box; min-height: var(--bx-control-h); padding: 4px 8px;
       border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius);
@@ -73,8 +73,8 @@ export class BxLlmGw extends LitElement {
     .ok, .warn { display: inline-flex; align-items: center; gap: 4px; }
     .ok { color: var(--bx-ok); }
     .warn { color: var(--bx-warn); }
-    .mono { font-family: var(--bx-mono); }
-    td.mono { font: var(--bx-font-code); }
+    .mono { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
+    td.mono { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
     th { text-align: left; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase;
          color: var(--bx-muted); padding: 4px 8px 4px 0; border-bottom: 2px solid var(--bx-text); }

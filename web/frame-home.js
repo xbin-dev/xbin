@@ -109,7 +109,7 @@ export function homeChip(f, cur) {
   }
   const mode = isFresh(cur.home) ? 'fresh' : 'trusted';
   return html`<button class=${'home ' + mode} data-home=${mode} title=${w.title + ' Click to change it.'} aria-label=${w.long}
-      @click=${() => aboutHome(f)}><bx-icon name="home"></bx-icon><span class="lbl">${f._narrow ? w.short : w.text}</span></button>`;
+      @click=${() => aboutHome(f)}><bx-icon name="home"></bx-icon><span class="lbl">${f._narrow || f._barFold ? w.short : w.text}</span></button>`;
 }
 
 // aboutHome(f): the chip's dialog, for the tile as it stands now (GET

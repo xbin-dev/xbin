@@ -25,9 +25,9 @@ export class BxWsagentMcpServers extends LitElement {
   static properties = { servers: { attribute: false }, locked: { type: Boolean }, _rows: { state: true }, _edit: { state: true }, _tests: { state: true }, _dirty: { state: true } };
   static styles = css`
     :host { display: block; margin: 6px 0 0 24px; }
-    .small { font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .small { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .muted { color: var(--bx-muted, #A3A6B6); }
-    .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
+    .mono { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
     ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
     li.srv { border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); padding: 6px 8px; background: var(--bx-panel, #1F2028); min-width: 0; }
     .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
@@ -35,13 +35,13 @@ export class BxWsagentMcpServers extends LitElement {
     .tag { display: inline-block; padding: 0 6px; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); color: var(--bx-muted, #A3A6B6); }
     .tag.warn { border-color: var(--bx-warn, #F2994A); color: var(--bx-warn, #F2994A); }
     .btns { display: flex; gap: 6px; margin-left: auto; }
-    button { box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; padding: 0 10px; cursor: pointer;
+    button { box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; letter-spacing: inherit; padding: 0 10px; cursor: pointer;
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); }
     button:hover { background: var(--bx-hover, #2A2B34); }
     button[disabled] { opacity: .5; cursor: default; }
     form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 6px; }
     label.f { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    input[type=text], input[type=url], input[type=password], select, textarea { box-sizing: border-box; width: 100%; min-width: 0; font: inherit; min-height: var(--bx-control-h, 28px);
+    input[type=text], input[type=url], input[type=password], select, textarea { box-sizing: border-box; width: 100%; min-width: 0; font: inherit; letter-spacing: inherit; min-height: var(--bx-control-h, 28px);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-bg, #0B0C12); color: var(--bx-text, #E9EAF0); padding: 2px 8px; }
     textarea { min-height: 44px; }
     label.chk { display: flex; gap: 8px; align-items: flex-start; }

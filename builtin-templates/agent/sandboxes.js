@@ -118,7 +118,7 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
         ${b.attached.length > 1 && !b.fixed ? html`<div class="field"><label>Attached — the agent works in one at a time</label>
           ${b.attached.map((a) => html`<div class="sbxatt ${a.on ? 'on' : ''}" data-ref=${a.ref} title=${a.broken || (a.on ? 'the active one' : 'make it the active one')}
               @click=${() => { if (!a.on && b.canChange) run(() => app.sbx.choose(a.ref, a.cwd)); }}>
-            <span class="dot ${a.on ? 'on' : ''}"></span>${a.name}${a.cwd ? html` <span class="mono muted">${a.cwd}</span>` : nothing}${a.broken
+            <span class="dot ${a.on ? 'on' : ''}"></span>${a.name}${a.cwd ? html` <span class="mono muted cwd" title=${a.cwd}>${a.cwd}</span>` : nothing}${a.broken
               ? html`<bx-icon class="gone" name="warning" label=${a.broken}></bx-icon>` : nothing}</div>`)}</div>` : nothing}
         ${pop.err ? html`<div class="err" id="sbx-err">${pop.err}</div>` : nothing}
         ${popExtra ? popExtra(b, closePop) : nothing}

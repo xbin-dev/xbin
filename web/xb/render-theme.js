@@ -31,9 +31,10 @@
  * mono (kebab-cased: --xb-font-large-title, --xb-font-title-2 …), with
  * --xb-size-<role> and --xb-line-<role> (px) beside each. Body and controls
  * stay the system font (Dynamic Type, product-ui §10); large titles are
- * Bricolage Grotesque 800 (--xb-display), mono JetBrains Mono — the faces
- * the app bundles and theme.css serves (a page that doesn't load it falls
- * back down the stacks).
+ * Atkinson Hyperlegible Next 800 (--xb-display), mono Atkinson Hyperlegible
+ * Mono, continued in JetBrains Mono for what it lacks (--xb-mono) — the
+ * faces the app bundles (D305) and theme.css serves (a page that doesn't
+ * load it falls back down the stacks).
  * Gaps (stack gap only): --xb-gap-none|xs|s|m|l|xl|xxl = 0 4 8 12 16 24 32.
  * Heights (image/chart/canvas): --xb-h-xs|s|m|l|xl = 48 96 160 240 360.
  * Shape: --xb-radius (Base Two's 2px: cards, plates, badges, buttons, a
@@ -77,8 +78,8 @@ const DARK = {
 };
 
 // [weight, size, line-height] per type role — iOS "Large" (the default) and
-// "xxxLarge" (the large-text screenshots). The large title is the one brand
-// flourish: Bricolage Grotesque 800.
+// "xxxLarge" (the large-text screenshots). The large title is Atkinson
+// Hyperlegible Next 800.
 const TYPE = {
   'large-title': [[800, 34, 41], [800, 40, 48]],
   title: [[400, 28, 34], [400, 34, 41]],
@@ -105,8 +106,8 @@ const types = (i) => Object.entries(TYPE).map(([k, t]) => {
 export const TOKENS = css`
   :host {
     --xb-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    --xb-display: "Bricolage Grotesque", "Arial Black", "Helvetica Neue", Arial, system-ui, sans-serif;
-    --xb-mono: "JetBrains Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, "DejaVu Sans Mono", Consolas, monospace;
+    --xb-display: "Atkinson Hyperlegible Next Display", "Atkinson Hyperlegible Next", "Helvetica Neue", Arial, system-ui, sans-serif;
+    --xb-mono: "Atkinson Hyperlegible Mono", "JetBrains Mono Fit", ui-monospace, "SF Mono", SFMono-Regular, Menlo, "DejaVu Sans Mono", Consolas, monospace;
     --xb-gap-none: 0px; --xb-gap-xs: 4px; --xb-gap-s: 8px; --xb-gap-m: 12px;
     --xb-gap-l: 16px; --xb-gap-xl: 24px; --xb-gap-xxl: 32px;
     --xb-h-xs: 48px; --xb-h-s: 96px; --xb-h-m: 160px; --xb-h-l: 240px; --xb-h-xl: 360px;

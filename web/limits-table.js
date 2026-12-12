@@ -115,11 +115,15 @@ export class BxLimitsTable extends LitElement {
       border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); color: var(--bx-muted, #A3A6B6); }
     .chip:hover { background: var(--bx-hover, #2A2B34); color: var(--bx-text, #E9EAF0); }
     .chip[aria-pressed="true"] { background: var(--bx-selection, #262C5C); border-color: var(--bx-accent, #8C9BFF); color: var(--bx-selection-text, #E9EAF0); }
-    .count { font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); white-space: nowrap; }
+    .count { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); white-space: nowrap; }
     table { border-collapse: collapse; width: 100%; }
     th { text-align: left; padding: 4px 8px 4px 0; color: var(--bx-muted, #A3A6B6); border-bottom: 1px solid var(--bx-border-strong, #666A7E);
-      font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+      font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; white-space: nowrap; }
     td { padding: 4px 8px 4px 0; vertical-align: top; border-top: 1px solid var(--bx-border, #33353F); }
+    /* a column's head, a limit's name and a tile's path are never broken: the decision's and the state's sentences
+       wrap (a path wider than the column's 18em ends in an ellipsis, whole in its tooltip) */
+    td.k { white-space: nowrap; }
+    td.tile .mono { display: inline-block; max-width: 18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
     tr.cont > td { border-top-color: transparent; }
     tr.sub > td { border-top: 0; padding-top: 0; }
     tr.focus > td.tile .mono { color: var(--bx-accent, #8C9BFF); }
@@ -133,7 +137,7 @@ export class BxLimitsTable extends LitElement {
     .hit .whys { padding: 4px 0 0; }
     .confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
     .empty { color: var(--bx-muted, #A3A6B6); padding: 12px 0; }
-    h3 { margin: 24px 0 8px; font: var(--bx-font-title, 600 15px/20px "Instrument Sans", system-ui, sans-serif); }
+    h3 { margin: 24px 0 8px; font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
     details.org { border-top: 1px solid var(--bx-border, #33353F); padding: 6px 0; }
     details.org summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
     details.org bx-org-limits { margin: 8px 0 4px; }
@@ -144,9 +148,10 @@ export class BxLimitsTable extends LitElement {
       tr.row { border-top: 1px solid var(--bx-border, #33353F); padding: 6px 0; }
       tr.row.cont { border-top: 1px dashed var(--bx-border, #33353F); }
       td { border: 0; padding: 1px 0; max-width: none; }
+      td.tile .mono { display: inline; white-space: normal; overflow-wrap: anywhere; }
       td.tile:empty { display: none; }
       td[data-l]::before { content: attr(data-l) " "; color: var(--bx-muted, #A3A6B6);
-        font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+        font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
       td.acts { text-align: left; padding-top: 4px; }
       td.blank { display: none; }
     }
@@ -220,7 +225,7 @@ export class BxLimitsTable extends LitElement {
     const x = { tile: row.tile };
     return html`
       <tr class="row ${e.first ? '' : 'cont'} ${focus ? 'focus' : ''}" data-tile=${row.tile} data-kind=${k}>
-        <td class="tile">${e.first ? html`<span class="mono">${row.tile}</span>${row.org ? html` <span class="badge">org ${row.org}</span>` : nothing}` : nothing}</td>
+        <td class="tile">${e.first ? html`<span class="mono" title=${row.tile}>${row.tile}</span>${row.org ? html` <span class="badge">org ${row.org}</span>` : nothing}` : nothing}</td>
         <td class="k">${meta(k).label}</td>
         <td class="eff" data-l="in force">${fmt(k, l.effective)}${l.usage != null ? html`<div class="meta">uses ${fmt(k, l.usage)}</div>` : nothing}</td>
         <td class="meta" data-l="default">${fmt(k, l.default)}</td>

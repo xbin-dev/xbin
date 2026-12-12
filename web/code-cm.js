@@ -24,8 +24,11 @@ import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, c
 import { tags as t, highlightTree } from '/vendor/cm/lezer-highlight.js';
 import { diffLines, lineMarks, hunkAt, editOf } from '/vendor/code-lines.js';
 
-const UI = 'var(--bx-font-ui, 400 13px/18px "Instrument Sans", system-ui, sans-serif)';
-const CODE = 'var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace)';
+const UI = 'var(--bx-font-ui, 450 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif)';
+const CODE = 'var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace)';
+// each role's tracking, set wherever its font is (the font shorthand carries none)
+const UI_T = 'var(--bx-tracking-ui, 0.04em)';
+const CODE_T = 'var(--bx-tracking-code, -0.025em)';
 const TEXT = 'var(--bx-text, #E9EAF0)', MUTED = 'var(--bx-muted, #A3A6B6)', SUBTLE = 'var(--bx-subtle, #8E91A2)';
 const CODE_BG = 'var(--bx-code-bg, #16171D)', PANEL = 'var(--bx-panel, #1F2028)', PANEL2 = 'var(--bx-panel-2, #262730)';
 const BORDER = 'var(--bx-border, #33353F)', STRONG = 'var(--bx-border-strong, #666A7E)';
@@ -34,7 +37,7 @@ const SEL = 'var(--bx-selection, #262C5C)', HOVER = 'var(--bx-hover, #2A2B34)', 
 // The library's chrome on the tokens. Selectors match the base themes'
 // (view, search, autocomplete, language) at their specificity, so these win.
 export const editorTheme = EditorView.theme({
-  '&': { height: '100%', color: TEXT, backgroundColor: CODE_BG, font: CODE },
+  '&': { height: '100%', color: TEXT, backgroundColor: CODE_BG, font: CODE, letterSpacing: CODE_T },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit', fontVariantLigatures: 'none', fontFeatureSettings: '"liga" 0, "calt" 0' },
   '.cm-content': { caretColor: TEXT, padding: '8px 0' },
@@ -53,22 +56,22 @@ export const editorTheme = EditorView.theme({
   '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: SEL },
   '.cm-selectionMatch': { backgroundColor: HOVER },
   '.cm-placeholder': { color: SUBTLE },
-  '.cm-panels': { backgroundColor: PANEL, color: TEXT, font: UI },
+  '.cm-panels': { backgroundColor: PANEL, color: TEXT, font: UI, letterSpacing: UI_T },
   '.cm-panels.cm-panels-top': { borderBottom: `1px solid ${BORDER}` },
   '.cm-panels.cm-panels-bottom': { borderTop: `1px solid ${BORDER}` },
-  '.cm-textfield': { color: TEXT, backgroundColor: PANEL2, border: `1px solid ${STRONG}`, borderRadius: RADIUS, padding: '2px 6px', font: CODE },
-  '.cm-button': { color: TEXT, backgroundColor: PANEL, backgroundImage: 'none', border: `1px solid ${STRONG}`, borderRadius: RADIUS, padding: '2px 10px', font: UI },
+  '.cm-textfield': { color: TEXT, backgroundColor: PANEL2, border: `1px solid ${STRONG}`, borderRadius: RADIUS, padding: '2px 6px', font: CODE, letterSpacing: CODE_T },
+  '.cm-button': { color: TEXT, backgroundColor: PANEL, backgroundImage: 'none', border: `1px solid ${STRONG}`, borderRadius: RADIUS, padding: '2px 10px', font: UI, letterSpacing: UI_T },
   'button.cm-button': { fontWeight: '600' },
   '.cm-button:hover': { backgroundColor: HOVER },
   '.cm-button:active': { backgroundImage: 'none', backgroundColor: HOVER },
-  '.cm-panel.cm-search': { padding: '4px 8px 6px', font: UI },
-  '.cm-panel.cm-search label': { color: MUTED, font: UI },
-  '.cm-panel.cm-search input[type=checkbox]': { accentColor: 'var(--bx-accent, #8C9BFF)', color: TEXT, font: UI },
+  '.cm-panel.cm-search': { padding: '4px 8px 6px', font: UI, letterSpacing: UI_T },
+  '.cm-panel.cm-search label': { color: MUTED, font: UI, letterSpacing: UI_T },
+  '.cm-panel.cm-search input[type=checkbox]': { accentColor: 'var(--bx-accent, #8C9BFF)', color: TEXT, font: UI, letterSpacing: UI_T },
   '.cm-textfield::placeholder': { color: SUBTLE, opacity: '1' },
-  '.cm-panel.cm-search [name=close]': { color: MUTED, cursor: 'pointer', font: UI },
+  '.cm-panel.cm-search [name=close]': { color: MUTED, cursor: 'pointer', font: UI, letterSpacing: UI_T },
   '.cm-panel.cm-search button[name=close]': { fontSize: '16px' },
-  '.cm-tooltip': { backgroundColor: PANEL, color: TEXT, border: `1px solid ${STRONG}`, borderRadius: RADIUS, boxShadow: 'var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6))', font: UI },
-  '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--bx-mono, "JetBrains Mono", ui-monospace, monospace)', maxHeight: '14em' },
+  '.cm-tooltip': { backgroundColor: PANEL, color: TEXT, border: `1px solid ${STRONG}`, borderRadius: RADIUS, boxShadow: 'var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6))', font: UI, letterSpacing: UI_T },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace)', letterSpacing: CODE_T, maxHeight: '14em' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '1px 8px', lineHeight: '20px' },
   '.cm-tooltip-autocomplete ul li[aria-selected], .cm-tooltip-autocomplete-disabled ul li[aria-selected]': { background: SEL, color: 'var(--bx-selection-text, #E9EAF0)' },
   '.cm-completionDetail': { color: MUTED, fontStyle: 'normal' },
@@ -99,8 +102,8 @@ export const editorTheme = EditorView.theme({
   '.cm-chg.mod': { backgroundColor: 'var(--bx-diff-hunk, #5CCBE3)' },
   '.cm-chg.del': { height: '0', borderTop: '3px solid var(--bx-diff-del, #FF8F8F)', borderRight: '3px solid transparent' },
   '.cm-chg.del.below': { marginTop: 'auto' },
-  '.cm-peek': { margin: '2px 0', borderTop: `1px solid ${BORDER}`, borderBottom: `1px solid ${BORDER}`, backgroundColor: PANEL, font: UI },
-  '.cm-peek-old': { margin: '0', padding: '4px 12px', whiteSpace: 'pre', overflowX: 'auto', color: TEXT, backgroundColor: 'var(--bx-diff-del-bg, #342429)', font: CODE },
+  '.cm-peek': { margin: '2px 0', borderTop: `1px solid ${BORDER}`, borderBottom: `1px solid ${BORDER}`, backgroundColor: PANEL, font: UI, letterSpacing: UI_T },
+  '.cm-peek-old': { margin: '0', padding: '4px 12px', whiteSpace: 'pre', overflowX: 'auto', color: TEXT, backgroundColor: 'var(--bx-diff-del-bg, #342429)', font: CODE, letterSpacing: CODE_T },
   '.cm-peek-old.blank': { color: MUTED, fontStyle: 'italic' },
   '.cm-peek-bar': { display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 8px', flexWrap: 'wrap' },
   '.cm-peek-bar .what': { color: MUTED, marginRight: 'auto' },

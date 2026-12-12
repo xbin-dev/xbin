@@ -7,7 +7,7 @@
  * four sub-tabs because they share the interface model; it loads /bindings
  * itself and reports through bx-admin-err / bx-admin-refresh / bx-admin-tab.
  */
-import { LitElement, html, nothing } from 'lit';
+import { LitElement, html, css, nothing } from 'lit';
 import { xbinApi as api } from '/vendor/bx-kit.js';
 import { netOptions } from '/vendor/bx-netrules.js';
 import { grantArrow } from '/vendor/bx-grant-row.js';
@@ -27,7 +27,8 @@ export class BxAdminBinding extends WithRouter(WithFilter(WithDrafts(LitElement)
     _cats: { state: true },
     _err: { state: true },
   };
-  static styles = [base];
+  // (a component's path is one word: it never breaks at a hyphen when the wide cells beside it want the room)
+  static styles = [base, css`.tbl td.mono:first-child { white-space: nowrap; }`];
 
   constructor() {
     super();

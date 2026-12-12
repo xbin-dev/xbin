@@ -1,8 +1,8 @@
 /**
  * bx-agent-dock.js — <bx-agent-dock>, xbin's own chrome around a person's
  * workspace agent (/vendor/bx-agent-dock.js, D232): a side panel beside the
- * canvas (360–720 px, its width remembered per person; the whole page when
- * the window is narrow, and on /xbin/agent), with
+ * canvas (432–720 px, 480 to start, its width remembered per person; the
+ * whole page when the window is narrow, and on /xbin/agent), with
  *
  *   - a header xbin draws: the title, Waiting for you with its count (the one
  *     batch of what waits, D250), Pause /
@@ -89,11 +89,13 @@ export class BxAgentDock extends LitElement {
     :host([full]) .grip { display: none; }
     header { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; min-height: 40px; border-bottom: 1px solid var(--bx-border, #33353F); background: var(--bx-panel, #1F2028); }
     header h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* a narrow dock keeps its title whole: Pause / Resume is its icon there, still named for a screen reader */
+    /* a narrow dock keeps its title whole: Pause / Resume is its icon there, still named for a screen reader —
+       docked beside the canvas or the whole page of a phone (the 552 px it starts at is the 460 it was, D305's
+       wider type scaled in) */
     header { container-type: inline-size; }
-    @container (max-width: 460px) { header:has([data-close]) [data-pause] .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-      header:has([data-close]) > bx-icon:first-child { display: none; }
-      header:has([data-close]) button { padding-left: 7px; padding-right: 7px; } }
+    @container (max-width: 552px) { header [data-pause] .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      header > bx-icon:first-child { display: none; }
+      header button { padding-left: 7px; padding-right: 7px; } }
     .body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
     iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bx-bg, #0B0C12); }
     .tray { position: absolute; left: 0; right: 0; top: 0; z-index: 2; }

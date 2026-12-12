@@ -55,12 +55,12 @@ export function followEvents(cb) {
 
 // ---- shared styles: plates, rows, buttons (bx-grants' look, D184) ----
 export const limitsCss = css`
-  :host { display: block; font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif); color: var(--bx-text, #E9EAF0); font-variant-numeric: tabular-nums; }
+  :host { display: block; font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-text, #E9EAF0); font-variant-numeric: tabular-nums; }
   :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
   [hidden] { display: none !important; }
   .muted { color: var(--bx-muted, #A3A6B6); }
-  .meta { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
-  .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); overflow-wrap: anywhere; }
+  .meta { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+  .mono { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); overflow-wrap: anywhere; }
   .err { color: var(--bx-danger, #FF7A7A); display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; padding: 2px 0 6px; }
   .note { color: var(--bx-muted, #A3A6B6); }
   /* a request: the sign plate — an ink header bar, label and value rows */
@@ -68,26 +68,26 @@ export const limitsCss = css`
     background: var(--bx-panel, #1F2028); overflow: hidden; }
   .plate:last-child { margin-bottom: 0; }
   .ph { display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: var(--bx-text, #E9EAF0); color: var(--bx-panel, #1F2028);
-    font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif);
-    font-family: var(--bx-display, "Bricolage Grotesque", "Arial Black", system-ui, sans-serif);
-    letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+    font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif);
+    font-family: var(--bx-display, "Atkinson Hyperlegible Next Display", system-ui, sans-serif);
+    letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
   .ph .dir { margin-left: auto; color: inherit; border-color: currentColor; }
   .pr { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: baseline;
     padding: 5px 12px; border-top: 1px solid var(--bx-border, #33353F); }
   .ph + .pr { border-top: 0; }
-  .k, .pr .k { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif);
-    letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+  .k, .pr .k { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif);
+    letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
   .pacts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--bx-border, #33353F); }
   .pacts .quiet.end { margin-left: auto; }
   .whys { padding: 0 12px 8px; margin: -2px 0 0; list-style: none; color: var(--bx-muted, #A3A6B6);
-    font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .whys li { padding: 1px 0; }
   .whys b { font-weight: 600; color: var(--bx-text, #E9EAF0); }
-  .ask { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+  .ask { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .dir, .badge {
     display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; height: 20px; padding: 0 6px; white-space: nowrap;
     border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); color: var(--bx-muted, #A3A6B6);
-    font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase;
+    font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
   }
   .badge.warn { color: var(--bx-warn, #F2994A); border-color: var(--bx-warn, #F2994A); background: var(--bx-warn-bg, #382F2C); }
   .badge.crit { color: var(--bx-danger, #FF7A7A); border-color: var(--bx-danger, #FF7A7A); background: var(--bx-danger-bg, #3A2B32); }
@@ -98,7 +98,7 @@ export const limitsCss = css`
     box-sizing: border-box; min-height: var(--bx-control-h, 28px); padding: 0 11px; cursor: pointer; white-space: nowrap;
     background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0);
     border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
-    font: inherit; font-weight: 600;
+    font: inherit; letter-spacing: inherit; font-weight: 600;
   }
   button:hover:not(:disabled) { background: var(--bx-hover, #2A2B34); }
   button.primary { background: var(--bx-accent, #8C9BFF); border-color: var(--bx-accent, #8C9BFF); color: var(--bx-accent-ink, #0B0C12); }
@@ -107,7 +107,7 @@ export const limitsCss = css`
   button.quiet { background: transparent; border-color: transparent; color: var(--bx-muted, #A3A6B6); font-weight: 400; }
   button.quiet:hover:not(:disabled) { background: transparent; border-color: var(--bx-border-strong, #666A7E); color: var(--bx-text, #E9EAF0); }
   button.small { min-height: 24px; padding: 0 8px; }
-  input, select { box-sizing: border-box; height: var(--bx-control-h, 28px); padding: 0 8px; max-width: 100%; font: inherit;
+  input, select { box-sizing: border-box; height: var(--bx-control-h, 28px); padding: 0 8px; max-width: 100%; font: inherit; letter-spacing: inherit;
     border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); }
   .choices { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
