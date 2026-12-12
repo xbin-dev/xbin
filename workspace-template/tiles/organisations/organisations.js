@@ -71,6 +71,8 @@ export class BxOrganisations extends LitElement {
       font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); margin: 1px 2px; white-space: nowrap; }
     .pill.on { border-color: var(--bx-text); font-weight: 600; }   /* an org you administer: the key says so */
     .pill.bad { color: var(--bx-danger); border-color: var(--bx-danger); }
+    /* (a refusal's tag carries its reason, a sentence: it wraps inside its box rather than run out of the row) */
+    .pill.bad { white-space: normal; height: auto; min-height: 20px; }
     .pill.warn { color: var(--bx-warn); border-color: var(--bx-warn); }
     .card { border: 1px solid var(--bx-border); border-radius: var(--bx-radius);
       padding: 8px 12px; margin: 8px 0; background: var(--bx-panel); }
