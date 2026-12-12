@@ -17,45 +17,38 @@ python3 -m http.server 9421 --bind 127.0.0.1 --directory website
 
 | Page | Volume | What it is |
 |---|---|---|
-| `index.html` | Announce, then Inform, then Work | The story: the hero with the three selectable glass studies, `#curve` (the measured series: new repositories created on GitHub per year, 2013 to 2025, and August 2026's annualised rate; its heading and lines were written for a seventy-year chart and wait for the owner's call, D183), `#breaks`, `#idea` (the page's one field band, cobalt), `#what`, `#measured`, `#install` (both commands, the trial first, `#try` on its block), `#start` (the closing call). `id="top"` is the hero. |
+| `index.html` | Announce, then Inform, then Work | The glass studies (`#top`), GitHub activity (`#curve`), the dispatch example (`#connection`), the workspace tour (`#what`), measurements (`#measured`) and starter prompts, trial and self-hosting (`#start`, `#try`, `#install`). |
 | `product.html` | Inform | How xbin works: the hero with the "At a glance" plate beside the h1 and jump links under it, eight parts (`#underneath`, `#workspace`, `#apps`, `#agents`, `#per-person`, `#grants`, `#bx`, `#ios`): the copy and its visual on alternating sides where the visual exists (S-12, S-5, S-4, and the measured figures under `#underneath`), the heading beside the copy where it waits for the product theme (S-2, S-6, S-7, S-10), then `#it`, the measurement plate `#measured`, and the band `#get` (buttons only, the trial first). |
-| `install.html` | Inform | The install guide: the hero, the install command on the band (`#command`), the installer's four steps and S-11 (`#first`), `#requirements` (a plate), the trial command on the band (`#trial`: every other page's "Try it free" links there), `#upgrade`. Strictly paper or ink: in dark its two bands are concrete, not cobalt. |
+| `install.html` | Inform | Install command (`#command`), the installer's four steps and S-11 (`#first`), `#requirements`, browser trial with an optional SSH command (`#trial`), `#upgrade`. |
 | `security.html` | Inform, strictly | For IT (`site/security.md`): the hero beside the facts plate (`#facts`), then `#default-deny`, `#sandboxes`, `#grants` (S-5), `#identity`, `#oversight` (S-9, an interim still), `#per-person`, `#vault`, `#evidence`, `#next`. No field, stair or photograph. |
 | `ios.html` | Inform | The iOS app in beta testing (`site/ios.md`): the hero (the copy and the status plate; the three phone screens, S-10, stand beside it once the beta build is captured), `#features` under magenta part rules, `#next`. No store badge, link or date. |
 | `privacy.html` | Inform | The privacy policy, restyled; its title, description and words are unchanged and pinned (see Checks). |
 | `404.html` | Announce, small | The three-line stair and plain links; root-relative URLs so it works at any depth; `noindex`. |
 | `og.html` | — | Not a page: the share card's artwork, rendered to `og.png` (below). |
 
-Each page loads `css/tokens.css` and `css/site.css`; `index.html` and `install.html`
-also load `js/copy.js`. The words come from the brand's copy decks, set verbatim; builders write
-no copy of their own. A gap in a deck becomes an HTML comment `TODO-COPY: …`; while a
-page is built, a history figure the research pass has not supplied yet stays a visible
-`<mark data-todo="data">{{DATA: …}}</mark>`, and no chart is drawn without its
-numbers. No page ships with a slot left in it: `make website` refuses one (the guard
-with `--dist`), so a figure the register does not give is taken out with its sentence.
+Each page loads `css/tokens.css` and `css/site.css`. The home page loads
+`css/gallery.css`, `css/story.css`, `js/gallery.js` and `js/story.js`.
+The six other pages use `css/pages.css`. Only the home and install pages
+load `js/copy.js`. Run `make website-guard` after changing any page.
 
 ### The shared header and footer
 
-Every page carries the same header and footer, written into each page by hand between
-`<!-- shared header … -->` / `<!-- /shared header -->` and `<!-- shared footer … -->` /
-`<!-- /shared footer -->`. Change them in every page at once. Only two things differ
-per page: `aria-current="page"` on the page's own link (in both the desktop list and
-the phone menu), and the "Try it free" link (`data-try`), which goes to `#try` on the
-home page and `/install.html#trial` everywhere else. The era stripe above the header
-is 6 px on all pages in this preview. Under 900 px the links
-fold into a `<details>` menu, with no script.
+Edit the blocks marked `<!-- shared header … -->` and `<!-- shared footer … -->`
+on all seven pages together. Only `aria-current="page"` varies between pages.
+The phone menu uses native `<details>`. Login and the browser trial stay
+visible outside the menu.
 
 ### Styles
 
-`css/tokens.css` is every colour, font and size the site uses, light and dark; nothing
-else holds a hex value. `css/site.css` is the components, by the brand's names:
+Keep hex colours in `css/tokens.css`. Shared components live in `css/site.css`
+and the supporting pages have additional rules in `css/pages.css`.
 
 - layout: `.wrap` (margins that hold content to 1440 px), `.sec`, `.sec-rule` (a 3 px
   rule on top), `.split` (5 + 7 columns), `.grid`;
 - type: `.label`, `.label-mono`, `.h1`…`.h4`, `.lead`, `.body`, `.small`, `.caption`,
   `.crumb`, `.more`, `.ext` (an external link's ↗ drawn by CSS);
 - the stair: `h1.stair` with `span.st1`…`.st4` (yellow, green, magenta, cobalt);
-- fields and bands: `.field.field-cobalt`, `.band` (ink in light, cobalt in dark);
+- bands: `.band` (ink in light, cobalt in dark);
 - proof: `.figs` / `.fig` (`.fig-label`, `.fig-num` with `.fig-q`, `.fig-claim`),
   `.measure-note`, `.chart`;
 - product shots: `figure.shot` around `.mat.mat-shell|-terminal|-agents|-admin` with
@@ -76,7 +69,7 @@ else holds a hex value. `css/site.css` is the components, by the brand's names:
   `.page-install`): the hero grid, `.flow` copy columns, `.flip` for a visual on the
   left, `.it`, `.steps`.
 
-Every rule counts against every page's 60 KB, so keep a page's own rules few. The
+Each page has a 60 KB budget for its HTML and the CSS it loads. The
 phone screens' row (S-10 on the iOS hero and under the product page's `#ios`) left
 with its placeholders; when the captures land, bring its rules back from git history
 (`git show cd41d496:website/css/site.css`, `.phones`). A row that scrolls sideways
@@ -113,36 +106,49 @@ The shader takes four subpixel samples near silhouettes and high-contrast
 edges and averages them in linear light. Mipmaps filter the concrete grain
 at a distance. The generator and live view use the same noise seed and shader.
 
-The WebP posters in `img/` work without JavaScript. A software-only browser
-loads the selected 14-second muted MP4 loop when motion is enabled. With
-reduced motion the visitor can start playback explicitly. Each movie is
+The WebP posters in `img/` work without JavaScript. Touch-only devices and
+software renderers use a 14-second muted MP4 loop. A sustained low frame
+rate also switches the active scene to its loop. Reduced motion or data
+saving starts with the poster until the visitor chooses to play. Each movie is
 under 1 MiB. To refresh after a shader change run
 `python3 hack/website-glass.py` from the repository root with Mesa EGL, Pillow,
 ModernGL and FFmpeg with libx264. Use `--stills` for just the posters or
 `--scene cascade` to refresh only the Cascade poster and loop.
 Run `make website-guard` after regenerating.
 
+### The dispatch example
+
+The example uses a local timetable in `js/story.js`. The train is due at
+23:09 and the bus leaves at 23:12. Passengers need two minutes to walk.
+A dispatcher can approve up to five minutes of extra waiting. Changing
+the delay clears that approval. There is no live transit feed or AI call.
+
+The station is a lazy-loaded WebP with SVG and HTML overlays. To render
+`img/central.webp` offline, run the following from the repository root
+with Blender 4.3, Cycles and DejaVu Sans Bold installed. Set `STATION_FONT`
+to override the font path.
+
+```
+blender -b --factory-startup --python-exit-code 1 -P hack/website-station.py
+```
+
 ### Copy buttons
 
-`js/copy.js` makes the Copy buttons copy, read "Copied" for 1.6 s and say so in the
-page's polite live region (`<p class="sr" id="copied" aria-live="polite">`). Without
-JavaScript the buttons are hidden (a `<noscript>` style in the head) and the command
-is plain text that one click selects whole. Any page with a Copy button loads the
-module and carries the live region.
+`js/copy.js` copies the selected starter prompt or command and announces
+success in the page's polite live region. Prompts stay in the browser until
+visitors choose to paste them into their trial. With scripting off, commands
+remain selectable and the trial links work.
 
-## Copy rules
+## Copy and links
 
-The decks are the copy; `plans/brand.md` §3 is the voice. In short: announce, then
-explain in a plain sentence; no comparisons with other products, no "not X, but Y",
-no em dashes, no hype words; measured figures only from `hack/demo/measurements.md`,
-each sentence naming its machine and each page that quotes figures carrying the
-hardware note once; agents are software that builds and changes apps, never
-colleagues; **no page says where xbin runs or who runs it** (no deployment mode);
-**no sandbox technology names** on story pages (home, product, iOS), and the security
-page never names it either; the two calls to action are exactly `ssh xbin@vcpu.sh`
-(first) and `curl -fsSL https://xbin.dev/install.sh | sh`; external links go only to
-`https://github.com/xbin-dev/xbin` (source, docs, issues) and `https://vcpu.sh/xbin`,
-open in the same tab and carry ↗.
+Lead with the user's problem. Show how an agent builds an app, what the
+operator decides and what IT can review. Keep examples clearly labelled.
+Give hardware and test conditions with figures from `hack/demo/measurements.md`.
+
+“Try it free” links directly to `https://vcpu.sh/xbin`. Keep the alternate
+`ssh xbin@vcpu.sh` command under a disclosure. Login and Get Your Workspace
+both link to `https://service.xbin.dev/`. The short open-source self-hosting
+option links to the full instructions on `/install.html`.
 
 ## Assets
 
@@ -203,18 +209,18 @@ open in the same tab and carry ↗.
     its aspect in its mat (`.ph`, `.ph-phone` for a phone screen), `aria-hidden` with
     a visible `<mark data-todo="shot">S-…</mark>` and no alt (the alt goes on the
     capture). The guard counts them, and `make website` refuses to deploy one.
-- **The curve** (`#curve`, visual D-1) is drawn from `data/software-per-year.json`,
-  the series the research pass's history register gives for it (new repositories
-  created on GitHub per year, every point with its source; the 2026 point an
-  annualised rate) and the dated inflection marker. `make website-chart`
-  (`hack/website-chart.mjs`) draws the whole figure into `index.html` between the
-  `<!-- chart D-1 … -->` markers: an SVG stretched to the frame with HTML labels over
-  it, the numbers in a "Show the numbers" table, the figures under it and the caption,
-  so nothing about the chart is written by hand. Edit the data, never the block. The
-  annualised point is reached by a dotted segment with no fill and ends in a hollow
-  square, and the caption says why. A projection (the dashed cobalt "If the curve
-  holds" line, its sentence in the caption and its figure) is drawn only once the data
-  file carries one; until then none of the three exists.
+- **The curve** uses the GitHub Innovation Graph snapshot in
+  `data/github-pushes.json`. Its source URL pins the CSV revision and the
+  SHA-256 covers the downloaded file. Sum public Git pushes by quarter
+  across reporting economies, omitting the EU aggregate to avoid counting
+  member countries twice. Pushes measure activity. They do not measure
+  productivity or establish the cause of the increase.
+  `make website-chart` rebuilds the SVG and its accessible labels offline in
+  `index.html`. The monotone cubic curve passes through each observation.
+  The slider reads the original counts. To refresh, download `data/git_pushes.csv`
+  from a specific commit of `github/innovationgraph` and run
+  `node hack/website-chart.mjs /path/to/git_pushes.csv COMMIT_SHA` with its
+  full 40-character revision. Review and commit the JSON and HTML together.
 - **Media over 1 MiB** (the 12 s film, later) stays out of git: it lives in
   `website/media/` (gitignored) and `media.lock` pins each file's sha256 and source.
 
@@ -281,7 +287,7 @@ The guard, `make website-guard` (`hack/check-website.sh`, no browser; its tests,
   fonts ≤ 200 (every face the CSS declares), first-screen images ≤ 250 (every image
   without `loading="lazy"` counts; a `<picture>` by its largest candidate).
 - **One header, one footer:** the shared blocks identical on every page but for
-  `aria-current` and the Try link's target, and those two right.
+  `aria-current`. Every header links directly to the browser trial.
 - **Images and colours:** every `<img>` has `alt`, `width` and `height`; no hex colour
   outside `tokens.css`, in a `style` attribute or an inline SVG `fill`.
 - **The mark:** `img/mark.svg` and `favicon.svg` are the masters in
@@ -343,7 +349,7 @@ screenshots of every page at 1440 × 900 and 390 × 844 (DPR 2), light and dark.
 
 New with Base Two: `/product.html`, `/security.html`, `/install.html`, `/ios.html`,
 `/404.html`, `/favicon.svg`, `/apple-touch-icon.png`, `/css/`, `/fonts/`, `/img/`,
-`/data/software-per-year.json`, `/js/copy.js`. No longer served: the old site's `/js/` islands, `/vendor/`,
+`/data/github-pushes.json`, `/js/copy.js`, `/js/story.js`, `/js/gallery.js`, `/js/glass.js`. No longer served: the old site's `/js/` islands, `/vendor/`,
 `/shots/` and its IBM Plex fonts (`website/shots/` stays in git for the repository
 README's images: `readme-*.webp`, stills from the demo set, `hack/demo/stills.js`, made
 from its PNGs by `hack/demo/readme-shots.py readme`).

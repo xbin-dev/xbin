@@ -37,9 +37,12 @@ const PRIVACY_TEXT_SHA256 = '10accd0fdb0decef1dca4edf7285a1caaf474aa80b8dbc409f7
 // as above the fold; for a <picture>, its largest candidate).
 const BUDGET = { htmlCss: 60, js: 80, fonts: 200, images: 250 };
 
-// External links the pages may carry (site/shared.md): the source, its docs and
-// issues, and the hosted trial. Anything else is a new URL someone invented.
-const LINKS = [/^https:\/\/github\.com\/xbin-dev\/xbin(\/|$)/, /^https:\/\/vcpu\.sh\/xbin$/];
+// Allow only the project, the trial, the hosted workspace and the chart source.
+const LINKS = [
+  /^https:\/\/github\.com\/xbin-dev\/xbin(\/|$)/, /^https:\/\/vcpu\.sh\/xbin$/,
+  /^https:\/\/service\.xbin\.dev\/$/,
+  /^https:\/\/github\.com\/github\/innovationgraph\/blob\/[a-f0-9]{40}\/data\/git_pushes\.csv$/,
+];
 
 const failures = [];
 const notes = [];
@@ -321,9 +324,8 @@ function chrome() {
     const m = html.match(new RegExp(`<!-- shared ${name}\\b[\\s\\S]*?-->([\\s\\S]*?)<!-- /shared ${name} -->`));
     return m ? m[1] : null;
   };
-  // aria-current marks the page itself, and the Try link's target is #try on the home
-  // page only; everything else is the same on every page.
-  const normalize = (s) => s.replace(/\s+aria-current="page"/g, '').replace(/(\bdata-try\s+href=)"[^"]*"/g, '$1""');
+  // Only the current page can vary in the shared navigation.
+  const normalize = (s) => s.replace(/\s+aria-current="page"/g, '');
   const ref = {};
   for (const page of pages) {
     const html = read(page);
@@ -339,7 +341,7 @@ function chrome() {
         fail(`${name}: the shared ${part} differs from ${ref[part].name}'s at its line ${k + 1}:\n    ${ref[part].name}: ${(a[k] ?? '').trim()}\n    ${name}: ${(c[k] ?? '').trim()}`);
       }
       if (part === 'header') {
-        const want = name === 'index.html' ? '#try' : '/install.html#trial';
+        const want = 'https://vcpu.sh/xbin';
         const got = (b.match(/\bdata-try\s+href="([^"]*)"/) || [])[1];
         if (got !== want) fail(`${name}: the header's Try link goes to ${got ?? 'nowhere'}, not ${want}`);
         for (const m of b.matchAll(/<a href="([^"]*)" aria-current="page">/g)) {

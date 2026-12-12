@@ -393,7 +393,7 @@ website-og:
 	@PLAYWRIGHT_DIR="$(PLAYWRIGHT_DIR)" node hack/website-og.mjs
 
 # Re-draw the home page's curve (visual D-1) into website/index.html from
-# website/data/software-per-year.json (hack/website-chart.mjs): edit the data,
+# website/data/github-pushes.json (hack/website-chart.mjs): edit the data,
 # never the drawn block.
 website-chart:
 	@node hack/website-chart.mjs

@@ -9,7 +9,7 @@
 .nav{margin:0}
 .nav-links{gap:clamp(24px,2.7vw,50px)}
 .nav-links a{font-size:16px}
-.head-row>.btn{padding-inline:21px}
+@media(min-width:981px){.entry .btn{padding-inline:20px}}
 /* Keep the 4:3 fallback crop inside the outer panes on tall and wide screens. */
 .hero{display:grid;grid-template-columns:46% 54%;min-height:clamp(max(590px,39vw + 69px),100svh - 83px,58vw + 65px)}
 .hero-copy{align-self:center;padding:clamp(40px,6vh,92px) 2vw clamp(48px,7vh,112px) var(--edge)}
@@ -43,7 +43,7 @@
 .gallery.expanded{position:fixed;inset:0;z-index:20;border:0}
 body:has(.expanded){overflow:hidden}
 .hero:has(.expanded){grid-template-rows:minmax(0,1fr)}
-#curve{border-width:1px}
+@media(max-width:980px){.nav{margin-left:auto}}
 @media(min-width:901px) and (max-height:745px){
   .hero-copy{padding-block:30px}
   .hero h1{font-size:min(6.18vw,max(58px,10.8vh));margin-block:24px}

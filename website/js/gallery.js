@@ -15,7 +15,8 @@ const captions = [
 const cycle = 14;
 const tau = 2 * Math.PI;
 let index = 0;
-let running = !reduced.matches;
+const saveData = navigator.connection?.saveData || matchMedia('(prefers-reduced-data: reduce)').matches;
+let running = !reduced.matches && !saveData;
 let visible = false;
 let enlarged = false;
 let phase = 0;
@@ -26,8 +27,12 @@ let targetX = 0, targetY = 0, x = 0, y = 0;
 let render;
 let video;
 let movieRequest;
+let slowFrames = 0;
 
 function renderer() {
+  // A touch-only display has no hover input. Use the same scrub-capable
+  // loop as the software renderer and avoid compiling a costly fragment shader.
+  if (matchMedia('(hover: none) and (pointer: coarse)').matches) return null;
   const canvas = document.createElement('canvas');
   // The scene is inside one triangle. Its edges are sampled in glass.js.
   const gl = canvas.getContext('webgl2', {
@@ -101,6 +106,15 @@ function animate(now) {
     return;
   }
   const dt = last ? Math.min((now - last) * .001, .1) : 0;
+  // Measure delivered frames, not a device fingerprint. A persistent
+  // slowdown falls back to the matching clip at the active loop position.
+  slowFrames = dt > .075 && !drag ? slowFrames + 1 : 0;
+  if (slowFrames >= 10) {
+    render = null;
+    stage.querySelector('canvas')?.remove();
+    sync();
+    return;
+  }
   if (!drag) phase = (phase + dt * tau / cycle) % tau;
   x += (targetX - x) * .115;
   y += (targetY - y) * .115;
@@ -244,7 +258,7 @@ play.addEventListener('click', () => {
   sync();
 });
 reduced.addEventListener('change', () => {
-  running = !reduced.matches;
+  running = !reduced.matches && !saveData;
   targetX = targetY = 0;
   sync();
 });

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>xbin: Software has entered its exponential era</title>
-<meta name="description" content="xbin is a workspace where people and AI agents build the systems a company runs on, and where those systems run. Try it free for an hour.">
+<meta name="description" content="Build software with AI agents and run it in the same open-source workspace. Try xbin free in your browser or host it yourself.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0B0C12" media="(prefers-color-scheme: dark)">
@@ -12,7 +12,7 @@
 <meta property="og:url" content="https://xbin.dev/">
 <meta property="og:site_name" content="xbin">
 <meta property="og:title" content="xbin: Software has entered its exponential era">
-<meta property="og:description" content="xbin is a workspace where people and AI agents build the systems a company runs on, and where those systems run. Try it free for an hour.">
+<meta property="og:description" content="Build software with AI agents and run it in the same open-source workspace. Try xbin free in your browser or host it yourself.">
 <meta property="og:image" content="https://xbin.dev/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -25,10 +25,11 @@
 <link rel="stylesheet" href="/css/tokens.css">
 <link rel="stylesheet" href="/css/site.css">
 <link rel="stylesheet" href="/css/gallery.css">
-<noscript><style>.copy,.tools{display:none}</style></noscript>
+<link rel="stylesheet" href="/css/story.css">
+<noscript><style>.copy,.tools,.delay,.inspect svg{display:none}.board{grid-template-columns:1fr}.steps details:not([open])>summary{cursor:pointer}</style></noscript>
 </head>
 <body class="page-home">
-<!-- shared header: the same on every page but for aria-current and the Try link's target (hack/check-website.sh) -->
+<!-- shared header: only aria-current changes between pages -->
 <a class="skip" href="#content">Skip to content</a>
 <div class="era" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 <header class="site-head">
@@ -40,7 +41,7 @@
         <li><a href="/security.html">Security</a></li>
         <li><a href="/install.html">Install</a></li>
         <li><a href="/ios.html">iOS</a></li>
-        <li><a href="https://github.com/xbin-dev/xbin/tree/master/docs">Docs ↗</a></li>
+        <li><a href="https://github.com/xbin-dev/xbin/tree/master/docs">Docs</a></li>
       </ul>
       <details class="menu">
         <summary>Menu</summary>
@@ -49,11 +50,14 @@
           <li><a href="/security.html">Security</a></li>
           <li><a href="/install.html">Install</a></li>
           <li><a href="/ios.html">iOS</a></li>
-          <li><a href="https://github.com/xbin-dev/xbin/tree/master/docs">Docs ↗</a></li>
+          <li><a href="https://github.com/xbin-dev/xbin/tree/master/docs">Docs</a></li>
         </ul>
       </details>
     </nav>
-    <a class="btn btn-primary" data-try href="#try">Try it free</a>
+    <div class="entry">
+      <a class="btn login" href="https://service.xbin.dev/">Login</a>
+      <a class="btn btn-primary" data-try href="https://vcpu.sh/xbin">Try it free</a>
+    </div>
   </div>
 </header>
 <!-- /shared header -->
@@ -64,7 +68,7 @@
       <p class="kicker"><span class="mini" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>The first exponential era workspace</p>
       <h1 id="top-h">Software has<br> entered its<br> exponential<br> era<span>.</span></h1>
       <p class="lead">Agents now make software faster than companies can run it.</p>
-      <p class="actions"><a class="btn btn-primary btn-lg" href="#try">Try it free for an hour</a> <a class="btn btn-secondary btn-lg" href="#install"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m2 4 6 6-6 6m8-1h8"/></svg>Install</a></p>
+      <p class="actions"><a class="btn btn-primary btn-lg" href="https://vcpu.sh/xbin">Try it free for an hour</a> <a class="btn btn-secondary btn-lg" href="https://service.xbin.dev/">Get Your Workspace</a></p>
     </div>
     <div class="gallery" role="group" aria-label="Glass studies">
       <div class="stage">
@@ -80,163 +84,153 @@
     </div>
   </section>
 
-  <section class="sec sec-rule" id="curve" aria-labelledby="curve-h">
-    <div class="wrap">
-      <div class="curve-head">
-        <div>
-          <p class="label">Seventy years</p>
-          <h2 class="h2" id="curve-h">Seventy years of software. Then the curve bent.</h2>
-        </div>
-        <p class="body">For seven decades, software grew as fast as people could write it. Then the first large language models learned to write code too.</p>
-      </div>
-      <figure class="chart" aria-labelledby="curve-cap">
-        <!-- chart D-1: drawn by hack/website-chart.mjs from data/software-per-year.json; edit the data, then run make website-chart -->
-        <p class="chart-y">Software made per year: new repositories created on GitHub per year</p>
-        <div class="chart-frame">
-          <svg class="chart-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none" role="img" aria-labelledby="d1-name">
-            <title id="d1-name">New repositories created on GitHub per year, 2013 to 2026: from 5.5M in 2013 to 121M in the year to August 2025, then 288M in August 2026 (annualised August rate); marked: First large language models, June 2021.</title>
-            <line class="chart-grid" x1="0" x2="1000" y1="750" y2="750" vector-effect="non-scaling-stroke"/><line class="chart-grid" x1="0" x2="1000" y1="500" y2="500" vector-effect="non-scaling-stroke"/><line class="chart-grid" x1="0" x2="1000" y1="250" y2="250" vector-effect="non-scaling-stroke"/><line class="chart-grid" x1="0" x2="1000" y1="0" y2="0" vector-effect="non-scaling-stroke"/>
-            <path class="chart-pre" d="M67.7 1000 L67.7 981.7 L399 893.3 L468.4 853.3 L537.9 800 L589.6 797.5 L589.6 1000 Z"/>
-            <path class="chart-post" d="M589.6 1000 L589.6 797.5 L607.3 796.7 L676.7 714.3 L746.2 673.3 L815.7 640 L879.4 596.7 L879.4 1000 Z"/>
-            <line class="chart-rule" x1="589.6" x2="589.6" y1="0" y2="1000" vector-effect="non-scaling-stroke"/>
-            <path class="chart-line" d="M67.7 981.7 L399 893.3 L468.4 853.3 L537.9 800 L607.3 796.7 L676.7 714.3 L746.2 673.3 L815.7 640 L879.4 596.7" vector-effect="non-scaling-stroke"/>
-            <path class="chart-rate" d="M879.4 596.7 L945.8 40" vector-effect="non-scaling-stroke"/>
+  <section id="curve" class="shift spread" aria-labelledby="shift-h">
+    <div>
+      <h2 class="display" id="shift-h">More code.<br> What changes?</h2>
+      <p class="intro">A problem can matter to thousands of people and still be too small to justify a software project. <strong>xbin gives your team and AI agents one workspace to build and run the missing tool.</strong></p>
+    </div>
+    <figure class="chart" aria-labelledby="chart-title">
+        <!-- chart D-1: generated by make website-chart -->
+        <div class="plot-title"><h3 id="chart-title">Public GitHub pushes per quarter</h3><span>+95% year over year</span></div>
+        <div class="plot" style="--at:100%;--top:18.48%">
+          <svg viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-labelledby="chart-desc">
+            <title id="chart-desc">Public Git pushes grew from 80.8M in 2020 Q1 to 209.2M in 2025 Q2 and 407.6M in 2026 Q2.</title>
+            <defs><path id="series" vector-effect="non-scaling-stroke" d="M0 167.67C13.33 165.4 26.67 160.87 40 160.87C53.33 160.87 66.67 163.86 80 163.86C93.33 163.86 106.67 162.53 120 161.88C133.33 161.23 146.67 160.67 160 159.95C173.33 159.23 186.67 157.49 200 157.49C213.33 157.49 226.67 160.33 240 160.33C253.33 160.33 266.67 158.22 280 157.03C293.33 155.85 306.67 154.39 320 153.19C333.33 151.99 346.67 149.81 360 149.8C373.33 149.78 386.67 149.79 400 149.77C413.33 149.75 426.67 147.07 440 145.83C453.33 144.59 466.67 142.87 480 142.31C493.33 141.75 506.67 141.2 520 141.2C533.33 141.2 546.67 143.47 560 143.47C573.33 143.47 586.67 140.89 600 140.23C613.33 139.56 626.67 139.36 640 138.78C653.33 138.21 666.67 136.68 680 136.68C693.33 136.68 706.67 138.85 720 138.85C733.33 138.85 746.67 134.47 760 132.88C773.33 131.3 786.67 130.93 800 128.92C813.33 126.91 826.67 117.6 840 116.31C853.33 115.01 866.67 115.31 880 114.02C893.33 112.72 906.67 107.21 920 101.3C933.33 95.39 946.67 82.7 960 72.06C973.33 61.43 986.67 48.66 1000 36.96"/></defs>
+            <use href="#series" fill="none" stroke="currentColor" stroke-width="3" vector-effect="non-scaling-stroke"/>
           </svg>
-          <div class="chart-labels" aria-hidden="true">
-            <span class="chart-ytick" style="--y:100.00%">0</span><span class="chart-ytick" style="--y:75.00%">75M</span><span class="chart-ytick" style="--y:50.00%">150M</span><span class="chart-ytick" style="--y:25.00%">225M</span><span class="chart-ytick" style="--y:0.00%">300M</span>
-            <span class="chart-xtick" style="--x:6.94%">2014</span><span class="chart-xtick" style="--x:20.83%">2016</span><span class="chart-xtick" style="--x:34.72%">2018</span><span class="chart-xtick" style="--x:48.61%">2020</span><span class="chart-xtick" style="--x:62.50%">2022</span><span class="chart-xtick" style="--x:76.39%">2024</span><span class="chart-xtick" style="--x:90.28%">2026</span>
-            <span class="chart-marker" style="--x:58.96%">First large language models</span>
-            <i class="chart-dot chart-dot-open" style="--x:94.58%;--y:4.00%"></i>
-            <span class="chart-today" style="--x:94.58%;--y:4.00%">Today<small>annualised August rate</small></span>
-          </div>
+          <div class="scale" aria-hidden="true"><span>500M</span><span>250M</span><span>0</span></div>
+          <div class="years" aria-hidden="true"><span style="left:0%">2020</span><span style="left:16%">2021</span><span style="left:32%">2022</span><span style="left:48%">2023</span><span style="left:64%">2024</span><span style="left:80%">2025</span><span style="left:96%">2026</span></div>
+          <i class="hair"></i><b class="point"></b>
+          <label for="quarter"><span>2026 Q2</span> <strong>407.6M</strong></label>
+          <input id="quarter" aria-label="Explore quarterly GitHub pushes" type="range" min="0" max="25" value="25" data-counts="80818507,97826757,90342286,95305074,100124471,106274154,99170316,107413770,117027199,125509146,125575542,135432974,144228396,147009169,141334665,149427748,153037523,158300927,152879513,167788463,177693914,209236125,214957089,246758015,319841623,407605336" data-ceiling="500000000" hidden>
         </div>
-        <details class="numbers">
-          <summary>Show the numbers</summary>
-          <table>
-            <caption class="sr">New repositories created on GitHub per year (repositories/year). Repositories created in the Octoverse year (12 months ending ~Sep 30; Aug 31 for 2025). 2018 is derived (≈1/3 of 96M). 2026 is an annualised monthly rate, not a full-year total.</caption>
-            <thead><tr><th scope="col">Date</th><th scope="col">New repositories created on GitHub per year</th><th scope="col">Source</th></tr></thead>
-            <tbody>
-            <tr><td class="num">2013-12-23</td><td class="num">5,500,000</td><td>github.blog · &quot;over 5.5M repositories ... created this year alone&quot;</td></tr>
-            <tr><td class="num">2018-09-30</td><td class="num">32,000,000</td><td>github.blog · derived: &quot;one third of all repositories were created in the last 12 months&quot; x 96M</td></tr>
-            <tr><td class="num">2019-09-30</td><td class="num">44,000,000</td><td>github.blog</td></tr>
-            <tr><td class="num">2020-09-30</td><td class="num">60,000,000</td><td>octoverse.github.com</td></tr>
-            <tr><td class="num">2021-09-30</td><td class="num">61,000,000</td><td>octoverse.github.com</td></tr>
-            <tr><td class="num">2022-09-30</td><td class="num">85,700,000</td><td>octoverse.github.com</td></tr>
-            <tr><td class="num">2023-09-30</td><td class="num">98,000,000</td><td>altusintel.com</td></tr>
-            <tr><td class="num">2024-09-30</td><td class="num">108,000,000</td><td>github.blog</td></tr>
-            <tr><td class="num">2025-08-31</td><td class="num">121,000,000</td><td>github.blog</td></tr>
-            <tr><td class="num">2026-08-15</td><td class="num">288,000,000</td><td>github.blog · annualised: &quot;new repositories per month rising to about 24M&quot; x 12 (GitHub, Aug 2026)</td></tr>
-            </tbody>
-          </table>
-        </details>
-        <ul class="figs">
-          <li class="fig"><!-- research register §1 #7 and §3.2: "121M new repos", Sep 2024–Aug 2025 (A); Octoverse 2025, https://github.blog/news-insights/octoverse/octoverse-a-new-developer-joins-github-every-second-as-ai-leads-typescript-to-1/ --><span class="fig-num">121M</span><p class="fig-claim">new repositories on GitHub in Sep 2024–Aug 2025</p></li>
-        </ul>
-        <figcaption class="caption" id="curve-cap">Linear scale. Sources: GitHub, its Octoverse reports of 2018 to 2025 and its blog posts of December 2013 and August 2026, and for 2023 a summary of the Octoverse report (altusintel.com). The dotted end is a rate, not a year: about 24M new repositories in August 2026, times twelve.</figcaption>
+        <figcaption>Source <a href="https://github.com/github/innovationgraph/blob/8d31adc0dd85e8580c2e4659a3c5ddc888abdc44/data/git_pushes.csv">GitHub Innovation Graph</a> · Public repositories in reporting economies</figcaption>
         <!-- /chart D-1 -->
+    </figure>
+  </section>
+
+  <section class="story" id="connection" aria-labelledby="ride-h">
+    <div class="crossing">
+      <div class="setup">
+        <p class="eyebrow"><svg viewBox="0 0 32 20" width="36" height="24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M1 4h7c8 0 8 12 16 12h7M1 16h7c8 0 8-12 16-12h7"/></svg>Interactive example</p>
+        <h2 class="display" id="ride-h">The last train is late.<br>The last bus is <em>on time.</em></h2>
+        <p class="intro">The train operator can see the delay. The bus driver can’t. A few minutes decide whether a passenger gets a ride home.</p>
+        <p class="intro">A dispatcher asks an agent in xbin to connect the two systems.</p>
+        <blockquote>“Show me when passengers will miss the bus. Give them two minutes to reach the stop. Let me hold the bus for up to five minutes.”</blockquote>
+      </div>
+      <figure class="station">
+        <img src="/img/central.webp" width="1600" height="1280" loading="lazy" decoding="async" alt="A miniature Central station. Passengers leave a yellow train and cross the platform to a pink N8 bus.">
+        <svg class="route" viewBox="0 0 1000 800" aria-hidden="true">
+          <path d="M620 357L589 407L596 447L556 508L512 497" pathLength="100"/>
+          <circle cx="620" cy="357" r="10"/><circle cx="512" cy="497" r="10"/>
+        </svg>
+        <span class="stop rail" aria-hidden="true">Train <b>23:13</b></span>
+        <span class="stop bus" aria-hidden="true">N8 <b>23:12</b></span>
+      </figure>
+    </div>
+    <div class="board">
+      <div class="delay">
+        <label for="delay">Train delay <output id="mins" for="delay">4 min</output></label>
+        <input type="range" min="0" max="9" value="4" id="delay" disabled aria-label="Train delay in minutes">
+      </div>
+      <div class="times">
+        <p>Train arrives <b id="arrival">23:13</b></p>
+        <p>At the stop <b id="ready">23:15</b></p>
+        <p>Bus leaves <b id="departure">23:12</b></p>
+      </div>
+      <div class="decision">
+        <p id="outcome" role="status">A three-minute hold gets the passengers home.</p>
+        <button type="button" class="btn" id="hold" hidden>Hold bus 3 min</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="what" class="workspace" aria-labelledby="what-h">
+    <div class="chapter">
+      <h2 class="display" id="what-h">Build it where<br> it runs.</h2>
+      <p class="intro">The agent writes the app. xbin gives it storage, an identity and a place to run. The team can use it in the same workspace, without setting up a server or a release pipeline for every new idea.</p>
+    </div>
+    <div class="tour">
+      <div class="steps">
+        <details name="walk" open data-shot="2" data-alt="A live operations report beside its source code and a terminal in the xbin workspace.">
+          <summary>Start with the work</summary>
+          <p>Describe the rule to an agent, or write it yourself. Each app is a folder with its own Git history. Open the code, a terminal and the running app side by side.</p>
+        </details>
+        <details name="walk" data-shot="5" data-alt="A versioned permission change showing who approved access to a single network destination.">
+          <summary>Decide what it can reach</summary>
+          <p>Give the app access to arrivals and departures. Leave the rest of the network closed. Apps and agents run in separate sandboxes, and every grant is a change IT can review.</p>
+        </details>
+        <details name="walk" data-shot="12" data-alt="An app folder with its page, backend, and configuration in a terminal.">
+          <summary>Save the change once</summary>
+          <p>Tomorrow the footbridge closes. Change the walk to four minutes and save. xbin refreshes every open page. When a backend changes, the new one starts before the old one stops.</p>
+        </details>
+        <details name="walk" data-shot="9" data-alt="The administrator’s read-only view of a team member’s workspace.">
+          <summary>Put people in control</summary>
+          <p>The dispatcher still decides whether the bus waits. Managers assign access by role. IT can see what each person sees and review the audit log.</p>
+        </details>
+        <div class="deep"><a href="/product.html">Explore the product</a><a href="/security.html">Review security</a></div>
+      </div>
+      <figure class="capture">
+        <button class="inspect" type="button" aria-label="Enlarge workspace screenshot" disabled>
+          <img src="/img/shots/S-2-light-800.webp" srcset="/img/shots/S-2-light-800.webp 800w, /img/shots/S-2-light-1600.webp 1600w" sizes="(max-width: 900px) 90vw, 52vw" loading="lazy" decoding="async" width="1600" height="1000" alt="A live operations report beside its source code and a terminal in the xbin workspace.">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg>
+        </button>
+        <figcaption>Inside xbin <span>Workspace</span></figcaption>
       </figure>
     </div>
   </section>
+  <dialog aria-label="Workspace screenshot">
+    <form method="dialog"><button class="btn btn-primary" autofocus>Close</button></form>
+    <div></div>
+  </dialog>
 
-  <section class="sec sec-rule breaks" id="breaks" aria-labelledby="breaks-h">
-    <div class="wrap split">
-      <div>
-        <p class="label">Today</p>
-        <h2 class="h2" id="breaks-h">The old way breaks.</h2>
-      </div>
-      <div>
-        <ul class="ruled">
-          <li>Every new tool needs a team to run it.</li>
-          <li>Every change waits in a queue.</li>
-          <li>Every agent doing a person’s job is one more thing to watch.</li>
-        </ul>
-        <p class="body">Agents make software faster than any of that can keep up. Companies need a new way to build what they run on.</p>
-      </div>
+  <section class="proof" id="measured" aria-labelledby="proof-h">
+    <div>
+      <h2 class="display" id="proof-h">How fast is live?</h2>
+      <p>We measured a page update and tested live changes under load on a 96-core workstation.</p>
+    </div>
+    <div class="facts">
+      <p><strong>&lt;0.35<span>s</span></strong>From save to screen</p>
+      <p><strong>5.39<span>M</span></strong>Reads during 60 updates</p>
+      <p><strong>0</strong>Failed reads</p>
+      <details>
+        <summary>How we measured it</summary>
+        <p>On a 96-core AMD Threadripper PRO 7995WX workstation with 755 GiB of RAM, xbin v0.3.67 took under 0.35 seconds to show a saved page, including a deliberate 0.3-second wait. In the load test, 15 of 2.34 million writes failed during updates. These measurements are from 3 October 2026. Smaller machines were not tested. <a href="/product.html#measured">Full test conditions</a></p>
+      </details>
     </div>
   </section>
 
-  <section class="field field-cobalt" id="idea" aria-labelledby="idea-h">
-    <div class="wrap">
-      <p class="label">The idea</p>
-      <h2 class="statement" id="idea-h">A company is a set of systems that get things made.</h2>
-      <div class="idea-lines">
-        <p>Agents should build those systems.</p>
-        <p>People and agents build them, and no longer operate them.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec what" id="what" aria-labelledby="what-h">
-    <div class="wrap split">
+  <section class="start" id="start" aria-labelledby="start-h">
+    <div class="invitation" id="try">
       <div>
-        <p class="label">What xbin is</p>
-        <h2 class="h3" id="what-h">xbin is a workspace where people and AI agents build the systems a company runs on, and where those systems run.</h2>
+        <h2 class="display" id="start-h">What would<br>you fix first?</h2>
+        <p class="offer-intro">Pick a starting point for your agent or bring your own. The free browser trial lasts one hour. Use sample data and leave out secrets.</p>
       </div>
-      <div>
-        <!-- F-1, the 12 s film in a cobalt mat (site/visuals.md), waits for the product theme (D184):
-             until then the section ships without the film, its tab and its caption. -->
-        <ul class="lines">
-          <li>Describe a change to an agent, or make it yourself. Save, and it is live.</li>
-          <li>Every app and every agent works in its own sandbox and reaches only what someone has granted.</li>
-          <li>A person can have their own copy of an app. Other people cannot read it, and admins do not open it.</li>
-        </ul>
-        <a class="more" href="/product.html">See how it works</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec sec-rule" id="measured" aria-labelledby="measured-h">
-    <div class="wrap">
-      <p class="label">Measured</p>
-      <h2 class="h2" id="measured-h">It works today.</h2>
-      <ul class="figs">
-        <li class="fig">
-          <span class="fig-label">page saved to page on screen</span>
-          <span class="fig-num"><span class="fig-q">under</span>0.35&nbsp;s</span>
-          <p class="fig-claim">On a 96-core workstation, a saved page is on screen in under 0.35&nbsp;s, including a deliberate 0.3&nbsp;s settle.</p>
-        </li>
-        <li class="fig">
-          <span class="fig-label">reads failed in 60 live updates</span>
-          <span class="fig-num"><span class="fig-q" aria-hidden="true">&nbsp;</span>0</span>
-          <p class="fig-claim">On a 96-core workstation, 0 of 5.39 million reads failed across 60 live updates under load, at about 30,000 requests a second.</p>
-        </li>
-        <li class="fig">
-          <span class="fig-label">a person’s own copy, first request</span>
-          <span class="fig-num"><span class="fig-q">under</span>0.3&nbsp;s</span>
-          <p class="fig-claim">On a 96-core workstation, a person’s own copy of a small app starts on their first request in under 0.3&nbsp;s.</p>
-        </li>
-      </ul>
-      <p class="caption measure-note">Measured on a big workstation: an AMD Ryzen Threadripper PRO 7995WX with 96 cores and 755 GiB of RAM, running xbin v0.3.67 on 3 October 2026 alongside other work. Each figure is the slowest sample or the 90th percentile, rounded up. A smaller machine was not measured. Writes that land at the exact moment of an update can fail: 15 of 2.34 million did.</p>
-    </div>
-  </section>
-
-  <section class="band" id="install" aria-labelledby="install-h">
-    <div class="wrap">
-      <h2 class="band-h" id="install-h">Upgrade to exponential era software</h2>
-      <div class="cmds">
-        <div class="cmd cmd-trial" id="try">
-          <h3>Try it free for an hour</h3>
-          <code class="cmd-code" id="cmd-try" tabindex="0">ssh xbin@vcpu.sh</code>
-          <button class="copy" type="button" data-copy="ssh xbin@vcpu.sh" aria-describedby="cmd-try">Copy</button>
-          <p class="cmd-note">All you need is an ssh client.</p>
-          <p class="cmd-link"><a href="https://vcpu.sh/xbin">About the trial ↗</a></p>
+      <div class="offer">
+        <div class="briefs" hidden>
+          <div class="picks" role="group" aria-label="Starter prompts">
+            <button type="button" aria-pressed="true">Transit</button>
+            <button type="button" aria-pressed="false">Operations</button>
+            <button type="button" aria-pressed="false">IT</button>
+            <button type="button" aria-pressed="false">Home lab</button>
+          </div>
+          <p id="prompt" aria-live="polite"></p>
+          <button type="button" class="copy" data-copy="" aria-describedby="prompt">Copy prompt</button>
         </div>
-        <div class="cmd">
-          <h3>Install</h3>
-          <code class="cmd-code" id="cmd-install" tabindex="0">curl -fsSL https://xbin.dev/install.sh | sh</code>
-          <button class="copy" type="button" data-copy="curl -fsSL https://xbin.dev/install.sh | sh" aria-describedby="cmd-install">Copy</button>
-          <p class="cmd-note">The installer prints its plan and asks before it changes anything.</p>
-          <p class="cmd-link"><a href="/install.html">Install guide</a></p>
+        <div class="actions">
+          <a class="btn btn-lg btn-primary" href="https://vcpu.sh/xbin">Try it free in browser</a>
+          <a class="btn btn-lg login" href="https://service.xbin.dev/">Get Your Workspace</a>
         </div>
+        <details class="ssh">
+          <summary>Or start the trial over SSH</summary>
+          <div><code>ssh xbin@vcpu.sh</code><button class="copy" type="button" data-copy="ssh xbin@vcpu.sh">Copy</button></div>
+        </details>
       </div>
     </div>
-  </section>
-
-  <section class="sec sec-rule closing" id="start" aria-labelledby="start-h">
-    <div class="wrap">
-      <h2 class="h2" id="start-h">Build the systems your company runs on.</h2>
-      <p class="body">People and agents build them in xbin. The systems do the work.</p>
-      <p class="actions"><a class="btn btn-primary btn-lg" href="#try">Try it free for an hour</a> <a class="btn btn-secondary btn-lg" href="https://github.com/xbin-dev/xbin/tree/master/docs">Read the docs ↗</a> <a class="btn btn-secondary btn-lg" href="https://github.com/xbin-dev/xbin">Source on GitHub ↗</a></p>
+    <div id="install" class="self">
+      <h3>Prefer to host it yourself?</h3>
+      <p>xbin is <a href="https://github.com/xbin-dev/xbin">open source</a> under MIT or Apache 2.0.</p>
+      <a href="/install.html" class="btn login">Install xbin</a>
     </div>
   </section>
 </main>
@@ -247,7 +241,7 @@
     <div class="foot-grid">
       <div class="foot-brand">
         <div class="foot-lockup"><img src="/img/mark.svg" alt="" width="40" height="40"><img src="/img/wordmark.svg" alt="xbin" width="61" height="24"></div>
-        <p class="foot-def">A workspace where people and AI agents build the systems a company runs on.</p>
+        <p class="foot-def">An open-source workspace where people and AI agents build and run software together.</p>
       </div>
       <div class="foot-col">
         <h2 class="foot-h">Product</h2>
@@ -261,14 +255,15 @@
       <div class="foot-col">
         <h2 class="foot-h">Source and docs</h2>
         <ul>
-          <li><a href="https://github.com/xbin-dev/xbin">Source on GitHub ↗</a></li>
-          <li><a href="https://github.com/xbin-dev/xbin/tree/master/docs">Docs ↗</a></li>
+          <li><a href="https://github.com/xbin-dev/xbin">Source on GitHub</a></li>
+          <li><a href="https://github.com/xbin-dev/xbin/tree/master/docs">Docs</a></li>
         </ul>
       </div>
       <div class="foot-col">
         <h2 class="foot-h">Try</h2>
         <ul>
-          <li><a href="https://vcpu.sh/xbin">Hosted trial ↗</a></li>
+          <li><a href="https://vcpu.sh/xbin">Browser trial</a></li>
+          <li><a href="https://service.xbin.dev/">Get Your Workspace</a></li>
         </ul>
       </div>
       <div class="foot-col">
@@ -285,5 +280,6 @@
 <p class="sr" id="copied" aria-live="polite"></p>
 <script type="module" src="/js/copy.js"></script>
 <script type="module" src="/js/gallery.js"></script>
+<script type="module" src="/js/story.js"></script>
 </body>
 </html>
