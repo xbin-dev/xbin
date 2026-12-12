@@ -1609,7 +1609,7 @@ host's `false` and a sealed vault (answered by the pass); E the previous
 release's shell and root page (`HARNESS_PREV_SCAFFOLD`, default v0.3.89,
 by `git archive`) mounting this sheet, the vault failing on page 1 and
 asked again on page 2, a second tab of the old shell — no gate — and its
-Canvas first screen; F no vault, on a phone, both pages by touch; G–I a
+Canvas first screen; F no vault, on a phone, both pages by touch; G–J a
 temporary demo (D304) — G with the host's model: the login URL ends in
 the workspace as the account `admin` (vault unsealed, the agent on for
 admin alone, one account, recorded by id and uid), a second browser and a
@@ -1617,8 +1617,9 @@ restart land there with no sheet, a cookie the link set before the
 account existed gets the sheet's demo state and no second account; then
 the link's sessions: rotating the owner token (or turning token sign-in
 off) from the link's browser answers 409, rotating it as a bearer signs
-that browser out at once (a reload lands on `/login`), the old link is
-refused and the new one signs in; H without a model: page 2, signed in
+that browser out at once (a reload lands on `/login`, whose note says the
+demo's sign-in link gets them back in), the old link is refused and the
+new one signs in; H without a model: page 2, signed in
 already; I the demo's call held (its status under the words, the sheet's
 layer over the phone drawer's) and answered 500: said in place, Try again
 focused, then completing — and the call's other ends, each in a browser
@@ -1626,7 +1627,8 @@ with the token's cookie from before the account: another tab signing it
 in meanwhile, the answer lost after xbind signed it in, a 409 — never an
 error view or a form, always `admin`; J a demo whose vault was set up
 before it was one: sealed, the sheet's "the vault is locked" left to do,
-Continue. Through G–J an init script (`WATCH`)
+Continue (G–J live in `passes/firstrun-demo.js`, what both halves use in
+`passes/firstrun-lib.js`). Through G–J an init script (`WATCH`)
 observes every document from its first byte, so page 1's form never
 existing is asserted, not sampled: a MutationObserver's records reach it
 before the next paint and hold the inserted nodes themselves (a form
