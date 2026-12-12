@@ -103,19 +103,6 @@ a:hover{text-decoration-thickness:2px}
   .st4{text-box:trim-both ex alphabetic;--pt:.13em;--pb:.13em}
 }
 
-/* ---------- home: the first screen is a diptych, type on paper and the glass hall ---------- */
-.hero{display:grid;grid-template-columns:minmax(0,1fr) clamp(400px,44vw,720px);column-gap:var(--gutter);min-height:clamp(600px,calc(100svh - 72px),880px)}
-/* the stair never runs past its column: all four lines shrink together, never grow
-   ("exponential", the widest line, is 5.48 em in Bricolage 800 plus its 0.3 em of field,
-   at x4 on desktop and x2.25 on phones) */
-.hero-copy{container-type:inline-size;display:flex;flex-direction:column;min-width:0;padding-block:clamp(24px,4.4vh,48px) clamp(32px,6vh,64px)}
-.hero .stair{--s:min(clamp(20px,min(2.2vw,2.92vh),44px),calc((100cqw - var(--edge) - 8px) / 23.3))}
-.kicker{display:flex;align-items:center;gap:var(--s-3);margin:0 0 var(--s-5);padding-left:var(--edge);font:600 15px/1.25 var(--f-display);letter-spacing:.005em}
-.hero-def{margin-top:auto;padding:var(--s-7) var(--s-4) 0 var(--edge)}
-.hero-def .lead{max-width:24em;margin-bottom:var(--s-5);font:600 clamp(18px,.7vw + 11px,22px)/1.3 var(--f-text);letter-spacing:-.005em;text-wrap:balance}
-.hero-photo{position:relative;min-height:420px;background:var(--photo-fallback);overflow:hidden}
-.hero-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:70% 62%}
-
 /* ---------- 02 the curve: the data chart ---------- */
 .curve-head{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:var(--s-5) var(--gutter);align-items:end;margin-bottom:clamp(32px,4vw,56px)}
 .curve-head .body{color:var(--muted)}
@@ -355,17 +342,6 @@ mark[data-todo]{padding:1px 4px;border-radius:var(--r);background:var(--warn-bg)
   .nav-links{display:none}
   .menu{display:block}
   .head-row>.btn{min-height:36px;padding:0 12px;font-size:14px}
-  .hero{display:flex;flex-direction:column;min-height:0}
-  /* phones keep the photograph in the first screen: a strip of floor light, the stair over its edge */
-  .hero-photo{order:-1;height:112px;min-height:0}
-  .hero-photo img{object-position:58% 92%}
-  .hero-copy{position:relative;z-index:1;margin-top:-40px;padding:0 0 var(--s-7)}
-  .hero .stair{order:1;--s:min(clamp(18px,6.6vw,30px),calc((100cqw - var(--edge) - 4px) / 13.1))}
-  .hero .st2{--m:1.5}
-  .hero .st3{--m:2.25}
-  .hero .st4{--m:4.5}
-  .kicker{order:2;margin:var(--s-5) 0 0}
-  .hero-def{order:3;margin-top:0;padding-top:var(--s-4)}
   .curve-head,.split{grid-template-columns:minmax(0,1fr)}
   .chart-frame{aspect-ratio:4 / 3}
   .figs{grid-template-columns:minmax(0,1fr)}
@@ -379,9 +355,6 @@ mark[data-todo]{padding:1px 4px;border-radius:var(--r);background:var(--warn-bg)
   .nf .stair{--s:clamp(22px,8vw,36px)}
   .nf .st2{--m:1.5}
   .nf .st3{--m:2.25}
-}
-@media (max-width:900px) and (prefers-color-scheme:dark){
-  .hero-photo img{object-position:52% 88%}
 }
 @media (max-width:600px){
   .plate dl>div{grid-template-columns:minmax(0,1fr);gap:2px}

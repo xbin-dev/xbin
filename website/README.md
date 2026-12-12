@@ -1,7 +1,7 @@
 # website — xbin.dev
 
 The **xbin.dev** site, in the Base Two brand (D183; the system is `plans/brand.md`).
-Static files and nothing else: plain HTML and CSS, one small ES module, no build
+Static files and nothing else: plain HTML and CSS, plain ES modules, no build
 step, no framework, no CDN. The site sets no cookies, stores nothing (no
 localStorage, sessionStorage or IndexedDB), runs no analytics and loads nothing from
 other sites; every page works without JavaScript. Light or dark follows the visitor's
@@ -17,7 +17,7 @@ python3 -m http.server 9421 --bind 127.0.0.1 --directory website
 
 | Page | Volume | What it is |
 |---|---|---|
-| `index.html` | Announce, then Inform, then Work | The story: the hero (kicker, the stair, the lead, two buttons; the glass hall beside it, a strip of it on phones), `#curve` (the measured series: new repositories created on GitHub per year, 2013 to 2025, and August 2026's annualised rate; its heading and lines were written for a seventy-year chart and wait for the owner's call, D183), `#breaks`, `#idea` (the page's one field band, cobalt), `#what`, `#measured`, `#install` (both commands, the trial first, `#try` on its block), `#start` (the closing call). `id="top"` is the hero. |
+| `index.html` | Announce, then Inform, then Work | The story: the hero with the three selectable glass studies, `#curve` (the measured series: new repositories created on GitHub per year, 2013 to 2025, and August 2026's annualised rate; its heading and lines were written for a seventy-year chart and wait for the owner's call, D183), `#breaks`, `#idea` (the page's one field band, cobalt), `#what`, `#measured`, `#install` (both commands, the trial first, `#try` on its block), `#start` (the closing call). `id="top"` is the hero. |
 | `product.html` | Inform | How xbin works: the hero with the "At a glance" plate beside the h1 and jump links under it, eight parts (`#underneath`, `#workspace`, `#apps`, `#agents`, `#per-person`, `#grants`, `#bx`, `#ios`): the copy and its visual on alternating sides where the visual exists (S-12, S-5, S-4, and the measured figures under `#underneath`), the heading beside the copy where it waits for the product theme (S-2, S-6, S-7, S-10), then `#it`, the measurement plate `#measured`, and the band `#get` (buttons only, the trial first). |
 | `install.html` | Inform | The install guide: the hero, the install command on the band (`#command`), the installer's four steps and S-11 (`#first`), `#requirements` (a plate), the trial command on the band (`#trial`: every other page's "Try it free" links there), `#upgrade`. Strictly paper or ink: in dark its two bands are concrete, not cobalt. |
 | `security.html` | Inform, strictly | For IT (`site/security.md`): the hero beside the facts plate (`#facts`), then `#default-deny`, `#sandboxes`, `#grants` (S-5), `#identity`, `#oversight` (S-9, an interim still), `#per-person`, `#vault`, `#evidence`, `#next`. No field, stair or photograph. |
@@ -42,7 +42,7 @@ Every page carries the same header and footer, written into each page by hand be
 per page: `aria-current="page"` on the page's own link (in both the desktop list and
 the phone menu), and the "Try it free" link (`data-try`), which goes to `#try` on the
 home page and `/install.html#trial` everywhere else. The era stripe above the header
-is 8 px on the home page (`body.page-home`) and 6 px elsewhere. Under 900 px the links
+is 6 px on all pages in this preview. Under 900 px the links
 fold into a `<details>` menu, with no script.
 
 ### Styles
@@ -85,10 +85,33 @@ edge to edge, as it does on phones, draws its focus ring inside
 
 Corners are 2 px wherever one shows; focus is the cyan ring (3 px, 2 px gap) from
 `:focus-visible`, and the root's `scroll-padding-block` (16 px) keeps a focused
-element's ring clear of the viewport's top and bottom edges; motion plays once and is
-off under `prefers-reduced-motion`.
+element's ring clear of the viewport's top and bottom edges; the era stripe plays once. The gallery loop can be paused. Both start still under `prefers-reduced-motion`.
 
-### The one script
+### Glass studies on the home page
+
+The design branch compares three daylight scenes. Open `/?scene=cascade`,
+`/?scene=orbit` or `/?scene=helix` to see one directly. The first is the default.
+Use the scene buttons to switch, drag the artwork horizontally to scrub, or
+pause and expand it for a closer look. Escape returns to the page. Headline
+treatment and gallery layout are isolated in `css/gallery.css`.
+
+`js/gallery.js` starts the renderer only when the gallery is visible and
+motion is enabled. It suspends playback offscreen and in background tabs.
+With WebGL 2 the pointer shifts the camera and sun. The fragment shader in
+`js/glass.js` intersects finite slabs or cylinders, offsets transmitted rays
+for refraction, projects filtered sunlight and approximates bounced colour and
+floor reflections. Colour bleed, window reflections and caustics are art
+directed. There is no full global illumination pass.
+
+The WebP posters in `img/` work without JavaScript. A software-only browser
+loads the selected 14-second muted MP4 loop when motion is enabled. With
+reduced motion the visitor can start playback explicitly. Each movie is
+under 1 MiB. To refresh after a shader change run
+`python3 hack/website-glass.py` from the repository root with Mesa EGL, Pillow,
+ModernGL and FFmpeg with libx264. Use `--stills` for just the posters.
+Run `make website-guard` after regenerating.
+
+### Copy buttons
 
 `js/copy.js` makes the Copy buttons copy, read "Copied" for 1.6 s and say so in the
 page's polite live region (`<p class="sr" id="copied" aria-live="polite">`). Without
@@ -127,9 +150,9 @@ open in the same tab and carry ↗.
   3.5 px (A: 51 × 20, 5 px), the footer's 105 × 30 with `.foot-lockup img+img` 5 px
   (A: 61 × 24, 11 px), `og.html`'s 154 × 44, then `make website-og`. The guard fails on
   a wordmark `<img>` whose sizes do not fit the file in use.
-- **The glass hall:** the generated masters, with their prompts and reports, are in
+- **The original glass hall:** the generated masters, with their prompts and reports, are in
   `art/` (`hall-day.jpg` and `hall-night.jpg`, both 2736 × 1536, with the `.json` beside
-  each). `art/` itself is not served. The files the hero loads are in `img/`, written
+  each). `art/` itself is not served. The original hero files are in `img/`, written
   from the masters by `make website-images` (`hack/website-images.py`, Pillow with
   AVIF) as AVIF with a JPEG fallback, at 1× and 2×:
   - the square the hero's portrait column shows (`hall-{day,night}-880` and `-1536`), the

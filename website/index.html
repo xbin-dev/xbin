@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://xbin.dev/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The headline “Software has entered its exponential era.” set on yellow, green, magenta and cobalt bands beside a gallery of coloured glass, with the command to try xbin.">
+<meta property="og:image:alt" content="The headline “Software has entered its exponential era.” on four coloured bands beside a gallery of glass, with the command to try xbin.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -24,7 +24,8 @@
 <link rel="preload" href="/fonts/instrument-sans-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/tokens.css">
 <link rel="stylesheet" href="/css/site.css">
-<noscript><style>.copy{display:none}</style></noscript>
+<link rel="stylesheet" href="/css/gallery.css">
+<noscript><style>.copy,.tools{display:none}</style></noscript>
 </head>
 <body class="page-home">
 <!-- shared header: the same on every page but for aria-current and the Try link's target (hack/check-website.sh) -->
@@ -61,23 +62,21 @@
   <section class="hero" id="top" aria-labelledby="top-h">
     <div class="hero-copy">
       <p class="kicker"><span class="mini" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>The first exponential era workspace</p>
-      <h1 class="stair" id="top-h"><span class="st1">Software has</span> <span class="st2">entered its</span> <span class="st3">exponential</span> <span class="st4">era.</span></h1>
-      <div class="hero-def">
-        <p class="lead">Agents now make software faster than companies can run it.</p>
-        <p class="actions"><a class="btn btn-primary btn-lg" href="#try">Try it free for an hour</a> <a class="btn btn-secondary btn-lg" href="#install">Install</a></p>
-      </div>
+      <h1 id="top-h">Software has<br> entered its<br> exponential<br> era<span>.</span></h1>
+      <p class="lead">Agents now make software faster than companies can run it.</p>
+      <p class="actions"><a class="btn btn-primary btn-lg" href="#try">Try it free for an hour</a> <a class="btn btn-secondary btn-lg" href="#install"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m2 4 6 6-6 6m8-1h8"/></svg>Install</a></p>
     </div>
-    <div class="hero-photo">
-      <picture>
-        <source media="(max-width: 900px) and (prefers-color-scheme: dark)" type="image/avif" srcset="/img/hall-night-strip-900.avif 900w, /img/hall-night-strip-1800.avif 1800w" sizes="100vw">
-        <source media="(max-width: 900px) and (prefers-color-scheme: dark)" srcset="/img/hall-night-strip-900.jpg 900w, /img/hall-night-strip-1800.jpg 1800w" sizes="100vw">
-        <source media="(max-width: 900px)" type="image/avif" srcset="/img/hall-day-strip-900.avif 900w, /img/hall-day-strip-1800.avif 1800w" sizes="100vw">
-        <source media="(max-width: 900px)" srcset="/img/hall-day-strip-900.jpg 900w, /img/hall-day-strip-1800.jpg 1800w" sizes="100vw">
-        <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="/img/hall-night-880.avif 880w, /img/hall-night-1536.avif 1536w" sizes="880px">
-        <source media="(prefers-color-scheme: dark)" srcset="/img/hall-night-880.jpg 880w, /img/hall-night-1536.jpg 1536w" sizes="880px">
-        <source type="image/avif" srcset="/img/hall-day-880.avif 880w, /img/hall-day-1536.avif 1536w" sizes="880px">
-        <img src="/img/hall-day-880.jpg" srcset="/img/hall-day-880.jpg 880w, /img/hall-day-1536.jpg 1536w" sizes="880px" width="880" height="880" alt="Sheets of yellow, green, magenta and cobalt glass hanging in a concrete hall, laying coloured light across the floor." fetchpriority="high">
-      </picture>
+    <div class="gallery" role="group" aria-label="Glass studies">
+      <div class="stage">
+        <img src="/img/cascade.webp" width="1664" height="1248" fetchpriority="high" alt="Four suspended panes of yellow, green, magenta and cobalt glass cast overlapping pools of light across concrete.">
+      </div>
+      <div class="tools" role="group" aria-label="Select a scene">
+        <button data-scene="cascade" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 21H3V10h5m5 11H8V6h5m0-3h8v18h-8z"/></svg>Cascade</button>
+        <button data-scene="orbit" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="8" cy="12" r="6"/><circle cx="15" cy="12" r="7"/></svg>Orbit</button>
+        <button data-scene="helix" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Helix</button>
+        <button class="play" aria-label="Pause motion"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 4v16m8-16v16" stroke-width="3"/></svg></button>
+        <button class="expand" aria-label="Expand scene"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6" stroke-width="2"/></svg></button>
+      </div>
     </div>
   </section>
 
@@ -285,5 +284,6 @@
 <!-- /shared footer -->
 <p class="sr" id="copied" aria-live="polite"></p>
 <script type="module" src="/js/copy.js"></script>
+<script type="module" src="/js/gallery.js"></script>
 </body>
 </html>
