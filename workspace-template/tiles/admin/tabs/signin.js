@@ -6,7 +6,7 @@
  * policy. Settings arrive as properties; every save goes through
  * /auth-settings and the router reloads on bx-admin-refresh.
  */
-import { LitElement, html, nothing } from 'lit';
+import { LitElement, html, css, nothing } from 'lit';
 import { xbinApi as api } from '/vendor/bx-kit.js';
 import { base } from '../admin-css.js';
 import { groupsDatalist, WithRouter, ruleFor, agoCoarse } from '../shared.js';
@@ -20,7 +20,8 @@ export class BxAdminSignin extends WithRouter(LitElement) {
     _ssoTest: { state: true }, // last "test connection" result (null | {busy} | report)
     _err: { state: true },     // the last API refusal (also reported to the router's slot)
   };
-  static styles = [base];
+  // (a flag, a command, a file name in the prose: one word, never broken at its hyphen or its ?)
+  static styles = [base, css`.mono.nw { white-space: nowrap; }`];
 
   async _setTokenLogin(disabled) {
     try {
@@ -48,9 +49,9 @@ export class BxAdminSignin extends WithRouter(LitElement) {
           @change=${(e) => this._setTokenLogin(e.target.checked)}>
         <span>
           <b>Disable token-URL login.</b> Turns off the bootstrap
-          <span class="mono">/login?token=…</span> URL and the owner-token cookie —
-          everyone signs in with an account. The <span class="mono">bx</span> CLI
-          token (<span class="mono">Authorization: Bearer</span>) is unaffected.
+          <span class="mono nw">/login?token=…</span> URL and the owner-token cookie —
+          everyone signs in with an account. The <span class="mono nw">bx</span> CLI
+          token (<span class="mono nw">Authorization: Bearer</span>) is unaffected.
           ${off ? html`<br><span class="muted">Token login is off. Uncheck to allow it again.</span>`
             : !s.hasAdminUser ? html`<br><span class="muted">Create an admin user first.</span>`
             : !canDisable ? html`<br><span class="muted">Sign in as an admin user (not the root token) to enable this.</span>`
@@ -59,10 +60,10 @@ export class BxAdminSignin extends WithRouter(LitElement) {
       </label>
       <div style="margin-top:12px; max-width:52ch">
         <button class="act" @click=${() => this._rotateToken()}>rotate owner token</button>
-        <span class="muted"> Replaces <span class="mono">.xbin/token</span> — the old
+        <span class="muted"> Replaces <span class="mono nw">.xbin/token</span> — the old
         token (and any leaked copy, e.g. in pre-2026-07-09 agent transcripts)
         stops working immediately. Update host-side
-        <span class="mono">XBIN_TOKEN</span> afterwards.</span>
+        <span class="mono nw">XBIN_TOKEN</span> afterwards.</span>
       </div>
       ${this._tokenBox()}
       ${this._ssoView(s.sso)}
@@ -114,7 +115,7 @@ export class BxAdminSignin extends WithRouter(LitElement) {
           </div>`
           : html`<div class="muted" style="margin-bottom:6px">Off — accounts sign in with passwords.
             Configure a provider to put a "Sign in with …" button on the login page.
-            Requires the daemon flag <span class="mono">--external-url</span>${c.externalUrl ? html` (set: <span class="mono">${c.externalUrl}</span>)` : ' (not set)'}.</div>`}
+            Requires the daemon flag <span class="mono nw">--external-url</span>${c.externalUrl ? html` (set: <span class="mono">${c.externalUrl}</span>)` : ' (not set)'}.</div>`}
         <select @change=${(e) => { this._ssoPreset = e.target.value; this._ssoTest = null; this.requestUpdate(); }}>
           ${presets.map(([v, l]) => html`<option value=${v} ?selected=${preset === v}>${l}</option>`)}
         </select>
@@ -141,7 +142,7 @@ export class BxAdminSignin extends WithRouter(LitElement) {
           ${this._groupsSeenView(c)}
           <div class="muted" style="margin-top:6px">Users match by the <b>email</b> on their account
             (the users table row menu's <b>set email</b>, the add-user form's <b>sign-in: SSO</b> mode for
-            pre-provisioning, or <span class="mono">bx user add --sso --email</span>); unknown emails
+            pre-provisioning, or <span class="mono nw">bx user add --sso --email</span>); unknown emails
             under an allowed domain are auto-provisioned as role <b>user</b> with the
             <b>new accounts</b> defaults (organisations tab — never admin). Org membership from IdP groups
             is set per org (organisations tab › <b>IdP groups → members</b>). GitHub uses the

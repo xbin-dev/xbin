@@ -284,7 +284,8 @@ export const usersCss = css`
     details.menu > .items button.rm { color: var(--bx-danger); }
     details.menu > .items button:disabled { opacity: .45; cursor: not-allowed; }
     details.menu > .items hr { border: 0; border-top: 1px solid var(--bx-border); margin: 4px 0; }
-    /* users table */
+    /* users table (a display name of two short words keeps its line: the column is at least a dozen characters wide) */
+    td.user { min-width: 12ch; }
     td.user .sub { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); color: var(--bx-muted); }
     .pill.off { color: var(--bx-danger); border-color: var(--bx-danger); }
     .pill.sync { border-style: dashed; }   /* membership / role synced from an IdP group */
@@ -396,6 +397,7 @@ export const runtimeCss = css`
     .sbxmode.namespace { color: var(--bx-ok); border-color: var(--bx-ok); }
     .sbxmode.host { color: var(--bx-warn); border-color: var(--bx-warn); }
     .sbxmode.idle { opacity: .6; }
+    .sbxmode + .hint { white-space: nowrap; } /* "when it starts": one phrase, on one line under the badge */
     .detail { border-top: 1px solid var(--bx-border); padding: 8px 12px; background: var(--bx-panel-2);
       display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
     .detail h5 { margin: 0 0 4px; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro);
