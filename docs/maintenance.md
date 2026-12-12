@@ -1732,8 +1732,9 @@ Rules that keep it cheap to maintain:
   `bx-frame[src="apps/x"] .pop` reaches into a frame.
 - **Terminal windows**: the pickers of the session in view live on the
   window's status bar (D202), and only while it has a session; a window
-  under 640 px folds them into one chip's menu. `showPickers(page, src)`
-  opens that menu in a narrow window (an empty window has no pickers: a
+  under 640 px, or one whose bar doesn't fit them, folds them into one
+  chip's menu (`testApi().narrow` says so). `showPickers(page, src)`
+  opens that menu in a folded window (an empty window has no pickers: a
   pass that wants them starts a session first), and `PICKERS` scopes a
   selector to the status bar; never assume `.titlebar select.scope`. A
   session's element is in the window's stage, not in its pane: find it by

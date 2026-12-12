@@ -4990,11 +4990,13 @@ here: cut from the old end, never reword.
     row is full, what gives way is said in its rules: on a window's
     status bar a short session name ("Bash", "left") never shrinks — the
     network and target pickers, the live reload chip's words and a long
-    name do, each to a floor, their whole text in a tooltip (not the
-    narrow window's fold moved from 640 to 768px: a window between would
-    lose its tool strip's words and its pickers, which fit there). A
-    short label is never cut; a long one ellipsizes with a way to read
-    it; a sentence wraps.
+    name do, each to a floor, their whole text in a tooltip; where the
+    bar still doesn't fit, it folds (its pickers in one chip, as a narrow
+    window's) — measured after a render, not at a width: moving the
+    narrow window's 640px to 768 would have taken the tool strip's words
+    and the side panel's place from windows that fit them. A short label
+    is never cut; a long one ellipsizes with a way to read it; a sentence
+    wraps.
   - **The app** (iOS) bundles Atkinson Hyperlegible Next 800 for large
     titles and Atkinson Hyperlegible Mono 500 and 800 for terminals and
     code, made from the same files (instantiated, merged, renamed).

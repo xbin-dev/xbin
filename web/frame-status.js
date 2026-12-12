@@ -15,7 +15,8 @@
  * sandbox: the tile's controls only. With no session, no pickers at all.
  *
  * A narrow window (under 640 px, and the phone's sheet) folds the session's
- * pickers into one chip whose menu holds the same choices; the live reload
+ * pickers into one chip whose menu holds the same choices, and so does a
+ * wider one whose full bar doesn't fit (folded, fitStatus); the live reload
  * chip stays on the bar in its compact form, so its state never hides.
  * The classes stay those the pickers had on the title bar (select.scope,
  * button.vm, button.upgrade, …).
