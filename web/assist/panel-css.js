@@ -35,10 +35,11 @@ export const assistCss = css`
   .sec { font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
     text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
   .files { display: grid; gap: 2px; max-height: 30vh; overflow-y: auto; }
-  .file { display: flex; align-items: center; gap: 8px; min-height: var(--bx-row, 28px); padding: 0 6px; text-align: left; width: 100%; box-sizing: border-box;
+  /* a file's row: its name keeps 12 characters' room beside the counts and the state, or they go under it */
+  .file { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: var(--bx-row, 28px); padding: 0 6px; text-align: left; width: 100%; box-sizing: border-box;
     background: none; border: 0; border-radius: var(--bx-radius, 2px); color: var(--bx-text, #E9EAF0); cursor: pointer; }
   .file:hover { background: var(--bx-hover, #2A2B34); }
-  .file .p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  .file .p { flex: 1 1 12ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-size: var(--bx-mono-size, 13px); }
   .file .n { flex: none; font-variant-numeric: tabular-nums; color: var(--bx-muted, #A3A6B6); }
   .file .n .a { color: var(--bx-diff-add, #5EDBA5); }
