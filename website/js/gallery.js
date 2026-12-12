@@ -29,6 +29,7 @@ let movieRequest;
 
 function renderer() {
   const canvas = document.createElement('canvas');
+  // The scene is inside one triangle. Its edges are sampled in glass.js.
   const gl = canvas.getContext('webgl2', {
     antialias: false, depth: false, alpha: false, powerPreference: 'low-power',
     failIfMajorPerformanceCaveat: true
@@ -63,7 +64,8 @@ function renderer() {
   }
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 512, 512, 0, gl.RED, gl.UNSIGNED_BYTE, pixels);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   stage.append(canvas);
   canvas.addEventListener('webglcontextlost', () => {
@@ -74,7 +76,9 @@ function renderer() {
   return () => {
     const w = stage.clientWidth, h = stage.clientHeight;
     if (!w || !h) return;
-    const scale = Math.min(Math.max(1.55, window.devicePixelRatio), Math.sqrt((running ? 1650000 : 3600000) / (w*h)));
+    // At 1x display density use a full 2x grid when the pixel budget allows.
+    const budget = running ? 2073600 : 4096000;
+    const scale = Math.min(Math.max(2, window.devicePixelRatio), Math.sqrt(budget / (w*h)));
     const width = Math.round(w * scale), height = Math.round(h * scale);
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;

@@ -97,11 +97,17 @@ treatment and gallery layout are isolated in `css/gallery.css`.
 
 `js/gallery.js` starts the renderer only when the gallery is visible and
 motion is enabled. It suspends playback offscreen and in background tabs.
-With WebGL 2 the pointer shifts the camera and sun. The fragment shader in
-`js/glass.js` intersects finite slabs or cylinders, offsets transmitted rays
-for refraction, projects filtered sunlight and approximates bounced colour and
-floor reflections. Colour bleed, window reflections and caustics are art
-directed. There is no full global illumination pass.
+With WebGL 2 the pointer shifts the camera and sun. In `js/glass.js`, a single
+window in world space lights the walls, floor and bevels and appears in
+reflections on the glass. Camera and sun rays visit panes in distance order,
+shifting sideways as they refract. Each crossing attenuates six wavelength
+bands according to the path length through the glass. The optical densities
+are tuned to the brand colours. The room gets a soft contribution from
+each pane and its sunlit footprint, an approximation of indirect light.
+
+The shader takes four subpixel samples near silhouettes and high-contrast
+edges and averages them in linear light. Mipmaps filter the concrete grain
+at a distance. The generator and live view use the same noise seed and shader.
 
 The WebP posters in `img/` work without JavaScript. A software-only browser
 loads the selected 14-second muted MP4 loop when motion is enabled. With

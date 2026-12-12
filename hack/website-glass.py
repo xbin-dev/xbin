@@ -35,6 +35,7 @@ def setup():
         state = (1664525 * state + 1013904223) & 0xFFFFFFFF
         noise.append(state >> 24)
     grain = context.texture((512, 512), 1, bytes(noise))
+    grain.build_mipmaps()
     grain.use()
     program["pointer"].value = (0.0, 0.0)
     return context, program, triangle, grain
@@ -48,8 +49,8 @@ def encode(destination, read_frame):
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "rawvideo",
             "-video_size", f"{FRAME[0]}x{FRAME[1]}", "-pix_fmt", "rgb24",
             "-framerate", str(FPS), "-i", "-", "-an", "-vf",
-            "vflip,scale=1024:768:flags=lanczos,format=yuv420p",
-            "-c:v", "libx264", "-preset", "medium", "-b:v", "548k",
+            "vflip,scale=1024:768:flags=bicubic+accurate_rnd,format=yuv420p",
+            "-c:v", "libx264", "-preset", "slow", "-b:v", "548k",
             "-maxrate", "655k", "-bufsize", "780k", "-movflags", "+faststart",
             str(movie),
         ]
