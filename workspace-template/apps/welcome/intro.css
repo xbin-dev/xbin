@@ -128,7 +128,7 @@
 .stat .v b { font-weight: 600; }
 .main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 6px; min-height: 0; }
 .chart { display: flex; flex-direction: column; gap: 5px; padding: 6px 7px 5px; border: 1px solid var(--bx-border); min-height: 0; min-width: 0; }
-.ch-t { flex: none; font-weight: 600; white-space: nowrap; overflow: hidden; }
+.ch-t { flex: none; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plot { position: relative; flex: 1; min-height: 0; border-bottom: 1px solid var(--bx-border-strong); }
 .plot .gl { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--bx-border); }
 .bars, .ticks { display: flex; gap: 9%; padding: 0 5px; }
