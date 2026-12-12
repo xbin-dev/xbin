@@ -34,6 +34,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     its header keeps its title whole; a width a person kept below 432px
     opens at 432px. A shell that makes room on `bx-agent-dock {open,
     width}` has nothing to do.
+  - **A tile window's status bar never cuts a short word**: a session's
+    short name, the tile API and GPU pickers stay whole; the network and
+    target pickers, the live reload chip and a long name give way first,
+    and where the bar still doesn't fit it folds its pickers into one
+    chip, as a window under 640px does ([elements.md](/docs/elements.md)).
   - **Weights are written as before.** `font-weight: 400` draws the text
     weight and `600`, `700` or `<b>` the strong one: the families are
     served as the cuts the design draws in (Atkinson's 450 and 780; mono
