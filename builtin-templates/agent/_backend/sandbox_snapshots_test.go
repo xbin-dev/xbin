@@ -9,6 +9,18 @@ import (
 	"time"
 )
 
+// taskAtWork and taskAtRest fake a task at work in its sandbox, and take the
+// fake away. Not with status 'running': that is the state the engine owes a
+// turn in, and whenever it looks at such a run — a project job ending kicks
+// it — it runs the turn and rests the run again, so the fake was gone
+// under the test (a second model call, the sandbox quiet, the snapshot
+// taken: one run in 25 on two cores). A run that sleeps until a time that
+// doesn't come is as busy to sandboxBusyWhy, and the engine leaves it.
+const (
+	taskAtWork = `UPDATE runs SET status='sleeping', wake_at=4102444800 WHERE id=?`
+	taskAtRest = `UPDATE runs SET status='idle', wake_at=0 WHERE id=?`
+)
+
 // A fork base is taken only while the project's sandbox is quiet: a task at
 // work there, a command, a busy coding agent each hold it off — the loop
 // doesn't ask, the worker's own job gives up, a person's ask waits — and
@@ -34,7 +46,7 @@ func TestSnapshotOnlyWhenQuiet(t *testing.T) {
 		args   []any
 		reason string
 	}{
-		{"a task at work", `UPDATE runs SET status='running' WHERE id=?`, `UPDATE runs SET status='idle' WHERE id=?`, []any{runID}, "task"},
+		{"a task at work", taskAtWork, taskAtRest, []any{runID}, "task"},
 		{"a command", `INSERT INTO sandbox_jobs (root_id, job, run_id, ref, command, state, created_ms) VALUES (999, 1, 999, ?, 'make', 'running', 1)`,
 			`DELETE FROM sandbox_jobs WHERE root_id=999`, []any{ref}, "command"},
 		{"a coding agent", `INSERT INTO harness_sessions (run_id, root_id, ref, state, prompt_state) VALUES (998, 998, ?, 'live', 'sent')`,
@@ -151,12 +163,12 @@ func TestSnapshotOnlyWhenQuiet(t *testing.T) {
 	_, _ = d.q.Exec(`UPDATE projects SET fork_snap_ms=? WHERE id=?`, nowMs(), p.ID)
 
 	// now: taken while a task works, a new one, the old one deleted
-	_, _ = d.q.Exec(`UPDATE runs SET status='running' WHERE id=?`, runID)
+	_, _ = d.q.Exec(taskAtWork, runID)
 	if w := callAs(t, fx.mux, asAlice, "POST", fmt.Sprintf("/projects/%d/fork-base", p.ID), map[string]any{"now": true}); w.Code != 202 {
 		t.Fatalf("POST fork-base now: %d %s", w.Code, w.Body)
 	}
 	waitJobsDone(t, fx.projFix, p.ID)
-	_, _ = d.q.Exec(`UPDATE runs SET status='idle' WHERE id=?`, runID)
+	_, _ = d.q.Exec(taskAtRest, runID)
 	now, _ := d.getProject(p.ID)
 	if now.ForkSnap == "" || now.ForkSnap == cur.ForkSnap || snaps() != 2 {
 		t.Fatalf("now: snap %q (was %q), %d snapshot calls; %s", now.ForkSnap, cur.ForkSnap, snaps(), jobsDump(d, p.ID))
