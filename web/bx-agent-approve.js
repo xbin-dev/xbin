@@ -247,7 +247,7 @@ export class BxAgentApprove extends LitElement {
     .choice .ct b { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
     .dur { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--bx-border, #33353F); }
-    .foot .when { flex: 1; min-width: 120px; }
+    .foot .when { flex: 1; min-width: 11.5em; } /* "expires in 23 h 57 min" on one line (120px before D305's wider type) */
     .brief { max-height: 220px; }
     .pick { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .pick select { max-width: 100%; }

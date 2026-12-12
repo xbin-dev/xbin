@@ -34,7 +34,8 @@ export const signinCss = css`
   .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .row form { display: contents; }
   form.paste { display: flex; flex-direction: column; gap: 8px; }
-  .msg { flex: 1; min-width: 0; }
+  /* the message keeps a reading width beside the buttons; where the row has less, the buttons go under it */
+  .msg { flex: 1 1 16em; min-width: 0; }
   .msg bx-icon { color: var(--bx-warn, #F2994A); margin-right: 6px; }
   :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px);
     box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }

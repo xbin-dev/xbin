@@ -19,14 +19,16 @@ export const agentCss = css`
      engine (Safari has no native scroll anchoring) */
   .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; overflow-anchor: none; }
   .foot { flex: none; border-top: 1px solid var(--bx-border, #33353F); padding: 8px 12px; position: relative; }
+  /* the status line: a part that doesn't fit goes under the others whole, never squeezed into a column beside
+     them; an error's long path breaks anywhere */
   .status { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-variant-numeric: tabular-nums; color: var(--bx-muted, #A3A6B6);
-    display: flex; align-items: center; gap: 8px; margin-bottom: 6px; min-height: 16px; }
+    display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-bottom: 6px; min-height: 16px; }
   /* the session's state: an 8px square beside its word (R2, R6) */
   .status .dot { width: 8px; height: 8px; background: var(--bx-muted, #A3A6B6); flex: none; }
   .status .dot.running, .status .dot.waiting_permission { background: var(--bx-warn, #F2994A); }
   .status .dot.idle { background: var(--bx-ok, #A3CF5E); }
   .status .dot.error, .status .dot.exited { background: var(--bx-danger, #FF7A7A); }
-  .status .err { color: var(--bx-danger, #FF7A7A); }
+  .status .err { color: var(--bx-danger, #FF7A7A); min-width: 0; overflow-wrap: anywhere; }
   .status .signin-chip.warn { color: var(--bx-warn, #F2994A); }
   .status bx-agent-signin.signins { margin-left: auto; }
   .status button.trust-again { background: none; border: 0; padding: 0; min-height: 0; color: var(--bx-accent, #8C9BFF); font: inherit; letter-spacing: inherit; text-decoration: underline; cursor: pointer; }

@@ -259,7 +259,7 @@ export const chatCssText = `
   .bxc-perm button.bxc-explicit { background: var(--bx-panel, #1F2028); border-color: var(--bx-danger, #FF7A7A); color: var(--bx-danger, #FF7A7A); }
   .bxc-perm button.bxc-explicit:hover { background: var(--bx-danger-bg, #3A2B32); }
   .bxc-perm button.bxc-explicit bx-icon { margin-right: 6px; }
-  .bxc-perm .bxc-settled-by { color: var(--bx-muted, #A3A6B6); font: ${F.meta}; }
+  .bxc-perm .bxc-settled-by { color: var(--bx-muted, #A3A6B6); font: ${F.meta}; white-space: nowrap; }
   .bxc-ask .bxc-field { border-top: 1px solid var(--bx-border, #33353F); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
   .bxc-ask .bxc-field a { color: var(--bx-link, #8C9BFF); overflow-wrap: anywhere; } /* a question that is a page to open */
   .bxc-ask .bxc-fh { font-weight: 600; }
