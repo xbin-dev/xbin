@@ -5007,7 +5007,10 @@ here: cut from the old end, never reword.
     the page reloads), a lost answer after the swap (now found by asking
     who the browser is), a 409 with no way out (now the workspace as it
     is), a sealed vault passed over in silence (now said as what is
-    left).
+    left). The browser pass then showed what a person sees when the token
+    is rotated under them: after a reload, a sign-in form asking for a
+    password they never had — so in a demo the sign-in page says to open
+    the link again.
   - Tests: `internal/tempdemo` (the file, 0600, a passphrase kept before
     it is used), `internal/boot/tempdemo_test.go` (a real boot: the link,
     the sheet's call, a second browser, a restart, the knob taken away;

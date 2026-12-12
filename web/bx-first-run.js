@@ -232,7 +232,8 @@ export class BxFirstRun extends LitElement {
       if (owes(mark, me)) { this._f = { ...this._f, id: me }; await this._toModel(); return; }
       if (who.ok) owed.clear(); // another account's, or the token's: not owed here
     }
-    const [v, l, w, c, fr] = await Promise.all([call('/vault-status'), call('/llm'), call('/delegate/workspace'), call('/llm/config'), call('/first-run')]);
+    const [v, l, w, c, fr1] = await Promise.all([call('/vault-status'), call('/llm'), call('/delegate/workspace'), call('/llm/config'), call('/first-run')]);
+    const fr = fr1.ok ? fr1 : await call('/first-run'); // asked once more: whether this is a temporary demo decides if a form is drawn at all
     this.plan = plan({ vault: v.ok ? v.data : null, llm: l.ok ? l.data : null, ws: w.ok ? w.data : null, cfg: c.ok ? c.data : null });
     if (fr.ok && fr.data && fr.data.demo) {
       // a temporary demo: nothing is asked — and where its state moved on since the shell looked (another tab

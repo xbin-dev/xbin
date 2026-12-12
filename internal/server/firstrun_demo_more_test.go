@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -224,5 +225,42 @@ func TestDemoSessionsEndWithTheLink(t *testing.T) {
 		if p := probe(t, h, own); p.User != "admin" {
 			t.Fatalf("%s: the account's own session ended too: %+v", how, p)
 		}
+	}
+}
+
+// The sign-in page says how a demo's person gets back in — they have no
+// password to type there — and says it only where that is true.
+func TestDemoSignInPageNamesTheLink(t *testing.T) {
+	page := func(h http.Handler) string {
+		w := serve(h, httptest.NewRequest("GET", "/login", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("the sign-in page: %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	const words = "temporary demo workspace"
+	h, s, st, _ := demoServer(t)
+	tok := s.Auth.OwnerTokenValue()
+	if strings.Contains(page(h), words) {
+		t.Fatal("no account yet: nothing to get back in to")
+	}
+	demoFirstRun(t, h, tok)
+	if !strings.Contains(page(h), words) {
+		t.Fatal("a demo whose account the link signs in to: the page names the link")
+	}
+	if strings.Contains(page(h), tok) {
+		t.Fatal("the sign-in page shows the token")
+	}
+	if err := st.SetTokenLoginDisabled(true); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(page(h), words) {
+		t.Fatal("token sign-in is off: the link it names would be refused")
+	}
+	// an ordinary workspace says nothing of demos
+	h2, _, st2 := frServer(t)
+	makeAda(t, st2, users.User{})
+	if strings.Contains(page(h2), words) {
+		t.Fatal("no demo: the page speaks of one")
 	}
 }

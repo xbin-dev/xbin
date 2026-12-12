@@ -579,7 +579,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		note = pageAlert("info", `Password sign-in is reserved for workspace admins — everyone else uses `+
 			html.EscapeString(SSOButtonLabel(s.ssoConfig()))+`.`)
 	}
-	page = strings.ReplaceAll(page, "{{PWNOTE}}", note+loginNextField(r)) // ?next= rides the form (loginnext.go)
+	page = strings.ReplaceAll(page, "{{PWNOTE}}", note+s.demoLoginNote()+loginNextField(r)) // ?next= rides the form (loginnext.go); a demo's way back (firstrun_demo.go)
 	_, _ = w.Write([]byte(page))
 }
 

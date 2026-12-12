@@ -158,6 +158,17 @@ func (s *Server) linkSession(r *http.Request, tok string) string {
 	return s.Auth.NewLinkSession(u.ID, ip)
 }
 
+// demoLoginNote is what the sign-in page adds in a temporary demo whose
+// account the link signs in to: its person has no password to type there
+// (their session ended, or the token was rotated under them), and without
+// it the page is a dead end for them.
+func (s *Server) demoLoginNote() string {
+	if _, why, err := s.demoUser(false); why != "" || err != nil || s.Auth.TokenLoginDisabled() {
+		return ""
+	}
+	return pageAlert("info", "This is a temporary demo workspace: open its sign-in link to get back in. If that link no longer works, whoever set the demo up has a new one.")
+}
+
 // apiFirstRunDemo — POST /first-run/demo: the first run of a temporary
 // demo (file comment). 200 {user: {id, name, role}} with this browser's
 // cookie now the account's session. The password it gives a new account

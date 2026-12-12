@@ -2258,7 +2258,9 @@ itself (`POST /api/xbin/auth-rotate-token` as a bearer); the account's
 person first gives the account a password — admin console, user
 management, the account's row → more → set password… — signs in with it
 at `/login`, and does it from there. A session opened with the account's
-own password is an ordinary one and outlives both.
+own password is an ordinary one and outlives both. Someone whose session
+ended lands on the sign-in page, which in a demo says to open the sign-in
+link again (they have no password to type there).
 
 **The vault's passphrase is nobody's but the host's.** An admin who seals
 a demo's vault has no passphrase to open it with: it opens again at
