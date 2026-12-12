@@ -443,6 +443,8 @@ async function runOne(r, ctx) {
     // a green run's tree goes at once; its log stays beside the summary
     try { fs.copyFileSync(log, path.join(ctx.runDir, 'logs', `${path.basename(dir)}.log`)); } catch { /* */ }
     try { fs.copyFileSync(path.join(dir, 'out/shots.log'), path.join(ctx.runDir, 'logs', `${path.basename(dir)}.shots.log`)); } catch { /* */ }
+    // …and what the layout audit wrote down (HARNESS_LAYOUT_AUDIT, audit.js), where audit-diff.js reads it
+    try { fs.copyFileSync(path.join(dir, 'out/layout-audit.jsonl'), path.join(ctx.runDir, 'logs', `${path.basename(dir)}.layout-audit.jsonl`)); } catch { /* none: the audit is off */ }
     if (res.verdict === 'PASS' && !ctx.keep && !mountsIn(dir).length) {
       const why = removeTree(dir);
       if (why) { res.dir = dir; res.note = `its tree stays: ${why}`; }

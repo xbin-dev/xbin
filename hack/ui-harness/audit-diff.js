@@ -6,7 +6,7 @@
 //   node hack/ui-harness/audit-diff.js <run before> <run after> [--json]
 //
 // Each argument is a run's directory (run.sh --all prints it: the one
-// holding <pass>@<mode>/out/), both run with HARNESS_LAYOUT_AUDIT=1 over
+// holding summary.txt and logs/), both run with HARNESS_LAYOUT_AUDIT=1 over
 // the same passes. A finding is new when the same element (its signature
 // and its text, digits aside) at the same screenshot had none of its kind
 // before, and worse when its overflow grew by more than 2 px (a line, for
@@ -16,25 +16,26 @@
 const fs = require('fs');
 const path = require('path');
 
+// read(run) → the run's findings by key; read.seen: the screenshots it looked at.
 function read(run) {
   const out = new Map();
-  const walk = (dir) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.name === 'layout-audit.jsonl') {
-        const pass = path.relative(run, path.dirname(p)).replace(/\/out$/, '');
-        for (const line of fs.readFileSync(p, 'utf8').split('\n')) {
-          if (!line) continue;
-          const r = JSON.parse(line);
-          const key = [pass, r.shot, r.frame, r.sig, r.text.replace(/\d+/g, '#'), r.kind].join('\u0001');
-          const was = out.get(key);
-          if (!was || r.by > was.by) out.set(key, { pass, ...r });
-        }
-      }
+  const seen = new Set();
+  out.seen = seen;
+  // all.js keeps each run's file as logs/<pass>@<mode>.layout-audit.jsonl
+  // (a green run's own tree is removed)
+  const logs = path.join(run, 'logs');
+  for (const name of fs.existsSync(logs) ? fs.readdirSync(logs) : []) {
+    if (!name.endsWith('.layout-audit.jsonl')) continue;
+    const pass = name.replace(/\.layout-audit\.jsonl$/, '');
+    for (const line of fs.readFileSync(path.join(logs, name), 'utf8').split('\n')) {
+      if (!line) continue;
+      const r = JSON.parse(line);
+      if (r.kind === 'seen') { seen.add(`${pass}/${r.shot}`); continue; }
+      const key = [pass, r.shot, r.frame, r.sig, r.text.replace(/\d+/g, '#'), r.kind].join('\u0001');
+      const was = out.get(key);
+      if (!was || r.by > was.by) out.set(key, { pass, ...r });
     }
-  };
-  walk(run);
+  }
   return out;
 }
 
@@ -66,7 +67,11 @@ function main(argv) {
   const json = argv.includes('--json');
   const [a, b] = argv.filter((x) => !x.startsWith('--'));
   if (!a || !b) { console.error('usage: audit-diff.js <run before> <run after> [--json]'); process.exit(2); }
-  const found = diff(read(a), read(b));
+  const before = read(a), after = read(b);
+  const both = [...after.seen].filter((x) => before.seen.has(x)).length;
+  console.error(`screenshots looked at: ${before.seen.size} before, ${after.seen.size} after, ${both} in both`);
+  if (!both) { console.error('audit-diff: the two runs share no audited screenshot (was HARNESS_LAYOUT_AUDIT=1 set for both?)'); process.exit(2); }
+  const found = diff(before, after).filter((f) => f.shots.some((x) => before.seen.has(x)));
   if (json) { console.log(JSON.stringify(found, null, 1)); return; }
   let at = '';
   for (const f of found) {

@@ -12,8 +12,10 @@
 //   cut-y     text taller than its box and hidden
 //   lines     a short label (48 characters or fewer) set on more than one line
 //
-// One JSON record a line in <the screenshot's directory>/layout-audit.jsonl:
-// {shot, frame, sig, text, kind, by}. `sig` names the element by up to six
+// One JSON record a line in <the screenshot's directory>/layout-audit.jsonl
+// (all.js keeps it as <run>/logs/<pass>@<mode>.layout-audit.jsonl):
+// {shot, frame, sig, text, kind, by}; a `seen` record for every screenshot
+// looked at, findings or none. `sig` names the element by up to six
 // ancestors, through shadow roots; `by` is the overflow in px (the number
 // of lines for `lines`). It reads the page only, and without the variable
 // set nothing here runs.
@@ -71,17 +73,28 @@ const LOOK = () => {
   return out;
 };
 
-async function audit(page, file) {
+// A frame gets 5 s to answer (one still loading, or gone, never would), and
+// what it couldn't be asked is said in the log: a frame skipped in silence
+// reads as a page where everything fits.
+async function audit(page, file, log = () => {}) {
   const shot = path.basename(file).replace(/\.png$/, '');
   const recs = [];
+  const skipped = [];
   for (const f of page.frames()) {
-    let found;
-    try { found = await f.evaluate(LOOK); } catch { continue; } // a frame that went away, or isn't a document
     let frame = '';
     if (f !== page.mainFrame()) { try { frame = new URL(f.url()).pathname; } catch { frame = '?'; } }
+    let found;
+    try {
+      found = await Promise.race([f.evaluate(LOOK), new Promise((_, no) => setTimeout(() => no(new Error('no answer in 5 s')), 5000))]);
+    } catch (e) {
+      skipped.push(`${frame || '(page)'}: ${String(e.message).split('\n')[0].slice(0, 120)}`);
+      continue;
+    }
     for (const r of found) recs.push({ shot, frame, ...r });
   }
-  if (recs.length) fs.appendFileSync(path.join(path.dirname(file), 'layout-audit.jsonl'), recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  // a line for every shot, findings or none: audit-diff.js reads "looked at" from it
+  fs.appendFileSync(path.join(path.dirname(file), 'layout-audit.jsonl'), [{ shot, frame: '', sig: '', text: '', kind: 'seen', by: recs.length }, ...recs].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  if (skipped.length) log('layout audit:', shot, 'skipped', skipped.join(' | '));
 }
 
 // watch(browser, log): every page of this browser audits itself before a
@@ -96,7 +109,7 @@ function watch(browser, log) {
     const wrap = (proto, pageOf) => {
       const orig = proto.screenshot;
       proto.screenshot = async function screenshot(opts = {}) {
-        if (opts.path) await audit(pageOf(this), opts.path).catch((e) => log('layout audit:', e.message));
+        if (opts.path) await audit(pageOf(this), opts.path, log).catch((e) => log('layout audit:', e.message));
         return orig.call(this, opts);
       };
     };
