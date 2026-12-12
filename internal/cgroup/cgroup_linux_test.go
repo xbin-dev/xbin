@@ -16,9 +16,10 @@ func TestWriteLimits(t *testing.T) {
 	if got := read("memory.max"); got != "2147483648" {
 		t.Errorf("memory.max = %q", got)
 	}
-	// memory.high is a soft ceiling 1/8 under the hard max.
-	if got := read("memory.high"); got != "1879048192" {
-		t.Errorf("memory.high = %q, want 7/8 of max", got)
+	// covers D306 — no soft ceiling: a leaf over memory.high is throttled
+	// and never killed, and without swap it never gets back under it
+	if got := read("memory.high"); got != "max" {
+		t.Errorf("memory.high = %q, want max (none)", got)
 	}
 	if got := read("pids.max"); got != "512" {
 		t.Errorf("pids.max = %q", got)

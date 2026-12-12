@@ -52,8 +52,16 @@ type Limits struct {
 	PidsMax   int64 // pids.max (0 = unlimited)
 	CPUWeight int64 // cpu.weight 1..10000 (0 = default 100). Fair share under
 	//                  contention, full burst when idle — no hard cpu.max.
-	// MemHigh is memory.high, bytes: 0 = ⅞ of MemMax, <0 = none (a VM holds
-	// its guest's memory by design; reclaim below that only stalls it).
+	// MemHigh is memory.high, bytes; 0 or less = none (D306). A leaf gets no
+	// soft ceiling unless a caller asks for one: over memory.high the kernel
+	// throttles the task that allocates and reclaims, and never kills — and
+	// what a process holds past it is anonymous memory, which a host without
+	// swap can't reclaim. The leaf then sits between high and max for good,
+	// evicting and re-reading its own program pages (an agent session did,
+	// for three hours: 467 million refaults, nothing killed, nothing said).
+	// At memory.max the kernel's OOM killer ends it, which xbind sees and
+	// tells (runner/oom.go, AtLimit). 0 also lifts a ceiling an xbind before
+	// D306 wrote on a leaf that outlived it; <0 writes nothing.
 	MemHigh int64
 	// CPUMax is a hard CPU cap (cpu.max): µs of CPU time per 100 ms period,
 	// so 100000 = one CPU; 0 = none. Backends keep bursting on their weight;
@@ -350,13 +358,13 @@ func writeLimitsTo(write func(path, val string) error, leaf string, l Limits) {
 	if l.MemMax > 0 {
 		set("memory.max", strconv.FormatInt(l.MemMax, 10))
 	}
-	// A soft ceiling a little under the hard one: reclaim pressure kicks in
-	// before the OOM kill, so a gradual leak is throttled first.
+	// No soft ceiling unless asked for (Limits.MemHigh): the cap is
+	// memory.max, where the OOM killer acts.
 	switch {
 	case l.MemHigh > 0:
 		set("memory.high", strconv.FormatInt(l.MemHigh, 10))
 	case l.MemHigh == 0 && l.MemMax > 0:
-		set("memory.high", strconv.FormatInt(l.MemMax-l.MemMax/8, 10))
+		set("memory.high", "max")
 	}
 	if l.PidsMax > 0 {
 		set("pids.max", strconv.FormatInt(l.PidsMax, 10))
@@ -373,9 +381,9 @@ func writeLimitsTo(write func(path, val string) error, leaf string, l Limits) {
 }
 
 // Resize re-writes a live leaf's memory caps to l's: memory.max, and
-// memory.high as writeLimitsTo has it (⅞ of the cap unless l says), and
-// nothing else (D203). A raise writes memory.max before memory.high and a
-// cut writes memory.high first, so the soft ceiling is never above the hard
+// memory.high as writeLimitsTo has it (none unless l asks for one, D306),
+// and nothing else (D203). A raise writes memory.max before memory.high and
+// a cut writes memory.high first, so a soft ceiling is never above the hard
 // one in between. The kernel takes either on a populated cgroup at once: a
 // raise frees a leaf that was reclaiming, a cap below memory.current
 // reclaims and then OOM-kills — callers never cut a live leaf. A zero
@@ -397,13 +405,9 @@ func (m *Manager) Resize(name string, l Limits) error {
 	hard, soft := "max", "max"
 	if l.MemMax > 0 {
 		hard = strconv.FormatInt(l.MemMax, 10)
-		soft = strconv.FormatInt(l.MemMax-l.MemMax/8, 10)
 	}
-	switch {
-	case l.MemHigh > 0:
+	if l.MemHigh > 0 {
 		soft = strconv.FormatInt(l.MemHigh, 10)
-	case l.MemHigh < 0:
-		soft = "max"
 	}
 	first, then := "memory.max", "memory.high"
 	if lowers(strings.TrimSpace(readStr(filepath.Join(dir, "memory.max"))), l.MemMax) {

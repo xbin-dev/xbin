@@ -488,7 +488,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	s := &Session{
 		ID: id, Cwd: rel, tile: o.onTile(rel), Net: o.net, cmd: cmd, kind: KindAgent, agent: st, pgid: postStart == nil, vm: o.vm,
 		NetNote: o.netNote, Label: o.label, Scopes: o.scopes,
-		cleanup: cleanup, relay: rl, envKey: envKey, homeKey: o.homeKey, token: token,
+		cleanup: cleanup, leaf: leaf, relay: rl, envKey: envKey, homeKey: o.homeKey, token: token,
 		baseOld: m.layerOutdated(envKey), gpu: o.gpu, api: o.api, target: o.target, part: o.part,
 		origin: o.origin,
 		home:   sessionHome{plan: o.home, dir: o.launch.homeDir, enc: o.launch.enc},
@@ -704,6 +704,7 @@ func (s *Session) agentPump(m *Manager, onExit func()) {
 		}
 	}
 ended:
+	s.noteOOM(m)                        // a process of it killed at the memory cap is said, never silent (sbx.go, D306)
 	s.stopDetached()                    // the agent's own turn ends with the session, unsaid (agentdetached.go)
 	s.dropQueue(m, "the session ended") // held messages go with it, said in the log (D197)
 	s.endReplay(m)                      // a replay the session never finished (agentpage.go)

@@ -641,9 +641,9 @@ func TestPrimaryFirstUnderPressure(t *testing.T) {
 		for f := range failed {
 			t.Errorf("main failed a request while dev was at its cap: %s", f)
 		}
-		// On a host with swap the leaf is throttled at its soft ceiling
-		// (memory.high, 7/8 of the cap) and swapped rather than OOM-killed:
-		// either way dev met its own cap, never more.
+		// On a host with swap the leaf is swapped at its cap rather than
+		// OOM-killed (and a leaf from before D306 was throttled at a soft
+		// ceiling, memory.high): either way dev met its own cap, never more.
 		if n := pfEvent(t, devLeaf, "high") + pfEvent(t, devLeaf, "max") + pfEvent(t, devLeaf, "oom_kill"); n == 0 {
 			t.Errorf("dev never reached its cap (alloc answered %d %.200s): memory.events %s", c, b, pfRead(t, devLeaf, "memory.events"))
 		}

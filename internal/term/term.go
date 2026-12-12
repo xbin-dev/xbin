@@ -60,6 +60,7 @@ type Session struct {
 	cmd     *exec.Cmd
 	pty     *os.File
 	cleanup func()       // sandbox spec temp cleanup (nil for a plain shell)
+	leaf    string       // its cgroup leaf (sbx.go startLeaf; "" = none): where the kernel counts what it killed at the memory cap
 	relay   *relay.Relay // egress relay (internet scope only; nil otherwise)
 	envKey  string       // persistent per-component layer this session holds ("" = none/ephemeral)
 	homeKey string       // whose $HOME this session mounts (user id, or "owner" for the token)

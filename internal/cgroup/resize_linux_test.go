@@ -11,8 +11,8 @@ import (
 
 // covers D203 — Resize on a directory that keeps cgroupfs's rules: a raise
 // writes memory.max before memory.high, a cut memory.high first, so the soft
-// ceiling never passes the hard one; memory.high is ⅞ of the cap as a leaf
-// is made with, or l's own, or none; a zero cap lifts it; nothing else is
+// ceiling never passes the hard one; memory.high is none (D306: "max"), or
+// l's own; a zero cap lifts it; nothing else is
 // written; a nested leaf (a deployment's) resizes like a flat one; an absent
 // leaf, a node and a malformed name are errors; disabled, a no-op.
 func TestResizeWriteOrder(t *testing.T) {
@@ -31,11 +31,11 @@ func TestResizeWriteOrder(t *testing.T) {
 		want []string
 	}{
 		{"a raise: max, then high", "apps~x-1", Limits{MemMax: 3 << 30, PidsMax: 9},
-			[]string{"comp-apps~x-1/memory.max=3221225472", "comp-apps~x-1/memory.high=2818572288"}},
+			[]string{"comp-apps~x-1/memory.max=3221225472", "comp-apps~x-1/memory.high=max"}},
 		{"a cut: high, then max", "apps~x-1", Limits{MemMax: 1 << 30},
-			[]string{"comp-apps~x-1/memory.high=939524096", "comp-apps~x-1/memory.max=1073741824"}},
+			[]string{"comp-apps~x-1/memory.high=max", "comp-apps~x-1/memory.max=1073741824"}},
 		{"the same cap: as a raise", "apps~x-1", Limits{MemMax: 1 << 30},
-			[]string{"comp-apps~x-1/memory.max=1073741824", "comp-apps~x-1/memory.high=939524096"}},
+			[]string{"comp-apps~x-1/memory.max=1073741824", "comp-apps~x-1/memory.high=max"}},
 		{"l's own soft ceiling", "apps~x-1", Limits{MemMax: 2 << 30, MemHigh: 1 << 30},
 			[]string{"comp-apps~x-1/memory.max=2147483648", "comp-apps~x-1/memory.high=1073741824"}},
 		{"no soft ceiling", "apps~x-1", Limits{MemMax: 4 << 30, MemHigh: -1},
@@ -43,9 +43,9 @@ func TestResizeWriteOrder(t *testing.T) {
 		{"a zero cap lifts it", "apps~x-1", Limits{},
 			[]string{"comp-apps~x-1/memory.max=max", "comp-apps~x-1/memory.high=max"}},
 		{"from no cap to one: a cut", "apps~x-1", Limits{MemMax: 2 << 30},
-			[]string{"comp-apps~x-1/memory.high=1879048192", "comp-apps~x-1/memory.max=2147483648"}},
+			[]string{"comp-apps~x-1/memory.high=max", "comp-apps~x-1/memory.max=2147483648"}},
 		{"a deployment's nested leaf", nested, Limits{MemMax: 3 << 30, PidsMax: 64, NodeWeight: 50},
-			[]string{nested + "/memory.max=3221225472", nested + "/memory.high=2818572288"}},
+			[]string{nested + "/memory.max=3221225472", nested + "/memory.high=max"}},
 	}
 	for _, c := range cases {
 		f.writes = nil

@@ -169,6 +169,9 @@ func (h *Host) spawn(p acp.SpawnParams) error {
 	p.Signin = nil
 	hello.HomeLogin = homeLogin(p.Env, p.LoginFiles)
 	p.Env, hello.LLM, hello.Logins = settleLLM(p.Env, p.LLM)
+	for _, line := range seedOpencode(p.Argv, p.Env, p.Cwd) { // opencode.go: no package install of its own at start (D306)
+		h.note(line)
+	}
 	cmd := exec.Command(p.Argv[0], p.Argv[1:]...)
 	cmd.Env = p.Env
 	cmd.Dir = p.Cwd

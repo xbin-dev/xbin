@@ -504,8 +504,10 @@ tier — while still running `apt`:
 - **Resource limits.** Where xbind's cgroup is delegated (see *Resource
   limits* below), each restricted session lives in its own cgroup leaf with
   the same memory/pids/CPU caps as a tile backend — a runaway build or fork
-  bomb degrades that one shell, not the workspace. (Admin terminals stay
-  unlimited; dev builds are hungry.)
+  bomb degrades that one shell, not the workspace. A process that outgrows
+  the memory cap is ended by the kernel; an agent session it happens in
+  says so in its own log as it ends ("This session ran out of memory…").
+  (Admin terminals stay unlimited; dev builds are hungry.)
 
 The trade-off: a restricted terminal can't run rootless podman, nested `bwrap`,
 or Chromium's own userns sandbox (use `--no-sandbox` there). The mount + read
@@ -1177,12 +1179,15 @@ The workspace is shared, so one clumsy or runaway tile must not be able to take
 it down. Under `--isolate` (and wherever xbind's cgroup is delegated) each tile
 backend is capped so it degrades *itself*, not the box:
 
-- **Memory** — `memory.max` 2 GiB by default (a soft `memory.high` 1/8 under
-  it throttles a gradual leak before the hard OOM). Over-budget → the tile's
-  own process is OOM-killed and crash-loop backoff kicks in; nothing else is
-  touched. The kill is recorded: the backend log says `OOM-killed at
-  memory.max …`, a crash loop's error says so, and an alert asks the
-  approvers to raise the cap (*Asking for more*, below).
+- **Memory** — `memory.max` 2 GiB by default, and no soft ceiling under it
+  (`memory.high` is left at `max`, D306: over a soft ceiling the kernel
+  only throttles and reclaims, and on a host without swap a process that
+  holds more than it never gets back under — it stalls for good, killed by
+  nobody). Over-budget → the tile's own process is OOM-killed and
+  crash-loop backoff kicks in; nothing else is touched. The kill is
+  recorded: the backend log says `OOM-killed at memory.max …`, a crash
+  loop's error says so, and an alert asks the approvers to raise the cap
+  (*Asking for more*, below).
 - **Processes** — `pids.max` `max(512, ncpu×8)`: a fork bomb hits its own
   ceiling. This is also the practical cap on **namespace/mount exhaustion** —
   every user/mount/pid namespace needs a process, so `pids.max` bounds how many
@@ -1248,7 +1253,7 @@ stays until a decision on that kind or an approver dismisses it.
   may override it. vCPUs only meet the host's count: they are shared by
   weight. Every decision is re-checked under the store's lock.
 - **When it applies.** A memory raise resizes the running backend's leaf
-  at once (`memory.max`, then `memory.high`); a crash-looping tile
+  at once (`memory.max`); a crash-looping tile
   restarts. A lower value — a revert — waits for the backend's next start,
   so an edit never OOM-kills it. Every deployment and every person's
   partition gets the raised cap, each its own (never one shared cap). A
