@@ -41,6 +41,11 @@ type doc struct {
 	// Account: the id of the account the first run made, which the sign-in
 	// link signs in as ("" — none yet).
 	Account string `json:"account,omitempty"`
+	// AccountUID: that account's uid (users/uid.go) — which of the accounts
+	// that ever had this id is the demo's: an id can be given out again,
+	// and a re-made account has a uid of its own. "" while the account is
+	// being made (the id is recorded before, the uid once it exists).
+	AccountUID string `json:"accountUid,omitempty"`
 }
 
 // Open reads the state under dir (<workspace>/.xbin), or starts empty.
@@ -95,21 +100,23 @@ func (s *State) NewVaultPassphrase() (string, error) {
 	return pass, nil
 }
 
-// Account is the id of the demo's account, "" before the first run.
-func (s *State) Account() string {
+// Account is the demo's account: its id ("" before the first run) and its
+// uid ("" while it is being made).
+func (s *State) Account() (id, uid string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.doc.Account
+	return s.doc.Account, s.doc.AccountUID
 }
 
-// SetAccount records the demo's account.
-func (s *State) SetAccount(id string) error {
+// SetAccount records the demo's account: ("admin", "") before it is made,
+// its uid once it is, ("", "") for none.
+func (s *State) SetAccount(id, uid string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	was := s.doc.Account
-	s.doc.Account = id
+	was := s.doc
+	s.doc.Account, s.doc.AccountUID = id, uid
 	if err := s.saveLocked(); err != nil {
-		s.doc.Account = was
+		s.doc = was
 		return err
 	}
 	return nil

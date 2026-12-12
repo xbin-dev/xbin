@@ -732,7 +732,9 @@ its scope's data key); each name now has one owner path, recorded by path in
 ## The first-run sheet and a new workspace's first screen (D276, D277)
 
 The sheet runs once, in a workspace with no accounts, so an existing
-workspace never meets it; what an upgrade can bring is an older scaffold
+workspace never meets it (a temporary demo, `XBIN_TEMP_DEMO`, shows its
+sheet — which asks nothing — to any browser still on the token: off by
+default, D304); what an upgrade can bring is an older scaffold
 on a newer xbind (a workspace made but never opened, or one whose shell a
 person kept):
 

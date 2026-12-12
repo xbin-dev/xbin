@@ -14,7 +14,7 @@ func TestState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.VaultPassphrase() != "" || s.Account() != "" {
+	if id, uid := s.Account(); s.VaultPassphrase() != "" || id != "" || uid != "" {
 		t.Fatal("a new state holds nothing")
 	}
 	if _, err := os.Stat(filepath.Join(dir, File)); err == nil {
@@ -27,7 +27,7 @@ func TestState(t *testing.T) {
 	if again, _ := s.NewVaultPassphrase(); again != pass {
 		t.Fatal("a second passphrase was made")
 	}
-	if err := s.SetAccount("admin"); err != nil {
+	if err := s.SetAccount("admin", "0123456789abcdef0123456789abcdef"); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(filepath.Join(dir, File))
@@ -35,8 +35,11 @@ func TestState(t *testing.T) {
 		t.Fatalf("the file is the host's alone: %v, %v", fi, err)
 	}
 	re, err := Open(dir)
-	if err != nil || re.VaultPassphrase() != pass || re.Account() != "admin" {
-		t.Fatalf("read again: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, uid := re.Account(); re.VaultPassphrase() != pass || id != "admin" || uid != "0123456789abcdef0123456789abcdef" {
+		t.Fatalf("read again: %q %q", id, uid)
 	}
 	other, _ := Random()
 	if other == pass || len(other) != 43 {
@@ -70,7 +73,8 @@ func TestPassphraseKeptBeforeItIsUsed(t *testing.T) {
 	if pass, err := s.NewVaultPassphrase(); err == nil || pass != "" || s.VaultPassphrase() != "" {
 		t.Fatalf("a passphrase that was not kept was answered: %q, %v", pass, err)
 	}
-	if err := s.SetAccount("admin"); err == nil || s.Account() != "" {
-		t.Fatalf("an account that was not recorded reads as recorded: %q, %v", s.Account(), err)
+	err = s.SetAccount("admin", "0123456789abcdef0123456789abcdef")
+	if id, uid := s.Account(); err == nil || id != "" || uid != "" {
+		t.Fatalf("an account that was not recorded reads as recorded: %q %q, %v", id, uid, err)
 	}
 }

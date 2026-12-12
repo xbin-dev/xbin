@@ -83,6 +83,8 @@ export const WORDS = Object.freeze({
   demoLead: 'This is a temporary demo: xbin makes its account and signs this browser in. There is nothing to fill in.',
   demoFailed: (why) => `The demo couldn't be set up (${why}).`,
   demoRetry: 'Try again',
+  vaultLockedLeft: 'The vault is locked. Open it in the admin console, under vault.',
+  noPassphrase: 'it has no passphrase yet',
   busy: {
     demo: "Making the demo's account…",
     account: 'Making your account…', signin: 'Signing this browser in…', vault: 'Setting up the vault…', agent: 'Turning on your workspace agent…', done: 'Opening your workspace…',

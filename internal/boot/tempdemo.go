@@ -26,7 +26,11 @@ import (
 //     a vault (--insecure-vault): there is nothing of xbind's to make;
 //   - whose vault was set up before it was a demo, under a passphrase
 //     xbind was never given, or was given another since (a rekey): it
-//     starts sealed and its admin opens it, as before.
+//     starts sealed and its admin opens it, as before;
+//   - that has accounts already and no vault yet: people use it, and a
+//     vault of theirs is never created under a key kept beside its data —
+//     xbind makes a passphrase only for a workspace nobody has an account
+//     in (or one it made the passphrase for before).
 func (st *State) demoVault() (bool, error) {
 	cfg, brk := st.Cfg, st.Broker
 	if !cfg.tempDemo() {
@@ -45,6 +49,10 @@ func (st *State) demoVault() (bool, error) {
 	if pass == "" {
 		if brk.Barrier().Initialized() {
 			slog.Warn("temporary demo: the vault was set up before this workspace was a demo, with a passphrase xbind does not hold — it stays as it is")
+			return false, nil
+		}
+		if st.Users != nil && st.Users.Count() > 0 {
+			slog.Warn("temporary demo: this workspace has accounts that people made and no vault yet — xbind makes no passphrase for it: its admin sets the vault up, as before")
 			return false, nil
 		}
 		if pass, err = d.NewVaultPassphrase(); err != nil {

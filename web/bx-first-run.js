@@ -232,7 +232,11 @@ export class BxFirstRun extends LitElement {
     }
     const [v, l, w, c, fr] = await Promise.all([call('/vault-status'), call('/llm'), call('/delegate/workspace'), call('/llm/config'), call('/first-run')]);
     this.plan = plan({ vault: v.ok ? v.data : null, llm: l.ok ? l.data : null, ws: w.ok ? w.data : null, cfg: c.ok ? c.data : null });
-    if (fr.ok && fr.data && fr.data.demo && fr.data.bootstrap) this._demoRun(); // a temporary demo: nothing is asked
+    if (fr.ok && fr.data && fr.data.demo) {
+      // a temporary demo: nothing is asked — and where its state moved on since the shell looked (another tab
+      // signed this browser in), there is nothing for a sheet to do: the workspace as it is now
+      if (fr.data.bootstrap) this._demoRun(); else this._finish();
+    }
   }
 
   updated() {
@@ -327,15 +331,24 @@ export class BxFirstRun extends LitElement {
   /**
    * _demoRun(): the one call a temporary demo's first run is — xbind makes
    * the demo's account (or finds it) and this browser is signed in as it;
-   * then the sheet's ordinary end. A refusal is said in place, with Try
-   * again: nothing was asked, so there is nothing to correct.
+   * then the sheet's ordinary end. Nothing was asked, so nothing can be
+   * corrected: an answer that was lost after xbind signed the browser in is
+   * found by asking who this browser is now; a 409 (the workspace's
+   * accounts aren't the demo's any more: they sign in at /login) gives the
+   * workspace back as it is; anything else is said in place, with Try
+   * again.
    */
   async _demoRun() {
     if (this._busy) return;
     this._demo = {};
     this._busy = WORDS.busy.demo;
     const r = await call('/first-run/demo', { method: 'POST' });
-    const id = r.ok && r.data && r.data.user ? r.data.user.id : '';
+    let id = r.ok && r.data && r.data.user ? r.data.user.id : '';
+    if (!id) {
+      const who = await call('/whoami');
+      if (who.ok && who.data && who.data.kind === 'user') id = who.data.id;
+    }
+    if (!id && r.status === 409) return this._finish();
     if (!id) {
       this._busy = '';
       this._demo = { error: r.error || WORDS.errors.offline };
@@ -344,8 +357,10 @@ export class BxFirstRun extends LitElement {
     }
     // signed in as the demo's account from here
     this._f = { ...this._f, id };
-    if (this.plan.model) { owed.set(id); return this._toModel(); }
-    return this._end([]);
+    const p = this.plan;
+    if (p.model) { owed.set(id); return this._toModel(); }
+    // a vault xbind could not open by itself (one from before the demo, or rekeyed since) is said, not passed over
+    return this._end(p.vault === 'unlock' ? [WORDS.vaultLockedLeft] : p.vault === 'new' ? [WORDS.vaultLeft(WORDS.noPassphrase)] : []);
   }
 
   // ---- page 1: the account ----
@@ -672,13 +687,12 @@ export class BxFirstRun extends LitElement {
 
   _demoView() {
     const why = this._demo.error;
+    // the status sits under the words while there is no button (on a phone the button row is pinned to the bottom)
     return html`<h1 id="bxfr-h">${WORDS.demoTitle}</h1>
       <p class="lead">${WORDS.demoLead}</p>
-      ${why ? html`<div class="err" data-err="form" role="alert"><bx-icon name="error"></bx-icon><span>${WORDS.demoFailed(why)}</span></div>` : nothing}
-      <div class="btns">
-        ${why ? html`<button type="button" class="primary" data-retry ?disabled=${!!this._busy} @click=${() => this._demoRun()}>${WORDS.demoRetry}</button>` : nothing}
-        <div class="status" role="status" aria-live="polite">${this._busy}</div>
-      </div>`;
+      ${why ? html`<div class="err" data-err="form" role="alert"><bx-icon name="error"></bx-icon><span>${WORDS.demoFailed(why)}</span></div>
+        <div class="btns"><button type="button" class="primary" data-retry @click=${() => this._demoRun()}>${WORDS.demoRetry}</button></div>`
+        : html`<div class="status" role="status" aria-live="polite" data-demo-status>${this._busy}</div>`}`;
   }
 
   _leftView() {

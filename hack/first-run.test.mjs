@@ -267,3 +267,10 @@ test('a temporary demo (XBIN_TEMP_DEMO): the vault is open and the host brought 
   assert.equal(F.WORDS.busy.demo, "Making the demo's account…");
   assert.equal(F.WORDS.demoFailed('xbin answered 409'), "The demo couldn't be set up (xbin answered 409).");
 });
+
+test('a temporary demo whose vault xbind could not open: said as what is left, never passed over', () => {
+  assert.equal(F.plan({ vault: { mode: 'sealed' }, llm, ws: never, cfg: { configured: true } }).vault, 'unlock');
+  assert.equal(F.WORDS.vaultLockedLeft, 'The vault is locked. Open it in the admin console, under vault.');
+  assert.equal(F.WORDS.vaultLeft(F.WORDS.noPassphrase), "The vault isn't set up (it has no passphrase yet). Set it up in the admin console: vault.");
+  for (const k of ['vaultLockedLeft', 'noPassphrase']) assert.ok(!F.WORDS[k].includes('·'), `${k}: no middot in new words`);
+});

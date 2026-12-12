@@ -345,6 +345,14 @@ POST   /auth-rotate-token         admin. Rotate the owner token: rewrites
                                    (bearer + cookie), with the frame tokens
                                    it opened and the owner's push
                                    registrations. → {token} (shown once).
+                                   In a temporary demo (§First run) the
+                                   sessions the old link opened as the
+                                   demo's account end with it; 409 to a
+                                   caller signed in through the link
+                                   itself (it would sign them out: they
+                                   give the account a password and sign
+                                   in with it first; bx on the host
+                                   rotates as ever).
 PATCH  /auth-settings             admin/xbin:users. {tokenLoginDisabled?:
                                    bool, sso?: {kind, preset, issuer,
                                    clientId, clientSecret, allowedDomains,
@@ -352,7 +360,13 @@ PATCH  /auth-settings             admin/xbin:users. {tokenLoginDisabled?:
                                    adminGroups}|null,
                                    passwordLoginDisabled?: bool}. Disabling
                                    token login requires a signed-in admin
-                                   user (Bearer owner token unaffected); an
+                                   user (Bearer owner token unaffected) —
+                                   and one not signed in through the
+                                   sign-in link of a temporary demo
+                                   (§First run): 409, since it ends the
+                                   sessions that link opened, the
+                                   caller's among them (canDisable in the
+                                   GET says which); an
                                    sso object replaces the config (empty
                                    clientSecret keeps the stored one), null
                                    clears it; passwordLoginDisabled = SSO-
@@ -465,22 +479,36 @@ POST   /first-run/demo            the owner token's browser session only
                                    accounts at all it first makes that
                                    account: `admin`, an admin, with a
                                    random password that is answered to
-                                   nobody and kept nowhere. Later calls
-                                   sign in to the same account and make
-                                   nothing. 409 where there is no such
-                                   account to sign in to: the
-                                   workspace's accounts were made by
-                                   people, or the demo's account was
-                                   removed, disabled or demoted — sign
-                                   in at /login. Audited.
+                                   nobody and kept nowhere — the first
+                                   account or none: an account somebody
+                                   made meanwhile is never replaced.
+                                   Later calls sign in to that same
+                                   account (known by its id and its uid,
+                                   never by its id alone) and make
+                                   nothing while any account exists. 409
+                                   where there is no such account to
+                                   sign in to: the workspace's accounts
+                                   were made by people (one named
+                                   `admin` included, made after the
+                                   demo's was removed), or the demo's
+                                   account was removed, disabled or
+                                   demoted — sign in at /login. The
+                                   session is the link's own: it ends
+                                   when the owner token is rotated or
+                                   token sign-in is turned off. Audited.
 GET    /login?token=…             in a temporary demo whose account
                                    exists, the sign-in link sets a
                                    session of that account, not the
                                    token's cookie: the link leads to the
-                                   same person from any browser. Before
-                                   the account exists, and wherever the
-                                   call above would answer 409, it sets
-                                   the token's cookie as in any
-                                   workspace. Refused while token
-                                   sign-in is off, as everywhere.
+                                   same person from any browser (a
+                                   browser it already signed in keeps
+                                   its session). Before the account
+                                   exists, and wherever the call above
+                                   would answer 409, it sets the token's
+                                   cookie as in any workspace. Refused
+                                   while token sign-in is off, as
+                                   everywhere. These sessions too end
+                                   with the link: at a rotation of the
+                                   owner token, or when token sign-in is
+                                   turned off.
 ```

@@ -21,7 +21,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   first-run sheet shows "Setting up your demo workspace" and makes one
   call (`POST /api/xbin/first-run/demo`) that creates the admin account
   `admin` with a random password nobody is told, and from then on the
-  sign-in link signs any browser in as that account. `GET
+  sign-in link signs any browser in as that account, in sessions that
+  end when the owner token is rotated or token sign-in is turned off
+  (both answer 409 to a caller signed in through the link itself). `GET
   /api/xbin/first-run` gains `demo`. **Whoever has the link is the demo's
   admin, and the vault's key lies beside its data: never for a workspace
   that holds anything worth keeping.** Off by default; nothing changes for

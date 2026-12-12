@@ -18,12 +18,16 @@ package server
 // the workspace's bootstrap credential and outranks an admin. What changes
 // is who its browser sessions are — one account, with a home, a workspace
 // agent and tiles of its own, instead of the token. Only the account the
-// demo made is ever signed in to this way (its id is kept with the demo's
-// state, internal/tempdemo): a workspace whose accounts were made by
-// people keeps signing them in at /login, with the knob set or not.
+// demo made is ever signed in to this way (its id and its uid are kept
+// with the demo's state, internal/tempdemo): a
+// workspace whose accounts were made by people keeps signing them in at
+// /login, with the knob set or not. And the sessions opened here stay the
+// link's own (auth/link.go): rotating the owner token or turning token
+// sign-in off ends them, as either ends the token's cookie elsewhere.
 // The vault's half is boot's (internal/boot/tempdemo.go).
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -40,21 +44,37 @@ const demoID = "admin"
 // in as, or why there is none (why, for the caller; err, a failure to make
 // it). create makes it when the workspace has no accounts at all — the
 // sheet's POST; the link itself makes nothing.
+//
+// Which account is the demo's is kept by id AND by uid: an id can be given
+// out again, and its uid is what tells one account of a name from the next
+// (users/uid.go — store-owned, never taken from an API body, gone with the
+// record). An `admin` that a person made after the demo's was removed is
+// theirs, never the link's.
 func (s *Server) demoUser(create bool) (u users.User, why string, err error) {
 	if s.TempDemo == nil || s.Auth == nil || s.Auth.NoAuth() || s.Auth.Users == nil {
 		return u, "this workspace is not a temporary demo", nil
 	}
 	s.demoMu.Lock()
 	defer s.demoMu.Unlock()
-	st, id := s.Auth.Users, s.TempDemo.Account()
+	st := s.Auth.Users
+	id, uid := s.TempDemo.Account()
 	if got, ok := st.Get(id); id != "" && ok {
+		switch {
+		case uid == "" && st.Count() == 1 && got.LastLogin == 0:
+			// xbind stopped between making the account and recording its
+			// uid: the workspace's only account, never signed in to
+			if got, err = s.demoRecord(got.ID); err != nil {
+				return u, "", err
+			}
+		case uid == "" || got.UID != uid:
+			return u, "the demo's account was removed, and the account of its name was made by a person: sign in at /login", nil
+		}
 		if !got.IsAdmin() || got.Disabled {
 			return u, "the demo's account is no longer an enabled admin: sign in at /login", nil
 		}
 		return *got, "", nil
 	}
-	// none recorded, or the one recorded is gone (deleted — or xbind
-	// stopped between recording it and making it)
+	// none recorded, or the one recorded is gone
 	switch {
 	case st.Count() > 0 && id == "":
 		return u, "this workspace's accounts were not made by the demo: sign in at /login", nil
@@ -67,12 +87,19 @@ func (s *Server) demoUser(create bool) (u users.User, why string, err error) {
 	if err != nil {
 		return u, "", err
 	}
-	if id == "" { // recorded first: a stop between the two is picked up above
-		if err := s.TempDemo.SetAccount(demoID); err != nil {
-			return u, "", err
-		}
+	// recorded as being made first: a stop between the two is picked up above
+	if err := s.TempDemo.SetAccount(demoID, ""); err != nil {
+		return u, "", err
 	}
-	made, err := st.Upsert(users.User{ID: demoID, Name: demoID, Role: users.RoleAdmin}, pass)
+	// the first account or nothing: what a person made meanwhile is never replaced
+	if _, err := st.CreateFirst(users.User{ID: demoID, Name: demoID, Role: users.RoleAdmin}, pass); err != nil {
+		_ = s.TempDemo.SetAccount("", "")
+		if errors.Is(err, users.ErrNotFirst) {
+			return u, "this workspace's accounts were not made by the demo: sign in at /login", nil
+		}
+		return u, "", err
+	}
+	made, err := s.demoRecord(demoID)
 	if err != nil {
 		return u, "", err
 	}
@@ -81,6 +108,22 @@ func (s *Server) demoUser(create bool) (u users.User, why string, err error) {
 		s.PeopleChanged()
 	}
 	return *made, "", nil
+}
+
+// demoRecord gives the demo's account its uid and records it as the demo's.
+func (s *Server) demoRecord(id string) (*users.User, error) {
+	uid, err := s.Auth.Users.EnsureUID(id, "")
+	if err != nil {
+		return nil, err
+	}
+	if err := s.TempDemo.SetAccount(id, uid); err != nil {
+		return nil, err
+	}
+	u, ok := s.Auth.Users.Get(id)
+	if !ok {
+		return nil, errors.New("the demo's account was removed while it was being made")
+	}
+	return u, nil
 }
 
 // demoBootstrap: in a temporary demo, a browser on the owner token is sent
@@ -97,16 +140,22 @@ func (s *Server) demoBootstrap(p auth.Principal) bool {
 
 // linkSession is the cookie the sign-in link sets: the owner token itself
 // — or, in a temporary demo whose account exists, a session of that
-// account, so the link leads to the same person from any browser.
+// account, so the link leads to the same person from any browser. It is a
+// link session (auth/link.go): rotating the owner token or turning token
+// sign-in off ends it, as they end the link. A browser the link already
+// signed in keeps its session: opening the link again opens no second one.
 func (s *Server) linkSession(r *http.Request, tok string) string {
 	u, why, err := s.demoUser(false)
 	if why != "" || err != nil {
 		return tok
 	}
+	if c, err := s.Auth.SessionCookie(r); err == nil && s.Auth.LinkSessionOf(c.Value, u.ID) {
+		return c.Value
+	}
 	ip := s.ClientIP(r)
 	s.touchLogin(u.ID, "demo")
 	slog.Info("temporary demo: the sign-in link signed a browser in as the demo's account", "user", u.ID, "ip", ip)
-	return s.Auth.NewSession(u.ID, ip)
+	return s.Auth.NewLinkSession(u.ID, ip)
 }
 
 // apiFirstRunDemo — POST /first-run/demo: the first run of a temporary
@@ -137,7 +186,7 @@ func (s *Server) apiFirstRunDemo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.touchLogin(u.ID, "demo")
-	s.setSessionCookie(w, r, s.Auth.NewSession(u.ID, ip)) // replaces this browser's copy of the token; the token itself stays valid
+	s.setSessionCookie(w, r, s.Auth.NewLinkSession(u.ID, ip)) // replaces this browser's copy of the token, and ends when the link does (auth/link.go)
 	slog.Info("temporary demo: this browser now signs in as the demo's account", "user", u.ID, "ip", ip)
 	w.Header().Set("Cache-Control", "no-store")
 	WriteJSON(w, http.StatusOK, map[string]any{"user": map[string]string{"id": u.ID, "name": u.Name, "role": u.Role}})

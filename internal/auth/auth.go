@@ -391,6 +391,7 @@ func (a *Auth) RotateOwnerToken() (string, error) {
 	}
 	a.mu.Lock()
 	a.ownerToken = tok
+	a.dropLinkSessionsLocked() // what the old token's link signed in goes with it (link.go)
 	a.mu.Unlock()
 	return tok, nil
 }

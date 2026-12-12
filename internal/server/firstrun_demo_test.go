@@ -100,8 +100,8 @@ func TestDemoFirstRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	var kept map[string]string
-	if err := json.Unmarshal(b, &kept); err != nil || len(kept) != 1 || kept["account"] != "admin" {
-		t.Fatalf("the demo's state keeps the account's id and nothing else here: %s", b)
+	if err := json.Unmarshal(b, &kept); err != nil || len(kept) != 2 || kept["account"] != "admin" || kept["accountUid"] == "" || kept["accountUid"] != u.UID {
+		t.Fatalf("the demo's state keeps which account is its own (id, uid) and nothing else here: %s", b)
 	}
 	for _, guess := range []string{"admin", "", "password", "demo"} {
 		if _, ok := st.Verify("admin", guess); ok {
@@ -304,7 +304,7 @@ func TestDemoAccountGone(t *testing.T) {
 func TestDemoRecordedButNotMade(t *testing.T) {
 	h, s, st, _ := demoServer(t)
 	tok := s.Auth.OwnerTokenValue()
-	if err := s.TempDemo.SetAccount("admin"); err != nil {
+	if err := s.TempDemo.SetAccount("admin", ""); err != nil {
 		t.Fatal(err)
 	}
 	if sid := link(t, h, tok); sid != tok {
