@@ -24,9 +24,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   - **Text is wider.** The same words take about 15 % more width as UI
     text, 25 % as meta, as a caps label or in bold, 11 % as running text
     and 10 % in mono; a terminal's cell is 8px wide at the default size
-    (was 7), so it shows about an eighth fewer columns in the same width.
-    A layout that fit a label exactly may now truncate or wrap it: look at
-    your tile once after the upgrade.
+    (was 7), so it shows about an eighth fewer columns in the same width —
+    a new tile window opens 768px wide (was 680), which keeps its
+    terminal at 83 columns. A layout that fit a label exactly may now
+    truncate or wrap it: look at your tile once after the upgrade.
   - **Weights are written as before.** `font-weight: 400` draws the text
     weight and `600`, `700` or `<b>` the strong one: the families are
     served as the cuts the design draws in (Atkinson's 450 and 780; mono
@@ -41,7 +42,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     `font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code)`
     — and give a control that takes `font: inherit` a `letter-spacing:
     inherit` too (the browser resets it on buttons and inputs). Without
-    it the text still reads; it is spaced as its parent is.
+    it the text still reads; it is spaced as its parent is. The one
+    exception: an xterm.js terminal of your own takes the mono face with
+    `letter-spacing: 0` — with a tracking on it, xterm draws every glyph a
+    little further from its cell than the one before.
   - **`/vendor/fonts/`** serves the two Atkinson families (variable woff2,
     upright and italic) and JetBrains Mono 400 and 700, which the mono
     stack continues in for what Atkinson Mono, Latin only, has no glyph

@@ -4933,11 +4933,10 @@ here: cut from the old end, never reword.
     a tile or a forked shell in a workspace nobody will edit for this.
     Headings need true 600 while UI text's 600 means 780, so
     `--bx-display` is a second family name over the same files
-    ("Atkinson Hyperlegible Next Display": 600, 800). Chromium draws a
-    face declared at one weight at that weight for the requests that land
-    on it (measured: 400 → 450, 600 and 700 → 780, mono 400 → 500); an
-    engine that didn't would draw the weight asked for, the same family a
-    little lighter.
+    ("Atkinson Hyperlegible Next Display": 600, 800). Chromium and
+    WebKit draw a face declared at one weight at that weight for the
+    requests that land on it (measured in both: 400 → 450, 600 and 700 →
+    780, mono 400 → 500).
   - **A role is a font and a tracking**, and CSS gives no way to carry the
     second with the first: the shorthand has no letter-spacing, and an em
     of it computes where it is declared, so a child of another size or
@@ -4965,10 +4964,33 @@ here: cut from the old end, never reword.
     as it did.
   - **What it costs, measured**: the same words are 15 % wider as UI text,
     25 % as meta, caps labels and bold, 11 % as running text, 10 % in
-    mono; a terminal's cell goes from 7 to 8px (xterm snaps a cell to
-    whole pixels, so the role's -0.025em is -0.017em there) and its row
-    from 16 to 17px. Row heights and paddings are unchanged: density is
-    given up across, not down.
+    mono; a terminal's cell goes from 7 to 8px and its row from 16 to
+    17px (measured in the seeded workspace; 8.2px where a display draws
+    fractional advances). Row heights and paddings are unchanged: density
+    is given up across, not down.
+  - **A terminal takes the face without the tracking.** xterm sizes a
+    cell from a canvas measurement, which knows no letter-spacing, and
+    places glyphs by widths it measures in its own DOM, which inherit it:
+    with the code tracking on its host every glyph sat a third of a pixel
+    further from its cell than the one before (22px by column 71, the
+    last columns of a full row cut off, selection and links beside the
+    text). The terminal's and the logs dock's hosts set `letter-spacing:
+    0`: an element that lays out its own character grid takes the role's
+    font, never its tracking. A new tile window opens 768px wide (was
+    680) so its terminal still has 83 columns.
+  - **The app** (iOS) bundles Atkinson Hyperlegible Next 800 for large
+    titles and Atkinson Hyperlegible Mono 500 and 800 for terminals and
+    code, made from the same files (instantiated, merged, renamed).
+    JetBrains Mono stays bundled, unscaled, on the terminal font's
+    cascade list: SwiftTerm draws box drawing and blocks itself and
+    places every glyph at its cell, so only arrows, Greek and Cyrillic
+    come from it, and scaled to Atkinson's cell its capitals stood 15 %
+    over Atkinson's (9 % unscaled). Bold mono goes through
+    `XbinFont.mono(_:bold:)`: SwiftUI's `.weight(.semibold)` stays at 500
+    on a family with two cuts. WebKit draws the web's single-weight
+    faces at their declared weights, as Chromium does (measured in the
+    iOS 27.2 simulator's WKWebView: a 400 request equals the range's 450,
+    600 and 700 its 780, mono 400 its 500).
   - Rejected: **the variable range declared honestly, with weight tokens**
     (every `font-weight: 600` rewritten to a token, and every `<b>`,
     `<th>` and heading in every shadow root restyled; nothing in a
