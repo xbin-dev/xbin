@@ -564,7 +564,7 @@ export const canvasCss = [scrollCss, baseCss, chromeCss, css`
     .card .head .t .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
     .card .head .t .path { flex: 0 100000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
       font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); }
-    .card .head .spacer { flex: 1; }
+    .card .head .spacer { flex: 1; margin-left: -8px; } /* (one gap before the buttons, not two: the room goes to the name) */
     /* what the tile calls itself (D194): its icon before the name, its page's badge after the path */
     .card .head .tico { flex: none; color: var(--bx-muted, #A3A6B6); }
     .card .head .tbadge {

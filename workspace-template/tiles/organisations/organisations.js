@@ -103,6 +103,8 @@ export class BxOrganisations extends LitElement {
     .note { color: var(--bx-ok); }
     .warn-line { color: var(--bx-warn); }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    /* (a select as wide as its longest option fits the row: its words show whole when it opens) */
+    .row select { min-width: 0; max-width: 100%; }
   `];
 
   connectedCallback() {
