@@ -225,7 +225,7 @@ test('what the dock takes from the agent\'s page: a word and an id, nothing else
   assert.deepEqual(W.contextMessage({ tile: 'apps/notes', screen: 'Home', note: 'x' }), { type: 'xbin:agent-context', tile: 'apps/notes' });
   assert.deepEqual(W.contextMessage({ screen: 'Home' }), { type: 'xbin:agent-context', screen: 'Home' });
   assert.equal(W.contextMessage({ tile: '../x' }), null);
-  assert.equal(W.clampDock(100, 1400), 360);
+  assert.equal(W.clampDock(100, 1400), W.CHOICES.dockMin);
   // a new session of the tile's own agent: a draft the page suggests — plain text, capped, never a command,
   // and labelled as the page's, never as the person's own words
   assert.match(W.DRAFT_FROM.label, /^Suggested by your agent’s page — not your words$/);

@@ -22,7 +22,7 @@ import { waitWhat } from './agent-result-words.js';
 
 /** The design's recommendations, where the owner has not decided otherwise. */
 export const CHOICES = Object.freeze({
-  dockWidth: 400, dockMin: 360, dockMax: 720, // the dock: default, and how far it resizes (px)
+  dockWidth: 480, dockMin: 432, dockMax: 720, // the dock: default, and how far it resizes (px); 400 and 360 before D305's wider type
   narrow: 640,                                // under this the dock is the whole page
   armMs: 600,                                 // Allow is not armed before this long after the sheet is shown
   duration: Object.freeze({ call: 'always', tile: 'hour', tool: 'always' }), // a standing choice's default duration (Q5)

@@ -29,6 +29,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     terminal at 83 columns beside its tool strip. A layout that fit a
     label exactly may now truncate or wrap it: look at your tile once
     after the upgrade.
+  - **The workspace agent's dock is wider**: `<bx-agent-dock>` opens
+    480px wide (was 400) and resizes from 432px (was 360) to 720px, so
+    its header keeps its title whole; a width a person kept below 432px
+    opens at 432px. A shell that makes room on `bx-agent-dock {open,
+    width}` has nothing to do.
   - **Weights are written as before.** `font-weight: 400` draws the text
     weight and `600`, `700` or `<b>` the strong one: the families are
     served as the cuts the design draws in (Atkinson's 450 and 780; mono
