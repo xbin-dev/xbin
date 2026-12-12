@@ -1,14 +1,16 @@
 import SwiftTerm
 import UIKit
+import XbinRenderer
 import XbinRendererModel
 
-/// How every terminal looks (D185): Concrete Night's terminal palette —
-/// the background, foreground, cursor in the accent, selection and the 16
-/// ANSI colours of product-ui 7, the web terminal's "Concrete Night" — in
-/// both appearances (the phone's terminal stays dark, with its dark keyboard
-/// and key row), in JetBrains Mono with its bold for bold. The shell's
-/// terminal (TerminalController) and a native tile's (TileTerminal) both
-/// take it.
+/// How every terminal looks (D185, D305): Concrete Night's terminal
+/// palette — the background, foreground, cursor in the accent, selection and
+/// the 16 ANSI colours of product-ui 7, the web terminal's "Concrete Night"
+/// — in both appearances (the phone's terminal stays dark, with its dark
+/// keyboard and key row), in Atkinson Hyperlegible Mono 500 with 800 for
+/// bold, continued in JetBrains Mono for the characters it lacks
+/// (XbinFont.monoUIFont). The shell's terminal (TerminalController) and a
+/// native tile's (TileTerminal) both take it; SnapshotTests/ draws it.
 ///
 /// SwiftTerm's colour mapping stays its default (`useBrightColors` on): it
 /// draws every indexed colour as asked, and bold text in colours 0–6 also
@@ -21,13 +23,12 @@ import XbinRendererModel
 /// XbinThemeGalleryTests checks the bright black on screen.
 @MainActor
 enum TerminalLook {
-    /// The four faces at `size`: JetBrains Mono regular and bold (the app
-    /// bundles no italic: italic text is drawn upright), else the system's
-    /// monospace when the faces aren't registered.
+    /// The four faces at `size`: Atkinson Hyperlegible Mono 500 and 800,
+    /// each continued in JetBrains Mono (the app bundles no italic: italic
+    /// text is drawn upright), else the system's monospace when the faces
+    /// aren't registered.
     static func fonts(size: CGFloat) -> (normal: UIFont, bold: UIFont) {
-        let normal = UIFont(name: XbinFaces.mono, size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
-        let bold = UIFont(name: XbinFaces.monoBold, size: size) ?? .monospacedSystemFont(ofSize: size, weight: .bold)
-        return (normal, bold)
+        (XbinFont.monoUIFont(size: size), XbinFont.monoUIFont(size: size, bold: true))
     }
 
     static func setFont(_ view: TerminalView, size: CGFloat) {

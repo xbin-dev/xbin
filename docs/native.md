@@ -910,8 +910,10 @@ ok, warn and danger in their status colours, square corners (2 pt) on
 cards, badges and buttons. The app draws them with Dynamic Type, so every
 native tile follows the person's light/dark setting (their theme in the
 workspace, else the phone's) and text size: body and controls in the
-system font, `largeTitle` in Bricolage Grotesque 800, `mono` in JetBrains
-Mono, the `terminal` primitive dark in both appearances. The reference
+system font, `largeTitle` in Atkinson Hyperlegible Next 800, `mono` in
+Atkinson Hyperlegible Mono (D305), the `terminal` primitive dark in both
+appearances, in the same mono with JetBrains Mono for the characters it
+lacks (arrows, symbols, Greek, Cyrillic). The reference
 renderer draws the same table (`web/xb/render-theme.js`), so a preview
 shows what the phone draws. Padding, radii and elevation belong to the
 renderer.

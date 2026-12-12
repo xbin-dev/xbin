@@ -286,15 +286,22 @@ public enum XbinGlyphs {
 }
 
 /// The faces the app bundles (App/Resources/Fonts, SIL OFL 1.1, the
-/// workspace's own: web/vendor/fonts): large titles in Bricolage Grotesque
-/// 800 (the one brand flourish, product-ui 10), terminals and code in
-/// JetBrains Mono; everything else is the system font, so Dynamic Type
-/// works. PostScript names, as UIFont and Font.custom take them; a face
-/// that isn't registered falls back to the system's.
+/// workspace's own: web/vendor/fonts; D185, D305): large titles in Atkinson
+/// Hyperlegible Next 800 (product-ui 10), terminals and code in Atkinson
+/// Hyperlegible Mono 500 with 800 for bold — the web's cuts —, and
+/// JetBrains Mono for what Atkinson Mono, Latin only, lacks (arrows,
+/// symbols, Greek, Cyrillic: the terminal's and the key row's fallback);
+/// everything else is the system font, so Dynamic Type works. PostScript
+/// names, as UIFont and Font.custom take them; a face that isn't registered
+/// falls back to the system's.
 public enum XbinFaces {
-    public static let display = "BricolageGrotesque96ptExtraBold-ExtraBold"
-    public static let mono = "JetBrainsMono-Regular"
-    public static let monoBold = "JetBrainsMono-Bold"
+    public static let display = "AtkinsonHyperlegibleNext-ExtraBold"
+    public static let mono = "AtkinsonHyperlegibleMono-Medium"
+    public static let monoBold = "AtkinsonHyperlegibleMono-ExtraBold"
+    /// What `mono` and `monoBold` fall back to (XbinFont.monoUIFont).
+    public static let monoFallback = "JetBrainsMono-Regular"
+    public static let monoBoldFallback = "JetBrainsMono-Bold"
     /// The files, under App/Resources/Fonts (Info.plist's UIAppFonts).
-    public static let files = ["BricolageGrotesque-ExtraBold.ttf", "JetBrainsMono-Regular.ttf", "JetBrainsMono-Bold.ttf"]
+    public static let files = ["AtkinsonHyperlegibleNext-ExtraBold.ttf", "AtkinsonHyperlegibleMono-Medium.ttf",
+                               "AtkinsonHyperlegibleMono-ExtraBold.ttf", "JetBrainsMono-Regular.ttf", "JetBrainsMono-Bold.ttf"]
 }

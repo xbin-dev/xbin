@@ -7,7 +7,8 @@
 #                            Dynamic Island (native/spec/push.md §7)
 #   XbinSnapshotHost         an empty app hosting XbinSnapshotTests: the
 #   XbinSnapshotTests        renderer's snapshot tests drawn on a real window
-#                            scene (scheme XbinSnapshots, ci-hosted-snapshots.sh)
+#                            scene, and the terminal's (SnapshotTests/)
+#                            (scheme XbinSnapshots, ci-hosted-snapshots.sh)
 #   XbinUITests              XCUITest: the app end to end on a simulator against
 #                            a real xbind (scheme XbinUITests, ci-uitests.sh;
 #                            they skip without XBIN_E2E_URL — native/AGENTS.md)
@@ -144,10 +145,15 @@ targets:
     platform: iOS
     sources:
       - path: Packages/XbinRenderer/Tests/XbinRendererTests
+      # The terminal as the app draws it (SnapshotTests/: SwiftTerm with the
+      # app's TerminalLook), which the package's own run can't link.
+      - path: SnapshotTests
+      - path: App/Terminal/TerminalLook.swift
     dependencies:
       - target: XbinSnapshotHost
       - package: XbinRenderer
       - package: XbinCore
+      - package: SwiftTerm
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.xbin.snapshottests

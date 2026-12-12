@@ -63,6 +63,9 @@ import XbinRendererModel
         // The shapes and faces the table names.
         #expect(js.contains("--xb-radius: \(Int(XbinShapes.radius))px"))
         #expect(js.contains("'large-title': [[800, 34, 41], [800, 40, 48]]"))
-        #expect(js.contains("\"Bricolage Grotesque\"") && js.contains("\"JetBrains Mono\""))
+        #expect(js.contains("--xb-display: \"Atkinson Hyperlegible Next Display\", \"Atkinson Hyperlegible Next\","),
+                "render-theme.js draws large titles in the app's display face (XbinFaces.display)")
+        #expect(js.contains("--xb-mono: \"Atkinson Hyperlegible Mono\", \"JetBrains Mono Fit\","),
+                "render-theme.js draws mono in the app's faces (XbinFaces.mono, then .monoFallback)")
     }
 }

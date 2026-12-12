@@ -59,10 +59,11 @@ enum KeyRow {
         }
     }
 
-    /// A cap's face: the terminal's, JetBrains Mono (the system's
-    /// monospace where it isn't registered).
+    /// A cap's face: the terminal's, Atkinson Hyperlegible Mono with its
+    /// arrows and symbols (⏎ ⌫ ␣) from JetBrains Mono (the system's monospace
+    /// where they aren't registered).
     nonisolated static func font(_ size: CGFloat) -> UIFont {
-        XbinFont.uiFont(XbinFaces.mono, size: size, fallbackWeight: .medium, monospaced: true)
+        XbinFont.monoUIFont(size: size)
     }
 
     /// The preferred size of a cap: glyphs (arrows, `|`) 14 pt, words 13.

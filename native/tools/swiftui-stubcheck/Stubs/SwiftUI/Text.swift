@@ -45,6 +45,9 @@ public struct Font: Sendable, Hashable {
     public func monospacedDigit() -> Font { self }
     public func weight(_ weight: Weight) -> Font { self }
 }
+extension Font {
+    public init(_ font: UIFont) { self.init() }
+}
 
 public protocol ShapeStyle: Sendable {}
 

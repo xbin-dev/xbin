@@ -175,6 +175,15 @@ public final class UIFont: NSObject, @unchecked Sendable {
     public var lineHeight: CGFloat { 20 }
     public var pointSize: CGFloat { 17 }
     public func withSize(_ fontSize: CGFloat) -> UIFont { self }
+    public init(descriptor: UIFontDescriptor, size pointSize: CGFloat) { super.init() }
+    public var fontDescriptor: UIFontDescriptor { UIFontDescriptor() }
+}
+public final class UIFontDescriptor: NSObject, @unchecked Sendable {
+    public struct AttributeName: Hashable, Sendable { public static let name = AttributeName(), cascadeList = AttributeName() }
+    public override init() { super.init() }
+    public init(name fontName: String, size: CGFloat) { super.init() }
+    public init(fontAttributes attributes: [AttributeName: Any]) { super.init() }
+    public func addingAttributes(_ attributes: [AttributeName: Any]) -> UIFontDescriptor { self }
 }
 extension UITraitCollection {
     public convenience init(preferredContentSizeCategory: UIContentSizeCategory) { self.init() }

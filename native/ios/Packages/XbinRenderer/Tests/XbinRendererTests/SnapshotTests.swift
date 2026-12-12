@@ -52,8 +52,9 @@ import XbinRendererModel
         return nil
     }
 
-    /// The app's bundled faces (App/Resources/Fonts, D185: Bricolage
-    /// Grotesque for large titles, JetBrains Mono for mono), registered for
+    /// The app's bundled faces (App/Resources/Fonts, D185, D305: Atkinson
+    /// Hyperlegible Next for large titles, Atkinson Hyperlegible Mono for
+    /// mono, JetBrains Mono for what it lacks), registered for
     /// this process from the source tree beside the fixtures, so the PNGs
     /// show the type the app draws (neither the package nor the host app
     /// bundles them).

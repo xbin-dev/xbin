@@ -67,7 +67,9 @@
 	</array>
 	<key>UIAppFonts</key>
 	<array>
-		<string>BricolageGrotesque-ExtraBold.ttf</string>
+		<string>AtkinsonHyperlegibleNext-ExtraBold.ttf</string>
+		<string>AtkinsonHyperlegibleMono-Medium.ttf</string>
+		<string>AtkinsonHyperlegibleMono-ExtraBold.ttf</string>
 		<string>JetBrainsMono-Regular.ttf</string>
 		<string>JetBrainsMono-Bold.ttf</string>
 	</array>

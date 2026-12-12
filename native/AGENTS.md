@@ -927,16 +927,38 @@ done
 The build compiles it into `Assets.car` (`ASSETCATALOG_COMPILER_APPICON_NAME:
 AppIcon` in project.yml), with the marketing icon App Store Connect wants.
 
-**The faces** (D185) are `App/Resources/Fonts/`: Bricolage Grotesque 800
-(large titles, the first-run stair) and JetBrains Mono regular and bold
-(terminals, code), with their OFL texts, listed in `App-Info.plist`'s
-`UIAppFonts`. They are the workspace's own (`web/vendor/fonts`, pinned by
-`hack/vendor.sh`), converted by `native/ios/scripts/app-fonts.sh`
-(woff2_decompress and fontTools; the same bytes every run): rerun it when
-vendor.sh moves a font. XbinRendererModel's `XbinFaces` names them; a face
-that isn't registered falls back to the system's. The snapshot tests (both
-runs) register them from the source tree beside the fixtures, so their PNGs
-show the app's type.
+**The faces** (D185, D305) are `App/Resources/Fonts/`: Atkinson
+Hyperlegible Next 800 (large titles, the first-run stair), Atkinson
+Hyperlegible Mono 500 and 800 (terminals, code, `mono`: the web's cuts) and
+JetBrains Mono regular and bold, with their OFL texts, listed in
+`App-Info.plist`'s `UIAppFonts`. They are the workspace's own
+(`web/vendor/fonts`, pinned by `hack/vendor.sh`), converted by
+`native/ios/scripts/app-fonts.sh` (woff2_decompress and fontTools: each
+variable font instantiated at its weight, its latin and latin-ext halves
+merged; the same bytes every run): rerun it when vendor.sh moves a font,
+then `licences.py --fonts-only --out App/Resources/Licences/
+OpenSourceLicences.json` if the families changed. XbinRendererModel's
+`XbinFaces` names them (BrandMastersTests holds them to the files and
+`UIAppFonts`); a face that isn't registered falls back to the system's.
+Atkinson Mono is Latin only: the terminal and its key row take
+`XbinFont.monoUIFont`, Atkinson Mono with JetBrains Mono of the same weight
+on its cascade list, so arrows, symbols, Greek and Cyrillic draw in
+JetBrains Mono as before, not in Menlo (what CoreText picks without the
+list: thinner, smaller arrows). SwiftTerm sets each glyph at its cell's
+origin and draws box drawing, blocks and Powerline separators itself, at
+the cell (`customBlockGlyphs`, on by default), so no face has to fit the
+cell for a frame to join; JetBrains Mono is therefore bundled as published,
+not scaled to Atkinson's cell as the web's "JetBrains Mono Fit" is: scaled,
+it looked the same in the terminal with its letters 15 % taller than
+Atkinson's instead of 9 %. SwiftUI's `Font.custom` takes no cascade list:
+`mono` and `code` text elsewhere falls back to the system (Menlo) for those
+characters. Bold mono is `XbinFont.mono(_:bold: true)`: SwiftUI matches
+`.weight(.semibold)` and `.weight(.bold)` on the Atkinson pair to its 500.
+The snapshot tests (both runs) register the faces from the source tree
+beside the fixtures, so their PNGs show the app's type; the hosted run also
+draws the terminal (`SnapshotTests/`: `terminal-13pt.png`,
+`terminal-20pt.png`: a box-drawing frame, bold, colours, the fallback's
+characters).
 
 **Privacy.** The app's code collects nothing for the developer. It talks to
 the workspaces its user adds, which are their servers, and fetches the kill

@@ -52,6 +52,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     `--bx-sans`, `--bx-display` or `--bx-mono`, looks as it did.
   - A person's own terminal font size (the terminal's settings menu) is
     kept as they set it.
+  - **The iOS app follows**: its large titles are Atkinson Hyperlegible
+    Next 800, and its terminals, code and a native tile's `mono` text
+    Atkinson Hyperlegible Mono 500 with 800 for bold (a terminal draws
+    what it lacks in JetBrains Mono, as before); the native preview (`bx
+    preview --native`) draws the same ([native.md](/docs/native.md) §Tokens).
   [frontend-kit.md](/docs/frontend-kit.md) §Theme,
   [theme-tokens.md](/docs/theme-tokens.md), [design.md](/docs/design.md)
   rule 5.

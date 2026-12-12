@@ -622,7 +622,7 @@ private struct SessionLauncherView: View {
                                 Image(systemName: XbinGlyphs.symbol(box.kind == .shell ? "terminal" : "agent"))
                                     .font(.title3).foregroundStyle(XbinColor.text)
                                 Text(verbatim: box.title)
-                                    .font(box.kind == .shell ? XbinFont.mono(.headline).weight(.semibold) : .headline)
+                                    .font(box.kind == .shell ? XbinFont.mono(.headline, bold: true) : .headline)
                                     .foregroundStyle(XbinColor.text).lineLimit(1)
                                 Text(verbatim: box.subtitle).font(.caption).foregroundStyle(XbinColor.muted)
                                     .lineLimit(2).multilineTextAlignment(.leading)
