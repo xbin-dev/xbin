@@ -122,7 +122,7 @@ export class BxTerminal extends HTMLElement {
   // math stays exact (its canvas cell metrics ignore CSS zoom; its pointer
   // coords don't — the mismatch drifts selection/right-click, worse the further
   // from the top-left). See _applySettings in bx-shell.
-  #baseFont = savedFontSize() ?? 12; #ambient = 1;
+  #baseFont = savedFontSize() ?? 13; #ambient = 1; // #start reads the density's size (sizeOf) before xterm opens
   // the xterm theme in force (resolved once per change: #redraw reads it on
   // every write), and the subscriptions to the person's appearance and fonts
   #theme = null; #offLook = null; #onFonts = null;

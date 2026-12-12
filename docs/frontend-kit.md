@@ -465,7 +465,13 @@ Rules of use:
   `font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code)`.
   `body.bx` sets the UI tracking and `pre`, `code`, `kbd` and `samp` in a
   `.bx` document the code one, so plain markup needs nothing. Text without
-  its tracking still reads; it is spaced as its parent is.
+  its tracking still reads; it is spaced as its parent is. The exception
+  is an element that lays out its own character grid (xterm): give it the
+  face with `letter-spacing: 0`. xterm's cell is the face's advance, and it
+  spaces its rows from glyph widths measured in its own elements, which
+  inherit a tracking: every glyph is then drawn that much wider than its
+  cell and a line runs past the screen's edge. `<bx-terminal>` and
+  `<bx-logs>` do this themselves.
 - **Weights** are written as always: `font-weight: 400` for text and `600`
   (or `<b>`) for strong. The families are served as the cuts the design
   draws in, so 400 draws Atkinson's 450 and 600 or 700 its 780 (mono: 500

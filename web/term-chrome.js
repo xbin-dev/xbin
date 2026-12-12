@@ -60,9 +60,15 @@ export const termShadowHTML = () =>
     ${scrollCssText}
     :host{display:block; position:relative}
     /* the face and size xterm reads (#start): the tokens, Night's where
-       a document has no theme.css */
+       a document has no theme.css. No tracking here: xterm draws its own
+       grid, a cell the face's advance (measured on a canvas, where no
+       letter-spacing reaches), and spaces each row so its glyphs fill
+       their cells, from widths it measures in its own elements, which
+       would inherit one: the code role's -0.025em drew every glyph 0.31px
+       wider than its cell, a line drifting right and its end cut off
+       (D305). The terminal is set at the face's own advance. */
     .host{height:100%; background:var(--bx-term-bg, #0B0C12);
-      font-family:var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing:var(--bx-tracking-code, -0.025em); font-size:var(--bx-term-size, 13px)}
+      font-family:var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing:0; font-size:var(--bx-term-size, 13px)}
     /* product-ui §7: 8px 12px around the screen (fit measures inside
        it); ligatures off: a program's -> and != are drawn as typed */
     .host .xterm{padding:8px 12px; font-variant-ligatures:none; font-feature-settings:"liga" 0, "calt" 0}

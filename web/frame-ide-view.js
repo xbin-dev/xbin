@@ -182,9 +182,10 @@ export function splitPane(f, id, dir) { set(f, M.split(f._ide, id, dir)); }
 export function closePane(f, id) { set(f, M.closePane(f._ide, id)); }
 export function dropTab(f, ref, to, zone) { set(f, M.drop(f._ide, ref, to, zone)); }
 
-// a narrow window widens when a panel opens beside the panes (as before D202)
+// a narrow window widens when a panel opens beside the panes (as before
+// D202): one at its default width (bx-frame's 768 px) is narrow
 function widen(f) {
-  if (SHEET.matches || !f._pop || f._pop.w >= 760) return;
+  if (SHEET.matches || !f._pop || f._pop.w >= 800) return;
   const box = { ...f._popBox(), w: 960 };
   f._setPopBox(f._bounds() ? box : clampBox(box));
   f._saveTerm(); f._popChanged();

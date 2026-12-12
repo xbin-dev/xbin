@@ -110,15 +110,18 @@ async function waitText(page, tile, want, timeout = 20000) {
   while (Date.now() < end) { got = await pageText(page, tile); if (got.includes(want)) return got; await sleep(200); }
   return got;
 }
+// the terminal's text a line per logical line (testApi().text(): a row the
+// terminal wrapped joins the one before), so a note reads whole at any
+// width — a grey line longer than the window's columns wraps
 const termText = (page, tile) => page.locator(`${sel(tile)} bx-terminal`).first()
-  .evaluate((el) => { const t = el.testApi(); const out = []; for (let r = 0; r < 80; r++) out.push(t.screenLine(r)); return out.join('\n'); }).catch(() => '');
+  .evaluate((el) => el.testApi().text()).catch(() => '');
 async function waitTerm(page, tile, re, timeout = 10000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) { if (re.test(await termText(page, tile))) return true; await sleep(200); }
   // (what each of the window's terminals shows, for the failure's log)
   const all = await page.locator(`${sel(tile)} bx-terminal`).evaluateAll((els) => els.map((el) => {
-    const t = el.testApi(); const out = []; for (let r = 0; r < 30; r++) out.push(t.screenLine(r));
-    return { session: el.getAttribute('session'), shown: el.checkVisibility?.(), text: out.join('\n').trim().slice(-400) };
+    const t = el.testApi();
+    return { session: el.getAttribute('session'), shown: el.checkVisibility?.(), size: t.size, text: t.text().trim().slice(-400) };
   })).catch((e) => e.message);
   log(`livereload: ${tile}: no ${re} in the window's terminals: ${JSON.stringify(all)}`);
   return false;

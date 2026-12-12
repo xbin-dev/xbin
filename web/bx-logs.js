@@ -87,9 +87,11 @@ export class BxLogs extends HTMLElement {
           ${scrollCssText}
           :host{display:block; position:relative}
           /* the face xterm reads (#start): the --bx-mono token, Night's where a
-             document has no theme.css */
+             document has no theme.css; no tracking, as the terminal's
+             (term-chrome.js: xterm spaces its rows itself, and an inherited
+             letter-spacing pushes every glyph past its cell) */
           .host{height:100%; background:var(--bx-term-bg, #0B0C12);
-            font-family:var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing:var(--bx-tracking-code, -0.025em)}
+            font-family:var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing:0}
           /* as the terminal: 8px 12px around the screen (fit measures inside
              it), ligatures off */
           .host .xterm{padding:8px 12px; font-variant-ligatures:none; font-feature-settings:"liga" 0, "calt" 0}

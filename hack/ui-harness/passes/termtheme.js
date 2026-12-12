@@ -61,6 +61,34 @@ async function termTheme(browser) {
   check(!!firstFace && l.fontFamily.includes(firstFace), `the face is the --bx-mono token (${JSON.stringify({ fontFamily: l.fontFamily, mono: l.mono })})`);
   check(l.fontSize === l.size, `the size is the density's --bx-term-size (${l.fontSize} = ${l.size})`);
   const term$ = (fn) => term.evaluate(fn);
+  // the glyphs sit in their cells (D305): xterm spaces each row from glyph
+  // widths it measures in its own elements, so a letter-spacing inherited
+  // there (the code role's tracking) drew each glyph past its cell — a row
+  // drifted right and lost its end at the screen's edge
+  for (let i = 0; i < 100 && !(await term$((el) => el.testApi().open)); i++) await page.waitForTimeout(100);
+  await term.click();
+  await page.keyboard.type(`printf '%s\\n' ${'0123456789'.repeat(4)}\n`);
+  let at = null;
+  for (let i = 0; i < 50 && !at?.cols; i++) {
+    await page.waitForTimeout(100);
+    at = await term$((el) => {
+      const sr = el.shadowRoot, size = el.testApi().size, scr = sr.querySelector('.xterm-screen').getBoundingClientRect();
+      const row = [...sr.querySelector('.xterm-rows').children].find((d) => d.textContent.startsWith('0123456789'.repeat(4)));
+      if (!row || !size) return null;
+      const cw = scr.width / size.cols, out = { cols: [], cw };
+      const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      for (let n, col = 0; (n = walk.nextNode());) {
+        for (let i = 0; i < n.data.length && col < 40; i++, col++) {
+          if (col % 13 !== 0 && col !== 39) continue;
+          const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1);
+          const b = r.getBoundingClientRect();
+          out.cols.push([col, +(b.left - scr.left - col * cw).toFixed(2)]);
+        }
+      }
+      return out;
+    });
+  }
+  check(!!at?.cols.length && at.cols.every(([, off]) => Math.abs(off) < 0.5), `each glyph of a row starts at its cell: column × the cell's width (${JSON.stringify(at)})`);
   check(await term$((el) => el.shadowRoot.querySelector('.gear svg') !== null && !/[\u{1F300}-\u{1FAFF}⚙]/u.test(el.shadowRoot.querySelector('.gear').textContent)),
     'the settings button is the settings glyph, no emoji');
   await term$((el) => el.shadowRoot.querySelector('.gear').click());
