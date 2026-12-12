@@ -208,7 +208,7 @@ export class BxSide extends LitElement {
     if (!v) return nothing;
     const dirty = v.endsWith('-dirty');
     return html`
-      <div class="buildfoot" title="the running xbind daemon's build commit">
+      <div class="buildfoot" title=${`the running xbind daemon's build commit: ${v}`}>
         <bx-icon class="glyph" name="server"></bx-icon>
         <span class="label">xbind</span>
         <span class="ver ${dirty ? 'dirty' : ''}">${v}</span>
@@ -299,8 +299,10 @@ export class BxSide extends LitElement {
     if (!c) return nothing;
     const st = this._statusOf(c.path), pq = this._s.prompts?.get(c.path), bp = this._s.buildOf?.(c.path) ?? ''; // D195, D196
     const meta = this._s.metaOf?.(c.path), named = titleOf(c.path, c, meta), icon = iconOf(c, meta, hasIcon);
-    const title = (st ? `${c.path} — ${st.level}${st.message ? ': ' + st.message : ''}`
-      : (c.manifestError ? `${c.path} — manifest error: ${c.manifestError}` : c.path)) + (pq?.n ? ` — ${promptWords(pq)}` : '');
+    const shown = named !== nameOf(c.path) ? named : label ?? named;
+    const title = (shown !== nameOf(c.path) ? `${shown} — ` : '') // (a name that isn't the path's: the row's words, whole)
+      + (st ? `${c.path} — ${st.level}${st.message ? ': ' + st.message : ''}`
+        : (c.manifestError ? `${c.path} — manifest error: ${c.manifestError}` : c.path)) + (pq?.n ? ` — ${promptWords(pq)}` : '');
     return html`
       <div class="item ${this._isOpen(c.path) ? 'open' : ''} ${this._dropBefore === c.path ? 'dropinto' : ''} ${st ? 'st-' + st.level : ''} ${hidden(c) ? 'hid' : ''}"
            data-path=${c.path}
@@ -319,7 +321,7 @@ export class BxSide extends LitElement {
            @drop=${(e) => this._dropOnItem(e, c.path, folderId, ctxKey)}
            @click=${() => this._a.toggle?.(c.path)}>
         <span class="tic">${icon ? html`<bx-icon name=${icon}></bx-icon>` : APP_ICON}</span>
-        <span class="nm">${named !== nameOf(c.path) ? named : label ?? named}</span>
+        <span class="nm">${shown}</span>
         ${meta?.badge ? html`<span class="tbadge">${meta.badge}</span>` : nothing}
         ${pq?.n ? html`<bx-icon class="pq" name="key" data-prompts=${pq.n} label=${promptWords(pq)}></bx-icon>` : nothing}
         ${bp ? html`<bx-icon class="bld" name="wait" data-build=${bp} label=${bp === 'starting' ? 'its backend is starting' : 'its backend is being built'}></bx-icon>` : nothing}

@@ -232,8 +232,9 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     }
     .spawn.active .shead { color: var(--bx-title-text, #E9EAF0); background: var(--bx-titlebar-active, #262730); }
     .spawn .shead:active { cursor: grabbing; }
-    .spawn .stitle { min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .spawn .sfrom { margin-left: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    /* its title, then the tile that opened it: the tile's path gives way first */
+    .spawn .stitle { flex: 0 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .spawn .sfrom { flex: 0 100000 auto; margin-left: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); }
     .spawn .sbody { flex: 1; min-height: 0; position: relative; }
 
@@ -557,10 +558,11 @@ export const canvasCss = [scrollCss, baseCss, chromeCss, css`
     }
     .card.active .head { color: var(--bx-title-text, #E9EAF0); background: var(--bx-titlebar-active, #262730); }
     .card .head:active { cursor: grabbing; }
-    /* the name (the folder's, UI 600) and the path (mono, muted) */
+    /* the name (the folder's, UI 600) and the path (mono, muted): the path gives way first, all of it, then the
+       name (and the gap between them with it: nothing runs out of the box) */
     .card .head .t { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
-    .card .head .t .nm { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-    .card .head .t .path { min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    .card .head .t .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+    .card .head .t .path { flex: 0 100000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
       font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); }
     .card .head .spacer { flex: 1; }
     /* what the tile calls itself (D194): its icon before the name, its page's badge after the path */
@@ -737,7 +739,9 @@ export const sideCss = [scrollCss, baseCss, css`
       font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
     }
     .sysfoot { flex: none; border-top: 1px solid var(--bx-border, #33353F); padding: 8px 12px 10px; }
-    .sysrow { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; }
+    /* a key and its value: apart by a gap at least; a value too long for the line goes under its key, at the right */
+    .sysrow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 8px; margin-top: 6px; }
+    .sysrow .v { margin-left: auto; }
     .sysrow .l { color: var(--bx-muted, #A3A6B6); }
     .sysrow .v { font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-text, #E9EAF0); }
     .sysrow .v.ok { color: var(--bx-ok, #A3CF5E); }
@@ -856,9 +860,11 @@ export const sideCss = [scrollCss, baseCss, css`
     .secbar .l { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
     .secbar .newer { display: flex; align-items: flex-start; gap: 4px; color: var(--bx-warn, #F2994A); margin-bottom: 4px; }
     .secbar .newer a { color: var(--bx-link, #8C9BFF); cursor: pointer; text-decoration: underline; }
-    .secbar .r { display: flex; align-items: center; gap: 4px; }
-    .secbar .mini { height: 24px; font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
-    .secbar .mini.go { color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF); padding: 0 8px; font-weight: 600; }
+    /* (its buttons keep their words on one line: Save for everyone goes under the others, at the right, when the
+       sidebar is too narrow for all three) */
+    .secbar .r { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .secbar .mini { flex: none; height: 24px; white-space: nowrap; font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
+    .secbar .mini.go { margin-left: auto; color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF); padding: 0 8px; font-weight: 600; }
     .secbar .mini.go:hover { background: var(--bx-accent-hover, #A9B4FF); }
     .secbar .mini.go:disabled { opacity: 0.5; cursor: default; }
     .group.owner { cursor: pointer; user-select: none; color: var(--bx-text, #E9EAF0);
