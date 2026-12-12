@@ -25,9 +25,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     text, 25 % as meta, as a caps label or in bold, 11 % as running text
     and 10 % in mono; a terminal's cell is 8px wide at the default size
     (was 7), so it shows about an eighth fewer columns in the same width —
-    a new tile window opens 768px wide (was 680), which keeps its
-    terminal at 83 columns. A layout that fit a label exactly may now
-    truncate or wrap it: look at your tile once after the upgrade.
+    a new tile window opens 784px wide (was 680), which keeps its
+    terminal at 83 columns beside its tool strip. A layout that fit a
+    label exactly may now truncate or wrap it: look at your tile once
+    after the upgrade.
   - **Weights are written as before.** `font-weight: 400` draws the text
     weight and `600`, `700` or `<b>` the strong one: the families are
     served as the cuts the design draws in (Atkinson's 450 and 780; mono

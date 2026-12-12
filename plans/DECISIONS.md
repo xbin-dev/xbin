@@ -4976,8 +4976,9 @@ here: cut from the old end, never reword.
     last columns of a full row cut off, selection and links beside the
     text). The terminal's and the logs dock's hosts set `letter-spacing:
     0`: an element that lays out its own character grid takes the role's
-    font, never its tracking. A new tile window opens 768px wide (was
-    680) so its terminal still has 83 columns.
+    font, never its tracking. A new tile window opens 784px wide (was
+    680) so its terminal still has 83 columns (768 until the tool strip
+    grew to its longest word).
   - **The app** (iOS) bundles Atkinson Hyperlegible Next 800 for large
     titles and Atkinson Hyperlegible Mono 500 and 800 for terminals and
     code, made from the same files (instantiated, merged, renamed).

@@ -749,9 +749,10 @@ export class BxFrame extends LitElement {
     if (this._termOpen) { this._termOpen = false; return; }
     if (!this._pop) {
       // Anchor at the frame's top-right; when the tile is on screen, also inside the window.
-      // 768 px: a terminal of at least 80 columns in the mono face at its
-      // 13px size (a cell of 8 to 8.2px, D305) beside the window's chrome.
-      const r = this.getBoundingClientRect(), w = 768, h = 400;
+      // 784 px: a terminal of at least 80 columns in the mono face at its
+      // 13px size (a cell of 8 to 8.2px, D305) beside the window's chrome
+      // (the tool strip as wide as its longest word, "Changes": 72px).
+      const r = this.getBoundingClientRect(), w = 784, h = 400;
       const box = anchorBox(r, { dx: r.width - w, dy: 8, w, h }, this._bounds());
       const visible = r.right > 0 && r.bottom > 0 && r.left < window.innerWidth && r.top < window.innerHeight;
       this._setPopBox(visible ? clampBox(box) : box);
