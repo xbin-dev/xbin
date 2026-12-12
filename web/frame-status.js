@@ -33,6 +33,11 @@ const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)'
 // a session's tab label (the tab strips say the same)
 export const sessionLabel = (s) => (s.kind === 'agent' ? s.name || s.provider || 'Agent' : s.name || 'Bash');
 
+// a name this short ("Bash", "left", "Claude Code") is never cut on the
+// bar: the pickers give way first; a longer one (an agent's title) may
+// shrink, to 8 characters at least, its whole name in the tooltip
+const SHORT_NAME = 14;
+
 const restartsOf = (f) => `switching restarts the ${f._isAgent ? 'agent (its conversation resumes)' : 'terminal'}`;
 
 // the network scopes the session may pick (a VM can't share the host network)
@@ -45,9 +50,10 @@ function scopesOf(cur) {
 export function statusBar(f) {
   const cur = f._sessions[f._active];
   const live = cur && !cur.ended && !cur.history;
+  const name = cur ? sessionLabel(cur) : '';
   return html`<div class="status" role="toolbar" aria-label="session settings">
-    ${cur ? html`<span class="who" title=${cur.ended ? 'this session has ended' : 'the session in view: these settings are its'}>
-        <bx-icon name=${cur.kind === 'agent' ? 'agent' : 'terminal'}></bx-icon><span class="lbl">${sessionLabel(cur)}</span>${cur.ended ? html`<span class="ended">ended</span>` : nothing}</span>`
+    ${cur ? html`<span class=${`who${name.length > SHORT_NAME ? ' long' : ''}`} title=${`${name}: ${cur.ended ? 'this session has ended' : 'the session in view, these settings are its'}`}>
+        <bx-icon name=${cur.kind === 'agent' ? 'agent' : 'terminal'}></bx-icon><span class="lbl">${name}</span>${cur.ended ? html`<span class="ended">ended</span>` : nothing}</span>`
       : html`<span class="who none">no session</span>`}
     ${live ? homeChip(f, cur) : nothing}${live ? encChip(f, cur) : nothing}
     ${f._narrow
@@ -188,8 +194,15 @@ export const statusCss = css`
     border-top: 1px solid var(--bx-border, #33353F);
     font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
   }
-  .status .who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; margin-right: 6px; color: var(--bx-text, #E9EAF0); }
+  /* what gives way when the bar is full, first to last: the network and the
+     target's long labels (their menus and tooltips have them whole), the
+     live reload chip's words (its tooltip says its state), a long session
+     name down to 8 characters; never a short name, the home, the tile API,
+     the VM, the GPU or the buttons at the end */
+  .status .who { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-right: 6px; color: var(--bx-text, #E9EAF0); }
   .status .who .lbl { overflow: hidden; text-overflow: ellipsis; max-width: 18ch; }
+  /* (a floor in the item's own terms: the bar's nowrap makes its words' min-content all of them) */
+  .status .who.long { flex: 0 1 auto; min-width: calc(22px + 8ch); }
   .status .who.none { color: var(--bx-muted, #A3A6B6); }
   .status .who .ended { color: var(--bx-muted, #A3A6B6); }
   .status .grow { flex: 1; min-width: 0; }
@@ -202,7 +215,7 @@ export const statusCss = css`
   .status button:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-control-hover, #33353F); }
   .status button.on { color: var(--bx-selection-text, #E9EAF0); background: var(--bx-selection, #262C5C); }
   .status button:disabled { opacity: 0.45; cursor: default; background: transparent; }
-  .status button.fold { min-width: 0; flex: 0 1 auto; border: 1px solid var(--bx-border, #33353F); }
+  .status button.fold { min-width: calc(48px + 4ch); flex: 0 1 auto; border: 1px solid var(--bx-border, #33353F); } /* its two glyphs and 4 characters at least */
   .status button.fold .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .status button.upgrade, .status button.offer {
     height: 22px; padding: 0 8px; font-weight: 600;
@@ -211,6 +224,8 @@ export const statusCss = css`
   .status button.upgrade:hover, .status button.offer:hover { color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent-hover, #A9B4FF); }
   .status button.lr, .status button.dentry { color: var(--bx-text, #E9EAF0); }
   .status button.lr.compact { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
+  .status button.lr:not(.compact) { flex: 0 1 auto; min-width: calc(32px + 6ch); } /* its glyph and 6 characters at least */
+  .status button.lr:not(.compact) .w { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .status button:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
   /* an imported tile's chip (D290): its glyph, its words, the version in the code face; a state in its status colour */
   .status button.imp { color: var(--bx-text, #E9EAF0); min-width: 0; flex: 0 1 auto; }
@@ -236,12 +251,13 @@ export const statusCss = css`
   .status a.home-enc:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-control-hover, #33353F); }
   .status a.home-enc.warn { color: var(--bx-warn, #F2994A); }
   select.scope {
-    flex: 0 1 auto; box-sizing: border-box; height: 22px; padding: 0 4px; cursor: pointer; min-width: 9ch;
+    flex: none; box-sizing: border-box; height: 22px; padding: 0 4px; cursor: pointer; min-width: 9ch;
     color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028);
     border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     /* the org scope's label names the sets ("org network (devs-net + …)"): capped, the tooltip has it all */
     max-width: 24ch; text-overflow: ellipsis;
   }
+  select.scope.net, select.scope.target { flex: 0 4 auto; }
   select.scope:focus-visible { outline-offset: 0; box-shadow: none; }
   /* the bar's right 14 px stay clear for the window's resize corner (win-resize.js), which phones don't have */
   @media (max-width: 820px) { .status { padding-right: 2px; } }

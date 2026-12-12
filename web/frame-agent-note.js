@@ -284,7 +284,7 @@ function strip(f, { e, count }) {
       <span class="an-mark" aria-hidden="true">${w.icon ? html`<bx-icon name=${w.icon}></bx-icon>` : html`<span class="an-pulse"></span>`}</span>
       <span class="an-name" title=${name}>${name}</span>
       <span class="an-state"><span class="long">${w.word}</span><span class="short">${w.short}</span></span>
-      ${e.origin === 'agent' ? html`<span class="an-origin">${ORIGIN_WORDS}</span>` : nothing}
+      ${e.origin === 'agent' ? html`<span class="an-origin" title=${ORIGIN_WORDS}>${ORIGIN_WORDS}</span>` : nothing}
       ${e.last ? html`<span class="an-last" data-own-words title=${`The coding agent's own last line, not checked by xbin: ${revealed(e.last)}`} aria-hidden="true">“${revealed(e.last)}”</span>` : nothing}
       <span class="an-grow"></span>
       ${count > 1 ? html`<span class="an-count">${count} agents</span>` : nothing}
