@@ -76,7 +76,7 @@ import { titlebar, titlebarCss } from '/vendor/frame-titlebar.js';
 import { agentProviders, reloadProviders, rememberKind, launcherItems, launcherCss, loadEnvStatus, loadTileState, restartAgent, wantVM, openSession, openNew, askOpenSession } from '/vendor/frame-launcher.js';
 import { emptyIde } from '/vendor/frame-ide.js';
 import { ideBody, ideCss, ideSync, ideRestore, idePref, ideHasTabs, ideLayout, openLayout, revealTabs } from '/vendor/frame-ide-view.js';
-import { statusCss } from '/vendor/frame-status.js';
+import { statusCss, fitStatus } from '/vendor/frame-status.js';
 import '/vendor/bx-agent.js';
 import '/vendor/bx-dialog.js';
 import { askHome, homeSheet } from '/vendor/frame-home.js';
@@ -155,6 +155,7 @@ export class BxFrame extends LitElement {
     _prCount: { state: true }, // open change proposals targeting this tile
     _z: { state: true },       // this window's place in the shared z-order (in the style binding: a render never drops it)
     _narrow: { state: true },  // the pop is under 640 px (or the phone's sheet): the status bar folds, the side panel overlays
+    _barFold: { state: true }, // the status bar's full form didn't fit: the pop's width then (frame-status.js fitStatus), else 0
     _dialog: { state: true },  // an open <bx-dialog>: {spec, resolve}
     _homeAsk: { state: true }, // the home question before a session starts: {question, error, resolve} (frame-home.js, D255)
     _homeAbout: { state: true }, // the home chip's dialog: {words, basis, resolve} (frame-home.js aboutHome)
@@ -192,7 +193,7 @@ export class BxFrame extends LitElement {
     this._winTimer = null; // the debounced per-user window-state save
     this._onVisible = () => { if (document.visibilityState === 'visible') this._relist(); };
     this._restored = false; this._hadWindow = false; this._frameKey = 0;
-    this._z = ++zTop; this._narrow = false; this._dialog = null; this._homeAsk = null; this._homeAbout = null;
+    this._z = ++zTop; this._narrow = false; this._barFold = 0; this._dialog = null; this._homeAsk = null; this._homeAbout = null;
     this._activeKey = null; // the active tab's key: the selection tracks identity, not position
     this._ro = null; // ResizeObserver on the pop (narrow mode, size persistence)
   }
@@ -292,6 +293,9 @@ export class BxFrame extends LitElement {
     // sandbox's start: past the 400 ms save, which named none; the next visit then opened on the tab before it)
     if (changed.has('_active') || changed.has('_termOpen') || changed.has('_ide') || (changed.has('_sessions') && this._idsSaid() !== this._savedIds)) this._saveTerm();
     if (this._termOpen) revealTabs(this);
+    // another session in view says other things on the status bar: its full form is tried again
+    if (changed.has('_active') && changed.get('_active') !== undefined && this._barFold) this._barFold = 0;
+    else if (this._termOpen) fitStatus(this);
     if (changed.has('_termOpen')) {
       if (this._termOpen) { this._follow(); this._observePop(); this._loadWindowState(); } else { this._ro?.disconnect(); this._ro = null; }
       // the active window closed: none is, until another comes to the front
@@ -322,6 +326,10 @@ export class BxFrame extends LitElement {
     this._ro = new ResizeObserver(() => {
       const w = el.offsetWidth, h = el.offsetHeight;
       this._narrow = SHEET.matches || w < 640;
+      // a status bar folded for want of room tries its full form again once the window is wider than it was then
+      // (16 px on: a drag doesn't redraw it at every pixel); one that is full is measured again
+      if (this._barFold && w >= this._barFold + 16) this._barFold = 0;
+      else fitStatus(this);
       if (this._pop && !SHEET.matches && (Math.abs(this._pop.w - w) > 1 || Math.abs(this._pop.h - h) > 1)) { this._pop.w = w; this._pop.h = h; this._saveTerm(); }
     });
     this._ro.observe(el);

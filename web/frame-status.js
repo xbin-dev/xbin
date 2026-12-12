@@ -46,17 +46,32 @@ function scopesOf(cur) {
     .filter((s) => !(cur?.vm && s.id === 'host'));
 }
 
+// folded(f): the bar's short form — the session's pickers in one chip, the
+// home's and the encryption's short words — in a narrow window (under 640 px,
+// the phone's sheet), and in a wider one whose full bar didn't fit: fitStatus
+// measures it after a render and keeps the window's width then (f._barFold);
+// bx-frame tries the full form again once the window is wider, or another
+// session is in view. The fold is the bar's only: the window's panes, tool
+// strip and side panel go by f._narrow.
+export const folded = (f) => f._narrow || !!f._barFold;
+export function fitStatus(f) {
+  if (folded(f)) return;
+  const bar = f.renderRoot?.querySelector('.status');
+  if (bar && bar.scrollWidth > bar.clientWidth + 1) f._barFold = f._popEl?.offsetWidth || 1;
+}
+
 // statusBar(f): the bar.
 export function statusBar(f) {
   const cur = f._sessions[f._active];
   const live = cur && !cur.ended && !cur.history;
   const name = cur ? sessionLabel(cur) : '';
+  const fold = folded(f);
   return html`<div class="status" role="toolbar" aria-label="session settings">
     ${cur ? html`<span class=${`who${name.length > SHORT_NAME ? ' long' : ''}`} title=${`${name}: ${cur.ended ? 'this session has ended' : 'the session in view, these settings are its'}`}>
         <bx-icon name=${cur.kind === 'agent' ? 'agent' : 'terminal'}></bx-icon><span class="lbl">${name}</span>${cur.ended ? html`<span class="ended">ended</span>` : nothing}</span>`
       : html`<span class="who none">no session</span>`}
     ${live ? homeChip(f, cur) : nothing}${live ? encChip(f, cur) : nothing}
-    ${f._narrow
+    ${fold
       ? html`${importHidesLive(f) ? nothing : titleChip(f)}<span class="grow"></span>${live ? html`<button class="fold" title="this session's network, tile API, VM and GPU"
           aria-label="session settings" @click=${(e) => openFolded(f, e)}><bx-icon name="settings"></bx-icon><span class="lbl">${summary(f, cur)}</span><bx-icon name="chevron-down"></bx-icon></button>` : nothing}${layerButtons(f, true)}`
       : html`${live ? pickers(f, cur) : nothing}<span class="grow"></span>${layerButtons(f, false)}`}
@@ -78,7 +93,7 @@ function encChip(f, cur) {
   const w = encryptionWords(cur.home);
   if (!w.text) return nothing;
   return html`<a class=${'home-enc' + (w.tone ? ' ' + w.tone : '')} data-encryption=${cur.home.encryption} href=${ENC_DOCS} target="_blank" rel="noopener" title=${w.title}
-      aria-label=${'home: ' + w.text}><bx-icon name=${w.icon}></bx-icon>${f._narrow ? nothing : html`<span class="lbl">${w.text}</span>`}</a>`;
+      aria-label=${'home: ' + w.text}><bx-icon name=${w.icon}></bx-icon>${folded(f) ? nothing : html`<span class="lbl">${w.text}</span>`}</a>`;
 }
 const ENC_DOCS = '/docs/isolation.md#your-home-and-what-the-host-sees';
 

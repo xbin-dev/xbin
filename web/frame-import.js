@@ -63,7 +63,7 @@ export function importChip(f) {
   const c = chipView(importItem(f.src), r.row, { installing: importInstalling(f.src) });
   if (!c) return nothing;
   return html`<button class=${'imp' + (c.tone ? ' ' + c.tone : '')} title=${c.title} aria-label=${`${c.text} ${c.version}`.trim()}
-      data-import=${c.text} @click=${() => f.open('deployments')}><bx-icon name=${c.icon}></bx-icon><span class="lbl">${c.text}</span>${c.version && !f._narrow ? html`<span class="ver">${c.version}</span>` : nothing}</button>`;
+      data-import=${c.text} @click=${() => f.open('deployments')}><bx-icon name=${c.icon}></bx-icon><span class="lbl">${c.text}</span>${c.version && !(f._narrow || f._barFold) ? html`<span class="ver">${c.version}</span>` : nothing}</button>`;
 }
 
 export function importHidesLive(f) {

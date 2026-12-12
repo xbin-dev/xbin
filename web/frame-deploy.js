@@ -322,7 +322,7 @@ export function barDeploy(f) {
     return html`<button class="dentry" title=${vm.entry.title} aria-label=${vm.entry.title}
         @click=${(e) => openMenu(f, e)}>${labelled(vm.entry.text, vm.entry.icon)}</button>`;
   }
-  if (f._narrow) return nothing;
+  if (f._narrow || f._barFold) return nothing; // the folded bar has the chip in its compact form (frame-status.js folded)
   return html`${vm.chip ? chipButton(f, vm.chip, false) : nothing}${vm.offer ? html`<button class="offer" title=${vm.offer.title}
       aria-label=${words(vm.offer.label, vm.offer.icon)} @click=${() => act(f, 'reloadNow')}>${labelled(vm.offer.label, vm.offer.icon)}</button>` : nothing}`;
 }
