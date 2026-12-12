@@ -90,9 +90,11 @@ const hostOf = (url) => { try { return new URL(url).host || url; } catch { retur
 const q = encodeURIComponent;
 
 // one stylesheet for the light DOM, scoped by the element's name — under :root, so it outranks the page's .bx
-// controls (theme.css: .bx input, .bx button); theme tokens only
+// controls (theme.css: .bx input, .bx button); theme tokens only. The sheet is modal over an inert shell: its
+// layer is above every layer of the shell's (the phone drawer's 3600, dialogs' and toasts' 4000) — at 1000 the
+// closed drawer's shadow was painted over the sheet's left edge on a phone
 const CSS = `
-:root bx-first-run { position: fixed; inset: 0; z-index: 1000; display: flex; overflow: auto; padding: 24px 16px; box-sizing: border-box;
+:root bx-first-run { position: fixed; inset: 0; z-index: 5000; display: flex; overflow: auto; padding: 24px 16px; box-sizing: border-box;
   background: var(--bx-scrim); color: var(--bx-text); font: var(--bx-font); overscroll-behavior: contain; }
 :root bx-first-run * { box-sizing: border-box; }
 :root bx-first-run .plate { margin: auto; width: min(480px, 100%); background: var(--bx-panel); border: 1px solid var(--bx-border-strong);
