@@ -69,7 +69,7 @@ function rowTpl(r, ui, withMatch) {
   return html`<div class="run ${r.id === ui.sel ? 'on' : ''} ${r.unread ? 'unread' : ''}" data-id=${r.id}
       @click=${() => ui.select(r.id)} @contextmenu=${(e) => { e.preventDefault(); ui.openMenu(r.id, e); }}>
     ${kind ? html`<span class="kind" data-kind=${kind.provider} title=${kind.title}>${kind.mono}</span>` : nothing}
-    <div class="t">${r.title || 'run ' + r.id}</div>
+    <div class="t" title=${r.title || 'run ' + r.id}>${r.title || 'run ' + r.id}</div>
     ${hostedRowChip(r)}
     ${kids ? html`<span class="kids" title=${kids.title}><bx-icon name=${kids.icon}></bx-icon>${kids.text}</span>` : nothing}
     ${glyph}

@@ -272,7 +272,7 @@ style.textContent = `
   .psettings .prepo { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 8px; margin-bottom: 8px; background: var(--bx-panel); }
   .psettings .pgroup { margin: 4px 0; }
   .psettings .pgroup summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
-  .psettings .pfields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 12px; padding: 4px 0 6px; }
+  .psettings .pfields { display: grid; grid-template-columns: repeat(auto-fit, minmax(264px, 1fr)); gap: 4px 12px; padding: 4px 0 6px; } /* (a column as wide as its longest caps label: D305) */
   .psettings .pwarn { border-color: var(--bx-warn); border-left-color: var(--bx-warn); background: var(--bx-warn-bg); }
   .psettings .pwarn > bx-icon { color: var(--bx-warn); vertical-align: -3px; }
   .psettings .psbxset { display: flex; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }

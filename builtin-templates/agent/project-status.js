@@ -180,10 +180,11 @@ style.textContent = `
   @keyframes povpulse { 50% { opacity: .45; } }
   @media (prefers-reduced-motion: reduce) { .pdot[data-tone="run"] { animation: none; } }
   .bx .povfold { gap: 2px; }
-  /* 1. the strip: six cells of one height — three a row on a narrow page, two on a phone */
+  /* 1. the strip: six cells of one height — three a row on a narrow page, two on a phone (a cell's lines need
+     about 190px of the product's type: D305) */
   .pov .povstrip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; background: var(--bx-border); border: 1px solid var(--bx-border); border-radius: var(--bx-radius); }
-  @container pov (max-width: 960px) { .pov .povstrip { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  @container pov (max-width: 560px) { .pov .povstrip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @container pov (max-width: 1152px) { .pov .povstrip { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @container pov (max-width: 672px) { .pov .povstrip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .pov .povstrip.povwait { grid-template-columns: minmax(0, 1fr); }
   .pov .povc { background: var(--bx-panel); padding: 5px 8px 6px; height: 124px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden; cursor: help; }
   .pov .povwait .povc { cursor: default; align-items: flex-start; justify-content: center; gap: 6px; }

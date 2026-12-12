@@ -121,7 +121,7 @@ function drawPop(c, v) {
 const style = document.createElement('style');
 style.textContent = `
   .echip { align-self: flex-end; display: flex; min-width: 0; }
-  .echip .echipb { min-width: 0; max-width: 24ch; gap: 4px; }
+  .echip .echipb { min-width: 0; max-width: 30ch; gap: 4px; } /* (its longest label, "High (Max isn't offered)", whole beside its two glyphs) */
   .echip .echipt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .epop { position: fixed; z-index: 30; box-sizing: border-box; width: min(340px, calc(100vw - 16px)); background: var(--bx-panel);
     border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); padding: 8px 12px 10px; box-shadow: var(--bx-shadow-pop); }
