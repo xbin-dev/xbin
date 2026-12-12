@@ -97,8 +97,12 @@ treatment and gallery layout are isolated in `css/gallery.css`.
 
 `js/gallery.js` starts the renderer only when the gallery is visible and
 motion is enabled. It suspends playback offscreen and in background tabs.
-With WebGL 2 the pointer shifts the camera and sun. In `js/glass.js`, a single
-window in world space lights the walls, floor and bevels and appears in
+Cascade uses four equal-size panes on parallel tracks and a fixed, level
+camera. Each pane slides along its track and lifts slightly. The pointer
+shifts the panes in Cascade and the camera in Orbit and Helix. It also
+moves the sun in all three WebGL 2 scenes.
+
+In `js/glass.js`, a single window lights the walls, floor and bevels and appears in
 reflections on the glass. Camera and sun rays visit panes in distance order,
 shifting sideways as they refract. Each crossing attenuates six wavelength
 bands according to the path length through the glass. The optical densities
@@ -114,7 +118,8 @@ loads the selected 14-second muted MP4 loop when motion is enabled. With
 reduced motion the visitor can start playback explicitly. Each movie is
 under 1 MiB. To refresh after a shader change run
 `python3 hack/website-glass.py` from the repository root with Mesa EGL, Pillow,
-ModernGL and FFmpeg with libx264. Use `--stills` for just the posters.
+ModernGL and FFmpeg with libx264. Use `--stills` for just the posters or
+`--scene cascade` to refresh only the Cascade poster and loop.
 Run `make website-guard` after regenerating.
 
 ### Copy buttons

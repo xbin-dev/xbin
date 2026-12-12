@@ -58,13 +58,17 @@ void arrange() {
   float sway = .095*sin(a)+.16*pointer.x;
   sun=normalize(vec3(1.29+.17*sin(a)+.21*pointer.x, 1.18+.12*pointer.y,.56+.108*cos(a)));
   if(scene==0) {
+    // Four identical panes on parallel tracks. The only scale change
+    // comes from perspective. Hangers follow each pane along its track.
+    mat3 axes=yaw(.645);
+    const vec3 halfSize=vec3(.99,1.55,.059);
     for(int i=0;i<4;i++) {
       float f=float(i);
-      float h=.77*exp2(.448*f);
-      float wave=sin(a+f*1.53);
-      float angle=.44+.062*f+.21*wave+sway;
-      pieces[i]=Piece(vec3(-1.91+.975*f, h+.235+.146*wave, -1.42+.85*f),
-        yaw(angle), vec3(.73*h,h,.059), i==0?gold:i==1?emerald:i==2?pink:blue);
+      float phase=a+f*1.570796-.36;
+      vec3 center=vec3(-2.21+1.07*f,halfSize.y+.36,-2.5+1.58*f);
+      center+=axes[0]*(.236*sin(phase)+.076*pointer.x*cos(f*1.8));
+      center.y+=.114*cos(phase)+.045*pointer.y*sin(f*1.8);
+      pieces[i]=Piece(center,axes,halfSize,i==0?gold:i==1?emerald:i==2?pink:blue);
     }
   } else if (scene==1) {
     pieces[0]=Piece(vec3(-1.41+.30*cos(a),2.73+.24*sin(a),.71),
@@ -454,13 +458,17 @@ void main(){
   float span=min(size.x,size.y);
   px=5.8/span;
   arrange();
-  vec3 target=vec3(0,1.74,0);
-  float theta=.14*pointer.x+.065*sin(time+.4);
-  float tilt=.288+.058*pointer.y;
-  float zoom=.352;
-  if(scene==1){target.y=1.8;tilt=.296+.076*pointer.y;zoom=.364;}
-  if(scene==2){target.y=1.83;tilt=.57+.073*pointer.y;zoom=.344;theta+=.24;}
-  mat3 camera=yaw(theta)*pitch(-tilt);
+  // Keep the eye level and stationary in Cascade, including on pointer input.
+  vec3 target=vec3(0,1.77,0);
+  mat3 camera=mat3(1.);
+  float zoom=.36;
+  if(scene!=0) {
+    float theta=.14*pointer.x+.065*sin(time+.4);
+    float tilt;
+    if(scene==1){target.y=1.8;tilt=.296+.076*pointer.y;zoom=.364;}
+    else {target.y=1.83;tilt=.57+.073*pointer.y;zoom=.344;theta+=.24;}
+    camera=yaw(theta)*pitch(-tilt);
+  }
   vec3 origin=target+camera[2]*8.6;
   vec2 uv=gl_FragCoord.xy-size*.5;
   float stepSize=zoom*2./span;

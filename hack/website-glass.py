@@ -67,6 +67,7 @@ def encode(destination, read_frame):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scene", choices=SCENES, help="regenerate only this scene")
     parser.add_argument("--stills", action="store_true", help="skip the video loops")
     args = parser.parse_args()
     context, program, triangle, grain = setup()
@@ -81,6 +82,8 @@ def main():
         return target.read(components=3)
 
     for index, name in enumerate(SCENES):
+        if args.scene and name != args.scene:
+            continue
         print(f"Rendering {name}", flush=True)
         program["scene"].value = index
         pixels = render(large, 0)
