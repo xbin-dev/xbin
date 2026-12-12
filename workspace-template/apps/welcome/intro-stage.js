@@ -378,7 +378,7 @@ function planItemHTML(items, it, n, res) {
   const waits = !!it.waits, [slot, to] = it.waits || [];
   const before = waits ? WAITING.before : it.before, after = waits ? WAITING.after(WB, slot, to) : it.after;
   return `<li class="pl-it" data-n="${n}" data-kind="${it.kind}">${review ? `<span class="tick on">${I('check', 10)}</span>` : ''}<div class="ix">
-      <div class="ln1"><span class="sen"${review ? ` data-k="plan-l${n}"` : ''}>${it.line}</span><span class="tg">${KIND[it.kind]}</span>${review ? '' : `<span class="tg res ${rtone}">${I(rg)}<span>${rword}</span></span>`}</div>
+      <div class="ln1"><span class="sen"${review ? ` data-k="plan-l${n}"` : ''}>${it.line}</span><span class="tgs"><span class="tg">${KIND[it.kind]}</span>${review ? '' : `<span class="tg res ${rtone}">${I(rg)}<span>${rword}</span></span>`}</span></div>
       ${!review && waits ? `<div class="sm mu rt" data-m="5">${WAITING.text(WB, slot)}</div>` : ''}
       ${it.start ? startRows(it.start, !review) : ''}
       ${before ? `<div class="ba mono sm" data-m="${waits ? 7 : review ? 5 : 3}"><div class="bf"><span class="lb">Before</span><span>${before}</span></div><div class="af"><span class="lb">After</span><span>${after}</span>${review && waits ? `<span class="pb q">${WAITING.change}</span>` : ''}</div></div>` : ''}

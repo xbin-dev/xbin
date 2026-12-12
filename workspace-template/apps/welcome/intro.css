@@ -13,7 +13,10 @@
   font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-text);
   -webkit-user-select: none; user-select: none; cursor: default;
 }
-.stage.phone { width: 100%; max-width: 420px; aspect-ratio: 4 / 5; }
+/* a small card's drawing and a phone's are a little taller than a desk's: the same parts, in words as wide as the
+   product's (D305), on fewer, longer lines */
+.stage.narrow { aspect-ratio: 3 / 2; }
+.stage.phone { width: 100%; max-width: 420px; aspect-ratio: 5 / 6; }
 .stage.instant, .stage.instant * { transition: none !important; animation: none !important; }
 .stage svg { flex: none; display: block; }
 .stage .sp { flex: 1; min-width: 0; }
@@ -159,7 +162,8 @@
 .pg .foot { height: 14px; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); color: var(--bx-muted); white-space: nowrap; }
 /* the Configure tab: the same box as the dashboard */
 .cfgp { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
-.cfgp .f { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: center; gap: 8px; }
+/* (its labels' column in em: as wide as "CRM address" in the stage's words, whatever their size) */
+.cfgp .f { display: grid; grid-template-columns: 7em minmax(0, 1fr); align-items: center; gap: 8px; }
 .cfgp .f > span:first-child { color: var(--bx-muted); white-space: nowrap; }
 .fld {
   display: flex; align-items: center; height: 22px; padding: 0 6px; box-sizing: border-box; overflow: hidden; white-space: nowrap;
@@ -169,7 +173,7 @@
 .fld .caret { display: none; width: 1px; height: 13px; margin-left: 1px; background: var(--bx-text); }
 .fld.on { border-color: var(--bx-accent); }
 .fld.on .caret { display: inline-block; }
-.cfgp .go { display: flex; align-items: center; gap: 10px; padding-left: 90px; }
+.cfgp .go { display: flex; align-items: center; gap: 10px; padding-left: calc(7em + 8px); }
 .cfgp .btn.primary { background: var(--bx-accent); border-color: var(--bx-accent); color: var(--bx-accent-ink); }
 .cfgp .ok { display: inline-flex; align-items: center; gap: 5px; color: var(--bx-ok); opacity: 0; transform: scale(0.92); transition: opacity var(--t-pop), transform var(--t-pop); }
 .cfgp .ok span { color: var(--bx-text); }
@@ -249,7 +253,7 @@
 
 /* the tile's window: its tile agent's session, live */
 .s-win {
-  position: absolute; z-index: 6; left: 3%; top: 7%; width: 56%; height: 82%; box-sizing: border-box;
+  position: absolute; z-index: 6; left: 3%; top: 7%; width: 66%; height: 82%; box-sizing: border-box;
   display: flex; flex-direction: column; background: var(--bx-panel);
   border: 1px solid var(--bx-window-border-active); box-shadow: var(--bx-shadow-active);
   opacity: 0; transform: translateY(8px); pointer-events: none;
@@ -281,9 +285,10 @@
   position: relative; width: 34cqw; height: 100%; box-sizing: border-box; display: flex; flex-direction: column;
   background: var(--bx-panel); border-left: 1px solid var(--bx-border-strong);
 }
-.s-dh { flex: none; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-bottom: 1px solid var(--bx-border); white-space: nowrap; }
+/* (a dock too narrow for its title and what waits on one line sets them on two, what waits at the right) */
+.s-dh { flex: none; display: flex; flex-wrap: wrap; align-items: center; align-content: center; column-gap: 6px; min-height: 26px; padding: 4px 8px; box-sizing: border-box; border-bottom: 1px solid var(--bx-border); white-space: nowrap; }
 .s-dh b { font-weight: 600; }
-.s-wait { display: inline-flex; align-items: center; gap: 4px; color: var(--bx-muted); }
+.s-wait { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--bx-muted); }
 .s-wait .n { display: none; min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-meta); font-style: normal; text-align: center;
   background: var(--bx-accent); color: var(--bx-accent-ink); }
 .s-wait.on { color: var(--bx-text); }
@@ -329,12 +334,13 @@
 /* a plan's card (ws/cards.js): while it waits, the marker that opens xbin's review and its title; decided, how many
    of its changes were applied, each line with its outcome, and Open */
 .it.plan.waits { box-shadow: inset 2px 0 0 var(--bx-warn); }
-.it.plan .mkr { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--bx-warn); }
+/* (its parts keep their lines where they can: Show it goes under the rest when the card is narrow) */
+.it.plan .mkr { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 4px; font-weight: 600; color: var(--bx-warn); }
 .it.plan .mkr .mu { color: var(--bx-muted); font-weight: 400; }
 .it.plan .parts { display: flex; gap: 12px; width: 100%; }
 .it.plan .parts .ln { width: 26%; height: 5px; margin: 0; }
 .it.plan .what { font-style: italic; }
-.it.plan .ch .tm { width: 34px; height: 5px; margin: 0 0 0 4px; }
+.it.plan .ch .tm { width: 34px; height: 5px; margin: 0 0 0 4px; flex-shrink: 1000; min-width: 0; } /* (the time's mark gives way to the words) */
 .it.plan .pl-lines { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
 .it.plan .pl-lines .lt { overflow-wrap: anywhere; }
 .it.plan .pl-lines .lst { display: inline-flex; align-items: center; gap: 3px; color: var(--bx-muted); }
@@ -371,7 +377,10 @@
   border: 1px solid var(--bx-border-strong); color: transparent; }
 .s-plan .tick.on { background: var(--bx-accent); border-color: var(--bx-accent); color: var(--bx-accent-ink); }
 .s-plan .ix { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.s-plan .ln1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-weight: 600; }
+/* a line's sentence, its tags beside it (at its right when it takes more than a line: no line of its own for them) */
+.s-plan .ln1 { display: flex; align-items: flex-start; gap: 6px; font-weight: 600; }
+.s-plan .ln1 .sen { flex: 0 1 auto; min-width: 0; }
+.s-plan .tgs { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-left: auto; }
 .s-plan .tg { display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 5px; box-sizing: border-box; border: 1px solid var(--bx-border-strong);
   font-weight: 400; white-space: nowrap; }
 .s-plan .tg.ok { color: var(--bx-ok); border-color: currentColor; }
@@ -405,7 +414,7 @@
 .s-plan .f6 [data-m="6"], .s-plan .f7 [data-m="7"] { display: none; }
 .s-plan .pl-feet { flex: none; display: grid; border-top: 1px solid var(--bx-border); }
 .s-plan .pl-foot { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding: 6px 12px; }
-.s-plan .pl-foot .fw { flex: 1 1 120px; min-width: 0; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
+.s-plan .pl-foot .fw { flex: 1 1 10ch; min-width: 0; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
 .s-plan .pl-fres, .s-plan.res .pl-frev { visibility: hidden; }
 .s-plan.res .pl-fres { visibility: visible; }
 .s-plan .pb {
@@ -424,7 +433,7 @@
   position: absolute; z-index: 20; box-sizing: border-box; min-width: 196px; padding: 4px 0; display: none;
   background: var(--bx-panel); border: 1px solid var(--bx-border-strong); box-shadow: var(--bx-shadow-pop);
 }
-.s-menu[data-kind="tile"] { width: 256px; }
+.s-menu[data-kind="tile"] { width: 308px; }
 .s-menu.on, .s-sub.on { display: block; animation: s-pop var(--t-quick) var(--t-ease) both; }
 .mi { display: flex; align-items: center; gap: 7px; height: 21px; padding: 0 8px 0 4px; white-space: nowrap; color: var(--bx-text); }
 .mi .ck { width: 12px; display: inline-flex; color: var(--bx-accent); }
@@ -483,12 +492,13 @@
 .narrow.drawer .s-side { width: 44cqw; padding: 6px 0; box-shadow: var(--bx-shadow-pop); animation: s-in var(--t-quick) var(--t-ease) both; }
 .narrow.dock .s-dock, .narrow .s-dk { width: 46cqw; }
 .narrow .s-chip.blank { display: none; }
-.narrow .s-win { left: 2%; width: 82%; }
+.narrow .s-win { left: 2%; width: 90%; }
 .narrow .main { grid-template-columns: minmax(0, 1fr); }
 .narrow .owners, .narrow .legend { display: none; }
 .narrow .cfgp { gap: 6px; padding-top: 4px; }
 .narrow .cfgp .f { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .narrow .cfgp .go { padding-left: 0; }
+.narrow .s-plan .pb { padding: 0 6px; } /* (the review's footer on one line: its count and its three buttons) */
 
 /* ---- a phone's drawing: the tab row, one tile at a time, the dock as the page, sheets ---- */
 .phone .s-ham { display: inline-flex; padding: 2px; border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); }
