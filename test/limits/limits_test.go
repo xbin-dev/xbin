@@ -131,9 +131,9 @@ func readStr(p string) string { b, _ := os.ReadFile(p); return strings.TrimSpace
 
 // hogSource is the fixture's backend: GET /nonce names its process (a new
 // one per start); GET /hog?mb=N maps N MiB populated, held for the request
-// (MAP_POPULATE: charged in the one call — memory.high, ⅞ of the cap, still
-// throttles it some 30 s before the cap's kill; touching page by page took
-// minutes); PUT /fill?mb=N&name= writes N MiB to its blob resource and
+// (MAP_POPULATE: charged in the one call; under the soft ceiling leaves had
+// before D306 that still took some 30 s to reach the cap's kill, and
+// touching page by page took minutes); PUT /fill?mb=N&name= writes N MiB to its blob resource and
 // answers the broker's status.
 const hogSource = `package main
 
@@ -312,7 +312,7 @@ func TestMemoryLimits(t *testing.T) {
 		if got := readStr(filepath.Join(leaf, "memory.max")); got != strconv.Itoa(96<<20) {
 			t.Fatalf("the leaf's memory.max: %s, want 96 MiB", got)
 		}
-		// past the cap: throttled at memory.high, then OOM-killed
+		// past the cap: OOM-killed (no soft ceiling under it, D306)
 		if r := d.Call(t, http.MethodGet, "/api/"+tile+"/hog?mb=150", nil); r.Status == 200 {
 			t.Fatalf("150 MiB in a 96 MiB leaf answered %d %s", r.Status, r)
 		}
@@ -379,8 +379,8 @@ func TestMemoryLimits(t *testing.T) {
 			got := readStr(filepath.Join(leaf, "memory.max"))
 			return got == strconv.Itoa(160<<20), got
 		})
-		if got := readStr(filepath.Join(leaf, "memory.high")); got != strconv.Itoa(160<<20-160<<20/8) {
-			t.Errorf("memory.high: %s, want ⅞ of the raise", got)
+		if got := readStr(filepath.Join(leaf, "memory.high")); got != "max" {
+			t.Errorf("memory.high: %s, want max: no soft ceiling under the cap (D306)", got)
 		}
 		if n := nonce(t, d, tile); n != first {
 			t.Error("a live raise restarted the backend")

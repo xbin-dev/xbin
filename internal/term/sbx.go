@@ -9,10 +9,12 @@ package term
 
 import (
 	"errors"
+	"log/slog"
 	"os"
 	"syscall"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/sbx"
 )
 
@@ -80,6 +82,38 @@ func (m *Manager) dropLeaf(leaf string) {
 	if leaf != "" {
 		m.Cgroup.Remove(leaf)
 	}
+}
+
+// oomNotice is what an agent session's log says when the kernel ended one
+// of its processes at the session's memory cap (D306).
+const oomNotice = "This session ran out of memory: the kernel ended one of its processes at the session's memory limit, the workspace's default for a sandbox (XBIN_LIMIT_MEM on the host)."
+
+// leafOOMKills is how many processes the kernel's OOM killer ended in a
+// session's leaf: 0 for none, for a session without a leaf, and where the
+// Cgroup can't say. Read before dropLeaf — the count goes with the leaf.
+func (m *Manager) leafOOMKills(leaf string) int64 {
+	if leaf == "" || m.Cgroup == nil {
+		return 0
+	}
+	c, ok := m.Cgroup.(interface{ OOMKills(name string) int64 })
+	if !ok {
+		return 0
+	}
+	return c.OOMKills(leaf)
+}
+
+// noteOOM says, in an agent session's own log and in xbind's, that the
+// kernel killed a process of it at its memory cap (D306): the agent itself,
+// usually, and then that is why the session ended. Without it the person
+// sees a session that stopped, and nothing else. Called as the session ends,
+// before its leaf is dropped.
+func (s *Session) noteOOM(m *Manager) {
+	n := m.leafOOMKills(s.leaf)
+	if n == 0 {
+		return
+	}
+	slog.Warn("agent session: the kernel's OOM killer ended a process at the session's memory cap", "id", s.ID, "tile", s.tile, "kills", n)
+	s.logEvent(m, agent.New(EvNotice, noticeData{Text: oomNotice}))
 }
 
 // register lists a started session until the returned remove.

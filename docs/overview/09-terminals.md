@@ -785,6 +785,19 @@ session your **workspace agent** started for you is yours like any other;
 the directory marks it (`origin: "agent"`) and its tab says "started by
 your agent".
 
+
+**OpenCode installs nothing of its own as a session starts** (D306).
+OpenCode would start an install of its plugin package (`@opencode-ai/plugin`)
+in each of its config directories — `~/.config/opencode`, `~/.opencode`,
+a tile's `.opencode/` — with an npm of its own, in the background, on every
+session start; with the npm registry in reach, OpenCode 1.18.32 never
+finishes it and holds gigabytes within a minute. The agent host marks
+those directories as having their packages before it starts OpenCode: a
+`node_modules` directory, and a `package-lock.json` (and a `package.json`
+where there is none) naming the package. Nothing a person put there is
+rewritten or removed. A tool or plugin of your own that imports
+`@opencode-ai/plugin` needs `npm install` run once in that directory.
+
 ## The logs dock
 
 The terminal window also carries the tile's read-only **logs**, in a dock

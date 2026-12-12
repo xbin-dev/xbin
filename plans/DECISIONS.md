@@ -4904,3 +4904,75 @@ here: cut from the old end, never reword.
     off** (a client that wants plain bytes doesn't ask for gzip);
     **compressing on the gateway socket** (CPU on both ends of a unix
     socket, and it would change what in-the-wild backends receive).
+
+- **D306 — A sandbox at its memory cap is killed, never stalled; and
+  opencode starts no install of its own** (2026-12-12; the owner: "Demo
+  on vcpu.sh VMs gets stuck after 2-3 tool calls in tile agent opencode
+  […] what I see in htop is bx __agent-host at two 100% cpu threads, 60%
+  cpu on fuse-overlayfs, and few opencode acp threads also high cpu
+  use"). Read on the VM (v0.3.92, opencode 1.18.32, 8 GB, no swap): the
+  session's cgroup leaf had `memory.max` 2 GiB and `memory.high` 1.75 GiB;
+  opencode held 1.83 GB of anonymous memory; `memory.events` counted 6.8
+  million `high` and no `max`, no `oom`; 467 million file refaults, 100
+  MB/s of reads, 25,640 s of kernel CPU against 134 s of user CPU; the
+  agent's own log stopped ten seconds after the session started, three
+  hours before. The CPU in htop was the kernel evicting and re-reading
+  the three processes' program pages.
+  - **Why it grew.** As a session's instance loads, opencode starts an
+    install of `@opencode-ai/plugin` in every config directory it reads,
+    in the background, with an npm of its own (arborist) run in process.
+    Measured with the same build on a fresh home and an empty project:
+    with the registry in reach, 1 to 9.5 GB within 70 s and still
+    growing, no `package.json` or lock ever written, so every start
+    begins again; with no network, 350 MB. It needs the network, which is
+    why no test here saw it: the suite's sessions have none, and a session
+    with *its model only* can't reach the registry. The demo's session
+    was started with `internet`.
+  - **No memory.high, anywhere** (`cgroup.Limits.MemHigh`: 0 is none now,
+    as -1 was; the ⅞ default is gone). Over `memory.high` the kernel
+    throttles the task that allocates and reclaims, and never kills. What
+    a runaway holds is anonymous memory, which a host without swap can't
+    reclaim: the leaf sits between high and max for good. Tile
+    sandboxes, previews and git imports already ran without it, for this
+    reason, said in their comments; backends, restricted terminals and
+    agent sessions still had the first default. At `memory.max` the
+    kernel's OOM killer acts, which xbind already handles for a backend
+    (its log, the restart, the alert that offers a raise). An agent
+    session now says it too: as it ends, a leaf that counted an OOM kill
+    puts a notice in the session's log (`leafOOMKills`, read before the
+    leaf is dropped) and a warning in xbind's.
+  - **The install is kept from starting, by opencode's own rule.** Read
+    from the build: it skips a directory that isn't writable, or that has
+    a `node_modules` and a `package-lock.json` whose root names every
+    dependency of `package.json` and the plugin. The agent host puts each
+    directory opencode would use in that state before it starts opencode
+    (`internal/agent/host/opencode.go`): the global config directory,
+    `~/.opencode`, `$OPENCODE_CONFIG_DIR`, each `.opencode` from the
+    session's directory up to the repository's root. A `package.json` the
+    person wrote is never rewritten, installed packages stay, a whole
+    lock is left alone. Measured with the build and the registry in
+    reach: no request to it, 460 MB. It rides in `bx`, which every
+    session's sandbox already gets from xbind, so an upgrade fixes it
+    with the rootfs image as it is.
+  - **What it gives up:** the plugin package is no longer fetched for a
+    person whose own opencode tool or plugin imports it; `npm install`
+    in that directory gets it (the `package.json` names it). The
+    directories of a home hit before keep the packages the unfinished
+    install left, and its npm cache (about 120 MB).
+  - **Not covered:** a coding agent the agent template starts inside a
+    tile sandbox is started by that sandbox's manager, not by the agent
+    host; its leaf has no memory.high, so opencode there is OOM-killed
+    at the sandbox's cap, with internet. The same seed belongs in that
+    path next.
+  - Rejected: **a switch of opencode's** (`OPENCODE_PURE` and
+    `OPENCODE_DISABLE_DEFAULT_PLUGINS` were tried: the install runs);
+    **`npm_config_offline` in the agent's environment** (it would stop
+    the install, and every `npm install` the agent itself runs in the
+    tile); **a read-only config directory** (opencode skips it, and the
+    person can no longer keep their own config there); **a bigger cap**
+    (the growth has no ceiling: 9.5 GB and rising when it was stopped);
+    **shipping the package in the rootfs and linking it into each home**
+    (it needs a new image on every host; the seed needs only xbind);
+    **keeping memory.high and killing on pressure from xbind** (a second
+    OOM killer to keep right, for a ceiling that buys nothing without
+    swap).

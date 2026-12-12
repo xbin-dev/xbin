@@ -235,7 +235,7 @@ func TestNonPrimaryCgroupSubtree(t *testing.T) {
 		for name, want := range map[string]map[string]string{
 			TileNode(key):              {"cpu.weight": "100", "cgroup.subtree_control": "cpu memory pids"},
 			DeploymentNode(key, "dev"): {"cpu.weight": "50", "cgroup.subtree_control": "cpu memory pids"},
-			devLeaf: {"memory.max": "536870912", "memory.high": "469762048", "pids.max": "512",
+			devLeaf: {"memory.max": "536870912", "memory.high": "max", "pids.max": "512",
 				"cpu.weight": "100", "cgroup.procs": "201", "cgroup.subtree_control": ""},
 		} {
 			for file, v := range want {
@@ -503,7 +503,7 @@ func TestPrimaryLeafKeepsCaps(t *testing.T) {
 	m.Add(key, 100)
 	flat := "comp-" + key + "/"
 	if got, want := f.writesUnder(key), []string{
-		flat + "memory.max=2147483648", flat + "memory.high=1879048192", flat + "pids.max=512",
+		flat + "memory.max=2147483648", flat + "memory.high=max", flat + "pids.max=512",
 		flat + "cpu.weight=100", flat + "cgroup.procs=100",
 	}; !reflect.DeepEqual(got, want) {
 		t.Errorf("flat Add wrote %v; want %v", got, want)
@@ -522,7 +522,7 @@ func TestPrimaryLeafKeepsCaps(t *testing.T) {
 	dev := Limits{MemMax: 256 << 20, PidsMax: 64, CPUWeight: 100, NodeWeight: DeploymentWeight(false)}
 	m.AddLimited(mainLeaf, 101, main)
 	m.AddLimited(devLeaf, 201, dev)
-	wantMain := map[string]string{"memory.max": "2147483648", "memory.high": "1879048192", "pids.max": "512", "cpu.weight": "100"}
+	wantMain := map[string]string{"memory.max": "2147483648", "memory.high": "max", "pids.max": "512", "cpu.weight": "100"}
 	checkMain := func(when string, want map[string]string) {
 		t.Helper()
 		for file, v := range want {
@@ -573,7 +573,7 @@ func TestPrimaryLeafKeepsCaps(t *testing.T) {
 	lowered := main
 	lowered.MemMax, lowered.PidsMax = 1<<30, 256
 	m.AddLimited(mainLeaf, 103, lowered)
-	checkMain("lowered by a manager", map[string]string{"memory.max": "1073741824", "memory.high": "939524096", "pids.max": "256"})
+	checkMain("lowered by a manager", map[string]string{"memory.max": "1073741824", "memory.high": "max", "pids.max": "256"})
 	if got := f.file(devLeaf, "pids.max"); got != "64" {
 		t.Errorf("dev's pids cap = %q", got)
 	}

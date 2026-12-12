@@ -10,6 +10,41 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-12
+
+- agent sessions: **an OpenCode session with internet no longer stalls or
+  dies a few seconds in** (D306). In v0.3.92, where OpenCode became the
+  default coding agent, a session whose network reaches the npm registry
+  (`internet`, or a set that allows it) stopped answering after its first
+  tool calls and never came back: OpenCode starts a package install of its
+  own in `~/.config/opencode` as a session loads, and with the registry in
+  reach OpenCode 1.18.32 never finishes it — it held 1 to 9 GB within a
+  minute, against a sandbox capped at 2 GiB. A session with *its model
+  only* was not affected. Two changes:
+  - **OpenCode's own install no longer starts.** Before it starts
+    OpenCode, the agent host marks its config directories
+    (`~/.config/opencode`, `~/.opencode`, a tile's `.opencode/`) as having
+    their packages: a `node_modules` directory and a `package-lock.json`
+    (and a `package.json` where there is none) that name
+    `@opencode-ai/plugin`. Nothing you put there is rewritten or removed.
+    If a tool or plugin of your own imports that package, run `npm
+    install` once in the directory.
+  - **A sandbox that outgrows its memory cap is ended, never stalled.**
+    Tile backends, restricted terminals and agent sessions had a soft
+    memory ceiling (`memory.high`) an eighth under their cap. On a host
+    without swap a process that held more than the soft ceiling was
+    neither killed nor able to go on: it stalled for good, at full CPU,
+    and nothing said why. The soft ceiling is gone: at the cap
+    (`XBIN_LIMIT_MEM`, 2 GiB by default, or what a tile was raised to) the
+    kernel ends the process, a tile's backend restarts with *OOM-killed*
+    in its log and the alert that offers to raise its cap, and an agent
+    session says "This session ran out of memory…" in its own log as it
+    ends.
+  A session that is stuck from before the upgrade ends with it; start it
+  again. [isolation.md](/docs/isolation.md) §Resource limits,
+  [overview/09-terminals.md](/docs/overview/09-terminals.md) §Agent
+  sessions.
+
 ## 2026-12-11
 
 - serving: **answers are gzip-compressed for a client that asks** (D303).

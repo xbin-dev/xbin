@@ -86,7 +86,7 @@ func TestLeavesOnCgroupfs(t *testing.T) {
 	fork()
 	dir := m.leaf(name)
 	for f, want := range map[string]string{
-		"memory.max": "268435456", "memory.high": "234881024", "pids.max": "64", "cpu.max": "50000 100000",
+		"memory.max": "268435456", "memory.high": "max", "pids.max": "64", "cpu.max": "50000 100000",
 	} {
 		b, _ := os.ReadFile(filepath.Join(dir, f))
 		if got := strings.TrimSpace(string(b)); got != want {
@@ -263,13 +263,13 @@ func TestBackendLeafOnCgroupfs(t *testing.T) {
 	if err := m.Resize(live, Limits{MemMax: 128 << 20}); err != nil {
 		t.Fatal(err)
 	}
-	if mx, hi := read(live, "memory.max"), read(live, "memory.high"); mx != "134217728" || hi != "117440512" {
+	if mx, hi := read(live, "memory.max"), read(live, "memory.high"); mx != "134217728" || hi != "max" {
 		t.Errorf("raised on a populated leaf: memory.max %s, memory.high %s", mx, hi)
 	}
 	if err := m.Resize(live, Limits{MemMax: 96 << 20}); err != nil {
 		t.Fatal(err)
 	}
-	if mx, hi := read(live, "memory.max"), read(live, "memory.high"); mx != "100663296" || hi != "88080384" {
+	if mx, hi := read(live, "memory.max"), read(live, "memory.high"); mx != "100663296" || hi != "max" {
 		t.Errorf("cut: memory.max %s, memory.high %s", mx, hi)
 	}
 	if read(live, "pids.max") != "64" {
