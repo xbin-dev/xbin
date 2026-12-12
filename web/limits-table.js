@@ -118,8 +118,12 @@ export class BxLimitsTable extends LitElement {
     .count { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); white-space: nowrap; }
     table { border-collapse: collapse; width: 100%; }
     th { text-align: left; padding: 4px 8px 4px 0; color: var(--bx-muted, #A3A6B6); border-bottom: 1px solid var(--bx-border-strong, #666A7E);
-      font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
+      font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; white-space: nowrap; }
     td { padding: 4px 8px 4px 0; vertical-align: top; border-top: 1px solid var(--bx-border, #33353F); }
+    /* a column's head, a limit's name and a tile's path are never broken: the decision's and the state's sentences
+       wrap (a path wider than the column's 18em ends in an ellipsis, whole in its tooltip) */
+    td.k { white-space: nowrap; }
+    td.tile .mono { display: inline-block; max-width: 18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
     tr.cont > td { border-top-color: transparent; }
     tr.sub > td { border-top: 0; padding-top: 0; }
     tr.focus > td.tile .mono { color: var(--bx-accent, #8C9BFF); }
@@ -144,6 +148,7 @@ export class BxLimitsTable extends LitElement {
       tr.row { border-top: 1px solid var(--bx-border, #33353F); padding: 6px 0; }
       tr.row.cont { border-top: 1px dashed var(--bx-border, #33353F); }
       td { border: 0; padding: 1px 0; max-width: none; }
+      td.tile .mono { display: inline; white-space: normal; overflow-wrap: anywhere; }
       td.tile:empty { display: none; }
       td[data-l]::before { content: attr(data-l) " "; color: var(--bx-muted, #A3A6B6);
         font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
@@ -220,7 +225,7 @@ export class BxLimitsTable extends LitElement {
     const x = { tile: row.tile };
     return html`
       <tr class="row ${e.first ? '' : 'cont'} ${focus ? 'focus' : ''}" data-tile=${row.tile} data-kind=${k}>
-        <td class="tile">${e.first ? html`<span class="mono">${row.tile}</span>${row.org ? html` <span class="badge">org ${row.org}</span>` : nothing}` : nothing}</td>
+        <td class="tile">${e.first ? html`<span class="mono" title=${row.tile}>${row.tile}</span>${row.org ? html` <span class="badge">org ${row.org}</span>` : nothing}` : nothing}</td>
         <td class="k">${meta(k).label}</td>
         <td class="eff" data-l="in force">${fmt(k, l.effective)}${l.usage != null ? html`<div class="meta">uses ${fmt(k, l.usage)}</div>` : nothing}</td>
         <td class="meta" data-l="default">${fmt(k, l.default)}</td>

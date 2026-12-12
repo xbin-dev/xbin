@@ -47,6 +47,9 @@ export class BxLlmUpstreams extends LitElement {
   static styles = [limitsCss, llmCss, css`
     td.name { font-weight: 600; white-space: nowrap; }
     td.url { max-width: 22em; }
+    /* a base URL and a key's last characters are read whole: the models' list and the badges wrap */
+    td.url, td[data-key] { white-space: nowrap; }
+    @media (max-width: 720px) { td.url { white-space: normal; overflow-wrap: anywhere; } }
     .prices { display: grid; grid-template-columns: minmax(8em, 1.6fr) repeat(3, minmax(5em, 1fr)) max-content; gap: 4px 8px; align-items: center; }
     .result { display: flex; gap: 6px; align-items: baseline; }
     .reason { display: grid; grid-template-columns: minmax(8em, max-content) 1fr max-content; gap: 4px 12px; align-items: center; }
