@@ -47,8 +47,8 @@ export class BxLlmUpstreams extends LitElement {
   static styles = [limitsCss, llmCss, css`
     td.name { font-weight: 600; white-space: nowrap; }
     td.url { max-width: 22em; }
-    /* a base URL and a key's last characters are read whole: the models' list and the badges wrap */
-    td.url, td[data-key] { white-space: nowrap; }
+    /* a base URL, a key's last characters and a model's name are read whole: the list of models wraps between them, the badges wrap */
+    td.url, td[data-key], td .model { white-space: nowrap; }
     @media (max-width: 720px) { td.url { white-space: normal; overflow-wrap: anywhere; } }
     .prices { display: grid; grid-template-columns: minmax(8em, 1.6fr) repeat(3, minmax(5em, 1fr)) max-content; gap: 4px 8px; align-items: center; }
     .result { display: flex; gap: 6px; align-items: baseline; }
@@ -240,7 +240,7 @@ export class BxLlmUpstreams extends LitElement {
         <td class="name"><span class="mono">${u.name}</span></td>
         <td class="url mono" data-l="base URL">${u.baseURL}</td>
         <td data-l="key" data-key>${keyWords(u.key)}</td>
-        <td data-l="models">${modelsWords(u.models)}${Object.keys(u.prices ?? {}).length ? html`<div class="meta">${plural(Object.keys(u.prices).length, 'price')}</div>` : nothing}</td>
+        <td data-l="models">${(u.models ?? []).length ? u.models.map((m, i) => html`${i ? ', ' : ''}<span class="model">${m}</span>`) : modelsWords(u.models)}${Object.keys(u.prices ?? {}).length ? html`<div class="meta">${plural(Object.keys(u.prices).length, 'price')}</div>` : nothing}</td>
         <td>${u.private ? html`<span class="badge">private</span> ` : nothing}${this._responses(u, lock, busy)}${lockTpl(lock)}</td>
         <td class="acts">
           <button class="small" data-test ?disabled=${t?.running} title="a one-line call through this provider (metered to you)" @click=${() => this._test(u)}>Test</button>
