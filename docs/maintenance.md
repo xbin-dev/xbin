@@ -1589,11 +1589,12 @@ graded table; `plans/wsagent/real-model-run-2026-11-17.md` is the first
 such run.
 `firstRun` asserts that sheet (D237, D276) and a new workspace's first
 screen (D277) on xbinds of its own, booted the journeys' way
-(`boot(name, {llm, host, vault, insecure, fakeKey, prepare})`: no host
-file, more of the host's keys, the host unsealing, `--insecure-vault`, the
-one key `hack/fakeopenai -key` takes, a hook that changes the workspace
-before xbind starts), each state on an instance of its own (`HARNESS_PART`
-A–F): A the installer's default with the host's model — the username's
+(`boot(name, {llm, host, vault, insecure, fakeKey, prepare, demo,
+keep})`: no host file, more of the host's keys, the host unsealing,
+`--insecure-vault`, the one key `hack/fakeopenai -key` takes, a hook that
+changes the workspace before xbind starts, `XBIN_TEMP_DEMO=on`, a restart
+on the same workspace), each state on an instance of its own
+(`HARNESS_PART` A–I): A the installer's default with the host's model — the username's
 rule, the keyboard path, a weak password, Generate and Copy (the
 clipboard read back), a repeat edited to differ, a browser that said
 "Not now" before, the framed shell, the phone (16 px fields, 44 px
@@ -1608,7 +1609,18 @@ host's `false` and a sealed vault (answered by the pass); E the previous
 release's shell and root page (`HARNESS_PREV_SCAFFOLD`, default v0.3.89,
 by `git archive`) mounting this sheet, the vault failing on page 1 and
 asked again on page 2, a second tab of the old shell — no gate — and its
-Canvas first screen; F no vault, on a phone, both pages by touch. Its
+Canvas first screen; F no vault, on a phone, both pages by touch; G–I a
+temporary demo (D304) — G with the host's model: the login URL ends in
+the workspace as the account `admin` (vault unsealed, the agent on for
+admin alone, one account), a second browser and a restart land there with
+no sheet, a cookie the link set before the account existed gets the
+sheet's demo state and no second account; H without a model: page 2,
+signed in already; I the demo's call answered 500: said in place, Try
+again focused, then completing. Through G–I an init script (`WATCH`)
+observes every document from its first byte, so page 1's form never
+existing is asserted, not sampled: a MutationObserver's records reach it
+before the next paint and hold the inserted nodes themselves (a form
+present for one microtask fails it). Its
 screenshots — every state at 1280 and 390, dark and light, and at 200 % —
 go to `FIRSTRUN_SHOTS` (default `out/firstrun-shots`); its passwords, keys
 and passphrases are made per run. Same needs as the journeys. The seeded
