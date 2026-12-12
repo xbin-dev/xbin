@@ -687,6 +687,16 @@ has "mac-remote build: builds into the Mac's persistent DerivedData" "$log" \
 has "mac-remote build: …unsigned by default" "$log" "CODE_SIGNING_ALLOWED=NO"
 isfile "mac-remote build: pulls the log back" "$tmp/pull/build/app-build.log"
 isdir "mac-remote build: …and the result bundle" "$tmp/pull/build/app-build.xcresult"
+# A run with more results than the listing shows (a snapshots run pulls 500+
+# PNGs): the listing's first 40 lines must not end the script with SIGPIPE
+# (141) before it exits with the Mac's status. 3000 names overflow the pipe,
+# so the old `| head -n 40` failed every time, not by chance.
+mkdir -p "$FAKE_REMOTE_HOME/xbin-remote/out/build/many"
+(cd "$FAKE_REMOTE_HOME/xbin-remote/out/build/many" && for i in $(seq 1 3000); do : >"snapshot-of-a-fixture-with-a-long-name-$i-light-default.png"; done)
+run "$S/mac-remote.sh" pull build
+eq "mac-remote pull: a listing longer than it shows still exits 0" "$rc" 0
+has "mac-remote pull: …and lists the first results" "$out" "app-build.log"
+rm -rf "$FAKE_REMOTE_HOME/xbin-remote/out/build/many"
 : >"$FAKE_LOG"
 XBIN_SIGNING=adhoc XBIN_SIM="iPhone 17 Pro" run "$S/mac-remote.sh" build
 has "mac-remote: passes XBIN_SIM / XBIN_SIGNING through" "$(cat "$FAKE_LOG")" "env XBIN_SIM=iPhone\\ 17\\ Pro XBIN_SIGNING=adhoc /bin/bash"
