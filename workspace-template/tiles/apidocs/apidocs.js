@@ -52,19 +52,27 @@ export class BxApiDocs extends LitElement {
     h3.tag { font: var(--bx-font-micro); text-transform: uppercase; letter-spacing: var(--bx-tracking-micro); color: var(--bx-muted);
       margin: 16px 0 8px; border-bottom: 2px solid var(--bx-text); padding-bottom: 4px; }
     .op { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); margin-bottom: 4px; overflow: hidden; }
-    .op .row { display: flex; align-items: center; gap: 12px; min-height: 32px; box-sizing: border-box; padding: 4px 12px; cursor: pointer; }
+    /* a row: the method, then the path; the summary and the capability beside the path where there is room,
+       else on a line of their own under it — the path is never squeezed, nothing runs out of the box */
+    .op .row { display: flex; align-items: flex-start; gap: 12px; min-height: 32px; box-sizing: border-box; padding: 4px 12px; cursor: pointer; }
+    .op .pm { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
     .op .row:hover { background: var(--bx-hover); }
-    /* the method: a square badge, mono, in ink (DELETE in the danger colour) */
-    .m { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: 20px; min-width: 56px;
+    /* the method: a square badge, mono, in ink (DELETE in the danger colour); as wide as DELETE, so the paths line up */
+    .m { flex: none; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: 20px; min-width: calc(6ch + 14px);
       padding: 0 6px; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); font-weight: 700; text-transform: uppercase;
       border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); color: var(--bx-text); }
     .m.delete { color: var(--bx-danger); border-color: var(--bx-danger); }
     .path { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
-    .op .sum { color: var(--bx-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .op .spacer { flex: 1; }
+    .op .path { min-width: 0; line-height: 20px; overflow-wrap: anywhere; }
+    /* the summary and the capability: each says what it is in its title; a capability is often a sentence (its
+       whole text also opens the row's description, "Requires: …"), so it keeps to half the line, or to a short
+       one's length, and the summary gives way first */
+    .op .meta { flex: 1 1 44ch; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .op .sum { flex: 0 10000 auto; min-width: 0; color: var(--bx-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cap { box-sizing: border-box; display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
       font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; white-space: nowrap;
       border-radius: var(--bx-radius); border: 1px solid var(--bx-border-strong); color: var(--bx-muted); }
+    .op .cap { display: block; flex: 0 1 auto; min-width: 0; max-width: min(100% - 12ch, max(50%, 34ch)); line-height: 18px; overflow: hidden; text-overflow: ellipsis; }
     .cap.ok { color: var(--bx-ok); border-color: var(--bx-ok); }
     .cap.warn { color: var(--bx-warn); border-color: var(--bx-warn); }
     .cap.danger { color: var(--bx-danger); border-color: var(--bx-danger); }
@@ -148,10 +156,13 @@ export class BxApiDocs extends LitElement {
       <div class="op">
         <div class="row" @click=${() => this._toggle(id)}>
           <span class="m ${method}">${method}</span>
-          <span class="path">${base}${path}</span>
-          <span class="spacer"></span>
-          <span class="sum">${op.summary || ''}</span>
-          ${cap ? html`<span class="cap ${CAP_CLASS(cap)}">${cap}</span>` : nothing}
+          <span class="pm">
+            <span class="path">${base}${path}</span>
+            <span class="meta">
+              <span class="sum" title=${op.summary || nothing}>${op.summary || ''}</span>
+              ${cap ? html`<span class="cap ${CAP_CLASS(cap)}" title=${cap}>${cap}</span>` : nothing}
+            </span>
+          </span>
         </div>
         ${open ? this._detail(op) : nothing}
       </div>`;
