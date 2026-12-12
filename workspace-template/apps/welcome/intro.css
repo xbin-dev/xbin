@@ -175,7 +175,7 @@
 .fld .caret { display: none; width: 1px; height: 13px; margin-left: 1px; background: var(--bx-text); }
 .fld.on { border-color: var(--bx-accent); }
 .fld.on .caret { display: inline-block; }
-.cfgp .go { display: flex; align-items: center; gap: 10px; padding-left: calc(7em + 8px); }
+.cfgp .go { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-left: calc(7em + 8px); }
 .cfgp .btn.primary { background: var(--bx-accent); border-color: var(--bx-accent); color: var(--bx-accent-ink); }
 .cfgp .ok { display: inline-flex; align-items: center; gap: 5px; color: var(--bx-ok); opacity: 0; transform: scale(0.92); transition: opacity var(--t-pop), transform var(--t-pop); }
 .cfgp .ok span { color: var(--bx-text); }
