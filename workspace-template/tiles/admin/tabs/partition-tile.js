@@ -40,6 +40,7 @@ export const partitionsCss = css`
   .pt-warn { display: flex; gap: 6px; align-items: baseline; color: var(--bx-warn); margin: 4px 0 8px; }
   table.pt td, table.pt th { padding-right: 12px; }
   table.pt td.num, table.pt th { white-space: nowrap; }
+  tr.pt-row > td:first-child, .pt-state .muted { white-space: nowrap; } /* (a tile's path, "→ user": one word, never broken at a hyphen) */
   tr.pt-row { cursor: pointer; }
   tr.pt-row:hover td { background: var(--bx-hover); }
   tr.pt-row.open td { background: var(--bx-selection); }

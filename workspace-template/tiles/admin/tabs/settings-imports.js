@@ -52,11 +52,12 @@ export class BxAdminImports extends LitElement {
     _hostErr: { state: true },    // why xbind refused the list
   };
   static styles = [base, css`
-    section { max-width: 760px; margin-bottom: 18px; }
+    /* (widths sized for the product's type, D305: a tile's path and its source keep their lines in the table) */
+    section { max-width: 912px; margin-bottom: 18px; }
     section > h3 { margin: 0 0 4px; font: inherit; letter-spacing: inherit; font-weight: 600; }
     .hint { color: var(--bx-muted); }
-    .card { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: var(--bx-pad); background: var(--bx-panel); margin: 8px 0 12px; max-width: 620px; }
-    .form { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+    .card { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: var(--bx-pad); background: var(--bx-panel); margin: 8px 0 12px; max-width: 744px; }
+    .form { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 8px 12px; align-items: center; }
     .form .k { color: var(--bx-muted); }
     .radios { display: flex; flex-wrap: wrap; gap: 4px 16px; }
     .radios label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }

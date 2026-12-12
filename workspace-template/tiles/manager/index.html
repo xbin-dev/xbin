@@ -16,8 +16,9 @@
        primary button, .btn.ghost a secondary one. */
     body { padding: 0; }
     .hint { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
-    .tabs { display: flex; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--bx-border); }
-    .tabs button { min-height: 32px; border: 0; border-bottom: 2px solid transparent; background: none;
+    /* (a narrow tile sets the tabs on two rows, never a tab's words on two lines) */
+    .tabs { display: flex; flex-wrap: wrap; gap: 0 4px; padding: 0 8px; border-bottom: 1px solid var(--bx-border); }
+    .tabs button { white-space: nowrap; min-height: 32px; border: 0; border-bottom: 2px solid transparent; background: none;
       padding: 4px 8px 2px; cursor: pointer; color: var(--bx-muted); font-weight: 400; }
     .tabs button:hover { background: none; color: var(--bx-text); }
     .tabs button.on { color: var(--bx-text); border-bottom-color: var(--bx-accent); }
