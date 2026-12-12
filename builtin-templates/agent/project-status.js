@@ -161,7 +161,8 @@ const subs = (n) => `${n} subagent${n === 1 ? '' : 's'}`;
 
 /** agentLineTpl(a): a board card's agent line (a: model/project-overview.js cardAgent). */
 export function agentLineTpl(a) {
-  return html`<div class="ptagent">${dot(a.tone)}<span>${[a.title, a.state, a.subagents ? subs(a.subagents) : '', a.tokens ? `${a.tokens} tokens` : ''].filter(Boolean).join(' · ')}</span></div>`;
+  const line = [a.title, a.state, a.subagents ? subs(a.subagents) : '', a.tokens ? `${a.tokens} tokens` : ''].filter(Boolean).join(' · ');
+  return html`<div class="ptagent">${dot(a.tone)}<span title=${line}>${line}</span></div>`;
 }
 
 /** cardTip(t, a): a card's tooltip (its title is the card's number and title). */
