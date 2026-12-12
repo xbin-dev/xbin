@@ -20,7 +20,8 @@ export const standingCss = css`
     border-radius: var(--bx-radius, 2px); font: var(--bx-mono-size, 13px)/1.5 var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
   .wtb .cmd { display: flex; gap: 6px; align-items: flex-start; }
   .wtb .cmd pre { flex: 1; min-width: 0; }
-  .wtb code { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
+  /* a command named in the sentence is read whole: the sentence wraps around it */
+  .wtb code { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); white-space: nowrap; }
 `;
 
 // standingLine(view): the row's facts, each its own element

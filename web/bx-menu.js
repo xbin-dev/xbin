@@ -73,9 +73,9 @@ export class BxMenu extends LitElement {
     .backdrop { position: absolute; inset: 0; }
     :host([sheet]) .backdrop { background: var(--bx-scrim, rgba(0, 0, 0, 0.55)); }
 
-    /* ---- desktop panels: a popover (product-ui 6), square, 28 px rows ---- */
+    /* ---- desktop panels: a popover (product-ui 6), square, 28 px rows (at most 432 px wide: 360 before D305's wider type) ---- */
     .panel {
-      position: fixed; min-width: 200px; max-width: min(360px, 92vw);
+      position: fixed; min-width: 200px; max-width: min(432px, 92vw);
       max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain;
       padding: 4px; box-sizing: border-box; outline: none;
       background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E);
