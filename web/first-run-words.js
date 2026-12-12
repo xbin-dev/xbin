@@ -78,7 +78,13 @@ export const WORDS = Object.freeze({
   model: 'Default model',
   modelHint: 'The model a tile or an agent gets when it names none. An admin changes it later in the admin console: workspace → LLM.',
   continue: 'Continue',
+  // a temporary demo (XBIN_TEMP_DEMO, D304): the sheet asks nothing
+  demoTitle: 'Setting up your demo workspace',
+  demoLead: 'This is a temporary demo: xbin makes its account and signs this browser in. There is nothing to fill in.',
+  demoFailed: (why) => `The demo couldn't be set up (${why}).`,
+  demoRetry: 'Try again',
   busy: {
+    demo: "Making the demo's account…",
     account: 'Making your account…', signin: 'Signing this browser in…', vault: 'Setting up the vault…', agent: 'Turning on your workspace agent…', done: 'Opening your workspace…',
     key: 'Saving the key…', models: (who) => `Asking ${who} for its models…`, trying: (m) => `Trying ${m}…`, model: 'Setting the default model…', loading: 'Reading what is set up…',
   },

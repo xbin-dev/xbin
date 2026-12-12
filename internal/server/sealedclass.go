@@ -591,6 +591,7 @@ var sealedRules = map[string]SealedRule{
 	"POST /account/password":                               {Class: SealedNoTile},
 	"GET /first-run":                                       {Class: SealedNoTile},
 	"POST /first-run/session":                              {Class: SealedNoTile},
+	"POST /first-run/demo":                                 {Class: SealedNoTile},
 	"POST /app-tunnel/relay-tokens":                        {Class: SealedNoTile},
 	"POST /app-tunnel/test":                                {Class: SealedNoTile},
 	"POST /auth-rotate-token":                              {Class: SealedNoTile},

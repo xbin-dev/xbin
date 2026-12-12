@@ -57,6 +57,7 @@ type Config struct {
 
 	// env-only, consumed by boot
 	VaultPassphrase string `env:"XBIN_VAULT_PASSPHRASE" secret:"true" doc:"vault passphrase: auto-init/unseal the encryption barrier at boot (docs/auth.md §vault). Unset in production means the daemon starts SEALED (or LOCKED before first setup) until an admin unseals"`
+	TempDemo        string `env:"XBIN_TEMP_DEMO" def:"off" doc:"a temporary demo workspace (docs/auth.md, Temporary demo workspaces): on (or 1) = nobody is asked for an account or a vault passphrase. xbind makes the vault's passphrase itself and keeps it in .xbin/demo.json, opening the vault with it at every start (unless XBIN_VAULT_PASSPHRASE gives one, or the vault was set up before); the first visit through the sign-in link makes an admin account with a password nobody knows, and the link signs a browser in as that account from then on. Whoever has the link is the demo's admin, and its vault protects nothing at rest: only for a workspace that holds nothing worth keeping. A first-run page for the language model still follows where the host's file (XBIN_LLM_CONFIG) brings none. Nothing changes for a workspace that already has accounts. Ignored with --dev and --no-auth"`
 	Previews        string `env:"XBIN_PREVIEWS" def:"on" doc:"previews — xbind rendering a tile or a screen as the person who asks, read-only, in a confined headless Chromium (docs/protocol/preview.md): on = available when the workspace runs with --isolate, the base rootfs has Chromium and xbind's cgroup is delegated (so a render's memory is capped: XBIN_PREVIEW_MEM); uncapped = as on, and also where the cgroup is not delegated — a render then has no memory cap but its sized tmpfs mounts; off = POST /api/xbin/preview answers 503"`
 	PreviewPerUser  string `env:"XBIN_PREVIEW_PER_USER" def:"1" doc:"previews one person may have rendering at a time (the next waits its turn in line: XBIN_PREVIEW_QUEUE_PER_USER)"`
 	PreviewTotal    string `env:"XBIN_PREVIEW_TOTAL" def:"2" doc:"previews rendering at a time across the workspace; each holds a browser of its own (about 0.4 GB while it runs)"`
@@ -210,6 +211,11 @@ func (c *Config) Validate() (derived, error) {
 	if c.TileDeploys != "" && c.TileDeploys != "on" && c.TileDeploys != "off" {
 		return d, fmt.Errorf("bad --tile-deployments %q: want on or off", c.TileDeploys)
 	}
+	switch c.TempDemo {
+	case "", "off", "0", "on", "1":
+	default:
+		return d, fmt.Errorf("bad XBIN_TEMP_DEMO %q: want on or off", c.TempDemo)
+	}
 	if d.ws, err = filepath.Abs(c.Workspace); err != nil {
 		return d, err
 	}
@@ -299,6 +305,13 @@ func (c *Config) validateTileAssets(external string) error {
 		return fmt.Errorf("--tiles-domain %q is not same-site with --external-url %q: use a subdomain of %s (e.g. tiles.%s)", host, external, parent, ext)
 	}
 	return nil
+}
+
+// tempDemo reports XBIN_TEMP_DEMO=on in a workspace that signs people in:
+// --dev seeds its own admin and --no-auth has no sign-in, so neither has a
+// first run to shorten (tempdemo.go).
+func (c *Config) tempDemo() bool {
+	return (c.TempDemo == "on" || c.TempDemo == "1") && !c.Dev && !c.NoAuth
 }
 
 // tileDeploysClosed reports --tile-deployments=off: opting in to tile

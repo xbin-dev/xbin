@@ -33,6 +33,13 @@
  * what is missing. A step after the account that fails is said as what is
  * left — the person is signed in by then, never locked out.
  *
+ * A temporary demo (xbind run with XBIN_TEMP_DEMO, D304: GET /first-run
+ * {demo: true}) has no page 1: the sheet asks nothing and makes one call,
+ * POST /first-run/demo, after which this browser is signed in as the demo's
+ * account (xbind makes it, with a password nobody knows: the workspace's
+ * sign-in link is how its person comes back). Then as above: page 2 where
+ * no model is in force, the workspace agent, the reload.
+ *
  * Rendered into the light DOM, in document.body, so a password manager sees
  * an ordinary sign-up form (autocomplete username and new-password); the
  * vault's fields and the provider's key belong to forms of their own that
@@ -48,7 +55,7 @@
  * Mounted by the hook of today's shells and of the shells since D237 (same
  * element, no attributes, events bx-first-run-made {user, agent, left}).
  *
- *   testApi()   {plan, page, phase, errors, busy, left, made, fields: {id, provider, url, model}, generated, copied, models}
+ *   testApi()   {plan, page, phase, errors, busy, left, made, demo, fields: {id, provider, url, model}, generated, copied, models}
  */
 import { LitElement, html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
@@ -166,7 +173,7 @@ export class BxFirstRun extends LitElement {
   static properties = {
     plan: { attribute: false },
     _f: { state: true }, _err: { state: true }, _busy: { state: true }, _left: { state: true }, _made: { state: true },
-    _page: { state: true }, _p2: { state: true }, _gen: { state: true }, _copied: { state: true },
+    _page: { state: true }, _p2: { state: true }, _gen: { state: true }, _copied: { state: true }, _demo: { state: true },
   };
 
   createRenderRoot() { return this; }
@@ -179,6 +186,7 @@ export class BxFirstRun extends LitElement {
     this._page = 'account'; // 'account' (page 1) | 'model' (page 2)
     this._p2 = null;        // page 2: {vault, plain, vaultWhy, phase: provider | pick, name, who, other, models, own}
     this._gen = false; this._copied = ''; // the vault's passphrase was generated here; Copy's outcome: '' | copied | manual
+    this._demo = null;      // a temporary demo's run, in place of page 1: null (not one) | {error}
     this._focused = '';
   }
 
@@ -222,13 +230,14 @@ export class BxFirstRun extends LitElement {
       if (owes(mark, me)) { this._f = { ...this._f, id: me }; await this._toModel(); return; }
       if (who.ok) owed.clear(); // another account's, or the token's: not owed here
     }
-    const [v, l, w, c] = await Promise.all([call('/vault-status'), call('/llm'), call('/delegate/workspace'), call('/llm/config')]);
+    const [v, l, w, c, fr] = await Promise.all([call('/vault-status'), call('/llm'), call('/delegate/workspace'), call('/llm/config'), call('/first-run')]);
     this.plan = plan({ vault: v.ok ? v.data : null, llm: l.ok ? l.data : null, ws: w.ok ? w.data : null, cfg: c.ok ? c.data : null });
+    if (fr.ok && fr.data && fr.data.demo && fr.data.bootstrap) this._demoRun(); // a temporary demo: nothing is asked
   }
 
   updated() {
     // focus where a page starts: the username (its value selected), page 2's key or its model
-    const at = this._page === 'model' ? `model:${this._p2 && this._p2.phase}` : this.plan ? 'account' : '';
+    const at = this._page === 'model' ? `model:${this._p2 && this._p2.phase}` : this.plan && !this._demo ? 'account' : '';
     if (!at || this._focused === at || this._left || this._made) return;
     this._focused = at;
     if (at === 'account') this._focus('id', true);
@@ -240,7 +249,7 @@ export class BxFirstRun extends LitElement {
     const p2 = this._p2;
     return {
       plan: this.plan, page: this._page, phase: p2 ? p2.phase : '', p2: p2 ? { ...p2, models: [...(p2.models || [])] } : null,
-      errors: { ...this._err }, busy: this._busy, left: this._left, made: this._made,
+      errors: { ...this._err }, busy: this._busy, left: this._left, made: this._made, demo: this._demo ? { ...this._demo } : null,
       fields: { id: this._f.id, provider: this._f.provider, url: this._f.url, model: this._f.model },
       generated: this._gen, copied: this._copied, models: p2 ? [...(p2.models || [])] : [],
     };
@@ -311,6 +320,32 @@ export class BxFirstRun extends LitElement {
       try { ok = document.execCommand('copy'); } catch { ok = false; }
     }
     this._copied = ok ? 'copied' : 'manual';
+  }
+
+  // ---- a temporary demo: no page 1 ----
+
+  /**
+   * _demoRun(): the one call a temporary demo's first run is — xbind makes
+   * the demo's account (or finds it) and this browser is signed in as it;
+   * then the sheet's ordinary end. A refusal is said in place, with Try
+   * again: nothing was asked, so there is nothing to correct.
+   */
+  async _demoRun() {
+    if (this._busy) return;
+    this._demo = {};
+    this._busy = WORDS.busy.demo;
+    const r = await call('/first-run/demo', { method: 'POST' });
+    const id = r.ok && r.data && r.data.user ? r.data.user.id : '';
+    if (!id) {
+      this._busy = '';
+      this._demo = { error: r.error || WORDS.errors.offline };
+      this.updateComplete.then(() => this.querySelector('[data-retry]')?.focus());
+      return;
+    }
+    // signed in as the demo's account from here
+    this._f = { ...this._f, id };
+    if (this.plan.model) { owed.set(id); return this._toModel(); }
+    return this._end([]);
   }
 
   // ---- page 1: the account ----
@@ -528,11 +563,11 @@ export class BxFirstRun extends LitElement {
         <div class="xbar"><bx-icon name="shield"></bx-icon><span>${WORDS.bar}</span></div>
         ${this._busy ? html`<div class="main"><div class="status" role="status" aria-live="polite">${this._busy}</div></div>` : nothing}</div>`;
     }
-    const state = this._made ? 'made' : this._left ? 'left' : model ? 'model' : 'form';
+    const state = this._made ? 'made' : this._left ? 'left' : model ? 'model' : this._demo ? 'demo' : 'form';
     return html`<div class="plate" role="dialog" aria-modal="true" aria-labelledby="bxfr-h" data-state=${state} data-page=${model ? 'model' : 'account'}
       data-phase=${model ? this._p2.phase : nothing}>
       <div class="xbar"><bx-icon name="shield"></bx-icon><span>${WORDS.bar}</span></div>
-      <div class="main">${this._made ? this._madeView() : this._left ? this._leftView() : model ? this._modelPage() : this._form(this.plan)}</div>
+      <div class="main">${this._made ? this._madeView() : this._left ? this._leftView() : model ? this._modelPage() : this._demo ? this._demoView() : this._form(this.plan)}</div>
     </div>`;
   }
 
@@ -631,6 +666,17 @@ export class BxFirstRun extends LitElement {
       ${formErr}
       <div class="btns">
         <button type="submit" form="bxfr-provform" class="primary" data-primary ?disabled=${busy}>${WORDS.connect}</button>
+        <div class="status" role="status" aria-live="polite">${this._busy}</div>
+      </div>`;
+  }
+
+  _demoView() {
+    const why = this._demo.error;
+    return html`<h1 id="bxfr-h">${WORDS.demoTitle}</h1>
+      <p class="lead">${WORDS.demoLead}</p>
+      ${why ? html`<div class="err" data-err="form" role="alert"><bx-icon name="error"></bx-icon><span>${WORDS.demoFailed(why)}</span></div>` : nothing}
+      <div class="btns">
+        ${why ? html`<button type="button" class="primary" data-retry ?disabled=${!!this._busy} @click=${() => this._demoRun()}>${WORDS.demoRetry}</button>` : nothing}
         <div class="status" role="status" aria-live="polite">${this._busy}</div>
       </div>`;
   }

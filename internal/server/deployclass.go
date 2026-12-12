@@ -432,6 +432,7 @@ var routeClasses = map[string]RouteClass{
 	"POST /account/password":             Neutral,
 	"GET /first-run":                     Neutral,
 	"POST /first-run/session":            Neutral,
+	"POST /first-run/demo":               Neutral,
 	"GET /devices":                       Neutral,
 	"DELETE /devices/{id}":               Neutral,
 	"GET /devices/pairing/{id}":          Neutral,

@@ -402,13 +402,18 @@ browser only (a reload brings it back for that account), never by
 xbind.
 
 ```
-GET    /first-run                 authenticated. {bootstrap}: true only to
+GET    /first-run                 authenticated. {bootstrap, demo?}:
+                                   bootstrap is true only to
                                    the owner token's BROWSER session (its
                                    cookie — not bx's bearer, a tile, a
                                    view-as session or --no-auth's implicit
                                    owner) in a workspace with no accounts
                                    at all (an invited account counts) —
-                                   the one state the sheet shows in
+                                   the one state the sheet shows in.
+                                   demo: true in a temporary demo
+                                   workspace (below); there bootstrap is
+                                   also true to that session while the
+                                   demo's account can take it
 POST   /first-run/session         the owner token's browser session only
                                    (403 otherwise). {id, password} →
                                    {user: {id, name, role}}, and this
@@ -438,4 +443,44 @@ POST   /first-run/session         the owner token's browser session only
                                    itself (a bearer)
                                    until it is rotated (POST
                                    /auth-rotate-token)
+```
+
+### A temporary demo's first run
+
+Where xbind runs with `XBIN_TEMP_DEMO=on` (D304; docs/auth.md §Temporary
+demo workspaces) the sheet has no first page. It asks nothing and makes
+one call in place of `POST /users` and the swap; the vault is open
+already (xbind made its passphrase at boot). The rest is as above: the
+second page where no model is in force, then the workspace agent.
+
+```
+POST   /first-run/demo            the owner token's browser session only
+                                   (403 otherwise), from this origin's
+                                   own page (403), in a temporary demo
+                                   workspace (409 otherwise). No body →
+                                   {user: {id, name, role}}, and this
+                                   browser's cookie is now a session of
+                                   the demo's account (last sign-in via
+                                   "demo"). In a workspace with no
+                                   accounts at all it first makes that
+                                   account: `admin`, an admin, with a
+                                   random password that is answered to
+                                   nobody and kept nowhere. Later calls
+                                   sign in to the same account and make
+                                   nothing. 409 where there is no such
+                                   account to sign in to: the
+                                   workspace's accounts were made by
+                                   people, or the demo's account was
+                                   removed, disabled or demoted — sign
+                                   in at /login. Audited.
+GET    /login?token=…             in a temporary demo whose account
+                                   exists, the sign-in link sets a
+                                   session of that account, not the
+                                   token's cookie: the link leads to the
+                                   same person from any browser. Before
+                                   the account exists, and wherever the
+                                   call above would answer 409, it sets
+                                   the token's cookie as in any
+                                   workspace. Refused while token
+                                   sign-in is off, as everywhere.
 ```

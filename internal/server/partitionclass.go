@@ -631,6 +631,7 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /account/password":                               PartitionNeutral,
 	"GET /first-run":                                       PartitionNeutral,
 	"POST /first-run/session":                              PartitionNeutral,
+	"POST /first-run/demo":                                 PartitionNeutral,
 	"GET /devices":                                         PartitionNeutral,
 	"DELETE /devices/{id}":                                 PartitionNeutral,
 	"GET /devices/pairing/{id}":                            PartitionNeutral,

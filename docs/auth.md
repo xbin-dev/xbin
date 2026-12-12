@@ -654,6 +654,10 @@ refuses plaintext writes unless explicitly allowed):
   passphrase-never-in-env mode.
 - `--dev` / `--no-auth` / `--insecure-vault` → **plaintext at rest** permitted
   (for local/dev; a loud warning). Only these modes ever write plaintext.
+- `XBIN_TEMP_DEMO=on`, no `XBIN_VAULT_PASSPHRASE` → xbind makes a passphrase
+  itself, keeps it in `.xbin/demo.json` and opens the vault with it at every
+  start: encrypted, with the key in the workspace directory beside the data —
+  for throwaway workspaces only (§Temporary demo workspaces).
 
 So: set the env for hands-off convenience, or leave it unset and unseal
 manually after login for the stronger posture where the passphrase is never
@@ -2138,6 +2142,9 @@ behave exactly as before.
   bootstrap credential: its browser sign-in until you turn token sign-in
   off (admin console, user management → sign-in), the token itself (bx's
   bearer) until you rotate it (both below).
+- **A temporary demo** (`XBIN_TEMP_DEMO=on`) has no first page: nobody is
+  asked for an account or a passphrase, and the link signs in as the
+  account xbind made (§Temporary demo workspaces).
 - CLI/scripts use `Authorization: Bearer`. **Inside a terminal**, `$XBIN_TOKEN`
   is a per-session token scoped to that tile (the tile's element principal —
   self-admin + its approved grants, never the owner; docs/overview/09-terminals.md);
@@ -2186,3 +2193,60 @@ behave exactly as before.
 - `--dev` / `--no-auth` disables owner auth (never expose such an instance),
   but element identity and grants still apply — dev and prod run the same
   RBAC.
+
+## Temporary demo workspaces
+
+`XBIN_TEMP_DEMO=on` (D304) is for a workspace that is made to be tried and
+thrown away: a hosted "try it" instance, a workshop machine, a preview.
+Its first visit asks nothing — no account form, no vault passphrase. It
+is meant to be set together with a model from the host's file
+(`XBIN_LLM_CONFIG`, [llm.md](/docs/llm.md)), so that the language-model
+page doesn't show either; the knob brings no model, so without one that
+page still follows.
+
+What xbind does differently with it:
+
+- **The vault.** At its first start xbind makes the vault's passphrase
+  itself (32 random bytes), keeps it in `.xbin/demo.json` (mode 600,
+  beside the owner token, masked out of every sandbox) and creates the
+  vault with it; at every later start it opens the vault with it. Secrets,
+  resource data and homes are encrypted as in any workspace, but **the
+  passphrase lies in the workspace directory beside the data it protects:
+  a copy of the directory opens everything**. Where the host gives a
+  passphrase (`XBIN_VAULT_PASSPHRASE`) that one is used and xbind makes
+  none; with `--insecure-vault` there is no vault; a vault that was set up
+  before the workspace was a demo keeps its own passphrase and starts
+  sealed, as before.
+- **The account.** The first-run sheet shows "Setting up your demo
+  workspace" and makes one call (`POST /api/xbin/first-run/demo`,
+  [protocol/users.md](/docs/protocol/users.md) §First run): xbind makes
+  the admin account `admin`, with a random password that nobody is told
+  and that is kept nowhere, and the browser is signed in as it. The
+  workspace agent is turned on for that account as at any first run.
+- **The link.** From then on the sign-in link (`…/login?token=…`) signs a
+  browser in as that account: any browser, after a session ended, after a
+  restart. **Whoever has the link is the demo's admin.** That is no more
+  than the link gives in any workspace (the owner token outranks an
+  admin); what differs is who its browser sessions are — one account,
+  with its home, its workspace agent and its tiles, not the token.
+
+Only the account the demo itself made is signed in to this way (its id is
+kept in `.xbin/demo.json`). The knob does nothing to a workspace whose
+accounts were made by people: its link stays the token's and nobody is
+signed in as them. When the demo's account is removed, disabled or
+demoted, the link is the token's again.
+
+The account's person can give it a password of their own (admin console,
+user management → the account → reset password) and then signs in at
+`/login` like anyone. Turning token sign-in off or rotating the owner
+token before that leaves nobody able to sign in once the sessions end:
+the link was the only way in.
+
+**Keeping a demo.** Give the account a password; read `vaultPassphrase`
+from `.xbin/demo.json` and either change the passphrase (`bx vault rekey`)
+or give it as `XBIN_VAULT_PASSPHRASE`; then start xbind without
+`XBIN_TEMP_DEMO` and delete `.xbin/demo.json`. Without the knob the file
+is not read: the vault starts sealed and the link is the token's.
+
+`--dev` and `--no-auth` ignore the knob (neither has a first run), and
+xbind logs a warning at every start with it.

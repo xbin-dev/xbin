@@ -13,6 +13,9 @@ package server
 //	                         ordinary path: its password rules, its audit
 //	                         line) — the session swapped in one step
 //
+// (A temporary demo — XBIN_TEMP_DEMO — has a third, POST /first-run/demo,
+// in place of the form: firstrun_demo.go.)
+//
 // The sheet's flow is POST /users {role: admin}, then this swap, then (as
 // the new account) the vault's setup and the workspace agent's switch.
 // The swap is a sign-in, and no wider than POST /login: it takes the
@@ -51,6 +54,7 @@ var firstRunNow = time.Now // tests move it
 func (s *Server) registerFirstRunAPI() {
 	s.RegisterAPI("GET /first-run", s.apiFirstRun)
 	s.RegisterAPI("POST /first-run/session", s.apiFirstRunSession)
+	s.RegisterAPI("POST /first-run/demo", s.apiFirstRunDemo) // a temporary demo's (firstrun_demo.go, D304)
 }
 
 // tokenSession: p is the owner token's BROWSER session (the bootstrap
@@ -68,9 +72,17 @@ func (s *Server) noAccounts() bool {
 
 // apiFirstRun — GET /first-run: whether this caller is in the bootstrap
 // state. Anyone may ask; only the owner token's browser session in a
-// workspace with no accounts hears true.
+// workspace with no accounts hears true. demo: this workspace is a
+// temporary demo (XBIN_TEMP_DEMO) — the sheet then asks nothing and makes
+// one call (firstrun_demo.go), and the token's browser session is in the
+// bootstrap state there for as long as the demo's account can take it.
 func (s *Server) apiFirstRun(w http.ResponseWriter, r *http.Request) {
-	WriteJSON(w, http.StatusOK, map[string]any{"bootstrap": tokenSession(auth.PrincipalOf(r)) && s.noAccounts()})
+	p := auth.PrincipalOf(r)
+	out := map[string]any{"bootstrap": tokenSession(p) && (s.noAccounts() || s.demoBootstrap(p))}
+	if s.TempDemo != nil {
+		out["demo"] = true
+	}
+	WriteJSON(w, http.StatusOK, out)
 }
 
 // firstAccount is the account the swap may sign this browser in as — the

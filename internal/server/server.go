@@ -31,6 +31,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/preview"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/signins"
+	"github.com/xbin-dev/xbin/internal/tempdemo"
 	"github.com/xbin-dev/xbin/internal/term"
 	"github.com/xbin-dev/xbin/internal/util"
 	"github.com/xbin-dev/xbin/internal/webfetch"
@@ -172,6 +173,8 @@ type Server struct {
 	// boundary is tested without it. Nothing sets it from a flag, a file or
 	// the environment.
 	SealedGateOff bool
+	// TempDemo: a temporary demo workspace's state (firstrun_demo.go, D304); nil: not one.
+	TempDemo *tempdemo.State
 	// BackendState answers a tile's primary backend's state for /components
 	// (D196: idle, building, starting, healthy, failed; "" when never run).
 	// nil (tests): no row carries one.
@@ -249,6 +252,7 @@ type Server struct {
 	apiPatterns   []string       // every RegisterAPI pattern, in order (the route inventory)
 	corePatterns  []string       // the top-level mux patterns Handler mounted
 	loginThrottle *loginThrottle
+	demoMu        sync.Mutex // one demo account is made, once (firstrun_demo.go)
 
 	// publicAPI: RegisterPublicAPI patterns, reached without a principal
 	// (devicelogin.go).
@@ -533,7 +537,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "bad token", http.StatusForbidden)
 			return
 		}
-		s.setSessionCookie(w, r, tok) // root token as the admin cookie
+		s.setSessionCookie(w, r, s.linkSession(r, tok)) // the root token as the cookie; a temporary demo's account instead (firstrun_demo.go)
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}

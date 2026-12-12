@@ -251,3 +251,19 @@ test('no "·" in the new words (only the bar of before keeps one)', () => {
   const words = (o) => Object.entries(o).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : typeof v === 'function' ? [[k, String(v('x', 2))]] : v && typeof v === 'object' ? words(v) : []));
   for (const [k, v] of words(F.WORDS)) if (k !== 'bar') assert.ok(!v.includes('·'), `${k}: ${v}`);
 });
+
+test('a temporary demo (XBIN_TEMP_DEMO): the vault is open and the host brought a model, so nothing is left to ask', () => {
+  // what a demo's sheet reads: xbind opened the vault itself, the host's file brings the model
+  const p = F.plan({ vault: { mode: 'unsealed' }, llm, ws: never, cfg: { configured: true, host: { active: true } } });
+  assert.equal(p.vault, '', 'no passphrase to ask for');
+  assert.equal(p.model, false, 'no page 2');
+  assert.deepEqual(p.agent, { kind: 'offer', body: { enabled: true, who: 'me' } }, 'the workspace agent is turned on for the demo\'s account at the end');
+  // a demo without a model still owes page 2: the knob brings no model
+  assert.equal(F.plan({ vault: { mode: 'unsealed' }, llm: none, ws: never, cfg: null }).model, true);
+  for (const k of ['demoTitle', 'demoLead', 'demoRetry']) {
+    assert.equal(typeof F.WORDS[k], 'string', k);
+    assert.ok(!F.WORDS[k].includes('·'), `${k}: no middot in new words`);
+  }
+  assert.equal(F.WORDS.busy.demo, "Making the demo's account…");
+  assert.equal(F.WORDS.demoFailed('xbin answered 409'), "The demo couldn't be set up (xbin answered 409).");
+});
