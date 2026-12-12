@@ -76,7 +76,7 @@ export class BxGrants extends LitElement {
     /* a grant request: the sign plate — an ink header bar (it inverts in
        Night), label and value rows separated by hairlines */
     .plate { margin: 0 0 8px; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
-      background: var(--bx-panel, #1F2028); overflow: hidden; }
+      background: var(--bx-panel, #1F2028); overflow: hidden; container-type: inline-size; }
     .ph { display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: var(--bx-text, #E9EAF0); color: var(--bx-panel, #1F2028);
       font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif);
       font-family: var(--bx-display, "Atkinson Hyperlegible Next Display", system-ui, sans-serif);
@@ -87,7 +87,9 @@ export class BxGrants extends LitElement {
     .ph + .pr { border-top: 0; }
     .pr .k { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif);
       letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
-    .pacts { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--bx-border, #33353F); }
+    .pacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--bx-border, #33353F); }
+    /* a plate in a narrow card (a tile's own on the canvas): each label over its value, the buttons wrapping */
+    @container (max-width: 300px) { .pr { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
     .who { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); overflow-wrap: anywhere; }
     .role { font-weight: 600; }
     .desc { color: var(--bx-muted, #A3A6B6); flex: 1; min-width: 0; }
