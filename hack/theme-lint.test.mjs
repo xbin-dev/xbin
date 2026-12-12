@@ -105,6 +105,44 @@ test('radius: anything but 0 or the token', () => {
   ]);
 });
 
+test('tracking: a role\'s font comes with a letter-spacing in the same rule', () => {
+  assert.deepEqual(run({
+    'web/a.css': [
+      '.a { font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); }',
+      '.b { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }',
+      '.c { font-family: var(--bx-mono, ui-monospace, monospace); font-size: var(--bx-mono-size, 13px); }',
+      '.d { font: var(--bx-font-micro); font-family: var(--bx-mono); }',
+      'button { font: inherit; font-family: inherit; }',
+      'input { font: inherit; letter-spacing: inherit; }',
+      '@media (max-width: 600px) { .e { font: var(--bx-font-heading); } .f {',
+      '  font: var(--bx-font-hero);',
+      '  letter-spacing: var(--bx-tracking-hero); } }',
+      '.g { font-size: var(--bx-mono-size, 13px); font-weight: 600; }',
+      '.h { font: 12px/1 var(--xb-family); }',
+      '/* .i { font: var(--bx-font-body); } */',
+      '.j { font: var(--bx-font-body); } /* theme-ok: the tracking is the parent rule\'s */',
+      '.k { font: var(--bx-font-title); .inner { letter-spacing: 0; } }',
+    ].join('\n'),
+    'web/b.js': [
+      'const s = css`:host { display: block; font: var(--bx-font, 14.5px/18px system-ui, sans-serif); } .t { font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); }`;',
+      'const t = (n) => html`<b style="font:var(--bx-font-number)">${n}</b><i style="font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta)">${n}</i>`;',
+      'const u = css`.m { ${mixin}; font: var(--bx-font-code); }`;',
+    ].join('\n'),
+    'internal/server/p.go': 'package server\n\nconst page = `<style>.x { font: var(--bx-font-ui); }</style><p style="font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta)">x</p>`\n',
+  }, { checks: ['tracking'] }), [
+    'web/a.css:1: tracking: font: var(--bx-font-meta, 450 14px/16px system-ui, … without a letter-spacing in its rule (letter-spacing: var(--bx-tracking-meta))',
+    'web/a.css:3: tracking: font-family: var(--bx-mono, ui-monospace, monospace) without a letter-spacing in its rule (letter-spacing: var(--bx-tracking-code))',
+    'web/a.css:4: tracking: font: var(--bx-font-micro) without a letter-spacing in its rule (letter-spacing: var(--bx-tracking-code))',
+    'web/a.css:5: tracking: font: inherit without a letter-spacing in its rule (letter-spacing: inherit)',
+    'web/a.css:7: tracking: font: var(--bx-font-heading) without a letter-spacing in its rule (letter-spacing: var(--bx-tracking-heading))',
+    'web/a.css:14: tracking: font: var(--bx-font-title) without a letter-spacing in its rule (letter-spacing: var(--bx-tracking-ui))',
+    'web/b.js:1: tracking: font: var(--bx-font, 14.5px/18px system-ui, sans-se… without a letter-spacing in its rule (letter-spacing: var(--bx-tracking-ui))',
+    'web/b.js:2: tracking: font: var(--bx-font-number) without a letter-spacing in its rule (letter-spacing: var(--bx-tracking-ui))',
+    'web/b.js:3: tracking: font: var(--bx-font-code) without a letter-spacing in its rule (letter-spacing: var(--bx-tracking-code))',
+    'internal/server/p.go:3: tracking: font: var(--bx-font-ui) without a letter-spacing in its rule (letter-spacing: var(--bx-tracking-ui))',
+  ]);
+});
+
 test('font: a family outside the tokens', () => {
   assert.deepEqual(run({
     'web/a.css': [
@@ -116,7 +154,7 @@ test('font: a family outside the tokens', () => {
       '.f { font: inherit; font-family: inherit; }',
     ].join('\n'),
     'web/b.js': "const term = new Terminal({ fontFamily: 'Menlo, monospace' });\nctx.font = '13px sans-serif';\n",
-  }), [
+  }, { checks: ['font'] }), [
     'web/a.css:1: font: system-ui',
     'web/a.css:2: font: "Helvetica Neue"',
     'web/b.js:1: font: Menlo',

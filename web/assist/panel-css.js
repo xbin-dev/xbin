@@ -11,8 +11,8 @@ import { css } from '/vendor/lit-all.min.js';
 export const assistCss = css`
   :host { display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box;
     background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0);
-    font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif); }
-  button, select, textarea { font: inherit; }
+    font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
+  button, select, textarea { font: inherit; letter-spacing: inherit; }
   :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px);
     box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
   .bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; min-height: var(--bx-row, 28px);
@@ -27,19 +27,19 @@ export const assistCss = css`
   button.quiet:disabled { opacity: 0.5; cursor: default; }
   .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; overflow-anchor: none; }
   .empty { color: var(--bx-muted, #A3A6B6); max-width: 46ch; margin: 24px auto; display: grid; gap: 8px; }
-  .empty .lead { font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); color: var(--bx-text, #E9EAF0); }
-  .empty code { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: var(--bx-mono-size, 12px); color: var(--bx-text, #E9EAF0); }
-  .empty kbd { font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace);
+  .empty .lead { font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-text, #E9EAF0); }
+  .empty code { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-size: var(--bx-mono-size, 13px); color: var(--bx-text, #E9EAF0); }
+  .empty kbd { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em);
     border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); padding: 0 4px; color: var(--bx-text, #E9EAF0); }
   .foot { flex: none; border-top: 1px solid var(--bx-border, #33353F); padding: 8px 12px; display: grid; gap: 8px; }
-  .sec { font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em);
+  .sec { font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
     text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
   .files { display: grid; gap: 2px; max-height: 30vh; overflow-y: auto; }
   .file { display: flex; align-items: center; gap: 8px; min-height: var(--bx-row, 28px); padding: 0 6px; text-align: left; width: 100%; box-sizing: border-box;
     background: none; border: 0; border-radius: var(--bx-radius, 2px); color: var(--bx-text, #E9EAF0); cursor: pointer; }
   .file:hover { background: var(--bx-hover, #2A2B34); }
   .file .p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: var(--bx-mono-size, 12px); }
+    font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-size: var(--bx-mono-size, 13px); }
   .file .n { flex: none; font-variant-numeric: tabular-nums; color: var(--bx-muted, #A3A6B6); }
   .file .n .a { color: var(--bx-diff-add, #5EDBA5); }
   .file .n .d { color: var(--bx-diff-del, #FF8F8F); }
@@ -57,11 +57,11 @@ export const assistCss = css`
   .parts { display: flex; flex-wrap: wrap; gap: 6px; }
   .part { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 0 2px 0 8px; min-height: 24px; box-sizing: border-box;
     border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730);
-    font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
+    font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
   .part span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .part button { display: inline-flex; background: none; border: 0; padding: 2px; cursor: pointer; color: var(--bx-muted, #A3A6B6); border-radius: var(--bx-radius, 2px); }
   .part button:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-hover, #2A2B34); }
   .status { display: flex; align-items: center; gap: 8px; min-height: 16px; color: var(--bx-muted, #A3A6B6);
-    font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); font-variant-numeric: tabular-nums; }
+    font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-variant-numeric: tabular-nums; }
   .status .grow { flex: 1; }
 `;

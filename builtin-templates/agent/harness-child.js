@@ -205,8 +205,8 @@ style.textContent = `
   .hkid.hk-done { border-left-color: var(--bx-ok); } .hkid.hk-failed, .hkid.hk-lost { border-left-color: var(--bx-danger); }
   .hkid.hk-canceled { border-left-color: var(--bx-border); } .hkid.hk-canceled .ach .hl { color: var(--bx-muted); }
   .hkid .hkline { padding: 0 12px 0 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hkid .hkmeta { padding: 1px 12px 0 34px; font: var(--bx-font-meta); color: var(--bx-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hkid .hkmeta .mono { font: var(--bx-font-code); }
+  .hkid .hkmeta { padding: 1px 12px 0 34px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hkid .hkmeta .mono { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
   .hkid .hkmeta .mono > bx-icon { --bx-icon-size: 12px; margin-right: 4px; vertical-align: -1px; }
   .hkid .hkpark { padding: 2px 12px 0 34px; }
   .hkid .hkpark .ask { margin: 4px 0; }
@@ -225,7 +225,7 @@ style.textContent = `
   .hkid .hkplan .pe.in_progress { font-weight: 600; }
   .hkid .hktail .msg.assistant .md { max-height: 8.5em; overflow: hidden; }
   .hkid .hkmore { margin-top: 4px; }
-  .run .kids { flex: none; display: inline-flex; align-items: center; gap: 2px; font: var(--bx-font-code); color: var(--bx-muted); }
+  .run .kids { flex: none; display: inline-flex; align-items: center; gap: 2px; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); color: var(--bx-muted); }
 `;
 document.head.append(style);
 

@@ -80,15 +80,15 @@ export const keyBoxCss = css`
   .kb .key { display: flex; gap: 8px; align-items: flex-start; }
   .kb .pub { flex: 1; min-width: 0; display: block; box-sizing: border-box; padding: 6px 8px; max-height: 9em; overflow: auto;
     border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028);
-    font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: var(--bx-mono-size, 12px); line-height: 16px;
+    font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-size: var(--bx-mono-size, 13px); line-height: 16px;
     white-space: pre-wrap; word-break: break-all; user-select: all; }
   .kb .copy { flex: none; }
   .kb .facts { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 2px 12px; align-items: baseline; }
   .kb .facts .k { color: var(--bx-muted, #A3A6B6); }
   .kb .facts .v { min-width: 0; overflow-wrap: anywhere; }
   .kb .facts .t { color: var(--bx-muted, #A3A6B6); }
-  .kb .sub { display: block; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
-  .kb .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: var(--bx-mono-size, 12px); }
+  .kb .sub { display: block; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+  .kb .mono { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-size: var(--bx-mono-size, 13px); }
   @media (max-width: 480px) { .kb .key { flex-direction: column; } }
 `;
 
@@ -111,7 +111,7 @@ export class BxImportSignin extends LitElement {
   };
 
   static styles = [keyBoxCss, css`
-    :host { display: block; margin: 10px 0 0; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif); }
+    :host { display: block; margin: 10px 0 0; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
     :host([hidden]) { display: none; }
     .si { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--bx-border-strong, #666A7E);
       border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
@@ -119,21 +119,21 @@ export class BxImportSignin extends LitElement {
     .h { font-weight: 600; overflow-wrap: anywhere; }
     /* each field under its label, as the dialog's Repository: the whole width for a hint */
     .grid { display: flex; flex-direction: column; gap: 4px; }
-    .grid > label, .grid > .lbl { margin-top: 4px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif);
-      letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
-    input[type="text"], input[type="password"] { width: 100%; box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; padding: 4px 8px;
+    .grid > label, .grid > .lbl { margin-top: 4px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif);
+      letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
+    input[type="text"], input[type="password"] { width: 100%; box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; letter-spacing: inherit; padding: 4px 8px;
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); }
     input::placeholder { color: var(--bx-subtle, #8E91A2); opacity: 1; }
     .scopes { display: flex; flex-wrap: wrap; gap: 4px 16px; }
     .scopes label { display: inline-flex; gap: 6px; align-items: baseline; cursor: pointer; overflow-wrap: anywhere; }
     .scopes input { margin: 0; accent-color: var(--bx-accent, #8C9BFF); }
-    .sub { margin: 0; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); overflow-wrap: anywhere; }
+    .sub { margin: 0; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); overflow-wrap: anywhere; }
     .sub.warn { color: var(--bx-warn, #F2994A); }
     .vault { margin: 0; color: var(--bx-warn, #F2994A); overflow-wrap: anywhere; }
     .err { margin: 0; display: flex; gap: 6px; align-items: baseline; color: var(--bx-danger, #FF7A7A); }
     .err > span { min-width: 0; overflow-wrap: anywhere; }
     .btns { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-    button { box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; font-weight: 600; padding: 4px 11px; border-radius: var(--bx-radius, 2px); cursor: pointer;
+    button { box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; letter-spacing: inherit; font-weight: 600; padding: 4px 11px; border-radius: var(--bx-radius, 2px); cursor: pointer;
       border: 1px solid var(--bx-border-strong, #666A7E); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); }
     button:hover:not([disabled]) { background: var(--bx-hover, #2A2B34); }
     button.primary { background: var(--bx-accent, #8C9BFF); border-color: var(--bx-accent, #8C9BFF); color: var(--bx-accent-ink, #0B0C12); }

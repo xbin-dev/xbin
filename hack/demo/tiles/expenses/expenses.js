@@ -23,7 +23,7 @@ class MyExpenses extends LitElement {
     .sp { flex: 1; }
     .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
     .card { background: var(--bx-panel-2); border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 10px 12px; }
-    .card b { display: block; margin-top: 4px; font: var(--bx-font-heading); font-family: var(--bx-sans); font-variant-numeric: tabular-nums; }
+    .card b { display: block; margin-top: 4px; font: var(--bx-font-heading); font-family: var(--bx-sans); letter-spacing: var(--bx-tracking-ui); font-variant-numeric: tabular-nums; }
     section { margin-bottom: 16px; }
     .sh { display: flex; align-items: baseline; gap: 8px; padding: 0 2px 6px; }
     .sh b { font-weight: 600; }
@@ -32,12 +32,12 @@ class MyExpenses extends LitElement {
     .it { display: grid; grid-template-columns: 56px 92px 1fr auto auto; gap: 12px; align-items: center; min-height: 48px; padding: 6px 12px;
           border-bottom: 1px solid var(--bx-border); background: var(--bx-panel); }
     .it:last-child { border-bottom: 0; }
-    .it .dt { font: var(--bx-font-meta); color: var(--bx-muted); font-variant-numeric: tabular-nums; }
+    .it .dt { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); font-variant-numeric: tabular-nums; }
     .it .m { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-weight: 600; }
     /* the trip: under the merchant where they don't fit side by side, cut short where it can't fit at all */
     .it .m .badge { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; line-height: 18px; }
     .it .n { color: var(--bx-muted); }
-    .it .rc { display: inline-flex; align-items: center; gap: 4px; font: var(--bx-font-meta); color: var(--bx-muted); }
+    .it .rc { display: inline-flex; align-items: center; gap: 4px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
     .it .rc.miss { color: var(--bx-warn); }
     .it .amt { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 86px; font-weight: 600; font-variant-numeric: tabular-nums; }
     .it .amt .btn { min-height: 24px; width: 24px; color: var(--bx-muted); }

@@ -56,7 +56,7 @@ async function req(path, init = {}) {
 }
 
 const pairCss = css`
-  :host { display: block; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 13px/18px system-ui, sans-serif); }
+  :host { display: block; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
   :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
   .pair { padding: 12px; border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); border: 1px solid var(--bx-border, #33353F); }
   .qrwrap { display: flex; justify-content: center; }
@@ -67,16 +67,16 @@ const pairCss = css`
   ol li { margin: 2px 0; }
   .status { display: flex; align-items: center; gap: 6px; color: var(--bx-muted, #A3A6B6); }
   .status.on { color: var(--bx-text, #E9EAF0); }
-  .timer { font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .timer { font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); margin-top: 6px; font-variant-numeric: tabular-nums; }
   details.more { margin-top: 10px; }
   details.more summary { cursor: pointer; color: var(--bx-link, #8C9BFF); }
   label.addr { display: block; margin-top: 8px; font-weight: 600; }
   .row { display: flex; gap: 6px; margin-top: 6px; }
   input { flex: 1; min-width: 0; box-sizing: border-box; height: var(--bx-control-h, 28px); padding: 0 8px;
-    font: var(--bx-font-code, 12px/18px ui-monospace, monospace); border-radius: var(--bx-radius, 2px);
+    font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); border-radius: var(--bx-radius, 2px);
     border: 1px solid var(--bx-border-strong, #666A7E); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); }
   input[type=radio] { flex: none; height: auto; margin: 2px 0 0; }
-  .hint { font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); margin-top: 4px; }
+  .hint { font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); margin-top: 4px; }
   .hint.bad { color: var(--bx-danger, #FF7A7A); }
   .or { margin-top: 10px; }
   /* on a phone the code is for this phone: the link opens the app on it (D276) */
@@ -87,7 +87,7 @@ const pairCss = css`
   }
   .classic { margin-top: 10px; }
   a { color: var(--bx-link, #8C9BFF); }
-  button { box-sizing: border-box; min-height: var(--bx-control-h, 28px); padding: 0 12px; cursor: pointer; font: inherit; font-weight: 600;
+  button { box-sizing: border-box; min-height: var(--bx-control-h, 28px); padding: 0 12px; cursor: pointer; font: inherit; letter-spacing: inherit; font-weight: 600;
     border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); }
   button:hover { background: var(--bx-hover, #2A2B34); }
@@ -95,12 +95,12 @@ const pairCss = css`
   button.primary { background: var(--bx-accent, #8C9BFF); border-color: var(--bx-accent, #8C9BFF); color: var(--bx-accent-ink, #0B0C12); }
   button.primary:hover:not(:disabled) { background: var(--bx-accent-hover, #A9B4FF); border-color: var(--bx-accent-hover, #A9B4FF); }
   button.rm { color: var(--bx-danger, #FF7A7A); border-color: var(--bx-danger, #FF7A7A); }
-  .big { min-height: 40px; padding: 0 20px; font: var(--bx-font-title, 600 16px/22px system-ui, sans-serif); }
+  .big { min-height: 40px; padding: 0 20px; font: var(--bx-font-title, 780 17.5px/22px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
   /* the confirmation step */
-  .lbl { font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em);
+  .lbl { font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
     text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
   .confirm { text-align: center; }
-  .sas { margin: 4px 0 8px; font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: 44px; line-height: 52px;
+  .sas { margin: 4px 0 8px; font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); font-size: 44px; line-height: 52px;
     font-weight: 700; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .dev { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
   .dev b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -111,7 +111,7 @@ const pairCss = css`
   fieldset.replace { text-align: left; margin: 12px 0 0; padding: 8px 10px; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
   fieldset.replace legend { padding: 0 4px; font-weight: 600; }
   fieldset.replace label { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
-  fieldset.replace .sub { font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); }
+  fieldset.replace .sub { font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
   .err { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 0; padding: 6px 10px; border-radius: var(--bx-radius, 2px); text-align: left;
     color: var(--bx-danger, #FF7A7A); border: 1px solid var(--bx-danger, #FF7A7A); background: var(--bx-danger-bg, #3A2B32); }
   /* how it ended */

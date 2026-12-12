@@ -18,7 +18,7 @@ export class BxPrs extends LitElement {
   };
 
   static styles = css`
-    :host { display: flex; height: 100%; min-height: 0; font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif);
+    :host { display: flex; height: 100%; min-height: 0; font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
       color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); }
     .side { width: 230px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--bx-border, #33353F); min-height: 0; }
     .side bx-pr-list, .main bx-pr-view { flex: 1; min-height: 0; }

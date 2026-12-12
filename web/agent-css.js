@@ -11,15 +11,15 @@ import { css } from '/vendor/lit-all.min.js';
 export const agentCss = css`
   :host { display: flex; flex-direction: column; height: 100%; min-height: 0;
     background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0);
-    font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif); }
-  button, select, textarea { font: inherit; }
+    font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
+  button, select, textarea { font: inherit; letter-spacing: inherit; }
   :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px);
     box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
   /* overflow-anchor: none — the element anchors itself, the same on every
      engine (Safari has no native scroll anchoring) */
   .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; overflow-anchor: none; }
   .foot { flex: none; border-top: 1px solid var(--bx-border, #33353F); padding: 8px 12px; position: relative; }
-  .status { font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); font-variant-numeric: tabular-nums; color: var(--bx-muted, #A3A6B6);
+  .status { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-variant-numeric: tabular-nums; color: var(--bx-muted, #A3A6B6);
     display: flex; align-items: center; gap: 8px; margin-bottom: 6px; min-height: 16px; }
   /* the session's state: an 8px square beside its word (R2, R6) */
   .status .dot { width: 8px; height: 8px; background: var(--bx-muted, #A3A6B6); flex: none; }
@@ -29,7 +29,7 @@ export const agentCss = css`
   .status .err { color: var(--bx-danger, #FF7A7A); }
   .status .signin-chip.warn { color: var(--bx-warn, #F2994A); }
   .status bx-agent-signin.signins { margin-left: auto; }
-  .status button.trust-again { background: none; border: 0; padding: 0; min-height: 0; color: var(--bx-accent, #8C9BFF); font: inherit; text-decoration: underline; cursor: pointer; }
+  .status button.trust-again { background: none; border: 0; padding: 0; min-height: 0; color: var(--bx-accent, #8C9BFF); font: inherit; letter-spacing: inherit; text-decoration: underline; cursor: pointer; }
   .hint { color: var(--bx-muted, #A3A6B6); }
   /* signed out (the kit's card): Sign in the primary action */
   .bxc-signin button { box-sizing: border-box; min-height: var(--bx-control-h, 28px); padding: 0 11px; font-weight: 600; cursor: pointer; white-space: nowrap;

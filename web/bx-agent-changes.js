@@ -120,7 +120,7 @@ export class BxAgentChanges extends LitElement {
     @media (max-width: 640px) { .ba { grid-template-columns: 1fr; } }
     .ba > div { min-width: 0; padding: 4px 8px; border-radius: var(--bx-radius, 2px); white-space: pre-wrap; }
     .ba .b { background: var(--bx-diff-del-bg, #342429); } .ba .a { background: var(--bx-diff-add-bg, #1D302D); }
-    .ba .lb { display: block; font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em);
+    .ba .lb { display: block; font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
       text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
     .warning, .note { display: flex; gap: 8px; align-items: flex-start; }
     .warning .tag, .note .tag { flex: none; }
@@ -143,7 +143,7 @@ export class BxAgentChanges extends LitElement {
     .notebox { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; border-top: 1px solid var(--bx-border, #33353F); }
     .notebox textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 3.5em; }
     /* the pick of a provider (D280): a quiet control at the end of the After row, the list under the line, the note */
-    .ba .a .pickbtn { margin-left: 8px; padding: 0 6px; min-height: 0; font: var(--bx-font-meta, 12px/16px "Instrument Sans", system-ui, sans-serif); white-space: nowrap; }
+    .ba .a .pickbtn { margin-left: 8px; padding: 0 6px; min-height: 0; font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); white-space: nowrap; }
     .pickrow-alone { display: flex; justify-content: flex-end; }
     .picklist { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
     .picklist .pickrow { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; min-height: 0; padding: 6px 8px; font-weight: 400; }
@@ -161,7 +161,7 @@ export class BxAgentChanges extends LitElement {
     @container (max-width: 560px) { .ba { grid-template-columns: 1fr; } .item dl.rows { grid-template-columns: 1fr; gap: 0 12px; } .item dl.rows dd { margin-bottom: 4px; } .foot .fw { min-width: 100%; } }
     :host([docked]) .xbar { flex-wrap: wrap; row-gap: 2px; }
     .xbar .full { margin: -2px 0 -2px auto; min-height: 24px; padding: 0 6px; gap: 4px; border: 0; background: none; color: inherit; text-transform: none; letter-spacing: 0;
-      font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); white-space: nowrap; }
+      font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); white-space: nowrap; }
     .xbar .full:hover:not(:disabled) { background: none; box-shadow: inset 0 0 0 1px currentColor; }
     .xbar .who ~ .full, .xbar .full ~ .xclose { margin-left: 4px; }
   `];

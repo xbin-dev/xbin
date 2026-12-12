@@ -157,13 +157,13 @@ const CSS = `
   .hcat .hrow { padding: 8px 0; border-top: 1px solid var(--bx-border); }
   .hcat .hhd { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px; }
   .hcat .hhd .badge.ok { color: var(--bx-ok); border-color: var(--bx-ok); } .hcat .hhd .badge.warn { color: var(--bx-warn); border-color: var(--bx-warn); }
-  .hcat .hwhy { font: var(--bx-font-meta); }
+  .hcat .hwhy { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
   .hcat .hfact { margin: 2px 0 0 4px; overflow-wrap: anywhere; }
   .hcat .hfact > .muted { display: inline-block; min-width: 84px; }
   .hcat .hsb.ok { color: var(--bx-ok); } .hcat .hsb.warn { color: var(--bx-warn); } .hcat .hsb.bad { color: var(--bx-danger); }
   .hcat .hcheck { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
   .hsdlg .dlg-bd { min-width: min(560px, 88vw); }
-  .hsignins h5 { margin: 12px 0 2px; font: var(--bx-font-ui); font-weight: 600; }
+  .hsignins h5 { margin: 12px 0 2px; font: var(--bx-font-ui); letter-spacing: var(--bx-tracking-ui); font-weight: 600; }
   .hsignins .hsrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--bx-border); }
   .hsignins .hsrow .nm { font-weight: 600; }
   .hsignins .hsrow .sp { flex: 1 1 auto; }

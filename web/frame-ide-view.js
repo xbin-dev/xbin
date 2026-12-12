@@ -619,12 +619,12 @@ export const ideCss = css`
     position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 5px;
     border: 0; border-radius: var(--bx-radius, 2px); background: transparent; color: var(--bx-muted, #A3A6B6); cursor: pointer;
   }
-  .tool .tl { font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); }
+  .tool .tl { font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .tool:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-control-hover, #33353F); }
   .tool.on { color: var(--bx-selection-text, #E9EAF0); background: var(--bx-selection, #262C5C); box-shadow: inset 2px 0 0 var(--bx-accent, #8C9BFF); }
   .tool .badge {
     position: absolute; top: 1px; right: 4px; min-width: 14px; box-sizing: border-box; padding: 0 3px;
-    font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); text-align: center;
+    font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); text-align: center;
     color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px);
   }
   .ide.narrow .tools { width: 38px; }
@@ -637,9 +637,9 @@ export const ideCss = css`
   .shead, .dhead {
     display: flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box; height: var(--bx-titlebar-h, 28px); padding: 0 0 0 10px;
     border-bottom: 1px solid var(--bx-border, #33353F); color: var(--bx-muted, #A3A6B6);
-    font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase;
+    font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
   }
-  .dhead .sub { text-transform: none; letter-spacing: 0; font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); }
+  .dhead .sub { text-transform: none; letter-spacing: 0; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); }
   .sbody { flex: 1; min-height: 0; overflow: auto; }
   .sbody > * { display: block; min-height: 100%; }
   .center { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
@@ -655,7 +655,7 @@ export const ideCss = css`
     border-right: 1px solid var(--bx-border, #33353F); color: var(--bx-muted, #A3A6B6); cursor: pointer; user-select: none;
   }
   .ptab .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ptab .note { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); }
+  .ptab .note { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .ptab:hover { color: var(--bx-text, #E9EAF0); }
   .ptab.on { color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); box-shadow: inset 0 2px 0 var(--bx-border-strong, #666A7E); }
   .pane.focus .ptab.on { box-shadow: inset 0 2px 0 var(--bx-accent, #8C9BFF); }

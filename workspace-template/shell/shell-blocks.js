@@ -237,22 +237,22 @@ export const blocksCss = css`
     .gblock.dragging { opacity: 0.85; z-index: 50; outline: 1px dashed var(--bx-accent, #8C9BFF); }
     .bh { min-width: 0; padding: 0 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .gblock .bh { margin: auto 0; }
-    .bh.l1 { font: var(--bx-font-hero, 800 32px/36px "Bricolage Grotesque", system-ui, sans-serif); }
-    .bh.l2 { font: var(--bx-font-heading, 600 20px/26px "Bricolage Grotesque", system-ui, sans-serif); }
-    .bh.l3 { font: 600 16px/22px var(--bx-display, "Bricolage Grotesque", system-ui, sans-serif); }
-    .bt { flex: 1; min-height: 0; padding: 0 4px; overflow: auto; font: var(--bx-font-body, 400 14px/20px "Instrument Sans", system-ui, sans-serif); overflow-wrap: anywhere; }
+    .bh.l1 { font: var(--bx-font-hero, 800 33px/36px "Atkinson Hyperlegible Next Display", system-ui, sans-serif); letter-spacing: var(--bx-tracking-hero, -0.01em); }
+    .bh.l2 { font: var(--bx-font-heading, 600 21px/26px "Atkinson Hyperlegible Next Display", system-ui, sans-serif); letter-spacing: var(--bx-tracking-heading, 0em); }
+    .bh.l3 { font: 600 16px/22px var(--bx-display, "Atkinson Hyperlegible Next Display", system-ui, sans-serif); letter-spacing: var(--bx-tracking-heading, 0em); }
+    .bt { flex: 1; min-height: 0; padding: 0 4px; overflow: auto; font: var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-body, 0.005em); overflow-wrap: anywhere; }
     .bt > :first-child { margin-top: 0; }
     .bt > :last-child { margin-bottom: 0; }
     .bt p, .bt ul, .bt ol { margin: 0 0 8px; }
     .bt ul, .bt ol { padding-left: 20px; }
-    .bt h1, .bt h2, .bt h3, .bt h4 { margin: 12px 0 4px; font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); }
+    .bt h1, .bt h2, .bt h3, .bt h4 { margin: 12px 0 4px; font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
     ${unsafeCSS(mdCssText('.bt'))}
     .bedit {
       flex: 1; box-sizing: border-box; width: 100%; min-width: 0; margin: 0; padding: 0 4px; resize: none;
       background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     }
-    input.bedit { font: var(--bx-font-heading, 600 20px/26px "Bricolage Grotesque", system-ui, sans-serif); }
-    textarea.bedit { font: var(--bx-font-body, 400 14px/20px "Instrument Sans", system-ui, sans-serif); padding: 4px; }
+    input.bedit { font: var(--bx-font-heading, 600 21px/26px "Atkinson Hyperlegible Next Display", system-ui, sans-serif); letter-spacing: var(--bx-tracking-heading, 0em); }
+    textarea.bedit { font: var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-body, 0.005em); padding: 4px; }
     .btools {
       position: absolute; top: 0; right: 0; z-index: 13; display: none;
       background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border, #33353F);
@@ -267,7 +267,7 @@ export const blocksCss = css`
       content: ''; position: absolute; right: 2px; bottom: 2px; width: 6px; height: 6px; box-sizing: border-box;
       border-right: 2px solid var(--bx-border-strong, #666A7E); border-bottom: 2px solid var(--bx-border-strong, #666A7E);
     }
-    .ghost[data-label]:not([data-label=""])::after { content: attr(data-label); font-family: var(--bx-sans, "Instrument Sans", system-ui, sans-serif); }
+    .ghost[data-label]:not([data-label=""])::after { content: attr(data-label); font-family: var(--bx-sans, "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
     /* Document mode: a row of the page, as tall as its text */
     .dblock { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 4px 0; color: var(--bx-text, #E9EAF0); }
     .dblock .bt { overflow: visible; }

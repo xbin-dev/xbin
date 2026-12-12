@@ -59,12 +59,16 @@ both themes (Settings → Theme: Light, then Dark) before you call it done.
    colour (below) never means a status.
 4. **Square corners.** `border-radius: var(--bx-radius)` (2px) or 0. No
    pills, no circles: a status dot is an 8px square, an avatar a square.
-5. **Small, steady type.** `font: var(--bx-font)` for UI text (13/18).
-   Running text never goes below 13px: 11px is only the caps section label
-   (`.bx-label`), 12px only timestamps and meta (`--bx-font-meta`). Paths,
-   commands, hostnames, ids and times are mono (`--bx-mono`). The display
-   face (`--bx-font-heading`, `--bx-font-hero`) is for headings and empty
-   states only. Numbers that line up use tabular figures.
+5. **Small, steady type.** `font: var(--bx-font)` for UI text (14.5px on
+   an 18px line). Nothing goes below 13px: 13px is the caps section label
+   (`.bx-label`) and the mono beside UI text, 14px timestamps and meta
+   (`--bx-font-meta`). Paths, commands, hostnames, ids and times are mono
+   (`--bx-mono`). The heading tokens (`--bx-font-heading`, `--bx-font-hero`)
+   are for headings and empty states only. Numbers that line up use tabular
+   figures. Where a rule sets a role's font it sets that role's tracking
+   beside it (`letter-spacing: var(--bx-tracking-meta)` with
+   `--bx-font-meta`, `-code` with the mono face); `body.bx` already sets
+   the UI one ([frontend-kit.md](/docs/frontend-kit.md) §Theme).
 6. **Dense, on a 4px grid.** Rows `var(--bx-row)` (28px, 32px for people
    who chose Comfortable), controls `var(--bx-control-h)`, panel padding
    `var(--bx-pad)`, gaps in multiples of 4. Tiles are often narrow: reflow,
@@ -148,11 +152,11 @@ between rows, tabular figures, mono for times and ids, and row actions as
 quiet buttons.
 
 ```css
-table { border-collapse: collapse; width: 100%; font: var(--bx-font-ui); font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; width: 100%; font: var(--bx-font-ui); letter-spacing: var(--bx-tracking-ui); font-variant-numeric: tabular-nums; }
 th { position: sticky; top: 0; background: var(--bx-panel); text-align: left; font-weight: 600;
   border-bottom: 2px solid var(--bx-text); }
 td { height: var(--bx-row); padding: 0 8px 0 0; border-top: 1px solid var(--bx-border); }
-td.mono { font-family: var(--bx-mono); font-size: var(--bx-mono-size); }
+td.mono { font-family: var(--bx-mono); font-size: var(--bx-mono-size); letter-spacing: var(--bx-tracking-code); }
 ```
 
 **Badges** are square, 20px tall, caps, with a 1px border; a status badge
@@ -225,7 +229,7 @@ requests are drawn this way.
 .plate .pr { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; padding: 4px 12px; border-top: 1px solid var(--bx-border); }
 .plate .ph + .pr { border-top: 0; }
 .plate .k { color: var(--bx-muted); font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; }
-.mono { font-family: var(--bx-mono); font-size: var(--bx-mono-size); }
+.mono { font-family: var(--bx-mono); font-size: var(--bx-mono-size); letter-spacing: var(--bx-tracking-code); }
 ```
 
 **Empty states** say what is there and what to do next, in one line, with

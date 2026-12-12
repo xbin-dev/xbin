@@ -17,7 +17,7 @@
        agent on the panel. */
     body.bx { background: var(--bx-bg); }
     main { max-width: 820px; margin: 0 auto; padding: var(--bx-pad) var(--bx-pad) 28px; }
-    h3 { margin: 0; font: var(--bx-font-title); }
+    h3 { margin: 0; font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); }
     h4 { margin: 16px 0 8px; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro);
       text-transform: uppercase; color: var(--bx-muted); }
     .hd { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
@@ -28,14 +28,14 @@
     .pill.warn { color: var(--bx-warn); border-color: var(--bx-warn); }
     .pill.err { color: var(--bx-danger); border-color: var(--bx-danger); }
     .muted { color: var(--bx-muted); }
-    .small { font: var(--bx-font-meta); }
+    .small { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
     .err { display: flex; gap: 6px; align-items: baseline; color: var(--bx-danger); margin: 8px 0; }
     .note { display: flex; gap: 6px; align-items: baseline; margin: 8px 0; padding: 8px 12px;
       border: 1px solid var(--bx-border); border-left: 2px solid var(--bx-info); background: var(--bx-panel);
       border-radius: var(--bx-radius); }
     .card { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 8px 12px; background: var(--bx-panel); margin: 8px 0; }
     .card.custom { border-color: var(--bx-border-strong); }
-    code, .mono { font: var(--bx-font-code); }
+    code, .mono { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     .cmd { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
     .cmd code { flex: 1; padding: 4px 8px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius);
       background: var(--bx-code-bg); overflow-x: auto; white-space: nowrap; }
@@ -46,7 +46,7 @@
     ul.check .todo { color: var(--bx-warn); }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
     input.wide { flex: 1; min-width: 220px; }
-    body.bx input.mono { font-family: var(--bx-mono); }
+    body.bx input.mono { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
     body.bx textarea { width: 100%; }
     .bx button.go { background: var(--bx-accent); border-color: var(--bx-accent); color: var(--bx-accent-ink); }
     .bx button.go:hover { background: var(--bx-accent-hover); border-color: var(--bx-accent-hover); }
@@ -58,12 +58,12 @@
     .line { padding: 4px 8px; border-radius: var(--bx-radius); }
     .line.in { background: var(--bx-panel-2); }
     .line .who { font-weight: 600; }
-    .line .where { color: var(--bx-muted); font: var(--bx-font-meta); }
+    .line .where { color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
     .line .txt { white-space: pre-wrap; }
     .line img { max-width: 240px; max-height: 160px; display: block; margin-top: 4px; border-radius: var(--bx-radius); }
     table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
     td { box-sizing: border-box; height: 32px; padding: 4px 8px 4px 0; border-top: 1px solid var(--bx-border); vertical-align: top; }
-    td.t { white-space: nowrap; color: var(--bx-muted); font: var(--bx-font-code); }
+    td.t { white-space: nowrap; color: var(--bx-muted); font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     .k-error { color: var(--bx-danger); }
   </style>
 </head>

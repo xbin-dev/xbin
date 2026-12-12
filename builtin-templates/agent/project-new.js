@@ -369,15 +369,15 @@ style.textContent = repoPickerCss + `
   .projs-page .pnsteps { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 2px; margin: 0 0 12px; padding: 0; list-style: none; border-bottom: 1px solid var(--bx-border); }
   .projs-page .pnstep { display: flex; }
   .projs-page .pnstep .pnstepb { display: inline-flex; gap: 6px; align-items: center; box-sizing: border-box; height: 32px; min-height: 0; padding: 0 8px; margin: 0 0 -1px;
-    border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--bx-muted); font: var(--bx-font); line-height: 1; box-shadow: none; }
+    border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--bx-muted); font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); line-height: 1; box-shadow: none; }
   .projs-page .pnstep button.pnstepb { cursor: pointer; color: var(--bx-text); }
   .projs-page .pnstep button.pnstepb:hover { background: var(--bx-hover); }
   .projs-page .pnstep.on .pnstepb { color: var(--bx-text); font-weight: 600; border-bottom-color: var(--bx-accent); }
   .projs-page .pnn { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: var(--bx-radius);
-    border: 1px solid currentColor; font: var(--bx-font-micro); flex: none; }
+    border: 1px solid currentColor; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-meta); flex: none; }
   .projs-page .pnstep.on .pnn { background: var(--bx-accent); border-color: var(--bx-accent); color: var(--bx-accent-ink, #0B0C12); }
   .projs-page .pnstep.done .pnn { border-color: var(--bx-ok); color: var(--bx-ok); }
-  .projs-page .pnhead { margin: 4px 0 12px; font: var(--bx-font-title); outline: none; }
+  .projs-page .pnhead { margin: 4px 0 12px; font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); outline: none; }
   .projs-page .pnfs { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
   .projs-page .pnfs legend { padding: 0; margin-bottom: 4px; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); }
   .projs-page .pnfoot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--bx-border); }

@@ -23,16 +23,16 @@
 import { mdCssText } from './md.js';
 
 const F = {
-  body: 'var(--bx-font-body, 400 14px/20px "Instrument Sans", system-ui, sans-serif)',
-  ui: 'var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif)',
-  meta: 'var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif)',
-  micro: 'var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif)',
-  code: 'var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace)',
+  body: 'var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif)',
+  ui: 'var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif)',
+  meta: 'var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif)',
+  micro: 'var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif)',
+  code: 'var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace)',
 };
 
 export const chatCssText = `
   .bxc-muted { color: var(--bx-muted, #A3A6B6); font: ${F.meta}; }
-  .bxc-mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
+  .bxc-mono { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
   .bxc-md > :first-child { margin-top: 0; } .bxc-md > :last-child { margin-bottom: 0; }
   .bxc-md .md-b { display: contents; }
   .bxc-md > .md-b:first-child > :first-child { margin-top: 0; } .bxc-md > .md-b:last-child > :last-child { margin-bottom: 0; }
@@ -58,7 +58,7 @@ export const chatCssText = `
   button.bxc-att-file { color: inherit; cursor: pointer; }
   button.bxc-att-file:hover { border-color: var(--bx-border-strong, #666A7E); }
   .bxc-att-file.bxc-gone { color: var(--bx-muted, #A3A6B6); text-decoration: line-through; }
-  .bxc-steer { display: block; margin-top: 4px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); }
+  .bxc-steer { display: block; margin-top: 4px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   /* an answer's own actions (Copy) show with the pointer, or the keyboard */
   .bxc-msg.bxc-agent { position: relative; }
   .bxc-acts { position: absolute; top: -4px; right: 0; display: none; }
@@ -77,7 +77,7 @@ export const chatCssText = `
   .bxc-live { color: var(--bx-muted, #A3A6B6); }
   .bxc-activity { margin: 2px 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bxc-plan { border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); padding: 8px 12px; margin: 0 0 8px; }
-  .bxc-plan .bxc-h { font: ${F.micro}; letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; color: var(--bx-muted, #A3A6B6); margin-bottom: 4px; }
+  .bxc-plan .bxc-h { font: ${F.micro}; letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; color: var(--bx-muted, #A3A6B6); margin-bottom: 4px; }
   .bxc-plan ul { margin: 0; padding: 0; }
   .bxc-plan li { list-style: none; margin: 2px 0; display: flex; gap: 6px; align-items: baseline; }
   .bxc-plan li bx-icon, .bxc-plan li .bxc-todo { flex: none; align-self: center; }
@@ -105,7 +105,7 @@ export const chatCssText = `
   .bxc-notice.bxc-bad { color: var(--bx-danger, #FF7A7A); }
   .bxc-notice.bxc-nmd { white-space: normal; }
   .bxc-notice.bxc-nmd .bxc-md { flex: 1; min-width: 0; color: var(--bx-text, #E9EAF0); font: ${F.ui}; }
-  .bxc-notice button.bxc-more { font: inherit; text-align: left; overflow-wrap: anywhere; }
+  .bxc-notice button.bxc-more { font: inherit; letter-spacing: inherit; text-align: left; overflow-wrap: anywhere; }
   .bxc-nfold > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
   .bxc-nfold > summary::-webkit-details-marker { display: none; }
   .bxc-nfold:not([open]) > summary .bxc-cd, .bxc-nfold[open] > summary .bxc-cr { display: none; }
@@ -223,7 +223,7 @@ export const chatCssText = `
   .bxc-tool.bxc-agent[data-state="error"], .bxc-tool.bxc-agent[data-state="stopped"] { border-left-color: var(--bx-danger, #FF7A7A); }
   .bxc-ref { flex: none; font: ${F.code}; color: var(--bx-muted, #A3A6B6); }
   .bxc-tool > summary .bxc-open { flex: none; display: inline-flex; align-items: center; gap: 4px; }
-  .bxc-k { font: ${F.micro}; letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; color: var(--bx-muted, #A3A6B6); margin-right: 4px; }
+  .bxc-k { font: ${F.micro}; letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; color: var(--bx-muted, #A3A6B6); margin-right: 4px; }
   /* a task: its first two lines until asked for */
   .bxc-clamp { cursor: pointer; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .bxc-clamp.bxc-all { display: block; }
@@ -292,7 +292,7 @@ export const chatCssText = `
 
   /* ---- the window's own lines ---- */
   .bxc-earlier { display: flex; gap: 8px; justify-content: center; align-items: baseline; }
-  .bxc-earlier button { border: 0; background: none; padding: 0; cursor: pointer; color: var(--bx-link, #8C9BFF); font: inherit; }
+  .bxc-earlier button { border: 0; background: none; padding: 0; cursor: pointer; color: var(--bx-link, #8C9BFF); font: inherit; letter-spacing: inherit; }
   .bxc-pill { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 1; white-space: nowrap;
     display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; min-height: var(--bx-control-h, 28px); padding: 0 11px; cursor: pointer;
     border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); font: ${F.ui};
@@ -301,7 +301,7 @@ export const chatCssText = `
 
   /* ---- the composer ---- */
   bx-chat-composer { display: block; font: ${F.ui}; }
-  bx-chat-composer button, bx-chat-composer select, bx-chat-composer textarea { font: inherit; }
+  bx-chat-composer button, bx-chat-composer select, bx-chat-composer textarea { font: inherit; letter-spacing: inherit; }
   .bxc-compose { display: flex; gap: 8px; align-items: flex-end; }
   .bxc-compose textarea { flex: 1; resize: none; box-sizing: border-box; min-height: var(--bx-control-h, 28px);
     background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0);
@@ -331,18 +331,18 @@ export const chatCssText = `
   .bxc-queued, .bxc-staged { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 0 6px; }
   .bxc-qchip { display: inline-flex; align-items: center; gap: 4px; max-width: min(320px, 100%); min-width: 0;
     padding: 2px 2px 2px 8px; border: 1px dashed var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
-    background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); font: var(--bx-font-body, 400 13px/18px system-ui, sans-serif); }
+    background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); font: var(--bx-font-body, 450 15.5px/20px system-ui, sans-serif); letter-spacing: var(--bx-tracking-body, 0.005em); }
   .bxc-qchip .bxc-qt { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .bxc-qchip .bxc-qf { flex: none; color: var(--bx-muted, #A3A6B6); }
   .bxc-qchip .bxc-qx { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0;
     border: 0; background: none; color: var(--bx-muted, #A3A6B6); cursor: pointer; }
   .bxc-qchip .bxc-qx:hover, .bxc-qchip .bxc-qx:focus-visible { color: var(--bx-text, #E9EAF0); }
-  .bxc-qhint { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); }
+  .bxc-qhint { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .bxc-qhint.bxc-err { color: var(--bx-danger, #FF7A7A); }
   /* the pickers over the box: the agent, its mode, its model */
   .bxc-pickers { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; align-items: center; }
   .bxc-pickers label { display: inline-flex; align-items: center; gap: 6px; color: var(--bx-muted, #A3A6B6);
-    font: ${F.micro}; letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+    font: ${F.micro}; letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
   .bxc-pickers select { box-sizing: border-box; min-height: var(--bx-control-h, 28px); padding: 0 6px;
     background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0);
     border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);

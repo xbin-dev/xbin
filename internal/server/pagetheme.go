@@ -85,7 +85,7 @@ const pageOpen = `<!doctype html>
 // rules.
 const pageCSS = `
 body.bx{box-sizing:border-box;min-height:100vh;margin:0;padding:16px;display:flex;align-items:center;justify-content:center;
-  background:var(--bx-bg);color:var(--bx-text);font:var(--bx-font)}
+  background:var(--bx-bg);color:var(--bx-text);font:var(--bx-font); letter-spacing:var(--bx-tracking-ui)}
 .plate{box-sizing:border-box;width:min(360px,100%);margin:0;background:var(--bx-panel);
   border:1px solid var(--bx-border-strong);border-top:3px solid var(--bx-text);border-radius:var(--bx-radius)}
 .plate.wide{width:min(480px,100%)}
@@ -94,13 +94,13 @@ body.bx{box-sizing:border-box;min-height:100vh;margin:0;padding:16px;display:fle
 .logo img.mark{flex:none;width:32px;height:32px;object-fit:contain;border-radius:var(--bx-radius)}
 .logo svg.lockup{display:block;flex:none;width:auto;height:32px}
 .logo svg.wordmark{display:block;flex:none;width:auto;height:24px}
-.notice .logo{padding:12px 20px;font:var(--bx-font-heading);font-weight:800}
+.notice .logo{padding:12px 20px;font:var(--bx-font-heading); letter-spacing:var(--bx-tracking-heading);font-weight:800}
 .notice .logo svg.lockup{height:24px}
 .notice .logo svg.wordmark{height:18px}
 .main{padding:16px 20px 20px}
 .main>:first-child{margin-top:0}
 .main>:last-child{margin-bottom:0}
-h1{margin:0 0 8px;font:var(--bx-font-title);overflow-wrap:anywhere}
+h1{margin:0 0 8px;font:var(--bx-font-title); letter-spacing:var(--bx-tracking-ui);overflow-wrap:anywhere}
 h1.status{display:flex;align-items:flex-start;gap:8px}
 h1.status svg.ico{margin-top:3px}
 p{margin:8px 0;overflow-wrap:anywhere}
@@ -108,8 +108,8 @@ p{margin:8px 0;overflow-wrap:anywhere}
 a{color:var(--bx-link)}
 b,strong{font-weight:600}
 code{padding:0 4px;background:var(--bx-code-bg);border:1px solid var(--bx-border);border-radius:var(--bx-radius);
-  color:var(--bx-text);font:var(--bx-font-code);overflow-wrap:anywhere}
-label{display:block;margin:12px 0 4px;font:var(--bx-font-ui);font-weight:600}
+  color:var(--bx-text);font:var(--bx-font-code); letter-spacing:var(--bx-tracking-code);overflow-wrap:anywhere}
+label{display:block;margin:12px 0 4px;font:var(--bx-font-ui); letter-spacing:var(--bx-tracking-ui);font-weight:600}
 .bx input:not([type=hidden]),.bx select{width:100%}
 .bx button{width:100%;margin-top:16px}
 svg.ico{flex:none;width:16px;height:16px}

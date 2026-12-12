@@ -15,7 +15,7 @@
        text tabs, the active one underlined in the accent; .btn is the
        primary button, .btn.ghost a secondary one. */
     body { padding: 0; }
-    .hint { font: var(--bx-font-meta); }
+    .hint { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
     .tabs { display: flex; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--bx-border); }
     .tabs button { min-height: 32px; border: 0; border-bottom: 2px solid transparent; background: none;
       padding: 4px 8px 2px; cursor: pointer; color: var(--bx-muted); font-weight: 400; }
@@ -30,11 +30,11 @@
     .field input, .field select { width: 100%; }
     .slug-row { display: flex; align-items: stretch; gap: 0; }
     .slug-row .prefix {
-      display: flex; align-items: center; font: var(--bx-font-code); color: var(--bx-muted);
+      display: flex; align-items: center; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); color: var(--bx-muted);
       background: var(--bx-panel-2); border: 1px solid var(--bx-border-strong);
       border-right: 0; border-radius: 0; padding: 0 4px 0 8px;
     }
-    body.bx .slug-row input { border-radius: 0; font-family: var(--bx-mono); }
+    body.bx .slug-row input { border-radius: 0; font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
     .actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
     .bx button.btn { background: var(--bx-accent); border-color: var(--bx-accent); color: var(--bx-accent-ink); }
     .bx button.btn:hover { background: var(--bx-accent-hover); border-color: var(--bx-accent-hover); }
@@ -50,16 +50,16 @@
             margin-bottom: 8px; }
     .tile .h { display: flex; align-items: baseline; gap: 8px; }
     .tile .title { font-weight: 600; }
-    .tile .name { font: var(--bx-font-code); color: var(--bx-muted); }
+    .tile .name { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); color: var(--bx-muted); }
     .tile .spacer { flex: 1; }
     .tile .desc { color: var(--bx-muted); margin: 4px 0 8px; }
-    .tile .desc.files { font: var(--bx-font-code); }
+    .tile .desc.files { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     /* tags: square, micro caps, a 1px border */
     .tile .tags span { display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 0 6px;
       font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase;
       border-radius: var(--bx-radius); border: 1px solid var(--bx-border-strong); margin-right: 4px; color: var(--bx-muted); }
     .tile .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-    body.bx .tile .row input { font-family: var(--bx-mono); }
+    body.bx .tile .row input { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
     .tile .installed { display: inline-flex; gap: 4px; align-items: center; color: var(--bx-ok); }
     .imsg { margin-top: 4px; }
     .imsg.ok { color: var(--bx-ok); }
@@ -118,13 +118,13 @@
       pinned checkpoint, and it starts with live reload on.</p>
     <div class="field">
       <label for="clone-src">Source tile</label>
-      <select id="clone-src" style="font-family:var(--bx-mono)"></select>
+      <select id="clone-src" style="font-family:var(--bx-mono); letter-spacing:var(--bx-tracking-code)"></select>
     </div>
     <div class="field">
       <label for="clone-path">Clone to</label>
       <div class="slug-row">
         <input id="clone-path" placeholder="apps/my-fork" autocomplete="off" spellcheck="false"
-               style="font-family:var(--bx-mono)">
+               style="font-family:var(--bx-mono); letter-spacing:var(--bx-tracking-code)">
       </div>
     </div>
     <div class="field" id="clone-owner-field" hidden>

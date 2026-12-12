@@ -178,7 +178,7 @@ style.textContent = `
   .projs-page .psect { border-collapse: collapse; width: 100%; }
   .projs-page .psect th, .projs-page .psect td { text-align: left; vertical-align: top; border-bottom: 1px solid var(--bx-border); padding: 4px 6px; }
   .projs-page .psect th { font-weight: 600; white-space: nowrap; }
-  .projs-page .psect pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--bx-font-code); max-height: 12em; overflow: auto; }
+  .projs-page .psect pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); max-height: 12em; overflow: auto; }
   .projs-page .psect tr.chg th, .projs-page .psect tr.chg td { background: var(--bx-warn-bg); }
   .projs-page .pteamreview { border-color: var(--bx-warn); border-left: 2px solid var(--bx-warn); }
 `;

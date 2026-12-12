@@ -131,7 +131,7 @@ style.textContent = `
   .projs-page .pcoord { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 8px 12px; margin: 0 0 12px; background: var(--bx-panel); }
   .projs-page .pcoordh { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
   .projs-page .pcoordh .pcabout { flex-basis: 100%; }
-  .projs-page .pcst { display: inline-flex; align-items: center; gap: 4px; font: var(--bx-font-meta); color: var(--bx-muted); }
+  .projs-page .pcst { display: inline-flex; align-items: center; gap: 4px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
   .projs-page .pcst[data-tone="run"] { color: var(--bx-info); }
   .projs-page .pcst[data-tone="warn"] { color: var(--bx-warn); }
   .projs-page .pcst[data-tone="bad"] { color: var(--bx-danger); }
@@ -142,7 +142,7 @@ style.textContent = `
   .projs-page .pcmore { padding-top: 6px; }
   .projs-page .pcline { color: var(--bx-muted); padding-bottom: 6px; }
   .projs-page .pcline[data-tone="warn"] { color: var(--bx-warn); }
-  .projs-page .pcprev .lnk, .projs-page .pcmore .lnk { border: 0; background: none; padding: 0; min-height: 0; font: inherit; font-weight: normal; }
+  .projs-page .pcprev .lnk, .projs-page .pcmore .lnk { border: 0; background: none; padding: 0; min-height: 0; font: inherit; letter-spacing: inherit; font-weight: normal; }
   .projs-page .lnk { cursor: pointer; color: var(--bx-link); }
   .projs-page .pfeed .pev { display: flex; gap: 8px; padding: 4px 2px; border-bottom: 1px solid var(--bx-border); min-width: 0; }
   .projs-page .pfeed .pevg { flex: none; display: inline-flex; width: 16px; height: var(--bx-text-line, 18px); align-items: center; justify-content: center; color: var(--bx-muted); }
@@ -154,6 +154,6 @@ style.textContent = `
   .projs-page .pfeed .pevb { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
   .projs-page .pfeed .pevh { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
   .projs-page .pfeed .pevt { color: var(--bx-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .projs-page .pfeed .pevd pre { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--bx-font-code); max-height: 12em; overflow: auto; }
+  .projs-page .pfeed .pevd pre { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); max-height: 12em; overflow: auto; }
 `;
 document.head.append(style);

@@ -86,28 +86,28 @@ const q = encodeURIComponent;
 // controls (theme.css: .bx input, .bx button); theme tokens only
 const CSS = `
 :root bx-first-run { position: fixed; inset: 0; z-index: 1000; display: flex; overflow: auto; padding: 24px 16px; box-sizing: border-box;
-  background: var(--bx-scrim); color: var(--bx-text); font: var(--bx-font); overscroll-behavior: contain; }
+  background: var(--bx-scrim); color: var(--bx-text); font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); overscroll-behavior: contain; }
 :root bx-first-run * { box-sizing: border-box; }
 :root bx-first-run .plate { margin: auto; width: min(480px, 100%); background: var(--bx-panel); border: 1px solid var(--bx-border-strong);
   border-top: 3px solid var(--bx-text); border-radius: var(--bx-radius); box-shadow: var(--bx-shadow-pop); }
 :root bx-first-run .xbar { display: flex; align-items: center; gap: 8px; padding: 4px 16px; background: var(--bx-text); color: var(--bx-bg);
   font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; }
 :root bx-first-run .main { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 4px; }
-:root bx-first-run h1 { margin: 0; font: var(--bx-font-heading); overflow-wrap: anywhere; }
+:root bx-first-run h1 { margin: 0; font: var(--bx-font-heading); letter-spacing: var(--bx-tracking-heading); overflow-wrap: anywhere; }
 :root bx-first-run p { margin: 0; overflow-wrap: anywhere; }
 :root bx-first-run .lead { margin: 4px 0 8px; color: var(--bx-muted); }
 :root bx-first-run form { display: contents; }
-:root bx-first-run label { display: block; margin: 10px 0 4px; font: var(--bx-font-ui); font-weight: 600; }
+:root bx-first-run label { display: block; margin: 10px 0 4px; font: var(--bx-font-ui); letter-spacing: var(--bx-tracking-ui); font-weight: 600; }
 :root bx-first-run input, :root bx-first-run select { width: 100%; min-width: 0; min-height: var(--bx-control-h); padding: 4px 8px; background: var(--bx-panel); color: var(--bx-text);
-  border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); font: var(--bx-font); }
-:root bx-first-run input.mono { font-family: var(--bx-mono); }
+  border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); }
+:root bx-first-run input.mono { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
 :root bx-first-run input[aria-invalid="true"], :root bx-first-run select[aria-invalid="true"] { border-color: var(--bx-danger); }
 :root bx-first-run input:disabled, :root bx-first-run select:disabled { opacity: .6; }
 :root bx-first-run :focus-visible { outline: var(--bx-focus-outline); outline-offset: var(--bx-focus-offset); box-shadow: var(--bx-focus-halo); }
-:root bx-first-run .hint { margin-top: 4px; color: var(--bx-muted); font: var(--bx-font-meta); overflow-wrap: anywhere; }
+:root bx-first-run .hint { margin-top: 4px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); overflow-wrap: anywhere; }
 :root bx-first-run .hint b { color: var(--bx-text); font-weight: 600; }
-:root bx-first-run .hint.mono, :root bx-first-run .mono { font-family: var(--bx-mono); }
-:root bx-first-run .err { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; color: var(--bx-danger); font: var(--bx-font-meta); overflow-wrap: anywhere; }
+:root bx-first-run .hint.mono, :root bx-first-run .mono { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
+:root bx-first-run .err { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; color: var(--bx-danger); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); overflow-wrap: anywhere; }
 :root bx-first-run .err bx-icon, :root bx-first-run .ok bx-icon { flex: none; }
 :root bx-first-run .ok { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0 0; overflow-wrap: anywhere; }
 :root bx-first-run .ok bx-icon { color: var(--bx-ok); margin-top: 1px; }
@@ -130,13 +130,13 @@ const CSS = `
 :root bx-first-run .btns { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 :root bx-first-run button, :root bx-first-run a.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--bx-control-h); width: 100%;
   padding: 6px 12px; border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); background: var(--bx-panel); color: var(--bx-text);
-  font: var(--bx-font); font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; white-space: normal; }
+  font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; white-space: normal; }
 :root bx-first-run button:hover:not(:disabled), :root bx-first-run a.btn:hover { background: var(--bx-hover); }
 :root bx-first-run button.primary, :root bx-first-run a.btn.primary { background: var(--bx-accent); border-color: var(--bx-accent); color: var(--bx-accent-ink); }
 :root bx-first-run button.primary:hover:not(:disabled), :root bx-first-run a.btn.primary:hover { background: var(--bx-accent-hover); border-color: var(--bx-accent-hover); }
 :root bx-first-run button:disabled { opacity: .55; cursor: default; }
 :root bx-first-run .token { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--bx-border); }
-:root bx-first-run .status { margin-top: 10px; color: var(--bx-muted); font: var(--bx-font-meta); min-height: 16px; }
+:root bx-first-run .status { margin-top: 10px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); min-height: 16px; }
 :root bx-first-run ul.left { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 @media (max-width: 520px) {
   :root bx-first-run { padding: 0; scroll-padding-bottom: 96px; } /* a field scrolled to above the pinned buttons */

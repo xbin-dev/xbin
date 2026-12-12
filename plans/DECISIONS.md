@@ -4904,3 +4904,80 @@ here: cut from the old end, never reword.
     off** (a client that wants plain bytes doesn't ask for gzip);
     **compressing on the gateway socket** (CPU on both ends of a unix
     socket, and it would change what in-the-wild backends receive).
+
+- **D305 — The product's type: Atkinson Hyperlegible Next and Atkinson
+  Hyperlegible Mono, at the sizes, weights and tracking the owner set in
+  the font lab** (2026-12-12; the owner: "we have a design which uses
+  pretty small text (as a design goal of information density), but the
+  font we're currently using is really not ideal imo", then, from the lab
+  — an artifact drawing his components in 30 candidate faces, a role at a
+  time — "Lets go with": two families; Controls 14.5/17.5px, weights
+  450/780, tracking +0.040em; Labels and meta 13/14px, 450/800, +0.030em;
+  Dense text 15.5px, 450/800, +0.005em; Headings 21/33px, 600/800,
+  +0.010em; Mono 13px, 500/800, -0.025em). It replaces D184's Instrument
+  Sans, Bricolage Grotesque and JetBrains Mono in the product's UI. The
+  brand's mark and wordmark (outlines) and the website are not part of it.
+  - **The tokens carry it**: `--bx-sans`, `--bx-mono`, `--bx-display`, the
+    `--bx-font-*` shorthands and the density's sizes take the new values;
+    line heights, rows and controls keep theirs, as the lab drew them
+    (13px caps on a 14px line, 14.5px text on 18). Comfortable density is
+    a pixel up from compact, as before (15.5px text, 14px mono). The lab's
+    nudges were added to the old sizes, and its tracking to what the role
+    already had: the caps label 0.06em + 0.03em, the heading -0.01em +
+    0.01em, the hero -0.02em + 0.01em.
+  - **The families are served as the design's cuts**, a face per weight
+    from one variable file: Next at 450, 780 and 800 (italics 450, 780),
+    Mono at 500 and 800. Font matching then lands `400` on the text weight
+    and `600`, `700` and `<b>` on the strong one, in every rule already
+    written — the product's 300 `font-weight: 600`, a shadow root's `<b>`,
+    a tile or a forked shell in a workspace nobody will edit for this.
+    Headings need true 600 while UI text's 600 means 780, so
+    `--bx-display` is a second family name over the same files
+    ("Atkinson Hyperlegible Next Display": 600, 800). Chromium draws a
+    face declared at one weight at that weight for the requests that land
+    on it (measured: 400 → 450, 600 and 700 → 780, mono 400 → 500); an
+    engine that didn't would draw the weight asked for, the same family a
+    little lighter.
+  - **A role is a font and a tracking**, and CSS gives no way to carry the
+    second with the first: the shorthand has no letter-spacing, and an em
+    of it computes where it is declared, so a child of another size or
+    face inherits pixels (the UI's 0.58px on 13px mono is +0.045em where
+    the role wants -0.025em). So there is a tracking token per role, every
+    rule that sets a role's font sets it (731 declarations added by a
+    one-off sweep), `font: inherit` on a control comes with
+    `letter-spacing: inherit` (the browser resets it), and `make
+    theme-check` holds it (theme-lint's `tracking`). `body.bx` and the
+    `.bx` code elements set theirs, so a tile's plain markup follows; a
+    forked shell's own rules, written before, inherit the UI tracking
+    until they are merged up — its sans text right, its mono a little
+    loose.
+  - **Atkinson Mono is Latin only** (359 characters: no box drawing,
+    blocks, arrows, Greek, Cyrillic). The mono stack continues in
+    JetBrains Mono, declared a second time as "JetBrains Mono Fit" with
+    `size-adjust` 105.333 % (its 0.6em advance onto Atkinson's 0.632em)
+    and Atkinson's ascent and descent, so a border a program draws in a
+    terminal stays joined and a line with an arrow in it is no taller.
+    "JetBrains Mono" itself stays for a document that names it.
+  - **The old faces stay served and declared** (Instrument Sans, Bricolage
+    Grotesque, JetBrains Mono 500; 230 KB in the binary, fetched by nobody
+    who doesn't draw in them): a `/vendor/` URL served once stays served
+    (docs/compat.md rule 3), and a tile that named a family itself looks
+    as it did.
+  - **What it costs, measured**: the same words are 15 % wider as UI text,
+    25 % as meta, caps labels and bold, 11 % as running text, 10 % in
+    mono; a terminal's cell goes from 7 to 8px (xterm snaps a cell to
+    whole pixels, so the role's -0.025em is -0.017em there) and its row
+    from 16 to 17px. Row heights and paddings are unchanged: density is
+    given up across, not down.
+  - Rejected: **the variable range declared honestly, with weight tokens**
+    (every `font-weight: 600` rewritten to a token, and every `<b>`,
+    `<th>` and heading in every shadow root restyled; nothing in a
+    workspace's own code would follow); **static instances cut with
+    fonttools** (the same cuts, sixteen files instead of eight and a
+    Python dependency in vendoring); **tracking by inheritance alone**
+    (one root value: wrong for mono by 0.9px a character and for running
+    text by 0.5px); **tracking baked into the font files** (modified
+    fonts, and one family needs four trackings); **dropping JetBrains
+    Mono** (a system face then draws every border in a terminal, at
+    another width); **dropping the old families' files** (it would save
+    230 KB and break rule 3 for a tile that names one).

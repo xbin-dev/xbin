@@ -59,20 +59,20 @@ export class BxDialog extends LitElement {
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
       box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6));
       padding: 16px;
-      font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif);
+      font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
     }
     .attrib { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; color: var(--bx-muted, #A3A6B6);
-      font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
-    .attrib .from { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
-    h3 { margin: 0 0 8px; font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); }
+      font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+    .attrib .from { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
+    h3 { margin: 0 0 8px; font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
     .msg { white-space: pre-wrap; margin: 0 0 8px; color: var(--bx-text, #E9EAF0); }
     .err { white-space: pre-wrap; margin: 8px 0; padding: 8px 12px; border-radius: var(--bx-radius, 2px);
       color: var(--bx-danger, #FF7A7A); border: 1px solid var(--bx-danger, #FF7A7A); background: var(--bx-danger-bg, #3A2B32); }
     .err bx-icon { margin-right: 6px; }
     label { display: block; margin: 12px 0 4px; color: var(--bx-muted, #A3A6B6);
-      font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+      font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
     input, textarea, select {
-      width: 100%; box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; padding: 4px 8px;
+      width: 100%; box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; letter-spacing: inherit; padding: 4px 8px;
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
       background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0);
     }
@@ -84,7 +84,7 @@ export class BxDialog extends LitElement {
       text-transform: none; letter-spacing: 0; color: var(--bx-text, #E9EAF0); }
     label.chk input { width: auto; min-height: 0; accent-color: var(--bx-accent, #8C9BFF); }
     .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-    button { box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; font-weight: 600; padding: 4px 11px;
+    button { box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; letter-spacing: inherit; font-weight: 600; padding: 4px 11px;
       border-radius: var(--bx-radius, 2px); cursor: pointer;
       border: 1px solid var(--bx-border-strong, #666A7E); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); }
     button:hover { background: var(--bx-hover, #2A2B34); }

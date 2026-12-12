@@ -150,7 +150,7 @@ export function promptPop(c, o, flow = false) {
 
 export const promptsCss = css`
   .card .head .pqb { width: auto; min-width: 28px; padding: 0 6px; gap: 4px; color: var(--bx-accent, #8C9BFF); }
-  .card .head .pqb span { font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); }
+  .card .head .pqb span { font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .card .head .pqb.on { background: var(--bx-hover, #2A2B34); }
   .pqpop {
     position: absolute; top: 8px; left: 8px; right: 8px; z-index: 14; box-sizing: border-box;
@@ -162,7 +162,7 @@ export const promptsCss = css`
   .pqpop .pqh {
     position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; margin: 0 -12px; padding: 6px 4px 6px 12px;
     background: var(--bx-panel, #1F2028); border-bottom: 1px solid var(--bx-border, #33353F);
-    color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif);
+    color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
   }
   .pqpop .pqh bx-icon:first-child { color: var(--bx-accent, #8C9BFF); }
   .pqpop .pqh span { flex: 1; min-width: 0; }
@@ -176,13 +176,13 @@ export const promptsCss = css`
   .pqline {
     flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 4px 2px 12px;
     background: var(--bx-panel, #1F2028); border-bottom: 1px solid var(--bx-border, #33353F);
-    color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif);
+    color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
   }
   .pqline bx-icon { color: var(--bx-accent, #8C9BFF); }
   .pqline span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pqline .pqshow {
     flex: none; min-height: 24px; padding: 0 8px; cursor: pointer; background: none; border: 1px solid transparent;
-    border-radius: var(--bx-radius, 2px); color: var(--bx-accent, #8C9BFF); font: inherit;
+    border-radius: var(--bx-radius, 2px); color: var(--bx-accent, #8C9BFF); font: inherit; letter-spacing: inherit;
   }
   .pqline .pqshow:hover { border-color: var(--bx-border-strong, #666A7E); color: var(--bx-text, #E9EAF0); }
 `;

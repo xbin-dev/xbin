@@ -22,22 +22,22 @@
     body.bx { background: var(--bx-bg); }
     header.top { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 0 var(--bx-pad); min-height: var(--bx-topbar-h);
       border-bottom: 1px solid var(--bx-border); position: sticky; top: 0; background: var(--bx-panel); z-index: 2; }
-    header.top h3 { margin: 0; font: var(--bx-font-title); }
+    header.top h3 { margin: 0; font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); }
     main { max-width: 1100px; margin: 0 auto; padding: var(--bx-pad) var(--bx-pad) 28px; }
     .pad { padding: var(--bx-pad); }
     h4 { margin: 16px 0 8px; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro);
       text-transform: uppercase; color: var(--bx-muted); }
     .grow { flex: 1; }
     .muted { color: var(--bx-muted); }
-    .small { font: var(--bx-font-meta); }
+    .small { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
     .err { display: flex; gap: 6px; align-items: baseline; color: var(--bx-danger); margin: 8px 0; white-space: pre-wrap; }
     .note { display: flex; gap: 6px; align-items: baseline; margin: 8px 0; padding: 8px 12px;
       border: 1px solid var(--bx-border); border-left: 2px solid var(--bx-info); background: var(--bx-panel);
       border-radius: var(--bx-radius); }
-    code, .mono { font: var(--bx-font-code); }
+    code, .mono { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     pre { margin: 8px 0; padding: 8px 12px; background: var(--bx-code-bg); border: 1px solid var(--bx-border);
       border-radius: var(--bx-radius); overflow: auto; max-height: 420px; white-space: pre-wrap; word-break: break-word;
-      font: var(--bx-font-code); }
+      font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     /* text tabs: the active one underlined in the accent */
     .tabs { display: flex; gap: 4px; flex-wrap: wrap; align-self: stretch; }
     .bx button.tab { min-height: var(--bx-topbar-h); border: 0; border-bottom: 2px solid transparent; border-radius: 0;
@@ -46,7 +46,7 @@
     .bx button.tab.on { background: none; color: var(--bx-text); border-bottom-color: var(--bx-accent); }
     /* a badge: square, 20px, a 1px border; a status one in its colour */
     .pill { box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px;
-      font: var(--bx-font-meta); border-radius: var(--bx-radius); border: 1px solid var(--bx-border-strong); white-space: nowrap;
+      font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); border-radius: var(--bx-radius); border: 1px solid var(--bx-border-strong); white-space: nowrap;
       vertical-align: middle; }
     .pill.ok { color: var(--bx-ok); border-color: var(--bx-ok); }
     .pill.warn { color: var(--bx-warn); border-color: var(--bx-warn); }

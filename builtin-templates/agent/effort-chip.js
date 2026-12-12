@@ -131,7 +131,7 @@ style.textContent = `
   .epop .etrack { position: relative; display: flex; justify-content: space-between; padding: 0 2px; }
   .epop .etrack::before { content: ''; position: absolute; left: 14px; right: 14px; top: 9px; border-top: 2px solid var(--bx-border-strong); }
   .epop .enotch { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 2px 0;
-    color: var(--bx-muted); cursor: pointer; font: var(--bx-font-meta); min-width: 28px; }
+    color: var(--bx-muted); cursor: pointer; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); min-width: 28px; }
   .epop .enotch .edot { width: 14px; height: 14px; box-sizing: border-box; border: 2px solid var(--bx-border-strong); border-radius: var(--bx-radius); background: var(--bx-panel); }
   .epop .enotch.on { color: var(--bx-text); }
   .epop .enotch.on .edot { background: var(--bx-accent); border-color: var(--bx-accent); }

@@ -952,7 +952,7 @@ font size. The palette is *Workspace (follows the theme)* unless the person
 picks one: its colours are the `--bx-term-*` tokens, so an open terminal
 turns light or dark with the workspace, live; the named palettes include
 *Concrete Night* and *Concrete Day* (a dark terminal in a light workspace is
-one pick) (D184). The font is the `--bx-mono` token, JetBrains Mono. It speaks the terminal wire ([protocol/terminals.md](/docs/protocol/terminals.md) §The terminal
+one pick) (D184). The font is the `--bx-mono` token, Atkinson Hyperlegible Mono (borders and arrows, which it has no glyphs for, are drawn by the stack's next face, JetBrains Mono, scaled to the same cell). It speaks the terminal wire ([protocol/terminals.md](/docs/protocol/terminals.md) §The terminal
 wire) to one of two places:
 
 - **xbind's `/ws/term`** — the `cwd`, `net`, `gpu`, `api`, `vm` and

@@ -62,17 +62,17 @@ export const STATUS_ICON = { ok: 'ok', warn: 'warning', bad: 'error', info: 'inf
 export const badge = (status, word) => html`<span class="badge ${status}"><bx-icon name=${STATUS_ICON[status]}></bx-icon>${word}</span>`;
 
 export const baseCss = css`
-  :host { display: block; height: 100%; font: var(--bx-font); color: var(--bx-text); background: var(--bx-panel); }
+  :host { display: block; height: 100%; font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); color: var(--bx-text); background: var(--bx-panel); }
   * { box-sizing: border-box; }
   ::selection { background: var(--bx-selection); color: var(--bx-selection-text); }
-  button, input, select, textarea { font: inherit; color: inherit; }
+  button, input, select, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
   button { cursor: pointer; }
   ::placeholder { color: var(--bx-subtle); opacity: 1; }
   :focus-visible { outline: var(--bx-focus-outline); outline-offset: var(--bx-focus-offset); box-shadow: var(--bx-focus-halo); }
   .muted { color: var(--bx-muted); }
-  .mono { font-family: var(--bx-mono); }
+  .mono { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
   .num { font-variant-numeric: tabular-nums; }
-  .meta { font: var(--bx-font-meta); font-variant-numeric: tabular-nums; }
+  .meta { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); font-variant-numeric: tabular-nums; }
   .label { font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); }
   bx-icon { flex: none; }
   /* status: the colour and its tint, for whatever carries the class */
@@ -85,7 +85,7 @@ export const baseCss = css`
         background: var(--bx-panel-2); border: 1px solid var(--bx-border); color: var(--bx-text);
         font: var(--bx-font-micro); letter-spacing: 0.02em; }
   .av.sm { width: 20px; height: 20px; }
-  .av.lg { width: 32px; height: 32px; font: var(--bx-font-ui); font-weight: 600; }
+  .av.lg { width: 32px; height: 32px; font: var(--bx-font-ui); letter-spacing: var(--bx-tracking-ui); font-weight: 600; }
   /* a badge: square, 20 px, micro caps, a hairline; a status badge adds its
      icon and colour */
   .badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border: 1px solid var(--bx-border);

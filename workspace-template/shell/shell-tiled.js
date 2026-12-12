@@ -311,7 +311,7 @@ export const tiledCss = css`
       position: absolute; z-index: 14; pointer-events: none; display: flex; justify-content: center; align-items: flex-start;
       padding-top: 40px; box-sizing: border-box; overflow: hidden; border-radius: var(--bx-radius, 2px);
       border: 2px solid var(--bx-accent, #8C9BFF); background: color-mix(in srgb, var(--bx-accent, #8C9BFF) 24%, transparent);
-      font: var(--bx-font-body, 400 14px/20px "Instrument Sans", system-ui, sans-serif); font-weight: 600; color: var(--bx-text, #E9EAF0);
+      font: var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-body, 0.005em); font-weight: 600; color: var(--bx-text, #E9EAF0);
     }
     .tghost.other { border-style: dashed; background: color-mix(in srgb, var(--bx-panel, #1F2028) 55%, transparent); }
     .tghost span {
@@ -321,7 +321,7 @@ export const tiledCss = css`
     .tchip {
       position: fixed; z-index: 15; pointer-events: none; transform: translate(12px, 14px); max-width: 240px;
       padding: 3px 10px; border-radius: var(--bx-radius, 2px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      font: var(--bx-font-body, 400 14px/20px "Instrument Sans", system-ui, sans-serif); font-weight: 600;
+      font: var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-body, 0.005em); font-weight: 600;
       background: var(--bx-accent, #8C9BFF); color: var(--bx-accent-ink, #0B0C12);
     }
     .tdiv { position: absolute; z-index: 12; touch-action: none; }
@@ -337,7 +337,7 @@ export const tiledCss = css`
     }
     .tswitch button {
       flex: none; max-width: 40vw; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      font: var(--bx-font-body, 400 14px/20px "Instrument Sans", system-ui, sans-serif); color: var(--bx-muted, #A3A6B6);
+      font: var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-body, 0.005em); color: var(--bx-muted, #A3A6B6);
       background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px);
     }
     .tswitch button.on { color: var(--bx-text, #E9EAF0); border-color: var(--bx-window-border-active, #9396A4); }

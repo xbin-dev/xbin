@@ -48,15 +48,15 @@ export class BxAdminSignins extends LitElement {
   static styles = [base, css`
     :host { display: block; }
     .card { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: var(--bx-pad); background: var(--bx-panel); margin: 8px 0 12px; max-width: 620px; }
-    .card > h4 { margin: 0 0 2px; font: inherit; font-weight: 600; }
-    .sub { display: block; color: var(--bx-muted); font: var(--bx-font-meta); }
+    .card > h4 { margin: 0 0 2px; font: inherit; letter-spacing: inherit; font-weight: 600; }
+    .sub { display: block; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
     table { width: 100%; margin: 8px 0 0; }
-    td .mono, .mono { font-family: var(--bx-mono); font-size: var(--bx-mono-size, 12px); overflow-wrap: anywhere; }
+    td .mono, .mono { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); font-size: var(--bx-mono-size, 13px); overflow-wrap: anywhere; }
     td.acts { white-space: nowrap; text-align: right; }
     td.key { padding: 0 0 8px; }
     .empty { color: var(--bx-muted); padding: 8px 0; margin: 0; }
     .vault { color: var(--bx-warn); margin: 8px 0 0; overflow-wrap: anywhere; }
-    .pq { display: block; color: var(--bx-muted); font: var(--bx-font-meta); }
+    .pq { display: block; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
     .pq.lost { color: var(--bx-warn); }
     .addbar { display: flex; gap: 8px; margin: 8px 0 0; }
     .add { margin: 8px 0 0; padding: 10px 0 0; border-top: 1px solid var(--bx-border); display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px 12px; align-items: center; }

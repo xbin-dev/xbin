@@ -145,13 +145,13 @@ export class BxDeployments extends LitElement {
 
   static styles = [scrollCss, codeCss, standingCss, css`
     /* UI text in the UI face; checkpoints, names and code in the code face (D184) */
-    :host { display: flex; flex-direction: column; height: 100%; min-height: 0; font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif);
+    :host { display: flex; flex-direction: column; height: 100%; min-height: 0; font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
       color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); }
-    button, select { font: inherit; color: inherit; cursor: pointer; }
+    button, select { font: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; }
     button[disabled] { opacity: .5; cursor: default; }
     :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: calc(-1 * var(--bx-focus-width, 3px)); }
     .btn:focus-visible, select:focus-visible { outline-offset: var(--bx-focus-offset, 2px); box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
-    .mono, .nm, .lbr { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
+    .mono, .nm, .lbr { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
     .head { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--bx-border, #33353F); display: flex; flex-direction: column; gap: 6px; }
     .sentence { color: var(--bx-text, #E9EAF0); }
     .sentence bx-icon, .kv bx-icon, .row bx-icon, .pill bx-icon, .title bx-icon { color: var(--bx-muted, #A3A6B6); }
@@ -164,8 +164,8 @@ export class BxDeployments extends LitElement {
     .btn.danger { color: var(--bx-danger, #FF7A7A); border-color: var(--bx-danger, #FF7A7A); }
     .btn[role=switch][aria-checked=true] { border-color: var(--bx-ok, #A3CF5E); color: var(--bx-ok, #A3CF5E); }
     .btn .caret { color: var(--bx-muted, #A3A6B6); }
-    .why { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
-    .said { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); min-height: 0; }
+    .why { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+    .said { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); min-height: 0; }
     .err { color: var(--bx-danger, #FF7A7A); white-space: pre-wrap; }
     .err bx-icon { margin-right: 6px; }
     /* the panel's own width decides the narrow layouts (container queries,
@@ -180,20 +180,20 @@ export class BxDeployments extends LitElement {
        fit moves to the next line whole */
     .row .t { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; }
     .row .t .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .row .m { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); display: block; }
+    .row .m { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); display: block; }
     .row.add { color: var(--bx-text, #E9EAF0); font-weight: 600; }
     /* tags: square, 20px, micro caps, 1px border */
     .pill { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; height: 20px; padding: 0 6px; white-space: nowrap; flex: none;
-      font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase;
+      font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
       border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); color: var(--bx-muted, #A3A6B6); }
     .pill bx-icon { --bx-icon-size: 12px; }
     .pill.primary, .pill.target, .pill.lr { color: var(--bx-text, #E9EAF0); border-color: var(--bx-border-strong, #666A7E); }
-    .lbr { display: block; color: var(--bx-muted, #A3A6B6); font-size: var(--bx-term-size, 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lbr { display: block; color: var(--bx-muted, #A3A6B6); font-size: var(--bx-term-size, 13px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .bad { color: var(--bx-danger, #FF7A7A); }
     .st-healthy { color: var(--bx-ok, #A3CF5E); } .st-building { color: var(--bx-muted, #A3A6B6); } .st-failed { color: var(--bx-danger, #FF7A7A); }
     .st-healthy bx-icon, .st-failed bx-icon, .st-building bx-icon { color: inherit; --bx-icon-size: 12px; margin-right: 2px; }
     .main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; container: dmain / inline-size; }
-    .title { padding: 8px 12px 0; font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); display: flex; gap: 8px; align-items: center; }
+    .title { padding: 8px 12px 0; font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); display: flex; gap: 8px; align-items: center; }
     .tabs { display: flex; flex: none; border-bottom: 1px solid var(--bx-border, #33353F); padding: 0 8px; overflow-x: auto; }
     .tabs button { background: none; border: 0; color: var(--bx-muted, #A3A6B6); height: var(--bx-row, 28px); padding: 0 8px; border-bottom: 2px solid transparent; white-space: nowrap; }
     .tabs button:hover { color: var(--bx-text, #E9EAF0); }
@@ -204,17 +204,17 @@ export class BxDeployments extends LitElement {
     .kv .k { color: var(--bx-muted, #A3A6B6); }
     .muted { color: var(--bx-muted, #A3A6B6); }
     .git { margin-top: 12px; padding: 8px 12px; background: var(--bx-panel-2, #262730); border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px);
-      font: var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace); }
-    .git .why { font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); margin-top: 4px; }
+      font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
+    .git .why { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); margin-top: 4px; }
     .tbl { display: grid; gap: 0; font-variant-numeric: tabular-nums; }
     .tr { display: grid; grid-template-columns: var(--cols); gap: 10px; align-items: center; min-height: var(--bx-row, 28px); padding: 2px 0;
       border-bottom: 1px solid var(--bx-border, #33353F); }
-    .tr.hd { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em);
+    .tr.hd { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
       text-transform: uppercase; border-bottom: 2px solid var(--bx-text, #E9EAF0); }
-    .tr .lb { display: none; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); text-transform: uppercase; letter-spacing: var(--bx-tracking-micro, 0.06em); }
+    .tr .lb { display: none; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); text-transform: uppercase; letter-spacing: var(--bx-tracking-micro, 0.09em); }
     select { box-sizing: border-box; min-height: var(--bx-control-h, 28px); padding: 0 6px; max-width: 100%;
       background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
-    h4 { margin: 16px 0 4px; font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em);
+    h4 { margin: 16px 0 4px; font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
       text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
     .actions { flex: none; position: sticky; bottom: 0; padding: 8px 12px; border-top: 1px solid var(--bx-border, #33353F);
       background: var(--bx-panel, #1F2028); display: flex; flex-direction: column; gap: 4px;
@@ -223,14 +223,14 @@ export class BxDeployments extends LitElement {
     .zero { padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; max-width: 640px; }
     .zero b { color: var(--bx-text, #E9EAF0); }
     .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-    .view .vlabel { flex: none; padding: 2px 12px; font: var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace);
+    .view .vlabel { flex: none; padding: 2px 12px; font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em);
       color: var(--bx-text, #E9EAF0); border-bottom: 1px solid var(--bx-border, #33353F); }
     .view bx-frame { flex: 1; min-height: 0; }
-    pre, code { font: var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace); }
+    pre, code { font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
     pre.diff { margin: 0; padding: 8px 0; white-space: pre; tab-size: 4; overflow: auto; background: var(--bx-code-bg, #16171D); }
     .back { display: none; }
     /* an imported tile's list ends with the way to an editable deployment, and what it is */
-    .edl { padding: 4px 12px 8px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .edl { padding: 4px 12px 8px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .edl .mono { color: var(--bx-text, #E9EAF0); }
     /* narrow (a phone, a pane beside the terminal): the side list, or the
        selected row's page with a way back */

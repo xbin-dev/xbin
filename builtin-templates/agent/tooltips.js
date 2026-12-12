@@ -148,7 +148,7 @@ if (typeof document !== 'undefined') {
   style.textContent = `
     .bxtip { position: fixed; z-index: 1000; max-width: 340px; box-sizing: border-box; padding: 6px 10px; pointer-events: none;
       background: var(--bx-text); color: var(--bx-bg); border-radius: var(--bx-radius); box-shadow: var(--bx-shadow-pop);
-      font: var(--bx-font-meta); overflow-wrap: anywhere; opacity: 0; transition: opacity var(--bx-dur-ui) var(--bx-ease-out); }
+      font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); overflow-wrap: anywhere; opacity: 0; transition: opacity var(--bx-dur-ui) var(--bx-ease-out); }
     .bxtip.on { opacity: 1; }
     .bxtip[hidden] { display: none; }
     .bxtip > b { display: block; font-weight: 600; margin-bottom: 2px; }

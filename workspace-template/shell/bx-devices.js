@@ -129,9 +129,9 @@ export class BxDevices extends LitElement {
       background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
       box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6));
-      padding: 16px; font: var(--bx-font, 13px/18px system-ui, sans-serif);
+      padding: 16px; font: var(--bx-font, 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
     }
-    h3 { margin: 0 0 4px; font: var(--bx-font-title, 600 16px/22px system-ui, sans-serif); display: flex; align-items: center; gap: 8px; }
+    h3 { margin: 0 0 4px; font: var(--bx-font-title, 780 17.5px/22px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); display: flex; align-items: center; gap: 8px; }
     h3 .x { margin-left: auto; }
     .lede { margin: 0 0 12px; color: var(--bx-muted, #A3A6B6); }
     ul.devs { list-style: none; margin: 0; padding: 0; }
@@ -140,7 +140,7 @@ export class BxDevices extends LitElement {
     .ico { flex: none; display: inline-flex; color: var(--bx-muted, #A3A6B6); }
     .who { flex: 1; min-width: 0; }
     .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .sub { font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); }
+    .sub { font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
     .empty { color: var(--bx-muted, #A3A6B6); padding: 6px 0 2px; }
     button { box-sizing: border-box; min-height: var(--bx-control-h, 28px); padding: 0 12px; cursor: pointer; font-weight: 600;
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
@@ -163,17 +163,17 @@ export class BxDevices extends LitElement {
     .steps ol { margin: 0 0 8px; padding-left: 18px; }
     .link { display: flex; gap: 6px; margin-top: 6px; }
     .link input { flex: 1; min-width: 0; box-sizing: border-box; height: var(--bx-control-h, 28px); padding: 0 8px;
-      font: var(--bx-font-code, 12px/18px ui-monospace, monospace); border-radius: var(--bx-radius, 2px);
+      font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); border-radius: var(--bx-radius, 2px);
       border: 1px solid var(--bx-border-strong, #666A7E); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); }
-    .timer { font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .timer { font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); margin-top: 6px; font-variant-numeric: tabular-nums; }
     .ok { display: inline-flex; align-items: center; gap: 6px; color: var(--bx-ok, #A3CF5E); font-weight: 600; }
-    .push { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); }
+    .push { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
     .push .warn { display: inline-flex; align-items: center; gap: 4px; color: var(--bx-warn, #F2994A); }
     .push button { min-height: 22px; padding: 0 8px; font-weight: 400; }
-    h4 { margin: 12px 0 4px; font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
-    .note { margin-top: 8px; font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); }
+    h4 { margin: 12px 0 4px; font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
+    .note { margin-top: 8px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
     .addr { display: block; margin-top: 8px; font-weight: 600; }
-    .hint { font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); margin-top: 4px; }
+    .hint { font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); margin-top: 4px; }
     .hint.bad { color: var(--bx-danger, #FF7A7A); }
     .or { margin-top: 8px; }
     a { color: var(--bx-link, #8C9BFF); }
@@ -186,7 +186,7 @@ export class BxDevices extends LitElement {
     /* a tunnel code's QR code is bigger (D204) */
     .box.wide { width: min(560px, calc(100vw - 32px)); }
     bx-pair { margin-top: 12px; }
-    .foot .count { margin-right: auto; align-self: center; font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); font-variant-numeric: tabular-nums; }
+    .foot .count { margin-right: auto; align-self: center; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); font-variant-numeric: tabular-nums; }
     .foot .count.at { color: var(--bx-warn, #F2994A); }
     .foot { flex-wrap: wrap; }
   `];

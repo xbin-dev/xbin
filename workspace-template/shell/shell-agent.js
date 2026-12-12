@@ -137,7 +137,7 @@ export function agentChip(shell) {
   if (!c.shown) return nothing;
   return html`<button class="chip agent ${a.open ? 'on' : ''}" title=${c.spoken} aria-label=${c.spoken} aria-pressed=${a.open ? 'true' : 'false'}
       @click=${() => openAgent(shell, about(shell), !a.open)}><bx-icon name="agent"></bx-icon>${shell._mobile ? nothing : c.label}${c.paused ? html`<bx-icon name="pause" label="paused"></bx-icon>`
-        : c.count ? html`<span class="agent-count" style="display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;margin-left:6px;background:var(--bx-accent, #8C9BFF);color:var(--bx-accent-ink, #0B0C12);font:var(--bx-font-micro, 600 11px/14px system-ui, sans-serif)">${c.count}</span>` : nothing}</button>`;
+        : c.count ? html`<span class="agent-count" style="display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;margin-left:6px;background:var(--bx-accent, #8C9BFF);color:var(--bx-accent-ink, #0B0C12);font:var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing:var(--bx-tracking-meta, 0.03em)">${c.count}</span>` : nothing}</button>`;
 }
 
 // a waiting tile agent (the tray's row, or the agent's page asking): the

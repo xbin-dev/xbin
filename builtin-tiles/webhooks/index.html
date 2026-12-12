@@ -13,7 +13,7 @@
        right in light and dark (D184). The cards sit on the canvas colour. */
     body.bx { background: var(--bx-bg); }
     main { max-width: 760px; margin: 0 auto; padding: var(--bx-pad) var(--bx-pad) 28px; }
-    h3 { margin: 0; font: var(--bx-font-title); }
+    h3 { margin: 0; font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); }
     h4 { margin: 16px 0 8px; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro);
          text-transform: uppercase; color: var(--bx-muted); }
     .muted { color: var(--bx-muted); }
@@ -23,7 +23,7 @@
             background: var(--bx-panel); margin: 8px 0; }
     .card.off { opacity: .6; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
-    code, .mono { font: var(--bx-font-code); }
+    code, .mono { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     .url { flex: 1; padding: 4px 8px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius);
            background: var(--bx-code-bg); overflow-x: auto; white-space: nowrap; }
     /* shown once: a warning, in words and the warning glyph */
@@ -34,7 +34,7 @@
     label { display: flex; flex-direction: column; gap: 4px; color: var(--bx-muted); flex: 1 1 180px; }
     table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
     td { height: 32px; box-sizing: border-box; padding: 2px 8px 2px 0; border-top: 1px solid var(--bx-border); vertical-align: middle; }
-    td.when { font: var(--bx-font-code); color: var(--bx-muted); white-space: nowrap; }
+    td.when { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); color: var(--bx-muted); white-space: nowrap; }
     .s2, .s4, .s5 { white-space: nowrap; }
     .s2 { color: var(--bx-ok); } .s4, .s5 { color: var(--bx-danger); }
   </style>

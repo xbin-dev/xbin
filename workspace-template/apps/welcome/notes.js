@@ -51,26 +51,26 @@ class WelcomeNotes extends LitElement {
   // plate with its caps bar (design.md), not a field colour.
   static styles = [scrollCss, MINI_CSS, css`
     :host { display: block; }
-    p { margin: 8px 0 0; font: var(--bx-font-body); color: var(--bx-text); }
+    p { margin: 8px 0 0; font: var(--bx-font-body); letter-spacing: var(--bx-tracking-body); color: var(--bx-text); }
     ul { margin: 8px 0 0; padding-left: 18px; }
-    li { font: var(--bx-font-body); margin-top: 4px; }
+    li { font: var(--bx-font-body); letter-spacing: var(--bx-tracking-body); margin-top: 4px; }
     code {
       background: var(--bx-code-bg);
       border: 1px solid var(--bx-border);
       border-radius: var(--bx-radius); padding: 0 4px;
-      font: var(--bx-font-code);
+      font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code);
     }
     pre {
       background: var(--bx-code-bg);
       border: 1px solid var(--bx-border);
       border-radius: var(--bx-radius); padding: 8px 12px; margin: 8px 0 0;
-      font: var(--bx-font-code);
+      font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code);
       overflow-x: auto; white-space: pre;
     }
     pre code { border: 0; padding: 0; background: none; }
     a { color: var(--bx-link); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    button { font: inherit; }
+    button { font: inherit; letter-spacing: inherit; }
     :focus-visible { outline: var(--bx-focus-outline); outline-offset: var(--bx-focus-offset); box-shadow: var(--bx-focus-halo); }
 
     /* ---- breadcrumbs ---- */
@@ -80,7 +80,7 @@ class WelcomeNotes extends LitElement {
     }
     .crumbs button {
       background: none; border: none; padding: 0; cursor: pointer;
-      font: inherit; color: var(--bx-link);
+      font: inherit; letter-spacing: inherit; color: var(--bx-link);
     }
     .crumbs button:hover { text-decoration: underline; }
     .crumbs .here { color: var(--bx-text); font-weight: 600; }
@@ -103,7 +103,7 @@ class WelcomeNotes extends LitElement {
     }
     .note:hover { background: var(--bx-hover); border-color: var(--bx-border-strong); }
     .note .h { display: block; font-weight: 600; color: var(--bx-text); }
-    .note .teaser { display: block; margin: 4px 0 0; font: var(--bx-font-ui); color: var(--bx-muted); }
+    .note .teaser { display: block; margin: 4px 0 0; font: var(--bx-font-ui); letter-spacing: var(--bx-tracking-ui); color: var(--bx-muted); }
     .note.kid { grid-template-columns: minmax(0, 1fr); }
     .board.sub { grid-template-columns: repeat(auto-fill, minmax(min(100%, 176px), 1fr)); }
 
@@ -118,7 +118,7 @@ class WelcomeNotes extends LitElement {
     }
     .note.featured .pb { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 16px; align-items: start; padding: 12px 16px 14px; }
     .note.featured .h { font: var(--bx-font-heading); letter-spacing: var(--bx-tracking-heading); }
-    .note.featured .teaser { font: var(--bx-font-body); color: var(--bx-text); margin-top: 2px; }
+    .note.featured .teaser { font: var(--bx-font-body); letter-spacing: var(--bx-tracking-body); color: var(--bx-text); margin-top: 2px; }
 
     /* ---- opened topic / detail: one plate ---- */
     .sheet {
@@ -129,13 +129,13 @@ class WelcomeNotes extends LitElement {
       padding: 16px;
     }
     .sheet .sh { display: flex; align-items: center; gap: 12px; }
-    .sheet h3 { margin: 0; font: var(--bx-font-title); }
+    .sheet h3 { margin: 0; font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); }
     .sheet .kids-label {
       display: block; margin: 16px 0 4px;
       font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro);
       text-transform: uppercase; color: var(--bx-muted);
     }
-    .sheet .docs-link { margin-top: 12px; font: var(--bx-font-meta); color: var(--bx-muted); }
+    .sheet .docs-link { margin-top: 12px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
     .open-agent { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
     .open-agent button {
       display: inline-flex; align-items: center; height: var(--bx-control-h); padding: 0 12px; cursor: pointer;
@@ -143,7 +143,7 @@ class WelcomeNotes extends LitElement {
       border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius);
     }
     .open-agent button:hover { background: var(--bx-hover); }
-    .open-agent span { font: var(--bx-font-ui); color: var(--bx-muted); }
+    .open-agent span { font: var(--bx-font-ui); letter-spacing: var(--bx-tracking-ui); color: var(--bx-muted); }
   `];
 
   _go(path) {

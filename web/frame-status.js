@@ -186,7 +186,7 @@ export const statusCss = css`
     height: var(--bx-titlebar-h, 28px); padding: 0 14px 0 8px; min-width: 0; overflow: hidden; white-space: nowrap;
     color: var(--bx-muted, #A3A6B6); background: var(--bx-titlebar, #1F2028);
     border-top: 1px solid var(--bx-border, #33353F);
-    font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif);
+    font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
   }
   .status .who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; margin-right: 6px; color: var(--bx-text, #E9EAF0); }
   .status .who .lbl { overflow: hidden; text-overflow: ellipsis; max-width: 18ch; }
@@ -215,7 +215,7 @@ export const statusCss = css`
   /* an imported tile's chip (D290): its glyph, its words, the version in the code face; a state in its status colour */
   .status button.imp { color: var(--bx-text, #E9EAF0); min-width: 0; flex: 0 1 auto; }
   .status button.imp .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .status button.imp .ver { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); color: var(--bx-muted, #A3A6B6); }
+  .status button.imp .ver { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); }
   .status button.imp bx-icon { color: var(--bx-muted, #A3A6B6); }
   .status button.imp.info bx-icon { color: var(--bx-info, #A9B4C6); }
   .status button.imp.warn bx-icon { color: var(--bx-warn, #F2994A); }

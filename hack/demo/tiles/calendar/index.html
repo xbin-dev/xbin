@@ -35,17 +35,17 @@
     class TeamCalendar extends LitElement {
       static properties = { _start: { state: true }, _days: { state: true }, _adding: { state: true }, _narrow: { state: true } };
       static styles = [scrollCss, css`
-        :host { display: grid; grid-template-rows: auto 1fr; height: 100%; font: var(--bx-font); color: var(--bx-text); background: var(--bx-panel); }
+        :host { display: grid; grid-template-rows: auto 1fr; height: 100%; font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); color: var(--bx-text); background: var(--bx-panel); }
         * { box-sizing: border-box; }
         ::selection { background: var(--bx-selection); color: var(--bx-selection-text); }
         ::placeholder { color: var(--bx-subtle); opacity: 1; }
         :focus-visible { outline: var(--bx-focus-outline); outline-offset: var(--bx-focus-offset); box-shadow: var(--bx-focus-halo); }
         header { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--bx-border); }
-        h1 { margin: 0; font: var(--bx-font-title); }
+        h1 { margin: 0; font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); }
         .range { color: var(--bx-muted); font-variant-numeric: tabular-nums; }
         .sp { flex: 1; }
         button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--bx-control-h); padding: 4px 10px;
-                 font: inherit; font-weight: 600; color: var(--bx-text); background: var(--bx-panel); border: 1px solid var(--bx-border-strong);
+                 font: inherit; letter-spacing: inherit; font-weight: 600; color: var(--bx-text); background: var(--bx-panel); border: 1px solid var(--bx-border-strong);
                  border-radius: var(--bx-radius); cursor: pointer; }
         button:hover { background: var(--bx-hover); }
         button.icon { width: var(--bx-control-h); padding: 0; }
@@ -59,25 +59,25 @@
         .day:last-child { border-right: 0; }
         .dh { display: flex; align-items: center; gap: 6px; padding: 2px 4px 8px; }
         .dh .w { font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); }
-        .dh .n { min-width: 26px; padding: 0 4px; border-radius: var(--bx-radius); text-align: center; font: var(--bx-font-title); font-variant-numeric: tabular-nums; }
+        .dh .n { min-width: 26px; padding: 0 4px; border-radius: var(--bx-radius); text-align: center; font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); font-variant-numeric: tabular-nums; }
         /* today: its date on an ink square */
         .day.today .w { color: var(--bx-text); }
         .day.today .n { background: var(--bx-text); color: var(--bx-panel); }
         /* an event: its category as the rule on its left, the time in mono */
         .ev { border-radius: var(--bx-radius); padding: 6px 8px; margin-bottom: 6px; background: var(--bx-panel-2); border: 1px solid var(--bx-border);
               border-left: 3px solid var(--c); }
-        .ev .t { font: var(--bx-font-meta); font-family: var(--bx-mono); color: var(--bx-muted); }
+        .ev .t { font: var(--bx-font-meta); font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); color: var(--bx-muted); }
         .ev .x { font-weight: 600; line-height: 1.3; margin-top: 2px; }
-        .ev .p { font: var(--bx-font-meta); color: var(--bx-muted); margin-top: 2px; }
+        .ev .p { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); margin-top: 2px; }
         .ev.past .x { color: var(--bx-muted); }
         /* now: a line with the live square */
         .now { height: 0; border-top: 2px solid var(--bx-accent); margin: 2px 0 8px; position: relative; }
         .now::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; background: var(--bx-accent); }
-        .free { font: var(--bx-font-meta); color: var(--bx-muted); padding: 2px 4px; }
+        .free { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); padding: 2px 4px; }
         form { display: flex; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--bx-border); }
-        input, select { min-height: var(--bx-control-h); padding: 4px 8px; font: inherit; color: var(--bx-text); background: var(--bx-panel);
+        input, select { min-height: var(--bx-control-h); padding: 4px 8px; font: inherit; letter-spacing: inherit; color: var(--bx-text); background: var(--bx-panel);
                         border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); }
-        input[name=time] { font-family: var(--bx-mono); }
+        input[name=time] { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
         input[name=title] { flex: 1; }
       `];
 

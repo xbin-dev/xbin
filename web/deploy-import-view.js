@@ -17,10 +17,10 @@ export const standingCss = css`
     border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
   .wtb h4 { margin: 0; }
   .wtb pre { margin: 4px 0 0; padding: 6px 8px; overflow-x: auto; background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border, #33353F);
-    border-radius: var(--bx-radius, 2px); font: var(--bx-mono-size, 12px)/1.5 var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
+    border-radius: var(--bx-radius, 2px); font: var(--bx-mono-size, 13px)/1.5 var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
   .wtb .cmd { display: flex; gap: 6px; align-items: flex-start; }
   .wtb .cmd pre { flex: 1; min-width: 0; }
-  .wtb code { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
+  .wtb code { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
 `;
 
 // standingLine(view): the row's facts, each its own element

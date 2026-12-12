@@ -15,12 +15,12 @@ export const timelineCss = css`
   /* a late go-live's mark is drawn over a neighbour's, never hidden under it */
   .tl .mark.late { background: var(--bx-danger); z-index: 2; }
   .tl .stem { position: absolute; bottom: 26px; width: 1px; background: var(--bx-border-strong); }
-  .tl .tag { position: absolute; font: var(--bx-font-meta); white-space: nowrap; padding: 1px 0; }
+  .tl .tag { position: absolute; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); white-space: nowrap; padding: 1px 0; }
   .tl .tag b { font-weight: 600; }
   .tl .tag span { color: var(--bx-muted); }
   .tl .tag.late b, .tl .tag.late span { color: var(--bx-danger); }
   .tl .tag.end { transform: translateX(-100%); text-align: right; }
-  .tl .tick { position: absolute; bottom: 0; font: var(--bx-font-meta); color: var(--bx-muted); transform: translateX(-50%); }
+  .tl .tick { position: absolute; bottom: 0; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); transform: translateX(-50%); }
   .tl .tick.now { color: var(--bx-text); font-weight: 600; transform: none; }
 `;
 

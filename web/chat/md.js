@@ -115,13 +115,13 @@ export function mdCssText(scope) {
   ${s('p, ul, ol, blockquote')} { margin: 4px 0; }
   ${s('ul, ol')} { padding-left: 24px; }
   ${s('h1, h2, h3, h4')} { margin: 8px 0 4px; }
-  ${s('h1, h2')} { font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); }
-  ${s('h3, h4')} { font: var(--bx-font-body, 400 14px/20px "Instrument Sans", system-ui, sans-serif); font-weight: 600; }
+  ${s('h1, h2')} { font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
+  ${s('h3, h4')} { font: var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-body, 0.005em); font-weight: 600; }
   ${s('pre')} { margin: 4px 0; padding: 8px 12px; overflow-x: auto; background: var(--bx-code-bg, #16171D);
-    border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); font: var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace); }
+    border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
   ${s(':not(pre) > code')} { padding: 0 4px; background: var(--bx-code-bg, #16171D); border: 1px solid var(--bx-border, #33353F);
-    border-radius: var(--bx-radius, 2px); font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: 0.92em; }
-  ${s('pre code')} { padding: 0; background: none; border: 0; font: inherit; white-space: pre; }
+    border-radius: var(--bx-radius, 2px); font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-size: 0.92em; }
+  ${s('pre code')} { padding: 0; background: none; border: 0; font: inherit; letter-spacing: inherit; white-space: pre; }
   ${s('pre, code')} { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
   ${s('table')} { border-collapse: collapse; margin: 4px 0; display: block; overflow-x: auto; font-variant-numeric: tabular-nums; }
   ${s('th, td')} { padding: 2px 8px; border: 1px solid var(--bx-border, #33353F); text-align: left; vertical-align: top; }

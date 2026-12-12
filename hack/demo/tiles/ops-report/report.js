@@ -32,10 +32,10 @@ class OpsReport extends LitElement {
     .status b { font-weight: 600; }
     .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
     .k { background: var(--bx-panel-2); border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 10px 12px; }
-    .k b { display: block; margin: 4px 0 2px; font: var(--bx-font-heading); font-family: var(--bx-sans); font-variant-numeric: tabular-nums; }
-    .d { font: var(--bx-font-meta); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .k b { display: block; margin: 4px 0 2px; font: var(--bx-font-heading); font-family: var(--bx-sans); letter-spacing: var(--bx-tracking-ui); font-variant-numeric: tabular-nums; }
+    .d { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); font-weight: 600; font-variant-numeric: tabular-nums; }
     .d.up { color: var(--bx-ok); } .d.down { color: var(--bx-danger); } .d.flat { color: var(--bx-muted); }
-    .k small { font: var(--bx-font-meta); color: var(--bx-muted); }
+    .k small { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
     .row2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; margin-bottom: 16px; }
     .panel { background: var(--bx-panel-2); border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 10px 12px; min-width: 0; }
     .panel .label { display: block; margin-bottom: 8px; }
@@ -46,7 +46,7 @@ class OpsReport extends LitElement {
     .trend polyline { fill: none; stroke: var(--bx-term-magenta); }
     /* a night that needed a look: an 8 px square, ringed off the line it sits on */
     .trend .flag { fill: var(--bx-danger); stroke: var(--bx-panel-2); stroke-width: 2px; paint-order: stroke; vector-effect: non-scaling-stroke; }
-    .legend { display: flex; gap: 12px; font: var(--bx-font-meta); color: var(--bx-muted); margin-top: 4px; }
+    .legend { display: flex; gap: 12px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); margin-top: 4px; }
     .legend i { display: inline-block; width: 10px; height: 10px; border-radius: var(--bx-radius); margin-right: 4px; vertical-align: -1px; }
     .legend .stops { background: color-mix(in srgb, var(--bx-term-blue) 45%, transparent); }
     .legend .ontime { background: var(--bx-term-magenta); }
@@ -58,7 +58,7 @@ class OpsReport extends LitElement {
            background: var(--st-bg); }
     .inc .t { display: flex; align-items: center; gap: 6px; font-weight: 600; }
     .inc .t bx-icon { color: var(--st); }
-    .inc .m { font: var(--bx-font-meta); color: var(--bx-muted); margin-top: 4px; display: flex; align-items: center; gap: 6px; }
+    .inc .m { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); margin-top: 4px; display: flex; align-items: center; gap: 6px; }
     table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
     th { text-align: left; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted);
          padding: 6px 8px; border-bottom: 2px solid var(--bx-text); }
@@ -68,7 +68,7 @@ class OpsReport extends LitElement {
     .bar { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
     .bar span.b { display: inline-block; height: 6px; background: var(--bx-panel); border: 1px solid var(--bx-border); width: 72px; position: relative; overflow: hidden; }
     .bar span.b i { position: absolute; inset: 0 auto 0 0; background: var(--st); }
-    .runs { font: var(--bx-font-meta); color: var(--bx-muted); margin-top: 12px; }
+    .runs { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); margin-top: 12px; }
     /* a narrow card (beside the metrics): two columns of numbers (last, so it wins) */
     @container (max-width: 720px) {
       .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

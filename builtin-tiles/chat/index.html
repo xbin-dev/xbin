@@ -24,16 +24,16 @@
     .top h3 { margin: 0; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro);
               text-transform: uppercase; color: var(--bx-muted); }
     .top .sp { flex: 1; }
-    .top #model { min-width: 0; flex: 0 1 auto; max-width: 240px; font-family: var(--bx-mono); }
+    .top #model { min-width: 0; flex: 0 1 auto; max-width: 240px; font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
     .top #clear { flex: none; white-space: nowrap; }
-    .tools-chip { display: inline-flex; align-items: center; gap: 4px; font: var(--bx-font-meta);
+    .tools-chip { display: inline-flex; align-items: center; gap: 4px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta);
                   color: var(--bx-muted); white-space: nowrap; cursor: default; }
     .tools-chip.err { color: var(--bx-danger); cursor: help; }
 
     /* a person's turn on panel-2, the model's on the panel (product-ui 8) */
     .log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 2px 2px 6px; }
     .msg { max-width: 92%; box-sizing: border-box; border-radius: var(--bx-radius); padding: 8px 12px;
-           font: var(--bx-font-body); }
+           font: var(--bx-font-body); letter-spacing: var(--bx-tracking-body); }
     .msg.user { align-self: flex-end; background: var(--bx-panel-2); border: 1px solid var(--bx-border);
                 white-space: pre-wrap; }
     .msg.assistant { align-self: flex-start; background: var(--bx-panel); border: 1px solid var(--bx-border); }
@@ -42,7 +42,7 @@
     .msg.assistant .md a { color: var(--bx-link); }
     .msg.assistant .md pre { background: var(--bx-code-bg); border: 1px solid var(--bx-border);
                              border-radius: var(--bx-radius); padding: 8px; overflow-x: auto; }
-    .msg.assistant .md code { font: var(--bx-font-code); }
+    .msg.assistant .md code { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     .msg .err { display: flex; gap: 6px; align-items: baseline; color: var(--bx-danger); white-space: pre-wrap; }
 
     details.think { margin: 0 0 8px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius);
@@ -50,7 +50,7 @@
     details.think summary { cursor: pointer; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro);
                             text-transform: uppercase; color: var(--bx-muted); padding: 4px 8px;
                             user-select: none; list-style-position: inside; }
-    details.think pre { margin: 0; padding: 4px 8px 8px; font: var(--bx-font-code);
+    details.think pre { margin: 0; padding: 4px 8px 8px; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code);
                         color: var(--bx-muted); white-space: pre-wrap; word-break: break-word;
                         max-height: 160px; overflow-y: auto; }
     /* streaming: a static ellipsis, never an animation (product-ui 8) */
@@ -60,7 +60,7 @@
        block, its status an icon and a word */
     details.toolcall { align-self: flex-start; max-width: 92%; border: 1px solid var(--bx-border);
                        border-left: 2px solid var(--bx-border-strong); border-radius: var(--bx-radius);
-                       background: var(--bx-code-bg); font: var(--bx-font-code); }
+                       background: var(--bx-code-bg); font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     details.toolcall.running { border-left-color: var(--bx-warn); }
     details.toolcall.ok { border-left-color: var(--bx-ok); }
     details.toolcall.error { border-left-color: var(--bx-danger); }
@@ -68,10 +68,10 @@
                                list-style-position: inside; }
     details.toolcall summary .tn { font-weight: 700; }
     details.toolcall summary .ts { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px;
-                                   font: var(--bx-font-meta); color: var(--bx-muted); }
+                                   font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
     details.toolcall.ok summary .ts { color: var(--bx-ok); }
     details.toolcall.error summary .ts { color: var(--bx-danger); }
-    details.toolcall pre { margin: 0; padding: 4px 8px 8px; font: var(--bx-font-code);
+    details.toolcall pre { margin: 0; padding: 4px 8px 8px; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code);
                            color: var(--bx-text); white-space: pre-wrap; word-break: break-word;
                            max-height: 200px; overflow-y: auto; }
     details.toolcall .lbl { color: var(--bx-muted); font: var(--bx-font-micro); text-transform: uppercase;

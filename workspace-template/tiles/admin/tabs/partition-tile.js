@@ -46,9 +46,9 @@ export const partitionsCss = css`
   td.pt-detail { padding: 6px 0 12px 18px; border-top: 0; }
   /* a partition mode: a square badge in the partition marker's colour */
   .pt-mode { box-sizing: border-box; display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
-    font: var(--bx-font-meta); border-radius: var(--bx-radius); border: 1px solid var(--bx-part); color: var(--bx-part); }
+    font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); border-radius: var(--bx-radius); border: 1px solid var(--bx-part); color: var(--bx-part); }
   .pt-state.pending, .pt-state.invalid { color: var(--bx-warn); }
-  .pt-note { display: block; font: var(--bx-font-meta); }
+  .pt-note { display: block; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
   .pt-note.warn { color: var(--bx-warn); }
   .pt-note.ok { color: var(--bx-ok); }
   .pt-note.info { color: var(--bx-muted); }

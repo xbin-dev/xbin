@@ -52,7 +52,7 @@ export class BxGrants extends LitElement {
   static styles = [scrollCss, css`
     :host {
       display: block;
-      font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif);
+      font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
       color: var(--bx-text, #E9EAF0);
     }
     /* on a tile's window the shell's popover is the card */
@@ -70,25 +70,25 @@ export class BxGrants extends LitElement {
     }
     h4 {
       margin: 4px 0 8px; color: var(--bx-muted, #A3A6B6);
-      font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif);
-      letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase;
+      font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif);
+      letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
     }
     /* a grant request: the sign plate — an ink header bar (it inverts in
        Night), label and value rows separated by hairlines */
     .plate { margin: 0 0 8px; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
       background: var(--bx-panel, #1F2028); overflow: hidden; }
     .ph { display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: var(--bx-text, #E9EAF0); color: var(--bx-panel, #1F2028);
-      font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif);
-      font-family: var(--bx-display, "Bricolage Grotesque", "Arial Black", system-ui, sans-serif);
-      letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+      font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif);
+      font-family: var(--bx-display, "Atkinson Hyperlegible Next Display", system-ui, sans-serif);
+      letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
     .ph .dir { margin-left: auto; color: inherit; border-color: currentColor; }
     .pr { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; align-items: baseline;
       padding: 5px 12px; border-top: 1px solid var(--bx-border, #33353F); }
     .ph + .pr { border-top: 0; }
-    .pr .k { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif);
-      letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+    .pr .k { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif);
+      letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
     .pacts { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--bx-border, #33353F); }
-    .who { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); overflow-wrap: anywhere; }
+    .who { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); overflow-wrap: anywhere; }
     .role { font-weight: 600; }
     .desc { color: var(--bx-muted, #A3A6B6); flex: 1; min-width: 0; }
     /* buttons (product-ui §6): secondary by default, Approve the primary */
@@ -96,7 +96,7 @@ export class BxGrants extends LitElement {
       box-sizing: border-box; min-height: var(--bx-control-h, 28px); padding: 0 11px; cursor: pointer;
       background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
-      font: inherit; font-weight: 600;
+      font: inherit; letter-spacing: inherit; font-weight: 600;
     }
     button:hover:not(:disabled) { background: var(--bx-hover, #2A2B34); }
     button.primary { background: var(--bx-accent, #8C9BFF); border-color: var(--bx-accent, #8C9BFF); color: var(--bx-accent-ink, #0B0C12); }
@@ -111,9 +111,9 @@ export class BxGrants extends LitElement {
     .dir {
       display: inline-flex; align-items: center; box-sizing: border-box; height: 20px; padding: 0 6px; white-space: nowrap;
       border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); color: var(--bx-muted, #A3A6B6);
-      font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase;
+      font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
     }
-    .ask { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); white-space: nowrap; }
+    .ask { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); white-space: nowrap; }
     .err { color: var(--bx-danger, #FF7A7A); padding: 2px 0 8px; }
     .err bx-icon, .warn bx-icon { margin-right: 6px; }
     /* a partitioned tile asking for another's people's data (docs/partitions.md) */

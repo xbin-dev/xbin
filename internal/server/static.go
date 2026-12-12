@@ -811,18 +811,18 @@ const docViewerHTML = `<!doctype html><html lang="en" data-bx-theme="auto"><head
 %[2]s<title>xbin docs — %[1]s</title>
 <link rel="icon" type="image/svg+xml" href="/vendor/favicon.svg">
 <link rel="stylesheet" href="/vendor/theme.css">
-<style>body{max-width:52rem;margin:24px auto;padding:0 16px;font:var(--bx-font-body);color:var(--bx-text);background:var(--bx-panel)}
-h1{font:var(--bx-font-heading);letter-spacing:var(--bx-tracking-heading);margin:24px 0 12px}h2{font:var(--bx-font-title);margin:32px 0 8px}
-h3{font:var(--bx-font-body);font-weight:600;margin:24px 0 8px}p,ul,ol{margin:0 0 12px}
-pre{background:var(--bx-code-bg);border:1px solid var(--bx-border);border-radius:var(--bx-radius);padding:12px 16px;overflow-x:auto;font:var(--bx-font-code)}
-code{font-family:var(--bx-mono);font-size:.93em;background:var(--bx-panel-2);border:1px solid var(--bx-border);border-radius:var(--bx-radius);padding:0 4px}
-pre code{font:inherit;padding:0;border:0;background:none}
-table{border-collapse:collapse;font:var(--bx-font-ui);font-variant-numeric:tabular-nums;margin:0 0 12px}
+<style>body{max-width:52rem;margin:24px auto;padding:0 16px;font:var(--bx-font-body); letter-spacing:var(--bx-tracking-body);color:var(--bx-text);background:var(--bx-panel)}
+h1{font:var(--bx-font-heading);letter-spacing:var(--bx-tracking-heading);margin:24px 0 12px}h2{font:var(--bx-font-title); letter-spacing:var(--bx-tracking-ui);margin:32px 0 8px}
+h3{font:var(--bx-font-body); letter-spacing:var(--bx-tracking-body);font-weight:600;margin:24px 0 8px}p,ul,ol{margin:0 0 12px}
+pre{background:var(--bx-code-bg);border:1px solid var(--bx-border);border-radius:var(--bx-radius);padding:12px 16px;overflow-x:auto;font:var(--bx-font-code); letter-spacing:var(--bx-tracking-code)}
+code{font-family:var(--bx-mono); letter-spacing:var(--bx-tracking-code);font-size:.93em;background:var(--bx-panel-2);border:1px solid var(--bx-border);border-radius:var(--bx-radius);padding:0 4px}
+pre code{font:inherit; letter-spacing:inherit;padding:0;border:0;background:none}
+table{border-collapse:collapse;font:var(--bx-font-ui); letter-spacing:var(--bx-tracking-ui);font-variant-numeric:tabular-nums;margin:0 0 12px}
 td,th{border:1px solid var(--bx-border);padding:4px 8px;text-align:left;vertical-align:top}th{background:var(--bx-panel-2);font-weight:600}
 a{color:var(--bx-link);text-decoration:none}a:hover{text-decoration:underline}
 :focus-visible{outline:var(--bx-focus-outline);outline-offset:var(--bx-focus-offset);box-shadow:var(--bx-focus-halo)}
 blockquote{margin:0 0 12px;padding:0 12px;border-left:2px solid var(--bx-border-strong);color:var(--bx-muted)}hr{border:0;border-top:1px solid var(--bx-border)}
-.crumb{font:var(--bx-font-meta);color:var(--bx-muted)}</style></head><body>
+.crumb{font:var(--bx-font-meta); letter-spacing:var(--bx-tracking-meta);color:var(--bx-muted)}</style></head><body>
 <p class="crumb"><a href="/docs/index.md">← docs index</a></p><div id="doc">loading…</div>
 <script type="module">
 import {marked} from '/vendor/marked.esm.js';

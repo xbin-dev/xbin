@@ -347,7 +347,7 @@ export const noteCss = css`
     height: var(--bx-titlebar-h, 28px); overflow: hidden;
     border-top: 1px solid var(--bx-border, #33353F);
     background: var(--bx-titlebar, #1F2028); color: var(--bx-text, #E9EAF0);
-    font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif);
+    font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
   }
   .agent-note.none { height: 0; border: 0; }
   /* (the right 14 px stay clear for an embedder's resize corner: the shell's card has one there) */

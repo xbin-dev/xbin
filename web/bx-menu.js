@@ -63,9 +63,9 @@ export class BxMenu extends LitElement {
 
   static styles = [scrollCss, css`
     :host { position: fixed; inset: 0; z-index: var(--bx-menu-z, 3800); display: none;
-      font: var(--bx-font, 13px/18px system-ui, sans-serif); color: var(--bx-text, #E9EAF0); }
+      font: var(--bx-font, 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-text, #E9EAF0); }
     :host([open]) { display: block; }
-    button, input { font: inherit; color: inherit; }
+    button, input { font: inherit; letter-spacing: inherit; color: inherit; }
     :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
     .panel:focus-visible, .sheet:focus-visible { outline: none; box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); }
     ::placeholder { color: var(--bx-subtle, #8E91A2); opacity: 1; }
@@ -100,20 +100,20 @@ export class BxMenu extends LitElement {
     .it.danger { color: var(--bx-danger, #FF7A7A); }
     .it .ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; color: var(--bx-muted, #A3A6B6); }
     .it.danger .ic { color: inherit; }
-    .it.mono .ic, .it.mono .lb { font-family: var(--bx-mono, ui-monospace, monospace); }
+    .it.mono .ic, .it.mono .lb { font-family: var(--bx-mono, ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
     .it .lb { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .it .hint { flex: none; font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); max-width: 40%;
+    .it .hint { flex: none; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); max-width: 40%;
       overflow: hidden; text-overflow: ellipsis; }
     .it .arrow { flex: none; display: inline-flex; color: var(--bx-muted, #A3A6B6); }
     .it .chk { flex: none; display: inline-flex; width: 16px; color: var(--bx-accent, #8C9BFF); }
     .badge { flex: none; box-sizing: border-box; height: 18px; padding: 0 4px; border-radius: var(--bx-radius, 2px);
-      font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums;
+      font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums;
       color: var(--bx-text, #E9EAF0); border: 1px solid var(--bx-border-strong, #666A7E); }
     .sep { height: 1px; margin: 4px; background: var(--bx-border, #33353F); }
-    .hd { padding: 8px 8px 2px; font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em);
+    .hd { padding: 8px 8px 2px; font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
       text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
-    .empty { padding: 6px 8px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); }
-    .ttl { padding: 4px 8px 6px; font: var(--bx-font-code, 12px/18px ui-monospace, monospace); font-weight: 600;
+    .empty { padding: 6px 8px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+    .ttl { padding: 4px 8px 6px; font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-weight: 600;
       color: var(--bx-muted, #A3A6B6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     /* the squares row */
@@ -128,8 +128,8 @@ export class BxMenu extends LitElement {
     /* icon and label sit in fixed-height rows so labels align across cells
        whatever the glyph's own height */
     .cell .ic { height: 18px; display: flex; align-items: center; justify-content: center; line-height: 1; }
-    .cell.mono .ic { font-family: var(--bx-mono, ui-monospace, monospace); font-weight: 700; }
-    .cell .lb { height: 16px; font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); }
+    .cell.mono .ic { font-family: var(--bx-mono, ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-weight: 700; }
+    .cell .lb { height: 16px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
     .cell .badge { position: absolute; top: 2px; right: 2px; }
 
     .q {
@@ -153,7 +153,7 @@ export class BxMenu extends LitElement {
     .shead { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px;
       border-bottom: 1px solid var(--bx-border, #33353F); }
     .shead .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      font: var(--bx-font-code, 12px/18px ui-monospace, monospace); font-weight: 600; }
+      font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-weight: 600; }
     .shead button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0;
       border: 0; background: transparent; color: var(--bx-text, #E9EAF0); cursor: pointer; border-radius: var(--bx-radius, 2px); }
     .shead button:hover { background: var(--bx-control-hover, #33353F); }

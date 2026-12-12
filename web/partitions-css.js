@@ -8,7 +8,7 @@ import { css } from '/vendor/lit-all.min.js';
 
 export const pageCss = css`
   :host {
-    display: block; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif);
+    display: block; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
     --pt-part: var(--bx-part, #3FB5A3); --pt-line: var(--bx-border, #33353F); --pt-muted: var(--bx-muted, #A3A6B6);
     --pt-panel: var(--bx-panel, #1F2028); --pt-panel2: var(--bx-panel-2, #262730); --pt-red: var(--bx-danger, #FF7A7A);
     --pt-amber: var(--bx-warn, #F2994A); --pt-green: var(--bx-ok, #A3CF5E); --pt-accent: var(--bx-accent, #8C9BFF);
@@ -18,18 +18,18 @@ export const pageCss = css`
   main { max-width: 920px; margin: 0 auto; padding: 24px 16px 64px; }
   header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
   header .grow { flex: 1; }
-  h1 { font: var(--bx-font-heading, 600 20px/26px "Bricolage Grotesque", "Arial Black", system-ui, sans-serif);
-    letter-spacing: var(--bx-tracking-heading, -0.01em); margin: 0; display: flex; align-items: center; gap: 8px; }
-  h2 { font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); margin: 28px 0 8px; display: flex; align-items: baseline; gap: 8px; }
-  h2 .n { color: var(--pt-muted); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); font-variant-numeric: tabular-nums; }
-  h3 { font: inherit; font-weight: 600; font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); margin: 0; overflow-wrap: anywhere; }
+  h1 { font: var(--bx-font-heading, 600 21px/26px "Atkinson Hyperlegible Next Display", system-ui, sans-serif);
+    letter-spacing: var(--bx-tracking-heading, 0em); margin: 0; display: flex; align-items: center; gap: 8px; }
+  h2 { font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); margin: 28px 0 8px; display: flex; align-items: baseline; gap: 8px; }
+  h2 .n { color: var(--pt-muted); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-variant-numeric: tabular-nums; }
+  h3 { font: inherit; font-weight: 600; font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); margin: 0; overflow-wrap: anywhere; }
   p { margin: 8px 0; }
   a { color: var(--bx-link, #8C9BFF); text-decoration: none; }
   a:hover { text-decoration: underline; }
-  code, .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: 0.92em; overflow-wrap: anywhere;
+  code, .mono { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-size: 0.92em; overflow-wrap: anywhere;
     font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
   .muted { color: var(--pt-muted); }
-  .small, .who, .empty, .toc, summary { font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+  .small, .who, .empty, .toc, summary { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .who { color: var(--pt-muted); }
   .lead { color: var(--pt-muted); max-width: 70ch; }
   .mark { width: 16px; height: 16px; flex: none; }
@@ -49,7 +49,7 @@ export const pageCss = css`
   .head .grow { flex: 1; }
   /* a badge: square, 20px, micro caps, 1px border */
   .chip { display: inline-flex; align-items: center; box-sizing: border-box; height: 20px; padding: 0 6px; white-space: nowrap;
-    font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase;
+    font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
     border: 1px solid var(--pt-line); border-radius: var(--bx-radius, 2px); color: var(--pt-muted); }
   .chip.part { color: var(--pt-part); border-color: currentColor; }
   .chip.warn { color: var(--pt-amber); border-color: currentColor; background: var(--bx-warn-bg, #382F2C); }
@@ -62,7 +62,7 @@ export const pageCss = css`
   /* buttons (product-ui §6): secondary by default; .primary the accent with
      its ink; .danger the destructive outline; .link a quiet text button */
   button { box-sizing: border-box; min-height: var(--bx-control-h, 28px); background: var(--pt-panel); border: 1px solid var(--bx-border-strong, #666A7E);
-    border-radius: var(--bx-radius, 2px); color: inherit; font: inherit; font-weight: 600; padding: 0 11px; cursor: pointer; }
+    border-radius: var(--bx-radius, 2px); color: inherit; font: inherit; letter-spacing: inherit; font-weight: 600; padding: 0 11px; cursor: pointer; }
   button:hover:not(:disabled) { background: var(--bx-hover, #2A2B34); }
   button:disabled { opacity: .5; cursor: default; }
   button.primary { background: var(--pt-accent); border-color: var(--pt-accent); color: var(--bx-accent-ink, #0B0C12); }
@@ -71,9 +71,9 @@ export const pageCss = css`
   button.link { min-height: 0; background: none; border: 0; padding: 0; font-weight: 400; color: var(--bx-link, #8C9BFF); }
   button.link:hover:not(:disabled) { background: none; text-decoration: underline; }
   input, select { box-sizing: border-box; min-height: var(--bx-control-h, 28px); background: var(--pt-panel); border: 1px solid var(--bx-border-strong, #666A7E);
-    border-radius: var(--bx-radius, 2px); color: inherit; font: inherit; padding: 0 8px; min-width: 0; }
+    border-radius: var(--bx-radius, 2px); color: inherit; font: inherit; letter-spacing: inherit; padding: 0 8px; min-width: 0; }
   input::placeholder { color: var(--bx-subtle, #8E91A2); opacity: 1; }
-  input.mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
+  input.mono { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
   input[type=checkbox] { min-height: 0; accent-color: var(--pt-accent); }
   input[type=number] { width: 4.5em; font-variant-numeric: tabular-nums; }
   label { display: inline-flex; gap: 6px; align-items: center; }
@@ -90,7 +90,7 @@ export const pageCss = css`
   summary:hover { color: inherit; }
   table { border-collapse: collapse; width: 100%; margin-top: 8px; font-variant-numeric: tabular-nums; }
   th, td { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--pt-line); vertical-align: top; overflow-wrap: anywhere; }
-  th { color: var(--pt-muted); font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em);
+  th { color: var(--pt-muted); font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
     text-transform: uppercase; border-bottom: 2px solid var(--bx-text, #E9EAF0); }
   td.n, th.n { text-align: right; white-space: nowrap; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

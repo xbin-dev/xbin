@@ -62,7 +62,7 @@ function savedFontSize() {
 }
 function sizeOf(el) {
   const n = parseFloat(token('--bx-term-size', el));
-  return n >= 7 && n <= 28 ? n : 12;
+  return n >= 7 && n <= 28 ? n : 13;
 }
 
 export class BxLogs extends HTMLElement {
@@ -89,19 +89,19 @@ export class BxLogs extends HTMLElement {
           /* the face xterm reads (#start): the --bx-mono token, Night's where a
              document has no theme.css */
           .host{height:100%; background:var(--bx-term-bg, #0B0C12);
-            font-family:var(--bx-mono, "JetBrains Mono", ui-monospace, monospace)}
+            font-family:var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing:var(--bx-tracking-code, -0.025em)}
           /* as the terminal: 8px 12px around the screen (fit measures inside
              it), ligatures off */
           .host .xterm{padding:8px 12px; font-variant-ligatures:none; font-feature-settings:"liga" 0, "calt" 0}
           .badge{position:absolute; top:6px; right:12px; z-index:6; box-sizing:border-box; height:20px; padding:0 6px;
             display:inline-flex; align-items:center; white-space:nowrap; pointer-events:none;
-            font:var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing:var(--bx-tracking-micro, 0.06em);
+            font:var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing:var(--bx-tracking-micro, 0.09em);
             text-transform:uppercase; color:var(--bx-muted, #A3A6B6); background:var(--bx-panel, #1F2028);
             border:1px solid var(--bx-border, #33353F); border-radius:var(--bx-radius, 2px);}
           .corner{position:absolute; top:6px; right:12px; z-index:6; display:flex; gap:6px; align-items:center}
           .corner .badge{position:static}
           .part{box-sizing:border-box; height:24px; max-width:40ch; padding:0 6px; cursor:pointer;
-            font:var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); color:var(--bx-text, #E9EAF0);
+            font:var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing:var(--bx-tracking-meta, 0.03em); color:var(--bx-text, #E9EAF0);
             background:var(--bx-panel, #1F2028); border:1px solid var(--bx-border-strong, #666A7E); border-radius:var(--bx-radius, 2px)}
           .part:focus-visible{outline:var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset:var(--bx-focus-offset, 2px);
             box-shadow:var(--bx-focus-halo, 0 0 0 2px #0B0C12)}

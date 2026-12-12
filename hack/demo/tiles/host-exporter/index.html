@@ -10,11 +10,11 @@
     html, body { margin: 0; height: 100%; }
     body { display: grid; grid-template-rows: auto 1fr; }
     header { display: flex; align-items: baseline; gap: 10px; padding: 12px 16px 8px; border-bottom: 1px solid var(--bx-border); }
-    header b { font: var(--bx-font-title); }
-    header span { font: var(--bx-font-meta); color: var(--bx-muted); }
+    header b { font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); }
+    header span { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
     /* the exposition text, highlighted like code: help and type lines as
        comments, a sample's name, its labels and its value */
-    pre { margin: 0; padding: 12px 16px; overflow: auto; font: var(--bx-font-code); background: var(--bx-code-bg); color: var(--bx-text); }
+    pre { margin: 0; padding: 12px 16px; overflow: auto; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); background: var(--bx-code-bg); color: var(--bx-text); }
     pre .c { color: var(--bx-syn-comment); }
     pre .l { color: var(--bx-syn-attr); }
     pre .v { color: var(--bx-syn-number); }

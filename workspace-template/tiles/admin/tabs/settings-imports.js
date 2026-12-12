@@ -53,7 +53,7 @@ export class BxAdminImports extends LitElement {
   };
   static styles = [base, css`
     section { max-width: 760px; margin-bottom: 18px; }
-    section > h3 { margin: 0 0 4px; font: inherit; font-weight: 600; }
+    section > h3 { margin: 0 0 4px; font: inherit; letter-spacing: inherit; font-weight: 600; }
     .hint { color: var(--bx-muted); }
     .card { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: var(--bx-pad); background: var(--bx-panel); margin: 8px 0 12px; max-width: 620px; }
     .form { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 12px; align-items: center; }
@@ -61,21 +61,21 @@ export class BxAdminImports extends LitElement {
     .radios { display: flex; flex-wrap: wrap; gap: 4px 16px; }
     .radios label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
     .radios input { margin: 0; accent-color: var(--bx-accent); }
-    select { box-sizing: border-box; min-height: var(--bx-control-h); padding: 0 6px; font: inherit; color: var(--bx-text);
+    select { box-sizing: border-box; min-height: var(--bx-control-h); padding: 0 6px; font: inherit; letter-spacing: inherit; color: var(--bx-text);
       background: var(--bx-panel); border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); }
-    .form .sub { grid-column: 2; color: var(--bx-muted); font: var(--bx-font-meta); }
+    .form .sub { grid-column: 2; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
     .form label.sw { display: inline-flex; gap: 8px; align-items: baseline; cursor: pointer; }
     .form label.sw input { margin: 0; accent-color: var(--bx-accent); }
     .bad { display: flex; gap: 6px; align-items: baseline; color: var(--bx-danger); margin: 8px 0; }
-    .said { color: var(--bx-muted); font: var(--bx-font-meta); min-height: 16px; }
+    .said { color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); min-height: 16px; }
     td .src { overflow-wrap: anywhere; }
     td.st { white-space: nowrap; }
     .st bx-icon { --bx-icon-size: 12px; margin-right: 4px; }
     .st.ok bx-icon { color: var(--bx-ok); } .st.info bx-icon { color: var(--bx-info); } .st.warn bx-icon { color: var(--bx-warn); } .st.danger bx-icon { color: var(--bx-danger); }
     td.acts { white-space: nowrap; text-align: right; }
     .empty { color: var(--bx-muted); padding: 8px 0; }
-    .card > h4 { margin: 0 0 2px; font: inherit; font-weight: 600; }
-    .card > .sub, .ph .sub { display: block; color: var(--bx-muted); font: var(--bx-font-meta); }
+    .card > h4 { margin: 0 0 2px; font: inherit; letter-spacing: inherit; font-weight: 600; }
+    .card > .sub, .ph .sub { display: block; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
     ul.hosts { list-style: none; margin: 8px 0; padding: 0; border-top: 1px solid var(--bx-border); }
     ul.hosts li { display: flex; gap: 8px; align-items: center; justify-content: space-between; min-height: var(--bx-control-h); padding: 2px 0;
       border-bottom: 1px solid var(--bx-border); }

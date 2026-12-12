@@ -50,7 +50,7 @@ export class BxBindings extends LitElement {
   static styles = [scrollCss, css`
     :host {
       display: block;
-      font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif);
+      font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
       color: var(--bx-text, #E9EAF0);
     }
     /* on a tile's window the shell's popover is the card */
@@ -68,18 +68,18 @@ export class BxBindings extends LitElement {
     }
     h4 {
       margin: 4px 0 8px; color: var(--bx-muted, #A3A6B6);
-      font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif);
-      letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase;
+      font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif);
+      letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
     }
     /* a narrow panel (a phone): the provider's picker takes a line of its
        own rather than shrink to "apps/egress-appr…" */
     .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: var(--bx-row, 28px); padding: 4px 0;
       border-top: 1px solid var(--bx-border, #33353F); }
-    .who { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
+    .who { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
     .slot { font-weight: 600; }
-    .kind { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .kind { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     select, input {
-      box-sizing: border-box; min-width: 0; min-height: var(--bx-control-h, 28px); font: inherit; padding: 0 8px;
+      box-sizing: border-box; min-width: 0; min-height: var(--bx-control-h, 28px); font: inherit; letter-spacing: inherit; padding: 0 8px;
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
       background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0);
     }
@@ -92,7 +92,7 @@ export class BxBindings extends LitElement {
       box-sizing: border-box; min-height: var(--bx-control-h, 28px); padding: 0 11px; cursor: pointer;
       background: var(--bx-accent, #8C9BFF); color: var(--bx-accent-ink, #0B0C12);
       border: 1px solid var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px);
-      font: inherit; font-weight: 600;
+      font: inherit; letter-spacing: inherit; font-weight: 600;
     }
     button:hover:not(:disabled) { background: var(--bx-accent-hover, #A9B4FF); border-color: var(--bx-accent-hover, #A9B4FF); }
     button:disabled { opacity: .5; cursor: default; }

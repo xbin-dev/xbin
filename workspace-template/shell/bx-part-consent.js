@@ -126,14 +126,14 @@ export class BxPartConsent extends LitElement {
   };
 
   static styles = [baseCss, css`
-    :host { display: block; font: var(--bx-font, 13px/18px system-ui, sans-serif); color: var(--bx-text, #E9EAF0);
+    :host { display: block; font: var(--bx-font, 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-text, #E9EAF0);
       --bx-part-c: var(--bx-part, #3FB5A3); }
     :host([hidden]) { display: none; } /* nothing to answer: no box, so the strip's gap doesn't move the canvas */
     /* the partition marker's hue as the panel's 3 px rule: what the asks are about */
     .panel { background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border, #33353F);
       border-left: 3px solid var(--bx-part-c); border-radius: var(--bx-radius, 2px); padding: 8px 12px; }
     :host([tile]) .panel { background: transparent; border: 0; border-left: 3px solid var(--bx-part-c); padding: 0 0 0 10px; }
-    h4 { margin: 0 0 4px; font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase;
+    h4 { margin: 0 0 4px; font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
       color: var(--bx-muted, #A3A6B6); }
     .ask { padding: 4px 0; }
     .ask + .ask, .ask + .done, .done + .done { border-top: 1px solid var(--bx-border, #33353F); }

@@ -424,13 +424,13 @@ style.textContent = `
   .projs-page .ptask { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 8px; margin-bottom: 6px; background: var(--bx-panel); cursor: pointer; min-width: 0; }
   .projs-page .ptask:hover { border-color: var(--bx-border-strong); }
   .projs-page .pth { display: flex; gap: 5px; align-items: baseline; min-width: 0; }
-  .projs-page .ptn { color: var(--bx-muted); font: var(--bx-font-meta); font-family: var(--bx-mono); flex: none; }
+  .projs-page .ptn { color: var(--bx-muted); font: var(--bx-font-meta); font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); flex: none; }
   .projs-page .ptt { font-weight: 600; overflow-wrap: anywhere; }
-  .projs-page .ptm, .projs-page .ptc { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 4px; font: var(--bx-font-meta); }
-  .projs-page .ptr { margin-top: 4px; font: var(--bx-font-meta); color: var(--bx-muted); overflow-wrap: anywhere; }
+  .projs-page .ptm, .projs-page .ptc { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 4px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+  .projs-page .ptr { margin-top: 4px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); overflow-wrap: anywhere; }
   .projs-page .ptr.ptneeds { color: var(--bx-warn); }
   .projs-page .pta { display: flex; gap: 4px; margin-top: 6px; }
-  .projs-page .ptb { display: flex; align-items: center; gap: 4px; font-size: var(--bx-mono-size, 12px); color: var(--bx-muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .projs-page .ptb { display: flex; align-items: center; gap: 4px; font-size: var(--bx-mono-size, 13px); color: var(--bx-muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .badge.pchip { color: var(--bx-muted); }
   .pws { margin: 6px 0; color: var(--bx-muted); }
   .pws[data-tone="run"] { color: var(--bx-info); }
@@ -447,7 +447,7 @@ style.textContent = `
   .projs-page .pissue .pin { color: var(--bx-muted); flex: none; }
   .projs-page .pissue .pibody { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 3px 6px; }
   .projs-page .pissue .pititle { font-weight: 600; overflow-wrap: anywhere; }
-  .projs-page .untrusted { flex-basis: 100%; color: var(--bx-muted); font: var(--bx-font-meta); white-space: pre-wrap; overflow-wrap: anywhere;
+  .projs-page .untrusted { flex-basis: 100%; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); white-space: pre-wrap; overflow-wrap: anywhere;
     border-left: 2px solid var(--bx-border); padding-left: 8px; max-height: 4.5em; overflow: hidden; }
   .projs-page .pflash { margin: 6px 0; }
 `;

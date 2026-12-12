@@ -183,11 +183,19 @@ MARKED=15.0.12
 HLJS=11.11.1
 QRCODE=2.0.4
 # Fonts (SIL OFL 1.1; each family's licence beside its files as
-# fonts/OFL-<family>.txt). Instrument Sans and Bricolage Grotesque are
-# Google Fonts' static instances, split latin / latin-ext (theme.css's
-# unicode-range rules), as @fontsource publishes them; JetBrains Mono is the
-# upstream webfont with its full character set (box drawing, blocks,
-# arrows: what terminals draw).
+# fonts/OFL-<family>.txt; D305). Atkinson Hyperlegible Next and Atkinson
+# Hyperlegible Mono are Google Fonts' variable fonts (wght 200-800), split
+# latin / latin-ext (theme.css's unicode-range rules), upright and italic,
+# as @fontsource-variable publishes them: theme.css declares each family as
+# the cuts the design draws in. JetBrains Mono is the upstream webfont with
+# its full character set (box drawing, blocks, arrows, Greek, Cyrillic):
+# what Atkinson Mono, Latin only, leaves to the next family in the stack.
+# Instrument Sans and Bricolage Grotesque (Google Fonts' static instances,
+# as @fontsource publishes them) were the product's faces before D305: the
+# product no longer draws in them, and they stay served for a document that
+# names them (docs/compat.md rule 3: a /vendor/ URL served once stays).
+FONTSOURCE_ATKINSON_NEXT=5.3.1     # @fontsource-variable/atkinson-hyperlegible-next
+FONTSOURCE_ATKINSON_MONO=5.3.1     # @fontsource-variable/atkinson-hyperlegible-mono
 FONTSOURCE_INSTRUMENT_SANS=5.3.0   # @fontsource/instrument-sans: Google Fonts v4
 FONTSOURCE_BRICOLAGE=5.3.0         # @fontsource/bricolage-grotesque: Google Fonts v9
 JETBRAINS_MONO=2.304
@@ -209,9 +217,24 @@ curl -fsSL "https://cdn.jsdelivr.net/npm/qrcode-generator@${QRCODE}/dist/qrcode.
 
 F="$V/fonts"
 mkdir -p "$F"
+AN="https://cdn.jsdelivr.net/npm/@fontsource-variable/atkinson-hyperlegible-next@${FONTSOURCE_ATKINSON_NEXT}"
+AM="https://cdn.jsdelivr.net/npm/@fontsource-variable/atkinson-hyperlegible-mono@${FONTSOURCE_ATKINSON_MONO}"
 IS="https://cdn.jsdelivr.net/npm/@fontsource/instrument-sans@${FONTSOURCE_INSTRUMENT_SANS}"
 BG="https://cdn.jsdelivr.net/npm/@fontsource/bricolage-grotesque@${FONTSOURCE_BRICOLAGE}"
 JB="https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono@v${JETBRAINS_MONO}"
+for fam in next mono; do
+  [ "$fam" = next ] && base=$AN || base=$AM
+  curl -fsSL "$base/files/atkinson-hyperlegible-$fam-latin-wght-normal.woff2" -o "$F/atkinson-hyperlegible-$fam.woff2"
+  curl -fsSL "$base/files/atkinson-hyperlegible-$fam-latin-ext-wght-normal.woff2" -o "$F/atkinson-hyperlegible-$fam-ext.woff2"
+  curl -fsSL "$base/files/atkinson-hyperlegible-$fam-latin-wght-italic.woff2" -o "$F/atkinson-hyperlegible-$fam-italic.woff2"
+  curl -fsSL "$base/files/atkinson-hyperlegible-$fam-latin-ext-wght-italic.woff2" -o "$F/atkinson-hyperlegible-$fam-italic-ext.woff2"
+  curl -fsSL "$base/LICENSE" -o "$F/OFL-atkinson-hyperlegible-$fam.txt"
+done
+curl -fsSL "$JB/fonts/webfonts/JetBrainsMono-Regular.woff2" -o "$F/jetbrains-mono-400.woff2"
+curl -fsSL "$JB/fonts/webfonts/JetBrainsMono-Medium.woff2" -o "$F/jetbrains-mono-500.woff2"
+curl -fsSL "$JB/fonts/webfonts/JetBrainsMono-Bold.woff2" -o "$F/jetbrains-mono-700.woff2"
+curl -fsSL "$JB/OFL.txt" -o "$F/OFL-jetbrains-mono.txt"
+# the faces from before D305, kept served
 for w in 400 600; do
   curl -fsSL "$IS/files/instrument-sans-latin-$w-normal.woff2" -o "$F/instrument-sans-$w.woff2"
   curl -fsSL "$IS/files/instrument-sans-latin-ext-$w-normal.woff2" -o "$F/instrument-sans-$w-ext.woff2"
@@ -222,12 +245,8 @@ for w in 600 800; do
   curl -fsSL "$BG/files/bricolage-grotesque-latin-$w-normal.woff2" -o "$F/bricolage-grotesque-$w.woff2"
   curl -fsSL "$BG/files/bricolage-grotesque-latin-ext-$w-normal.woff2" -o "$F/bricolage-grotesque-$w-ext.woff2"
 done
-curl -fsSL "$JB/fonts/webfonts/JetBrainsMono-Regular.woff2" -o "$F/jetbrains-mono-400.woff2"
-curl -fsSL "$JB/fonts/webfonts/JetBrainsMono-Medium.woff2" -o "$F/jetbrains-mono-500.woff2"
-curl -fsSL "$JB/fonts/webfonts/JetBrainsMono-Bold.woff2" -o "$F/jetbrains-mono-700.woff2"
 curl -fsSL "$IS/LICENSE" -o "$F/OFL-instrument-sans.txt"
 curl -fsSL "$BG/LICENSE" -o "$F/OFL-bricolage-grotesque.txt"
-curl -fsSL "$JB/OFL.txt" -o "$F/OFL-jetbrains-mono.txt"
 
 # Each font's url() in web/theme.css carries its version (?v=, the first 8
 # hex digits of its SHA-256): xbind serves a font asked for with its own
@@ -246,4 +265,4 @@ vendor_cm
 pin
 
 echo "vendored: lit@$LIT xterm@$XTERM addon-fit@$XTERM_FIT addon-web-links@$XTERM_WEBLINKS marked@$MARKED highlight.js@$HLJS qrcode-generator@$QRCODE"
-echo "fonts: instrument-sans@$FONTSOURCE_INSTRUMENT_SANS bricolage-grotesque@$FONTSOURCE_BRICOLAGE (@fontsource) jetbrains-mono@$JETBRAINS_MONO"
+echo "fonts: atkinson-hyperlegible-next@$FONTSOURCE_ATKINSON_NEXT atkinson-hyperlegible-mono@$FONTSOURCE_ATKINSON_MONO (@fontsource-variable) jetbrains-mono@$JETBRAINS_MONO; kept: instrument-sans@$FONTSOURCE_INSTRUMENT_SANS bricolage-grotesque@$FONTSOURCE_BRICOLAGE (@fontsource)"

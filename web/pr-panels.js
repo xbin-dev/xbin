@@ -60,7 +60,7 @@ async function prApi(path, body) {
 export const badgeCss = css`
   /* a status badge: square, 20px, micro caps, the status icon, word and tint */
   .st { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; height: 20px; padding: 0 6px; white-space: nowrap;
-    font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase;
+    font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
     border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); color: var(--bx-muted, #A3A6B6); }
   .st bx-icon { --bx-icon-size: 12px; }
   .st.open { color: var(--bx-info, #A9B4C6); background: var(--bx-info-bg, #30323B); border-color: currentColor; }
@@ -84,12 +84,12 @@ export class BxPrList extends LitElement {
     .tabs button:hover { color: var(--bx-text, #E9EAF0); }
     .tabs button.on { color: var(--bx-text, #E9EAF0); font-weight: 600; border-bottom-color: var(--bx-accent, #8C9BFF); }
     .pr { display: block; box-sizing: border-box; width: 100%; padding: 7px 10px; border: 0; margin: 0; background: none; text-align: left;
-      color: var(--bx-text, #E9EAF0); cursor: pointer; border-bottom: 1px solid var(--bx-border, #33353F); font: inherit; white-space: normal; }
+      color: var(--bx-text, #E9EAF0); cursor: pointer; border-bottom: 1px solid var(--bx-border, #33353F); font: inherit; letter-spacing: inherit; white-space: normal; }
     .pr:hover { background: var(--bx-hover, #2A2B34); }
     .pr.on { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); box-shadow: inset 2px 0 0 var(--bx-accent, #8C9BFF); }
     .pr .t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
     .pr .m { display: flex; gap: 6px; align-items: center; margin-top: 2px; color: var(--bx-muted, #A3A6B6);
-      font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); font-variant-numeric: tabular-nums; }
+      font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-variant-numeric: tabular-nums; }
     .pr .m .st { margin-left: auto; }
   `];
 
@@ -151,27 +151,27 @@ export class BxPrView extends LitElement {
   static styles = [scrollCss, codeCss, badgeCss, css`
     /* UI text in the UI face; patches, commands and ids in the code face (D184) */
     :host { display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box;
-      font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif); color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); }
-    button, input { font: inherit; }
+      font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); }
+    button, input { font: inherit; letter-spacing: inherit; }
     :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: calc(-1 * var(--bx-focus-width, 3px)); }
     .main { flex: 1; overflow: auto; min-height: 0; }
     .head { position: sticky; top: 0; z-index: 2; background: var(--bx-panel, #1F2028); border-bottom: 1px solid var(--bx-border, #33353F); padding: 8px 12px; }
-    .head .ttl { font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); overflow-wrap: anywhere; }
-    .head .sub { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif);
+    .head .ttl { font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); overflow-wrap: anywhere; }
+    .head .sub { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
       font-variant-numeric: tabular-nums; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
     .head .sub .stat { margin-left: auto; white-space: nowrap; }
-    .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); }
+    .mono { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
     .msg { padding: 8px 12px; white-space: pre-wrap; border-bottom: 1px solid var(--bx-border, #33353F); }
     .apply { margin: 8px 12px; padding: 8px 12px; background: var(--bx-panel-2, #262730);
       border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); color: var(--bx-muted, #A3A6B6); }
-    .apply code { color: var(--bx-text, #E9EAF0); user-select: all; font: var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace); }
+    .apply code { color: var(--bx-text, #E9EAF0); user-select: all; font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
     .apply .warn { color: var(--bx-warn, #F2994A); }
     .apply .warn bx-icon { margin-right: 4px; }
-    pre, code { font: var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace); }
+    pre, code { font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
     pre.diff { margin: 0; padding: 8px 12px; white-space: pre; tab-size: 4; background: var(--bx-code-bg, #16171D); }
     .thread { border-top: 1px solid var(--bx-border, #33353F); padding: 4px 12px 8px; }
     .ev { margin-top: 8px; }
-    .ev .who { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .ev .who { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .ev .body { white-space: pre-wrap; }
     .ev.state .body { color: var(--bx-muted, #A3A6B6); font-style: italic; }
     .actions { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--bx-border, #33353F); background: var(--bx-panel, #1F2028); }

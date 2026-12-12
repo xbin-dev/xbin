@@ -30,23 +30,23 @@ export class BxApiDocs extends LitElement {
   // square badges in words (a capability's weight in a status colour), paths
   // in ink and the code font, links in prose in the link colour.
   static styles = [scrollCss, css`
-    :host { display: block; font: var(--bx-font); color: var(--bx-text); background: var(--bx-panel); }
-    input { font: inherit; }
+    :host { display: block; font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); color: var(--bx-text); background: var(--bx-panel); }
+    input { font: inherit; letter-spacing: inherit; }
     ::placeholder { color: var(--bx-subtle); opacity: 1; }
     :focus-visible { outline: var(--bx-focus-outline); outline-offset: var(--bx-focus-offset); box-shadow: var(--bx-focus-halo); }
     .top { position: sticky; top: 0; z-index: 1; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
            padding: 8px var(--bx-pad); border-bottom: 1px solid var(--bx-border); background: var(--bx-panel); }
-    .top h2 { margin: 0; font: var(--bx-font-title); }
+    .top h2 { margin: 0; font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); }
     .top .spacer { flex: 1; }
     .top input { flex: 0 1 240px; box-sizing: border-box; min-height: var(--bx-control-h); background: var(--bx-panel);
       border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); padding: 4px 8px; color: var(--bx-text); }
     a { color: var(--bx-link); text-decoration: none; }
     a:hover { text-decoration: underline; }
     .body { padding: 8px var(--bx-pad) 24px; }
-    .intro { font: var(--bx-font-body); color: var(--bx-text); border: 1px solid var(--bx-border);
+    .intro { font: var(--bx-font-body); letter-spacing: var(--bx-tracking-body); color: var(--bx-text); border: 1px solid var(--bx-border);
       border-radius: var(--bx-radius); padding: 4px var(--bx-pad); margin: 12px 0 16px; background: var(--bx-panel-2); }
-    .intro h2 { font: var(--bx-font-title); margin: 12px 0 4px; }
-    .intro code { font: var(--bx-font-code); background: var(--bx-code-bg);
+    .intro h2 { font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); margin: 12px 0 4px; }
+    .intro code { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); background: var(--bx-code-bg);
       border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 0 4px; }
     .intro ul { margin: 4px 0; padding-left: 18px; }
     h3.tag { font: var(--bx-font-micro); text-transform: uppercase; letter-spacing: var(--bx-tracking-micro); color: var(--bx-muted);
@@ -56,10 +56,10 @@ export class BxApiDocs extends LitElement {
     .op .row:hover { background: var(--bx-hover); }
     /* the method: a square badge, mono, in ink (DELETE in the danger colour) */
     .m { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: 20px; min-width: 56px;
-      padding: 0 6px; font: var(--bx-font-code); font-weight: 700; text-transform: uppercase;
+      padding: 0 6px; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); font-weight: 700; text-transform: uppercase;
       border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); color: var(--bx-text); }
     .m.delete { color: var(--bx-danger); border-color: var(--bx-danger); }
-    .path { font: var(--bx-font-code); }
+    .path { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     .op .sum { color: var(--bx-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .op .spacer { flex: 1; }
     .cap { box-sizing: border-box; display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
@@ -70,15 +70,15 @@ export class BxApiDocs extends LitElement {
     .cap.danger { color: var(--bx-danger); border-color: var(--bx-danger); }
     .detail { border-top: 1px solid var(--bx-border); padding: 8px 12px; background: var(--bx-panel-2); }
     .detail .desc :first-child { margin-top: 0; }
-    .detail code { font: var(--bx-font-code); }
+    .detail code { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     .detail h5 { margin: 12px 0 4px; font: var(--bx-font-micro); text-transform: uppercase; letter-spacing: var(--bx-tracking-micro); color: var(--bx-muted); }
     table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
     th { text-align: left; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase;
       color: var(--bx-muted); padding: 4px 8px 4px 0; border-bottom: 2px solid var(--bx-text); }
     td { padding: 4px 8px 4px 0; border-top: 1px solid var(--bx-border); vertical-align: top; }
-    .mono { font: var(--bx-font-code); }
+    .mono { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     .muted { color: var(--bx-muted); }
-    .hint { font: var(--bx-font-meta); }
+    .hint { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
     .req { color: var(--bx-text); font-weight: 600; } /* required is a fact, not a danger */
     .err { display: flex; gap: 6px; align-items: baseline; color: var(--bx-danger); padding: 20px var(--bx-pad); }
   `];

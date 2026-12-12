@@ -7,17 +7,17 @@
 import { css } from '/vendor/lit-all.min.js';
 
 export const chromeCss = css`
-  :host { color: var(--bx-text, #E9EAF0); font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif); }
+  :host { color: var(--bx-text, #E9EAF0); font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
   * { box-sizing: border-box; }
   h2, h3, p { margin: 0; }
-  h2 { font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); }
-  h3 { font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em);
+  h2 { font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
+  h3 { font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
     text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
   .muted { color: var(--bx-muted, #A3A6B6); }
-  .small { font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
-  .mono { font: var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace); overflow-wrap: anywhere; }
+  .small { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+  .mono { font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); overflow-wrap: anywhere; }
   .err { color: var(--bx-danger, #FF7A7A); }
-  button { font: inherit; font-weight: 600; min-height: var(--bx-control-h, 28px); padding: 4px 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  button { font: inherit; letter-spacing: inherit; font-weight: 600; min-height: var(--bx-control-h, 28px); padding: 4px 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
     border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); }
   button:hover:not(:disabled) { background: var(--bx-hover, #2A2B34); }
   button:disabled, button[aria-disabled="true"] { opacity: .5; cursor: default; }
@@ -32,11 +32,11 @@ export const chromeCss = css`
   button.quiet { border-color: transparent; background: none; }
   button.link { border: 0; background: none; padding: 0; min-height: 0; color: var(--bx-link, #8C9BFF); font-weight: 400; }
   button.link:hover:not(:disabled) { background: none; text-decoration: underline; }
-  input, select, textarea { font: inherit; color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E);
+  input, select, textarea { font: inherit; letter-spacing: inherit; color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E);
     border-radius: var(--bx-radius, 2px); min-height: var(--bx-control-h, 28px); padding: 4px 8px; }
   input[type=radio], input[type=checkbox] { min-height: 0; padding: 0; accent-color: var(--bx-accent, #8C9BFF); }
   .tag { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; height: 18px; white-space: nowrap; border: 1px solid var(--bx-border-strong, #666A7E);
-    border-radius: var(--bx-radius, 2px); font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+    border-radius: var(--bx-radius, 2px); font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
   .tag.ok { color: var(--bx-ok, #A3CF5E); border-color: currentColor; background: var(--bx-ok-bg, #2F352E); }
   .tag.warn { color: var(--bx-warn, #F2994A); border-color: currentColor; background: var(--bx-warn-bg, #382F2C); }
   /* a start's trust line (D230): xbind's own words, warned, with the tick the person makes */
@@ -55,10 +55,10 @@ export const chromeCss = css`
   [data-row="home"] [data-home-warning] { margin-top: 2px; } /* the trust choice's warning, under its label as the fresh one's line is */
   .tag.bad { color: var(--bx-danger, #FF7A7A); border-color: currentColor; background: var(--bx-danger-bg, #3A2B32); }
   .count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; background: var(--bx-accent, #8C9BFF);
-    color: var(--bx-accent-ink, #0B0C12); font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); font-variant-numeric: tabular-nums; }
+    color: var(--bx-accent-ink, #0B0C12); font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-variant-numeric: tabular-nums; }
   /* the agent's own words: always quoted, always labelled */
   .quote { border-left: 2px solid var(--bx-border-strong, #666A7E); padding: 2px 0 2px 12px; }
-  .quote .ql { display: block; font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em);
+  .quote .ql { display: block; font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
     text-transform: uppercase; color: var(--bx-muted, #A3A6B6); margin-bottom: 2px; }
   .quote .qt { white-space: pre-wrap; overflow-wrap: anywhere; font-style: italic; }
   .banner { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); }
@@ -67,7 +67,7 @@ export const chromeCss = css`
   .banner bx-icon { flex: none; margin-top: 1px; }
   /* a character of the agent's text that is never drawn as it is (bidi, zero-width, control): its escape, as a chip */
   .hid { display: inline-block; padding: 0 3px; margin: 0 1px; border: 1px solid var(--bx-warn, #F2994A); border-radius: var(--bx-radius, 2px);
-    background: var(--bx-warn-bg, #382F2C); color: var(--bx-warn, #F2994A); font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif);
+    background: var(--bx-warn-bg, #382F2C); color: var(--bx-warn, #F2994A); font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
     font-style: normal; white-space: nowrap; unicode-bidi: isolate; }
   .hidnote { display: flex; gap: 4px; align-items: center; color: var(--bx-warn, #F2994A); margin-bottom: 2px; }
   /* in place of Allow / Apply while the agent is stopped: why, and that Deny / Reject still work */
@@ -75,17 +75,17 @@ export const chromeCss = css`
   .banner.warn bx-icon { color: var(--bx-warn, #F2994A); } .banner.bad bx-icon { color: var(--bx-danger, #FF7A7A); }
   /* xbin's own bar: inverted, so it reads as the product speaking and not the page under it */
   .xbar { display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: var(--bx-text, #E9EAF0); color: var(--bx-bg, #0B0C12);
-    font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
+    font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
   .xbar .who { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
   /* the sheet's and the review's way out that decides nothing (D266): at the bar's end, in its ink */
   .xbar .xclose { margin: -2px -8px -2px auto; min-height: 24px; min-width: 24px; padding: 0 4px; justify-content: center; border: 0; background: none; color: inherit; }
   .xbar .who ~ .xclose { margin-left: 4px; }
   .xbar .xclose:hover:not(:disabled) { background: none; box-shadow: inset 0 0 0 1px currentColor; }
   .rows { display: grid; grid-template-columns: minmax(72px, max-content) 1fr; gap: 6px 12px; }
-  .rows > dt { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); padding-top: 1px; }
+  .rows > dt { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); padding-top: 1px; }
   .rows > dd { margin: 0; min-width: 0; }
   pre.body { margin: 0; padding: 6px 8px; max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bx-code-bg, #16171D);
-    border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); font: var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace); }
+    border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
   .btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
   .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   .list > li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--bx-border, #33353F); }
@@ -101,12 +101,12 @@ export const chromeCss = css`
   .chips, .parts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
   .parts { gap: 2px 12px; }
   .chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; min-height: 18px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px);
-    font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); white-space: nowrap; }
+    font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); white-space: nowrap; }
   .chip.ok { color: var(--bx-ok, #A3CF5E); border-color: currentColor; } .chip.bad { color: var(--bx-danger, #FF7A7A); border-color: currentColor; }
   .chip.warn { color: var(--bx-warn, #F2994A); border-color: currentColor; }
   /* xbin's standing lines under a brief (D270): one chip-like disclosure, closed until its person opens it */
   details.standing { margin-top: 4px; min-width: 0; } details.standing > summary { list-style: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; min-height: 18px;
-    border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); cursor: pointer; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); cursor: pointer; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   details.standing > summary::-webkit-details-marker { display: none; } details.standing > summary::before { content: '+'; } details.standing[open] > summary::before { content: '−'; }
   details.standing > pre.body { margin-top: 4px; max-height: none; } details.standing > .note { margin-top: 2px; }
   .seg { display: inline-flex; }

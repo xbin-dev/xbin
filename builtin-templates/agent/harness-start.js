@@ -25,16 +25,16 @@ const $ = (id) => document.getElementById(id);
 // What these draw looks like — beside the class picker's (.clspick, .clsmenu in index.html).
 const CSS = `
   /* a coding agent's monogram (CC, CX…): a square tag in the text colour (D184: the accent is for actions) */
-  .kind { font: var(--bx-font-code); font-weight: 600; padding: 0 4px; border-radius: var(--bx-radius); flex: none;
+  .kind { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); font-weight: 600; padding: 0 4px; border-radius: var(--bx-radius); flex: none;
           color: var(--bx-text); border: 1px solid var(--bx-border-strong); }
   .clsmenu .mi.off { opacity: .55; cursor: default; }
   .clsmenu .mi.off:hover { background: none; }
-  .clsmenu .clssec { padding: 8px 12px 4px; color: var(--bx-muted); font: var(--bx-font-meta); border-top: 1px solid var(--bx-border); margin-top: 4px; }
-  .clsmenu .clsempty { padding: 4px 12px 8px; color: var(--bx-muted); font: var(--bx-font-meta); }
+  .clsmenu .clssec { padding: 8px 12px 4px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); border-top: 1px solid var(--bx-border); margin-top: 4px; }
+  .clsmenu .clsempty { padding: 4px 12px 8px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
   .top .hsetup { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 8px 12px; border-radius: var(--bx-radius);
                  background: var(--bx-info-bg); border: 1px solid var(--bx-border); }
   .top .hsetup .tx { flex: 1; min-width: 200px; }
-  .top .hsetup .why { color: var(--bx-muted); font: var(--bx-font-meta); }
+  .top .hsetup .why { color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
   .badge.hchip { text-transform: none; letter-spacing: 0; }
   .badge.hchip .kind { border: 0; padding: 0; }
   .badge.hchip.warn { color: var(--bx-warn); border-color: var(--bx-warn); } .badge.hchip.bad { color: var(--bx-danger); border-color: var(--bx-danger); }

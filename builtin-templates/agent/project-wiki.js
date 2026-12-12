@@ -132,7 +132,7 @@ style.textContent = `
   .projs-page .pwrev { padding: 4px 6px; border-radius: var(--bx-radius); cursor: pointer; }
   .projs-page .pwrev:hover { background: var(--bx-hover); }
   .projs-page .pwrev.on { background: var(--bx-panel-2); box-shadow: inset 2px 0 0 var(--bx-accent); }
-  .projs-page .pwdiff { font-family: var(--bx-mono); font-size: var(--bx-mono-size, 12px); white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0;
+  .projs-page .pwdiff { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); font-size: var(--bx-mono-size, 13px); white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0;
     border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 6px; background: var(--bx-bg); max-height: 480px; overflow: auto; }
   .projs-page .pwl[data-op="add"] { color: var(--bx-ok); background: color-mix(in srgb, var(--bx-ok) 10%, transparent); }
   .projs-page .pwl[data-op="del"] { color: var(--bx-danger); background: color-mix(in srgb, var(--bx-danger) 10%, transparent); }
@@ -142,9 +142,9 @@ style.textContent = `
   .projs-page .pwedit { display: flex; flex-direction: column; gap: 6px; }
   .projs-page .pwedit label { display: flex; flex-direction: column; gap: 2px; }
   .projs-page .pwedit input, .projs-page .pwedit textarea { width: 100%; box-sizing: border-box; }
-  .projs-page .pwedit textarea { font-family: var(--bx-mono); font-size: var(--bx-mono-size, 12px); resize: vertical; }
+  .projs-page .pwedit textarea { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); font-size: var(--bx-mono-size, 13px); resize: vertical; }
   .projs-page .pwconflict { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .projs-page .pwminet { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--bx-mono); font-size: var(--bx-mono-size, 12px); max-height: 200px; overflow: auto;
+  .projs-page .pwminet { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); font-size: var(--bx-mono-size, 13px); max-height: 200px; overflow: auto;
     border-left: 2px solid var(--bx-border); padding-left: 8px; }
   .projs-page .pwbtns { display: flex; align-items: center; gap: 6px; }
   .projs-page .pwfoot { margin-top: 10px; border-top: 1px solid var(--bx-border); padding-top: 6px; }

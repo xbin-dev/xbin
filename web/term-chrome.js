@@ -62,11 +62,11 @@ export const termShadowHTML = () =>
     /* the face and size xterm reads (#start): the tokens, Night's where
        a document has no theme.css */
     .host{height:100%; background:var(--bx-term-bg, #0B0C12);
-      font-family:var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size:var(--bx-term-size, 12px)}
+      font-family:var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing:var(--bx-tracking-code, -0.025em); font-size:var(--bx-term-size, 13px)}
     /* product-ui §7: 8px 12px around the screen (fit measures inside
        it); ligatures off: a program's -> and != are drawn as typed */
     .host .xterm{padding:8px 12px; font-variant-ligatures:none; font-feature-settings:"liga" 0, "calt" 0}
-    button, select{font:inherit}
+    button, select{font:inherit; letter-spacing:inherit}
     :focus-visible{outline:var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset:var(--bx-focus-offset, 2px);
       box-shadow:var(--bx-focus-halo, 0 0 0 2px #0B0C12)}
     .gear, .lag{position:absolute; top:6px; z-index:8; box-sizing:border-box; height:24px; padding:0;
@@ -80,10 +80,10 @@ export const termShadowHTML = () =>
     .tmenu{position:absolute; top:34px; right:12px; z-index:9; min-width:232px; box-sizing:border-box;
       background:var(--bx-panel, #1F2028); color:var(--bx-text, #E9EAF0);
       border:1px solid var(--bx-border, #33353F); border-radius:var(--bx-radius, 2px); padding:8px var(--bx-pad, 12px);
-      box-shadow:var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); font:var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif);}
+      box-shadow:var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); font:var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing:var(--bx-tracking-ui, 0.04em);}
     .tmenu[hidden]{display:none}
-    .tmenu .hd{font:var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif);
-      letter-spacing:var(--bx-tracking-micro, 0.06em); text-transform:uppercase; color:var(--bx-muted, #A3A6B6); margin:0 0 6px;}
+    .tmenu .hd{font:var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif);
+      letter-spacing:var(--bx-tracking-micro, 0.09em); text-transform:uppercase; color:var(--bx-muted, #A3A6B6); margin:0 0 6px;}
     .tmenu .row{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:4px 0;}
     .tmenu select{flex:1; min-width:0; box-sizing:border-box; height:var(--bx-control-h, 28px); padding:0 6px;
       border:1px solid var(--bx-border-strong, #666A7E); border-radius:var(--bx-radius, 2px);
@@ -94,11 +94,11 @@ export const termShadowHTML = () =>
       display:grid; place-items:center; border:1px solid var(--bx-border-strong, #666A7E);
       border-radius:var(--bx-radius, 2px); background:var(--bx-panel, #1F2028); color:var(--bx-text, #E9EAF0); cursor:pointer;}
     .tmenu .step:hover{background:var(--bx-hover, #2A2B34);}
-    .tmenu .pstat{font:var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif);
+    .tmenu .pstat{font:var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing:var(--bx-tracking-meta, 0.03em);
       font-variant-numeric:tabular-nums; color:var(--bx-muted, #A3A6B6); margin:2px 0 0;}
     /* the slow-link chip: predictive echo is drawing what you type */
     .lag{right:42px; display:flex; align-items:center; gap:4px; padding:0 7px; user-select:none;
-      font:var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); font-variant-numeric:tabular-nums;}
+      font:var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing:var(--bx-tracking-meta, 0.03em); font-variant-numeric:tabular-nums;}
     .lag:hover{color:var(--bx-text, #E9EAF0); background:var(--bx-hover, #2A2B34)}
     .lag[hidden]{display:none}
     /* the prediction overlay: a layer over xterm's screen, one span per run

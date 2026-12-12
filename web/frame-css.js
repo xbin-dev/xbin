@@ -14,7 +14,7 @@ import { css } from 'lit';
 export const frameBaseCss = css`
   /* controls in the UI font, the focus ring, placeholders from the tokens
      (a shadow root's own: document rules don't reach in here) */
-  button, input, select, textarea { font: inherit; color: inherit; }
+  button, input, select, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
   :focus-visible:not(iframe) {
     outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px);
     box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12);
@@ -49,7 +49,7 @@ export const frameCss = css`
     position: absolute; inset: 0; z-index: 9; overflow: auto;
     background: var(--bx-code-bg, #16171D);
     color: var(--bx-text, #E9EAF0);
-    font: var(--bx-font-code, 12px/18px ui-monospace, monospace);
+    font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em);
     padding: 10px 12px; margin: 0; white-space: pre-wrap;
     border-top: 2px solid var(--bx-danger, #FF7A7A);
   }
@@ -59,7 +59,7 @@ export const frameCss = css`
   .pop {
     position: fixed; box-sizing: border-box;
     display: flex; flex-direction: column;
-    font: var(--bx-font, 13px/18px system-ui, sans-serif);
+    font: var(--bx-font, 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
     color: var(--bx-text, #E9EAF0);
     background: var(--bx-panel, #1F2028);
     border: 1px solid var(--bx-window-border, #666A7E);

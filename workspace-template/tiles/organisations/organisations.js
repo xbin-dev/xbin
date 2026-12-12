@@ -55,20 +55,20 @@ export class BxOrganisations extends LitElement {
   // product's (28px; .go the primary, .rm the danger outline; a table row's
   // other actions quiet), status as an icon, a word and its colour.
   static styles = [scrollCss, css`
-    :host { display: block; font: var(--bx-font); color: var(--bx-text); padding: var(--bx-pad) var(--bx-pad) 24px; }
-    button, input, select, textarea { font: inherit; }
+    :host { display: block; font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); color: var(--bx-text); padding: var(--bx-pad) var(--bx-pad) 24px; }
+    button, input, select, textarea { font: inherit; letter-spacing: inherit; }
     ::placeholder { color: var(--bx-subtle); opacity: 1; }
     :focus-visible { outline: var(--bx-focus-outline); outline-offset: var(--bx-focus-offset); box-shadow: var(--bx-focus-halo); }
-    h3 { font: var(--bx-font-title); margin: 16px 0 8px; }
+    h3 { font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); margin: 16px 0 8px; }
     h3:first-of-type { margin-top: 2px; }
     .muted { color: var(--bx-muted); }
-    .hint { font: var(--bx-font-meta); }
-    .mono { font-family: var(--bx-mono); font-size: var(--bx-mono-size, 12px); }
-    code { font: var(--bx-font-code); }
+    .hint { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+    .mono { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); font-size: var(--bx-mono-size, 13px); }
+    code { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     /* a tag: square, 20px, a 1px border */
     .pill { box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px;
       vertical-align: middle; border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius);
-      font: var(--bx-font-meta); margin: 1px 2px; white-space: nowrap; }
+      font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); margin: 1px 2px; white-space: nowrap; }
     .pill.on { border-color: var(--bx-text); font-weight: 600; }   /* an org you administer: the key says so */
     .pill.bad { color: var(--bx-danger); border-color: var(--bx-danger); }
     .pill.warn { color: var(--bx-warn); border-color: var(--bx-warn); }

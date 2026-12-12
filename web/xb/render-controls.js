@@ -259,7 +259,7 @@ export const CONTROLS_CSS = css`
   .pk-menu.in-free { background: var(--xb-surface); border-radius: var(--xb-radius); padding: 11px 12px; }
   .pk-menu.in-toolbar { padding: 0 8px; height: 36px; }
   .pk-menu.in-toolbar .pk-val { color: var(--xb-accent-text); font-weight: 600; max-width: 170px; }
-  .pk-label { font: inherit; }
+  .pk-label { font: inherit; letter-spacing: inherit; }
   .pk-seg .pk-label, .pk-inline .pk-label { font: var(--xb-font-footnote); color: var(--xb-muted); padding: 0 4px 6px; }
   .pk-seg.cell .pk-label { padding: 0 0 6px; }
   .pk-inline .pk-label.pk-head { min-height: 0; padding: 10px 16px 6px; }

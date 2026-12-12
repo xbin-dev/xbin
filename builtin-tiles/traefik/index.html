@@ -9,7 +9,7 @@
      page is right in light and dark (D184) — theme.css sets color-scheme. */
   html, body { margin: 0; }
   body.bx { padding: var(--bx-pad); }
-  h1 { font: var(--bx-font-title); margin: 0 0 4px; }
+  h1 { font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); margin: 0 0 4px; }
   h2 { font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase;
        color: var(--bx-muted); margin: 16px 0 8px; }
   .muted { color: var(--bx-muted); }
@@ -21,7 +21,7 @@
   td { height: 32px; box-sizing: border-box; border-top: 1px solid var(--bx-border); }
   th { font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase;
        color: var(--bx-muted); padding-bottom: 4px; border-bottom: 2px solid var(--bx-text); }
-  code, .mono { font: var(--bx-font-code); }
+  code, .mono { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
   body.bx input[type=email] { min-width: 210px; }
   label { margin-right: 12px; display: inline-flex; gap: 6px; align-items: center; }
   form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }

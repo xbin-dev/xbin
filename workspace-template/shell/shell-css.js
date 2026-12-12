@@ -19,7 +19,7 @@ import { scrollCss } from '/vendor/scroll-css.js';
 // ring (a ring inside where a row's container clips it), and placeholders
 // and selected text from the tokens — document rules don't reach in here.
 export const baseCss = css`
-    button, input, select, textarea { font: inherit; color: inherit; }
+    button, input, select, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
     :focus-visible:not(iframe) {
       outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px);
       box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12);
@@ -50,9 +50,9 @@ export const chromeCss = css`
     .lsq.building { border-color: var(--bx-accent, #8C9BFF); animation: bx-build-pulse 1.2s ease-in-out infinite; }
     @keyframes bx-build-pulse { 50% { background: var(--bx-accent, #8C9BFF); } }
     @media (prefers-reduced-motion: reduce) { .lsq.building { animation: none; } }
-    .bchip { flex: none; color: var(--bx-accent, #8C9BFF); font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); white-space: nowrap; }
+    .bchip { flex: none; color: var(--bx-accent, #8C9BFF); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); white-space: nowrap; }
     .lsq.failed { background: transparent; border: 1px solid var(--bx-danger, #FF7A7A); }
-    .lfail { flex: none; font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); font-weight: 600; color: var(--bx-danger, #FF7A7A); }
+    .lfail { flex: none; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-weight: 600; color: var(--bx-danger, #FF7A7A); }
 `;
 
 export const shellCss = [scrollCss, baseCss, chromeCss, css`
@@ -60,7 +60,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
       display: flex; flex-direction: column; height: 100vh;
       background: var(--bx-bg, #0B0C12);
       color: var(--bx-text, #E9EAF0);
-      font: var(--bx-font, 13px/18px system-ui, sans-serif);
+      font: var(--bx-font, 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
     }
 
     /* ---- top bar (product-ui 2): xbin's mark and wordmark or the
@@ -84,17 +84,17 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .logo svg.lockup, .logo svg.word { display: block; flex: none; width: auto; }
     .logo svg.lockup { height: 24px; }
     .logo svg.word { height: 17.5px; }
-    .ws-title { font: var(--bx-font-title, 600 16px/22px system-ui, sans-serif); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
+    .ws-title { font: var(--bx-font-title, 780 17.5px/22px system-ui, sans-serif); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
     .ws-chip {
       display: inline-flex; align-items: center; box-sizing: border-box; height: 20px; padding: 0 6px; white-space: nowrap;
-      font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase;
+      font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
       color: var(--bx-muted, #A3A6B6); border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px);
     }
     .top .spacer { flex: 1; }
     .top a.chip, .top button.chip {
       display: inline-flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box;
       height: var(--bx-control-h, 28px); padding: 0 10px; white-space: nowrap; cursor: pointer; text-decoration: none;
-      font: var(--bx-font-ui, 400 13px/18px system-ui, sans-serif); font-weight: 600;
+      font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); font-weight: 600;
       color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     }
@@ -106,7 +106,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
       display: flex; align-items: center; gap: 8px; flex: none; box-sizing: border-box;
       min-height: var(--bx-elevated-h, 28px); padding: 2px 12px;
       background: var(--bx-elevated-bg, #FFD000); color: var(--bx-elevated-ink, #0B0C12);
-      font: var(--bx-font-ui, 400 13px/18px system-ui, sans-serif);
+      font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
     }
     .viewas .msg { flex: 1; min-width: 0; }
     .viewas b { font-weight: 600; }
@@ -127,7 +127,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .tab {
       position: relative; display: flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box;
       padding: 0 12px; cursor: pointer; white-space: nowrap; user-select: none;
-      font: var(--bx-font-ui, 400 13px/18px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6);
+      font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-muted, #A3A6B6);
       background: transparent; border: 0;
     }
     .tab:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-hover, #2A2B34); }
@@ -144,7 +144,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .tab[draggable="true"] { cursor: grab; }
     .tab .ob {
       display: inline-flex; align-items: center; box-sizing: border-box; height: 18px; padding: 0 5px;
-      font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase;
+      font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
       color: var(--bx-muted, #A3A6B6); border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     }
     .tab .ro, .tab .mode { display: inline-flex; color: var(--bx-muted, #A3A6B6); }
@@ -162,7 +162,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
        (edit). Part of the column, so it never scrolls or floats over content. ---- */
     .orgbar {
       flex: none; display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 36px; padding: 4px 12px;
-      font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif);
+      font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
       color: var(--bx-muted, #A3A6B6); background: var(--bx-panel, #1F2028);
       border-bottom: 1px solid var(--bx-border, #33353F);
     }
@@ -181,7 +181,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .orgbar.routemsg .txt { white-space: normal; }
     .orgbar button.act {
       flex: none; box-sizing: border-box; height: var(--bx-control-h, 28px); padding: 0 10px; white-space: nowrap; cursor: pointer;
-      font: var(--bx-font-ui, 400 13px/18px system-ui, sans-serif); font-weight: 600;
+      font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); font-weight: 600;
       color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     }
@@ -213,7 +213,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     }
     .admin-pop .ahead .t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap; }
     .admin-pop .ahead .t b { font-weight: 600; }
-    .admin-pop .ahead .t .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--bx-font-code, 12px/18px ui-monospace, monospace); color: var(--bx-muted, #A3A6B6); }
+    .admin-pop .ahead .t .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); }
     .admin-pop > bx-tile-admin { flex: 1; min-height: 0; overflow: auto; }
 
     /* ---- tile-spawned pop-out windows: window chrome ---- */
@@ -234,7 +234,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .spawn .shead:active { cursor: grabbing; }
     .spawn .stitle { min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .spawn .sfrom { margin-left: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      font: var(--bx-font-code, 12px/18px ui-monospace, monospace); color: var(--bx-muted, #A3A6B6); }
+      font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); }
     .spawn .sbody { flex: 1; min-height: 0; position: relative; }
 
     /* ---- background context menu ---- */
@@ -247,7 +247,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .alerts { display: flex; flex-direction: column; flex: none; }
     .alert {
       display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 32px; padding: 4px 12px;
-      font: var(--bx-font-ui, 400 13px/18px system-ui, sans-serif); color: var(--bx-text, #E9EAF0);
+      font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-text, #E9EAF0);
       background: var(--st-bg); border-bottom: 1px solid var(--st);
     }
     .alert.warn { --st: var(--bx-warn, #F2994A); --st-bg: var(--bx-warn-bg, #382F2C); }
@@ -256,7 +256,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .alert .lvl { flex: none; font-weight: 600; color: var(--st); }
     .alert .msg { flex: 1; min-width: 0; }
     .alert button.msg {
-      font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 0; cursor: pointer;
+      font: inherit; letter-spacing: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 0; cursor: pointer;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .alert.open button.msg { white-space: normal; }
@@ -273,16 +273,16 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .alert .achoice:hover:not(:disabled) { background: var(--bx-hover, #2A2B34); }
     .alert .achoice.primary { color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF); border-color: var(--bx-accent, #8C9BFF); }
     .alert .achoice:disabled { opacity: 0.5; cursor: default; }
-    .alert .aask { flex: none; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); }
+    .alert .aask { flex: none; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .alert .aopen { flex: none; color: var(--bx-link, #8C9BFF); text-decoration: none; white-space: nowrap; }
     .alert .aopen:hover { text-decoration: underline; }
     .alert.open.act { flex-wrap: wrap; }
-    .alert .awhys { flex-basis: 100%; box-sizing: border-box; padding-left: 28px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); }
+    .alert .awhys { flex-basis: 100%; box-sizing: border-box; padding-left: 28px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     /* (border-box: a full line's indent stays inside the banner, and a narrow phone wraps the choices) */
     @media (max-width: 820px) { .alert.act { flex-wrap: wrap; } .alert.act .achoices { order: 1; flex-basis: 100%; box-sizing: border-box; flex-wrap: wrap; padding-left: 28px; } .alert.act .awhys { order: 2; } }
     .wsmenu .restore-all {
       display: block; width: 100%; box-sizing: border-box; margin: 4px 0; padding: 4px 8px; text-align: left; cursor: pointer;
-      font: inherit; color: var(--bx-text, #E9EAF0); background: none;
+      font: inherit; letter-spacing: inherit; color: var(--bx-text, #E9EAF0); background: none;
       border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px);
     }
     .wsmenu .restore-all:hover { background: var(--bx-hover, #2A2B34); }
@@ -298,7 +298,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
       display: flex; flex-direction: column; gap: 8px; width: min(380px, calc(100vw - 32px)); }
     .toast {
       display: flex; align-items: flex-start; gap: 8px; box-sizing: border-box; padding: 8px 12px; cursor: pointer;
-      font: var(--bx-font-ui, 400 13px/18px system-ui, sans-serif); color: var(--bx-text, #E9EAF0);
+      font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-text, #E9EAF0);
       background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
       box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6));
       animation: bx-toast-in var(--bx-dur-panel, 200ms) var(--bx-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
@@ -306,20 +306,20 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .toast .sti { margin-top: 1px; }
     .toast .lvl { flex: none; font-weight: 600; color: var(--st, var(--bx-muted, #A3A6B6)); }
     .toast .tmsg { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow-wrap: anywhere; }
-    .toast b { font-family: var(--bx-mono, ui-monospace, monospace); font-weight: 600; }
+    .toast b { font-family: var(--bx-mono, ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-weight: 600; }
     @keyframes bx-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
     /* ---- the settings menu: a popover off the settings chip ---- */
     .wsmenu {
       position: fixed; top: calc(var(--bx-topbar-h, 40px) + 4px); right: 12px; z-index: 3001; box-sizing: border-box;
       min-width: 300px; max-width: calc(100vw - 24px); max-height: calc(100vh - 56px); overflow-y: auto; padding: 4px 12px 12px;
-      font: var(--bx-font-ui, 400 13px/18px system-ui, sans-serif);
+      font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
       background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E);
       border-radius: var(--bx-radius, 2px); box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6));
     }
     .wsmenu .hd {
       margin: 10px 0 4px;
-      font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase;
+      font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
       color: var(--bx-muted, #A3A6B6);
     }
     .wsmenu .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--bx-row, 28px); margin: 2px 0; }
@@ -327,8 +327,8 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .wsmenu .fs b { min-width: 28px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
     .wsmenu .fs input[type=range] { width: 104px; margin: 0 4px; accent-color: var(--bx-accent, #8C9BFF); background: transparent; }
     .wsmenu .fs b.gs { min-width: 92px; text-align: left; }
-    .wsmenu .gshint { margin: 0 0 4px; font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); }
-    .wsmenu .gshint code { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-variant-ligatures: none; }
+    .wsmenu .gshint { margin: 0 0 4px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
+    .wsmenu .gshint code { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-variant-ligatures: none; }
     .wsmenu .step {
       display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 28px; height: 28px; padding: 0 6px; cursor: pointer;
       color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028);
@@ -360,9 +360,9 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .wsmenu select { padding: 0 4px; max-width: 100%; }
     .wsmenu input[type=checkbox] { margin: 0; accent-color: var(--bx-accent, #8C9BFF); }
     .wsmenu form.pw { display: flex; flex-direction: column; gap: 4px; }
-    .wsmenu label.rmdev { display: flex; align-items: center; gap: 6px; min-height: 24px; font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); }
+    .wsmenu label.rmdev { display: flex; align-items: center; gap: 6px; min-height: 24px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
     .wsmenu .share { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-    .wsmenu .menu-msg { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); }
+    .wsmenu .menu-msg { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .wsmenu .menu-msg.ok { color: var(--bx-ok, #A3CF5E); }
     .wsmenu .menu-msg.bad { color: var(--bx-danger, #FF7A7A); }
     .wsmenu button.act, .wsmenu a.act {
@@ -380,7 +380,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     }
     .wsmenu button.add-device bx-icon { grid-row: span 2; color: var(--bx-muted, #A3A6B6); }
     .wsmenu button.add-device b { font-weight: 600; }
-    .wsmenu button.add-device span { font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); font-weight: 400; color: var(--bx-muted, #A3A6B6); }
+    .wsmenu button.add-device span { font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-weight: 400; color: var(--bx-muted, #A3A6B6); }
     /* "your partitions" (owner ruling I13, shell-account.js): the account
        block's link to the partitions page — a button like devices…, with the
        partitioned marker's shape (partCss .pm) */
@@ -463,7 +463,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
 export const prbCss = css`
     .prb {
       flex: none; display: inline-flex; align-items: center; gap: 2px; box-sizing: border-box; height: 20px; padding: 0 4px;
-      font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); font-weight: 600; font-variant-numeric: tabular-nums;
+      font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-weight: 600; font-variant-numeric: tabular-nums;
       color: var(--bx-text, #E9EAF0); background: transparent;
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     }
@@ -473,7 +473,7 @@ export const prbCss = css`
     /* +dev: the window shows a deployment that isn't the primary (card heads) */
     .dtag {
       flex: none; box-sizing: border-box; height: 20px; max-width: 14ch; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      font: var(--bx-font-code, 12px/18px ui-monospace, monospace); font-weight: 600; line-height: 20px;
+      font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-weight: 600; line-height: 20px;
       color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px);
     }
 `;
@@ -522,7 +522,7 @@ export const canvasCss = [scrollCss, baseCss, chromeCss, css`
     }
     .ghost::after {
       content: attr(data-path); position: absolute; left: 8px; top: 6px;
-      font: var(--bx-font-code, 12px/18px ui-monospace, monospace); color: var(--bx-accent, #8C9BFF);
+      font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-accent, #8C9BFF);
     }
     /* the resize corner — above what covers a card body: bx-frame's build-error
        overlay (9) and a pending tile's partition overlay (11, partCss); a 6 px
@@ -561,14 +561,14 @@ export const canvasCss = [scrollCss, baseCss, chromeCss, css`
     .card .head .t { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
     .card .head .t .nm { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
     .card .head .t .path { min-width: 0; overflow: hidden; text-overflow: ellipsis;
-      font: var(--bx-font-code, 12px/18px ui-monospace, monospace); color: var(--bx-muted, #A3A6B6); }
+      font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); }
     .card .head .spacer { flex: 1; }
     /* what the tile calls itself (D194): its icon before the name, its page's badge after the path */
     .card .head .tico { flex: none; color: var(--bx-muted, #A3A6B6); }
     .card .head .tbadge {
       flex: none; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--bx-radius, 2px); text-align: center;
       background: var(--bx-hover, #2A2B34); color: var(--bx-accent, #8C9BFF);
-      font: var(--bx-font-micro, 600 11px/18px "Instrument Sans", system-ui, sans-serif);
+      font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
     }
     /* the tile body: fixed height, content scrolls inside — never stretches the card */
     .card .cbody { flex: 1; min-height: 0; overflow: hidden; position: relative; }
@@ -693,7 +693,7 @@ export const partCss = css`
       background: color-mix(in srgb, var(--bx-bg, #0B0C12) 70%, transparent);
       -webkit-backdrop-filter: grayscale(1); backdrop-filter: grayscale(1); }
     .pbox { max-width: 440px; margin: auto; box-sizing: border-box; padding: 12px;
-      font: var(--bx-font-ui, 400 13px/18px system-ui, sans-serif);
+      font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
       background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
       box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); }
@@ -721,7 +721,7 @@ export const partCss = css`
        no border, no hover state. "no partition" (view-as, the workspace
        token on a tile without a global instance) is muted */
     .pchip { flex: none; box-sizing: border-box; height: 20px; padding: 0 6px; border-radius: var(--bx-radius, 2px); cursor: default; user-select: none;
-      font: var(--bx-font-code, 12px/18px ui-monospace, monospace); font-weight: 600; line-height: 20px; color: var(--bx-part-c); border: 0;
+      font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-weight: 600; line-height: 20px; color: var(--bx-part-c); border: 0;
       background: color-mix(in srgb, var(--bx-part-c) 14%, transparent); }
     .pchip[data-chip="none"] { color: var(--bx-muted, #A3A6B6); background: color-mix(in srgb, var(--bx-muted, #A3A6B6) 14%, transparent); }
 `;
@@ -729,17 +729,17 @@ export const partCss = css`
 // bx-side: the sidebar's tree, filter, folders, footers — and its mobile rows.
 export const sideCss = [scrollCss, baseCss, css`
     :host { display: flex; flex-direction: column; box-sizing: border-box; padding: 4px 0 0; overflow: hidden;
-      background: var(--bx-sidebar, #111218); font: var(--bx-font-ui, 400 13px/18px system-ui, sans-serif); }
+      background: var(--bx-sidebar, #111218); font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
     .root { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .side-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 12px; }
     /* micro caps: section labels and the footers' keys */
     .group, .sysrow .l, .buildfoot .label, .hidb, .item.screen .pk, .item .ob {
-      font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase;
+      font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
     }
     .sysfoot { flex: none; border-top: 1px solid var(--bx-border, #33353F); padding: 8px 12px 10px; }
     .sysrow { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; }
     .sysrow .l { color: var(--bx-muted, #A3A6B6); }
-    .sysrow .v { font: var(--bx-font-code, 12px/18px ui-monospace, monospace); color: var(--bx-text, #E9EAF0); }
+    .sysrow .v { font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-text, #E9EAF0); }
     .sysrow .v.ok { color: var(--bx-ok, #A3CF5E); }
     .sysrow .v.bad { color: var(--bx-danger, #FF7A7A); font-weight: 700; }
     .sysbar { height: 4px; border-radius: var(--bx-radius, 2px); background: var(--bx-border, #33353F); overflow: hidden; margin-top: 2px; }
@@ -752,7 +752,7 @@ export const sideCss = [scrollCss, baseCss, css`
     .buildfoot .glyph { display: inline-flex; color: var(--bx-muted, #A3A6B6); }
     .buildfoot .label { color: var(--bx-muted, #A3A6B6); }
     .buildfoot .ver { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      font: var(--bx-font-code, 12px/18px ui-monospace, monospace); color: var(--bx-text, #E9EAF0); }
+      font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-text, #E9EAF0); }
     .buildfoot .ver.dirty { color: var(--bx-warn, #F2994A); }
     .orgbtn {
       display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: calc(100% - 16px); min-height: var(--bx-control-h, 28px);
@@ -762,7 +762,7 @@ export const sideCss = [scrollCss, baseCss, css`
     }
     .orgbtn:hover { background: var(--bx-hover, #2A2B34); }
     .orgbtn bx-icon { color: var(--bx-muted, #A3A6B6); }
-    .orgbtn .n { margin-left: auto; font: var(--bx-font-code, 12px/18px ui-monospace, monospace); color: var(--bx-muted, #A3A6B6); }
+    .orgbtn .n { margin-left: auto; font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); }
     /* ---- rows: 28 px; the hovered row, the selected one (a tile open on
        this screen, the screen shown) in the selection with a 2 px accent
        rule (product-ui 6) ---- */
@@ -810,16 +810,16 @@ export const sideCss = [scrollCss, baseCss, css`
     /* a backend being built or starting (D196) */
     .item .bld { flex: none; color: var(--bx-accent, #8C9BFF); }
     .pqn { flex: none; display: inline-flex; align-items: center; gap: 3px; color: var(--bx-accent, #8C9BFF);
-      font: var(--bx-font-micro, 600 11px/14px system-ui, sans-serif); }
+      font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     /* a tile page's badge (D194, xbin.meta) */
     .item .tbadge { flex: none; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--bx-radius, 2px); text-align: center;
-      background: var(--bx-hover, #2A2B34); color: var(--bx-accent, #8C9BFF); font: var(--bx-font-micro, 600 11px/18px system-ui, sans-serif); }
+      background: var(--bx-hover, #2A2B34); color: var(--bx-accent, #8C9BFF); font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     /* a screen (tab) parked in the folder tree */
     .item.hid { opacity: 0.6; }
     .hidb, .item.screen .pk, .item .ob { flex: none; display: inline-flex; align-items: center; box-sizing: border-box; height: 18px; padding: 0 4px;
       color: var(--bx-muted, #A3A6B6); border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
     .hidtoggle { display: block; box-sizing: border-box; width: calc(100% - 16px); min-height: var(--bx-control-h, 28px); margin: 6px 8px; padding: 0 8px; cursor: pointer;
-      font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); background: none;
+      font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); background: none;
       border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); }
     .hidtoggle:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-control-hover, #33353F); }
     .item.screen { color: var(--bx-muted, #A3A6B6); }
@@ -850,14 +850,14 @@ export const sideCss = [scrollCss, baseCss, css`
     /* the section's edit bar while curating shared folders */
     .secbar {
       margin: 2px 8px 4px; padding: 6px 8px;
-      font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-text, #E9EAF0);
+      font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-text, #E9EAF0);
       background: var(--bx-info-bg, #30323B); border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     }
     .secbar .l { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
     .secbar .newer { display: flex; align-items: flex-start; gap: 4px; color: var(--bx-warn, #F2994A); margin-bottom: 4px; }
     .secbar .newer a { color: var(--bx-link, #8C9BFF); cursor: pointer; text-decoration: underline; }
     .secbar .r { display: flex; align-items: center; gap: 4px; }
-    .secbar .mini { height: 24px; font: var(--bx-font-ui, 400 13px/18px system-ui, sans-serif); }
+    .secbar .mini { height: 24px; font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
     .secbar .mini.go { color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF); padding: 0 8px; font-weight: 600; }
     .secbar .mini.go:hover { background: var(--bx-accent-hover, #A9B4FF); }
     .secbar .mini.go:disabled { opacity: 0.5; cursor: default; }

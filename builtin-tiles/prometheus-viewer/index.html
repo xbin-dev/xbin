@@ -61,13 +61,13 @@
       // light and dark. The sparklines draw in the first chart colour (the
       // ANSI order: blue); the live mark is the 8px accent square.
       static styles = [scrollCss, css`
-        :host { display: block; font: var(--bx-font); color: var(--bx-text); background: var(--bx-bg); }
+        :host { display: block; font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); color: var(--bx-text); background: var(--bx-bg); }
         .wrap { padding: var(--bx-pad); box-sizing: border-box; }
         .top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
         .top h3 { margin: 0; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro);
                   text-transform: uppercase; color: var(--bx-muted); }
         .top .sp { flex: 1; }
-        .live { display: inline-flex; align-items: center; gap: 6px; font: var(--bx-font-meta); color: var(--bx-muted); }
+        .live { display: inline-flex; align-items: center; gap: 6px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
         .dot { box-sizing: border-box; width: 8px; height: 8px; border: 1px solid var(--bx-border-strong); }
         .dot.on { background: var(--bx-accent); border-color: var(--bx-accent); }
 
@@ -76,35 +76,35 @@
         .shead { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
                  padding-bottom: 8px; border-bottom: 1px solid var(--bx-border); margin-bottom: 8px; }
         .sname { font-weight: 600; }
-        .surl { font: var(--bx-font-code); color: var(--bx-muted); overflow: hidden;
+        .surl { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); color: var(--bx-muted); overflow: hidden;
                 text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
         .serr { display: inline-flex; align-items: center; gap: 4px; color: var(--bx-danger); margin-left: auto; }
-        .mono { font-family: var(--bx-mono); }
+        .mono { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
         .muted { color: var(--bx-muted); }
 
         .metric { padding: 4px 0; }
         .metric + .metric { border-top: 1px solid var(--bx-border); }
         .mhead { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
-        .mname { font: var(--bx-font-code); font-weight: 700; }
+        .mname { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); font-weight: 700; }
         /* a square badge: micro caps, a 1px border; the type in words, not colour */
         .mtype { box-sizing: border-box; height: 20px; display: inline-flex; align-items: center; padding: 0 6px;
                  font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase;
                  border-radius: var(--bx-radius); border: 1px solid var(--bx-border-strong); color: var(--bx-muted); }
-        .mhelp { font: var(--bx-font-meta); color: var(--bx-muted); }
+        .mhelp { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
 
         .srow { display: grid; grid-template-columns: 1fr auto auto 84px; align-items: center;
                 gap: 12px; padding: 2px 0 2px 12px; font-variant-numeric: tabular-nums; }
         .srow:hover { background: var(--bx-hover); border-radius: var(--bx-radius); }
-        .labels { font: var(--bx-font-code); color: var(--bx-muted); overflow: hidden;
+        .labels { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); color: var(--bx-muted); overflow: hidden;
                   text-overflow: ellipsis; white-space: nowrap; }
-        .val { font: var(--bx-font-code); font-weight: 700; text-align: right; white-space: nowrap; }
-        .rate { font: var(--bx-font-code); color: var(--bx-muted); text-align: right;
+        .val { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); font-weight: 700; text-align: right; white-space: nowrap; }
+        .rate { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); color: var(--bx-muted); text-align: right;
                 white-space: nowrap; min-width: 52px; }
         .spark { display: block; }
         .spark polyline { stroke: var(--bx-term-blue); }
 
         .empty { max-width: 520px; padding: 4px 2px; }
-        .empty .etitle { font: var(--bx-font-title); margin-bottom: 8px; }
+        .empty .etitle { font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); margin-bottom: 8px; }
         .empty p { color: var(--bx-muted); margin: 0; }
         .empty .mono, .empty b { color: var(--bx-text); }
       `];

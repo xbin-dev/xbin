@@ -181,7 +181,7 @@ style.textContent = `
   .ptchips { display: contents; }
   .top a.badge.pchip { text-decoration: none; text-transform: none; letter-spacing: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .top .badge.pchip { text-transform: none; letter-spacing: 0; }
-  .top .badge.pchip[data-kind="branch"] { font-family: var(--bx-mono); }
+  .top .badge.pchip[data-kind="branch"] { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
   .top .ptline { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bx-muted); }
   .top .ptline[data-kind="needs"] { color: var(--bx-warn); }
   .pprep { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--bx-border); border-left: 2px solid var(--bx-info); border-radius: var(--bx-radius); background: var(--bx-panel); }

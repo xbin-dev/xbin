@@ -398,7 +398,7 @@ style.textContent = `
   .cichip[data-tone="warn"], .cicard[data-tone="warn"], .cichild[data-tone="warn"], .cist[data-tone="warn"], .cistate[data-tone="warn"] { color: var(--bx-warn); border-color: var(--bx-warn); }
   .cichip[data-tone="idle"], .cist[data-tone="idle"] { color: var(--bx-muted); }
   .badge.cichip[aria-pressed="true"] { background: var(--bx-panel-2); }
-  .cichild { display: inline-flex; align-items: center; gap: 4px; font: var(--bx-font-meta); margin-left: 4px; cursor: pointer; --bx-icon-size: 12px; }
+  .cichild { display: inline-flex; align-items: center; gap: 4px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); margin-left: 4px; cursor: pointer; --bx-icon-size: 12px; }
   .cist { display: inline-flex; flex: none; width: 16px; justify-content: center; align-self: center; }
   .cisq { box-sizing: border-box; width: 8px; height: 8px; border: 1px solid currentColor; }
   .wrap.dockon.ciwide { grid-template-columns: 220px minmax(0, 1fr) minmax(340px, 50vw); }
@@ -406,7 +406,7 @@ style.textContent = `
   .ciwatch { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 8px; background: var(--bx-panel); min-width: 0; }
   .ciwh, .cirow { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   .ciwh .cilink:first-of-type, .ciwh .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .ciwh .cistate { margin-left: auto; font: var(--bx-font-meta); }
+  .ciwh .cistate { margin-left: auto; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
   .ciwsub { margin: 2px 0 4px; overflow-wrap: anywhere; }
   .cirun { margin-top: 8px; } .cirunh .cirerun { margin-left: auto; }
   .cijob .cirow { cursor: pointer; padding: 2px 0 2px 4px; }
@@ -415,10 +415,10 @@ style.textContent = `
   .cibar { flex: none; width: 48px; height: 4px; background: var(--bx-panel-2); overflow: hidden; align-self: center; }
   .cibar > span { display: block; height: 100%; background: var(--bx-info); }
   .cijob[data-tone="bad"] .cibar > span { background: var(--bx-danger); } .cijob[data-tone="ok"] .cibar > span { background: var(--bx-ok); }
-  .cisteps { padding: 2px 0 4px 28px; } .cistep { display: flex; gap: 8px; align-items: baseline; font: var(--bx-font-meta); }
+  .cisteps { padding: 2px 0 4px 28px; } .cistep { display: flex; gap: 8px; align-items: baseline; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
   .ciacts { display: flex; gap: 12px; margin-top: 4px; }
   .cigroup { margin-top: 8px; border-top: 1px solid var(--bx-border); padding-top: 4px; }
-  .cinotes { padding: 2px 0 4px 16px; } .cinote { font: var(--bx-font-meta); margin: 4px 0; }
+  .cinotes { padding: 2px 0 4px 16px; } .cinote { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); margin: 4px 0; }
   .cinote .cimsg { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--bx-muted); }
   .cilevel[data-level="failure"] { color: var(--bx-danger); } .cilevel[data-level="warning"] { color: var(--bx-warn); }
   .ciform { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; border-top: 1px solid var(--bx-border); padding-top: 8px; }
@@ -427,7 +427,7 @@ style.textContent = `
   .cilogv { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; min-height: 0; height: 100%; }
   .cilogh, .cilogbar { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .cilogh .ciname { flex: 1; } .cilogbar input { flex: 1; min-width: 6em; }
-  .cilog { flex: 1; margin: 0; padding: 8px; overflow: auto; font: var(--bx-font-code); white-space: pre-wrap; overflow-wrap: anywhere;
+  .cilog { flex: 1; margin: 0; padding: 8px; overflow: auto; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); white-space: pre-wrap; overflow-wrap: anywhere;
     background: var(--bx-code-bg); border: 1px solid var(--bx-border); border-radius: var(--bx-radius); min-height: 12em; }
   .cilog mark { background: var(--bx-warn-bg); color: inherit; }
   .cilog mark.cur { background: var(--bx-selection); color: var(--bx-selection-text); box-shadow: inset 0 -2px 0 var(--bx-accent); }
