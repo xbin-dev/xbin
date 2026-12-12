@@ -1594,7 +1594,7 @@ keep})`: no host file, more of the host's keys, the host unsealing,
 `--insecure-vault`, the one key `hack/fakeopenai -key` takes, a hook that
 changes the workspace before xbind starts, `XBIN_TEMP_DEMO=on`, a restart
 on the same workspace), each state on an instance of its own
-(`HARNESS_PART` A–I): A the installer's default with the host's model — the username's
+(`HARNESS_PART` A–J): A the installer's default with the host's model — the username's
 rule, the keyboard path, a weak password, Generate and Copy (the
 clipboard read back), a repeat edited to differ, a browser that said
 "Not now" before, the framed shell, the phone (16 px fields, 44 px
@@ -1612,11 +1612,21 @@ asked again on page 2, a second tab of the old shell — no gate — and its
 Canvas first screen; F no vault, on a phone, both pages by touch; G–I a
 temporary demo (D304) — G with the host's model: the login URL ends in
 the workspace as the account `admin` (vault unsealed, the agent on for
-admin alone, one account), a second browser and a restart land there with
-no sheet, a cookie the link set before the account existed gets the
-sheet's demo state and no second account; H without a model: page 2,
-signed in already; I the demo's call answered 500: said in place, Try
-again focused, then completing. Through G–I an init script (`WATCH`)
+admin alone, one account, recorded by id and uid), a second browser and a
+restart land there with no sheet, a cookie the link set before the
+account existed gets the sheet's demo state and no second account; then
+the link's sessions: rotating the owner token (or turning token sign-in
+off) from the link's browser answers 409, rotating it as a bearer signs
+that browser out at once (a reload lands on `/login`), the old link is
+refused and the new one signs in; H without a model: page 2, signed in
+already; I the demo's call held (its status under the words, the sheet's
+layer over the phone drawer's) and answered 500: said in place, Try again
+focused, then completing — and the call's other ends, each in a browser
+with the token's cookie from before the account: another tab signing it
+in meanwhile, the answer lost after xbind signed it in, a 409 — never an
+error view or a form, always `admin`; J a demo whose vault was set up
+before it was one: sealed, the sheet's "the vault is locked" left to do,
+Continue. Through G–J an init script (`WATCH`)
 observes every document from its first byte, so page 1's form never
 existing is asserted, not sampled: a MutationObserver's records reach it
 before the next paint and hold the inserted nodes themselves (a form

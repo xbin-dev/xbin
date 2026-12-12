@@ -236,8 +236,9 @@ export class BxFirstRun extends LitElement {
     this.plan = plan({ vault: v.ok ? v.data : null, llm: l.ok ? l.data : null, ws: w.ok ? w.data : null, cfg: c.ok ? c.data : null });
     if (fr.ok && fr.data && fr.data.demo) {
       // a temporary demo: nothing is asked — and where its state moved on since the shell looked (another tab
-      // signed this browser in), there is nothing for a sheet to do: the workspace as it is now
-      if (fr.data.bootstrap) this._demoRun(); else this._finish();
+      // signed this browser in), there is nothing for a sheet to do: the workspace as it is now — under the
+      // demo's own words while it reloads, never page 1's form (the plan above would draw it)
+      if (fr.data.bootstrap) this._demoRun(); else { this._demo = {}; this._finish(); }
     }
   }
 

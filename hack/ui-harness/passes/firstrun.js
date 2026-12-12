@@ -55,13 +55,27 @@
 //      sheet; a browser whose cookie the link set before the account
 //      existed (the token itself) gets the sheet's demo state and ends as
 //      admin, no second account; after a restart the link is admin again,
-//      the vault opened by xbind
+//      the vault opened by xbind; then the link's sessions end with the
+//      link: rotating the owner token from the link's browser (or turning
+//      token sign-in off) is refused, as a bearer it is done — that browser
+//      is signed out at once, a reload lands on /login, the old link is
+//      refused and the new one signs in as admin
 //   H  a temporary demo without a model: the login URL leads to page 2,
 //      signed in as admin, page 1's form never drawn, no vault field
 //   I  a temporary demo whose one call fails (answered 500 by the pass,
 //      after it held the call for the screenshots of "Making the demo's
-//      account…", at 1280 and on a phone): said in place, Try again has
-//      focus, no form; Try again completes it
+//      account…", at 1280 and on a phone, its status under the words, the
+//      sheet's layer over the phone drawer's): said in place, Try again
+//      has focus, no form; Try again completes it. Then the call's other
+//      ends, each in a browser holding the cookie the link set before the
+//      account existed: another tab signs it in while the sheet asks (the
+//      sheet reloads), the answer lost after xbind signed it in (the sheet
+//      finds it signed in), a 409 (the page reloads, the next call is
+//      made) — never an error view, never a form, always admin, one account
+//   J  a demo whose vault was set up before it was one (the host's
+//      passphrase, then booted again as a demo without it): the vault stays
+//      sealed; the link → the demo's sheet → what is left: the vault is
+//      locked → Continue → the workspace as admin
 //
 // A screenshot of each state at 1280 and 390 wide, dark and light, and at
 // 200 % zoom (FIRSTRUN_SHOTS, default out/firstrun-shots). Passwords, keys
@@ -122,7 +136,8 @@ const watchPages = (page) => page.evaluate(() => {
 // document of the context's tabs, a MutationObserver on the whole document
 // writes down, in the tab's sessionStorage (so across the sheet's reload),
 // each document (loads), each sheet mounted (sheet), the id of every one of
-// the sheet's fields (ids) and each state and page its plate shows. Records
+// the sheet's fields (ids), each Try again it drew (retry) and each state
+// and page its plate shows. Records
 // reach an observer before the browser paints again (microtasks run before
 // rendering) and hold the inserted nodes themselves, with what is inside
 // them — so a field drawn for one frame, or added and taken away before
@@ -130,14 +145,15 @@ const watchPages = (page) => page.evaluate(() => {
 const WATCH_KEY = 'fr-watch';
 function WATCH() {
   if (window.top !== window.self || !/^https?:$/.test(location.protocol)) return;
-  const KEY = 'fr-watch', SEL = 'bx-first-run, [id^="bxfr-"], .plate[data-state]';
+  const KEY = 'fr-watch', SEL = 'bx-first-run, [id^="bxfr-"], .plate[data-state], [data-retry]';
   let w = {};
   try { w = JSON.parse(sessionStorage.getItem(KEY) || '{}') || {}; } catch { /* none yet */ }
-  w = { loads: (w.loads || 0) + 1, sheet: w.sheet || 0, ids: w.ids || [], states: w.states || [], pages: w.pages || [] };
+  w = { loads: (w.loads || 0) + 1, sheet: w.sheet || 0, retry: w.retry || 0, ids: w.ids || [], states: w.states || [], pages: w.pages || [] };
   const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(w)); } catch { /* no storage */ } };
   const add = (k, v) => { if (v && !w[k].includes(v)) w[k].push(v); };
   const note = (el) => {
     if (el.localName === 'bx-first-run') w.sheet++;
+    if (el.hasAttribute('data-retry')) w.retry++;
     if (el.id && el.id.startsWith('bxfr-')) add('ids', el.id);
     if (el.classList.contains('plate') && el.closest('bx-first-run')) { add('states', el.dataset.state); add('pages', el.dataset.page); }
   };
@@ -726,7 +742,9 @@ async function stateG(browser, check) {
     check(ws.body.enabled === true && ws.body.by === 'user:admin' && ws.body.who && ws.body.who.everyone === false && ws.body.who.entries === 1,
       `G: workspace agents on, by admin, for admin alone — never "everyone" (${JSON.stringify(ws.body.who)})`);
     check(await page.locator('bx-agent-dock[open]').count() === 0 && await owed(page) === null, 'G: the dock stays closed, no mark left in this browser');
-    check(await accountsOf(X) === 'admin:admin' && JSON.parse(fs.readFileSync(demoFile(X), 'utf8')).account === 'admin', `G: one account, the admin "admin", recorded as the demo's (${await accountsOf(X)})`);
+    const kept1 = JSON.parse(fs.readFileSync(demoFile(X), 'utf8'));
+    check(await accountsOf(X) === 'admin:admin' && kept1.account === 'admin' && typeof kept1.accountUid === 'string' && kept1.accountUid.length >= 16,
+      `G: one account, the admin "admin", recorded as the demo's by id and uid (${await accountsOf(X)}; uid ${kept1.accountUid ? 'kept' : 'missing'})`);
     const fs1 = await firstScreen(page);
     check(fs1.screens.length === 1 && fs1.screens[0].mode === 'tiled' && fs1.screens[0].tiles.join(' ') === 'apps/welcome', `G: the first screen as after any first run: Tiled, the welcome tile (${JSON.stringify(fs1.screens)})`);
     await page.screenshot({ path: path.join(SHOTS, 'g-workspace-desktop-dark.png') });
@@ -768,7 +786,36 @@ async function stateG(browser, check) {
     check(isAdmin(rWho) && !!rw && rw.sheet === 0, `G: after a restart the login URL signs in as admin, no sheet (${whoSaid(rWho)}; ${rw && rw.sheet} sheet(s))`);
     check((await api(re.page, '/vault-status')).body.mode === 'unsealed' && JSON.parse(fs.readFileSync(demoFile(X), 'utf8')).vaultPassphrase === kept0.vaultPassphrase,
       'G: …the vault unsealed by xbind, with the passphrase it kept');
-    check(await accountsOf(X) === 'admin:admin', `G: …one account still (${await accountsOf(X)})`);
+    const kept2 = JSON.parse(fs.readFileSync(demoFile(X), 'utf8'));
+    check(await accountsOf(X) === 'admin:admin' && kept2.account === 'admin' && kept2.accountUid === kept1.accountUid, `G: …one account still, the same one recorded (${await accountsOf(X)})`);
+
+    // ---- the link's sessions end with the link: rotating the owner token ends them at once ----
+    // from the browser the link signed in: refused, it would sign itself out
+    const self = await api(re.page, '/auth-rotate-token', 'POST');
+    check(self.status === 409 && /signed in through the sign-in link/.test((self.body && self.body.error) || ''), `G: rotating the owner token from a browser the link signed in: 409, saying why (${self.status})`);
+    const off = await api(re.page, '/auth-settings', 'PATCH', { tokenLoginDisabled: true });
+    check(off.status === 409 && (await bearer(X, '/auth-settings')).body.tokenLoginDisabled === false, `G: …and turning token sign-in off from there: 409, left on (${off.status})`);
+    // the owner token as a bearer, from no browser (bx's way): rotated
+    const old = X.token;
+    const rot = await bearer(X, '/auth-rotate-token', 'POST');
+    const tok = (rot.body && rot.body.token) || '';
+    check(rot.status === 200 && tok.length >= 16 && tok !== old, `G: the owner token rotated, the token as a bearer (${rot.status})`);
+    const dead = await re.page.evaluate(async () => (await fetch('/api/xbin/whoami')).status);
+    check(dead === 401, `G: the browser the link signed in is signed out at once: its next /api/xbin/whoami answers ${dead}`);
+    await re.page.waitForTimeout(3000); // the open page, its sign-in ended under it (no reload): what it shows
+    await re.page.screenshot({ path: path.join(SHOTS, 'g-rotated-open-page-desktop-dark.png') });
+    await re.page.reload();
+    const landed = await re.page.evaluate(() => ({ path: location.pathname, shell: !!document.querySelector('bx-shell'), password: !!document.querySelector('input[type="password"]'), text: document.body.innerText }));
+    check(landed.path === '/login' && !landed.shell && landed.password,
+      `G: …a reload lands on the sign-in page, not a broken shell (${landed.path}; shell: ${landed.shell}; a password field: ${landed.password}; "${landed.text.replace(/\s+/g, ' ').trim().slice(0, 160)}")`);
+    await re.page.screenshot({ path: path.join(SHOTS, 'g-rotated-reload-desktop-dark.png') });
+    const oldLink = await fetch(`${X.url}/login?token=${old}`, { redirect: 'manual' });
+    check(oldLink.status === 403, `G: the old link is refused (${oldLink.status})`);
+    X.token = tok;
+    await link(re.page, X);
+    await J0.shellUp(re.page);
+    const nWho = await api(re.page, '/whoami');
+    check(isAdmin(nWho) && await accountsOf(X) === 'admin:admin', `G: the new link signs in as admin (${whoSaid(nWho)}; ${await accountsOf(X)})`);
   } finally {
     for (const c of ctxs) await c.close().catch(() => {});
     await X.stop();
@@ -801,6 +848,13 @@ async function stateI(browser, check) {
   const { ctx, page } = await watchedPage(browser, 'light');
   const ph = await watchedPage(browser, 'light', PHONE); // a phone of its own beside it (390 wide, touch): the state as a phone draws it
   const ROUTE = '**/api/xbin/first-run/demo';
+  // three more browsers, each with the cookie the link set before the account existed (the token):
+  // each meets the sheet later, in one of the ways its one call can go
+  const early = {};
+  for (const k of ['tab', 'lost', 'conflict']) {
+    early[k] = await watchedPage(browser);
+    await early[k].ctx.request.get(`${X.url}/login?token=${X.token}`, { maxRedirects: 0 });
+  }
   try {
     // the demo's one call, in each: held while the screenshots are taken, then answered 500
     let release = () => {};
@@ -813,12 +867,20 @@ async function stateI(browser, check) {
     await link(ph.page, X);
     for (const p of [page, ph.page]) await p.waitForSelector(`${S} .plate[data-state="demo"]`, { timeout: 30000 });
     for (let i = 0; i < 100 && !(calls.desk && calls.phone); i++) await page.waitForTimeout(100);
-    check(calls.desk === 1 && await text(page, 'h1') === 'Setting up your demo workspace' && await text(page, '.status') === "Making the demo's account…" && await count(page, 'button') === 0,
-      `I: while its one call is out: "Setting up your demo workspace", "Making the demo's account…", nothing to press (${calls.desk} call(s); "${await text(page, '.status')}")`);
+    check(calls.desk === 1 && await text(page, 'h1') === 'Setting up your demo workspace' && await text(page, '[data-demo-status]') === "Making the demo's account…" && await count(page, 'button') === 0,
+      `I: while its one call is out: "Setting up your demo workspace", its status line "Making the demo's account…", nothing to press (${calls.desk} call(s); "${await text(page, '[data-demo-status]')}")`);
     check(await page.evaluate(() => document.querySelector('bx-shell').inert === true), 'I: the shell behind it is inert');
     const wide = await shots(page, 'i-demo-busy');
     check(wide.length === 0, `I: the demo state never scrolls sideways — 1280, 390, 200 % (${wide.join(' ') || 'none'})`);
-    check(calls.phone === 1 && await text(ph.page, '.status') === "Making the demo's account…", 'I (phone): the same, on a phone');
+    check(calls.phone === 1 && await text(ph.page, '[data-demo-status]') === "Making the demo's account…", 'I (phone): the same, on a phone');
+    const gap = await ph.page.evaluate((s) => Math.round(document.querySelector(`${s} [data-demo-status]`).getBoundingClientRect().top - document.querySelector(`${s} h1`).getBoundingClientRect().bottom), S);
+    check(gap >= 0 && gap <= 160, `I (phone): the status line is under the words, not pinned to the bottom — ${gap} px below the heading`);
+    // the sheet's layer is above the shell's: the closed phone drawer's shadow is not painted over it
+    const layers = await ph.page.evaluate((s) => {
+      const d = document.querySelector('bx-shell').shadowRoot.querySelector('bx-side.drawer');
+      return { sheet: Number(getComputedStyle(document.querySelector(s)).zIndex), drawer: d ? Number(getComputedStyle(d).zIndex) : null };
+    }, S);
+    check(layers.drawer !== null && layers.sheet > layers.drawer, `I (phone): the sheet's layer is above the shell's drawer (${layers.sheet} over ${layers.drawer})`);
     await ph.page.screenshot({ path: path.join(SHOTS, 'i-demo-busy-realphone-light.png') });
     release();
     await ph.page.waitForSelector(`${S} [data-retry]`, { timeout: 30000 });
@@ -843,9 +905,86 @@ async function stateI(browser, check) {
     const w2 = await watched(page);
     check(isAdmin(who) && await accountsOf(X) === 'admin:admin', `I: Try again completes it: the workspace, as admin, one account (${whoSaid(who)}; ${await accountsOf(X)})`);
     check(!!w2 && w2.loads === 2 && seenForm(w2).length === 0, `I: …never a form on the way (${w2 && w2.loads} loads; fields: ${seenForm(w2).join(' ') || 'none'})`);
+    const settled = async (p, n, what) => { const x = await untilWatched(p, (y) => y.loads >= n, what, 30000).catch(() => null); if (x) await J0.shellUp(p); await p.waitForTimeout(1500); return watched(p); };
+    const ended = async (p) => isAdmin(await api(p, '/whoami')) && await p.locator(S).count() === 0 && await accountsOf(X) === 'admin:admin';
+    const said = (x) => `${x && x.loads} loads, ${x && x.sheet} sheet(s), Try again drawn ${x && x.retry}×, fields: ${seenForm(x).join(' ') || 'none'}`;
+
+    // ---- another tab signed this browser in while the sheet was asking: the sheet's GET /first-run says so ----
+    const A = early.tab;
+    let frCalls = 0, releaseA = () => {};
+    const heldA = new Promise((r) => { releaseA = r; });
+    await A.page.route('**/api/xbin/first-run', async (r) => { // the shell's hook asks first, the sheet second
+      if (++frCalls !== 2) return r.continue();
+      await heldA;
+      return r.fulfill({ status: 200, contentType: 'application/json', body: '{"bootstrap":false,"demo":true}' });
+    });
+    await A.page.goto(`${X.url}/`, { waitUntil: 'commit' });
+    for (let i = 0; i < 200 && frCalls < 2; i++) await A.page.waitForTimeout(100);
+    const tab2 = await A.ctx.newPage(); // the other tab: the link, in this browser
+    await link(tab2, X);
+    await J0.shellUp(tab2);
+    check(frCalls === 2 && isAdmin(await api(tab2, '/whoami')), `I: another tab of a browser whose sheet is asking opens the link: signed in as admin (the sheet's question held: ${frCalls === 2})`);
+    await tab2.close();
+    releaseA();
+    const wa = await settled(A.page, 2, 'I: the sheet\'s reload after another tab signed in');
+    check(!!wa && wa.loads === 2 && wa.sheet === 1 && wa.retry === 0 && seenForm(wa).length === 0 && await ended(A.page),
+      `I: …the sheet, told so, reloads into the workspace as admin — no page-1 field, no error, no sheet after (${said(wa)})`);
+
+    // ---- the answer to the demo's call is lost after xbind signed the browser in ----
+    const B = early.lost;
+    let lost = 0;
+    await B.page.route(ROUTE, async (r) => { if (++lost > 1) return r.continue(); await r.fetch(); return r.abort('failed'); });
+    await B.page.goto(`${X.url}/`, { waitUntil: 'commit' });
+    const wb = await settled(B.page, 2, 'I: the reload after a lost answer');
+    check(lost === 1 && !!wb && wb.loads === 2 && wb.sheet === 1 && wb.retry === 0 && seenForm(wb).length === 0 && await ended(B.page),
+      `I: the demo's call reached xbind and its answer was lost: the sheet finds the browser signed in and goes on — no error view, admin, one account (${lost} call(s); ${said(wb)})`);
+
+    // ---- a 409 once (the workspace's accounts aren't the demo's): the workspace as it is, then the real call ----
+    const C = early.conflict;
+    let conflict = 0;
+    await C.page.route(ROUTE, async (r) => (++conflict > 1 ? r.continue()
+      : r.fulfill({ status: 409, contentType: 'application/json', body: '{"error":"this workspace\'s accounts were not made by the demo: sign in at /login"}' })));
+    await C.page.goto(`${X.url}/`, { waitUntil: 'commit' });
+    const wc = await settled(C.page, 3, 'I: the reloads after a 409');
+    check(conflict === 2 && !!wc && wc.loads === 3 && wc.sheet === 2 && wc.retry === 0 && seenForm(wc).length === 0 && await ended(C.page),
+      `I: a 409 reloads the page (no error left up, no form); the sheet there makes the call again and ends as admin (${conflict} call(s); ${said(wc)})`);
   } finally {
+    for (const k of Object.keys(early)) await early[k].ctx.close().catch(() => {});
     await ph.ctx.close().catch(() => {});
     await ctx.close().catch(() => {});
+    await X.stop();
+  }
+}
+
+async function stateJ(browser, check) {
+  // a vault set up before the workspace was a demo: one boot with the host's passphrase, nobody visiting; then a demo without it
+  let X = await J0.boot('firstrun-j', { vault: secret() });
+  const ctxs = [];
+  try {
+    check((await bearer(X, '/vault-status')).body.mode === 'unsealed' && await accountsOf(X) === '', 'J: a workspace whose vault the host set up, no account');
+    await X.stop();
+    X = await J0.boot('firstrun-j', { demo: true, keep: true });
+    const kept = fs.existsSync(demoFile(X)) ? JSON.parse(fs.readFileSync(demoFile(X), 'utf8')) : {};
+    check((await bearer(X, '/vault-status')).body.mode === 'sealed' && !kept.vaultPassphrase, 'J: booted again as a demo, without the passphrase: the vault stays sealed, xbind made no passphrase for it');
+    const { ctx, page } = await watchedPage(browser, 'light');
+    ctxs.push(ctx);
+    await link(page, X);
+    await page.waitForSelector(`${S} [data-state="left"]`, { timeout: 30000 });
+    const who = await api(page, '/whoami');
+    check(isAdmin(who), `J: the link: the demo's sheet signs the browser in as admin (${whoSaid(who)})`);
+    check(/The vault is locked\. Open it in the admin console, under vault\./.test(await text(page, '[data-left]')) && await page.evaluate(() => !!document.activeElement && document.activeElement.hasAttribute('data-continue')),
+      `J: …and says what is left: "The vault is locked. Open it in the admin console, under vault." — Continue focused (${(await text(page, '[data-left]')).replace(/\s+/g, ' ')})`);
+    const w = await watched(page);
+    check(!!w && w.states.join(' ') === 'demo left' && seenForm(w).length === 0 && !w.ids.includes('bxfr-vault'), `J: no form and no passphrase field on the way (states: ${w && w.states.join(' ')}; fields: ${seenForm(w).join(' ') || 'none'})`);
+    await page.screenshot({ path: path.join(SHOTS, 'j-demo-vault-locked-desktop-light.png') });
+    await Promise.all([page.waitForNavigation({ timeout: 60000 }), page.click(`${S} [data-continue]`)]);
+    await J0.shellUp(page);
+    await page.waitForTimeout(1500);
+    const after = await api(page, '/whoami');
+    check(isAdmin(after) && await page.locator(S).count() === 0 && await accountsOf(X) === 'admin:admin' && (await api(page, '/vault-status')).body.mode === 'sealed',
+      `J: Continue: the workspace as admin, no sheet, one account; the vault left sealed for its admin (${whoSaid(after)})`);
+  } finally {
+    for (const c of ctxs) await c.close().catch(() => {});
     await X.stop();
   }
 }
@@ -854,9 +993,9 @@ async function firstRun(browser) {
   const { check, skip, done } = checker('first-run');
   const why = J0.noJourney();
   if (why) { skip(`the first-run sheet: ${why}`); done(); return; }
-  // HARNESS_PART=A…I: that state alone (all.js runs them apart: each boots
+  // HARNESS_PART=A…J: that state alone (all.js runs them apart: each boots
   // xbinds of its own and leaves nothing to the next)
-  for (const [name, fn] of [['A', stateA], ['B', stateB], ['C', stateC], ['D', stateD], ['E', stateE], ['F', stateF], ['G', stateG], ['H', stateH], ['I', stateI]]) {
+  for (const [name, fn] of [['A', stateA], ['B', stateB], ['C', stateC], ['D', stateD], ['E', stateE], ['F', stateF], ['G', stateG], ['H', stateH], ['I', stateI], ['J', stateJ]]) {
     if (process.env.HARNESS_PART && process.env.HARNESS_PART !== name) continue;
     const t = Date.now();
     try { await fn(browser, check); } catch (e) { check(false, `${name}: ${redact(e).split('\n').slice(0, 3).join(' ')}`); }

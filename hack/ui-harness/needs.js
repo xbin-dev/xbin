@@ -115,7 +115,7 @@ const PASSES = {
   journeyManual: { on: ['own'] },
   journeyAgent: { on: ['own'] },
   journeyReal: { all: false, why: 'a real model and a real coding agent (JOURNEY_REAL_*; hack/wsagent-real-run.sh): never scripted' },
-  firstRun: { on: ['own'], parts: { own: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'] } }, // its nine states (G–I a temporary demo, D304), each on xbinds of its own
+  firstRun: { on: ['own'], parts: { own: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'] } }, // its ten states (G–J a temporary demo, D304), each on xbinds of its own
   mcpTemplate: { on: ['iso'] },
   agentSavedSignin: {}, agentSigninTrust: {}, agentSigninRows: {}, agentDecide: {},
   // D255: the question before a first session on a tile that isn't only
