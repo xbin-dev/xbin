@@ -37,6 +37,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/sealed"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/signins"
+	"github.com/xbin-dev/xbin/internal/tempdemo"
 	"github.com/xbin-dev/xbin/internal/term"
 	"github.com/xbin-dev/xbin/internal/tilesbx"
 	"github.com/xbin-dev/xbin/internal/users"
@@ -88,7 +89,8 @@ type State struct {
 	// trusts whose tile moved, went or was made again are voided
 	// (signins.go). nil: no store.
 	signinTiles func()
-	held        *push.Holder // non-primary notifications, kept as would-notify (push.go)
+	held        *push.Holder    // non-primary notifications, kept as would-notify (push.go)
+	demo        *tempdemo.State // a temporary demo's state (tempdemo.go; nil: not one)
 	Started     time.Time
 	// Deployments is the deployments plane: its methods are the registry's,
 	// runner's, broker's and terminal manager's deployment hooks (D119c).
@@ -681,6 +683,9 @@ func (st *State) stepBroker() error {
 func (st *State) stepVault() error {
 	brk, cfg := st.Broker, st.Cfg
 	brk.AllowInsecureVault = cfg.InsecureVault || cfg.NoAuth
+	if done, err := st.demoVault(); done || err != nil { // a temporary demo's own passphrase (tempdemo.go)
+		return err
+	}
 	switch ResolveVaultMode(cfg, brk.Barrier().Initialized()) {
 	case VaultFromEnv:
 		if err := brk.UnsealOrInit(cfg.VaultPassphrase); err != nil {
@@ -849,6 +854,7 @@ func (st *State) stepServer() error {
 		WebFS: st.webFS, DocsFS: st.docsFS,
 		ComponentAPI: st.Proxy, Version: st.Cfg.Version,
 		SealedGateOff:  st.Cfg.sealedGateOff,
+		TempDemo:       st.demo, // a temporary demo's account and link (tempdemo.go; nil: none)
 		TrustedProxies: st.trusted,
 		ExternalURL:    st.externalURL,
 		Overlay:        st.overlay,

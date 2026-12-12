@@ -182,6 +182,15 @@ which moves you to a real account in one go:
    - The `bx` CLI's `Bearer` token is deliberately unaffected. To revoke it
      too, rotate `.xbin/token` and restart.
 
+**A throwaway workspace** (a hosted "try it" instance, a workshop
+machine) can skip steps 1 and 2: start xbind with `XBIN_TEMP_DEMO=on` and
+a model from the host's file (`XBIN_LLM_CONFIG`), and the first visit asks
+nothing — xbind makes the vault's passphrase and an admin account itself,
+and the login URL signs in as that account from then on. Whoever has the
+URL is its admin and the vault's key lies beside its data: never for a
+workspace that holds anything worth keeping
+([auth.md §Temporary demo workspaces](/docs/auth.md#temporary-demo-workspaces)).
+
 Leaving token login on is fine on a solo machine behind Tailscale, where
 the login token is the only lock. More people get accounts in the admin
 console's **user management → users** (the `admin` role reaches **every**

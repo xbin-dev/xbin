@@ -44,6 +44,23 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   again. [isolation.md](/docs/isolation.md) §Resource limits,
   [overview/09-terminals.md](/docs/overview/09-terminals.md) §Agent
   sessions.
+- hosting: **`XBIN_TEMP_DEMO=on` — a temporary demo workspace whose first
+  visit asks nothing** (D304; [auth.md §Temporary demo
+  workspaces](/docs/auth.md#temporary-demo-workspaces)). For a workspace
+  made to be tried and thrown away, started with a model from the host's
+  file (`XBIN_LLM_CONFIG`): xbind makes the vault's passphrase itself and
+  opens the vault with it at every start (kept in `.xbin/demo.json`), the
+  first-run sheet shows "Setting up your demo workspace" and makes one
+  call (`POST /api/xbin/first-run/demo`) that creates the admin account
+  `admin` with a random password nobody is told, and from then on the
+  sign-in link signs any browser in as that account, in sessions that
+  end when the owner token is rotated or token sign-in is turned off
+  (both answer 409 to a caller signed in through the link itself). `GET
+  /api/xbin/first-run` gains `demo`. **Whoever has the link is the demo's
+  admin, and the vault's key lies beside its data: never for a workspace
+  that holds anything worth keeping.** Off by default; nothing changes for
+  a workspace without the variable, or for one whose accounts were made by
+  people. Nothing to do in a workspace or a tile.
 
 ## 2026-12-11
 

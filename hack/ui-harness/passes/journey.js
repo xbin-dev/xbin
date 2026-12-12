@@ -70,19 +70,23 @@ const mounts = (dir) => fs.readFileSync('/proc/self/mounts', 'utf8').split('\n')
  * {base, model, keyFile, quota}: the upstream is a real endpoint (its key
  * read by xbind from keyFile, never by this harness), no scripted model and
  * no scripted coding agent: the journey as a person meets it
- * (journeyreal.js).
+ * (journeyreal.js); demo — XBIN_TEMP_DEMO=on, a temporary demo workspace
+ * (D304); keep — the workspace as the last boot of this name left it, no
+ * `xbind init`: a restart (stop() the last one first).
  */
 async function boot(name, o = {}) {
   const dir = path.join(path.resolve(process.env.HARNESS_DIR), `journey-${name}`);
   const ws = path.join(dir, 'ws');
-  for (const m of mounts(ws)) spawnSync('fusermount3', ['-uz', m]); // an earlier run that was killed
-  try { fs.rmSync(ws, { recursive: true, force: true }); } catch (e) {
-    if (e.code !== 'EACCES') throw e;
-    spawnSync('chmod', ['-R', 'u+rwX', ws]); // an earlier run's on this HARNESS_DIR: a home holds trees its owner can't write or list (a Go module cache, a CLI's own)
-    fs.rmSync(ws, { recursive: true, force: true });
+  if (!o.keep) {
+    for (const m of mounts(ws)) spawnSync('fusermount3', ['-uz', m]); // an earlier run that was killed
+    try { fs.rmSync(ws, { recursive: true, force: true }); } catch (e) {
+      if (e.code !== 'EACCES') throw e;
+      spawnSync('chmod', ['-R', 'u+rwX', ws]); // an earlier run's on this HARNESS_DIR: a home holds trees its owner can't write or list (a Go module cache, a CLI's own)
+      fs.rmSync(ws, { recursive: true, force: true });
+    }
   }
   fs.mkdirSync(dir, { recursive: true });
-  const init = spawnSync(path.join(REPO, 'bin/xbind'), ['init', ws], { encoding: 'utf8' });
+  const init = o.keep ? { status: 0 } : spawnSync(path.join(REPO, 'bin/xbind'), ['init', ws], { encoding: 'utf8' });
   if (init.status !== 0) throw new Error(`xbind init: ${init.stderr || init.stdout}`);
   // the host's LLM configuration: one upstream, the scripted model; a key that is none
   const out = (f) => fs.openSync(path.join(dir, f), 'w');
@@ -114,6 +118,8 @@ async function boot(name, o = {}) {
   if (o.llm === false) delete env.XBIN_LLM_CONFIG;
   delete env.XBIN_VAULT_PASSPHRASE; // manual unseal, the installer's default: the vault boots unconfigured
   if (o.vault) env.XBIN_VAULT_PASSPHRASE = o.vault; // …or the host unseals it
+  delete env.XBIN_TEMP_DEMO;
+  if (o.demo) env.XBIN_TEMP_DEMO = 'on'; // a temporary demo: xbind keeps the vault's passphrase, the link signs in as the account it makes
   const rootfs = process.env.ROOTFS || process.env.XBIN_TEST_ROOTFS || path.join(REPO, '.rootfs');
   const xbind = spawn(path.join(REPO, 'bin/xbind'), ['--isolate', '--rootfs', rootfs, '--workspace', ws, '--listen', `127.0.0.1:${PORT}`, '--external-url', URL, ...(o.insecure ? ['--insecure-vault'] : [])],
     { cwd: REPO, env, stdio: ['ignore', out('xbind.log'), out('xbind.err')] });

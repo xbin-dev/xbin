@@ -46,6 +46,8 @@
 //      touch): both pages by touch, page 2 saying where the key is kept,
 //      then on to the app: settings → add a device, whose code a tap
 //      opens in the xbin app on this phone
+//   G–J  a temporary demo workspace (XBIN_TEMP_DEMO, D304): firstrun-demo.js
+//      (its header says what each asserts)
 //
 // A screenshot of each state at 1280 and 390 wide, dark and light, and at
 // 200 % zoom (FIRSTRUN_SHOTS, default out/firstrun-shots). Passwords, keys
@@ -55,45 +57,21 @@
 // boots on the journey's port ($PORT+3), its scripted model on $PORT+4.
 'use strict';
 const path = require('path');
-const crypto = require('crypto');
 const { spawnSync } = require('child_process');
-const { fs, OUT, log, checker } = require('../lib');
+const { fs, log, checker } = require('../lib');
 const J0 = require('./journey');
+const { SHOTS, S, secret, redact, PHONE, newPage, api, bearer, page2Up, sheetApi, text, count, owed, shots, firstScreen } = require('./firstrun-lib');
+const { stateG, stateH, stateI, stateJ } = require('./firstrun-demo'); // the temporary demo's states (D304)
 
-const SHOTS = process.env.FIRSTRUN_SHOTS || path.join(OUT, 'firstrun-shots');
 const PREV = process.env.HARNESS_PREV_SCAFFOLD || 'v0.3.89';
-const S = 'bx-first-run';
-const OWED = 'xbin-first-run-model';
-const secret = () => crypto.randomBytes(12).toString('base64url');
-const redact = (e) => String(e && e.message || e).replace(/token=[0-9a-f]+/g, 'token=…');
 const PASS = /^[a-hjkmnp-z2-9]{4}(-[a-hjkmnp-z2-9]{4}){4}$/;
-const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 
-async function newPage(browser, theme = 'dark', o = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, colorScheme: theme, ...o });
-  const page = await ctx.newPage();
-  page.on('pageerror', (e) => log('firstRun: PAGE ERROR', redact(e)));
-  return { ctx, page };
-}
 async function open(page, X) {
   try { await page.goto(`${X.url}/login?token=${X.token}`); } catch (e) { throw new Error(`open the login URL: ${redact(e)}`); }
   await J0.shellUp(page);
 }
-const api = (page, p, method = 'GET', body) => page.evaluate(async ([p2, m, b]) => {
-  const r = await fetch('/api/xbin' + p2, { method: m, headers: b ? { 'Content-Type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined });
-  return { status: r.status, body: await r.json().catch(() => null) };
-}, [p, method, body]);
-const bearer = async (X, p, method = 'GET', body) => {
-  const r = await fetch(`${X.url}/api/xbin${p}`, { method, headers: { Authorization: `Bearer ${X.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  return { status: r.status, body: await r.json().catch(() => null) };
-};
 const sheetUp = (page) => page.waitForSelector(`${S} [data-state="form"] #bxfr-id`, { timeout: 30000 });
-const page2Up = (page, phase = 'provider') => page.waitForSelector(`${S} [data-page="model"][data-phase="${phase}"]:not([data-state="left"])`, { timeout: 60000 });
 const activeId = (page) => page.evaluate(() => (document.activeElement && document.activeElement.id) || '');
-const sheetApi = (page) => page.evaluate((s) => { const el = document.querySelector(s); return el && el.testApi ? el.testApi() : null; }, S);
-const text = (page, sel) => page.locator(`${S} ${sel}`).innerText().catch(() => '');
-const count = (page, sel) => page.locator(`${S} ${sel}`).count();
-const owed = (page) => page.evaluate((k) => localStorage.getItem(k), OWED);
 const upstreams = async (X) => ((await bearer(X, '/llm/config')).body.upstreams || []).filter((u) => u.source !== 'host').map((u) => u.name);
 // pagesSeen(page): from now on, every page the sheet shows is written down in this tab (it survives the reload)
 const watchPages = (page) => page.evaluate(() => {
@@ -101,26 +79,6 @@ const watchPages = (page) => page.evaluate(() => {
   new MutationObserver(() => { const p = document.querySelector('bx-first-run [data-page]'); if (p) sessionStorage.setItem('fr-pages', `${sessionStorage.getItem('fr-pages')} ${p.dataset.page}`); })
     .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-page'] });
 });
-
-/** shots(page, name): the state at 1280 and 390, dark and light, and at 200 % (a 640-wide viewport) — and whether any of them scrolls sideways. */
-async function shots(page, name, { phone = false } = {}) {
-  fs.mkdirSync(SHOTS, { recursive: true });
-  const sideways = [];
-  const sizes = phone ? [[390, 844, 'phone']] : [[1280, 900, 'desktop'], [390, 844, 'phone'], [640, 450, 'zoom200']];
-  for (const [w, h, tag] of sizes) {
-    await page.setViewportSize({ width: w, height: h });
-    for (const theme of tag === 'zoom200' ? ['dark'] : ['dark', 'light']) {
-      await page.emulateMedia({ colorScheme: theme });
-      await page.waitForTimeout(150);
-      await page.screenshot({ path: path.join(SHOTS, `${name}-${tag}-${theme}.png`) });
-      const over = await page.evaluate((s) => { const el = document.querySelector(s); return !!el && (el.scrollWidth > el.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1); }, S);
-      if (over) sideways.push(`${tag}-${theme}`);
-    }
-  }
-  await page.setViewportSize(phone ? PHONE.viewport : { width: 1280, height: 900 });
-  await page.emulateMedia({ colorScheme: 'dark' });
-  return sideways;
-}
 
 /** phoneChecks(page, check, tag): at 390 wide — fields at 16 px (iOS zooms into a smaller one), targets 44 px tall, the page's button above a keyboard (the visible part 450 tall), nothing sideways. */
 async function phoneChecks(page, check, tag) {
@@ -138,19 +96,6 @@ async function phoneChecks(page, check, tag) {
   const b = await page.locator(`${S} [data-primary]`).boundingBox();
   check(!!b && b.y >= 0 && b.y + b.height <= 450, `${tag}: with a keyboard's worth of the screen gone, the page's button is still in view (${b && Math.round(b.y)}–${b && Math.round(b.y + b.height)} of 450)`);
   await page.setViewportSize(PHONE.viewport);
-}
-
-/** firstScreen(page): the signed-in person's screens and open tiles, as the shell has them. */
-async function firstScreen(page) {
-  const o = await page.evaluate(() => {
-    const t = document.querySelector('bx-shell').testApi();
-    const flat = (items) => (items || []).flatMap((x) => [x.label, x.hint, x.keywords, ...(x.items ? flat(x.items) : [])]).filter((x) => typeof x === 'string');
-    const open = t.canvasMenuItems().find((x) => x.label === 'Open tile');
-    return { screens: t.screens.map((s) => ({ name: s.name, mode: s.mode || 'canvas', tiles: s.tiles.map((x) => x.path) })), openTile: flat(open && open.items).join('\n') };
-  });
-  o.side = [];
-  for (const p of ['tiles/manager', 'tiles/apidocs', 'tiles/admin']) if (await page.locator(`.item[data-path="${p}"]`).count()) o.side.push(p); // the sidebar (bx-side's own shadow root)
-  return o;
 }
 
 async function stateA(browser, check) {
@@ -614,9 +559,9 @@ async function firstRun(browser) {
   const { check, skip, done } = checker('first-run');
   const why = J0.noJourney();
   if (why) { skip(`the first-run sheet: ${why}`); done(); return; }
-  // HARNESS_PART=A…F: that state alone (all.js runs them apart: each boots
+  // HARNESS_PART=A…J: that state alone (all.js runs them apart: each boots
   // xbinds of its own and leaves nothing to the next)
-  for (const [name, fn] of [['A', stateA], ['B', stateB], ['C', stateC], ['D', stateD], ['E', stateE], ['F', stateF]]) {
+  for (const [name, fn] of [['A', stateA], ['B', stateB], ['C', stateC], ['D', stateD], ['E', stateE], ['F', stateF], ['G', stateG], ['H', stateH], ['I', stateI], ['J', stateJ]]) {
     if (process.env.HARNESS_PART && process.env.HARNESS_PART !== name) continue;
     const t = Date.now();
     try { await fn(browser, check); } catch (e) { check(false, `${name}: ${redact(e).split('\n').slice(0, 3).join(' ')}`); }

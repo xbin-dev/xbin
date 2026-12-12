@@ -106,6 +106,10 @@ func (s *Server) apiRotateToken(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusForbidden, "admin only")
 		return
 	}
+	if s.Auth.OpenedByLink(auth.PrincipalOf(r)) { // a temporary demo's account, in through the link this ends (auth/link.go)
+		apiErr(w, http.StatusConflict, "you are signed in through the sign-in link, and rotating the token ends that sign-in: give your account a password (admin console, user management), sign in with it at /login, and rotate from there")
+		return
+	}
 	tok, err := s.Auth.RotateOwnerToken()
 	if err != nil {
 		apiErr(w, http.StatusInternalServerError, err.Error())

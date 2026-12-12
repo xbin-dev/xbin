@@ -292,6 +292,7 @@ POST /devices/pairing/{id}/confirm	never
 POST /devices/push	never
 POST /devices/push/activities	never
 POST /devices/{id}/tunnel	never
+POST /first-run/demo	never
 POST /first-run/session	never
 POST /git/import	never
 POST /go-build-versions/check	never

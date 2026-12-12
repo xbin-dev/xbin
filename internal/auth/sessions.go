@@ -41,6 +41,11 @@ type session struct {
 	// opener is the device session a browser session was handed over from
 	// (a web ticket, webticket.go): signing the app out ends it too.
 	opener string
+	// link: opened by the workspace's sign-in link for a temporary demo's
+	// account (NewLinkSession, D304) — the owner token's generation it was
+	// opened under. Such a session is the link's own: it lives only while
+	// the link would still work (link.go).
+	link string
 	// tunnel: opened over its device's app tunnel, and so bound to it — it
 	// and every credential derived from it work only there (transport.go).
 	tunnel bool
@@ -284,13 +289,14 @@ type sessionView struct {
 // attribution). A session presented on the other transport doesn't exist.
 func (a *Auth) sessionUser(id, ip string, bearer bool) (sessionView, bool) {
 	now := time.Now()
+	linkOff := a.TokenLoginDisabled() // (the users store's lock: taken before a.mu, never under it)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s, ok := a.sessions[id]
 	if !ok || s.bearer != bearer {
 		return sessionView{}, false
 	}
-	if a.expiredLocked(s, now) {
+	if a.expiredLocked(s, now) || a.linkGoneLocked(s, linkOff) {
 		a.dropSessionLocked(id)
 		return sessionView{}, false
 	}

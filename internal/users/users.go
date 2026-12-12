@@ -525,7 +525,10 @@ func (s *Store) ChangePassword(id, current, next string) error {
 
 // Upsert creates or replaces a user. If password is non-empty it is (re)hashed;
 // if empty on an existing user the current hash is kept.
-func (s *Store) Upsert(u User, password string) (*User, error) {
+func (s *Store) Upsert(u User, password string) (*User, error) { return s.upsert(u, password, false) }
+
+// upsert is Upsert; first makes it CreateFirst (first.go).
+func (s *Store) upsert(u User, password string, first bool) (*User, error) {
 	u.ID = normalizeID(u.ID)
 	if u.ID == "" {
 		return nil, fmt.Errorf("user id required")
@@ -546,6 +549,9 @@ func (s *Store) Upsert(u User, password string) (*User, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if first && len(s.byID) > 0 {
+		return nil, ErrNotFirst
+	}
 	existing := s.byID[u.ID]
 	if existing == nil { // new user: the id is a permanent key — validate it once, here
 		if err := validID(u.ID); err != nil {

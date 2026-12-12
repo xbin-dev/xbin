@@ -39,8 +39,9 @@ import (
 const CronPrincipal = "xbin/cron"
 
 type Broker struct {
-	Reg *registry.Registry
-	Hub *events.Hub
+	links linkSessions // the sign-in link's own sessions (usersapi.go; nil in tests without a server)
+	Reg   *registry.Registry
+	Hub   *events.Hub
 
 	mu        sync.Mutex
 	inertNet  sync.Map // component → why its net binding resolves to no egress (D54)

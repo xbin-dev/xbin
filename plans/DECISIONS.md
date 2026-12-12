@@ -4904,6 +4904,122 @@ here: cut from the old end, never reword.
     off** (a client that wants plain bytes doesn't ask for gzip);
     **compressing on the gateway socket** (CPU on both ends of a unix
     socket, and it would change what in-the-wild backends receive).
+- **D304 — A temporary demo workspace: nobody is asked for an account or
+  a passphrase, and the sign-in link is the demo's key** (2026-12-12; the
+  owner: "For temp demo envs (where llm is already preset and we skip llm
+  setup screen) can we also have another knob (XBIN_TEMP_DEMO=..) to
+  disable user/vault pass setup and pre-setup the env on first login with
+  random admin pass and random vault pass, just kept in browser
+  localstorage or sth like that?"). A hosted "try it" instance starts with
+  a model from the host's file, so the first-run sheet's second page never
+  shows (D276); its first page — a username, a password, the vault's
+  passphrase twice — was the one thing left between a visitor and the
+  workspace.
+  - **`XBIN_TEMP_DEMO=on`** (env only; `1` reads as on; anything but
+    on/off/1/0 stops the boot; ignored with `--dev` and `--no-auth`, which
+    have no first run). Three things change, and only for a workspace the
+    demo itself sets up:
+    1. **The vault** (`internal/boot/tempdemo.go`): at the first start,
+       in a workspace nobody has an account in, xbind makes a passphrase
+       (32 random bytes), writes it to `.xbin/demo.json` (0600, on disk
+       before the vault is created under it) and creates the vault with
+       it; later starts open the vault with it. It is the existing "the host unseals" state as far as the sheet
+       and the admin console can tell. `XBIN_VAULT_PASSPHRASE` wins (xbind
+       makes none); `--insecure-vault` means no vault; a vault set up
+       before, or rekeyed since, stays sealed for its admin — the boot
+       goes on; a workspace with accounts and no vault yet gets none made
+       (people use it: their vault is not created under a key beside its
+       data).
+    2. **The account** (`internal/server/firstrun_demo.go`, `POST
+       /first-run/demo`): the sheet, seeing `{bootstrap, demo}` from `GET
+       /first-run`, draws "Setting up your demo workspace" and makes that
+       one call; xbind makes `admin` (an admin, a random password that is
+       answered to nobody and kept nowhere) as the workspace's first
+       account or not at all (`users.CreateFirst`, decided under the
+       store's lock), records its id and its uid in `.xbin/demo.json` and
+       swaps the browser's cookie to a session of it. The sheet then ends as always: page 2 where no model is in
+       force, the workspace agent for the account, the reload.
+    3. **The link**: `/login?token=…` sets a session of that account once
+       it exists, so a later visit, another browser or a restart leads to
+       the same person (a browser it already signed in keeps its
+       session). A browser still holding the token's cookie is in the
+       bootstrap state again and the sheet's call takes it there too.
+    4. **The link's sessions end with the link** (`internal/auth/link.go`):
+       a session opened by 2 or 3 is marked as the link's and carries the
+       owner token's generation. Rotating the token drops them all, with
+       their frame tokens (a tile's frame never shows the cookie, so only
+       ending the session stops it); turning token sign-in off drops them
+       where it is switched; and a cookie shown after either is refused.
+       Both switches answer 409 to a caller that is itself signed in
+       through the link — it would be signed out with the new token still
+       on its screen — so its person sets a password, signs in with it and
+       acts from there; the host rotates with the token as ever.
+  - **What it is safe against.** Nothing here gives the link's holder
+    more than they had: the owner token outranks an admin and could always
+    make itself an account. The account signed in to is only ever the one
+    the demo made (the recorded id and uid; while it is an enabled admin)
+    — a workspace whose accounts were made by people is untouched with
+    the knob set, even one whose account is called `admin`, even one made
+    under that id after the demo's was removed. The route takes
+    the token's browser session only, same-origin, like the sheet's swap
+    (D237). With token sign-in off the link is refused as everywhere.
+  - **What it gives up, said in the docs and at every boot**: whoever has
+    the link is the admin, and the vault's key lies in the workspace
+    directory beside the data — at-rest encryption protects nothing
+    against a copy of the directory. Hence "temporary" in the name.
+  - **Not localStorage** (the owner's sketch, his "or sth like that"). The
+    secrets would sit where the workspace's own, agent-editable shell code
+    can read them (the sheet is xbind's chrome exactly so that no
+    workspace code sees a password); a second browser or a cleared one
+    would arrive as the token — another identity, without the account's
+    agent and home — and after a restart (sessions end, the vault seals)
+    the demo would be shut until that one browser came back. Keeping the
+    two secrets with xbind and making the link the credential has none of
+    these states and needs no code in the sign-in page.
+  - **Rejected**: making the account inside `GET /login?token=` (a GET
+    that creates accounts, and the sheet's last steps — page 2, the
+    workspace agent — would have to be redone server-side); the browser
+    generating the password and calling `POST /users` + the swap (a reload
+    between the two leaves an account nobody can sign in to); the knob's
+    value naming the account (it would sign the link in as a person's
+    existing account of that name); `--insecure-vault` semantics for demos
+    (homes and resource data would be unencrypted and the workspace would
+    not look like a real one); refusing to turn token sign-in off in a
+    demo at all (an admin who has set a password and signed in with it
+    may want exactly that — only a caller signed in through the link is
+    refused); a "demo" marker in the UI (left to the owner: `GET
+    /first-run {demo}` is there for it).
+  - **An independent review of the first form** (2026-12-12, each finding
+    a failing test, kept in `firstrun_demo_more_test.go`, `auth/
+    link_test.go`, `users/first_test.go` and `boot/tempdemo_test.go`)
+    found no way in for anyone without the link, and four defects in what
+    the demo remembered: it knew its account by id alone, and ids are
+    given out again — a second admin could remove `admin`, make their own
+    under that name and have the link's holder land in it (hence the
+    uid); it made the account with `Upsert`, which replaces — an `admin`
+    somebody made in that instant was written over (hence `CreateFirst`);
+    the link opened ordinary 30-day sessions that outlived a rotated
+    token, so a leaked link could not be cut off (hence link sessions,
+    and no session per hit of the link); and boot made a vault for any
+    workspace without one, people's included (hence "nobody has an
+    account in"). It also found the sheet's stuck states: the ordinary
+    form drawn when another tab had signed the browser in meanwhile (now
+    the page reloads), a lost answer after the swap (now found by asking
+    who the browser is), a 409 with no way out (now the workspace as it
+    is), a sealed vault passed over in silence (now said as what is
+    left). The browser pass then showed what a person sees when the token
+    is rotated under them: after a reload, a sign-in form asking for a
+    password they never had — so in a demo the sign-in page says to open
+    the link again.
+  - Tests: `internal/tempdemo` (the file, 0600, a passphrase kept before
+    it is used), `internal/boot/tempdemo_test.go` (a real boot: the link,
+    the sheet's call, a second browser, a restart, the knob taken away;
+    the host's passphrase; a vault that existed), `internal/server/
+    firstrun_demo_test.go` (callers, people's accounts never taken, the
+    demo's account disabled/demoted/removed, a stop between recording and
+    making it, token sign-in off), `hack/first-run.test.mjs` (the words,
+    what the sheet has left to ask), the harness pass `firstRun` (the
+    sheet in a browser).
 
 - **D306 — A sandbox at its memory cap is killed, never stalled; and
   opencode starts no install of its own** (2026-12-12; the owner: "Demo

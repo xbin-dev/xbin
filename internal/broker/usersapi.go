@@ -26,6 +26,9 @@ func (b *Broker) registerUsers(srv *server.Server) {
 	srv.RegisterAPI("DELETE /users/{id}", func(w http.ResponseWriter, r *http.Request) { b.apiUsersDelete(srv, w, r) })
 	srv.RegisterAPI("DELETE /users/{id}/sessions", func(w http.ResponseWriter, r *http.Request) { b.apiUsersSignout(srv, w, r) })
 	srv.RegisterAPI("POST /account/password", func(w http.ResponseWriter, r *http.Request) { b.apiAccountPassword(srv, w, r) })
+	if srv.Auth != nil {
+		b.links = srv.Auth // the sign-in link's own sessions (auth/link.go): the switch below ends them
+	}
 	srv.RegisterAPI("GET /auth-settings", b.apiAuthSettingsGet)
 	srv.RegisterAPI("PATCH /auth-settings", b.apiAuthSettingsUpdate)
 	srv.RegisterAPI("POST /auth-settings/sso/test", func(w http.ResponseWriter, r *http.Request) { b.apiSSOTest(srv, w, r) })
@@ -555,6 +558,19 @@ func (b *Broker) attributedAdminUser(p auth.Principal) bool {
 	return false
 }
 
+// linkSessions is what the sign-in settings need of the sessions the
+// sign-in link opened for a temporary demo's account (auth/link.go, D304).
+type linkSessions interface {
+	OpenedByLink(auth.Principal) bool
+	DropLinkSessions() int
+}
+
+// byLink: the caller's login was opened by the sign-in link. What turns
+// the link off would end the caller's own sign-in.
+func (b *Broker) byLink(r *http.Request) bool {
+	return b.links != nil && b.links.OpenedByLink(auth.PrincipalOf(r))
+}
+
 // apiAuthSettingsGet reports the owner-token browser-login state, whether an
 // admin user exists, and whether THIS caller may disable token login (the
 // admin tile renders its toggle from canDisable — one predicate, shared with
@@ -570,7 +586,7 @@ func (b *Broker) apiAuthSettingsGet(w http.ResponseWriter, r *http.Request) {
 	server.WriteJSON(w, http.StatusOK, map[string]any{
 		"tokenLoginDisabled":    st.TokenLoginDisabled(),
 		"hasAdminUser":          st.HasAdmin(),
-		"canDisable":            st.HasAdmin() && b.attributedAdminUser(auth.PrincipalOf(r)),
+		"canDisable":            st.HasAdmin() && b.attributedAdminUser(auth.PrincipalOf(r)) && !b.byLink(r),
 		"sso":                   b.ssoView(st),
 		"passwordLoginDisabled": st.PasswordLoginDisabled(),
 		"canDisablePassword":    b.ssoReady(st), // same predicate as the PATCH guard
@@ -692,10 +708,17 @@ func (b *Broker) apiAuthSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 			server.WriteError(w, http.StatusConflict, "sign in as an admin user (not the bootstrap token) before disabling token login")
 			return
 		}
+		if b.byLink(r) { // a temporary demo's account, in through the very link this turns off
+			server.WriteError(w, http.StatusConflict, "you are signed in through the sign-in link, and turning token login off ends that sign-in: give your account a password, sign in with it at /login, and turn it off from there")
+			return
+		}
 	}
 	if err := st.SetTokenLoginDisabled(*body.TokenLoginDisabled); err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if *body.TokenLoginDisabled && b.links != nil {
+		b.links.DropLinkSessions() // what the link signed in goes with it (auth/link.go)
 	}
 	server.WriteJSON(w, http.StatusOK, map[string]any{
 		"tokenLoginDisabled": st.TokenLoginDisabled(), "sso": b.ssoView(st),
