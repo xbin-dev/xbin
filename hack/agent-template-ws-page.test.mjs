@@ -105,6 +105,10 @@ test('a tile agent\'s card: status as glyph and word, Answer only when it waits 
   assert.equal(card({ status: 'lost' }).word, 'couldn’t continue');
   assert.equal(card({ status: 'starting' }).harness, 'Claude Code');
   assert.equal(W.running(3_723_000), '1:02:03');
+  // ended by the workspace agent itself (session_end, D321): quiet, with its time — and no longer at work for the strip
+  const ended = card({ status: 'ended', endedBy: 'agent', endedMs: t0 });
+  assert.deepEqual([ended.word, ended.tone, ended.glyph, ended.waits, ended.live], [`ended by your agent at ${W.clock(t0)}`, '', 'minus', false, false]);
+  assert.equal(card({ status: 'ended' }).word, 'finished', 'one that ended by itself, as before');
 });
 
 test('live marks (D313): a card says its live state on its host block — at work, waiting for the person, or neither', () => {

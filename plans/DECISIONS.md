@@ -5613,3 +5613,63 @@ here: cut from the old end, never reword.
     threads in a new part of an encrypted home can still meet it once on
     an unfixed kernel; a workspace on a FUSE filesystem (ceph-fuse) under
     a kernel overlay would have the same race.
+
+- **D321 — A workspace agent sees its person's open sessions and ends the
+  tile agents it started; ending anything else is its person's click**
+  (2026-12-13; the owner: "workspace agent should have ability to list
+  active tile terminals/agents, see which are actively working, when they
+  were last active and have the ability to stop those sessions (if created
+  by agent without approval)"). xbind caps a person's open sessions
+  (terminals and coding-agent sessions together, 32); a tile agent a
+  workspace agent starts stays open after its turn and holds a slot, and
+  the agent could stop a turn (`tile_agent_cancel`) but not end a session,
+  and saw only its own coding-agent sessions.
+  - **Listing** (`GET /delegate/term-sessions`, read): the person's open
+    sessions on tiles inside the conversation's scope that the orgs' rules
+    let it into, as metadata: tile, kind, who opened it — xbind's own
+    `Session.origin` (the holder, written at the open from the delegate
+    principal; nothing a request says), a name a person or a start gave it
+    (a coding agent's own title is withheld on a session this agent didn't
+    start: `agentState.titled`), started, `lastIO` and for a coding agent
+    status / working / waits. Never a terminal's bytes, a command, an
+    environment or a last line. Rows elsewhere are counted (`notListed`),
+    with `open` of `limit`. It taints as `GET /term/sessions` always did
+    (delegateHides per shown row) — the same set today's `tile_agents`
+    read already taints.
+  - **"Last active" is xbind's fact**: `termwire.Hub` keeps the unix
+    second bytes last passed (output, a client's input, or an agent
+    session's event via Touch) in an atomic — one compare per write, never
+    the bytes; attach and detach don't move it (they move `LastActive`,
+    which the reaper keeps using). A terminal's foreground job is not
+    known cheaply (no ptrace, no /proc walk of a sandbox), so nothing
+    claims a terminal works or idles: "last input or output 14:02".
+  - **Ending** (`POST /delegate/term-sessions/end {ids, evenIfWorking?}`,
+    an act): without a ticket only sessions whose `origin` is this agent
+    (any of its conversations — xbind keeps no stable conversation
+    identity: handles renew after a day) end, all or nothing; any other is
+    `403 needs-approval` and ends only under a ticket of the new request
+    kind `end` that names exactly those ids, which the person approves on
+    xbin's sheet with every session ticked and may narrow (`Request.Ticked`;
+    the approve carries `end` and `knows: ["end"]`, never from a
+    notification: the lock screen's rule refuses every kind but a tile
+    call). Each id is judged at the gate as stopping a turn is (the tile
+    readable, in scope, `TileAllows`), and another person's session, an
+    ended one and one outside the conversation are the same 404. Working
+    or waiting sessions end only with `evenIfWorking`; the answer names
+    what was interrupted; a delegate's `DELETE /term/sessions/{id}` holds
+    to the same rule now. The audit row names the sessions (`sessions`).
+  - **Why a new route, not DELETE with a ticket**: one approval for
+    several sessions, narrowable by the person, needs one call the ticket
+    binds; DELETE stays for the agent's own (it never used it).
+  - **The limit**: a start's dry run refuses at the limit (`refusalCode:
+    "limit"`) before anything is put in front of the person, pointing at
+    the listing and the end; the template tells the model to end its own
+    finished tile agents and start again, and to ask about the person's
+    only after that; the prompt says it in two sentences. An approved
+    start that meets the limit fails with Try again, as before, and the
+    conversation is told the same way forward.
+  - **Not done**: the iOS app has no view of an `end` request yet — it
+    shows it as one to decide on the web, as for any kind it doesn't know;
+    a conversation's own last-line rule stays the template's (xbind can't
+    tell conversations apart); `term.Manager.PerUserLimit` returns the
+    constant and must follow the configurable limit when that lands.

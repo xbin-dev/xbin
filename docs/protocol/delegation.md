@@ -153,11 +153,13 @@ no terminal level there, an unknown coding agent or mode, an org's rule).
 handler narrows a delegate below the gate, the dry run runs the handler's
 own check, without the act, and answers `allowed: false` with the
 handler's sentence in `refusal` and a code in `refusalCode` — `command` |
-`taint` | `start` (a session start), `brief` (a start that names a
+`taint` | `start` | `limit` (a session start; `limit`: the person holds
+as many sessions as one may — D321, §The person's open sessions), `brief` (a start that names a
 brief xbind has none of: `{"template": "update"}` for a tile with no
 update a tile agent applies), `create` (`POST /templates/new`),
-`session` | `mode` (driving or messaging a session), `preview`
-(`POST /preview`). A dry run of `POST /templates/new` (with the body the
+`session` | `mode` (driving or messaging a session), `working` (ending a
+session that works without `evenIfWorking`), `session` | `end-body` (an
+end), `preview` (`POST /preview`). A dry run of `POST /templates/new` (with the body the
 creation would send) answers `create: {template, path, owner,
 partition?}` — where the tile would be made and whose it would be: under
 delegation a creation that names no owner is the person's (`user:<id>`),
@@ -563,6 +565,93 @@ brief: {goal, doneWhen, leaveAlone, checkBy, known, commands: [string]}
   itself.
 - It runs no merge: whether a builtin's update merges cleanly is said by
   the line's description, which runs it dry.
+
+### The person's open sessions
+
+xbind caps the sessions one person holds open — terminals and coding-agent
+sessions together (32) — and a tile agent the workspace agent started stays
+open after its turn, holding a slot. So the agent can see the person's open
+sessions and end the ones it started (D321):
+
+```
+GET  /delegate/term-sessions      → {sessions: [{id, tile, kind: terminal |
+                                    agent, provider?, providerName?,
+                                    by: "this agent" | "another agent" |
+                                    person, name?, started, lastIO,
+                                    status?, working?, waits?, pending?,
+                                    questions?, needsSignin?}],
+                                    open, limit, notListed}
+POST /delegate/term-sessions/end  {ids: [1–64 ids], evenIfWorking?: true}
+                                  → {ended: [{id, tile, kind, by,
+                                    interrupted?}], skipped: [{id, why:
+                                    kept | gone | working, said}],
+                                    request?}
+```
+
+- **The listing** holds the person's open sessions on tiles inside the
+  conversation's scope that the orgs' rules let the agent into, as metadata
+  only. `by` is xbind's own record of who opened it (the `origin` it wrote
+  when the session opened, never a claim of the request's). `name` is one a
+  person or a start gave it; a coding agent's own title (drawn from its
+  conversation) is left out on a session this agent didn't start.
+  `lastIO` is when bytes last went through the terminal — its output, a
+  client's input — or, for an agent session, when its coding agent last
+  reported an event: a time to the second, never the bytes; attaching or
+  leaving doesn't move it. `status`, `working` (starting, or a turn runs)
+  and `waits` (a permission request, a question or a sign-in waits for the
+  person) are an agent session's: a terminal's aren't known — xbind doesn't
+  look inside a sandbox — so a terminal says only its last I/O. Never a
+  terminal's output, a command, an environment, a title a program set or a
+  session's last line (the compact `GET /term/sessions` gives the agent the
+  last line of its own sessions). `open` is every session the person holds
+  against `limit`; `notListed` how many of them the conversation can't see
+  (on tiles outside its scope or kept from agents, a guided sign-in's
+  shell), counted only. Another person's sessions never appear. A shown row
+  taints the conversation with its tile's orgs, as `GET /term/sessions`
+  does.
+- **Ending** stops the process: the session leaves the directory and stops
+  counting toward the limit; a coding-agent session's transcript stays in
+  History, as for any session that ended. A session xbind's record says
+  this person's agent opened — in any of its conversations — ends at once,
+  no approval (it made it). Any other — the person's own terminal or
+  coding-agent session, one another agent opened — ends only under the
+  person's approval: without a ticket the call is `403 {refusal:
+  "needs-approval", needsApproval: [ids], own: [ids]}` and nothing ends.
+  The agent files one request naming them (`POST /delegate/requests` with
+  this call, kind `end`, below) and makes the call with its id as
+  `X-XBin-Ticket` once the person approved.
+- **A session that works** — starting, a turn running, a permission
+  request, question or sign-in waiting for the person — ends only when the
+  call says `evenIfWorking: true` (`409 {refusal: "working", busy}`
+  otherwise, nothing ended); an ended row says what it `interrupted`. A
+  delegate's older `DELETE /term/sessions/<id>` of its own session holds to
+  the same rule (`409 {refusal: "working"}`).
+- An id that isn't an open session of the person's the conversation can
+  see — another person's, one that ended, one on a tile outside the
+  conversation — is `404 {refusal: "session"}`, all alike. Each session's
+  tile is judged as stopping a tile agent's turn is: readable, in scope, its
+  orgs' agent rules (an org that keeps agents off its tiles keeps this off
+  them). The audit row of an end names the sessions it ended
+  (`sessions`).
+- **The request** (kind `end`): `POST /delegate/requests {method: "POST",
+  path: "/api/xbin/delegate/term-sessions/end", body: {ids,
+  evenIfWorking?}}`. Its preview is `end: {sessions: [as the listing's
+  rows], evenIfWorking, tiles}`; `400` when it names a session the agent
+  opened itself (it ends those without asking), `404` for one it can't
+  see, `409` for one working without `evenIfWorking`. The person sees each
+  session — tile, kind, name, when it started, its last I/O — every one
+  ticked, and may untick some: the approve carries `end: [the ticked
+  ids]` (absent: all; at least one) and `knows: ["end"]` — an end is
+  approved only from a sheet that shows its sessions (`409 {review:
+  true}` otherwise), never from a notification. With the ticket the call
+  ends the ticked ones, each judged again: one the person unticked is
+  `kept`, one that ended meanwhile `gone`, one working now without
+  `evenIfWorking` `working`. A request names exactly those ids; it never
+  widens.
+- When a start would open a session past the limit, its dry run says so
+  (`refusalCode: "limit"`), pointing at these routes; an approved start
+  that meets the limit fails as any start that can't open does (the person
+  can try it again).
 
 ## Web and MCP
 
@@ -1239,7 +1328,11 @@ POST   /delegate/requests       the person's agent only. {method, path,
                                  sessions/<id>/prompt or …/queue, body
                                  {text}: kind "message" — 400 where the
                                  session asks: send it, no approval
-                                 needed). 403 when the tile or its org
+                                 needed), and an end of the person's
+                                 sessions the agent didn't open (POST
+                                 /api/xbin/delegate/term-sessions/end
+                                 {ids, evenIfWorking?}: kind "end",
+                                 §The person's open sessions). 403 when the tile or its org
                                  refuses the call anyway; 409 past 20
                                  pending. A body xbind describes to the
                                  person — a start's, a message's, a new
@@ -2851,8 +2944,10 @@ GET    /delegate/audit          the person, in their own session, app or
 ```
 
 A row: `{ts, user, agent, method, path, tile?, class, effect?, dryRun?,
-status, refused?, ticket?, under?, from?, by?, via?, n?}` — `via`
-`notification` on a decision the person made from a notification's action. A line an admin
+status, refused?, ticket?, under?, from?, by?, via?, n?, sessions?}` — `via`
+`notification` on a decision the person made from a notification's action;
+`sessions` the ids of the person's sessions an end ended (D321), never what
+ran in them. A line an admin
 applied at another person's request (§Plans, Ask an admin) is a row in
 both logs: in the admin's with `from` — the person who asked, whose agent
 `agent` is — and in the asker's with `by`, the admin, under the asker's

@@ -151,6 +151,8 @@ func bodyDiffers(r Request, sent []byte) *RedeemError {
 		return &RedeemError{ReasonBrief, "the start's body changed after approval (its brief, or what it names): file the start again"}
 	case r.Kind == KindMessage:
 		return &RedeemError{ReasonBound, "the message's text changed after approval: send exactly the approved text, or file the new one for approval"}
+	case r.Kind == KindEnd:
+		return &RedeemError{ReasonBound, "the sessions the end names changed after approval: send exactly the approved list — the person ends what they left ticked of it"}
 	}
 	return &RedeemError{ReasonBound, "the body changed after approval: make exactly the approved call, or ask again"}
 }

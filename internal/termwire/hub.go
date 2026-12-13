@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -116,6 +117,14 @@ type Hub struct {
 	lastActive time.Time
 	dead       bool
 	exit       frame
+
+	// io is when bytes last went through the terminal — its output, a
+	// client's input, or (Touch) an agent session's event — in unix seconds:
+	// a time, never the bytes, and no cost per byte (one compare per write).
+	// Attaching and detaching don't move it (lastActive counts those).
+	io atomic.Int64
+	// now is the clock (nil: time.Now) — a test's to set before the hub is used.
+	now func() time.Time
 }
 
 // client is one attached WebSocket.
@@ -151,8 +160,30 @@ func (c *client) close() {
 
 // NewHub returns a live hub whose tail keeps the last maxTail bytes.
 func NewHub(maxTail int) *Hub {
-	return &Hub{max: maxTail, clients: map[*client]struct{}{}, lastActive: time.Now()}
+	h := &Hub{max: maxTail, clients: map[*client]struct{}{}, lastActive: time.Now()}
+	h.io.Store(h.lastActive.Unix())
+	return h
 }
+
+// clock is the hub's time.
+func (h *Hub) clock() time.Time {
+	if h.now != nil {
+		return h.now()
+	}
+	return time.Now()
+}
+
+// stampIO records that bytes went through the terminal now, to the second.
+func (h *Hub) stampIO(t time.Time) {
+	if s := t.Unix(); h.io.Load() != s {
+		h.io.Store(s)
+	}
+}
+
+// LastIO is when bytes last went through the terminal: its output, a
+// client's input, or an agent session's event (Touch) — to the second. A
+// client attaching or leaving doesn't count. Never the bytes.
+func (h *Hub) LastIO() time.Time { return time.Unix(h.io.Load(), 0) }
 
 // Output appends terminal bytes to the tail and queues them to every client.
 // b is copied. A client whose queue is full is dropped (without an exit
@@ -173,7 +204,8 @@ func (h *Hub) Output(b []byte) {
 			h.tail = h.tail[len(h.tail)-h.max:]
 		}
 	}
-	h.lastActive = time.Now()
+	h.lastActive = h.clock()
+	h.stampIO(h.lastActive)
 	dropped := false
 	for c := range h.clients {
 		if !h.enqueueLocked(c, frame{b: out}) {
@@ -224,10 +256,11 @@ func (h *Hub) LastActive() time.Time {
 }
 
 // Touch counts as activity (an agent session's events, which have no
-// terminal output of their own).
+// terminal output of their own), and as I/O (LastIO).
 func (h *Hub) Touch() {
 	h.mu.Lock()
-	h.lastActive = time.Now()
+	h.lastActive = h.clock()
+	h.stampIO(h.lastActive)
 	h.mu.Unlock()
 }
 
@@ -350,6 +383,7 @@ func (h *Hub) Attach(conn *websocket.Conn, hello map[string]any, t Terminal) {
 				if t.Write == nil || t.Write(data) != nil {
 					return
 				}
+				h.stampIO(h.clock())
 				c.echo.input()
 			case websocket.TextMessage:
 				var ctl control
@@ -408,6 +442,7 @@ func (h *Hub) readQueued(c *client, t Terminal) {
 				c.conn.Close() // the reader ends with it
 				return
 			}
+			h.stampIO(h.clock())
 			c.echo.input()
 		}
 	}()

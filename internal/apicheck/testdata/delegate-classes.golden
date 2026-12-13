@@ -106,6 +106,7 @@ GET /delegate/sessions/{id}	read
 GET /delegate/sessions/{id}/connection	read
 GET /delegate/start-defaults	read	tile:byTileQuery
 GET /delegate/state	read
+GET /delegate/term-sessions	read
 GET /delegate/tile	read	audit	tile:byTileQuery
 GET /delegate/updates	read	tile:byTileQuery
 GET /delegate/workspace	never
@@ -261,6 +262,7 @@ POST /delegate/requests/{id}/retry	never
 POST /delegate/sessions	act
 POST /delegate/sessions/{id}/allows	act
 POST /delegate/sessions/{id}/taint	act
+POST /delegate/term-sessions/end	act
 POST /delegate/web/fetch	act
 POST /deployments/add	refused
 POST /deployments/always-on	refused

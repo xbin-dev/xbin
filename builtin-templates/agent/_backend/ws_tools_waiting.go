@@ -88,6 +88,8 @@ func wsReqKind(r *wsReq) string {
 		return "a web page"
 	case wsReqMCP:
 		return "an MCP tool's call"
+	case wsReqEnd:
+		return "ending your person's sessions"
 	case wsReqChangeSet:
 		if wsIsPlan(r) {
 			return "a plan"

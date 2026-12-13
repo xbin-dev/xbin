@@ -3764,7 +3764,7 @@ orgs, reason, offer: {newSession: {model}}}`.
 | `PATCH /ws/sessions/{id}` | `{name?, archived?, scope? ({orgs, tiles} or null: everything allowed), model?}` → `{session}`; `409` for Main's archive, a model change while it works, and `model_taint` (with `held: true` and the held fields when the session is held and the call needed its handle) |
 | `DELETE /ws/sessions/{id}` | not Main. Closes the handle and withdraws its pending requests; tile agents it started keep running, as their person's |
 | `GET /ws/sessions/{id}/connection?whatIf=<model>` | `{connection: {counts, orgs: [{id, name, kind, state, reason?, tiles, connected}]}, summary, model, handle, budget?}`; `budget` `{tokens, window, setting}`: how much of the conversation its model is sent again with each call — the workspace's context budget (`contextBudget` of xbind's `GET /delegate/state`) under the model's window (D246; absent from an xbind before it), which the scope panel says under the model; with `whatIf` also `whatIf: {model, connects, disconnects, counts, summary, allowed, taintedOrgs}` and, when not allowed, `offer: {newSession: {model}}`. Totals and org-level reasons only: the page reads the tiles' names from xbind itself (`GET /api/xbin/agents/connection?session=<handle>`) |
-| `GET /ws/sessions/{id}/cards` | `{requests: [{id, kind: call\|session\|template\|changeset\|web\|mcp, ref, callId?, tile, title, method, path, brief, state, outcome, createdMs, decidedMs, expiresMs?, grant?, grantUntilMs?, by?, via?, resultStatus?, result?, replaces?, replacedBy?, dismissedMs?}], agents: [{id, session, tile, harness, mode, asks, brief?, request?, callId?, status, waits, waiting, last, turn, held, startedMs, updatedMs}], briefs: [{id, callId?, tile, goal, doneWhen, leaveAlone, checkBy, state, edited}], plan: [{text, kind: reads\|asks, state}], refusals: [{id, callId, tool, kind, reason, tile, createdMs}], ask?}` — the fields are described under "In fields" below. `ref` is xbind's request id: what its approval chrome is opened with. `session` is xbind's session id: what `open({session})` takes. A run event for the session says the cards changed |
+| `GET /ws/sessions/{id}/cards` | `{requests: [{id, kind: call\|session\|template\|changeset\|web\|mcp\|message\|end, ref, callId?, tile, title, method, path, brief, state, outcome, createdMs, decidedMs, expiresMs?, grant?, grantUntilMs?, by?, via?, resultStatus?, result?, replaces?, replacedBy?, dismissedMs?}], agents: [{id, session, tile, harness, mode, asks, brief?, request?, callId?, status, waits, waiting, last, turn, held, startedMs, updatedMs, endedBy?, endedMs?}], briefs: [{id, callId?, tile, goal, doneWhen, leaveAlone, checkBy, state, edited}], plan: [{text, kind: reads\|asks, state}], refusals: [{id, callId, tool, kind, reason, tile, createdMs}], ask?}` — the fields are described under "In fields" below. `ref` is xbind's request id: what its approval chrome is opened with. `session` is xbind's session id: what `open({session})` takes. A run event for the session says the cards changed |
 | `POST /ws/sessions/{id}/requests/{rid}/dismiss` | the person's **Dismiss** on a decided request's card that kept a failure mark (a plan with a line not applied) → `{id, dismissedMs}`: its `dismissedMs` from then on, on every device. Once — a second dismiss keeps the first time. `409` with words for a request that still waits for the person (`pending`, `proposed`, `retry`: it is denied, or withdrawn by the agent, not dismissed) or is still carried out (`approved`, `running`, `applying`); `404` for another session's or no such request. The time is this backend's alone: the model is told nothing, and xbind's request and change set stay as they were. A run event for the session says the cards changed |
 | `PUT /ws/sessions/{id}/briefs/{bid}` | `{goal?, doneWhen?, leaveAlone?, checkBy?, harness?}`: the person's edit of the brief's text. A request already filed for the old brief is filed again as its replacement (xbind's `replaces`, D265: the old one withdrawn in the same step, never both waiting), on the same row. `harness` (a coding agent among what the tile allows; 409 otherwise, `""` xbind's default again) is kept for an older page: the page no longer offers it — the person picks the coding agent, model and mode on xbin's approval (D250), and a pick is never an edit (`edited` is the text's alone) |
 | `GET /ws/sessions/{id}/briefs/{bid}/start-defaults` | what the brief's start would run on, from xbind: `{defaults, picked, harness, harnessName, mode, asks, model, from, chips, line}` — what xbin's approval would preselect and where each part came from (`from`, xbind's start-defaults `chosen`), each fact a chip of its own (`chips: [{text, kind: harness\|model\|mode\|signin, tone?}]`), and `line` them joined with commas for a view that draws text ("Claude Code, asks before acting") |
@@ -3813,9 +3813,48 @@ person, with the numbers) and `request_withdraw` (takes one back, D265);
 `web_read`; below) and `import_check` (an imported tile's repository asked
 what it publishes now, and where the tile's updates stand: xbind's `POST
 /imports/check {tile, install: false}`, which only looks; on an xbind
-before imported tiles it says so) —
+before imported tiles it says so);
+`sessions` and `session_end` (the person's open sessions, D321: below) —
 with the core `ask_user` (here it takes `choices`, a `kind` and a `tile`),
 notes and `recall`.
+
+**The person's open sessions** (D321). xbind caps the sessions one person
+holds open — terminals and coding-agent sessions together — and a tile
+agent stays open after its turn, holding a slot. `sessions {tile?}` reads
+xbind's `GET /delegate/term-sessions`: the person's open sessions on the
+tiles the conversation is connected to, grouped by tile and the last
+active first — each with who started it (this conversation, as tile agent
+`#n`; another conversation of the agent's; the person; another agent: by
+xbind's own record), its kind, a name a person or a start gave it, when it
+started, whether it is working or waits for the person, when it was last
+active (a terminal: its last input or output only — xbind doesn't look
+inside it, so nothing claims it works or idles) — and for this
+conversation's own tile agents what `tile_agents` tells (model, mode,
+brief line, last line). Never a terminal's contents, and never the last
+line of a session this conversation didn't start. The first line is the
+count against the limit (`12 of 32 sessions open…`), and the sessions on
+tiles the conversation isn't connected to are counted only; idle tile
+agents the agent started are said with a hint to end the reported ones.
+`session_end {sessions: ["#3" | id, …], even_if_working?, why?,
+dry_run?}` ends sessions for good (xbind's `POST
+/delegate/term-sessions/end`): the ones xbind's record says this agent
+opened end at once, nobody asked; any other — the person's own terminal
+or coding agent, another agent's — files ONE request of kind `end` naming
+them all, which the person approves on xbin's sheet with every session
+ticked and may untick some (kind `end` on the request's card;
+`ending your person's sessions` in `pending_requests`); a mixed list does
+both and says which was which. A session that works or waits for the
+person is ended only with `even_if_working` (the answer says what it
+interrupted). A tile agent the agent ended is `status: "ended"` with
+`endedBy: "agent"` and `endedMs` on its card (it leaves the strip's
+active list, and the conversation is told nothing more of it); the
+approved request's outcome says which sessions ended and which the person
+kept. A start xbind refuses for the limit (its dry run's `refusalCode:
+"limit"`, or an approved start that met it) tells the model to look with
+`sessions`, end its own finished tile agents, start again, and only then
+ask the person about theirs; the refusal's card is kind `limit`.
+`tile_agent_cancel` stops a turn and keeps the session (it still holds a
+slot).
 
 **Imported tiles** (D291; xbin's /docs/imported-tiles.md). The agent
 looks at a repository only through the web read: `repo_look {source,
@@ -4179,6 +4218,8 @@ beside them are the model's, and neither is parsed out of the other.
   `command` (`{refusal: "command"}`: the text began with `/`), `web` (xbind
   didn't read a page: the policy, the person's setting, an org's rule, or
   the address; `reason` is xbind's), `mcp` (xbind didn't run an MCP tool),
+  `limit` (a start refused because the person holds as many sessions as
+  one person may: D321 — the card says it in its own words, not xbind's),
   `not-connected` (no such tile for this session:
   xbind answers a tile that isn't there and one the person can't see
   alike). `tile` is the tile as the call named it. The tool's answer to the

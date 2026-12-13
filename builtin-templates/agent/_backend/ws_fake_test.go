@@ -75,6 +75,8 @@ type fakeXbin struct {
 
 	apx fakeApprovals // the person's pick on a start's approval, a start that fails to open, messages for approval (ws_fake_approvals_test.go; D250)
 
+	sess fakeSessions // the person's open sessions and the limit; ending them (ws_fake_sessions_test.go; D321)
+
 	said  map[string][]string // messages delivered to each tile agent
 	calls []string            // every call made, in order ("Request r-1", "Call POST /api/…")
 }
@@ -810,6 +812,9 @@ func (f *fakeXbin) AgentStart(_ context.Context, sid string, a wsAgentStart, tic
 			return wsAgent{}, &wsDry{Allowed: false, Refusal: "tile", Error: err.(*xbin.DelegateError).Message}, nil
 		}
 		return wsAgent{}, nil, err
+	}
+	if dry && a.Continue == "" && f.sess.limit > 0 && len(f.openRows())+f.sess.notListed >= f.sess.limit { // the person's sessions at the limit (D321)
+		return wsAgent{}, &wsDry{Allowed: false, Tile: t.Path, Refusal: "limit", Error: "alice has as many sessions open as one person may"}, nil
 	}
 	if why, code := f.sendRefusal(sid, a.Prompt, ""); why != "" { // refused whatever approves it, before a ticket is spent
 		if dry {

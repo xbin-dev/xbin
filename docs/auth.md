@@ -1006,8 +1006,11 @@ starts without asking — their agent preferences; never the agent's choice.
 It targets the tile's default deployment; the approval card shows the
 harness and mode the session will really run in (a resumed session's
 included), and the agent resumes only sessions it started. The agent
-prompts, cancels and ends only sessions it started; whatever any session
-asks, the person answers. An admin's agent opens sessions in the sandbox tier of an ordinary
+prompts, cancels and ends only sessions it started — any other session of
+the person's ends only under their approval of one request that names it,
+and it sees those as metadata alone (D321, [protocol/delegation.md §The
+person's open sessions](/docs/protocol/delegation.md#the-persons-open-sessions));
+whatever any session asks, the person answers. An admin's agent opens sessions in the sandbox tier of an ordinary
 user. What it sends such a session is bounded three ways
 ([protocol/delegation.md §Agent sessions](/docs/protocol/delegation.md#agent-sessions)):
 never text that begins with `/` (a harness command is the person's to

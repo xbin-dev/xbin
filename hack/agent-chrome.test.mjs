@@ -449,3 +449,25 @@ test("a start's brief is xbind's reading of the body, never the sheet's", async 
   assert.equal(W.sessionRows({ ...smuggled, preview: { session: { provider: 'claude' } } }).brief, '', 'no prompt in the preview: nothing is told');
   assert.equal(P.startRows({ start: { tile: 'apps/crm', provider: 'claude', prompt: 'Goal: merge' } }).brief, 'Goal: merge', "a plan's line: its start's own");
 });
+
+// An end of the person's sessions (D321): each session as xbind previews it, every one ticked on the sheet — the
+// approve says the sheet showed them (knows end); Allow's words follow the ticks.
+test('an end of the person\'s sessions: its title, heading, rows and what Allow sends', () => {
+  const r = { id: 'r9', kind: 'end', state: 'pending', method: 'POST', target: '/api/xbin/delegate/term-sessions/end', tile: 'apps/orders', created: '2026-11-16T10:14:00Z',
+    preview: { end: { sessions: [
+      { id: 't-1', tile: 'apps/orders', kind: 'terminal', by: 'person', name: 'build', started: '2026-11-16T08:00:00Z', lastIO: '2026-11-16T09:30:00Z' },
+      { id: 's-2', tile: 'apps/orders', kind: 'agent', provider: 'codex', providerName: 'Codex', by: 'person', started: '2026-11-16T07:00:00Z', lastIO: '2026-11-16T07:40:00Z' },
+    ], evenIfWorking: false, tiles: ['apps/orders'] } } };
+  assert.equal(W.needTitle(r), 'End 2 of your sessions');
+  assert.deepEqual(W.heading(r), { before: 'Your agent wants to end ', strong: '2 of your sessions', after: '' });
+  const rows = W.endRows(r);
+  assert.deepEqual(rows.map((x) => [x.id, x.kind, x.name, x.tile]), [['t-1', 'Terminal', 'build', 'apps/orders'], ['s-2', 'Codex session', '', 'apps/orders']]);
+  assert.deepEqual(rows[0].parts, [`started ${W.clock(Date.parse('2026-11-16T08:00:00Z'))}`, `last input or output ${W.clock(Date.parse('2026-11-16T09:30:00Z'))}`], 'a terminal: no claim that it works or idles');
+  assert.equal(rows[1].parts[2], 'idle');
+  assert.ok(rows.every((x) => x.parts.every((p) => !p.includes('·'))), 'each fact an element of its own, no middot');
+  assert.deepEqual(W.approveBody(r), { grant: 'once', knows: ['end'] });
+  assert.deepEqual([W.endLabel(1), W.endLabel(2), W.allowLabel(r)], ['End 1 session', 'End 2 sessions', 'End 2 sessions']);
+  const one = { ...r, preview: { end: { sessions: [r.preview.end.sessions[0]] } } };
+  assert.equal(W.needTitle(one), 'End your terminal in Orders');
+  assert.deepEqual(W.heading(one).strong, 'one of your sessions');
+});

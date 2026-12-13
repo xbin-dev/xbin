@@ -130,6 +130,8 @@ export function agentCard(a, now = Date.now(), tileName = (p) => p) {
   // it came up signed out (xbind's needsSignin, D267 — the backend's `waiting: "xbin:sign-in"`): only its person signs it in
   if (waits && a.waiting === SIGNIN_WAIT) return { ...base, glyph: 'bell', word: 'waiting for your sign-in', tone: 'warn', line: `${base.harness} isn’t signed in here. Its brief is held and goes in once you sign in.`, note: 'Only you can sign it in.', button: 'Sign in…' };
   if (waits) return { ...base, glyph: 'bell', word: 'waiting for you', tone: 'warn', line: a.waiting ? `Asks: ${a.waiting}` : 'It waits for your answer.', note: W.onlyYou, button: W.answer };
+  // ended by the workspace agent itself (session_end, D321): quiet, with the time — it no longer holds a slot
+  if (a.status === 'ended' && a.endedBy === 'agent') return { ...base, glyph: 'minus', word: a.endedMs ? `ended by your agent at ${clock(a.endedMs)}` : 'ended by your agent', tone: '', button: W.open };
   switch (a.status) {
     case 'starting': return { ...base, glyph: 'clock', word: 'starting', tone: '' };
     case 'running': return { ...base, glyph: 'clock', word: `working ${running(now - (a.startedMs || now))}`, tone: '' };
@@ -144,7 +146,7 @@ export function agentCard(a, now = Date.now(), tileName = (p) => p) {
 
 // ---- a request for the person's approval (cards → requests) -----------------------------
 
-const KIND_WORD = { call: 'change something in', session: 'start a tile agent in', template: 'create a tile', changeset: 'propose admin changes', web: 'read a web page', mcp: 'use a tool of', message: 'send a message to the tile agent in' };
+const KIND_WORD = { call: 'change something in', session: 'start a tile agent in', template: 'create a tile', changeset: 'propose admin changes', web: 'read a web page', mcp: 'use a tool of', message: 'send a message to the tile agent in', end: 'end sessions of yours in' };
 // where the person decided (a request's `via`)
 const VIA = { app: 'in the app', device: 'on a device', page: 'on the brief' };
 
@@ -362,6 +364,9 @@ export function refusalCard(r, tileName = (p) => p) {
     case 'mode': return { kind: 'mode', icon: 'lock', title: 'That tile agent takes no more messages from your agent', text: reason ? `${reason}.` : '',
       note: 'You switched it to a mode that doesn’t ask before it acts, so only you can drive it now. Switch it back to a mode that asks to let your agent message it again.', ways: [] };
     case 'command': return { kind: 'command', icon: 'lock', title: 'Not sent: it began with “/”', text: 'A coding agent reads a message that begins with “/” as one of its own commands, and those are yours to give. Your agent should say it in words.', ways: [] };
+    // the person's sessions at the limit (D321): xbind's sentence names routes, so the card says it in its own words
+    case 'limit': return { kind: 'limit', icon: 'info', title: 'Too many sessions open', text: 'You have as many terminals and coding-agent sessions open as one person may, so a new tile agent can’t start.',
+      note: 'Your agent ends the tile agents it started that are done. Close any of your own you no longer need.', ways: [] };
     // the web (D239): a page xbin didn't read — the policy, your setting, an org's rule, or the address itself
     case 'web': return { kind: 'web', icon: 'globe', title: 'xbin didn’t read that web page', text: reason ? `${reason}.` : '',
       note: 'What your agent may read of the web is set by an admin for the workspace, by you in Preferences, and by the orgs whose data this conversation holds.', ways: ['whatCan'] };

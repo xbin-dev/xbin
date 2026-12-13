@@ -505,6 +505,10 @@ func (s *Server) apiAgentDelete(w http.ResponseWriter, r *http.Request) {
 	if !s.delegateDrives(w, r, id) { // a person's agent ends only the sessions it opened
 		return
 	}
+	if why := s.killRefusal(auth.PrincipalOf(r), id); why != "" { // …and not one that works, unless an end says so (D321)
+		WriteJSON(w, http.StatusConflict, map[string]string{"error": why, "refusal": "working", "docs": delegationDocs})
+		return
+	}
 	if !s.Term.Kill(id) {
 		apiErr(w, http.StatusNotFound, "no such session")
 		return

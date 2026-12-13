@@ -846,6 +846,41 @@ func (h wsHTTP) AgentCancel(ctx context.Context, sid, id string) error {
 	return h.json(ctx, sid, http.MethodPost, "/api/xbin/term/sessions/"+url.PathEscape(id)+"/cancel", nil, nil)
 }
 
+// --- the person's open sessions (D321) ------------------------------------------------
+
+func (h wsHTTP) TermSessions(ctx context.Context, sid string) (wsOpenSessions, error) {
+	var out wsOpenSessions
+	err := h.get(ctx, sid, "/api/xbin/delegate/term-sessions", &out)
+	return out, err
+}
+
+// wsEndPath is the end's route; endCall the call as a request binds it and
+// its ticket's call makes it: the same bytes.
+const wsEndPath = "/api/xbin/delegate/term-sessions/end"
+
+func endCall(e wsEnd) wsCall {
+	body, _ := json.Marshal(e)
+	return wsCall{Method: http.MethodPost, Path: wsEndPath, Body: body, ContentType: "application/json"}
+}
+
+func (h wsHTTP) EndSessions(ctx context.Context, sid string, e wsEnd, ticket string, dry bool) (wsEnded, *wsDry, error) {
+	c := endCall(e)
+	c.Ticket, c.DryRun = ticket, dry
+	ans, err := h.Call(ctx, sid, c)
+	if err != nil || dry {
+		return wsEnded{}, ans.Dry, err
+	}
+	var out wsEnded
+	if err := json.Unmarshal(ans.Body, &out); err != nil {
+		return wsEnded{}, nil, fmt.Errorf("xbin ended the sessions but its answer couldn't be read")
+	}
+	return out, nil, nil
+}
+
+func (h wsHTTP) AskEnd(ctx context.Context, sid string, e wsEnd, summary string) (wsRequest, error) {
+	return h.Ask(ctx, sid, endCall(e), summary)
+}
+
 // AgentReport folds the tail of a session's log — live, or its history once
 // it ended — into what its last turn left. Patches and file contents in the
 // log are never copied: a change is its path and line counts.

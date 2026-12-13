@@ -338,6 +338,28 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   ([isolation.md](/docs/isolation.md), "Your home and what the host
   sees").
 
+- workspace agent: it sees the person's open sessions and ends the tile
+  agents it started (D321). `GET /api/xbin/delegate/term-sessions` lists, to
+  a person's workspace agent only, their open terminals and coding-agent
+  sessions on the tiles the conversation is connected to as metadata — who
+  opened each by xbind's own record, a name a person or a start gave it,
+  when it started, when bytes last went through it (`lastIO`, to the second,
+  never the bytes), and for a coding agent whether it works or waits for its
+  person — with how many they hold against the per-person limit and how many
+  it can't see. `POST /api/xbin/delegate/term-sessions/end {ids,
+  evenIfWorking?}` ends the ones xbind says that agent opened at once; any
+  other ends only under the person's approval of one request of the new kind
+  `end` (its preview `end.sessions`; the approve's `end: [ticked ids]` and
+  `knows: ["end"]`), and a session that works or waits for its person only
+  with `evenIfWorking`. A delegate's `DELETE /api/xbin/term/sessions/{id}`
+  of a session that works is now `409 {refusal: "working"}`, and a start's
+  dry run at the limit says `refusalCode: "limit"`. The agent's tools
+  `sessions` and `session_end`; xbin's sheet draws an end as a line per
+  session, every one ticked; a tile agent the agent ended says "ended by
+  your agent" on its card
+  ([workspace-agent.md](/docs/workspace-agent.md#sessions-and-the-limit),
+  [protocol/delegation.md](/docs/protocol/delegation.md#the-persons-open-sessions)).
+
 ## 2026-12-12
 
 - welcome tile: **the tour gives you time to follow it.** The pointer

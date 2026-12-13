@@ -325,6 +325,8 @@ func wsDryKind(d *wsDry) string {
 		return "brief-taint"
 	case "command":
 		return "command"
+	case "limit": // the person's sessions are at the limit (D321)
+		return "limit"
 	}
 	return "policy" // "tile": the tile's or its org's rule
 }
