@@ -298,6 +298,16 @@ person who uses the image's coding agents.
   (`stateDetail` says why).
 - `isolation`: `vm`, `container`, `namespace`, `cloud-vm` or `other` — what
   keeps the sandbox from its host.
+- `confined` (**optional**, added 2026-12-13, D312) — `true` when
+  everything the sandbox shows is its own: its root, home, workdir and
+  `/tmp`, and every mount in it read-only, so nothing outside it is
+  writable from inside. A consumer may then let a coding agent read and
+  write wherever the sandbox allows without asking a person (the agent
+  template does: no directory asked about, Codex in its full access).
+  Absent or `false`: the consumer assumes it is not — what a manager
+  that predates the field, or one that can't say, gets. The builtin
+  manager says it of a sandbox on xbind's own runtime (a VM or a
+  namespace) with no writable mount.
 - `egress` — what the sandbox may reach **now**, always present:
   - `none` — nothing: no network at all.
   - `internet` — the public internet only: no private or local networks,

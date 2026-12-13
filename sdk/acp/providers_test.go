@@ -67,7 +67,7 @@ func TestProvidersCatalog(t *testing.T) {
 // non-explicit modes (or "": it has none), and Fake is the test agent with
 // all three.
 func TestProviderSettingModes(t *testing.T) {
-	want := map[string][3]string{"claude": {"acceptEdits", "default", "plan"}, "codex": {"agent", "read-only", "read-only"},
+	want := map[string][3]string{"claude": {"acceptEdits", "default", "plan"}, "codex": {"agent", "", ""},
 		"gemini": {"autoEdit", "default", "plan"}, "opencode": {"", "", ""}}
 	for _, p := range append(Providers(), Fake([]string{"/bin/fakeacp", "--steer"})) {
 		got := [3]string{p.AutoMode, p.ApproveMode, p.PlanMode}

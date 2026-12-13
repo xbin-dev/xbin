@@ -425,7 +425,17 @@ err = c.Prompt(ctx, acp.Prompt{Text: "fix the build"}) // acp.ErrBusy while a tu
   Render it only for a CLI in a sandbox — never for one that runs on the
   host. `acp.Fake` with `--reach` in its argv has one: the directories as
   `Dirs` and in `FAKEACP_REACH`, and when `Confined` a `_meta` of
-  `{"fakeacp":{"confined":true}}`.
+  `{"fakeacp":{"confined":true}}`. **Modes there:** `p.Confined()` is p's
+  mode table in a confined sandbox (`p.InSandbox`: `DefaultMode`,
+  `AutoMode`, and `Ordinary` — Explicit modes that are an ordinary choice
+  there); a host whose every session of p runs in one serves it (xbind
+  does with isolation on). Codex's: it starts and works in
+  `agent-full-access`, which lifts only its own sandbox (one that can't
+  start inside xbind's), and that mode is Safe there; every other
+  provider's is its own. Codex (codex-acp 1.13.1) has no mode that asks
+  before every edit and command — `read-only` and `agent` edit and run in
+  its directory unasked where its own sandbox works — so its
+  `ApproveMode`, `PlanMode` and `AskingMode()` are `""`.
 - **Prompts with files.** `acp.PrepareAttachments` checks and normalises
   them (limits: `acp.Max*`). Each file is first dropped where the agent
   runs — `ClientOptions.Drop` returns the path — then an image goes inline

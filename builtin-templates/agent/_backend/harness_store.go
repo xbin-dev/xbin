@@ -169,6 +169,11 @@ type HarnessConfig struct {
 	Ref      string            `json:"ref"`               // the sandbox, fixed for the conversation
 	Cwd      string            `json:"cwd,omitempty"`
 	By       string            `json:"by,omitempty"` // who started it: a user id, "el:<component>", ""
+	// Auto: Mode is the hands-off one the agent picked (no one named a mode,
+	// and no person's setting asked for approve) — at each (re)start it is
+	// the coding agent's auto mode for the box it runs in (autoModeOf of its
+	// mode table there: Codex's full access in a confined box, D312).
+	Auto bool `json:"auto,omitempty"`
 	// Signin is the conversation's pick of its person's saved sign-ins
 	// (D179, harness_creds.go): "" their default for the provider, "-" the
 	// sandbox's own sign-in, else a saved sign-in's id.

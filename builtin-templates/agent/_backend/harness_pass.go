@@ -596,6 +596,7 @@ type harnessReq struct {
 	Provider string            `json:"provider"`
 	Mode     string            `json:"mode"`
 	Options  map[string]string `json:"options"`
+	auto     bool              // Mode is the hands-off one harnessClass picked (HarnessConfig.Auto)
 }
 
 // harnessClass checks a new harness conversation's request and picks its
@@ -641,9 +642,16 @@ func harnessClass(ctx context.Context, c who, req *harnessReq, class, system, mo
 			return agentClass{}, &errClass{403, fmt.Sprintf("only a person can start %s in %s", name, mname)}
 		}
 	} else {
-		req.Mode = prov.ApproveMode
-		if c.kind == whoUser && agent.db.harnessMode(c.user, prov.ID) == hmAuto && autoModeOf(prov) != "" {
-			req.Mode = autoModeOf(prov)
+		// hands-off unless a person's own setting asks for approve: a run
+		// no one watches doesn't stop for a click (D312) — its auto mode as
+		// the coding agent has it in the box, resolved at each start
+		switch {
+		case c.kind == whoUser && agent.db.harnessMode(c.user, prov.ID) == hmApprove:
+			req.Mode = approveModeOf(prov)
+		case autoModeOf(prov) != "":
+			req.Mode, req.auto = autoModeOf(prov), true
+		default:
+			req.Mode = approveModeOf(prov)
 		}
 	}
 	var catalogOpts []acp.ConfigOption
@@ -711,7 +719,7 @@ func harnessApply(w http.ResponseWriter, r *http.Request, cfg *Config, req *harn
 		return false
 	}
 	cfg.Engine = engineHarness
-	cfg.Harness = &HarnessConfig{Provider: prov.ID, Mode: req.Mode, Options: req.Options, Ref: b.Ref, Cwd: b.Cwd, By: c.tag()}
+	cfg.Harness = &HarnessConfig{Provider: prov.ID, Mode: req.Mode, Auto: req.auto, Options: req.Options, Ref: b.Ref, Cwd: b.Cwd, By: c.tag()}
 	return true
 }
 

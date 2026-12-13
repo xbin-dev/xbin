@@ -4,6 +4,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/xbin-dev/xbin/sdk/acp"
 )
@@ -34,6 +35,11 @@ const FakeEnv = "XBIN_AGENT_FAKE"
 // that the fake, as xbind runs it (no --require-login), needs none.
 func Providers() []Provider {
 	out := acp.Providers()
+	if confined.Load() { // every session runs in a sandbox of its own: the catalog as it is there
+		for i := range out {
+			out[i] = out[i].Confined()
+		}
+	}
 	if cmd := os.Getenv(FakeEnv); cmd != "" {
 		c, _ := acp.Lookup("claude")
 		fake := acp.Fake(strings.Fields(cmd))
@@ -49,6 +55,17 @@ func Providers() []Provider {
 	}
 	return out
 }
+
+// confined: this daemon runs every agent session in a sandbox whose whole
+// filesystem is its own (isolation on, D78) — so a provider's mode table
+// is the one it has there (acp.Provider.Confined, D312: Codex starts and
+// works in its full access, which lifts only its own sandbox). Set once at
+// boot (SetConfined); off, the catalog as it is.
+var confined atomic.Bool
+
+// SetConfined says whether every agent session this daemon runs is in a
+// confined sandbox (boot: isolation on).
+func SetConfined(on bool) { confined.Store(on) }
 
 // Lookup finds a provider by id.
 func Lookup(id string) (Provider, bool) {

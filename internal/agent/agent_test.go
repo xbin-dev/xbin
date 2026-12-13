@@ -92,3 +92,33 @@ func TestProviders(t *testing.T) {
 		t.Fatalf("opencode login hint: %q", h)
 	}
 }
+
+// With isolation on every session runs in a sandbox of its own, and the
+// daemon's catalog is the coding agents' as it is there (D312): Codex
+// starts and works in its full access, an ordinary mode there; off, the
+// catalog as it is. The fake is never changed.
+func TestProvidersConfined(t *testing.T) {
+	t.Setenv(FakeEnv, "/tmp/fakeacp")
+	t.Cleanup(func() { SetConfined(false) })
+	x, _ := Lookup("codex")
+	if x.DefaultMode != "read-only" || x.WorkMode() != "agent" || x.Safe("agent-full-access") {
+		t.Fatalf("codex, not confined: %+v", x)
+	}
+	SetConfined(true)
+	x, _ = Lookup("codex")
+	if x.DefaultMode != "agent-full-access" || x.WorkMode() != "agent-full-access" || !x.Safe("agent-full-access") {
+		t.Fatalf("codex, confined: %+v", x)
+	}
+	if m, err := x.ResolveMode(""); err != nil || m != "agent-full-access" {
+		t.Fatalf("codex, confined, nothing picked: %q %v", m, err)
+	}
+	for _, id := range []string{"claude", "gemini", "opencode", "fake"} {
+		p, _ := Lookup(id)
+		SetConfined(false)
+		q, _ := Lookup(id)
+		SetConfined(true)
+		if p.DefaultMode != q.DefaultMode || p.AutoMode != q.AutoMode || len(p.Modes) != len(q.Modes) {
+			t.Errorf("%s changed when confined: %+v / %+v", id, p, q)
+		}
+	}
+}

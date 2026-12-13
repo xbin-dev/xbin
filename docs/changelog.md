@@ -142,6 +142,36 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   render it (`Env`, `Args`, `Dirs`, `SessionMeta`); `Config.Dirs` go as
   `additionalDirectories` on `session/new` and `session/load` to an
   agent that advertises them.
+  - **Codex starts in its full access in xbind's sandbox.** Codex's own
+    sandbox can't start inside xbind's, so in `read-only` every command
+    and edit asked you and in `agent` each went to its guardian model.
+    With isolation on, `agent-full-access` — which lifts only Codex's own
+    sandbox and asks — is where a Codex session starts when nobody picks
+    a mode, a tile agent's default, and an ordinary mode (no longer kept
+    as a bypass). Without isolation nothing changes. **And no mode of
+    Codex counts as asking any more:** codex-acp 1.13's `read-only`
+    ("Ask for approval") edits and runs in its directory unasked wherever
+    its own sandbox works, so xbin no longer says it "asks before
+    acting", and **your workspace agent no longer starts Codex unasked**
+    under "Start without asking" — such a start comes to you on the
+    sheet. Go SDK, `sdk/acp`: Codex's `ApproveMode`, `PlanMode` and
+    `AskingMode()` are `""`; `p.Confined()` (`Provider.InSandbox`) is a
+    provider's mode table in a confined sandbox.
+  - **The agent template's coding agents run hands-off and know their
+    sandbox.** A coding agent an agent or an automation starts, with no
+    mode named, now takes your Auto setting's mode instead of the
+    ask-first one, so a run no one watches doesn't stop for a click;
+    `approve` stays yours to choose (Codex, which has no ask-first mode,
+    then starts in `read-only`). In a sandbox the manager isolates, the
+    coding agent is told `/tmp` and the sandbox's home are the
+    sandbox's; where the manager says the sandbox is **confined** —
+    the sandbox-manager contract's new optional `confined`, which the
+    builtin coding-sandbox sets for a box on xbind's runtime with no
+    writable mount — OpenCode asks about no directory, Claude Code reads
+    anywhere, and Codex runs in its full access. A manager that doesn't
+    say gets none of that. Update xbind before you merge this template
+    into an instance: it builds against the SDK of the xbind that ships
+    it (docs/compat.md).
 - terminals, agent sessions: **the workspace's `go.work` stays readable in
   a terminal opened before it changed.** (D308) xbind regenerates it when a Go
   tile is added or a module's `go` line moves, and it used to do so by

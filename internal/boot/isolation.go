@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/deps"
 	"github.com/xbin-dev/xbin/internal/gpu"
@@ -90,6 +91,7 @@ func (st *State) stepIsolation() error {
 	// (editing plane), plus the SDK source ro so `go build` resolves.
 	tm.Isolate = true
 	tm.Rootfs = abs
+	agent.SetConfined(true) // every agent session in a sandbox of its own: the coding agents' modes as they are there (D312)
 	// Never stack an existing terminal upper on a base image different from
 	// the one it was built on (corrupts apt/dpkg state): a session's start
 	// refuses a layer whose base is missing, or moves it to the current base

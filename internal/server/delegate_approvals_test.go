@@ -149,7 +149,9 @@ func TestApproveChoicesAreByHandChoices(t *testing.T) {
 	}
 	got, _ := w.store.Request("alice", req.ID)
 	s := sessOf(got)
-	if got.Chosen == nil || got.Chosen.Provider != "codex" || got.Chosen.Mode != "read-only" || s["provider"] != "codex" || s["asks"] != true || fmt.Sprint(s["from"]) != "map[harness:you mode:you model:you]" {
+	// (asks: false — codex's read-only edits and runs in its directory unasked; no mode of Codex asks before every
+	// edit and command, D312)
+	if got.Chosen == nil || got.Chosen.Provider != "codex" || got.Chosen.Mode != "read-only" || s["provider"] != "codex" || s["asks"] != false || fmt.Sprint(s["from"]) != "map[harness:you mode:you model:you]" {
 		t.Fatalf("the approved pick: %+v, card %v", got.Chosen, s)
 	}
 	// (remembered: what the person changed — the coding agent, and read-only: Codex's default is its work mode, D251)
@@ -210,21 +212,21 @@ func TestSuggestionNeverPicksABypassModeOrSignin(t *testing.T) {
 func TestUnaskedStartIgnoresSuggestion(t *testing.T) {
 	w := delegateWorld(t)
 	alice := delegateCred("d-alice")
-	w.policy.set(func(d *dPolicy) { d.prefs["alice"] = delegation.StartPrefs{Mode: "read-only", API: true} })
-	if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: "codex", Mode: "agent"}, 1); err != nil { // a mode that doesn't ask: the sheet's preselection only
+	w.policy.set(func(d *dPolicy) { d.prefs["alice"] = delegation.StartPrefs{Mode: "default", API: true} })
+	if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: "claude", Mode: "auto"}, 1); err != nil { // a mode that doesn't ask: the sheet's preselection only
 		t.Fatal(err)
 	}
 	create := func(body string) (int, string) {
 		rec := w.do(w.full, "POST", "/api/xbin/term/sessions", body, alice)
 		return rec.Code, rec.Body.String()
 	}
-	if c, b := create(startBody("apps/x", "go", "provider", "claude")); c != 403 || !strings.Contains(b, "your person's choice for apps/x is codex") {
+	if c, b := create(startBody("apps/x", "go", "provider", "codex")); c != 403 || !strings.Contains(b, "your person's choice for apps/x is claude") {
 		t.Fatalf("an unasked start naming another coding agent than the person's: %d %s", c, b)
 	}
 	if c, b := create(startBody("apps/x", "go")); c != http.StatusServiceUnavailable {
-		t.Fatalf("an unasked start naming none (the person's codex): %d %s", c, b)
+		t.Fatalf("an unasked start naming none (the person's claude): %d %s", c, b)
 	}
-	if c, b := create(startBody("apps/x", "go", "mode", "agent")); c != 403 {
+	if c, b := create(startBody("apps/x", "go", "mode", "auto")); c != 403 {
 		t.Fatalf("an unasked start naming a mode: %d %s", c, b)
 	}
 	rows, _ := w.store.Audit.Read("alice", time.Time{}, 0)
@@ -232,9 +234,17 @@ func TestUnaskedStartIgnoresSuggestion(t *testing.T) {
 		t.Fatalf("audit: %+v", rows[0])
 	}
 	// the dry run agrees with the start
-	rec := w.do(w.full, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", "provider", "claude"), alice, header(HeaderDryRun, "1"))
+	rec := w.do(w.full, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", "provider", "codex"), alice, header(HeaderDryRun, "1"))
 	if !strings.Contains(rec.Body.String(), `"needsApproval":true`) {
 		t.Fatalf("the dry run of a start naming another coding agent: %s", rec.Body.String())
+	}
+	// Codex has no mode that asks before every edit and command (D312): the person's codex never starts unasked
+	if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: "codex", Mode: "read-only"}, 2); err != nil {
+		t.Fatal(err)
+	}
+	w.policy.set(func(d *dPolicy) { d.prefs["alice"] = delegation.StartPrefs{Mode: "read-only", API: true} })
+	if c, b := create(startBody("apps/x", "go")); c != 403 || !strings.Contains(b, "needs its person's approval") {
+		t.Fatalf("an unasked start of the person's codex: %d %s", c, b)
 	}
 }
 

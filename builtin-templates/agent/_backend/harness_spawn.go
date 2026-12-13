@@ -94,6 +94,7 @@ type harnessSpawn struct {
 	prov acp.Provider
 	b    SandboxBinding
 	mode string
+	auto bool // mode is the hands-off one, resolved again for the box at each start (HarnessConfig.Auto)
 }
 
 // harnessSpawnOf checks subagent_spawn's `harness` (nil, nil: none named):
@@ -175,7 +176,8 @@ func (e *Engine) harnessSpawnOf(ctx context.Context, ts *turnState, args map[str
 			return nil, fmt.Errorf("%s runs %d command%s (its limit is %d) — a coding agent needs room", name, running, plural(running), max)
 		}
 	}
-	return &harnessSpawn{prov: prov, b: b, mode: e.harnessChildMode(ts.root, prov, want)}, nil
+	mode, auto := e.harnessChildMode(ts.root, prov, want)
+	return &harnessSpawn{prov: prov, b: b, mode: mode, auto: auto}, nil
 }
 
 func errMaxHarness(cfg Config) error {
@@ -191,26 +193,31 @@ func plural(n int) string {
 
 // harnessChildMode is the mode a harness child starts in: harness_mode's
 // (approve, plan) when given, else the root conversation owner's own
-// setting (§4.3.12) — never an explicit mode, and never wider than theirs.
-func (e *Engine) harnessChildMode(root int64, prov acp.Provider, want string) string {
-	m := e.harnessChildModeOf(root, prov, want)
+// setting (§4.3.12) where they chose approve, else its hands-off one
+// (auto: resolved again for its box at each start) — never an explicit
+// mode, and never wider than the owner's.
+func (e *Engine) harnessChildMode(root int64, prov acp.Provider, want string) (string, bool) {
+	m, auto := e.harnessChildModeOf(root, prov, want)
 	if !prov.Safe(m) {
-		return "" // (never: the catalog's settings are safe) the adapter's own
+		return "", false // (never: the catalog's settings are safe) the adapter's own
 	}
-	return m
+	return m, auto
 }
 
-func (e *Engine) harnessChildModeOf(root int64, prov acp.Provider, want string) string {
+func (e *Engine) harnessChildModeOf(root int64, prov acp.Provider, want string) (string, bool) {
 	switch want {
 	case hsmPlan:
-		return orStr(prov.PlanMode, prov.ApproveMode)
+		return orStr(prov.PlanMode, approveModeOf(prov)), false
 	case hmApprove:
-		return prov.ApproveMode
+		return approveModeOf(prov), false
 	}
-	if r, err := e.db.getRun(root); err == nil && person(r.Owner) && e.db.harnessMode(r.Owner, prov.ID) == hmAuto && autoModeOf(prov) != "" {
-		return autoModeOf(prov)
+	if r, err := e.db.getRun(root); err == nil && person(r.Owner) && e.db.harnessMode(r.Owner, prov.ID) == hmApprove {
+		return approveModeOf(prov), false
 	}
-	return prov.ApproveMode
+	if m := autoModeOf(prov); m != "" {
+		return m, true
+	}
+	return approveModeOf(prov), false
 }
 
 // runningHarnesses counts the coding agents at work below root: a turn
@@ -230,7 +237,7 @@ func (h *harnessSpawn) apply(child *Config, parent Config) {
 	child.Sandbox = &b
 	child.System = strings.TrimSuffix(parent.System, subagentContract) // a subagent parent's carries it
 	child.Engine = engineHarness
-	child.Harness = &HarnessConfig{Provider: h.prov.ID, Mode: h.mode, Ref: b.Ref, Cwd: b.Cwd}
+	child.Harness = &HarnessConfig{Provider: h.prov.ID, Mode: h.mode, Auto: h.auto, Ref: b.Ref, Cwd: b.Cwd}
 }
 
 // --- subagent_message -------------------------------------------------------------

@@ -200,6 +200,11 @@ func harnessSummary(d *DB, r *Run) map[string]any {
 	var st acp.SessionState
 	_ = json.Unmarshal([]byte(hs.Snapshot), &st)
 	prov := harnessProvider(h.Provider, nil)
+	if agent != nil && agent.eng != nil { // a live adapter's: its mode table as it is in its box (harness_reach.go)
+		if s := agent.eng.harnessOf(r.ID); s != nil && s.prov.ID == h.Provider {
+			prov = s.prov
+		}
+	}
 	name := prov.Name
 	if h.Provider == fakeHarness || name == h.Provider {
 		name = harnessName(h.Provider)

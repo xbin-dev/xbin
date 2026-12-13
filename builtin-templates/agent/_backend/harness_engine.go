@@ -33,6 +33,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -476,6 +477,7 @@ func (e *Engine) harnessUse(ctx context.Context, run *Run, cfg Config) (*sbxUse,
 	if !ok {
 		return nil, prov, &harnessFail{fmt.Sprintf("%s's image doesn't have %s", name, harnessName(h.Provider))}
 	}
+	prov = inBox(u.Box, prov)              // its mode table as it is in this box (harness_reach.go)
 	if u.Box.effectiveEgress() == "none" { // …unless the workspace's LLM connector is reachable there (harness_connector.go)
 		if err := noEgressFail(ctx, u.Box, prov, name); err != nil {
 			return nil, prov, &harnessFail{err.Error()}
@@ -598,6 +600,15 @@ func (e *Engine) spawnHarness(ctx context.Context, run *Run, cfg Config, hs *har
 	if hs.Loadable && hs.ACPSession != "" {
 		resume = hs.ACPSession
 	}
+	// what the box bounds, said to the coding agent in its own setting (harness_reach.go, D312)
+	reach := harnessReach(u.Box, prov)
+	for k, v := range reach.Env {
+		env[k] = v
+	}
+	prov.Argv = append(slices.Clip(prov.Argv), reach.Args...)
+	if reach.SessionMeta != nil {
+		prov.SessionMeta = reach.SessionMeta
+	}
 	e.mu.Lock()
 	epoch := e.epoch
 	e.mu.Unlock()
@@ -669,8 +680,8 @@ func (e *Engine) spawnHarness(ctx context.Context, run *Run, cfg Config, hs *har
 			opts[k] = v
 		}
 	}
-	acfg := acp.Config{Provider: prov, Mode: s.startMode(h.Mode), Options: opts, SkipModeOptions: true, ResumeID: resume, Cwd: cwd,
-		Argv: prov.Argv, Perms: s.perms, Log: s.log, Spawn: func(context.Context, acp.Config) (*acp.Process, error) { return s.process(), nil }}
+	acfg := acp.Config{Provider: prov, Mode: s.startMode(h), Options: opts, SkipModeOptions: true, ResumeID: resume, Cwd: cwd,
+		Dirs: reach.Dirs, Argv: prov.Argv, Perms: s.perms, Log: s.log, Spawn: func(context.Context, acp.Config) (*acp.Process, error) { return s.process(), nil }}
 	err = s.c.Start(ctx, acfg)
 	handed := false
 	if sid, _ := s.c.Session(); err != nil && acp.IsAuthRequired(err) && sid == "" && s.c.State().AuthNeeded && cred != nil && s.credAuthenticate(ctx, cred) {
@@ -931,7 +942,7 @@ func (e *Engine) attachHarness(ctx context.Context, run *Run, cfg Config, hs *ha
 		IDPrefix: fmt.Sprintf("h%d.%de%da%d", run.ID, hs.Gen, epoch, seq)})
 	s.e.consumers.Add(1)
 	go s.consume()
-	acfg := acp.Config{Provider: prov, Mode: s.startMode(cfg.Harness.Mode), Cwd: hs.Cwd, Argv: prov.Argv, Perms: s.perms, Log: s.log,
+	acfg := acp.Config{Provider: prov, Mode: s.startMode(cfg.Harness), Cwd: hs.Cwd, Argv: prov.Argv, Perms: s.perms, Log: s.log,
 		Spawn: func(context.Context, acp.Config) (*acp.Process, error) { return s.process(), nil }}
 	if err := s.c.Start(ctx, acfg); err != nil {
 		s.stop()

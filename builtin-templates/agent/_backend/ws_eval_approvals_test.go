@@ -332,7 +332,7 @@ func TestWsEvalApprovalSaysWhatIsThere(t *testing.T) {
 	fx.x.mu.Lock()
 	fx.x.access.views = map[string]*wsTileView{"apps/eui": &v}
 	fx.x.mu.Unlock()
-	fx.x.remember("apps/eui", wsChosenNow{Harness: "codex", Mode: "read-only", Asks: true})
+	fx.x.remember("apps/eui", wsChosenNow{Harness: "codex", Mode: "read-only"}) // (it doesn't ask: D312)
 	f := fakeOf(fx.ag)
 	f.on(forRun(s.Run, lastUser("tic tac toe")), callTools(tc("c1", "tile_agent_brief", tttBrief), tc("c2", "tile_agent_start", `{"brief":1}`))).once()
 	f.on(forRun(s.Run, lastTool("tile_agent_start")), say("Filed.")).once()

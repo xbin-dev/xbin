@@ -101,6 +101,10 @@ type Provider struct {
 	// (reach.go: ReachSetup renders it for one session in a sandbox). nil:
 	// nothing to tell it. Shared: read-only.
 	Reach *Reach `json:"-"`
+	// InSandbox is how its modes differ in a confined sandbox (reach.go:
+	// Confined renders the provider as it is there); nil: they don't.
+	// Shared: read-only.
+	InSandbox *InSandbox `json:"-"`
 }
 
 // Key is one environment variable a CLI takes a credential from.
@@ -168,6 +172,21 @@ var catalog = []Provider{
 		OptionModes: map[string]string{"exit-plan-default": "default", "exit-plan-accept-edits": "acceptEdits",
 			"exit-plan-clear-accept-edits": "acceptEdits", "exit-plan-auto": "auto", "exit-plan-clear-auto": "auto",
 			"exit-plan-bypass": "bypassPermissions", "exit-plan-clear-bypass": "bypassPermissions"}},
+	// codex-acp 1.13.1's three modes (checked offline against it and codex
+	// 0.156.1, a scripted endpoint): read-only ("Ask for approval") and
+	// agent ("Approve for me") both run Codex in its own workspace-write
+	// sandbox — a command, a write or an apply_patch edit in its directory
+	// and a read anywhere go ahead unasked; what its sandbox refuses is an
+	// escalation, which read-only asks the person and agent hands to its
+	// guardian (a model). agent-full-access runs with no sandbox of its own
+	// and never asks. So none asks before every edit and command: no
+	// ApproveMode, PlanMode or AskModes (its Plan is a separate option,
+	// collaboration_mode, not one of these modes). Where its own sandbox
+	// can't start — inside xbind's (bubblewrap's lock under the sandbox's
+	// /tmp) — every command and edit escalates: read-only asks each, agent
+	// sends each to the guardian. In a confined sandbox (InSandbox) its
+	// full access lifts only its own sandbox and asks, so that is where it
+	// starts and works there.
 	{ID: "codex", Name: "Codex", Driver: "acp", Argv: []string{"codex-acp"}, Login: "codex login",
 		Modes: []Mode{{ID: "read-only", Name: "Ask for approval"}, {ID: "agent", Name: "Approve for me"},
 			{ID: "agent-full-access", Name: "Full access", Explicit: true}},
@@ -175,11 +194,12 @@ var catalog = []Provider{
 		LoginCmd: "codex login --device-auth", Bins: []string{"codex-acp", "codex"}, AutoMode: "agent",
 		// codex's app-server reads no CODEX_API_KEY at start: a key goes
 		// through authenticate, which writes it to auth.json (its file store)
-		Keys:        []Key{{Env: "CODEX_API_KEY", Label: "OpenAI API key", Kind: "api-key"}},
-		AuthFile:    `${CODEX_HOME:-$HOME/.codex}/auth.json`,
-		KeyHome:     &KeyHome{Env: "CODEX_HOME", Dir: `$HOME/.codex`, File: "auth.json"},
-		LoginFiles:  []string{`${CODEX_HOME:-$HOME/.codex}/auth.json`},
-		ApproveMode: "read-only", PlanMode: "read-only", Connector: codexConnector, Reach: codexReach},
+		Keys:       []Key{{Env: "CODEX_API_KEY", Label: "OpenAI API key", Kind: "api-key"}},
+		AuthFile:   `${CODEX_HOME:-$HOME/.codex}/auth.json`,
+		KeyHome:    &KeyHome{Env: "CODEX_HOME", Dir: `$HOME/.codex`, File: "auth.json"},
+		LoginFiles: []string{`${CODEX_HOME:-$HOME/.codex}/auth.json`},
+		Connector:  codexConnector, Reach: codexReach,
+		InSandbox: &InSandbox{DefaultMode: "agent-full-access", AutoMode: "agent-full-access", Ordinary: []string{"agent-full-access"}}},
 	{ID: "gemini", Name: "Gemini CLI", Driver: "acp", Argv: []string{"gemini", "--acp"}, Login: "gemini (then choose Login with Google)",
 		Modes: []Mode{{ID: "default", Name: "Ask before acting"}, {ID: "autoEdit", Name: "Auto edit"}, {ID: "plan", Name: "Plan"},
 			{ID: "yolo", Name: "Auto-approve everything", Explicit: true}},

@@ -3,6 +3,7 @@ package acp
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -239,3 +240,43 @@ var opencodeReach = &Reach{setup: func(d SandboxDirs) ReachSetup {
 	b, _ := json.Marshal(map[string]any{"external_directory": allow})
 	return ReachSetup{Env: map[string]string{"OPENCODE_PERMISSION": string(b)}}
 }}
+
+// InSandbox is how a provider's modes differ in a confined sandbox
+// (SandboxDirs.Confined), where a mode that lifts only the CLI's own
+// sandbox and its asks lifts nothing the sandbox doesn't bound.
+type InSandbox struct {
+	// DefaultMode and AutoMode replace the provider's there: the mode a
+	// session starts in when nobody picks one, and its work mode
+	// (WorkMode).
+	DefaultMode, AutoMode string
+	// Ordinary are Explicit modes that are an ordinary choice there: not
+	// a bypass of anything the sandbox doesn't bound (Safe, a default,
+	// remembered like any other).
+	Ordinary []string
+}
+
+// Confined is p as it is in a confined sandbox (SandboxDirs.Confined):
+// p itself for a provider whose modes mean the same there. A host whose
+// every session of p runs in such a sandbox uses it for p's mode table —
+// the defaults it starts in, what is Safe, what a person picks by name.
+// The catalog's own entry is not changed.
+func (p Provider) Confined() Provider {
+	s := p.InSandbox
+	if s == nil {
+		return p
+	}
+	modes := append([]Mode(nil), p.Modes...)
+	for i := range modes {
+		if slices.Contains(s.Ordinary, modes[i].ID) {
+			modes[i].Explicit = false
+		}
+	}
+	p.Modes = modes
+	if s.DefaultMode != "" {
+		p.DefaultMode = s.DefaultMode
+	}
+	if s.AutoMode != "" {
+		p.AutoMode = s.AutoMode
+	}
+	return p
+}
