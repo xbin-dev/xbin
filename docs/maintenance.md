@@ -1446,7 +1446,11 @@ list in the launcher, and the admin console's `<bx-org-agents>` editor on
 `apps/focusy` with the scripted `fake` provider; it sets org rules and the
 workspace's bounds and puts every one back.
 `welcome` (D278) drives the welcome tile alone on a Tiled screen, as a new
-workspace shows it: the tour starts by itself, plays into its next scene,
+workspace shows it (the tour at the tempo it was composed at, through its
+`testApi().pace(1)`: the pass's waits are that tempo's; the tour's own pace
+is checked once in real time — scene 1, pauses and pointer travel, takes
+twice as long, while a transition of the drawing and scene 2's typing keep
+their speed): the tour starts by itself, plays into its next scene,
 stops at its end frame and stays there; markers, the arrow keys, Replay,
 Pause; reduced motion's stills; a hovered note's picture; deep links;
 `xbin:open-agent` opening the dock on a click and not on a page's own

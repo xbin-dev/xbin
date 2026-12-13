@@ -192,13 +192,24 @@ async function stillsShow(f, theme, w, check) {
   }
 }
 
-// a Tiled screen with the welcome tile alone; the tile's document
-async function alone(page) {
+// The tour's pace (intro.js PACE: how much longer than composed its pauses
+// and its pointer's travel last): read, or set. The pass plays the tour at
+// the tempo it was composed at (1) — its waits and the times it checks are
+// that tempo's — and checks the tour's own pace once, where it loads the
+// tour as a person gets it.
+const pace = (f, x) => f.evaluate(async (v) => (await import('./intro.js')).tour.testApi().pace(v ?? undefined), x ?? null);
+// how long a move of the drawing takes (the stage's dock opening: --t-move)
+const dockMove = (f) => f.evaluate(() => getComputedStyle(document.querySelector('.stage .s-dock')).transitionDuration.split(',')[0].trim());
+
+// a Tiled screen with the welcome tile alone; the tile's document — its tour
+// at the composed tempo unless own (the tour's own pace, as a person gets it)
+async function alone(page, own = false) {
   await openShell(page);
   await sh(page, (t) => t.addScreen('tiled'));
   await sh(page, (t) => { for (const o of [...t.openTiles]) t.closeTile(o.path); t.openTile('apps/welcome'); return t.flushSave(); });
   const f = await tileFrame(page, 'apps/welcome');
   await f.waitForSelector('.steps .st', { timeout: 15000 });
+  if (!own) await pace(f, 1);
   return f;
 }
 
@@ -393,6 +404,32 @@ async function welcome(browser) {
     page.on('pageerror', (e) => errs.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error' && /\/c\/apps\/welcome\//.test(m.location()?.url || '')) errs.push(m.text()); });
     await ctx.addInitScript(WATCH);
+    // ---- the tour's own pace: scene 1 as a person gets it, timed (compared below with the composed tempo's) ----
+    let own = null;
+    if (theme === 'dark') {
+      const fo = await alone(page, true);
+      const two = `Step 2 of ${await count(fo)}`;
+      own = { pace: await pace(fo), move: await dockMove(fo) };
+      await until(fo, (x) => x.step === two, 25000, 'scene 1 plays into scene 2 at the tour\'s own pace');
+      const wo = await watched(fo);
+      own.ms = wo.steps.find((x) => x[0] === two)[1] - Math.round(wo.play0.t);
+      // …and scene 2's question, from its first character to its last: what the drawing does keeps its speed
+      own.typed = await fo.evaluate(async () => {
+        const { ASK } = await import('./intro-stage.js');
+        const el = document.querySelector('.stage .s-comp .typed');
+        return new Promise((res) => {
+          let t0 = 0;
+          const done = (ms) => { mo.disconnect(); res({ ms, chars: ASK.length }); };
+          const mo = new MutationObserver(() => {
+            const now = performance.now(), tx = el.textContent;
+            if (tx && !t0) t0 = now;
+            if (tx === ASK) done(Math.round(now - t0));
+          });
+          mo.observe(el, { childList: true, characterData: true, subtree: true });
+          setTimeout(() => done(-1), 20000);
+        });
+      });
+    }
     const f = await alone(page);
     const N = await count(f), of = (i) => `Step ${i} of ${N}`;
     check(N === 12, `${theme}: twelve scenes (${N})`);
@@ -401,6 +438,14 @@ async function welcome(browser) {
     s = await until(f, (x) => x.step === of(2), 9000, 'it goes on to step 2');
     check(true, `${theme}: scene 1 plays into scene 2`);
     let w = await watched(f);
+    if (own) {
+      const composed = { move: await dockMove(f), ms: w.steps.find((x) => x[0] === of(2))[1] - Math.round(w.play0.t) };
+      check(own.pace === 2 && own.ms / composed.ms > 1.6 && own.ms / composed.ms < 2.2,
+        `the tour gives the eye time: its pauses and its pointer's travel last twice what they were composed at (pace ${own.pace}; scene 1, pauses and travel but for one click, ${own.ms} ms against ${composed.ms} ms as composed)`);
+      // 22 ms a character as composed (intro.js); stretched, it would be twice that
+      check(own.move === composed.move && own.typed.ms > 0 && own.typed.ms < own.typed.chars * 22 * 1.5 + 300,
+        `…and what the drawing itself does keeps its speed: a move of it ${own.move} (${composed.move} as composed), scene 2's ${own.typed.chars} characters typed in ${own.typed.ms} ms`);
+    }
     check(w.poster?.tiles === 0 && w.poster?.callouts === 0 && w.play0?.step === of(1) && w.play0?.tiles === 0 && w.play0?.callouts === 0,
       `${theme}: scene 1 starts on an empty screen: no tile, no callout, before and as it plays (${JSON.stringify({ poster: w.poster, play0: w.play0 })})`);
     check(kinds(w.early.stage).length === 1 && kinds(w.early.cap).length === 1 && kinds(w.early.ctl).length === 1,
@@ -564,6 +609,7 @@ async function welcome(browser) {
       await sh(c.page, (t) => { for (const o of [...t.openTiles]) t.closeTile(o.path); t.openTile('apps/welcome'); return t.flushSave(); });
       const fc = await tileFrame(c.page, 'apps/welcome');
       await fc.waitForSelector('.steps .st', { timeout: 15000 });
+      await pace(fc, 1);
       const s = await until(fc, (x) => x.play === 'Pause', 6000, 'the tour starts by itself in a Canvas card');
       check(s.step === `Step 1 of ${await count(fc)}` && !s.phone && s.narrow && (await sideways(fc)) <= 0,
         `a Canvas card on a desktop: the tour starts by itself in the desktop's drawing, its sidebar folded, no sideways scroll (${JSON.stringify(s)})`);
@@ -672,6 +718,7 @@ async function welcome(browser) {
     const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width, height: 740 }, isMobile: true, hasTouch: true });
     await page.goto(`${URL}/c/apps/welcome/`);
     await page.waitForSelector('.steps .st');
+    await pace(page.mainFrame(), 1);
     await page.click('welcome-notes >> .note.featured');
     const over = await sideways(page.mainFrame());
     check(over <= 0 && (await tour(page.mainFrame())).phone, `${width} px on its own: the phone's drawing, no sideways scroll (${over})`);

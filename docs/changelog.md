@@ -123,6 +123,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-12
 
+- welcome tile: **the tour gives you time to follow it.** The pointer
+  travels at half its speed and the pauses between a scene's steps are
+  twice as long, so each step can be taken in before the next; typing,
+  what builds itself on the drawn screen and its transitions keep their
+  speed. The first scene, all pauses and pointer travel, takes about 7 s
+  where it took under 4. The steps, Pause, Next step and the stills are as
+  they were. A new workspace has it; an existing one keeps its own welcome
+  tile until `bx builtin update scaffold:apps/welcome`.
 - agent sessions: **an OpenCode session with internet no longer stalls or
   dies a few seconds in** (D306). In v0.3.92, where OpenCode became the
   default coding agent, a session whose network reaches the npm registry
