@@ -31,6 +31,15 @@ const limitsUsage = `  bx limits [ls] [--pending] [--at-cap] [--json]
   bx limits set <tile> <kind> <size> [--force] | reset <tile> <kind> | dismiss <tile> <kind>
                                         kinds: memory disk vm-memory vm-vcpus sandbox-memory
                                         sandbox-vcpus sandbox-disk; --scope <s> for a scope's disk
+  bx limits sessions [--org <org>] [--json]
+                                        open terminals and agent sessions per person, and
+                                        the limits on them, in each scope you govern
+  bx limits sessions mine [--tile <t>] [--json]
+                                        yours (--tile: would a new session there open?)
+  bx limits sessions per-person <n|default> [--org <org>] | total <n|default>
+  bx limits sessions person <user> <n|default> [--org <org>]
+                                        set a scope's limits (n 1–1024; default: back to
+                                        it — an org's: none)
   bx org limits <org> [--set memory=8G,disk=500G,…] [--rm <kind>]
                                         an org's per-tile ceilings (workspace admins)
   bx org agents [<org>] [--pin] [--workspace-agent on|off] [--harnesses any|none|<id,…>]
@@ -47,7 +56,7 @@ const noLimitsMsg = "this xbind has no tile limits (no /api/xbin/limits); upgrad
 
 func init() {
 	moreCmds["limits"] = dcCommand(cmdLimits)
-	dcUsage["limits"] = "bx limits [ls] | show <tile> | approve <tile> [<kind>…] | raise <tile> <kind> [+50%|<size>] | set <tile> <kind> <size> | reset <tile> <kind> | dismiss <tile> <kind>"
+	dcUsage["limits"] = "bx limits [ls] | show <tile> | approve <tile> [<kind>…] | raise <tile> <kind> [+50%|<size>] | set <tile> <kind> <size> | reset <tile> <kind> | dismiss <tile> <kind> | sessions [mine | per-person <n> | total <n> | person <user> <n>] [--org <org>]"
 	dcUsage["org limits"] = "bx org limits <org> [--set memory=8G,disk=500G,…] [--rm <kind>]"
 }
 
@@ -55,7 +64,7 @@ func init() {
 // flags anywhere between them.
 type limitsArgs struct {
 	pos                                  []string
-	scope                                string
+	scope, org, tile                     string
 	json, pending, atCap, restart, force bool
 	set, rm                              []string
 }
@@ -82,7 +91,7 @@ func parseLimitsArgs(cmd string, args []string, allowed ...string) (limitsArgs, 
 			return a, usageError(cmd, "unknown flag %s", name)
 		}
 		switch name {
-		case "--scope", "--set", "--rm":
+		case "--scope", "--set", "--rm", "--org", "--tile":
 			if !inline {
 				v, err := nextArg(args, &i)
 				if err != nil {
@@ -93,6 +102,10 @@ func parseLimitsArgs(cmd string, args []string, allowed ...string) (limitsArgs, 
 			switch name {
 			case "--scope":
 				a.scope = strings.Trim(val, "/")
+			case "--org":
+				a.org = strings.TrimSpace(val)
+			case "--tile":
+				a.tile = strings.Trim(val, "/")
 			case "--set":
 				a.set = append(a.set, splitList(val)...)
 			case "--rm":
@@ -337,7 +350,10 @@ func cmdLimits(args []string) error {
 		fmt.Fprintf(dcOut, "%s %s: the cap hit is dismissed for everyone\n", t, k.Meta().Alias)
 		return nil
 	}
-	return usageError(cmd, "unknown subcommand %q (ls|show|approve|raise|set|reset|dismiss)", sub)
+	if sub == "sessions" {
+		return cmdLimitsSessions(args)
+	}
+	return usageError(cmd, "unknown subcommand %q (ls|show|approve|raise|set|reset|dismiss|sessions)", sub)
 }
 
 func limitsList(a limitsArgs) error {

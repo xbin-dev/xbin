@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/sesslimits"
 	"github.com/xbin-dev/xbin/internal/users"
 )
 
@@ -236,10 +237,12 @@ func TestTokenOpenEndToEnd(t *testing.T) {
 // and opens at most TokenOpensPerMinute a minute — every open that got
 // past the request's own checks counts, started or not. Past either: 429,
 // saying the limit; a restart refused so leaves its session running. A
-// person's own credential has neither limit.
+// person's own credential has neither limit. (Both of the person's limit
+// in the workspace, here xbin's default: TestTokenLimitsFollowPerson.)
 func TestTokenOpenLimits(t *testing.T) {
 	r := newAgentRig(t)
 	m := r.m
+	TokenOpensPerMinute, TokenLiveMax := TokenOpensPerMinute(sesslimits.DefaultPerPerson), TokenLiveMax(sesslimits.DefaultPerPerson)
 	alice, _ := tokenAccess(t)
 	shell := fakeSession(t, m, "alice", "apps/x")
 	shell.token, shell.Net, shell.Label = "tok-shell", NetNone, "offline"
@@ -322,14 +325,14 @@ func TestTokenOpenLimits(t *testing.T) {
 
 // The limits' error says what the limit is, and when to try again.
 func TestTokenLimitError(t *testing.T) {
-	live := (&TokenLimitError{Live: true}).Error()
-	if !strings.Contains(live, fmt.Sprintf("%d agent sessions open", TokenLiveMax)) || !strings.Contains(live, "bx agent stop") {
+	live := (&TokenLimitError{Live: true, Max: 31}).Error()
+	if !strings.Contains(live, "31 agent sessions open") || !strings.Contains(live, "bx agent stop") {
 		t.Fatalf("live: %q", live)
 	}
 	for retry, secs := range map[time.Duration]int{0: 1, 300 * time.Millisecond: 1, time.Second: 1, 1500 * time.Millisecond: 2, 59 * time.Second: 59} {
-		e := &TokenLimitError{Retry: retry}
+		e := &TokenLimitError{Retry: retry, Max: 32}
 		if e.RetrySeconds() != secs || !strings.Contains(e.Error(), fmt.Sprintf("try again in %d s", secs)) ||
-			!strings.Contains(e.Error(), fmt.Sprintf("%d agent sessions in the last minute", TokenOpensPerMinute)) {
+			!strings.Contains(e.Error(), "32 agent sessions in the last minute") {
 			t.Errorf("retry %v: %d %q", retry, e.RetrySeconds(), e.Error())
 		}
 	}

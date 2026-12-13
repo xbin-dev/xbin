@@ -15,6 +15,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/sesslimits"
 	"github.com/xbin-dev/xbin/internal/term"
 	"github.com/xbin-dev/xbin/internal/users"
 )
@@ -99,7 +100,8 @@ func TestTerminalTokenOpensWithinItsTerminal(t *testing.T) {
 	if code, _, body := open("", `{"cwd":"apps/x","kind":"agent","provider":"fake","net":"org","api":false}`); code != 200 || !strings.Contains(body, `"net":"set:pypi"`) {
 		t.Fatalf("asking for the org network from her pypi terminal: %d %s", code, body)
 	}
-	for i := 2; i < term.TokenOpensPerMinute; i++ { // opens that count, then fail before any sandbox
+	perMinute := term.TokenOpensPerMinute(sesslimits.DefaultPerPerson) // (no session limits wired: xbin's default for her)
+	for i := 2; i < perMinute; i++ {                                   // opens that count, then fail before any sandbox
 		if code, _, body := open("?deployment=nope", `{"cwd":"apps/x","kind":"agent","provider":"fake"}`); code != http.StatusNotFound {
 			t.Fatalf("open %d: %d %s", i+1, code, body)
 		}
@@ -108,7 +110,7 @@ func TestTerminalTokenOpensWithinItsTerminal(t *testing.T) {
 	var refusal struct{ Error, Docs string }
 	retry, _ := strconv.Atoi(hdr.Get("Retry-After"))
 	if code != http.StatusTooManyRequests || json.Unmarshal([]byte(body), &refusal) != nil || retry < 1 || retry > 60 ||
-		!strings.Contains(refusal.Error, fmt.Sprintf("%d agent sessions in the last minute", term.TokenOpensPerMinute)) || refusal.Docs != "/docs/protocol/agents.md" {
+		!strings.Contains(refusal.Error, fmt.Sprintf("%d agent sessions in the last minute", perMinute)) || refusal.Docs != "/docs/protocol/agents.md" {
 		t.Fatalf("one past the minute's limit: %d Retry-After %q %s", code, hdr.Get("Retry-After"), body)
 	}
 	// her own session: not the terminal's limit

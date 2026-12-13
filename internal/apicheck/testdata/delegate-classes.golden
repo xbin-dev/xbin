@@ -136,6 +136,8 @@ GET /ingress	never
 GET /ingress-routes	never
 GET /kv/{rest...}	never
 GET /limits	admin-read	audit
+GET /limits/sessions	refused
+GET /limits/sessions/mine	read
 GET /llm	refused
 GET /llm/config	refused
 GET /llm/preferred	refused
@@ -398,6 +400,8 @@ PUT /devices/limits	never
 PUT /iface-instances	never
 PUT /ingress-hosts	never
 PUT /kv/{rest...}	never
+PUT /limits/sessions	never
+PUT /limits/sessions/people/{user}	never
 PUT /llm/config	never
 PUT /llm/quotas	never
 PUT /llm/upstreams/{name}	never

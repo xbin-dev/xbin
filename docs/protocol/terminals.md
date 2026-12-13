@@ -41,7 +41,12 @@ the session starts there, and that directory is what it writes, but it is
 the tile's session — the level, the token, `XBIN_COMPONENT`, the network,
 target and partition, its events and its row's rights are the tile's
 (docs/auth.md → "A session inside a tile is that tile's"); a directory
-reached through a link is refused (400). Reattaching re-checks that level: a creator
+reached through a link is refused (400). A new session past a limit on open
+sessions — the person's, their org's on the tile, the workspace's (D320,
+docs/isolation.md §Sessions per person) — is refused before anything is made
+(400, the refusal's words in the body, which a browser's WebSocket can't
+read: `GET /api/xbin/limits/sessions/mine?tile=<cwd>` gives them —
+docs/protocol/orgs.md). Reattaching re-checks that level: a creator
 whose terminal level on the tile was withdrawn since gets 403 ("revoked")
 until the session ends. Under `--isolate` the workspace mounts read-only
 (all tiles' source — for a non-admin, minus tiles below their read level,

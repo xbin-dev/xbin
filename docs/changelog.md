@@ -337,6 +337,29 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   home can still meet it once; running them again works
   ([isolation.md](/docs/isolation.md), "Your home and what the host
   sees").
+- terminals, agent sessions, limits: **how many sessions a person may
+  have open is set by the people who govern each scope**, no longer fixed
+  at 32 per person and 64 in all (D320). Terminals and agent sessions stay
+  one pool. A workspace admin sets the limit for each person (32 by
+  default), a named person's own limit, and the total for everyone
+  together (64); an admin of an org sets a limit for each person on the
+  org's tiles and a named person's own there (none by default: an org only
+  narrows). Every limit that applies holds; lowering one ends no session.
+  A workspace with nothing set behaves exactly as before. The refusal now
+  says which limit, whose and what to do ("you have 32 terminals and agent
+  sessions open, the limit for each person in this workspace (xbin's
+  default): close some, or ask a workspace admin to raise it") in place of
+  "per-user terminal limit (32) reached — close some terminals" and
+  "session limit (64) reached" — still 409 on `POST /term/sessions` and
+  400 on a terminal's socket, whose start now says the words in the
+  terminal. The limits a terminal's token has on the agent sessions it
+  opens (D311) follow its person's limit: L − 1 open, L a minute. New:
+  a Sessions section on `/xbin/limits` and the admin console's runtime →
+  limits tab (each person's open sessions now, the limit that applies and
+  where it comes from, an inline edit), `bx limits sessions`, and `GET
+  /api/xbin/limits/sessions[/mine]`, `PUT /api/xbin/limits/sessions[/people/<user>]`
+  ([isolation.md](/docs/isolation.md) §Sessions per person,
+  [protocol/orgs.md](/docs/protocol/orgs.md)).
 
 - agent template, Agent tab, workspace agent, chat kit: **slash commands
   of xbin's own** (D316). Typing `/` lists `/compact`, `/clear` (also

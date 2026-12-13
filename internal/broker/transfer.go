@@ -340,8 +340,10 @@ func (b *Broker) deleteAccount(st *users.Store, id string) (orphaned []string, e
 	orphaned, err = st.Delete(id)
 	if err != nil {
 		follow(owned)
+		return orphaned, err
 	}
-	return orphaned, err
+	b.forgetSessionRules(users.NormalizeID(id), "") // its own session limits go with it (D320)
+	return orphaned, nil
 }
 
 // executeTransferEffects runs the §3 side effects after a successful

@@ -135,6 +135,8 @@ GET /ingress	no-tile
 GET /ingress-routes	no-tile
 GET /kv/{rest...}	self	path
 GET /limits	handled
+GET /limits/sessions	no-tile
+GET /limits/sessions/mine	no-tile
 GET /llm	no-tile
 GET /llm/config	no-tile
 GET /llm/preferred	no-tile
@@ -397,6 +399,8 @@ PUT /devices/limits	no-tile
 PUT /iface-instances	refused	body.component
 PUT /ingress-hosts	refused	body.component
 PUT /kv/{rest...}	self	path
+PUT /limits/sessions	no-tile
+PUT /limits/sessions/people/{user}	no-tile
 PUT /llm/config	no-tile
 PUT /llm/quotas	no-tile
 PUT /llm/upstreams/{name}	no-tile

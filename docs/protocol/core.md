@@ -492,9 +492,10 @@ GET  /xbin/partitions            the partitions page (docs/partitions.md
                                  a reload of an unchanged page is a 304
                                  (D299). /vendor/partitions.html is
                                  404: the page has no other copy
-GET  /xbin/limits                 the tile limits page (D203,
-                                 docs/isolation.md; ?tile=<t> opens one
-                                 tile): xbind's own static page —
+GET  /xbin/limits                 the limits page (D203, docs/isolation.md;
+                                 ?tile=<t> opens one tile; without it the
+                                 open sessions per person come first,
+                                 D320): xbind's own static page —
                                  web/limits.html as shipped, no
                                  transform — acting through /api/xbin/
                                  limits with the signed-in person's

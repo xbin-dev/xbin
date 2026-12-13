@@ -353,6 +353,10 @@ var routeClasses = map[string]RouteClass{
 	"POST /tile-names/assign":                  PrimaryOnly,
 	"POST /tile-names/release":                 PrimaryOnly,
 	"PUT /orgs/{org}/limits":                   PrimaryOnly,
+	"GET /limits/sessions":                     PrimaryOnly, // the session limits (D320): people's, never tile code
+	"GET /limits/sessions/mine":                PrimaryOnly,
+	"PUT /limits/sessions":                     PrimaryOnly,
+	"PUT /limits/sessions/people/{user}":       PrimaryOnly,
 	"GET /agents/policy":                       PrimaryOnly, // org constraints on agents (D229): people's and admins', never tile code
 	"PUT /agents/policy":                       PrimaryOnly,
 	"PUT /orgs/{org}/agents":                   PrimaryOnly,

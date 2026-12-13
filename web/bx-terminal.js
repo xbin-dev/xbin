@@ -72,6 +72,7 @@ import { wireLinks, joinedLinksAt, rowOf } from '/vendor/term-links.js';
 import { TERM_THEMES, THEME_LABELS, themeName, paletteFor } from '/vendor/term-palettes.js';
 import { token, onAppearance } from '/vendor/bx-theme.js';
 import { termShadowHTML, loadXterm, fontsLoaded } from '/vendor/term-chrome.js';
+import { refusalPath, refusalOf } from '/vendor/sesslimits-kit.js';
 
 // A sandboxed tile frame (<bx-terminal src> in a tile) has no localStorage:
 // reading it throws there — the defaults then.
@@ -689,7 +690,7 @@ export class BxTerminal extends HTMLElement {
         return;
       }
       // Otherwise reattach by session id with backoff (xbind keeps the PTY).
-      if (!reattaching && !this.#opened && this.getAttribute('home') === 'ask' && this.#homeAsks < 2 && this.#homeRefused(gen)) return;
+      if (!reattaching && !this.#opened) { this.#refusedStart(gen); return; } // a new session xbind refused: a limit (D320), the home (D255), or else
       if (reattaching && this.#retries < 8) {
         const wait = Math.min(500 * 2 ** this.#retries++, 10000);
         this.#term.write(`\r\n\x1b[90m[reconnecting…]\x1b[0m\r\n`);
@@ -715,6 +716,24 @@ export class BxTerminal extends HTMLElement {
     if (!ev.defaultPrevented) return false;
     this.#term.write('\r\n\x1b[90m[not started: xbin asks again which home this session has]\x1b[0m\r\n');
     return true;
+  }
+
+  // #refusedStart: a new session's handshake was refused, and a browser's
+  // WebSocket can't read why. A limit on open sessions (D320: which limit,
+  // whose, what to do) is asked for first (GET /limits/sessions/mine?tile=)
+  // and said; else a start whose window asked which home it has goes to the
+  // window (#homeRefused); else it reads as before.
+  #refusedStart(gen) {
+    const live = () => !this.#closed && gen === this.#gen;
+    fetch(refusalPath(this.getAttribute('cwd') || ''), { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null), () => null).catch(() => null)
+      .then((mine) => {
+        if (!live()) return;
+        const why = refusalOf(mine).replace(/[\x00-\x1f\x7f]/g, '');
+        if (why) { this.#term.write(`\r\n\x1b[31m[not started: ${why}]\x1b[0m\r\n`); return; }
+        if (this.getAttribute('home') === 'ask' && this.#homeAsks < 2 && this.#homeRefused(gen)) return;
+        this.#term.write('\r\n\x1b[31m[disconnected]\x1b[0m\r\n');
+      });
   }
 
   // #dialTerm opens xbind's /ws/term: a reattach by session id, or a new

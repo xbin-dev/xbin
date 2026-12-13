@@ -1,0 +1,90 @@
+package term
+
+// sesslimit.go — the limits on open sessions (D320, internal/sesslimits):
+// terminals and agent sessions are one pool, counted per person by whose
+// home a session mounts (homeKey: the account id, "owner" for the root
+// token — a person like any other here) — a tile agent a workspace agent
+// starts counts for its person. Every cap that applies holds at open: the
+// workspace's total, the person's limit in the workspace and, on a tile an
+// org owns, the person's limit on that org's tiles. A session counts on
+// the org that owns its tile NOW (a tile moved to another org moves its
+// open sessions with it); nothing here ever ends a session — a limit
+// lowered below what is open only refuses the next one.
+
+import (
+	"fmt"
+
+	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/sesslimits"
+)
+
+// SessionLimits answers what the governors set (the broker, wired by
+// boot). nil: xbin's built-in limits (32 per person, 64 together).
+type SessionLimits interface {
+	// SessionCaps is what applies to a new session of person userID ("" the
+	// root token) on tile: the workspace's caps, and the owning org's.
+	SessionCaps(userID, tile string) sesslimits.Caps
+	// TileOrg is the org that owns tile now ("" none).
+	TileOrg(tile string) string
+}
+
+// OpenSession is one live session as the limits count it: whose home it
+// mounts and the tile it is on.
+type OpenSession struct {
+	HomeKey, Tile string
+}
+
+// OpenSessions lists every live session for counting (the limits' views).
+func (m *Manager) OpenSessions() []OpenSession {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]OpenSession, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		out = append(out, OpenSession{HomeKey: s.homeKey, Tile: s.onTileOrCwd()})
+	}
+	return out
+}
+
+// capsFor is what applies to userID opening a session on tile.
+func (m *Manager) capsFor(userID, tile string) sesslimits.Caps {
+	if m.SessionLimits == nil {
+		return sesslimits.DefaultCaps()
+	}
+	return m.SessionLimits.SessionCaps(userID, tile)
+}
+
+// personLimit is p's limit in the workspace: what D311's limits on the
+// sessions a terminal's token opens follow (sessiontoken.go).
+func (m *Manager) personLimit(p auth.Principal) int {
+	return m.capsFor(p.UserID, p.Component).Person.Value
+}
+
+// admitSession is the limits' answer to o's new session on tile: nil, or
+// the refusal wrapped in errLimit (the API's 409; a terminal socket's 400).
+func (m *Manager) admitSession(o *openOpts, tile string) error {
+	caps := m.capsFor(o.userID, tile)
+	all := m.OpenSessions() // (never under m.mu below: the broker's answers take the users store's lock)
+	person, inOrg := 0, 0
+	orgOf := map[string]string{}
+	for _, s := range all {
+		if s.HomeKey != o.homeKey {
+			continue
+		}
+		person++
+		if caps.Org.ID == "" || m.SessionLimits == nil {
+			continue
+		}
+		org, ok := orgOf[s.Tile]
+		if !ok {
+			org = m.SessionLimits.TileOrg(s.Tile)
+			orgOf[s.Tile] = org
+		}
+		if org == caps.Org.ID {
+			inOrg++
+		}
+	}
+	if r := caps.Check(len(all), person, inOrg); r != nil {
+		return fmt.Errorf("%w%w", r, errLimit)
+	}
+	return nil
+}
