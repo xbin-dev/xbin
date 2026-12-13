@@ -39,7 +39,7 @@ func (st *State) registerRuntimeAPI(srv *server.Server) {
 		}
 		var ms goruntime.MemStats
 		goruntime.ReadMemStats(&ms)
-		host := st.isolationInfo() // isolate, rootfs, scopeUids, protections (sandboxes.go)
+		host := st.isolationInfo() // isolate, rootfs, scopeUids, protections, hostKernel (sandboxes.go)
 		for k, v := range map[string]any{
 			"version": st.Cfg.Version, "pid": os.Getpid(), "uid": os.Geteuid(),
 			"kernel": kernelRelease(), "numCPU": goruntime.NumCPU(),

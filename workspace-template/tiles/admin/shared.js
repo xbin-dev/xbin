@@ -315,3 +315,42 @@ export function alertBar(alerts, done) {
       ${a.dismiss ? html`<button class="act quiet ${a.action?.tile ? '' : 'al-x'}" @click=${() => dismiss(a)}>dismiss</button>` : nothing}</div>`))}
   </div>`;
 }
+
+// The host kernel's patch state (docs/isolation.md, "Host kernel"): GET
+// /runtime's host.hostKernel and GET /sandboxes' health.isolation.hostKernel
+// — the running release, a reboot state (required | no | unknown) and, when
+// required, the reasons. xbind reads the host's installed files, never the
+// package manager: "no" is "nothing installed says so", and updates not yet
+// installed never show. An older xbind sends none: both draw nothing.
+// rebootCell(hk): the host card's reboot cell.
+export function rebootCell(hk) {
+  if (!hk?.reboot) return nothing;
+  const [val, title] = hk.reboot === 'required'
+    ? [html`<bx-icon class="warn-ic" name="warning" label="warning"></bx-icon> pending`, 'what says so is listed under this card']
+    : hk.reboot === 'no'
+      ? ['none pending', "no newer kernel of the running one's kind is installed, and no /run/reboot-required. xbind reads the installed kernels only: updates not yet installed don't show"]
+      : ['unknown', hk.note || ''];
+  return html`<div class="kv" data-host-reboot=${hk.reboot} title=${title}><span>reboot</span> <b>${val}</b></div>`;
+}
+// rebootLines(hk): a warning line per reason a reboot is pending, with the
+// packages /run/reboot-required.pkgs names (kernel packages first) as tags.
+export function rebootLines(hk) {
+  if (hk?.reboot !== 'required') return nothing;
+  const mono = (s) => html`<span class="mono">${s}</span>`;
+  const says = (r) => {
+    switch (r.kind) {
+      case 'reboot-required': return html`${mono(r.path)} ${r.kernel ? 'names a kernel package' : 'exists'}`;
+      case 'newer-kernel': return html`kernel ${mono(r.release)} is installed, ${mono(hk.release)} is running`;
+      case 'modules-gone': return html`the running kernel's modules are gone (${mono(r.path)}): it was upgraded in place, and loading a module fails until the reboot`;
+      case 'booted-system': return html`${mono(r.path)} is not the kernel this host booted`;
+      default: return html`${r.kind} (${mono(r.path)})`;
+    }
+  };
+  const pkgs = (r) => {
+    const all = r.packages || [];
+    if (!all.length) return nothing;
+    return html`<span class="chips">${all.slice(0, 6).map((p) => html`<span class="pill" data-reboot-pkg=${p}>${p}</span>`)}${all.length > 6 ? html`<span class="muted">+${all.length - 6} more</span>` : nothing}</span>`;
+  };
+  return (hk.reasons || []).map((r) => html`<div class="warn-line" data-host-reboot-reason=${r.kind} title=${r.path || ''}>
+    <bx-icon name="warning"></bx-icon><span>reboot pending: ${says(r)}</span>${pkgs(r)}</div>`);
+}

@@ -53,7 +53,10 @@ GET    /backends                   admin. per-component backend state
 GET    /runtime                    admin. full runtime visibility →
                                    {host:{version,kernel,pid,uid,numCPU,goroutines,
                                    heapMB,uptimeSec,isolate,rootfs,scopeUids,
-                                   protections:{seccomp,landlock,landlockAbi}},
+                                   protections:{seccomp,landlock,landlockAbi},
+                                   hostKernel:{release,distro?,distroName?,
+                                   reboot,reasons?:[{kind,path,release?,
+                                   packages?,kernel?}],note?}},
                                    backends:[{path,runtime,state,retry?,isolated,
                                    sandbox,vm?:{memMiB,vcpus,emulated?},
                                    checkpoint?,pid,gen,
@@ -109,7 +112,34 @@ GET    /runtime                    admin. full runtime visibility →
                                    too, one per partition and resource that
                                    isn't shared, with deployment and
                                    partition ("user:<id>"; the partition id
-                                   when its record can't be read)
+                                   when its record can't be read).
+                                   host.hostKernel: what the host's files say
+                                   about its running kernel (isolation.md,
+                                   "Host kernel"; re-read at most every 30
+                                   s). release = uname -r; distro,
+                                   distroName = os-release's ID and
+                                   PRETTY_NAME; reboot = required | no |
+                                   unknown. required lists its reasons, each
+                                   with kind and path (the file or directory
+                                   that says so, as on the host):
+                                   reboot-required (/run/reboot-required;
+                                   packages = what reboot-required.pkgs
+                                   names, kernel packages first, at most 16;
+                                   kernel = a kernel package among them),
+                                   newer-kernel (release = the newest
+                                   installed release of the running one's
+                                   form: the same text, only the numbers
+                                   differing; path its modules directory or
+                                   /boot/vmlinuz-*), modules-gone (path = the
+                                   running release's missing modules
+                                   directory), booted-system (NixOS: path
+                                   /run/current-system/kernel). unknown says
+                                   why in note (in a container; no installed
+                                   kernel to compare with). xbind reads
+                                   files only, never the package manager:
+                                   no is "nothing installed says so", never
+                                   "no update available". An older xbind
+                                   sends no hostKernel
 GET    /gpus                       admin. host NVIDIA GPUs for gpu:* grants and
                                    the terminal picker → {gpus:[{index,uuid,
                                    name,node}]}
@@ -236,6 +266,7 @@ GET    /sandboxes?tile=            admin. every sandbox xbind runs (D112) →
                                    failureCounts:{<stage>:n}, cgroup,
                                    intervalSec, health:{isolation:{tier,
                                    isolate,rootfs,scopeUids,protections,
+                                   hostKernel (as /runtime's host.hostKernel),
                                    cgroup,uidRange?,uidRangeNote?},vm:{
                                    available,reason?,emulated?,note?,accel?,
                                    forced?,assets:{piece:path},missing?:[…],

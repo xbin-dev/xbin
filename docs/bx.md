@@ -855,6 +855,13 @@ default legacy mode these are what the coming enforcement will refuse);
 partitioned tiles holding a grant on another partitioned tile's people's
 data, with whose data their code reaches and how many people used each edge
 in 30 days (admin credentials; [partitions.md](/docs/partitions.md));
+the host kernel in one line, as xbind reads it on the host (admin
+credentials: `GET /api/xbin/runtime`'s `host.hostKernel`): `! host kernel
+<release>: reboot pending: <what says so>` when a newer kernel of its kind
+is installed, `/run/reboot-required` exists or its modules are gone — a
+warning, never counted as a problem — `✓ … no reboot pending`, or `· …
+reboot state unknown: <why>`; installed kernels only, never updates not yet
+installed ([isolation.md](/docs/isolation.md), "Host kernel");
 host inotify budget; toolchains present for the runtimes in use.
 Run it first when something "doesn't reload".
 
