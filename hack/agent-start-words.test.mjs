@@ -12,14 +12,15 @@ const NOW = Date.parse('2026-11-21T10:52:00Z');
 const at = (s) => `2026-11-21T${s}Z`;
 const harnesses = [
   { id: 'codex', name: 'Codex', defaultMode: 'read-only', modelsKnown: true, noSignIn: true, signIn: 'connector',
-    modes: [{ id: 'read-only', name: 'Ask for approval', asks: true }, { id: 'agent', name: 'Approve for me', asks: false }, { id: 'agent-full-access', name: 'Full access', asks: false, explicit: true }],
+    // (codex-acp 1.13's read-only edits and runs in its directory unasked: no mode of Codex asks before every edit and command, D312)
+    modes: [{ id: 'read-only', name: 'Ask for approval', asks: false }, { id: 'agent', name: 'Approve for me', asks: false }, { id: 'agent-full-access', name: 'Full access', asks: false, explicit: true }],
     models: [{ id: '' }, { id: 'xbin/big', from: 'connector' }] },
   { id: 'gemini', name: 'Gemini CLI', defaultMode: 'default', modelsKnown: false, signIn: 'needed', signInId: 'si_1',
     modes: [{ id: 'default', name: 'Ask before acting', asks: true }, { id: 'autoEdit', name: 'Auto edit', asks: false }], models: [{ id: '' }, { id: 'm-agent', from: 'agent' }] },
 ];
 const start = (session = {}, o = {}) => ({ id: 'rq_1', kind: 'session', method: 'POST', target: '/api/xbin/term/sessions', tile: 'apps/eui', state: 'pending',
   created: at('10:47:00'), expires: '2026-11-22T10:47:00Z', body: JSON.stringify({ cwd: 'apps/eui', kind: 'agent', prompt: 'Goal: tic tac toe' }),
-  preview: { session: { tile: 'apps/eui', provider: 'codex', providerName: 'Codex', mode: 'read-only', asks: true, model: '', prompt: 'Goal: tic tac toe', choices: { harnesses },
+  preview: { session: { tile: 'apps/eui', provider: 'codex', providerName: 'Codex', mode: 'read-only', asks: false, model: '', prompt: 'Goal: tic tac toe', choices: { harnesses },
     from: { harness: 'default', mode: 'default', model: 'default' }, ...session } }, ...o });
 const noDot = (v, what) => assert.ok(!JSON.stringify(v).includes('·'), `${what}: no "·" in what a person reads`);
 
@@ -32,8 +33,9 @@ test('the sheet preselects xbind\'s pick and says where each part came from; a m
   assert.deepEqual(v.pickers[1].options.map((o) => o.label), ['its default', 'xbin/big']);
   assert.equal(v.pickers[1].note, '', 'the connector\'s models: the whole list');
   assert.equal(v.pickers[2].note, '');
-  assert.deepEqual([v.asks, v.label, v.modeChip, v.fact, v.danger], [true, 'Start', 'asks before acting', '', undefined]);
-  assert.deepEqual(v.pickers[2].options.map((o) => o.label), ['Ask for approval, asks before acting', 'Approve for me, acts without asking', 'Full access, skips every check']);
+  assert.deepEqual([v.asks, v.label, v.modeChip, v.danger], [false, 'Start', 'acts without asking', undefined]);
+  assert.equal(v.fact, "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.");
+  assert.deepEqual(v.pickers[2].options.map((o) => o.label), ['Ask for approval, acts without asking', 'Approve for me, acts without asking', 'Full access, skips every check']);
   assert.equal(v.details, 'POST /api/xbin/term/sessions', 'the call is the sheet\'s Details, not the card\'s');
   noDot(v, 'the start\'s view');
 });
@@ -117,7 +119,7 @@ test('the one batch: every pending act once, oldest first, one action each — a
   const rows = S.batch(store, NOW);
   assert.deepEqual(rows.map((r) => [r.kind, r.id, r.action]), [['retry', 'rq_f', 'Try again'], ['request', 'rq_a', 'Review…'], ['request', 'rq_b', 'Review…'],
     ['changeset', 'cs_1', 'Review…'], ['session', 'ts-9', 'Open']]);
-  assert.deepEqual(rows[2].chips, ['Codex', 'asks before acting']);
+  assert.deepEqual(rows[2].chips, ['Codex', 'acts without asking']);
   assert.deepEqual(rows[2].parts, ['asked ' + new Date(Date.parse(at('10:48:00'))).toTimeString().slice(0, 5), 'expires in 23 h 55 min']);
   assert.equal(rows[0].title, 'Didn\'t start: Start a tile agent in Eui');
   assert.deepEqual(rows[3].parts, ['1 has a warning', 'expires in 5 days'], 'a plan is ONE review: its notes are parts');

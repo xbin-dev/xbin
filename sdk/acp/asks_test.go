@@ -7,9 +7,10 @@ import "testing"
 // ask before every edit and command.
 func TestAsksIsTheAskAndPlanModesOnly(t *testing.T) {
 	// OpenCode: none — its plan agent runs commands and fetches unasked, and a tile's own config and plugins
-	// load into the session (opencode 1.18.32, D250 review M2)
-	asks := map[string][]string{"claude": {"default", "plan"}, "codex": {"read-only"}, "gemini": {"default", "plan"}, "opencode": {}}
-	acts := map[string][]string{"claude": {"acceptEdits", "auto", "bypassPermissions"}, "codex": {"agent", "agent-full-access"},
+	// load into the session (opencode 1.18.32, D250 review M2). Codex: none either — read-only edits and runs in
+	// its directory unasked where its own sandbox works (codex-acp 1.13.1, checked offline; D312)
+	asks := map[string][]string{"claude": {"default", "plan"}, "codex": {}, "gemini": {"default", "plan"}, "opencode": {}}
+	acts := map[string][]string{"claude": {"acceptEdits", "auto", "bypassPermissions"}, "codex": {"read-only", "agent", "agent-full-access"},
 		"gemini": {"autoEdit", "yolo"}, "opencode": {"build", "plan"}}
 	for _, p := range Providers() {
 		if _, known := asks[p.ID]; !known {
@@ -45,9 +46,9 @@ func TestAsksIsTheAskAndPlanModesOnly(t *testing.T) {
 
 // AskingMode is the one asking mode a session that must ask opens in: the
 // ask mode, else the plan mode, else the first of AskModes — and none for
-// OpenCode (D250 review M2).
+// OpenCode or Codex (D250 review M2; D312).
 func TestAskingMode(t *testing.T) {
-	want := map[string]string{"claude": "default", "codex": "read-only", "gemini": "default", "opencode": ""}
+	want := map[string]string{"claude": "default", "codex": "", "gemini": "default", "opencode": ""}
 	for _, p := range Providers() {
 		if got := p.AskingMode(); got != want[p.ID] {
 			t.Errorf("%s: %q, want %q", p.ID, got, want[p.ID])

@@ -706,10 +706,20 @@ What the agent gets:
   The queue is the session's: another browser, or `bx agent send --queue`,
   sees and adds to the same one, and a session that ends drops it, saying
   so (`POST /api/xbin/term/sessions/<id>/queue`).
-- **conservative modes by default.** Claude Code starts in `default` (ask
-  before acting), Codex in `read-only`, Gemini in `default`; the bypass
-  modes (`bypassPermissions`, `agent-full-access`, `yolo`) exist but must
-  be asked for by name — never a default, never chosen for you.
+- **its modes, as they are in its sandbox.** Claude Code starts in
+  `default` (ask before acting) and Gemini in `default`; the bypass modes
+  (`bypassPermissions`, `yolo`) exist but must be asked for by name —
+  never a default, never chosen for you. **Codex starts in its full
+  access** (`agent-full-access`) where xbind runs with isolation (D312):
+  its own sandbox can't start inside xbind's, so in `read-only` every
+  command and edit asks you and in `agent` each goes to its guardian
+  model; full access lifts only Codex's own sandbox and asks, never
+  xbind's — the tile's sandbox is the boundary — and there it is an
+  ordinary mode, a tile agent's default too. No mode of Codex asks before
+  every edit and command (`read-only` edits and runs in its directory
+  unasked wherever its own sandbox works), so xbin never says one does.
+  With isolation off Codex starts in `read-only` and its full access is a
+  bypass mode, asked for by name.
 - **what its sandbox already bounds, without asking you.** Everything
   the agent sees outside its tile is the sandbox's: the workspace
   (read-only there but for the tile and your `$HOME`, its secrets
@@ -741,17 +751,18 @@ What the agent gets:
     and command, `acceptEdits` takes an edit in its working directories
     (so `/tmp` and `$HOME`) and asks for one anywhere else. Your own
     deny and ask rules in its settings still win.
-  - **Codex**, which already reads everywhere and writes `/tmp`, gets
-    your `$HOME` as a writable root; **Gemini CLI**, which refuses such a
+  - **Codex** runs in its full access (above): nothing of its own asks;
+    it also gets your `$HOME` as a writable root, for a mode where its own
+    sandbox works. **Gemini CLI**, which refuses such a
     read rather than asking, gets the SDK and `/tmp` as include
     directories — not the workspace root or `$HOME`, which its search
     without a path would walk — and still refuses the rest to its file
     tools.
 
-  It is no bypass: no mode changes, and everything a mode that asks
-  before edits and commands asks for still asks (Claude Code `default`,
-  Codex `read-only`, Gemini `default`). With isolation off — the agent on
-  the host — nothing is loosened.
+  It is no bypass of the sandbox: everything a mode that asks before
+  edits and commands asks for still asks (Claude Code `default`, Gemini
+  `default`). With isolation off — the agent on the host — nothing is
+  loosened.
 - **your files, in its sandbox.** A prompt can carry attachments — a
   screenshot, a photo, a log, a PDF (`POST
   /api/xbin/term/sessions/<id>/prompt {text, attachments}`, up to 10 files,

@@ -240,3 +240,42 @@ func TestSessionAdditionalDirectories(t *testing.T) {
 		t.Fatalf("no Dirs: sent %q", sent)
 	}
 }
+
+// In a confined sandbox Codex starts and works with no sandbox of its own
+// (its full access, there an ordinary mode); everywhere else, and every
+// other provider, as the catalog says — and the catalog itself unchanged.
+func TestConfinedModes(t *testing.T) {
+	for _, p := range Providers() {
+		c := p.Confined()
+		if p.ID != "codex" {
+			if !reflect.DeepEqual(c, p) {
+				t.Errorf("%s: a confined view differs: %+v", p.ID, c)
+			}
+			continue
+		}
+		if c.DefaultMode != "agent-full-access" || c.AutoMode != "agent-full-access" || c.WorkMode() != "agent-full-access" ||
+			!c.Safe("agent-full-access") || c.Asks("agent-full-access") || c.AskingMode() != "" {
+			t.Errorf("codex confined: %+v", c)
+		}
+		for _, m := range c.Modes {
+			if m.Explicit {
+				t.Errorf("codex confined: %s is still a bypass mode", m.ID)
+			}
+		}
+		if p.DefaultMode != "read-only" || p.WorkMode() != "agent" || p.Safe("agent-full-access") {
+			t.Errorf("codex's own entry changed: %+v", p)
+		}
+	}
+	if c, _ := Lookup("codex"); c.Safe("agent-full-access") || c.DefaultMode != "read-only" {
+		t.Fatal("Confined changed the catalog's codex entry")
+	}
+	// a confined view keeps the catalog's rules: its auto and default modes are its own, never a bypass one
+	for _, p := range Providers() {
+		c := p.Confined()
+		for _, m := range []string{c.AutoMode, c.DefaultMode, c.WorkMode()} {
+			if m != "" && !c.Safe(m) {
+				t.Errorf("%s confined: %q is a bypass mode", c.ID, m)
+			}
+		}
+	}
+}
