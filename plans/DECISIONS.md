@@ -5297,27 +5297,51 @@ here: cut from the old end, never reword.
 
 - **D308 — Workspace-root files that terminals read are rewritten in
   place** (2026-12-13; from the same day's agent run: "The root workspace
-  go.work was not readable from this session"). The terminal read guard
-  grants READ_FILE on each workspace-root entry separately at session
-  start, because a rule on the root would cover .xbin, data and homes, and
-  a Landlock file rule is bound to its inode. So a root file replaced by
-  rename is EACCES in every open session: `go.work` after a Go tile was
-  added, and `go` failed until the terminal was reopened. `deps.GoWork`
-  and `term.RefreshViews` now write through `fsutil.WriteFileInPlace`
-  (O_NOFOLLOW regular file: ftruncate, one write, fsync; anything else at
-  the name goes to WriteFileAtomic, so a link is replaced, never
-  followed), and only when the content changed. In-process readers share
-  `rootWorkMu`. An outside reader can for a moment see an empty or
-  cut-off file and fail one command, the exposure the go command's own
-  in-place `go work use` already has. A crash-torn file (empty, a marker
-  prefix, zeros) counts as xbind's and is regenerated at boot before any
-  session.
+  go.work was not readable from this session"; and the owner on the
+  manifest: "it should be whatever makes most sense and is secure"). The
+  terminal read guard grants READ_FILE on each workspace-root entry
+  separately at session start, because a rule on the root would cover
+  .xbin, data and homes, and a Landlock file rule is bound to its inode.
+  So a root file replaced by rename read as EACCES in every open session:
+  `go.work` after a Go tile was added, and `xbin.json` after any grant,
+  binding or lifecycle change. Both are now written with
+  `fsutil.WriteFileInPlace`, and only when the content changed: it opens a
+  regular file at the name with O_NOFOLLOW (anything else goes to
+  WriteFileAtomic: a link is replaced, never followed) and does one write
+  from offset 0, padded with newlines to the old length, then cuts to the
+  new length and fsyncs. It never truncates first, so a reader outside
+  xbind finds the old content, or the new one followed by blank lines,
+  except inside that one write.
+  - `go.work` is generated: a crash-torn one (a mix, zeros, a marker
+    prefix) counts as xbind's and is regenerated at boot before any
+    session.
+  - `xbin.json` is the workspace's durable state, so it goes through a
+    journal (`internal/registry/wsfile.go`): the whole manifest is written
+    to `.xbin/xbin.json.journal` (WriteFileAtomic), the file is rewritten
+    in place, the journal is removed. A journal that is there is finished
+    before any read or write, and by boot before the registry is opened,
+    so a crash leaves the old manifest or the new one. Where it can't be
+    copied (a read-only workspace) it is read in the file's place. A
+    change that can't reach the journal is refused and undone in memory.
+  - xbind's reads and writes take one lock (`wsFileMu`; `rootWorkMu` for
+    go.work); everything else reads the registry's copy.
+  - Found on the way and closed: **`/c/xbin.json` served the whole
+    workspace manifest**, and under the default legacy asset rule to a
+    request with no credential that carried a sandboxed frame's
+    Fetch-Metadata from an address someone had signed in from within the
+    hour — the topology a member's terminal sees redacted (D40). The
+    content route refuses the manifest in every asset mode. No shipped
+    frontend fetched it (checked at v0.3.79 and v0.3.93).
   - Rejected: **a rule on the root directory** (exposes the secrets);
-    **a lock** (the go command takes none).
-  - Not covered: `xbin.json` (durable state, where a torn write would
-    fail boot: it needs a journaled write or a staged root view for admin
-    terminals) and new top-level entries, which stay unreadable until the
-    next session, as docs/isolation.md says.
+    **a lock outside xbind** (the go command, cat and bx take none);
+    **truncate-then-write** (readers would see an empty file); **atomic
+    replace** (a new inode); **a staged root view for admin terminals**
+    (larger, and the journal makes it unnecessary).
+  - Not covered: a root file a person replaces by rename (a new inode,
+    readable from the next session) and new top-level entries. If xbind
+    crashes mid-write and a person hand-edits xbin.json before the
+    restart, the journal overwrites that edit at boot. `/c/go.work` and
+    `/c/AGENTS.md` are still served under the legacy asset rule.
 
 - **D309 — SSO requests: one client, judged at connect, failures in
   xbind's words** (2026-12-13; the red-team feedback's item on
