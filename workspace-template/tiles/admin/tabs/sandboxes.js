@@ -27,7 +27,7 @@ import { LitElement, html, nothing } from 'lit';
 import { xbinApi as api, jbody } from '/vendor/bx-kit.js';
 import { base, runtimeCss, sandboxesCss, activeCss, listsCss } from '../admin-css.js';
 import { fmtBytes, fmtDur, guardLines, rebootCell, rebootLines, WithRouter } from '../shared.js';
-import { CLASSES, GROUP_AT, MODES, OPEN_ROWS, SORTS, activeOf, aggregate, filterRows, groupRows, groupStats, sortGroups } from './sbx-model.js';
+import { CLASSES, GROUP_AT, MODES, OPEN_ROWS, SORTS, LongCache, activeOf, aggregate, filterRows, groupRows, groupStats, sortGroups } from './sbx-model.js';
 import { nextSort, readState, writeState } from './runtime-model.js';
 import './tilesbx.js';
 import './active-chart.js';
@@ -41,7 +41,7 @@ const onOff = (b) => (b ? html`<bx-icon name="check"></bx-icon> on` : html`<bx-i
 // the listing's view state in the hash: one filter per figure, the text,
 // the grouping (tile | org; '' = by tile, by org past GROUP_AT tiles) and
 // the order (SORTS; '' = by name)
-export const SBX_STATE = { cls: '', state: '', mode: '', org: '', q: '', group: '', sort: '' };
+export const SBX_STATE = { cls: '', state: '', mode: '', org: '', q: '', group: '', sort: '', range: '' };
 // the orgs the band names before "N more orgs"
 const TOP_ORGS = 5;
 const COLS = 10;
@@ -122,6 +122,7 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
     super();
     this._f = { ...SBX_STATE }; this._open = new Set(); this._all = new Set(); this._allOrgs = false;
     this._openFail = new Set(); this._pol = null;
+    this._long = new LongCache(); // the active sandboxes' day-long points, asked for at most once a minute
   }
   willUpdate(changed) {
     if (changed.has('sub')) { // a drill-in from the hash (a link, Back) wins; none: the hash as this element left it
@@ -156,7 +157,14 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
   disconnectedCallback() { super.disconnectedCallback(); clearInterval(this._timer); removeEventListener('hashchange', this._onHashChange); }
 
   async load() {
-    try { this._d = await api('/sandboxes'); } catch (e) { this._fail(e); }
+    try {
+      const d = await api('/sandboxes');
+      // the active sandboxes' day-long points, by a request of their own
+      // while a long range is drawn (LongCache: at most once a minute)
+      if (this._long.need(this._f.range, d.active)) this._long.take((await api('/sandboxes?long=1')).active);
+      if (d.active) d.active = this._long.merge(d.active);
+      this._d = d;
+    } catch (e) { this._fail(e); }
   }
   refresh() { return this.load(); }
 
@@ -169,7 +177,8 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
       ${h.isolation?.isolate ? this._budget(h.vm) : nothing}
       ${this._policy(h)}
       <h4>active sandboxes</h4>
-      <bx-admin-active .active=${activeOf(d.active, d.sandboxes || [])} .on=${this._f.cls} pickTitle="Filter the listing to them"
+      <bx-admin-active .active=${activeOf(d.active, d.sandboxes || [])} .on=${this._f.cls} .range=${this._f.range} pickTitle="Filter the listing to them"
+        @bx-active-range=${(e) => { this._f = { ...this._f, range: e.detail }; this.load(); }}
         @bx-active-pick=${(e) => this._set({ cls: e.detail })}></bx-admin-active>
       ${this._band(d)}
       ${this._list(d)}

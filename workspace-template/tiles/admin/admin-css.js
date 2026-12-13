@@ -500,6 +500,14 @@ export const activeCss = css`
     .f0 { fill: var(--bx-term-blue); fill-opacity: .18; } .f1 { fill: var(--bx-term-magenta); fill-opacity: .18; }
     .f2 { fill: var(--bx-term-cyan); fill-opacity: .18; }
     .act-chart:focus-visible { outline: var(--bx-focus-outline); outline-offset: var(--bx-focus-offset); }
+    /* the range's peak: a quiet figure, no frame */
+    .fig.peak { cursor: default; border-color: transparent; background: none; }
+    .fig.peak .n { font: inherit; font-weight: 700; letter-spacing: inherit; }
+    /* the range: a segmented control of chips sharing their edges */
+    .segs { display: inline-flex; align-self: center; }
+    .segs .seg { margin-left: -1px; font-variant-numeric: tabular-nums; }
+    .segs .seg:first-child { margin-left: 0; }
+    .segs .seg.on { position: relative; z-index: 1; }
 `;
 
 // the runtime group's lists (D323): the control row (filters, sorts, the

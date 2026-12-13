@@ -162,3 +162,83 @@ export function sortGroups(groups, sort) {
     return (desc ? -c : c) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   });
 }
+
+// ---- the chart's ranges (D323): 3 minutes of the 2-second series, an hour
+// or a day of the minute series xbind keeps from its start (active.long;
+// an older xbind keeps none: 3 minutes alone, and no range control) ----
+export const RANGES = [
+  { id: '3m', word: '3 min', spanMs: 3 * 60e3, long: false, words: 'last 3 minutes' },
+  { id: '1h', word: '1 h', spanMs: 3600e3, long: true, words: 'last hour' },
+  { id: '24h', word: '24 h', spanMs: 86400e3, long: true, words: 'last 24 hours' },
+];
+export const hasLong = (a) => !!a?.long;
+// rangeOf(id, active): the range drawn — the one asked for when this xbind
+// has its series, else the default: an hour with the long series, 3 minutes
+// without.
+export function rangeOf(id, a) {
+  const want = RANGES.find((r) => r.id === id);
+  if (want && (!want.long || hasLong(a))) return want;
+  return hasLong(a) ? RANGES[1] : RANGES[0];
+}
+// everyWords(range, active): the cadence in words
+export const everyWords = (r, a) => (r.long ? 'a point a minute' : `a point every ${a?.intervalSec || 2} s`);
+
+// windowOf(active, range): the points drawn and the span they are drawn
+// over. The long ranges end with the count now (cur), newer than the last
+// minute's point. With less history than the range (xbind, or the 2-second
+// sampler, started within it) the chart starts at the first point: partial,
+// since its time; fromStart says the long series began with this xbind.
+export function windowOf(a, r) {
+  if (!a) return { pts: [], start: 0, end: 0, span: 0, partial: false, since: 0, fromStart: false };
+  const end = a.cur?.t || Math.max(0, ...(a.series || []).map((p) => p.t || 0));
+  let pts = r.long ? [...(a.long?.series || [])] : [...(a.series || [])];
+  if (r.long && a.cur?.t && (!pts.length || a.cur.t > pts[pts.length - 1].t)) pts.push(a.cur);
+  pts = pts.filter((p) => p && p.t && p.t >= end - r.spanMs && p.t <= end);
+  const step = (r.long ? a.long?.intervalSec || 60 : a.intervalSec || 2) * 1000;
+  const first = pts[0]?.t ?? end;
+  const startedLate = r.long ? (a.long?.since || first) > end - r.spanMs : first > end - r.spanMs + 2 * step;
+  const partial = pts.length > 0 && startedLate;
+  const start = partial ? first : end - r.spanMs;
+  return { pts, start, end, span: Math.max(1000, end - start), partial, since: partial ? first : 0, fromStart: partial && r.long };
+}
+
+// peakOf(points): the most sandboxes running at once in them, and when —
+// the latest time it was reached; null for none.
+export function peakOf(pts) {
+  let best = null;
+  for (const p of pts || []) {
+    const n = total(p);
+    if (!best || n >= best.n) best = { n, t: p.t };
+  }
+  return best;
+}
+
+// captionOf(range, window, active, at): the x-axis in words — "last hour, a
+// point a minute", or "since 22:14, when this xbind started, a point a
+// minute" with less history than the range. at(t) formats a time.
+export function captionOf(r, w, a, at) {
+  const every = everyWords(r, a);
+  if (!w.partial) return `${r.words}, ${every}`;
+  return `since ${at(w.since)}${w.fromStart ? ', when this xbind started' : ''}, ${every}`;
+}
+
+// LongCache: the day's points are asked for (?long=1, a request of their
+// own beside the poll, whose URL stays as it was) once a long range is drawn
+// and the poll's summary says xbind keeps them, then at most once a minute,
+// and kept between — the poll's answer is merged with the last ones (the
+// series moves a point a minute). A new `since` (xbind restarted) asks again.
+export class LongCache {
+  constructor(now = () => Date.now()) { this.series = null; this.at = 0; this.since = 0; this.now = now; }
+  need(rangeId, a) {
+    if (!a?.long || !rangeOf(rangeId, a).long) return false;
+    return !this.series || a.long?.since !== this.since || this.now() - this.at >= 55000;
+  }
+  take(a) {
+    if (a?.long?.series) { this.series = a.long.series; this.at = this.now(); this.since = a.long.since; }
+    return this.merge(a);
+  }
+  merge(a) {
+    if (!a?.long || !this.series || a.long.since !== this.since || a.long.series) return a;
+    return { ...a, long: { ...a.long, series: this.series } };
+  }
+}

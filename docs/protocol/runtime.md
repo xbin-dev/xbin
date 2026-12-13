@@ -88,7 +88,19 @@ GET    /runtime                    admin. full runtime visibility →
                                    from the sandbox registry's own table (no
                                    /proc, no filesystem), and keeps sampling
                                    while nobody polls once the sampler started.
-                                   An older xbind sends no active. cpu is % of
+                                   active.long:{intervalSec (60),since (unix
+                                   ms: the first point, this xbind's start),
+                                   points,series?:[{t,apps,terminals,sub}…]}
+                                   is the same three counts once a minute
+                                   from the moment this xbind starts serving
+                                   (not from a poll), the last 24 hours kept
+                                   (1440 points, in memory, nothing on disk):
+                                   the history starts at this xbind's start,
+                                   and stopping it ends it. series comes only
+                                   with ?long=1 (the rest of the answer as
+                                   without it); the summary always. An older
+                                   xbind sends no active, or one without long.
+                                   cpu is % of
                                    one core; rbps/wbps + riops/wiops are
                                    syscall-level I/O rates (includes FUSE-backed
                                    resource I/O); cgroup=true means exact
@@ -284,7 +296,8 @@ GET    /sandboxes?tile=            admin. every sandbox xbind runs (D112) →
                                    failureCounts:{<stage>:n}, cgroup,
                                    intervalSec, active (as /runtime's
                                    stats.active, every class of the whole
-                                   registry whatever ?tile= narrows; D323),
+                                   registry whatever ?tile= narrows, its
+                                   long.series with ?long=1; D323),
                                    health:{isolation:{tier,
                                    isolate,rootfs,scopeUids,protections,
                                    hostKernel (as /runtime's host.hostKernel),

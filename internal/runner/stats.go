@@ -95,12 +95,14 @@ type ActivePoint struct {
 	sbx.Counts
 }
 
-// Active is the running sandboxes by class: the count now and the sampled
-// history (GET /runtime's stats.active, GET /sandboxes' active).
+// Active is the running sandboxes by class: the count now, the sampled
+// history (GET /runtime's stats.active, GET /sandboxes' active) and the
+// long series of the day (statslong.go; nil while it hasn't started).
 type Active struct {
 	IntervalSec float64       `json:"intervalSec"`
 	Cur         ActivePoint   `json:"cur"`
 	Series      []ActivePoint `json:"series"`
+	Long        *ActiveLong   `json:"long,omitempty"`
 }
 
 // sandboxKey is where a registry sandbox that isn't a backend (a terminal,
@@ -111,7 +113,11 @@ func isSandboxKey(k string) bool { return strings.HasPrefix(k, "sbx:") }
 
 // StatsSnapshot returns the current stats for every live tile, starting the
 // sampler on first use. Sorted by path; series oldest-first.
-func (r *Runner) StatsSnapshot() map[string]any {
+func (r *Runner) StatsSnapshot() map[string]any { return r.StatsSnapshotLong(false) }
+
+// StatsSnapshotLong is StatsSnapshot whose active carries the long series'
+// points when long (GET /runtime?long=1).
+func (r *Runner) StatsSnapshotLong(long bool) map[string]any {
 	r.statsWanted()
 	r.stats.mu.Lock()
 	defer r.stats.mu.Unlock()
@@ -129,25 +135,28 @@ func (r *Runner) StatsSnapshot() map[string]any {
 		"cgroup":      r.Cgroup != nil && r.Cgroup.Enabled(),
 		"intervalSec": statsInterval.Seconds(),
 		"tiles":       tiles,
-		"active":      r.activeLocked(),
+		"active":      r.activeLocked(long),
 	}
 }
 
-// ActiveSandboxes is the running sandboxes by class: counted now, and the
-// sampler's history. Like StatsSnapshot it keeps the sampler running.
-func (r *Runner) ActiveSandboxes() Active {
+// ActiveSandboxes is the running sandboxes by class: counted now, the
+// sampler's history, and the long series (its points when long). Like
+// StatsSnapshot it keeps the sampler running.
+func (r *Runner) ActiveSandboxes(long bool) Active {
 	r.statsWanted()
 	r.stats.mu.Lock()
 	defer r.stats.mu.Unlock()
-	return r.activeLocked()
+	return r.activeLocked(long)
 }
 
 // activeLocked: the count now (the registry's table, read under its own
-// lock, never the runner's), the series copied. Called with stats.mu held.
-func (r *Runner) activeLocked() Active {
+// lock, never the runner's), the series copied, the long series' summary
+// (and points when long). Called with stats.mu held.
+func (r *Runner) activeLocked(long bool) Active {
 	return Active{IntervalSec: statsInterval.Seconds(),
 		Cur:    ActivePoint{T: time.Now().UnixMilli(), Counts: r.Sandboxes.Counts()},
-		Series: append([]ActivePoint{}, r.stats.active...)}
+		Series: append([]ActivePoint{}, r.stats.active...),
+		Long:   r.activeLong(long)}
 }
 
 // activeSample appends one point of the running sandboxes by class.

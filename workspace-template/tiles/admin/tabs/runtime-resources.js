@@ -14,7 +14,7 @@ import './active-chart.js';
 
 // the resources view's tabs, in the hash as tab=<id> (usage is the default)
 export const RES_TABS = [['usage', 'live usage'], ['brokered', 'brokered resources']];
-export const RES_STATE = { tab: 'usage', type: '', sort: '' };
+export const RES_STATE = { tab: 'usage', type: '', sort: '', range: '' };
 
 // One metric's current value: read and write as two parts, never joined by
 // a separator character.
@@ -364,7 +364,8 @@ export const ResourcesView = (Base) => class extends Base {
       ${guardLines(h.protections, h.isolate)}
       ${rebootLines(h.hostKernel)}
       <h4>active sandboxes</h4>
-      ${rt.stats?.active ? html`<bx-admin-active .active=${activeOf(rt.stats.active)} pickTitle="Open them in runtime → sandboxes"
+      ${rt.stats?.active ? html`<bx-admin-active .active=${activeOf(rt.stats.active)} .range=${this._rs.range} pickTitle="Open them in runtime → sandboxes"
+        @bx-active-range=${(e) => { this._resState({ range: e.detail }); this.load(); }}
         @bx-active-pick=${(e) => this._emit('bx-admin-tab', e.detail ? `sandboxes/cls=${e.detail}` : 'sandboxes')}></bx-admin-active>`
         : html`<p class="muted" data-active-none>this xbind doesn't count them here: <a class="link" @click=${() => this._emit('bx-admin-tab', 'sandboxes')}>runtime → sandboxes</a> lists every one</p>`}
       ${this._stTotals(rt.stats)}

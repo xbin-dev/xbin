@@ -84,3 +84,48 @@ func TestSandboxesActiveAndClass(t *testing.T) {
 		t.Fatalf("GET /runtime stats.active %+v, the listing counts %+v", rt.Stats.Active, listed)
 	}
 }
+
+// The day-long series starts as xbind serves, before anyone asks (D323):
+// the first answer already carries its summary — a point, since the start —
+// and ?long=1 adds the points on GET /runtime and GET /sandboxes alike.
+func TestActiveHistoryFromStart(t *testing.T) {
+	if testing.Short() {
+		t.Skip("boots a workspace")
+	}
+	d := zsBoot(t, zsWorkspace(t))
+	owner := "Bearer " + d.owner
+	type long struct {
+		IntervalSec float64           `json:"intervalSec"`
+		Since       int64             `json:"since"`
+		Points      int               `json:"points"`
+		Series      []json.RawMessage `json:"series"`
+	}
+	var rt struct {
+		Stats struct {
+			Active struct {
+				Long *long `json:"long"`
+			} `json:"active"`
+		} `json:"stats"`
+	}
+	code, body := d.do(t, "GET", "/api/xbin/runtime", owner)
+	if code != http.StatusOK || json.Unmarshal(body, &rt) != nil {
+		t.Fatalf("GET /runtime: %d %s", code, body)
+	}
+	l := rt.Stats.Active.Long
+	if l == nil || l.Points < 1 || l.Since == 0 || l.IntervalSec != 60 || l.Series != nil {
+		t.Fatalf("the first /runtime answer: long %+v (want a point since the start, no points without long=1)", l)
+	}
+	code, body = d.do(t, "GET", "/api/xbin/runtime?long=1", owner)
+	if code != http.StatusOK || json.Unmarshal(body, &rt) != nil || rt.Stats.Active.Long == nil || len(rt.Stats.Active.Long.Series) != rt.Stats.Active.Long.Points {
+		t.Fatalf("GET /runtime?long=1: %d %s", code, body)
+	}
+	var sb struct {
+		Active struct {
+			Long *long `json:"long"`
+		} `json:"active"`
+	}
+	code, body = d.do(t, "GET", "/api/xbin/sandboxes?long=1", owner)
+	if code != http.StatusOK || json.Unmarshal(body, &sb) != nil || sb.Active.Long == nil || len(sb.Active.Long.Series) < 1 || sb.Active.Long.Since != l.Since {
+		t.Fatalf("GET /sandboxes?long=1: %d %s", code, body)
+	}
+}

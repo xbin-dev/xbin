@@ -36,6 +36,7 @@ type sandboxScope struct {
 	tile    string // one tile's ("" = every tile)
 	dep     string // one deployment's ("" = every deployment's; "main" = main's)
 	manager bool   // a manager tile: its own tile sandboxes, nothing of the host's
+	long    bool   // ?long=1: active carries the day's points (D323)
 }
 
 // sandboxScopeOf: a manager tile's backend (cap:sandboxes) sees its own
@@ -46,7 +47,7 @@ func (st *State) sandboxScopeOf(p auth.Principal, q url.Values) (sandboxScope, b
 		return sandboxScope{manager: true}, true
 	}
 	if st.Broker.IsAdmin(p) {
-		return sandboxScope{all: true, tile: strings.Trim(q.Get("tile"), "/"), dep: q.Get("deployment")}, true
+		return sandboxScope{all: true, tile: strings.Trim(q.Get("tile"), "/"), dep: q.Get("deployment"), long: q.Get("long") == "1"}, true
 	}
 	return sandboxScope{}, false
 }
@@ -200,7 +201,7 @@ func (st *State) sandboxesView(sc sandboxScope) map[string]any {
 		"tileSandboxes": []tilesbx.AdminRow{},
 	}
 	if sc.all { // every class, counted now, and the sampler's history (D323): the whole registry's, whatever ?tile= narrows
-		out["active"] = st.Run.ActiveSandboxes()
+		out["active"] = st.Run.ActiveSandboxes(sc.long)
 	}
 	if st.TileSbx != nil { // every tile sandbox definition: stopped ones, and those of removed tiles
 		out["tileSandboxes"] = st.TileSbx.AdminList(sc.tile)

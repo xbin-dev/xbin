@@ -206,6 +206,7 @@ type Runner struct {
 	ao     alwaysOn // alwayson.go
 	netmux *netMux
 	stats  statsState // live per-tile resource stats (stats.go)
+	long   longState  // the running sandboxes by class over the day (statslong.go)
 }
 
 func New(root string, a *auth.Auth, hub *events.Hub, reg *registry.Registry) *Runner {

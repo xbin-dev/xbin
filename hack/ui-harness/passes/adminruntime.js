@@ -19,9 +19,16 @@
 //   F. no middle dot in any of those views; the scale check (3000 routed
 //      components and sandboxes: first paint and a filter keystroke timed,
 //      reported, not asserted).
+//   G. the chart's ranges: 1 h by default where xbind keeps the day-long
+//      series, 24 h and 3 min through the control and the hash (both tabs,
+//      a reload); the real long series drawn since this xbind started, said
+//      so; the peak figure equal to the drawn data's — and, over a routed
+//      day with a known spike, equal to the spike.
 //   Shots: every view in dark and light, at 1600 and 720 px wide
-//   (out/admin-rt-<view>-<theme>-<width>.png).
-const { URL, login, closeCtx, settle, gotoTab, shot, checker, sleep } = require('../lib');
+//   (out/admin-rt-<view>-<theme>-<width>.png); the chart at each range in
+//   both themes over the routed day (out/admin-rt-chart-<range>-<theme>.png)
+//   and over the real, younger history (…-real-…).
+const { URL, login, closeCtx, settle, gotoTab, shot, shotEl, checker, sleep } = require('../lib');
 
 const DOT = /·/;
 // the classes as the console counts them (sbx-model.js classOf)
@@ -305,9 +312,105 @@ async function adminRuntime(browser) {
   if (sid) await A.ctx.request.delete(`${URL}/ws/term?session=${encodeURIComponent(sid)}`);
   await closeCtx(A.ctx, A.page);
 
+  await ranges(browser, check);
   await shots(browser, check);
   await scale(browser, check);
   done();
+}
+
+// G: the chart's ranges, the day-long series, the peak
+async function ranges(browser, check) {
+  const R = await login(browser, 'admin', 'admin', { viewport: { width: 1600, height: 1000 } });
+  const p = R.page;
+  const chart = 'bx-admin-active';
+  const api = () => p.locator(chart).first().evaluate((el) => { const t = el.testApi(); return { range: t.range, points: t.points, peak: t.peak }; });
+  const shown = () => p.locator(`${chart} [data-active-chart]`).first().getAttribute('data-active-range-shown');
+  const pick = async (id) => { await p.locator(`${chart} [data-active-range="${id}"]`).click(); await settle(p); };
+  const rt = await (await R.ctx.request.get(`${URL}/api/xbin/runtime?long=1`)).json();
+  const long = rt.stats?.active?.long;
+  check(!!long && long.intervalSec === 60 && long.points >= 1 && long.series?.length === long.points && long.since > 0,
+    `GET /runtime?long=1 carries the day-long series from this xbind's start (${long && `${long.points} points since ${new Date(long.since).toISOString()}`})`);
+  for (const [tab, wait] of [['resources', 'active sandboxes'], ['sandboxes', 'active sandboxes']]) {
+    await gotoTab(p, tab, wait);
+    await p.locator(`${chart} [data-active-ranges]`).waitFor({ timeout: 10000 }).catch(() => {});
+    check(await p.locator(`${chart} [data-active-range]`).evaluateAll((els) => els.map((e) => e.textContent.trim()).join('|')) === '3 min|1 h|24 h' &&
+      (await api()).range === '1h' && await p.locator(`${chart} [data-active-range="1h"][aria-pressed="true"]`).count() === 1,
+    `${tab}: the range control, 1 h by default where xbind keeps the long series`);
+    // the real long series: drawn once it holds two points (a minute after xbind started)
+    const drawn = await until(async () => (await api()).points.length >= 2 && await shown() === '1h' &&
+      await p.locator(`${chart} [data-active-chart="series"] svg polygon`).count() === 3, 90000, 1000);
+    const a = await api();
+    check(drawn, `${tab}: the hour drawn from xbind's minute series (${a.points.length} points)`);
+    const cap = (await p.locator(`${chart} [data-active-caption]`).textContent().catch(() => '')).trim();
+    const young = Date.now() - long.since < 3600e3;
+    check(young ? /^since \d{1,2}:\d{2}.*, when this xbind started, a point a minute$/.test(cap) : cap === 'last hour, a point a minute',
+      `${tab}: the x-axis says the range in words (${cap})`);
+    const tot = (q) => q.apps + q.terminals + q.sub;
+    const want = a.points.reduce((b, q) => (!b || tot(q) >= b.n ? { n: tot(q), t: q.t } : b), null);
+    const fig = { n: +(await p.locator(`${chart} [data-active-peak]`).getAttribute('data-active-peak')), t: +(await p.locator(`${chart} [data-active-peak]`).getAttribute('data-active-peak-t')) };
+    check(want && fig.n === want.n && fig.t === want.t, `${tab}: the peak figure is the drawn data's (${JSON.stringify(fig)} = ${JSON.stringify(want)})`);
+    await pick('24h');
+    const h = await p.evaluate(() => location.hash);
+    check(await shown() === '24h' && /(^|[/&])range=24h(&|$)/.test(h), `${tab}: 24 h picked, in the hash (${h})`);
+    await p.reload();
+    await p.locator(`${chart} [data-active-chart]`).waitFor({ timeout: 15000 }).catch(() => {});
+    check(await until(async () => await shown() === '24h', 10000) && await p.locator(`${chart} [data-active-range="24h"][aria-pressed="true"]`).count() === 1,
+      `${tab}: the range survives a reload of the hash`);
+    await pick('3m');
+    check(await shown() === '3m' && /range=3m/.test(await p.evaluate(() => location.hash)) && // (the caption: the clock may say "10:41:22 PM")
+      /^(last 3 minutes|since [^,]+), a point every 2 s$/.test((await p.locator(`${chart} [data-active-caption]`).textContent().catch(() => '')) || ''),
+    `${tab}: 3 min, the 2-second series`);
+    check(!/\u00b7/.test(await p.locator(chart).first().evaluate((el) => el.shadowRoot.textContent)), `${tab}: no middle dot in the chart`);
+  }
+  // a routed day with a known spike: the peak says it
+  const now = Date.now(), MIN = 60e3, since = now - 1440 * MIN;
+  const day = [];
+  for (let i = 1439; i >= 0; i--) {
+    const t = now - (i + 1) * MIN, hour = new Date(t).getHours();
+    const busy = hour >= 9 && hour < 19;
+    day.push({ t, apps: 8 + (busy ? 3 : 0) + (i % 3 === 0 ? 1 : 0), terminals: busy ? 2 + (i % 4) : i % 7 === 0 ? 1 : 0, sub: busy && i % 5 === 0 ? 2 : 0 });
+  }
+  const spike = day[1440 - 300]; // five hours ago
+  spike.apps = 12; spike.terminals = 9; spike.sub = 3; // 24: more than any other minute
+  const routeDay = async (route) => {
+    const r = await route.fetch();
+    const j = await r.json();
+    const asked = /[?&]long=1/.test(route.request().url());
+    const a = j.stats?.active || j.active;
+    if (a) a.long = { intervalSec: 60, since, points: day.length, ...(asked ? { series: day } : {}) };
+    return route.fulfill({ response: r, json: j });
+  };
+  for (const scheme of ['dark', 'light']) {
+    const C = await login(browser, 'admin', 'admin', { viewport: { width: 1600, height: 1000 }, colorScheme: scheme });
+    // the real history first: an xbind minutes old, said so
+    await gotoTab(C.page, 'resources/range=1h', 'active sandboxes');
+    await C.page.locator(`${chart} [data-active-chart="series"]`).waitFor({ timeout: 15000 }).catch(() => {});
+    await shotEl(C.page, chart, `admin-rt-chart-real-1h-${scheme}`);
+    await C.page.route('**/api/xbin/runtime*', routeDay);
+    await gotoTab(C.page, 'resources/range=24h', 'active sandboxes');
+    await C.page.locator(`${chart} [data-active-chart="series"]`).waitFor({ timeout: 15000 }).catch(() => {});
+    const q = C.page.locator(chart).first();
+    if (scheme === 'dark') {
+      await until(async () => (await q.evaluate((el) => el.testApi().points.length)) >= 1440, 10000);
+      const pk = { n: +(await q.locator('[data-active-peak]').getAttribute('data-active-peak')), t: +(await q.locator('[data-active-peak]').getAttribute('data-active-peak-t')) };
+      check(pk.n === 24 && pk.t === spike.t, `24 h over a routed day: the peak is its spike, 24 five hours ago (${JSON.stringify(pk)})`);
+      check(/^last 24 hours, a point a minute$/.test((await q.locator('[data-active-caption]').textContent()).trim()), 'a full day: "last 24 hours, a point a minute"');
+      await q.locator('[data-active-range="1h"]').click();
+      await settle(C.page);
+      const hp = +(await q.locator('[data-active-peak]').getAttribute('data-active-peak'));
+      check(hp < 24, `the hour's peak leaves the spike out (${hp})`);
+    }
+    for (const id of ['24h', '1h', '3m']) {
+      await q.locator(`[data-active-range="${id}"]`).click();
+      await settle(C.page);
+      await q.locator('[data-active-chart="series"]').focus();
+      await C.page.keyboard.press(id === '3m' ? 'End' : 'Home');
+      await settle(C.page);
+      await shotEl(C.page, chart, `admin-rt-chart-${id}-${scheme}`);
+    }
+    await closeCtx(C.ctx, C.page);
+  }
+  await closeCtx(R.ctx, R.page);
 }
 
 // every view, dark and light, wide and narrow — with a shell open, so the
