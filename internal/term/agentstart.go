@@ -17,12 +17,14 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unicode"
 
 	"golang.org/x/sys/unix"
 )
@@ -156,7 +158,7 @@ func (st *agentState) logTail(n int) string {
 	var keep []string
 	size := 0
 	for i := len(lines) - 1; i >= 0 && size < n; i-- {
-		l := strings.Join(strings.Fields(lines[i]), " ")
+		l := plainLine(lines[i])
 		if l == "" || strings.HasPrefix(l, "[agent-host] opencode: ") {
 			continue
 		}
@@ -171,3 +173,24 @@ func (st *agentState) logTail(n int) string {
 	}
 	return strings.Join(keep, " | ")
 }
+
+// plainLine is a line of the session's log as a sentence of xbind's may
+// quote it: one run of spaces between its words, and nothing a reader
+// can't see — terminal escapes, other control characters, and the
+// invisible format characters (bidi marks, zero-width joiners) that would
+// hide or reorder what is read. The line is the process's own words, and a
+// person, their workspace agent's model and xbind's chrome all read the
+// error it ends up in.
+func plainLine(s string) string {
+	s = ansiSeq.ReplaceAllString(s, "")
+	s = strings.Join(strings.Fields(s), " ")
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// ansiSeq is a terminal's CSI or OSC sequence.
+var ansiSeq = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\)?")

@@ -86,6 +86,13 @@ func TestAgentLogTail(t *testing.T) {
 	if got := st.logTail(400); got != "first | second line" {
 		t.Errorf("tail: %q", got)
 	}
+	// what a reader can't see never reaches the sentence that quotes it: a terminal's colours and title, a bell, a
+	// carriage return, bidi overrides and zero-width characters
+	st2 := &agentState{}
+	st2.logf("\x1b[31merror\x1b[0m:\tno such\x07 file\r \x1b]0;title\x07\u202egnp.exe\u202c a\u200bb")
+	if got := st2.logTail(400); got != "error: no such file gnp.exe ab" {
+		t.Errorf("a line with escapes and invisible characters: %q", got)
+	}
 	st.logf(strings.Repeat("x", 1000))
 	if got := st.logTail(400); !strings.HasPrefix(got, "…xxx") || len(got) > 410 {
 		t.Errorf("a long last line: %d bytes %q…", len(got), got[:10])
