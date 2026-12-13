@@ -171,7 +171,7 @@ test('images, links and colours', (t) => {
   breaks(t, (d) => appendFileSync(join(d, 'css/site.css'), '\n.x{color:#ff0000}\n'), /a hex colour outside tokens\.css/);
   breaks(t, (d) => edit(d, '404.html', (s) => s.replace('<main id="content">', '<main id="content" style="background:#fff">')), /hex colour in a style attribute/);
   // the home page's example once reused the hero's id, and its script wrote a figure over the hero
-  breaks(t, (d) => edit(d, 'index.html', (s) => s.replace('id="leader"', 'id="top"')), /index\.html: id="top" is on more than one element/);
+  breaks(t, (d) => edit(d, 'index.html', (s) => s.replace('id="replay"', 'id="top"')), /index\.html: id="top" is on more than one element/);
 });
 
 test("the site's marks are the brand's masters", (t) => {

@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="/css/site.css">
 <link rel="stylesheet" href="/css/gallery.css">
 <link rel="stylesheet" href="/css/story.css">
-<noscript><style>.copy,.tools,.pick,.inspect svg{display:none}.board{grid-template-columns:1fr}.steps details:not([open])>summary{cursor:pointer}</style></noscript>
+<noscript><style>.copy,.tools,.inspect svg{display:none}.steps details:not([open])>summary{cursor:pointer}</style></noscript>
 </head>
 <body class="page-home">
 <!-- shared header: only aria-current changes between pages -->
@@ -106,58 +106,44 @@
     </figure>
   </section>
 
-  <section class="story" id="example" aria-labelledby="example-h">
-    <div class="crossing">
-      <div class="setup">
-        <p class="eyebrow"><svg viewBox="0 0 32 20" width="36" height="24" fill="none" stroke="currentColor" stroke-width="5" aria-hidden="true"><path d="M5 20V9m11 11V1m11 19v-7"/></svg>Interactive example</p>
-        <h2 class="display" id="example-h">Every Monday,<br>someone builds<br>this <em>by hand.</em></h2>
-        <p class="intro">They export new users from the CRM, split them by account owner and paste the totals into the weekly review. It costs an hour a week. Nobody would open a software project for it.</p>
-        <p class="intro">A sales lead asks an agent in xbin instead.</p>
-        <blockquote>“Make a tile that connects to our CRM and charts new users per week, by owner. Send the review to Slack every Monday at nine.”</blockquote>
+  <section class="story" id="demo" aria-labelledby="demo-h">
+    <div class="setup">
+      <div>
+        <p class="eyebrow"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 1l15 9-15 9z"/></svg>Demonstration</p>
+        <h2 class="display" id="demo-h">A sentence and a click.<br>An app and an <em>automation.</em></h2>
       </div>
-      <figure class="review">
-        <div class="sheet">
-          <div class="sheet-head">
-            <h3><span>new-users</span>New users per week, by owner</h3>
-            <ul class="legend"><li>Ana</li><li>Ben</li><li>Chen</li></ul>
-          </div>
-          <div class="weeks">
-            <div class="scale" aria-hidden="true"><span>150</span><span>100</span><span>50</span><span>0</span></div>
-            <ol class="bars" role="img" aria-label="Twelve weeks of new users, stacked by account owner. The weekly total rises from 71 in week 39 to 142 in week 50.">
-            <li><i style="--n:31"></i><i style="--n:22"></i><i style="--n:18"></i><b>39</b></li>
-            <li><i style="--n:34"></i><i style="--n:25"></i><i style="--n:17"></i><b>40</b></li>
-            <li><i style="--n:30"></i><i style="--n:24"></i><i style="--n:19"></i><b>41</b></li>
-            <li><i style="--n:38"></i><i style="--n:24"></i><i style="--n:23"></i><b>42</b></li>
-            <li><i style="--n:41"></i><i style="--n:29"></i><i style="--n:22"></i><b>43</b></li>
-            <li><i style="--n:36"></i><i style="--n:27"></i><i style="--n:25"></i><b>44</b></li>
-            <li><i style="--n:44"></i><i style="--n:28"></i><i style="--n:29"></i><b>45</b></li>
-            <li><i style="--n:47"></i><i style="--n:33"></i><i style="--n:27"></i><b>46</b></li>
-            <li><i style="--n:43"></i><i style="--n:36"></i><i style="--n:31"></i><b>47</b></li>
-            <li><i style="--n:52"></i><i style="--n:34"></i><i style="--n:33"></i><b>48</b></li>
-            <li><i style="--n:51"></i><i style="--n:38"></i><i style="--n:33"></i><b>49</b></li>
-            <li class="on" data-t="142"><i style="--n:58"></i><i style="--n:41"></i><i style="--n:43"></i><b>50</b></li>
-            </ol>
-          </div>
-          <p class="post"><b>#weekly-review</b><i>wbr-bot</i><em>Monday 09:00</em><span id="post">Week 50: 142 new users, up 16% on week 49. Ana 58, Chen 43, Ben 41.</span></p>
+      <p class="intro">A replay of someone using xbin, drawn small. They ask the workspace agent once and approve its plan once. The chart stays in the workspace for the whole team, and the report goes out every Monday.</p>
+    </div>
+    <figure class="window s1 s2 s2b s3 s4 s5" role="img" aria-label="A staged demonstration, not a live workspace: a drawing of xbin. In the agent’s panel, one sentence asks for a chart of new users from the CRM and a weekly review sent to Slack. After one click on Apply, two tiles stand on the screen: new-users, a team app fed by the CRM, and wbr-bot, a job that posts to #weekly-review every Monday.">
+      <p class="tape"><b>Demo replay</b><span>Sample data. Nothing here is live</span></p>
+      <div class="w-bar"><img src="/img/mark.svg" alt="" width="20" height="20"><b>Home</b><span>Workspace agent</span></div>
+      <div class="w-body">
+        <div class="flow">
+          <span class="port" data-at="3">CRM</span>
+          <i class="edge" data-at="3"></i>
+          <div class="tile" data-at="3" data-n="3"><b>new-users</b><p class="spark"><i style="--h:34"></i><i style="--h:40"></i><i style="--h:37"></i><i style="--h:52"></i><i style="--h:60"></i><i style="--h:57"></i><i style="--h:74"></i><i style="--h:82"></i><i style="--h:96"></i></p><em>Team app</em></div>
+          <i class="edge" data-at="4"></i>
+          <div class="tile" data-at="4" data-n="4"><b>wbr-bot</b><p class="when">Mondays 09:00</p><p class="runs"><i></i><i></i><i></i></p><p class="sheet"></p><em>Automation</em></div>
+          <i class="edge" data-at="4"></i>
+          <span class="port out" data-at="4" data-n="5">#weekly-review</span>
         </div>
-        <figcaption>Sample data <span>This page calls no CRM and no model</span></figcaption>
-      </figure>
+        <div class="dock">
+          <p class="ask" data-n="1"><span>Chart new users per week from our CRM, by owner. Send the review to Slack every Monday.</span><span></span></p>
+          <div class="plan" data-at="2"><b>Plan</b><ul><li>App: new-users</li><li>Job: wbr-bot, Mondays 09:00</li><li>Access: CRM, Slack</li></ul><span class="apply" data-n="2"></span><i class="cursor"></i></div>
+        </div>
+      </div>
+    </figure>
+    <div class="rail">
+      <ol>
+        <li><button type="button" disabled><i>You</i>Ask in one sentence</button></li>
+        <li><button type="button" disabled><i>You</i>Approve with one click</button></li>
+        <li><button type="button" disabled><i>xbin</i>Builds the team’s app</button></li>
+        <li><button type="button" disabled><i>xbin</i>Deploys the job</button></li>
+        <li><button type="button" disabled><i>xbin</i>Runs it every Monday</button></li>
+      </ol>
+      <button type="button" class="btn" id="replay" hidden>Replay</button>
     </div>
-    <div class="board">
-      <div class="pick">
-        <label for="week">Week <output id="weekno" for="week">50</output></label>
-        <input type="range" min="0" max="11" value="11" id="week" disabled aria-label="Week of the review">
-      </div>
-      <div class="figures">
-        <p>New users <b id="total">142</b></p>
-        <p>Week on week <b id="change">+16%</b></p>
-        <p>Top owner <b id="leader">Ana 58</b></p>
-      </div>
-      <div class="decision">
-        <p id="outcome" role="status">Goes to #weekly-review on Monday at 09:00.</p>
-        <button type="button" class="btn" id="send" hidden>Send now</button>
-      </div>
-    </div>
+    <p class="note">A staged replay with sample data. This page runs no workspace and calls no CRM or model.</p>
   </section>
 
   <section id="what" class="workspace" aria-labelledby="what-h">
@@ -201,16 +187,16 @@
 
   <section class="proof" id="measured" aria-labelledby="proof-h">
     <div>
-      <h2 class="display" id="proof-h">How fast is live?</h2>
-      <p>We measured a page update and tested live changes under load on a 96-core workstation.</p>
+      <h2 class="display" id="proof-h">Live for the whole team in under a second.</h2>
+      <p>Save a change and it is on every open screen. Nobody deploys it, and nobody waits for a release.</p>
     </div>
     <div class="facts">
-      <p><strong>&lt;0.35<span>s</span></strong>From save to screen</p>
-      <p><strong>5.39<span>M</span></strong>Reads during 60 updates</p>
-      <p><strong>0</strong>Failed reads</p>
+      <p><strong>&lt;1<span>s</span></strong>From Save to every open screen</p>
+      <p><strong>0</strong>Deploy steps. Saving is the release</p>
+      <p><strong>0</strong>Downtime while an app updates</p>
       <details>
         <summary>How we measured it</summary>
-        <p>On a 96-core AMD Threadripper PRO 7995WX workstation with 755 GiB of RAM, xbin v0.3.67 took under 0.35 seconds to show a saved page, including a deliberate 0.3-second wait. In the load test, 15 of 2.34 million writes failed during updates. These measurements are from 3 October 2026. Smaller machines were not tested. <a href="/product.html#measured">Full test conditions</a></p>
+        <p>We saved a page 90 times and timed each save until the new page was drawn in a browser: the slowest took 0.34 seconds, of which 0.3 is a deliberate wait for the save to settle. A change to an app’s backend takes as long as its build. For downtime we updated a running app 60 times under load: the new version starts before the old one stops, and every one of 5.39 million page reads was answered. Fifteen of 2.34 million writes landed on the instant of a switch and failed. Measured on xbin v0.3.67, 3 October 2026, on a large workstation; smaller machines were not tested. <a href="/product.html#measured">Full test conditions</a></p>
       </details>
     </div>
   </section>

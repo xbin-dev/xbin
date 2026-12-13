@@ -44,58 +44,82 @@ quarter.addEventListener('pointerleave', event => {
   readQuarter();
 });
 
-// The example reads its numbers from the bars' own markup. No CRM or model is called.
-const columns = [...document.querySelectorAll('.bars li')];
-const owners = [...document.querySelectorAll('.legend li')].map(owner => owner.textContent);
-const weeks = columns.map(column => ({
-  name: column.textContent.trim(),
-  counts: [...column.querySelectorAll('i')].map(part => Number(part.style.getPropertyValue('--n')))
-}));
-const sum = counts => counts.reduce((a, b) => a + b);
-const week = document.getElementById('week');
-const send = document.getElementById('send');
-const post = document.querySelector('.post');
-let sent = false;
-function review() {
-  const i = week.valueAsNumber;
-  const { name, counts } = weeks[i];
-  const total = sum(counts);
-  const change = i ? Math.round(100 * (total / sum(weeks[i - 1].counts) - 1)) : null;
-  const ranked = counts.map((count, owner) => [count, owners[owner]]).sort((a, b) => b[0] - a[0]);
-  columns.forEach((column, n) => column.classList.toggle('on', n === i));
-  columns[i].dataset.t = total;
-  document.getElementById('weekno').textContent = name;
-  document.getElementById('total').textContent = total;
-  document.getElementById('change').textContent = change === null ? 'n/a' : (change > 0 ? '+' : '') + change + '%';
-  document.getElementById('leader').textContent = ranked[0][1] + ' ' + ranked[0][0];
-  const trend = change === null ? '' : change ? (change > 0 ? ', up ' : ', down ') + Math.abs(change) + '% on week ' + weeks[i - 1].name :
-    ', level with week ' + weeks[i - 1].name;
-  document.getElementById('post').textContent = 'Week ' + name + ': ' + total + ' new users' + trend + '. ' +
-    ranked.map(([count, owner]) => owner + ' ' + count).join(', ') + '.';
-  week.setAttribute('aria-valuetext', 'Week ' + name + ', ' + total + ' new users');
-  post.classList.toggle('sent', sent);
-  post.querySelector('em').textContent = sent ? 'Sent' : 'Monday 09:00';
-  document.getElementById('outcome').textContent = sent ? 'Sent week ' + name + ' to #weekly-review.' :
-    'Goes to #weekly-review on Monday at 09:00.';
-  send.textContent = sent ? 'Reset example' : 'Send now';
+// The demonstration is a staged replay in five steps: CSS draws each state (the window's
+// classes s1…s5), this only moves between them. No workspace, CRM or model is called.
+const demo = document.querySelector('.window');
+const rail = document.querySelector('.rail');
+const steps = [...rail.querySelectorAll('ol button')];
+const replay = document.getElementById('replay');
+const [typed, rest] = demo.querySelectorAll('.ask span');
+const ask = typed.textContent;
+let timers = [];
+let reached = 5;
+// A still: everything up to step n. Step 2 is the plan, then the click on Apply.
+function still(n, clicked = n > 1) {
+  reached = n;
+  for (let i = 1; i <= 5; i++) demo.classList.toggle('s' + i, i <= n);
+  demo.classList.toggle('s2b', clicked);
+  typed.textContent = n ? ask : '';
+  rest.textContent = n ? '' : ask;
+  steps.forEach((step, i) => {
+    step.classList.toggle('on', i < n);
+    if (i + 1 === n) step.setAttribute('aria-current', 'step');
+    else step.removeAttribute('aria-current');
+  });
 }
-week.disabled = false;
-send.hidden = false;
-week.addEventListener('input', () => {
-  sent = false;
-  review();
+function stop() {
+  timers.forEach(clearTimeout);
+  timers = [];
+  replay.textContent = 'Replay';
+}
+// The person's part is short and typed at a person's speed. The pauses between
+// steps are long enough to see what each one made.
+function play() {
+  stop();
+  replay.textContent = 'Stop';
+  still(0);
+  const at = (ms, run) => timers.push(setTimeout(run, ms));
+  at(600, () => still(1));
+  for (let i = 0; i <= ask.length; i++) {
+    at(600 + i * 24, () => {
+      typed.textContent = ask.slice(0, i);
+      rest.textContent = ask.slice(i);
+    });
+  }
+  const asked = 600 + ask.length * 24;
+  at(asked + 900, () => still(2, false));
+  at(asked + 2600, () => still(2));
+  at(asked + 3700, () => still(3));
+  at(asked + 6100, () => still(4));
+  at(asked + 8500, () => still(5));
+  at(asked + 12800, stop);
+}
+steps.forEach((step, i) => {
+  step.disabled = false;
+  step.addEventListener('click', () => {
+    stop();
+    still(i + 1);
+  });
 });
-columns.forEach((column, i) => column.addEventListener('click', () => {
-  week.value = i;
-  sent = false;
-  review();
-}));
-send.addEventListener('click', () => {
-  sent = !sent;
-  if (!sent) week.value = week.defaultValue;
-  review();
+replay.hidden = false;
+replay.addEventListener('click', () => {
+  if (!timers.length) return play();
+  stop();
+  still(reached);
 });
-review();
+rail.classList.add('active');
+still(5);
+// It plays once, when it comes into view. Under reduced motion it stands at its end
+// until the visitor asks for the replay or picks a step.
+if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  still(0);
+  const seen = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    seen.disconnect();
+    play();
+  }, { threshold: .3 });
+  seen.observe(demo);
+}
 
 // Load just the selected product capture. Native disclosure controls also work offline.
 const inspect = document.querySelector('.inspect');

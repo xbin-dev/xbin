@@ -17,7 +17,7 @@ python3 -m http.server 9421 --bind 127.0.0.1 --directory website
 
 | Page | Volume | What it is |
 |---|---|---|
-| `index.html` | Announce, then Inform, then Work | The glass study (`#top`), GitHub activity (`#curve`), the weekly review example (`#example`), the workspace tour (`#what`), measurements (`#measured`) and starter prompts, trial and self-hosting (`#start`, `#try`, `#install`). |
+| `index.html` | Announce, then Inform, then Work | The glass study (`#top`), GitHub activity (`#curve`), the demonstration (`#demo`), the workspace tour (`#what`), measurements (`#measured`) and starter prompts, trial and self-hosting (`#start`, `#try`, `#install`). |
 | `product.html` | Inform | How xbin works: the hero with the "At a glance" plate beside the h1 and jump links under it, eight parts (`#underneath`, `#workspace`, `#apps`, `#agents`, `#per-person`, `#grants`, `#bx`, `#ios`): the copy and its visual on alternating sides where the visual exists (S-12, S-5, S-4, and the measured figures under `#underneath`), the heading beside the copy where it waits for the product theme (S-2, S-6, S-7, S-10), then `#it`, the measurement plate `#measured`, and the band `#get` (buttons only, the trial first). |
 | `install.html` | Inform | Install command (`#command`), the installer's four steps and S-11 (`#first`), `#requirements`, browser trial with an optional SSH command (`#trial`), `#upgrade`. |
 | `security.html` | Inform, strictly | For IT (`site/security.md`): the hero beside the facts plate (`#facts`), then `#default-deny`, `#sandboxes`, `#grants` (S-5), `#identity`, `#oversight` (S-9, an interim still), `#per-person`, `#vault`, `#evidence`, `#next`. No field, stair or photograph. |
@@ -113,24 +113,33 @@ after a shader change run `python3 hack/website-glass.py` from the repository
 root with Mesa EGL, Pillow, ModernGL and FFmpeg with libx264. Use `--still`
 for just the poster. Run `make website-guard` after regenerating.
 
-### The weekly review example
+### The demonstration
 
-The example is the one the product's own welcome tour plays: a tile that
-charts new users per week by account owner from the CRM (`new-users`), and a
-second one that sends the weekly review to a chat channel every Monday
-(`wbr-bot`). It is drawn in HTML and CSS, with no image: twelve weeks of
-stacked bars on an ink-ruled sheet, the message the numbers make under them,
-and a board with the week, three figures and Send now.
+`#demo` is a staged replay, and says so three times: its label, the yellow strip
+across the top of its window, the note under it. It must never read as a
+feature of xbin: what is shown is one person's request, and xbin is the window
+around it.
 
-The numbers live in the markup and nowhere else: each bar's parts carry their
-count as `--n` (`<i style="--n:58">`), which sets the part's height on the
-sheet's scale of 150, and `js/story.js` reads the same values for the
-figures and the message. The legend's order is the parts' order. To change the
-data, edit the bars; the last week is the one the page opens on (`class="on"`
-with its total in `data-t`, the board's three figures and the message are
-written out for a visitor without JavaScript, so change them with it).
-Choosing a week or clicking its bar clears a send. There is no CRM, chat
-service or model behind it, and the figure says so.
+The window is an abstract xbin: the top bar, a screen with tiles, the
+workspace agent's panel. It replays the product's own welcome tour in five
+steps, two of them the person's (yellow) and three xbin's (cobalt): one
+sentence asked, one click on Apply, then the team's app (`new-users`), the job
+(`wbr-bot`) and its Monday runs, drawn as a flow from the CRM to the chat
+channel. The numbers on the window's parts are the rail's.
+
+CSS draws every state. The window's classes `s1`…`s5` (and `s2b`, the click)
+say how far the replay is; what a step adds carries `data-at`, and
+`js/story.js` only moves between the states, types the sentence and keeps the
+rail in step. The page ships the window at its end (`s1 … s5`), which is what a
+visitor without JavaScript sees. With it, the replay plays once when the window
+comes into view, then holds; Stop holds the step it reached, a step of the
+rail shows that step's still, and under reduced motion nothing plays until
+asked. Nothing in it changes the window's size. No workspace, CRM, chat
+service or model is behind it.
+
+Its names are its own: `.mini` and `.ext` are taken (the hero's stripe, the
+external link's arrow), which is why the bars are `.spark` and the outside
+systems `.port`.
 
 ### Copy buttons
 
@@ -143,7 +152,12 @@ remain selectable and the trial links work.
 
 Lead with the user's problem. Show how an agent builds an app, what the
 operator decides and what IT can review. Keep examples clearly labelled.
-Give hardware and test conditions with figures from `hack/demo/measurements.md`.
+Figures come from `hack/demo/measurements.md`. The home page's proof (`#measured`)
+says what a visitor gets, in their words (a saved change on every open screen in
+under a second, where the slowest of 90 saves took 0.34 s), and leaves room for a
+smaller machine; the counts behind it, the caveat (15 failed writes) and the
+machine are in its fold and, in full, on the product page. A figure nobody can
+picture (millions of reads) stays out of the headline row.
 
 “Try it free” links directly to `https://vcpu.sh/xbin`. Keep the alternate
 `ssh xbin@vcpu.sh` command under a disclosure. Login and Get Your Workspace
