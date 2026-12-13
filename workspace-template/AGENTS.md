@@ -13,6 +13,11 @@ curl -s -H "Authorization: Bearer $XBIN_TOKEN" "$XBIN_URL/docs/index.md?raw=1"
 # protocol.md indexes one page per area: protocol/core.md, protocol/agents.md, protocol/events.md, … (same URL shape)
 ```
 
+These pages are **not files in this workspace**. Wherever this file names
+`docs/<page>` or `/docs/<page>`, fetch `$XBIN_URL/docs/<page>?raw=1` with
+the command above: there is no `docs/` directory to look for, and nothing
+to download from xbin's source.
+
 **After an xbind upgrade** (or when a previously-working API starts failing),
 read [`/docs/changelog.md`](/docs/changelog.md): builder-visible changes land
 there, and **BREAKING** entries link a migration note under `/docs/changes/`

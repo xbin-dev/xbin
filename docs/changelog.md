@@ -12,6 +12,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-13
 
+- workspace brief (`AGENTS.md` of a new workspace; `bx builtin update`
+  offers it to an existing one): **says the docs pages are fetched, not
+  files.** It named pages as `docs/auth.md` and `/docs/changelog.md` beside
+  one `curl` example, and a coding agent that looked for a `docs/`
+  directory and found none went and downloaded xbin's source to read them.
 - terminals, agent sessions: **the workspace's `go.work` stays readable in
   a terminal opened before it changed.** xbind regenerates it when a Go
   tile is added or a module's `go` line moves, and it used to do so by
