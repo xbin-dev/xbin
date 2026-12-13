@@ -91,7 +91,11 @@ both themes (Settings → Theme: Light, then Dark) before you call it done.
 10. **Motion confirms a change and stops.** Use `--bx-dur-ui` /
     `--bx-dur-panel` with `--bx-ease-out` (all 0 under reduced motion).
     Nothing loops, pulses or shimmers; a "working" label with the elapsed
-    time shows progress.
+    time shows progress. **One loop is sanctioned, the live line**
+    (`.bx-working`, below): a 2px line that keeps moving along the top
+    edge of the thing that work is going on for. It is the same line
+    everywhere, so it is read at a glance; it goes beside the "working"
+    label, never instead of it, and it is still under reduced motion.
 
 **One exception, the welcome tile's** (D278). Its tour is the workspace's
 one teaching animation: an abstract workspace drawn from blocks and lines
@@ -119,6 +123,32 @@ for a destructive one (a red fill only inside the confirmation that asks).
 <button>Deny</button>
 <button class="quiet">Show rule</button>
 ```
+
+**Live marks** (D313) say the two states a person looks for across the
+whole workspace, the same way everywhere: `bx-working` — work goes on in
+the background for what this element stands for (an agent at work in a
+tile, a job, a backend that is starting) — and `bx-needs-you` — it waits
+for the person (an approval, a question, a sign-in). Put the class on the
+card, the row or the chip that names the thing, beside the status words:
+
+```html
+<div class="card bx-working agent">   <!-- a coding agent works on it: the line in the agent field -->
+  <b>Bookkeeping</b> <span class="st"><bx-icon name="clock"></bx-icon> working 2:41</span>
+</div>
+<div class="card bx-working">…</div>  <!-- other background work: the line in the accent -->
+<div class="card bx-needs-you">
+  <b>Bookkeeping</b> <span class="st warn"><bx-icon name="bell"></bx-icon> waiting for you</span>
+  <button class="primary">Answer</button>
+</div>
+```
+
+`bx-working` is a moving line on the element's top edge (the element gets
+`position: relative`; it needs no `overflow`), `bx-needs-you` a warning
+rule on its left edge over the warning's tint. Take a mark away the moment
+the state ends: a line that keeps moving over finished work is worse than
+none. `agent` is the one place a tile shows a field colour, and only on
+this line. In a shadow root, include `liveCssText` from
+`/vendor/bx-live.js` ([frontend-kit.md](/docs/frontend-kit.md)).
 
 **Fields** are 28px with the strong edge and the focus ring (`.bx input`,
 `select`, `textarea`); a placeholder is an example, not the label. Put the
@@ -321,8 +351,9 @@ Don't:
   accent for anything but actions, selection and links;
 - show status by colour alone, or draw a part tab;
 - use emoji, sparkles or robot faces as icons, or give an agent a face;
-- animate for decoration, loop anything, or show a spinner where a
-  "working 0:42" label would do;
+- animate for decoration, loop anything but the live line
+  (`.bx-working`), or show a spinner where a "working 0:42" label would
+  do;
 - show a number nobody measured.
 
 Look at the tile in both themes, at a narrow width and at a wide one.

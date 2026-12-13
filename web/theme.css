@@ -692,6 +692,42 @@ body.bx {
 }
 .bx table { font-variant-numeric: tabular-nums; }
 
+/* ---- the live marks (D313): one way, everywhere, to say "something
+   related to this is running in the background" and "this waits for you".
+   Both go BESIDE the words that name the state (a "working 0:42" label, a
+   "waiting for you" status), never instead of them.
+
+   .bx-working    a 2px line that keeps moving along the element's top
+                  edge. The workspace's one sanctioned loop (docs/design.md
+                  rule 10). In the accent by default; `agent` beside it
+                  says the work is a coding agent's (the agent field, as on
+                  a tile's agent strip). The element needs no overflow
+                  rule: the line is a background that moves, not a box.
+   .bx-needs-you  a 2px rule on the element's left edge in the warning
+                  colour, on the warning's tint: it waits for the person.
+                  (A background, not a box-shadow: the focus halo is one.)
+
+   Class selectors only, so a document that uses neither never matches.
+   A shadow root can't see these: /vendor/bx-live.js has the same rules as
+   a string for a component's own styles (hack/live-css.test.mjs keeps the
+   two identical). ---- */
+/* bx-live:start */
+.bx-working { position: relative; }
+.bx-working::before {
+  content: ""; position: absolute; z-index: 1; top: 0; left: 0; right: 0; height: 2px; pointer-events: none;
+  background: linear-gradient(var(--bx-live, var(--bx-accent, #8C9BFF)), var(--bx-live, var(--bx-accent, #8C9BFF))) no-repeat -43% 0 / 30% 100%;
+  animation: bx-live-go 2.2s var(--bx-ease-in-out, cubic-bezier(0.65, 0, 0.35, 1)) infinite;
+}
+.bx-working.agent { --bx-live: var(--bx-part-tab-agent, #DB0072); }
+@keyframes bx-live-go { from { background-position: -43% 0; } to { background-position: 143% 0; } }
+.bx-needs-you {
+  background: linear-gradient(var(--bx-warn, #F2994A), var(--bx-warn, #F2994A)) no-repeat 0 0 / 2px 100%, var(--bx-warn-bg, #382F2C);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bx-working::before { animation: none; background-size: 100% 100%; background-position: 0 0; opacity: 0.6; }
+}
+/* bx-live:end */
+
 /* Thin themed scrollbars + the focused-scroll tint (D123), the tint in the
    focus colour (D184). Kept identical to scrollCssText in /vendor/bx-scroll.js
    (hack/scroll-css.test.mjs checks); xbin-client.js loads that module's

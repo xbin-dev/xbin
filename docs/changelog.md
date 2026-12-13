@@ -233,6 +233,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   files.** It named pages as `docs/auth.md` and `/docs/changelog.md` beside
   one `curl` example, and a coding agent that looked for a `docs/`
   directory and found none went and downloaded xbin's source to read them.
+- theme, frontend kit: **live marks** (D313) — one way, everywhere, to
+  say "something related to this is running in the background" and "this
+  waits for you". `theme.css` has two classes a tile can put on a card, a
+  row or a chip, beside the words that name the state: `bx-working` (a 2px
+  line that keeps moving along the element's top edge; `agent` beside it
+  puts the line in the agent field: a coding agent is at work) and
+  `bx-needs-you` (a warning rule on the left edge over the warning's
+  tint). `/vendor/bx-live.js` exports the same rules as `liveCssText` for
+  a shadow root. The moving line is the design rules' one sanctioned loop
+  ([design.md](/docs/design.md) rule 10 and §Components, "Live marks");
+  it is still under reduced motion. Nothing changes for a tile that uses
+  neither class.
 
 ## 2026-12-12
 
