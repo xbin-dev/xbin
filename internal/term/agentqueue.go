@@ -244,8 +244,13 @@ func (m *Manager) AgentQueue(ctx context.Context, id string, p agent.Prompt, int
 	}
 	select {
 	case <-st.ready:
-	case <-st.done:
-		return QueueResult{}, agent.ErrEnded
+	case <-st.done: // (after ready, when its start failed: agentstart.go)
+		st.mu.Lock()
+		failed := st.startErr != nil
+		st.mu.Unlock()
+		if !failed {
+			return QueueResult{}, agent.ErrEnded
+		}
 	case <-ctx.Done():
 		return QueueResult{}, ctx.Err()
 	}

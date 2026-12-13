@@ -805,6 +805,20 @@ trust.
   not encrypted is hung up the same way and waited for (5 s), since
   xbind's unit ends whatever is left with SIGKILL the moment xbind has
   exited (D274).
+- **A known kernel behaviour, `ECHILD` from `mkdir`** (D315): an encrypted
+  home is a kernel overlay over a FUSE filesystem, and a kernel without
+  the overlayfs fix "ovl: set the revalidate flags after d_instantiate()"
+  (Linux 7.3; the 6.18, 6.12 and 6.6 stable trees since November 2026)
+  can answer a `stat` or `mkdir` with `ECHILD` ("No child processes") when
+  it walks through a name another thread is creating at that moment. You
+  see it as a tool that builds a directory tree from several threads in a
+  brand-new part of your home failing at once on `ECHILD … mkdir`; run it
+  again — the directories it made are there now. It is the kernel's, not
+  your home's: nothing is lost. xbind makes the common directories ahead
+  so first starts don't meet it: a new home is born with `.cache`,
+  `.config`, `.local/share` and `.local/state`, and OpenCode's own
+  directories are made before it starts. A coding agent that still fails
+  at its start so says so in the start's error (its exit and last lines).
 - **Your home on a tile you have not trusted** (its fresh home, D255) is
   kept where your home is. When your home is encrypted it is a directory
   of **your volume** (`tiles/<id>/home` inside it), mounted for your

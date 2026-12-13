@@ -138,6 +138,7 @@ type agentState struct {
 	wait      bool                // a workspace agent's session whose coding agent says it is signed out (signinwait.go); under mu
 	brief     *briefHold          // the brief of a workspace agent's start, until a turn of it ran (signinwait.go); under mu
 	pubWait   bool                // wait as last handed to OnStatus (agentstatus.go); under mu
+	exit      *agentExit          // how its process ended, for a start that failed (agentstart.go)
 
 	// killed: the session is being ended (Session.kill) — the turn that
 	// ends with its agent flushes no held message into it (flushQueue):
@@ -490,7 +491,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	}
 	st := &agentState{log: agent.NewLog(0, 0), perms: agent.NewPermissions(), provider: prov,
 		ready: make(chan struct{}), done: make(chan struct{}), gone: make(chan struct{}), mode: mode, status: agent.StatusStarting, resumed: resumed,
-		attachDir: attachDir, replay: replayState{on: resumeID != ""}, llm: o.llm, llmChoice: o.llmChoice}
+		attachDir: attachDir, replay: replayState{on: resumeID != ""}, llm: o.llm, llmChoice: o.llmChoice, exit: newAgentExit()}
 	s := &Session{
 		ID: id, Cwd: rel, tile: o.onTile(rel), Net: o.net, cmd: cmd, kind: KindAgent, agent: st, pgid: postStart == nil, vm: o.vm,
 		NetNote: o.netNote, Label: o.label, Scopes: o.scopes,
@@ -559,7 +560,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		if err := acp.Encode(stdin, &acp.Message{Method: acp.MXbinSpawn, Params: params}); err != nil {
 			return nil, err
 		}
-		return &agent.Process{Stdin: stdin, Stdout: stdout, Stderr: stderr, Kill: s.kill}, nil
+		return &agent.Process{Stdin: stdin, Stdout: stdout, Stderr: st.exit.watch(stderr), Kill: s.kill}, nil
 	}
 	cfgProv := prov
 	if reach.SessionMeta != nil { // the provider's own _meta with the sandbox's additions (Claude Code's read rule)
@@ -611,7 +612,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		if onAgentStart != nil {
 			onAgentStart(s.ID)
 		}
-		err := drv.Start(context.Background(), cfg)
+		err := s.startFailed(drv.Start(context.Background(), cfg)) // a process gone before it answered says why (agentstart.go)
 		if err == nil {
 			err = s.llmHeld(m) // only the connector may serve it: it is on it, or it ends (llmhook.go)
 		}
@@ -727,8 +728,8 @@ ended:
 	s.endReplay(m)                      // a replay the session never finished (agentpage.go)
 	s.publishStatus(m)                  // the last word before the directory's close
 	s.hub.End(termwire.Exit{})
-	s.kill() // the host and the agent go with the session, whatever ended first
-	waitErr := s.cmd.Wait()
+	s.kill()                          // the host and the agent go with the session, whatever ended first
+	waitErr := s.waited(s.cmd.Wait()) // a failed start's words first (agentstart.go)
 	if s.relay != nil {
 		s.relay.Close()
 	}

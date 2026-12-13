@@ -17,6 +17,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/builtins"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/fsutil"
+	"github.com/xbin-dev/xbin/internal/term"
 )
 
 // homeSkel maps per-user home dotfiles to their embedded template sources
@@ -35,19 +36,36 @@ var homeSkel = map[string]string{
 // file is made by one exclusive create inside the home (seedHomeFile). A
 // name that is there — a file, a link, whatever it points at — is the
 // person's and is left alone.
+//
+// A home born now — every skeleton file made by this call — also gets the
+// directories an encrypted home is born with (term.HomeDirs, D315), each by
+// one exclusive mkdir inside the home; a home that had sessions already is
+// not given them (its tools made what they use).
 func seedHomeSkeleton(dir string) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
+	made := 0
 	for dst, src := range homeSkel {
 		b, err := fs.ReadFile(xbin.TemplateFS(), src)
 		if err != nil {
 			continue
 		}
-		if err := seedHomeFile(root, dst, b); err != nil {
+		created, err := seedHomeFile(root, dst, b)
+		if err != nil {
 			return err
+		}
+		if created {
+			made++
+		}
+	}
+	if made == len(homeSkel) {
+		for _, d := range term.HomeDirs {
+			if err := root.Mkdir(d, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+				return err
+			}
 		}
 	}
 	return nil
@@ -72,20 +90,21 @@ func homeSkeletonFiles() map[string][]byte {
 // write after (as this was up to v0.3.85), a session of the home's person
 // could put a link under the name between the two, and xbind — on the host,
 // with its own rights — wrote the skeleton through it over any file it can
-// write (the vault's key file, the accounts).
-func seedHomeFile(home *os.Root, name string, body []byte) error {
+// write (the vault's key file, the accounts). It reports whether this
+// call made the file.
+func seedHomeFile(home *os.Root, name string, body []byte) (created bool, err error) {
 	f, err := home.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o644)
 	if errors.Is(err, fs.ErrExist) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	_, werr := f.Write(body)
 	if cerr := f.Close(); werr == nil {
 		werr = cerr
 	}
-	return werr
+	return true, werr
 }
 
 // pristineHomeFile reports whether a legacy home/ file is byte-identical to the

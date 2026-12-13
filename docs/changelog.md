@@ -314,6 +314,29 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   more loaded), and an instance's older `index.html` with this `boot.js`,
   or the reverse, works as before ([workspace-agent.md](/docs/workspace-agent.md)
   §The agent's page; the template's `API.md` §Workspace mode → The page).
+- agent sessions: a session whose coding agent's process ends before it
+  answers xbin's first message no longer fails with only "initialize: io:
+  read/write on closed pipe". The error (a prompt's, a workspace agent's
+  start, a plan's "start a tile agent" line) now says how the process
+  ended (its exit status or signal), the last lines of the session's log
+  (about 400 bytes, masked as that log is), and when the kernel stopped a
+  process of it at the session's memory limit; the driver's words stay at
+  the end in parentheses. The session's log goes with the session, so
+  this is where the reason can still be read. Still a string where it was.
+- homes, agent sessions: OpenCode's first start on a brand-new encrypted
+  home no longer fails about one time in four with "ECHILD: unknown
+  error, mkdir '…/.local/share/opencode/…'" (D315). A kernel without the
+  overlayfs fix "ovl: set the revalidate flags after d_instantiate()"
+  (Linux 7.3; the 6.18/6.12/6.6 stable trees since November 2026) answers
+  a walk through a name another thread is creating with `ECHILD` on an
+  overlay over FUSE — what an encrypted home is. A new home (encrypted, a
+  tile's fresh home, a new plain one) is now born with `.cache`,
+  `.config`, `.local/share` and `.local/state`, and OpenCode's own
+  directories are made, one at a time, before it starts. Other tools that
+  create a tree from several threads in a brand-new part of an encrypted
+  home can still meet it once; running them again works
+  ([isolation.md](/docs/isolation.md), "Your home and what the host
+  sees").
 
 ## 2026-12-12
 

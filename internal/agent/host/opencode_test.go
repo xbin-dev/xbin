@@ -275,6 +275,7 @@ func TestSeedHoldsForOpencode(t *testing.T) {
 			t.Fatalf("seed: %q", notes)
 		}
 	}
+	seeded := opencodeMade(home) // what the seed left: a first start makes nothing past it (D315)
 	cmd := exec.Command(bin, "acp")
 	cmd.Env, cmd.Dir = env, proj
 	errFile, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
@@ -331,7 +332,84 @@ func TestSeedHoldsForOpencode(t *testing.T) {
 	if fetched != 0 || len(pkgs) != 0 {
 		t.Errorf("opencode installed into a seeded home: %d registry requests, %d packages", fetched, len(pkgs))
 	}
+	for d := range opencodeMade(home) {
+		if !seeded[d] {
+			t.Errorf("opencode's first start made %s, which the seed lacks (opencodeDirs): on an encrypted home that is a mkdir that can fail with ECHILD", d)
+		}
+	}
 	if peak > 1024 {
 		t.Errorf("opencode grew to %d MiB in a seeded home", peak)
+	}
+}
+
+// opencodeMade is the directories of home that opencode's start may make —
+// the XDG base directories, each one's opencode/ and what is directly in
+// it, and ~/.opencode — that exist now; its install's node_modules and its
+// lock directories (<name>.lock) aside.
+func opencodeMade(home string) map[string]bool {
+	out := map[string]bool{}
+	for _, root := range []string{".cache", ".config", ".local/share", ".local/state", ".opencode"} {
+		base := filepath.Join(home, root)
+		if st, err := os.Stat(base); err == nil && st.IsDir() {
+			out[root] = true
+		}
+		top := filepath.Join(base, "opencode")
+		if root == ".opencode" {
+			top = base
+		}
+		entries, err := os.ReadDir(top)
+		if err != nil {
+			continue
+		}
+		rel, _ := filepath.Rel(home, top)
+		out[rel] = true
+		for _, e := range entries {
+			if e.IsDir() && e.Name() != "node_modules" && !strings.HasSuffix(e.Name(), ".lock") {
+				out[filepath.Join(rel, e.Name())] = true
+			}
+		}
+	}
+	return out
+}
+
+// covers D315 — opencode's own directories are made before it starts, one
+// at a time, under $XDG_… where it is set, else under $HOME; nothing that
+// is there is changed, and what can't be made is said, never fatal.
+func TestSeedOpencodeTree(t *testing.T) {
+	home := t.TempDir()
+	if notes := seedOpencode([]string{"opencode", "acp"}, []string{"HOME=" + home}, home); len(notes) != 1 {
+		t.Fatalf("notes: %q (want only the install's)", notes)
+	}
+	for _, rel := range []string{".cache/opencode/bin", ".config/opencode", ".local/share/opencode/log", ".local/share/opencode/repos", ".local/state/opencode/locks"} {
+		st, err := os.Stat(filepath.Join(home, rel))
+		if err != nil || !st.IsDir() {
+			t.Errorf("%s: %v", rel, err)
+		}
+	}
+	if got := opencodeMade(home); len(got) == 0 || got[".local/state/opencode/locks"] != true {
+		t.Errorf("opencodeMade: %v", got)
+	}
+
+	xdg := t.TempDir()
+	home2 := t.TempDir()
+	put(t, filepath.Join(home2, ".cache", "opencode", "bin"), "a file where opencode keeps a directory")
+	env := []string{"HOME=" + home2, "XDG_DATA_HOME=" + filepath.Join(xdg, "data"), "XDG_STATE_HOME=relative/is/ignored"}
+	notes := seedOpencode([]string{"opencode", "acp"}, env, home2)
+	if len(notes) != 2 || !strings.Contains(notes[0], ".cache/opencode/bin: its directory could not be made ahead of it") {
+		t.Fatalf("notes: %q", notes)
+	}
+	if slurp(t, filepath.Join(home2, ".cache", "opencode", "bin")) != "a file where opencode keeps a directory" {
+		t.Error("a file in the way was changed")
+	}
+	for _, p := range []string{filepath.Join(xdg, "data", "opencode", "log"), filepath.Join(xdg, "data", "opencode", "repos"), filepath.Join(home2, ".local", "state", "opencode", "locks")} {
+		if st, err := os.Stat(p); err != nil || !st.IsDir() {
+			t.Errorf("%s: %v", p, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home2, ".local", "share")); err == nil {
+		t.Error("with XDG_DATA_HOME set, ~/.local/share was made")
+	}
+	if got := opencodeTree([]string{"HOME=relative"}); len(got) != 0 {
+		t.Errorf("no absolute home: %q", got)
 	}
 }

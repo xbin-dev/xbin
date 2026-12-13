@@ -3,7 +3,7 @@
 <!-- Generated from web/theme.css by TestThemeTokensDoc (internal/docscheck/themetokens_test.go):
      edit the sheet, then UPDATE_DOCS=1 go test ./internal/docscheck -run TestThemeTokensDoc -->
 
-Every custom property `/vendor/theme.css` defines — 149 of them — with its
+Every custom property `/vendor/theme.css` defines — 150 of them — with its
 values. The page is generated from the sheet (`web/theme.css` in the xbin
 repo; `make check` fails when the two disagree), so a name that isn't in
 the list below is not a token of the theme. What the tokens are for, how a
@@ -25,7 +25,8 @@ document opts in to Day, and the rules for using them:
   from before Base Two and the status colours follow them; *comfortable* is
   an opted-in document whose person chose comfortable density; *more
   contrast* is an opted-in document while the system asks for more contrast;
-  *reduced motion* is any document while the system asks for reduced motion.
+  *reduced motion* is any document while the system asks for reduced motion;
+  *.bx-working.agent* is the rule `.bx-working.agent`.
 - **Note** is the sheet's comment beside the token; for a value written
   from other tokens, the literal it computes to in Night.
 
@@ -182,6 +183,7 @@ document opts in to Day, and the rules for using them:
 | `--bx-dur-panel` | motion | `200ms` |  | reduced motion: `0ms` |  |
 | `--bx-dur-window` | motion | `240ms` |  | reduced motion: `0ms` |  |
 | `--bx-scheme` | which theme is in force | `dark` | `light` |  |  |
+| `--bx-live` |  |  |  | `.bx-working.agent`: `var(--bx-part-tab-agent, #DB0072)` |  |
 
 ## The groups
 

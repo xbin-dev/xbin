@@ -53,6 +53,11 @@ func seedOpencode(argv, env []string, cwd string) (notes []string) {
 	if len(argv) == 0 || filepath.Base(argv[0]) != "opencode" {
 		return nil
 	}
+	for _, dir := range opencodeTree(env) { // its own directories first, one at a time (D315)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			notes = append(notes, "opencode: "+dir+": its directory could not be made ahead of it: "+err.Error())
+		}
+	}
 	for _, dir := range opencodeConfigDirs(env, cwd) {
 		if changed, err := seedOpencodeDir(dir); err != nil {
 			notes = append(notes, "opencode: "+dir+": its package install could not be kept from starting: "+err.Error())
@@ -61,6 +66,58 @@ func seedOpencode(argv, env []string, cwd string) (notes []string) {
 		}
 	}
 	return notes
+}
+
+// opencodeDirs are the directories opencode 1.18.32 makes in a home on its
+// first start, under each XDG base directory (D315). It makes them from
+// several threads at once, a directory and the ones under it together; on
+// an overlay whose upper layer is a FUSE filesystem — an encrypted home —
+// a kernel without the fix "ovl: set the revalidate flags after
+// d_instantiate()" (Linux 7.3; the stable 6.18, 6.12 and 6.6 trees from
+// November 2026) can answer one of those mkdirs with ECHILD while another
+// thread creates its parent, and opencode exits before it says a word.
+// Made here first, one at a time, there is nothing left for it to create.
+//
+// Derived by running the pinned binary (`opencode acp`: initialize, a
+// first session/new, then 8 s) in a fresh plaintext home and listing the
+// directories it left, the install the seed below prevents aside. Its
+// lock directories (state/opencode/locks/<hash>.lock) are locks and are
+// never made ahead. TestSeedHoldsForOpencode (opt-in, XBIN_TEST_OPENCODE)
+// fails when a pin bump makes one this list lacks.
+var opencodeDirs = []struct{ xdg, dflt, rel string }{
+	{"XDG_CACHE_HOME", ".cache", "opencode/bin"},
+	{"XDG_CONFIG_HOME", ".config", "opencode"},
+	{"XDG_DATA_HOME", ".local/share", "opencode/log"},
+	{"XDG_DATA_HOME", ".local/share", "opencode/repos"},
+	{"XDG_STATE_HOME", ".local/state", "opencode/locks"},
+}
+
+// opencodeTree is opencodeDirs as env places them ($XDG_…, else under
+// $HOME); none without an absolute place.
+func opencodeTree(env []string) []string {
+	home := lookupEnv(env, "HOME")
+	var out []string
+	for _, d := range opencodeDirs {
+		base := lookupEnv(env, d.xdg)
+		if !filepath.IsAbs(base) {
+			if !filepath.IsAbs(home) {
+				continue
+			}
+			base = filepath.Join(home, d.dflt)
+		}
+		out = append(out, filepath.Join(base, d.rel))
+	}
+	return out
+}
+
+// lookupEnv is env's last value of name ("" when unset).
+func lookupEnv(env []string, name string) string {
+	for i := len(env) - 1; i >= 0; i-- {
+		if v, ok := strings.CutPrefix(env[i], name+"="); ok {
+			return v
+		}
+	}
+	return ""
 }
 
 // opencodeConfigDirs are the directories opencode would install into: its

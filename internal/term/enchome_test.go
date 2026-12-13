@@ -779,3 +779,35 @@ func TestEncHomeDevKeyIsSaid(t *testing.T) {
 		t.Fatalf("a real key's: %q", why)
 	}
 }
+
+// covers D315 — the seeding script makes the directories a new home is
+// born with first (0755), and what is at one of their names — a file, a
+// link out — is neither touched nor followed.
+func TestEncHomeSeedScriptDirs(t *testing.T) {
+	home, skel, elsewhere := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, ".config"), []byte("a file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, filepath.Join(home, ".cache")); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("/bin/sh", "-c", seedScript(home, skel, nil)) // exec-ok: a test's own shell over its temp dirs
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the script: %v %s", err, out)
+	}
+	for _, d := range []string{".local", ".local/share", ".local/state"} {
+		fi, err := os.Lstat(filepath.Join(home, d))
+		if err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o755 {
+			t.Fatalf("%s: %v %v", d, fi, err)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, ".config")); string(b) != "a file" {
+		t.Fatalf(".config: %q", b)
+	}
+	if fi, _ := os.Lstat(filepath.Join(home, ".cache")); fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("the link at .cache was replaced")
+	}
+	if ents, _ := os.ReadDir(elsewhere); len(ents) != 0 {
+		t.Fatalf("the link was followed: %v", ents)
+	}
+}

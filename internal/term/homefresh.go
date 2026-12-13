@@ -371,6 +371,11 @@ func (c *homeCopies) seed(m *Manager, dir string) error {
 	sort.Strings(names)
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
+	for _, d := range HomeDirs { // the directories a new home is born with (enchome.go, D315)
+		if err := tw.WriteHeader(&tar.Header{Name: d + "/", Mode: 0o755, ModTime: time.Now(), Typeflag: tar.TypeDir}); err != nil {
+			return err
+		}
+	}
 	for _, n := range names {
 		if n == "" || strings.Contains(n, "/") || n == "." || n == ".." {
 			continue
