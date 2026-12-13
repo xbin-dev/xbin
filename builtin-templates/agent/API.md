@@ -3764,7 +3764,8 @@ orgs, reason, offer: {newSession: {model}}}`.
 | `PATCH /ws/sessions/{id}` | `{name?, archived?, scope? ({orgs, tiles} or null: everything allowed), model?}` → `{session}`; `409` for Main's archive, a model change while it works, and `model_taint` (with `held: true` and the held fields when the session is held and the call needed its handle) |
 | `DELETE /ws/sessions/{id}` | not Main. Closes the handle and withdraws its pending requests; tile agents it started keep running, as their person's |
 | `GET /ws/sessions/{id}/connection?whatIf=<model>` | `{connection: {counts, orgs: [{id, name, kind, state, reason?, tiles, connected}]}, summary, model, handle, budget?}`; `budget` `{tokens, window, setting}`: how much of the conversation its model is sent again with each call — the workspace's context budget (`contextBudget` of xbind's `GET /delegate/state`) under the model's window (D246; absent from an xbind before it), which the scope panel says under the model; with `whatIf` also `whatIf: {model, connects, disconnects, counts, summary, allowed, taintedOrgs}` and, when not allowed, `offer: {newSession: {model}}`. Totals and org-level reasons only: the page reads the tiles' names from xbind itself (`GET /api/xbin/agents/connection?session=<handle>`) |
-| `GET /ws/sessions/{id}/cards` | `{requests: [{id, kind: call\|session\|template\|changeset\|web\|mcp, ref, callId?, tile, title, method, path, brief, state, outcome, createdMs, decidedMs, expiresMs?, grant?, grantUntilMs?, by?, via?, resultStatus?, result?, replaces?, replacedBy?}], agents: [{id, session, tile, harness, mode, asks, brief?, request?, callId?, status, waits, waiting, last, turn, held, startedMs, updatedMs}], briefs: [{id, callId?, tile, goal, doneWhen, leaveAlone, checkBy, state, edited}], plan: [{text, kind: reads\|asks, state}], refusals: [{id, callId, tool, kind, reason, tile, createdMs}], ask?}` — the fields are described under "In fields" below. `ref` is xbind's request id: what its approval chrome is opened with. `session` is xbind's session id: what `open({session})` takes. A run event for the session says the cards changed |
+| `GET /ws/sessions/{id}/cards` | `{requests: [{id, kind: call\|session\|template\|changeset\|web\|mcp, ref, callId?, tile, title, method, path, brief, state, outcome, createdMs, decidedMs, expiresMs?, grant?, grantUntilMs?, by?, via?, resultStatus?, result?, replaces?, replacedBy?, dismissedMs?}], agents: [{id, session, tile, harness, mode, asks, brief?, request?, callId?, status, waits, waiting, last, turn, held, startedMs, updatedMs}], briefs: [{id, callId?, tile, goal, doneWhen, leaveAlone, checkBy, state, edited}], plan: [{text, kind: reads\|asks, state}], refusals: [{id, callId, tool, kind, reason, tile, createdMs}], ask?}` — the fields are described under "In fields" below. `ref` is xbind's request id: what its approval chrome is opened with. `session` is xbind's session id: what `open({session})` takes. A run event for the session says the cards changed |
+| `POST /ws/sessions/{id}/requests/{rid}/dismiss` | the person's **Dismiss** on a decided request's card that kept a failure mark (a plan with a line not applied) → `{id, dismissedMs}`: its `dismissedMs` from then on, on every device. Once — a second dismiss keeps the first time. `409` with words for a request that still waits for the person (`pending`, `proposed`, `retry`: it is denied, or withdrawn by the agent, not dismissed) or is still carried out (`approved`, `running`, `applying`); `404` for another session's or no such request. The time is this backend's alone: the model is told nothing, and xbind's request and change set stay as they were. A run event for the session says the cards changed |
 | `PUT /ws/sessions/{id}/briefs/{bid}` | `{goal?, doneWhen?, leaveAlone?, checkBy?, harness?}`: the person's edit of the brief's text. A request already filed for the old brief is filed again as its replacement (xbind's `replaces`, D265: the old one withdrawn in the same step, never both waiting), on the same row. `harness` (a coding agent among what the tile allows; 409 otherwise, `""` xbind's default again) is kept for an older page: the page no longer offers it — the person picks the coding agent, model and mode on xbin's approval (D250), and a pick is never an edit (`edited` is the text's alone) |
 | `GET /ws/sessions/{id}/briefs/{bid}/start-defaults` | what the brief's start would run on, from xbind: `{defaults, picked, harness, harnessName, mode, asks, model, from, chips, line}` — what xbin's approval would preselect and where each part came from (`from`, xbind's start-defaults `chosen`), each fact a chip of its own (`chips: [{text, kind: harness\|model\|mode\|signin, tone?}]`), and `line` them joined with commas for a view that draws text ("Claude Code, asks before acting") |
 | `POST /ws/sessions/{id}/briefs/{bid}/start` | "Review and start…" → `{request, id}` (the request to review; filed now when the agent hadn't asked), or `{started, id, outcome}` where the person's preferences let tile agents start without xbind asking — there the click is the confirmation. Which one is xbind's dry run of the start at the click, not when the agent asked: a start that needs an approval now (the preference changed, or the call itself is refused `needs-approval`) is filed, and answered as `{request, id}` |
@@ -4106,7 +4107,13 @@ beside them are the model's, and neither is parsed out of the other.
   `cards.requests[]`) this one replaced, and `replacedBy`, on that one, the
   one that replaced it (D265): the page says "replaces an earlier request"
   on the new card and "Replaced by the agent with a newer request" on the
-  old.
+  old. `dismissedMs` is when the person dismissed the card (`POST
+  …/requests/{rid}/dismiss`; absent: never): a decided plan whose card kept
+  a failure mark — a line failed, went stale or was skipped: the red rule,
+  "A line was not applied…" and **Dismiss** beside Open — is its quiet record
+  from then on: the head, the agent's words, every line's outcome and Open
+  stay; the mark, the paragraph and the button go, and a quiet "Dismissed"
+  with its time says what happened.
 - **Where a card sits** (`cards.requests[].callId`, `cards.briefs[].callId`):
   the id of the tool call that made it — the `tile_call`, `tile_agent_start`,
   `tile_create`, `plan_propose` or `admin_propose` that filed a request, the
@@ -4128,6 +4135,16 @@ beside them are the model's, and neither is parsed out of the other.
   and the call's own row draws nothing; while that turn still runs, at the
   transcript's tail, below whatever the agent writes; decided, it stays
   where it waited. Without a call in view, the turn it follows in time.
+  A card whose line isn't held — the transcript is paged (the page reads
+  the newest 50 messages first) and its turn is on an earlier page, or a
+  compaction took it — and that no held line precedes is an earlier card:
+  it is drawn above the first row while the transcript's start is on
+  screen, and nowhere while "load earlier" is offered; once the page that
+  holds its line is loaded it sits at its turn's end. Only what still waits
+  for the person keeps the tail whatever its age: a request `pending`,
+  `proposed` or to try again (`retry`), a brief `draft` or `asked`, a tile
+  agent that waits for its person. A decided card never reappears at the
+  bottom after a reload.
 - **A tile agent's card** (`cards.agents[]`): nothing on it is this
   backend's own knowledge of coding agents. `status` (`starting` \|
   `running` \| `idle` \| `ended` \| `failed` \| `stopped`), `turn` (the
@@ -4291,7 +4308,9 @@ conversation made them (`ws/place.js`: a request, a plan of admin changes
 and a brief at the end of the turn whose call filed them — by their
 `callId`, else a request with its brief, else the turn they follow in
 time; at the tail while that turn runs; the call's own row not drawn
-(D302) —, a tile agent after the
+(D302); one whose line is on an earlier page above the first row, drawn
+only once the transcript's start is in view, unless it waits for the
+person —, a tile agent after the
 request that started it (its `request`, else its `callId`; a row with
 neither by the old reading of the outcome's words), the plan in place of
 its first `plan` call, a

@@ -328,7 +328,9 @@ export function starter(i) {
 
 /**
  * transcriptTpl(): the conversation — {tpl, pill}: the transcript, and the
- * "jump to latest" words while the reader is away from its end.
+ * "jump to latest" words while the reader is away from its end. The earlier
+ * cards (ws/place.js `head`) sit above the first row while the transcript's
+ * start is in view, as on the web page.
  */
 export function transcriptTpl() {
   late = [];
@@ -351,6 +353,7 @@ export function transcriptTpl() {
       empty=${slot ? emptyOf(S.empty) : nothing} @suggestion=${slot ? (e) => starter(e.id) : nothing}>
     ${empty && S.empty && !T3() ? emptyFallback(S.empty) : nothing}
     ${empty && !S.empty ? html`<progress label="Loading…"/>` : nothing}
+    ${!w.start && !s.hasOlder ? layout.head.map(placedTpl) : nothing}
     ${repeat(drawn, (x) => x.id, (x) => x.tpl)}
     ${atEnd ? layout.tail.map(placedTpl) : nothing}
     ${atEnd && line ? html`<activity ?live=${st.busy() || agents > 0} text=${line}/>` : nothing}

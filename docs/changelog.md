@@ -245,6 +245,26 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   ([design.md](/docs/design.md) rule 10 and §Components, "Live marks");
   it is still under reduced motion. Nothing changes for a tile that uses
   neither class.
+- workspace agent's page: **a decided card stays in its turn after a
+  reload**, and **Dismiss** quiets a plan's failure mark. The page opens on
+  the newest 50 messages; a request, plan, brief or tile agent whose turn
+  was further up had no line to sit after and was drawn at the bottom —
+  plans applied in full or in part, and finished tile agents, reappeared
+  under the agent's latest answer. Such a card is now drawn only once the
+  earlier messages are loaded, at its turn's end (or above the first
+  message, when a compaction took its turn); only what still waits for
+  the person — a request or plan to review, a start to try again, a brief
+  to start, a tile agent waiting for them — stays at the bottom. A plan's
+  card that kept a failure mark (a line not applied) has **Dismiss** beside
+  Open: one click turns it into its quiet record — the head, the agent's
+  words, every line's outcome and Open stay, with a quiet *Dismissed* and
+  the time — across reloads and devices; the model is told nothing and
+  xbind's record is unchanged. The agent template's backend gains `POST
+  /ws/sessions/{id}/requests/{rid}/dismiss` (owner only, idempotent, `409`
+  for a request that still waits) and `dismissedMs` on `GET
+  /ws/sessions/{id}/cards` requests (its API.md §Workspace mode;
+  [workspace-agent.md](/docs/workspace-agent.md) §The agent's page). A
+  workspace made by an earlier release gains the column when it opens.
 
 ## 2026-12-12
 

@@ -167,6 +167,9 @@ func (d *DB) addWsSchema() error {
 		// a request that replaced another (D265): the one it replaced, and on that one the one that replaced it
 		`ALTER TABLE ws_requests ADD COLUMN replaces INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE ws_requests ADD COLUMN replaced_by INTEGER NOT NULL DEFAULT 0`,
+		// when the person dismissed a decided request's card (0: never): its failure mark goes quiet, on every device;
+		// the person's alone — the model is told nothing of it, xbind keeps its own record as it was
+		`ALTER TABLE ws_requests ADD COLUMN dismissed_ms INTEGER NOT NULL DEFAULT 0`,
 	} {
 		_, _ = d.q.Exec(q)
 	}
@@ -381,6 +384,9 @@ type wsReq struct {
 	// one that replaced it.
 	Replaces   int64 `json:"replaces,omitempty"`
 	ReplacedBy int64 `json:"replacedBy,omitempty"`
+	// Dismissed is when the person dismissed its card (POST …/requests/{rid}/dismiss): a decided request
+	// whose card kept a failure mark, quiet from then on. The page's alone: nothing tells the model.
+	Dismissed int64 `json:"dismissedMs,omitempty"`
 }
 
 // wsReqWaiting is a decided plan's state while a line of it waits for
@@ -409,13 +415,31 @@ func (r *wsReq) open() bool {
 }
 
 const wsReqCols = `id, run_id, kind, ref, call_id, tile, title, method, path, body, ctype, brief_id, state, outcome, owed, created_ms, decided_ms,
-	grant_scope, grant_until_ms, decided_by, decided_via, result_status, result, expires_ms, replaces, replaced_by`
+	grant_scope, grant_until_ms, decided_by, decided_via, result_status, result, expires_ms, replaces, replaced_by, dismissed_ms`
 
 func scanWsReq(scan func(...any) error) (*wsReq, error) {
 	var r wsReq
 	err := scan(&r.ID, &r.Run, &r.Kind, &r.Ref, &r.CallID, &r.Tile, &r.Title, &r.Method, &r.Path, &r.Body, &r.CType, &r.Brief,
-		&r.State, &r.Outcome, &r.Owed, &r.Created, &r.Decided, &r.Grant, &r.GrantUntil, &r.By, &r.Via, &r.ResultStatus, &r.Result, &r.Expires, &r.Replaces, &r.ReplacedBy)
+		&r.State, &r.Outcome, &r.Owed, &r.Created, &r.Decided, &r.Grant, &r.GrantUntil, &r.By, &r.Via, &r.ResultStatus, &r.Result, &r.Expires, &r.Replaces, &r.ReplacedBy,
+		&r.Dismissed)
 	return &r, err
+}
+
+// waitsForPerson: the request waits for its person — to approve or deny it, or to try a start again (D250).
+// Such a one is decided, not dismissed.
+func (r *wsReq) waitsForPerson() bool {
+	return r.State == "pending" || r.State == "proposed" || r.State == wsReqRetry
+}
+
+// wsDismissReq records that the person dismissed a decided request's card: the first time is kept (idempotent).
+// → the time it was dismissed.
+func (d *DB) wsDismissReq(id int64) (int64, error) {
+	if _, err := d.q.Exec(`UPDATE ws_requests SET dismissed_ms=? WHERE id=? AND dismissed_ms=0`, nowMs(), id); err != nil {
+		return 0, err
+	}
+	var at int64
+	err := d.q.QueryRow(`SELECT dismissed_ms FROM ws_requests WHERE id=?`, id).Scan(&at)
+	return at, err
 }
 
 func (d *DB) wsReqs(where string, args ...any) []*wsReq {

@@ -23,6 +23,7 @@ const icon = (name, label) => (name ? html`<bx-icon name=${name} aria-hidden=${l
  * hostCard(b, act): the inside of a host block — b.type: wsession,
  * request, brief, refusal, redirect, cant, replies, notice. act is the page's:
  * {now(), tileName(path), offline, bag(k), openSession(a), review(q),
+ * dismiss(q) (a decided request's card goes quiet: '' or the error),
  * send(text), fill(text), handTo(tile, draft), briefSave(b, vals), briefStart(b),
  * startDefaults(b) (the brief's start-defaults, read once), signIn(harness)
  * (ask xbin's chrome for a coding agent's sign-in), openScope(o),
@@ -31,7 +32,7 @@ const icon = (name, label) => (name ? html`<bx-icon name=${name} aria-hidden=${l
 export function hostCard(b, act) {
   switch (b.type) {
     case 'wsession': return sessionCard(b.data, act);
-    case 'request': return requestView(b.data, act);
+    case 'request': return requestView(b.data, act, b.k);
     case 'brief': return briefView(b, act);
     case 'refusal': return refusalView(b.data, act);
     case 'redirect': return redirectView(b.data, act);
@@ -68,7 +69,7 @@ const waitingLine = (act, open, off) => html`<span class="wsc-name wsc-waiting">
   <button class="link wsc-marker" ?disabled=${off} data-marker="approval" title=${off ? W.needsConnection : 'xbin shows it to you, in its own panel'} @click=${open}>${W.markerShow}</button>`;
 const parts = (list) => (list && list.length ? html`<span class="wsc-parts">${list.map((p) => html`<span>${p}</span>`)}</span>` : nothing);
 
-function requestView(q, act) {
+function requestView(q, act, k = 'ws:req:' + q.id) {
   const w = requestCard(q, act.now(), act.tileName);
   const local = w.local && w.waits; // a start the brief's own button confirms (the person's preference)
   const head = local ? 'Ready to start' : w.head;
@@ -81,7 +82,18 @@ function requestView(q, act) {
       <div class="wsc-what"><span class="wsc-quote" title="the agent’s words">${w.what}</span>${w.tile && !w.what.includes(w.tile) ? html` — <b>${w.tile}</b>` : nothing}</div></div>`;
   }
   const opens = btn === W.open; // of a decided plan, xbin's results
-  return html`<div class="wsc wsc-req ${w.waits ? 'wsc-waits' : ''} ${w.todo ? 'wsc-open-fail' : ''}" data-req=${q.id} data-ref=${q.ref || ''} data-state=${q.state || ''} data-kind=${w.kind}>
+  // Dismiss: a decided plan's failure mark goes quiet — one click, the person's own, kept by the backend; the agent isn't told
+  const bag = act.bag(k);
+  const dismiss = async () => {
+    bag.busy = true; bag.err = ''; act.repaint();
+    bag.err = (await act.dismiss(q)) || '';
+    bag.busy = false; act.repaint();
+  };
+  const quiet = w.dismissed ? html`<span class="wsc-muted wsc-dismissed" data-dismissed><span>${w.dismissed}</span>${w.dismissedAt ? html` <span>${w.dismissedAt}</span>` : nothing}</span>` : nothing;
+  const dismissBtn = w.dismiss ? html`<button class="quiet" data-dismiss ?disabled=${bag.busy || act.offline} title="the red mark goes; the card stays as the record, and your agent isn’t told"
+    @click=${dismiss}>${W.dismiss}</button>` : nothing;
+  return html`<div class="wsc wsc-req ${w.waits ? 'wsc-waits' : ''} ${w.todo ? 'wsc-open-fail' : ''}" data-req=${q.id} data-ref=${q.ref || ''} data-state=${q.state || ''} data-kind=${w.kind}
+    data-dismissed=${w.dismissed ? 'true' : nothing}>
     <div class="wsc-row"><span class="wsc-name">${icon(w.waits ? 'shield' : w.glyph)}<b>${head}</b></span>${w.line ? html`<span class="wsc-muted">${w.line}</span>` : nothing}</div>
     <div class="wsc-what"><span class="wsc-quote" title="the agent’s words">${w.what}</span>${w.tile && !w.what.includes(w.tile) ? html` — <b>${w.tile}</b>` : nothing}</div>
     ${w.result ? html`<div class="wsc-line">${w.result}</div>` : nothing}
@@ -92,8 +104,9 @@ function requestView(q, act) {
     ${w.todo ? html`<div class="wsc-line wsc-wrap" data-todo>${w.todo}</div>` : nothing}
     ${local ? html`<div class="wsc-line">Start it from the brief.</div>` : nothing}
     ${btn === W.retryMarker ? html`<div class="wsc-btns">${marker(act, btn, () => act.openNeeds(), act.offline, 'retry')}</div>`
-      : btn ? html`<div class="wsc-btns"><button ?disabled=${off} title=${btn === W.open ? 'xbin shows each line’s result' : ''}
-      @click=${() => (opens ? act.review(q) : act.send(`Please ask again: ${q.title || w.what}`))}>${btn}</button></div>` : nothing}
+      : btn || w.dismiss || w.dismissed ? html`<div class="wsc-btns">${btn ? html`<button ?disabled=${off} title=${btn === W.open ? 'xbin shows each line’s result' : ''}
+      @click=${() => (opens ? act.review(q) : act.send(`Please ask again: ${q.title || w.what}`))}>${btn}</button>` : nothing}${dismissBtn}${quiet}</div>` : nothing}
+    ${bag.err ? html`<div class="wsc-err" role="alert">${bag.err}</div>` : nothing}
   </div>`;
 }
 

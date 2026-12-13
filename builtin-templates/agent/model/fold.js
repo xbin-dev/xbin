@@ -10,7 +10,9 @@
 //
 // A tool call and its result are ONE block (paired by call id), and a
 // subagent call is an `agent` block carrying the child's own blocks — so a
-// subagent's thinking and tools render inside its parent's session.
+// subagent's thinking and tools render inside its parent's session. Each
+// block of a message (and a step) carries its time, `created` (seconds):
+// what a card placed by time is set after (ws/place.js).
 //
 // A coding harness's call (`acp:<kind>`, D147 §4.3.5) is a
 // tool block that also carries its tool row's `acp`; the blocks of a
@@ -198,23 +200,23 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
       if (!skippedTask) { skippedTask = true; continue; }
       out.push(memo('m' + m.id, [m], () => {
         const { text, files } = splitAttachments(m.content);
-        if (NOTICE.test(text)) return { k: 'notice', id: 'm' + m.id, text };
+        if (NOTICE.test(text)) return { k: 'notice', id: 'm' + m.id, text, created: m.created };
         if (m.origin && ORIGIN_LABEL[m.origin]) {
           // what an automation delivered, not a person typing (D83)
-          return { k: 'notice', id: 'm' + m.id, text: `[${ORIGIN_LABEL[m.origin]}${m.label ? ' · ' + m.label : ''}]\n${text}` };
+          return { k: 'notice', id: 'm' + m.id, text: `[${ORIGIN_LABEL[m.origin]}${m.label ? ' · ' + m.label : ''}]\n${text}`, created: m.created };
         }
         // a copy brought it from elsewhere (API.md "Shared conversations"): who wrote it there, never a sender here
         const sender = m.origin === 'copy' ? `copied${m.label ? ' · ' + m.label : ''}` : m.sender || '';
-        return { k: 'user', id: 'm' + m.id, text, files, msgId: m.id, sender };
+        return { k: 'user', id: 'm' + m.id, text, files, msgId: m.id, sender, created: m.created };
       }));
       continue;
     }
     // assistant (a harness-internal subagent's text: under its call)
     const under = m.acp && m.acp.parent ? { parent: m.acp.parent } : null;
     // (with the reasoning tokens its answer's usage reports, when it does: "Thought for 21s · 4.3k tokens", D249)
-    if (m.reasoning) out.push(memo('r' + m.id, [m], () => ({ k: 'think', id: 'r' + m.id, text: m.reasoning, ms: m.reasoningMs || 0, live: false,
+    if (m.reasoning) out.push(memo('r' + m.id, [m], () => ({ k: 'think', id: 'r' + m.id, text: m.reasoning, ms: m.reasoningMs || 0, live: false, created: m.created,
       ...(m.usage && m.usage.reasoning_tokens > 0 ? { tokens: m.usage.reasoning_tokens } : {}), ...under })));
-    if (m.content) out.push(memo('m' + m.id, [m], () => ({ k: 'assistant', id: 'm' + m.id, text: m.content, model: m.model, usage: m.usage, ...under })));
+    if (m.content) out.push(memo('m' + m.id, [m], () => ({ k: 'assistant', id: 'm' + m.id, text: m.content, model: m.model, usage: m.usage, created: m.created, ...under })));
     for (const c of m.toolCalls || []) {
       const name = c.function?.name || '';
       const raw = c.function?.arguments || '';

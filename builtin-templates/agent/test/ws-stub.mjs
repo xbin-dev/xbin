@@ -10,8 +10,10 @@
 // window.xbin: its fetch answers the /ws/ routes from seed — {state,
 // sessions, conn: {<id>: backend connection}, full: xbind's full view,
 // whatIf: {<model>: {backend, full}}, taint: [models a PATCH refuses],
-// cards: {<id>}, startDefaults, empty, pages, views: {<id>: run view}} —
-// and records every call in window.__calls; the live stream is driven with
+// cards: {<id>}, startDefaults, empty, pages, views: {<id>: run view}} — a
+// view read with ?limit=&before= answered a page at a time, as the backend
+// pages one (messages that carry their seq), and a request's Dismiss kept on
+// its card — and records every call in window.__calls; the live stream is driven with
 // window.__push(event), window.__bye() (the backend is being replaced) and
 // window.__drop(on) (the connection is lost until __drop(false)). Messages
 // the page posts to its chrome land in window.__posted — what waits here
@@ -74,11 +76,27 @@ export function WS_STUB(seed) {
   S.pages = S.pages || [];
   S.views = S.views || {};
   const sess = (id) => S.sessions.find((s) => s.id === id);
-  const view = (id) => {
+  const view = (id, url = '') => {
     const v = S.views[id] || {};
     const s = sess(id) || {};
-    return { cursor: 'g.' + seq, run: { id, title: s.name || 'Main', status: 'idle', pendingState: {}, ...(v.run || {}) }, messages: [], steps: [], links: [], queued: [], drafts: [],
+    const whole = { cursor: 'g.' + seq, run: { id, title: s.name || 'Main', status: 'idle', pendingState: {}, ...(v.run || {}) }, messages: [], steps: [], links: [], queued: [], drafts: [],
       chain: [], files: [], memory: {}, config: {}, messageFiles: {}, ...v };
+    return paged(whole, new URL(url, 'http://x').searchParams);
+  };
+  // ?limit=&before=: one page, newest first, as the backend pages a view (view_page.go): the newest `limit` messages the
+  // chat shows (nothing compacted) before `before`, reaching back to the call a tool result answers; the steps in the
+  // page's time window; hasOlder, nextBefore
+  const paged = (v, q) => {
+    if (!q.has('limit') || !v.messages.every((m) => m.seq != null)) return v;
+    const limit = +q.get('limit') || 50, before = q.has('before') ? +q.get('before') : Infinity;
+    const shown = v.messages.filter((m) => m.role !== 'system' && !m.compacted).sort((a, b) => a.seq - b.seq);
+    const upto = shown.filter((m) => m.seq < before);
+    let from = Math.max(0, upto.length - limit);
+    while (from > 0 && upto[from].role === 'tool') from--;
+    const msgs = upto.slice(from), older = from > 0;
+    const next = shown.find((m) => m.seq >= before);
+    const steps = (v.steps || []).filter((st) => (!older || st.created >= msgs[0].created) && (!next || st.created < next.created));
+    return { ...v, messages: msgs, steps, hasOlder: older, nextBefore: msgs.length ? msgs[0].seq : 0, compacted: v.messages.filter((m) => m.compacted).length };
   };
   const routes = [
     ['GET', /\/ws\/state$/, () => json(S.state || { user: 'ana', mode: 'workspace', delegation: { workspace: true, paused: false }, models: { default: 'hosted/big', models: [] } })],
@@ -108,6 +126,13 @@ export function WS_STUB(seed) {
       return json({ ...base, whatIf: w.backend || { model: decodeURIComponent(m[2]), connects: 0, disconnects: 0, counts: {}, allowed: true } });
     }],
     ['GET', /\/ws\/sessions\/(\d+)\/cards$/, (m) => json(S.cards[m[1]] || { requests: [], agents: [], briefs: [], plan: [] })],
+    ['POST', /\/ws\/sessions\/(\d+)\/requests\/(\d+)\/dismiss$/, (m) => {
+      const q = ((S.cards[m[1]] || {}).requests || []).find((x) => x.id === +m[2]);
+      if (!q) return json({ error: 'no such request' }, 404);
+      if (['pending', 'proposed', 'retry'].includes(q.state)) return json({ error: 'this request still waits for you: deny it, or ask your agent to withdraw it — only a decided one is dismissed' }, 409);
+      q.dismissedMs = q.dismissedMs || Date.now();
+      return json({ id: q.id, dismissedMs: q.dismissedMs });
+    }],
     ['PUT', /\/ws\/sessions\/(\d+)\/briefs\/(\d+)$/, (m, o) => {
       const b = (S.cards[m[1]].briefs || []).find((x) => x.id === +m[2]);
       Object.assign(b, JSON.parse(o.body || '{}'), { edited: true, updatedMs: Date.now() });
@@ -131,7 +156,7 @@ export function WS_STUB(seed) {
     ['DELETE', /\/ws\/notebook\/([^?]+)$/, (m) => { const p = S.pages.find((x) => x.slug === decodeURIComponent(m[1])); if (p) p.gone = true; return json({ ok: 'true' }); }],
     ['GET', /\/ws\/prefs$/, () => json(S.prefs || { model: '', harness: '', lastSession: 0 })],
     ['PUT', /\/ws\/prefs$/, () => json({})],
-    ['GET', /\/runs\/(\d+)\/view(?:\?.*)?$/, (m) => json(view(+m[1]))],
+    ['GET', /\/runs\/(\d+)\/view(?:\?.*)?$/, (m, o, url) => json(view(+m[1], url))],
     ['GET', /\/stream\b/, (m, o) => (dropped ? Promise.reject(new TypeError('Failed to fetch')) : new Response(new ReadableStream({
       start(c) {
         streams.add(c);
@@ -164,7 +189,7 @@ export function WS_STUB(seed) {
       window.__calls.push({ method, url, body: typeof opt.body === 'string' ? opt.body : undefined });
       for (const [meth, re, fn] of routes) {
         const mm = meth === method && url.match(re);
-        if (mm) return fn(mm, opt);
+        if (mm) return fn(mm, opt, url);
       }
       return json({ error: 'not found' }, 404);
     },

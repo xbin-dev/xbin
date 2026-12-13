@@ -48,7 +48,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     dockAware: false, docked: false, awaitTurn: false,
   };
   const hook = (name, ...a) => (typeof hooks[name] === 'function' ? hooks[name](...a) : undefined);
-  let layout = { at: new Map(), tail: [], live: {}, plan: null, waits: [] };
+  let layout = { at: new Map(), head: [], tail: [], live: {}, plan: null, waits: [] };
 
   // a refresh asked for by several events in a row is one read
   const timers = {};
@@ -335,6 +335,17 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     announce('xbin shows the request to review.');
     return ok;
   }
+  /**
+   * dismiss(q): the person's Dismiss on a decided request's card that kept a failure mark — kept by the backend
+   * (`dismissedMs`), so the card is quiet on every device; the model is told nothing. → '' or the error to show.
+   */
+  async function dismiss(q) {
+    const r = await ws.dismiss(S.sel, q.id);
+    if (!r.ok) return errOf(r, 'It could not be dismissed.');
+    await loadCards();
+    announce(`${q.title || 'The request'}: dismissed.`);
+    return '';
+  }
   /** openNeeds(): ask the chrome to show the one batch of what waits (D250: a start to try again is there). */
   function openNeeds() {
     const ok = post(dock.openView('needs'));
@@ -600,7 +611,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     S, session, bag, soon, get layout() { return layout; }, place,
     loadState, loadSessions, loadCards, loadConnection, loadEmpty, current, select, boot, announce,
     offline, paused, delegation, fill, send, stop, takeBack, composerNow, hint, hasUserMessage, replies, reply, waits, dockWaits, onDocked,
-    tileName, onContext, dropContext, contextNow, review, openNeeds, chrome: (msg) => post(msg), startDefaults, signIn, signinsChanged, briefSave, briefStart,
+    tileName, onContext, dropContext, contextNow, review, dismiss, openNeeds, chrome: (msg) => post(msg), startDefaults, signIn, signinsChanged, briefSave, briefStart,
     openScope, models, scope, counts, isPrivate, budget, sessions, openNotebook, notebook, showWhatCan,
     banners, needs, working, wire, busy: () => { const v = session.current(); return !!(v && busy(v.run.status)); },
   };

@@ -64,7 +64,7 @@ const store = createStore({
 });
 const { S, session, bag, current, send, fill, offline, tileName, banners, composerNow, hasUserMessage } = store;
 win = new ChatWindow(session);
-let layout = { at: new Map(), tail: [], live: {}, plan: null };
+let layout = { at: new Map(), head: [], tail: [], live: {}, plan: null };
 
 // ---- the ChatCtx the kit's views reach the page through ---------------------------------------
 
@@ -77,6 +77,7 @@ const act = {
   repaint: () => { S.rev++; paint(); },
   openSession: (a) => dock.showSession(a.session, a.tile),
   review: (q) => store.review(q),
+  dismiss: (q) => store.dismiss(q),
   openNeeds: () => store.openNeeds(),
   send: (text) => send(text),
   fill: (text) => fill(text),
@@ -297,11 +298,15 @@ function chatTpl(v) {
   const w = win.place(s);
   const rows = w.start || w.end < s.blocks.length ? s.blocks.slice(w.start, w.end) : s.blocks;
   const atEnd = w.end >= s.blocks.length && !s.hasNewer;
+  const atStart = !w.start && !s.hasOlder;
   const empty = !s.blocks.length && !s.hasOlder;
   const agents = store.working();
+  // the earlier cards (ws/place.js `head`): above the first row while the transcript's start is on screen — else
+  // nowhere, until the page that holds their line is loaded and they sit at their turn's end
   return html`
-    ${w.start || s.hasOlder ? html`<div class="wsp-earlier">… earlier messages <button class="quiet" @click=${() => w.older()}>load earlier</button></div>` : nothing}
+    ${!atStart ? html`<div class="wsp-earlier">… earlier messages <button class="quiet" @click=${() => w.older()}>load earlier</button></div>` : nothing}
     ${empty ? emptyView(S.empty, { starter: (st) => fill(st.text) }) : nothing}
+    ${atStart && layout.head.length ? html`<div class="wsp-head">${layout.head.map((b) => html`<div class="bxc-in" data-card=${b.k}>${blockView(b, ctx)}</div>`)}</div>` : nothing}
     ${rowsView(rows.map((b) => blockOf(b)), ctx)}
     ${atEnd && layout.tail.length ? html`<div class="wsp-tail">${layout.tail.map((b) => html`<div class="bxc-in" data-card=${b.k}>${blockView(b, ctx)}</div>`)}</div>` : nothing}
     ${atEnd && (s.activity || agents) ? html`<div class="wsp-activity" role="status"><span class="sq" aria-hidden="true"></span>${[s.activity, agents ? `${agents} tile agent${agents === 1 ? '' : 's'} working` : ''].filter(Boolean).join(' · ')}</div>` : nothing}

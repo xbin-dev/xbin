@@ -62,6 +62,8 @@ test('a call and its result are one block, in call order, with reasoning before 
   assert.equal(b[3].state, 'done');
   assert.equal(b[3].result, 'results');
   assert.equal(b[4].state, 'running');
+  // every block of a message carries its time: what a card placed by time is set after (ws/place.js)
+  assert.deepEqual(b.map((x) => x.created), [101, 102, 102, 102, 102]);
 });
 
 test('a subagent is a card carrying the child\'s own blocks — its task is on the card, not in it', () => {
