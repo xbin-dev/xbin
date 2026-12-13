@@ -9,7 +9,9 @@
  *                  (the work is a coding agent's). The one sanctioned loop
  *                  (docs/design.md rule 10); a still line under reduced motion.
  *   .bx-needs-you  a 2px rule on the left edge in the warning colour, on the
- *                  warning's tint: the element waits for the person.
+ *                  warning's tint: the element waits for the person. Drawn by
+ *                  ::after under the content and over the element's own
+ *                  background, so a card that sets `background` still shows it.
  *
  * Both go beside the words that name the state, never instead of them.
  *
@@ -31,7 +33,9 @@ export const liveCssText = `
 }
 .bx-working.agent { --bx-live: var(--bx-part-tab-agent, #DB0072); }
 @keyframes bx-live-go { from { background-position: -43% 0; } to { background-position: 143% 0; } }
-.bx-needs-you {
+.bx-needs-you { position: relative; isolation: isolate; }
+.bx-needs-you::after {
+  content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none;
   background: linear-gradient(${WARN}, ${WARN}) no-repeat 0 0 / 2px 100%, var(--bx-warn-bg, #382F2C);
 }
 @media (prefers-reduced-motion: reduce) {

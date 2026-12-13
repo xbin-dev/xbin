@@ -705,7 +705,13 @@ body.bx {
                   rule: the line is a background that moves, not a box.
    .bx-needs-you  a 2px rule on the element's left edge in the warning
                   colour, on the warning's tint: it waits for the person.
-                  (A background, not a box-shadow: the focus halo is one.)
+                  Drawn by ::after under the element's content and over
+                  its own background, so a card that sets `background`
+                  (most do) still shows it, and the focus halo — a
+                  box-shadow — stays free.
+
+   Each mark takes one pseudo-element (::before the line, ::after the
+   tint): an element that draws its own there takes the mark on a wrapper.
 
    Class selectors only, so a document that uses neither never matches.
    A shadow root can't see these: /vendor/bx-live.js has the same rules as
@@ -720,7 +726,9 @@ body.bx {
 }
 .bx-working.agent { --bx-live: var(--bx-part-tab-agent, #DB0072); }
 @keyframes bx-live-go { from { background-position: -43% 0; } to { background-position: 143% 0; } }
-.bx-needs-you {
+.bx-needs-you { position: relative; isolation: isolate; }
+.bx-needs-you::after {
+  content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none;
   background: linear-gradient(var(--bx-warn, #F2994A), var(--bx-warn, #F2994A)) no-repeat 0 0 / 2px 100%, var(--bx-warn-bg, #382F2C);
 }
 @media (prefers-reduced-motion: reduce) {
