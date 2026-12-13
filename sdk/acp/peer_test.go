@@ -103,6 +103,7 @@ type peer struct {
 	modeOpt   bool            // its modes only as a config option of category mode (opencode), set_mode taken
 	noSetMode bool            // session/set_mode answers an error (a mode it doesn't have)
 	extraOpts []ConfigOption  // more config options session/new offers (strict_test.go)
+	moreDirs  bool            // advertise sessionCapabilities.additionalDirectories (reach_test.go)
 	methods   []AuthMethod
 	elicited  chan map[string]any // the client's answers to url elicitations
 	gate      chan struct{}       // device-fast completes once this closes (the client has the request)
@@ -160,6 +161,9 @@ func (p *peer) onRequest(m *Message) (any, *Error) {
 			AgentCapabilities: &AgentCapabilities{LoadSession: true}}
 		if p.steering {
 			res.Meta = map[string]any{"steering": map[string]any{"supported": true}}
+		}
+		if p.moreDirs {
+			res.AgentCapabilities.SessionCapabilities = &SessionCapabilities{AdditionalDirectories: &struct{}{}}
 		}
 		return res, nil
 	case MSessionNew:

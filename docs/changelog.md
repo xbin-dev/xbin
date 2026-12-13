@@ -10,6 +10,31 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-13
+
+- agent sessions: **a coding agent in a tile's sandbox no longer stops to
+  ask before it reads outside the tile.** OpenCode asked you to approve
+  each directory it read or listed outside its tile — the workspace root
+  (for its `AGENTS.md`), the SDK, `/tmp` — and Claude Code asked before
+  each such read too. The sandbox already bounds them (the workspace is
+  read-only there but for the tile and your `$HOME`, its secrets masked;
+  the SDK is bound read-only; `/tmp` is the session's own), so xbind now
+  names those directories to the coding agent, in its own setting, as a
+  session starts: OpenCode `OPENCODE_PERMISSION` (`external_directory`
+  allowed under each, beside the LLM connector's
+  `OPENCODE_CONFIG_CONTENT`), Claude Code its working directories (ACP
+  `additionalDirectories`), Codex your `$HOME` as a writable root, Gemini
+  CLI the SDK and `/tmp` as include directories. No mode becomes a
+  bypass: a mode that asks before edits and commands still does, and
+  OpenCode still asks before it reads a `.env` file. Only in a sandbox:
+  with isolation off nothing changes. A tile's `opencode.json` still
+  loads, but its top-level `permission` no longer keeps these directories
+  asking (an `agent.<name>.permission` still does). What still asks, per
+  coding agent: [agent sessions](/docs/overview/09-terminals.md). Go SDK,
+  `sdk/acp`: `Provider.Reach` and `p.ReachSetup(acp.SandboxDirs{…})`
+  render it; `Config.Dirs` go as `additionalDirectories` on
+  `session/new` and `session/load` to an agent that advertises them.
+
 ## 2026-12-12
 
 - agent sessions: **an OpenCode session with internet no longer stalls or

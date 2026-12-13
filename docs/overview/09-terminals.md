@@ -688,6 +688,30 @@ What the agent gets:
   before acting), Codex in `read-only`, Gemini in `default`; the bypass
   modes (`bypassPermissions`, `agent-full-access`, `yolo`) exist but must
   be asked for by name — never a default, never chosen for you.
+- **what its sandbox already bounds, without asking you.** Outside its
+  tile the agent reads and lists the workspace (read-only there but for
+  the tile and your `$HOME`, its secrets masked), the SDK and the other
+  read-only binds, its `/tmp` and `$HOME`, and writes in `/tmp` and
+  `$HOME`, without stopping for your approval: as the session starts
+  xbind names those directories to the coding agent in its own setting.
+  OpenCode gets `OPENCODE_PERMISSION`, its `external_directory`
+  permission allowed under each (a variable of its own, beside the LLM
+  connector's `OPENCODE_CONFIG_CONTENT`); Claude Code gets them as its
+  working directories (ACP `additionalDirectories`); Codex, which already
+  reads everywhere and writes `/tmp`, gets your `$HOME` as a writable
+  root; Gemini CLI, which refuses such a read rather than asking, gets
+  the SDK and `/tmp` as include directories — not the workspace root or
+  `$HOME`, which its search without a path would walk. It is no bypass,
+  and these still ask: everything a mode that asks before edits and
+  commands asks (Claude Code `default`, Codex `read-only`, Gemini
+  `default`); OpenCode before it reads a `.env` file; a read of the
+  sandbox's system files (`/usr`, `/etc`), since OpenCode's permission
+  covers reads and writes alike. Gemini CLI still refuses the workspace
+  root and `$HOME` to its file tools. With isolation off — the agent on
+  the host — nothing is loosened. For OpenCode the variable is merged
+  over the whole config's top-level `permission`, yours and the tile's
+  `opencode.json` included, so neither keeps these directories asking;
+  an agent's own (`agent.build.permission`) still does.
 - **your files, in its sandbox.** A prompt can carry attachments — a
   screenshot, a photo, a log, a PDF (`POST
   /api/xbin/term/sessions/<id>/prompt {text, attachments}`, up to 10 files,

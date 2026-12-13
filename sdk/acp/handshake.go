@@ -36,6 +36,8 @@ func (c *Client) handshake() error {
 	if init.AgentCapabilities != nil && init.AgentCapabilities.PromptCapabilities != nil {
 		c.promptCaps = *init.AgentCapabilities.PromptCapabilities
 	}
+	c.moreDirs = init.AgentCapabilities != nil && init.AgentCapabilities.SessionCapabilities != nil &&
+		init.AgentCapabilities.SessionCapabilities.AdditionalDirectories != nil
 	c.steering = steeringSupported(init.Meta)
 	c.authMethods = init.AuthMethods
 	c.initialized = true
@@ -65,6 +67,7 @@ func (c *Client) handshake() error {
 // requested mode and options; idle once open.
 func (c *Client) openSession(ctx context.Context) error {
 	var sess SessionNewResult
+	dirs := c.sessionDirs()
 	if c.cfg.ResumeID != "" {
 		// resume: reopen the agent's earlier session — it streams the prior
 		// turns back as session/update (they land in the log like live ones,
@@ -75,7 +78,8 @@ func (c *Client) openSession(ctx context.Context) error {
 		}
 		var ld SessionLoadResult
 		c.replaying.Store(true) // cleared by the read loop on the load's answer
-		err := c.conn.CallCtx(ctx, MSessionLoad, SessionLoadParams{SessionID: c.cfg.ResumeID, Cwd: c.cfg.Cwd, MCPServers: []any{}, Meta: c.cfg.Provider.SessionMeta}, &ld)
+		err := c.conn.CallCtx(ctx, MSessionLoad, SessionLoadParams{SessionID: c.cfg.ResumeID, Cwd: c.cfg.Cwd, AdditionalDirectories: dirs,
+			MCPServers: []any{}, Meta: c.cfg.Provider.SessionMeta}, &ld)
 		if err != nil {
 			c.replaying.Store(false)
 			if re := (*Error)(nil); errors.As(err, &re) && !IsAuthRequired(err) && !IsAuthRefused(err) {
@@ -85,7 +89,8 @@ func (c *Client) openSession(ctx context.Context) error {
 			return fmt.Errorf("session/load: %w", c.authHint(deadlineHint(err, "reopen the session")))
 		}
 		sess = SessionNewResult{SessionID: c.cfg.ResumeID, Modes: ld.Modes, ConfigOptions: ld.ConfigOptions}
-	} else if err := c.conn.CallCtx(ctx, MSessionNew, SessionNewParams{Cwd: c.cfg.Cwd, MCPServers: []any{}, Meta: c.cfg.Provider.SessionMeta}, &sess); err != nil {
+	} else if err := c.conn.CallCtx(ctx, MSessionNew, SessionNewParams{Cwd: c.cfg.Cwd, AdditionalDirectories: dirs, MCPServers: []any{},
+		Meta: c.cfg.Provider.SessionMeta}, &sess); err != nil {
 		return fmt.Errorf("session/new: %w", c.authHint(deadlineHint(err, "open a session")))
 	}
 	c.mu.Lock()
@@ -134,6 +139,23 @@ func (c *Client) openSession(ctx context.Context) error {
 	}
 	c.setStatus(StatusIdle, "")
 	return nil
+}
+
+// sessionDirs are Config.Dirs for session/new and session/load: nil for an
+// agent that didn't advertise additionalDirectories (an agent may refuse a
+// field it doesn't know), which the log says once.
+func (c *Client) sessionDirs() []string {
+	if len(c.cfg.Dirs) == 0 {
+		return nil
+	}
+	c.mu.Lock()
+	more := c.moreDirs
+	c.mu.Unlock()
+	if !more {
+		c.logf("the agent takes no additional directories: %d not sent", len(c.cfg.Dirs))
+		return nil
+	}
+	return append([]string(nil), c.cfg.Dirs...)
 }
 
 // modeOptionIs: the session has no modes of its own, and its config option

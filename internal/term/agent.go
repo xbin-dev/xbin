@@ -27,6 +27,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -532,9 +533,15 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	// The agent's env: the sandbox env (with the per-user $HOME the CLI reads
 	// its login from) plus the provider's own non-secret knobs. No API keys —
 	// the CLI authenticates from its home, exactly as a shell terminal does.
+	// In a sandbox, what tells the CLI the directories the sandbox bounds
+	// goes with it, in its env, argv or session/new (agentreach.go).
+	reach := m.agentReach(prov, homeDir)
 	agentEnv := append([]string(nil), env...)
 	for _, k := range sortedKeys(prov.Env) {
 		agentEnv = append(agentEnv, k+"="+prov.Env[k])
+	}
+	for _, k := range sortedKeys(reach.Env) {
+		agentEnv = append(agentEnv, k+"="+reach.Env[k])
 	}
 	spawn := func(ctx context.Context, cfg agent.Config) (*agent.Process, error) {
 		llm, err := m.llmSpawn(o, prov, cfg.Env) // the connector's environment, settled by the host (llmhook.go)
@@ -549,7 +556,8 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		}
 		return &agent.Process{Stdin: stdin, Stdout: stdout, Stderr: stderr, Kill: s.kill}, nil
 	}
-	cfg := agent.Config{Provider: prov, Mode: mode, Options: options, ResumeID: resumeID, Cwd: start, Env: agentEnv, Argv: prov.Argv, Spawn: spawn,
+	cfg := agent.Config{Provider: prov, Mode: mode, Options: options, ResumeID: resumeID, Cwd: start, Dirs: reach.Dirs, Env: agentEnv,
+		Argv: append(slices.Clip(prov.Argv), reach.Args...), Spawn: spawn,
 		Perms: st.perms, Version: Version, Log: st.logf, Meta: map[string]string{"tile": o.onTile(rel)},
 		// a session a person's workspace agent opened: its mode is the one
 		// its person approved, and no option may move it (an agent's config

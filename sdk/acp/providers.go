@@ -96,6 +96,11 @@ type Provider struct {
 	// nil: it can't be (gemini speaks Google's wire only). Shared:
 	// read-only.
 	Connector *Connector `json:"-"`
+	// Reach is how the CLI is told the directories a sandbox bounds outside
+	// its working directory, so that it doesn't stop to ask about them
+	// (reach.go: ReachSetup renders it for one session in a sandbox). nil:
+	// nothing to tell it. Shared: read-only.
+	Reach *Reach `json:"-"`
 }
 
 // Key is one environment variable a CLI takes a credential from.
@@ -158,7 +163,7 @@ var catalog = []Provider{
 		// the long-lived token and Keys where a saved credential goes (D179)
 		LoginCmd: "claude auth login", Bins: []string{"claude-agent-acp", "claude"}, AutoMode: "acceptEdits",
 		Mint: claudeSetupToken, Keys: claudeKeys, LoginFiles: []string{`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json`},
-		ApproveMode: "default", PlanMode: "plan", Connector: claudeConnector,
+		ApproveMode: "default", PlanMode: "plan", Connector: claudeConnector, Reach: claudeReach,
 		// its ExitPlanMode approval's options (claude-agent-acp 0.81)
 		OptionModes: map[string]string{"exit-plan-default": "default", "exit-plan-accept-edits": "acceptEdits",
 			"exit-plan-clear-accept-edits": "acceptEdits", "exit-plan-auto": "auto", "exit-plan-clear-auto": "auto",
@@ -174,17 +179,17 @@ var catalog = []Provider{
 		AuthFile:    `${CODEX_HOME:-$HOME/.codex}/auth.json`,
 		KeyHome:     &KeyHome{Env: "CODEX_HOME", Dir: `$HOME/.codex`, File: "auth.json"},
 		LoginFiles:  []string{`${CODEX_HOME:-$HOME/.codex}/auth.json`},
-		ApproveMode: "read-only", PlanMode: "read-only", Connector: codexConnector},
+		ApproveMode: "read-only", PlanMode: "read-only", Connector: codexConnector, Reach: codexReach},
 	{ID: "gemini", Name: "Gemini CLI", Driver: "acp", Argv: []string{"gemini", "--acp"}, Login: "gemini (then choose Login with Google)",
 		Modes: []Mode{{ID: "default", Name: "Ask before acting"}, {ID: "autoEdit", Name: "Auto edit"}, {ID: "plan", Name: "Plan"},
 			{ID: "yolo", Name: "Auto-approve everything", Explicit: true}},
 		LoginCmd: "NO_BROWSER=true gemini", Bins: []string{"gemini"}, AutoMode: "autoEdit",
 		Keys:        []Key{{Env: "GEMINI_API_KEY", Label: "Gemini API key", Kind: "api-key"}},
 		LoginFiles:  []string{`$HOME/.gemini/oauth_creds.json`},
-		ApproveMode: "default", PlanMode: "plan"},
+		ApproveMode: "default", PlanMode: "plan", Reach: geminiReach},
 	{ID: "opencode", Name: "OpenCode", Driver: "acp", Argv: []string{"opencode", "acp"}, Login: "opencode auth login",
 		LoginCmd: "opencode auth login", Bins: []string{"opencode"},
-		LoginFiles: []string{`${XDG_DATA_HOME:-$HOME/.local/share}/opencode/auth.json`}, Connector: opencodeConnector,
+		LoginFiles: []string{`${XDG_DATA_HOME:-$HOME/.local/share}/opencode/auth.json`}, Connector: opencodeConnector, Reach: opencodeReach,
 		// the provider keys opencode reads from its environment
 		Keys: []Key{{Env: "ANTHROPIC_API_KEY", Label: "Anthropic API key", Kind: "api-key", Prefix: "sk-ant-"},
 			{Env: "OPENROUTER_API_KEY", Label: "OpenRouter API key", Kind: "api-key", Prefix: "sk-or-"},
@@ -224,7 +229,9 @@ func Providers() []Provider { return append([]Provider(nil), catalog...) }
 // --no-default-mode in argv its entry names no default, approve or plan
 // mode (a start that names no mode opens as the agent opens itself), its
 // one asking mode in AskModes; with --no-asking-mode, none that asks
-// either — as OpenCode's entry is.
+// either — as OpenCode's entry is. With --reach in argv it has a Reach: a
+// sandboxed session's directories as additionalDirectories, and in
+// FAKEACP_REACH (joined by ':'), for a test to read.
 func Fake(argv []string) Provider {
 	p := Provider{ID: "fake", Name: "Fake agent (tests)", Driver: "acp", Argv: append([]string(nil), argv...),
 		Modes:       []Mode{{ID: "ask", Name: "Ask before acting"}, {ID: "auto", Name: "Auto"}, {ID: "yolo", Name: "Yolo", Explicit: true}},
@@ -253,6 +260,12 @@ func Fake(argv []string) Provider {
 	if slices.Contains(argv, "--no-asking-mode") {
 		// …or as OpenCode's entry is: no default mode, and none xbin can vouch asks (D250 review M2)
 		p.DefaultMode, p.ApproveMode, p.PlanMode, p.AskModes = "", "", "", nil
+	}
+	if slices.Contains(argv, "--reach") {
+		p.Reach = &Reach{setup: func(d SandboxDirs) ReachSetup {
+			all := d.all()
+			return ReachSetup{Dirs: all, Env: map[string]string{"FAKEACP_REACH": strings.Join(all, ":")}}
+		}}
 	}
 	return p
 }

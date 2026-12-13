@@ -82,8 +82,16 @@ type InitializeResult struct {
 // means session/load can reopen one of its earlier sessions by id — the
 // resume path; without it a past session is read-only history.
 type AgentCapabilities struct {
-	LoadSession        bool                `json:"loadSession,omitempty"`
-	PromptCapabilities *PromptCapabilities `json:"promptCapabilities,omitempty"`
+	LoadSession         bool                 `json:"loadSession,omitempty"`
+	PromptCapabilities  *PromptCapabilities  `json:"promptCapabilities,omitempty"`
+	SessionCapabilities *SessionCapabilities `json:"sessionCapabilities,omitempty"`
+}
+
+// SessionCapabilities is what the agent takes beyond the baseline session
+// methods; of it, this client reads additionalDirectories ({}: session/new
+// and session/load take additionalDirectories — Config.Dirs).
+type SessionCapabilities struct {
+	AdditionalDirectories *struct{} `json:"additionalDirectories,omitempty"`
 }
 
 // PromptCapabilities is what a prompt may carry beyond text and
@@ -140,9 +148,12 @@ type SteerResult struct {
 }
 
 type SessionNewParams struct {
-	Cwd        string         `json:"cwd"`
-	MCPServers []any          `json:"mcpServers"`
-	Meta       map[string]any `json:"_meta,omitempty"` // Provider.SessionMeta (e.g. claude's thinking display)
+	Cwd string `json:"cwd"`
+	// AdditionalDirectories are more roots of the session beside Cwd
+	// (Config.Dirs), each absolute; only to an agent that advertises them.
+	AdditionalDirectories []string       `json:"additionalDirectories,omitempty"`
+	MCPServers            []any          `json:"mcpServers"`
+	Meta                  map[string]any `json:"_meta,omitempty"` // Provider.SessionMeta (e.g. claude's thinking display)
 }
 
 type SessionNewResult struct {
@@ -155,10 +166,11 @@ type SessionNewResult struct {
 // the same cwd). The agent streams the prior turns back as session/update
 // notifications before it answers; then the session is live like a new one.
 type SessionLoadParams struct {
-	SessionID  string         `json:"sessionId"`
-	Cwd        string         `json:"cwd"`
-	MCPServers []any          `json:"mcpServers"`
-	Meta       map[string]any `json:"_meta,omitempty"`
+	SessionID             string         `json:"sessionId"`
+	Cwd                   string         `json:"cwd"`
+	AdditionalDirectories []string       `json:"additionalDirectories,omitempty"` // as session/new's
+	MCPServers            []any          `json:"mcpServers"`
+	Meta                  map[string]any `json:"_meta,omitempty"`
 }
 
 type SessionLoadResult struct {
