@@ -5366,3 +5366,38 @@ here: cut from the old end, never reword.
   - In a container the kernel files are the image's: the answer is
     unknown. A pending reboot is a warning in `bx doctor`, never a
     failure: the host's operator decides when to reboot.
+
+- **D311 — A session a terminal's token opens is capped at that terminal**
+  (2026-12-13; the red-team feedback: "The terminal token could create
+  another agent session […] Add rate limits and tests ensuring no
+  network/API scope can be inherited implicitly"). A shell's own token
+  (`bx agent` in a terminal) keeps opening agent sessions; who may is
+  unchanged (docs/compat.md, docs/bx.md). Reading the route for what such
+  a session gets found two things taken from the PERSON's grants instead
+  of from the terminal that opened it: with no `net` named the session
+  got the person's default scope — an internet-reaching agent beside a
+  terminal its person had narrowed to one network set, which that
+  terminal's token can prompt — and any GPU asked for. Now
+  (`internal/term/sessiontoken.go`) the session has its minter's ceiling:
+  no `net` named takes the terminal's scope and a scope it doesn't reach
+  becomes the terminal's own (offline, an owner's set under the owner
+  scope, and anything under host count as within); no GPU the terminal
+  lacks; the real home only where the terminal has it (D255); always the
+  restricted tier; 403 once the terminal has ended. xbind's own restart
+  of such a session is capped at the session it replaces.
+  - **Limits per token**: 32 opens a minute (429 with Retry-After) and 31
+    sessions open at a time — every session a person may have besides
+    the terminal itself, so the live cap refuses nothing the person's own
+    32 didn't. The per-minute limit is the new control: sessions cannot
+    be opened and ended in a loop, each a sandbox to build. (The first
+    draft's 16 and 20 would have refused a script starting twenty runs
+    from one shell, which worked.) xbind's own restarts and credentials a
+    person holds are exempt.
+  - Rejected: **a separate "may open sessions" capability bit** — it
+    breaks documented `bx agent` in terminals, and with the caps a
+    session the token opens has nothing its own shell lacks.
+  - Open: the session opens on the whole tile where the terminal was
+    opened in a subdirectory of it; the default deployment target is the
+    primary, not the terminal's; where an admin switched the LLM
+    connector off for terminals and on for agents, a terminal reaches it
+    through an agent it opens (metered to the same person).
