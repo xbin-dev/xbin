@@ -950,8 +950,10 @@ func (rw *RootWork) replacesAll(p string) bool {
 // It is read beneath the workspace: one that leaves it through a symlink is
 // an error, and none of its lines reach a build.
 func ReadRootWork(root string) (*RootWork, error) {
+	rootWorkMu.Lock() // GoWork writes it in place: never read half written
 	f, err := fsutil.OpenBeneath(root, "go.work")
 	if err != nil {
+		rootWorkMu.Unlock()
 		if os.IsNotExist(err) {
 			return nil, nil
 		}
@@ -959,6 +961,7 @@ func ReadRootWork(root string) (*RootWork, error) {
 	}
 	b, ok := readCapped(f, modFileMax)
 	f.Close()
+	rootWorkMu.Unlock()
 	if !ok {
 		return nil, fmt.Errorf("the workspace's go.work can't be read")
 	}

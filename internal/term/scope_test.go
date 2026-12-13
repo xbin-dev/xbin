@@ -249,8 +249,8 @@ func TestStageView(t *testing.T) {
 
 // A live view's go.work follows the workspace (D166: its go line is the
 // modules', and the go command refuses one below a module it uses):
-// RefreshViews re-renders it over the components the view binds, and a
-// dropped view is neither written nor kept.
+// RefreshViews re-renders it, in place, over the components the view
+// binds, and a dropped view is neither written nor kept.
 func TestRefreshViews(t *testing.T) {
 	root := t.TempDir()
 	goLine := "1.24"
@@ -277,10 +277,19 @@ func TestRefreshViews(t *testing.T) {
 		return string(b)
 	}
 
+	staged, err := os.Stat(filepath.Join(dir, "go.work"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	goLine = "1.26.0" // a builtin updated, a go.mod raised
 	m.RefreshViews()
 	if got := read(); got != "go 1.26.0\n\nuse ./apps/mine\n" {
 		t.Errorf("refreshed go.work:\n%s", got)
+	}
+	// in place: the session's read guard granted reading the staged file by
+	// its inode, so one renamed over it would read as EACCES there
+	if fi, err := os.Stat(filepath.Join(dir, "go.work")); err != nil || !os.SameFile(staged, fi) {
+		t.Errorf("RefreshViews replaced the view's go.work (%v): the open session can no longer read it", err)
 	}
 	if last := asked[len(asked)-1]; strings.Join(last, " ") != "apps/mine apps/friend" {
 		t.Errorf("rendered over %v, want the components the view binds", last)

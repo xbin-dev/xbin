@@ -450,12 +450,22 @@ that:
   password hashes, and other agents' credentials are unreadable regardless of
   the mount. (seccomp can't do this — it can't see an `open`'s path argument;
   Landlock enforces on the resolved path.) Directory listing, execution, and
-  writes are untouched. *Collateral:* outside the workspace the guard allows
-  reading what exists when the session starts, so a file created or moved
-  during the session directly into `/`, or into a directory above the
-  workspace, can't be read (`EACCES`) until the next session. The same goes
-  for anything in a new directory made there. `$HOME`, the tile's dir, `/tmp`
-  and the other existing directories are unaffected. The guard also
+  writes are untouched. *Collateral:* where the guard can't allow a whole
+  directory — directly in `/`, in each directory above the workspace, and
+  at the workspace root itself (a rule on the root would cover the secrets,
+  so each root file and top-level directory is allowed on its own) — it
+  allows reading what exists when the session starts. A file created or
+  moved there during the session, one replaced there by renaming another
+  over it, and anything in a new directory made there can't be read
+  (`EACCES`) until the next session. The root files xbind regenerates —
+  `go.work`, and a restricted terminal's filtered copy — it rewrites in
+  place, so they stay readable; the workspace `xbin.json`, which xbind
+  replaces whole whenever the workspace manifest changes (a grant, a
+  network binding, a tile's lifecycle state), doesn't, and neither does a
+  tile made directly at the root (a new top-level directory). `$HOME`, the
+  tile's dir, `/tmp` and the other existing directories — an existing
+  top-level one, such as `apps/`, with the tiles made in it later — are
+  unaffected. The guard also
   explicitly grants *reparenting* (`LANDLOCK_ACCESS_FS_REFER`) on every path
   it allows reading: on an ABI-2+ kernel, enforcing any Landlock ruleset
   otherwise denies cross-directory `rename`/`link` with `EXDEV` — which would

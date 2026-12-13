@@ -663,7 +663,13 @@ signals and the exit code; everything else is `boot.Run(ctx, cfg)`.
   temp, fsync, rename, fsync dir; the temp name `.<name>.<random>.tmp` is
   ignored by the workspace watcher). `WriteFileAtomicIn` creates the parent
   first. A plain `os.WriteFile` is for content that is not state: a
-  scaffold file being seeded, a clone's rewritten source.
+  scaffold file being seeded, a clone's rewritten source. A file xbind
+  generates at the workspace root for terminals to read (`go.work`, a
+  restricted view's copy) is rewritten with `fsutil.WriteFileInPlace`
+  instead, only when it changed: the terminal read guard allows a root
+  file by its inode, so one renamed over it is unreadable in every open
+  session (isolation.md → read guard). Only a file whose next generation
+  repairs a torn write may be written so.
 - **The broker is being split into planes** (D63). `internal/obs` was
   the first: tile status reports, per-user prefs and backend logs as a
   `Plane` whose fields are exactly the answers it needs from the rest
