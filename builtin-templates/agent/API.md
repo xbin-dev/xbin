@@ -4293,7 +4293,27 @@ only what the writing session holds.
 one: `boot.js` — on a sealed component's path (`xbin/<name>`) only, once the
 kit is there — asks `GET /ws/state` and, when it answers `mode:
 "workspace"`, loads `ws/page.js` in place of `agent.js`; anywhere else
-nothing more is asked and the normal page loads as before. It is a small
+nothing more is asked and the normal page loads as before. **While it
+starts** (a first start builds and starts the person's backend, and xbind
+holds that request meanwhile — seconds), the page on a sealed path is
+already the workspace agent's: `index.html` hides its normal shell there
+before anything paints (its style keys on the `<meta name="xbin-component">`
+xbind's injection puts in `<head>`; `boot.js` shows the shell again only
+when the answer is the normal page, `data-agent-page="normal"`), and
+`boot.js` draws `ws/loading.js` the moment it runs: the page's strip and
+conversation as inert placeholders, one status line with the live line
+("Starting your workspace agent…"; after 20 s that it takes longer and
+why; no connection, or xbind's refusal, in words with Try again; the page's
+module failing to load, with Reload) and a real message box with Send
+waiting. `pageMode()` asks again, backing off to at most 4 s between
+tries, until an answer decides — a 404 or a 200 — never "normal" because
+the start was slow (the native view keeps its four tries). `ws/page.js`
+draws nothing until it has the state, the sessions and the session in view
+(or a failure for its banner), then takes over in one swap: what was typed
+is that session's draft, with its caret and the focus, after an IME
+composition in progress has ended; the strip and the box stay where they
+were. A later session switch keeps its own "Loading…". On a normal
+instance none of this happens. It is a small
 tree of its own over the same models (`model/session.js`, `model/fold.js`,
 `chat-window.js`): the session in view and its switcher; the scope chip
 (xbin's connection line and the model) and its panel — the full view, blocked
@@ -4339,7 +4359,9 @@ A message in is taken only from the framing window, and read strictly (a
 path, a short name). Paused, the composer takes nothing ("Resume to send a
 message"); resuming is the chrome's. `globalThis.wsAgentPage.testApi()` is
 what the browser scripts read (`test/ws-page.mjs`, `ws-scope.mjs`,
-`ws-states.mjs`, against `test/ws-stub.mjs`).
+`ws-states.mjs`, `ws-loading.mjs`, against `test/ws-stub.mjs`; its
+`loading` is true until the page took over from the loading state, and
+its `sel` — the session in view — is null until then).
 
 **The native view** (`native/ws.js`; D233). In the xbin app the agent's
 conversation is drawn with platform controls: `native.js` asks the same

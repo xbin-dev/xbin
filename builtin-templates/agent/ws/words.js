@@ -16,7 +16,7 @@ import { nameOf } from '../model/harness.js';
  *   narrow           below this width (px) the scope chip shortens to "14 connected · 6 not"
  *   tick             how often running times move (ms) — a running time is the only progress shown (no animation)
  */
-export const CHOICES = Object.freeze({ starterSends: false, typeWhilePaused: false, sessionCap: 0, offlineAfterMs: 3000, narrow: 420, tick: 1000 });
+export const CHOICES = Object.freeze({ starterSends: false, typeWhilePaused: false, sessionCap: 0, offlineAfterMs: 3000, narrow: 420, tight: 560, tick: 1000 });
 
 /** W — fixed words of the page (the copy deck's, sentence case). */
 export const W = Object.freeze({

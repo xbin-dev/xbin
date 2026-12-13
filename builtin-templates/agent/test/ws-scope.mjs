@@ -51,7 +51,9 @@ const seed = () => ({
 {
   const { ctx, page, errors } = await openWs(browser, seed());
   const chip = await page.$eval('.wsp-chip', (b) => ({ t: [...b.querySelectorAll('.seg')].map((x) => x.textContent.trim()).join(' | '), label: b.getAttribute('aria-label'), exp: b.getAttribute('aria-expanded') }));
-  ok('the chip: connected, not connected, the model', chip.t === '3 tiles · 2 orgs | 3 not connected | web | big', JSON.stringify(chip)); // (the stub's web asks: D239)
+  // (the stub's web asks: D239. 432 px with the tile agents' control beside it in the strip: the chip's short words —
+  // CHOICES.tight —, its label the whole sentence as ever)
+  ok('the chip: connected, not connected, the model', chip.t === '3 connected | 3 not | web | big' && /^Scope: 3 tiles in 2 orgs connected, 3 not connected\. Model big\./.test(chip.label), JSON.stringify(chip));
   ok('…one element for a screen reader', chip.label === 'Scope: 3 tiles in 2 orgs connected, 3 not connected. Model big. Reads web pages you approve.' && chip.exp === 'false', JSON.stringify(chip));
   await page.click('.wsp-chip');
   await until(async () => !!(await page.$('.wsp-tree')));

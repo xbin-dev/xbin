@@ -111,6 +111,7 @@ const PASSES = {
   assistPanel: { on: ['plain', 'light'] },
   codeAssist: { on: ['plain', 'light'] },
   wsAgentPage: { on: ['iso'] },
+  wsAgentLoad: { on: ['iso'] },
   importAgent: { on: ['iso'] },
   journeyManual: { on: ['own'] },
   journeyAgent: { on: ['own'] },

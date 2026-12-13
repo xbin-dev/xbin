@@ -293,6 +293,27 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   /ws/sessions/{id}/cards` requests (its API.md §Workspace mode;
   [workspace-agent.md](/docs/workspace-agent.md) §The agent's page). A
   workspace made by an earlier release gains the column when it opens.
+- workspace agent, agent template: **the workspace agent's page while it
+  starts**. On its first open (a person's backend is built or started, and
+  xbind holds the page's `GET /ws/state` meanwhile) the page showed the
+  agent template's normal page for seconds — a message box whose text was
+  then thrown away — and, when the start failed four times in a row,
+  loaded the normal page for good. Now, on a system component's path
+  (`xbin/<name>`), `index.html` never shows its normal shell (it keys on
+  the `<meta name="xbin-component">` xbind's injection puts in `<head>`),
+  and `boot.js` draws the workspace agent's page in grey at once
+  (`ws/loading.js`): inert placeholders, a status line with the live line
+  ("Starting your workspace agent…"; after 20 s, that it takes longer and
+  why; no connection or xbind's refusal in words with Try again) and a
+  message box to type into. `pageMode()` keeps asking, at most 4 s apart,
+  until an answer decides (a 404 or a 200); the native view keeps its
+  four tries. The page takes over in one swap once it has the state, the
+  sessions and the session in view: what was typed is the session's draft,
+  with its caret and the focus, after an IME composition has ended. A
+  normal instance of the template is unchanged (nothing hidden, nothing
+  more loaded), and an instance's older `index.html` with this `boot.js`,
+  or the reverse, works as before ([workspace-agent.md](/docs/workspace-agent.md)
+  §The agent's page; the template's `API.md` §Workspace mode → The page).
 
 ## 2026-12-12
 
