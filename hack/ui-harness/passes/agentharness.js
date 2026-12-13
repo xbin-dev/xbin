@@ -484,10 +484,15 @@ async function controls(a, check, conv, dialogs) {
   check(/steered into Fake agent \(tests\)'s running turn: use tabs/.test(sn), `Enter: steered into the running turn, and said so (${sn})`);
   // ⌘⏎ interrupts, then the message is the next prompt
   await say(a, 'slow');
-  await until(a, () => [...document.querySelectorAll('#timeline .msg.assistant.live')].some((e) => /tick/.test(e.textContent)), null, 10000).catch(() => {});
+  // ⌘⏎ cuts a turn that is running: before the page has one (Stop shown, the
+  // agent's first words in), the key is Enter's usual send and the message
+  // waits behind the whole slow turn. On a loaded machine that start takes
+  // longer than the 10 s this wait once gave up after, silently.
+  await until(a, () => !document.getElementById('stop').hidden &&
+    [...document.querySelectorAll('#timeline .msg.assistant.live')].some((e) => /tick/.test(e.textContent)), null, 60000);
   await a.fill('#msg', 'after the interrupt');
   await a.press('#msg', 'Control+Enter');
-  await answered(a, 'echo: after the interrupt', 30000);
+  await answered(a, 'echo: after the interrupt', 60000);
   await resting(a);
   const tail = (await text(a, '#timeline .msg')).slice(-4).join(' | ');
   check(!/tick 9/.test(tail), `⌘⏎: the slow turn was cut short, the message answered next (${tail.slice(0, 200)})`);
