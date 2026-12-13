@@ -64,6 +64,7 @@ func Launch(s *Spec) (*exec.Cmd, *Handle, error) {
 	if s.VM != nil || s.Bare {
 		s.FuseOverlay = "" // a bare tmpfs root (a VM sandbox's too), no overlay
 	}
+	s.applyTerminalHardening()
 	s.Debug = s.Debug || os.Getenv("XBIN_SANDBOX_DEBUG") != ""
 	if s.VM != nil && s.Debug {
 		s.VM.Debug = true // the shim echoes the guest console and its timings

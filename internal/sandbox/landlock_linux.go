@@ -25,8 +25,15 @@ import (
 // *contents* (the owner token, vault, password hashes, other users' agent
 // credentials) is denied at the kernel, independent of the mount. Directory
 // listing, execution, and writes are untouched (the read-only bind already
-// scopes writes), so collateral is near zero. Best-effort: a kernel without
-// Landlock is a silent no-op (the masks + mount guard remain).
+// scopes writes), so collateral is near zero. A kernel without Landlock has
+// no read guard: the terminal guard's frozen mount table is then the one
+// layer, and xbind says so at boot and in the admin console (an operator may
+// require the guard: XBIN_REQUIRE_READ_GUARD).
+//
+// Enforcing ANY Landlock ruleset also scopes ptrace: the session may not
+// trace, or read /proc/<pid>/fd of, a process outside its domain — which is
+// every process the init started before the guard, the root's fuse-overlayfs
+// first (terminalDropCaps says what its descriptors lead to).
 //
 // LANDLOCK_ACCESS_FS_REFER (ABI ≥ 2) MUST be handled too, or the guard silently
 // breaks every cross-directory rename/link in the sandbox. Once ANY Landlock
@@ -51,6 +58,8 @@ func DetectProtections() Protections {
 	if abi := landlockABI(); abi > 0 {
 		p.Landlock, p.LandlockABI = true, abi
 	}
+	p.ReadGuardRequired = terminalHardening.requireReadGuard.Load()
+	p.WideSurface = terminalHardening.wideSurface.Load()
 	return p
 }
 
@@ -65,8 +74,9 @@ func landlockABI() int {
 }
 
 // installReadGuard applies the read guard for g. Requires no_new_privs (the
-// init sets it). Returns nil (no-op) when Landlock is unavailable — the caller
-// treats the guard as best-effort defense in depth.
+// init sets it). Returns nil (no-op) when Landlock is unavailable, which the
+// caller decides about (Spec.ReadGuardRequired); an error is a kernel with
+// Landlock that did not take the ruleset, and the session's start fails on it.
 func installReadGuard(g *ReadGuardSpec) error {
 	abi := landlockABI()
 	if g == nil || g.Root == "" || g.Root == "/" || abi < 1 {

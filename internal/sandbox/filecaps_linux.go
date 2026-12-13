@@ -42,7 +42,7 @@ func fileCapsLockdown() error {
 	if err := dropCapsExcept(fileCaps()); err != nil {
 		return fmt.Errorf("file caps: %w", err)
 	}
-	if err := installFilter(func(arch uint32) []bpf.Instruction { return denyProgram(arch, fileCapsDeny(), false) }); err != nil {
+	if err := installFilter(func(arch uint32) []bpf.Instruction { return denyProgram(arch, fileCapsDeny()) }); err != nil {
 		return fmt.Errorf("file-caps seccomp: %w", err)
 	}
 	return nil

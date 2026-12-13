@@ -241,10 +241,11 @@ func vmLockdown() error {
 	if err := dropCapsExcept(vmCaps()); err != nil {
 		return must(err, "vm caps")
 	}
-	if err := installFilter(func(arch uint32) []bpf.Instruction { return denyProgram(arch, vmDeny(), false) }); err != nil {
+	if err := installFilter(func(arch uint32) []bpf.Instruction { return denyProgram(arch, vmDeny()) }); err != nil {
 		return must(err, "vm seccomp")
 	}
-	if err := installMountGuard(); err != nil {
+	// the mount part alone: what the VMM asks of the kernel is not a terminal's
+	if err := installTerminalGuard(false); err != nil {
 		return must(err, "vm mount guard")
 	}
 	return nil

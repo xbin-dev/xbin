@@ -27,7 +27,7 @@ func TestFileCapsProfile(t *testing.T) {
 	if !ok {
 		t.Skipf("no audit arch for GOARCH=%s", runtime.GOARCH)
 	}
-	vm, err := bpf.NewVM(denyProgram(arch, fileCapsDeny(), false))
+	vm, err := bpf.NewVM(denyProgram(arch, fileCapsDeny()))
 	if err != nil {
 		t.Fatal(err)
 	}
