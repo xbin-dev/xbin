@@ -5471,10 +5471,35 @@ here: cut from the old end, never reword.
   - Consequences: a top-level OpenCode `permission` in a tile's or
     person's config no longer keeps a directory asking; a narrower rule
     after its `"*"` key, or an agent-level permission, still does.
+  - **Codex** (the owner on its modes: "use whatever mode produces best
+    user UX"). Read from codex-acp 1.13.1 and run offline against codex
+    0.156.1: none of its modes asks before every edit and command —
+    `read-only` ("Ask for approval") edits and runs in its directory
+    unasked wherever its own sandbox works. Its own sandbox (bubblewrap)
+    cannot start inside xbind's, so there `read-only` asks for every
+    action and `agent` hands each to a guardian model (issue K,
+    plans/wsagent/real-model-feedback-2026-11-17.md). So the catalog
+    names no asking mode for Codex (no ApproveMode, PlanMode or AskModes,
+    as OpenCode's entry), and in a confined sandbox
+    (`Provider.InSandbox` / `Confined()`, which xbind serves when
+    isolation is on) Codex starts and works in `agent-full-access`: that
+    mode lifts only Codex's own sandbox, and inside xbind's it is an
+    ordinary mode, not a bypass. A person's workspace agent therefore no
+    longer starts Codex unasked: the start goes to the sheet, which says
+    it acts without asking. Rejected: **config overrides** for the
+    sandbox policy (codex-acp sets it per turn from the mode).
+  - **The agent template's harness sessions** (the owner: "should also be
+    hands-off / auto mode"). A coding agent started with no mode named
+    runs in its auto mode unless a person's own setting is approve; the
+    pick is kept as `auto` and resolved against the box at each start
+    (which is how Codex gets full access in a confined box). A box its
+    manager isolates is told `/tmp` and its home are its own; a box whose
+    manager says `confined` — optional and additive in the sandbox
+    contract; coding-sandbox says it for a box on xbind's own runtime
+    with no writable mount — gets the rest (OpenCode's allow, Claude
+    Code's read rule, the confined mode table). An older manager is the
+    conservative answer. A newer template on an older xbind does not
+    build (docs/compat.md says that direction is not promised).
   - Open: Gemini still refuses the workspace root and `$HOME` to its file
-    tools; Codex's own sandbox cannot start inside xbin's, so its
-    commands still ask (issue K, plans/wsagent/real-model-feedback-2026-11-17.md),
-    and codex-acp 1.13's `read-only` mode edits inside the tile without
-    asking although the catalog treats it as the mode that asks before
-    every edit (D250/D251: to be looked at); the agent template's harness
-    sessions, which run in a sandbox manager's boxes, are not covered.
+    tools; issue K itself, and the template's wiring against a live box,
+    were checked in a rig and by unit tests, not in a running xbind.
