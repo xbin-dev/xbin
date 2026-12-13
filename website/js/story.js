@@ -70,7 +70,7 @@ function still(n, clicked = n > 1) {
 function stop() {
   timers.forEach(clearTimeout);
   timers = [];
-  replay.textContent = 'Replay';
+  replay.textContent = reached ? 'Replay' : 'Play';
 }
 // The person's part is short and typed at a person's speed. The pauses between
 // steps are long enough to see what each one made.
@@ -109,16 +109,31 @@ replay.addEventListener('click', () => {
 });
 rail.classList.add('active');
 still(5);
-// It plays once, when it comes into view. Under reduced motion it stands at its end
-// until the visitor asks for the replay or picks a step.
-if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+// It plays once, and not before the whole of it is on screen: the window and its rail
+// where both fit the viewport, the window where only it fits, and where not even it
+// fits (a phone), once the window fills the screen from its top. Until then it waits
+// empty, with Play. Under reduced motion it stands at its end until the visitor asks.
+function whole() {
+  const box = demo.getBoundingClientRect();
+  const high = document.documentElement.clientHeight;
+  const both = rail.getBoundingClientRect().bottom - box.top;
+  const span = both <= high ? both : box.height;
+  return span <= high ? box.top >= -1 && box.top + span <= high + 1 : box.top <= 1 && box.bottom >= high - 1;
+}
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
   still(0);
-  const seen = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
-    seen.disconnect();
-    play();
-  }, { threshold: .3 });
-  seen.observe(demo);
+  stop();
+  const watch = () => {
+    if (timers.length || reached) return unwatch();
+    if (whole()) play();
+  };
+  const unwatch = () => {
+    removeEventListener('scroll', watch);
+    removeEventListener('resize', watch);
+  };
+  addEventListener('scroll', watch, { passive: true });
+  addEventListener('resize', watch);
+  watch();
 }
 
 // Load just the selected product capture. Native disclosure controls also work offline.

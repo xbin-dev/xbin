@@ -85,10 +85,10 @@ element's ring clear of the viewport's top and bottom edges; the era stripe play
 The hero shows one daylight scene: four equal-size panes of glass on parallel
 tracks, seen by a fixed, level camera. Each pane slides along its track and
 lifts slightly; the pointer shifts the panes and moves the sun. Drag the
-artwork horizontally to scrub. Pause and expand sit on its lower right corner;
-Escape leaves the expanded view. There is no scene picker: the page ships the
-panes alone (the two other studies the design branch compared are in git
-history, `git log -- website/img/orbit.webp`). Headline treatment and gallery
+artwork horizontally to scrub. Pause sits on its lower right corner and is the
+only control: there is no scene picker and no full-screen view (the two other
+studies the design branch compared are in git history,
+`git log -- website/img/orbit.webp`). Headline treatment and gallery
 layout are isolated in `css/gallery.css`.
 
 `js/gallery.js` starts the renderer only when the gallery is visible and
@@ -131,9 +131,13 @@ CSS draws every state. The window's classes `s1`…`s5` (and `s2b`, the click)
 say how far the replay is; what a step adds carries `data-at`, and
 `js/story.js` only moves between the states, types the sentence and keeps the
 rail in step. The page ships the window at its end (`s1 … s5`), which is what a
-visitor without JavaScript sees. With it, the replay plays once when the window
-comes into view, then holds; Stop holds the step it reached, a step of the
-rail shows that step's still, and under reduced motion nothing plays until
+visitor without JavaScript sees. With it, the window waits empty (the agent's
+composer with the product's placeholder, the button saying Play) and the replay
+plays once, not before the whole of it is on screen: the window and its rail
+where both fit the viewport, the window alone where only it fits, and on a
+screen shorter than the window, once the window fills it from its top. Then it
+holds; Stop holds the step it reached, a step of the rail shows that step's
+still, and under reduced motion it stands at its end and nothing plays until
 asked. Nothing in it changes the window's size. No workspace, CRM, chat
 service or model is behind it.
 

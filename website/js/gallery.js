@@ -4,14 +4,12 @@ const gallery = document.querySelector('.gallery');
 const stage = gallery.querySelector('.stage');
 const poster = stage.querySelector('img');
 const play = gallery.querySelector('.play');
-const expand = gallery.querySelector('.expand');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const cycle = 14;
 const tau = 2 * Math.PI;
 const saveData = navigator.connection?.saveData || matchMedia('(prefers-reduced-data: reduce)').matches;
 let running = !reduced.matches && !saveData;
 let visible = false;
-let enlarged = false;
 let phase = 0;
 let drag = null;
 let frame = 0;
@@ -115,15 +113,11 @@ function animate(now) {
   if (running) frame = requestAnimationFrame(animate);
 }
 
-function label(button, text, d) {
-  button.title = text;
-  button.setAttribute('aria-label', text);
-  button.querySelector('path').setAttribute('d', d);
-}
-
 function displayState() {
-  if (running) label(play, 'Pause motion', 'M8 4v16m8-16v16');
-  else label(play, 'Play motion', 'M7 5l11 7-11 7z');
+  const text = running ? 'Pause motion' : 'Play motion';
+  play.title = text;
+  play.setAttribute('aria-label', text);
+  play.querySelector('path').setAttribute('d', running ? 'M8 4v16m8-16v16' : 'M7 5l11 7-11 7z');
   const scrubbable = !!render || canSeek();
   stage.classList.toggle('live', scrubbable);
   stage.title = scrubbable ? 'Drag horizontally to scrub' : '';
@@ -230,23 +224,6 @@ reduced.addEventListener('change', () => {
   running = !reduced.matches && !saveData;
   targetX = targetY = 0;
   sync();
-});
-
-function enlarge(on) {
-  enlarged = on;
-  gallery.classList.toggle('expanded', on);
-  for (const element of document.querySelectorAll('body > :not(main,script), main > :not(.hero), .hero-copy')) {
-    element.inert = on;
-  }
-  if (on) label(expand, 'Close scene', 'M5 5l14 14M5 19 19 5');
-  else label(expand, 'Expand scene', 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6');
-  expand.focus({ preventScroll: true });
-  sync();
-}
-expand.title = expand.getAttribute('aria-label');
-expand.addEventListener('click', () => enlarge(!enlarged));
-document.addEventListener('keydown', event => {
-  if (enlarged && event.key === 'Escape') enlarge(false);
 });
 
 stage.addEventListener('pointerdown', event => {
