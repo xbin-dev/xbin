@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+
+	"github.com/xbin-dev/xbin/internal/term"
 )
 
 // A home's skeleton is written by xbind on the host while the home's person
@@ -47,7 +49,7 @@ func TestSeedHomeNeverWritesThroughALink(t *testing.T) {
 			root, err := os.OpenRoot(home)
 			must(t, err)
 			defer root.Close()
-			if err := seedHomeFile(root, ".zshrc", []byte(body)); err != nil {
+			if _, err := seedHomeFile(root, ".zshrc", []byte(body)); err != nil {
 				t.Fatalf("a name that is there is the person's, and no error: %v", err)
 			}
 
@@ -147,5 +149,31 @@ func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// covers D315 — a home born now gets the XDG base directories with its
+// dotfiles, 0755; a home that had sessions (some skeleton file there) is
+// not given them, and nothing in the way is touched.
+func TestSeedHomeSkeletonDirs(t *testing.T) {
+	home := t.TempDir()
+	must(t, seedHomeSkeleton(home))
+	for _, d := range term.HomeDirs {
+		fi := lstatOf(t, filepath.Join(home, d))
+		if !fi.IsDir() || fi.Mode().Perm()&0o700 != 0o700 {
+			t.Fatalf("%s: %v", d, fi.Mode())
+		}
+	}
+	old := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(old, ".bashrc"), []byte("mine"), 0o644))
+	must(t, seedHomeSkeleton(old))
+	if _, err := os.Lstat(filepath.Join(old, ".cache")); err == nil {
+		t.Fatal("a home that had sessions was given the directories")
+	}
+	inway := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(inway, ".cache"), []byte("a file"), 0o600))
+	must(t, seedHomeSkeleton(inway))
+	if b, _ := os.ReadFile(filepath.Join(inway, ".cache")); string(b) != "a file" {
+		t.Fatalf("a file in the way: %q", b)
 	}
 }

@@ -5503,3 +5503,73 @@ here: cut from the old end, never reword.
   - Open: Gemini still refuses the workspace root and `$HOME` to its file
     tools; issue K itself, and the template's wiring against a live box,
     were checked in a rig and by unit tests, not in a running xbind.
+
+- **D315 — A new home is born with its XDG directories, and OpenCode's
+  own are made before it starts: the kernel's ECHILD race on an overlay
+  over FUSE** (2026-12-13; a demo VM on v0.3.94: a plan's "start a tile
+  agent — OpenCode" line, the person's first sandbox session, failed with
+  "the agent did not start: initialize: io: read/write on closed pipe";
+  Codex and then OpenCode started fine a minute later). Not a v0.3.94
+  change: encrypted homes (D254, since v0.3.86).
+  - **Cause**, reproduced: the person's first session makes their
+    encrypted home — a kernel overlay whose upper layer is gocryptfs, a
+    FUSE filesystem. OpenCode 1.18.32 (Bun) makes its directories from
+    several threads at once on its first start; while one thread makes
+    `~/.local` and `~/.local/share`, another's
+    `mkdir(~/.local/share/opencode/log)` gets ECHILD, and OpenCode exits 1
+    in about 0.35 s, before it answers `initialize`. In the kernel
+    (fs/overlayfs): `ovl_instantiate()` copied the FUSE dentry's
+    revalidate flag onto the hashed, still-negative overlay dentry before
+    `ovl_get_inode()` (a FUSE round trip) and `d_instantiate()`; a
+    ref-walk in that window ends in `ovl_dentry_revalidate_common()`'s
+    `WARN_ON(!(flags & LOOKUP_RCU)); return -ECHILD;`. Fixed upstream by
+    75e89c0055c1 "ovl: set the revalidate flags after d_instantiate()"
+    (7.3; backported to 6.18.y, 6.12.y, 6.6.y in November 2026; 7.2.y
+    ended at 7.2.15 without it). Any overlay with a FUSE upper has it:
+    every encrypted home and every tile home in a volume, on such a
+    kernel; it cannot be closed from user space.
+  - **Evidence**: an isolated xbind with `XBIN_TEMP_DEMO` and encrypted
+    homes, a tile from the starter and an OpenCode session at once: 7 of
+    32 first starts on a newborn home failed so (exit 1, the ECHILD line
+    in the session's log); a plaintext home 0 of 2. Without xbind
+    (unshare, gocryptfs, a `userxattr` overlay, `opencode --version` in a
+    fresh $HOME): 27 of 205, 0 of 60 on gocryptfs alone, 0 of 60 on the
+    same overlay over a plain directory. A small C program (one thread
+    makes a fresh directory, four stat it and make a child under it): 212
+    ECHILD in 2000 rounds on the overlay over gocryptfs, 0 on both
+    controls. Kernel here 7.2.15. With this change: 150 of 150 first OpenCode starts on newborn encrypted homes, 0 failures (a pre-fix build in the same session: 4 of 36 failed so).
+  - **What changed**: the agent host makes OpenCode's directories
+    (`internal/agent/host/opencode.go` opencodeDirs: cache/opencode/bin,
+    config/opencode, share/opencode/{log,repos}, state/opencode/locks,
+    under $XDG_… or $HOME), sequentially, before it spawns OpenCode —
+    derived by running the pinned binary to a first session/new in a
+    fresh home; the opt-in `TestSeedHoldsForOpencode` fails when a pin
+    bump makes one more. A new home is born with `.cache`, `.config`,
+    `.local`, `.local/share`, `.local/state` (`term.HomeDirs`): an
+    encrypted home and a tile home in a volume by the seeding run, a
+    plaintext tile's fresh home in its tar, a new plaintext home by
+    exclusive mkdirs (only when every skeleton file was made by that
+    call). A home already seeded is left alone. Its tools made what they
+    use. The other pinned harnesses on a newborn encrypted home, 60
+    first starts each: Claude Code's adapter opened its session 60 of 60; Codex and Gemini answered `initialize` 60 of 60 and refused session/new signed out, as they do; no process ended early and no ECHILD — and the same on the pre-fix build, 30 of 30 each, so none needed directories of its own (their signed-in first turns were not run).
+  - **Words**: a start whose agent exits before `initialize` says how it
+    ended and its last lines (agentstart.go, same day); docs/isolation.md
+    names the kernel behaviour, what a person sees and that running the
+    tool again works.
+  - **No retry** of a failed start by xbind: a second start would have
+    hidden this one (the first made the directories), but it would also
+    hide every deterministic failure behind a doubled delay — a missing
+    command, a refused sandbox, a signed-out agent, an OOM kill that
+    repeats — and an agent that got past `session/new` may have acted.
+    The person's own "start again" is one click, and the error now says
+    why.
+  - **Not taken**: sessions as child user namespaces of the hold, with
+    the gocryptfs mount `allow_other` and no overlay — the home would be
+    FUSE alone (0 hits above). It re-plumbs how every session gets its
+    home (plans/homes/encrypted-homes.md §3.1: a session in a sibling
+    user namespace cannot use the FUSE mount directly; the clone of a
+    kernel overlay is what crosses), for a bug the kernel has fixed.
+  - Open: a tool other than OpenCode that makes a tree from several
+    threads in a new part of an encrypted home can still meet it once on
+    an unfixed kernel; a workspace on a FUSE filesystem (ceph-fuse) under
+    a kernel overlay would have the same race.

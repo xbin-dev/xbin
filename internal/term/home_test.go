@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -1304,7 +1305,7 @@ func waitGone(t *testing.T, m *Manager, id string) {
 	}
 }
 
-// untar extracts a tar stream of regular files into dir, keeping what is
+// untar extracts a tar stream of directories and regular files into dir, keeping what is
 // there (the seed's --skip-old-files): the confined tar's stand-in.
 func untar(r io.Reader, dir string) error {
 	tr := tar.NewReader(r)
@@ -1315,6 +1316,12 @@ func untar(r io.Reader, dir string) error {
 		}
 		if err != nil {
 			return err
+		}
+		if h.Typeflag == tar.TypeDir { // the directories a new home is born with (HomeDirs)
+			if err := os.Mkdir(filepath.Join(dir, h.Name), os.FileMode(h.Mode)); err != nil && !errors.Is(err, fs.ErrExist) {
+				return err
+			}
+			continue
 		}
 		if h.Typeflag != tar.TypeReg || strings.Contains(h.Name, "/") {
 			return errors.New("not a plain file: " + h.Name)

@@ -463,7 +463,21 @@ func (m *Manager) skeleton() map[string][]byte {
 	return nil
 }
 
-// seedScript is the confined run's script: in home, each of names that
+// HomeDirs are the directories a new home is born with, before its first
+// session (D315): the XDG base directories, in the order they are made.
+// Most coding agents make their own directories under them at their first
+// start, several at once; on an overlay whose upper layer is a FUSE
+// filesystem — an encrypted home, a person's home on a tile kept in their
+// volume — a kernel without the fix "ovl: set the revalidate flags after
+// d_instantiate()" can answer such a mkdir with ECHILD while another
+// thread creates the directory above it. Made ahead, one at a time, that
+// much is not left to a race. A home already marked seeded is not seeded
+// again: it has had its sessions, and their tools made what they use.
+var HomeDirs = []string{".cache", ".config", ".local", ".local/share", ".local/state"}
+
+// seedScript is the confined run's script: in home, each of HomeDirs that
+// is not there is made (mode 0755 under umask 022, nothing that is there —
+// a directory, a file, a link — touched), then each of names that
 // is not there — no file, no link, nothing — gets the bytes of
 // skel/<name>, mode 0644 (umask 022). The bytes go into a file of the
 // run's own first, created exclusively (set -C), which is then LINKED to
@@ -471,7 +485,11 @@ func (m *Manager) skeleton() map[string][]byte {
 // concurrent first session's file is never truncated or replaced, a link
 // planted there is not followed — and the run's file goes again.
 func seedScript(home, skel string, names []string) string {
-	script := "umask 022; set -C; cd '" + home + "' || exit 1; for f in"
+	script := "umask 022; set -C; cd '" + home + "' || exit 1; for d in"
+	for _, d := range HomeDirs { // first, one at a time: what is there is left as it is (D315)
+		script += " '" + d + "'"
+	}
+	script += `; do { [ -e "$d" ] || [ -L "$d" ]; } || mkdir "$d" 2>/dev/null; done; for f in`
 	for _, n := range names {
 		script += " '" + n + "'"
 	}
