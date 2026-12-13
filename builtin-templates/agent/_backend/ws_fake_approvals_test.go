@@ -96,7 +96,7 @@ func (f *fakeXbin) ticketedStart(sid string, a wsAgentStart, ticket string) (wsA
 			name = h.Name
 		}
 	}
-	asks := c.Mode == "default" || c.Mode == "plan" || c.Mode == "read-only"
+	asks := c.Mode == "default" || c.Mode == "plan" // (codex's read-only doesn't ask before every edit and command, D312)
 	ag := &wsAgent{ID: f.id("s"), Tile: a.Tile, Provider: c.Provider, Name: name, Mode: c.Mode, Asks: asks, Model: c.Model, Status: "running", Origin: "agent", Mine: true, Turn: 1}
 	f.agents[ag.ID] = ag
 	f.said[ag.ID] = append(f.said[ag.ID], a.Prompt)

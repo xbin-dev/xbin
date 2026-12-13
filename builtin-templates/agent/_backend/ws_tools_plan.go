@@ -493,7 +493,7 @@ func wsPlanNotes(cs wsChangeSet) string {
 		if it.Kind == "agent.start" && it.Blocked == "" {
 			// (two real-model conversations read Codex's mode "read-only" as "it can't write", and warned their
 			// person the work could not be done: the feedback run, 2026-11-17)
-			out += "The mode named in a start line is the coding agent's own word for how it runs, not a limit on what it may change: xbin starts it in one that asks your person before it edits a file or runs a command (Codex calls that \"read-only\"), unless the line carries a warning that says otherwise. "
+			out += "The mode named in a start line is the coding agent's own word for how it runs, not a limit on what it may change (Codex's \"read-only\" edits files and runs commands in its tile too); the line says whether it asks your person before it acts. "
 			break
 		}
 	}

@@ -338,6 +338,7 @@ type sbxSandbox struct {
 	} `json:"image"`
 	Size         sbxSize `json:"size"`
 	Isolation    string  `json:"isolation"`
+	Confined     bool    `json:"confined,omitempty"` // everything the box shows is its own (the contract's optional confined, D312): harness_reach.go
 	Egress       string  `json:"egress"`
 	EgressNext   string  `json:"egressNext,omitempty"` // a PATCHed egress for its next start
 	EgressDetail string  `json:"egressDetail"`

@@ -427,7 +427,7 @@ func TestHarnessSpawnModes(t *testing.T) {
 		!strings.Contains(err.Error(), "after: a coding agent starts at once") {
 		t.Fatalf("after: %v", err)
 	}
-	if m := ag.eng.harnessChildMode(parent.ID, acp.Fake(nil), ""); m != "auto" {
+	if m, auto := ag.eng.harnessChildMode(parent.ID, acp.Fake(nil), ""); m != "auto" || !auto {
 		t.Fatalf("the owner's setting: %q", m)
 	}
 }

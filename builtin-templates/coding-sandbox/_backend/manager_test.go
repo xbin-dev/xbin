@@ -871,3 +871,25 @@ func TestModeDefault(t *testing.T) {
 		t.Errorf("the kept mode isn't saved: %s", saved)
 	}
 }
+
+// A sandbox is confined (D312) only on xbind's own runtime, as a VM or a
+// namespace, with no writable mount; another substrate, another mode or a
+// writable resource mount says nothing of the kind.
+func TestConfinedBox(t *testing.T) {
+	for _, c := range []struct {
+		backend string
+		info    *xbin.SandboxInfo
+		want    bool
+	}{
+		{"xbin", &xbin.SandboxInfo{Mode: "namespace"}, true},
+		{"xbin", &xbin.SandboxInfo{Mode: "vm", Mounts: []xbin.SandboxMount{{Source: true, At: "/src", RO: true}, {Res: "res:apps/x/ref", At: "/ref", RO: true}}}, true},
+		{"xbin", &xbin.SandboxInfo{Mode: "namespace", Mounts: []xbin.SandboxMount{{Res: "res:apps/x/work", At: "/mnt/shared"}}}, false},
+		{"xbin", &xbin.SandboxInfo{Mode: ""}, false},
+		{"xbin", nil, false},
+		{"fake", &xbin.SandboxInfo{Mode: "namespace"}, false},
+	} {
+		if got := confinedBox(c.backend, c.info); got != c.want {
+			t.Errorf("%s %+v: confined %v, want %v", c.backend, c.info, got, c.want)
+		}
+	}
+}

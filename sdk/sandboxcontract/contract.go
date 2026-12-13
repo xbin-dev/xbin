@@ -466,7 +466,11 @@ type Sandbox struct {
 	AutoStopMin         int
 	Version             int
 	RestartNeeded       bool
-	Usage               *Usage // optional (D215): nil when the manager can't tell
+	// Confined (optional, D312): everything the sandbox shows is its own —
+	// its root, home, workdir and /tmp, every mount read-only; false when
+	// the manager says nothing.
+	Confined bool
+	Usage    *Usage // optional (D215): nil when the manager can't tell
 	// LLM is where the sandbox reaches the workspace's LLM connector (the
 	// llm capability): only on a sandbox created with llm: true.
 	LLM *struct{ URL string }

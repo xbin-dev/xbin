@@ -601,6 +601,7 @@ type sandboxView struct {
 	Image         imageRef          `json:"image"`
 	Size          sizeView          `json:"size"`
 	Isolation     string            `json:"isolation"`
+	Confined      bool              `json:"confined,omitempty"` // everything it shows is its own (the contract's optional confined, D312): confinedBox
 	Egress        string            `json:"egress"`
 	EgressNext    string            `json:"egressNext,omitempty"`
 	EgressDetail  string            `json:"egressDetail"`
@@ -642,6 +643,24 @@ func withSeries(v sandboxView, info *xbin.SandboxInfo) sandboxView {
 		v.Usage.Series = info.Usage.Series
 	}
 	return v
+}
+
+// confinedBox: a sandbox on xbind's own runtime — a VM or a namespace,
+// each over a root of its own on the base image, its home and workdir made
+// in it — with no mount it can write: nothing outside it is writable from
+// it, so a coding agent there may do what it allows without asking (the
+// contract's confined, D312). Another substrate's, or one with a writable
+// resource mount (shared with whatever else mounts it), isn't.
+func confinedBox(backend string, info *xbin.SandboxInfo) bool {
+	if backend != "xbin" || info == nil || (info.Mode != "vm" && info.Mode != "namespace") {
+		return false
+	}
+	for _, mt := range info.Mounts {
+		if !mt.RO {
+			return false
+		}
+	}
+	return true
 }
 
 // view is rec (a copy) with the substrate's info (nil: it has none) as the
@@ -686,6 +705,7 @@ func (m *Manager) view(rec record, info *xbin.SandboxInfo, c caller, caps []stri
 		if isolationWord[info.Mode] {
 			v.Isolation = info.Mode
 		}
+		v.Confined = confinedBox(cfg.backendName(), info)
 		if info.MemMiB > 0 { // what applied (clamped by the substrate)
 			v.Size.MemMiB, v.Size.VCPUs, v.Size.DiskGiB = info.MemMiB, info.VCPUs, info.DiskGiB
 		}

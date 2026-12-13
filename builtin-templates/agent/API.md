@@ -2748,9 +2748,34 @@ owner's when it spawns a coding agent for them): `auto` — also what unset
 means — is the agent's own Auto mode where it has one (claude `auto`: it
 decides most asks itself and may still ask now and then), else its
 auto-edit mode (`autoMode`: codex `agent`, gemini `autoEdit`); `approve`
-its ask-first mode (`approveMode`). It applies when a coding-agent
-conversation or child is created; one that exists keeps its mode.
-Explicit modes (bypass, full access) are never a setting.
+its ask-first mode (`approveMode`), else — a coding agent with none that
+asks before every edit and command, codex (D312) — its own default (codex
+`read-only`, which asks before it acts outside its directory). It applies
+when a coding-agent conversation or child is created; one that exists
+keeps its mode. Explicit modes (bypass, full access) are never a setting.
+**A coding agent no person set up runs hands-off** (D312): a conversation
+or child an agent or an automation starts, with no mode named, takes the
+`auto` above, never `approve` — a run no one watches doesn't stop for a
+click. Such an `auto` (the agent's pick, not a named mode) is resolved
+again at each (re)start for the sandbox the coding agent runs in (below).
+
+**What its sandbox bounds, it isn't asked about** (D312). In a sandbox
+whose manager isolates it in one of the contract's words (`vm`,
+`container`, `namespace`, `cloud-vm` — not `other`), the coding agent is
+told, in its own setting, that `/tmp` and the sandbox's home are the
+sandbox's: opencode's `external_directory` (`OPENCODE_PERMISSION`),
+Claude Code's working directories (ACP `additionalDirectories`), Codex's
+writable roots, Gemini CLI's include directories (`/tmp` only). Where the
+manager says the sandbox is **confined** (the contract's optional
+`confined`: everything it shows is its own, every mount read-only — the
+builtin coding-sandbox says so of a box on xbind's runtime with no
+writable mount), it gets the rest: opencode asks about no directory,
+Claude Code reads anywhere (the rule `Read(//**)`), and the coding agent's
+modes are the ones it has there — Codex's `agent-full-access`, which only
+lifts Codex's own sandbox, is its `auto` and an ordinary choice, where
+elsewhere it is explicit. Writes still ask as each mode says; a manager
+that says nothing of `confined` (an older one, another substrate) gets
+none of the rest.
 
 **A project task's coding agent starts in a mode of its own**, whatever
 the task or its person asked — no one watches a task's turn. The
