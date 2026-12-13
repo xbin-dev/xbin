@@ -229,9 +229,12 @@ func settleCheck(t *DB, p *Project, k *ProjectTask) {
 
 // settleAuto: k's rest settles itself done (D282) — it delivers an answer, no
 // pull request, its turn ended with that answer and nothing waits on it
-// (settleCheck got here). Whoever its creator is: a coordinator has no settle
-// action to wait for, and is told by the settle update; a person reopens it
-// with POST /runs/{id}/task/settle. note is the line of what it delivered.
+// (settleCheck got here). Whoever its creator is: nothing is left for anyone
+// to decide, its coordinator (which does have task_settle) may be absent or
+// busy, and left unsettled it fell to taskDerived's catch-all and looked just
+// like a task waiting on a person. The coordinator is told by the settle
+// update; a person reopens it with POST /runs/{id}/task/settle. note is the
+// line of what it delivered.
 func settleAuto(t *DB, k *ProjectTask) (note string, ok bool) {
 	if !k.answerTask() || strings.TrimSpace(k.Last) == "" || k.Phase != phaseOpen {
 		return "", false
