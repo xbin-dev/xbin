@@ -83,6 +83,8 @@ module.exports.defaults = { who: 'priya', screen: 'Onboarding', ws: process.env.
 
 module.exports.setup = async (cam) => {
   await site.signIn(cam, cam.args.who, { screen: cam.args.screen });
+  // --set tiles='[…]': the screen's windows for this take (site-canvas.js)
+  if (cam.args.tiles) await cam.sh((t, tiles) => t.setGeom(() => tiles), JSON.parse(cam.args.tiles));
   // only into the film set's files: checked before the first write
   await site.assertSet(cam);
   // (a put-back reloads the tile: let it, before reading its frame)

@@ -93,13 +93,17 @@ shows a tile's window (the IDE, D202) beside the app the agent built.
 **The website's stills**: `hack/demo/cam/site-stills.sh` films the set's
 subjects (the canvas, an app changed live, the agent at work, a terminal,
 the coding sandboxes, network approvals, the admin console, a person's
-partitions, the phone, and the working canvas: an app beside its own
-window) on a desk and a phone, with a `shots.json` of what each frame shows
+partitions, the phone, the working canvas: an app beside its own
+window, and an automation's result: the nightly report) on a desk and a phone, with a `shots.json` of what each frame shows
 (`hack/demo/cam/README.md` §Website stills). The site's product shots S-2
 (`site-workspace`) and S-9 (`site-admin`) are taken at 1600 × 1000 at 2×
 (`shot.js site-<shot> --size 1600x1000 --dpr 2`, both themes) and made into
 the masters `website/art/shots/<ID>-<theme>.webp` by `hack/demo/readme-shots.py
-site`; `make website-images` writes their web sizes.
+site`; `make website-images` writes their web sizes. The home page's four
+(S-13 to S-16: `site-canvas`, `site-agent`, `site-live`, `site-nightly`) show no
+code and are taken at 1376 × 860 at 2×, the frame the set's windows fill, three
+of them with their windows a little taller for the take (`--set tiles=…`,
+`--set h=…`; the exact commands are in `website/shots.todo.md`).
 
 **Sign in** as `tomas` (Tomás Reyes, CTO, a workspace admin) or `priya`
 (Priya Raman, customer success); everyone in `company.json` signs in with

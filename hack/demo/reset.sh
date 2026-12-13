@@ -39,10 +39,12 @@ remove() { btrfs subvolume delete "$1" >/dev/null 2>&1 || rm -rf --one-file-syst
 # keep_env: of xbind's environment, only what it and the tools it runs read
 # (the machine's settings, Go's, the locale and the set's TZ) — never
 # anything secret-shaped, nor a URL carrying credentials: secrets live in
-# the workspace's vault, never in a file here
+# the workspace's vault, never in a file here. (A PAT is a word of its own
+# in a name — GITHUB_PAT — never the "pat" in PATH or GOPATH: without PATH
+# the restarted xbind finds no go to build a backend with.)
 keep_env() {
   grep -E '^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_[A-Z]+|TZ|TERM|TMPDIR|XDG_RUNTIME_DIR|RUNTIME_DIRECTORY|DEMO_IN_USERNS|GO[A-Z0-9_]*|CGO_[A-Z0-9_]+|XBIN_[A-Z0-9_]+)=' |
-    grep -Eiv '^[a-z0-9_]*(key|token|secret|pass|credential|auth|pat|cookie|session)[a-z0-9_]*=' |
+    grep -Eiv '^[a-z0-9_]*(key|token|secret|pass|credential|auth|cookie|session)[a-z0-9_]*=|^([a-z0-9]+_)*pat(_[a-z0-9_]*)?=' |
     grep -Ev '=.*://[^/@]*@' || true
 }
 
