@@ -9,7 +9,8 @@
 // scope chip and panel (ws/scope.js), the banners of the page's states, the
 // conversation — the template's run view folded as ever (model/session.js,
 // model/fold.js) and drawn with the chat kit's rows and window, the agent's
-// own cards set into it (ws/place.js, ws/cards.js) — the empty state, the
+// own cards set into it (ws/place.js, ws/cards.js), the turns a compaction
+// summarised kept readable and drawn dimmed (D322) — the empty state, the
 // notebook, and the composer with the context chip. Until it can draw that,
 // the loading state boot.js drew (ws/loading.js) stays on screen, and the
 // page takes over from it in one swap (takeOver).
@@ -26,7 +27,7 @@ import { ChatWindow } from '../chat-window.js';
 import { copyAnswer } from '../chat-copy.js';
 import { md } from '../chat-md.js';
 import * as dock from './dock.js';
-import { W, CHOICES, aboutOf, blankAt, compactedLine } from './words.js';
+import { W, CHOICES, aboutOf, blankAt, summarisedLine } from './words.js';
 import { UPDATES } from './place.js';
 import { hostCard } from './cards.js';
 import { chipView, panelView } from './scope.js';
@@ -54,6 +55,7 @@ let contextEarly = false;
 const store = createStore({
   paint: () => paint(),
   post: (msg) => dock.post(msg),
+  summarised: true, // the turns a compaction summarised stay readable, dimmed (D322)
   hooks: {
     reset: () => win && win.reset(),
     // a filled composer takes the cursor: in a starter's blank, else at its end
@@ -114,15 +116,23 @@ const ctx = {
     if (text) await send(text);
   },
   host: (b) => hostCard(b, act),
+  // a summarised turn's row is dimmed as a whole (D322): one class on it
+  rowAttrs: (b, depth) => (!depth && summarised(b) ? { class: 'wsp-sum', 'data-summarised': 'true' } : null),
   other: (kb, depth) => {
     if (depth) return plainOther(kb);
     const e = kb.$src && layout.at.get(kb.$src.id);
-    if (!e) return plainOther(kb);
-    const own = e.hide ? nothing : e.replace ? e.replace.map((x) => blockView(x, ctx)) : plainOther(kb) ?? blockView(kb, plain);
-    return html`${own}${e.after.map((x) => blockView(x, ctx))}`;
+    // (what a summarised line draws acts on no live context: a question there takes no answer — read and copied only)
+    const c = summarised(kb) ? past : ctx;
+    if (!e) return c === ctx ? plainOther(kb) : plainOther(kb) ?? blockView(kb, pastPlain);
+    const own = e.hide ? nothing : e.replace ? e.replace.map((x) => blockView(x, c)) : plainOther(kb) ?? blockView(kb, c === ctx ? plain : pastPlain);
+    return html`${own}${e.after.map((x) => blockView(x, c))}`;
   },
 };
 const plain = Object.create(ctx, { other: { value: (kb) => plainOther(kb) } });
+// a summarised turn's blocks: drawn as the session's are, its controls that would answer the live conversation inert
+const summarised = (kb) => !!(kb && kb.$src && kb.$src.summarised);
+const past = Object.create(ctx, { ended: { value: true } });
+const pastPlain = Object.create(past, { other: { value: (kb) => plainOther(kb) } });
 const ticking = (x) => x.type === 'wsession' && x.data && x.data.status === 'running';
 
 // what the kit doesn't draw this page's way: a person's message with its chip, xbin's and the tile agents' updates,
@@ -143,7 +153,7 @@ function plainOther(kb) {
     const say = (i, t, more = {}) => noticeView({ k: kb.k, v: kb.v, kind: 'notice', icon: i, text: t, ...more }, ctx);
     switch (kb.step) {
       case 'error': return say('warning', d.error || d.text || '', { tone: 'bad' });
-      case 'compaction': return say('compact', compactedLine(d)); // after how long, when idleness did it (D317)
+      case 'compaction': return compactionLine(kb, d, say); // after how long, when idleness did it (D317); what it means here (D322)
       case 'finish': return d.result ? say('check', d.result, { md: true }) : say('check', 'finished');
       case 'cancel': return say('stop', `stopped${d.reason ? ': ' + d.reason : ''}`);
       case 'ask': return nothing;
@@ -152,6 +162,21 @@ function plainOther(kb) {
     return say('', d.text || d.summary || '');
   }
   return null;
+}
+// where a compaction happened: after how long, when idleness did it (D317) — and, where it folded turns into a summary,
+// that the agent works from that summary now, with the summary itself folded behind the line (D322: the view's
+// `summaries`, by the step's id), rendered as markdown, never as a message
+function compactionLine(kb, d, say) {
+  const id = String((kb.$src && kb.$src.id) || '').replace(/^s/, '');
+  const v = session.views.get(S.sel);
+  const sum = d.messages > 0 && v ? (v.summaries || []).find((x) => String(x.step) === id) : null;
+  const text = summarisedLine(d);
+  if (!sum || !sum.text) return say('compact', text);
+  const open = ctx.isOpen(kb, 'summary', false);
+  return html`<div class="bxc-notice bxc-line wsp-compacted" data-compaction=${id}><bx-icon class="bxc-ng" name="compact"></bx-icon>
+    <div class="wsp-cl"><span>${text}</span> <button class="quiet wsp-sumb" aria-expanded=${open ? 'true' : 'false'} aria-controls=${'wsp-sum-' + id}
+      @click=${() => ctx.setOpen(kb, 'summary', !open, false)}>${open ? W.hideSummary : W.showSummary}</button>
+      ${open ? html`<div class="wsp-summary bxc-md" id=${'wsp-sum-' + id} role="region" aria-label="the summary your agent works from" .innerHTML=${md(sum.text)}></div>` : nothing}</div></div>`;
 }
 // the context the backend answers back on the person's message (`context`; API.md §Workspace mode, "In fields")
 function contextOf(kb) {

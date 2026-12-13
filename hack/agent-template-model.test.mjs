@@ -39,7 +39,39 @@ for (let s = 1; s <= 40; s++) {
     ...(k === 2 ? { toolCalls: [{ id: 'c' + s, type: 'function', function: { name: 'note', arguments: '{"text":"x"}' } }] } : {}),
     ...(k === 0 ? { toolCallId: 'c' + (s - 1), name: 'note' } : {}) });
 }
+// run 7: a conversation of 16 messages (a user turn, an answer that calls a tool, its result, an answer — per four seqs),
+// the first `run7.cut` of them compacted, one compaction step with its summary — paged as view_page.go pages one,
+// with &compacted=1 the compacted ones too (D322)
+const run7 = { cut: 8, messages: [], steps: [], summaries: [] };
+for (let s = 1; s <= 16; s++) {
+  const k = s % 4;
+  run7.messages.push({ id: 700 + s, seq: s, created: 2000 + s, runId: 7, role: k === 1 ? 'user' : k === 3 ? 'tool' : 'assistant', content: 'r' + s,
+    ...(k === 2 ? { toolCalls: [{ id: 'k' + s, type: 'function', function: { name: 'note', arguments: '{"text":"x"}' } }] } : {}),
+    ...(k === 3 ? { toolCallId: 'k' + (s - 1), name: 'note' } : {}), ...(k === 0 ? { reasoning: 'hm', reasoningMs: 1000 } : {}) });
+}
+const compact7 = (n, stepId, at) => {
+  run7.cut = n;
+  run7.messages = run7.messages.map((m) => (m.seq <= n ? { ...m, compacted: true } : m));
+  run7.steps.push({ id: stepId, runId: 7, kind: 'compaction', detail: JSON.stringify({ messages: n, reason: 'idle', idleMs: 7 * 3600e3 }), created: at });
+  run7.summaries.push({ step: stepId, id: stepId, uptoSeq: n, messages: n, at, text: `SUMMARY of ${n}` });
+};
+compact7(8, 71, 2008);
+const page7 = (limit, before, keep) => {
+  const all = run7.messages.filter((x) => keep || !x.compacted);
+  const older = all.filter((x) => x.seq < before);
+  let i = Math.max(0, older.length - limit);
+  while (i > 0 && older[i].role === 'tool') i--;
+  const page = older.slice(i);
+  const hasOlder = older.length > page.length;
+  const lo = hasOlder && page.length ? page[0].created : -Infinity;
+  const next = all.find((x) => x.seq >= before);
+  const hi = next ? next.created : Infinity;
+  const steps = run7.steps.filter((st) => st.created >= lo && st.created < hi);
+  return view(7, { messages: page, hasOlder, ...(hasOlder ? { nextBefore: page[0].seq } : {}), compacted: run7.messages.filter((x) => x.compacted).length, linkCount: 0, steps,
+    ...(keep ? { summaries: run7.summaries.filter((x) => steps.some((st) => st.id === x.step)) } : {}) });
+};
 const routes = [
+  ['GET', /\/runs\/7\/view\?limit=(\d+)(?:&before=(\d+))?(&compacted=1)?$/, (m) => json(page7(+m[1], m[2] ? +m[2] : Infinity, !!m[3]))],
   // no class picked yet: the lane picked before classes (D116) says which
   ['GET', /\/api\/xbin\/prefs\/toolset$/, () => json('web')],
   ['GET', /\/api\/xbin\/prefs\/class$/, () => json({}, 404)],
@@ -641,4 +673,89 @@ test('the model: the picker, a pick per conversation, your default for new chats
   assert.equal(JSON.parse(called('PUT', '/api/xbin/prefs/model').at(-1).body), 'apps/a|m1');
   assert.equal(rules.modelPicker({ ...v, access: 'viewer' }, app.model, app.catalog).disabled, true, 'a viewer can\'t switch it');
   app.home();
+});
+
+// D322: a Session made with `compacted` holds the compacted messages as shown ones, flagged — the pages ask for them,
+// they count where a page's size is counted, the fold marks every block of one `summarised`, and a compaction the
+// stream reports reads the held pages again so the flags arrive; without it, as ever
+test('compacted messages kept (D322): paged in with the rest, counted, folded as summarised; a compaction over the stream flags them', async () => {
+  const { Session } = await import(new URL('session.js', MODEL).href);
+  const changes = { n: 0 };
+  const before = streams.size;
+  const s = new Session('/api/apps/agent', { change: () => changes.n++ }, { deltas: true, page: 4, compacted: true });
+  await s.start();
+  await until(() => streams.size === before + 1);
+  await s.select(7);
+  const reads = () => called('GET', '/runs/7/view').map((c) => c.url.split('/runs/7/view')[1]);
+  assert.equal(reads().at(-1), '?limit=4&compacted=1', 'the newest page, with the compacted messages asked for');
+  const v = () => s.views.get(7);
+  const seqs = () => v().messages.map((m) => m.seq);
+  assert.deepEqual(seqs(), [13, 14, 15, 16]);
+  while (s.shown().hasOlder) await s.loadOlder();
+  assert.ok(reads().slice(1).every((q) => /^\?limit=4&before=\d+&compacted=1$/.test(q)), `older pages too: ${reads()}`);
+  assert.deepEqual(seqs(), Array.from({ length: 16 }, (_, i) => i + 1), 'every message but none twice: the compacted ones are reached page by page');
+  let sh = s.shown();
+  assert.equal(sh.olderHidden, false, 'nothing is hidden');
+  const flag = (id) => sh.blocks.find((b) => b.id === id)?.summarised === true;
+  assert.ok(['m701', 'm702', 'ck2', 'm704', 'r704', 'm705', 'ck6', 'm708'].every(flag), `the blocks of compacted messages say summarised: ${sh.blocks.filter((b) => b.summarised).map((b) => b.id)}`);
+  assert.ok(!['m709', 'ck10', 'm712', 'r712', 'm716'].some(flag), 'the rest do not');
+  assert.ok(sh.blocks.some((b) => b.k === 'step' && b.kind === 'compaction'), 'the compaction\'s step is there');
+  assert.deepEqual(v().summaries.map((x) => [x.step, x.text]), [[71, 'SUMMARY of 8']], 'its summary came with its page');
+  const userBlocks = sh.blocks.filter((b) => b.k === 'user').map((b) => b.id);
+  assert.deepEqual(userBlocks, ['m701', 'm705', 'm709', 'm713'], 'the person\'s first message is back: the opening, summarised');
+  // counts: a page of compacted messages is a page — keep() lets one go above, and loadOlder reads it back
+  const at = sh.blocks.findIndex((b) => b.id === 'm709');
+  assert.equal(s.keep(at, sh.blocks.length, false), true, 'four compacted messages above the window are a page to let go');
+  assert.deepEqual(seqs().slice(0, 1), [9]);
+  assert.equal(v().nextBefore, 9);
+  await s.loadOlder();
+  assert.equal(seqs()[0], 5, 'read back, the compacted ones with it');
+  await s.loadOlder();
+  assert.equal(seqs()[0], 1);
+  // below, while the reader is far up: the pages let go count compacted messages as messages
+  sh = s.shown();
+  assert.equal(s.keep(0, sh.blocks.findIndex((b) => b.id === 'm705'), true), true);
+  assert.deepEqual(v().below.map((p) => [p.from, p.n]), [[5, 4], [9, 4], [13, 4]], 'noted as pages of four, compacted ones counted');
+  assert.equal(await s.loadNewer(), true);
+  await s.loadNewer();
+  await s.loadNewer();
+  assert.deepEqual(seqs(), Array.from({ length: 16 }, (_, i) => i + 1));
+  assert.equal(v().detached, false);
+
+  // a compaction while the page is open: the next eight compacted; the stream says so with its step — the held pages are
+  // read again (compacted=1) and the messages they hold arrive flagged, with the new summary; nothing goes from the page
+  const n0 = reads().length;
+  compact7(12, 72, 2016);
+  push({ type: 'step', run: 7, root: 7, data: run7.steps.at(-1) });
+  await until(() => reads().length > n0 && s.views.get(7).messages.filter((m) => m.compacted).length === 12);
+  sh = s.shown();
+  assert.deepEqual(seqs(), Array.from({ length: 16 }, (_, i) => i + 1), 'every message still held');
+  assert.ok(['m709', 'ck10', 'm712'].every((id) => sh.blocks.find((b) => b.id === id)?.summarised), 'the newly compacted are flagged without a reload');
+  assert.ok(!sh.blocks.find((b) => b.id === 'm716').summarised, 'the newest not');
+  assert.ok(reads().slice(n0).every((q) => /compacted=1/.test(q)), 'read again with the option');
+  assert.deepEqual(s.views.get(7).summaries.map((x) => x.step).sort(), [71, 72], 'both summaries held');
+  // a step of another kind, or a masking-only compaction, reads nothing again
+  const n1 = reads().length;
+  push({ type: 'step', run: 7, root: 7, data: { id: 73, runId: 7, kind: 'compaction', detail: JSON.stringify({ masked: 2 }), created: 2017 } });
+  push({ type: 'step', run: 7, root: 7, data: { id: 74, runId: 7, kind: 'note', detail: '{"text":"n"}', created: 2017 } });
+  await until(() => s.views.get(7).steps.some((x) => x.id === 74));
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(reads().length, n1, 'no read for a step that folded nothing');
+  s.live.close();
+
+  // without the option (the template's page, its native view): as ever — no compacted=1, the compacted ones out, counted
+  const t = new Session('/api/apps/agent', { change: () => {} }, { deltas: true, page: 4 });
+  await t.start();
+  await t.select(7);
+  assert.equal(reads().at(-1), '?limit=4');
+  while (t.shown().hasOlder) await t.loadOlder();
+  assert.deepEqual(t.views.get(7).messages.map((m) => m.seq), [13, 14, 15, 16], 'the compacted ones are not paged in');
+  assert.equal(t.shown().olderHidden, true, 'and said hidden');
+  assert.ok(!t.shown().blocks.some((b) => b.summarised), 'nothing summarised');
+  const n2 = reads().length;
+  push({ type: 'step', run: 7, root: 7, data: { id: 75, runId: 7, kind: 'compaction', detail: JSON.stringify({ messages: 3 }), created: 2018 } });
+  await until(() => t.views.get(7).steps.some((x) => x.id === 75));
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(reads().length, n2, 'a compaction reads nothing again, as before');
+  t.live.close();
 });

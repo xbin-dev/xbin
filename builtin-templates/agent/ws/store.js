@@ -12,6 +12,10 @@
 //                  web posts to the dock that frames it, the native view
 //                  asks the app (xbin.native.agent)
 //   frame(fn)      the Session's repaint clock (optional)
+//   summarised     keep the summarised turns readable (D322): the Session
+//                  pages in the compacted messages too, flagged (the web
+//                  page draws them dimmed; the native view, whose vocabulary
+//                  has no dimmed row yet, leaves it off and shows them not)
 //   hooks          what only a view can do, each optional: reset() (a new
 //                  session is in view: forget the scroll window),
 //                  filled(text) (the composer was filled: put the cursor in
@@ -33,7 +37,7 @@ export const errOf = (r, dflt) => (r && r.data && r.data.error) || dflt || `erro
 /** A request the chrome can open: xbind's own id (`ref`), not one the brief's own button confirms (ws/place.js). */
 export { reviewable };
 
-export function createStore({ paint = () => {}, post = () => false, frame = null, hooks = {} } = {}) {
+export function createStore({ paint = () => {}, post = () => false, frame = null, hooks = {}, summarised = false } = {}) {
   const S = {
     state: null, sessions: [], sel: null, err: '',
     cards: null, conn: null, full: null, fullErr: '', empty: null, sd: new Map(),
@@ -63,7 +67,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     event: (ev) => { if (ev.type === 'run') { if (ev.run === S.sel) soon('cards'); soon('sessions'); } },
     reset: () => soon('cards'),
     ...(frame ? { frame } : {}),
-  }, { deltas: true, page: 50 });
+  }, { deltas: true, page: 50, compacted: !!summarised });
 
   const bag = (k) => { let b = S.bags.get(k); if (!b) { if (S.bags.size > 60) S.bags.delete(S.bags.keys().next().value); S.bags.set(k, (b = {})); } return b; };
 

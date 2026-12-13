@@ -2,6 +2,7 @@
 //
 //	GET /runs/{id}/view            one run as the chat shows it (+ a cursor)
 //	  ?before=<seq>&limit=<n>      one page of it, newest first (view_page.go)
+//	  &compacted=1                 the compacted messages too, and the summaries (D322)
 //	GET /stream?run=<id>&since=c   SSE: run-list changes + that run's tree
 //	GET /runs/{id}/stream?since=c  the same, run from the path
 //	  …&deltas=1                   draft text as appended pieces (stream_deltas.go)
@@ -166,6 +167,12 @@ func viewWith(w http.ResponseWriter, r *http.Request, ag *Agent, more func(v map
 	if err != nil {
 		xbin.WriteError(w, 404, "no such run")
 		return
+	}
+	// the whole view holds the compacted messages already; compacted=1 adds what they were folded into (D322)
+	if on, _ := parseCompacted(r.URL.Query()); on && pg == nil {
+		if st, ok := v["steps"].([]*Step); ok {
+			v["summaries"] = ag.db.summariesOf(pathID(r), st)
+		}
 	}
 	// What the caller may do here, and who else is in it (D83).
 	v["access"] = levelOf(r).String()

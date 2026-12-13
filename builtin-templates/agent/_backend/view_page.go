@@ -1,5 +1,6 @@
 // view_page.go — GET /runs/{id}/view?before=<seq>&limit=<n>: the view one
-// page of transcript at a time, newest first.
+// page of transcript at a time, newest first; &compacted=1: compacted
+// messages too.
 //
 // Without before/limit the view is the whole run, as it always was. With
 // them, `messages` is the newest `limit` messages with seq < before (from the
@@ -23,7 +24,12 @@
 // Pages carry only what the chat shows: messages compacted out of the live
 // window and the stored system prompt are left out (`compacted` counts the
 // former — the "earlier turns were compacted" line), so `hasOlder` is true
-// only when there is more to show. Everything else in the view (the run,
+// only when there is more to show. With compacted=1 (D322: a page that keeps
+// the summarised turns readable, the workspace agent's) the compacted
+// messages are in the pages too, flagged as their rows are (`compacted`), by
+// the same rules, and `summaries` carries what each compaction step of the
+// page folded them into — the system prompt stays out either way. Without
+// it a page is what it always was. Everything else in the view (the run,
 // drafts, queued, files, memory, chain, config, cursor) is the run's current
 // state, the same in every page; a client keeps the stream it opened from
 // its newest page, and on `reset` or `resync` drops the older pages and
@@ -44,17 +50,34 @@ const (
 
 // viewPage asks for one page (nil: the whole transcript).
 type viewPage struct {
-	before int // message seq; < 0: from the end
-	limit  int
+	before    int // message seq; < 0: from the end
+	limit     int
+	compacted bool // compacted messages are shown too (?compacted=1)
 }
 
-// parseViewPage reads ?before=&limit= (nil, nil: neither given).
+// parseCompacted reads ?compacted= — "1" on, "" or "0" off.
+func parseCompacted(q url.Values) (bool, error) {
+	switch q.Get("compacted") {
+	case "", "0":
+		return false, nil
+	case "1":
+		return true, nil
+	}
+	return false, errors.New("compacted must be 1 or 0")
+}
+
+// parseViewPage reads ?before=&limit= (nil, nil: neither given) and
+// &compacted= for the page.
 func parseViewPage(q url.Values) (*viewPage, error) {
+	withCompacted, err := parseCompacted(q)
+	if err != nil {
+		return nil, err
+	}
 	b, l := q.Get("before"), q.Get("limit")
 	if b == "" && l == "" {
 		return nil, nil
 	}
-	pg := &viewPage{before: -1, limit: defaultViewPage}
+	pg := &viewPage{before: -1, limit: defaultViewPage, compacted: withCompacted}
 	if b != "" {
 		n, err := strconv.Atoi(b)
 		if err != nil || n < 0 {
@@ -99,24 +122,37 @@ func (e *Engine) wholeTranscript(id int64) *transcriptPart {
 	return p
 }
 
-// shownMsgs is the WHERE clause of the messages a page may hold.
-const shownMsgs = `run_id=? AND compacted=0 AND role<>'system'`
+// shownMsgs is the WHERE clause of the messages a page may hold;
+// withCompactedMsgs a page with compacted=1.
+const (
+	shownMsgs         = `run_id=? AND compacted=0 AND role<>'system'`
+	withCompactedMsgs = `run_id=? AND role<>'system'`
+)
+
+// shownWhere is the WHERE clause of the messages pg may hold.
+func (pg *viewPage) shownWhere() string {
+	if pg.compacted {
+		return withCompactedMsgs
+	}
+	return shownMsgs
+}
 
 // pagedTranscript is one page of it.
 func (e *Engine) pagedTranscript(id int64, pg *viewPage) *transcriptPart {
 	d := e.db
-	msgs, _ := d.pageMessages(id, pg.before, pg.limit)
+	shown := pg.shownWhere()
+	msgs, _ := d.pageMessages(id, shown, pg.before, pg.limit)
 	hasOlder := false
 	var lo int64 = -1 << 62
 	if len(msgs) > 0 {
-		hasOlder = d.hasShownBefore(id, msgs[0].Seq)
+		hasOlder = d.hasShownBefore(id, shown, msgs[0].Seq)
 		if hasOlder {
 			lo = msgs[0].Created
 		}
 	}
 	var hi int64 = 1 << 62
 	if pg.before >= 0 {
-		if t, ok := d.firstShownFrom(id, pg.before); ok {
+		if t, ok := d.firstShownFrom(id, shown, pg.before); ok {
 			hi = t
 		}
 	}
@@ -165,17 +201,20 @@ func (e *Engine) pagedTranscript(id int64, pg *viewPage) *transcriptPart {
 	if hasOlder {
 		p.extra["nextBefore"] = msgs[0].Seq
 	}
+	if pg.compacted {
+		p.extra["summaries"] = d.summariesOf(id, p.steps)
+	}
 	return p
 }
 
-// pageMessages is the newest `limit` shown messages with seq < before
-// (before < 0: no bound), oldest first, reaching back so that the page does
-// not start with a tool result.
-func (d *DB) pageMessages(runID int64, before, limit int) ([]*Message, error) {
+// pageMessages is the newest `limit` shown messages (shown: the WHERE
+// clause, shownWhere) with seq < before (before < 0: no bound), oldest
+// first, reaching back so that the page does not start with a tool result.
+func (d *DB) pageMessages(runID int64, shown string, before, limit int) ([]*Message, error) {
 	if before < 0 {
 		before = int(^uint(0) >> 1)
 	}
-	out, err := d.queryMessages(`WHERE `+shownMsgs+` AND seq<? ORDER BY seq DESC, id DESC LIMIT ?`, runID, before, limit)
+	out, err := d.queryMessages(`WHERE `+shown+` AND seq<? ORDER BY seq DESC, id DESC LIMIT ?`, runID, before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +224,7 @@ func (d *DB) pageMessages(runID int64, before, limit int) ([]*Message, error) {
 	// A call's results follow it at once; the page takes the call too. The
 	// walk ends at the first message that is not a result (or the start).
 	for len(out) > 0 && out[0].Role == "tool" {
-		prev, err := d.queryMessages(`WHERE `+shownMsgs+` AND seq<? ORDER BY seq DESC, id DESC LIMIT 1`, runID, out[0].Seq)
+		prev, err := d.queryMessages(`WHERE `+shown+` AND seq<? ORDER BY seq DESC, id DESC LIMIT 1`, runID, out[0].Seq)
 		if err != nil || len(prev) == 0 {
 			break
 		}
@@ -212,17 +251,17 @@ func (d *DB) queryMessages(where string, args ...any) ([]*Message, error) {
 }
 
 // hasShownBefore: is there a shown message older than seq?
-func (d *DB) hasShownBefore(runID int64, seq int) bool {
+func (d *DB) hasShownBefore(runID int64, shown string, seq int) bool {
 	var n int
-	_ = d.q.QueryRow(`SELECT EXISTS(SELECT 1 FROM messages WHERE `+shownMsgs+` AND seq<?)`, runID, seq).Scan(&n)
+	_ = d.q.QueryRow(`SELECT EXISTS(SELECT 1 FROM messages WHERE `+shown+` AND seq<?)`, runID, seq).Scan(&n)
 	return n != 0
 }
 
 // firstShownFrom is the time of the first shown message at or after seq —
 // where the next newer page starts.
-func (d *DB) firstShownFrom(runID int64, seq int) (int64, bool) {
+func (d *DB) firstShownFrom(runID int64, shown string, seq int) (int64, bool) {
 	var t int64
-	if err := d.q.QueryRow(`SELECT created FROM messages WHERE `+shownMsgs+` AND seq>=? ORDER BY seq, id LIMIT 1`, runID, seq).Scan(&t); err != nil {
+	if err := d.q.QueryRow(`SELECT created FROM messages WHERE `+shown+` AND seq>=? ORDER BY seq, id LIMIT 1`, runID, seq).Scan(&t); err != nil {
 		return 0, false // sql.ErrNoRows: nothing newer — no upper bound
 	}
 	return t, true
@@ -249,6 +288,48 @@ func (d *DB) stepsBetween(runID, lo, hi int64) []*Step {
 		if rows.Scan(&s.ID, &s.RunID, &s.Seq, &s.Kind, &s.Detail, &s.Created) == nil {
 			out = append(out, s)
 		}
+	}
+	return out
+}
+
+// summaryView is what a compaction step folded its messages into: the
+// summary the agent worked from after it (each one merges the one before,
+// so the newest is what it works from now), `step` the compaction step's id,
+// `uptoSeq` the last message it folded.
+type summaryView struct {
+	Step     int64  `json:"step"`
+	ID       int64  `json:"id"`
+	UptoSeq  int    `json:"uptoSeq"`
+	Messages int    `json:"messages"`
+	At       int64  `json:"at"`
+	Text     string `json:"text"`
+}
+
+// summariesOf is the summary of each compaction step among steps that folded
+// messages (its detail's `messages`). The summary row is written in the same
+// transaction as the step (compact.go) — the same second, or the one before
+// — and folded as many messages: that pairs them, whatever the steps of
+// other kinds; a step with no such row has none (a masking-only one).
+func (d *DB) summariesOf(runID int64, steps []*Step) []summaryView {
+	out := []summaryView{}
+	for _, s := range steps {
+		if s.Kind != "compaction" {
+			continue
+		}
+		var det struct {
+			Messages int `json:"messages"`
+		}
+		if json.Unmarshal([]byte(s.Detail), &det) != nil || det.Messages <= 0 {
+			continue
+		}
+		sv := summaryView{Step: s.ID}
+		if err := d.q.QueryRow(`SELECT id, upto_seq, messages, at, text FROM summaries
+			WHERE run_id=? AND messages=? AND at BETWEEN ? AND ? ORDER BY id DESC LIMIT 1`,
+			runID, det.Messages, s.Created-2, s.Created).Scan(&sv.ID, &sv.UptoSeq, &sv.Messages, &sv.At, &sv.Text); err != nil {
+			continue
+		}
+		sv.Text = clip(sv.Text, 64<<10)
+		out = append(out, sv)
 	}
 	return out
 }

@@ -68,6 +68,11 @@ export const W = Object.freeze({
   itCant: 'It can’t',
   answerBelow: 'Answer in the message box.',
   replaced: 'A newer question replaced this one.',
+  // the summarised turns a page keeps readable (D322)
+  summarisedNote: 'Your agent now works from a summary of the dimmed turns above.',
+  showSummary: 'Show the summary',
+  hideSummary: 'Hide the summary',
+  staleQuestion: 'Not answered before these turns were summarised.',
   updateToReview: 'Something waits for your approval. Update the app to review it.',
   needsApp: 'That opens in xbin’s own panels: update the app, or use xbin on the web.',
   startFromBrief: 'Start it from the brief.',
@@ -113,6 +118,15 @@ export function inWords(ms) {
  * "Earlier turns were summarised after 9 hours without activity".
  */
 export const compactedLine = (d) => `Earlier turns were summarised${idleCompacted(d) ? ` after ${idleSpan(d.idleMs)} without activity` : ''}`;
+
+/**
+ * summarisedLine(detail): the line on a page that keeps the summarised turns
+ * (D322) — compactedLine's sentence, and, where the step folded messages
+ * into a summary (detail.messages), what that means for the reader: "…
+ * without activity. Your agent now works from a summary of the dimmed turns
+ * above."
+ */
+export const summarisedLine = (d) => (d && d.messages > 0 ? `${compactedLine(d)}. ${W.summarisedNote}` : compactedLine(d));
 
 /** short(model): a model reference as the chip says it — "hosted/big" → "big". */
 export const short = (model) => { const s = String(model || ''); return s.includes('/') ? s.slice(s.lastIndexOf('/') + 1) : s; };

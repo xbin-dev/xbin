@@ -234,3 +234,46 @@ test('without a cache fold() is as it was: fresh objects every time', () => {
   assert.notEqual(a, b);
   assert.equal(kept(a, b).length, 0);
 });
+
+// D322: a view that keeps its compacted messages (keepCompacted, a Session made with `compacted`) folds them as any
+// other — the person's message, the agent's text, its thinking, a call and its result, a subagent's card — each block
+// `summarised`; nothing else changes in how they fold; a view without it leaves them out, as it always did
+test('compacted messages: left out as ever, or folded and marked summarised where the view keeps them', () => {
+  const v = {
+    run: { id: 9, status: 'idle' },
+    messages: [
+      msg(9, 'system', 'sys', { id: 1, seq: 0 }),
+      msg(9, 'user', 'first ask', { id: 2, seq: 1, compacted: true }),
+      msg(9, 'assistant', 'looking', { id: 3, seq: 2, compacted: true, reasoning: 'hm', reasoningMs: 900, toolCalls: [call('x1', 'file_list', {}), call('x2', 'subagent_spawn', { task: 'dig' })] }),
+      msg(9, 'tool', 'a.txt', { id: 4, seq: 3, compacted: true, masked: true, toolCallId: 'x1', name: 'file_list' }),
+      msg(9, 'tool', 'spawned', { id: 5, seq: 4, compacted: true, toolCallId: 'x2', name: 'subagent_spawn' }),
+      msg(9, 'user', '[subagent results]\ndug', { id: 6, seq: 5, compacted: true }),
+      msg(9, 'assistant', 'found it', { id: 7, seq: 6, compacted: true }),
+      msg(9, 'user', 'second ask', { id: 8, seq: 7 }),
+      msg(9, 'assistant', 'here', { id: 9, seq: 8 }),
+    ],
+    steps: [step(9, 'compaction', { messages: 6 }, 107.5)],
+    links: [],
+  };
+  const plain = fold(v);
+  assert.deepEqual(plain.map((b) => b.id), ['s' + v.steps[0].id, 'm8', 'm9'], 'without keepCompacted: the compacted ones are left out');
+  assert.ok(!plain.some((b) => 'summarised' in b));
+  const kept = fold({ ...v, keepCompacted: true });
+  assert.deepEqual(kept.map((b) => [b.id, b.k, !!b.summarised]), [
+    ['m2', 'user', true], ['r3', 'think', true], ['m3', 'assistant', true], ['cx1', 'tool', true], ['cx2', 'agent', true],
+    ['m6', 'notice', true], ['m7', 'assistant', true], ['s' + v.steps[0].id, 'step', false], ['m8', 'user', false], ['m9', 'assistant', false]]);
+  const tool = kept.find((b) => b.id === 'cx1');
+  assert.equal(tool.result, 'a.txt', 'a masked result is folded with what it returned');
+  // the same blocks as a view without compaction would make, but for the flag
+  const unflag = (bs) => bs.map(({ summarised, ...b }) => b);
+  const never = fold({ ...v, messages: v.messages.map(({ compacted, ...m }) => m) });
+  assert.deepEqual(JSON.parse(JSON.stringify(unflag(kept))), JSON.parse(JSON.stringify(never)), 'nothing else changes in how they fold');
+  // the cache: a message that becomes compacted is a new object — its blocks rebuilt, flagged
+  const c = new FoldCache();
+  const live = { ...v, keepCompacted: true, messages: v.messages.map((m) => (m.seq >= 7 ? m : m)) };
+  const first = fold(live, () => null, 0, c);
+  live.messages = live.messages.map((m) => (m.id === 8 || m.id === 9 ? { ...m, compacted: true } : m));
+  const second = fold(live, () => null, 0, c);
+  assert.ok(second.find((b) => b.id === 'm8').summarised && second.find((b) => b.id === 'm9').summarised, 'newly compacted: flagged');
+  assert.equal(second.find((b) => b.id === 'm2'), first.find((b) => b.id === 'm2'), 'the rest: the same objects');
+});

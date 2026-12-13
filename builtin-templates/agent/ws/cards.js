@@ -194,7 +194,7 @@ function redirectView(d, act) {
         <span class="wsc-muted">It opens in ${tile} with your message as written.</span></span></button>` : nothing}
       <button class="wsc-way" @click=${() => act.fill('The outcome I want: ')}>${icon('pencil')}<span><b>Tell me the outcome instead</b>
         <span class="wsc-muted">Say what should be true when it’s done; the agent briefs the tile’s agent.</span></span></button></div>`
-      : html`<div class="wsc-line">${d.answer != null ? 'You answered in the conversation.' : 'A newer question replaced this one.'}</div>`}
+      : html`<div class="wsc-line">${d.answer != null ? 'You answered in the conversation.' : d.stale ? W.staleQuestion : 'A newer question replaced this one.'}</div>`}
   </div>`;
 }
 
@@ -204,7 +204,7 @@ function cantView(d, act) {
     <div class="wsc-row"><span class="wsc-name">${icon('info')}<b>Can’t do this</b></span></div>
     ${d.question ? html`<p class="wsc-p">${d.question}</p>` : nothing}
     ${d.waits && d.choices.length ? html`<div class="wsc-ways">${d.choices.map((c) => html`<button class="wsc-way" @click=${() => act.send(c)}>${icon('caret-right')}<span>${c}</span></button>`)}</div>` : nothing}
-    ${d.answer != null ? html`<div class="wsc-line">You answered: ${d.answer}</div>` : nothing}
+    ${d.answer != null ? html`<div class="wsc-line">You answered: ${d.answer}</div>` : d.stale ? html`<div class="wsc-line">${W.staleQuestion}</div>` : nothing}
     <div class="wsc-btns">${WAYS.whatCan(act)}</div></div>`;
 }
 

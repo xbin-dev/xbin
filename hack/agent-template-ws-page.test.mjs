@@ -23,7 +23,8 @@ const L = await import(new URL('ws/loading.js', T));
 const src = (f) => readFileSync(new URL(f, T), 'utf8');
 const backend = readdirSync(new URL('_backend/', T)).filter((f) => /^ws_.*\.go$/.test(f) && !f.endsWith('_test.go')).map((f) => src('_backend/' + f)).join('\n')
   + src('_backend/coord_workspace.go') + src('_backend/inbox.go') // inbox.go: the message route's `context`
-  + src('_backend/compact.go'); // compact.go: a compaction step's reason and idleMs (D317)
+  + src('_backend/compact.go') // compact.go: a compaction step's reason and idleMs (D317)
+  + src('_backend/view_page.go'); // view_page.go: a page's summaries with compacted=1 (D322)
 
 // ---- the contract with the chrome --------------------------------------------------------------
 
@@ -227,7 +228,7 @@ test('every field the page reads is a JSON name the backend writes', () => {
     'session', 'harness', 'asks', 'waits', 'last', 'startedMs', 'request',
     'goal', 'doneWhen', 'leaveAlone', 'checkBy', 'edited', 'updatedMs', 'plan', 'text', 'started', 'heading', 'line', 'can', 'cant', 'hint', 'startersTitle', 'starters', 'blank',
     'pages', 'slug', 'version', 'updatedBy', 'rev', 'locked', 'lockedWhy', 'body', 'base', 'page', 'lastSession', 'defaults', 'harnesses', 'ticket', 'harnessName', 'needsTicket', 'scope', 'archived',
-    'idleMs'];
+    'idleMs', 'summaries', 'step'];
   const missing = read.filter((n) => !names.has(n));
   assert.deepEqual(missing, [], 'fields the page reads that no workspace route writes');
 });
@@ -568,6 +569,74 @@ test('compose: a card whose line is on an earlier page is an earlier card — at
   assert.deepEqual([keys(L.head), keys(L.tail)], [['ws:plan'], []]);
   L = compose(page, { plan: [{ ...steps[0] }, { ...steps[1], state: 'working' }] }, { status: 'idle' }, { words: W.W });
   assert.deepEqual([keys(L.head), keys(L.tail)], [[], ['ws:plan']]);
+});
+
+test('compose: summarised lines (D322) hold what is decided, dimmed with their turn; what waits keeps the tail; a question there takes no answer', () => {
+  const A = '0123456789abcdef01234567', C = '00000000000000000000000c';
+  const sum = (b) => ({ ...b, summarised: true });
+  // the summarised turn (its blocks flagged by the fold), the compaction's line, the turn kept, the person's return
+  const old = [
+    { k: 'user', id: 'u1', text: 'make me a bookkeeping tile', created: 1100 },
+    tool('p1', 'plan', 'The plan is in front of your person.', { created: 1101 }),
+    { k: 'user', id: 'u2', text: 'Go ahead', created: 1102 },
+    tool('s1', 'tile_agent_start', 'Pending — request 1', { created: 1103 }),
+    tool('c9', 'tile_call', 'Pending — request 3', { created: 1104 }),
+    tool('pp1', 'plan_propose', 'Proposed as one plan', { created: 1105 }),
+    { k: 'assistant', id: 'x1', text: 'Started; the name and a plan wait for you.', created: 1106 },
+  ].map(sum);
+  const kept = [{ k: 'user', id: 'u3', text: 'status?', created: 3000 }, tool('t1', 'tile_agents', 'idle', { created: 3001 }), { k: 'assistant', id: 'x3', text: 'Built.', created: 3002 }];
+  const back = [{ k: 'step', id: 's9', kind: 'compaction', created: 4000 }, { k: 'user', id: 'u4', text: 'where were we?', created: 5000 }, { k: 'assistant', id: 'x4', text: 'On it.', created: 5001 }];
+  const blocks = [...old, ...kept, ...back];
+  const keys = (list) => (list || []).map((b) => b.k);
+  const after = (L, id) => keys((L.at.get(id) || { after: [] }).after);
+  const cards = {
+    plan: [{ text: 'Create', kind: 'asks', state: 'done' }, { text: 'Name it', kind: 'asks', state: 'done' }],
+    requests: [
+      { id: 1, kind: 'session', ref: 'rq-1', callId: 's1', state: 'used', createdMs: 1_103_000, decidedMs: 1_200_000 },
+      { id: 3, kind: 'call', ref: C, callId: 'c9', state: 'pending', createdMs: 1_104_000 },
+      { id: 4, kind: 'changeset', ref: A, callId: 'pp1', plan: true, state: 'proposed', createdMs: 1_105_000 },
+    ],
+    agents: [{ id: 7, tile: 'apps/books', harness: 'codex', status: 'idle', request: 1, callId: 's1', startedMs: 1_200_000 },
+      { id: 8, tile: 'apps/crm', harness: 'claude', status: 'running', waits: true, waiting: 'may I?', request: 1, startedMs: 1_210_000 }],
+  };
+  let L = compose(blocks, cards, { status: 'idle' }, { words: W.W });
+  assert.deepEqual(keys(L.at.get('cp1').replace), ['ws:plan'], 'a finished plan in place of its call, summarised as it is');
+  assert.deepEqual(after(L, 'x1'), ['ws:req:1', 'ws:agent:7'], 'the decided start and its tile agent at the end of their turn — a summarised line');
+  assert.deepEqual(keys(L.tail).sort(), ['ws:agent:8', 'ws:req:3', 'ws:req:4'], `what waits keeps the tail: ${keys(L.tail)}`);
+  assert.deepEqual(keys(L.head), [], 'nothing above the first row: the turns are back');
+  assert.deepEqual([L.at.get('cc9').hide, L.at.get('cpp1').hide, L.at.get('cs1').hide], [true, true, true], 'the calls that filed them draw nothing where they were');
+  assert.deepEqual(L.waits, [{ kind: 'request', id: C }, { kind: 'changeset', id: A }], 'what waits, as ever');
+  // the same cards on the turns the agent still holds verbatim: each at its turn's end, as ever
+  const plain = old.map(({ summarised, ...b }) => b);
+  L = compose([...plain, ...kept, ...back], cards, { status: 'idle' }, { words: W.W });
+  assert.deepEqual(after(L, 'x1'), ['ws:req:1', 'ws:agent:7', 'ws:agent:8', 'ws:req:3', 'ws:req:4'], 'not summarised: what waits sits at its turn\'s end too');
+
+  // the plan at work, or one that waits for a go: never set in a summarised line — the first call held verbatim, else the tail
+  const atWork = { plan: [{ text: 'Create', kind: 'asks', state: 'done' }, { text: 'Name it', kind: 'asks', state: 'working' }] };
+  L = compose(blocks, atWork, { status: 'idle' }, { words: W.W });
+  assert.deepEqual([keys(L.tail), L.at.get('cp1').hide], [['ws:plan'], true], 'its only call summarised: the tail, the call hidden');
+  L = compose([...blocks.slice(0, -1), tool('p2', 'plan', 'The plan is updated.', { created: 5002 })], { plan: [{ text: 'Create', kind: 'asks', state: 'todo' }] }, { status: 'idle' }, { words: W.W });
+  assert.deepEqual([keys(L.at.get('cp2').replace), L.at.get('cp1').hide, keys(L.tail)], [['ws:plan', 'ws:go'], true, []], 'a call held verbatim takes it, with Go ahead');
+
+  // a question asked in a summarised line, never answered (only xbin's updates since): drawn as asked, waiting for nothing
+  const q = sum(tool('a1', 'ask_user', '(asked the user; awaiting their reply)', { created: 1107, args: JSON.stringify({ question: 'Which name?', choices: ['Acme', 'Acme Ltd'] }) }));
+  const upd = [{ k: 'user', id: 'u5', text: `${UPDATES}03:10]\ntests pass`, created: 3500 }, { k: 'assistant', id: 'x5', text: 'Noted.', created: 3501 }];
+  L = compose([...old, q, ...upd], {}, { status: 'idle' }, { words: W.W });
+  const form = L.at.get('ca1').replace[0];
+  assert.equal(L.live.ask, null, 'nothing waits on it: the composer takes no answer for it');
+  assert.deepEqual([form.kind, form.mode, form.action], ['ask', 'form', null], 'its form drawn as asked — the page draws it inert');
+  assert.deepEqual(form.schema.properties.answer.enum, ['Acme', 'Acme Ltd']);
+  // …the same question not summarised waits, as ever
+  L = compose([...plain, { ...q, summarised: false }, ...upd], {}, { status: 'idle' }, { words: W.W });
+  assert.ok(L.live.ask, 'not summarised: it waits');
+  // a redirect there says it was not answered, offers no way forward
+  const r = sum(tool('r1', 'ask_user', '(asked)', { created: 1107, args: JSON.stringify({ question: 'Its own agent?', kind: 'redirect', tile: 'apps/books' }) }));
+  L = compose([...old, r, ...upd], {}, { status: 'idle' }, { words: W.W });
+  const rd = L.at.get('cr1').replace[0];
+  assert.deepEqual([rd.type, rd.data.waits, rd.data.stale, L.live.ask], ['redirect', false, true, null]);
+  // an answered one in a summarised line is settled, as ever
+  L = compose([...old, q, { k: 'user', id: 'u6', text: 'Acme Ltd', created: 1108, summarised: true }], {}, { status: 'idle' }, { words: W.W });
+  assert.deepEqual([L.at.get('ca1').replace[0].action, L.at.get('ca1').replace[0].by, L.live.ask], ['accept', 'you', null]);
 });
 
 test('composer: while xbin\'s chrome docks an approval, the box asks for something else (D302)', () => {

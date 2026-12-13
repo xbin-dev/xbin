@@ -5960,3 +5960,82 @@ here: cut from the old end, never reword.
     opens at once can both pass at the last free slot); the people table's
     counts refresh on `limits`/`term` events and a Refresh button, not on
     other people's opens; no per-tile session cap.
+- **D322 — The workspace agent's page keeps the turns a compaction
+  summarised readable, dimmed; only the model works from the summary**
+  (2026-12-13; the owner: with D317 a person's session is compacted every
+  night, and the next morning the page showed two or three turns and no way
+  back to what was asked and answered — "the conversation is their record;
+  only the MODEL should work from the summary").
+  - What the database holds: compaction never rewrites a row. Stage 1
+    sets `masked=1` (the model is shown `maskStub`, built when the prompt
+    is assembled); stage 2 sets `compacted=1` and writes the summary as a
+    `summaries` row (`upto_seq`, `messages`, `at`, the text, merged with
+    the one before) and `runs.summary`. So every message, tool results
+    included, can be shown as said and returned; the view clips content at
+    64 KiB as it always did. Rows compacted by transcript repair (a tool
+    result answering no call) are flagged too and drawn nowhere (the fold
+    shows a result only with its call). Nothing of a compacted turn is lost
+    to the page.
+  - The view: `GET /runs/{id}/view?…&compacted=1` — named after the row's
+    flag and the page's existing `compacted` count. Pages hold every
+    message but the system prompt, by the paging rules unchanged (the
+    WHERE clause is the only difference), and `summaries` pairs each
+    folding compaction step of the page with its summary row: written in
+    the same transaction, so the same second (or the one before) and the
+    same `messages` count — no new column, no change to the step's stored
+    detail, an old database answers as it is. `0`/absent is today's view,
+    pinned by a golden of every page of the existing fixture written by
+    the code from before; any other value is 400. The summaries are under
+    the view's guard: whoever may read the conversation (in workspace mode,
+    the person). The whole view already held compacted messages; there
+    `compacted=1` only adds `summaries`.
+  - The model: `Session` option `compacted` — one predicate (`shownMsg`)
+    replaces the fixed "not compacted" in every count and cut, the page
+    reads carry the parameter, and the view says `keepCompacted` so the
+    fold folds them, each block `summarised: true`. A compaction reaches an
+    open page as its `step` event only (no `message` events for the rows it
+    compacts; emitting hundreds would also change the stream for every
+    other reader): with the option, a compaction step whose detail has
+    `messages` makes the Session read the pages it holds again
+    (`reread`, the path a reset takes, which keeps the rows and the
+    reader's place) — the flags and the summary arrive without a reload.
+    Rejected: an `upto` field on the step to flag rows locally (a stored
+    format change for a saving of one read), and re-reading on every step.
+  - The page: one class on the kit's row through the existing
+    `ChatCtx.rowAttrs` (no kit change): inside it `--bx-text` is the muted
+    colour and `--bx-muted` the subtle one — measured 6.7:1 and 5.2:1 on
+    the dark panel, 8.4:1 and 5.8:1 on the light (test/ws-page.mjs) —
+    bubbles and cards lose their fill; a button and a
+    card that waits or works take back the page's own tokens (read on
+    `.wsp` before the row redefines them). Rejected: opacity (it drops
+    contrast below 4.5:1 and dims what still works). Controls that would
+    answer the live conversation are inert by drawing the summarised row's
+    blocks with `ended` set (the kit's own "no answers here", which shows
+    no "view only" note); Copy, a tool row's fold, a card's Open stay.
+  - Where cards sit (`compose`): summarised lines are held for what is
+    decided — the card returns to its turn's end, dimmed with it, instead
+    of `head` — and not for what waits (a pending request or plan, a brief
+    before its start, a tile agent that asks): it is placed as if they
+    were absent, so D318's rule holds — the tail, in full. The plan at work
+    goes in place of its first call kept verbatim, else the tail (its "Go
+    ahead" is never on a dimmed row); a finished plan in place of its first
+    call wherever it is. A question in a summarised line nobody answered
+    is `stale`: drawn as asked, its choices inert, not `live` (no quick
+    replies, the composer doesn't take an answer) — its redirect or "can't"
+    card says "Not answered before these turns were summarised.".
+  - The line: compactedLine's sentence (D317) plus, where the step folded
+    messages, "Your agent now works from a summary of the dimmed turns
+    above." — the step sits by its time, after the newest message the
+    compaction saw, so the turns just above it are the ones kept verbatim;
+    "dimmed" says which. **Show the summary** folds the step's summary
+    under the line as markdown (the kit's sanitising renderer), never as a
+    message. A masking-only step keeps today's words.
+  - Not changed: the template's own page and its native view (no option:
+    it would take the same `compacted: true` on their Session, a dimmed row
+    style in `chat-view.js`/`chat-cards.js`, and the step's fold in
+    `rules.compactionWords`' line); the workspace agent's native view
+    (`native/ws.js` makes its store without `summarised`): the vocabulary's
+    `message`, `thinking` and `toolcard` have no dimmed or muted prop, so
+    it would need one (a `past`/`tone` prop in a new revision, the app's
+    drawing of it, and the summary as a fold on its `step`); `bx`,
+    `thread_inspect` and the model's context.
