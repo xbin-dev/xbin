@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/registry"
 )
@@ -178,5 +179,78 @@ func TestGoWorkGoLine(t *testing.T) {
 	got := GoWorkFor(reg, "", func(p string) bool { return p == "apps/a" || p == "apps/b" })
 	if !strings.Contains(got, "\ngo 1.24\n") {
 		t.Errorf("a restricted go.work counts only its own modules:\n%s", got)
+	}
+}
+
+// The root go.work is rewritten in place, never replaced: an open
+// terminal's read guard grants reading it by its inode (docs/isolation.md),
+// so a go.work renamed over it read as EACCES in every session already
+// open. Unchanged, it isn't written at all; cut short by a crash (empty, or
+// the marker's beginning), it is still xbind's and regenerated — even where
+// no module's missing line would reclaim it (only the SDK).
+func TestGoWorkInPlace(t *testing.T) {
+	root := t.TempDir()
+	mk := func(p, content string) {
+		t.Helper()
+		full := filepath.Join(root, p)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk("xbin.json", `{"schema":1}`)
+	reg, err := registry.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wp := filepath.Join(root, "go.work")
+	work := func() (string, os.FileInfo) {
+		t.Helper()
+		if err := GoWork(reg, "/opt/xbin/sdk"); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(wp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fi, _ := os.Stat(wp)
+		return string(b), fi
+	}
+	_, first := work()
+
+	for _, torn := range []string{"", workMarker[:20], "\x00\x00\x00"} {
+		mk("go.work", torn)
+		if got, _ := work(); !strings.HasPrefix(got, workMarker+"\n") || !strings.Contains(got, "/opt/xbin/sdk") {
+			t.Errorf("a go.work cut short (%q) must be regenerated, got:\n%s", torn, got)
+		}
+	}
+
+	mk("apps/a/xbin.json", `{"runtime":"go"}`)
+	mk("apps/a/go.mod", "module a\ngo 1.24\n")
+	if err := reg.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	got, fi := work()
+	if !strings.Contains(got, "./apps/a") {
+		t.Fatalf("a new Go tile's module missing:\n%s", got)
+	}
+	if !os.SameFile(first, fi) {
+		t.Error("regenerating go.work replaced the file: open terminals can no longer read it")
+	}
+
+	old := time.Now().Add(-time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(wp, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, fi := work(); !fi.ModTime().Equal(old) {
+		t.Errorf("an unchanged go.work was written (mtime %v, want %v)", fi.ModTime(), old)
+	}
+
+	hand := "go 1.24\n\nuse ./apps/a\n\nreplace github.com/xbin-dev/xbin/sdk => /opt/xbin/sdk\n"
+	mk("go.work", hand)
+	if got, _ := work(); got != hand {
+		t.Errorf("a complete hand-managed go.work must be left untouched, got:\n%s", got)
 	}
 }

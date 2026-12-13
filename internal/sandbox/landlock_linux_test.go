@@ -1,15 +1,20 @@
 package sandbox
 
 import (
+	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/xbin-dev/xbin/internal/fsutil"
 )
 
 // TestReadGuardKernelInstall applies the real Landlock read guard in a child
@@ -131,5 +136,127 @@ func TestReadGuardChild(t *testing.T) {
 		fmt.Printf("READGUARD-FAIL allowed=%v secret=%v ownHome=%v otherHome=%v rootFile=%v\n",
 			okAllowed, okSecret, okOwnHome, okOtherHome, okRootFile)
 	}
+	os.Exit(0)
+}
+
+// TestReadGuardRootFileRewrite pins what the guard means for the files xbind
+// writes at the workspace root while sessions are open. The guard grants
+// READ_FILE on each child of the root separately, at session start (a rule
+// on the root directory itself would cover .xbin/data/homes), and a Landlock
+// rule on a file is bound to its inode. So a root file REPLACED during the
+// session — a temporary file renamed over it, fsutil.WriteFileAtomic — is a
+// new inode with no rule: every read of it in that session is EACCES until
+// the next one (an agent found the workspace go.work unreadable right after
+// adding a Go tile regenerated it). One rewritten IN PLACE keeps its inode,
+// and with it the rule: readable, with the new content — how xbind writes the
+// root go.work (fsutil.WriteFileInPlace). Nor is anything readable that
+// appears at the root only after the session started: a new root file, or a
+// file in a new top-level directory.
+func TestReadGuardRootFileRewrite(t *testing.T) {
+	if landlockABI() < 1 {
+		t.Skip("kernel has no Landlock")
+	}
+	root := filepath.Join(t.TempDir(), "workspace")
+	must := func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.MkdirAll(filepath.Join(root, ".xbin"), 0o755))
+	must(os.MkdirAll(filepath.Join(root, "homes", "alice"), 0o755))
+	must(os.WriteFile(filepath.Join(root, ".xbin", "token"), []byte("SECRET"), 0o600))
+	must(os.WriteFile(filepath.Join(root, "replaced"), []byte("v1"), 0o644))
+	must(os.WriteFile(filepath.Join(root, "inplace"), []byte("v1"), 0o644))
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestReadGuardRewriteChild$", "-test.v")
+	cmd.Env = append(os.Environ(), "XBIN_READGUARD_REWRITE_CHILD=1", "XBIN_READGUARD_ROOT="+root)
+	stdin, err := cmd.StdinPipe()
+	must(err)
+	stdout, err := cmd.StdoutPipe()
+	must(err)
+	var out bytes.Buffer
+	cmd.Stderr = &out
+	must(cmd.Start())
+	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	sc := bufio.NewScanner(stdout)
+	ready := false
+	for !ready && sc.Scan() {
+		fmt.Fprintln(&out, sc.Text())
+		ready = sc.Text() == "REWRITE-READY"
+	}
+	if !ready {
+		if bytes.Contains(out.Bytes(), []byte("READGUARD-SKIP")) {
+			t.Skipf("child couldn't apply Landlock:\n%s", &out)
+		}
+		t.Fatalf("child never installed the guard:\n%s", &out)
+	}
+	// As xbind does, outside the session, while it runs:
+	must(fsutil.WriteFileAtomic(filepath.Join(root, "replaced"), []byte("v2"), 0o644))
+	must(fsutil.WriteFileInPlace(filepath.Join(root, "inplace"), []byte("v2"), 0o644))
+	must(os.WriteFile(filepath.Join(root, "created"), []byte("v2"), 0o644))
+	must(os.MkdirAll(filepath.Join(root, "newtile"), 0o755))
+	must(os.WriteFile(filepath.Join(root, "newtile", "f"), []byte("v2"), 0o644))
+	_, _ = stdin.Write([]byte("go\n"))
+	for sc.Scan() {
+		fmt.Fprintln(&out, sc.Text())
+	}
+	got := out.String()
+	t.Logf("child:\n%s", got)
+	if !strings.Contains(got, "inplace=v2\n") {
+		t.Errorf("a root file rewritten in place (same inode) must stay readable, with its new content, in a session started before the write")
+	}
+	if !strings.Contains(got, "replaced=EACCES\n") {
+		t.Errorf("a root file replaced by rename was readable in a session started before it: the guard no longer binds root files by inode — " +
+			"docs/isolation.md (read guard, Collateral) and the in-place writers of root files can be revisited")
+	}
+	if !strings.Contains(got, "created=EACCES\n") || !strings.Contains(got, "newtile=EACCES\n") {
+		t.Errorf("what appears at the workspace root after the session started was readable in it: " +
+			"docs/isolation.md (read guard, Collateral) says it is not")
+	}
+	if !strings.Contains(got, "secret=EACCES\n") {
+		t.Errorf(".xbin must stay unreadable")
+	}
+}
+
+// TestReadGuardRewriteChild is TestReadGuardRootFileRewrite's child: it
+// installs the guard, says REWRITE-READY, waits for a line on stdin (the
+// parent rewrote the files meanwhile), then reads them. Raw syscalls on the
+// locked thread, as TestReadGuardChild.
+func TestReadGuardRewriteChild(t *testing.T) {
+	if os.Getenv("XBIN_READGUARD_REWRITE_CHILD") == "" {
+		t.Skip("child-only helper (spawned by TestReadGuardRootFileRewrite)")
+	}
+	root := os.Getenv("XBIN_READGUARD_ROOT")
+	runtime.LockOSThread()
+	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
+		fmt.Println("READGUARD-SKIP no_new_privs:", err)
+		os.Exit(0)
+	}
+	if err := installReadGuard(&ReadGuardSpec{
+		Root:       root,
+		SecretDirs: []string{".xbin", "data", "homes"},
+		AllowUnder: []string{filepath.Join(root, "homes", "alice")},
+	}); err != nil {
+		fmt.Println("READGUARD-SKIP install:", err)
+		os.Exit(0)
+	}
+	read := func(name string) string {
+		fd, err := unix.Open(filepath.Join(root, name), unix.O_RDONLY, 0)
+		if errors.Is(err, unix.EACCES) {
+			return "EACCES"
+		} else if err != nil {
+			return err.Error()
+		}
+		defer unix.Close(fd)
+		var b [64]byte
+		n, _ := unix.Read(fd, b[:])
+		return string(b[:max(n, 0)])
+	}
+	fmt.Printf("before: replaced=%s inplace=%s\n", read("replaced"), read("inplace"))
+	fmt.Println("REWRITE-READY")
+	var b [1]byte
+	_, _ = unix.Read(0, b[:])
+	fmt.Printf("replaced=%s\ninplace=%s\ncreated=%s\nnewtile=%s\nsecret=%s\n", read("replaced"), read("inplace"),
+		read("created"), read(filepath.Join("newtile", "f")), read(filepath.Join(".xbin", "token")))
 	os.Exit(0)
 }

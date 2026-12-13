@@ -240,9 +240,13 @@ func (m *Manager) dropView(dir string) {
 // every command) — so a builtin updated to go 1.26.0, or a go.mod a
 // terminal raised, would leave every go command in an open restricted
 // terminal refusing until it was reopened. Called wherever the root
-// go.work is regenerated. The view dir is xbind's, bound read-only: a
-// write replaces the file in it (temp file + rename), never through
-// anything a sandbox wrote.
+// go.work is regenerated. The view dir is xbind's, bound read-only, and
+// nothing in it is a sandbox's to write. The file is rewritten in place,
+// as the root one (deps.GoWork): the session's read guard granted reading
+// it by its inode when the session started, so a go.work renamed over it
+// would read as EACCES there (docs/isolation.md). A view staged without
+// one (nothing Go readable and no SDK at open) gets a new file, which
+// that session can't read.
 func (m *Manager) RefreshViews() {
 	if m.ViewGoWork == nil {
 		return
@@ -255,7 +259,7 @@ func (m *Manager) RefreshViews() {
 		if cur, err := os.ReadFile(p); gw == "" || (err == nil && string(cur) == gw) {
 			continue
 		}
-		if err := fsutil.WriteFileAtomic(p, []byte(gw), 0o644); err != nil {
+		if err := fsutil.WriteFileInPlace(p, []byte(gw), 0o644); err != nil {
 			slog.Warn("terminal view: go.work", "view", dir, "err", err)
 		}
 	}

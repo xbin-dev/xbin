@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -214,6 +215,16 @@ func readDirOf(d *os.Root) ([]fs.DirEntry, error) {
 // suggests in build errors, rewrote the file and stripped our marker), the file
 // is stale and would break builds, so we reclaim it. This keeps go.work
 // self-healing against the toolchain editing it out from under us.
+//
+// It is written in place, never replaced: open terminals read it through the
+// read guard, which grants a workspace-root file by its inode at session
+// start (docs/isolation.md), so a go.work renamed over the old one read as
+// EACCES in every session already open — `go` failed there, from the first
+// Go tile added after the session started. A reader in the instant of a
+// write can find it empty or cut short: that `go` command fails once, as
+// one does while `go work use` rewrites the file (in place too). A crash
+// can leave it so; that is still xbind's (ours) and regenerated on the
+// next pass — at the latest at boot, before any session.
 func GoWork(reg *registry.Registry, sdkPath string) error {
 	mods, goLine := goModules(reg, nil)
 	workPath := filepath.Join(reg.Root, "go.work")
@@ -222,14 +233,16 @@ func GoWork(reg *registry.Registry, sdkPath string) error {
 	}
 	desired := renderGoWork(mods, goLine, sdkPath)
 
+	rootWorkMu.Lock()
+	defer rootWorkMu.Unlock()
 	cur, err := os.ReadFile(workPath)
 	if err != nil {
-		return fsutil.WriteFileAtomic(workPath, []byte(desired), 0o644) // no file yet
+		return fsutil.WriteFileInPlace(workPath, []byte(desired), 0o644) // no file yet: created
 	}
 	if string(cur) == desired {
 		return nil // already correct — don't feed the file watcher
 	}
-	if !strings.Contains(string(cur), workMarker) {
+	if !ours(string(cur)) {
 		if missing := missingModules(string(cur), mods); len(missing) == 0 {
 			slog.Debug("go.work is hand-managed and complete; not regenerating")
 			return nil
@@ -237,9 +250,20 @@ func GoWork(reg *registry.Registry, sdkPath string) error {
 			slog.Warn("go.work is missing component modules — reclaiming it (a `go work use` likely rewrote it and stripped xbind's marker)", "missing", missing)
 		}
 	}
-	// atomically: every Go build reads this file (ReadRootWork), and a torn
-	// one would read as hand-managed
-	return fsutil.WriteFileAtomic(workPath, []byte(desired), 0o644)
+	return fsutil.WriteFileInPlace(workPath, []byte(desired), 0o644)
+}
+
+// rootWorkMu orders GoWork's in-place writes of a workspace's go.work with
+// each other and with ReadRootWork, so xbind itself never reads one half
+// written, and two writes never interleave.
+var rootWorkMu sync.Mutex
+
+// ours reports whether a go.work is xbind's: it carries the marker, or it
+// is what an in-place write of it cut short leaves — nothing yet, or the
+// marker's beginning (the marker is the first line), or zeros where a
+// filesystem kept the new length but not the bytes.
+func ours(cur string) bool {
+	return strings.Contains(cur, workMarker) || strings.HasPrefix(workMarker, strings.TrimRight(cur, "\x00"))
 }
 
 // goModules lists the workspace's Go module use-paths, sorted, and the go

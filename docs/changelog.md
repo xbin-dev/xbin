@@ -10,6 +10,24 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-13
+
+- terminals, agent sessions: **the workspace's `go.work` stays readable in
+  a terminal opened before it changed.** xbind regenerates it when a Go
+  tile is added or a module's `go` line moves, and it used to do so by
+  renaming a new file over the old one. A terminal's read guard allows
+  reading each workspace-root file it found when the session started —
+  that file, not its name — so the new one read as *permission denied*:
+  every `go` command in that terminal failed (`go: open …/go.work:
+  permission denied`) until it was reopened, and a coding agent fell back
+  to a `GOWORK` of its own. xbind now rewrites `go.work` in place (a
+  restricted terminal's filtered copy too), and only when its content
+  changed. Still unreadable until the terminal is reopened: the workspace
+  `xbin.json` after xbind changes it (a grant, a network binding, a
+  tile's lifecycle state), and a tile made directly at the workspace root
+  rather than in an existing directory such as `apps/`
+  ([isolation.md](/docs/isolation.md) §Terminal isolation, read guard).
+
 ## 2026-12-12
 
 - agent sessions: **an OpenCode session with internet no longer stalls or
