@@ -427,6 +427,22 @@ func TestWorkspaceManifestNotServed(t *testing.T) {
 		if rec := w.do("/c/apps/a/ws.json", w.session("ana")); rec.Code == 200 || strings.Contains(rec.Body.String(), "importMap") {
 			t.Errorf("%s: the manifest through a link in a tile: %d %q", mode, rec.Code, rec.Body.String())
 		}
+		// …nor the root's go.work, which names every Go tile
+		if err := os.WriteFile(filepath.Join(w.root, "go.work"), []byte("go 1.26\n\nuse ./apps/secret-tile\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("../../go.work", filepath.Join(w.root, "apps/a/work.txt")); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []string{"/c/go.work", "/c/./go.work", "/c/apps/../go.work", "/c/go.work.sum", "/c/apps/a/work.txt"} {
+			for who, opts := range map[string][]reqOpt{
+				"admin": {w.session("adm")}, "member": {w.session("ana")}, "no credential": subresource,
+			} {
+				if rec := w.do(p, opts...); rec.Code == 200 || strings.Contains(rec.Body.String(), "secret-tile") {
+					t.Errorf("%s: %s as %s: %d %q", mode, p, who, rec.Code, rec.Body.String())
+				}
+			}
+		}
 		if mode != TileAssetsOrigins {
 			if rec := w.do("/c/apps/a/app.js", w.session("ana")); rec.Code != 200 {
 				t.Errorf("%s: a tile's own file: %d", mode, rec.Code)

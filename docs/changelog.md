@@ -175,7 +175,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   hostnames included, which a member's terminal shows only redacted. It
   is now refused like the reserved trees (`400 bad path`; through a link
   in a tile, `404`), in every asset mode. Admins read it on the host or
-  in a terminal, and through the grants, bindings and lifecycle APIs.
+  in a terminal, and through the grants, bindings and lifecycle APIs. The
+  root's `go.work` and `go.work.sum`, which name every Go tile, are
+  refused the same way.
 - runtime: **the admin console says when the host should reboot into a
   kernel it installed.** (D310) Sandboxes rest on kernel interfaces (user
   namespaces, FUSE, OverlayFS, io_uring) where many kernel CVEs land, and a

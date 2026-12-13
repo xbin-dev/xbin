@@ -5330,8 +5330,10 @@ here: cut from the old end, never reword.
     request with no credential that carried a sandboxed frame's
     Fetch-Metadata from an address someone had signed in from within the
     hour — the topology a member's terminal sees redacted (D40). The
-    content route refuses the manifest in every asset mode. No shipped
-    frontend fetched it (checked at v0.3.79 and v0.3.93).
+    content route refuses the manifest in every asset mode, and the
+    root's `go.work` with it (it names every Go tile, which a restricted
+    terminal's copy filters). No shipped frontend fetched either
+    (checked at v0.3.79 and v0.3.93).
   - Rejected: **a rule on the root directory** (exposes the secrets);
     **a lock outside xbind** (the go command, cat and bx take none);
     **truncate-then-write** (readers would see an empty file); **atomic
@@ -5340,8 +5342,8 @@ here: cut from the old end, never reword.
   - Not covered: a root file a person replaces by rename (a new inode,
     readable from the next session) and new top-level entries. If xbind
     crashes mid-write and a person hand-edits xbin.json before the
-    restart, the journal overwrites that edit at boot. `/c/go.work` and
-    `/c/AGENTS.md` are still served under the legacy asset rule.
+    restart, the journal overwrites that edit at boot. `/c/AGENTS.md`,
+    the generic brief, is still served under the legacy asset rule.
 
 - **D309 — SSO requests: one client, judged at connect, failures in
   xbind's words** (2026-12-13; the red-team feedback's item on

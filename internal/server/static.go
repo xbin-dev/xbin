@@ -495,9 +495,12 @@ func isChrome(path string) bool {
 // redacted (D40), and the legacy plane served it to a credential-less
 // subresource request; nor is it read while xbind rewrites it in place
 // (registry wsfile.go, D308). Asked for, or reached through a link, it is
-// refused.
+// refused. So is the root's go.work (and its sum): it names every Go tile,
+// which a restricted terminal's copy filters to the ones its person may
+// read.
 func pathAllowed(cleaned string) bool {
-	if cleaned == "" || cleaned == "xbin.json" {
+	switch cleaned {
+	case "", "xbin.json", "go.work", "go.work.sum":
 		return false
 	}
 	first := strings.Split(cleaned, "/")[0]

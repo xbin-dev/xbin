@@ -252,7 +252,8 @@ GET  /c/<component-path>/[file]  component static files; HTML gets the
                                  The workspace manifest (the root's
                                  xbin.json, no tile's file) is never
                                  served: /c/xbin.json → 400, a symlink
-                                 resolving to it → 404 (D308).
+                                 resolving to it → 404 (D308). Nor is
+                                 the root's go.work or go.work.sum.
                                  The frame token is injected only for a human
                                  or the tile itself (or a navigation within
                                  the tile's own tree of nested components,
