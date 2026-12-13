@@ -556,7 +556,11 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		}
 		return &agent.Process{Stdin: stdin, Stdout: stdout, Stderr: stderr, Kill: s.kill}, nil
 	}
-	cfg := agent.Config{Provider: prov, Mode: mode, Options: options, ResumeID: resumeID, Cwd: start, Dirs: reach.Dirs, Env: agentEnv,
+	cfgProv := prov
+	if reach.SessionMeta != nil { // the provider's own _meta with the sandbox's additions (Claude Code's read rule)
+		cfgProv.SessionMeta = reach.SessionMeta
+	}
+	cfg := agent.Config{Provider: cfgProv, Mode: mode, Options: options, ResumeID: resumeID, Cwd: start, Dirs: reach.Dirs, Env: agentEnv,
 		Argv: append(slices.Clip(prov.Argv), reach.Args...), Spawn: spawn,
 		Perms: st.perms, Version: Version, Log: st.logf, Meta: map[string]string{"tile": o.onTile(rel)},
 		// a session a person's workspace agent opened: its mode is the one

@@ -231,7 +231,8 @@ func Providers() []Provider { return append([]Provider(nil), catalog...) }
 // one asking mode in AskModes; with --no-asking-mode, none that asks
 // either — as OpenCode's entry is. With --reach in argv it has a Reach: a
 // sandboxed session's directories as additionalDirectories, and in
-// FAKEACP_REACH (joined by ':'), for a test to read.
+// FAKEACP_REACH (joined by ':'), for a test to read; confined, a session
+// _meta of {"fakeacp":{"confined":true}} too.
 func Fake(argv []string) Provider {
 	p := Provider{ID: "fake", Name: "Fake agent (tests)", Driver: "acp", Argv: append([]string(nil), argv...),
 		Modes:       []Mode{{ID: "ask", Name: "Ask before acting"}, {ID: "auto", Name: "Auto"}, {ID: "yolo", Name: "Yolo", Explicit: true}},
@@ -264,7 +265,11 @@ func Fake(argv []string) Provider {
 	if slices.Contains(argv, "--reach") {
 		p.Reach = &Reach{setup: func(d SandboxDirs) ReachSetup {
 			all := d.all()
-			return ReachSetup{Dirs: all, Env: map[string]string{"FAKEACP_REACH": strings.Join(all, ":")}}
+			s := ReachSetup{Dirs: all, Env: map[string]string{"FAKEACP_REACH": strings.Join(all, ":")}}
+			if d.Confined {
+				s.SessionMeta = map[string]any{"fakeacp": map[string]any{"confined": true}}
+			}
+			return s
 		}}
 	}
 	return p

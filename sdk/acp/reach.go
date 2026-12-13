@@ -11,14 +11,16 @@ import (
 //
 // A sandbox like xbind's (the session's directory read-write, the rest of
 // the workspace read-only with its secrets masked, the SDK bound
-// read-only, a /tmp and a $HOME of the session's own) already bounds what
-// the agent can touch there. The CLIs don't know that: each asks before
-// it reads a directory outside the one it was started in — or refuses
-// to — and a person clicks through every one of them. So a host that runs
-// a CLI in such a sandbox names those directories to it, in the CLI's own
-// setting (Provider.ReachSetup). It is no bypass: a mode that asks before
-// edits and commands still does, and an ask that isn't about the
-// sandbox's edge stays (opencode's before a .env file is read). A host
+// read-only, a /tmp and a $HOME of the session's own, and every other path
+// in its own root layer) already bounds what the agent can touch there.
+// The CLIs don't know that: each asks before it reads a directory outside
+// the one it was started in — or refuses to — and a person clicks through
+// every one of them. So a host that runs a CLI in such a sandbox tells it,
+// in the CLI's own setting (Provider.ReachSetup): the directories it bounds
+// and, where the whole filesystem the CLI sees is the sandbox's own
+// (SandboxDirs.Confined), that every read is. It is no bypass: a mode that
+// asks before edits and commands still does, and an ask that isn't about
+// where a path is stays (opencode's before a .env file is read). A host
 // that runs the CLI with no sandbox around it renders nothing: nothing
 // bounds it there.
 //
@@ -29,14 +31,23 @@ import (
 //     command's path arguments included; it allows only its own
 //     tool-output and /tmp/opencode directories. OPENCODE_PERMISSION — JSON
 //     it merges over the whole config's permission last — allows
-//     external_directory "<dir>/*" for each directory. Its own rules stay:
-//     the .env asks are the read permission's, and the plan agent's edit
-//     deny is its own.
+//     external_directory "<dir>/*" for each directory, or "*" in a confined
+//     sandbox (a write the sandbox doesn't allow fails by itself; one it
+//     allows lands in the session's own layers). Its own rules stay: the
+//     .env asks are the read permission's, and the plan agent's edit deny
+//     is its own.
 //   - Claude Code 2.1.280 (claude-agent-acp 0.81.1) asks before it reads a
 //     path outside its working directories (in auto mode its classifier
 //     decides). The adapter takes ACP's additionalDirectories as Claude
 //     Code's own (--add-dir): reads there never ask; an edit there asks as
-//     the mode says (acceptEdits takes it, default asks).
+//     the mode says (acceptEdits takes it, default asks). In a confined
+//     sandbox its session also gets the allow rule Read(//**)
+//     (_meta.claudeCode.options.allowedTools, the CLI's --allowedTools),
+//     which Claude Code applies to its Read tool, to Glob and Grep where
+//     it offers them (2.1.280 offers neither in an adapter's session: it
+//     searches through Bash) and to a read-only command's paths (cat, ls,
+//     grep, rg, find, …) — and to no write. A person's own deny and ask
+//     rules still win over it.
 //   - Codex 0.156.1 (codex-acp 1.13.1) reads the whole filesystem in both
 //     of its modes and writes its directory and /tmp; anywhere else is an
 //     escalation it asks for. The adapter takes additionalDirectories as
@@ -51,9 +62,10 @@ import (
 //     can be large. One that doesn't exist fails its initialize.
 //
 // Checked against those binaries offline (a scripted endpoint, no model):
-// each read above that asked or was refused went through with its setting,
-// a read elsewhere (/etc) still asked, opencode's .env ask stayed, and
-// Claude Code's default mode still asked before a write to /tmp.
+// each read above that asked or was refused went through with its setting
+// (opencode and Claude Code: /etc and /usr too, confined), opencode's .env
+// ask and its plan agent's edit deny stayed, and Claude Code still asked
+// before a write as its mode says (default: /tmp too; acceptEdits: /etc).
 
 // SandboxDirs are the directories outside a session's working directory
 // that its sandbox bounds, as the CLI sees them: absolute paths ("" for
@@ -64,6 +76,14 @@ type SandboxDirs struct {
 	Binds     []string // the sandbox's other read-only binds (the SDK, …)
 	Tmp       string   // the session's own /tmp
 	Home      string   // the session's own $HOME
+	// Confined: the whole filesystem the CLI sees outside its working
+	// directory is the sandbox's own — read-only binds, masks, and a root
+	// layer of the session's — so a read anywhere is bounded, a write the
+	// sandbox doesn't allow fails by itself and one it allows stays in the
+	// sandbox. xbind's sandboxes are; a host whose sandbox shows the CLI
+	// anything of its own (a host directory bound read-write, say) leaves
+	// it false.
+	Confined bool
 }
 
 // ReachSetup is SandboxDirs as one CLI takes them.
@@ -73,6 +93,10 @@ type ReachSetup struct {
 	// Dirs are ACP's additionalDirectories (Config.Dirs): sent on
 	// session/new and session/load, to an agent that advertises them.
 	Dirs []string
+	// SessionMeta is the session's _meta in place of Provider.SessionMeta
+	// (nil: the provider's, as it is): the provider's own with this setup's
+	// additions merged in — a fresh map; the catalog's is never changed.
+	SessionMeta map[string]any
 }
 
 // Reach is how a provider's CLI is told a sandboxed session's
@@ -91,7 +115,35 @@ func (p Provider) ReachSetup(d SandboxDirs) ReachSetup {
 	if p.Reach == nil || p.Reach.setup == nil {
 		return ReachSetup{}
 	}
-	return p.Reach.setup(d.clean())
+	s := p.Reach.setup(d.clean())
+	if s.SessionMeta != nil {
+		s.SessionMeta = mergeMeta(p.SessionMeta, s.SessionMeta)
+	}
+	return s
+}
+
+// mergeMeta is base with add merged in, base unchanged: a key both hold as
+// objects merges, as lists concatenates (base's first), else add's wins.
+func mergeMeta(base, add map[string]any) map[string]any {
+	out := make(map[string]any, len(base)+len(add))
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range add {
+		bm, bok := out[k].(map[string]any)
+		am, aok := v.(map[string]any)
+		bl, blok := out[k].([]string)
+		al, alok := v.([]string)
+		switch {
+		case bok && aok:
+			out[k] = mergeMeta(bm, am)
+		case blok && alok:
+			out[k] = append(append([]string(nil), bl...), al...)
+		default:
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // clean is d with every path Clean'd, and those that aren't directories a
@@ -106,7 +158,7 @@ func (d SandboxDirs) clean() SandboxDirs {
 		}
 		return p
 	}
-	out := SandboxDirs{Workspace: ok(d.Workspace), Tmp: ok(d.Tmp), Home: ok(d.Home)}
+	out := SandboxDirs{Workspace: ok(d.Workspace), Tmp: ok(d.Tmp), Home: ok(d.Home), Confined: d.Confined}
 	for _, b := range d.Binds {
 		if b = ok(b); b != "" {
 			out.Binds = append(out.Binds, b)
@@ -138,8 +190,15 @@ func (d SandboxDirs) all() []string {
 	return dirs(append(append([]string{d.Workspace}, d.Binds...), d.Tmp, d.Home)...)
 }
 
-// claudeReach: every directory, as additional working directories.
-var claudeReach = &Reach{setup: func(d SandboxDirs) ReachSetup { return ReachSetup{Dirs: d.all()} }}
+// claudeReach: every directory, as additional working directories; and,
+// confined, every read, by an allow rule in the session's options.
+var claudeReach = &Reach{setup: func(d SandboxDirs) ReachSetup {
+	s := ReachSetup{Dirs: d.all()}
+	if d.Confined {
+		s.SessionMeta = map[string]any{"claudeCode": map[string]any{"options": map[string]any{"allowedTools": []string{"Read(//**)"}}}}
+	}
+	return s
+}}
 
 // codexReach: $HOME, as a writable root — the only one of them its own
 // policy doesn't already let it read and write as it should.
@@ -160,12 +219,18 @@ var geminiReach = &Reach{setup: func(d SandboxDirs) ReachSetup {
 }}
 
 // opencodeReach: OPENCODE_PERMISSION allowing external_directory under
-// every directory ("<dir>/*": its * matches across slashes).
+// every directory ("<dir>/*": its * matches across slashes) — confined,
+// anywhere ("*"; an object, so a tile's narrower rules after its own "*"
+// key keep their place).
 var opencodeReach = &Reach{setup: func(d SandboxDirs) ReachSetup {
 	allow := map[string]string{}
-	for _, p := range d.all() {
-		if !strings.ContainsAny(p, "*?") { // its patterns' wildcards
-			allow[p+"/*"] = "allow"
+	if d.Confined {
+		allow["*"] = "allow"
+	} else {
+		for _, p := range d.all() {
+			if !strings.ContainsAny(p, "*?") { // its patterns' wildcards
+				allow[p+"/*"] = "allow"
+			}
 		}
 	}
 	if len(allow) == 0 {

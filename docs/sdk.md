@@ -399,23 +399,33 @@ err = c.Prompt(ctx, acp.Prompt{Text: "fix the build"}) // acp.ErrBusy while a tu
   environment says `Only` was set.
 - **What a sandbox already bounds.** A CLI asks (or refuses) before it
   reads outside its working directory; in a sandbox that bounds those
-  reads itself, tell it which directories they are instead of making a
-  person click through each. `p.Reach` says how the CLI takes them, and
-  `p.ReachSetup(acp.SandboxDirs{Workspace, Binds, Tmp, Home})` renders it
-  for one session: `Env` (variables to add), `Args` (after its argv) and
-  `Dirs` — set them as `Config.Dirs`, which go as ACP
+  reads itself, tell it so instead of making a person click through
+  each. `p.Reach` says how the CLI takes it, and
+  `p.ReachSetup(acp.SandboxDirs{Workspace, Binds, Tmp, Home, Confined})`
+  renders it for one session: `Env` (variables to add), `Args` (after its
+  argv), `Dirs` — set them as `Config.Dirs`, which go as ACP
   `additionalDirectories` on `session/new` and `session/load` to an agent
   that advertises `sessionCapabilities.additionalDirectories`, and to no
-  other. opencode: `OPENCODE_PERMISSION`, its `external_directory`
-  allowed under each directory (beside the connector's
-  `OPENCODE_CONFIG_CONTENT`, never in it); claude: every directory as
-  `Dirs`; codex: `Home` as `Dirs` (it reads everywhere already, and takes
-  them as writable roots); gemini: `--include-directories` with `Binds`
-  and `Tmp` (every include directory is one its search without a path
-  walks). Nothing in it is a bypass mode. Render it only for a CLI in a
-  sandbox — never for one that runs on the host. `acp.Fake` with
-  `--reach` in its argv has one: the directories as `Dirs` and in
-  `FAKEACP_REACH`.
+  other — and `SessionMeta`: when set, the session's `_meta` in place of
+  `p.SessionMeta` (the provider's own with this setup's additions merged
+  in; a fresh map). Set `Confined` only when the whole filesystem the CLI
+  sees is your sandbox's own — read-only binds, masks and a root layer of
+  the session's, nothing of the host's it could write to — as in xbind's
+  sandboxes. opencode: `OPENCODE_PERMISSION` (beside the connector's
+  `OPENCODE_CONFIG_CONTENT`, never in it) allowing its
+  `external_directory` under each directory, or everywhere when
+  `Confined` (it covers writes too); claude: every directory as `Dirs`,
+  and when `Confined` the read rule `Read(//**)` in
+  `_meta.claudeCode.options.allowedTools` (Claude Code applies it to its
+  Read tool and to a read-only command's paths, never to a write); codex:
+  `Home` as `Dirs` (it reads everywhere already, and takes them as
+  writable roots); gemini: `--include-directories` with `Binds` and `Tmp`
+  (every include directory is one its search without a path walks; one
+  that doesn't exist fails its start). Nothing in it is a bypass mode.
+  Render it only for a CLI in a sandbox — never for one that runs on the
+  host. `acp.Fake` with `--reach` in its argv has one: the directories as
+  `Dirs` and in `FAKEACP_REACH`, and when `Confined` a `_meta` of
+  `{"fakeacp":{"confined":true}}`.
 - **Prompts with files.** `acp.PrepareAttachments` checks and normalises
   them (limits: `acp.Max*`). Each file is first dropped where the agent
   runs — `ClientOptions.Drop` returns the path — then an image goes inline

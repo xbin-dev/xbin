@@ -3,7 +3,6 @@ package term
 import (
 	"encoding/json"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -12,10 +11,11 @@ import (
 	"github.com/xbin-dev/xbin/internal/sandbox"
 )
 
-// A sandboxed session's harness is told the directories its sandbox
-// bounds — this workspace's root, its read-only binds, the sandbox's /tmp,
-// the session's $HOME — in its own setting (agentreach.go); a session with
-// isolation off is told nothing.
+// A sandboxed session's harness is told what its sandbox bounds — this
+// workspace's root, its read-only binds, the sandbox's /tmp, the session's
+// $HOME, and that the whole filesystem it sees is the sandbox's own — in
+// its own setting (agentreach.go); a session with isolation off is told
+// nothing.
 func TestAgentReach(t *testing.T) {
 	root := t.TempDir()
 	home := filepath.Join(root, "homes", "alice")
@@ -24,7 +24,7 @@ func TestAgentReach(t *testing.T) {
 	m.ExtraBinds = []sandbox.Bind{{Src: "/host/sdk", Dst: "/opt/xbin/sdk", RO: true}, {Dst: "/opt/hidden", Mask: true},
 		{Src: "/host", Sub: "maybe", Dst: "/opt/maybe", RO: true, Optional: true}}
 	for _, p := range agent.Providers() {
-		if got := m.agentReach(p, home); got.Env != nil || got.Args != nil || got.Dirs != nil {
+		if got := m.agentReach(p, home); got.Env != nil || got.Args != nil || got.Dirs != nil || got.SessionMeta != nil {
 			t.Errorf("%s, isolation off: %#v", p.ID, got)
 		}
 	}
@@ -32,33 +32,27 @@ func TestAgentReach(t *testing.T) {
 	all := []string{root, "/opt/xbin/sdk", "/tmp", home}
 	for _, p := range agent.Providers() {
 		got := m.agentReach(p, home)
+		meta, _ := json.Marshal(got.SessionMeta)
 		switch p.ID {
-		case "claude":
-			if !slices.Equal(got.Dirs, all) || got.Env != nil || got.Args != nil {
-				t.Errorf("claude: %#v", got)
+		case "claude": // its working directories, and every read by the rule, the catalog's thinking option kept
+			if !slices.Equal(got.Dirs, all) || got.Env != nil || got.Args != nil ||
+				string(meta) != `{"claudeCode":{"options":{"allowedTools":["Read(//**)"],"thinking":{"display":"summarized","type":"adaptive"}}}}` {
+				t.Errorf("claude: %#v %s", got, meta)
 			}
 		case "codex":
-			if !slices.Equal(got.Dirs, []string{home}) || got.Env != nil || got.Args != nil {
+			if !slices.Equal(got.Dirs, []string{home}) || got.Env != nil || got.Args != nil || got.SessionMeta != nil {
 				t.Errorf("codex: %#v", got)
 			}
 		case "gemini":
-			if !slices.Equal(got.Args, []string{"--include-directories", "/opt/xbin/sdk,/tmp"}) || got.Env != nil || got.Dirs != nil {
+			if !slices.Equal(got.Args, []string{"--include-directories", "/opt/xbin/sdk,/tmp"}) || got.Env != nil || got.Dirs != nil || got.SessionMeta != nil {
 				t.Errorf("gemini: %#v", got)
 			}
-		case "opencode":
-			var perm map[string]map[string]string
-			if err := json.Unmarshal([]byte(got.Env["OPENCODE_PERMISSION"]), &perm); err != nil || len(got.Env) != 1 || got.Args != nil || got.Dirs != nil {
-				t.Fatalf("opencode: %#v %v", got, err)
-			}
-			want := map[string]string{}
-			for _, d := range all {
-				want[d+"/*"] = "allow"
-			}
-			if !reflect.DeepEqual(perm, map[string]map[string]string{"external_directory": want}) {
-				t.Errorf("opencode's permission: %v", perm)
+		case "opencode": // no directory asked about at all
+			if len(got.Env) != 1 || got.Env["OPENCODE_PERMISSION"] != `{"external_directory":{"*":"allow"}}` || got.Args != nil || got.Dirs != nil || got.SessionMeta != nil {
+				t.Errorf("opencode: %#v", got)
 			}
 		case "fake": // without --reach it has none
-			if got.Env != nil || got.Args != nil || got.Dirs != nil {
+			if got.Env != nil || got.Args != nil || got.Dirs != nil || got.SessionMeta != nil {
 				t.Errorf("fake: %#v", got)
 			}
 		default:
@@ -69,7 +63,8 @@ func TestAgentReach(t *testing.T) {
 
 // End to end with isolation off, through the real agent host: a harness
 // with a Reach starts exactly as it would without one — its argv, its
-// environment (the agent's own printenv) and session/new as they were.
+// environment (the agent's own printenv), its session/new and its _meta as
+// they were.
 func TestAgentReachNotOnTheHost(t *testing.T) {
 	r := newAgentRig(t)
 	var cfgs []agent.Config
@@ -80,8 +75,9 @@ func TestAgentReachNotOnTheHost(t *testing.T) {
 		t.Fatalf("configs: %d", len(cfgs))
 	}
 	c := cfgs[0]
-	if c.Dirs != nil || !slices.Equal(c.Argv, []string{fakeBin, "--reach"}) || slices.ContainsFunc(c.Env, func(kv string) bool { return strings.HasPrefix(kv, "FAKEACP_REACH=") }) {
-		t.Fatalf("isolation off, the session was told its reach: dirs %q argv %q", c.Dirs, c.Argv)
+	if c.Dirs != nil || !slices.Equal(c.Argv, []string{fakeBin, "--reach"}) || c.Provider.SessionMeta != nil ||
+		slices.ContainsFunc(c.Env, func(kv string) bool { return strings.HasPrefix(kv, "FAKEACP_REACH=") }) {
+		t.Fatalf("isolation off, the session was told its reach: dirs %q argv %q meta %v", c.Dirs, c.Argv, c.Provider.SessionMeta)
 	}
 	if v := r.agentEnv(t, id, "FAKEACP_REACH"); strings.TrimSpace(v) != "" {
 		t.Fatalf("the agent's FAKEACP_REACH: %q", v)

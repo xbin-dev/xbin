@@ -82,7 +82,7 @@ func TestSettleLLM(t *testing.T) {
 // permission as it came.
 func TestSettleLLMKeepsTheSandboxPermission(t *testing.T) {
 	opencode, _ := sdkacp.Lookup("opencode")
-	perm := opencode.ReachSetup(sdkacp.SandboxDirs{Workspace: "/ws", Tmp: "/tmp", Home: "/ws/homes/a"}).Env["OPENCODE_PERMISSION"]
+	perm := opencode.ReachSetup(sdkacp.SandboxDirs{Workspace: "/ws", Tmp: "/tmp", Home: "/ws/homes/a", Confined: true}).Env["OPENCODE_PERMISSION"]
 	delta := func(serves string) (acp.EnvDelta, string) {
 		e, _ := opencode.ConnectorEnv(sdkacp.ConnectorParams{URL: "http://xbin/api/xbin/llm/v1", Key: "k", Models: []sdkacp.ConnectorModel{{ID: "m1"}}, Serves: serves})
 		return acp.EnvDelta{Set: e.Lines(), Unset: e.Unset}, "OPENCODE_CONFIG_CONTENT=" + e.Set["OPENCODE_CONFIG_CONTENT"]
