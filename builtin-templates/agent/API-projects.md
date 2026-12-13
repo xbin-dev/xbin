@@ -375,8 +375,9 @@ you (`settle.state` `you`). A coordinator whose turn saw the update and
 ended without deciding, or that didn't decide in 30 minutes, hands it to
 you, said so. An answer task (`deliver: answer`) settles itself `done` (`settle.by`
 `platform`, `settle.note` its line) once its turn ended with a non-empty
-answer and nothing is pending, whoever created it; its coordinator is told
-by the `task.settle` update, and you can open it again with `POST
+answer and nothing is pending, whoever created it (nothing is left to
+decide, and a coordinator may be busy or absent); its coordinator, which
+could settle it with `task_settle`, is told by the `task.settle` update, and you can open it again with `POST
 /runs/{id}/task/settle`. Any other rest nothing decides goes to its
 coordinator as above, or with none to its person at once (`person`).
 Blocked on a task or a pull request a task of the project follows, it is

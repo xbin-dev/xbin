@@ -2173,6 +2173,17 @@ here: cut from the old end, never reword.
     sat in Needs you with nothing for a person to answer. Auto-done over
     coordinator-confirmed: the starter message can't depend on an action the
     coordinator may not have; a person can still reopen it.
+  - **Correction (2026-12-13).** The "no settle action" premise above was
+    wrong: the coordinator has `task_settle` (done, work, blocked, you) and
+    `task_result`, and settled the starter's task to done in one call once
+    it was handed the task as "to settle". The real defect was that nothing
+    prompted it at the right moment and that, with `Settle == ""`,
+    `taskDerived`'s catch-all made a finished answer task look like one
+    waiting for a person. Auto-done stays, for these reasons: a finished
+    answer task has nothing left for anyone to decide; its coordinator may
+    be absent or busy and the task would sit meanwhile; and the person can
+    always reopen it with `POST /runs/{id}/task/settle`. The starter's text
+    is a notice that task #1 settled itself, not a request.
 - **D283 — What a project sends to its scm provider never names a task by
   its number (2026-12-06).** builtin-templates/agent/_backend/project_pr.go
   (prTitle, prBody, prScript's commit lines, delinkTasks), project_tasks.go
