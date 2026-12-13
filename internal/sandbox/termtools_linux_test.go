@@ -64,7 +64,10 @@ want refused "unshare --mount-proc" unshare -m --mount-proc true
 want refused "python AF_PACKET"  python3 -c 'import socket; socket.socket(socket.AF_PACKET, socket.SOCK_RAW)'
 want refused "python AF_ALG"     python3 -c 'import socket; socket.socket(socket.AF_ALG, socket.SOCK_SEQPACKET)'
 want refused "python netfilter netlink" python3 -c 'import socket; socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, 12)'
+want refused "mknod a block device" mknod /tmp/w/sda b 8 0
+want refused "mknod a character device" mknod /tmp/w/mem c 1 1
 [ -e /dev/fuse ] && echo "FAIL /dev/fuse is there" || echo "PASS no /dev/fuse"
+for d in /dev/sda /dev/nvme0n1 /dev/mem /dev/kmsg /dev/loop0 /dev/loop-control /dev/mapper; do [ -e $d ] && echo "FAIL $d is in the terminal's /dev"; done; echo "PASS no host device nodes in /dev"
 echo DONE
 `
 	spec := &Spec{
