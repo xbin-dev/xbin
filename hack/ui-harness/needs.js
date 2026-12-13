@@ -70,6 +70,7 @@ const PASSES = {
   tilePages: { on: ['plain', 'tokens', 'origins'] },
   termRun: {}, tabStrip: {},
   sandboxes: { on: ['plain', 'iso'] },
+  adminRuntime: {}, // D323: the runtime tabs' chart, figures, filters and orders
   agentSandbox: {}, livePreview: {}, sandboxNet: {},
   sandboxTerminal: { needs: ['ssh'] },
   codingSandbox: {}, layoutSync: {}, scrollbars: {}, agentLong: {}, agentLongPerf: {},

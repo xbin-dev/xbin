@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"sort"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -127,15 +128,34 @@ func (b *Broker) apiAuthOverview(w http.ResponseWriter, r *http.Request) {
 		// VM: the manifest asks for a VM backend ({} = the policy's sizes),
 		// so an idle tile shows how it will run (D112).
 		VM *vmIntent `json:"vm,omitempty"`
+		// The admin console's filters and sorts (D323), from what xbind
+		// holds anyway: the owner ref ("org:<id>", "user:<id>"; "" =
+		// the workspace's), the directory's birth time as the last scan
+		// found it (none where the filesystem keeps no birth time) and the
+		// last change (registry.LastChanged), both RFC 3339.
+		Owner     string `json:"owner"` // always sent: "" is the workspace's, and its presence says this xbind sends owners
+		CreatedAt string `json:"createdAt,omitempty"`
+		ChangedAt string `json:"changedAt,omitempty"`
 	}
 	comps := []comp{}
 	exposed := 0
+	var owners map[string]string
+	if b.Users != nil {
+		owners = b.Users.Owners()
+	}
+	stamp := func(t time.Time) string {
+		if t.IsZero() {
+			return ""
+		}
+		return t.UTC().Format(time.RFC3339)
+	}
 	for _, c := range b.Reg.Components() {
 		if !listSealed(r, c.Path) {
 			continue // an admin console that predates sealed components never lists one
 		}
 		ci := comp{Path: c.Path, Runtime: c.Manifest.Runtime, Scope: c.Scope, Sealed: c.Sealed,
-			Uses: c.Manifest.Uses, Manifest: c.ManifestErr, Warnings: b.unresolvedUses(c.Path)}
+			Uses: c.Manifest.Uses, Manifest: c.ManifestErr, Warnings: b.unresolvedUses(c.Path),
+			Owner: owners[c.Path], CreatedAt: stamp(c.Born), ChangedAt: stamp(b.Reg.LastChanged(c))}
 		if v := c.Manifest.VM; v.Enabled() {
 			ci.VM = &vmIntent{MemMiB: v.MemMiB, VCPUs: v.VCPUs}
 		}

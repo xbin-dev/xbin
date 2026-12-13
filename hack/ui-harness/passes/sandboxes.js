@@ -37,8 +37,9 @@
 //      kernel's modules gone (the reboot cell and its line).
 //   L. under ISOLATE=1 (run.sh; instead of A): a live tile sandbox —
 //      examples/sandbox-go imported, its cap approved, a sandbox started
-//      through it; the admin sees it running under its manager, stops it
-//      (why says so) and deletes it.
+//      through it; the admin sees it running under its manager, counted as
+//      a sub-sandbox by the active sandboxes (D323), stops it (why says so)
+//      and deletes it.
 const path = require('path');
 const { URL, fs, login, closeCtx, settle, gotoTab, shot, checker, sleep } = require('../lib');
 
@@ -173,6 +174,15 @@ async function liveTileSandbox(browser, check) {
   check(await row.locator('[data-tsbx-stop]').count() === 1, 'it runs: the admin may stop it');
   await until('the registry lists the running sandbox under its manager', 15000,
     async () => await p.locator(`tr[data-sbx-kind="tile"][data-sbx-id^="tile:apps~sbxgo"][data-depth="1"]`).count() === 1);
+  // the active sandboxes count it, a sub-sandbox, as the registry does (D323)
+  let counted = null;
+  await until("the chart's sub-sandboxes figure counts it", 15000, async () => {
+    const listed = (await call('GET', '/api/xbin/sandboxes')).body?.sandboxes || [];
+    const sub = listed.filter((e) => e.class === 'sub').length;
+    counted = [sub, await p.locator('bx-admin-active').evaluate((el) => el.testApi().cur.sub)];
+    return sub >= 1 && counted[1] === sub && listed.some((e) => e.kind === 'tile' && e.class === 'sub');
+  });
+  check(counted && counted[0] >= 1 && counted[0] === counted[1], `the chart counts the live tile sandbox as a sub-sandbox, as GET /sandboxes classes it (${JSON.stringify(counted)})`);
   await shot(p, 'admin-sandboxes-live');
 
   await row.locator('[data-tsbx-stop]').click();
@@ -281,7 +291,7 @@ async function routedVMHost(browser, check) {
   check(await q.locator('[data-vm-avail="emulated"]').count() === 1, 'emulated VMs are said so');
   check(await q.locator('.sbx-budget[data-over]').count() === 1, 'over the budget (lowered while VMs run) shows');
   const tilesUsed = await q.locator('[data-vm-tiles-used]').textContent().catch(() => '');
-  check(/tile sandboxes\s+1 GiB of 2 GiB · 1 VM\b/.test(tilesUsed.replace(/\s+/g, ' ')), `the tile sandboxes' sub-budget shows (${tilesUsed.replace(/\s+/g, ' ').trim()})`);
+  check(/tile sandboxes\s+1 GiB of 2 GiB, 1 VM\b/.test(tilesUsed.replace(/\s+/g, ' ')), `the tile sandboxes' sub-budget shows (${tilesUsed.replace(/\s+/g, ' ').trim()})`);
   const view = (await q.locator('[data-vm-policy="view"]').textContent()).replace(/\s+/g, ' ');
   check(/tile sandboxes on \(emulated off\)/.test(view) && /\(tiles 2 GiB\)/.test(view), `the policy line shows the tiles switches and budget (${view.trim()})`);
   check(await q.locator('tr[data-sbx-id="tile-child"][data-depth="1"]').count() === 1, "a tile's own sandbox nests under its parent");
@@ -304,10 +314,10 @@ async function routedVMHost(browser, check) {
   const apiRows = trs.slice(from + 1, to < 0 ? trs.length : to).join(' ');
   check(apiRows === 'backend:apps~api-2:g1 backend:apps~api-2:g2 dep:dev backend+dev:apps~api-2:g7 backend+dev:apps~api-2:g8',
     `apps/api lists main's generations, then dev's under its heading (${apiRows})`);
-  check(await q.locator('tr[data-sbx-deployment="dev"][data-sbx-id^="backend+dev:"]').count() === 2 && /\bdev · g8\b/.test(d8) && /\bmain · g2\b/.test(m2),
+  check(await q.locator('tr[data-sbx-deployment="dev"][data-sbx-id^="backend+dev:"]').count() === 2 && /\bdev g8\b/.test(d8) && /\bmain g2\b/.test(m2),
     `the rows name their deployment (${m2} | ${d8})`);
   check(await q.locator('tr[data-sbx-id^="backend:apps~api-2"][data-sbx-deployment]').count() === 0, "main's rows carry no deployment attribute");
-  check(!/main ·/.test(await gen('backend:apps~web-1:g4')), 'a tile that runs only main names no deployment');
+  check(!/\bmain\b/.test(await gen('backend:apps~web-1:g4')), 'a tile that runs only main names no deployment');
   check(await q.locator('tr[data-sbx-failure] [data-sbx-failure-deployment="dev"]').count() === 1, "a deployment's failure names it");
   check(/×3/.test(await q.locator('tr[data-sbx-failure][data-stage="refused"]').first().textContent()), 'a repeated failure shows its count');
   check(await q.locator('[data-sbx-disk="apps~gone-3"]').count() === 1, 'a disk no tile holds is listed');
@@ -326,7 +336,8 @@ async function routedVMHost(browser, check) {
   // tile sandboxes (D120): nested under the manager, every definition listed, the admin's actions
   check(await q.locator('tr[data-sbx-id="tile:apps~web-1:box-a"][data-sbx-kind="tile"][data-depth="1"]').count() === 1,
     "a manager's running sandbox nests under its current backend generation");
-  check(/for apps\/agent · alice/.test(await q.locator('tr[data-sbx-id="tile:apps~web-1:box-a"]').textContent()), "the tile sandbox row shows the manager's claims");
+  check(/for apps\/agent\s+alice/.test(await q.locator('tr[data-sbx-id="tile:apps~web-1:box-a"]').textContent()), "the tile sandbox row shows the manager's claims");
+  check(!/\u00b7/.test(await q.locator('bx-admin-sandboxes').evaluate((el) => el.shadowRoot.textContent)), 'no middle dot anywhere in the sandboxes view (D323)');
   const T = q.locator('bx-admin-tile-sandboxes');
   await T.locator('[data-tsbx-table]').waitFor({ timeout: 10000 });
   check(await T.locator('tr[data-tsbx-row]').count() === 3, 'every tile sandbox definition is listed, stopped ones too');

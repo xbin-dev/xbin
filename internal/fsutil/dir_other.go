@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // Dir off Linux names a directory by its path: nothing there holds one open
@@ -43,20 +44,32 @@ func (d *Dir) Open(rel string) (*os.File, error) { return OpenBeneath(d.path, re
 
 // Exists reports whether name is there beneath d, as os.Stat would say.
 func (d *Dir) Exists(name string) (bool, error) {
-	_, err := os.Stat(filepath.Join(d.path, name))
+	ok, _, err := d.ExistsMod(name)
+	return ok, err
+}
+
+// ExistsMod is Exists with the modification time of what is there.
+func (d *Dir) ExistsMod(name string) (bool, time.Time, error) {
+	fi, err := os.Stat(filepath.Join(d.path, name))
 	switch {
 	case err == nil:
-		return true, nil
+		return true, fi.ModTime(), nil
 	case errors.Is(err, fs.ErrNotExist):
-		return false, nil
+		return false, time.Time{}, nil
 	}
-	return false, err
+	return false, time.Time{}, err
 }
 
 // Searchable reports whether names can be looked up in d.
 func (d *Dir) Searchable() bool {
+	ok, _ := d.SearchableBorn()
+	return ok
+}
+
+// SearchableBorn is Searchable; no birth time is known here.
+func (d *Dir) SearchableBorn() (bool, time.Time) {
 	_, err := os.Stat(filepath.Join(d.path, "."))
-	return !Denied(err)
+	return !Denied(err), time.Time{}
 }
 
 // Listable is nil when d's entries can be read, or why not.

@@ -7,8 +7,9 @@
  */
 import { LitElement, html, nothing } from 'lit';
 import { xbinApi as api } from '/vendor/bx-kit.js';
-import { base } from '../admin-css.js';
+import { base, listsCss } from '../admin-css.js';
 import { WithRouter } from '../shared.js';
+import { filterVaults } from './vault-model.js';
 
 export class BxAdminVault extends WithRouter(LitElement) {
   static properties = {
@@ -16,9 +17,19 @@ export class BxAdminVault extends WithRouter(LitElement) {
     vaultStatus: { attribute: false }, // {initialized, sealed, mode, insecure}
     components: { attribute: false },  // the roster (for the component datalist)
     _secretEdit: { state: true },      // {comp, key} being re-set inline
+    _vq: { state: true },              // the search (D323): component, org or key name
     _err: { state: true }, // the last refusal (reported to the router's slot)
   };
-  static styles = [base];
+  static styles = [base, listsCss];
+
+  constructor() { super(); this._vq = ''; }
+  // owners by component path (the overview's rows carry them; an older xbind's don't)
+  _owners() {
+    if (this._ownMemo && this._ownMemo.c === this.components) return this._ownMemo.m;
+    const m = new Map((this.components ?? []).filter((k) => k.owner).map((k) => [k.path, k.owner]));
+    this._ownMemo = { c: this.components, m };
+    return m;
+  }
 
   // fail(e) reports a refusal to the router's global slot; ok() clears it.
 
@@ -118,21 +129,39 @@ export class BxAdminVault extends WithRouter(LitElement) {
           <span class="mono">/etc/xbin/xbin.env</span> to match.</p>` : nothing}`;
   }
 
+  // The search: what the page lists narrowed as it is typed — a vault's
+  // component path or org keeps all its keys, else the key names that match.
+  // Values are never here to search (GET /vaults sends names only).
+  _search(found) {
+    return html`<div class="ctl" data-vault-search>
+      <input class="q" type="search" placeholder="search by tile, org or key name…" aria-label="search the vaults" .value=${this._vq}
+        @input=${(e) => { this._vq = e.target.value; }} @keydown=${(e) => { if (e.key === 'Escape' && this._vq) { e.preventDefault(); this._vq = ''; } }}>
+      <span class="count-note" data-vault-count>${this._vq.trim() ? `${found.count} of ${found.total} keys, in ${found.vaults.length} vault${found.vaults.length === 1 ? '' : 's'}`
+        : `${found.total} keys, in ${found.vaults.length} vault${found.vaults.length === 1 ? '' : 's'}`}</span>
+      ${this._vq ? html`<button class="act quiet" data-vault-clear @click=${() => { this._vq = ''; this.renderRoot.querySelector('[data-vault-search] input')?.focus(); }}>
+        <bx-icon name="xmark"></bx-icon> clear</button>` : nothing}
+    </div>`;
+  }
+
   render() {
     const sealedOff = this.vaults == null && !!this.vaultStatus?.sealed;
-    const vs = this.vaults ?? [];
+    const all = this.vaults ?? [];
+    const found = filterVaults(all, this._vq, this._owners());
+    const vs = found.vaults;
     return html`
       ${this._barrierView()}
       ${sealedOff ? html`<h4>secrets</h4><span class="muted">unavailable while sealed — unseal above to browse and edit.</span>` : nothing}
-      ${!sealedOff && vs.length === 0 ? html`<h4>secrets</h4><span class="muted">no vaults hold secrets yet — set one with
+      ${!sealedOff && all.length === 0 ? html`<h4>secrets</h4><span class="muted">no vaults hold secrets yet — set one with
         <span class="mono">bx vault set &lt;component&gt; &lt;key&gt;</span> or below.</span>` : nothing}
-      ${vs.length && !sealedOff ? html`<p class="muted hint">
+      ${all.length && !sealedOff ? html`<p class="muted hint">
         Secret <b>values are private to the element that owns them</b> — the admin
-        console can list and set/rotate secrets but can't read them back.</p>` : nothing}
+        console can list and set/rotate secrets but can't read them back.</p>
+        ${this._search(found)}
+        ${!vs.length ? html`<p class="muted" data-vault-none>nothing matches “${this._vq.trim()}”</p>` : nothing}` : nothing}
       ${vs.map((v) => html`
-        <h4>${v.component}</h4>
+        <h4 data-vault=${v.component}>${v.component}${v.owner ? html` <span class="muted" style="text-transform:none;letter-spacing:0">${v.owner}</span>` : nothing}</h4>
         <table>
-          ${v.keys.map((k) => html`<tr>
+          ${v.keys.map((k) => html`<tr data-vault-key=${k}>
               <td class="mono" style="width:30%">${k}</td>
               <td class="secret">${this._secretEdit?.comp === v.component && this._secretEdit?.key === k ? html`
                 <form style="display:inline-flex; gap:4px" @submit=${(e) => { e.preventDefault();

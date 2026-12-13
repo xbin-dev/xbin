@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/jsonc"
@@ -45,18 +46,35 @@ import (
 // whose listing shows one of the three names are opened at all.
 
 // fileRead is one manifest as a scan read it: its content, or why xbind
-// refuses the file that is there, or — neither — its absence.
+// refuses the file that is there, or — neither — its absence; mod is its
+// modification time, from the stat the read makes anyway (D323).
 type fileRead struct {
 	b   []byte
 	err string
+	mod time.Time
 }
 
 func (f fileRead) there() bool { return f.b != nil || f.err != "" }
 
-// tileRead is what a scan read of one directory.
+// tileRead is what a scan read of one directory. born and indexMod come
+// from the lookups the read makes anyway (the directory's birth time, from
+// the search check; index.html's modification time, from its stat): the
+// admin console's "created" and part of its "last change" (D323), at no
+// cost beyond the scan's.
 type tileRead struct {
 	scope, man fileRead
 	hasIndex   bool
+	born       time.Time
+	indexMod   time.Time
+}
+
+// modified is the latest modification time of the tile's xbin.json and
+// index.html as this read found them.
+func (t tileRead) modified() time.Time {
+	if t.indexMod.After(t.man.mod) {
+		return t.indexMod
+	}
+	return t.man.mod
 }
 
 func (t tileRead) empty() bool { return !t.scope.there() && !t.man.there() && !t.hasIndex }
@@ -233,7 +251,8 @@ func (sc *scan) dir(root *fsutil.Dir, rel string, want uint8) {
 		return
 	}
 	defer d.Close()
-	if !d.Searchable() {
+	searchable, born := d.SearchableBorn()
+	if !searchable {
 		// Opened for search alone, a directory xbind may not enter opens all
 		// the same, and every name asked in it answers "permission denied":
 		// a lost+found, a database's own 0700 directory, a directory made
@@ -243,7 +262,7 @@ func (sc *scan) dir(root *fsutil.Dir, rel string, want uint8) {
 		// nothing is: no tile, no scope, whatever the scan before read.
 		return
 	}
-	var tr tileRead
+	tr := tileRead{born: born}
 	var why []string
 	note := func(w string) {
 		if w != "" {
@@ -261,12 +280,12 @@ func (sc *scan) dir(root *fsutil.Dir, rel string, want uint8) {
 		note(w)
 	}
 	if want&sawIndex != 0 {
-		ok, err := d.Exists("index.html")
+		ok, mod, err := d.ExistsMod("index.html")
 		if err != nil && !fsutil.Denied(err) {
-			ok = prev.hasIndex
+			ok, mod = prev.hasIndex, prev.indexMod
 			note("index.html could not be looked at (" + errText(err) + ")")
 		}
-		tr.hasIndex = ok
+		tr.hasIndex, tr.indexMod = ok, mod
 	}
 	sc.build(rel, tr, strings.Join(why, "; "))
 }
@@ -309,8 +328,12 @@ func readManifest(d *fsutil.Dir, name string, prev fileRead) (fr fileRead, kept 
 		return unknown(err)
 	}
 	defer f.Close()
-	if fi, err := f.Stat(); err == nil && fi.IsDir() {
-		return fileRead{}, ""
+	var mod time.Time
+	if fi, err := f.Stat(); err == nil {
+		if fi.IsDir() {
+			return fileRead{}, ""
+		}
+		mod = fi.ModTime()
 	}
 	b, err := io.ReadAll(io.LimitReader(f, manifestMax+1))
 	switch {
@@ -322,7 +345,7 @@ func readManifest(d *fsutil.Dir, name string, prev fileRead) (fr fileRead, kept 
 	if b == nil {
 		b = []byte{}
 	}
-	return fileRead{b: b}, ""
+	return fileRead{b: b, mod: mod}, ""
 }
 
 // errText is err without the host path it names.
@@ -374,6 +397,9 @@ func (sc *scan) build(rel string, tr tileRead, kept string) {
 		sc.comps[rel], sc.pinned[rel] = composePinned(c, pc, parsed || !hasManifest && c.HasIndex), pc
 	}
 	cc := sc.comps[rel]
+	if cc != nil {
+		cc.Born, cc.Modified = tr.born, tr.modified() // the work tree's directory and files, whatever code a pinned primary runs
+	}
 	if cc != nil && len(cc.Manifest.Deps) > 0 && !cc.Unfilled { // (an imported tile's empty directory gets no deps/ links: importview.go)
 		if why := depsProblem(sc.r.Root, rel); why != "" { // what deps.Reconcile refuses, once per scan
 			cc.addErr(why)

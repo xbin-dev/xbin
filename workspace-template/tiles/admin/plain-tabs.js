@@ -19,7 +19,7 @@ import './tabs/limits.js';
 import './tabs/llm.js';
 
 export const PLAIN_TABS = {
-  sandboxes: () => html`<bx-admin-sandboxes></bx-admin-sandboxes>`,
+  sandboxes: (sub) => html`<bx-admin-sandboxes .sub=${sub}></bx-admin-sandboxes>`, // sub: its listing's filters (D323)
   deployments: () => html`<bx-admin-deployments></bx-admin-deployments>`,
   branding: () => html`<bx-admin-branding></bx-admin-branding>`,
   nativeapp: () => html`<bx-admin-nativeapp></bx-admin-nativeapp>`,

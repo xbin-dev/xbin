@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -125,15 +126,22 @@ func (d *Dir) Open(rel string) (*os.File, error) {
 // link is followed, wherever it leads). An error is one that says nothing
 // either way (see Gone).
 func (d *Dir) Exists(name string) (bool, error) {
+	ok, _, err := d.ExistsMod(name)
+	return ok, err
+}
+
+// ExistsMod is Exists with the modification time of what is there, from
+// the same stat (the registry's scan keeps it: D323).
+func (d *Dir) ExistsMod(name string) (bool, time.Time, error) {
 	var st unix.Stat_t
 	err := unix.Fstatat(d.fd, name, &st, 0)
 	switch {
 	case err == nil:
-		return true, nil
+		return true, time.Unix(st.Mtim.Unix()), nil
 	case errors.Is(err, unix.ENOENT), errors.Is(err, unix.ENOTDIR), errors.Is(err, unix.ELOOP):
-		return false, nil
+		return false, time.Time{}, nil
 	}
-	return false, &os.PathError{Op: "stat", Path: filepath.Join(d.path, name), Err: err}
+	return false, time.Time{}, &os.PathError{Op: "stat", Path: filepath.Join(d.path, name), Err: err}
 }
 
 // Searchable reports whether xbind may look names up in d. A Dir is opened
@@ -142,8 +150,29 @@ func (d *Dir) Exists(name string) (bool, error) {
 // database's own directory) opens all the same, and every lookup beneath
 // it then answers "permission denied" whatever is or is not there.
 func (d *Dir) Searchable() bool {
-	var st unix.Stat_t
-	return !Denied(unix.Fstatat(d.fd, ".", &st, 0))
+	ok, _ := d.SearchableBorn()
+	return ok
+}
+
+// SearchableBorn is Searchable with d's birth time — when the directory was
+// made on its filesystem — from the same lookup of "." (a statx where an
+// fstatat was; the registry's scan keeps it: D323). The time is zero where
+// the filesystem or the kernel doesn't keep one (statx before Linux 4.11:
+// the fstatat, as before).
+func (d *Dir) SearchableBorn() (bool, time.Time) {
+	var sx unix.Statx_t
+	err := unix.Statx(d.fd, ".", 0, unix.STATX_BTIME, &sx)
+	if errors.Is(err, unix.ENOSYS) {
+		var st unix.Stat_t
+		return !Denied(unix.Fstatat(d.fd, ".", &st, 0)), time.Time{}
+	}
+	if Denied(err) {
+		return false, time.Time{}
+	}
+	if err != nil || sx.Mask&unix.STATX_BTIME == 0 || sx.Btime.Sec == 0 {
+		return true, time.Time{}
+	}
+	return true, time.Unix(sx.Btime.Sec, int64(sx.Btime.Nsec))
 }
 
 // Listable is nil when d's entries can be read, or why not (a failure

@@ -6,6 +6,7 @@ import { html, nothing } from 'lit';
 import { xbinApi as api, jbody } from '/vendor/bx-kit.js';
 import { hasIcon } from '/vendor/bx-icons.js';
 import { ALLOW_KINDS, ROLE_CAPS, KNOWN_CAPS, allowKind, fmtAllow, allowProblem, describeAllow } from '/vendor/bx-allow.js';
+import { stateTitle } from './tabs/runtime-model.js';
 
 // glyph(name): a view model's `icon` (a glyph name, D184 — the deploy, net
 // rule and allow-kind modules carry one beside words without emoji) drawn
@@ -145,6 +146,18 @@ export function allowRows(rows, onChange, { gotoTab } = {}) {
     </div>`;
 }
 
+
+// stateBadge(state, retry): a backend's state as a status badge — its glyph
+// and its word, in its colour — every one the same width (listsCss's
+// .stbadge), so a column of them lines up (D323). A failed start's pending
+// retry (D242) is said in the title and the accessible name ("failed,
+// retrying in 6 s, try 3 of 3") and shown as a quiet glyph inside the
+// badge's width; its words are the expanded row's. idle and static are
+// badges too, muted, so the column keeps one width.
+const STATE_ICON = { healthy: 'ok', failed: 'error', building: 'wait', starting: 'wait' };
+export const stateBadge = (st, rt) => html`<span class="state stbadge ${st}" title=${stateTitle(st, rt)} aria-label=${stateTitle(st, rt)}
+  >${STATE_ICON[st] ? html`<bx-icon name=${STATE_ICON[st]}></bx-icon>` : nothing}${st}${st === 'failed' && rt
+  ? html`<bx-icon class="rt" name="refresh" data-retry-glyph></bx-icon>` : nothing}</span>`;
 
 // fmtBytes / fmtDur: the compact units the runtime and backup tables use.
 export function fmtBytes(n) {

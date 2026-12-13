@@ -5875,3 +5875,75 @@ here: cut from the old end, never reword.
   - Not done: the app's native view still falls back to the normal view
     after four quick failures; a returning person's box drops by the hint
     line's height at the swap (unmeasured); Firefox and Safari not run.
+- **D323 — The runtime tabs read a big workspace: counts first, the lists
+  filtered, ordered and folded** (2026-12-13; the owner: "resources tab
+  should have 'active sandboxes' chart, with count of currently running
+  sandboxed, split on apps vs terminals vs sub-sandboxes […]; sandboxes tab
+  similar and should have some nice aggregate counts, in big workspaces the
+  listing itself isn't massively helpful. Runtime->components tab is quite
+  messy today […] the uses column there really doesn't bring that much
+  value. Instead expanding a component should show what uses it and what it
+  uses; […] the failed state label should have same width as HEALTHY label;
+  […] filters (eg by org etc) and sorting (eg by creation date, last change
+  and so on); In resources tab the lower 'resources' […] table doesn't have
+  sortable columns; Also the two tables in resources should be two tabs;
+  vault page - should have search bar").
+  - **Three classes, every kind in one** (`sbx.ClassOf`, `class` on each
+    `GET /sandboxes` row): `backend` → apps (main's and every deployment's
+    generations, a person's partition's instance); `terminal` and `agent`
+    → terminals (the agent template's harness sessions are agent
+    sessions); `tile` → sub-sandboxes (D120's tile sandboxes: a coding
+    sandbox manager's boxes, and the previews served from them — a
+    preview is no registry row of its own). A kind the release doesn't
+    know counts as a sub-sandbox under a parent, else as an app's. Not
+    counted, because the registry doesn't list them: xbind's confined tool
+    runs (`internal/confine`: git, go, builds — seconds long, xbind's own),
+    and a sandbox manager's boxes that live inside its backend (fakesbx's
+    directories): they are that app's sandbox.
+  - **xbind keeps the history.** The stats sampler (`runner/stats.go`)
+    appends `{t, apps, terminals, sub}` at its cadence and retention (2 s,
+    90 points), in memory, from `sbx.Registry.Counts()` — one pass over the
+    registry's own table, no copy, no `/proc`, no filesystem — and, unlike
+    the tiles' series, keeps doing so while nobody polls once it started,
+    so the chart is the last minutes whenever it is opened. `cur` is
+    counted at the request. `GET /runtime` carries it as `stats.active`,
+    `GET /sandboxes` as `active`. One element draws it on both tabs
+    (`tabs/active-chart.js`): stacked areas (the total is the height, the
+    bands the kinds), the series s0–s2 always beside their words, the
+    numbers at a time on hover or focus (arrow keys).
+  - **Created and last change cost the scan nothing.** The scan already
+    stats each tile's directory (the search check) and its `xbin.json`
+    and `index.html`: the directory's check became a `statx` asking for the
+    birth time (one syscall as before; `fstatat` on a kernel without it),
+    the manifest's and index.html's stats give their modification times.
+    `createdAt` is the directory's birth time — a restore or a copy makes
+    a new one; absent where the filesystem keeps none. `changedAt` is the
+    newest of the last save the watcher reported for the tile while this
+    xbind runs (`Registry.NoteSaved`, from the batch it handles anyway) and
+    those modification times; after a restart only the files' times
+    remain. A real creation record (a first-seen stamp in the tile-names
+    table) was not added: a format change for a sort key. `owner` joins
+    the overview from the users store's map, always sent ("" the
+    workspace's), so its presence tells the console this xbind sends it.
+  - **Folded past 100 rows.** A hundred rows of 32 px are about a screen and
+    a half on the reference 4K monitor and several on a laptop: past that
+    the sandboxes listing opens as one heading per tile (per org when the
+    tiles pass 100 too) with its counts, each opened by a button; an open
+    group draws 200 rows before "show all". The components table draws 400
+    rows before "show more". Filters, orders and tabs are the hash's
+    (`#components/org=…&sort=-changed`, `#resources/tab=brokered`,
+    `#sandboxes/cls=terminals`); the console remembers nothing per person
+    (it never has) and has no `/` shortcut (it never had one).
+  - **Compat:** additive fields only; the console reads their absence
+    (no `active`: the chart says the xbind doesn't count them, the
+    sandboxes tab counts its rows with no history; no `owner`: the path's
+    category; no times: their sorts are left out; no `class`: the kind
+    decides the same way). The scaffold copy is the workspace's:
+    `bx builtin update scaffold:tiles/admin` brings it. `runtime.js` is
+    split by view (`runtime-components.js`, `runtime-resources.js`), its
+    list logic lit-free (`runtime-model.js`, `sbx-model.js`,
+    `vault-model.js`, tested in `hack/admin-runtime.test.mjs` and
+    `hack/admin-sandboxes.test.mjs`). The middle dot is gone from every
+    view this touched (separate parts, or commas in prose).
+  - Not done: the sandboxes listing's per-row sort (it orders the groups;
+    the rows keep their nesting); a time series per org.

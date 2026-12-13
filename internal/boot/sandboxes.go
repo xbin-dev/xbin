@@ -73,9 +73,10 @@ func (st *State) registerSandboxAPI(srv *server.Server) {
 // sandboxRow is a registry entry as the admin sees it.
 type sandboxRow struct {
 	sbx.Entry
-	Owner  string `json:"owner,omitempty"`  // the tile's owner (users store)
-	Name   string `json:"name,omitempty"`   // a session's tab name
-	Status string `json:"status,omitempty"` // an agent session's
+	Class  sbx.Class `json:"class"`            // apps | terminals | sub (sbx.ClassOf, D323)
+	Owner  string    `json:"owner,omitempty"`  // the tile's owner (users store)
+	Name   string    `json:"name,omitempty"`   // a session's tab name
+	Status string    `json:"status,omitempty"` // an agent session's
 	// Personal: a person's terminal or agent session on a partitioned tile
 	// (listed without its name, PD-09); the admin console labels it.
 	Personal  bool          `json:"personal,omitempty"`
@@ -143,7 +144,7 @@ func (st *State) sandboxesView(sc sandboxScope) map[string]any {
 	rows := make([]sandboxRow, 0, len(entries))
 	disksInUse := map[string]bool{}
 	for _, e := range entries {
-		row := sandboxRow{Entry: e, Owner: owners[e.Tile], UptimeSec: int64(time.Since(e.Started).Seconds())}
+		row := sandboxRow{Entry: e, Class: sbx.ClassOf(e), Owner: owners[e.Tile], UptimeSec: int64(time.Since(e.Started).Seconds())}
 		if e.Disk != "" {
 			disksInUse[e.Disk] = true
 		}
@@ -197,6 +198,9 @@ func (st *State) sandboxesView(sc sandboxScope) map[string]any {
 		"sandboxes": rows, "disks": disks, "failures": st.Sbx.Failures(f),
 		"failureCounts": st.Sbx.FailureCounts(), "cgroup": cg, "intervalSec": 2,
 		"tileSandboxes": []tilesbx.AdminRow{},
+	}
+	if sc.all { // every class, counted now, and the sampler's history (D323): the whole registry's, whatever ?tile= narrows
+		out["active"] = st.Run.ActiveSandboxes()
 	}
 	if st.TileSbx != nil { // every tile sandbox definition: stopped ones, and those of removed tiles
 		out["tileSandboxes"] = st.TileSbx.AdminList(sc.tile)
