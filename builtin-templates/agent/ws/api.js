@@ -36,6 +36,8 @@ export const ws = {
   drop: (id) => call(`/ws/sessions/${id}`, { method: 'DELETE' }),
   connection: (id, whatIf) => call(`/ws/sessions/${id}/connection${q({ whatIf })}`),
   cards: (id) => call(`/ws/sessions/${id}/cards`),
+  // Dismiss on a decided request's card that kept a failure mark: quiet from then on, on every device (the model is told nothing)
+  dismiss: (id, rid) => call(`/ws/sessions/${id}/requests/${rid}/dismiss`, { method: 'POST', body: {} }),
   putBrief: (id, bid, body) => call(`/ws/sessions/${id}/briefs/${bid}`, { method: 'PUT', body }),
   startDefaults: (id, bid) => call(`/ws/sessions/${id}/briefs/${bid}/start-defaults`),
   startBrief: (id, bid) => call(`/ws/sessions/${id}/briefs/${bid}/start`, { method: 'POST', body: {} }),

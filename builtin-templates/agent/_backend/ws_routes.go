@@ -11,6 +11,7 @@
 //	GET    /ws/sessions/{id}/connection      ?whatIf=<model>: what a model change would connect, as counts;
 //	                                         budget {tokens, window, setting}: what the conversation keeps (D246)
 //	GET    /ws/sessions/{id}/cards           requests, tile agents, briefs, the plan
+//	POST   /ws/sessions/{id}/requests/{rid}/dismiss   a decided request's card goes quiet (dismissedMs)
 //	PUT    /ws/sessions/{id}/briefs/{bid}    the person's edit of a brief
 //	POST   /ws/sessions/{id}/briefs/{bid}/start   "Review and start…": the request to review, or the start
 //	GET    /ws/sessions/{id}/briefs/{bid}/start-defaults   what the start would run on, and the harnesses to pick from
@@ -52,6 +53,7 @@ func wsRouteTable() []wsRouteDef {
 		{"DELETE /ws/sessions/{id}", needOwner, handleWsDeleteSession},
 		{"GET /ws/sessions/{id}/connection", needOwner, handleWsConnection},
 		{"GET /ws/sessions/{id}/cards", needOwner, handleWsCards},
+		{"POST /ws/sessions/{id}/requests/{rid}/dismiss", needOwner, handleWsRequestDismiss},
 		{"PUT /ws/sessions/{id}/briefs/{bid}", needOwner, handleWsBriefPut},
 		{"POST /ws/sessions/{id}/briefs/{bid}/start", needOwner, handleWsBriefStart},
 		{"GET /ws/sessions/{id}/briefs/{bid}/start-defaults", needOwner, handleWsBriefDefaults},
@@ -418,6 +420,41 @@ func handleWsCards(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	xbin.WriteJSON(w, http.StatusOK, out)
+}
+
+// handleWsRequestDismiss is the person's Dismiss on a decided request's card
+// (a plan that was partly applied or failed keeps a failure mark until then):
+// the card goes quiet, here and on every device, and stays readable. Once is
+// enough — a second dismiss keeps the first time. A request that still waits
+// for the person is decided (denied, or withdrawn by the agent), not
+// dismissed: 409. Nothing is said to the model and xbind's own record is as
+// it was: the time is this backend's alone.
+func handleWsRequestDismiss(w http.ResponseWriter, r *http.Request) {
+	s, ok := wsRouteSession(w, r)
+	if !ok {
+		return
+	}
+	rid, _ := strconv.ParseInt(r.PathValue("rid"), 10, 64)
+	q, err := agent.db.wsReq(rid)
+	if err != nil || q.Run != s.Run {
+		xbin.WriteError(w, http.StatusNotFound, "no such request")
+		return
+	}
+	switch {
+	case q.waitsForPerson():
+		xbin.WriteError(w, http.StatusConflict, "this request still waits for you: deny it, or ask your agent to withdraw it — only a decided one is dismissed")
+		return
+	case q.open() || q.State == "running":
+		xbin.WriteError(w, http.StatusConflict, "this request is still being carried out: there is nothing to dismiss until it ends")
+		return
+	}
+	at, err := agent.db.wsDismissReq(q.ID)
+	if err != nil {
+		xbin.WriteError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	agent.wsChanged(s.Run, "request") // the page reads its cards again, on every device
+	xbin.WriteJSON(w, http.StatusOK, map[string]any{"id": q.ID, "dismissedMs": at})
 }
 
 // wsBriefOf is the brief a /briefs/{bid} route names.

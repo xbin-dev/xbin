@@ -23,10 +23,22 @@
 // replaces it); and archiving. Screenshots: out/wsagent-page-*.png, dark and
 // light, at 1280 and at 430 px.
 //
+// And (earlierCards) a long conversation opened anew, as the owner met it:
+// in a session of its own two plans proposed in one turn and decided by the
+// person — one applied in full, one in part (its second tile made by hand
+// meanwhile, so that line fails) —, then turns enough that the session holds
+// more than the page's first 50 messages after them; the page reloaded: no
+// decided card at the bottom (in the tail, or in the newest turn), none
+// drawn while "load earlier" is offered; loaded earlier, each at the end of
+// the turn that filed it; Dismiss on the partly applied one (one click, its
+// failure mark gone, the record kept), and after another reload still
+// dismissed. Screenshots out/wsagent-cards-*.png, dark and light (copied to
+// $WS_CARDS_SHOTS when set).
+//
 // The helpers at the end are shared with the agentChrome pass's real-holder
 // section.
 const path = require('path');
-const { URL, fs, login, shot, checker, log, sleep } = require('../lib');
+const { URL, OUT, fs, login, shot, checker, log, sleep } = require('../lib');
 
 const AGENT = 'xbin/wsagent';
 const NOTE = 'apps/wsnote'; // a note with a backend, in no org: what the scripted agent reads and changes
@@ -261,6 +273,7 @@ async function wsAgentPage(browser) {
   const found = await snapshot(call); // put back at the end, however the pass ends: no pass depends on another's leftovers
   try {
     await drive(browser, { check, ctx, page, call, stamp });
+    await earlierCards(browser, { check, stamp });
   } finally {
     await putBackChecked(browser, found, check);
   }
@@ -509,6 +522,157 @@ async function drive(browser, { check, ctx, page, call, stamp }) {
         `Archive folds a session under Older and shows Main again (${(await vf.textContent('.wsp-sessions .wsp-older summary')).trim()})`);
     }
     await V.ctx.close();
+  }
+}
+
+// ---- a long conversation opened anew: decided cards stay in their turn; Dismiss --------------------------------
+
+// where each plan card of refs is on the page: drawn or not, in the tail, after the newest turn began (the last person's
+// row), inside a row; its failure mark, its Dismiss, dismissed
+const cardsAt = (f, refs) => f.evaluate((rs) => {
+  const rows = [...document.querySelectorAll('.wsp-main .bxc-row')];
+  const lastUser = rows.filter((r) => r.dataset.kind === 'user' && !/Updates from xbin/.test(r.textContent)).pop();
+  return rs.map((ref) => {
+    const c = document.querySelector(`.wsc-req[data-ref="${ref}"]`);
+    if (!c) return { ref, drawn: false };
+    return { ref, drawn: true, state: c.dataset.state, tail: !!c.closest('.wsp-tail'), head: !!c.closest('.wsp-head'), inRow: !!c.closest('.bxc-row'),
+      newest: !!(lastUser && (lastUser.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)),
+      fail: c.classList.contains('wsc-open-fail'), dismiss: !!c.querySelector('[data-dismiss]'), dismissed: c.hasAttribute('data-dismissed'),
+      meta: ((c.querySelector('.wsc-dismissed') || {}).textContent || '').replace(/\s+/g, ' ').trim() };
+  });
+}, refs);
+
+/** loadEarlier(f, until): "load earlier" until the page shows what until() waits for, or there is nothing earlier. */
+async function loadEarlier(f, until) {
+  for (let i = 0; i < 12 && !(await until()); i++) {
+    const b = await f.$('.wsp-earlier button');
+    if (!b) break;
+    await b.click();
+    await sleep(600);
+  }
+  return until();
+}
+
+// the screenshots kept for the owner's review: dark and light, copied to $WS_CARDS_SHOTS when set
+async function keepShots(page, f, sel, name) {
+  for (const scheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await sleep(200);
+    await f.$eval(sel, (e) => e.scrollIntoView({ block: 'center' })).catch(() => {});
+    await shot(page, `${name}-${scheme}`, { fullPage: false });
+    if (process.env.WS_CARDS_SHOTS) { fs.mkdirSync(process.env.WS_CARDS_SHOTS, { recursive: true }); fs.copyFileSync(path.join(OUT, `${name}-${scheme}.png`), path.join(process.env.WS_CARDS_SHOTS, `${name}-${scheme}.png`)); }
+  }
+  await page.emulateMedia({ colorScheme: null });
+}
+
+async function earlierCards(browser, { check, stamp }) {
+  const K = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 900 } });
+  const { page } = K;
+  const call = caller(K.ctx);
+  const wsCall = (m, p, d) => call(m, `/api/${AGENT}${p}`, d);
+  try {
+    await page.goto(`${URL}/xbin/agent`);
+    await page.waitForSelector(`${DOCK} header`);
+    let f = await agentFrame(page);
+    // a session of its own (the page's New session…, from Main: a new session copies the scope of the one in view, and
+    // the page may open on drive()'s, whose scope leaves tiles out — a tile made by a plan then lies outside it): its
+    // plans, nobody else's
+    await pickMain(f);
+    const n0 = (await api(f)).sessions.length;
+    await f.click('.wsp-sess');
+    await f.waitForSelector('.wsp-sessions .wsp-srow');
+    await f.click('.wsp-sessions .wsp-sacts button:first-child');
+    await f.waitForFunction((n) => { const t = globalThis.wsAgentPage.testApi(); return t.sessions.length === n + 1 && t.sel === t.sessions[t.sessions.length - 1] && t.pop === ''; }, n0);
+    const sid = (await api(f)).sel;
+
+    // two plans in one turn: one tile; two tiles, the second made by hand before the person applies — that line fails
+    const [A, B, C] = ['a', 'b', 'c'].map((x) => `apps/cards${x}-${stamp}`);
+    const plan = (title, tiles) => JSON.stringify({ title, changes: tiles.map((t) => ({ kind: 'tile.create', args: { template: 'starter', name: t }, why: `the tile ${t}` })) });
+    await say(f, `Make the bookkeeping tiles.\nws: plan_propose ${plan(`Cards ${stamp} one`, [A])} ;; plan_propose ${plan(`Cards ${stamp} two`, [B, C])}`, 120000);
+    const reqs = () => wsCall('GET', `/ws/sessions/${sid}/cards`).then((r) => ((r.data || {}).requests || []).filter((q) => q.kind === 'changeset'));
+    let seen = [];
+    const filed = await until(async () => { const q = (seen = await reqs()); return q.length === 2 && q.every((x) => x.state === 'proposed') ? q : null; }, 'the two plans are proposed', 30000)
+      .catch(async (e) => {
+        const v = (await wsCall('GET', `/runs/${sid}/view?limit=20`)).data || {};
+        log(`wsAgentPage: the plans on the cards: ${JSON.stringify(seen.map((x) => ({ id: x.id, ref: x.ref, state: x.state, title: x.title })))}; the turn: ${JSON.stringify((v.messages || []).map((m) => `${m.role}:${String(m.content || '').slice(0, 400)}`))}`);
+        throw e;
+      });
+    const [one, two] = filed.slice().sort((x, y) => x.id - y.id);
+    const made = await call('POST', '/create', { path: C, title: `Cards ${stamp} C` });
+    check(made.status === 200, `${C} made by hand before the plan is applied (${made.status} ${made.text.slice(0, 120)})`);
+    const ap1 = await call('POST', `/delegate/changesets/${one.ref}/approve`, { items: [1] });
+    const ap2 = await call('POST', `/delegate/changesets/${two.ref}/approve`, { items: [1, 2] });
+    log(`wsAgentPage: applied ${one.ref}: ${ap1.status} ${ap1.text.slice(0, 200)}; ${two.ref}: ${ap2.status} ${ap2.text.slice(0, 300)}`);
+    const decided = await until(async () => {
+      const q = await reqs();
+      const a = q.find((x) => x.id === one.id), b = q.find((x) => x.id === two.id);
+      return a && b && (a.lines || []).length === 1 && (b.lines || []).length === 2 && !['proposed', 'applying'].includes(a.state) && !['proposed', 'applying'].includes(b.state) ? { a, b } : null;
+    }, 'the plans are decided on their cards', 60000);
+    const lines = (q) => q.lines.map((l) => l.result).join(' ');
+    check(lines(decided.a) === 'applied' && /^applied (failed|stale)$/.test(lines(decided.b)), `decided: ${one.ref} in full (${decided.a.state}: ${lines(decided.a)}), ${two.ref} in part (${decided.b.state}: ${lines(decided.b)})`);
+    // xbin's word of the decision is a turn of its own: let it end
+    await f.waitForFunction(() => /Updates from xbin and your tile agents/.test(document.querySelector('.wsp-main').textContent), null, { timeout: 60000 });
+    await f.waitForFunction(() => !document.querySelector('bx-chat-composer[busy]'), null, { timeout: 60000 });
+
+    // then enough that the newest 50 messages hold none of that: five turns of a long note and five reads each
+    const note = Array.from({ length: 24 }, (_, i) => `Line ${i + 1} of what I see: the invoices, the ZUS view, the purchases and the yearly totals look the way I expect.`).join('\n');
+    for (let i = 1; i <= 5; i++) await say(f, `Status check ${i}.\n${note}\nws: ${Array(5).fill('tile_agents').join(' ;; ')}`, 120000);
+    const newest = (await wsCall('GET', `/runs/${sid}/view?limit=50`)).data || {};
+    check(newest.hasOlder && !JSON.stringify(newest.messages || []).includes('plan_propose') && !JSON.stringify(newest.messages || []).includes('Make the bookkeeping tiles'),
+      `the session's newest 50 messages hold none of the plans' turn (${(newest.messages || []).length} messages, hasOlder ${newest.hasOlder})`);
+
+    // opened anew: no decided card at the bottom; none drawn while "load earlier" is offered
+    const refs = [one.ref, two.ref];
+    await page.reload();
+    await page.waitForSelector(`${DOCK} header`);
+    f = await agentFrame(page);
+    check((await api(f)).sel === sid, 'reloaded, the page shows the session it last showed');
+    await f.waitForFunction(() => [...document.querySelectorAll('.wsp-main .bxc-row[data-kind="assistant"]')].some((x) => /^\s*Done: /.test(x.textContent)), null, { timeout: 30000 });
+    await sleep(1500); // (settled: a short view reads the earlier page by itself; this one is several screens tall)
+    const after = await cardsAt(f, refs);
+    log(`wsAgentPage: after the reload: ${JSON.stringify(after)}; earlier offered: ${!!(await f.$('.wsp-earlier button'))}`);
+    check(after.every((c) => !c.drawn || (!c.tail && !c.newest)), `reloaded: no decided plan's card at the bottom — in the tail or in the newest turn, under the agent's latest answer (${JSON.stringify(after)})`);
+    check(!!(await f.$('.wsp-earlier button')) && after.every((c) => !c.drawn), `…while "load earlier" is offered, a card whose turn is on the earlier page isn't drawn at all (${JSON.stringify(after.map((c) => c.drawn))})`);
+    await shot(page, 'wsagent-cards-reloaded', { fullPage: false });
+
+    // loaded earlier: each at the end of the turn that filed it
+    const both = async () => (await cardsAt(f, refs)).every((c) => c.drawn);
+    await loadEarlier(f, both);
+    const placed = await f.evaluate((rs) => {
+      const rows = [...document.querySelectorAll('.wsp-main .bxc-row')];
+      const asked = rows.find((r) => r.dataset.kind === 'user' && /Make the bookkeeping tiles/.test(r.textContent));
+      const next = rows.find((r) => r.dataset.kind === 'user' && /Status check 1\./.test(r.textContent));
+      const fol = (a, b) => !!(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
+      return rs.map((ref) => { const c = document.querySelector(`.wsc-req[data-ref="${ref}"]`); return { ref, inRow: !!(c && c.closest('.bxc-row')), afterAsk: fol(asked, c), beforeNext: fol(c, next), tail: !!(c && c.closest('.wsp-tail, .wsp-head')) }; });
+    }, refs);
+    check(placed.every((c) => c.inRow && c.afterAsk && c.beforeNext && !c.tail), `load earlier: each plan's card in the turn that filed it — after the person's request, before their next message (${JSON.stringify(placed)})`);
+
+    // Dismiss: one click; the failure mark goes, the record stays — on the backend, so another reload keeps it
+    const before = (await cardsAt(f, [two.ref]))[0];
+    check(before.fail && before.dismiss && !(await cardsAt(f, [one.ref]))[0].dismiss, `the partly applied plan's card: the failure mark and Dismiss; the one applied in full has none (${JSON.stringify(before)})`);
+    const xstate = async () => ((await call('GET', `/delegate/changesets/${two.ref}`)).data || {}).state || '';
+    const x0 = await xstate();
+    await keepShots(page, f, `.wsc-req[data-ref="${two.ref}"]`, 'wsagent-cards-partial');
+    await f.click(`.wsc-req[data-ref="${two.ref}"] [data-dismiss]`);
+    await f.waitForSelector(`.wsc-req[data-ref="${two.ref}"][data-dismissed]`, { timeout: 15000 });
+    const quiet = (await cardsAt(f, [two.ref]))[0];
+    const row = ((await reqs()).find((x) => x.id === two.id)) || {};
+    check(!quiet.fail && !quiet.dismiss && /^Dismissed \d\d:\d\d$/.test(quiet.meta) && row.dismissedMs > 0 && row.state === decided.b.state,
+      `Dismiss: the card is its quiet record with "Dismissed" and the time; the backend keeps dismissedMs, the request's state as it was (${JSON.stringify(quiet)}; ${row.dismissedMs})`);
+    await keepShots(page, f, `.wsc-req[data-ref="${two.ref}"]`, 'wsagent-cards-dismissed');
+    await page.reload();
+    f = await agentFrame(page);
+    await f.waitForFunction(() => [...document.querySelectorAll('.wsp-main .bxc-row[data-kind="assistant"]')].some((x) => /^\s*Done: /.test(x.textContent)), null, { timeout: 30000 });
+    await loadEarlier(f, async () => (await cardsAt(f, [two.ref]))[0].drawn);
+    const kept = (await cardsAt(f, [two.ref]))[0];
+    check(kept.drawn && kept.dismissed && !kept.fail, `…reloaded, it is still dismissed (${JSON.stringify(kept)})`);
+    // what xbind keeps of the plan is as it was: a dismiss is the template's alone
+    const x1 = await xstate();
+    check(!!x0 && x1 === x0, `xbind's change set is as it was (${x0} → ${x1})`);
+    // tidy: the pass's session archived, its tiles left (a tile is its person's to delete)
+    await wsCall('PATCH', `/ws/sessions/${sid}`, { archived: true });
+  } finally {
+    await K.ctx.close();
   }
 }
 

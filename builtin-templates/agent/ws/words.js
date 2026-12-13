@@ -47,6 +47,9 @@ export const W = Object.freeze({
   markerShow: 'Show it',
   retryMarker: 'Try again in Waiting for you',
   open: 'Open',
+  // a decided plan's card that kept a failure mark: the person's way to quiet it (kept by the backend; the agent isn't told)
+  dismiss: 'Dismiss',
+  dismissed: 'Dismissed',
   // a decided plan's line whose provider the person changed on xbin's review (D280): its line is the binding as applied
   picked: 'changed by your person',
   reviewStart: 'Review and start…',
@@ -153,7 +156,10 @@ const VIA = { app: 'in the app', device: 'on a device', page: 'on the brief' };
  * chrome opens it; the page never draws an Allow); settled, who decided
  * (`by`), how wide the grant is (`grant`, `grantUntilMs`), where (`via`),
  * and what ran (`resultStatus`, `result`) — or Denied / Expired /
- * Withdrawn.
+ * Withdrawn. A decided plan with a line not applied also says what to do
+ * (`todo`) and may be dismissed (`dismiss`); once the person dismissed it
+ * (`dismissedMs`) it is the quiet record — no todo — with `dismissed`
+ * ("Dismissed") and `dismissedAt` (its time).
  */
 export function requestCard(r, now = Date.now(), tileName = (p) => p) {
   const tile = r.tile ? tileName(r.tile) || r.tile : '';
@@ -189,12 +195,15 @@ export function requestCard(r, now = Date.now(), tileName = (p) => p) {
   }
   // a change set's end (applied, partial, rejected, …): its result line, else xbin's word. A plan's card keeps
   // each line's outcome (xbin's review closes itself after an Apply in which nothing failed), stays open on a
-  // failure with what to do, and opens the results in xbin
+  // failure with what to do — and Dismiss, until the person dismissed it (`dismissedMs`): then it is the quiet
+  // record, every line's outcome still there — and opens the results in xbin
   const lines = planLines(r);
   const open = lines.some((l) => l.open);
+  const dismissed = open && r.dismissedMs ? { dismissed: W.dismissed, dismissedAt: clock(r.dismissedMs) } : null;
   return { ...out, head: r.result || (r.state ? `Decided — ${r.state}` : 'Decided'), line: when(r.decidedMs), lines,
     ...(lines.length && r.ref ? { button: W.open } : {}),
-    ...(open ? { settled: false, tone: 'bad', glyph: 'error', todo: 'A line was not applied, so the lines after it were skipped; the earlier ones stay. Open it to read why in xbin’s words, then ask your agent for what is left.' } : {}) };
+    ...(open && !dismissed ? { settled: false, tone: 'bad', glyph: 'error', dismiss: true, todo: 'A line was not applied, so the lines after it were skipped; the earlier ones stay. Open it to read why in xbin’s words, then ask your agent for what is left.' } : {}),
+    ...(dismissed || {}) };
 }
 
 const LINE_WORD = Object.freeze({

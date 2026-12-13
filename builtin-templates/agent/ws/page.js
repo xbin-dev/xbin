@@ -64,7 +64,7 @@ const store = createStore({
 });
 const { S, session, bag, current, send, fill, offline, tileName, banners, composerNow, hasUserMessage } = store;
 win = new ChatWindow(session);
-let layout = { at: new Map(), tail: [], live: {}, plan: null };
+let layout = { at: new Map(), head: [], tail: [], live: {}, plan: null };
 
 // ---- the ChatCtx the kit's views reach the page through ---------------------------------------
 
@@ -77,6 +77,7 @@ const act = {
   repaint: () => { S.rev++; paint(); },
   openSession: (a) => dock.showSession(a.session, a.tile),
   review: (q) => store.review(q),
+  dismiss: (q) => store.dismiss(q),
   openNeeds: () => store.openNeeds(),
   send: (text) => send(text),
   fill: (text) => fill(text),
@@ -229,11 +230,15 @@ const nbAct = { ...store.notebook, md: (s) => md(s) };
 
 // ---- the tile agents at work, in the strip whatever the scroll (D313) ------------------------------------
 
-// where a tile agent's card sits in what the page holds: the id of the row it follows, 'tail', or null (not held)
+// where a tile agent's card sits in what the page holds: the id of the row it follows, 'tail', 'head' (an earlier card,
+// ws/place.js: above the first row, and only once no older page is left to load), or null (not held: an earlier page)
 function cardAt(id) {
   const k = 'ws:agent:' + id;
   for (const [row, e] of layout.at) if ((e.replace || []).some((b) => b.k === k) || e.after.some((b) => b.k === k)) return row;
-  return layout.tail.some((b) => b.k === k) ? 'tail' : null;
+  if (layout.tail.some((b) => b.k === k)) return 'tail';
+  if (!(layout.head || []).some((b) => b.k === k)) return null;
+  const v = session.current();
+  return v && !session.shown().hasOlder ? 'head' : null;
 }
 const cardEl = (id) => root.querySelector(`.wsp-main .wsc-agent[data-agent="${CSS.escape(String(id))}"]`);
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -244,8 +249,20 @@ async function showCard(a) {
   if (S.view !== 'chat') { S.view = 'chat'; paint(); await frame(); }
   let el = cardEl(a.id);
   if (!el) {
-    const at = cardAt(a.id);
-    if (at === 'tail') await win.latest(); else if (at != null) win.reveal(at);
+    let at = cardAt(a.id);
+    // on an earlier page than the page holds: the pages before it are read until one holds its line — or none is left,
+    // and it is above the first row. A read that brought nothing (one already under way) is waited out a frame at a time.
+    for (let i = 0, idle = 0; at == null && i < 60 && idle < 30 && session.current() && session.shown().hasOlder; i++) {
+      if (!i) store.announce('Loading earlier messages…');
+      const had = session.shown().blocks.length;
+      await session.loadOlder();
+      if (session.shown().blocks.length === had) { idle++; await frame(); } else idle = 0;
+      paint();
+      at = cardAt(a.id);
+    }
+    // (an earlier card is above the first row: the window's start, where the page draws `head`)
+    const first = at === 'head' ? session.shown().blocks[0] : null;
+    if (at === 'tail') await win.latest(); else if (at === 'head') { if (first) win.reveal(first.id); } else if (at != null) win.reveal(at);
     paint();
     await frame();
     el = cardEl(a.id);
@@ -342,11 +359,15 @@ function chatTpl(v) {
   const w = win.place(s);
   const rows = w.start || w.end < s.blocks.length ? s.blocks.slice(w.start, w.end) : s.blocks;
   const atEnd = w.end >= s.blocks.length && !s.hasNewer;
+  const atStart = !w.start && !s.hasOlder;
   const empty = !s.blocks.length && !s.hasOlder;
   const agents = store.activeAgents().working;
+  // the earlier cards (ws/place.js `head`): above the first row while the transcript's start is on screen — else
+  // nowhere, until the page that holds their line is loaded and they sit at their turn's end
   return html`
-    ${w.start || s.hasOlder ? html`<div class="wsp-earlier">… earlier messages <button class="quiet" @click=${() => w.older()}>load earlier</button></div>` : nothing}
+    ${!atStart ? html`<div class="wsp-earlier">… earlier messages <button class="quiet" @click=${() => w.older()}>load earlier</button></div>` : nothing}
     ${empty ? emptyView(S.empty, { starter: (st) => fill(st.text) }) : nothing}
+    ${atStart && layout.head.length ? html`<div class="wsp-head">${layout.head.map((b) => html`<div class="bxc-in" data-card=${b.k}>${blockView(b, ctx)}</div>`)}</div>` : nothing}
     ${rowsView(rows.map((b) => blockOf(b)), ctx)}
     ${atEnd && layout.tail.length ? html`<div class="wsp-tail">${layout.tail.map((b) => html`<div class="bxc-in" data-card=${b.k}>${blockView(b, ctx)}</div>`)}</div>` : nothing}
     ${atEnd && (s.activity || agents) ? html`<div class="wsp-activity" role="status"><span class="sq" aria-hidden="true"></span><span class="wsc-parts">${s.activity ? html`<span data-run>${s.activity}</span>` : nothing}${agents

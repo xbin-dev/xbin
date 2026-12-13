@@ -20,7 +20,7 @@
 //
 //   node test/ws-page.mjs        (needs playwright + a chromium build)
 import { launch, checker } from './backend.mjs';
-import { openWs, fresh, SESSIONS, FULL, EMPTY, CONVERSATION, CARDS, msg, call } from './ws-stub.mjs';
+import { openWs, fresh, SESSIONS, FULL, EMPTY, CONVERSATION, CARDS, msg, call, now } from './ws-stub.mjs';
 
 const { ok, done } = checker();
 const browser = await launch();
@@ -275,8 +275,9 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   await ctx.close();
 }
 {
-  // Show in conversation for a card the page holds but doesn't draw now: a long conversation, the window on its last rows,
-  // the tile agent's card after a line far above them — the rows around it are drawn, then scrolled to
+  // Show in conversation for a card far above what is on screen: a long conversation, the newest page held (the stub pages
+  // the view as the backend does), the tile agent's card after a line two pages up — not drawn, and not at the bottom
+  // either; the click loads the earlier messages up to it, draws the rows around it and scrolls to it
   const base = Math.floor(Date.now() / 1000) - 5000;
   const long = 'A long answer that takes a few lines of the conversation, so the window holds fewer rows than the session does. '.repeat(6);
   // (the call that started it early on, as messages 21 and 22: its card sits after that call's line)
@@ -289,12 +290,12 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const { ctx, page, errors } = await openWs(browser, seed, { width: 840 });
   await page.waitForSelector('.wsp-agents-b');
   await page.waitForTimeout(300);
-  ok('a long conversation: the tile agent\'s card, after a line far above the window, isn\'t drawn now', !(await page.$('.wsc-agent[data-agent="9"]')));
+  ok('a long conversation: the tile agent\'s card, after a line on an earlier page, isn\'t drawn now — nor at the bottom', !(await page.$('.wsc-agent[data-agent="9"]')));
   await page.click('.wsp-agents-b');
-  const show = await page.$eval('.wsp-agents .wsp-arow[data-agent="9"] [data-show]', (b) => b.disabled);
-  ok('…its Show in conversation is offered: the page holds it', show === false);
+  const show = await page.$eval('.wsp-agents .wsp-arow[data-agent="9"] [data-show]', (b) => ({ off: b.disabled, held: b.dataset.held, title: b.title }));
+  ok('…its Show in conversation is offered though the page doesn\'t hold its line, and says it will load up to it', show.off === false && show.held === 'no' && /earlier messages are loaded/.test(show.title), JSON.stringify(show));
   await page.click('.wsp-agents .wsp-arow[data-agent="9"] [data-show]');
-  ok('…which draws the rows around it and scrolls to it, the caret on its button', await until(async () => page.evaluate(() => {
+  ok('…which loads the earlier pages up to it, draws the rows around it and scrolls to it, the caret on its button', await until(async () => page.evaluate(() => {
     const c = document.querySelector('.wsc-agent[data-agent="9"]');
     if (!c) return false;
     const m = document.querySelector('.wsp-main').getBoundingClientRect(), r = c.getBoundingClientRect();
@@ -422,6 +423,110 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   await until(async () => (await calls(page, 'POST', /\/message$/)).length === 1);
   ok('…the nearest thing, picked, is the person\'s answer', JSON.parse((await calls(page, 'POST', /\/message$/))[0].body).text === 'Show where it is and what still uses it');
   await ctx.close();
+}
+
+// ---- a long conversation, opened anew: a decided card stays in its turn — never at the bottom; Dismiss -------------
+// The page reads the newest 50 messages first. Two plans decided (one in full, one in part), a tile agent that finished
+// and a request that still waits, all filed in the first turn; then a turn of 30 tool calls: the first turn is on the
+// earlier page. WS_SHOTS=<dir> draws the cards there, dark and light.
+{
+  const shots = process.env.WS_SHOTS || '';
+  const sec0 = Math.floor(now / 1000) - 3000;
+  const m = (id, role, content, extra = {}) => ({ id, runId: 1, seq: id, role, content, created: sec0 + id * 10, ...extra });
+  const ms = (id) => (sec0 + id * 10) * 1000 + 500;
+  const line = (n, result, error) => ({ n, kind: 'tile.create', line: `Create the tile apps/books${n} from the template Starter (starter) — yours`, result, ...(error ? { error } : {}) });
+  const first = [
+    m(1, 'user', 'Make me a bookkeeping tile, and set the company name.'),
+    m(2, 'assistant', '', { toolCalls: [call('pp1', 'plan_propose', { title: 'Books' })] }),
+    m(3, 'tool', 'Proposed as one plan.', { toolCallId: 'pp1', name: 'plan_propose' }),
+    m(4, 'assistant', '', { toolCalls: [call('pp2', 'plan_propose', { title: 'Books, part two' })] }),
+    m(5, 'tool', 'Proposed as one plan.', { toolCallId: 'pp2', name: 'plan_propose' }),
+    m(6, 'assistant', '', { toolCalls: [call('c9', 'tile_call', { tile: 'apps/books1', method: 'PUT', path: '/settings' })] }),
+    m(7, 'tool', 'Pending — request 3 waits for your person\'s decision in xbin. Nothing has run.', { toolCallId: 'c9', name: 'tile_call' }),
+    m(8, 'assistant', 'Two plans and a change wait for you.'),
+    m(9, 'user', '[workspace updates — 20:05 — xbin and tile agents reporting, not your person]\nplan 1 applied; plan 2: 1 of 2 changes applied'),
+    m(10, 'assistant', 'One line of the second plan failed: apps/books2 is there already.'),
+  ];
+  // (the agent says what it looks at as it goes: the newest page is several screens tall, as a real one is — a short one
+  // would have the page read the earlier page by itself, as it does to fill the view)
+  const later = (n) => {
+    const out = [m(11, 'user', 'status?')];
+    for (let i = 0; i < n; i++) out.push(m(12 + 2 * i, 'assistant', `Looking at the bookkeeping tile, step ${i + 1}: its invoices, the ZUS view and the yearly totals.\n\nNothing there yet says what you typed is kept.`, { toolCalls: [call('t' + i, 'tile_agents', {})] }),
+      m(13 + 2 * i, 'tool', `Bookkeeping: idle (${i})`, { toolCallId: 't' + i, name: 'tile_agents' }));
+    out.push(m(12 + 2 * n, 'assistant', 'It is built, and its page looks right.'));
+    return out;
+  };
+  const cards = () => ({ plan: [], briefs: [], refusals: [], requests: [
+    { id: 1, kind: 'changeset', ref: 'cs-1', callId: 'pp1', plan: true, title: 'a plan of 1 change(s): Books', state: 'applied', result: '1 of 1 changes applied', createdMs: ms(2), decidedMs: ms(9), lines: [line(1, 'applied')] },
+    { id: 2, kind: 'changeset', ref: 'cs-2', callId: 'pp2', plan: true, title: 'a plan of 2 change(s): Books, part two', state: 'partial', result: '1 of 2 changes applied', createdMs: ms(4), decidedMs: ms(9),
+      lines: [line(1, 'applied'), line(2, 'failed', 'a tile is at apps/books2 already')] },
+    { id: 3, kind: 'call', ref: 'rq-3', callId: 'c9', tile: 'apps/books1', title: 'Set the company name', method: 'PUT', path: '/settings', state: 'pending', createdMs: ms(6), expiresMs: now + 80000e3 },
+  ], agents: [{ id: 7, session: 'ts-7', tile: 'apps/books1', harness: 'codex', request: 1, callId: 'pp1', status: 'idle', waits: false, last: 'Built and verified the bookkeeping tile', startedMs: ms(9) }] });
+  const keys = (page, sel) => page.$$eval(sel, (els) => els.map((e) => e.dataset.card));
+  const shot = async (page, name, sel) => {
+    if (!shots) return;
+    for (const scheme of ['dark', 'light']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.waitForTimeout(150);
+      if (sel) await page.$eval(sel, (e) => e.scrollIntoView({ block: 'center' }));
+      await page.screenshot({ path: `${shots}/${name}-${scheme}.png` });
+    }
+    await page.emulateMedia({ colorScheme: 'dark' });
+  };
+  const one = () => fresh(SESSIONS).slice(0, 1).map((s) => ({ ...s, status: 'idle', agents: 0, requests: 1 }));
+
+  const { ctx, page, errors } = await openWs(browser, { sessions: one(), full: FULL, empty: EMPTY, views: { 1: { messages: [...first, ...later(30)] } }, cards: { 1: cards() } }, { width: 840 });
+  await page.waitForSelector('.wsc-req[data-req="3"]');
+  await page.waitForTimeout(300); // (settled: the page reads an earlier page by itself only to fill a short view)
+  ok('opened anew: the newest page, "load earlier" offered', !!(await page.$('.wsp-earlier button')) && !(await page.$('.wsp-main .bxc-row[data-kind="user"]:has-text("Make me a bookkeeping tile")')));
+  ok('…what still waits stays in view at the bottom: the pending request whose call is on the earlier page', JSON.stringify(await keys(page, '.wsp-tail [data-card]')) === '["ws:req:3"]', JSON.stringify(await keys(page, '.wsp-tail [data-card]')));
+  ok('…the decided plans and the finished tile agent are not at the bottom, nor anywhere yet', !(await page.$('.wsc-req[data-req="1"], .wsc-req[data-req="2"], .wsc-agent[data-agent="7"]')) && !(await page.$('.wsp-head')));
+  for (let i = 0; i < 6 && !(await page.$('.wsc-req[data-req="2"]')); i++) { await page.click('.wsp-earlier button'); await page.waitForTimeout(250); }
+  const at = await page.evaluate(() => {
+    const card = document.querySelector('.wsc-req[data-req="2"]');
+    const rows = [...document.querySelectorAll('.wsp-main .bxc-row')];
+    const said = rows.find((r) => /Two plans and a change wait for you/.test(r.textContent));
+    const next = rows.find((r) => r.dataset.kind === 'user' && /status\?/.test(r.textContent));
+    const after = (a, b) => !!(a && b && a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const order = [...document.querySelectorAll('.wsp-main [data-req], .wsp-main [data-agent]')].map((e) => (e.dataset.req ? 'req:' + e.dataset.req : 'agent:' + e.dataset.agent));
+    return { inRow: !!(card && card.closest('.bxc-row')), tail: !!(card && card.closest('.wsp-tail, .wsp-head')), afterTurn: after(said, card), beforeNext: after(card, next), order, tail2: document.querySelectorAll('.wsp-tail [data-card]').length };
+  });
+  ok('load earlier: each card at the end of the turn that filed it — after the agent\'s words, before the next message — the tile agent after its request', at.inRow && !at.tail && at.afterTurn && at.beforeNext
+    && JSON.stringify(at.order) === '["req:1","agent:7","req:2","req:3"]' && at.tail2 === 0, JSON.stringify(at));
+
+  // Dismiss: one click, the failure mark goes, the record stays
+  const fail = await page.evaluate(() => { const c = document.querySelector('.wsc-req[data-req="2"]'); return { fail: c.classList.contains('wsc-open-fail'), todo: !!c.querySelector('[data-todo]'),
+    btns: [...c.querySelectorAll('.wsc-btns button')].map((b) => b.textContent.trim()), rule: getComputedStyle(c.closest('.bxc-host') || c).boxShadow }; });
+  ok('a partly applied plan: the red rule, what to do, Open and Dismiss', fail.fail && fail.todo && JSON.stringify(fail.btns) === '["Open","Dismiss"]' && fail.rule !== 'none', JSON.stringify(fail));
+  ok('…a plan applied in full, and a request that waits, have nothing to dismiss', !(await page.$('.wsc-req[data-req="1"] [data-dismiss]')) && !(await page.$('.wsc-req[data-req="3"] [data-dismiss]')));
+  await shot(page, 'cards-partial-dismiss', '.wsc-req[data-req="2"]');
+  await page.click('.wsc-req[data-req="2"] [data-dismiss]');
+  await page.waitForSelector('.wsc-req[data-req="2"][data-dismissed]');
+  const quiet = await page.evaluate(() => { const c = document.querySelector('.wsc-req[data-req="2"]'); return { fail: c.classList.contains('wsc-open-fail'), todo: !!c.querySelector('[data-todo]'),
+    btns: [...c.querySelectorAll('.wsc-btns button')].map((b) => b.textContent.trim()), meta: (c.querySelector('.wsc-dismissed') || {}).textContent || '', head: c.querySelector('.wsc-name').textContent.trim(),
+    lines: [...c.querySelectorAll('li[data-n]')].map((l) => l.dataset.result), rule: getComputedStyle(c.closest('.bxc-host') || c).boxShadow }; });
+  const posts = await calls(page, 'POST', /\/requests\/2\/dismiss$/);
+  ok('Dismiss: the backend keeps it (one POST); the card is its quiet record — head, lines, Open — with "Dismissed" and the time; no red rule, no paragraph, no Dismiss',
+    posts.length === 1 && !quiet.fail && !quiet.todo && JSON.stringify(quiet.btns) === '["Open"]' && /^Dismissed \d\d:\d\d$/.test(quiet.meta.replace(/\s+/g, ' ').trim()) && quiet.head === '1 of 2 changes applied'
+    && JSON.stringify(quiet.lines) === '["applied","failed"]' && quiet.rule !== fail.rule, JSON.stringify(quiet));
+  ok('…the page says it once, politely', /dismissed\.$/.test(await page.evaluate(() => window.wsAgentPage.testApi().said)));
+  await shot(page, 'cards-dismissed', '.wsc-req[data-req="2"]');
+  ok('no page errors (a long conversation)', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+
+  // a compaction took the first turn: nothing older to load — its cards above the first row, what waits still at the bottom
+  const C = await openWs(browser, { sessions: one(), full: FULL, empty: EMPTY,
+    views: { 1: { messages: [...first.map((x) => ({ ...x, compacted: true })), ...later(6)], steps: [{ id: 5, runId: 1, kind: 'compaction', detail: '{}', created: sec0 + 105 }] } }, cards: { 1: cards() } }, { width: 840 });
+  await C.page.waitForSelector('.wsc-req[data-req="3"]');
+  await C.page.waitForTimeout(300);
+  const top = { head: await keys(C.page, '.wsp-head [data-card]'), tail: await keys(C.page, '.wsp-tail [data-card]'), earlier: !!(await C.page.$('.wsp-earlier')),
+    first: await C.page.evaluate(() => { const h = document.querySelector('.wsp-head'); const r = document.querySelector('.wsp-main .bxc-row'); return !!(h && r && h.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING); }) };
+  ok('a compaction took their turn: the earlier cards above the first row, oldest first; what waits at the bottom', JSON.stringify(top.head) === '["ws:req:1","ws:agent:7","ws:req:2"]'
+    && JSON.stringify(top.tail) === '["ws:req:3"]' && !top.earlier && top.first, JSON.stringify(top));
+  await C.page.$eval('.wsp-main', (e) => { e.scrollTop = 0; });
+  await shot(C.page, 'cards-head', null);
+  ok('no page errors (compaction)', C.errors.length === 0, C.errors.join(' | '));
+  await C.ctx.close();
 }
 
 // ---- sessions ----------------------------------------------------------------------------------

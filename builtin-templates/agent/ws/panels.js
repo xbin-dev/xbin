@@ -76,7 +76,8 @@ export function agentsChip(c, act) {
  * tile's name, the coding agent, the status (the card's ticking time), its
  * last line — and two ways to it: Open (Answer when it waits: what the
  * card's button does) and Show in conversation (its card scrolled into
- * view; `at` false: the card isn't in what the page holds, said why).
+ * view; `at` false: the card is on an earlier page than the page holds —
+ * the click loads the earlier messages up to it, and the title says so).
  */
 export function agentsView(v, act) {
   return html`<div class="wsp-pop wsp-agents" role="dialog" aria-label="Tile agents of this session" @keydown=${(e) => act.key(e)}>
@@ -88,7 +89,7 @@ export function agentsView(v, act) {
       <div class="wsp-abtns">
         <button class="wsc-open ${w.waits ? 'primary' : ''}" data-open ?disabled=${!a.session} title=${a.session ? `show this session in ${w.tile}` : 'its session isn’t open yet'}
           @click=${() => act.open(a)}>${w.button}${icon('external')}</button>
-        <button class="quiet" data-show ?disabled=${!at} title=${at ? 'scroll the conversation to its card' : 'its card is on an earlier page of this conversation, not loaded now: load earlier messages to reach it'}
+        <button class="quiet" data-show data-held=${at ? 'yes' : 'no'} title=${at ? 'scroll the conversation to its card' : 'its card is further up than what is loaded: the earlier messages are loaded up to it'}
           @click=${() => act.show(a)}>Show in conversation</button>
       </div></li>`)}</ul>
   </div>`;
