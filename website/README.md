@@ -222,6 +222,11 @@ option links to the full instructions on `/install.html`.
     with the steps typed, the machine and the shell in its `.json`) and replayed into
     the product's own terminal emulator, xterm.js, set up as the brand terminal by
     `hack/website-terminal.mjs` (its header has the window size and why it is 800 × 500).
+  - **The home page's tour** (S-13 to S-16, "Build it where it runs") shows no code,
+    terminal or settings file: one person's screen with four apps, the agent's answer to
+    a plain question, an app an agent built, and a nightly report its schedule delivered.
+    Captured from the Larkspan demo set at 1376 × 860 CSS px at 2× (`shots.todo.md` has
+    the commands). The page loads only the light sources, one step at a time.
   - **The product UI shots** (S-6, S-7, S-10) wait for their captures; until one is
     captured, its section ships without it, as the film's do, and a comment marks where
     it goes. S-2 (the working canvas) and S-9 (view-as-user) are captured from the

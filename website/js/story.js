@@ -140,7 +140,7 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
 const inspect = document.querySelector('.inspect');
 const shot = inspect.querySelector('img');
 const caption = document.querySelector('.capture figcaption span');
-const titles = { 2: 'Workspace', 5: 'Permission change', 12: 'App folder', 9: 'Admin view' };
+const titles = { 13: 'One person’s screen', 14: 'The agent', 15: 'An app an agent built', 16: 'A nightly report' };
 const modal = document.querySelector('dialog');
 for (const item of document.querySelectorAll('.steps details')) {
   item.addEventListener('toggle', () => {

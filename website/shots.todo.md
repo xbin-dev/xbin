@@ -90,6 +90,10 @@ The photographs (the glass hall) are done: `website/art/` holds the masters and
 | S-10a, b, c | iOS app, three screens | Product `#ios`, iOS hero `#top` | magenta, "iOS app" on each | not named; Mira Okafor suggested | 1179 × 2556 each | Waits for the beta build's capture; both sections ship without it |
 | S-11 | Installer plan | Install `#first` | green, "installer" | none (brand terminal, fresh Linux machine) | 3200 × 2000 | Captured 2026-10-03 on a fresh Ubuntu 24.04 VM (its end: the user-mode plan and the question) |
 | S-12 | Apps as folders | Product `#apps` | green, "terminal" | none (brand terminal) | 3200 × 2000 | Captured 2026-10-03 (`ls`, `ls apps tiles`, `tree apps/orders`: see below) |
+| S-13 | One person's screen, four apps | Home `#what`, step 1 | cobalt, "browser shell" | Maya Okafor (the Larkspan demo set) | 3200 × 2000 | Captured 2026-12-13 from the Larkspan demo set (`hack/demo/cam/shots/site-canvas.js`), Concrete Day and Night |
+| S-14 | The agent's answer to a plain question | Home `#what`, step 2 | magenta, "agents" | Priya Raman (the Larkspan demo set) | 3200 × 2000 | Captured 2026-12-13 (`site-agent.js`, its `answer` still), both themes |
+| S-15 | An app an agent built | Home `#what`, step 3 | cobalt, "browser shell" | Priya Raman (the Larkspan demo set) | 3200 × 2000 | Captured 2026-12-13 (`site-live.js`, its `after` still), both themes |
+| S-16 | A nightly report, delivered by its schedule | Home `#what`, step 4 | cobalt, "browser shell" | Ruth Achterberg (the Larkspan demo set) | 3200 × 2000 | Captured 2026-12-13 (`site-nightly.js`), both themes |
 
 The brand-terminal shots were the spec's "NOW" shots, since the brand terminal does not
 wait for the product theme; their recordings are in `website/art/shots/`. A terminal shot
@@ -218,6 +222,52 @@ is taken again only when its output changes (a new `bx --help`, a new installer 
 - **Alt:** S-10a: The xbin iOS app showing the handbook app in a native view. S-10b: The
   xbin iOS app showing the orders app's terminal. S-10c: The xbin iOS app following an
   agent session.
+
+### S-13 to S-16 · The home page's tour, without code
+
+The four screenshots of "Build it where it runs" (Home `#what`). The owner's
+call, 2026-12-13: these must not show code, a terminal or a settings file,
+which would turn away people who are not programmers; they show how xbin fits a
+working day, how plainly it is asked, that the agent carries the hard parts, and
+that what it makes keeps being useful. All four are the Larkspan demo set
+(`hack/demo/README.md`, under `--isolate`), on a desk at 1376 × 860 CSS px at
+2× — the frame the set's windows fill, where 1440 × 900 leaves an empty band —
+in both themes, masters by `hack/demo/readme-shots.py site`:
+
+```
+shot.js site-canvas  --mode still --size 1376x860 --dpr 2 --theme light|dark --set ws=… \
+  --set tiles='[{"path":"apps/merrow","x":0,"y":0,"w":480,"h":688},{"path":"apps/crm","x":480,"y":0,"w":672,"h":320},{"path":"apps/ops-report","x":480,"y":320,"w":384,"h":368},{"path":"apps/calendar","x":864,"y":320,"w":288,"h":368}]'
+shot.js site-agent   … --set h=600                      # its "answer" still
+shot.js site-live    … --set tiles='[{"path":"apps/onboarding","x":0,"y":0,"w":864,"h":600}]'   # its "after" still
+shot.js site-nightly …
+```
+
+(`tiles` and `h` make the set's windows a little taller for the take; the set's
+own layouts are untouched. `site-live`'s third still, the change as code, fails
+against today's tile window and is not used here.)
+
+- **S-13 · One person's screen.** Maya Okafor (CEO) on her Company screen: the team's
+  agent answering "How is our pipeline looking this quarter?", the CRM's pipeline
+  board, last night's ops report and the team calendar.
+  **Alt:** One person's screen in xbin: the team's agent answering a question about the
+  sales pipeline, beside the pipeline board, last night's operations report and the
+  calendar.
+- **S-14 · The agent's answer.** Priya Raman's question about two customers who slipped
+  last night, answered: the night's figures for both, a drafted note for each account
+  owner, and her reply "Yes, send both" in the box.
+  **Alt:** The agent's answer to a plain question: last night's figures for two
+  customers, a drafted note for each account owner, and the reply "Yes, send both".
+- **S-15 · An app an agent built.** Priya's onboarding tracker, the app the set's agent
+  built, after its live change: the go-lives timeline across the top, a card for each
+  customer with its progress and next step.
+  **Alt:** An onboarding tracker that an agent built: a timeline of go-live dates, and
+  a card for each customer with its progress and its next step.
+- **S-16 · A nightly report.** Ruth Achterberg (Head of Operations) on an Ops screen of
+  the take's own: the nightly ops report its 05:30 schedule delivered — the verdict,
+  the night's figures, the last fourteen nights — beside the team calendar.
+  **Alt:** A nightly operations report, delivered by its schedule at half past five in
+  the morning, with the night's figures and the last fourteen nights, beside the team
+  calendar.
 
 ### S-11 · Installer plan
 
