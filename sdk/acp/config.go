@@ -30,6 +30,7 @@ type Config struct {
 	Options  map[string]string // requested config options at start (model, effort, …), applied after session/new
 	ResumeID string            // the agent's own earlier session id to reopen (session/load) instead of starting fresh
 	Cwd      string            // the agent's working directory (as the agent sees it)
+	Dirs     []string          // more directories it works in (as it sees them): additionalDirectories on session/new and session/load, sent only to an agent that advertises them (Provider.ReachSetup)
 	Env      []string          // the agent process env
 	Argv     []string          // the agent command (Provider.Argv unless overridden)
 	Spawn    Spawner           // how the process is started

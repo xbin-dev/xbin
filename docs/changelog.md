@@ -152,6 +152,36 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   free a slot. Sessions started from xbin on the web or the app have
   neither limit (a person's 32 sessions still apply, as before).
   ([protocol/agents.md](/docs/protocol/agents.md) `POST /term/sessions`)
+- agent sessions: **OpenCode and Claude Code in a tile's sandbox no
+  longer stop to ask before they read anything outside the tile.**
+  OpenCode asked you to approve each directory it read or listed outside
+  its tile — the workspace root (for its `AGENTS.md`), the SDK, `/tmp`,
+  the Go toolchain's sources — and Claude Code asked before each such
+  read too. Everything outside the tile is the sandbox's own (the
+  workspace read-only but for the tile and your `$HOME`, secrets masked;
+  the SDK bound read-only; `/tmp` and the root layer the session's own),
+  so xbind now tells the coding agent, in its own setting, as a session
+  starts: OpenCode gets `OPENCODE_PERMISSION` allowing its
+  `external_directory` permission everywhere (beside the LLM connector's
+  `OPENCODE_CONFIG_CONTENT`) — which covers writes too, so `build`
+  writes outside the tile unasked where the sandbox lets it; Claude Code
+  gets the read rule `Read(//**)` (its Read tool and a read-only
+  command's paths) and the workspace, SDK, `/tmp` and `$HOME` as working
+  directories (ACP `additionalDirectories`); Codex your `$HOME` as a
+  writable root; Gemini CLI the SDK and `/tmp` as include directories.
+  No mode becomes a bypass: a mode that asks before edits and commands
+  still does (Claude Code asks for a write as its mode says), OpenCode
+  still asks before it reads a `.env` file and its `plan` still edits
+  nothing, and your own Claude Code deny and ask rules still win. Only in
+  a sandbox: with isolation off nothing changes. A tile's
+  `opencode.json` still loads, but its top-level `permission` no longer
+  keeps a directory asking (a narrower rule after its `"*"` key, or an
+  `agent.<name>.permission`, still applies). Details per coding agent:
+  [agent sessions](/docs/overview/09-terminals.md). Go SDK, `sdk/acp`:
+  `Provider.Reach` and `p.ReachSetup(acp.SandboxDirs{…, Confined})`
+  render it (`Env`, `Args`, `Dirs`, `SessionMeta`); `Config.Dirs` go as
+  `additionalDirectories` on `session/new` and `session/load` to an
+  agent that advertises them.
 
 ## 2026-12-12
 

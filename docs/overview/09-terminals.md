@@ -710,6 +710,48 @@ What the agent gets:
   before acting), Codex in `read-only`, Gemini in `default`; the bypass
   modes (`bypassPermissions`, `agent-full-access`, `yolo`) exist but must
   be asked for by name — never a default, never chosen for you.
+- **what its sandbox already bounds, without asking you.** Everything
+  the agent sees outside its tile is the sandbox's: the workspace
+  (read-only there but for the tile and your `$HOME`, its secrets
+  masked), the SDK and the other read-only binds, its own `/tmp`, and
+  every other path (`/usr`, `/etc`, `/opt`, the toolchains' sources) in
+  the session's own root layer. So as the session starts xbind tells the
+  coding agent so, in its own setting, and it reads there without
+  stopping for your approval:
+  - **OpenCode** asks about no directory outside the tile:
+    `OPENCODE_PERMISSION` (a variable of its own, beside the LLM
+    connector's `OPENCODE_CONFIG_CONTENT`) allows its
+    `external_directory` permission everywhere. That permission covers
+    writes too, so in `build` it also writes outside the tile unasked
+    where the sandbox lets it — `/tmp`, your `$HOME`, the session's root
+    layer (which the tile's sandbox layer keeps until a reset); a write
+    to a read-only part fails. It still asks before it reads a `.env`
+    file, and `plan` still edits nothing. The variable is merged over
+    the whole config's top-level `permission`, yours and the tile's
+    `opencode.json` included: an `"external_directory": "ask"` there, or
+    its `"*"` key, no longer asks; a narrower rule written after that
+    `"*"` key (`{"*": "ask", "/etc/*": "deny"}`) still applies, and so
+    does an agent's own (`agent.build.permission`).
+  - **Claude Code** reads anywhere: its session gets the allow rule
+    `Read(//**)` (beside xbin's thinking option), which it applies to
+    its Read tool and to a read-only command's paths (`cat`, `ls`,
+    `grep`, `rg`, `find`, …), and the workspace, the binds, `/tmp` and
+    `$HOME` as its working directories (ACP `additionalDirectories`).
+    Writes still ask as its mode says: `default` asks before every edit
+    and command, `acceptEdits` takes an edit in its working directories
+    (so `/tmp` and `$HOME`) and asks for one anywhere else. Your own
+    deny and ask rules in its settings still win.
+  - **Codex**, which already reads everywhere and writes `/tmp`, gets
+    your `$HOME` as a writable root; **Gemini CLI**, which refuses such a
+    read rather than asking, gets the SDK and `/tmp` as include
+    directories — not the workspace root or `$HOME`, which its search
+    without a path would walk — and still refuses the rest to its file
+    tools.
+
+  It is no bypass: no mode changes, and everything a mode that asks
+  before edits and commands asks for still asks (Claude Code `default`,
+  Codex `read-only`, Gemini `default`). With isolation off — the agent on
+  the host — nothing is loosened.
 - **your files, in its sandbox.** A prompt can carry attachments — a
   screenshot, a photo, a log, a PDF (`POST
   /api/xbin/term/sessions/<id>/prompt {text, attachments}`, up to 10 files,

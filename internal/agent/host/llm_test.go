@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/agent/acp"
+	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
 
 // The host settles who serves the agent's model calls from what it sees:
@@ -71,5 +72,31 @@ func TestSettleLLM(t *testing.T) {
 	// …and is dropped when the connector is forced
 	if env, serves, _ = settleLLM(keyed, l("connector")); serves != "connector" || slices.Contains(env, "OWN_KEY=sk-theirs") {
 		t.Fatalf("forced connector with their key: %q %v", serves, env)
+	}
+}
+
+// A sandboxed opencode session's permission (OPENCODE_PERMISSION, in the
+// spawn frame's env: term's agentreach.go) and the connector's inline
+// config (OPENCODE_CONFIG_CONTENT, in its delta) both reach the agent,
+// whichever outcome is settled — the config byte for byte as rendered, the
+// permission as it came.
+func TestSettleLLMKeepsTheSandboxPermission(t *testing.T) {
+	opencode, _ := sdkacp.Lookup("opencode")
+	perm := opencode.ReachSetup(sdkacp.SandboxDirs{Workspace: "/ws", Tmp: "/tmp", Home: "/ws/homes/a", Confined: true}).Env["OPENCODE_PERMISSION"]
+	delta := func(serves string) (acp.EnvDelta, string) {
+		e, _ := opencode.ConnectorEnv(sdkacp.ConnectorParams{URL: "http://xbin/api/xbin/llm/v1", Key: "k", Models: []sdkacp.ConnectorModel{{ID: "m1"}}, Serves: serves})
+		return acp.EnvDelta{Set: e.Lines(), Unset: e.Unset}, "OPENCODE_CONFIG_CONTENT=" + e.Set["OPENCODE_CONFIG_CONTENT"]
+	}
+	conn, connCfg := delta(sdkacp.ServeConnector)
+	own, ownCfg := delta(sdkacp.ServeOwn)
+	if perm == "" || connCfg == ownCfg {
+		t.Fatalf("renderings: %q / %q / %q", perm, connCfg, ownCfg)
+	}
+	base := []string{"PATH=/bin", "HOME=" + t.TempDir(), "OPENCODE_PERMISSION=" + perm}
+	for rule, cfg := range map[string]string{"connector": connCfg, "own": ownCfg} {
+		env, serves, _ := settleLLM(base, &acp.SpawnLLM{Rule: rule, Connector: conn, Own: own})
+		if serves != rule || !slices.Contains(env, "OPENCODE_PERMISSION="+perm) || !slices.Contains(env, cfg) {
+			t.Fatalf("%s: %q %q", rule, serves, env)
+		}
 	}
 }
