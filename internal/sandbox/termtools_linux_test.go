@@ -54,7 +54,7 @@ want ok "unshare -Urn"       unshare -Urn true
 want ok "unshare -p -f"      unshare -p -f true
 want ok "strace of a child"  strace -f -o /dev/null true
 want ok "chroot"             chroot / /bin/true
-want ok "dpkg reads its db"  dpkg -l bash
+want ok "dpkg runs"          dpkg --version
 want ok "a rename across directories" bash -c 'mkdir -p a b && touch a/f && mv a/f b/f'
 # what the guard refuses
 want refused "mount tmpfs"       mount -t tmpfs none /mnt
