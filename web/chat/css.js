@@ -19,8 +19,14 @@
  * /vendor/bx-code.js diffHTML's and /vendor/chat/tools.js patchLines';
  * classes inside rendered markdown are /vendor/chat/md.js's — both are
  * styled here under .bxc-diff and .bxc-md. Pure text: no lit, no DOM.
+ *
+ * After the kit's own rules come the workspace's live marks (D313:
+ * /vendor/bx-live.js liveCssText, the rules theme.css carries): the kit puts
+ * `bx-working` and `bx-needs-you` on a host block's frame and on a subagent's
+ * card while it works, and a shadow root sees no document's sheet.
  */
 import { mdCssText } from './md.js';
+import { liveCssText } from '../bx-live.js';
 
 const F = {
   body: 'var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif)',
@@ -350,4 +356,4 @@ export const chatCssText = `
   .bxc-pickers .bxc-pnote { color: var(--bx-muted, #A3A6B6); font: ${F.ui}; }
   .bxc-unavailable { flex-basis: 100%; margin: 0; padding: 0; list-style: none; color: var(--bx-muted, #A3A6B6); font: ${F.meta}; }
   .bxc-unavailable b { font-weight: 600; color: var(--bx-text, #E9EAF0); }
-`;
+${liveCssText}`;

@@ -332,6 +332,10 @@ export function toolView(b, ctx, depth = 0, child = () => nothing) {
   </details>`;
 }
 
+// a subagent at work: the workspace's live line in the agent field along its card's top edge, beside the still mark and its
+// steps (D313, /vendor/bx-live.js; css.js carries the rules)
+const WORKING = 'bx-working agent';
+
 // a subagent (Claude's Task/Agent call): its description, its prompt
 // collapsed, and everything it did nested beneath — open while it works,
 // folded to its answer when done
@@ -343,7 +347,7 @@ function subagentView(b, ctx, depth, child) {
   const steps = b.children.filter((c) => c.kind === 'tool').length;
   const dflt = running || rec.status === 'failed';
   const open = ctx.isOpen(b, 'body', dflt);
-  return html`<details class="bxc-tool bxc-sub" data-state=${b.state || ''} ?open=${open} @toggle=${(e) => toggled(e, b, ctx, 'body', dflt)}>
+  return html`<details class="bxc-tool bxc-sub ${running ? WORKING : ''}" data-state=${b.state || ''} ?open=${open} @toggle=${(e) => toggled(e, b, ctx, 'body', dflt)}>
     <summary><bx-icon class="bxc-ic" name="agent"></bx-icon>
       <span class="bxc-title" title=${prompt}>${kind ? html`<span class="bxc-muted">${kind}</span> ` : nothing}${headline(rec)}</span>
       ${lineEnd(b, steps ? html`<span class="bxc-oc bxc-steps">${steps} step${steps === 1 ? '' : 's'}</span>` : nothing)}</summary>
@@ -376,7 +380,7 @@ export function agentView(b, ctx, depth = 0, child = () => nothing) {
   if (open && b.blocks == null && !err && ctx.loadAgent) ctx.loadAgent(b);
   const chip = stateChip({ status: AGENT_STATUS[b.state] || 'completed' }, b.state === 'approval' ? 'approval' : '');
   const steps = b.steps ? `${b.steps} step${b.steps === 1 ? '' : 's'}` : '';
-  return html`<details class="bxc-tool bxc-sub bxc-agent" data-state=${b.state || ''} ?open=${open} @toggle=${(e) => toggled(e, b, ctx, 'body', dflt)}>
+  return html`<details class="bxc-tool bxc-sub bxc-agent ${b.state === 'running' ? WORKING : ''}" data-state=${b.state || ''} ?open=${open} @toggle=${(e) => toggled(e, b, ctx, 'body', dflt)}>
     <summary title=${b.task || ''}><bx-icon class="bxc-ic" name="agent"></bx-icon>
       <span class="bxc-title">${b.provider ? html`<span class="bxc-muted">${b.provider}</span> ` : nothing}${b.title || 'A sub-conversation'}</span>
       ${b.ref ? html`<span class="bxc-ref">#${b.ref}</span>` : nothing}

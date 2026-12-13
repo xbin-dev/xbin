@@ -21,6 +21,18 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-chip .seg.model { color: var(--bx-muted); }
 .wsp-chip.on { background: var(--bx-selection); color: var(--bx-selection-text); box-shadow: inset 0 -2px 0 var(--bx-accent); }
 .bx .wsp-menu-b { border-color: transparent; background: transparent; padding: 4px 6px; }
+/* the session's tile agents at work or waiting for the person, whatever the scroll (D313): one control, a segment a
+   state — what waits first, on the warning's tint; what works under the live line — counts and words, the glyph and
+   the count alone in a narrow strip */
+.bx .wsp-agents-b { display: flex; align-items: stretch; padding: 0; flex: none; overflow: hidden; font-variant-numeric: tabular-nums; }
+.wsp-agents-b .seg { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; white-space: nowrap; }
+.wsp-agents-b .seg + .seg { border-left: 1px solid var(--bx-border); }
+.wsp-agents-b .seg b { font-weight: 600; }
+.wsp-agents-b .wsp-ag-needs bx-icon { color: var(--bx-warn); }
+.wsp-agents-b .wsp-ag-work bx-icon { color: var(--bx-muted); }
+.wsp-agents-b.on { background: var(--bx-selection); color: var(--bx-selection-text); box-shadow: inset 0 -2px 0 var(--bx-accent); }
+.wsp-agents-b.narrow .w { display: none; }
+@media (max-width: 600px) { .wsp-agents-b .w { display: none; } }
 
 /* pop-overs inside the page (the scope panel, the sessions, the menu) */
 .wsp-pop { position: absolute; z-index: 20; left: 8px; right: 8px; top: calc(100% + 4px); background: var(--bx-panel); border: 1px solid var(--bx-border-strong);
@@ -89,6 +101,18 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-older summary { list-style: none; cursor: pointer; padding: 4px 12px; color: var(--bx-muted); display: flex; gap: 4px; align-items: center; }
 .wsp-sacts { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--bx-border); flex-wrap: wrap; }
 
+/* the tile agents at work: a row each, the card's words and its two ways to it */
+.wsp-agents { right: auto; width: min(480px, calc(100% - 16px)); }
+.wsp-alist { list-style: none; margin: 0; padding: 0; }
+.wsp-arow { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; }
+.wsp-arow + .wsp-arow { border-top: 1px solid var(--bx-border); }
+.wsp-arow .wsc-row { flex-wrap: nowrap; }
+.wsp-arow .wsc-name { flex: 1 1 auto; flex-wrap: nowrap; overflow: hidden; }
+.wsp-arow .wsc-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.wsp-arow .wsc-line { white-space: nowrap; }
+.wsp-abtns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bx .wsp-abtns button { display: inline-flex; gap: 4px; align-items: center; }
+
 /* banners: a state of the page, what still works, who fixes it */
 .wsp-banner { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--bx-border); background: var(--bx-panel-2); }
 .wsp-banner.warn { background: var(--bx-warn-bg); } .wsp-banner.info { background: var(--bx-info-bg); } .wsp-banner.bad { background: var(--bx-danger-bg); }
@@ -100,7 +124,9 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-earlier { text-align: center; margin: 0 0 8px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
 .wsp-activity { color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); margin: 4px 0 8px; display: flex; gap: 6px; align-items: center; }
 .wsp-activity .sq { width: 8px; height: 8px; background: var(--bx-accent); flex: none; }
-.wsp-jump { position: sticky; bottom: 0; display: flex; justify-content: center; }
+.wsp-activity .wsc-parts { font: inherit; letter-spacing: inherit; color: inherit; }
+/* (over a card's live line as the cards scroll under it) */
+.wsp-jump { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: center; }
 .wsp-about { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 0 6px;
   font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); background: var(--bx-panel); color: var(--bx-text); margin-bottom: 4px; max-width: 100%; }
 .wsp-about b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -174,6 +200,8 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsc-chips { gap: 4px 6px; }
 .wsc-chip { display: inline-flex; align-items: center; padding: 0 6px; min-height: 18px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); color: var(--bx-text); white-space: nowrap; }
 .wsc-chip.wsc-ok { color: var(--bx-ok); border-color: currentColor; } .wsc-chip.wsc-bad { color: var(--bx-danger); border-color: currentColor; } .wsc-chip.wsc-warn { color: var(--bx-warn); border-color: currentColor; }
+/* the coding agent beside a tile's name: a small chip of its own */
+.wsc-chip.wsc-harness { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
 /* the marker: what waits, opened in xbin's chrome — a link, never a filled button (D250) */
 .bx .wsc-marker { display: inline-flex; gap: 4px; align-items: center; font-weight: 600; color: var(--bx-warn); }
 .bx .wsc-marker[data-marker="retry"] { color: var(--bx-danger); }
@@ -181,7 +209,7 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsc-waiting { color: var(--bx-warn); }
 .bx .wsc-marker[data-marker="approval"] { color: var(--bx-accent); flex: none; }
 .wsc-call { color: var(--bx-muted); }
-.bxc-host:has(.wsc-waits) { box-shadow: inset 2px 0 0 var(--bx-warn); }
+/* (what waits for the person, and a tile agent at work: the kit's frame wears the live mark the host block says — D313) */
 .bxc-host:has(.wsc-policy) { box-shadow: inset 2px 0 0 var(--bx-warn); }
 .wsc-fields { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .wsc-field { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 4px 8px; }

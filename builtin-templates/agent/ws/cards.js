@@ -4,6 +4,10 @@
 // that waits for the person's approval and what came of it, an admin
 // change set, the editable brief, a refusal of xbin's, quick replies.
 //
+// What waits for the person and a tile agent at work wear the workspace's
+// live marks on the kit's frame (D313): the host block says its state
+// (ws/place.js liveOf), the kit draws it.
+//
 // None of them grants anything. ONE item a pending act (D250): a request
 // that waits is a quiet marker line — "Waiting for your approval", Show it
 // — at the end of the turn that filed it (D302), which asks xbin's chrome to
@@ -48,7 +52,7 @@ function sessionCard(a, act) {
   const w = agentCard(a, act.now(), act.tileName);
   return html`<div class="wsc wsc-agent ${w.waits ? 'wsc-waits' : ''}" data-agent=${a.id} data-status=${a.status || ''} data-tile=${a.tile || ''}>
     <div class="wsc-row">
-      <span class="wsc-name">${icon('grid')}<b>${w.tile}</b><span class="wsc-muted"> · ${w.harness}</span></span>
+      <span class="wsc-name">${icon('grid')}<b>${w.tile}</b><span class="wsc-chip wsc-harness">${w.harness}</span></span>
       <span class="wsc-st ${w.tone ? 'wsc-' + w.tone : ''}">${icon(w.glyph)}${w.word}</span>
       <button class="wsc-open ${w.waits ? 'primary' : ''}" ?disabled=${!a.session} title=${a.session ? `show this session in ${w.tile}` : 'its session isn’t open yet'}
         @click=${() => act.openSession(a)}>${w.button}${icon('external')}</button>

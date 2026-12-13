@@ -190,6 +190,121 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   await ctx.close();
 }
 
+// ---- D313: the live marks on the cards, and the strip's tile agents whatever the scroll ------------------------
+{
+  const seed = { sessions: fresh(SESSIONS), full: FULL, empty: EMPTY, views: { 1: { ...fresh(CONVERSATION), run: { status: 'running' } } }, cards: { 1: fresh(CARDS) } };
+  const { ctx, page, errors } = await openWs(browser, seed, { width: 840 });
+  const frameOf = (sel) => page.$eval(sel, (e) => { const f = e.closest('.bxc-host'); const b = getComputedStyle(f, '::before'), a = getComputedStyle(f, '::after');
+    return { cls: [...f.classList].join(' '), live: f.dataset.live || '', line: b.animationName, tint: a.content !== 'none' && /gradient/.test(a.backgroundImage) }; }).catch((e) => ({ err: String(e) }));
+  const f7 = await frameOf('.wsc-agent[data-agent="7"]'), f8 = await frameOf('.wsc-agent[data-agent="8"]');
+  ok('a working tile agent\'s card: its frame carries the live line in the agent field (bx-working agent), drawn', /\bbx-working\b/.test(f7.cls) && /\bagent\b/.test(f7.cls) && f7.live === 'agent' && f7.line === 'bx-live-go' && !/bx-needs-you/.test(f7.cls), JSON.stringify(f7));
+  ok('…one that waits for the person: the waiting mark (bx-needs-you), drawn — not the line', /\bbx-needs-you\b/.test(f8.cls) && f8.live === 'needs' && f8.tint && !/bx-working/.test(f8.cls), JSON.stringify(f8));
+  const f12 = await frameOf('.wsc-req[data-req="12"]'), fb = await frameOf('.wsc-brief');
+  ok('a request that waits wears the same waiting mark: "waits for you" is one look', /\bbx-needs-you\b/.test(f12.cls) && f12.tint, JSON.stringify(f12));
+  ok('…a started brief wears none', !/bx-(working|needs-you)/.test(fb.cls) && !fb.live, JSON.stringify(fb));
+  const name7 = await page.$eval('.wsc-agent[data-agent="7"] .wsc-name', (e) => ({ t: e.textContent.replace(/\s+/g, ' ').trim(), chip: e.querySelector('.wsc-chip.wsc-harness')?.textContent.trim() || '' }));
+  ok('the coding agent is a chip of its own beside the tile\'s name, no "·"', name7.chip === 'Claude Code' && !name7.t.includes('·'), JSON.stringify(name7));
+  const act = await page.$eval('.wsp-activity', (e) => ({ t: e.textContent.replace(/\s+/g, ' ').trim(), parts: e.querySelectorAll('.wsc-parts > span').length })).catch(() => null);
+  ok('the activity line: its facts are elements of their own, no "·"', act && act.parts >= 1 && /1 tile agent working/.test(act.t) && !act.t.includes('·'), JSON.stringify(act));
+  // the strip: one control, what waits first, whatever the scroll
+  const chip = () => page.$eval('.wsp-agents-b', (b) => ({ segs: [...b.querySelectorAll('.seg')].map((s) => [s.className, s.textContent.replace(/\s+/g, ' ').trim()]), label: b.getAttribute('aria-label'),
+    expanded: b.getAttribute('aria-expanded'), line: getComputedStyle(b.querySelector('.wsp-ag-work') || b, '::before').animationName })).catch(() => null);
+  const c1 = await chip();
+  ok('the strip says the session\'s tile agents: "1 needs you" first (the waiting mark), then "1 working" (the live line)', c1 && c1.segs.length === 2 && /bx-needs-you/.test(c1.segs[0][0]) && c1.segs[0][1] === '1 needs you'
+    && /bx-working agent/.test(c1.segs[1][0]) && c1.segs[1][1] === '1 working' && c1.line === 'bx-live-go' && c1.label === 'Tile agents: 1 needs you, 1 working', JSON.stringify(c1));
+  ok('…the testApi says the counts and the ids, those that wait first', JSON.stringify((await page.evaluate(() => window.wsAgentPage.testApi())).agents) === JSON.stringify({ needs: 1, working: 1, ids: [8, 7] }));
+  const fit = async () => page.evaluate(() => { const s = document.querySelector('.wsp-strip'), sc = document.querySelector('.wsp-chip').getBoundingClientRect(), r = s.getBoundingClientRect();
+    return { over: s.scrollWidth - s.clientWidth, h: Math.round(r.height), scope: Math.round(sc.width), inside: sc.right <= r.right + 0.5 && sc.left >= r.left, rows: (([...s.children].filter((x) => !x.classList.contains('wsp-pop')).map((x) => { const b = x.getBoundingClientRect(); return b.top + b.height / 2; })).reduce((a, c, i, l) => (Math.abs(c - l[0]) > 3 ? a + 1 : a), 1)) }; });
+  const g840 = await fit();
+  ok('[840] the strip stays one line, the scope chip in view beside the chip', g840.over <= 0 && g840.rows === 1 && g840.inside && g840.scope >= 200, JSON.stringify(g840));
+  await page.$eval('.wsp-main', (m) => { m.scrollTop = 0; });
+  ok('…and it is there with the conversation scrolled away', !!(await page.$('.wsp-agents-b')));
+  // its pop-over
+  await page.click('.wsp-agents-b');
+  await until(async () => !!(await page.$('.wsp-agents[role="dialog"]')));
+  const rows = await page.$$eval('.wsp-agents .wsp-arow', (rs) => rs.map((r) => ({ id: r.dataset.agent, cls: r.className, t: r.textContent.replace(/\s+/g, ' ').trim(), btns: [...r.querySelectorAll('button')].map((b) => [b.textContent.trim(), b.className, b.disabled]) })));
+  ok('the pop-over lists them, the one that waits first, each with its card\'s mark', rows.length === 2 && rows[0].id === '8' && /bx-needs-you/.test(rows[0].cls) && rows[1].id === '7' && /bx-working agent/.test(rows[1].cls), JSON.stringify(rows));
+  ok('…the tile\'s name, the coding agent, the card\'s words and time, the last line', /Invoices/.test(rows[0].t) && /Claude Code/.test(rows[0].t) && /waiting for you/.test(rows[0].t) && /Asks: may I run the export tests\?/.test(rows[0].t)
+    && /Orders/.test(rows[1].t) && /working \d+:\d\d/.test(rows[1].t) && /3 of 5 cases pass/.test(rows[1].t), JSON.stringify(rows.map((r) => r.t)));
+  ok('…Answer (the act) for the one that waits, Open for the other, and Show in conversation', rows[0].btns[0][0] === 'Answer' && /primary/.test(rows[0].btns[0][1]) && rows[1].btns[0][0] === 'Open'
+    && rows.every((r) => r.btns[1][0] === 'Show in conversation' && r.btns[1][2] === false), JSON.stringify(rows.map((r) => r.btns)));
+  ok('…the chip says it is open', (await chip()).expanded === 'true');
+  const tick0 = await page.$eval('.wsp-agents .wsp-arow[data-agent="7"] .wsc-st', (e) => e.textContent.trim());
+  ok('…its time ticks as the card\'s does', await until(async () => (await page.$eval('.wsp-agents .wsp-arow[data-agent="7"] .wsc-st', (e) => e.textContent.trim()).catch(() => tick0)) !== tick0, 2500), tick0);
+  const g840p = await fit();
+  ok('…the pop-over fits the page', await page.$eval('.wsp-agents', (e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; }) && g840p.over <= 0, JSON.stringify(g840p));
+  await page.keyboard.press('Escape');
+  ok('Escape closes it and the caret is back on the chip', await until(async () => !(await page.$('.wsp-agents[role="dialog"]'))) && await page.evaluate(() => !!document.activeElement?.matches('.wsp-agents-b')));
+  // Open: what the card's button posts
+  const n0 = (await posted(page)).length;
+  await page.click('.wsp-agents-b');
+  await page.click('.wsp-agents .wsp-arow[data-agent="7"] [data-open]');
+  await page.waitForTimeout(100);
+  await page.click('.wsc-agent[data-agent="7"] button');
+  await page.waitForTimeout(100);
+  const out = (await posted(page)).slice(n0);
+  ok('Open posts what the card\'s own button does, and closes the pop-over', out.length === 2 && JSON.stringify(out[0]) === JSON.stringify({ type: 'xbin:open-session', session: 'ts-7', tile: 'sales/orders' }) && JSON.stringify(out[0]) === JSON.stringify(out[1]) && !(await page.$('.wsp-agents[role="dialog"]')), JSON.stringify(out));
+  // Show in conversation: its card scrolled into view, the caret on its button
+  await page.$eval('.wsp-main', (m) => { m.scrollTop = 0; });
+  await page.click('.wsp-agents-b');
+  await page.click('.wsp-agents .wsp-arow[data-agent="8"] [data-show]');
+  ok('Show in conversation scrolls to its card and puts the caret on its button', await until(async () => page.evaluate(() => {
+    const c = document.querySelector('.wsc-agent[data-agent="8"]'), m = document.querySelector('.wsp-main').getBoundingClientRect(), r = c.getBoundingClientRect();
+    return r.top >= m.top - 1 && r.bottom <= m.bottom + 1 && document.activeElement === c.querySelector('.wsc-open') && !document.querySelector('.wsp-agents[role="dialog"]');
+  })));
+  // nothing of the strip, its pop-over or the cards says "·"
+  await page.click('.wsp-agents-b');
+  const dots = await page.evaluate(() => ['.wsp-agents-b', '.wsp-agents', '.wsc-agent', '.wsp-activity'].flatMap((s) => [...document.querySelectorAll(s)]).map((e) => e.textContent).filter((t) => t.includes('·')));
+  ok('no "·" in the chip, its pop-over, the tile agents\' cards or the activity line', dots.length === 0, JSON.stringify(dots));
+  // narrow: the glyphs and the counts
+  for (const w of [420, 400]) {
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: w, height: 900 });
+    await page.waitForTimeout(150);
+    const g = await fit();
+    const words = await page.$$eval('.wsp-agents-b .seg', (ss) => ss.map((s) => [s.querySelector('b').textContent, getComputedStyle(s.querySelector('.w')).display]));
+    ok(`[${w}] the chip keeps its glyphs and counts; the strip stays one line, the scope chip in view`, g.over <= 0 && g.rows === 1 && g.inside && g.scope >= 60 && words.length === 2 && words.every((x) => x[1] === 'none'), JSON.stringify({ g, words }));
+  }
+  // they stop: the marks go, and the chip with them
+  await page.evaluate(() => { for (const a of window.__seed.cards[1].agents) Object.assign(a, { status: 'idle', waits: false }); window.__push({ type: 'run', run: 1, data: { id: 1, status: 'running' } }); });
+  ok('when none works or waits, the chip is gone (no empty chip)', await until(async () => !(await page.$('.wsp-agents-b'))) && JSON.stringify((await page.evaluate(() => window.wsAgentPage.testApi())).agents) === JSON.stringify({ needs: 0, working: 0, ids: [] }));
+  const f7b = await frameOf('.wsc-agent[data-agent="7"]');
+  ok('…and the finished cards wear no mark', !/bx-(working|needs-you)/.test(f7b.cls) && f7b.line === 'none', JSON.stringify(f7b));
+  ok('NO GRANT on the page (D313)', (await grants(page)).length === 0, (await grants(page)).join(', '));
+  ok('no page errors (D313)', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+{
+  // Show in conversation for a card the page holds but doesn't draw now: a long conversation, the window on its last rows,
+  // the tile agent's card after a line far above them — the rows around it are drawn, then scrolled to
+  const base = Math.floor(Date.now() / 1000) - 5000;
+  const long = 'A long answer that takes a few lines of the conversation, so the window holds fewer rows than the session does. '.repeat(6);
+  // (the call that started it early on, as messages 21 and 22: its card sits after that call's line)
+  const messages = Array.from({ length: 122 }, (_, i) => (i === 20 ? msg(21, 'assistant', '', { created: base + 210, toolCalls: [call('c9', 'tile_agent_start', { tile: 'sales/orders' })] })
+    : i === 21 ? msg(22, 'tool', 'tile agent #9 started in sales/orders', { created: base + 220, toolCallId: 'c9', name: 'tile_agent_start' })
+      : msg(i + 1, i % 2 ? 'assistant' : 'user', `${i + 1}: ${long}`, { created: base + (i + 1) * 10 })));
+  const agent = { id: 9, session: 'ts-9', tile: 'sales/orders', harness: 'claude', status: 'running', waits: false, last: 'Reading the orders table', callId: 'c9', startedMs: (base + 210) * 1000 };
+  const seed = { sessions: fresh(SESSIONS).slice(0, 1).map((s) => ({ ...s, status: 'idle', agents: 1, requests: 0 })), full: FULL, empty: EMPTY,
+    views: { 1: { messages, run: { status: 'idle' } } }, cards: { 1: { requests: [], agents: [agent], briefs: [], plan: [], refusals: [] } } };
+  const { ctx, page, errors } = await openWs(browser, seed, { width: 840 });
+  await page.waitForSelector('.wsp-agents-b');
+  await page.waitForTimeout(300);
+  ok('a long conversation: the tile agent\'s card, after a line far above the window, isn\'t drawn now', !(await page.$('.wsc-agent[data-agent="9"]')));
+  await page.click('.wsp-agents-b');
+  const show = await page.$eval('.wsp-agents .wsp-arow[data-agent="9"] [data-show]', (b) => b.disabled);
+  ok('…its Show in conversation is offered: the page holds it', show === false);
+  await page.click('.wsp-agents .wsp-arow[data-agent="9"] [data-show]');
+  ok('…which draws the rows around it and scrolls to it, the caret on its button', await until(async () => page.evaluate(() => {
+    const c = document.querySelector('.wsc-agent[data-agent="9"]');
+    if (!c) return false;
+    const m = document.querySelector('.wsp-main').getBoundingClientRect(), r = c.getBoundingClientRect();
+    return r.top >= m.top - 1 && r.bottom <= m.bottom + 1 && document.activeElement === c.querySelector('.wsc-open');
+  }), 3000), await page.evaluate(() => JSON.stringify({ card: !!document.querySelector('.wsc-agent[data-agent="9"]'), active: document.activeElement?.className })));
+  ok('…its frame wears the live line', await page.$eval('.wsc-agent[data-agent="9"]', (e) => e.closest('.bxc-host').classList.contains('bx-working')).catch(() => false));
+  ok('no page errors (Show in conversation)', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
 // ---- the brief: edit, the coding agent, start ------------------------------------------------------
 {
   const cards = fresh(CARDS);

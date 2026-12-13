@@ -25,6 +25,7 @@ import { installHooks } from './xbn/hooks.mjs';
 
 installHooks(); // /vendor/<name> as xbind serves it
 const { chatCssText } = await import('../web/chat/css.js');
+const { liveCssText } = await import('../web/bx-live.js');
 const { ChatWindow } = await import('../web/chat/window.js');
 
 const src = (f) => readFileSync(new URL(`../web/${f}`, import.meta.url), 'utf8');
@@ -54,8 +55,17 @@ test('the views write only `bxc-` classes, and each has its rule in the styleshe
   for (const h of HOOKS) assert.ok(used.has(h), `${h} is listed as a hook but no view writes it`);
 });
 
+test('the views put on no class of the workspace\'s but the live marks (D313), and the stylesheet carries those', () => {
+  const marks = new Set();
+  // (a quoted bx- word that is no element or event name of the kit's own: bx-chat-…)
+  for (const f of VIEWS) for (const m of code(f).matchAll(/'(bx-(?!chat-)[a-z-]*[a-z](?: [a-z]+)?)'/g)) marks.add(m[1]);
+  assert.deepEqual([...marks].sort(), ['bx-needs-you', 'bx-working', 'bx-working agent']);
+  assert.ok(chatCssText.endsWith(liveCssText), 'chatCssText ends with liveCssText: a shadow root that holds the kit draws its marks');
+});
+
 test('the stylesheet styles nothing outside its prefix: every rule starts at a bxc- class or a kit element', () => {
-  const css = chatCssText.replace(/\/\*[\s\S]*?\*\//g, '');
+  // (but the live marks it carries at its end, the workspace's own: /vendor/bx-live.js)
+  const css = chatCssText.slice(0, chatCssText.length - liveCssText.length).replace(/\/\*[\s\S]*?\*\//g, '');
   let n = 0;
   for (const m of css.matchAll(/(^|\})\s*([^{}]+)\{/g)) {
     for (const sel of m[2].split(',').map((x) => x.trim()).filter(Boolean)) {

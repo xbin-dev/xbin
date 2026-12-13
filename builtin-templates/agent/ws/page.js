@@ -28,7 +28,7 @@ import { W, CHOICES, aboutOf, blankAt } from './words.js';
 import { UPDATES } from './place.js';
 import { hostCard } from './cards.js';
 import { chipView, panelView } from './scope.js';
-import { sessionsView, emptyView, notebookView, bannersView } from './panels.js';
+import { sessionsView, emptyView, notebookView, bannersView, agentsChip, agentsView } from './panels.js';
 import { WS_CSS } from './css.js';
 import { createStore } from './store.js';
 try { await import('/vendor/bx-icons.js'); } catch { /* an older xbind: words without glyphs */ }
@@ -227,11 +227,49 @@ function treeKey(e) {
 const sessAct = { ...store.sessions, key: (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } } };
 const nbAct = { ...store.notebook, md: (s) => md(s) };
 
+// ---- the tile agents at work, in the strip whatever the scroll (D313) ------------------------------------
+
+// where a tile agent's card sits in what the page holds: the id of the row it follows, 'tail', or null (not held)
+function cardAt(id) {
+  const k = 'ws:agent:' + id;
+  for (const [row, e] of layout.at) if ((e.replace || []).some((b) => b.k === k) || e.after.some((b) => b.k === k)) return row;
+  return layout.tail.some((b) => b.k === k) ? 'tail' : null;
+}
+const cardEl = (id) => root.querySelector(`.wsp-main .wsc-agent[data-agent="${CSS.escape(String(id))}"]`);
+const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+// Show in conversation: the card scrolled into view — the rows around it rendered first when they aren't (the window), the
+// newest page read again when the card is at the end and that page was let go; the caret on its button
+async function showCard(a) {
+  closePop(false);
+  if (S.view !== 'chat') { S.view = 'chat'; paint(); await frame(); }
+  let el = cardEl(a.id);
+  if (!el) {
+    const at = cardAt(a.id);
+    if (at === 'tail') await win.latest(); else if (at != null) win.reveal(at);
+    paint();
+    await frame();
+    el = cardEl(a.id);
+  }
+  if (!el) { store.announce('Its card isn’t in the part of the conversation loaded now.'); if (opener && opener.isConnected) opener.focus(); opener = null; return; }
+  el.scrollIntoView({ block: 'center' });
+  const b = el.querySelector('.wsc-open:not([disabled])');
+  if (b) b.focus({ preventScroll: true }); else if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+  opener = null;
+}
+const agentsAct = {
+  toggle: (e) => openPop('agents', e),
+  close: () => closePop(),
+  key: (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } },
+  open: (a) => { closePop(); act.openSession(a); },
+  show: (a) => showCard(a),
+};
+
 // ---- pop-overs ---------------------------------------------------------------------------------------
 
 let opener = null;
 function openPop(name, e) { opener = e && e.currentTarget; S.pop = S.pop === name ? '' : name; paint(); if (S.pop) requestAnimationFrame(() => root.querySelector('.wsp-pop button, .wsp-pop [tabindex="0"]')?.focus()); }
-function closePop() { S.pop = ''; S.ses.renaming = null; paint(); if (opener && opener.isConnected) opener.focus(); opener = null; }
+// (back: the focus goes back to the control that opened it — false: the caller puts it somewhere else)
+function closePop(back = true) { S.pop = ''; S.ses.renaming = null; paint(); if (!back) return; if (opener && opener.isConnected) opener.focus(); opener = null; }
 
 // ---- drawing ---------------------------------------------------------------------------------------
 
@@ -239,11 +277,15 @@ let painting = false;
 function paint() {
   if (!root || painting) return;
   painting = true;
+  // the last tile agent stopped working: the chip goes, and its pop-over with it; the caret, if it was there, back in the strip
+  if (S.pop === 'agents' && !store.activeAgents().list.length) { S.pop = ''; opener = null; }
+  const caret = !!document.activeElement?.closest?.('.wsp-agents, .wsp-agents-b');
   const sc = root.querySelector('.wsp-main');
   const chat = !!(sc && S.view === 'chat' && session.current());
   if (chat) win.attach(sc); else win.detach();
   try { render(pageTpl(), root); } finally { painting = false; }
   if (chat) win.after();
+  if (caret && !root.contains(document.activeElement)) root.querySelector('.wsp-sess')?.focus();
   tellDock();
   if (S.pop === 'scope' && S.scope.focus) {
     const el = root.querySelector(`.wsp-tree [data-key="${CSS.escape(S.scope.focus)}"]`);
@@ -256,12 +298,15 @@ function pageTpl() {
   const counts = store.counts();
   const cs = composerNow();
   const v = session.current();
+  const ag = store.activeAgents();
   return html`<div class="wsp">
     <div class="wsp-strip" role="toolbar" aria-label="this session">
       <button class="wsp-sess" aria-haspopup="dialog" aria-expanded=${S.pop === 'sessions' ? 'true' : 'false'} title="sessions" @click=${(e) => openPop('sessions', e)}>
         <span class="nm">${s ? s.name || (s.main ? 'Main' : 'New session') : '…'}</span>${icon('chevron-down')}</button>
+      ${agentsChip({ needs: ag.needs, working: ag.working, open: S.pop === 'agents', narrow: S.narrow }, agentsAct)}
       ${s ? chipView({ counts, model: s.model, private: store.isPrivate(), narrow: S.narrow, open: S.pop === 'scope', reach: s.reach }, { toggle: () => scopeAct.toggle() }) : nothing}
       <button class="wsp-menu-b" aria-label="more" aria-haspopup="menu" aria-expanded=${S.pop === 'menu' ? 'true' : 'false'} @click=${(e) => openPop('menu', e)}>${icon('ellipsis')}</button>
+      ${S.pop === 'agents' ? agentsView({ list: ag.list.map((x) => ({ ...x, at: cardAt(x.a.id) != null })) }, agentsAct) : nothing}
       ${S.pop === 'sessions' ? sessionsView({ list: S.sessions, current: S.sel, renaming: S.ses.renaming, err: S.ses.err }, sessAct) : nothing}
       ${S.pop === 'scope' ? panelView({ ...S.scope, full: S.full, counts, model: s && s.model, private: store.isPrivate(), budget: store.budget(), models: store.models(), err: S.scope.err || (S.full ? '' : S.fullErr) }, scopeAct) : nothing}
       ${S.pop === 'menu' ? html`<div class="wsp-pop wsp-menu" role="menu" @keydown=${(e) => { if (e.key === 'Escape') closePop(); }}>
@@ -298,13 +343,14 @@ function chatTpl(v) {
   const rows = w.start || w.end < s.blocks.length ? s.blocks.slice(w.start, w.end) : s.blocks;
   const atEnd = w.end >= s.blocks.length && !s.hasNewer;
   const empty = !s.blocks.length && !s.hasOlder;
-  const agents = store.working();
+  const agents = store.activeAgents().working;
   return html`
     ${w.start || s.hasOlder ? html`<div class="wsp-earlier">… earlier messages <button class="quiet" @click=${() => w.older()}>load earlier</button></div>` : nothing}
     ${empty ? emptyView(S.empty, { starter: (st) => fill(st.text) }) : nothing}
     ${rowsView(rows.map((b) => blockOf(b)), ctx)}
     ${atEnd && layout.tail.length ? html`<div class="wsp-tail">${layout.tail.map((b) => html`<div class="bxc-in" data-card=${b.k}>${blockView(b, ctx)}</div>`)}</div>` : nothing}
-    ${atEnd && (s.activity || agents) ? html`<div class="wsp-activity" role="status"><span class="sq" aria-hidden="true"></span>${[s.activity, agents ? `${agents} tile agent${agents === 1 ? '' : 's'} working` : ''].filter(Boolean).join(' · ')}</div>` : nothing}
+    ${atEnd && (s.activity || agents) ? html`<div class="wsp-activity" role="status"><span class="sq" aria-hidden="true"></span><span class="wsc-parts">${s.activity ? html`<span data-run>${s.activity}</span>` : nothing}${agents
+      ? html`<span data-agents>${agents} tile agent${agents === 1 ? '' : 's'} working</span>` : nothing}</span></div>` : nothing}
     ${S.whatCan && !empty ? html`<div class="wsp-whatcan">${emptyView(S.empty, { starter: (st) => fill(st.text) })}<button class="quiet" @click=${() => { S.whatCan = false; paint(); }}>Close</button></div>` : nothing}
     ${w.pill ? html`<div class="wsp-jump"><button @click=${() => w.latest()}>${w.pill}</button></div>` : nothing}`;
 }
@@ -314,7 +360,9 @@ function chatTpl(v) {
 /** testApi: what the browser tests read (never private state they would have to know). */
 export function testApi() {
   return { sel: S.sel, view: S.view, pop: S.pop, context: S.context, sessions: S.sessions.map((s) => s.id), offline: !!offline(), updating: S.updating, said: S.said,
-    docked: S.docked, waits: store.waits().map((w) => w.id) };
+    docked: S.docked, waits: store.waits().map((w) => w.id),
+    // the strip's tile agents (D313): how many wait for the person, how many work, and their ids (those that wait first)
+    agents: (({ needs, working, list }) => ({ needs, working, ids: list.map((x) => x.a.id) }))(store.activeAgents()) };
 }
 
 export function mount(doc = document) {

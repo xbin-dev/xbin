@@ -34,8 +34,9 @@
  * first load, every reload or re-navigation), a thin indeterminate bar at
  * the top edge, shown only past ~300 ms (a CSS animation delay).
  */
-import { html, css, nothing, keyed } from 'lit';
+import { html, css, nothing, keyed, unsafeCSS } from 'lit';
 import '/vendor/bx-icons.js';
+import { liveCssText } from '/vendor/bx-live.js'; // the workspace's live marks (D313): the strip wears them
 import { agentProviders } from '/vendor/frame-launcher.js';
 import { onReconnect } from '/vendor/events-socket.js';
 import { revealed } from '/vendor/agent-chrome-words.js'; // (hidden characters in text that isn't xbin's, shown)
@@ -47,11 +48,13 @@ const WORKED = new Set(['running', 'cancelling', 'waiting_permission']); // a tu
 const RANK = { answer: 4, signin: 4, error: 3, working: 2, finished: 1 };
 
 // What the strip says of each state — the words the app is to use too
-// (D301 states the contract: which fields decide each state).
+// (D301 states the contract: which fields decide each state) — and the
+// workspace's live mark it wears (D313: the same line and the same rule as
+// every card that works or waits for the person).
 const WORDS = {
-  working: { word: 'is working on this tile', short: 'working', tone: 'work', button: 'Open', verb: 'Open' },
-  answer: { word: 'needs your answer', short: 'needs you', tone: 'warn', icon: 'bell', button: 'Answer', verb: 'Answer' },
-  signin: { word: 'needs you to sign in', short: 'sign in', tone: 'warn', icon: 'bell', button: 'Sign in', verb: 'Sign in to' },
+  working: { word: 'is working on this tile', short: 'working', tone: 'work', mark: 'bx-working agent', button: 'Open', verb: 'Open' },
+  answer: { word: 'needs your answer', short: 'needs you', tone: 'warn', mark: 'bx-needs-you', icon: 'bell', button: 'Answer', verb: 'Answer' },
+  signin: { word: 'needs you to sign in', short: 'sign in', tone: 'warn', mark: 'bx-needs-you', icon: 'bell', button: 'Sign in', verb: 'Sign in to' },
   error: { word: 'failed', short: 'failed', tone: 'danger', icon: 'error', button: 'Open', verb: 'Open' },
   finished: { word: 'finished', short: 'finished', tone: 'ok', icon: 'check', button: 'Open', verb: 'Open' },
 };
@@ -275,7 +278,7 @@ function openOn(f, e) {
 // words is often not read).
 export function agentNote(f) {
   const v = noteView(f);
-  return html`<div class=${'agent-note ' + (v ? WORDS[v.e.state].tone : 'none')} role="status" aria-live="polite" aria-atomic="false"
+  return html`<div class=${'agent-note ' + (v ? `${WORDS[v.e.state].tone} ${WORDS[v.e.state].mark || ''}` : 'none')} role="status" aria-live="polite" aria-atomic="false"
       data-state=${v?.e.state ?? nothing} data-session=${v?.e.id ?? nothing}>${v ? strip(f, v) : nothing}</div>`;
 }
 function strip(f, { e, count }) {
@@ -353,19 +356,13 @@ export const noteCss = css`
   /* (the right 14 px stay clear for an embedder's resize corner: the shell's card has one there) */
   .agent-note .an-row { display: flex; align-items: center; gap: 8px; height: 100%; min-width: 0; padding: 0 14px 0 10px; white-space: nowrap; }
   .agent-note .an-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; }
+  /* working: a still square in the agent field — the live line along the strip's top edge (bx-working agent, the
+     workspace's one loop, D313) is what moves: the one thing on a tile whose page hasn't changed yet (a starter page)
+     that says something is being done to it */
   .agent-note .an-pulse {
     width: 8px; height: 8px; box-sizing: border-box; border-radius: var(--bx-radius, 2px);
-    border: 1px solid var(--bx-part-tab-agent, #DB0072);
-    animation: bx-agent-note-pulse 1.6s ease-in-out infinite;
+    background: var(--bx-part-tab-agent, #DB0072);
   }
-  @keyframes bx-agent-note-pulse { 50% { background: var(--bx-part-tab-agent, #DB0072); } }
-  /* working: a line that keeps moving along the strip's top edge, the tile's whole width — the one thing on a
-     tile whose page hasn't changed yet (a starter page) that says something is being done to it */
-  .agent-note.work::before {
-    content: ''; position: absolute; top: 0; left: 0; height: 2px; width: 30%; pointer-events: none;
-    background: var(--bx-part-tab-agent, #DB0072); animation: bx-agent-note-go 2.2s ease-in-out infinite;
-  }
-  @keyframes bx-agent-note-go { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
   .agent-note .an-name { flex: none; min-width: 4ch; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   .agent-note .an-state { flex: none; color: var(--bx-muted, #A3A6B6); }
   .agent-note .an-state .short { display: none; }
@@ -387,8 +384,8 @@ export const noteCss = css`
   .agent-note button.an-x { width: 24px; height: 24px; padding: 0; border: 0; color: var(--bx-muted, #A3A6B6); }
   .agent-note button.an-x:hover { color: var(--bx-text, #E9EAF0); }
   .agent-note button:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
-  /* it waits for the person: the warning tone the chrome gives what waits, and the button is the act */
-  .agent-note.warn { background: var(--bx-warn-bg, #382F2C); }
+  /* it waits for the person: the waiting mark on the warning's tint (bx-needs-you), the warning tone the chrome gives what
+     waits, and the button is the act */
   .agent-note.warn .an-mark, .agent-note.warn .an-state { color: var(--bx-warn, #F2994A); }
   .agent-note.warn .an-origin { color: var(--bx-muted, #A3A6B6); } /* (subtle on the warning's tint is under 4.5:1 at night) */
   .agent-note.warn button.an-open { border-color: transparent; font-weight: 600; color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF); }
@@ -400,10 +397,8 @@ export const noteCss = css`
   @container bx-agent-note (max-width: 600px) { .agent-note .an-origin { display: none; } }
   @container bx-agent-note (max-width: 440px) { .agent-note .an-count { display: none; } }
   @container bx-agent-note (max-width: 400px) { .agent-note .an-state .long { display: none; } .agent-note .an-state .short { display: inline; } .agent-note .an-name { flex-shrink: 1; } }
-  @media (prefers-reduced-motion: reduce) {
-    .agent-note .an-pulse { animation: none; background: var(--bx-part-tab-agent, #DB0072); }
-    .agent-note.work::before { animation: none; width: 100%; opacity: 0.6; }
-  }
+  /* the live marks (the line, the waiting rule and tint), the rules theme.css carries */
+  ${unsafeCSS(liveCssText)}
 
   /* the loading bar: the document hasn't loaded; shown only past 300 ms */
   .loadbar {

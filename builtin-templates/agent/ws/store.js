@@ -584,6 +584,21 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
   const working = () => ((S.cards && S.cards.agents) || []).filter((a) => a.status === 'running' || a.status === 'starting').length;
 
   /**
+   * activeAgents(): this session's tile agents that wait for the person or
+   * are at work — {list: [{a, w}] (w: their card's words, agentCard — the
+   * same ticking time), those that wait first; needs, working: the counts,
+   * one that waits counted only as waiting}. The strip's chip and its
+   * pop-over, whatever the conversation's scroll (D313).
+   */
+  function activeAgents() {
+    const now = Date.now();
+    const all = ((S.cards && S.cards.agents) || []).map((a) => ({ a, w: agentCard(a, now, tileName) }));
+    const needs = all.filter((x) => x.w.waits);
+    const work = all.filter((x) => !x.w.waits && (x.a.status === 'running' || x.a.status === 'starting'));
+    return { list: [...needs, ...work], needs: needs.length, working: work.length };
+  }
+
+  /**
    * wire(): what keeps the page current without a person — xbind's own
    * events (a request decided, a change set, the switches: read again what
    * they name) and the tick that moves running times and turns a dropped
@@ -602,6 +617,6 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     offline, paused, delegation, fill, send, stop, takeBack, composerNow, hint, hasUserMessage, replies, reply, waits, dockWaits, onDocked,
     tileName, onContext, dropContext, contextNow, review, openNeeds, chrome: (msg) => post(msg), startDefaults, signIn, signinsChanged, briefSave, briefStart,
     openScope, models, scope, counts, isPrivate, budget, sessions, openNotebook, notebook, showWhatCan,
-    banners, needs, working, wire, busy: () => { const v = session.current(); return !!(v && busy(v.run.status)); },
+    banners, needs, working, activeAgents, wire, busy: () => { const v = session.current(); return !!(v && busy(v.run.status)); },
   };
 }

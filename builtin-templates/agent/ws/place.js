@@ -15,7 +15,7 @@
 // conversation (`waits`: what xbin's chrome may dock where the input is).
 // The window of rows stays the fold's (a row may draw several cards, or
 // nothing), so the session's paging is untouched. Pure: node-tested.
-import { planBlock, refusalCard, clock } from './words.js';
+import { planBlock, refusalCard, clock, agentCard, requestCard } from './words.js';
 
 /** UPDATES: how the backend heads what xbin and the tile agents report (coord_workspace.go wsUpdatesHead). */
 export const UPDATES = '[workspace updates — ';
@@ -27,8 +27,30 @@ function hash(v) {
   for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
   return h;
 }
-/** host(type, k, data): a host block of the kit (kind 'host'), versioned by its data. */
-export const host = (type, k, data, title = '') => ({ k, v: hash([type, data]), kind: 'host', type, data, title });
+/**
+ * liveOf(type, data): a card's live state, which the kit's frame draws as
+ * the workspace's live mark (D313; docs/frontend-kit.md, "A card of the
+ * host's own") — 'needs' while it waits for the person (a tile agent that
+ * asks, a request to review or to try again, a brief before its start, the
+ * agent's redirect or "can't" question), 'agent' while a tile agent is
+ * starting or at work, '' otherwise.
+ */
+export function liveOf(type, data) {
+  const d = data || {};
+  switch (type) {
+    case 'wsession': return agentCard(d).waits ? 'needs' : d.status === 'starting' || d.status === 'running' ? 'agent' : '';
+    case 'request': return requestCard(d).waits ? 'needs' : '';
+    case 'brief': return d.state === 'draft' || d.state === 'asked' || !d.state ? 'needs' : '';
+    case 'redirect': case 'cant': return d.waits ? 'needs' : '';
+  }
+  return '';
+}
+
+/** host(type, k, data): a host block of the kit (kind 'host'), versioned by its data; its live state when it has one (liveOf). */
+export const host = (type, k, data, title = '') => {
+  const live = liveOf(type, data);
+  return { k, v: hash([type, data]), kind: 'host', type, data, title, ...(live ? { live } : {}) };
+};
 
 const num = (re, s) => { const m = re.exec(String(s || '')); return m ? +m[1] : 0; };
 const parse = (s) => { try { const v = JSON.parse(s || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };

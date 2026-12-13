@@ -730,9 +730,11 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   height; an auto-height one grows by the strip), and the tile can't draw in
   it. It names the coding agent as the catalog does ("Claude Code",
   "opencode"…) and its state: *is working on this tile* (running, starting,
-  cancelling); *needs your answer* (`waiting_permission`, or a permission or
-  question unanswered) and *needs you to sign in* (`needsSignin`), in the
-  warning tone; *failed* (its turn failed while the page watched); *finished*
+  cancelling), under the workspace's live line in the agent field
+  (`bx-working agent`, D313); *needs your answer* (`waiting_permission`, or a
+  permission or question unanswered) and *needs you to sign in*
+  (`needsSignin`), in the warning tone with the waiting mark
+  (`bx-needs-you`); *failed* (its turn failed while the page watched); *finished*
   (it went idle after working while the page watched — for a minute, or
   until the window is opened on it or it is dismissed). Then *started by your
   workspace agent* when the session's `origin` is `agent`, its last line (the coding agent's own words: quoted and slanted, hidden characters shown), a
