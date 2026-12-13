@@ -245,6 +245,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   ([design.md](/docs/design.md) rule 10 and §Components, "Live marks");
   it is still under reduced motion. Nothing changes for a tile that uses
   neither class.
+- agent sessions: a session whose coding agent's process ends before it
+  answers xbin's first message no longer fails with only "initialize: io:
+  read/write on closed pipe". The error (a prompt's, a workspace agent's
+  start, a plan's "start a tile agent" line) now says how the process
+  ended (its exit status or signal), the last lines of the session's log
+  (about 400 bytes, masked as that log is), and when the kernel stopped a
+  process of it at the session's memory limit; the driver's words stay at
+  the end in parentheses. The session's log goes with the session, so
+  this is where the reason can still be read. Still a string where it was.
 
 ## 2026-12-12
 

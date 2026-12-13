@@ -112,6 +112,9 @@ func (s *Session) noteOOM(m *Manager) {
 	if n == 0 {
 		return
 	}
+	if s.agent.exit != nil {
+		s.agent.exit.oom.Store(n) // a start it ended says so (agentstart.go)
+	}
 	slog.Warn("agent session: the kernel's OOM killer ended a process at the session's memory cap", "id", s.ID, "tile", s.tile, "kills", n)
 	s.logEvent(m, agent.New(EvNotice, noticeData{Text: oomNotice}))
 }
