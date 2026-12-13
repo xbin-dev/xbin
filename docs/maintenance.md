@@ -1212,7 +1212,12 @@ their alias map, `_refresh()` (the shared lists: overview, users, orgs,
 policy, sets, defaults, requests, sessions), the global `.err` /
 `.notice` slots — about 300 lines. Every tab is its own element under
 `tabs/<name>.js` (`runtime` for components + the code drill-in + live
-stats + resources, `sandboxes` for every sandbox, the host's isolation and
+stats + resources — one element, split by view into mixins:
+`runtime-components.js` and `runtime-resources.js`, their list logic
+lit-free in `runtime-model.js` (facets, orders, uses / used by, a state's
+words, the hash state), D323 —, `sandboxes` for every sandbox, its
+figures, filters and folded groups in the lit-free `sbx-model.js` (the
+three classes, aggregates, grouping), the host's isolation and
 VM health and the VM policy, `limits` for every tile's resource limits
 (D203: a thin wrapper around `<bx-limits-table>` from
 `/vendor/limits-table.js`, which the `/xbin/limits` page and the shell's ⚙
@@ -1266,6 +1271,15 @@ older workspace's monolith keeps working while a fresh one gets the split
   drafts, is routed to from the router's `testApi()` by key namespace
   (`permset:`, `netset:`, `bindcustom:`, `orgallow:`/`ws:`, `user:`).
 
+The active sandboxes chart is one element, `tabs/active-chart.js`
+(`<bx-admin-active>`), on both runtime → resources and runtime →
+sandboxes; the vault page's search is `vault-model.js`. A view's filters,
+order and tab are its hash's drill-in (`#components/org=…&sort=-changed`,
+`#resources/tab=brokered`, `#sandboxes/cls=terminals`: the router hands
+`sub` down, the element writes it back with `history.replaceState`).
+`hack/admin-runtime.test.mjs` and `hack/admin-sandboxes.test.mjs`
+unit-test the three models (`make js-test`).
+
 Adding a tab: the element under `tabs/`, an entry in `GROUPS`, one arm in
 `render()` — or, for a tab that takes no inputs (sandboxes, deployments,
 branding, nativeapp, policies), its import and one line in
@@ -1274,7 +1288,20 @@ branding, nativeapp, policies), its import and one line in
 body (`hack/ui-harness/shots.js`). The `sandboxes` pass
 (`hack/ui-harness/passes/sandboxes.js`) checks the sandboxes tab live —
 the harness runs without `--isolate`, so it sees host-mode sandboxes and
-refused VMs — and against a routed VM-capable host. The `adminDeployments`
+refused VMs — and against a routed VM-capable host. The `adminRuntime` pass
+(`hack/ui-harness/passes/adminruntime.js`, D323) drives the runtime tabs
+for a big workspace: the active sandboxes on resources and sandboxes (three
+named series, the figures equal to `GET /sandboxes`' rows counted by
+class, the numbers on focus), a figure filtering the sandboxes listing
+(said, cleared, through a reload of the hash), the listing folded past
+100 rows and ordered, a component's uses / used by and its link, every
+state badge one measured width and a failed start's retry in words, the
+org filter and the last-change order as the API's data says through a
+reload, the resources tabs and the brokered table's numeric order, the
+vault search, no middle dot in any of those views, and a scale check
+(3000 routed components and sandboxes: the paint and a filter keystroke
+timed, reported, not asserted); its shots are every view in both themes
+at 1600 and 720 px. The `adminDeployments`
 pass (`hack/ui-harness/passes/admindeploy.js`) drives the deployments tab
 inside the shell on the deployments pass's fixture: protect, deliveries,
 unprotect and the reassign confirmation, each through the admin tile's

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/jsonc"
 
@@ -391,6 +392,13 @@ type Component struct {
 	// runner's copy of a view spawns for (UserPartition); the registry never sets them.
 	PartitionErr, Partition, PartitionID string
 	partition                            partitionInfo
+
+	// Born and Modified are what the last scan's lookups found anyway
+	// (scan.go, D323): the directory's birth time (zero where the
+	// filesystem keeps none) and the latest modification time of its
+	// xbin.json and index.html. The admin console's "created" and part of
+	// its "last change"; nothing decides by them.
+	Born, Modified time.Time
 }
 
 // WorkTreeScan is the work tree's own scan of a tile whose primary is pinned
@@ -498,6 +506,7 @@ type Registry struct {
 	wsBadRes              string        // invalid workspace resource names last warned about (resnames.go)
 	views                 viewCache     // deployment views and the checkpoints they read (deployview.go)
 	partScan              partitionScan // serializes Rescan; what it logged (partition.go)
+	saved                 savedTimes    // the last save the watcher saw in each tile (tiletimes.go)
 }
 
 func Open(root string) (*Registry, error) { return OpenSealed(root, nil) }

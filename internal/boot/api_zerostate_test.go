@@ -442,7 +442,9 @@ func TestZeroStateListings(t *testing.T) {
 // zsListing is one listing golden: the request, who makes it, and today's
 // normalized answer (pick: keep the fixture's entries only, by that key).
 // "Today's" is master's: GET /sandboxes gained tileSandboxes (D120) there,
-// in every admin answer, zero state included.
+// in every admin answer, zero state included; and, additive (D323), the
+// running sandboxes by class — GET /runtime's stats.active, GET
+// /sandboxes' active and each row's class.
 type zsListing struct {
 	path, as, pick string
 	backend        bool     // needs the running node backend
@@ -561,6 +563,11 @@ var zsListingGoldens = []zsListing{
   "host": "<host>",
   "resources": null,
   "stats": {
+    "active": {
+      "cur": "<masked>",
+      "intervalSec": 2,
+      "series": "<masked>"
+    },
     "cgroup": "<host>",
     "intervalSec": 2,
     "tiles": [
@@ -739,6 +746,11 @@ var zsListingGoldens = []zsListing{
 	{path: "/api/xbin/sandboxes?tile=apps/zsnode", as: "the owner", backend: true,
 		drop: []string{"sandboxes.*.leaf", "sandboxes.*.stats"}, mask: []string{"cgroup"},
 		want: `{
+  "active": {
+    "cur": "<masked>",
+    "intervalSec": 2,
+    "series": "<masked>"
+  },
   "cgroup": "<host>",
   "disks": [],
   "failureCounts": {},
@@ -747,6 +759,7 @@ var zsListingGoldens = []zsListing{
   "intervalSec": 2,
   "sandboxes": [
     {
+      "class": "apps",
       "gen": 1,
       "id": "backend:apps~zsnode-a398c13a:g1",
       "kind": "backend",
@@ -761,6 +774,11 @@ var zsListingGoldens = []zsListing{
 }`},
 	{path: "/api/xbin/sandboxes?tile=apps/zsbroken", as: "the owner", mask: []string{"cgroup"},
 		want: `{
+  "active": {
+    "cur": "<masked>",
+    "intervalSec": 2,
+    "series": "<masked>"
+  },
   "cgroup": "<host>",
   "disks": [],
   "failureCounts": {},

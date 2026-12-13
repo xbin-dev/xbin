@@ -470,3 +470,91 @@ export const deploymentsCss = css`
     .dacts button[disabled] { opacity: .5; cursor: not-allowed; }
     .dwhy { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
 `;
+
+// "active sandboxes" (tabs/active-chart.js, D323): the three classes as
+// figures beside a stacked chart of the last minutes; the series are the
+// runtime slice's s0–s2 (their fills here, tinted), each beside its word.
+export const activeCss = css`
+    .act { display: flex; gap: 12px 16px; align-items: stretch; flex-wrap: wrap; margin: 0 0 12px; }
+    .act-figs { display: flex; gap: 4px; flex-wrap: wrap; align-content: flex-start; }
+    .fig { box-sizing: border-box; display: inline-flex; align-items: baseline; gap: 6px; min-height: var(--bx-control-h);
+      padding: 2px 10px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); background: var(--bx-panel);
+      color: var(--bx-text); font: inherit; letter-spacing: inherit; cursor: pointer; }
+    button.fig:hover { background: var(--bx-hover); }
+    .fig.on { background: var(--bx-selection); border-color: var(--bx-accent); color: var(--bx-selection-text); }
+    .fig.total { cursor: default; border-style: dashed; }
+    .fig .n { font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); font-variant-numeric: tabular-nums; }
+    .fig .w { color: var(--bx-muted); }
+    .fig.on .w { color: inherit; }
+    .fig .key-sq { align-self: center; margin-right: 0; }
+    .act-chart { position: relative; flex: 1 1 320px; min-width: 240px; display: flex; flex-direction: column; gap: 4px; }
+    .act-chart.act-none { justify-content: center; }
+    .act-chart svg { display: block; width: 100%; height: 64px; border-bottom: 1px solid var(--bx-border-strong); }
+    .act-chart polyline, .act-chart line { vector-effect: non-scaling-stroke; stroke-width: 1.3; }
+    .act-cursor { stroke: var(--bx-text); stroke-width: 1; }
+    .act-max { position: absolute; top: 0; left: 0; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code);
+      color: var(--bx-muted); background: var(--bx-panel); padding: 0 4px 0 0; font-variant-numeric: tabular-nums; }
+    .act-read { display: flex; gap: 4px 12px; flex-wrap: wrap; align-items: center; min-height: 20px;
+      font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); font-variant-numeric: tabular-nums; }
+    .act-read .n { font-weight: 700; }
+    .f0 { fill: var(--bx-term-blue); fill-opacity: .18; } .f1 { fill: var(--bx-term-magenta); fill-opacity: .18; }
+    .f2 { fill: var(--bx-term-cyan); fill-opacity: .18; }
+    .act-chart:focus-visible { outline: var(--bx-focus-outline); outline-offset: var(--bx-focus-offset); }
+`;
+
+// the runtime group's lists (D323): the control row (filters, sorts, the
+// count, clear), a fixed-width state badge, a component's uses / used by,
+// the sandboxes tab's aggregate figures and its folded groups, the
+// resources view's own tabs.
+export const listsCss = css`
+    .ctl { display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; margin: 4px 0 12px; }
+    .ctl input.q { flex: 1 1 14em; min-width: 10em; }
+    .ctl select { max-width: 16em; }
+    .ctl .count-note { margin-left: auto; }
+    .filtered { display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; margin: -4px 0 8px; color: var(--bx-muted); }
+    /* a state badge: every one the same width, so the column lines up; a
+       pending retry is a quiet glyph at its end (its words in the title) */
+    .state.stbadge { width: 108px; justify-content: flex-start; overflow: hidden; }
+    .state.stbadge .rt { margin-left: auto; }
+    .state.stbadge.static, .state.stbadge.idle { border-style: dashed; }
+    th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+    th.sortable:hover { color: var(--bx-text); }
+    th.sortable button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; }
+    th.sortable button:focus-visible { outline: var(--bx-focus-outline); outline-offset: var(--bx-focus-offset); }
+    th.num, td.num { text-align: right; }
+    th.gapl, td.gapl { padding-left: 16px; }
+    td.age { white-space: nowrap; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); color: var(--bx-muted); }
+    tr.comp-row.hit td { background: var(--bx-selection); }
+    .rel { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; margin-bottom: 8px; }
+    .rel ul { list-style: none; margin: 0; padding: 0; }
+    .rel li { display: flex; gap: 8px; align-items: baseline; min-height: 24px; }
+    .rel .role { color: var(--bx-muted); }
+    .facts { display: flex; gap: 4px 16px; flex-wrap: wrap; margin-bottom: 8px; }
+    .facts > span { display: inline-flex; gap: 6px; align-items: baseline; }
+    .facts .k { color: var(--bx-muted); font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; }
+    .parts { display: inline-flex; gap: 0 10px; flex-wrap: wrap; align-items: baseline; }
+    .more-row td { text-align: center; }
+    /* the brokered resources: the id takes the room, the numbers their own */
+    table.restab th:not(:first-child), table.restab td:not(:first-child) { width: 1%; min-width: 10ch; white-space: nowrap; padding-left: 24px; }
+    /* the sandboxes tab's figures: one band, each figure a filter */
+    .agg { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; align-items: center; margin: 0 0 12px; }
+    .agg .lbl { white-space: nowrap; }
+    .agg .figs { display: flex; gap: 4px; flex-wrap: wrap; }
+    .agg .fig { font-variant-numeric: tabular-nums; align-items: center; }
+    .agg .fig .n { font: inherit; font-weight: 700; letter-spacing: inherit; }
+    .agg .fig.plain { cursor: default; }
+    @media (max-width: 560px) { .agg { grid-template-columns: 1fr; } }
+    tr.sbx-group td { background: var(--bx-panel-2); padding: 0; }
+    tr.sbx-group button.grp { all: unset; box-sizing: border-box; display: flex; width: 100%; gap: 4px 12px; align-items: center;
+      flex-wrap: wrap; min-height: 32px; padding: 4px 8px 4px 0; cursor: pointer; }
+    tr.sbx-group button.grp:hover { background: var(--bx-hover); }
+    tr.sbx-group button.grp:focus-visible { outline: var(--bx-focus-outline); outline-offset: -2px; }
+    tr.sbx-group .gname { font-weight: 600; }
+    .subtabs { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--bx-border); }
+    button.subtab { box-sizing: border-box; min-height: var(--bx-row); padding: 0 12px; border: 0; border-bottom: 2px solid transparent;
+      border-radius: 0; background: none; color: var(--bx-muted); cursor: pointer; }
+    button.subtab:hover { color: var(--bx-text); }
+    button.subtab[aria-selected="true"] { color: var(--bx-text); border-bottom-color: var(--bx-accent); }
+    @media (max-width: 900px) { .wide-only { display: none; } }
+    @media (max-width: 780px) { .mid-only { display: none; } }
+`;

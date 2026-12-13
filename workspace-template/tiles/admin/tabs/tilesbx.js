@@ -78,9 +78,9 @@ export class BxAdminTileSandboxes extends WithRouter(LitElement) {
       ${h.lowDisk ? html`<div class="warn-line" data-tsbx-low-disk><bx-icon name="warning"></bx-icon><span>the workspace disk is low: tile sandboxes don't start, and running ones above the fair share were stopped, until space is freed</span></div>` : nothing}
       ${h.cgroup ? html`<div class="warn-line"><bx-icon name="warning"></bx-icon><span>${h.cgroup}</span></div>` : nothing}
       <div class="sbx-policy" data-tsbx-health>
-        memory <b>${mib(mem.used)}</b> of ${mem.cap ? mib(mem.cap) : 'no cap'} ·
-        processes <b>${pids.used >= 0 ? pids.used : '?'}</b> of ${pids.cap || '?'} ·
-        relay flows <b>${fl.used || 0}</b> of ${fl.cap || '?'} ·
+        memory <b>${mib(mem.used)}</b> of ${mem.cap ? mib(mem.cap) : 'no cap'},
+        processes <b>${pids.used >= 0 ? pids.used : '?'}</b> of ${pids.cap || '?'},
+        relay flows <b>${fl.used || 0}</b> of ${fl.cap || '?'},
         <span title="state deleted or reset, waiting for the confined remover" data-tsbx-trash>removal backlog <b>${tr.entries || 0}</b>${tr.bytes ? ` (${fmtBytes(tr.bytes)})` : ''}</span>
       </div>`;
   }
@@ -92,10 +92,10 @@ export class BxAdminTileSandboxes extends WithRouter(LitElement) {
     const p = v.policy || {}, ov = Object.keys(p.overrides || {});
     if (!this._draft) {
       return html`<div class="sbx-policy" data-tsbx-policy="view">
-        policy: tile sandboxes ${p.enabled ? html`<bx-icon name="check"></bx-icon> on` : html`<bx-icon name="xmark"></bx-icon> off`} ·
-        per tile ${p.perTile?.max} defined, ${p.perTile?.running} running, ${mib(p.perTile?.memMiB)}, ${p.perTile?.vcpus} vCPUs, ${p.perTile?.diskGiB} GiB ·
-        all together ${p.total?.memMiB ? mib(p.total.memMiB) : "¾ of the host's memory"}, ${p.total?.pids} processes · idle stop ${p.idleStopMin} min
-        ${ov.length ? html` · <span title=${ov.join(', ')}>${ov.length} tile override${ov.length === 1 ? '' : 's'}</span>` : nothing}
+        policy: tile sandboxes ${p.enabled ? html`<bx-icon name="check"></bx-icon> on` : html`<bx-icon name="xmark"></bx-icon> off`};
+        per tile ${p.perTile?.max} defined, ${p.perTile?.running} running, ${mib(p.perTile?.memMiB)}, ${p.perTile?.vcpus} vCPUs, ${p.perTile?.diskGiB} GiB;
+        all together ${p.total?.memMiB ? mib(p.total.memMiB) : "¾ of the host's memory"}, ${p.total?.pids} processes; idle stop ${p.idleStopMin} min${ov.length ? html`;
+        <span title=${ov.join(', ')}>${ov.length} tile override${ov.length === 1 ? '' : 's'}</span>` : nothing}
         <button class="act" data-tsbx-edit-policy @click=${() => { this._draft = { ...(v.stored || {}), enabled: v.stored?.enabled !== false }; }}>edit</button>
       </div>`;
     }
@@ -110,7 +110,7 @@ export class BxAdminTileSandboxes extends WithRouter(LitElement) {
     return html`<form class="sbx-policy editor" data-tsbx-policy="edit" @submit=${(e) => { e.preventDefault(); this._savePolicy(); }}>
       <label><input type="checkbox" name="enabled" .checked=${!!d.enabled} @change=${(e) => set('enabled', e.target.checked)}> tile sandboxes (manager tiles with <span class="mono">cap:sandboxes</span> run them)</label>
       <div class="sbx-fields">${POLICY_NUMS.map(([path, label]) => html`<label>${label} ${num(path)}</label>`)}</div>
-      <div class="muted hint">empty = the default (shown)${ov.length ? ` · per-tile overrides (${ov.join(', ')}) are kept` : ''}</div>
+      <div class="muted hint">empty = the default (shown)${ov.length ? `; per-tile overrides (${ov.join(', ')}) are kept` : ''}</div>
       ${warn.map((w) => html`<div class="warn-line"><bx-icon name="warning"></bx-icon><span>${w}</span></div>`)}
       <div>
         <button class="act go" type="submit" data-tsbx-save-policy ?disabled=${this._busy}>save</button>
@@ -145,8 +145,8 @@ export class BxAdminTileSandboxes extends WithRouter(LitElement) {
         <tr class="sbx-tile" data-tsbx-tile=${tile}><td colspan="8">
           <span class="mono">${tile}</span>
           ${rs[0].tileExists ? nothing : html`<span class="warn-line" data-tsbx-orphan
-            title="their definitions and state are kept for you to delete; a tile created at this path can't inherit them"> · its tile was removed: leftovers</span>`}
-          <span class="muted"> · ${rs.length} sandbox${rs.length === 1 ? '' : 'es'} · ${fmtBytes(rs.reduce((n, r) => n + (r.diskBytes || 0), 0))} on disk</span>
+            title="their definitions and state are kept for you to delete; a tile created at this path can't inherit them">its tile was removed: leftovers</span>`}
+          <span class="muted parts"><span>${rs.length} sandbox${rs.length === 1 ? '' : 'es'}</span> <span>${fmtBytes(rs.reduce((n, r) => n + (r.diskBytes || 0), 0))} on disk</span></span>
         </td></tr>
         ${rs.map((r) => this._row(r))}`)}
     </table>`;
@@ -155,12 +155,12 @@ export class BxAdminTileSandboxes extends WithRouter(LitElement) {
   _row(r) {
     return html`<tr data-tsbx-row=${r.tile + ':' + r.name} data-state=${r.state}>
       <td class="mono" title=${r.uid ? `uid ${r.uid}` : ''}>${r.name}</td>
-      <td title=${r.stateDetail || ''}>${r.state}${r.stateDetail ? html` <span class="muted sbx-err" data-tsbx-detail>· ${r.stateDetail}</span>` : nothing}
+      <td title=${r.stateDetail || ''}>${r.state}${r.stateDetail ? html` <span class="muted sbx-err" data-tsbx-detail>${r.stateDetail}</span>` : nothing}
         ${this._ports(r)}</td>
       <td><span class="sbx-mode ${r.mode}">${modeLabel(r.mode)}</span>${r.accel === 'emulate' ? html` <span class="pill">emulated</span>` : nothing}</td>
-      <td class="mono">${mib(r.memMiB)} · ${r.vcpus} vCPU · ${r.diskGiB} GiB</td>
+      <td class="mono">${mib(r.memMiB)}, ${r.vcpus} vCPU, ${r.diskGiB} GiB</td>
       <td class="num">${r.diskBytes ? fmtBytes(r.diskBytes) : '—'}</td>
-      <td class="mono" title="the manager's claims: shown, never trusted">${r.for || ''}${r.forUser ? ` · ${r.forUser}` : ''}</td>
+      <td class="mono" title="the manager's claims: shown, never trusted"><span class="parts"><span>${r.for || ''}</span> ${r.forUser ? html` <span>${r.forUser}</span>` : nothing}</span></td>
       <td class="mono">${r.lastActive ? ago(r.lastActive) : '—'}</td>
       <td style="white-space:nowrap">
         ${LIVE.has(r.state) ? html`<button class="act quiet" data-tsbx-stop ?disabled=${this._busy} @click=${() => this._stop(r)}>stop</button>` : nothing}
@@ -178,7 +178,7 @@ export class BxAdminTileSandboxes extends WithRouter(LitElement) {
     const all = ps.map((p) => `${new Date(p.at).toLocaleTimeString()} ${one(p)}${p.from ? ' from ' + p.from : ''}`).join('\n');
     return html`<div class="muted hint" data-tsbx-ports title=${all}>
       ${r.agentPorts === 'predates' ? html`<span class="warn-line" data-tsbx-agent-ports>its agent predates ports — restart it</span> ` : nothing}
-      ${ps.length ? html`ports ${ps.slice(-3).map(one).join(' · ')}` : nothing}</div>`;
+      ${ps.length ? html`ports ${ps.slice(-3).map(one).join(', ')}` : nothing}</div>`;
   }
 
   _path(r, verb = '') {

@@ -70,10 +70,25 @@ GET    /runtime                    admin. full runtime visibility →
                                    start,end}]}}], resources:[{id,type,size,detail}],
                                    stats:{cgroup,intervalSec,tiles:[{path,owner,
                                    cur:{t,cpu,mem,rbps,wbps,riops,wiops,pids},
-                                   series:[point…]}]}} — stats is the live
+                                   series:[point…]}],active:{intervalSec,
+                                   cur:{t,apps,terminals,sub},series:[{t,apps,
+                                   terminals,sub}…]}}} — stats is the live
                                    per-tile sampler (~2s cadence, ~3 min of
                                    points; demand-driven — sampling runs only
-                                   while /runtime is being polled). cpu is % of
+                                   while /runtime is being polled). active
+                                   (D323) is how many sandboxes run, by class:
+                                   apps (backends: every deployment's
+                                   generations, a person's partition's),
+                                   terminals (terminals and agent sessions),
+                                   sub (tile sandboxes a manager tile runs, and
+                                   anything nested under another sandbox) —
+                                   GET /sandboxes' rows' class. cur is counted
+                                   at the request; series is sampled at the
+                                   tiles' cadence and retention, in memory,
+                                   from the sandbox registry's own table (no
+                                   /proc, no filesystem), and keeps sampling
+                                   while nobody polls once the sampler started.
+                                   An older xbind sends no active. cpu is % of
                                    one core; rbps/wbps + riops/wiops are
                                    syscall-level I/O rates (includes FUSE-backed
                                    resource I/O); cgroup=true means exact
@@ -253,7 +268,9 @@ GET    /sandboxes?tile=            admin. every sandbox xbind runs (D112) →
                                    partition's backend: user:<id>),mode
                                    (vm|namespace|host),accel? (kvm|emulate),
                                    memMiB?,vcpus?,pid,gen?,started,leaf?,
-                                   disk?,net?,restricted?,owner?,name?,
+                                   disk?,net?,restricted?,class (apps|
+                                   terminals|sub, D323: what it is for, as
+                                   active counts it),owner?,name?,
                                    status?,personal? (a person's terminal
                                    or agent session on a partitioned tile,
                                    listed without its name),uptimeSec,
@@ -265,7 +282,10 @@ GET    /sandboxes?tile=            admin. every sandbox xbind runs (D112) →
                                    failures:[{time,kind,tile,partition?,user?,mode,stage
                                    (refused|start|health|exit),error,count}],
                                    failureCounts:{<stage>:n}, cgroup,
-                                   intervalSec, health:{isolation:{tier,
+                                   intervalSec, active (as /runtime's
+                                   stats.active, every class of the whole
+                                   registry whatever ?tile= narrows; D323),
+                                   health:{isolation:{tier,
                                    isolate,rootfs,scopeUids,protections,
                                    hostKernel (as /runtime's host.hostKernel),
                                    cgroup,uidRange?,uidRangeNote?},vm:{

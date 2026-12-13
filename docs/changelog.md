@@ -444,6 +444,34 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   your agent" on its card
   ([workspace-agent.md](/docs/workspace-agent.md#sessions-and-the-limit),
   [protocol/delegation.md](/docs/protocol/delegation.md#the-persons-open-sessions)).
+- admin console, `/runtime`, `/sandboxes`, `/auth-overview`: **the
+  runtime tabs for a big workspace** (D323). Resources and Sandboxes show
+  the **active sandboxes**: how many run now and over the last minutes, in
+  three classes — apps (tile backends, every deployment's and partition's
+  generations), terminals (terminals and agent sessions) and sub-sandboxes
+  (tile sandboxes a manager tile runs) — as figures beside a stacked chart;
+  xbind keeps the history (`stats.active` on `GET /runtime`, `active` on
+  `GET /sandboxes`, sampled every 2 s for 3 minutes from the sandbox
+  registry's own table) and names each row's `class`. Sandboxes puts
+  aggregate figures above its listing — by state, isolation and org, the
+  memory in use, the oldest — each a filter; the listing sorts by tile,
+  count, cpu, memory, pids or uptime and, past 100 rows, opens folded by
+  tile or org. Components drops its uses column: a row opens to **uses**
+  and **used by**, each a link to that row; every state badge has one
+  width (a pending retry is said in its title and the open row); a control
+  row filters by owner, state, runtime and sandbox and orders by name,
+  state, runtime, owner, **created** and **last change** — `GET
+  /auth-overview` now sends each component's `owner`, `createdAt` (its
+  directory's birth time) and `changedAt` (the newest of a save xbind saw
+  and its manifest's and index.html's modification times), both from the
+  lookups the scan makes anyway. Resources is two tabs (live usage,
+  brokered resources), the second sortable by every column. The vault page
+  has a search. Filters, orders and tabs live in the console's hash, so a
+  link keeps them. **An existing workspace gets the new console with `bx
+  builtin update scaffold:tiles/admin`** (its copy is the workspace's; the
+  older console keeps working against this xbind, which only adds fields)
+  ([protocol/runtime.md](/docs/protocol/runtime.md),
+  [protocol/grants.md](/docs/protocol/grants.md)).
 
 ## 2026-12-12
 

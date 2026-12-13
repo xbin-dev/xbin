@@ -257,7 +257,7 @@ export class BxAdmin extends WithDrafts(LitElement) {
           : tab === 'netsets' ? html`<bx-admin-netsets .netsets=${this._netsets} .targets=${this._targetOptions()}></bx-admin-netsets>`
           : tab === 'map' ? html`<bx-admin-map .users=${this._users} .orgs=${this._orgs} .wsPolicy=${this._wsPolicy}
               .showHidden=${this._showHidden} @bx-admin-show-hidden=${(e) => { this._showHidden = e.detail; }}></bx-admin-map>`
-          : tab === 'components' || tab === 'resources' ? html`<bx-admin-runtime view=${tab} .ov=${this._ov} .vaultStatus=${this._vaultStatus}
+          : tab === 'components' || tab === 'resources' ? html`<bx-admin-runtime view=${tab} .sub=${this._sub} .ov=${this._ov} .vaultStatus=${this._vaultStatus}
               .showHidden=${this._showHidden} @bx-admin-show-hidden=${(e) => { this._showHidden = e.detail; }}></bx-admin-runtime>`
           : tab === 'vault' ? html`<bx-admin-vault .vaults=${this._vaults} .vaultStatus=${this._vaultStatus} .components=${this._ov?.components ?? []}></bx-admin-vault>`
           : ['roles', 'grants', 'providers', 'wiring'].includes(tab) ? html`<bx-admin-binding view=${tab} .ov=${this._ov} .orgs=${this._orgs}></bx-admin-binding>`

@@ -14,8 +14,20 @@ of a row say who may call it.
 ```
 GET    /auth-overview              admin. components(+roles/uses/vault, vm?:
                                    {memMiB?,vcpus?} when the manifest asks for
-                                   a VM), grants, pending, counts — powers the
-                                   admin console
+                                   a VM, owner ("org:<id>" | "user:<id>" |
+                                   "" the workspace's), createdAt?,
+                                   changedAt?), grants, pending, counts —
+                                   powers the admin console. createdAt (RFC
+                                   3339) is the tile directory's birth time as
+                                   the last scan found it (none where the
+                                   filesystem keeps none; a restore or a copy
+                                   makes a new one); changedAt is the newest of
+                                   the last save the workspace watcher saw in
+                                   the tile while this xbind runs and the
+                                   modification times the last scan found on
+                                   its xbin.json and index.html. Both come
+                                   from lookups the scan makes anyway: the
+                                   request reads no file for them (D323)
 
 GET    /grants                     admin — full table {grants, pending}.
                                    Any signed-in USER gets a filtered view

@@ -24,7 +24,12 @@ package runner
 // stay correct via the cgroup.
 //
 // The sampler is demand-driven: it starts on the first snapshot request and
-// idles (skips collection) once nobody has asked for statsIdle.
+// idles (skips collection) once nobody has asked for statsIdle. Beside the
+// tiles it keeps how many sandboxes of each class run (D323: the admin
+// console's "active sandboxes"), at the same cadence and retention — and,
+// once started, while idle too: a count is one pass over the sandbox
+// registry's own table (sbx.Registry.Counts), no /proc and no filesystem,
+// so the chart shows the last minutes whenever it is opened again.
 
 import (
 	"math"
@@ -79,8 +84,23 @@ type statsState struct {
 	mu     sync.Mutex
 	series map[string][]StatsPoint // by tile path; sandboxKey(id) for terminals and agents
 	prev   map[string]statsRaw
-	poll   atomic.Int64 // unix nano of the last snapshot request
+	active []ActivePoint // the running sandboxes by class, oldest first (activeSample)
+	poll   atomic.Int64  // unix nano of the last snapshot request
 	once   sync.Once
+}
+
+// ActivePoint is how many sandboxes of each class ran at T (unix millis).
+type ActivePoint struct {
+	T int64 `json:"t"`
+	sbx.Counts
+}
+
+// Active is the running sandboxes by class: the count now and the sampled
+// history (GET /runtime's stats.active, GET /sandboxes' active).
+type Active struct {
+	IntervalSec float64       `json:"intervalSec"`
+	Cur         ActivePoint   `json:"cur"`
+	Series      []ActivePoint `json:"series"`
 }
 
 // sandboxKey is where a registry sandbox that isn't a backend (a terminal,
@@ -109,6 +129,35 @@ func (r *Runner) StatsSnapshot() map[string]any {
 		"cgroup":      r.Cgroup != nil && r.Cgroup.Enabled(),
 		"intervalSec": statsInterval.Seconds(),
 		"tiles":       tiles,
+		"active":      r.activeLocked(),
+	}
+}
+
+// ActiveSandboxes is the running sandboxes by class: counted now, and the
+// sampler's history. Like StatsSnapshot it keeps the sampler running.
+func (r *Runner) ActiveSandboxes() Active {
+	r.statsWanted()
+	r.stats.mu.Lock()
+	defer r.stats.mu.Unlock()
+	return r.activeLocked()
+}
+
+// activeLocked: the count now (the registry's table, read under its own
+// lock, never the runner's), the series copied. Called with stats.mu held.
+func (r *Runner) activeLocked() Active {
+	return Active{IntervalSec: statsInterval.Seconds(),
+		Cur:    ActivePoint{T: time.Now().UnixMilli(), Counts: r.Sandboxes.Counts()},
+		Series: append([]ActivePoint{}, r.stats.active...)}
+}
+
+// activeSample appends one point of the running sandboxes by class.
+func (r *Runner) activeSample() {
+	pt := ActivePoint{T: time.Now().UnixMilli(), Counts: r.Sandboxes.Counts()}
+	r.stats.mu.Lock()
+	defer r.stats.mu.Unlock()
+	r.stats.active = append(r.stats.active, pt)
+	if n := len(r.stats.active); n > statsHistory {
+		r.stats.active = append(r.stats.active[:0:0], r.stats.active[n-statsHistory:]...)
 	}
 }
 
@@ -116,6 +165,7 @@ func (r *Runner) StatsSnapshot() map[string]any {
 func (r *Runner) statsWanted() {
 	r.stats.poll.Store(time.Now().UnixNano())
 	r.stats.once.Do(func() {
+		r.activeSample()
 		r.statsSample() // prime immediately so the first paint has data
 		go r.statsLoop()
 	})
@@ -147,6 +197,7 @@ func (r *Runner) statsLoop() {
 	t := time.NewTicker(statsInterval)
 	defer t.Stop()
 	for range t.C {
+		r.activeSample() // a read of the registry's table: kept while idle too
 		if time.Since(time.Unix(0, r.stats.poll.Load())) > statsIdle {
 			continue // nobody is watching — don't churn /proc
 		}

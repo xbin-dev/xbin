@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -279,6 +281,7 @@ func watchLoop(w *watch.Watcher, reg *registry.Registry, hub *events.Hub, run *r
 		refreshViews()
 		reload, restart := changedComponents(reg, ev.Paths)
 		saved := ev.Last
+		reg.NoteSaved(slices.Collect(maps.Keys(reload)), saved) // the admin console's "last change" (D323)
 		routeBatch(reload, restart, dp, hub, func(c *registry.Component, dep string) { run.ChangedSaved(c, dep, saved) })
 		run.WakeAlwaysOn() // a new tile, or the flag added
 	}

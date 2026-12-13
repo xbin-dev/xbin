@@ -17,15 +17,29 @@ pre-granted only to this tile.
 The router (`admin.js`, `GROUPS`) and one element per tab under `tabs/`
 (docs/maintenance.md → "The admin console's tabs"):
 
-- **runtime** — *components* (the tile roster: runtime, state, how each
-  backend is sandboxed — ⧉ VM, 🔒 namespace or host — exposes, uses,
-  vault, lifecycle; a row opens to who can reach it and the backend's
-  sandbox, process, namespaces and egress; code & history drill-in),
-  *resources* (host health, workspace totals, live per-tile stats, the
-  brokered resources), *sandboxes* (every sandbox xbind runs — backend
-  generations, terminals, agent sessions — with the host's isolation and VM
-  health, the VM budget per tile, the VM policy editor, VM disks and what
-  the sandbox layer refused or failed at; D112), *deployments* (every tile
+- **runtime** — *components* (the tile roster: owner, runtime, state —
+  every state badge one width, a pending retry's words in its title and
+  the expanded row — how each backend is sandboxed (VM, namespace or
+  host), exposes, vault, created, last change, lifecycle; a control row
+  filters it by owner, state, runtime, sandbox and text and orders it by
+  name, state, runtime, owner, created or last change, all kept in the
+  hash, `#components/org=org%3Asales&sort=-changed`; a row opens to what it
+  uses and what uses it, each a link to that row, who can reach it and the
+  backend's sandbox, process, namespaces and egress; code & history
+  drill-in; D323), *resources* (two tabs, `#resources` and
+  `#resources/tab=brokered`: live usage — host health, the active
+  sandboxes, workspace totals, live per-tile stats — and the brokered
+  resources by type, every column sortable), *sandboxes* (every sandbox
+  xbind runs — backend generations, terminals, agent sessions, tile
+  sandboxes — with the host's isolation and VM health, the VM budget per
+  tile, the VM policy editor, the active sandboxes and the aggregate
+  figures — by class, state, isolation and org, the memory in use, the
+  oldest — each a filter of the listing (`#sandboxes/cls=terminals`), the
+  listing sortable and, past 100 rows, folded by tile or org; VM disks and
+  what the sandbox layer refused or failed at; D112, D323). The *active
+  sandboxes* chart, on resources and sandboxes alike, counts the running
+  sandboxes in three classes — apps, terminals, sub-sandboxes — now and
+  over the last minutes, from xbind's sampler; *deployments* (every tile
   with a deployment record: its primary, 🛡 protection, live reload, its
   deployments and the last deploy; protect / unprotect the primary,
   reassign it behind the terminal window's loud confirmation, deliveries
@@ -41,7 +55,8 @@ The router (`admin.js`, `GROUPS`) and one element per tab under `tabs/`
 - **user management** — users, sign-in (SSO, tokens), browser sessions,
   organisations (and the workspace policy ceiling and defaults),
   permission sets, network sets, the access map.
-- **vault** — every vault; seal/unseal/rekey; reveal/copy/edit/delete.
+- **vault** — every vault's secret names (never a value); a search by
+  tile, org or key name; seal/unseal/rekey; set/rotate/delete.
 - **binding** — roles, grants (approve/revoke/add), interface providers,
   binding wiring.
 - **ingress** — endpoints, services / expose.
