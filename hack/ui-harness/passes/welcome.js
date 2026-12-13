@@ -114,6 +114,21 @@ const WATCH = () => {
   requestAnimationFrame(tick);
 };
 const watched = (f) => f.evaluate(() => window.__tour);
+// stepSeen is when the watcher saw a step begin (ms on the page's clock),
+// waited for in the page: the step's label is in the document a frame
+// before the watcher's next tick records it, and on a loaded machine that
+// frame is long enough for a read of the record to come between the two
+// (null: never recorded within ms).
+const stepSeen = (f, label, ms = 5000) => f.evaluate(([label, ms]) => new Promise((res) => {
+  const t0 = performance.now();
+  const look = () => {
+    const hit = window.__tour.steps.find((x) => x[0] === label);
+    if (hit) return res(hit[1]);
+    if (performance.now() - t0 > ms) return res(null);
+    requestAnimationFrame(look);
+  };
+  look();
+}), [label, ms]);
 const kinds = (o) => Object.keys(o);
 // one box per width of the page: nothing the tour did moved them
 const steady = (o) => kinds(o).length === new Set(kinds(o).map((k) => k.split('|')[0])).size;
@@ -411,8 +426,8 @@ async function welcome(browser) {
       const two = `Step 2 of ${await count(fo)}`;
       own = { pace: await pace(fo), move: await dockMove(fo) };
       await until(fo, (x) => x.step === two, 25000, 'scene 1 plays into scene 2 at the tour\'s own pace');
-      const wo = await watched(fo);
-      own.ms = wo.steps.find((x) => x[0] === two)[1] - Math.round(wo.play0.t);
+      const twoAt = await stepSeen(fo, two), wo = await watched(fo);
+      own.ms = twoAt - Math.round(wo.play0.t);
       // …and scene 2's question, from its first character to its last: what the drawing does keeps its speed
       own.typed = await fo.evaluate(async () => {
         const { ASK } = await import('./intro-stage.js');
@@ -439,7 +454,7 @@ async function welcome(browser) {
     check(true, `${theme}: scene 1 plays into scene 2`);
     let w = await watched(f);
     if (own) {
-      const composed = { move: await dockMove(f), ms: w.steps.find((x) => x[0] === of(2))[1] - Math.round(w.play0.t) };
+      const composed = { move: await dockMove(f), ms: (await stepSeen(f, of(2))) - Math.round(w.play0.t) };
       check(own.pace === 2 && own.ms / composed.ms > 1.6 && own.ms / composed.ms < 2.2,
         `the tour gives the eye time: its pauses and its pointer's travel last twice what they were composed at (pace ${own.pace}; scene 1, pauses and travel but for one click, ${own.ms} ms against ${composed.ms} ms as composed)`);
       // 22 ms a character as composed (intro.js); stretched, it would be twice that

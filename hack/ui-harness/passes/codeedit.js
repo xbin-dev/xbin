@@ -106,7 +106,9 @@ async function codeEdit(browser) {
     check(s.save.state === 'dirty' && s.save.note === 'unsaved', `right after typing: unsaved, the tab says so (${JSON.stringify(s.save)})`);
     const tabNote = await page.locator(`${sel} .ptab[data-ref="f:notes.md"] .note`).textContent().catch(() => '');
     check(tabNote === 'unsaved', `the tab's word: "${tabNote}"`);
-    const saved = await until(async () => (onDisk('notes.md').endsWith('- typed by the pass') ? ed(page, 'notes.md') : null), 'autosave', 8000);
+    // (the file is on disk before the save's answer is back in the page: the head says Saved a moment after, a long one on a loaded machine)
+    const saved = await until(async () => { const e = onDisk('notes.md').endsWith('- typed by the pass') ? await ed(page, 'notes.md') : null; return e && e.save.state === 'saved' ? e : null; }, 'autosave', 8000)
+      || await ed(page, 'notes.md');
     check(!!saved && saved.save.state === 'saved' && saved.save.words === 'Saved', `on disk about a second later, the head says Saved (${JSON.stringify(saved?.save)})`);
     // ---- the gutter against HEAD, its look back, Revert ----
     const marks = await until(async () => { const x = await ed(page, 'notes.md'); return x.marks.length ? x.marks : null; }, 'the marks');
@@ -271,9 +273,15 @@ async function codeEdit(browser) {
     await page.keyboard.type(' termi');
     const fromNotes = await until(async () => { const l = await items(); return l.length ? l : null; }, 'other files\' words', 5000);
     check(!!fromNotes && fromNotes.some((x) => x.startsWith('terminal')), `a word of another open file, notes.md (${JSON.stringify(fromNotes)})`);
+    // The editor takes Enter for a completion only once its list has been open
+    // 75 ms (CodeMirror's interactionDelay: a key meant for the text must not
+    // pick an option that has just popped up); before that Enter is a new
+    // line. The list is in the page here, for how long is not known: wait out
+    // the delay, as a person reading the list does.
+    await sleep(200);
     await page.keyboard.press('Enter');
     const m3 = (await ed(page, 'main.go')).text;
-    check(m3.endsWith('fun terminal'), 'Enter takes it');
+    check(m3.endsWith('fun terminal'), `Enter takes it (the file ends ${JSON.stringify(m3.slice(-24))})`);
     await edDo(page, 'main.go', 'select', [m2.length, m3.length]);
     await page.keyboard.press('Backspace');
     check((await ed(page, 'main.go')).text === m2, 'and the pass takes it out again');
