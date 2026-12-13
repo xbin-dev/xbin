@@ -50,7 +50,7 @@ func (st *State) registerRuntimeAPI(srv *server.Server) {
 		}
 		// Live per-tile stats (cpu/mem/io series) with tile owners attached
 		// so the console can group by org.
-		stats := run.StatsSnapshot()
+		stats := run.StatsSnapshotLong(r.URL.Query().Get("long") == "1") // ?long=1: the day's points of active (D323)
 		if tiles, ok := stats["tiles"].([]runner.TileStats); ok {
 			owners := userStore.Owners()
 			for i := range tiles {

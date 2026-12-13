@@ -25,6 +25,7 @@ import { diffHTML, hl, langFor } from '/vendor/bx-code.js';
 import { base, runtimeCss, listsCss } from '../admin-css.js';
 import { fmtBytes, fmtDur, setLifecycle, WithFilter, WithRouter } from '../shared.js';
 import { readState, writeState } from './runtime-model.js';
+import { LongCache } from './sbx-model.js';
 import { ComponentsView, COMP_STATE } from './runtime-components.js';
 import { ResourcesView, RES_STATE } from './runtime-resources.js';
 
@@ -66,6 +67,7 @@ export class BxAdminRuntime extends ResourcesView(ComponentsView(WithRouter(With
     this._q = ''; this._cats = new Set();
     this._access = {}; // per-component access relations, lazily loaded
     this._cs = { ...COMP_STATE }; this._rs = { ...RES_STATE }; this._compLimit = 400;
+    this._long = new LongCache(); // the active sandboxes' day-long points, asked for at most once a minute
     this._stSort = { col: 'cpu', dir: -1 };
     this._stFilter = '';
     this._stGroup = false;
@@ -133,6 +135,13 @@ export class BxAdminRuntime extends ResourcesView(ComponentsView(WithRouter(With
   async load() {
     try {
       const rt = await api('/runtime');
+      // the active sandboxes' day-long points, by a request of their own
+      // while a long range is drawn (LongCache: at most once a minute)
+      const usage = this.view === 'resources' && this._rs.tab !== 'brokered';
+      if (usage && this._long.need(this._rs.range, rt.stats?.active)) {
+        this._long.take((await api('/runtime?long=1')).stats?.active);
+      }
+      if (rt.stats?.active) rt.stats.active = this._long.merge(rt.stats.active);
       const now = Date.now();
       this._busRing = this._busRing || new Map();
       for (const r of rt.resources || []) {

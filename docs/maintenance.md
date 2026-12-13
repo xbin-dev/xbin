@@ -1298,7 +1298,10 @@ class, the numbers on focus), a figure filtering the sandboxes listing
 state badge one measured width and a failed start's retry in words, the
 org filter and the last-change order as the API's data says through a
 reload, the resources tabs and the brokered table's numeric order, the
-vault search, no middle dot in any of those views, and a scale check
+vault search, the chart's ranges (1 h by default, 24 h and 3 min through
+the control and a reload of the hash; the real minute series drawn since
+this xbind started, said so; the peak figure equal to the drawn data's, and
+to a routed day's known spike), no middle dot in any of those views, and a scale check
 (3000 routed components and sandboxes: the paint and a filter keystroke
 timed, reported, not asserted); its shots are every view in both themes
 at 1600 and 720 px. The `adminDeployments`

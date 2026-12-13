@@ -39,7 +39,11 @@ The router (`admin.js`, `GROUPS`) and one element per tab under `tabs/`
   what the sandbox layer refused or failed at; D112, D323). The *active
   sandboxes* chart, on resources and sandboxes alike, counts the running
   sandboxes in three classes — apps, terminals, sub-sandboxes — now and
-  over the last minutes, from xbind's sampler; *deployments* (every tile
+  over a range picked beside it (3 min of the 2-second series; 1 h, the
+  default, or 24 h of the minute series xbind keeps from its start —
+  `stats.active.long` / `active.long`, its points with `?long=1`, asked
+  for at most once a minute; the range in the hash, `range=24h`), with the
+  peak of the range's total; *deployments* (every tile
   with a deployment record: its primary, 🛡 protection, live reload, its
   deployments and the last deploy; protect / unprotect the primary,
   reassign it behind the terminal window's loud confirmation, deliveries

@@ -168,6 +168,7 @@ var zsMasked = map[string]bool{
 	"cpuSec": true, "started": true, "ts": true, "heapMB": true, "goroutines": true,
 	"numCPU": true, "kernel": true, "uid": true, "namespaces": true, "version": true,
 	"series": true, "cur": true, "protections": true, "health": true,
+	"long": true, // active's day-long series (D323): when this xbind started, how many minutes since
 }
 
 // zsNorm renders a JSON answer with sorted keys, two-space indented, the
@@ -444,7 +445,8 @@ func TestZeroStateListings(t *testing.T) {
 // "Today's" is master's: GET /sandboxes gained tileSandboxes (D120) there,
 // in every admin answer, zero state included; and, additive (D323), the
 // running sandboxes by class — GET /runtime's stats.active, GET
-// /sandboxes' active and each row's class.
+// /sandboxes' active (with the day-long series' summary, long) and each
+// row's class.
 type zsListing struct {
 	path, as, pick string
 	backend        bool     // needs the running node backend
@@ -566,6 +568,7 @@ var zsListingGoldens = []zsListing{
     "active": {
       "cur": "<masked>",
       "intervalSec": 2,
+      "long": "<masked>",
       "series": "<masked>"
     },
     "cgroup": "<host>",
@@ -749,6 +752,7 @@ var zsListingGoldens = []zsListing{
   "active": {
     "cur": "<masked>",
     "intervalSec": 2,
+    "long": "<masked>",
     "series": "<masked>"
   },
   "cgroup": "<host>",
@@ -777,6 +781,7 @@ var zsListingGoldens = []zsListing{
   "active": {
     "cur": "<masked>",
     "intervalSec": 2,
+    "long": "<masked>",
     "series": "<masked>"
   },
   "cgroup": "<host>",

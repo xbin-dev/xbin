@@ -34,6 +34,10 @@ import (
 // console listener, prints the login line, and serves until ctx is done.
 func (st *State) serve(ctx context.Context) error {
 	cfg, run, brk, px := st.Cfg, st.Run, st.Broker, st.Proxy
+	// the running sandboxes by class, a point a minute from now until
+	// shutdown (D323): the admin console's day-long chart
+	run.StartActiveHistory()
+	defer run.StopActiveHistory()
 	st.enablePreviews()
 	handler := st.Server.Handler()
 	if clash := st.Server.SealedAPIClash(); clash != "" {
@@ -181,7 +185,8 @@ func (st *State) serve(ctx context.Context) error {
 	st.stopImports() // imported tiles' checks and fetches end, before anything an install uses stops (imports.go)
 	st.stopWatch()   // then: a save's batch would otherwise rebuild what StopAll stops, or write after it
 
-	run.GoVersions.Stop() // the D166 check's lists end with xbind; a first pass resumes on the next boot
+	run.GoVersions.Stop()   // the D166 check's lists end with xbind; a first pass resumes on the next boot
+	run.StopActiveHistory() // before the backends stop: no point counts the shutdown
 	run.StopAll()
 	if st.TileSbx != nil {
 		st.TileSbx.StopAll("xbind shut down") // synced, 15 s in all; its exit would end them unsynced

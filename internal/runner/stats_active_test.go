@@ -20,7 +20,7 @@ func TestActiveSandboxesSeries(t *testing.T) {
 	reg.Add(sbx.Entry{ID: "a1", Kind: sbx.Agent, Tile: "apps/a"})
 	endBox := reg.Add(sbx.Entry{ID: "s1", Kind: sbx.Tile, Tile: "apps/a", Name: "box"})
 	r.activeSample()
-	a := r.ActiveSandboxes()
+	a := r.ActiveSandboxes(false)
 	if len(a.Series) != 1 || a.Series[0].Counts != (sbx.Counts{Apps: 1, Terminals: 2, Sub: 1}) || a.Series[0].T == 0 {
 		t.Fatalf("first sample: %+v", a.Series)
 	}
@@ -30,13 +30,13 @@ func TestActiveSandboxesSeries(t *testing.T) {
 	end1()
 	endBox()
 	// "now" is counted at the request, ahead of the next sample
-	if cur := r.ActiveSandboxes().Cur; cur.Counts != (sbx.Counts{Terminals: 2}) || cur.T == 0 {
+	if cur := r.ActiveSandboxes(false).Cur; cur.Counts != (sbx.Counts{Terminals: 2}) || cur.T == 0 {
 		t.Fatalf("cur after two ended: %+v", cur)
 	}
 	for i := 0; i < statsHistory+10; i++ {
 		r.activeSample()
 	}
-	a = r.ActiveSandboxes()
+	a = r.ActiveSandboxes(false)
 	if len(a.Series) != statsHistory {
 		t.Fatalf("history kept %d points, want %d (the tiles' retention)", len(a.Series), statsHistory)
 	}
@@ -45,11 +45,11 @@ func TestActiveSandboxesSeries(t *testing.T) {
 	}
 	// the series is a copy: a caller can't change the sampler's
 	a.Series[0].Apps = 99
-	if r.ActiveSandboxes().Series[0].Apps == 99 {
+	if r.ActiveSandboxes(false).Series[0].Apps == 99 {
 		t.Fatal("ActiveSandboxes handed out the sampler's own slice")
 	}
 	// the wire shape GET /runtime and GET /sandboxes carry
-	b, _ := json.Marshal(r.ActiveSandboxes())
+	b, _ := json.Marshal(r.ActiveSandboxes(false))
 	var w struct {
 		IntervalSec float64          `json:"intervalSec"`
 		Cur         map[string]int64 `json:"cur"`
@@ -70,7 +70,7 @@ func TestActiveSandboxesNilRegistry(t *testing.T) {
 	r := &Runner{}
 	r.stats.once.Do(func() {})
 	r.activeSample()
-	if a := r.ActiveSandboxes(); a.Cur.Total() != 0 || len(a.Series) != 1 || a.Series[0].Total() != 0 {
+	if a := r.ActiveSandboxes(false); a.Cur.Total() != 0 || len(a.Series) != 1 || a.Series[0].Total() != 0 {
 		t.Fatalf("%+v", a)
 	}
 }

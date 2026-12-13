@@ -471,7 +471,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   builtin update scaffold:tiles/admin`** (its copy is the workspace's; the
   older console keeps working against this xbind, which only adds fields)
   ([protocol/runtime.md](/docs/protocol/runtime.md),
-  [protocol/grants.md](/docs/protocol/grants.md)).
+  [protocol/grants.md](/docs/protocol/grants.md)). The chart also reads
+  **the day**: xbind counts the three classes once a minute from the
+  moment it starts serving and keeps 24 hours in memory (`active.long`:
+  `intervalSec`, `since`, `points`, and with `?long=1` on `GET /runtime`
+  or `GET /sandboxes` the `series`; the history starts at this xbind's
+  start). A range control beside the chart picks 3 min, 1 h (the default)
+  or 24 h, kept in the hash (`range=24h`); the chart says the range in
+  words ("last hour, a point a minute", or "since 22:14, when this xbind
+  started") and shows the range's **peak** ("peak 14 at 21:07"), the
+  number to size limits by. Against an older xbind it shows 3 minutes, no
+  control.
 
 ## 2026-12-12
 

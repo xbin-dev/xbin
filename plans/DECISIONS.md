@@ -6169,5 +6169,24 @@ here: cut from the old end, never reword.
     `vault-model.js`, tested in `hack/admin-runtime.test.mjs` and
     `hack/admin-sandboxes.test.mjs`). The middle dot is gone from every
     view this touched (separate parts, or commas in prose).
+  - **The day, not only the minute** (the coordinator's follow-up: "how
+    many sandboxes has this workspace been running over the day, and of
+    what kind"). The runner keeps a second series (`statslong.go`): the
+    same counts once a minute from the moment xbind starts serving
+    (`serve` starts it, the shutdown path stops it before the backends
+    stop, so no point counts the shutdown), 1440 points in a fixed ring,
+    in memory — the history starts at this xbind's start; persisting it
+    across restarts was not asked for and would be a file per minute. Its
+    clock is a ticker the tests replace. A day of points is ~50 KB of
+    JSON, so the 2-second polls carry only its summary (`intervalSec`,
+    `since`, `points`) and the points come with `?long=1`, which the
+    console asks at most once a minute while a long range is drawn
+    (`LongCache`), merging the count now as the last point. The chart's
+    range control — 3 min, 1 h (the default where the series exists), 24 h
+    — is the hash's (`range=`); with less history than the range it starts
+    at the first point and says since when; beside the figures, the
+    range's peak of the total (the latest time it was reached), the
+    number limits are sized by.
   - Not done: the sandboxes listing's per-row sort (it orders the groups;
-    the rows keep their nesting); a time series per org.
+    the rows keep their nesting); a time series per org; history across
+    xbind restarts.

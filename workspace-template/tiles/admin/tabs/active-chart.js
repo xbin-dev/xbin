@@ -14,10 +14,27 @@
  * Hover or focus the chart (arrow keys step through the points) to read the
  * three numbers at a time. Colours are the chart series s0–s2, always beside
  * the class's word.
+ *
+ * Ranges (sbx-model.js RANGES): 3 minutes of the 2-second series, or an hour
+ * or a day of the minute series xbind keeps from its start (active.long). A
+ * segmented control picks one and fires `bx-active-range` (detail: its id;
+ * the host keeps it in the hash and hands it back as `range`); '' is the
+ * default — an hour where the long series is, 3 minutes (and no control)
+ * from an older xbind. Beside the figures, the peak of the range's total:
+ * the number limits are sized by.
  */
 import { LitElement, html, svg, nothing } from 'lit';
 import { base, runtimeCss, activeCss } from '../admin-css.js';
-import { CLASSES, total } from './sbx-model.js';
+import { CLASSES, RANGES, captionOf, hasLong, peakOf, rangeOf, total, windowOf } from './sbx-model.js';
+
+// a time on the chart: the clock for the short range; hours and minutes,
+// and the day when it isn't today, for the long ones
+const at = (t, long) => {
+  const d = new Date(t);
+  if (!long) return d.toLocaleTimeString();
+  const hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? hm : `${d.toLocaleDateString([], { weekday: 'short' })} ${hm}`;
+};
 
 const W = 600, H = 64; // the drawing's own units; it is stretched to the box
 
@@ -25,31 +42,35 @@ export class BxAdminActive extends LitElement {
   static properties = {
     active: { attribute: false }, // {cur, series, intervalSec, history}
     on: { type: String },         // the class the listing is filtered by
+    range: { type: String },      // the range asked for ('' the default; RANGES)
     pickTitle: { type: String },  // what a figure's click does, in words
     _i: { state: true },          // the point read out (hover, focus), -1 none
   };
   static styles = [base, runtimeCss, activeCss];
 
-  constructor() { super(); this._i = -1; this.on = ''; this.pickTitle = ''; }
+  constructor() { super(); this._i = -1; this.on = ''; this.range = ''; this.pickTitle = ''; }
 
   _pick(id) {
     this.dispatchEvent(new CustomEvent('bx-active-pick', { detail: this.on === id ? '' : id, bubbles: true, composed: true }));
   }
 
-  // the points drawn: the last 90 intervals, by time
-  _points() {
-    const a = this.active;
-    const series = (a?.series || []).filter((p) => p && p.t);
-    const span = 90 * (a?.intervalSec || 2) * 1000;
-    const end = a?.cur?.t || series[series.length - 1]?.t || Date.now();
-    return { pts: series.filter((p) => p.t >= end - span), start: end - span, span };
+  _setRange(id) {
+    this._i = -1;
+    this.dispatchEvent(new CustomEvent('bx-active-range', { detail: id, bubbles: true, composed: true }));
+  }
+
+  // the range drawn and its window (sbx-model.js windowOf)
+  _win() {
+    const r = rangeOf(this.range, this.active);
+    return { r, ...windowOf(this.active, r) };
   }
 
   render() {
     const a = this.active;
     if (!a) return html`<span class="muted">loading…</span>`;
     const cur = a.cur || {};
-    const { pts, start, span } = this._points();
+    const w = this._win();
+    const peak = peakOf(w.pts);
     const fig = (c) => html`<button class="fig ${this.on === c.id ? 'on' : ''}" data-active-fig=${c.id}
         aria-pressed=${this.on === c.id ? 'true' : 'false'} title=${`${c.title}${this.pickTitle ? `. ${this.pickTitle}` : ''}`}
         @click=${() => this._pick(c.id)}><span class="key-sq k${c.series}"></span><b class="n">${cur[c.id] || 0}</b><span class="w">${c.word}</span></button>`;
@@ -57,17 +78,22 @@ export class BxAdminActive extends LitElement {
       <div class="act-figs" role="group" aria-label="sandboxes running now">
         ${CLASSES.map(fig)}
         <span class="fig total" data-active-fig="total" title="every sandbox running now"><b class="n">${total(cur)}</b><span class="w">total</span></span>
+        ${peak && a.history ? html`<span class="fig plain peak" data-active-peak=${peak.n} data-active-peak-t=${peak.t}
+          title="the most sandboxes running at once in the range shown: what limits are sized by"><span class="w">peak</span><b class="n">${peak.n}</b><span class="w">at ${at(peak.t, w.r.long)}</span></span>` : nothing}
+        ${hasLong(a) ? html`<span class="segs" role="group" aria-label="range" data-active-ranges>${RANGES.map((r) => html`<button class="chip seg ${w.r.id === r.id ? 'on' : ''}"
+          data-active-range=${r.id} aria-pressed=${w.r.id === r.id ? 'true' : 'false'} title=${r.words} @click=${() => this._setRange(r.id)}>${r.word}</button>`)}</span>` : nothing}
       </div>
-      ${this._chart(pts, start, span)}
+      ${this._chart(w)}
     </div>`;
   }
 
-  _chart(pts, start, span) {
+  _chart(w) {
     const a = this.active;
+    const { pts, start, span } = w;
     if (!a.history) {
       return html`<div class="act-chart act-none muted" data-active-chart="none">this xbind keeps no history of them: the count now</div>`;
     }
-    if (pts.length < 2) return html`<div class="act-chart act-none muted" data-active-chart="gathering">gathering, a point every ${a.intervalSec || 2} s</div>`;
+    if (pts.length < 2) return html`<div class="act-chart act-none muted" data-active-chart="gathering">gathering, ${w.r.long ? 'a point a minute' : `a point every ${a.intervalSec || 2} s`}</div>`;
     const max = Math.max(1, ...pts.map(total));
     const x = (p) => (((p.t - start) / span) * W).toFixed(1);
     const y = (v) => (H - (v / max) * (H - 4)).toFixed(1);
@@ -81,22 +107,23 @@ export class BxAdminActive extends LitElement {
         <polyline class="s${CLASSES[k].series}" fill="none" points=${up.join(' ')}></polyline>`;
     });
     const i = this._i >= 0 && this._i < pts.length ? this._i : -1;
-    const at = i >= 0 ? pts[i] : null;
-    const label = `running sandboxes over the last ${Math.round(span / 60000)} minutes, at most ${max}`;
-    return html`<div class="act-chart" data-active-chart="series" tabindex="0" role="img" aria-label=${label}
+    const pt = i >= 0 ? pts[i] : null;
+    const caption = captionOf(w.r, w, a, (t) => at(t, w.r.long));
+    const label = `running sandboxes, ${caption}, at most ${max}`;
+    return html`<div class="act-chart" data-active-chart="series" data-active-range-shown=${w.r.id} data-active-points=${pts.length} tabindex="0" role="img" aria-label=${label}
         @mousemove=${(e) => this._hover(e, pts, start, span)} @mouseleave=${() => { this._i = -1; }}
         @focus=${() => { if (this._i < 0) this._i = pts.length - 1; }} @blur=${() => { this._i = -1; }}
         @keydown=${(e) => this._key(e, pts)}>
       <span class="act-max" title="the most at once in this window">${max}</span>
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
         ${bands}
-        ${at ? svg`<line class="act-cursor" x1=${x(at)} x2=${x(at)} y1="0" y2=${H}></line>` : nothing}
+        ${pt ? svg`<line class="act-cursor" x1=${x(pt)} x2=${x(pt)} y1="0" y2=${H}></line>` : nothing}
       </svg>
       <div class="act-read" aria-live="polite" data-active-read>
-        ${at ? html`<span class="mono">${new Date(at.t).toLocaleTimeString()}</span>
-            ${CLASSES.map((c) => html`<span><span class="key-sq k${c.series}"></span>${c.word} <b class="n">${at[c.id] || 0}</b></span>`)}
-            <span>total <b class="n">${total(at)}</b></span>`
-          : html`<span class="muted">last ${Math.round(span / 60000)} minutes, a point every ${a.intervalSec || 2} s</span>`}
+        ${pt ? html`<span class="mono">${at(pt.t, w.r.long)}</span>
+            ${CLASSES.map((c) => html`<span><span class="key-sq k${c.series}"></span>${c.word} <b class="n">${pt[c.id] || 0}</b></span>`)}
+            <span>total <b class="n">${total(pt)}</b></span>`
+          : html`<span class="muted" data-active-caption>${caption}</span>`}
       </div>
     </div>`;
   }
@@ -119,10 +146,16 @@ export class BxAdminActive extends LitElement {
     this._i = Math.max(0, Math.min(last, to));
   }
 
-  // the harness: the figures and the point read out
+  // the harness: the figures, the range drawn, its points and peak, the point read out
   testApi() {
     const a = this;
-    return { get cur() { return { ...(a.active?.cur || {}) }; }, get points() { return a._points().pts.length; }, read: (i) => { a._i = i; } };
+    return {
+      get cur() { return { ...(a.active?.cur || {}) }; },
+      get range() { return a._win().r.id; },
+      get points() { return a._win().pts.map((p) => ({ ...p })); },
+      get peak() { return peakOf(a._win().pts); },
+      read: (i) => { a._i = i; },
+    };
   }
 }
 

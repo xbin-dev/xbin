@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CLASSES, classOf, countClasses, activeOf, total, currentGens, stateOf, statRows, aggregate, filterRows, groupRows, groupStats, sortGroups, GROUP_AT,
+  RANGES, rangeOf, windowOf, peakOf, captionOf, everyWords, LongCache,
 } from '../workspace-template/tiles/admin/tabs/sbx-model.js';
 
 test('every kind has one class, as xbind maps it', () => {
@@ -130,4 +131,101 @@ test('a few thousand rows: every figure, filter, group and order', () => {
   assert.equal(a.total, 5000);
   assert.ok(f.length > 0 && g.length === 900);
   assert.ok(rows.length > GROUP_AT);
+});
+
+// the chart's ranges (the follow-up to D323): the minute series xbind keeps
+// from its start, an hour or a day of it, or 3 minutes of the 2-second one
+const MIN = 60e3;
+const pt = (t, apps, terminals = 0, sub = 0) => ({ t, apps, terminals, sub });
+function dayLong(now, minutes, sinceMinutesAgo = minutes) {
+  const series = [];
+  for (let i = minutes - 1; i >= 0; i--) series.push(pt(now - (i + 1) * MIN, 2 + (i % 5), i % 3, i === 70 ? 9 : 0));
+  return { intervalSec: 60, since: now - sinceMinutesAgo * MIN, points: series.length, series };
+}
+
+test('ranges: the default is an hour with the long series, 3 minutes without', () => {
+  assert.deepEqual(RANGES.map((r) => [r.id, r.word]), [['3m', '3 min'], ['1h', '1 h'], ['24h', '24 h']]);
+  const withLong = { cur: pt(1, 1), series: [], long: { intervalSec: 60, since: 0, points: 0 } };
+  const old = { cur: pt(1, 1), series: [] };
+  assert.equal(rangeOf('', withLong).id, '1h');
+  assert.equal(rangeOf('', old).id, '3m');
+  assert.equal(rangeOf('24h', withLong).id, '24h');
+  assert.equal(rangeOf('24h', old).id, '3m', 'a long range from an older xbind falls back');
+  assert.equal(rangeOf('3m', withLong).id, '3m');
+  assert.equal(rangeOf('bogus', withLong).id, '1h');
+  assert.equal(everyWords(RANGES[0], { intervalSec: 2 }), 'a point every 2 s');
+  assert.equal(everyWords(RANGES[1], {}), 'a point a minute');
+});
+
+test('windows: an hour of a day, the count now last; a range xbind is younger than starts at its start', () => {
+  const now = Date.parse('2026-12-13T23:00:00Z');
+  const a = { cur: pt(now, 5, 1, 0), intervalSec: 2, series: [pt(now - 4000, 4), pt(now - 2000, 5)], long: dayLong(now, 1440) };
+  const hour = windowOf(a, RANGES[1]);
+  assert.equal(hour.pts.length, 61, 'sixty minute points and the count now');
+  assert.equal(hour.pts[hour.pts.length - 1].t, now);
+  assert.equal(hour.start, now - 60 * MIN);
+  assert.equal(hour.partial, false);
+  const day = windowOf(a, RANGES[2]);
+  assert.equal(day.pts.length, 1441, 'the 1440 minute points (the oldest exactly a day old) and the count now');
+  assert.equal(day.partial, false);
+  const short = windowOf(a, RANGES[0]);
+  assert.equal(short.pts.length, 2);
+  assert.equal(short.partial, true, 'the 2-second sampler started 4 s ago');
+  assert.equal(short.span, 4000, 'drawn over what there is, from its first point');
+  const seconds = windowOf({ cur: pt(now, 6), intervalSec: 2, series: [], long: { intervalSec: 60, since: now - 12000, points: 1, series: [pt(now - 12000, 0)] } }, RANGES[1]);
+  assert.deepEqual([seconds.pts.length, seconds.start, seconds.span, seconds.fromStart], [2, now - 12000, 12000, true], 'xbind 12 s old: its first point to now, the whole width');
+  // xbind started 10 minutes ago: the hour and the day start at its first point
+  const young = { cur: pt(now, 3), intervalSec: 2, series: [], long: dayLong(now, 10) };
+  for (const r of [RANGES[1], RANGES[2]]) {
+    const w = windowOf(young, r);
+    assert.equal(w.partial, true);
+    assert.equal(w.fromStart, true);
+    assert.equal(w.start, now - 10 * MIN);
+    assert.equal(w.since, now - 10 * MIN);
+    assert.equal(w.span, 10 * MIN);
+    assert.equal(w.pts.length, 11);
+  }
+  const at = (t) => new Date(t).toISOString().slice(11, 16);
+  assert.equal(captionOf(RANGES[1], hour, a, at), 'last hour, a point a minute');
+  assert.equal(captionOf(RANGES[2], day, a, at), 'last 24 hours, a point a minute');
+  assert.equal(captionOf(RANGES[1], windowOf(young, RANGES[1]), young, at), 'since 22:50, when this xbind started, a point a minute');
+  assert.equal(captionOf(RANGES[0], short, a, at), 'since 22:59, a point every 2 s');
+  const full = { cur: pt(now, 1), intervalSec: 2, series: Array.from({ length: 90 }, (_, i) => pt(now - (89 - i) * 2000, 1)) };
+  assert.equal(captionOf(RANGES[0], windowOf(full, RANGES[0]), full, at), 'last 3 minutes, a point every 2 s');
+  assert.deepEqual(windowOf(null, RANGES[1]).pts, []);
+});
+
+test('the peak: the most at once in the range, at the latest time it was reached', () => {
+  assert.equal(peakOf([]), null);
+  assert.deepEqual(peakOf([pt(1, 2), pt(2, 5, 1), pt(3, 1), pt(4, 4, 2), pt(5, 0)]), { n: 6, t: 4 });
+  const now = Date.parse('2026-12-13T23:00:00Z');
+  const a = { cur: pt(now, 2), intervalSec: 2, series: [], long: dayLong(now, 1440) };
+  // the spike (9 sub-sandboxes, 71 minutes ago) is in the day, not in the hour
+  const dayPeak = peakOf(windowOf(a, RANGES[2]).pts), hourPeak = peakOf(windowOf(a, RANGES[1]).pts);
+  assert.equal(dayPeak.t, now - 71 * MIN);
+  assert.ok(dayPeak.n > hourPeak.n);
+  assert.ok(hourPeak.t >= now - 60 * MIN);
+});
+
+test('the day\'s points: asked once a long range is drawn and xbind keeps them, then at most once a minute', () => {
+  let clock = 1000;
+  const c = new LongCache(() => clock);
+  assert.equal(c.need('', undefined), false, 'nothing to go by: nothing asked');
+  assert.equal(c.need('', { cur: pt(1, 1), series: [], long: { intervalSec: 60, since: 7, points: 2 } }), true, "the poll's summary says xbind keeps them: asked");
+  const withPoints = { cur: pt(5, 1), series: [], long: { intervalSec: 60, since: 7, points: 2, series: [pt(1, 1), pt(2, 2)] } };
+  const got = c.take(withPoints);
+  assert.equal(got.long.series.length, 2);
+  const bare = { cur: pt(6, 1), series: [], long: { intervalSec: 60, since: 7, points: 2 } };
+  assert.equal(c.need('', bare), false, 'kept for a minute');
+  assert.equal(c.take(bare).long.series.length, 2, 'an answer without them is merged with the last ones');
+  assert.equal(c.need('3m', bare), false, 'not for the short range');
+  clock += 55000;
+  assert.equal(c.need('1h', bare), true, 'a minute on: asked again');
+  clock -= 50000;
+  const restarted = { cur: pt(9, 1), series: [], long: { intervalSec: 60, since: 99, points: 1 } };
+  assert.equal(c.need('1h', restarted), true, 'a new since: xbind restarted');
+  assert.equal(c.merge(restarted).long.series, undefined, "another start's points are never merged in");
+  const old = { cur: pt(9, 1), series: [] };
+  assert.equal(c.need('1h', old), false, 'an older xbind has none to ask for');
+  assert.equal(c.take(old), old);
 });
