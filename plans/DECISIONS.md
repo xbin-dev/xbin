@@ -5503,3 +5503,43 @@ here: cut from the old end, never reword.
   - Open: Gemini still refuses the workspace root and `$HOME` to its file
     tools; issue K itself, and the template's wiring against a live box,
     were checked in a rig and by unit tests, not in a running xbind.
+- **D313 — Live marks: one line for work in the background, one rule for
+  what waits for you** (2026-12-13; the owner: "it would be nice if UI
+  elements that require user action or are 'active' had some consistent
+  feature across the UI, eg when a tile agent is working the subagent
+  thing in the conversation could have a similar ping bar as we have in
+  the tile indicating some background process that is related is running,
+  not just the working.. counter").
+  - `theme.css` has `.bx-working` (a 2px line that keeps moving along the
+    element's top edge; `.agent` puts it in the agent field) and
+    `.bx-needs-you` (a warning rule on the left edge over the warning's
+    tint); `/vendor/bx-live.js` carries the same rules for shadow roots,
+    and a test keeps the two identical. Both go beside the words that
+    name the state, never instead of them.
+  - The design rules said "nothing loops" while the tile's agent strip
+    (D301) and the load bar (D298) each had a moving line of their own.
+    Rule 10 now names the one sanctioned loop instead of leaving two
+    unwritten exceptions; a third look for the same state is what this
+    entry exists to stop.
+  - The line is a background that moves, not a box that is translated: an
+    element that takes the class needs no `overflow` rule. The waiting
+    rule is a background too, since the focus halo is the box-shadow.
+  - Rejected: a pulsing dot (rule 4 and 10; it says "alive", not "work is
+    going on for this"), a spinner, a new token for the line's colour
+    (the accent and the agent field say who works).
+- **D314 — A path is not a word about a model** (2026-12-13; from the
+  owner's screenshot of a demo: Codex ended at once with "unexpected
+  status 404 Not Found: this relay serves /v1/chat/completions,
+  /v1/completions and /v1/…"). D244 translates a Responses call for an
+  upstream that says it has no such route, and takes a refusal that
+  speaks of a model for the model's (a caller can provoke one). The
+  demo's relay answers an unknown route with the list of the routes it
+  has, `/v1/models` among them, so its "no such route" read as a refusal
+  of the model and went to Codex as it was. `routeMissing` now leaves
+  out what looks like a path or a URL before it looks for the word.
+  - What a caller can provoke is unchanged: a refusal is the upstream's
+    own body, and nothing is remembered until a translated call worked.
+  - The screenshot cuts the relay's sentence after "/v1/"; that it ends in
+    "models" is my reading of why xbind passed the 404 on (it passes one
+    on only when the body has the word), not something I saw.
+

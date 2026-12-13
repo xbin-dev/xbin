@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -127,12 +128,24 @@ func (m *wireMemo) forget(name string) {
 // shape the upstream words it (OpenAI's {"error": {…}}, Ollama's
 // {"error": "model … not found"}, vLLM's {"object": "error", "message":
 // …}); a caller can provoke one, so it must never read as "no route".
+//
+// A path is not a word about a model: a gateway that answers an unknown
+// route with the list of the ones it has ("this relay serves
+// /v1/chat/completions, /v1/completions and /v1/models") says exactly
+// "no such route", and Codex could not run on it while "/v1/models" read
+// as a refusal of the model (D314). So what looks like a path or a URL is
+// left out before the body is searched; "model … not found" in any of the
+// shapes above has the word outside one.
 func routeMissing(status int, body []byte) bool {
 	if status != http.StatusNotFound && status != http.StatusMethodNotAllowed && status != http.StatusNotImplemented {
 		return false
 	}
-	return !bytes.Contains(bytes.ToLower(body), []byte("model"))
+	return !bytes.Contains(pathLike.ReplaceAll(bytes.ToLower(body), nil), []byte("model"))
 }
+
+// pathLike is a path or the rest of a URL in an upstream's words: a slash
+// and what follows it up to the next space, quote or bracket.
+var pathLike = regexp.MustCompile(`/[a-z0-9._~%:@/-]*`)
 
 // ResponsesViaChat answers w one Responses request (body) by a chat
 // completion made through plane at t: the request rewritten for

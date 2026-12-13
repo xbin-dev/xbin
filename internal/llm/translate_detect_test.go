@@ -137,3 +137,55 @@ func TestResponsesDetectionRemembersWhatWorked(t *testing.T) {
 		t.Fatalf("responsesVia upstream after a detection: %d, view %v", a.code, view())
 	}
 }
+
+// covers D314 — a gateway's "no such route" that lists the routes it has
+// names /v1/models, and that read as a refusal of the model: its 404 went
+// to the caller as it was, and Codex (which speaks Responses alone) could
+// not run on a chat-only relay. A path is not a word about a model; a
+// refusal that speaks of the model outside a path is still the model's.
+func TestRouteMissingReadsPathsAsPaths(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		status int
+		body   string
+		want   bool
+	}{
+		{"a relay listing its routes", 404, `{"error":{"message":"this relay serves /v1/chat/completions, /v1/completions and /v1/models","type":"invalid_request_error"}}`, true},
+		{"a route list with a full URL", 404, `no handler for POST https://llm.example.com/v1/responses; see https://llm.example.com/v1/models`, true},
+		{"a bare not found", 404, `{"detail":"Not Found"}`, true},
+		{"method not allowed", 405, `Method Not Allowed`, true},
+		{"OpenAI's model refusal", 404, `{"error":{"message":"The model 'nope' does not exist or you do not have access to it.","code":"model_not_found"}}`, false},
+		{"Ollama's model refusal", 404, `{"error":"model 'nope' not found, try pulling it first"}`, false},
+		{"a model with a slash in its name", 404, `{"error":"model 'acme/nope' not found"}`, false},
+		{"a refusal that names the model and a path", 404, `{"error":"unknown model for /v1/responses"}`, false},
+		{"a refusal that is no route error", 400, `this relay serves /v1/chat/completions`, false},
+	} {
+		if got := routeMissing(c.status, []byte(c.body)); got != c.want {
+			t.Errorf("%s: routeMissing(%d, %q) = %v, want %v", c.name, c.status, c.body, got, c.want)
+		}
+	}
+}
+
+// covers D314, end to end: a Responses call to an upstream whose only
+// answer to /responses is that route list is served by translation.
+func TestResponsesOnARelayThatListsItsRoutes(t *testing.T) {
+	r := newRig(t, "")
+	up := newUpstream(t)
+	up.mu.Lock()
+	up.fail = func(w http.ResponseWriter, req *http.Request) bool {
+		if strings.HasSuffix(req.URL.Path, "/responses") {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"error":{"message":"this relay serves /v1/chat/completions, /v1/completions and /v1/models"}}`)
+			return true
+		}
+		return false
+	}
+	up.mu.Unlock()
+	r.addUpstream("main", up, nil)
+	r.must(200, pOwner, "PUT", "/llm/config", map[string]any{"people": "everyone"})
+	a := r.do(pUser("bob"), "POST", "/llm/v1/responses", map[string]any{"model": "main/gpt-5", "input": "x"})
+	if a.code != 200 {
+		t.Fatalf("a Responses call on a relay that lists its routes: %d %s, want it translated to a chat completion", a.code, a.body)
+	}
+}

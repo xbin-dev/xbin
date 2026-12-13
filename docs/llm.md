@@ -139,8 +139,10 @@ know which wire a provider has.
 - **Found by itself.** With `responsesVia: "auto"` (the default) a
   Responses call is sent to the upstream's own `/responses`; when it
   answers that it has no such route — a `404`, `405` or `501` whose own
-  body doesn't speak of a model, judged as the upstream sent it — the call
-  is made again as a chat completion. Only when that translated call
+  body doesn't speak of a model, judged as the upstream sent it (a path
+  or a URL in it, like the `/v1/models` of a gateway that lists the routes
+  it has, is not a word about a model) — the call is made again as a chat
+  completion. Only when that translated call
   **works** is it remembered, for that model, for ten minutes (then the
   upstream is asked again): a refusal alone is something any caller can
   provoke by naming a model the upstream doesn't have, and must never

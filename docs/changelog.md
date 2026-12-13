@@ -245,6 +245,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   ([design.md](/docs/design.md) rule 10 and §Components, "Live marks");
   it is still under reduced motion. Nothing changes for a tile that uses
   neither class.
+- llm connector: **a gateway that answers an unknown route with the list
+  of its routes is found to be chat-only** (D314). With `responsesVia:
+  "auto"` a Responses call is translated to a chat completion when the
+  upstream says it has no such route — a `404`, `405` or `501` that
+  doesn't speak of a model. A relay answering `/responses` with "this
+  relay serves /v1/chat/completions, /v1/completions and /v1/models"
+  named `/v1/models`, which read as a refusal of the model: its `404` went
+  to the caller as it was, and Codex (which speaks Responses alone) failed
+  on its first call with "unexpected status 404 Not Found". A path or a
+  URL in the upstream's words is no longer taken for a word about a model.
+  Nothing to set; an upstream with `responsesVia: "chat"` or `"upstream"`
+  is served as before ([llm.md](/docs/llm.md) §Found by itself).
 
 ## 2026-12-12
 
