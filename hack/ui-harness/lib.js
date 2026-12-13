@@ -213,8 +213,11 @@ function checker(name) {
   const file = `${OUT}/${name}.txt`;
   fs.writeFileSync(file, '');
   const fails = [];
-  const check = (cond, msg) => { fs.appendFileSync(file, `${cond ? 'PASS' : 'FAIL'} ${msg}\n`); if (!cond) fails.push(msg); };
-  const skip = (msg) => { fs.appendFileSync(file, `SKIP ${msg}\n`); log(`SKIP ${name}: ${msg}`); };
+  // one line a check, always: the runner counts a file only when every line of it is a PASS/FAIL/SKIP line (all.js
+  // checks()), so a message that quoted a page's text with a line break in it took the whole pass's tally to 0
+  const line = (msg) => String(msg).replace(/\s*[\r\n]+\s*/g, ' ⏎ ');
+  const check = (cond, msg) => { fs.appendFileSync(file, `${cond ? 'PASS' : 'FAIL'} ${line(msg)}\n`); if (!cond) fails.push(msg); };
+  const skip = (msg) => { fs.appendFileSync(file, `SKIP ${line(msg)}\n`); log(`SKIP ${name}: ${msg}`); };
   const done = () => { if (fails.length) throw new Error(`${name}: ${fails.length} check(s) failed:\n  ${fails.join('\n  ')}`); };
   return { check, skip, done };
 }
