@@ -856,6 +856,18 @@ it lists only the scopes the server will honour for you on that tile):
   no door; switch `terminals` or `agents` off (`bx llm sessions`) to keep
   the connector out of sessions altogether.
 
+A session a terminal's **own token** opens (`bx agent run` in it) never
+gets a scope that terminal doesn't reach: with none named it gets the
+terminal's own — not the person's default, which may be wider — and a
+wider one asked for is the terminal's instead (offline, one of the tile
+owner's sets under the owner's network, and anything under host
+networking count as within; host networking itself is never a token's).
+So a terminal you narrowed to run something untrusted can't widen its
+own reach by starting an agent beside it. It gets no GPU the terminal
+hasn't either, and one terminal opens at most 20 such sessions a minute,
+with 16 open at a time ([overview](/docs/overview/09-terminals.md)
+§Agent sessions).
+
 Note the contrast: a **terminal** on a personal tile defaults to public-
 internet egress (you usually want to `git clone`, `go get`, `npm i`) — or
 to the owner's personal network where they have one — on an org tile to

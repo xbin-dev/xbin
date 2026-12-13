@@ -434,7 +434,10 @@ func TestAgentSessionGatesAndFailures(t *testing.T) {
 	m.BxPath = bxBin
 
 	// a terminal token drives its OWN tile's sessions; another tile's, no
-	termTok := auth.Principal{Component: "apps/x", UserID: "alice", Via: "terminal",
+	// (the token is a live terminal's: sessiontoken.go)
+	shell := fakeSession(t, m, "alice", "apps/x")
+	shell.token, shell.Net = "tok-alice-shell", NetNone
+	termTok := auth.Principal{Component: "apps/x", UserID: "alice", Via: "terminal", TermRef: auth.TerminalRef(shell.token),
 		User: &users.User{ID: "alice", Role: "user", Tiles: map[string]string{"apps/x": users.LevelTerminal}}}
 	info, code, err := m.OpenAgent(termTok, "apps/x", "", "fake", "yolo", "", "", nil)
 	if err != nil || code != 200 || info.Mode != "yolo" {
@@ -453,8 +456,8 @@ func TestAgentSessionGatesAndFailures(t *testing.T) {
 	}
 	// the browser session of the same user sees and drives it (same home)
 	alice := auth.Principal{UserID: "alice", Via: "session", User: termTok.User}
-	if rows := m.ListFor("alice", "", alice.CanTerminalTileVia); len(rows) != 1 || rows[0].ID != info.ID {
-		t.Fatalf("alice's directory: %+v", rows)
+	if rows := m.ListFor("alice", "", alice.CanTerminalTileVia); len(rows) != 2 || rows[0].ID != shell.ID || rows[1].ID != info.ID {
+		t.Fatalf("alice's directory (her terminal, and the session it opened): %+v", rows)
 	}
 	if err := m.MayDrive(info.ID, alice); err != nil {
 		t.Fatalf("alice drives: %v", err)

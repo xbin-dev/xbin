@@ -10,6 +10,33 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-13
+
+- agent sessions: **a session a terminal's own token opens (`bx agent
+  run` in a shell, `POST /api/xbin/term/sessions` with its `XBIN_TOKEN`)
+  never has more than that terminal.** Until now it got its *person's*
+  pickers: with no `net` named, the person's default scope — the org
+  network, internet — even from a terminal they had narrowed to one
+  network set or to offline, and any `net` or `gpu` their account allowed.
+  Code in a narrowed terminal could so start a wider sibling on the same
+  tile and drive it. Now: no `net` named takes the terminal's scope; a
+  scope the terminal doesn't reach runs on the terminal's own instead
+  (offline, one of the tile owner's sets under the owner's network, and
+  anything under host networking count as within); a GPU the terminal
+  hasn't is dropped. The session's row says what it got. A terminal on
+  its tile's default scope — the usual case — sees no change. Who may
+  open sessions is unchanged; the person's own sessions (web, app) are
+  unchanged. (The home was already capped so, D255.) Restarting such a
+  session with the terminal's token applies the same rule.
+- agent sessions: **limits on what one terminal's token opens**: at most
+  16 of the agent sessions it opened open at a time, and 20 opened a
+  minute (restarts with the token count). One more is `429` with the API's
+  error shape saying which limit — with `Retry-After` for the per-minute
+  one; `bx agent run` prints it. `bx agent ls` / `bx agent stop <id>`
+  free a slot. Sessions started from xbin on the web or the app have
+  neither limit (a person's 32 sessions still apply, as before).
+  ([protocol/agents.md](/docs/protocol/agents.md) `POST /term/sessions`)
+
 ## 2026-12-12
 
 - agent sessions: **an OpenCode session with internet no longer stalls or

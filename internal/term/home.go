@@ -342,15 +342,8 @@ func (m *Manager) homePlanFor(p auth.Principal, tile string, keep bool) homePlan
 // minted for — the shell `bx agent` runs in — is on tile, is that
 // person's, and has the real home.
 func (m *Manager) minterHasRealHome(p auth.Principal, tile string) bool {
-	if p.TermRef == "" {
-		return false
-	}
-	for _, s := range m.sorted() {
-		if s.token != "" && auth.TerminalRef(s.token) == p.TermRef {
-			return s.homeKey == HomeKey(p) && m.tileOf(s) == tile && s.home.plan.mode == HomeOwn
-		}
-	}
-	return false
+	s := m.minterOf(p) // sessiontoken.go
+	return s != nil && s.homeKey == HomeKey(p) && m.tileOf(s) == tile && s.home.plan.mode == HomeOwn
 }
 
 // HistoryHomeFilter answers, for a session's own token (a terminal's or
@@ -363,19 +356,12 @@ func (m *Manager) minterHasRealHome(p auth.Principal, tile string) bool {
 // that home held. nil: anyone else (the person's own credential), no
 // filter. A token whose session is gone reads nothing.
 func (m *Manager) HistoryHomeFilter(p auth.Principal) func(HistoryMeta) bool {
-	if p.Via != "terminal" || p.Component == "" {
+	if !sessionToken(p) {
 		return nil
 	}
-	fresh, found := false, false
-	if p.TermRef != "" {
-		for _, s := range m.sorted() {
-			if s.token != "" && auth.TerminalRef(s.token) == p.TermRef {
-				fresh, found = s.home.plan.guarded && s.home.plan.mode == HomeFresh, true
-				break
-			}
-		}
-	}
-	return func(h HistoryMeta) bool { return found && keepsHome(h.Home) == fresh }
+	s := m.minterOf(p) // sessiontoken.go
+	fresh := s != nil && s.home.plan.guarded && s.home.plan.mode == HomeFresh
+	return func(h HistoryMeta) bool { return s != nil && keepsHome(h.Home) == fresh }
 }
 
 // refusedUnasked answers a terminal's dial that says its client asks which
