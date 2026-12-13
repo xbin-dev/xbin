@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"maps"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -19,7 +18,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/jsonc"
 
 	"github.com/xbin-dev/xbin/internal/util"
@@ -568,7 +566,7 @@ func (r *Registry) Rescan() error {
 	r.reads, r.scanned = sc.reads, [2]int{len(sc.dirs), sc.opened}
 
 	ws := WorkspaceManifest{Schema: 1}
-	if b, err := os.ReadFile(filepath.Join(r.Root, "xbin.json")); err == nil {
+	if b, err := readWorkspaceManifest(r.Root); err == nil { // never during xbind's own write of it (wsfile.go)
 		if err := jsonc.Unmarshal(b, &ws); err != nil {
 			return fmt.Errorf("workspace xbin.json: %w", err)
 		}
@@ -802,7 +800,11 @@ func (r *Registry) ImportMapFor(c *Component) map[string]string {
 }
 
 // MutateWorkspace applies fn to the workspace manifest and persists it as
-// formatted JSON. Used for grant changes; the file is machine-managed.
+// formatted JSON. Used for grant changes; the file is machine-managed. It
+// is written in place through a journal (wsfile.go): a write that fails
+// before the journal holds the change is undone in memory too and its
+// error returned; once the journal holds it, the change is in effect (a
+// failure after that is logged, and the file finished at the next read).
 //
 // A change that would add a row about a sealed component that the file may
 // not hold (sealedRows) is undone and refused with a *SealedRowError: this
@@ -867,8 +869,21 @@ func (r *Registry) MutateWorkspaceWhen(when func(component func(path string) (*C
 		}
 	}
 	b, err := jsonMarshalIndent(r.workspace)
-	if err != nil {
-		return err
+	if err == nil {
+		// in place, through a journal (wsfile.go, D308): open terminals keep
+		// reading it, and a crash leaves the old manifest or this one
+		var committed bool
+		if committed, err = writeWorkspaceManifest(r.Root, b); committed {
+			if err != nil {
+				slog.Warn("workspace xbin.json: the change is in its journal and in effect; the file is finished at the next read", "err", err)
+			}
+			return nil
+		}
 	}
-	return fsutil.WriteFileAtomic(filepath.Join(r.Root, "xbin.json"), b, 0o644)
+	// nothing was written: the manifest in effect stays as it was
+	var prev WorkspaceManifest
+	if uerr := json.Unmarshal(snap, &prev); uerr == nil {
+		r.workspace = prev
+	}
+	return err
 }

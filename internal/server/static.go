@@ -490,8 +490,14 @@ func isChrome(path string) bool {
 }
 
 // pathAllowed blocks serving reserved trees and internals through /c/.
+// The workspace manifest (the root's xbin.json) is no tile's file: it is
+// the whole grant and binding topology, which restricted terminals see
+// redacted (D40), and the legacy plane served it to a credential-less
+// subresource request; nor is it read while xbind rewrites it in place
+// (registry wsfile.go, D308). Asked for, or reached through a link, it is
+// refused.
 func pathAllowed(cleaned string) bool {
-	if cleaned == "" {
+	if cleaned == "" || cleaned == "xbin.json" {
 		return false
 	}
 	first := strings.Split(cleaned, "/")[0]

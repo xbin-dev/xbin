@@ -365,6 +365,15 @@ func (st *State) stepRegistry() error {
 		return err
 	}
 	st.Sealed = set
+	// A write of the workspace manifest a stop interrupted is finished from
+	// its journal before the first read of it (registry wsfile.go, D308):
+	// after the privilege drop, so a file it makes is the owner's. The
+	// registry's every read and write would finish it too; this says so in
+	// the log at boot. A journal that can't be copied (a read-only
+	// workspace) is what the registry reads in the file's place.
+	if err := registry.RecoverWorkspaceManifest(st.WS); err != nil {
+		slog.Warn("boot: workspace xbin.json", "err", err)
+	}
 	reg, err := registry.OpenSealed(st.WS, set.Registry)
 	if err != nil {
 		return err

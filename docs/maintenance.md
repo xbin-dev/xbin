@@ -664,12 +664,19 @@ signals and the exit code; everything else is `boot.Run(ctx, cfg)`.
   ignored by the workspace watcher). `WriteFileAtomicIn` creates the parent
   first. A plain `os.WriteFile` is for content that is not state: a
   scaffold file being seeded, a clone's rewritten source. A file xbind
-  generates at the workspace root for terminals to read (`go.work`, a
-  restricted view's copy) is rewritten with `fsutil.WriteFileInPlace`
-  instead, only when it changed: the terminal read guard allows a root
-  file by its inode, so one renamed over it is unreadable in every open
-  session (isolation.md → read guard). Only a file whose next generation
-  repairs a torn write may be written so.
+  changes at the workspace root while terminals read it is rewritten with
+  `fsutil.WriteFileInPlace` instead, only when it changed: the terminal
+  read guard allows a root file by its inode, so one renamed over it is
+  unreadable in every open session (isolation.md → read guard). The write
+  is never truncated first (one write, padded with newlines to the old
+  length, then cut), but it isn't atomic, so only two kinds of file may be
+  written so: one whose next generation repairs a torn write (`go.work`,
+  a restricted view's copy), and the workspace `xbin.json`, which goes
+  through its journal (`internal/registry/wsfile.go`: the whole manifest
+  to `.xbin/xbin.json.journal` first, finished from there after a crash
+  before the registry is opened). xbind's own reads of either take the
+  same lock as its writes; nothing else in xbind reads the manifest file
+  (the registry's copy: `Workspace`, `ImportMapFor`).
 - **The broker is being split into planes** (D63). `internal/obs` was
   the first: tile status reports, per-user prefs and backend logs as a
   `Plane` whose fields are exactly the answers it needs from the rest

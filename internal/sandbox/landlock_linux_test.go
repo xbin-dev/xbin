@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
+	"github.com/xbin-dev/xbin/internal/registry"
 )
 
 // TestReadGuardKernelInstall applies the real Landlock read guard in a child
@@ -149,7 +150,9 @@ func TestReadGuardChild(t *testing.T) {
 // the next one (an agent found the workspace go.work unreadable right after
 // adding a Go tile regenerated it). One rewritten IN PLACE keeps its inode,
 // and with it the rule: readable, with the new content — how xbind writes the
-// root go.work (fsutil.WriteFileInPlace). Nor is anything readable that
+// root go.work (fsutil.WriteFileInPlace), and the workspace manifest, which
+// a change through the registry's own writer (journal, then in place; D308)
+// leaves readable with the change in it. Nor is anything readable that
 // appears at the root only after the session started: a new root file, or a
 // file in a new top-level directory.
 func TestReadGuardRootFileRewrite(t *testing.T) {
@@ -167,6 +170,9 @@ func TestReadGuardRootFileRewrite(t *testing.T) {
 	must(os.WriteFile(filepath.Join(root, ".xbin", "token"), []byte("SECRET"), 0o600))
 	must(os.WriteFile(filepath.Join(root, "replaced"), []byte("v1"), 0o644))
 	must(os.WriteFile(filepath.Join(root, "inplace"), []byte("v1"), 0o644))
+	must(os.WriteFile(filepath.Join(root, "xbin.json"), []byte(`{"schema":1}`), 0o644))
+	reg, err := registry.Open(root)
+	must(err)
 
 	cmd := exec.Command(os.Args[0], "-test.run=^TestReadGuardRewriteChild$", "-test.v")
 	cmd.Env = append(os.Environ(), "XBIN_READGUARD_REWRITE_CHILD=1", "XBIN_READGUARD_ROOT="+root)
@@ -209,6 +215,9 @@ func TestReadGuardRootFileRewrite(t *testing.T) {
 	must(os.WriteFile(filepath.Join(root, "created"), []byte("v2"), 0o644))
 	must(os.MkdirAll(filepath.Join(root, "newtile"), 0o755))
 	must(os.WriteFile(filepath.Join(root, "newtile", "f"), []byte("v2"), 0o644))
+	must(reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
+		ws.ImportMap = map[string]string{"probe": "/c/apps/a/probe.js"}
+	}))
 	_, _ = stdin.Write([]byte("go\n"))
 	for sc.Scan() {
 		fmt.Fprintln(&out, sc.Text())
@@ -227,8 +236,14 @@ func TestReadGuardRootFileRewrite(t *testing.T) {
 		t.Errorf("what appears at the workspace root after the session started was readable in it: " +
 			"docs/isolation.md (read guard, Collateral) says it is not")
 	}
+	if !strings.Contains(got, "manifest=changed\n") {
+		t.Errorf("the workspace manifest, changed through the registry's writer, must stay readable with the change in a session started before it")
+	}
 	if !strings.Contains(got, "secret=EACCES\n") {
 		t.Errorf(".xbin must stay unreadable")
+	}
+	if j := registry.ManifestJournal(root); filepath.Dir(j) != filepath.Join(root, ".xbin") {
+		t.Errorf("the manifest's journal %s is not under .xbin, which no terminal reads", j)
 	}
 }
 
@@ -262,15 +277,25 @@ func TestReadGuardRewriteChild(t *testing.T) {
 			return err.Error()
 		}
 		defer unix.Close(fd)
-		var b [64]byte
+		var b [4096]byte
 		n, _ := unix.Read(fd, b[:])
 		return string(b[:max(n, 0)])
+	}
+	manifest := func() string {
+		switch m := read("xbin.json"); {
+		case strings.Contains(m, `"probe"`):
+			return "changed"
+		case m == "EACCES":
+			return m
+		default:
+			return "unchanged " + strings.Join(strings.Fields(m), "")
+		}
 	}
 	fmt.Printf("before: replaced=%s inplace=%s\n", read("replaced"), read("inplace"))
 	fmt.Println("REWRITE-READY")
 	var b [1]byte
 	_, _ = unix.Read(0, b[:])
-	fmt.Printf("replaced=%s\ninplace=%s\ncreated=%s\nnewtile=%s\nsecret=%s\n", read("replaced"), read("inplace"),
-		read("created"), read(filepath.Join("newtile", "f")), read(filepath.Join(".xbin", "token")))
+	fmt.Printf("replaced=%s\ninplace=%s\ncreated=%s\nnewtile=%s\nmanifest=%s\nsecret=%s\n", read("replaced"), read("inplace"),
+		read("created"), read(filepath.Join("newtile", "f")), manifest(), read(filepath.Join(".xbin", "token")))
 	os.Exit(0)
 }
