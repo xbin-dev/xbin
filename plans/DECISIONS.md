@@ -5401,3 +5401,54 @@ here: cut from the old end, never reword.
     primary, not the terminal's; where an admin switched the LLM
     connector off for terminals and on for agents, a terminal reaches it
     through an agent it opens (metered to the same person).
+
+- **D312 — In a sandbox, a coding agent doesn't ask about what the sandbox
+  bounds** (2026-12-13; the owner: "OpenCode still asks for permissions.
+  Either we should run OpenCode in some skip-permissions mode (it's in an
+  apparently really strong sandbox anyways), or in its default config
+  allow the reads it needs by default (also apply to other supported
+  harnesses if relevant)". His run stopped three times for a click:
+  OpenCode's `external_directory` asks for the workspace root, the SDK and
+  `/tmp`.) Outside the tile, xbind's sandbox shows only its own things:
+  the workspace read-only but for the tile and `$HOME`, its secrets
+  masked, the SDK bound read-only, `/tmp`, and a root layer that is the
+  session's. In a sandboxed session xbind says so to the harness at
+  session start, in the harness's own setting, rendered from this
+  install's paths (`sdk/acp/reach.go`: `Provider.Reach`, `ReachSetup`,
+  `SandboxDirs.Confined`; `internal/term/agentreach.go`):
+  - **OpenCode**: `OPENCODE_PERMISSION` allowing `external_directory`
+    everywhere (read from 1.18.32: merged over the whole config's
+    permission, last). A variable of its own, so the LLM connector's
+    `OPENCODE_CONFIG_CONTENT` is untouched. Writes are covered too, as
+    its one permission covers both: a write the sandbox doesn't allow
+    fails, one it allows stays in the session's layers.
+  - **Claude Code**: `Read(//**)` in `_meta.claudeCode.options.allowedTools`
+    (merged with the catalog's thinking option), and the workspace root,
+    the binds, `/tmp` and `$HOME` as ACP `additionalDirectories`, sent
+    only to an agent that advertises them.
+  - **Codex**: `$HOME` as a writable root; it already reads everywhere
+    and writes `/tmp`, and its adapter makes additional directories
+    writable roots, so a read-only bind is never given.
+  - **Gemini CLI**: `--include-directories` for the binds and `/tmp`
+    only: its search without a path walks every include directory, and
+    one that doesn't exist fails its start.
+  - Not a bypass: modes are unchanged, writes ask as each mode says,
+    OpenCode's `.env` asks and its plan agent's edit deny stay, a
+    person's own Claude Code deny and ask rules win, and with isolation
+    off nothing is rendered. Each was checked against the pinned binary
+    offline, with a scripted endpoint and no model.
+  - Rejected: **a skip-permissions or yolo mode** (it removes asks people
+    chose, and Explicit modes stay explicit, D250); **the permission in
+    `OPENCODE_CONFIG_CONTENT`** (the connector's, which it would clobber
+    or be clobbered by); **the workspace root and `$HOME` for Gemini**
+    (large walks on every search).
+  - Consequences: a top-level OpenCode `permission` in a tile's or
+    person's config no longer keeps a directory asking; a narrower rule
+    after its `"*"` key, or an agent-level permission, still does.
+  - Open: Gemini still refuses the workspace root and `$HOME` to its file
+    tools; Codex's own sandbox cannot start inside xbin's, so its
+    commands still ask (issue K, plans/wsagent/real-model-feedback-2026-11-17.md),
+    and codex-acp 1.13's `read-only` mode edits inside the tile without
+    asking although the catalog treats it as the mode that asks before
+    every edit (D250/D251: to be looked at); the agent template's harness
+    sessions, which run in a sandbox manager's boxes, are not covered.

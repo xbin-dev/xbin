@@ -12,46 +12,6 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-13
 
-- workspace brief (`AGENTS.md` of a new workspace; `bx builtin update`
-  offers it to an existing one): **says the docs pages are fetched, not
-  files.** It named pages as `docs/auth.md` and `/docs/changelog.md` beside
-  one `curl` example, and a coding agent that looked for a `docs/`
-  directory and found none went and downloaded xbin's source to read them.
-- terminals, agent sessions: **the workspace's `go.work` stays readable in
-  a terminal opened before it changed.** xbind regenerates it when a Go
-  tile is added or a module's `go` line moves, and it used to do so by
-  renaming a new file over the old one. A terminal's read guard allows
-  reading each workspace-root file it found when the session started —
-  that file, not its name — so the new one read as *permission denied*:
-  every `go` command in that terminal failed (`go: open …/go.work:
-  permission denied`) until it was reopened, and a coding agent fell back
-  to a `GOWORK` of its own. xbind now rewrites `go.work` in place (a
-  restricted terminal's filtered copy too), and only when its content
-  changed. Still unreadable until the terminal is reopened: the workspace
-  `xbin.json` after xbind changes it (a grant, a network binding, a
-  tile's lifecycle state), and a tile made directly at the workspace root
-  rather than in an existing directory such as `apps/`
-  ([isolation.md](/docs/isolation.md) §Terminal isolation, read guard).
-- runtime: **the admin console says when the host should reboot into a
-  kernel it installed.** Sandboxes rest on kernel interfaces (user
-  namespaces, FUSE, OverlayFS, io_uring) where many kernel CVEs land, and a
-  fix does nothing until the host boots into it. Beside the terminal guards,
-  runtime → resources and runtime → sandboxes now show the running kernel,
-  the distribution and a reboot cell (*pending*, *none pending*, *unknown*),
-  and under the card a warning for each thing that says a reboot is due: a
-  newer kernel of the running one's kind installed (*kernel
-  6.8.0-90-generic is installed, 6.8.0-45-generic is running*),
-  `/run/reboot-required` (Debian, Ubuntu; with the packages it names), the
-  running kernel's modules gone after an in-place upgrade (Arch), NixOS's
-  current system on another kernel than it booted. xbind reads those files
-  only: it never runs the package manager, so updates available but not yet
-  installed don't show, and *none pending* is not "patched". In a container
-  it says *unknown*. `GET /api/xbin/runtime` carries it as
-  `host.hostKernel`, `GET /api/xbin/sandboxes` as
-  `health.isolation.hostKernel` ([protocol](/docs/protocol/runtime.md));
-  the existing keys are unchanged. `bx doctor` prints it in one line, a
-  pending reboot as a warning that doesn't count as a problem
-  ([isolation.md](/docs/isolation.md), "Host kernel").
 - terminals, agent sessions, tile sandboxes: **BREAKING, a security fix: a
   terminal can no longer change its mounts** (D307). An admin's tile
   terminal — which is what a coding agent runs in on a single-owner
@@ -91,7 +51,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `open_by_handle_at`, which they could not use; every filter now answers
   a call made through amd64's x32 numbering with `ENOSYS`.
 - **Security: an SSO admin could make xbind fetch from inside its network
-  and read the answer back** (every release since the SSO connection
+  and read the answer back** (D309) (every release since the SSO connection
   test, D53). The console's *Test connection* (`POST
   /auth-settings/sso/test`) fetched the issuer's discovery document and
   its `jwks_uri` with Go's default client, from any address, through any
@@ -127,7 +87,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   [protocol/users.md](/docs/protocol/users.md).
 - agent sessions: **a session a terminal's own token opens (`bx agent
   run` in a shell, `POST /api/xbin/term/sessions` with its `XBIN_TOKEN`)
-  never has more than that terminal.** Until now it got its *person's*
+  never has more than that terminal.** (D311) Until now it got its *person's*
   pickers: with no `net` named, the person's default scope — the org
   network, internet — even from a terminal they had narrowed to one
   network set or to offline, and any `net` or `gpu` their account allowed.
@@ -142,7 +102,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   unchanged. (The home was already capped so, D255.) Restarting such a
   session with the terminal's token applies the same rule.
 - agent sessions: **a limit on how fast one terminal's token opens
-  sessions**: 32 a minute (restarts with the token count), and at most 31
+  sessions** (D311): 32 a minute (restarts with the token count), and at most 31
   of the agent sessions it opened open at a time — every session a person
   may have besides the terminal itself, so nothing that worked is refused
   sooner; what is new is that sessions can't be opened and ended in a loop.
@@ -153,7 +113,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   neither limit (a person's 32 sessions still apply, as before).
   ([protocol/agents.md](/docs/protocol/agents.md) `POST /term/sessions`)
 - agent sessions: **OpenCode and Claude Code in a tile's sandbox no
-  longer stop to ask before they read anything outside the tile.**
+  longer stop to ask before they read anything outside the tile.** (D312)
   OpenCode asked you to approve each directory it read or listed outside
   its tile — the workspace root (for its `AGENTS.md`), the SDK, `/tmp`,
   the Go toolchain's sources — and Claude Code asked before each such
@@ -182,6 +142,46 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   render it (`Env`, `Args`, `Dirs`, `SessionMeta`); `Config.Dirs` go as
   `additionalDirectories` on `session/new` and `session/load` to an
   agent that advertises them.
+- terminals, agent sessions: **the workspace's `go.work` stays readable in
+  a terminal opened before it changed.** (D308) xbind regenerates it when a Go
+  tile is added or a module's `go` line moves, and it used to do so by
+  renaming a new file over the old one. A terminal's read guard allows
+  reading each workspace-root file it found when the session started —
+  that file, not its name — so the new one read as *permission denied*:
+  every `go` command in that terminal failed (`go: open …/go.work:
+  permission denied`) until it was reopened, and a coding agent fell back
+  to a `GOWORK` of its own. xbind now rewrites `go.work` in place (a
+  restricted terminal's filtered copy too), and only when its content
+  changed. Still unreadable until the terminal is reopened: the workspace
+  `xbin.json` after xbind changes it (a grant, a network binding, a
+  tile's lifecycle state), and a tile made directly at the workspace root
+  rather than in an existing directory such as `apps/`
+  ([isolation.md](/docs/isolation.md) §Terminal isolation, read guard).
+- runtime: **the admin console says when the host should reboot into a
+  kernel it installed.** (D310) Sandboxes rest on kernel interfaces (user
+  namespaces, FUSE, OverlayFS, io_uring) where many kernel CVEs land, and a
+  fix does nothing until the host boots into it. Beside the terminal guards,
+  runtime → resources and runtime → sandboxes now show the running kernel,
+  the distribution and a reboot cell (*pending*, *none pending*, *unknown*),
+  and under the card a warning for each thing that says a reboot is due: a
+  newer kernel of the running one's kind installed (*kernel
+  6.8.0-90-generic is installed, 6.8.0-45-generic is running*),
+  `/run/reboot-required` (Debian, Ubuntu; with the packages it names), the
+  running kernel's modules gone after an in-place upgrade (Arch), NixOS's
+  current system on another kernel than it booted. xbind reads those files
+  only: it never runs the package manager, so updates available but not yet
+  installed don't show, and *none pending* is not "patched". In a container
+  it says *unknown*. `GET /api/xbin/runtime` carries it as
+  `host.hostKernel`, `GET /api/xbin/sandboxes` as
+  `health.isolation.hostKernel` ([protocol](/docs/protocol/runtime.md));
+  the existing keys are unchanged. `bx doctor` prints it in one line, a
+  pending reboot as a warning that doesn't count as a problem
+  ([isolation.md](/docs/isolation.md), "Host kernel").
+- workspace brief (`AGENTS.md` of a new workspace; `bx builtin update`
+  offers it to an existing one): **says the docs pages are fetched, not
+  files.** It named pages as `docs/auth.md` and `/docs/changelog.md` beside
+  one `curl` example, and a coding agent that looked for a `docs/`
+  directory and found none went and downloaded xbin's source to read them.
 
 ## 2026-12-12
 
