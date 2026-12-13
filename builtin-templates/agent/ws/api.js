@@ -53,6 +53,8 @@ export const ws = {
   // context: what the person attached ({tile} | {screen}); the backend resolves it and answers it back on the message
   send: (run, text, clientId, context) => call(`/runs/${run}/message`, { method: 'POST', body: { text, ...(clientId ? { clientId } : {}), ...(context ? { context } : {}) } }),
   stop: (run) => call(`/runs/${run}/interrupt`, { method: 'POST', body: {} }),
+  // /compact (D316): earlier turns summarised now — 202 {queued} while a turn runs (it waits for the turn's end)
+  compact: (run) => call(`/runs/${run}/compact`, { method: 'POST', body: {} }),
   takeBack: (run, iid) => call(`/runs/${run}/inbox/${iid}`, { method: 'DELETE' }),
   // xbind's own: the full view of what a session is connected to, for this page's frame only
   fullConnection: (handle, whatIf) => call(`/api/xbin/agents/connection${q({ session: handle, whatIf })}`),

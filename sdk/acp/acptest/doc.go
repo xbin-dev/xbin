@@ -120,6 +120,10 @@
 //	env         a chunk "HOME=<home> key=<yes|no> settings=<~/.claude/settings.json
 //	            via fs/read_text_file> model=<the model option>"
 //	write       fs/write_text_file <cwd>/fake-wrote.txt
+//	commands L  (a prefix: "commands " and a comma-separated list, "none"
+//	            for none) advertises exactly those slash commands from now
+//	            on (available_commands_update, as Claude Code's
+//	            commands_changed does), then a chunk "commands: L"
 //	(default)   one agent_message_chunk "echo: <text>" — plus, for a prompt
 //	            with attachments, a description of each non-text block
 //	            ([image <type> <n>B], [resource <name> <n>B], [file <name>

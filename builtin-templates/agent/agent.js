@@ -53,6 +53,7 @@ import { ext, ctx as extCtx } from './web-ext.js';
 import './harness-web.js'; // the coding harnesses' modules (their hooks on ext)
 import './project-web.js'; // Projects' modules: the page (ext.page; atop Mine, ext.listTop), a task's chips, crumb and cards
 import './effort-chip.js'; // the composer's reasoning-effort chip beside the model (D249)
+import { typed } from './page-commands.js'; // the slash menu and xbin's own commands (D316): /compact, /clear, /stop, …
 import { LADDER as EFFORT_LADDER, word as effortWord, configOptions as effortOptions } from './model/effort.js'; // the ⚙ Config tab's default effort
 import { steerWords } from './model/harness-ask.js'; // a coding harness's queued chips
 import { clsIcon } from './classes.js'; // a class's glyph (or its admin's emoji) before its name
@@ -607,9 +608,10 @@ function renderAttach() {
 // conversation a message — while the run works it is queued and delivered at
 // its next step (the strip above the composer shows it until then); on a page
 // with a bar of its own, the page's (page-composer.js: a project's coordinator).
-// The box empties once the text is on its way (app.send, model/app.js).
+// The box empties once the text is on its way (app.send, model/app.js). An
+// exact xbin command (page-commands.js) runs here instead, and nothing is sent.
 const sent = () => { $('msg').value = ''; autosize(); };
-const send = () => sendPage(app, session.current(), $('msg').value, sent) || app.send($('msg').value, sent);
+const send = () => typed($('msg').value, sent) || sendPage(app, session.current(), $('msg').value, sent) || app.send($('msg').value, sent);
 $('send').onclick = send;
 $('clip').onclick = () => $('clipin').click();
 $('clipin').onchange = () => { addFiles($('clipin').files); $('clipin').value = ''; };

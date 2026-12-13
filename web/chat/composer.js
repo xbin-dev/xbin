@@ -17,6 +17,17 @@
  *     sending      Send waits (a message is on its way, the agent is starting)
  *     busy         a turn runs: Stop shows; Ctrl/⌘+Enter sends `interrupt`
  *     commands     the agent's slash commands [{name, description, hint}]
+ *     xbinCommands xbin's own commands this surface runs (revision 6, D316;
+ *                  /vendor/chat/commands.js): [{name, disabled}] — `disabled`
+ *                  why it can't run now ('' it can). Listed in the menu with
+ *                  an "xbin" chip, after which the agent's own; one the agent
+ *                  advertises is the agent's (its row, its text). Sending
+ *                  an exact one runs it ('bx-chat-command') and sends
+ *                  nothing; a disabled one is said instead, /help is drawn
+ *                  here. None (the default): the menu and Send as before
+ *     noun         what the surface calls a conversation, in those words
+ *                  ('conversation'; the Agent tab: 'session')
+ *     agentName    whose the advertised commands are, for /help
  *     queue        the messages that wait for the turn's end [{id, text, files}]
  *     queueHint    the words after them
  *     attach       files may go with a message (false: no button, no paste)
@@ -37,13 +48,23 @@
  *     bx-chat-stop       {}
  *     bx-chat-take-back  {id}   ('' : all of them)
  *     bx-chat-pick       {id, value}
+ *     bx-chat-command    {name, args, alias, say(text, tone)} — an exact xbin
+ *                        command was sent (the draft is emptied): the host
+ *                        runs it and says what came of it with say() — a
+ *                        line over the box (tone 'ok' | 'bad' | ''), heard by
+ *                        a screen reader (revision 6)
  *
  * Light DOM: it wears the stylesheet of the root it sits in (css.js), so the
  * Agent tab's shadow root and a tile's document style it alike.
  */
 import { LitElement, html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
-import { slashMenu, commandHint, slashText, stageFiles, fmtSize, ATTACH_LIMITS } from '/vendor/chat/ask.js';
+import { slashMenu, matchCommands, slashQuery, commandHint, slashText, stageFiles, fmtSize, ATTACH_LIMITS } from '/vendor/chat/ask.js';
+import { commandMenu, commandOf, typedCommand, helpOf, SAY } from '/vendor/chat/commands.js';
+
+// how many rows the menu offers when xbin's commands are in it (they come first: the agent's still show)
+const MENU_MAX = 12;
+const SAID_ICON = { ok: 'ok', bad: 'warning', '': 'info' };
 
 // a File's bytes as standard base64
 function base64Of(file) {
@@ -61,7 +82,9 @@ export class BxChatComposer extends LitElement {
     disabled: { type: Boolean }, sending: { type: Boolean }, busy: { type: Boolean }, attach: { type: Boolean },
     commands: { attribute: false }, queue: { attribute: false }, queueHint: { type: String }, limits: { attribute: false },
     pickers: { attribute: false }, unavailable: { attribute: false }, fit: { attribute: false },
+    xbinCommands: { attribute: false }, noun: { type: String }, agentName: { type: String },
     _sel: { state: true }, _off: { state: true }, _files: { state: true }, _note: { state: true }, _drop: { state: true },
+    _said: { state: true }, _help: { state: true },
   };
 
   constructor() {
@@ -70,6 +93,9 @@ export class BxChatComposer extends LitElement {
     this.disabled = false; this.sending = false; this.busy = false; this.attach = false;
     this.commands = []; this.queue = []; this.queueHint = ''; this.limits = ATTACH_LIMITS;
     this.pickers = []; this.unavailable = []; this.fit = null;
+    this.xbinCommands = []; this.noun = 'conversation'; this.agentName = '';
+    this._said = null; // what a command came to: {text, tone}
+    this._help = null; // /help's list (commands.js helpOf), drawn over the box until closed
     this._sel = 0; // the highlighted slash command
     this._off = false; // Escape closed the menu (until the draft changes)
     this._files = []; // staged: {name, mime, size, file}
@@ -91,7 +117,35 @@ export class BxChatComposer extends LitElement {
   /** slashItems(): the menu's commands for the draft ([] closed). */
   slashItems() {
     if (this._off || this.disabled) return [];
-    return slashMenu(this.commands, this.draft) || [];
+    if (!this._offers()) return slashMenu(this.commands, this.draft) || [];
+    const q = slashQuery(this.draft);
+    return q == null ? [] : matchCommands(this.menu(), q, MENU_MAX);
+  }
+
+  // ---- xbin's commands (revision 6, D316) ----
+
+  _offers() { return Array.isArray(this.xbinCommands) && this.xbinCommands.length > 0; }
+
+  /** menu(): every command the menu can offer here — xbin's and the agent's, one row per name (commands.js commandMenu). */
+  menu() { return commandMenu(this._offers() ? this.xbinCommands : [], this.commands, { thing: this.noun || 'conversation' }); }
+
+  /** say(text, tone): a line over the box — what a command came to ('' clears it). */
+  say(text, tone = '') { this._said = text ? { text: String(text), tone } : null; }
+
+  // an exact xbin command: run here (a disabled one says why; /help is drawn here), the draft emptied
+  _command(c) {
+    if (this._files.length) { this.say(SAY.files, 'bad'); return; }
+    this._help = null;
+    if (c.disabled) { this.say(`/${c.name}: ${c.disabled}`); return; }
+    this._sel = 0;
+    this._setDraft('');
+    if (c.name === 'help') {
+      this.say('');
+      this._help = helpOf(this.menu(), { agentName: this.agentName });
+      return;
+    }
+    this.say('');
+    this._emit('bx-chat-command', { name: c.name, args: c.args, alias: c.alias, say: (text, tone) => this.say(text, tone) });
   }
 
   /** pickSlash(command): its text into the box. */
@@ -109,6 +163,7 @@ export class BxChatComposer extends LitElement {
   _input(e) {
     this._off = false;
     this._sel = 0;
+    if (this._said) this._said = null; // said: read; the next words are the person's
     this._setDraft(e.target.value);
     this._fit();
   }
@@ -121,6 +176,7 @@ export class BxChatComposer extends LitElement {
       if (ev.key === 'Tab' || (ev.key === 'Enter' && !ev.shiftKey)) { ev.preventDefault(); this.pickSlash(items[sel]); return; }
       if (ev.key === 'Escape') { ev.preventDefault(); this._off = true; return; }
     }
+    if (ev.key === 'Escape' && (this._help || this._said)) { ev.preventDefault(); this._help = null; this._said = null; return; }
     if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); this.send(ev.ctrlKey || ev.metaKey); } // isComposing: don't send on an IME confirm
   }
 
@@ -165,7 +221,12 @@ export class BxChatComposer extends LitElement {
    * was refused stays to be sent again.
    */
   async send(interrupt = false) {
-    if (this.disabled || this.sending || this._reading) return;
+    if (this.disabled || this._reading) return;
+    // xbin's command (D316): run here — even while a message is on its way — and nothing is sent
+    const c = this._offers() ? commandOf(this.draft, this.xbinCommands, this.commands) : null;
+    if (c && c.by === 'xbin') { this._command(c); return; }
+    if (this.sending) return;
+    this._help = null; this._said = null;
     const text = String(this.draft || '').trim();
     const staged = this._files;
     let files = [];
@@ -197,12 +258,13 @@ export class BxChatComposer extends LitElement {
       if (ta && ta.value !== this.draft) ta.value = this.draft; // the host changed it
       this._fit(); // a send, a pick, a take-back: its height follows
     }
+    if (ch.has('_sel')) this.querySelector('.bxc-slash .bxc-on')?.scrollIntoView?.({ block: 'nearest' }); // ↑↓ past the menu's fold
   }
 
   // ---- render ----
 
   render() {
-    return html`${this._pickers()}${this._slash()}${this._queued()}${this._staged()}
+    return html`${this._pickers()}${this._helpList()}${this._slash()}${this._queued()}${this._staged()}${this._saidLine()}
       <div class="bxc-compose ${this._drop ? 'bxc-drop' : ''}" @dragover=${(e) => { if (this.attach && e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); this._drop = true; } }}
           @dragleave=${() => { this._drop = false; }} @drop=${this._dropped}>
         ${this.attach ? html`<button class="bxc-attach" type="button" ?disabled=${this.disabled} title="attach files to the message (or paste, or drop them on the box)" aria-label="attach files"
@@ -227,16 +289,40 @@ export class BxChatComposer extends LitElement {
     </div>`;
   }
 
-  // the slash-command menu over the box, or the input hint of the command just completed
+  // the slash-command menu over the box, or the input hint of the command just completed. xbin's rows
+  // wear its chip; one that can't run now says why in its description's place (D316)
   _slash() {
     const items = this.slashItems();
     if (items.length) {
       const sel = Math.min(this._sel, items.length - 1);
-      return html`<div class="bxc-slash" role="listbox">${items.map((c, i) => html`<div class="bxc-sc ${i === sel ? 'bxc-on' : ''}" role="option" aria-selected=${i === sel}
-        @mousedown=${(e) => { e.preventDefault(); this.pickSlash(c); }}><b>/${c.name}</b><span class="bxc-d">${c.description || ''}</span>${c.hint ? html`<span class="bxc-hint">${c.hint}</span>` : nothing}</div>`)}</div>`;
+      return html`<div class="bxc-slash" role="listbox" aria-label="commands">${items.map((c, i) => html`<div class="bxc-sc ${i === sel ? 'bxc-on' : ''} ${c.disabled ? 'bxc-off' : ''}"
+        role="option" aria-selected=${i === sel} aria-disabled=${c.disabled ? 'true' : nothing} data-cmd=${c.name} data-by=${c.xbin ? 'xbin' : 'agent'}
+        @mousedown=${(e) => { e.preventDefault(); this.pickSlash(c); }}><b>/${c.name}</b>${c.xbin ? html`<span class="bxc-xb" title="xbin runs this here: it is not sent to the agent">xbin</span>` : nothing}<span class="bxc-d">${c.disabled ? `not now: ${c.disabled}` : c.description || ''}</span>${c.hint ? html`<span class="bxc-hint">${c.hint}</span>` : nothing}</div>`)}</div>`;
     }
-    const h = this.disabled ? null : commandHint(this.commands, this.draft);
+    if (this.disabled) return nothing;
+    const x = this._offers() ? typedCommand(this.menu(), this.draft) : null;
+    if (x) return html`<div class="bxc-slash-hint" data-cmd=${x.name}><span class="bxc-xb">xbin</span>/${x.name} — ${x.disabled ? `not now: ${x.disabled}` : x.description}</div>`;
+    const h = commandHint(this.commands, this.draft);
     return h ? html`<div class="bxc-slash-hint">/${h.name} — ${h.hint}</div>` : nothing;
+  }
+
+  // what the last command came to, heard by a screen reader (the region is always there: it announces what appears in it)
+  _saidLine() {
+    if (!this._offers() && !this._said) return nothing;
+    const s = this._said;
+    return html`<div class="bxc-said" role="status">${s ? html`<div class="bxc-notice bxc-line ${s.tone === 'bad' ? 'bxc-bad' : ''}" data-tone=${s.tone || 'info'}>
+      <bx-icon class="bxc-ng" name=${SAID_ICON[s.tone] || 'info'}></bx-icon><span>${s.text}</span></div>` : nothing}</div>`;
+  }
+
+  // /help: the commands of this surface, one line each, drawn here (no model is asked), until closed
+  _helpList() {
+    const h = this._help;
+    if (!h) return nothing;
+    return html`<div class="bxc-help bxc-notice" role="region" aria-label=${h.title}>
+      <div class="bxc-hh"><b>${h.title}</b><button class="bxc-qx" type="button" title="close the list (Esc)" aria-label="close the list" @click=${() => { this._help = null; this.focus(); }}><bx-icon name="xmark"></bx-icon></button></div>
+      <dl>${h.rows.map((r) => html`<dt data-cmd=${r.name} data-by=${r.by === 'xbin' ? 'xbin' : 'agent'} class=${r.disabled ? 'bxc-off' : ''}><b>/${r.name}</b>${r.also.map((a) => html`<b class="bxc-also">/${a}</b>`)}${r.by === 'xbin' ? html`<span class="bxc-xb">xbin</span>` : nothing}</dt>
+        <dd>${r.text}${r.disabled ? html`<span class="bxc-why">Not now: ${r.disabled}.</span>` : nothing}</dd>`)}</dl>
+      ${h.others ? html`<div class="bxc-hesc">${h.others}</div>` : nothing}<div class="bxc-hesc">${h.escape}</div></div>`;
   }
 
   // the messages held for the turn's end: × takes one back into the box

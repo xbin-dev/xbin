@@ -7,8 +7,9 @@
 //            and holds your Auto / Always approve for that harness
 //            (/prefs/harness-mode); at home, while a harness answers new
 //            chats (app.harness.picked()), it holds that setting
-//   /        typing "/" offers the harness's advertised commands (↑↓, Tab
-//            or Enter picks, Esc dismisses)
+//   /        typing "/" offers the harness's advertised commands beside
+//            xbin's own: page-commands.js draws that menu now (D316), and
+//            opens #hctl for /mode, /model and /effort (ctx.openHarness)
 //   ⌘/Ctrl+Enter  while its turn runs, sends with {interrupt: true} (Enter
 //            steers or queues, as the placeholder says); Stop interrupts
 //   steered  a message steered into the running turn says so for a moment
@@ -24,7 +25,7 @@
 import { html, render, nothing, live } from '/vendor/lit-all.min.js';
 import { ext, ctx } from './web-ext.js';
 import { harnessOf, nameOf } from './model/harness.js';
-import { controls, settingOf, slashCommands, slashMatches, slashText, steerWords, steerTrack, ownerOf, modeConfirm } from './model/harness-ask.js';
+import { controls, settingOf, steerWords, steerTrack, ownerOf, modeConfirm } from './model/harness-ask.js';
 import { access } from './model/rules.js';
 import { barredWhy } from './model/harness-homes.js'; // one in the shared space isn't driven: its mode and options are shown, not switched
 import { accountOf, switchWords } from './model/harness-signins.js';
@@ -32,26 +33,27 @@ import { partitionState } from './model/partition.js';
 import { openSignins } from './harness-catalog.js';
 
 const $ = (id) => document.getElementById(id);
-const st = { open: false, busy: false, err: '', note: '', sel: 0, dismissed: null, shown: null, timer: 0 };
-let hctl, pop, slash, steer, stopTitle = '';
+const st = { open: false, busy: false, err: '', note: '', timer: 0 };
+let hctl, pop, steer, stopTitle = '';
 const track = steerTrack();
 const clip = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
 // mount makes the elements once: #hctl in the composer (hidden unless a
-// harness is in play, so the composer is as before otherwise), the popover,
-// the slash menu and the steered note floating above it.
+// harness is in play, so the composer is as before otherwise), the popover
+// and the steered note floating above it.
 function mount() {
   if (hctl) return;
   hctl = Object.assign(document.createElement('span'), { id: 'hctl', className: 'hctl', hidden: true });
   $('ssel').after(hctl); // the last of the pickers (index.html .cpicks)
-  for (const [id, cls] of [['hctl-pop', 'hctlpop'], ['slash', 'hslash'], ['hsteer', 'hsteer']]) {
+  for (const [id, cls] of [['hctl-pop', 'hctlpop'], ['hsteer', 'hsteer']]) {
     document.body.append(Object.assign(document.createElement('div'), { id, className: cls, hidden: true }));
   }
-  pop = $('hctl-pop'); slash = $('slash'); steer = $('hsteer');
+  pop = $('hctl-pop'); steer = $('hsteer');
   stopTitle = $('stop').title;
-  $('msg').addEventListener('input', syncSlash);
-  $('msg').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('msg')) hideSlash(); }, 150));
 }
+
+// /mode, /model, /effort on a coding agent's run (page-commands.js): the popover opens
+ctx.openHarness = () => { if (hctl && !hctl.hidden) { st.open = true; st.err = ''; repaint(); } };
 
 const repaint = () => ctx.paint();
 const view = () => ctx.app && ctx.app.session.current();
@@ -76,7 +78,6 @@ ext.register({
     if (w && !$('msg').disabled) $('msg').placeholder = w.placeholder;
     $('stop').title = h ? `Stop — interrupts ${nameOf(h)}'s turn; messages still queued come back here` : stopTitle;
     drawSteered(v, h);
-    syncSlash();
   },
 });
 
@@ -179,60 +180,21 @@ document.addEventListener('click', (e) => {
   if (st.open && pop && !pop.contains(e.target) && !hctl.contains(e.target)) { st.open = false; repaint(); }
 });
 
-// --- the slash menu -------------------------------------------------------------------------
-
-function syncSlash() {
-  if (!slash) return;
-  const v = view();
-  const h = v ? harnessOf(v) : null;
-  const text = $('msg').value;
-  const list = h && access(v).talk ? slashMatches(slashCommands(h), text) : null;
-  if (text !== st.dismissed) st.dismissed = null;
-  st.shown = list && list.length && st.dismissed == null ? list : null;
-  if (!st.shown) { hideSlash(); return; }
-  st.sel = Math.min(st.sel, st.shown.length - 1);
-  const r = $('msg').getBoundingClientRect();
-  slash.hidden = false;
-  slash.style.left = r.left + 'px';
-  slash.style.bottom = (innerHeight - r.top + 4) + 'px';
-  slash.style.width = Math.max(220, Math.min(r.width, 460)) + 'px';
-  render(html`${st.shown.map((c, i) => html`<div class="hsl ${i === st.sel ? 'on' : ''}" data-cmd=${c.name}
-      @mousedown=${(e) => { e.preventDefault(); pickSlash(c); }}>
-    <span class="mono">/${c.name}</span>${c.hint ? html` <span class="muted">${c.hint}</span>` : nothing}
-    ${c.description ? html`<span class="muted small hsd">${c.description}</span>` : nothing}</div>`)}`, slash);
-}
-function hideSlash() {
-  if (!slash || slash.hidden) return;
-  slash.hidden = true; st.shown = null; st.sel = 0;
-  render(nothing, slash);
-}
-function pickSlash(c) {
-  const m = $('msg');
-  m.value = slashText(c);
-  m.focus();
-  m.setSelectionRange(m.value.length, m.value.length);
-  m.dispatchEvent(new Event('input')); // the composer grows; the menu closes (a space follows the name)
-}
-
-// The composer's keys, before its own (capture, on the document): the slash
-// menu's while it shows; ⌘/Ctrl+Enter interrupts a harness's running turn.
+// The composer's keys, before its own (capture, on the document): Esc closes
+// the popover; ⌘/Ctrl+Enter interrupts a harness's running turn (an xbin
+// command typed is run instead: page-commands.js, ctx.typed).
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && st.open) { st.open = false; repaint(); e.stopPropagation(); return; }
   if (e.target !== $('msg') || e.isComposing || e.keyCode === 229) return;
   const eat = () => { e.preventDefault(); e.stopPropagation(); };
-  if (st.shown) {
-    const n = st.shown.length;
-    if (e.key === 'ArrowDown') { eat(); st.sel = (st.sel + 1) % n; syncSlash(); return; }
-    if (e.key === 'ArrowUp') { eat(); st.sel = (st.sel + n - 1) % n; syncSlash(); return; }
-    if ((e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) || e.key === 'Tab') { eat(); pickSlash(st.shown[st.sel]); return; }
-    if (e.key === 'Escape') { eat(); st.dismissed = $('msg').value; hideSlash(); return; }
-  }
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
     const w = steerWords(view());
     if (!w || !w.busy) return; // not a turn to interrupt: Enter's usual send
     eat();
     const m = $('msg');
-    ctx.app.send(m.value, () => { m.value = ''; m.dispatchEvent(new Event('input')); }, { interrupt: true });
+    const clear = () => { m.value = ''; m.dispatchEvent(new Event('input')); };
+    if (ctx.typed && ctx.typed(m.value, clear)) return; // xbin's command: run, nothing sent
+    ctx.app.send(m.value, clear, { interrupt: true });
   }
 }, true);
 
@@ -256,7 +218,7 @@ style.textContent = `
   .hctl .hctlb { min-width: 0; max-width: 34ch; }
   .hctl .hctlb .hctlt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hctlpop .hacct.off { opacity: .55; }
-  .hctlpop, .hslash, .hsteer { position: fixed; z-index: 30; }
+  .hctlpop, .hsteer { position: fixed; z-index: 30; }
   .hctlpop { box-sizing: border-box; width: min(340px, calc(100vw - 16px)); max-height: 70vh; overflow: auto; background: var(--bx-panel);
     border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); padding: 8px 12px; box-shadow: var(--bx-shadow-pop); }
   .hctlpop .hsec { font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); margin: 8px 0 4px; }
@@ -267,11 +229,6 @@ style.textContent = `
   .hctlpop .hmode.hwarn .hmn { color: var(--bx-danger); }
   .hctlpop .hsel { width: 100%; }
   .hctlpop .hseg { display: flex; gap: 4px; margin-bottom: 4px; }
-  .hslash { background: var(--bx-panel); border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); padding: 4px 0; box-shadow: var(--bx-shadow-pop);
-    max-height: 40vh; overflow: auto; }
-  .hslash .hsl { padding: 4px 12px; cursor: pointer; display: flex; gap: 8px; align-items: baseline; white-space: nowrap; }
-  .hslash .hsl.on { background: var(--bx-selection); color: var(--bx-selection-text); }
-  .hslash .hsd { overflow: hidden; text-overflow: ellipsis; }
   .hsteer .hsn { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); padding: 2px 8px; border-radius: var(--bx-radius); background: var(--bx-panel-2); border: 1px solid var(--bx-border); margin-top: 4px; }
 `;
 document.head.append(style);

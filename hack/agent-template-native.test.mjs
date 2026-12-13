@@ -282,6 +282,32 @@ test('the composer: queued messages taken back, Stop returns queued text, attach
   assert.deepEqual(find(r.snapshots.sent, { t: 'composer' }).p.attachments, []);
 });
 
+test('xbin\'s own slash commands (D316): listed in the composer\'s slash, /compact and /stop run, /help said, a "/" line that is no command sent', async () => {
+  const seed = { ...chatSeed(), routes: [...chatSeed().routes, ['POST', '/runs/1/compact$', { ok: 'true' }]] };
+  const r = await run(seed, [
+    { wait: 30 },
+    { snapshot: 'open' },
+    { event: [{ t: 'composer' }, 'send', { value: '/compact' }] },
+    { wait: 30 },
+    { snapshot: 'compacted' },
+    { event: [{ t: 'composer' }, 'send', { value: '/help' }] },
+    { snapshot: 'help' },
+    { event: [{ t: 'composer' }, 'send', { value: '/etc/hosts is broken' }] },
+    { event: [{ t: 'composer' }, 'send', { value: '/stop' }] },
+    { wait: 30 },
+  ], { state: { hash: 'c=1' } });
+  const slash = find(r.snapshots.open, { t: 'composer' }).p.slash;
+  assert.deepEqual(slash.map((c) => c.name), ['compact', 'clear', 'stop', 'model', 'effort', 'retry', 'learn', 'help']);
+  assert.ok(slash.every((c) => c.description.startsWith('xbin: ')), 'xbin\'s say so: the primitive has no chip');
+  assert.equal(slash.find((c) => c.name === 'retry').description, 'xbin: not now: it has not stopped or failed');
+  assert.equal(called(r, 'POST', /\/runs\/1\/compact$/).length, 1, '/compact: the compact route');
+  assert.equal(find(r.snapshots.compacted, { t: 'notice', p: { tone: 'ok' } }).p.text, 'Compacting earlier turns…');
+  assert.match(find(r.snapshots.help, { t: 'notice', p: { tone: 'ok' } }).p.text, /^Commands here\n\/compact: Summarise earlier turns/);
+  const sent = called(r, 'POST', /\/runs\/1\/message$/).map((c) => JSON.parse(c.body).text);
+  assert.deepEqual(sent, ['/etc/hosts is broken'], 'only the message was sent: no command went as text');
+  assert.equal(called(r, 'POST', /\/runs\/1\/interrupt$/).length, 1, '/stop: what Stop does');
+});
+
 test('a new ask with attachments from home: the app uploads into the draft, Send sends it', async () => {
   const seed = { me: ME,
     runs: [{ id: 2, title: 'which vendor?', status: 'waiting_input' }, { id: 9, title: 'look at this', status: 'running' }],

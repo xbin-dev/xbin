@@ -722,6 +722,27 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   (docs/overview/09-terminals.md §Agent sessions). A tab whose session
   ended keeps its transcript, greyed, until you dismiss it. A long transcript
   shows its recent part; scrolling up loads earlier entries in place (D124).
+  **Slash commands** (D316): typing `/` lists xbin's own commands beside
+  the ones the coding agent advertises, xbin's with an "xbin" chip —
+  `/compact`, `/clear` (also `/new`), `/stop`, `/model`, `/mode`, `/effort`,
+  `/help` — each a shortcut to what the tab already does: `/clear` starts a
+  new session of the same coding agent in a new tab, as the launcher does
+  (its mode and model are your last picks for that agent), and leaves this
+  one open in its own; `/stop` is Stop; `/model`, `/mode` and `/effort`
+  open that picker over the box, or pick the choice you name (`/model
+  sonnet`; a mode that stops the agent asking is confirmed first); `/help`
+  lists the commands here. For what is done to its own context the coding
+  agent's own command of the same name wins and is sent to it as text, as
+  before — its `/compact` is the only compaction there is: where it
+  advertises none, `/compact` says so ("OpenCode has no /compact") and
+  sends nothing. The Agent tab's own controls stay xbin's whatever the
+  agent advertises: `/stop` and `/help` always, a picker (`/model`, `/mode`,
+  `/effort`) while the session has one. A command that can't run now
+  is listed with why (`/stop: nothing is running`). Only an exact command
+  runs: `/etc/hosts is broken`, a second line, or a line that starts with
+  `//` or a space is a message. What a command came to is said over the box
+  (a live region); Enter on the menu puts the command in the box, the next
+  Enter runs it.
 - **The agent note** (D301): while one of the viewer's own coding-agent
   sessions on the tile works, waits for them or has just finished, a slim
   strip of xbin's chrome along the frame's bottom edge says so — inside the

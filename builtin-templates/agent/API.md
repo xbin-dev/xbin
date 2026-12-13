@@ -805,6 +805,27 @@ replace the system prompt, the class). A link to a conversation is the
 tile's URL with `#c=<id>`. Automation runs (schedules, watchers) are not in
 this list.
 
+**Slash commands** (D316). Typing `/` in the composer lists xbin's own
+commands, each a shortcut to what the page already has, with an "xbin" chip
+(`page-commands.js` over `model/commands.js` and the kit's
+`/vendor/chat/commands.js`): `/compact` (Compact: `POST /runs/{id}/compact`),
+`/clear` and `/new` (New chat, set like the open conversation — its class,
+model, effort and sandbox; on a coding agent's run that coding agent and
+its options in the same sandbox — for that chat only; the open one stays in
+the list), `/stop` (Stop), `/model` and `/effort` (the model picker and the
+effort chip, or the choice named: `/model gpt-5.1`), `/retry` and `/resume`
+(Retry: `POST /runs/{id}/resume`), `/learn` (Learn skill) and `/help` (the
+list, drawn on the page). On a coding agent's run `/mode` opens its mode and
+options, and the commands it advertises are listed after xbin's — its own
+command of the same name wins and is sent to it as text, as before (its
+`/compact`; without one `/compact` says "<name> has no /compact") — except
+the page's own controls: `/stop` and `/help` always run on the page, and
+`/model`, `/mode`, `/effort` open the page's picker while the run has one. One that
+can't run now is listed with why. Only an exact command runs; `/etc/hosts is
+broken`, a second line, or a line that starts with `//` or a space is a
+message. On an xbind whose chat kit is older than revision 6 there are no
+commands, and the menu and Send are as before.
+
 ### The live view
 
 The tile never polls. It reads `GET /runs/{id}/view` — messages (with their
@@ -4342,6 +4363,11 @@ sentences beside them; the
 empty state (`/ws/empty`: a starter fills the composer, never sends);
 the notebook; and the kit's composer with the context chip. The words are
 `ws/words.js`; the choices the owner hasn't settled are its `CHOICES`.
+The composer runs xbin's own slash commands (D316, `ws/commands.js` through
+the kit's `xbinCommands`): `/compact` (`POST /runs/{id}/compact`, open in
+this mode), `/clear` and `/new` (a new session, as the switcher's New
+session makes one; the earlier one stays in the list), `/stop`, `/model`
+(the scope panel's models; with a model named, its what-if) and `/help`.
 
 The page renders what a model wrote, so **it grants nothing**. What the
 person decides is decided in xbin's chrome, opened by id (`ws/dock.js`, the

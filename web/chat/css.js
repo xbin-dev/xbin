@@ -331,8 +331,33 @@ export const chatCssText = `
   .bxc-slash .bxc-sc.bxc-on { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); box-shadow: inset 2px 0 0 var(--bx-accent, #8C9BFF); }
   .bxc-slash .bxc-sc b { font: ${F.code}; font-weight: 600; white-space: nowrap; }
   .bxc-slash .bxc-sc .bxc-d { color: var(--bx-muted, #A3A6B6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-  .bxc-slash .bxc-sc .bxc-hint { color: var(--bx-muted, #A3A6B6); font: ${F.code}; white-space: nowrap; }
+  .bxc-slash .bxc-sc .bxc-hint { color: var(--bx-muted, #A3A6B6); font: ${F.code}; white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .bxc-slash-hint { font: ${F.code}; color: var(--bx-muted, #A3A6B6); margin-bottom: 4px; }
+  /* xbin's own commands (D316): its chip on their rows, a row that can't run now muted, what a command came to, /help */
+  .bxc-xb { flex: none; display: inline-flex; align-items: center; box-sizing: border-box; height: 18px; padding: 0 4px;
+    border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); color: var(--bx-muted, #A3A6B6);
+    font: ${F.micro}; letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; white-space: nowrap; }
+  .bxc-slash-hint .bxc-xb { display: inline-flex; margin-right: 6px; vertical-align: 1px; }
+  .bxc-slash .bxc-sc.bxc-off b { color: var(--bx-muted, #A3A6B6); }
+  .bxc-said:empty { display: none; }
+  .bxc-said .bxc-notice { margin: 0 0 6px; }
+  .bxc-help { margin: 0 0 6px; padding: 6px 8px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px);
+    background: var(--bx-panel-2, #262730); max-height: 40vh; overflow-y: auto; white-space: normal; }
+  .bxc-help .bxc-hh { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--bx-text, #E9EAF0); }
+  .bxc-help .bxc-hh b { display: inline; }
+  .bxc-help dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 6px 0; }
+  .bxc-help dt { white-space: nowrap; }
+  .bxc-help dt .bxc-also, .bxc-help dt .bxc-xb { margin-left: 6px; }
+  .bxc-help dt b { display: inline; font: ${F.code}; letter-spacing: var(--bx-tracking-code, 0); font-weight: 600; color: var(--bx-text, #E9EAF0); }
+  .bxc-help dt b.bxc-also { font-weight: 450; color: var(--bx-muted, #A3A6B6); }
+  .bxc-help dt .bxc-xb { vertical-align: 1px; }
+  .bxc-help dt.bxc-off b:first-child { color: var(--bx-muted, #A3A6B6); }
+  .bxc-help dd { margin: 0; min-width: 0; color: var(--bx-text, #E9EAF0); }
+  .bxc-help .bxc-why { display: block; }
+  .bxc-help .bxc-why, .bxc-help .bxc-hesc { color: var(--bx-muted, #A3A6B6); }
+  .bxc-help .bxc-qx { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0;
+    border: 0; background: none; color: var(--bx-muted, #A3A6B6); cursor: pointer; }
+  .bxc-help .bxc-qx:hover, .bxc-help .bxc-qx:focus-visible { color: var(--bx-text, #E9EAF0); }
   /* messages held for the turn's end, and files waiting to go with the next one: dashed — not sent yet */
   .bxc-queued, .bxc-staged { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 0 6px; }
   .bxc-qchip { display: inline-flex; align-items: center; gap: 4px; max-width: min(320px, 100%); min-width: 0;

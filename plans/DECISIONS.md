@@ -5613,3 +5613,76 @@ here: cut from the old end, never reword.
     threads in a new part of an encrypted home can still meet it once on
     an unfixed kernel; a workspace on a FUSE filesystem (ceph-fuse) under
     a kernel overlay would have the same race.
+- **D316 — Slash commands of xbin's own, the same words on every agent
+  surface** (2026-12-13; the owner: "Agtt and tile agent should have basic
+  commands like / clear / compact, etc.").
+  - One table and its rules in the chat kit, `/vendor/chat/commands.js`
+    (kit revision 6), pure and dependency-free: the names, words and
+    arguments; the menu (`commandMenu`), what a draft runs (`commandOf`),
+    who runs a name (`runner`), a picked name (`pickName`), `/help`. The
+    kit's composer takes `xbinCommands` and emits `bx-chat-command`; the
+    Agent tab (`web/agent-commands.js`) and the workspace agent's page
+    (`ws/commands.js`) hand it their handlers; the template's page has its
+    own composer and runs the same rules in `page-commands.js` over
+    `model/commands.js`, which its native view (`native/commands.js`) uses
+    too. Each command is a shortcut to an action the surface already has;
+    no backend behaviour is new (the fake ACP agent's `commands a,b`
+    prompt is a test fixture).
+  - The set: `/compact`, `/clear` (alias `/new`), `/stop`, `/model`,
+    `/help` everywhere (disabled with the reason where a surface can't, so
+    a typed one is never sent to a model); `/mode` and `/effort` where a
+    picker exists (the Agent tab; the template's coding-agent runs through
+    #hctl; `/effort` the template's effort chip); `/retry` (alias
+    `/resume`: the Retry button's word, the route's name) and `/learn` on
+    the template. Rejected: commands for forms (new chat with options,
+    scope ticks, settings), `/scope` and `/notebook` on the workspace
+    page (a menu entry each, not a composer action), `/delete` (nothing is
+    destroyed by a command).
+  - Clash rule, per name: for what is done to its own context the coding
+    agent's advertised command wins — its `/compact` is the real
+    compaction, its `/clear` its own context; it takes xbin's row in
+    xbin's place in the menu and is sent as text, as before. A control of
+    the surface itself stays xbin's (`over` in the table): `/stop` and
+    `/help` always — an agent's own `/stop` would wait in the queue behind
+    the turn it was meant to stop (Claude Code may advertise one), and
+    `/help` lists every command here, the agent's among them (Gemini
+    advertises its own) — and `/model`, `/mode`, `/effort` while the
+    surface has that picker (the session's own option, set over ACP),
+    the agent's own only where it has none. An alias it advertises (OpenCode could advertise `new`) is its
+    own too; xbin's command keeps its name. xbin's rows wear an "xbin" chip
+    (the native primitive has none: "xbin: " in the description).
+  - Only an exact command runs: `/` and an offered name at the very start,
+    one line (trailing blanks aside), nothing after a command that takes
+    nothing, one word after one that takes a name. A name argument is one
+    word, not "anything": `/model which one is best?` is a question for
+    the model, not a failed pick. `//` and a leading space send the line
+    as a message (said in `/help`). A disabled command keeps the text in
+    the box and says why; one with files staged is refused with a note and
+    the files kept.
+  - Enter on a menu row still puts the command in the box (the composers
+    always did; the owner's "only if natural" rule), and the next Enter
+    runs it — the line under the menu says what it will do.
+  - `/clear` per surface: the template's New chat, set like the open
+    conversation (class, model, effort, sandbox; a coding agent's run: that
+    agent and its options) for that chat only — nothing remembered as a
+    default, since a command shouldn't change your settings behind the
+    pickers; the workspace page's New session (the switcher's: scope and
+    model copied); the Agent tab's launcher start beside this tab, which
+    stays open. Rejected for the Agent tab: replacing the tab and ending
+    its session so it lands in History — that ends a live agent process
+    (and a turn, if one runs), and the tab strip already is the list of
+    sessions; the template has no empty conversation to open, so its
+    "opened at once" is the new-chat view, whose first message starts it.
+  - Compat: the template's page and its native view load the kit module
+    with a guarded dynamic import; on an xbind before revision 6 there are
+    no commands and every "/…" is a message, as before — so no `NEEDS`
+    bump (NEEDS.kit stays 4, NEEDS.ws 5). An older template on this kit
+    never sets `xbinCommands`, so the composer is as it was. `slashQuery`,
+    `matchCommands` and `commandHint` are unchanged (the Swift port's
+    parity fixtures hold them); the menu with xbin's rows shows 12 rows,
+    not 8.
+  - Not done: the Swift Agent tab (it would take the table as data — a
+    port of `commandOf`/`commandMenu` beside `Slash.swift`, a parity
+    section for them in `native/tools/agent-parity.mjs`, and handlers for
+    the launcher, Stop and its pickers), and the workspace agent's native
+    view (`native/ws-chat.js`).

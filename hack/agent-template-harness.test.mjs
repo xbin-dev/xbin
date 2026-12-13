@@ -524,7 +524,7 @@ test('native: a harness conversation — its cards, a seam\'s block, end, toolba
   assert.match(all(t, { t: 'screen' })[1].p.subtitle, /^probe subtitle · CC ready · shared · plan 3\/3 · ctx 26% · idle · /, 'the subtitle hooks (in the order they registered), after the chain, before the status');
   const composer = all(t, { t: 'composer' })[0];
   assert.equal(composer.p.placeholder, 'message Claude Code…', 'the last placeholder given (U4\'s, registered after the probe)');
-  assert.deepEqual(composer.p.slash[0], { name: 'probe', description: 'a probe command' }, 'slash commands add up');
+  assert.deepEqual(composer.p.slash.find((x) => x.name === 'probe'), { name: 'probe', description: 'a probe command' }, 'slash commands add up (beside xbin\'s own, D316)');
 });
 
 test('native: parks — the seam\'s end takes a harness park; the built-in card stays for the rest', async () => {
