@@ -348,7 +348,7 @@ export const chatCssText = `
   .bxc-help dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 6px 0; }
   .bxc-help dt { white-space: nowrap; }
   .bxc-help dt .bxc-also, .bxc-help dt .bxc-xb { margin-left: 6px; }
-  .bxc-help dt b { display: inline; font: ${F.code}; letter-spacing: var(--bx-tracking-code, 0); font-weight: 600; color: var(--bx-text, #E9EAF0); }
+  .bxc-help dt b { display: inline; font: ${F.code}; letter-spacing: var(--bx-tracking-code, -0.025em); font-weight: 600; color: var(--bx-text, #E9EAF0); }
   .bxc-help dt b.bxc-also { font-weight: 450; color: var(--bx-muted, #A3A6B6); }
   .bxc-help dt .bxc-xb { vertical-align: 1px; }
   .bxc-help dt.bxc-off b:first-child { color: var(--bx-muted, #A3A6B6); }
