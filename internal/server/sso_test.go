@@ -40,6 +40,10 @@ type fakeIdP struct {
 	groupsClaim     string
 	omitGroupsClaim bool
 	userinfoGroups  []string
+	// doc edits the discovery document; serve answers a path in place of
+	// the fake's own handler (ssohttp_test.go's hostile IdPs).
+	doc   func(map[string]any)
+	serve map[string]http.HandlerFunc
 }
 
 func newFakeIdP(t *testing.T) *fakeIdP {
@@ -51,14 +55,18 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 	f := &fakeIdP{key: key}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		doc := map[string]any{
 			"issuer":                                f.srv.URL,
 			"authorization_endpoint":                f.srv.URL + "/auth",
 			"token_endpoint":                        f.srv.URL + "/token",
 			"jwks_uri":                              f.srv.URL + "/jwks",
 			"userinfo_endpoint":                     f.srv.URL + "/userinfo",
 			"id_token_signing_alg_values_supported": []string{"RS256"},
-		})
+		}
+		if f.doc != nil {
+			f.doc(doc)
+		}
+		_ = json.NewEncoder(w).Encode(doc)
 	})
 	mux.HandleFunc("/userinfo", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer at-1" {
@@ -101,7 +109,13 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 			"id_token": signRS256(f.key, claims),
 		})
 	})
-	f.srv = httptest.NewServer(mux)
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h := f.serve[r.URL.Path]; h != nil {
+			h(w, r)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	}))
 	t.Cleanup(f.srv.Close)
 	return f
 }
