@@ -227,9 +227,10 @@ is taken again only when its output changes (a new `bx --help`, a new installer 
 
 The four screenshots of "Build it where it runs" (Home `#what`). The owner's
 call, 2026-12-13: these must not show code, a terminal or a settings file,
-which would turn away people who are not programmers; they show how xbin fits a
-working day, how plainly it is asked, that the agent carries the hard parts, and
-that what it makes keeps being useful. All four are the Larkspan demo set
+which would turn away people who are not programmers. Each one is the evidence
+for a step that names what xbin gives the visitor: a workspace for every role
+(S-13), tailored agentic harnesses (S-14), persistent team apps (S-15) and
+deployed automations (S-16). All four are the Larkspan demo set
 (`hack/demo/README.md`, under `--isolate`), on a desk at 1376 × 860 CSS px at
 2× — the frame the set's windows fill, where 1440 × 900 leaves an empty band —
 in both themes, masters by `hack/demo/readme-shots.py site`:

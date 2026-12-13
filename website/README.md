@@ -225,6 +225,10 @@ option links to the full instructions on `/install.html`.
   - **The home page's tour** (S-13 to S-16, "Build it where it runs") shows no code,
     terminal or settings file: one person's screen with four apps, the agent's answer to
     a plain question, an app an agent built, and a nightly report its schedule delivered.
+    Each step names what xbin gives the visitor (a workspace for every role, tailored
+    agentic harnesses, persistent team apps, deployed automations), with claims the
+    product page backs; saying what the screen shows is the caption's and the alt
+    text's job, never the step's.
     Captured from the Larkspan demo set at 1376 × 860 CSS px at 2× (`shots.todo.md` has
     the commands). The page loads only the light sources, one step at a time.
   - **The product UI shots** (S-6, S-7, S-10) wait for their captures; until one is
