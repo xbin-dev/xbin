@@ -5527,6 +5527,22 @@ here: cut from the old end, never reword.
   - Rejected: a pulsing dot (rule 4 and 10; it says "alive", not "work is
     going on for this"), a spinner, a new token for the line's colour
     (the accent and the agent field say who works).
+  - Where they are worn: the workspace agent's cards (a host block says
+    `live: 'work' | 'agent' | 'needs'` and the kit's frame takes the
+    class — an optional field, no kit revision), its strip's control for
+    the session's tile agents (what waits first, then what works; a
+    pop-over lists them with Open and Show in conversation; nothing when
+    none is active), the tile's agent strip (its own two loops gone: the
+    square is still, the line is the one loop), the kit's sub-agent cards,
+    the dock's "Waiting for you". A brief in draft counts as waiting. The
+    waiting mark is drawn by `::after` over the element's own background
+    (a rule that set `background` was overridden by every card that has
+    one).
+  - Not marked yet, by how often they are seen: the kit's running tool
+    card and "Thinking…", the Agent tab's status dot, the shell's top-bar
+    agent chip and build squares, the template's run list, the kit's
+    permission cards (their own full warning border), deployment and
+    import rows, the admin tile's badges.
 - **D314 — A path is not a word about a model** (2026-12-13; from the
   owner's screenshot of a demo: Codex ended at once with "unexpected
   status 404 Not Found: this relay serves /v1/chat/completions,
@@ -5792,3 +5808,70 @@ here: cut from the old end, never reword.
     after the message that triggered it when both fall in the same
     second; the iOS app sends no open signal, so there it happens before
     the next turn.
+- **D318 — A decided card stays where its turn is; a failed plan can be
+  dismissed** (2026-12-13; the owner: "after some change requests are
+  made, but only partially applied, after page refresh they appear at the
+  bottom of the conversation (wrong, after approval/dismissal even partial
+  they should not reappear at the bottom), done changes also reappear at
+  the bottom after page refresh; There is no dismiss").
+  - **Two causes, both shown failing first.** After a reload the page
+    holds the newest 50 messages, so the call that filed an older card is
+    not held and `compose` (ws/place.js) falls back to the card's time.
+    (1) `model/fold.js` gave only tool and step blocks a time; a page that
+    began with a person's or the agent's message read as "time 0, before
+    everything", so the card was set at the end of that block's turn — the
+    newest one, under the agent's latest answer (the owner's screenshot).
+    (2) Where the first held block had a time, no held line preceded the
+    card and it went to `tail`. A compaction did the same for good.
+  - **Now:** every block carries its time; a card whose line is not held
+    and that no held line precedes is an *earlier* card (`head`): drawn
+    above the first row only while the transcript's start is on screen,
+    else not at all until its page is loaded — then at its turn's end.
+    What still waits for the person keeps the tail whatever its age (a
+    request pending, proposed or to try again; a brief in draft or asked;
+    a tile agent that waits for them; the running turn's cards).
+  - **Dismiss** is on a plan card that kept a failure mark (a line failed,
+    was stale or skipped). One click leaves the record — head, the agent's
+    words, every line's outcome, Open, "Dismissed" and the time — and
+    takes the red rule, the paragraph and the button. It is the person's,
+    kept by the template's backend (`dismissed_ms` on the request row,
+    `POST /ws/sessions/{id}/requests/{rid}/dismiss`, idempotent, 409 for
+    one that still waits); the model is not told and xbind's own records
+    are not touched.
+  - With D313's strip control: "Show in conversation" reaches a card on an
+    earlier page by loading the earlier messages up to it (offered
+    disabled at first: a person should not have to page by hand to follow
+    a control that names the card).
+  - Not done: the app's own drawing of requests has no Dismiss; a failed
+    tile agent's card, a failed call's card and the policy/taint refusal
+    cards keep their marks with no way to quiet them (milder: a word or a
+    warning rule, no paragraph).
+- **D319 — A page that does not know what it is yet shows its own layout
+  in grey, and keeps what is typed** (2026-12-13; the owner: "on first
+  startup the workspace agent when opened, especially in a demo env, shows
+  the AgTT base UI until (presumably) the backend compiles and loads […]
+  for 5-10s the user may be typing a query into the input box that then is
+  replaced with the actual workspace agent UX - a loading agent where the
+  backend didn't reply yet should not show the UX until the frontend knows
+  what it's supposed to be, better to show some loading state or
+  input(that persists load)+grayed out mock components+loading").
+  - **What happened:** `index.html` is the normal page's shell; `boot.js`
+    asked `GET /ws/state` before it chose a page, and xbind holds that
+    request for the whole build and start of the backend (no 503 for
+    "starting": internal/proxy). The shell, composer and all, was on
+    screen meanwhile, and `ws/page.js` then replaced the document. Four
+    quick failures (a restart of xbind) loaded the normal page for good.
+  - **Now:** at a sealed path the shell is never drawn (one CSS rule on
+    the component meta xbind injects, so not even a first frame);
+    `ws/loading.js` draws the workspace agent's layout as inert grey
+    blocks, one status line under the live line (D313), and a real message
+    box. `pageMode({patient})` keeps asking until a 404 or a 200 decides.
+    `ws/page.js` draws nothing until it has the state, the sessions and
+    the session in view (or failed), then swaps in one task: the text,
+    the caret and the focus move into the composer, after an IME
+    composition has ended. Measured: the box does not move (0 px) at 840
+    and 420 px.
+  - A normal instance is unchanged (shell at 10 ms, as before).
+  - Not done: the app's native view still falls back to the normal view
+    after four quick failures; a returning person's box drops by the hint
+    line's height at the swap (unmeasured); Firefox and Safari not run.
