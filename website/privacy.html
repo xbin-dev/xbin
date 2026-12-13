@@ -12,9 +12,10 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/css/tokens.css">
 <link rel="stylesheet" href="/css/site.css">
+<link rel="stylesheet" href="/css/pages.css">
 </head>
 <body class="page-privacy">
-<!-- shared header: the same on every page but for aria-current and the Try link's target (hack/check-website.sh) -->
+<!-- shared header: only aria-current changes between pages -->
 <a class="skip" href="#content">Skip to content</a>
 <div class="era" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 <header class="site-head">
@@ -26,7 +27,7 @@
         <li><a href="/security.html">Security</a></li>
         <li><a href="/install.html">Install</a></li>
         <li><a href="/ios.html">iOS</a></li>
-        <li><a href="https://github.com/xbin-dev/xbin/tree/master/docs">Docs ↗</a></li>
+        <li><a href="https://github.com/xbin-dev/xbin/tree/master/docs">Docs</a></li>
       </ul>
       <details class="menu">
         <summary>Menu</summary>
@@ -35,11 +36,14 @@
           <li><a href="/security.html">Security</a></li>
           <li><a href="/install.html">Install</a></li>
           <li><a href="/ios.html">iOS</a></li>
-          <li><a href="https://github.com/xbin-dev/xbin/tree/master/docs">Docs ↗</a></li>
+          <li><a href="https://github.com/xbin-dev/xbin/tree/master/docs">Docs</a></li>
         </ul>
       </details>
     </nav>
-    <a class="btn btn-primary" data-try href="/install.html#trial">Try it free</a>
+    <div class="entry">
+      <a class="btn login" href="https://service.xbin.dev/">Login</a>
+      <a class="btn btn-primary" data-try href="https://vcpu.sh/xbin">Try it free</a>
+    </div>
   </div>
 </header>
 <!-- /shared header -->
@@ -147,7 +151,7 @@
     <div class="foot-grid">
       <div class="foot-brand">
         <div class="foot-lockup"><img src="/img/mark.svg" alt="" width="40" height="40"><img src="/img/wordmark.svg" alt="xbin" width="61" height="24"></div>
-        <p class="foot-def">A workspace where people and AI agents build the systems a company runs on.</p>
+        <p class="foot-def">An open-source workspace where people and AI agents build and run software together.</p>
       </div>
       <div class="foot-col">
         <h2 class="foot-h">Product</h2>
@@ -161,14 +165,15 @@
       <div class="foot-col">
         <h2 class="foot-h">Source and docs</h2>
         <ul>
-          <li><a href="https://github.com/xbin-dev/xbin">Source on GitHub ↗</a></li>
-          <li><a href="https://github.com/xbin-dev/xbin/tree/master/docs">Docs ↗</a></li>
+          <li><a href="https://github.com/xbin-dev/xbin">Source on GitHub</a></li>
+          <li><a href="https://github.com/xbin-dev/xbin/tree/master/docs">Docs</a></li>
         </ul>
       </div>
       <div class="foot-col">
         <h2 class="foot-h">Try</h2>
         <ul>
-          <li><a href="https://vcpu.sh/xbin">Hosted trial ↗</a></li>
+          <li><a href="https://vcpu.sh/xbin">Browser trial</a></li>
+          <li><a href="https://service.xbin.dev/">Get Your Workspace</a></li>
         </ul>
       </div>
       <div class="foot-col">

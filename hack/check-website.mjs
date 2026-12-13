@@ -37,9 +37,12 @@ const PRIVACY_TEXT_SHA256 = '10accd0fdb0decef1dca4edf7285a1caaf474aa80b8dbc409f7
 // as above the fold; for a <picture>, its largest candidate).
 const BUDGET = { htmlCss: 60, js: 80, fonts: 200, images: 250 };
 
-// External links the pages may carry (site/shared.md): the source, its docs and
-// issues, and the hosted trial. Anything else is a new URL someone invented.
-const LINKS = [/^https:\/\/github\.com\/xbin-dev\/xbin(\/|$)/, /^https:\/\/vcpu\.sh\/xbin$/];
+// Allow only the project, the trial, the hosted workspace and the chart source.
+const LINKS = [
+  /^https:\/\/github\.com\/xbin-dev\/xbin(\/|$)/, /^https:\/\/vcpu\.sh\/xbin$/,
+  /^https:\/\/service\.xbin\.dev\/$/,
+  /^https:\/\/github\.com\/github\/innovationgraph\/blob\/[a-f0-9]{40}\/data\/git_pushes\.csv$/,
+];
 
 const failures = [];
 const notes = [];
@@ -321,9 +324,8 @@ function chrome() {
     const m = html.match(new RegExp(`<!-- shared ${name}\\b[\\s\\S]*?-->([\\s\\S]*?)<!-- /shared ${name} -->`));
     return m ? m[1] : null;
   };
-  // aria-current marks the page itself, and the Try link's target is #try on the home
-  // page only; everything else is the same on every page.
-  const normalize = (s) => s.replace(/\s+aria-current="page"/g, '').replace(/(\bdata-try\s+href=)"[^"]*"/g, '$1""');
+  // Only the current page can vary in the shared navigation.
+  const normalize = (s) => s.replace(/\s+aria-current="page"/g, '');
   const ref = {};
   for (const page of pages) {
     const html = read(page);
@@ -339,7 +341,7 @@ function chrome() {
         fail(`${name}: the shared ${part} differs from ${ref[part].name}'s at its line ${k + 1}:\n    ${ref[part].name}: ${(a[k] ?? '').trim()}\n    ${name}: ${(c[k] ?? '').trim()}`);
       }
       if (part === 'header') {
-        const want = name === 'index.html' ? '#try' : '/install.html#trial';
+        const want = 'https://vcpu.sh/xbin';
         const got = (b.match(/\bdata-try\s+href="([^"]*)"/) || [])[1];
         if (got !== want) fail(`${name}: the header's Try link goes to ${got ?? 'nowhere'}, not ${want}`);
         for (const m of b.matchAll(/<a href="([^"]*)" aria-current="page">/g)) {
@@ -363,8 +365,12 @@ function markup() {
       const h = attrs.href || '';
       if (isExternal(h) && !LINKS.some((re) => re.test(h))) fail(`${where}: links to ${h}, which is not one of the site's allowed links (site/shared.md)`);
     }
+    // an id names one element: a script that asks for it gets the first, whatever it meant
+    const ids = new Set();
     // the light-theme audit: colours come from the tokens, never from markup
     for (const { attrs, raw } of tags(html, '[a-z][\\w-]*')) {
+      if (attrs.id && ids.has(attrs.id)) fail(`${where}: id="${attrs.id}" is on more than one element: ${raw.slice(0, 100)}`);
+      if (attrs.id) ids.add(attrs.id);
       if (attrs.style && /#[0-9a-f]{3,8}\b/i.test(attrs.style)) fail(`${where}: a hex colour in a style attribute: ${raw.slice(0, 100)}`);
       for (const a of ['fill', 'stroke']) if (attrs[a] && /^#|^rgb/i.test(attrs[a])) fail(`${where}: an inline SVG ${a}="${attrs[a]}" (use the tokens)`);
     }

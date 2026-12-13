@@ -28,6 +28,9 @@ module.exports.setup = async (cam) => {
   // of them, from the CRM down — the agent gets its own phone still, the
   // agent shot's)
   await site.signIn(cam, cam.args.who, { screen: cam.args.screen, fit: false });
+  // --set tiles='[{"path":…,"x":…,"y":…,"w":…,"h":…},…]': the screen's windows for this take
+  // (a still framed for another viewport than the set's layouts were drawn for)
+  if (cam.args.tiles) await cam.sh((t, tiles) => t.setGeom(() => tiles), JSON.parse(cam.args.tiles));
   const agent = await site.tile(cam, site.AGENT, '#msg');
   await site.openConversation(agent, 'Pipeline overview');
   for (const [p, , sel] of APPS) await site.tile(cam, p, sel);

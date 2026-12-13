@@ -1,147 +1,93 @@
-// hack/website-chart.mjs — draw the home page's curve (visual D-1) from
-// website/data/software-per-year.json into website/index.html, between the
-// `<!-- chart D-1 … -->` and `<!-- /chart D-1 -->` markers (`make website-chart`).
-// The output is committed: the page stays plain HTML with no script. Edit the data,
-// then run this; never edit the block by hand.
-//
-// The block is the whole figure but its frame: the axis title, the plot, the numbers
-// table, the figures under it and the caption, so every sentence about the chart comes
-// from the same data as the chart. The plot is an SVG stretched to the frame (21:9, 4:3
-// on phones) with non-scaling strokes; its labels are HTML set over it, so they keep
-// their size on any screen. A linear scale, an ink line, the years before the inflection
-// in concrete and after it in cobalt, a rule at the inflection, a square on the latest
-// point. A point marked "annualised" (a month's rate × 12, not a completed year) is
-// reached by a dotted segment with no fill and ends in a hollow square, and the caption
-// says so (brand §7.3: the bend reads as it is). A projection (data.projection) is drawn
-// only when the data file carries one: a dashed cobalt line, labelled "If the curve
-// holds", with its sentence in the caption and its figure under the chart; without one,
-// neither the line nor the words exist.
+// Rebuild the homepage plot offline. To refresh, supply a pinned copy of
+// github/innovationgraph's git_pushes.csv and the corresponding commit.
+// "focus" in the data file names the quarter the plot opens on (its point,
+// its label and the year-over-year figure beside the title); without one it
+// opens on the latest quarter. The slider reaches every quarter either way.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import { strict as assert } from 'node:assert';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const site = process.env.WEBSITE_DIR || join(root, 'website');
-const data = JSON.parse(readFileSync(join(site, 'data/software-per-year.json'), 'utf8'));
-const pts = data.series.points.map((p) => ({ ...p })).sort((a, b) => a.year - b.year);
-const last = pts[pts.length - 1];
-const inf = data.inflection;
-const proj = data.projection || null;
-// the measured years end at the last point that is not an annualised rate
-const done = pts.filter((p) => !p.annualised);
-const rate = pts.filter((p) => p.annualised);
-if (rate.length > 1 || (rate.length && rate[0] !== last)) {
-  console.error('website-chart: only the latest point may be an annualised rate');
-  process.exit(1);
-}
-const lastDone = done[done.length - 1];
-
-// scales: x over whole years around the data (and the projection), y from zero to a round top
-const x0 = Math.floor(pts[0].year);
-const x1 = Math.ceil(proj ? proj.year : last.year) + 0.4;
-const step = niceStep(Math.max(...pts.map((p) => p.value), proj ? proj.value : 0) / 4);
-const yTop = step * 4;
-const X = (year) => ((year - x0) / (x1 - x0)) * 1000;
-const Y = (v) => 1000 - (v / yTop) * 1000;
-const f = (n) => (Math.round(n * 10) / 10).toString();
-
-function niceStep(raw) {
-  const e = 10 ** Math.floor(Math.log10(raw));
-  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10]) if (m * e >= raw) return m * e;
-  return 10 * e;
-}
-function at(year) { // the line's value at a year, between two measured points
-  for (let i = 1; i < done.length; i++) {
-    const a = done[i - 1], b = done[i];
-    if (year <= b.year) return a.value + ((b.value - a.value) * (year - a.year)) / (b.year - a.year);
+const file = new URL('../website/data/github-pushes.json', import.meta.url);
+const home = new URL('../website/index.html', import.meta.url);
+const [csv, revision] = process.argv.slice(2);
+const published = JSON.parse(readFileSync(file, 'utf8'));
+function aggregate() {
+  assert.match(revision, /^[a-f0-9]{40}$/);
+  const bytes = readFileSync(csv);
+  const rows = bytes.toString().trim().split(/\r?\n/);
+  assert.equal(rows.shift(), 'git_pushes,iso2_code,year,quarter');
+  const sums = new Map(), seen = new Set();
+  for (const row of rows) {
+    assert.match(row, /^\d+,[A-Z]{2},20\d\d,[1-4]$/);
+    const [count, economy, year, quarter] = row.split(',');
+    // EU is an aggregate of members already included individually.
+    if (economy === 'EU') continue;
+    const period = year + ' Q' + quarter;
+    assert(!seen.has(period + economy), 'Duplicate economy in ' + period);
+    seen.add(period + economy);
+    sums.set(period, (sums.get(period) || 0) + Number(count));
   }
-  return lastDone.value;
+  return {
+    source: 'https://github.com/github/innovationgraph/blob/' + revision + '/data/git_pushes.csv',
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    metric: 'Public Git pushes per quarter, summed across reporting economies excluding the EU aggregate',
+    // A refresh keeps the quarter the plot opens on while the new file still has it.
+    ...(sums.has(published.focus) ? { focus: published.focus } : {}),
+    quarters: Object.fromEntries([...sums].sort())
+  };
 }
-const short = (v) => (v === 0 ? '0' : v >= 1e9 ? `${f(v / 1e9)}B` : `${f(v / 1e6)}M`);
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const pct = (v) => `${(Math.round(v * 100) / 100).toFixed(2)}%`;
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const monthYear = (d) => { const [y, m] = d.split('-'); return `${MONTHS[+m - 1]} ${y}`; };
-const pathOf = (list) => list.map((p, i) => `${i ? 'L' : 'M'}${f(X(p.year))} ${f(Y(p.value))}`).join(' ');
-
-const line = pathOf(done);
-const dotted = rate.length ? pathOf([lastDone, last]) : '';
-const dashed = proj ? pathOf([last, proj]) : '';
-const before = done.filter((p) => p.year < inf.year);
-const after = done.filter((p) => p.year > inf.year);
-// an area under the line from one point to another, through the points between
-const area = (from, between, to) => `M${f(X(from.year))} 1000 ${[from, ...between, to].map((p) => `L${f(X(p.year))} ${f(Y(p.value))}`).join(' ')} L${f(X(to.year))} 1000 Z`;
-const knee = { year: inf.year, value: at(inf.year) };
-const pre = area(before[0], before.slice(1), knee);
-const post = area(knee, after.slice(0, -1), lastDone);
-
-const grid = [1, 2, 3, 4].map((k) => `<line class="chart-grid" x1="0" x2="1000" y1="${f(Y(step * k))}" y2="${f(Y(step * k))}" vector-effect="non-scaling-stroke"/>`).join('');
-const yTicks = [0, 1, 2, 3, 4].map((k) => `<span class="chart-ytick" style="--y:${pct(Y(step * k) / 10)}">${short(step * k)}</span>`).join('');
-const xTicks = [];
-for (let yr = x0 + 1; yr <= Math.floor(x1); yr += 2) xTicks.push(`<span class="chart-xtick" style="--x:${pct(X(yr) / 10)}">${yr}</span>`);
-
-// the plot's accessible name: the series, the marker, the latest point as what it is
-const name = [
-  `${data.series.title}, ${Math.floor(pts[0].year)} to ${Math.floor(last.year)}: from ${short(pts[0].value)} in ${Math.floor(pts[0].year)} to ${short(lastDone.value)} in the year to ${monthYear(lastDone.date)}`,
-  rate.length ? `, then ${short(last.value)} in ${monthYear(last.date)}${data.latest_note ? ` (${data.latest_note})` : ''}` : '',
-  `; marked: ${inf.label}, ${monthYear(inf.date)}`,
-  proj ? `; ${proj.label || 'if the curve holds'}, ${short(proj.value)} in ${Math.floor(proj.year)} (a projection)` : '',
-  '.',
-].join('');
-
-const host = (u) => new URL(u).host.replace(/^www\./, '');
-const fmt = (v) => v.toLocaleString('en-US');
-const rows = pts.map((p) => `            <tr><td class="num">${esc(p.date)}</td><td class="num">${fmt(p.value)}</td><td>${esc(host(p.source))}${p.note ? ` · ${esc(p.note)}` : ''}</td></tr>`).join('\n');
-
-// the figures under the chart: the data's own, then the projection's when there is one
-const figs = [...(data.figures || []), ...(proj && proj.figure ? [proj.figure] : [])];
-const figItems = figs.map((g) => `          <li class="fig">${g.source ? `<!-- ${g.source.replace(/--/g, '—')} -->` : ''}<span class="fig-num">${esc(g.num)}</span><p class="fig-claim">${esc(g.claim)}</p></li>`).join('\n');
-const caption = [data.caption, rate.length ? data.latest_caption : '', proj ? proj.caption : ''].filter(Boolean).map(esc).join(' ');
-
-const block = `<!-- chart D-1: drawn by hack/website-chart.mjs from data/software-per-year.json; edit the data, then run make website-chart -->
-        <p class="chart-y">Software made per year: ${esc(data.series.title.charAt(0).toLowerCase() + data.series.title.slice(1))}</p>
-        <div class="chart-frame">
-          <svg class="chart-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none" role="img" aria-labelledby="d1-name">
-            <title id="d1-name">${esc(name)}</title>
-            ${grid}
-            <path class="chart-pre" d="${pre}"/>
-            <path class="chart-post" d="${post}"/>
-            <line class="chart-rule" x1="${f(X(inf.year))}" x2="${f(X(inf.year))}" y1="0" y2="1000" vector-effect="non-scaling-stroke"/>
-            <path class="chart-line" d="${line}" vector-effect="non-scaling-stroke"/>${dotted ? `
-            <path class="chart-rate" d="${dotted}" vector-effect="non-scaling-stroke"/>` : ''}${dashed ? `
-            <path class="chart-proj" d="${dashed}" vector-effect="non-scaling-stroke"/>` : ''}
+const data = csv ? aggregate() : published;
+assert.match(data.source, /^https:\/\/github\.com\/github\/innovationgraph\/blob\/[0-9a-f]{40}\/data\/git_pushes\.csv$/);
+const periods = Object.keys(data.quarters);
+const counts = Object.values(data.quarters);
+const end = counts.length - 1;
+assert(end > 4);
+counts.forEach((value, i) => {
+  assert(Number.isSafeInteger(value) && value > 0);
+  assert.equal(periods[i], (2020 + Math.floor(i / 4)) + ' Q' + (i % 4 + 1));
+});
+const focus = data.focus === undefined ? end : periods.indexOf(data.focus);
+assert(focus >= 4, 'The focus quarter must be in the data, with the same quarter a year before it');
+const max = Math.ceil(Math.max(...counts) / 100000000) * 100000000;
+const x = i => 1000 * i / end;
+const y = counts.map(c => 200 * (1 - c / max));
+const label = i => (counts[i] / 1e6).toFixed(1) + 'M';
+const num = n => +n.toFixed(2);
+// Monotone cubic Hermite interpolation for uniform quarter spacing. Zero
+// slope at a turn, harmonic mean elsewhere, so no artificial extrema.
+const slope = y.map((v, i) => {
+  if (i === 0) return y[1] - v;
+  if (i === end) return v - y[i - 1];
+  const a = v - y[i - 1], b = y[i + 1] - v;
+  return a * b <= 0 ? 0 : 2 * a * b / (a + b);
+});
+let path = 'M0 ' + num(y[0]);
+for (let i = 1; i <= end; i++) {
+  path += 'C' + [x(i - 2/3), y[i-1] + slope[i-1]/3, x(i - 1/3), y[i] - slope[i]/3, x(i), y[i]].map(num).join(' ');
+}
+const years = periods.map((q,i) => i % 4 ? '' : `<span style="left:${num(x(i)/10)}%">${q.slice(0,4)}</span>`).join('');
+const change = Math.round(100 * (counts[focus] / counts[focus-4] - 1));
+const at = focus / end;
+const latest = focus === end ? '' : ` The latest quarter, ${periods[end]}, had ${label(end)}.`;
+const block = `<!-- chart D-1: generated by make website-chart -->
+        <div class="plot-title"><h3 id="chart-title">Public GitHub pushes per quarter</h3><span>${change > 0 ? '+' : ''}${change}% year over year</span></div>
+        <div class="plot" style="--at:${num(100 * at)}%;--top:${num(y[focus]/2)}%">
+          <svg viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-labelledby="chart-desc">
+            <title id="chart-desc">Public Git pushes grew from ${label(0)} in ${periods[0]} to ${label(focus-4)} in ${periods[focus-4]} and ${label(focus)} in ${periods[focus]}.${latest}</title>
+            <defs><path id="series" vector-effect="non-scaling-stroke" d="${path}"/></defs>
+            <use href="#series" fill="none" stroke="currentColor" stroke-width="3" vector-effect="non-scaling-stroke"/>
           </svg>
-          <div class="chart-labels" aria-hidden="true">
-            ${yTicks}
-            ${xTicks.join('')}
-            <span class="chart-marker" style="--x:${pct(X(inf.year) / 10)}">${esc(inf.label)}</span>
-            <i class="chart-dot${rate.length ? ' chart-dot-open' : ''}" style="--x:${pct(X(last.year) / 10)};--y:${pct(Y(last.value) / 10)}"></i>
-            <span class="chart-today" style="--x:${pct(X(last.year) / 10)};--y:${pct(Y(last.value) / 10)}">Today${data.latest_note ? `<small>${esc(data.latest_note)}</small>` : ''}</span>${proj ? `
-            <span class="chart-proj-label" style="--x:${pct(X(proj.year) / 10)};--y:${pct(Y(proj.value) / 10)}">${esc(proj.label || 'If the curve holds')}</span>` : ''}
-          </div>
+          <div class="scale" aria-hidden="true"><span>${max/1e6}M</span><span>${max/2e6}M</span><span>0</span></div>
+          <div class="years" aria-hidden="true">${years}</div>
+          <i class="hair"></i><b class="point"></b>
+          <label for="quarter"${at < .52 ? ' class="flip"' : ''}><span>${periods[focus]}</span> <strong>${label(focus)}</strong></label>
+          <input id="quarter" aria-label="Explore quarterly GitHub pushes" type="range" min="0" max="${end}" value="${focus}" data-counts="${counts.join(',')}" data-ceiling="${max}" hidden>
         </div>
-        <details class="numbers">
-          <summary>Show the numbers</summary>
-          <table>
-            <caption class="sr">${esc(data.series.title)} (${esc(data.series.unit)}). ${esc(data.series.definition)}</caption>
-            <thead><tr><th scope="col">Date</th><th scope="col">${esc(data.series.title)}</th><th scope="col">Source</th></tr></thead>
-            <tbody>
-${rows}
-            </tbody>
-          </table>
-        </details>${figItems ? `
-        <ul class="figs">
-${figItems}
-        </ul>` : ''}
-        <figcaption class="caption" id="curve-cap">${caption}</figcaption>
+        <figcaption>Source: <a href="${data.source}">GitHub Innovation Graph</a>. Public repositories in reporting economies.</figcaption>
         <!-- /chart D-1 -->`;
-
-const file = join(site, 'index.html');
-const html = readFileSync(file, 'utf8');
+const html = readFileSync(home,'utf8');
 const re = /<!-- chart D-1\b[\s\S]*?<!-- \/chart D-1 -->/;
-if (!re.test(html)) {
-  console.error('website-chart: no <!-- chart D-1 … --> … <!-- /chart D-1 --> block in website/index.html');
-  process.exit(1);
-}
-writeFileSync(file, html.replace(re, block));
-console.log(`>> website/index.html: chart D-1, ${pts.length} points${rate.length ? ' (the latest annualised)' : ''}${proj ? ', a projection' : ', no projection'}, ${x0}–${Math.floor(x1)}, top ${short(yTop)}`);
+assert(re.test(html), 'Missing homepage chart markers');
+if (csv) writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
+writeFileSync(home, html.replace(re, block));
+console.log('Public Git pushes:', periods.length, 'quarters to', periods[end] + ', opening on', periods[focus]);

@@ -1,7 +1,7 @@
 # website — xbin.dev
 
 The **xbin.dev** site, in the Base Two brand (D183; the system is `plans/brand.md`).
-Static files and nothing else: plain HTML and CSS, one small ES module, no build
+Static files and nothing else: plain HTML and CSS, plain ES modules, no build
 step, no framework, no CDN. The site sets no cookies, stores nothing (no
 localStorage, sessionStorage or IndexedDB), runs no analytics and loads nothing from
 other sites; every page works without JavaScript. Light or dark follows the visitor's
@@ -17,45 +17,38 @@ python3 -m http.server 9421 --bind 127.0.0.1 --directory website
 
 | Page | Volume | What it is |
 |---|---|---|
-| `index.html` | Announce, then Inform, then Work | The story: the hero (kicker, the stair, the lead, two buttons; the glass hall beside it, a strip of it on phones), `#curve` (the measured series: new repositories created on GitHub per year, 2013 to 2025, and August 2026's annualised rate; its heading and lines were written for a seventy-year chart and wait for the owner's call, D183), `#breaks`, `#idea` (the page's one field band, cobalt), `#what`, `#measured`, `#install` (both commands, the trial first, `#try` on its block), `#start` (the closing call). `id="top"` is the hero. |
+| `index.html` | Announce, then Inform, then Work | The glass study (`#top`), GitHub activity (`#curve`), the demonstration (`#demo`), the workspace tour (`#what`), measurements (`#measured`) and starter prompts, trial and self-hosting (`#start`, `#try`, `#install`). |
 | `product.html` | Inform | How xbin works: the hero with the "At a glance" plate beside the h1 and jump links under it, eight parts (`#underneath`, `#workspace`, `#apps`, `#agents`, `#per-person`, `#grants`, `#bx`, `#ios`): the copy and its visual on alternating sides where the visual exists (S-12, S-5, S-4, and the measured figures under `#underneath`), the heading beside the copy where it waits for the product theme (S-2, S-6, S-7, S-10), then `#it`, the measurement plate `#measured`, and the band `#get` (buttons only, the trial first). |
-| `install.html` | Inform | The install guide: the hero, the install command on the band (`#command`), the installer's four steps and S-11 (`#first`), `#requirements` (a plate), the trial command on the band (`#trial`: every other page's "Try it free" links there), `#upgrade`. Strictly paper or ink: in dark its two bands are concrete, not cobalt. |
+| `install.html` | Inform | Install command (`#command`), the installer's four steps and S-11 (`#first`), `#requirements`, browser trial with an optional SSH command (`#trial`), `#upgrade`. |
 | `security.html` | Inform, strictly | For IT (`site/security.md`): the hero beside the facts plate (`#facts`), then `#default-deny`, `#sandboxes`, `#grants` (S-5), `#identity`, `#oversight` (S-9, an interim still), `#per-person`, `#vault`, `#evidence`, `#next`. No field, stair or photograph. |
 | `ios.html` | Inform | The iOS app in beta testing (`site/ios.md`): the hero (the copy and the status plate; the three phone screens, S-10, stand beside it once the beta build is captured), `#features` under magenta part rules, `#next`. No store badge, link or date. |
 | `privacy.html` | Inform | The privacy policy, restyled; its title, description and words are unchanged and pinned (see Checks). |
 | `404.html` | Announce, small | The three-line stair and plain links; root-relative URLs so it works at any depth; `noindex`. |
 | `og.html` | — | Not a page: the share card's artwork, rendered to `og.png` (below). |
 
-Each page loads `css/tokens.css` and `css/site.css`; `index.html` and `install.html`
-also load `js/copy.js`. The words come from the brand's copy decks, set verbatim; builders write
-no copy of their own. A gap in a deck becomes an HTML comment `TODO-COPY: …`; while a
-page is built, a history figure the research pass has not supplied yet stays a visible
-`<mark data-todo="data">{{DATA: …}}</mark>`, and no chart is drawn without its
-numbers. No page ships with a slot left in it: `make website` refuses one (the guard
-with `--dist`), so a figure the register does not give is taken out with its sentence.
+Each page loads `css/tokens.css` and `css/site.css`. The home page loads
+`css/gallery.css`, `css/story.css`, `js/gallery.js` and `js/story.js`.
+The six other pages use `css/pages.css`. Only the home and install pages
+load `js/copy.js`. Run `make website-guard` after changing any page.
 
 ### The shared header and footer
 
-Every page carries the same header and footer, written into each page by hand between
-`<!-- shared header … -->` / `<!-- /shared header -->` and `<!-- shared footer … -->` /
-`<!-- /shared footer -->`. Change them in every page at once. Only two things differ
-per page: `aria-current="page"` on the page's own link (in both the desktop list and
-the phone menu), and the "Try it free" link (`data-try`), which goes to `#try` on the
-home page and `/install.html#trial` everywhere else. The era stripe above the header
-is 8 px on the home page (`body.page-home`) and 6 px elsewhere. Under 900 px the links
-fold into a `<details>` menu, with no script.
+Edit the blocks marked `<!-- shared header … -->` and `<!-- shared footer … -->`
+on all seven pages together. Only `aria-current="page"` varies between pages.
+The phone menu uses native `<details>`. Login and the browser trial stay
+visible outside the menu.
 
 ### Styles
 
-`css/tokens.css` is every colour, font and size the site uses, light and dark; nothing
-else holds a hex value. `css/site.css` is the components, by the brand's names:
+Keep hex colours in `css/tokens.css`. Shared components live in `css/site.css`
+and the supporting pages have additional rules in `css/pages.css`.
 
 - layout: `.wrap` (margins that hold content to 1440 px), `.sec`, `.sec-rule` (a 3 px
   rule on top), `.split` (5 + 7 columns), `.grid`;
 - type: `.label`, `.label-mono`, `.h1`…`.h4`, `.lead`, `.body`, `.small`, `.caption`,
   `.crumb`, `.more`, `.ext` (an external link's ↗ drawn by CSS);
 - the stair: `h1.stair` with `span.st1`…`.st4` (yellow, green, magenta, cobalt);
-- fields and bands: `.field.field-cobalt`, `.band` (ink in light, cobalt in dark);
+- bands: `.band` (ink in light, cobalt in dark);
 - proof: `.figs` / `.fig` (`.fig-label`, `.fig-num` with `.fig-q`, `.fig-claim`),
   `.measure-note`, `.chart`;
 - product shots: `figure.shot` around `.mat.mat-shell|-terminal|-agents|-admin` with
@@ -76,7 +69,7 @@ else holds a hex value. `css/site.css` is the components, by the brand's names:
   `.page-install`): the hero grid, `.flow` copy columns, `.flip` for a visual on the
   left, `.it`, `.steps`.
 
-Every rule counts against every page's 60 KB, so keep a page's own rules few. The
+Each page has a 60 KB budget for its HTML and the CSS it loads. The
 phone screens' row (S-10 on the iOS hero and under the product page's `#ios`) left
 with its placeholders; when the captures land, bring its rules back from git history
 (`git show cd41d496:website/css/site.css`, `.phones`). A row that scrolls sideways
@@ -85,30 +78,111 @@ edge to edge, as it does on phones, draws its focus ring inside
 
 Corners are 2 px wherever one shows; focus is the cyan ring (3 px, 2 px gap) from
 `:focus-visible`, and the root's `scroll-padding-block` (16 px) keeps a focused
-element's ring clear of the viewport's top and bottom edges; motion plays once and is
-off under `prefers-reduced-motion`.
+element's ring clear of the viewport's top and bottom edges; the era stripe plays once. The gallery loop can be paused. Both start still under `prefers-reduced-motion`.
 
-### The one script
+### The glass study on the home page
 
-`js/copy.js` makes the Copy buttons copy, read "Copied" for 1.6 s and say so in the
-page's polite live region (`<p class="sr" id="copied" aria-live="polite">`). Without
-JavaScript the buttons are hidden (a `<noscript>` style in the head) and the command
-is plain text that one click selects whole. Any page with a Copy button loads the
-module and carries the live region.
+The hero shows one daylight scene: four equal-size panes of glass on parallel
+tracks, seen by a fixed, level camera. Each pane slides along its track and
+lifts slightly; the pointer shifts the panes and moves the sun. Drag the
+artwork horizontally to scrub. Pause sits on its lower right corner and is the
+only control: there is no scene picker and no full-screen view (the two other
+studies the design branch compared are in git history,
+`git log -- website/img/orbit.webp`). Headline treatment and gallery
+layout are isolated in `css/gallery.css`.
 
-## Copy rules
+`js/gallery.js` starts the renderer only when the gallery is visible and
+motion is enabled. It suspends playback offscreen and in background tabs.
 
-The decks are the copy; `plans/brand.md` §3 is the voice. In short: announce, then
-explain in a plain sentence; no comparisons with other products, no "not X, but Y",
-no em dashes, no hype words; measured figures only from `hack/demo/measurements.md`,
-each sentence naming its machine and each page that quotes figures carrying the
-hardware note once; agents are software that builds and changes apps, never
-colleagues; **no page says where xbin runs or who runs it** (no deployment mode);
-**no sandbox technology names** on story pages (home, product, iOS), and the security
-page never names it either; the two calls to action are exactly `ssh xbin@vcpu.sh`
-(first) and `curl -fsSL https://xbin.dev/install.sh | sh`; external links go only to
-`https://github.com/xbin-dev/xbin` (source, docs, issues) and `https://vcpu.sh/xbin`,
-open in the same tab and carry ↗.
+In `js/glass.js`, a single window lights the walls, floor and bevels and appears in
+reflections on the glass. Camera and sun rays visit panes in distance order,
+shifting sideways as they refract. Each crossing attenuates six wavelength
+bands according to the path length through the glass. The optical densities
+are tuned to the brand colours. The room gets a soft contribution from
+each pane and its sunlit footprint, an approximation of indirect light.
+
+The shader takes four subpixel samples near silhouettes and high-contrast
+edges and averages them in linear light. Mipmaps filter the concrete grain
+at a distance. The generator and live view use the same noise seed and shader.
+
+The WebP poster in `img/` works without JavaScript. Touch-only devices and
+software renderers use a 14-second muted MP4 loop. A sustained low frame
+rate also switches to the loop. Reduced motion or data saving starts with the
+poster until the visitor chooses to play. The movie is under 1 MiB. To refresh
+after a shader change run `python3 hack/website-glass.py` from the repository
+root with Mesa EGL, Pillow, ModernGL and FFmpeg with libx264. Use `--still`
+for just the poster. Run `make website-guard` after regenerating.
+
+### The demonstration
+
+`#demo` is a staged replay, and says so three times: its label, the yellow strip
+across the top of its window, the note under it. It must never read as a
+feature of xbin: what is shown is one person's request, and xbin is the window
+around it.
+
+The window is an abstract xbin: the top bar, a screen with tiles, the
+workspace agent's panel. It replays the product's own welcome tour in five
+steps, two of them the person's (yellow) and three xbin's (cobalt): one
+sentence asked, one click on Apply, then the team's app (`new-users`), the job
+(`wbr-bot`) and its Monday runs, drawn as a flow from the CRM to the chat
+channel. The numbers on the window's parts are the rail's.
+
+CSS draws every state. The window's classes `s1`…`s5` (and `s2b`, the click)
+say how far the replay is; what a step adds carries `data-at`, and
+`js/story.js` only moves between the states, types the sentence and keeps the
+rail in step. The page ships the window at its end (`s1 … s5`), which is what a
+visitor without JavaScript sees. With it, the window waits empty (the agent's
+composer with the product's placeholder, the button saying Play) and the replay
+plays once, not before the whole of it is on screen: the window and its rail
+where both fit the viewport, the window alone where only it fits, and on a
+screen shorter than the window, once the window fills it from its top. Then it
+holds; Stop holds the step it reached, a step of the rail shows that step's
+still, and under reduced motion it stands at its end and nothing plays until
+asked. Nothing in it changes the window's size. No workspace, CRM, chat
+service or model is behind it.
+
+Its names are its own: `.mini` and `.ext` are taken (the hero's stripe, the
+external link's arrow), which is why the bars are `.spark` and the outside
+systems `.port`.
+
+### Copy buttons
+
+`js/copy.js` copies the selected starter prompt or command and announces
+success in the page's polite live region. Prompts stay in the browser until
+visitors choose to paste them into their trial. With scripting off, commands
+remain selectable and the trial links work.
+
+## Copy and links
+
+Lead with the user's problem. Show how an agent builds an app, what the
+operator decides and what IT can review. Keep examples clearly labelled.
+Figures come from `hack/demo/measurements.md`. The home page's proof (`#measured`)
+says what a visitor gets, in their words (a saved change on every open screen in
+under a second, where the slowest of 90 saves took 0.34 s), and leaves room for a
+smaller machine; the counts behind it, the caveat (15 failed writes) and the
+machine are in its fold and, in full, on the product page. A figure nobody can
+picture (millions of reads) stays out of the headline row.
+
+“Try it free” links directly to `https://vcpu.sh/xbin`. Keep the alternate
+`ssh xbin@vcpu.sh` command under a disclosure. Login and Get Your Workspace
+both link to `https://service.xbin.dev/`. The short open-source self-hosting
+option links to the full instructions on `/install.html`.
+
+The home page's two calls to action (the hero and `#start`) are two-line buttons
+(`.btn-two`: a `span` with what it opens, a `small` with what it takes), equal in
+size and both filled, so neither reads as the weak one: “Open your demo workspace /
+No signup, instant access, one hour” and “Get your own workspace / Hosted for you,
+nothing to install”. The pair shares a row in equal halves where both fit and
+stacks where they do not; in the hero both stay inside the first screen
+(checked from 1024 × 768 to 3840 × 2160).
+
+A headline says what xbin does for the reader on its own, without the rest of
+the page or a narrator to explain it (“Enabling rapid change.”, “Build systems
+like a high-level executive.”). The starter prompts in `js/story.js` are ones a
+visitor would really use: their own CRM, orders, accounts and machines, never a
+mock or sample of one, each ending by telling the agent to ask for what it
+cannot know. The page gives no advice on sample data or secrets; the demo
+workspace says for itself that it is a demo.
 
 ## Assets
 
@@ -117,7 +191,11 @@ open in the same tab and carry ↗.
   Fonts' latin subsets; plus `instrument-sans-{400,600}-sym.woff2` (the arrows,
   U+2190–2199, for ↗) and `bricolage-grotesque-800-sym.woff2` (→ ≤ ≥), instanced from
   the upstream variable fonts at the same coordinates with fontTools and loaded by
-  `unicode-range`.
+  `unicode-range`. While the display face loads, a device that has Arial Black
+  draws it at 88 % (`"Arial Black Fit"` in `css/tokens.css`, `size-adjust`):
+  Bricolage's width, so a headline breaks on the same words before and after
+  the swap. Unadjusted it is an eighth wider, the home page's headline took a
+  line more on a phone, and the copy under it jumped when the font arrived.
 - **Marks:** `img/mark.svg`, `img/wordmark.svg` (wordmark A) and `favicon.svg` are
   copies of `plans/brand/marks/`; `apple-touch-icon.png` is `icon-1024.svg` at 180 px
   (`rsvg-convert`, then `oxipng`). Swapping in wordmark B is more than the file: B is
@@ -127,9 +205,9 @@ open in the same tab and carry ↗.
   3.5 px (A: 51 × 20, 5 px), the footer's 105 × 30 with `.foot-lockup img+img` 5 px
   (A: 61 × 24, 11 px), `og.html`'s 154 × 44, then `make website-og`. The guard fails on
   a wordmark `<img>` whose sizes do not fit the file in use.
-- **The glass hall:** the generated masters, with their prompts and reports, are in
+- **The original glass hall:** the generated masters, with their prompts and reports, are in
   `art/` (`hall-day.jpg` and `hall-night.jpg`, both 2736 × 1536, with the `.json` beside
-  each). `art/` itself is not served. The files the hero loads are in `img/`, written
+  each). `art/` itself is not served. The original hero files are in `img/`, written
   from the masters by `make website-images` (`hack/website-images.py`, Pillow with
   AVIF) as AVIF with a JPEG fallback, at 1× and 2×:
   - the square the hero's portrait column shows (`hall-{day,night}-880` and `-1536`), the
@@ -160,6 +238,15 @@ open in the same tab and carry ↗.
     with the steps typed, the machine and the shell in its `.json`) and replayed into
     the product's own terminal emulator, xterm.js, set up as the brand terminal by
     `hack/website-terminal.mjs` (its header has the window size and why it is 800 × 500).
+  - **The home page's tour** (S-13 to S-16, "Build it where it runs") shows no code,
+    terminal or settings file: one person's screen with four apps, the agent's answer to
+    a plain question, an app an agent built, and a nightly report its schedule delivered.
+    Each step names what xbin gives the visitor (a workspace for every role, tailored
+    agentic harnesses, persistent team apps, deployed automations), with claims the
+    product page backs; saying what the screen shows is the caption's and the alt
+    text's job, never the step's.
+    Captured from the Larkspan demo set at 1376 × 860 CSS px at 2× (`shots.todo.md` has
+    the commands). The page loads only the light sources, one step at a time.
   - **The product UI shots** (S-6, S-7, S-10) wait for their captures; until one is
     captured, its section ships without it, as the film's do, and a comment marks where
     it goes. S-2 (the working canvas) and S-9 (view-as-user) are captured from the
@@ -169,18 +256,22 @@ open in the same tab and carry ↗.
     its aspect in its mat (`.ph`, `.ph-phone` for a phone screen), `aria-hidden` with
     a visible `<mark data-todo="shot">S-…</mark>` and no alt (the alt goes on the
     capture). The guard counts them, and `make website` refuses to deploy one.
-- **The curve** (`#curve`, visual D-1) is drawn from `data/software-per-year.json`,
-  the series the research pass's history register gives for it (new repositories
-  created on GitHub per year, every point with its source; the 2026 point an
-  annualised rate) and the dated inflection marker. `make website-chart`
-  (`hack/website-chart.mjs`) draws the whole figure into `index.html` between the
-  `<!-- chart D-1 … -->` markers: an SVG stretched to the frame with HTML labels over
-  it, the numbers in a "Show the numbers" table, the figures under it and the caption,
-  so nothing about the chart is written by hand. Edit the data, never the block. The
-  annualised point is reached by a dotted segment with no fill and ends in a hollow
-  square, and the caption says why. A projection (the dashed cobalt "If the curve
-  holds" line, its sentence in the caption and its figure) is drawn only once the data
-  file carries one; until then none of the three exists.
+- **The curve** uses the GitHub Innovation Graph snapshot in
+  `data/github-pushes.json`. Its source URL pins the CSV revision and the
+  SHA-256 covers the downloaded file. Sum public Git pushes by quarter
+  across reporting economies, omitting the EU aggregate to avoid counting
+  member countries twice. Pushes measure activity. They do not measure
+  productivity or establish the cause of the increase.
+  `make website-chart` rebuilds the SVG and its accessible labels offline in
+  `index.html`. The monotone cubic curve passes through each observation.
+  The slider reads the original counts. `focus` in the JSON names the quarter
+  the plot opens on: its point, its label and the year-over-year figure beside
+  the title (2026 Q1, +80%; the curve still runs to the latest quarter, and a
+  mouse that leaves the plot returns it there). Without `focus` it opens on the
+  latest quarter; a refresh keeps it while the new file has that quarter. To refresh, download `data/git_pushes.csv`
+  from a specific commit of `github/innovationgraph` and run
+  `node hack/website-chart.mjs /path/to/git_pushes.csv COMMIT_SHA` with its
+  full 40-character revision. Review and commit the JSON and HTML together.
 - **Media over 1 MiB** (the 12 s film, later) stays out of git: it lives in
   `website/media/` (gitignored) and `media.lock` pins each file's sha256 and source.
 
@@ -247,9 +338,11 @@ The guard, `make website-guard` (`hack/check-website.sh`, no browser; its tests,
   fonts ≤ 200 (every face the CSS declares), first-screen images ≤ 250 (every image
   without `loading="lazy"` counts; a `<picture>` by its largest candidate).
 - **One header, one footer:** the shared blocks identical on every page but for
-  `aria-current` and the Try link's target, and those two right.
+  `aria-current`. Every header links directly to the browser trial.
 - **Images and colours:** every `<img>` has `alt`, `width` and `height`; no hex colour
   outside `tokens.css`, in a `style` attribute or an inline SVG `fill`.
+- **Ids:** no `id` on more than one element of a page (a script asking for it gets the
+  first, whatever it meant).
 - **The mark:** `img/mark.svg` and `favicon.svg` are the masters in
   `plans/brand/marks/`, byte for byte; `img/wordmark.svg` is wordmark A or B, and every
   `<img>` of it is sized to that file's proportions.
@@ -287,7 +380,8 @@ fails on:
   the ring inside the viewport and the boxes that clip it;
 - a missing image: an `<img>` that did not load, a request that failed or answered
   4xx/5xx, or a `src`/`srcset` candidate the server does not have (the 2× files and the
-  dark sources included);
+  dark sources included). An image request the browser itself cancelled is not one:
+  the home page's tour swaps its screenshot as a step opens;
 - an animation that runs under `prefers-reduced-motion`.
 
 `WEBSITE_CHECK_FLAGS` passes its flags: `--dist` checks `website/dist` as
@@ -309,7 +403,7 @@ screenshots of every page at 1440 × 900 and 390 × 844 (DPR 2), light and dark.
 
 New with Base Two: `/product.html`, `/security.html`, `/install.html`, `/ios.html`,
 `/404.html`, `/favicon.svg`, `/apple-touch-icon.png`, `/css/`, `/fonts/`, `/img/`,
-`/data/software-per-year.json`, `/js/copy.js`. No longer served: the old site's `/js/` islands, `/vendor/`,
+`/data/github-pushes.json`, `/js/copy.js`, `/js/story.js`, `/js/gallery.js`, `/js/glass.js`. No longer served: the old site's `/js/` islands, `/vendor/`,
 `/shots/` and its IBM Plex fonts (`website/shots/` stays in git for the repository
 README's images: `readme-*.webp`, stills from the demo set, `hack/demo/stills.js`, made
 from its PNGs by `hack/demo/readme-shots.py readme`).

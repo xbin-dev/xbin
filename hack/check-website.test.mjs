@@ -52,6 +52,61 @@ test('the site as it is passes', (t) => {
   assert.match(r.out, /website-guard: ok/);
 });
 
+test('the published curve rebuilds offline and does not double-count EU members', (t) => {
+  const dir = site(t);
+  const script = join(dirname(dir), 'hack/website-chart.mjs');
+  mkdirSync(dirname(script));
+  cpSync(join(ROOT, 'hack/website-chart.mjs'), script);
+  const render = (...args) => {
+    const r = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return readFileSync(join(dir, 'index.html'), 'utf8');
+  };
+  const original = readFileSync(join(dir, 'index.html'), 'utf8');
+  assert.equal(render(), original, 'run make website-chart to refresh the plot');
+
+  const csv = join(dirname(dir), 'git_pushes.csv');
+  const rows = ['git_pushes,iso2_code,year,quarter'];
+  for (let i = 0; i < 6; i++) {
+    const date = [2020 + Math.floor(i / 4), i % 4 + 1].join(',');
+    rows.push(`6,DE,${date}`, `4,PL,${date}`, `10,EU,${date}`, `${i + 1},US,${date}`);
+  }
+  writeFileSync(csv, rows.join('\n') + '\n');
+  const html = render(csv, 'b'.repeat(40));
+  const data = JSON.parse(readFileSync(join(dir, 'data/github-pushes.json'), 'utf8'));
+  assert.deepEqual(Object.values(data.quarters), [11, 12, 13, 14, 15, 16]);
+  assert.equal(data.sha256, createHash('sha256').update(readFileSync(csv)).digest('hex'));
+  assert.ok(html.includes(`href="${data.source}"`));
+  assert.match(html, /data-counts="11,12,13,14,15,16"/);
+  assert.match(html, /\+33% year over year/);
+
+  // "focus" names the quarter the plot opens on: its figure, point, label and slider value.
+  const file = join(dir, 'data/github-pushes.json');
+  writeFileSync(file, JSON.stringify({ ...data, focus: '2021 Q1' }));
+  const opened = render();
+  assert.match(opened, /\+36% year over year/);
+  assert.match(opened, /style="--at:80%;--top:100%"/);
+  assert.match(opened, /<span>2021 Q1<\/span> <strong>0\.0M<\/strong>/);
+  assert.match(opened, /max="5" value="4"/);
+  assert.match(opened, /The latest quarter, 2021 Q2, had 0\.0M\./);
+  // A refresh keeps it while the new file still has that quarter.
+  render(csv, 'c'.repeat(40));
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).focus, '2021 Q1');
+});
+
+test('visitors can start in a browser, get a hosted workspace or self-host', () => {
+  const html = readFileSync(join(ROOT, 'website/index.html'), 'utf8');
+  const start = html.slice(html.indexOf('id="start"'), html.indexOf('</main>'));
+  assert.match(html, /href="https:\/\/service\.xbin\.dev\/">Login<\/a>/);
+  assert.match(start, /href="https:\/\/vcpu\.sh\/xbin"><span>Open your demo workspace<\/span> <small>No signup, instant access, one hour</);
+  assert.match(start, /href="https:\/\/service\.xbin\.dev\/"><span>Get your own workspace<\/span> <small>Hosted for you, nothing to install</);
+  // The prompts are for a visitor's real systems; the page gives no data-handling advice.
+  assert.doesNotMatch(start, /sample data|leave out secrets/i);
+  assert.doesNotMatch(readFileSync(join(ROOT, 'website/js/story.js'), 'utf8').split('const ideas')[1], /\bmock\b|\bsample\b/i);
+  assert.match(start, /<details class="ssh">[\s\S]*?ssh xbin@vcpu\.sh[\s\S]*?<\/details>/);
+  assert.match(start, /open source[\s\S]*?href="\/install\.html"/);
+});
+
 test('install.sh must stay byte-identical', (t) => {
   breaks(t, (d) => appendFileSync(join(d, 'install.sh'), '\n'), /install\.sh is not byte-identical/);
 });
@@ -109,7 +164,7 @@ test('the budgets hold per page', (t) => {
 test('every page carries the same header and footer', (t) => {
   breaks(t, (d) => edit(d, 'product.html', (s) => s.replace('<li><a href="/ios.html">iOS</a></li>', '<li><a href="/ios.html">iPhone</a></li>')), /product\.html: the shared header differs/);
   breaks(t, (d) => edit(d, 'security.html', (s) => s.replace('<h2 class="foot-h">Try</h2>', '<h2 class="foot-h">Trial</h2>')), /security\.html: the shared footer differs/);
-  breaks(t, (d) => edit(d, 'index.html', (s) => s.replace('data-try href="#try"', 'data-try href="/install.html#trial"')), /index\.html: the header's Try link goes to/);
+  breaks(t, (d) => edit(d, 'index.html', (s) => s.replace('data-try href="https://vcpu.sh/xbin"', 'data-try href="/install.html#trial"')), /index\.html: the header's Try link goes to/);
   breaks(t, (d) => edit(d, 'ios.html', (s) => s.replace('<li><a href="/install.html">Install</a></li>', '<li><a href="/install.html" aria-current="page">Install</a></li>')), /ios\.html: the header marks \/install\.html as the current page/);
 });
 
@@ -118,6 +173,8 @@ test('images, links and colours', (t) => {
   breaks(t, (d) => edit(d, '404.html', (s) => s.replace('<li><a href="/">Home</a></li>', '<li><a href="https://example.com/">Home</a></li>')), /links to https:\/\/example\.com\/, which is not one of the site's allowed links/);
   breaks(t, (d) => appendFileSync(join(d, 'css/site.css'), '\n.x{color:#ff0000}\n'), /a hex colour outside tokens\.css/);
   breaks(t, (d) => edit(d, '404.html', (s) => s.replace('<main id="content">', '<main id="content" style="background:#fff">')), /hex colour in a style attribute/);
+  // the home page's example once reused the hero's id, and its script wrote a figure over the hero
+  breaks(t, (d) => edit(d, 'index.html', (s) => s.replace('id="replay"', 'id="top"')), /index\.html: id="top" is on more than one element/);
 });
 
 test("the site's marks are the brand's masters", (t) => {
@@ -158,7 +215,7 @@ test('what make website deploys carries no slot, waiting shot or stub', (t) => {
   // the site as it is deploys
   const ok = check(site(t), '--dist');
   assert.equal(ok.code, 0, ok.out);
-  const slot = (d) => edit(d, 'index.html', (s) => s.replace('<span class="fig-num">121M</span>', '<span class="fig-num"><mark data-todo="data">{{DATA: growth since the inflection}}</mark></span>'));
+  const slot = (d) => edit(d, 'index.html', (s) => s.replace('<div class="plot-title">', '<div class="plot-title"><mark data-todo="data">{{DATA: quarterly growth}}</mark>'));
   const shot = (d) => edit(d, 'product.html', (s) => s.replace('<!-- S-6 (agent session, magenta mat) waits for the product theme -->', '<figure class="shot"><div class="mat mat-agents"><div class="ph" aria-hidden="true"><mark data-todo="shot">S-6</mark></div></div></figure>'));
   const stub = (d) => edit(d, 'ios.html', (s) => s.replace('<main id="content">', '<main id="content" data-todo="page">'));
   // the guard (make guards) counts them and passes

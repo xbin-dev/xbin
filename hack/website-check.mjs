@@ -404,7 +404,12 @@ async function checkPage(browser, name, size, mode) {
     });
     page.on('pageerror', (e) => add('console', `uncaught ${e.name}: ${e.message}`));
     page.on('requestfailed', (r) => {
-      if (r.url().startsWith(`${ORIGIN}/`)) add(kindOf(r), `${short(r.url())} failed: ${r.failure() ? r.failure().errorText : 'no answer'}`);
+      const why = r.failure() ? r.failure().errorText : 'no answer';
+      // An image the browser itself gave up on is not a missing one: the home page's tour
+      // swaps its screenshot as a step opens, and the one still on its way is cancelled.
+      // Whether an image is missing is settled below (it loaded; the server has every candidate).
+      if (why === 'net::ERR_ABORTED' && r.resourceType() === 'image') return;
+      if (r.url().startsWith(`${ORIGIN}/`)) add(kindOf(r), `${short(r.url())} failed: ${why}`);
     });
     page.on('response', (r) => { if (r.status() >= 400) add(kindOf(r.request()), `${short(r.url())} answered HTTP ${r.status()}`); });
 
