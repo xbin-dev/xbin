@@ -388,12 +388,14 @@ async function routedVMHost(browser, check) {
 async function idleVMTile(browser, check) {
   const C = await login(browser, 'admin', 'admin', { viewport: { width: 1400, height: 950 } });
   let hostKernel = null; // null: as an older xbind answers, no hostKernel
+  let protections = null; // null: this host's own (a kernel with Landlock, nothing set by the operator)
   await C.page.route('**/api/xbin/runtime', async (route) => {
     const r = await route.fetch();
     const j = await r.json();
     j.host.isolate = true;
     if (hostKernel) j.host.hostKernel = hostKernel;
     else delete j.host.hostKernel;
+    if (protections) j.host.protections = protections;
     j.backends = (j.backends || []).filter((b) => b.path !== TILE);
     return route.fulfill({ response: r, json: j });
   });
@@ -421,6 +423,33 @@ async function idleVMTile(browser, check) {
   check(/the running kernel's modules are gone \(\/usr\/lib\/modules\/6\.12\.9-arch1-1\)/.test(
     await C.page.locator('[data-host-reboot-reason="modules-gone"]').textContent().catch(() => '')), 'resources: what says so is under the card');
   await shot(C.page, 'admin-resources-reboot');
+  // the terminal guards (D307): what a kernel without Landlock, or the
+  // operator, leaves out of them is said under the card — and nothing is
+  // said where nothing is missing
+  const guard = (kind) => C.page.locator(`[data-guard="${kind}"]`);
+  const guardSays = async (kind) => {
+    await guard(kind).waitFor({ timeout: 10000 }).catch(() => {});
+    return (await guard(kind).textContent().catch(() => '')).replace(/\s+/g, ' ').trim();
+  };
+  check(await C.page.locator('[data-guard]').count() === 0, 'resources: with every guard there, no guard warning');
+  protections = { seccomp: true, landlock: false, landlockAbi: 0, readGuardRequired: false, wideSurface: false };
+  let said = await guardSays('no-read-guard');
+  check(/run without the read guard: this kernel has no Landlock/.test(said) && /frozen mount table is the one layer/.test(said),
+    `resources: a kernel without Landlock is a warning under the card (${said})`);
+  protections = { seccomp: true, landlock: false, landlockAbi: 0, readGuardRequired: true, wideSurface: false };
+  said = await guardSays('no-terminals');
+  check(/do not start: this kernel has no Landlock, and XBIN_REQUIRE_READ_GUARD is on/.test(said) && await guard('no-read-guard').count() === 0,
+    `resources: …and with the guard required, that terminals do not start (${said})`);
+  protections = { seccomp: true, landlock: true, landlockAbi: 5, readGuardRequired: false, wideSurface: true };
+  said = await guardSays('wide-surface');
+  check(/terminals keep io_uring and every socket family: XBIN_TERMINAL_SURFACE=wide/.test(said) && await C.page.locator('[data-guard]').count() === 1,
+    `resources: the operator's wide surface is said, alone (${said})`);
+  protections = { seccomp: true, landlock: false, landlockAbi: 0 }; // an xbind from before the mount table was frozen
+  await guard('wide-surface').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
+  said = await guardSays('no-read-guard');
+  check(/this kernel has no Landlock$/.test(said) && !/frozen/.test(said), `resources: an older xbind is told nothing it did not say (${said})`);
+  check(!/\u00b7/.test(await C.page.locator('[data-guard]').evaluateAll((els) => els.map((e) => e.textContent).join(' '))), 'resources: no middle dot in the guard warnings');
+  await shot(C.page, 'admin-resources-guards');
   await closeCtx(C.ctx, C.page);
 }
 
