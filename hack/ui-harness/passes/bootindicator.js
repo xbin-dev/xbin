@@ -83,7 +83,8 @@ async function heldShell(browser, check, scheme) {
   await ctx.addInitScript(markSlowLine);
   const held = await hold(page, '**/c/shell/bx-shell.js');
   await page.goto(`${URL}/c/root/`, { waitUntil: 'commit' });
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('bx-shell') || document.body, '::after').content.includes('Loading the workspace'), null, { timeout: 15000 });
+  // (at `commit` the document may have no <body> yet, and no <bx-shell>: nothing to ask the style of — asked again)
+  await page.waitForFunction(() => { const el = document.querySelector('bx-shell') || document.body; return !!el && getComputedStyle(el, '::after').content.includes('Loading the workspace'); }, null, { timeout: 15000 });
   let s = await page.evaluate(state, 'bx-shell');
   check(!s.defined && s.after.content === '"Loading the workspace…"', `${scheme}: the held shell is undefined and says "Loading the workspace…" (${s.after?.content})`);
   check(s.before.position === 'fixed' && s.before.width === '120px' && s.before.animation === 'bx-boot-bar' && /gradient/.test(s.before.bg),
@@ -145,7 +146,7 @@ async function heldPage(browser, check, scheme) {
   await ctx.addInitScript(markSlowLine);
   const held = await hold(page, '**/vendor/limits-page.js');
   await page.goto(`${URL}/xbin/limits`, { waitUntil: 'commit' });
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('bx-limits-page') || document.body, '::after').content.includes('Loading'), null, { timeout: 15000 });
+  await page.waitForFunction(() => { const el = document.querySelector('bx-limits-page') || document.body; return !!el && getComputedStyle(el, '::after').content.includes('Loading'); }, null, { timeout: 15000 });
   let s = await page.evaluate(state, 'bx-limits-page');
   check(!s.defined && s.after.content === '"Loading…"' && s.before.animation === 'bx-boot-bar', `/xbin/limits ${scheme}: held, "Loading…" and the bar (${s.after.content})`);
   await page.waitForSelector('[data-bx-boot-slow] [data-bx-boot-size]', { timeout: 15000 });
