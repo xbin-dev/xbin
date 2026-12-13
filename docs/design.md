@@ -144,7 +144,10 @@ card, the row or the chip that names the thing, beside the status words:
 
 `bx-working` is a moving line on the element's top edge (the element gets
 `position: relative`; it needs no `overflow`), `bx-needs-you` a warning
-rule on its left edge over the warning's tint. Take a mark away the moment
+rule on its left edge over the warning's tint, drawn over the element's
+own background and under its content. Each takes one pseudo-element
+(`::before` the line, `::after` the tint): an element that draws its own
+there takes the mark on a wrapper. Take a mark away the moment
 the state ends: a line that keeps moving over finished work is worse than
 none. `agent` is the one place a tile shows a field colour, and only on
 this line. In a shadow root, include `liveCssText` from
