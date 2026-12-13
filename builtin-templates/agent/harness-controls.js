@@ -27,6 +27,7 @@ import { ext, ctx } from './web-ext.js';
 import { harnessOf, nameOf } from './model/harness.js';
 import { controls, settingOf, steerWords, steerTrack, ownerOf, modeConfirm } from './model/harness-ask.js';
 import { access } from './model/rules.js';
+import { leftAfter } from './model/sent.js';
 import { barredWhy } from './model/harness-homes.js'; // one in the shared space isn't driven: its mode and options are shown, not switched
 import { accountOf, switchWords } from './model/harness-signins.js';
 import { partitionState } from './model/partition.js';
@@ -191,8 +192,9 @@ document.addEventListener('keydown', (e) => {
     const w = steerWords(view());
     if (!w || !w.busy) return; // not a turn to interrupt: Enter's usual send
     eat();
-    const m = $('msg');
-    const clear = () => { m.value = ''; m.dispatchEvent(new Event('input')); };
+    const m = $('msg'), was = m.value;
+    // (only what was sent leaves the box: what was typed while it was on its way stays — model/sent.js)
+    const clear = () => { const left = leftAfter(was, m.value); if (left == null) return; m.value = left; m.dispatchEvent(new Event('input')); };
     if (ctx.typed && ctx.typed(m.value, clear)) return; // xbin's command: run, nothing sent
     ctx.app.send(m.value, clear, { interrupt: true });
   }

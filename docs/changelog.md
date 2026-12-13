@@ -10,6 +10,18 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-14
+
+- agent template: **what you type while a message is on its way stays in
+  the box.** The page emptied the message box when the backend had taken
+  a message — a moment after Send — of whatever it held by then, so a next
+  message or a command typed in that moment was gone (on a slow link: a
+  sentence). Only what was sent leaves the box now; text typed on behind
+  it stays, and a box that was changed meanwhile is left as it is. The
+  workspace agent's page and a tile's Agent tab already kept it. An
+  instance gets the fix by merging the template (`model/sent.js`,
+  `agent.js`, `harness-controls.js`).
+
 ## 2026-12-13
 
 - terminals, agent sessions, tile sandboxes: **BREAKING, a security fix: a

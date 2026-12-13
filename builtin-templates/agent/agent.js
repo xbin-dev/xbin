@@ -36,6 +36,7 @@ import { tabHarnesses } from './harness-catalog.js';
 import { makeSandboxUI } from './sandboxes.js';
 import { createApp } from './model/app.js';
 import { HOME } from './model/home.js';
+import { leftAfter } from './model/sent.js';
 import * as rules from './model/rules.js';
 import * as actions from './model/actions.js';
 import { liveURL, liveFrame, liveLabel } from './live.js';
@@ -608,10 +609,13 @@ function renderAttach() {
 // conversation a message — while the run works it is queued and delivered at
 // its next step (the strip above the composer shows it until then); on a page
 // with a bar of its own, the page's (page-composer.js: a project's coordinator).
-// The box empties once the text is on its way (app.send, model/app.js). An
-// exact xbin command (page-commands.js) runs here instead, and nothing is sent.
-const sent = () => { $('msg').value = ''; autosize(); };
-const send = () => typed($('msg').value, sent) || sendPage(app, session.current(), $('msg').value, sent) || app.send($('msg').value, sent);
+// The box empties of what was sent once the text is on its way (app.send,
+// model/app.js) — and only of that: the backend answers a moment after Send,
+// and what a person typed meanwhile (their next message, a command) stays
+// (model/sent.js). An exact xbin command (page-commands.js) runs here
+// instead, and nothing is sent.
+const sentFrom = (was) => () => { const left = leftAfter(was, $('msg').value); if (left == null) return; $('msg').value = left; autosize(); };
+const send = () => { const was = $('msg').value, sent = sentFrom(was); return typed(was, sent) || sendPage(app, session.current(), was, sent) || app.send(was, sent); };
 $('send').onclick = send;
 $('clip').onclick = () => $('clipin').click();
 $('clipin').onchange = () => { addFiles($('clipin').files); $('clipin').value = ''; };

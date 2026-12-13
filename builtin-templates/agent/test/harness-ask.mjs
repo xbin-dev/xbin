@@ -179,9 +179,23 @@ await page.fill('#msg', '');
 const said = () => page.$eval('#cmdsaid', (e) => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '');
 // (a space after the name: the menu is closed, Enter sends — as after picking it from the menu)
 const enterCmd = async (t) => { await page.fill('#msg', t + ' '); await page.focus('#msg'); await page.keyboard.press('Enter'); };
+// The send is held while the next text is typed — the order a slow link gives (and CI's two cores gave once): the
+// backend's answer comes a moment after Send, and it empties the box only of what was sent. Before, it emptied the box
+// of whatever was in it by then: a person's next message, or the command typed below, was gone.
+await page.evaluate(() => {
+  const orig = window.xbin.fetch;
+  window.xbin.fetch = (u, o) => (o && o.method === 'POST' && /\/runs\/21\/message$/.test(u)
+    ? new Promise((res) => { window.__letGo = () => { window.xbin.fetch = orig; res(orig(u, o)); }; })
+    : orig(u, o));
+});
 await enterCmd('/compact');
+await page.waitForFunction(() => typeof window.__letGo === 'function');
+await page.fill('#msg', 'and then the tests');
+await page.evaluate(() => window.__letGo());
 await waitCall('POST', '/runs/21/message$', 1);
+await page.waitForFunction(() => !document.querySelector('#send').disabled);
 ok('its own /compact is sent to it, as before', (await last('POST', '/runs/21/message$')).body.text === '/compact' && (await calls('POST', '/runs/21/compact$')).length === 0);
+ok('what was typed while the send was on its way is still in the box', (await page.inputValue('#msg')) === 'and then the tests', await page.inputValue('#msg'));
 await enterCmd('/mode');
 await page.waitForSelector('#hctl-pop:not([hidden])');
 ok('/mode: #hctl opens, nothing sent', (await calls('POST', '/runs/21/message$')).length === 1);
