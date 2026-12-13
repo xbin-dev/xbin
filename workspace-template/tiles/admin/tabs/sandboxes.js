@@ -5,7 +5,8 @@
  * backend — grouped by tile, and within a tile by deployment (main's rows
  * first, then each other deployment's under its name), with
  * how it is isolated (a VM, the namespace sandbox, or none on a host without
- * isolation), the host's health (isolation tier, guards, whether VMs can
+ * isolation), the host's health (isolation tier, guards, the host kernel and
+ * whether a reboot into an installed one is pending, whether VMs can
  * start and what is missing), the VM budget in use per tile (and the tile
  * sandboxes' sub-budget, D120) and the VM policy editor, the VM disks on the
  * host, the tile sandboxes' definitions, health and policy
@@ -19,7 +20,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { xbinApi as api, jbody } from '/vendor/bx-kit.js';
 import { base, runtimeCss, sandboxesCss } from '../admin-css.js';
-import { fmtBytes, fmtDur, WithFilter, WithRouter } from '../shared.js';
+import { fmtBytes, fmtDur, rebootCell, rebootLines, WithFilter, WithRouter } from '../shared.js';
 import './tilesbx.js';
 
 // a mode in words with its glyph (D184): a VM, the namespace sandbox, the host
@@ -131,20 +132,24 @@ export class BxAdminSandboxes extends WithRouter(WithFilter(LitElement)) {
       ${this._failures(d)}`;
   }
 
-  // ---- health: isolation, guards, whether VMs can run here ----
+  // ---- health: isolation, guards, the host kernel, whether VMs can run here ----
   _healthCard(h) {
     const iso = h.isolation || {}, v = h.vm || {};
     const kv = (label, val) => html`<div class="kv"><span>${label}</span> <b>${val}</b></div>`;
     const p = iso.protections || {};
     const avail = v.available ? (v.emulated ? 'emulated' : 'kvm') : 'no';
+    const hk = iso.hostKernel; // an older xbind sends none
     return html`<div class="hostcard" data-sbx-health>
         ${kv('isolation', iso.tier === 3 ? 'on (tier 3)' : iso.tier === 2 ? 'uids (tier 2)' : 'off (tier 1)')}
         ${iso.isolate ? kv('rootfs', iso.rootfs) : nothing}
         ${iso.isolate ? kv('terminal guard', html`<span title="seccomp mount guard · Landlock read guard">mount ${onOff(p.seccomp)} · read ${onOff(p.landlock)}${p.landlock ? ` (ABI ${p.landlockAbi})` : ''}</span>`) : nothing}
+        ${hk ? kv('kernel', hk.release || '—') : nothing}
+        ${rebootCell(hk)}
         ${iso.isolate ? kv('uid range', iso.uidRange ? 'delegated' : html`<span class="st-failed" title=${iso.uidRangeNote || ''}><bx-icon name="warning"></bx-icon> single uid</span>`) : nothing}
         ${kv('accounting', iso.cgroup ? 'cgroup v2' : '/proc sampling')}
         ${kv('VM sandboxes', html`<span data-vm-avail=${avail}>${v.available ? (v.emulated ? 'yes — emulated (no KVM)' : 'yes — KVM') : 'no'}${v.forced ? ` (XBIN_VM_ACCEL=${v.forced})` : ''}</span>`)}
       </div>
+      ${rebootLines(hk)}
       ${!v.available && v.reason ? html`<div class="warn-line" data-vm-reason><bx-icon name="warning"></bx-icon><span>${v.reason}</span></div>` : nothing}
       ${v.available && v.emulated ? html`<div class="warn-line">${v.note}</div>` : nothing}
       ${this._assets(v)}`;

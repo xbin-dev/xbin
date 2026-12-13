@@ -27,8 +27,14 @@
 //      the health line (a low-disk hold, the removal backlog, the books);
 //      the sandboxes policy editor sends what the admin set plus the edits
 //      (never the overrides) and warns that off stops what runs.
+//      The host kernel (hostKernel): a reboot pending, a newer kernel
+//      installed and /run/reboot-required naming a kernel package, said
+//      under the health card with the packages as tags.
 //   C. components: an idle tile that asks for a VM shows it (routed
 //      /runtime + /auth-overview: isolation on, the tile not running).
+//      resources: the host card as an older xbind answers it (no
+//      hostKernel: the kernel, no reboot cell), then with the running
+//      kernel's modules gone (the reboot cell and its line).
 //   L. under ISOLATE=1 (run.sh; instead of A): a live tile sandbox —
 //      examples/sandbox-go imported, its cap approved, a sandbox started
 //      through it; the admin sees it running under its manager, stops it
@@ -96,7 +102,10 @@ function fixture() {
       tileSandboxes: { cgroup: '', flows: { used: 12, cap: 16384 }, policyError: '', lowDisk: true,
         total: { memMiB: { used: 2176, cap: 24576 }, pids: { used: 31, cap: 32768 } }, trash: { entries: 2, bytes: 7 * 2 ** 30 } },
       isolation: { tier: 3, isolate: true, rootfs: '/opt/xbin/rootfs', scopeUids: false, cgroup: true, uidRange: true,
-        protections: { seccomp: true, landlock: true, landlockAbi: 5 } },
+        protections: { seccomp: true, landlock: true, landlockAbi: 5 },
+        hostKernel: { release: '6.8.0-45-generic', distro: 'ubuntu', distroName: 'Ubuntu 24.04.1 LTS', reboot: 'required', reasons: [
+          { kind: 'reboot-required', path: '/run/reboot-required', packages: ['linux-image-6.8.0-90-generic', 'libc6'], kernel: true },
+          { kind: 'newer-kernel', path: '/lib/modules/6.8.0-90-generic', release: '6.8.0-90-generic' }] } },
       vm: {
         available: true, emulated: true, accel: 'emulate',
         note: 'no KVM (/dev/kvm is missing): VMs run under software emulation, several times slower',
@@ -208,6 +217,10 @@ async function liveUnisolated(browser, check) {
   check(Array.isArray(live.tileSandboxes) && 'lowDisk' in th && 'trash' in th && 'pids' in (th.total || {}) && 'policyError' in th,
     `GET /sandboxes has the tile sandboxes and their health (${JSON.stringify(th)})`);
   check(await p.locator('bx-admin-tile-sandboxes').count() === 0, 'no tile sandboxes section without isolation or definitions');
+  const hk = live.health?.isolation?.hostKernel || {};
+  check(typeof hk.release === 'string' && hk.release !== '' && ['required', 'no', 'unknown'].includes(hk.reboot) && 'protections' in (live.health?.isolation || {}),
+    `GET /sandboxes says the host kernel beside the guards (${JSON.stringify(hk)})`);
+  check(await p.locator(`[data-sbx-health] [data-host-reboot="${hk.reboot}"]`).count() === 1, `the health card has the reboot cell (${hk.reboot})`);
   check(await p.locator('tr[data-sbx-kind="backend"][data-sbx-mode="host"][data-sbx-id^="backend:apps~crawler"]').count() >= 1,
     `the running ${TILE} backend is listed, on the host`);
   // main's registry rows are what they were before tile deployments
@@ -301,6 +314,15 @@ async function routedVMHost(browser, check) {
   check(await q.locator('[data-sbx-disk="apps~web-1"] [data-sbx-disk-sandbox="box-1"]').count() === 1, "a tile sandbox's disk names its sandbox");
   check(/uid 0123456789ab/.test(await q.locator('[data-sbx-disk-sandbox="box-1"]').getAttribute('title')), "a tile sandbox disk's uid shows on hover");
   check(await q.locator('.sbx-piece.no[data-piece="firecracker"]').count() === 1, 'the missing firecracker is marked');
+  check(await q.locator('[data-sbx-health] [data-host-reboot="required"]').count() === 1, 'a pending reboot shows in the health card');
+  const newer = (await q.locator('[data-host-reboot-reason="newer-kernel"]').textContent().catch(() => '')).replace(/\s+/g, ' ');
+  check(/kernel 6\.8\.0-90-generic is installed, 6\.8\.0-45-generic is running/.test(newer), `the newer kernel installed is named (${newer.trim()})`);
+  const file = q.locator('[data-host-reboot-reason="reboot-required"]');
+  check(/\/run\/reboot-required names a kernel package/.test(await file.textContent().catch(() => '')) &&
+    await file.locator('[data-reboot-pkg]').evaluateAll((els) => els.map((e) => e.textContent).join(',')) === 'linux-image-6.8.0-90-generic,libc6',
+  'the file that says so is named, its packages tags, the kernel first');
+  check(!/\u00b7/.test(await q.locator('[data-host-reboot], [data-host-reboot-reason]').evaluateAll((els) => els.map((e) => e.textContent).join(' '))),
+    'the host kernel lines use no middle dot');
   // tile sandboxes (D120): nested under the manager, every definition listed, the admin's actions
   check(await q.locator('tr[data-sbx-id="tile:apps~web-1:box-a"][data-sbx-kind="tile"][data-depth="1"]').count() === 1,
     "a manager's running sandbox nests under its current backend generation");
@@ -365,10 +387,13 @@ async function routedVMHost(browser, check) {
 // C: an idle tile that asks for a VM.
 async function idleVMTile(browser, check) {
   const C = await login(browser, 'admin', 'admin', { viewport: { width: 1400, height: 950 } });
+  let hostKernel = null; // null: as an older xbind answers, no hostKernel
   await C.page.route('**/api/xbin/runtime', async (route) => {
     const r = await route.fetch();
     const j = await r.json();
     j.host.isolate = true;
+    if (hostKernel) j.host.hostKernel = hostKernel;
+    else delete j.host.hostKernel;
     j.backends = (j.backends || []).filter((b) => b.path !== TILE);
     return route.fulfill({ response: r, json: j });
   });
@@ -383,6 +408,19 @@ async function idleVMTile(browser, check) {
   const irow = C.page.locator('tr', { has: C.page.locator('a', { hasText: TILE }) }).first();
   check(await irow.locator('[data-sbx-cell="vm"].idle').count() === 1, 'components: an idle tile asking for a VM shows its VM badge, muted');
   await shot(C.page, 'admin-components-vm');
+  // resources: an older xbind's host card, then a pending reboot
+  await gotoTab(C.page, 'resources', 'goroutines');
+  const card = C.page.locator('.hostcard');
+  check(/kernel/.test(await card.textContent()) && await card.locator('[data-host-reboot]').count() === 0 &&
+    await C.page.locator('[data-host-reboot-reason]').count() === 0, 'resources: without hostKernel the card shows the kernel and no reboot cell');
+  hostKernel = { release: '6.12.9-arch1-1', distro: 'arch', distroName: 'Arch Linux', reboot: 'required', reasons: [
+    { kind: 'modules-gone', path: '/usr/lib/modules/6.12.9-arch1-1' }] };
+  await C.page.locator('.hostcard [data-host-reboot="required"]').waitFor({ timeout: 10000 }).catch(() => {});
+  check(await card.locator('[data-host-reboot="required"]').count() === 1 && /Arch Linux/.test(await card.textContent()),
+    'resources: a pending reboot shows in the host card, with the distribution');
+  check(/the running kernel's modules are gone \(\/usr\/lib\/modules\/6\.12\.9-arch1-1\)/.test(
+    await C.page.locator('[data-host-reboot-reason="modules-gone"]').textContent().catch(() => '')), 'resources: what says so is under the card');
+  await shot(C.page, 'admin-resources-reboot');
   await closeCtx(C.ctx, C.page);
 }
 

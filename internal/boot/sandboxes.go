@@ -21,6 +21,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/broker"
 	"github.com/xbin-dev/xbin/internal/cgroup"
+	"github.com/xbin-dev/xbin/internal/hostkernel"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sbx"
 	"github.com/xbin-dev/xbin/internal/server"
@@ -326,7 +327,25 @@ func (st *State) isolationInfo() map[string]any {
 	return map[string]any{
 		"isolate": st.Run.Isolate, "rootfs": st.Run.Rootfs, "scopeUids": st.Cfg.ScopeUIDs && st.priv.Euid() == 0,
 		"protections": sandbox.DetectProtections(), // terminal mount/read guard availability
+		"hostKernel":  hostKernelState(),           // running kernel vs installed ones: a reboot pending?
 	}
+}
+
+// hostKernel is the host kernel's patch state (internal/hostkernel), read
+// at most every 30 s: the runtime views poll every 2.
+var hostKernel struct {
+	sync.Mutex
+	at time.Time
+	st hostkernel.State
+}
+
+func hostKernelState() hostkernel.State {
+	hostKernel.Lock()
+	defer hostKernel.Unlock()
+	if hostKernel.at.IsZero() || time.Since(hostKernel.at) > 30*time.Second {
+		hostKernel.st, hostKernel.at = hostkernel.Probe("/", kernelRelease()), time.Now()
+	}
+	return hostKernel.st
 }
 
 // sessionLimitAlerts is the at-limit alerts of the sessions with a cgroup

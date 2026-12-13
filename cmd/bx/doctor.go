@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/xbin-dev/xbin/internal/hostkernel"
 	"github.com/xbin-dev/xbin/internal/resenc"
 )
 
@@ -348,6 +349,18 @@ func cmdDoctor() error {
 		doctorChrome(warn) // chrome requests awaiting an admin (chrome.go)
 	}
 
+	// The host kernel against the installed ones (docs/isolation.md, "Host
+	// kernel"), as xbind reads it on the host: a terminal's own /lib/modules
+	// is its rootfs's. Admin credentials; an older xbind sends none.
+	var rt struct {
+		Host struct {
+			HostKernel *hostkernel.State `json:"hostKernel"`
+		} `json:"host"`
+	}
+	if apiJSON("GET", "/api/xbin/runtime", nil, &rt) == nil && rt.Host.HostKernel != nil {
+		doctorHostKernel(*rt.Host.HostKernel, ok)
+	}
+
 	// inotify budget (the #1 support issue per plans/deployment.md).
 	if b, err := os.ReadFile("/proc/sys/fs/inotify/max_user_watches"); err == nil {
 		n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
@@ -456,6 +469,28 @@ func doctorGoBuildVersions(gv goBuildVersions, warn func(string, ...any)) {
 	for _, e := range gv.Errors {
 		first, _, _ := strings.Cut(strings.TrimSpace(e.Error), "\n")
 		fmt.Printf("  · %s: the Go build versions check couldn't compare its builds: %s\n", e.Tile, first)
+	}
+}
+
+// doctorHostKernel is one line on the host kernel: a pending reboot is a
+// warning, not a problem (the host's operator decides when to reboot); no
+// reboot pending is said with what it covers (installed kernels only: xbind
+// never asks the package manager about updates), unknown with why.
+func doctorHostKernel(hk hostkernel.State, ok func(string, ...any)) {
+	if hk.Release == "" {
+		hk.Release = "(release unreadable)"
+	}
+	switch hk.Reboot {
+	case hostkernel.RebootRequired:
+		says := make([]string, 0, len(hk.Reasons))
+		for _, r := range hk.Reasons {
+			says = append(says, r.Says())
+		}
+		fmt.Printf("  ! host kernel %s: reboot pending: %s\n", hk.Release, strings.Join(says, "; "))
+	case hostkernel.RebootNo:
+		ok("host kernel %s: no reboot pending (no newer kernel of its kind installed; updates not yet installed aren't checked)", hk.Release)
+	default:
+		fmt.Printf("  · host kernel %s: reboot state unknown: %s\n", hk.Release, hk.Note)
 	}
 }
 

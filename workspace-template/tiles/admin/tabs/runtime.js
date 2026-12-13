@@ -18,7 +18,7 @@ import { unsafeHTML } from 'lit';
 import { xbinApi as api } from '/vendor/bx-kit.js';
 import { diffHTML, hl, langFor } from '/vendor/bx-code.js';
 import { base, runtimeCss } from '../admin-css.js';
-import { fmtBytes, fmtDur, setLifecycle, WithFilter, WithRouter } from '../shared.js';
+import { fmtBytes, fmtDur, rebootCell, rebootLines, setLifecycle, WithFilter, WithRouter } from '../shared.js';
 
 // A backend state's icon before its word (a status badge, R2 of D184).
 const STATE_ICON = { healthy: 'ok', failed: 'error', building: 'wait' };
@@ -714,6 +714,9 @@ export class BxAdminRuntime extends WithRouter(WithFilter(LitElement)) {
   }
 
   // ---- resources (runtime → resources): host health + brokered state ----
+  // The host kernel (hostKernel; an older xbind sends none): its distribution
+  // beside the release, the reboot cell beside the guard, and what says a
+  // reboot is pending under the card.
   _resourcesView() {
     const rt = this._rt; if (!rt) return html`<span class="muted">loading…</span>`;
     const h = rt.host || {};
@@ -722,6 +725,7 @@ export class BxAdminRuntime extends WithRouter(WithFilter(LitElement)) {
       <div class="hostcard">
         ${kv('xbind', h.version)}
         ${kv('kernel', h.kernel || '—')}
+        ${h.hostKernel?.distroName ? kv('os', h.hostKernel.distroName) : nothing}
         ${kv('pid', h.pid)}
         ${kv('euid', h.uid)}
         ${kv('cpus', h.numCPU)}
@@ -731,9 +735,11 @@ export class BxAdminRuntime extends WithRouter(WithFilter(LitElement)) {
         ${kv('isolation', h.isolate ? 'on (tier 3)' : (h.scopeUids ? 'uids (tier 2)' : 'off (tier 1)'))}
         ${h.isolate ? kv('rootfs', h.rootfs) : nothing}
         ${h.isolate ? kv('terminal guard', this._guardStatus(h.protections)) : nothing}
+        ${rebootCell(h.hostKernel)}
         ${kv('VM sandboxes', html`<a class="link" data-vm-summary @click=${() => this._emit('bx-admin-tab', 'sandboxes')}
           title="runtime → sandboxes">${this._vmSummary()}</a>`)}
       </div>
+      ${rebootLines(h.hostKernel)}
       ${this._stTotals(rt.stats)}
       ${this._liveStatsSection(rt.stats)}
       ${this._resourcesSection(rt.resources)}

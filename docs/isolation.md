@@ -466,6 +466,47 @@ that:
 The admin console's **runtime** tab shows each guard's kernel support
 (*terminal guard: mount ✓ · read ✓ (ABI n)*).
 
+**Host kernel.** Every guard here, and every sandbox, rests on the host's
+kernel, and the interfaces sandboxes use (user namespaces, FUSE, OverlayFS,
+io_uring) are where many kernel CVEs land. A fix the host installed does
+nothing until the host boots into it, so beside the guards the runtime tab
+(**resources**, and the **sandboxes** health card) shows the running
+kernel (`uname -r`), the distribution, and a **reboot** cell: *pending*,
+*none pending* or *unknown*. A pending reboot adds a warning line under
+the card for each thing that says so:
+
+- **a newer kernel of the running one's kind is installed** (*kernel
+  6.8.0-90-generic is installed, 6.8.0-45-generic is running*): a release
+  under `/lib/modules` or `/usr/lib/modules` with a `modules.dep`, or a
+  `/boot/vmlinuz-<release>`. Only releases of the same form count, the same
+  text with only the numbers differing, compared as numbers: `6.8.0-90-generic`
+  against `6.8.0-45-generic`, `6.12.10-arch1-1` against `6.12.9-arch1-1`;
+  never `-aws` against `-generic` or `-cloud-amd64` against `-amd64`. So
+  an upgrade that changes the form (Debian 12's `6.1.0-28-amd64` to 13's
+  `6.12.38+deb13-amd64`) shows only through `/run/reboot-required`, and a
+  host whose boot loader is pinned to an older kernel keeps the warning:
+  it says what is installed;
+- **`/run/reboot-required` exists** (Debian, Ubuntu), with the packages
+  `/run/reboot-required.pkgs` names as tags, kernel packages first;
+- **the running kernel's modules are gone**: its directory under
+  `/lib/modules` (with a `modules.dep`) is missing while other kernels'
+  are there, which an in-place upgrade leaves (Arch). Loading a module
+  fails until the reboot;
+- **NixOS**: `/run/current-system/kernel` is not `/run/booted-system/kernel`.
+
+xbind finds this by reading those files only. It runs no package manager
+and asks no repository, so it never knows about **updates that are
+available but not installed**: *none pending* means nothing installed says
+a reboot is due, not that the host is patched. Keeping the host's packages
+current is the host's job (unattended upgrades, or your distribution's
+equivalent). *unknown* means nothing could be told, with why on hover:
+xbind runs in a container (`/run/systemd/container`, `/.dockerenv`,
+`/run/.containerenv`: the kernel files there are the image's, not the
+host's), or no installed kernel was found to compare with. `GET
+/api/xbin/runtime` carries it as `host.hostKernel`
+([protocol](/docs/protocol/runtime.md)), and `bx doctor` prints it in one
+line, a pending reboot as a warning, never a failure.
+
 **Restricted terminals (non-admin users).** The guards above keep `CAP_SYS_ADMIN`
 so an admin's dev shell can still mount and nest containers. A terminal opened by
 a **non-admin** user instead gives that power up entirely — it's an untrusted

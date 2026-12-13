@@ -10,6 +10,29 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-13
+
+- runtime: **the admin console says when the host should reboot into a
+  kernel it installed.** Sandboxes rest on kernel interfaces (user
+  namespaces, FUSE, OverlayFS, io_uring) where many kernel CVEs land, and a
+  fix does nothing until the host boots into it. Beside the terminal guards,
+  runtime → resources and runtime → sandboxes now show the running kernel,
+  the distribution and a reboot cell (*pending*, *none pending*, *unknown*),
+  and under the card a warning for each thing that says a reboot is due: a
+  newer kernel of the running one's kind installed (*kernel
+  6.8.0-90-generic is installed, 6.8.0-45-generic is running*),
+  `/run/reboot-required` (Debian, Ubuntu; with the packages it names), the
+  running kernel's modules gone after an in-place upgrade (Arch), NixOS's
+  current system on another kernel than it booted. xbind reads those files
+  only: it never runs the package manager, so updates available but not yet
+  installed don't show, and *none pending* is not "patched". In a container
+  it says *unknown*. `GET /api/xbin/runtime` carries it as
+  `host.hostKernel`, `GET /api/xbin/sandboxes` as
+  `health.isolation.hostKernel` ([protocol](/docs/protocol/runtime.md));
+  the existing keys are unchanged. `bx doctor` prints it in one line, a
+  pending reboot as a warning that doesn't count as a problem
+  ([isolation.md](/docs/isolation.md), "Host kernel").
+
 ## 2026-12-12
 
 - agent sessions: **an OpenCode session with internet no longer stalls or
