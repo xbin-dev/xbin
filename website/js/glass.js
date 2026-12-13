@@ -1,4 +1,4 @@
-// One full-screen triangle. The same fragment shader renders the stills and loops.
+// One full-screen triangle. The same fragment shader renders the still and the loop.
 export const vertex = `#version 300 es
 void main() {
   vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
@@ -11,7 +11,6 @@ precision highp int;
 uniform vec2 size;
 uniform vec2 pointer;
 uniform float time;
-uniform int scene;
 uniform sampler2D grain;
 out vec4 fragColor;
 
@@ -49,45 +48,20 @@ mat3 yaw(float a) {
   float c=cos(a), s=sin(a);
   return mat3(c,0,-s, 0,1,0, s,0,c);
 }
-mat3 pitch(float a) {
-  float c=cos(a), s=sin(a);
-  return mat3(1,0,0, 0,c,s, 0,-s,c);
-}
 void arrange() {
   float a = time;
-  float sway = .095*sin(a)+.16*pointer.x;
   sun=normalize(vec3(1.29+.17*sin(a)+.21*pointer.x, 1.18+.12*pointer.y,.56+.108*cos(a)));
-  if(scene==0) {
-    // Four identical panes on parallel tracks. The only scale change
-    // comes from perspective. Hangers follow each pane along its track.
-    mat3 axes=yaw(.645);
-    const vec3 halfSize=vec3(.99,1.55,.059);
-    for(int i=0;i<4;i++) {
-      float f=float(i);
-      float phase=a+f*1.570796-.36;
-      vec3 center=vec3(-2.21+1.07*f,halfSize.y+.36,-2.5+1.58*f);
-      center+=axes[0]*(.236*sin(phase)+.076*pointer.x*cos(f*1.8));
-      center.y+=.114*cos(phase)+.045*pointer.y*sin(f*1.8);
-      pieces[i]=Piece(center,axes,halfSize,i==0?gold:i==1?emerald:i==2?pink:blue);
-    }
-  } else if (scene==1) {
-    pieces[0]=Piece(vec3(-1.41+.30*cos(a),2.73+.24*sin(a),.71),
-      yaw(.48+.42*sin(a)+sway)*pitch(.28),vec3(.62,.62,.06),gold);
-    pieces[1]=Piece(vec3(-.86+.25*sin(a),1.33-.08*cos(a),1.85),
-      yaw(-.61+.44*sin(a+.7)+sway)*pitch(-.16), vec3(.83,.83,.062),emerald);
-    pieces[2]=Piece(vec3(-.16+.42*cos(a+1.6),2.335+.32*sin(a+.8),-1.73),
-      yaw(.33+.47*sin(a)+sway)*pitch(-.18),vec3(1.24,1.24,.07),pink);
-    pieces[3]=Piece(vec3(.85+.28*sin(a),1.77+.13*cos(a),.10),
-      yaw(-.63+.39*sin(a-.3)+sway)*pitch(.22),vec3(1.72,1.72,.085),blue);
-  } else {
-    sun=normalize(vec3(1.36+.19*sin(a)+.23*pointer.x,1.54+.17*pointer.y,.52+.14*cos(a)));
-    for(int i=0;i<4;i++) {
-      float f=float(i);
-      float w=.64*exp2(.4*f);
-      pieces[i]=Piece(vec3(0,3.43-f*.955+.125*cos(a+f),0),
-        yaw(.52*f+.4+.7*sin(a+f*.42)+pointer.x*.67)*pitch(1.570796),
-        vec3(w,w,.082),i==0?gold:i==1?emerald:i==2?pink:blue);
-    }
+  // Four identical panes on parallel tracks. The only scale change
+  // comes from perspective. Hangers follow each pane along its track.
+  mat3 axes=yaw(.645);
+  const vec3 halfSize=vec3(.99,1.55,.059);
+  for(int i=0;i<4;i++) {
+    float f=float(i);
+    float phase=a+f*1.570796-.36;
+    vec3 center=vec3(-2.21+1.07*f,halfSize.y+.36,-2.5+1.58*f);
+    center+=axes[0]*(.236*sin(phase)+.076*pointer.x*cos(f*1.8));
+    center.y+=.114*cos(phase)+.045*pointer.y*sin(f*1.8);
+    pieces[i]=Piece(center,axes,halfSize,i==0?gold:i==1?emerald:i==2?pink:blue);
   }
 }
 
@@ -131,7 +105,7 @@ float concrete(vec2 uv,bool floorPlane,float footprint) {
 }
 float shape(vec2 p,vec2 extent) {
   vec2 d=abs(p)-extent;
-  return scene==1 ? length(p)-extent.x : max(d.x,d.y);
+  return max(d.x,d.y);
 }
 const float eta=.6667;
 float fresnel(float cosine) {
@@ -256,7 +230,6 @@ vec3 room(vec3 eye,vec3 ray,Bands view) {
     vec3 tint=rgb(tr);
     vec3 local=(p-o.center)*o.axes;
     vec3 delta=max(abs(local)-o.halfSize,vec3(0));
-    if(scene==1)delta.xy=vec2(max(0.,length(local.xy)-o.halfSize.x),0.);
     float dist=length(delta);
     float area=o.halfSize.x*o.halfSize.y;
     float form=area/(area+1.5*dist*dist+.22);
@@ -302,7 +275,7 @@ vec3 room(vec3 eye,vec3 ray,Bands view) {
   return light*mirror*(1.+material);
 }
 
-// Finite slabs and circular cylinders, in the local frame of each piece.
+// Finite slabs, in the local frame of each piece.
 // Keep near misses for edge supersampling, even outside the silhouette.
 struct Hit {
   float t;
@@ -319,16 +292,6 @@ Hit intersect(Piece o,vec3 eye,vec3 ray) {
   vec3 lo=min(a,b),hi=max(a,b);
   float nearEdge=max(lo.x,lo.y),farEdge=min(hi.x,hi.y);
   Hit miss=Hit(1.e4,0.,vec3(0),false);
-  if(scene==1) {
-    float x=dot(p.xy,d.xy), y=max(.000001,dot(d.xy,d.xy));
-    float disc=x*x-y*(dot(p.xy,p.xy)-h.x*h.x);
-    if(disc<0.) {
-      if(disc>-.04*y && -x/y>0.)detail=min(detail,-disc/y);
-      return miss;
-    }
-    float w=sqrt(disc);
-    nearEdge=(-x-w)/y;farEdge=(-x+w)/y;
-  }
   float entry=max(nearEdge,lo.z);
   float exitT=min(farEdge,hi.z);
   if(exitT<.001 || entry<.001) return miss;
@@ -340,8 +303,7 @@ Hit intersect(Piece o,vec3 eye,vec3 ray) {
   vec3 at=p+d*entry;
   bool face=lo.z>=nearEdge;
   vec3 n=vec3(0,0,-sign(d.z));
-  if(!face) n=scene==1?vec3(normalize(at.xy),0):
-      lo.x>lo.y?vec3(-sign(d.x),0,0):vec3(0,-sign(d.y),0);
+  if(!face) n=lo.x>lo.y?vec3(-sign(d.x),0,0):vec3(0,-sign(d.y),0);
   float rim=face ? -shape(at.xy,h.xy) : h.z-abs(at.z);
   detail=min(detail,rim*max(.1,abs(d.z)));
   return Hit(entry,rim,o.axes*n,face);
@@ -388,8 +350,6 @@ vec3 glass(vec3 p,vec3 ray,Hit hit,int id,inout Bands path,out vec3 travel) {
     result*=.49;
     result+=incident*reflected*(.017+.12*gleam);
     result+=key*(.015+.05*gleam);
-    // In the horizontal stack the cuts also catch light from below.
-    if(scene==2)result+=.048*tint*rgb(attenuate(path,filteredRay(p,-sun,id,.05)));
     path=attenuate(path,throughGlass(o.density,distanceRatio))*(.084+.40*gleam);
     travel=ray*thickness;
   } else {
@@ -449,38 +409,26 @@ vec3 trace(vec3 eye,vec3 ray) {
     sum+=glass(p,ray,best,id,path,travel);
     eye=p+travel+.0001*ray;
   }
-  vec3 surface=room(eye,ray,path);
-  if(scene==0)surface=suspension(original,ray,surface);
-  return sum+surface;
+  return sum+suspension(original,ray,room(eye,ray,path));
 }
 
 void main(){
   float span=min(size.x,size.y);
   px=5.8/span;
   arrange();
-  // Keep the eye level and stationary in Cascade, including on pointer input.
-  vec3 target=vec3(0,1.77,0);
-  mat3 camera=mat3(1.);
-  float zoom=.36;
-  if(scene!=0) {
-    float theta=.14*pointer.x+.065*sin(time+.4);
-    float tilt;
-    if(scene==1){target.y=1.8;tilt=.296+.076*pointer.y;zoom=.364;}
-    else {target.y=1.83;tilt=.57+.073*pointer.y;zoom=.344;theta+=.24;}
-    camera=yaw(theta)*pitch(-tilt);
-  }
-  vec3 origin=target+camera[2]*8.6;
+  // The eye is level and stationary, including on pointer input.
+  const vec3 origin=vec3(0,1.77,8.6);
   vec2 uv=gl_FragCoord.xy-size*.5;
-  float stepSize=zoom*2./span;
+  float stepSize=.36*2./span;
   detail=1.e4;
-  vec3 color=trace(origin,camera*normalize(vec3(uv*stepSize,-1)));
+  vec3 color=trace(origin,normalize(vec3(uv*stepSize,-1)));
   vec3 diff=fwidth(color);
   if(detail<px*2.7 || max(diff.x,max(diff.y,diff.z))>.19) {
     // Four rotated subpixel positions, resolved in linear light.
     vec2 shift=vec2(-.375,.125);
     color=vec3(0.);
     for(int k=0;k<4;k++) {
-      color+=trace(origin,camera*normalize(vec3((uv+shift)*stepSize,-1)))*.25;
+      color+=trace(origin,normalize(vec3((uv+shift)*stepSize,-1)))*.25;
       shift=vec2(-shift.y,shift.x);
     }
   }

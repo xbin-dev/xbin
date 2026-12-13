@@ -2,6 +2,7 @@
   "source": "https://github.com/github/innovationgraph/blob/8d31adc0dd85e8580c2e4659a3c5ddc888abdc44/data/git_pushes.csv",
   "sha256": "adbb384b124602788c24949f4ffc3ea6fd68cf35014f8d1c9dbe47b2abab39a5",
   "metric": "Public Git pushes per quarter, summed across reporting economies excluding the EU aggregate",
+  "focus": "2026 Q1",
   "quarters": {
     "2020 Q1": 80818507,
     "2020 Q2": 97826757,

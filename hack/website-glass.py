@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate the gallery's WebP stills and silent MP4 fallback loops.
+"""Regenerate the hero's WebP still and its silent MP4 fallback loop.
 
 Run from any directory with Pillow, moderngl, EGL (Mesa) and FFmpeg with
 libx264 installed. These are authoring tools only. The site has no build step.
@@ -15,7 +15,7 @@ import moderngl
 from PIL import Image
 
 SITE = Path(__file__).resolve().parents[1] / "website"
-SCENES = ("cascade", "orbit", "helix")
+NAME = "cascade"
 FPS = 24
 SECONDS = 14
 FRAME = (1920, 1440)
@@ -67,8 +67,7 @@ def encode(destination, read_frame):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scene", choices=SCENES, help="regenerate only this scene")
-    parser.add_argument("--stills", action="store_true", help="skip the video loops")
+    parser.add_argument("--still", action="store_true", help="skip the video loop")
     args = parser.parse_args()
     context, program, triangle, grain = setup()
     large = context.simple_framebuffer(tuple(2 * n for n in POSTER))
@@ -81,17 +80,13 @@ def main():
         triangle.render(vertices=3)
         return target.read(components=3)
 
-    for index, name in enumerate(SCENES):
-        if args.scene and name != args.scene:
-            continue
-        print(f"Rendering {name}", flush=True)
-        program["scene"].value = index
-        pixels = render(large, 0)
-        still = Image.frombytes("RGB", large.size, pixels).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
-        still = still.resize(POSTER, Image.Resampling.LANCZOS)
-        still.save(SITE / f"img/{name}.webp", quality=88, method=6)
-        if not args.stills:
-            encode(SITE / f"img/{name}.mp4", lambda t: render(small, t))
+    print(f"Rendering {NAME}", flush=True)
+    pixels = render(large, 0)
+    still = Image.frombytes("RGB", large.size, pixels).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    still = still.resize(POSTER, Image.Resampling.LANCZOS)
+    still.save(SITE / f"img/{NAME}.webp", quality=88, method=6)
+    if not args.still:
+        encode(SITE / f"img/{NAME}.mp4", lambda t: render(small, t))
     grain.release()
 
 

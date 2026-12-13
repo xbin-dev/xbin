@@ -79,6 +79,19 @@ test('the published curve rebuilds offline and does not double-count EU members'
   assert.ok(html.includes(`href="${data.source}"`));
   assert.match(html, /data-counts="11,12,13,14,15,16"/);
   assert.match(html, /\+33% year over year/);
+
+  // "focus" names the quarter the plot opens on: its figure, point, label and slider value.
+  const file = join(dir, 'data/github-pushes.json');
+  writeFileSync(file, JSON.stringify({ ...data, focus: '2021 Q1' }));
+  const opened = render();
+  assert.match(opened, /\+36% year over year/);
+  assert.match(opened, /style="--at:80%;--top:100%"/);
+  assert.match(opened, /<span>2021 Q1<\/span> <strong>0\.0M<\/strong>/);
+  assert.match(opened, /max="5" value="4"/);
+  assert.match(opened, /The latest quarter, 2021 Q2, had 0\.0M\./);
+  // A refresh keeps it while the new file still has that quarter.
+  render(csv, 'c'.repeat(40));
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).focus, '2021 Q1');
 });
 
 test('visitors can start in a browser, get a hosted workspace or self-host', () => {
@@ -157,6 +170,8 @@ test('images, links and colours', (t) => {
   breaks(t, (d) => edit(d, '404.html', (s) => s.replace('<li><a href="/">Home</a></li>', '<li><a href="https://example.com/">Home</a></li>')), /links to https:\/\/example\.com\/, which is not one of the site's allowed links/);
   breaks(t, (d) => appendFileSync(join(d, 'css/site.css'), '\n.x{color:#ff0000}\n'), /a hex colour outside tokens\.css/);
   breaks(t, (d) => edit(d, '404.html', (s) => s.replace('<main id="content">', '<main id="content" style="background:#fff">')), /hex colour in a style attribute/);
+  // the home page's example once reused the hero's id, and its script wrote a figure over the hero
+  breaks(t, (d) => edit(d, 'index.html', (s) => s.replace('id="leader"', 'id="top"')), /index\.html: id="top" is on more than one element/);
 });
 
 test("the site's marks are the brand's masters", (t) => {

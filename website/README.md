@@ -17,7 +17,7 @@ python3 -m http.server 9421 --bind 127.0.0.1 --directory website
 
 | Page | Volume | What it is |
 |---|---|---|
-| `index.html` | Announce, then Inform, then Work | The glass studies (`#top`), GitHub activity (`#curve`), the dispatch example (`#connection`), the workspace tour (`#what`), measurements (`#measured`) and starter prompts, trial and self-hosting (`#start`, `#try`, `#install`). |
+| `index.html` | Announce, then Inform, then Work | The glass study (`#top`), GitHub activity (`#curve`), the weekly review example (`#example`), the workspace tour (`#what`), measurements (`#measured`) and starter prompts, trial and self-hosting (`#start`, `#try`, `#install`). |
 | `product.html` | Inform | How xbin works: the hero with the "At a glance" plate beside the h1 and jump links under it, eight parts (`#underneath`, `#workspace`, `#apps`, `#agents`, `#per-person`, `#grants`, `#bx`, `#ios`): the copy and its visual on alternating sides where the visual exists (S-12, S-5, S-4, and the measured figures under `#underneath`), the heading beside the copy where it waits for the product theme (S-2, S-6, S-7, S-10), then `#it`, the measurement plate `#measured`, and the band `#get` (buttons only, the trial first). |
 | `install.html` | Inform | Install command (`#command`), the installer's four steps and S-11 (`#first`), `#requirements`, browser trial with an optional SSH command (`#trial`), `#upgrade`. |
 | `security.html` | Inform, strictly | For IT (`site/security.md`): the hero beside the facts plate (`#facts`), then `#default-deny`, `#sandboxes`, `#grants` (S-5), `#identity`, `#oversight` (S-9, an interim still), `#per-person`, `#vault`, `#evidence`, `#next`. No field, stair or photograph. |
@@ -80,20 +80,19 @@ Corners are 2 px wherever one shows; focus is the cyan ring (3 px, 2 px gap) fro
 `:focus-visible`, and the root's `scroll-padding-block` (16 px) keeps a focused
 element's ring clear of the viewport's top and bottom edges; the era stripe plays once. The gallery loop can be paused. Both start still under `prefers-reduced-motion`.
 
-### Glass studies on the home page
+### The glass study on the home page
 
-The design branch compares three daylight scenes. Open `/?scene=cascade`,
-`/?scene=orbit` or `/?scene=helix` to see one directly. The first is the default.
-Use the scene buttons to switch, drag the artwork horizontally to scrub, or
-pause and expand it for a closer look. Escape returns to the page. Headline
-treatment and gallery layout are isolated in `css/gallery.css`.
+The hero shows one daylight scene: four equal-size panes of glass on parallel
+tracks, seen by a fixed, level camera. Each pane slides along its track and
+lifts slightly; the pointer shifts the panes and moves the sun. Drag the
+artwork horizontally to scrub. Pause and expand sit on its lower right corner;
+Escape leaves the expanded view. There is no scene picker: the page ships the
+panes alone (the two other studies the design branch compared are in git
+history, `git log -- website/img/orbit.webp`). Headline treatment and gallery
+layout are isolated in `css/gallery.css`.
 
 `js/gallery.js` starts the renderer only when the gallery is visible and
 motion is enabled. It suspends playback offscreen and in background tabs.
-Cascade uses four equal-size panes on parallel tracks and a fixed, level
-camera. Each pane slides along its track and lifts slightly. The pointer
-shifts the panes in Cascade and the camera in Orbit and Helix. It also
-moves the sun in all three WebGL 2 scenes.
 
 In `js/glass.js`, a single window lights the walls, floor and bevels and appears in
 reflections on the glass. Camera and sun rays visit panes in distance order,
@@ -106,31 +105,32 @@ The shader takes four subpixel samples near silhouettes and high-contrast
 edges and averages them in linear light. Mipmaps filter the concrete grain
 at a distance. The generator and live view use the same noise seed and shader.
 
-The WebP posters in `img/` work without JavaScript. Touch-only devices and
+The WebP poster in `img/` works without JavaScript. Touch-only devices and
 software renderers use a 14-second muted MP4 loop. A sustained low frame
-rate also switches the active scene to its loop. Reduced motion or data
-saving starts with the poster until the visitor chooses to play. Each movie is
-under 1 MiB. To refresh after a shader change run
-`python3 hack/website-glass.py` from the repository root with Mesa EGL, Pillow,
-ModernGL and FFmpeg with libx264. Use `--stills` for just the posters or
-`--scene cascade` to refresh only the Cascade poster and loop.
-Run `make website-guard` after regenerating.
+rate also switches to the loop. Reduced motion or data saving starts with the
+poster until the visitor chooses to play. The movie is under 1 MiB. To refresh
+after a shader change run `python3 hack/website-glass.py` from the repository
+root with Mesa EGL, Pillow, ModernGL and FFmpeg with libx264. Use `--still`
+for just the poster. Run `make website-guard` after regenerating.
 
-### The dispatch example
+### The weekly review example
 
-The example uses a local timetable in `js/story.js`. The train is due at
-23:09 and the bus leaves at 23:12. Passengers need two minutes to walk.
-A dispatcher can approve up to five minutes of extra waiting. Changing
-the delay clears that approval. There is no live transit feed or AI call.
+The example is the one the product's own welcome tour plays: a tile that
+charts new users per week by account owner from the CRM (`new-users`), and a
+second one that sends the weekly review to a chat channel every Monday
+(`wbr-bot`). It is drawn in HTML and CSS, with no image: twelve weeks of
+stacked bars on an ink-ruled sheet, the message the numbers make under them,
+and a board with the week, three figures and Send now.
 
-The station is a lazy-loaded WebP with SVG and HTML overlays. To render
-`img/central.webp` offline, run the following from the repository root
-with Blender 4.3, Cycles and DejaVu Sans Bold installed. Set `STATION_FONT`
-to override the font path.
-
-```
-blender -b --factory-startup --python-exit-code 1 -P hack/website-station.py
-```
+The numbers live in the markup and nowhere else: each bar's parts carry their
+count as `--n` (`<i style="--n:58">`), which sets the part's height on the
+sheet's scale of 150, and `js/story.js` reads the same values for the
+figures and the message. The legend's order is the parts' order. To change the
+data, edit the bars; the last week is the one the page opens on (`class="on"`
+with its total in `data-t`, the board's three figures and the message are
+written out for a visitor without JavaScript, so change them with it).
+Choosing a week or clicking its bar clears a send. There is no CRM, chat
+service or model behind it, and the figure says so.
 
 ### Copy buttons
 
@@ -157,7 +157,11 @@ option links to the full instructions on `/install.html`.
   Fonts' latin subsets; plus `instrument-sans-{400,600}-sym.woff2` (the arrows,
   U+2190–2199, for ↗) and `bricolage-grotesque-800-sym.woff2` (→ ≤ ≥), instanced from
   the upstream variable fonts at the same coordinates with fontTools and loaded by
-  `unicode-range`.
+  `unicode-range`. While the display face loads, a device that has Arial Black
+  draws it at 88 % (`"Arial Black Fit"` in `css/tokens.css`, `size-adjust`):
+  Bricolage's width, so a headline breaks on the same words before and after
+  the swap. Unadjusted it is an eighth wider, the home page's headline took a
+  line more on a phone, and the copy under it jumped when the font arrived.
 - **Marks:** `img/mark.svg`, `img/wordmark.svg` (wordmark A) and `favicon.svg` are
   copies of `plans/brand/marks/`; `apple-touch-icon.png` is `icon-1024.svg` at 180 px
   (`rsvg-convert`, then `oxipng`). Swapping in wordmark B is more than the file: B is
@@ -217,7 +221,11 @@ option links to the full instructions on `/install.html`.
   productivity or establish the cause of the increase.
   `make website-chart` rebuilds the SVG and its accessible labels offline in
   `index.html`. The monotone cubic curve passes through each observation.
-  The slider reads the original counts. To refresh, download `data/git_pushes.csv`
+  The slider reads the original counts. `focus` in the JSON names the quarter
+  the plot opens on: its point, its label and the year-over-year figure beside
+  the title (2026 Q1, +80%; the curve still runs to the latest quarter, and a
+  mouse that leaves the plot returns it there). Without `focus` it opens on the
+  latest quarter; a refresh keeps it while the new file has that quarter. To refresh, download `data/git_pushes.csv`
   from a specific commit of `github/innovationgraph` and run
   `node hack/website-chart.mjs /path/to/git_pushes.csv COMMIT_SHA` with its
   full 40-character revision. Review and commit the JSON and HTML together.
@@ -290,6 +298,8 @@ The guard, `make website-guard` (`hack/check-website.sh`, no browser; its tests,
   `aria-current`. Every header links directly to the browser trial.
 - **Images and colours:** every `<img>` has `alt`, `width` and `height`; no hex colour
   outside `tokens.css`, in a `style` attribute or an inline SVG `fill`.
+- **Ids:** no `id` on more than one element of a page (a script asking for it gets the
+  first, whatever it meant).
 - **The mark:** `img/mark.svg` and `favicon.svg` are the masters in
   `plans/brand/marks/`, byte for byte; `img/wordmark.svg` is wordmark A or B, and every
   `<img>` of it is sized to that file's proportions.
@@ -327,7 +337,8 @@ fails on:
   the ring inside the viewport and the boxes that clip it;
 - a missing image: an `<img>` that did not load, a request that failed or answered
   4xx/5xx, or a `src`/`srcset` candidate the server does not have (the 2× files and the
-  dark sources included);
+  dark sources included). An image request the browser itself cancelled is not one:
+  the home page's tour swaps its screenshot as a step opens;
 - an animation that runs under `prefers-reduced-motion`.
 
 `WEBSITE_CHECK_FLAGS` passes its flags: `--dist` checks `website/dist` as

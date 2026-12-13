@@ -365,8 +365,12 @@ function markup() {
       const h = attrs.href || '';
       if (isExternal(h) && !LINKS.some((re) => re.test(h))) fail(`${where}: links to ${h}, which is not one of the site's allowed links (site/shared.md)`);
     }
+    // an id names one element: a script that asks for it gets the first, whatever it meant
+    const ids = new Set();
     // the light-theme audit: colours come from the tokens, never from markup
     for (const { attrs, raw } of tags(html, '[a-z][\\w-]*')) {
+      if (attrs.id && ids.has(attrs.id)) fail(`${where}: id="${attrs.id}" is on more than one element: ${raw.slice(0, 100)}`);
+      if (attrs.id) ids.add(attrs.id);
       if (attrs.style && /#[0-9a-f]{3,8}\b/i.test(attrs.style)) fail(`${where}: a hex colour in a style attribute: ${raw.slice(0, 100)}`);
       for (const a of ['fill', 'stroke']) if (attrs[a] && /^#|^rgb/i.test(attrs[a])) fail(`${where}: an inline SVG ${a}="${attrs[a]}" (use the tokens)`);
     }

@@ -3,18 +3,11 @@ import { vertex, fragment } from './glass.js';
 const gallery = document.querySelector('.gallery');
 const stage = gallery.querySelector('.stage');
 const poster = stage.querySelector('img');
-const choices = [...gallery.querySelectorAll('[data-scene]')];
 const play = gallery.querySelector('.play');
 const expand = gallery.querySelector('.expand');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const captions = [
-  poster.alt,
-  'Suspended glass discs turn in the sunlight, overlapping in amber, green, pink and blue.',
-  'Square glass plates twist above one another, splitting sunlight into overlapping rectangles.'
-];
 const cycle = 14;
 const tau = 2 * Math.PI;
-let index = 0;
 const saveData = navigator.connection?.saveData || matchMedia('(prefers-reduced-data: reduce)').matches;
 let running = !reduced.matches && !saveData;
 let visible = false;
@@ -58,7 +51,7 @@ function renderer() {
   gl.useProgram(program);
   const uniform = key => gl.getUniformLocation(program, key);
   const size = uniform('size'), pointer = uniform('pointer');
-  const time = uniform('time'), scene = uniform('scene');
+  const time = uniform('time');
 
   // A fixed noise field keeps the grain still when the animation stops.
   const pixels = new Uint8Array(512 * 512);
@@ -91,7 +84,6 @@ function renderer() {
       gl.viewport(0, 0, width, height);
       gl.uniform2f(size, width, height);
     }
-    gl.uniform1i(scene, index);
     gl.uniform1f(time, phase);
     gl.uniform2f(pointer, x, y);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -107,7 +99,7 @@ function animate(now) {
   }
   const dt = last ? Math.min((now - last) * .001, .1) : 0;
   // Measure delivered frames, not a device fingerprint. A persistent
-  // slowdown falls back to the matching clip at the active loop position.
+  // slowdown falls back to the clip at the active loop position.
   slowFrames = dt > .075 && !drag ? slowFrames + 1 : 0;
   if (slowFrames >= 10) {
     render = null;
@@ -152,14 +144,14 @@ function releaseMovie() {
   video = null;
 }
 
-// On software-only browsers, play just the selected scene's pre-rendered
-// loop. Keep the matching still until a frame is available.
+// On software-only browsers, play the pre-rendered loop. Keep the still
+// until a frame is available.
 function movie() {
   const clip = document.createElement('video');
   clip.muted = clip.loop = clip.playsInline = true;
   clip.setAttribute('aria-hidden', 'true');
   clip.hidden = true;
-  const path = '/img/' + choices[index].dataset.scene + '.mp4';
+  const path = poster.getAttribute('src').replace('.webp', '.mp4');
   // Static hosts may serve a complete file without byte ranges. Loading
   // the small clip as a Blob gives the decoder a seekable local source.
   movieRequest = new AbortController();
@@ -230,29 +222,6 @@ function sync() {
   displayState();
 }
 
-function select(i) {
-  index = i;
-  choices.forEach((choice, n) => choice.setAttribute('aria-pressed', n === i));
-  poster.src = '/img/' + choices[i].dataset.scene + '.webp';
-  poster.alt = captions[i];
-  releaseMovie();
-  play.hidden = false;
-  phase = x = y = targetX = targetY = 0;
-  sync();
-}
-
-function fromURL() {
-  const key = new URL(location.href).searchParams.get('scene');
-  select(Math.max(0, choices.findIndex(choice => choice.dataset.scene === key)));
-}
-choices.forEach((button, i) => button.addEventListener('click', () => {
-  if (index === i) return;
-  const url = new URL(location.href);
-  url.searchParams.set('scene', button.dataset.scene);
-  url.hash = '';
-  history.replaceState(null, '', url);
-  select(i);
-}));
 play.addEventListener('click', () => {
   running = !running;
   sync();
@@ -311,8 +280,4 @@ new IntersectionObserver(([entry]) => {
   visible = entry.isIntersecting;
   sync();
 }).observe(gallery);
-window.addEventListener('popstate', () => {
-  const key = new URL(location.href).searchParams.get('scene') || 'cascade';
-  if (key !== choices[index].dataset.scene) fromURL();
-});
-fromURL();
+sync();

@@ -37,54 +37,65 @@ quarter.addEventListener('pointermove', event => {
     readQuarter();
   }
 });
+// A mouse reads the curve in passing. The plot returns to the quarter it opens on.
+quarter.addEventListener('pointerleave', event => {
+  if (event.pointerType !== 'mouse' || quarter.value === quarter.defaultValue) return;
+  quarter.value = quarter.defaultValue;
+  readQuarter();
+});
 
-// All times in this example are minutes past 23:00. No live dispatch or AI call.
-const station = document.querySelector('.station');
-const delay = document.getElementById('delay');
-const hold = document.getElementById('hold');
-const time = minute => '23:' + String(minute).padStart(2, '0');
-let approved = false;
-function timetable() {
-  const minutes = delay.valueAsNumber;
-  const arrival = 9 + minutes;
-  const ready = arrival + 2;
-  const scheduled = 12;
-  const wait = ready - scheduled;
-  const possible = wait > 0 && wait <= 5;
-  const leaves = approved && possible ? ready : scheduled;
-  const made = leaves >= ready;
-  station.classList.toggle('made', made);
-  document.getElementById('mins').textContent = minutes + ' min';
-  document.getElementById('arrival').textContent = time(arrival);
-  document.getElementById('ready').textContent = time(ready);
-  document.getElementById('departure').textContent = time(leaves);
-  station.querySelector('.rail b').textContent = time(arrival);
-  station.querySelector('.bus b').textContent = time(leaves);
-  const status = document.getElementById('outcome');
-  if (approved) {
-    status.textContent = 'Connection made. The bus leaves at ' + time(leaves) + '.';
-  } else if (made) {
-    status.textContent = 'Passengers make the bus on schedule.';
-  } else if (!possible) {
-    status.textContent = 'Riders need ' + wait + ' minutes. The limit is 5.';
-  } else {
-    status.textContent = 'Passengers miss the bus by ' + wait + (wait === 1 ? ' minute.' : ' minutes.');
-  }
-  hold.textContent = possible && !approved ? 'Hold bus ' + wait + ' min' : 'Reset example';
-  hold.dataset.action = possible && !approved ? 'hold' : 'reset';
+// The example reads its numbers from the bars' own markup. No CRM or model is called.
+const columns = [...document.querySelectorAll('.bars li')];
+const owners = [...document.querySelectorAll('.legend li')].map(owner => owner.textContent);
+const weeks = columns.map(column => ({
+  name: column.textContent.trim(),
+  counts: [...column.querySelectorAll('i')].map(part => Number(part.style.getPropertyValue('--n')))
+}));
+const sum = counts => counts.reduce((a, b) => a + b);
+const week = document.getElementById('week');
+const send = document.getElementById('send');
+const post = document.querySelector('.post');
+let sent = false;
+function review() {
+  const i = week.valueAsNumber;
+  const { name, counts } = weeks[i];
+  const total = sum(counts);
+  const change = i ? Math.round(100 * (total / sum(weeks[i - 1].counts) - 1)) : null;
+  const ranked = counts.map((count, owner) => [count, owners[owner]]).sort((a, b) => b[0] - a[0]);
+  columns.forEach((column, n) => column.classList.toggle('on', n === i));
+  columns[i].dataset.t = total;
+  document.getElementById('weekno').textContent = name;
+  document.getElementById('total').textContent = total;
+  document.getElementById('change').textContent = change === null ? 'n/a' : (change > 0 ? '+' : '') + change + '%';
+  document.getElementById('leader').textContent = ranked[0][1] + ' ' + ranked[0][0];
+  const trend = change === null ? '' : change ? (change > 0 ? ', up ' : ', down ') + Math.abs(change) + '% on week ' + weeks[i - 1].name :
+    ', level with week ' + weeks[i - 1].name;
+  document.getElementById('post').textContent = 'Week ' + name + ': ' + total + ' new users' + trend + '. ' +
+    ranked.map(([count, owner]) => owner + ' ' + count).join(', ') + '.';
+  week.setAttribute('aria-valuetext', 'Week ' + name + ', ' + total + ' new users');
+  post.classList.toggle('sent', sent);
+  post.querySelector('em').textContent = sent ? 'Sent' : 'Monday 09:00';
+  document.getElementById('outcome').textContent = sent ? 'Sent week ' + name + ' to #weekly-review.' :
+    'Goes to #weekly-review on Monday at 09:00.';
+  send.textContent = sent ? 'Reset example' : 'Send now';
 }
-delay.disabled = false;
-hold.hidden = false;
-delay.addEventListener('input', () => {
-  approved = false;
-  timetable();
+week.disabled = false;
+send.hidden = false;
+week.addEventListener('input', () => {
+  sent = false;
+  review();
 });
-hold.addEventListener('click', () => {
-  approved = hold.dataset.action === 'hold';
-  if (!approved) delay.value = delay.defaultValue;
-  timetable();
+columns.forEach((column, i) => column.addEventListener('click', () => {
+  week.value = i;
+  sent = false;
+  review();
+}));
+send.addEventListener('click', () => {
+  sent = !sent;
+  if (!sent) week.value = week.defaultValue;
+  review();
 });
-timetable();
+review();
 
 // Load just the selected product capture. Native disclosure controls also work offline.
 const inspect = document.querySelector('.inspect');
@@ -116,7 +127,7 @@ modal.addEventListener('click', event => {
 
 // Give visitors an editable starting point. The trial receives no data from this page.
 const ideas = [
-  'Build a dispatch board with sample train and bus times. Allow two minutes to transfer. Flag missed connections and let a dispatcher approve a hold of up to five minutes.',
+  'Build a tile with twelve weeks of sample sign-ups from a mock CRM. Chart new users per week by account owner. Add a Send now button that posts the week’s summary to a mock chat channel.',
   'Build a shift handover app with ten sample orders. Show which orders are at risk, who owns each one and what the next shift needs to do. Keep a history of changes.',
   'Build an access review for five sample apps. Group permissions by owner, flag grants that expire this week and give each reviewer a list of decisions to make.',
   'Build a dashboard for my home lab using mock service checks. Show uptime, group outages by machine and keep a log of fixes. Include a way to simulate a failure.'
