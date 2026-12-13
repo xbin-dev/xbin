@@ -168,6 +168,22 @@ picture (millions of reads) stays out of the headline row.
 both link to `https://service.xbin.dev/`. The short open-source self-hosting
 option links to the full instructions on `/install.html`.
 
+The home page's two calls to action (the hero and `#start`) are two-line buttons
+(`.btn-two`: a `span` with what it opens, a `small` with what it takes), equal in
+size and both filled, so neither reads as the weak one: “Open your demo workspace /
+No signup, instant access, one hour” and “Get your own workspace / Hosted for you,
+nothing to install”. The pair shares a row in equal halves where both fit and
+stacks where they do not; in the hero both stay inside the first screen
+(checked from 1024 × 768 to 3840 × 2160).
+
+A headline says what xbin does for the reader on its own, without the rest of
+the page or a narrator to explain it (“Enabling rapid change.”, “Build systems
+like a high-level executive.”). The starter prompts in `js/story.js` are ones a
+visitor would really use: their own CRM, orders, accounts and machines, never a
+mock or sample of one, each ending by telling the agent to ask for what it
+cannot know. The page gives no advice on sample data or secrets; the demo
+workspace says for itself that it is a demo.
+
 ## Assets
 
 - **Fonts** (`fonts/`, each family's OFL licence beside it): Bricolage Grotesque 600

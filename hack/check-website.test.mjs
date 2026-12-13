@@ -98,8 +98,11 @@ test('visitors can start in a browser, get a hosted workspace or self-host', () 
   const html = readFileSync(join(ROOT, 'website/index.html'), 'utf8');
   const start = html.slice(html.indexOf('id="start"'), html.indexOf('</main>'));
   assert.match(html, /href="https:\/\/service\.xbin\.dev\/">Login<\/a>/);
-  assert.match(start, /href="https:\/\/vcpu\.sh\/xbin">Try it free in browser/);
-  assert.match(start, /href="https:\/\/service\.xbin\.dev\/">Get Your Workspace/);
+  assert.match(start, /href="https:\/\/vcpu\.sh\/xbin"><span>Open your demo workspace<\/span> <small>No signup, instant access, one hour</);
+  assert.match(start, /href="https:\/\/service\.xbin\.dev\/"><span>Get your own workspace<\/span> <small>Hosted for you, nothing to install</);
+  // The prompts are for a visitor's real systems; the page gives no data-handling advice.
+  assert.doesNotMatch(start, /sample data|leave out secrets/i);
+  assert.doesNotMatch(readFileSync(join(ROOT, 'website/js/story.js'), 'utf8').split('const ideas')[1], /\bmock\b|\bsample\b/i);
   assert.match(start, /<details class="ssh">[\s\S]*?ssh xbin@vcpu\.sh[\s\S]*?<\/details>/);
   assert.match(start, /open source[\s\S]*?href="\/install\.html"/);
 });

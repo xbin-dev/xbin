@@ -164,12 +164,14 @@ modal.addEventListener('click', event => {
   if (event.target === modal) modal.close();
 });
 
-// Give visitors an editable starting point. The trial receives no data from this page.
+// Give visitors a starting point they would really use: their own CRM, orders, accounts
+// and machines, with the agent told to ask for what it cannot know. The demo workspace
+// receives no data from this page.
 const ideas = [
-  'Build a tile with twelve weeks of sample sign-ups from a mock CRM. Chart new users per week by account owner. Add a Send now button that posts the week’s summary to a mock chat channel.',
-  'Build a shift handover app with ten sample orders. Show which orders are at risk, who owns each one and what the next shift needs to do. Keep a history of changes.',
-  'Build an access review for five sample apps. Group permissions by owner, flag grants that expire this week and give each reviewer a list of decisions to make.',
-  'Build a dashboard for my home lab using mock service checks. Show uptime, group outages by machine and keep a log of fixes. Include a way to simulate a failure.'
+  'Chart new users per week from our CRM, by account owner. Send the review to our team chat every Monday morning. Ask me which CRM and chat we use before you build.',
+  'Build a shift handover app for our warehouse. Show which orders are at risk, who owns each one and what the next shift needs to do, and keep a history of changes. Ask me where our orders are kept before you build.',
+  'Build an access review for our internal apps. Group permissions by owner, flag access that expires this week and give each reviewer a list of decisions to make. Ask me where our accounts are managed before you build.',
+  'Build a dashboard for my home lab. Check my services every minute, show uptime, group outages by machine and keep a log of fixes. Ask me which machines and services to watch before you build.'
 ];
 const briefs = document.querySelector('.briefs');
 const picks = [...briefs.querySelectorAll('.picks button')];

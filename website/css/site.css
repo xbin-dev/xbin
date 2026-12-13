@@ -85,6 +85,8 @@ a:hover{text-decoration-thickness:2px}
 .btn-primary:hover{background:var(--accent-hover)}
 .btn-secondary{border-color:var(--border);background:var(--bg);color:var(--text)}
 .btn-secondary:hover{background:var(--surface)}
+.btn-strong{background:var(--text);color:var(--bg);border-color:var(--text)}
+.btn-strong:hover{background:var(--bg);color:var(--text)}
 .btn-lg{min-height:48px;padding:0 20px;font-size:16px}
 .actions{display:flex;flex-wrap:wrap;gap:var(--s-3)}
 
