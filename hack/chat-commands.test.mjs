@@ -61,6 +61,26 @@ test('the coding agent\'s own command wins a clash; xbin\'s is the fallback', ()
   assert.equal(commandOf('/clear', offer, [{ name: '/Clear' }]).by, 'agent'); // its "/" and case aside
 });
 
+test('a control of the surface itself stays xbin\'s whatever the agent advertises', () => {
+  const own = [{ name: 'stop', description: 'its own stop' }, { name: 'help', description: 'its own help' }, { name: 'model', description: 'its own model' }, { name: 'compact', description: 'its own compact' }];
+  const has = ['compact', 'clear', 'stop', 'model', 'help'];
+  // /stop must stop the turn now (an agent's own would wait in the queue behind it); /help lists every command here
+  assert.equal(commandOf('/stop', has, own).by, 'xbin');
+  assert.equal(commandOf('/help', has, own).by, 'xbin');
+  assert.equal(commandOf('/stop', [{ name: 'stop', disabled: 'nothing is running' }], own).by, 'xbin'); // …also while it can't run: it says why
+  // a picker is the surface's while it has one, the agent's own where it has none
+  assert.equal(commandOf('/model', has, own).by, 'xbin');
+  assert.deepEqual(commandOf('/model', ['compact', { name: 'model', disabled: 'it offers no model choice' }], own), { by: 'agent', name: 'model', args: '' });
+  assert.deepEqual(commandOf('/model', ['compact'], own), { by: 'agent', name: 'model', args: '' }); // not offered here at all
+  // what is done to the agent's own context stays the agent's
+  assert.equal(commandOf('/compact', has, own).by, 'agent');
+  // the menu: one row a name — xbin's for the controls, the agent's for its context; nothing listed twice
+  const m = commandMenu(has, own);
+  assert.deepEqual(m.map((r) => [r.name, r.xbin]), [['compact', false], ['clear', true], ['stop', true], ['model', true], ['help', true]]);
+  const m2 = commandMenu(['compact', { name: 'model', disabled: 'it offers no model choice' }, 'help'], own);
+  assert.deepEqual(m2.map((r) => [r.name, r.xbin]), [['compact', false], ['model', false], ['help', true], ['stop', false]]);
+});
+
 test('commandMenu: xbin\'s rows first in the table\'s order, the agent\'s in its place, then the agent\'s own', () => {
   const m = commandMenu(offer, claude, { thing: 'session' });
   assert.deepEqual(m.map((r) => [r.name, r.xbin]), [['compact', false], ['clear', true], ['stop', true], ['model', true], ['help', true], ['init', false], ['review', false]]);

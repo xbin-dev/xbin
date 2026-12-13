@@ -11,10 +11,17 @@
  * reason it can't run one now ('' it can) — and the rules here say:
  *
  *   - what the menu lists (commandMenu): xbin's commands in the table's
- *     order, then the coding agent's advertised ones in its order. The
- *     agent's own command of the same name wins — its /compact is the real
- *     compaction, its /clear clears its own context — and takes xbin's place
- *     in the list; xbin's is the fallback while it advertises none;
+ *     order, then the coding agent's advertised ones in its order. For what
+ *     is done to the agent's own context the agent's command of the same
+ *     name wins — its /compact is the real compaction, its /clear clears
+ *     its own context — and takes xbin's place in the list; xbin's is the
+ *     fallback while it advertises none. A control of the surface itself
+ *     stays xbin's whatever the agent advertises (`over`): /stop must stop
+ *     the turn now — an agent's own would wait in the queue behind the
+ *     turn it was meant to stop — and /help lists every command here, the
+ *     agent's among them ('always'); /model, /mode and /effort are the
+ *     surface's pickers while it has them, and the agent's own only where
+ *     it has none ('able');
  *   - what sending a draft does (commandOf): only an exact command is one —
  *     "/" and a name (or an alias) offered here at the very start, one line,
  *     and what follows fits the command (`none`: nothing; `name`: one word,
@@ -32,18 +39,23 @@
  * word naming a choice: the picker opens without one). `{thing}` in a
  * description is what the surface calls a conversation (commandMenu o.thing).
  * aliases: other names it answers to (never a menu row of their own).
+ * over: xbin's runs although the agent advertises the name — 'always', or
+ * 'able' (while the surface can run it: not disabled).
  */
 export const COMMANDS = Object.freeze([
   { name: 'compact', args: 'none', description: 'Summarise earlier turns now and keep working in this {thing}' },
   { name: 'clear', aliases: ['new'], args: 'none', description: 'Start over in a new {thing} with the same settings; this one is kept' },
-  { name: 'stop', args: 'none', description: 'Stop the running turn' },
-  { name: 'model', args: 'name', hint: 'model', description: 'Open the model picker, or switch to the model you name' },
-  { name: 'mode', args: 'name', hint: 'mode', description: 'Open the mode picker, or switch to the mode you name' },
-  { name: 'effort', args: 'name', hint: 'level', description: 'Open the reasoning effort picker, or pick the level you name' },
+  { name: 'stop', args: 'none', over: 'always', description: 'Stop the running turn' },
+  { name: 'model', args: 'name', hint: 'model', over: 'able', description: 'Open the model picker, or switch to the model you name' },
+  { name: 'mode', args: 'name', hint: 'mode', over: 'able', description: 'Open the mode picker, or switch to the mode you name' },
+  { name: 'effort', args: 'name', hint: 'level', over: 'able', description: 'Open the reasoning effort picker, or pick the level you name' },
   { name: 'retry', aliases: ['resume'], args: 'none', description: 'Drive this {thing} again after it stopped or failed' },
   { name: 'learn', args: 'none', description: 'Distil this {thing} into a reusable skill' },
-  { name: 'help', args: 'none', description: 'List the commands you can use here' },
-].map((c) => Object.freeze({ hint: '', ...c, aliases: Object.freeze([...(c.aliases || [])]) })));
+  { name: 'help', args: 'none', over: 'always', description: 'List the commands you can use here' },
+].map((c) => Object.freeze({ hint: '', over: '', ...c, aliases: Object.freeze([...(c.aliases || [])]) })));
+
+// xbin's command c, offered as x, runs although the agent advertises the name
+const xbinOver = (c, x) => !!x && (c.over === 'always' || (c.over === 'able' && !x.disabled));
 
 /** The words the surfaces say when they run a command, the same everywhere. */
 export const SAY = Object.freeze({
@@ -86,23 +98,28 @@ const agentNames = (agent) => new Set((Array.isArray(agent) ? agent : []).filter
 
 /**
  * runner(name, offer, agent): who runs a command name here — 'agent' (its
- * own: sent to it as text, as before), 'xbin' (the surface runs it), or ''
- * (neither: it is no command here).
+ * own: sent to it as text, as before), 'xbin' (the surface runs it — also
+ * where the agent advertises the name and the command is the surface's own
+ * control, `over`), or '' (neither: it is no command here).
  */
 export function runner(name, offer, agent) {
   const n = clean(name).toLowerCase();
   if (!n) return '';
-  if (agentNames(agent).has(n)) return 'agent';
   const c = spec(n);
-  return c && offerMap(offer).has(c.name) ? 'xbin' : '';
+  const x = c ? offerMap(offer).get(c.name) : null;
+  // (an alias the agent advertises is always its own: `over` is about a command's own name)
+  if (agentNames(agent).has(n)) return c && n === c.name && xbinOver(c, x) ? 'xbin' : 'agent';
+  return x ? 'xbin' : '';
 }
 
 /**
  * commandMenu(offer, agent, o): the slash menu's commands, one row per name —
  * [{name, description, hint, xbin, disabled, aliases}]. xbin's offered ones
  * in the table's order, each replaced by the agent's own row where it
- * advertises that name; then the agent's others, in its order. An alias the
- * agent advertises is its row (xbin's command keeps its name).
+ * advertises that name — unless the command is the surface's own control
+ * (`over`: /stop and /help always, a picker while the surface has it) —;
+ * then the agent's others, in its order. An alias the agent advertises is
+ * its row (xbin's command keeps its name).
  *   offer   [{name, disabled?, description?, hint?} | name]
  *   agent   the agent's advertised commands [{name, description, hint}]
  *   o.thing what the surface calls a conversation ('conversation')
@@ -118,7 +135,8 @@ export function commandMenu(offer, agent, o = {}) {
     const x = offered.get(c.name);
     if (!x) continue;
     const mine = own.get(c.name);
-    if (mine) { out.push(mine); used.add(mine); continue; }
+    if (mine && !xbinOver(c, x)) { out.push(mine); used.add(mine); continue; }
+    if (mine) used.add(mine); // the surface's own control takes the name (`over`): the agent's row is not listed twice
     out.push({ name: c.name, description: (x.description || c.description).replace(/\{thing\}/g, thing), hint: x.hint || c.hint,
       xbin: true, disabled: x.disabled, aliases: c.aliases.filter((a) => !own.has(a)) });
   }

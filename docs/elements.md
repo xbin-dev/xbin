@@ -731,10 +731,13 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   one open in its own; `/stop` is Stop; `/model`, `/mode` and `/effort`
   open that picker over the box, or pick the choice you name (`/model
   sonnet`; a mode that stops the agent asking is confirmed first); `/help`
-  lists the commands here. The coding agent's own command of the same name
-  wins and is sent to it as text, as before — its `/compact` is the only
-  compaction there is: where it advertises none, `/compact` says so
-  ("OpenCode has no /compact") and sends nothing. A command that can't run now
+  lists the commands here. For what is done to its own context the coding
+  agent's own command of the same name wins and is sent to it as text, as
+  before — its `/compact` is the only compaction there is: where it
+  advertises none, `/compact` says so ("OpenCode has no /compact") and
+  sends nothing. The Agent tab's own controls stay xbin's whatever the
+  agent advertises: `/stop` and `/help` always, a picker (`/model`, `/mode`,
+  `/effort`) while the session has one. A command that can't run now
   is listed with why (`/stop: nothing is running`). Only an exact command
   runs: `/etc/hosts is broken`, a second line, or a line that starts with
   `//` or a space is a message. What a command came to is said over the box

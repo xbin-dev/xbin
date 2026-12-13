@@ -5568,10 +5568,17 @@ here: cut from the old end, never reword.
     scope ticks, settings), `/scope` and `/notebook` on the workspace
     page (a menu entry each, not a composer action), `/delete` (nothing is
     destroyed by a command).
-  - Clash rule: the coding agent's advertised command wins, per name — its
-    `/compact` is the real compaction, its `/clear` its own context; it
-    takes xbin's row in xbin's place in the menu and is sent as text, as
-    before. An alias it advertises (OpenCode could advertise `new`) is its
+  - Clash rule, per name: for what is done to its own context the coding
+    agent's advertised command wins — its `/compact` is the real
+    compaction, its `/clear` its own context; it takes xbin's row in
+    xbin's place in the menu and is sent as text, as before. A control of
+    the surface itself stays xbin's (`over` in the table): `/stop` and
+    `/help` always — an agent's own `/stop` would wait in the queue behind
+    the turn it was meant to stop (Claude Code may advertise one), and
+    `/help` lists every command here, the agent's among them (Gemini
+    advertises its own) — and `/model`, `/mode`, `/effort` while the
+    surface has that picker (the session's own option, set over ACP),
+    the agent's own only where it has none. An alias it advertises (OpenCode could advertise `new`) is its
     own too; xbin's command keeps its name. xbin's rows wear an "xbin" chip
     (the native primitive has none: "xbin: " in the description).
   - Only an exact command runs: `/` and an offered name at the very start,

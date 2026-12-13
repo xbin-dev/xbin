@@ -282,9 +282,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   shortcut to an action the surface already has (Compact, Stop, a new
   conversation or session like this one — the old one kept —, the
   pickers, Retry, Learn skill), run by the page and never sent to a model;
-  one that can't run now says why. A coding agent's own command of the
-  same name wins and goes to it as text, as before (where it advertises
-  no `/compact`, `/compact` says so and sends nothing). Only an exact
+  one that can't run now says why. A coding agent's own `/compact`
+  or `/clear` wins and goes to it as text, as before (where it advertises
+  no `/compact`, `/compact` says so and sends nothing); `/stop`, `/help`
+  and a picker the surface has are always the page's own. Only an exact
   command runs: `/etc/hosts is broken`, a second line, or a line that
   starts with `//` or a space is a message. The chat kit is at revision 6:
   `/vendor/chat/commands.js` (the table and its rules) and

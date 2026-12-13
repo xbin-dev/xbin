@@ -818,7 +818,9 @@ effort chip, or the choice named: `/model gpt-5.1`), `/retry` and `/resume`
 list, drawn on the page). On a coding agent's run `/mode` opens its mode and
 options, and the commands it advertises are listed after xbin's — its own
 command of the same name wins and is sent to it as text, as before (its
-`/compact`; without one `/compact` says "<name> has no /compact"). One that
+`/compact`; without one `/compact` says "<name> has no /compact") — except
+the page's own controls: `/stop` and `/help` always run on the page, and
+`/model`, `/mode`, `/effort` open the page's picker while the run has one. One that
 can't run now is listed with why. Only an exact command runs; `/etc/hosts is
 broken`, a second line, or a line that starts with `//` or a space is a
 message. On an xbind whose chat kit is older than revision 6 there are no
