@@ -156,11 +156,14 @@ ok('Esc closes the popover', await page.$eval('#hctl-pop', (e) => e.hidden));
 await page.focus('#msg');
 await page.keyboard.type('/');
 await page.waitForSelector('#slash:not([hidden]) .hsl');
-ok('"/" offers the advertised commands', JSON.stringify(await page.$$eval('#slash .hsl', (els) => els.map((e) => e.dataset.cmd))) === '["review","compact"]');
-await page.keyboard.type('co');
-ok('typing narrows it', JSON.stringify(await page.$$eval('#slash .hsl', (els) => els.map((e) => e.dataset.cmd))) === '["compact"]');
-await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace');
-await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowDown');
+// beside xbin's own (D316: page-commands.js) — its /compact is the agent's, in xbin's place
+const rows = () => page.$$eval('#slash .hsl', (els) => els.map((e) => `${e.dataset.by}:${e.dataset.cmd}`));
+const menu1 = await rows();
+ok('"/" offers the advertised commands, its /compact in xbin\'s place', JSON.stringify(menu1.filter((r) => r.startsWith('agent:'))) === '["agent:compact","agent:review"]' &&
+  menu1[0] === 'agent:compact' && menu1.includes('xbin:clear') && !menu1.includes('xbin:compact'), JSON.stringify(menu1));
+await page.keyboard.type('com');
+ok('typing narrows it', (await rows())[0] === 'agent:compact', JSON.stringify(await rows()));
+await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp');
 await page.keyboard.press('Enter');
 ok('Enter picks (not sends): "/compact "', (await page.inputValue('#msg')) === '/compact ' && await page.$eval('#slash', (e) => e.hidden) &&
   (await calls('POST', '/runs/21/message$')).length === 0);
@@ -169,6 +172,22 @@ await page.keyboard.type('/r');
 await page.waitForSelector('#slash:not([hidden])');
 await page.keyboard.press('Escape');
 ok('Esc dismisses it', await page.$eval('#slash', (e) => e.hidden) && (await page.inputValue('#msg')) === '/r');
+await page.fill('#msg', '');
+
+// xbin's own commands on a coding agent's run (D316): its own /compact wins and is sent to it as text, as before;
+// xbin's /mode opens #hctl and sends nothing; /learn can't run here and says why
+const said = () => page.$eval('#cmdsaid', (e) => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '');
+// (a space after the name: the menu is closed, Enter sends — as after picking it from the menu)
+const enterCmd = async (t) => { await page.fill('#msg', t + ' '); await page.focus('#msg'); await page.keyboard.press('Enter'); };
+await enterCmd('/compact');
+await waitCall('POST', '/runs/21/message$', 1);
+ok('its own /compact is sent to it, as before', (await last('POST', '/runs/21/message$')).body.text === '/compact' && (await calls('POST', '/runs/21/compact$')).length === 0);
+await enterCmd('/mode');
+await page.waitForSelector('#hctl-pop:not([hidden])');
+ok('/mode: #hctl opens, nothing sent', (await calls('POST', '/runs/21/message$')).length === 1);
+await page.keyboard.press('Escape');
+await enterCmd('/learn');
+ok('/learn: said why not, nothing sent', (await said()) === '/learn: a coding agent can’t learn a skill' && (await calls('POST', '/runs/21/(message|learn)$')).length === 1 && (await page.inputValue('#msg')) === '/learn ', await said());
 await page.fill('#msg', '');
 
 // --- steering ---------------------------------------------------------------------------------

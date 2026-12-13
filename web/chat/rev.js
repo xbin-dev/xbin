@@ -48,5 +48,10 @@
  *      meta, note and numbered; an entry's tag), a question's buttons in
  *      the host's words (an ask block's submit and skip; skip '' draws
  *      none), the composer's accessible name (<bx-chat-composer label>)
+ *   6  xbin's own slash commands (D316): /vendor/chat/commands.js (the
+ *      table — /compact, /clear, /stop, /model, /help and the rest — and
+ *      its rules: the menu, what a draft runs, who runs a name, a name
+ *      picked, /help); <bx-chat-composer xbinCommands noun agentName>,
+ *      its 'bx-chat-command' event and say()
  */
-export const KIT = 5;
+export const KIT = 6;

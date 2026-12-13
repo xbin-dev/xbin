@@ -25,6 +25,9 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 		}
 	}
 	switch {
+	case strings.HasPrefix(text, "commands "): // advertise these slash commands instead (Claude Code's commands_changed)
+		f.update(map[string]any{"sessionUpdate": acp.UpAvailableCmds, "availableCommands": commandsOf(strings.TrimPrefix(text, "commands "))})
+		f.say("commands: " + strings.TrimSpace(strings.TrimPrefix(text, "commands ")))
 	case stepsOf(text) != nil: // a coding agent's work in an asking mode: commands, each asked for (steps.go)
 		if !f.steps(mode, stepsOf(text)) {
 			return
@@ -349,6 +352,33 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 		f.update(map[string]any{"sessionUpdate": acp.UpSessionInfo, "title": "fake: " + t})
 	}
 	f.end("end_turn")
+}
+
+// fakeCommands are the slash commands the fake advertises after session/new, in that order.
+var fakeCommands = []map[string]any{
+	{"name": "review", "description": "Review the pending changes", "input": map[string]string{"hint": "what to focus on"}},
+	{"name": "compact", "description": "Summarize the conversation to free context"},
+	{"name": "init", "description": "Write a CLAUDE.md for this project"},
+}
+
+// commandsOf: the commands a `commands a,b,…` prompt names ("none": none) —
+// the fake's own words for those it knows, a plain one for the others.
+func commandsOf(list string) []map[string]any {
+	out := []map[string]any{}
+	for _, n := range strings.Split(list, ",") {
+		n = strings.TrimSpace(n)
+		if n == "" || n == "none" {
+			continue
+		}
+		c := map[string]any{"name": n, "description": "the fake's " + n}
+		for _, k := range fakeCommands {
+			if k["name"] == n {
+				c = k
+			}
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // plan plays claude-agent-acp's ExitPlanMode approval; false when the turn

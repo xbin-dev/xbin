@@ -92,10 +92,7 @@ func (f *fake) onRequest(m *acp.Message) (any, *acp.Error) {
 		f.mu.Unlock()
 		go func() { // the adapters advertise their slash commands just after session/new
 			f.sleep(50 * time.Millisecond)
-			f.update(map[string]any{"sessionUpdate": acp.UpAvailableCmds, "availableCommands": []map[string]any{
-				{"name": "review", "description": "Review the pending changes", "input": map[string]string{"hint": "what to focus on"}},
-				{"name": "compact", "description": "Summarize the conversation to free context"},
-				{"name": "init", "description": "Write a CLAUDE.md for this project"}}})
+			f.update(map[string]any{"sessionUpdate": acp.UpAvailableCmds, "availableCommands": fakeCommands})
 			f.probeStatus()
 		}()
 		return acp.SessionNewResult{SessionID: sid, Modes: f.modes(), ConfigOptions: f.configOptions()}, nil

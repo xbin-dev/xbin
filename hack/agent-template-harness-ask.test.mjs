@@ -379,7 +379,9 @@ test('native: the composer — slash commands, the steering words, Send now inte
     { tap: { t: 'button', has: 'Send now' } }, { wait: 50 },
   ], 'c=21', s);
   const [c] = all(r.snapshots.c.root, { t: 'composer' });
-  assert.deepEqual(c.p.slash.map((x) => x.name), ['review', 'compact']);
+  // its own beside xbin's (D316): its /compact in xbin's place, xbin's marked in their words
+  assert.deepEqual(c.p.slash.filter((x) => !x.description.startsWith('xbin: ')).map((x) => x.name), ['compact', 'review']);
+  assert.ok(c.p.slash.some((x) => x.name === 'clear' && x.description.startsWith('xbin: ')), JSON.stringify(c.p.slash));
   assert.equal(c.p.placeholder, 'steer Claude Code — sent into its running turn (Send now interrupts)');
   const [msg] = sent(r, 'POST', /\/runs\/21\/message$/);
   assert.equal(msg.text, 'use tabs');

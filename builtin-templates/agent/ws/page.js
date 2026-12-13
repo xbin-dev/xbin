@@ -31,6 +31,7 @@ import { chipView, panelView } from './scope.js';
 import { sessionsView, emptyView, notebookView, bannersView, agentsChip, agentsView } from './panels.js';
 import { WS_CSS } from './css.js';
 import { createStore } from './store.js';
+import * as commands from './commands.js'; // xbin's own slash commands (D316)
 try { await import('/vendor/bx-icons.js'); } catch { /* an older xbind: words without glyphs */ }
 
 const icon = (name) => (name ? html`<bx-icon name=${name} aria-hidden="true"></bx-icon>` : nothing);
@@ -324,6 +325,7 @@ function pageTpl() {
         ?sending=${S.sending || !!cs.hold} ?busy=${!!(v && busy(v.run.status))} .attach=${false} .queue=${v ? session.queued() : []}
         .queueHint=${'go in when the agent’s turn ends'}
         @bx-chat-draft=${(e) => { S.drafts.set(S.sel, e.detail.text); tellDock(); }}
+        .xbinCommands=${commands.offer(store)} noun="session" @bx-chat-command=${(e) => commands.run(store, e.detail)}
         @bx-chat-send=${(e) => send(e.detail.text)}
         @bx-chat-stop=${() => store.stop()}
         @bx-chat-take-back=${(e) => store.takeBack(e.detail.id)}></bx-chat-composer>

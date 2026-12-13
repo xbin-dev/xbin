@@ -25,6 +25,7 @@ import { chip as effortChip, DEFAULT as EFFORT_DEFAULT } from '../model/effort.j
 import { hostedNoticeTpl, hostedComposer, hostedButtonsTpl } from './hosted.js'; // a non-secure conversation's warning and lock
 import { steerWords } from '../model/harness-ask.js'; // a coding harness's queued chips
 import { activityStill } from '../model/harness.js'; // …and its activity line
+import { slashOf, typed } from './commands.js'; // xbin's own slash commands (D316)
 
 // --- blocks → the chat family -----------------------------------------------------
 
@@ -303,7 +304,7 @@ export function composerTpl(v, t, pill = '') {
   // the seams' part (ext.composer): the last placeholder given, every slash command, their buttons
   const xs = ctx.ext.composer(v, t) || [];
   const placeholder = xs.reduce((p, x) => x.placeholder || p, c.placeholder);
-  const slash = xs.flatMap((x) => x.slash || []);
+  const agent = xs.flatMap((x) => x.slash || []);
   const talk = !v || app.rules.access(v).talk;
   // what was picked here (at home: into the new ask's draft, which Send sends)
   const place = v ? v.run.id : 'home';
@@ -314,11 +315,12 @@ export function composerTpl(v, t, pill = '') {
   const queued = v ? app.session.queued() : [];
   const qw = steerWords(v, { native: true });
   const dk = draftKey(); // its own draft: each conversation's, the new chat screen's (native/ui.js)
+  const slash = slashOf(v, agent, c.disabled);
   return html`<composer value=${draftOf(dk)} placeholder=${placeholder} ?busy=${c.busy} ?disabled=${c.disabled}
       attachments=${att} slash=${slash.length ? slash : nothing}
       upload=${talk ? app.uploadTarget() : nothing}
       @input=${(e) => setDraft(e.value, dk)}
-      @send=${(e) => app.send(e.value, clearer(dk))}
+      @send=${(e) => typed(v, e.value, dk, agent) || app.send(e.value, clearer(dk))}
       @stop=${stop}
       @uploaded=${uploaded(place)}
       @remove=${(e) => app.attach.remove(+e.id)}>

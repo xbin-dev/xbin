@@ -54,6 +54,7 @@ import { useDiffHighlighter } from '/vendor/chat/cards.js';
 import { chatCssText } from '/vendor/chat/css.js';
 import { ChatWindow } from '/vendor/chat/window.js';
 import '/vendor/chat/composer.js';
+import { xbinOffer, runXbin } from '/vendor/agent-commands.js';
 import { agentCss } from '/vendor/agent-css.js';
 import { FileDiffs } from '/vendor/agent-diffs.js';
 import { agentTestApi } from '/vendor/agent-testapi.js';
@@ -529,16 +530,18 @@ export class BxAgent extends LitElement {
       }, (e) => { this._error = String(e.message || e); return false; });
   }
 
+  // → Promise<boolean>: it was set
   _setOption(id, value) {
-    if (!this.session) return;
-    fetch(`/api/xbin/term/sessions/${encodeURIComponent(this.session)}/options`,
+    if (!this.session) return Promise.resolve(false);
+    return fetch(`/api/xbin/term/sessions/${encodeURIComponent(this.session)}/options`,
       { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, value }) })
       .then(async (r) => {
-        if (!r.ok) { this._error = (await r.json().catch(() => ({}))).error || `could not set ${id}`; return; }
+        if (!r.ok) { this._error = (await r.json().catch(() => ({}))).error || `could not set ${id}`; return false; }
         this._error = ''; this._refetch();
         // the next session of this harness starts the same way (D229)
         agentPrefs().rememberOption(this._provRow(), id === 'mode' ? { id } : this._options().find((o) => o.id === id) || { id }, String(value));
-      });
+        return true;
+      }, (e) => { this._error = String(e.message || e); return false; });
   }
 
   // the agent's slash commands: the last status that carried them
@@ -825,6 +828,7 @@ export class BxAgent extends LitElement {
         </div>
         ${this._trustNeed() ? this._trustCard(this._trustNeed()) : lg ? this._signin(lg) : this._signedNote ? html`<div class="status signed"><bx-icon name="ok"></bx-icon>${this._signedNote}</div>` : nothing}
         <bx-chat-composer .draft=${this._draft} .fit=${this} .commands=${this._commands()} .queue=${queue}
+          .xbinCommands=${xbinOffer(this)} noun="session" agentName=${this._provName()} @bx-chat-command=${(e) => runXbin(this, e.detail)}
           .pickers=${this._pickers()} .unavailable=${this.session || this.provider || this.restarting ? [] : this._notOffered.map((p) => ({ id: p.id, name: p.name, reason: p.unavailable }))}
           ?disabled=${this.ended} ?busy=${busy} ?sending=${this.restarting} ?attach=${!this.ended && !this.history}
           placeholder=${this.ended ? 'the session has ended' : busy ? 'Add to the running turn (Enter) · Ctrl+Enter stops it, then sends' : 'Message the agent (Enter to send, Shift+Enter for a newline)'}

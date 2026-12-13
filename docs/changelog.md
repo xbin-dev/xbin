@@ -274,6 +274,27 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   tile's agent strip and the dock's **Waiting for you** wear the same
   marks.
 
+- agent template, Agent tab, workspace agent, chat kit: **slash commands
+  of xbin's own** (D316). Typing `/` lists `/compact`, `/clear` (also
+  `/new`), `/stop`, `/model`, `/help` and, where the surface has them,
+  `/mode`, `/effort`, `/retry` (also `/resume`) and `/learn` — with an
+  "xbin" chip, beside the commands a coding agent advertises. Each is a
+  shortcut to an action the surface already has (Compact, Stop, a new
+  conversation or session like this one — the old one kept —, the
+  pickers, Retry, Learn skill), run by the page and never sent to a model;
+  one that can't run now says why. A coding agent's own command of the
+  same name wins and goes to it as text, as before (where it advertises
+  no `/compact`, `/compact` says so and sends nothing). Only an exact
+  command runs: `/etc/hosts is broken`, a second line, or a line that
+  starts with `//` or a space is a message. The chat kit is at revision 6:
+  `/vendor/chat/commands.js` (the table and its rules) and
+  `<bx-chat-composer xbinCommands noun agentName>` with
+  `bx-chat-command` and `say()` ([frontend-kit.md](/docs/frontend-kit.md));
+  a page that doesn't set `xbinCommands` is as before, and the template's
+  page on an older xbind has no commands rather than failing
+  ([elements.md](/docs/elements.md) §Agent tab,
+  [workspace-agent.md](/docs/workspace-agent.md) §The agent's page).
+
 ## 2026-12-12
 
 - welcome tile: **the tour gives you time to follow it.** The pointer
