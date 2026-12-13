@@ -168,18 +168,34 @@ implies `read` so it can't legitimately happen.
 
 ## The guards
 
-The shell is uid 0 in its own user namespace and (for an admin) keeps
-`CAP_SYS_ADMIN` — so `apt`, nested namespaces, and profiling work — which would
-let it `umount` a mask and read underneath. Two independent guards, installed
-just before `exec` and inherited across `execve` and every later `unshare`,
-close that:
+The shell is uid 0 in the user namespace that owns its mount namespace, and
+(for an admin) keeps `CAP_SYS_ADMIN` there — so `apt`, nested namespaces, and
+profiling work. The kernel locks a mount only against a *less* privileged
+namespace, so without guards the shell could unmount a mask, bind the
+workspace again without its masks, or make the read-only workspace writable.
+The guards, installed just before `exec` and inherited across `execve` and
+into every namespace made later (`termguard_linux.go`, `landlock_linux.go`;
+D307):
 
-- **Mount guard (seccomp).** `mountGuardProgram` EPERMs exactly the four ways
-  to remove or relocate a mount — `umount2`, `move_mount`, `open_tree`, and
-  `mount(MS_MOVE)` — so the masks can't be peeled without dropping the cap.
-  Plain `mount`, `unshare`, `pivot_root`, `clone` stay allowed, so most nested
-  work still functions. *Collateral:* tools that unmount (`fusermount`, some
-  container/browser sandboxes) get `EPERM` — run those on the host.
+- **Terminal guard (seccomp).** `terminalGuardProgram` freezes the mount
+  table: `EPERM` for `mount` (all but a pure propagation change), `umount2`,
+  `pivot_root`, `mount_setattr`, `open_tree`, `open_tree_attr`, `move_mount`
+  and `open_by_handle_at`; `ENOSYS` for `fsopen`/`fsconfig`/`fsmount`/`fspick`
+  and for any call numbered above `terminalSyscallCeiling` (the newest one
+  read for what it does to a mount). Its surface part, which
+  `XBIN_TERMINAL_SURFACE=wide` leaves out, refuses io_uring and sockets
+  outside unix/inet/inet6/netlink (netlink without netfilter and xfrm). The
+  first guard (2026-07) listed the four ways to remove or move a mount and
+  let through the calls that clone one or change its flags; a list was the
+  wrong shape for a shell that holds the capability. *Collateral:* nothing
+  in a terminal mounts — run containers in a container-host tile's backend
+  or a VM terminal.
+- **`CAP_SYS_PTRACE` dropped** from an unrestricted session
+  (`terminalDropCaps`), and `/dev/fuse` taken out of `/dev`
+  (`hideFuseDevice`). The root's fuse-overlayfs is started before any guard
+  with descriptors on the layer directories; without the capability the
+  kernel keeps the shell from a process that holds more capabilities than
+  it does.
 - **Read guard (Landlock).** A VFS-level allow-list on `LANDLOCK_ACCESS_FS_READ_FILE`:
   even if a mask *were* peeled, the secret file *contents* still can't be
   opened. It grants read on everything legitimate and withholds it on the
@@ -198,19 +214,25 @@ close that:
   bind the sandbox itself makes can never be read-blocked wherever it lands. The
   guard also grants `LANDLOCK_ACCESS_FS_REFER` on every allowed path, or an
   ABI-2+ kernel would `EXDEV` every cross-directory `rename` — which breaks
-  `apt`'s `partial/ → parent` move. Best-effort: a no-op on kernels without
-  Landlock (the masks + mount guard remain).
+  `apt`'s `partial/ → parent` move. On a kernel with Landlock the guard
+  installs or the session's start fails; on one without there is no read
+  guard (boot warns, the runtime tab says so, `XBIN_REQUIRE_READ_GUARD=on`
+  refuses such sessions).
 
-The masks give hygiene; the two guards make the secrets **unreadable even
-against a deliberately adversarial shell** — peeling is blocked *and* reading is
-blocked, independently, so a single-layer failure doesn't expose anything. The
+The masks give hygiene; the guards make the secrets **unreadable, and the
+rest of the workspace unwritable, even against a deliberately adversarial
+shell**. On a kernel with Landlock reading has two independent layers (the
+mount table cannot be changed, and the files cannot be opened if it were);
+writes, and everything on a kernel without Landlock, rest on the frozen
+mount table alone. The
 admin console's runtime tab shows each guard's kernel support.
 
 ## Restricted terminals (non-admin users, D18)
 
-Admin/owner terminals keep full caps (dev shells mount and nest containers). A
-terminal opened by a **non-admin** gives that power up entirely — an untrusted
-tier — while still running `apt`:
+Admin/owner terminals keep their capabilities but `CAP_SYS_PTRACE` (a dev
+shell makes namespaces of every kind; none mounts). A terminal opened by a
+**non-admin** gives that power up entirely — an untrusted tier — while still
+running `apt`:
 
 - **Caps dropped to a file-only set.** `dropCapsExcept(aptSafeCaps())` keeps
   only what `dpkg` needs to unpack as root (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`,

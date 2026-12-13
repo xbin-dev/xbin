@@ -14,6 +14,9 @@ terminal's read-only workspace mount now masks `.xbin/` (owner token +
 frame-token secret), `data/` (vault, resource state, password hashes), and
 other users' `homes/`, so `cat .xbin/token` no longer re-grants owner. A
 per-session **api=0** toggle withholds the token entirely (code-only shell).
+(2026-12-13, D307: the mount guard described next let through the calls that
+clone a mount or change its flags; it now freezes the terminal's mount table,
+and the read guard is no longer best effort. docs/isolation.md is current.)
 The masks are protected by two guards (2026-07-10): a **seccomp mount guard**
 (the shell keeps CAP_SYS_ADMIN but a filter denies umount2/move_mount/open_tree/
 mount(MS_MOVE), so a mask can't be peeled even by root-in-userns) and a

@@ -485,7 +485,7 @@ into every namespace it makes later, close that:
   `strace -p`) is refused on a host with `kernel.yama.ptrace_scope` 1 or
   more.
 - **Read guard (Landlock).** A second layer at the VFS level: even if a mask
-  *were* peeled (a kernel bug, or a reveal path the mount guard misses), the
+  *were* peeled (a kernel bug, or a reveal path the terminal guard misses), the
   secret files still can't be opened. It denies reading file *contents* under
   `.xbin/`, `data/`, and other users' `homes/` — so the owner token, vault,
   password hashes, and other agents' credentials are unreadable regardless of

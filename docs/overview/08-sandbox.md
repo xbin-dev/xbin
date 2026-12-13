@@ -154,12 +154,13 @@ tier 3 strips everything (`Spec.Unprivileged`, `internal/sandbox/seccomp_linux.g
   sets. The backend runs truly capability-less.
 - **A seccomp block-list** (`backendDeny`) EPERMs system-damaging syscalls no
   element server needs: the whole mount family (`mount`, `umount2`,
-  `move_mount`, `open_tree`, `fsopen`/`fsmount`/`fsconfig`/`fspick`,
-  `pivot_root`, `chroot`), `setns`, module load/unload, `kexec_load`, `reboot`,
+  `move_mount`, `open_tree`, `open_tree_attr`, `mount_setattr`,
+  `fsopen`/`fsmount`/`fsconfig`/`fspick`, `pivot_root`, `chroot`),
+  `open_by_handle_at`, `setns`, module load/unload, `kexec_load`, `reboot`,
   `swapon`/`swapoff`, `mknodat`, `ptrace`, `bpf`, `perf_event_open`, the
   keyring calls, `acct`/`quotactl`, and the clock-setting calls. A call on a
-  foreign ABI is killed outright, so the block can't be dodged via the compat
-  syscall table.
+  foreign ABI is killed outright, and one through amd64's x32 numbering is
+  answered `ENOSYS`, so the block can't be dodged via another syscall table.
 
 ### The one exception: net-provider tiles (`cap:net-admin`, D18a)
 
