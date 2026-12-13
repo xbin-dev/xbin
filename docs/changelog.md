@@ -257,6 +257,22 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   URL in the upstream's words is no longer taken for a word about a model.
   Nothing to set; an upstream with `responsesVia: "chat"` or `"upstream"`
   is served as before ([llm.md](/docs/llm.md) §Found by itself).
+- chat kit, workspace agent, tile strip: **the live marks at work**
+  (D313). The chat kit's stylesheet (`chatCssText`) ends with
+  `liveCssText`, so a shadow root that holds the kit draws the marks; a
+  `host` block may say its live state, `live: 'work' | 'agent' | 'needs'`,
+  and the kit's frame then carries `bx-working`, `bx-working agent` or
+  `bx-needs-you` and `data-live` ([frontend-kit.md](/docs/frontend-kit.md),
+  "A card of the host's own"; an older xbind draws the card without the
+  mark); a subagent's card has the agent field's live line while it works.
+  The workspace agent's page puts them on its cards — a tile agent at work,
+  and everything that waits for you, in one look — and its strip gains a
+  control, there however far the conversation scrolls, for this session's
+  tile agents that wait for you or work ("1 needs you", "2 working"), with
+  their list, **Open** and **Show in conversation**
+  ([workspace-agent.md](/docs/workspace-agent.md) §The agent's page). A
+  tile's agent strip and the dock's **Waiting for you** wear the same
+  marks.
 
 ## 2026-12-12
 

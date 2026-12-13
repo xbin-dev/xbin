@@ -107,6 +107,19 @@ export class ChatWindow {
   // the reader opened or closed something: keep their view, even at the bottom
   keepView() { this.kit.keepView(); }
 
+  // reveal(key): the rows from just above the held block with this key, rendered on the next draw — a host scrolls to
+  // something in it then (the workspace agent's "Show in conversation"). false: the session doesn't hold it
+  reveal(key) {
+    const kit = this.kit, blocks = kit.blocks || [];
+    const i = blocks.findIndex((b) => kit.keyOf(b) === key);
+    if (i < 0) return false;
+    const end = Math.min(blocks.length, i + PAGE);
+    kit.fromKey = kit.keyOf(blocks[Math.max(0, i - 2)]);
+    kit.toKey = end < blocks.length ? kit.keyOf(blocks[end - 1]) : null;
+    kit.keepView();
+    return true;
+  }
+
   toBottom() {
     this.session.follow(true);
     this.kit.toBottom();

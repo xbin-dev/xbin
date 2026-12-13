@@ -83,6 +83,9 @@ async function tileAgentNote(browser) {
       shows: n ? { name: vis('.an-name'), state: vis('.an-state'), origin: vis('.an-origin'), last: vis('.an-last'), count: vis('.an-count'), open: vis('.an-open') } : null,
       overflow: n ? n.querySelector('.an-row').scrollWidth - n.querySelector('.an-row').clientWidth : 0,
       label: n?.querySelector('.an-open')?.getAttribute('aria-label') || '', role: n?.getAttribute('role') || '', live: n?.getAttribute('aria-live') || '',
+      // the workspace's live marks (D313): the class, and that its rule draws (the line's animation, the waiting tint)
+      mark: n ? { cls: [...n.classList].filter((c) => /^bx-|^agent$/.test(c)).join(' '), line: getComputedStyle(n, '::before').animationName,
+        tint: /gradient/.test(getComputedStyle(n, '::after').backgroundImage), pulse: n.querySelector('.an-pulse') ? getComputedStyle(n.querySelector('.an-pulse')).animationName : '' } : null,
     };
   });
   const near = (a, b, d = 1.5) => Math.abs(a - b) <= d;
@@ -154,6 +157,8 @@ async function tileAgentNote(browser) {
     check(n1.name === NAME && n1.words === 'is working on this tile' && n1.origin === 'started by your workspace agent' && n1.button === 'Open' && n1.count === 1,
       `"${n1.name} ${n1.words}", ${n1.origin}, its last line, ${n1.button} (${JSON.stringify(n1)})`);
     check(g1.role === 'status' && g1.live === 'polite' && g1.label === `Open ${NAME} on ${TILE}`, `a status region, the button named for the tile (${g1.role}, ${g1.live}, "${g1.label}")`);
+    check(g1.mark.cls === 'bx-working agent' && g1.mark.line === 'bx-live-go' && !g1.mark.tint && g1.mark.pulse === 'none',
+      `working: the workspace's live line in the agent field (bx-working agent, D313) — the one loop; its square is still (${JSON.stringify(g1.mark)})`);
     check(near(g1.iframe.h, g0.iframe.h - g1.note.h) && g1.note.h >= 24 && near(g1.host.h, g0.host.h),
       `the iframe is the strip's height shorter, the frame isn't (${Math.round(g0.iframe.h)} → ${Math.round(g1.iframe.h)}, strip ${Math.round(g1.note.h)}, frame ${Math.round(g0.host.h)} → ${Math.round(g1.host.h)})`);
     check(g1.note.y >= g1.iframe.bottom - 0.5 && near(g1.note.bottom, g1.host.bottom), `the strip is under the page, at the frame's bottom edge (${Math.round(g1.iframe.bottom)} ≤ ${Math.round(g1.note.y)})`);
@@ -184,6 +189,8 @@ async function tileAgentNote(browser) {
     await noteIs({ shown: true, state: 'answer', session: s1 }, 'it needs an answer');
     const n3 = await note();
     check(n3.words === 'needs your answer' && n3.button === 'Answer', `"${n3.name} ${n3.words}", ${n3.button}`);
+    const m3 = (await geom()).mark;
+    check(m3.cls === 'bx-needs-you' && m3.tint && m3.line === 'none', `waiting for the person: the workspace's waiting mark (bx-needs-you, D313), not the line (${JSON.stringify(m3)})`);
     await shoot(`tileagentnote-answer-${THEME}`);
     await page.locator(`${SEL} .agent-note:not(.none) .an-open`).click();
     await waitFor(page, (t, a) => { const f = t.frameFor(a.tile)?.testApi(); return !!f && f.terminalOpen && f.tabs[f.activeTab]?.id === a.id; }, { tile: TILE, id: s1 }, { label: 'the window on the session' });

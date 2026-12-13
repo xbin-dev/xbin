@@ -586,7 +586,7 @@ export class BxAgentDock extends LitElement {
         @pointerdown=${this._grip} @keydown=${this._gripKey}></div>
       <header @keydown=${this._key}>
         <bx-icon name="agent"></bx-icon><h2>Workspace agent</h2>
-        ${usable ? html`<button data-needs aria-expanded=${this._tray ? 'true' : 'false'} aria-label=${`Waiting for you${waiting ? `, ${waiting}` : ''}`} @click=${() => { this._tray = !this._tray; this._menu = false; }}>
+        ${usable ? html`<button data-needs class=${waiting ? 'bx-needs-you' : ''} aria-expanded=${this._tray ? 'true' : 'false'} aria-label=${`Waiting for you${waiting ? `, ${waiting}` : ''}`} @click=${() => { this._tray = !this._tray; this._menu = false; }}>
             <span class="lbl-long">Waiting for you</span>${waiting ? html`<span class="count" data-count>${waiting}</span>` : nothing}</button>
           <button data-pause aria-pressed=${paused ? 'true' : 'false'} @click=${(e) => this._pause(e, !paused)}><bx-icon name=${paused ? 'play' : 'pause'}></bx-icon><span class="lbl">${paused ? 'Resume' : 'Pause'}</span></button>
           <button class="quiet" data-menu aria-label="More" aria-haspopup="menu" aria-expanded=${this._menu ? 'true' : 'false'} @click=${() => { this._menu = !this._menu; this._tray = false; }}><bx-icon name="ellipsis"></bx-icon></button>` : nothing}

@@ -167,11 +167,22 @@ export function turnView(b) {
 /** gapView(): part of the transcript is not here. */
 export const gapView = () => html`<div class="bxc-gap">… earlier events dropped (log limit)</div>`;
 
-/** hostView(b, ctx): a host block — the kit's frame, the host's card inside it (ctx.host); its title alone when the host draws none. */
+// a host block's live state (its `live`) as the workspace's live mark on the frame (D313, /vendor/bx-live.js)
+const LIVE = Object.freeze({ work: 'bx-working', agent: 'bx-working agent', needs: 'bx-needs-you' });
+
+/**
+ * hostView(b, ctx): a host block — the kit's frame, the host's card inside
+ * it (ctx.host); its title alone when the host draws none. A block may say
+ * its live state, `live`: 'work' (work goes on in the background for it),
+ * 'agent' (a coding agent works on it) or 'needs' (it waits for the
+ * person): the frame carries the live mark (`bx-working`, `bx-working
+ * agent`, `bx-needs-you`) and `data-live`, beside the words the card says.
+ */
 export function hostView(b, ctx) {
   const own = ctx.host ? ctx.host(b) : null;
   if (own == null && !b.title) return nothing;
-  return html`<div class="bxc-host" data-type=${b.type || ''}>${own ?? html`<span class="bxc-muted">${b.title}</span>`}</div>`;
+  const live = LIVE[b.live] ? b.live : '';
+  return html`<div class="bxc-host ${live ? LIVE[live] : ''}" data-type=${b.type || ''} data-live=${live || nothing}>${own ?? html`<span class="bxc-muted">${b.title}</span>`}</div>`;
 }
 
 // ---- dispatch ---------------------------------------------------------------------------

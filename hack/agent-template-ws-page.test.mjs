@@ -16,7 +16,7 @@ const T = new URL('../builtin-templates/agent/', import.meta.url);
 const dock = await import(new URL('ws/dock.js', T));
 const W = await import(new URL('ws/words.js', T));
 const SM = await import(new URL('ws/scope-model.js', T));
-const { compose, askBlock, UPDATES } = await import(new URL('ws/place.js', T));
+const { compose, askBlock, UPDATES, host } = await import(new URL('ws/place.js', T));
 const { pageMode, NEEDS } = await import(new URL('boot.js', T));
 const src = (f) => readFileSync(new URL(f, T), 'utf8');
 const backend = readdirSync(new URL('_backend/', T)).filter((f) => /^ws_.*\.go$/.test(f) && !f.endsWith('_test.go')).map((f) => src('_backend/' + f)).join('\n')
@@ -103,6 +103,19 @@ test('a tile agent\'s card: status as glyph and word, Answer only when it waits 
   assert.equal(card({ status: 'lost' }).word, 'couldn’t continue');
   assert.equal(card({ status: 'starting' }).harness, 'Claude Code');
   assert.equal(W.running(3_723_000), '1:02:03');
+});
+
+test('live marks (D313): a card says its live state on its host block — at work, waiting for the person, or neither', () => {
+  const live = (type, data) => host(type, 'k', data).live || '';
+  assert.deepEqual(['starting', 'running', 'idle', 'ended', 'failed', 'stopped', 'lost'].map((status) => live('wsession', { status })), ['agent', 'agent', '', '', '', '', '']);
+  assert.equal(live('wsession', { status: 'running', waits: true }), 'needs', 'one that asks waits for the person: not "at work"');
+  assert.equal(live('wsession', { status: 'idle', waits: true, waiting: 'xbin:sign-in' }), 'needs');
+  assert.equal(live('wsession', { status: 'ended', waits: true }), '', 'an ended session waits for nobody');
+  assert.deepEqual(['pending', 'proposed', 'retry', 'used', 'denied', 'expired', 'withdrawn', 'running'].map((state) => live('request', { state, ref: 'r1' })), ['needs', 'needs', 'needs', '', '', '', '', '']);
+  assert.deepEqual(['draft', 'asked', 'started', 'denied', 'replaced'].map((state) => live('brief', { state })), ['needs', 'needs', '', '', '']);
+  assert.deepEqual([live('redirect', { waits: true }), live('redirect', { waits: false }), live('cant', { waits: true }), live('refusal', {}), live('replies', {})], ['needs', '', 'needs', '', '']);
+  assert.ok(!('live' in host('notice', 'k', {})), 'a card with no live state carries no field');
+  assert.notEqual(host('wsession', 'k', { status: 'running' }).v, host('wsession', 'k', { status: 'idle' }).v, 'its version moves with it');
 });
 
 test('a request\'s card from its fields: waiting with Review… and its expiry; settled — who, how wide, where, what ran; never an Allow', () => {
