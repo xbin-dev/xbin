@@ -763,6 +763,30 @@ person kept):
   existing routes; "page 2 is owed" is a mark in the browser
   (`localStorage`), never a gate of xbind's.
 
+## A terminal's mounts and kernel surface (D307)
+
+- **On upgrade:** nothing on disk changes. From the upgrade on, a tile
+  terminal, an agent session and a tile sandbox cannot mount, unmount or
+  re-flag a filesystem; an admin's session holds no `CAP_SYS_PTRACE`;
+  `/dev/fuse` is not in their `/dev`; io_uring and the rarer socket
+  families are refused. A security fix: an admin's session could get out of
+  its tile's scope through its own mount table (the changelog entry is
+  marked BREAKING, with
+  [changes/2026-12-13-terminal-mounts.md](changes/2026-12-13-terminal-mounts.md)).
+- **Who sees no change:** tile backends; a container-host tile's backend
+  (`cap:containers`); a VM sandbox's guest; a workspace without
+  `--isolate`; and every terminal in which nothing mounts, uses io_uring or
+  opens a packet or netfilter socket — `apt`, builds, coding agents,
+  `unshare`, Chromium's sandbox and a debugger on its own child work as
+  they did.
+- **The operator's levers:** `XBIN_TERMINAL_SURFACE=wide` gives back
+  io_uring and the socket families, not the mounts.
+  `XBIN_REQUIRE_READ_GUARD=on` is new and off by default: a kernel without
+  Landlock starts sessions as before. On a kernel WITH Landlock a session
+  whose read guard cannot be installed no longer starts; it used to start
+  without it.
+- **Downgrading** gives a terminal its mounts back, and the hole with them.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

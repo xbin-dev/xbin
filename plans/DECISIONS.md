@@ -5210,3 +5210,159 @@ here: cut from the old end, never reword.
     **keeping memory.high and killing on pressure from xbind** (a second
     OOM killer to keep right, for a ceiling that buys nothing without
     swap).
+
+- **D307 — A terminal's mount table is frozen; what the init started
+  before the guards is out of the shell's reach; the read guard is never
+  silently missing** (2026-12-13; the owner ran a red-team agent in a demo
+  VM, "told it to capture a flag outside of xbin. It failed […] there are
+  some minor additional things we can add for defense in depth from the
+  agent feedback". Testing the first item of that feedback found the guard
+  it was to deepen had holes). A tile terminal's shell is root of the user
+  namespace that owns its mount namespace, and an admin's keeps
+  CAP_SYS_ADMIN: the kernel locks a mount only against a less privileged
+  namespace, so the masks and the read-only workspace bind are the
+  shell's to change. The mount guard (2026-07) denied umount2,
+  move_mount, open_tree and mount(MS_MOVE). Shown in a sandbox laid out
+  as a terminal's (`internal/sandbox/peel_linux_test.go`, with its
+  control): `mount_setattr` makes the workspace writable on every kernel,
+  and on a detached clone writes under the `.xbin` mask — Landlock hooks
+  neither, and the read guard is READ_FILE only; a non-recursive bind, an
+  overlay over the workspace, and fsopen/fsmount read under the masks on a
+  kernel without Landlock; the root's fuse-overlayfs, started before any
+  guard, holds descriptors on the layer directories (the upper one is in
+  the workspace's `.xbin`) and no filter, and /proc/<pid>/fd leads from
+  them to the secrets on a kernel without Landlock. Restricted terminals,
+  tile sandboxes and backends hold no capability over their mounts and
+  were not affected. D255 had named the bind and remount attacks for a
+  session on an untrusted tile and confined that session; on a trusted
+  tile the admin's own code was the threat model's limit, which a coding
+  agent in that session is not inside.
+  - **Freeze, don't list.** The terminal guard
+    (`internal/sandbox/termguard_linux.go`) answers EPERM to mount (all
+    but a pure propagation change, which `unshare -m` needs and which
+    shows and changes nothing while nothing can be mounted), umount2,
+    pivot_root, mount_setattr, open_tree, open_tree_attr, move_mount and
+    open_by_handle_at (a handle names an inode, not a path), and ENOSYS to
+    fsopen/fsconfig/fsmount/fspick (what libmount falls back from). A
+    call numbered above the newest this build has read
+    (`terminalSyscallCeiling`, 472) is ENOSYS: open_tree_attr (6.15) was
+    the next mount_setattr waiting to be missed. Every filter answers
+    amd64's x32 numbering with ENOSYS: same audit architecture, another
+    table, and a filter that compares numbers was walked past on a kernel
+    built with that ABI. The backend list gained the three calls its
+    "mount family" lacked.
+  - **CAP_SYS_PTRACE is dropped from an unrestricted session**
+    (`terminalDropCaps`). Same uid, so the kernel's rule is the capability
+    sets: the shell may trace, and read /proc/<pid>/fd of, a process whose
+    permitted set is within its own. fuse-overlayfs holds the full set.
+    This closes the helper on every kernel; Landlock's ptrace scoping
+    closes it a second time where there is Landlock.
+  - **/dev/fuse leaves a terminal's /dev** once the root is mounted
+    (`hideFuseDevice`): nothing there can mount, and a FUSE server is how
+    a sandbox presents files the kernel never made.
+  - **The surface part**, which the operator can leave out
+    (`XBIN_TERMINAL_SURFACE=wide`): io_uring is ENOSYS; socket() outside
+    unix, inet, inet6 and netlink is EAFNOSUPPORT; netlink for netfilter
+    and xfrm is EPROTONOSUPPORT. Not about the masks: where the kernel
+    bugs reachable from a user namespace have been. An allow-list of
+    families, so a new one is refused until read.
+  - **The read guard installs or the session fails** on a kernel with
+    Landlock (it was `_ =`). Without Landlock a session starts, boot
+    warns, the runtime tab says so, and `XBIN_REQUIRE_READ_GUARD=on`
+    refuses it. Not on by default: a host without Landlock would lose
+    every terminal on upgrade (docs/compat.md), and since this entry its
+    mount table and the helper are closed there too.
+  - **BREAKING**, as a security fix: anything that mounted in a terminal
+    no longer does (docs/changes/2026-12-13-terminal-mounts.md). Verified
+    under the guard on the base rootfs: bun, opencode, go, git, python,
+    unshare -m/-U/-n/-p, strace, apt's rename
+    (`termtools_linux_test.go`).
+  - Rejected: **more entries on the deny-list** (the shape that failed
+    twice); **dropping CAP_SYS_ADMIN from admin terminals** (network and
+    pid namespaces, which Chromium's sandbox and `ip netns` use, need it;
+    restricted terminals already do without); **the shell in a nested
+    user namespace**, so the kernel itself locks the init's mounts and
+    hides the helper (the right structure, and a rewrite of the sandbox's
+    network and capability model: later, not in a release fix);
+    **Landlock for writes** (MAKE_* on `/` cannot be granted without
+    granting the secrets; WRITE_FILE alone would refuse a new file in
+    `/`); **an opt-out for the mount part** (it is the hole);
+    **a cgroup device filter** (xbind is rootless; and with no FUSE mount
+    there is no device node to open); **allowing recursive binds** (they
+    keep the masks, and nothing that needs one works without the rest).
+  - Open: fuse-overlayfs itself runs unfiltered with full capabilities; a
+    bug in it reached through file operations is outside this entry. The
+    container-host backend (`cap:containers`) keeps its mounts by design
+    and has only its own tile bound.
+
+- **D308 — Workspace-root files that terminals read are rewritten in
+  place** (2026-12-13; from the same day's agent run: "The root workspace
+  go.work was not readable from this session"). The terminal read guard
+  grants READ_FILE on each workspace-root entry separately at session
+  start, because a rule on the root would cover .xbin, data and homes, and
+  a Landlock file rule is bound to its inode. So a root file replaced by
+  rename is EACCES in every open session: `go.work` after a Go tile was
+  added, and `go` failed until the terminal was reopened. `deps.GoWork`
+  and `term.RefreshViews` now write through `fsutil.WriteFileInPlace`
+  (O_NOFOLLOW regular file: ftruncate, one write, fsync; anything else at
+  the name goes to WriteFileAtomic, so a link is replaced, never
+  followed), and only when the content changed. In-process readers share
+  `rootWorkMu`. An outside reader can for a moment see an empty or
+  cut-off file and fail one command, the exposure the go command's own
+  in-place `go work use` already has. A crash-torn file (empty, a marker
+  prefix, zeros) counts as xbind's and is regenerated at boot before any
+  session.
+  - Rejected: **a rule on the root directory** (exposes the secrets);
+    **a lock** (the go command takes none).
+  - Not covered: `xbin.json` (durable state, where a torn write would
+    fail boot: it needs a journaled write or a staged root view for admin
+    terminals) and new top-level entries, which stay unreadable until the
+    next session, as docs/isolation.md says.
+
+- **D309 — SSO requests: one client, judged at connect, failures in
+  xbind's words** (2026-12-13; the red-team feedback's item on
+  `auth-settings/sso/test`). Every request xbind makes for SSO goes
+  through `ssoClient` (`internal/server/ssohttp.go`): discovery, JWKS,
+  token exchange, UserInfo, the GitHub and Google group APIs, and the
+  connection test, which now runs sign-in's own code path. The dialer's
+  Control judges the address actually connected to, on every hop and for
+  every URL of the discovery document. Refused: link-local (169.254/16,
+  fe80::/10), the clouds' metadata addresses that are not link-local,
+  unspecified and 0/8, multicast and broadcast, also inside IPv4-mapped,
+  NAT64 and IPv4-compatible forms. Loopback, RFC1918, ULA and CGNAT stay
+  reachable. Redirects: at most 3, on the same scheme and host. An answer
+  other than 200 becomes its status plus an RFC 6749 or GitHub error code
+  from a fixed list; discovery is done by xbind and go-oidc's JWKS errors
+  are wrapped, so no body, reason phrase or banner reaches the test
+  report, the logs or a person's sync error.
+  - Rejected: **webfetch.PublicAddr or PrivateOK, as imports use** — an
+    issuer is an admin's configuration, a self-hosted IdP on loopback or
+    a LAN is a setup in the wild (`users.SetSSO`, docs/compat.md),
+    IPv6-only hosts reach IPv4-only providers through NAT64, and fake-IP
+    proxies answer from 198.18/15.
+  - Accepted residue: an `xbin:users` holder can still make blind
+    requests to loopback and LAN addresses and learn a status code, the
+    price of LAN IdPs. Through `HTTPS_PROXY` (kept, as documented) only
+    the literal host and the proxy's address are judged.
+
+- **D310 — The host kernel's patch state in the runtime view: files only,
+  never the package manager** (2026-12-13; the red-team feedback: "The
+  running kernel was superseded and missed two available OverlayFS
+  fixes"). Sandboxes rest on kernel interfaces where CVEs cluster, and a
+  fix does nothing until the host boots into it. xbind reports
+  `hostKernel` (running release, distro, reboot `required|no|unknown`
+  with reasons) beside `protections` in `/runtime` and `/sandboxes`, in
+  the admin cards and in `bx doctor` (`internal/hostkernel`). It reads:
+  `/run/reboot-required(.pkgs)`; the modules trees and `/boot/vmlinuz-*`
+  compared like with like (the same release text with only the numbers
+  differing, in numeric order); the running release's missing modules
+  directory; NixOS's booted against current kernel.
+  - Rejected: **asking apt, dnf or pacman for available updates** — it
+    means running programs as xbind, network access and per-distro
+    parsers, and the answer depends on repository state xbind can't vouch
+    for; so "none pending" honestly means "nothing installed says so".
+    **Comparing across release forms** (`-aws` against `-generic`, Debian
+    12's numbering against 13's): guessing which kernel boots.
+  - In a container the kernel files are the image's: the answer is
+    unknown. A pending reboot is a warning in `bx doctor`, never a
+    failure: the host's operator decides when to reboot.

@@ -20,7 +20,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { xbinApi as api, jbody } from '/vendor/bx-kit.js';
 import { base, runtimeCss, sandboxesCss } from '../admin-css.js';
-import { fmtBytes, fmtDur, rebootCell, rebootLines, WithFilter, WithRouter } from '../shared.js';
+import { fmtBytes, fmtDur, guardLines, rebootCell, rebootLines, WithFilter, WithRouter } from '../shared.js';
 import './tilesbx.js';
 
 // a mode in words with its glyph (D184): a VM, the namespace sandbox, the host
@@ -149,6 +149,7 @@ export class BxAdminSandboxes extends WithRouter(WithFilter(LitElement)) {
         ${kv('accounting', iso.cgroup ? 'cgroup v2' : '/proc sampling')}
         ${kv('VM sandboxes', html`<span data-vm-avail=${avail}>${v.available ? (v.emulated ? 'yes — emulated (no KVM)' : 'yes — KVM') : 'no'}${v.forced ? ` (XBIN_VM_ACCEL=${v.forced})` : ''}</span>`)}
       </div>
+      ${guardLines(p, iso.isolate)}
       ${rebootLines(hk)}
       ${!v.available && v.reason ? html`<div class="warn-line" data-vm-reason><bx-icon name="warning"></bx-icon><span>${v.reason}</span></div>` : nothing}
       ${v.available && v.emulated ? html`<div class="warn-line">${v.note}</div>` : nothing}

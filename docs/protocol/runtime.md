@@ -53,7 +53,8 @@ GET    /backends                   admin. per-component backend state
 GET    /runtime                    admin. full runtime visibility →
                                    {host:{version,kernel,pid,uid,numCPU,goroutines,
                                    heapMB,uptimeSec,isolate,rootfs,scopeUids,
-                                   protections:{seccomp,landlock,landlockAbi},
+                                   protections:{seccomp,landlock,landlockAbi,
+                                   readGuardRequired,wideSurface},
                                    hostKernel:{release,distro?,distroName?,
                                    reboot,reasons?:[{kind,path,release?,
                                    packages?,kernel?}],note?}},

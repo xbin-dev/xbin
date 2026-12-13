@@ -18,7 +18,7 @@ import { unsafeHTML } from 'lit';
 import { xbinApi as api } from '/vendor/bx-kit.js';
 import { diffHTML, hl, langFor } from '/vendor/bx-code.js';
 import { base, runtimeCss } from '../admin-css.js';
-import { fmtBytes, fmtDur, rebootCell, rebootLines, setLifecycle, WithFilter, WithRouter } from '../shared.js';
+import { fmtBytes, fmtDur, guardLines, rebootCell, rebootLines, setLifecycle, WithFilter, WithRouter } from '../shared.js';
 
 // A backend state's icon before its word (a status badge, R2 of D184).
 const STATE_ICON = { healthy: 'ok', failed: 'error', building: 'wait' };
@@ -210,9 +210,10 @@ export class BxAdminRuntime extends WithRouter(WithFilter(LitElement)) {
     return age + (dur >= 0.05 ? ' · ' + dur.toFixed(1) + 's' : '');
   }
 
-  // Terminal secret-mask guards (docs/isolation.md): mount guard = seccomp
-  // (masks can't be umounted), read guard = Landlock (secret files can't be
-  // read even if a mask is peeled). Green when the kernel supports each.
+  // The terminal guards (docs/isolation.md): mount = seccomp (a terminal's
+  // mount table is frozen), read = Landlock (the secret files can't be read
+  // even if it weren't). Green when the kernel supports each; what a missing
+  // one means is said under the card (guardLines).
   _guardStatus(p) {
     p = p || {};
     const mark = (on) => (on ? html`<bx-icon class="st-healthy" name="check" label="on"></bx-icon>` : html`<bx-icon class="st-failed" name="xmark" label="off"></bx-icon>`);
@@ -739,6 +740,7 @@ export class BxAdminRuntime extends WithRouter(WithFilter(LitElement)) {
         ${kv('VM sandboxes', html`<a class="link" data-vm-summary @click=${() => this._emit('bx-admin-tab', 'sandboxes')}
           title="runtime → sandboxes">${this._vmSummary()}</a>`)}
       </div>
+      ${guardLines(h.protections, h.isolate)}
       ${rebootLines(h.hostKernel)}
       ${this._stTotals(rt.stats)}
       ${this._liveStatsSection(rt.stats)}

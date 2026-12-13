@@ -317,6 +317,30 @@ export function alertBar(alerts, done) {
 }
 
 // The host kernel's patch state (docs/isolation.md, "Host kernel"): GET
+// guardLines(p, isolate): what the kernel or the operator leaves out of the
+// terminal guards (docs/isolation.md, Terminal isolation), a warning line
+// each, under the host card. p is the runtime listings' protections. A
+// kernel without Landlock has no read guard: sessions run on their frozen
+// mount table alone, or — the operator's XBIN_REQUIRE_READ_GUARD — do not
+// start. An xbind from before the mount table was frozen sends neither
+// setting, and is told nothing it didn't say.
+export function guardLines(p, isolate) {
+  if (!isolate || !p) return nothing;
+  const line = (kind, text) => html`<div class="warn-line" data-guard=${kind}><bx-icon name="warning"></bx-icon><span>${text}</span></div>`;
+  const out = [];
+  if (!p.landlock) {
+    out.push(p.readGuardRequired
+      ? line('no-terminals', html`tile terminals and agent sessions do not start: this kernel has no Landlock, and <span class="mono">XBIN_REQUIRE_READ_GUARD</span> is on`)
+      : line('no-read-guard', 'wideSurface' in p
+        ? 'tile terminals and agent sessions run without the read guard: this kernel has no Landlock, so their frozen mount table is the one layer over the workspace’s secrets. Linux 5.13 or later has it, with landlock among the kernel’s LSMs'
+        : 'tile terminals and agent sessions run without the read guard: this kernel has no Landlock'));
+  }
+  if (p.wideSurface) {
+    out.push(line('wide-surface', html`terminals keep io_uring and every socket family: <span class="mono">XBIN_TERMINAL_SURFACE=wide</span>`));
+  }
+  return out;
+}
+
 // /runtime's host.hostKernel and GET /sandboxes' health.isolation.hostKernel
 // — the running release, a reboot state (required | no | unknown) and, when
 // required, the reasons. xbind reads the host's installed files, never the

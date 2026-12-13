@@ -431,18 +431,59 @@ token** — the shell can read and edit source but every call to the tile's (or
 xbin's) API is unauthorized. Use it to run untrusted code or an agent that
 should see code but not act on the live workspace.
 
-A sandbox shell is uid 0 in its own user namespace and keeps `CAP_SYS_ADMIN`
-(so `apt`, nested namespaces, and profiling still work), which would let it
-`umount` a mask and read what's beneath. Two guards, installed just before the
-shell starts and inherited across `execve` and every later `unshare`, close
-that:
+A sandbox shell is uid 0 in its own user namespace, and an admin's keeps
+`CAP_SYS_ADMIN` there (so `apt`, nested namespaces and profiling still work).
+That user namespace owns the sandbox's mount namespace, and the kernel
+protects a mount only from a namespace with *less* privilege than the one
+that made it. Left alone, the shell could unmount a mask, bind the workspace
+again without its masks, or make the read-only workspace writable. Four
+guards, in place before the shell starts and inherited across `execve` and
+into every namespace it makes later, close that:
 
-- **Mount guard (seccomp).** A filter denies exactly the four ways to remove or
-  relocate a mount — `umount2`, `move_mount`, `open_tree`, and `mount(MS_MOVE)`
-  — so the masks can't be peeled off without dropping the cap. Everything else
-  (plain `mount`, bind mounts, `unshare`, `pivot_root`, `clone`) stays allowed.
-  *Collateral:* tools that unmount — `fusermount`, container/browser sandboxes
-  that detach their old root — get `EPERM`; run those on the host or a backend.
+- **Terminal guard (seccomp): the mount table is frozen.** Nothing in the
+  session mounts, unmounts, moves, clones or re-flags a mount, by any call
+  that can: `mount`, `umount2`, `pivot_root`, `mount_setattr`, `open_tree`,
+  `open_tree_attr`, `move_mount` and `open_by_handle_at` answer `EPERM`; the
+  new mount API (`fsopen`, `fsconfig`, `fsmount`, `fspick`) answers `ENOSYS`.
+  One call of the family is left: a `mount` that only changes propagation,
+  which `unshare -m` makes first. A system call numbered above the newest one
+  this xbind has looked at (472 today) answers `ENOSYS`, as a kernel without
+  it would, so the next call that changes a mount is not an open door until
+  someone has read what it does. `/dev/fuse` is taken out of the session's
+  `/dev`. *Collateral:* nothing in a terminal can mount — no `mount -t
+  tmpfs`, bind mount, `unshare --mount-proc`, FUSE tool (`sshfs`, `rclone
+  mount`, an AppImage run without `--appimage-extract-and-run`), `bwrap`,
+  or rootless container runtime. `/tmp` and `/dev/shm` are the session's own
+  scratch filesystems; containers belong in a container-host tile's backend
+  (`cap:containers`) or a VM terminal, whose kernel is the guest's
+  (§VM sandboxes). `unshare -m`, `-U`, `-n` and `-p -f` work, and so does
+  Chromium's own sandbox, which makes namespaces and mounts nothing. Up to
+  v0.3.93 the guard refused only unmounting and moving a mount; what that
+  left, and what to do about a tool that mounted, is in
+  [changes/2026-12-13-terminal-mounts.md](/docs/changes/2026-12-13-terminal-mounts.md).
+- **A narrower kernel surface (the same filter).** Not about the masks:
+  these are kernel interfaces a terminal has no use for, and where most
+  kernel bugs reachable from a user namespace have been. `io_uring_setup`,
+  `io_uring_enter` and `io_uring_register` answer `ENOSYS` (Node and Bun
+  fall back by themselves). `socket()` of a family other than unix, inet,
+  inet6 and netlink answers `EAFNOSUPPORT`, so there are no packet, vsock,
+  `AF_ALG`, RDS, CAN, TIPC or Bluetooth sockets, and a netlink socket for
+  netfilter or xfrm answers `EPROTONOSUPPORT`. *Collateral:* `tcpdump`,
+  `nmap -sS`, `nft`, `iptables` and `ip xfrm` don't work in a terminal; `ip`,
+  `ss` and `ping` do. The operator can give this part back for the whole
+  workspace with `XBIN_TERMINAL_SURFACE=wide` ([config.md](/docs/config.md));
+  it gives back nothing of the mount table.
+- **No reach into what the sandbox started before the guards.** The root
+  filesystem's helper (fuse-overlayfs) is started by the sandbox's init
+  before any guard, in the shell's own pid and user namespace, holding open
+  directories of the host next to the workspace's secrets. An admin's
+  session therefore gives up `CAP_SYS_PTRACE`: with it gone the kernel lets
+  the shell trace, and read `/proc/<pid>/fd` of, only processes that hold
+  no more capabilities than it does — its own children, not the helper.
+  *Collateral:* `gdb` and `strace` on a program started under them work;
+  attaching to a process that is not the debugger's child (`gdb -p`,
+  `strace -p`) is refused on a host with `kernel.yama.ptrace_scope` 1 or
+  more.
 - **Read guard (Landlock).** A second layer at the VFS level: even if a mask
   *were* peeled (a kernel bug, or a reveal path the mount guard misses), the
   secret files still can't be opened. It denies reading file *contents* under
@@ -470,11 +511,23 @@ that:
   it allows reading: on an ABI-2+ kernel, enforcing any Landlock ruleset
   otherwise denies cross-directory `rename`/`link` with `EXDEV` — which would
   break `apt` (its `partial/ → parent` rename) and any tool that moves a file
-  between directories. Best-effort: a no-op on kernels without Landlock (the
-  masks + mount guard still apply).
+  between directories. Enforcing a Landlock ruleset has a second effect the
+  guard counts on: the session may not trace a process outside it, which is
+  the helper above once more. **On a kernel with Landlock the guard is
+  installed or the session does not start** — it is never silently absent.
+  **On a kernel without Landlock** (before 5.13, or with `landlock` missing
+  from its LSM list) there is no read guard: sessions start, guarded by the
+  frozen mount table and the missing capability alone, xbind warns at boot,
+  and the runtime tab shows it. An operator who would rather have no
+  terminals than unguarded ones sets `XBIN_REQUIRE_READ_GUARD=on`
+  ([config.md](/docs/config.md)).
 
 The admin console's **runtime** tab shows each guard's kernel support
-(*terminal guard: mount ✓ · read ✓ (ABI n)*).
+(*terminal guard: mount ✓ · read ✓ (ABI n)*). Because a session on a kernel
+with Landlock cannot start without its read guard, *read ✓* there is every
+running tile terminal's answer too. The runtime listings carry it as
+`protections`, with the operator's two settings (`readGuardRequired`,
+`wideSurface`; [protocol](/docs/protocol/runtime.md)).
 
 **Host kernel.** Every guard here, and every sandbox, rests on the host's
 kernel, and the interfaces sandboxes use (user namespaces, FUSE, OverlayFS,
@@ -517,10 +570,11 @@ host's), or no installed kernel was found to compare with. `GET
 ([protocol](/docs/protocol/runtime.md)), and `bx doctor` prints it in one
 line, a pending reboot as a warning, never a failure.
 
-**Restricted terminals (non-admin users).** The guards above keep `CAP_SYS_ADMIN`
-so an admin's dev shell can still mount and nest containers. A terminal opened by
-a **non-admin** user instead gives that power up entirely — it's an untrusted
-tier — while still running `apt`:
+**Restricted terminals (non-admin users).** The guards above leave an admin's
+shell `CAP_SYS_ADMIN`, with which it still makes namespaces of every kind. A
+terminal opened by a **non-admin** user gives that up entirely — it's an
+untrusted tier — while still running `apt`, and has the guards above as
+well:
 
 - **Caps dropped to a file-only set.** `CAP_SYS_ADMIN` (mount/namespaces) and
   `CAP_SYS_RESOURCE` are gone, along with every other privileged cap; only the
@@ -560,14 +614,25 @@ tier — while still running `apt`:
   says so in its own log as it ends ("This session ran out of memory…").
   (Admin terminals stay unlimited; dev builds are hungry.)
 
-The trade-off: a restricted terminal can't run rootless podman, nested `bwrap`,
-or Chromium's own userns sandbox (use `--no-sandbox` there). The mount + read
-guards still apply underneath, so this is defense in depth, not a replacement.
+The trade-off: a restricted terminal can't make a user namespace at all, so
+Chromium's own sandbox doesn't start there (use `--no-sandbox`). The terminal
+and read guards still apply underneath, so this is defense in depth, not a
+replacement.
 
-**Honest bound.** With the masks + both guards, the secrets are unreadable from
-a tile terminal even against a deliberately adversarial shell: peeling a mask
-is blocked (seccomp) *and* reading the files is blocked independently
-(Landlock), so a single-layer failure doesn't expose them. This is an isolation
+**Honest bound.** With the masks and the guards, a tile terminal reads no
+secret and writes nothing outside its tile and `$HOME`, even against a
+deliberately adversarial shell. On a kernel with Landlock two layers stand
+between the shell and the secrets' contents — the mount table cannot be
+changed (seccomp), and the files cannot be opened for reading if it somehow
+were (Landlock) — so one layer failing doesn't expose them. Two things rest
+on a single layer, the frozen mount table: *writes* (Landlock here restricts
+reading only; the workspace is read-only because its mount is), and
+everything on a kernel without Landlock. Until v0.3.93 that single layer had
+holes, which is how this section came to say plainly which layer does what
+([changes/2026-12-13-terminal-mounts.md](/docs/changes/2026-12-13-terminal-mounts.md)).
+The guards are a filter over a shell that holds real capabilities in its
+namespace; a kernel bug reachable through what stays allowed is outside
+them, which is what the host-kernel line above is for. This is an isolation
 property of `--isolate` (tier 3); a non-isolated (tier-1) host-shell terminal
 still sees the host workspace. The *complete* boundary against a hostile
 co-tenant is still per-tenant uids (the multi-tenant work); the guards are
