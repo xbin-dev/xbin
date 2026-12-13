@@ -477,3 +477,89 @@ POST   /limits/dismiss?tile=&kind= an approver of the kind, as a person
                                    hit for everyone → 204. An alert's
                                    dismiss names it
 ```
+
+### Open sessions per person (D320)
+
+Terminals and agent sessions are one pool, counted per person (a tile
+agent a workspace agent starts counts for its person; the root token is a
+person like any other here). Every limit that applies holds when a
+session opens: the workspace's total, the person's limit in the workspace
+(their own, else the default for each person) and, on a tile an org owns,
+the person's limit on that org's tiles (their own there, else the org's
+for each person) — an org only narrows. A session counts on the org that
+owns its tile now. A lower limit never ends a session. The refusal (the
+agent session API's 409, a terminal socket's refused handshake) says which
+limit, whose, and what to do; `GET /limits/sessions/mine?tile=` gives a
+client those words for a terminal whose socket can't read them.
+Docs: [isolation.md](/docs/isolation.md) §Sessions per person.
+
+```
+GET    /limits/sessions           a person (a tile's own credentials
+                                   403). → {defaults: {perPerson: 32,
+                                   total: 64}, bounds: {min: 1, max:
+                                   1024}, canSetWorkspace, unreadable?,
+                                   workspace? (workspace admins), orgs:
+                                   [Scope] (every org to a workspace
+                                   admin; the orgs an org admin admins),
+                                   mine (as /mine)}. Scope: {scope:
+                                   workspace|org, org?, name?, perPerson:
+                                   Limit + {open: the most one person has
+                                   open now in the scope}, total?
+                                   (workspace: Limit + {open: every
+                                   session now}), people: [{user ("" the
+                                   root token), name?, open (now, in the
+                                   scope), limit: Limit, workspace? (an
+                                   org's rows: their workspace limit),
+                                   gone? (an account deleted since)}] —
+                                   who has sessions open in the scope or
+                                   a limit of their own there —
+                                   candidates? [{user, name?}] (whom the
+                                   caller may give one), canSet}. Limit:
+                                   {value (0: an org that sets none),
+                                   source: default|own|org, set? (a
+                                   default a governor set; absent: xbin's
+                                   own), by?, at?}. unreadable:
+                                   data/session-limits.json can't be read
+                                   — xbin's defaults apply, never "no
+                                   limit"
+GET    /limits/sessions/mine      a person. → {user, open, limit: Limit,
+                                   total: Limit + {open}, orgs: [{org,
+                                   name?, open, limit}] (the orgs whose
+                                   limit applies to them on their tiles),
+                                   tile?}. ?tile=<path> (a tile or a
+                                   directory in one) → tile: {tile, org?,
+                                   refusal?, cap?}: what a new session
+                                   there would meet now — refusal the
+                                   words it would be refused with, cap
+                                   person|org|total
+PUT    /limits/sessions           a person acting themselves (as POST
+                                   /limits; never a workspace agent):
+                                   a workspace admin for the workspace
+                                   and every org, an org's admin for
+                                   theirs. {org?, perPerson?: n|null,
+                                   total?: n|null}: without org, the
+                                   workspace's limit for each person
+                                   (unset: 32) and its total (unset: 64);
+                                   with org, the org's limit for each
+                                   person on its tiles (unset: none). n a
+                                   whole number 1–1024; null back to the
+                                   default (an org's: none). → as GET.
+                                   400 bad value, total with org,
+                                   nothing named; 403 not the scope's
+                                   governor; 404 no such org; 500 the
+                                   file can't be read (never
+                                   overwritten). Audited (old → new);
+                                   publishes `limits`
+PUT    /limits/sessions/people/<user> as PUT /limits/sessions. {org?,
+                                   limit: n|null}: the person's own limit
+                                   in the workspace (replaces the default
+                                   for them) or, with org, on the org's
+                                   tiles (replaces the org's for each
+                                   person); null back to the default. 404
+                                   no such account — the root token is
+                                   none: the default applies to it. Kept
+                                   for that account only: deleting it,
+                                   or the org, drops the rule, and a
+                                   later account or org of the same id
+                                   inherits nothing. → as GET; audited
+```

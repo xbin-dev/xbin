@@ -240,8 +240,12 @@ POST   /term/sessions             terminal-level on the tile (a shell's own
                                    reaches the connector through the
                                    LLM-only door of its sandbox's gateway
                                    (llm.md §The network path). 400 unknown
-                                   provider/mode, 403, 409 per-user limit,
-                                   503 vault sealed / no bx. 403 with the
+                                   provider/mode, 403, 409 a limit on open
+                                   sessions (D320: the person's, their
+                                   org's on this tile, the workspace's —
+                                   the error says which, whose and what
+                                   to do; isolation.md §Sessions per
+                                   person), 503 vault sealed / no bx. 403 with the
                                    reason when the tile's orgs or the
                                    workspace don't allow the harness
                                    ("Finance allows these coding agents
@@ -273,9 +277,11 @@ POST   /term/sessions             terminal-level on the tile (a shell's own
                                    restricted tier, an admin's terminal
                                    too. The row's net/gpu say what it
                                    got. 403 when that terminal has ended.
-                                   One terminal's token has at most 31 of
-                                   the sessions it opened open at a time
-                                   and opens at most 32 a minute (every
+                                   One terminal's token has at most L − 1
+                                   of the sessions it opened open at a
+                                   time and opens at most L a minute — L
+                                   its person's session limit in the
+                                   workspace, 32 by default (D320) (every
                                    open past this request's own checks
                                    counts, started or not; …/restart
                                    too): one more is 429 {error, docs}

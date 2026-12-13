@@ -5613,3 +5613,88 @@ here: cut from the old end, never reword.
     threads in a new part of an encrypted home can still meet it once on
     an unfixed kernel; a workspace on a FUSE filesystem (ceph-fuse) under
     a kernel overlay would have the same race.
+
+- **D320 — Open sessions per person: limits the governors of each scope
+  set** (2026-12-13; the owner: "Is 32-terminals-per-user limit
+  hardcoded? Can we make that configurable in admin UI, per workspace,
+  with per-user (and per-user in org) limit?"). It was: `maxSessions = 64`
+  and `maxSessionsPerUser = 32` in internal/term, one pool of terminals and
+  agent sessions counted by `homeKey`. Now `internal/sesslimits` (pure: the
+  file, the resolver, the refusal's words), the broker's store and routes
+  (`internal/broker/sessionlimits*.go`), the term manager's check at open
+  (`internal/term/sesslimit.go`, asked by `prepare` before a home is made).
+  - **The model.** Five settings, today's numbers the defaults: the
+    workspace's limit for each person (32), a named person's own (replaces
+    it for them), the workspace's total (64) — a workspace admin's; an
+    org's limit for each person on its tiles and a named person's own
+    there — none by default — an admin of the org's or a workspace
+    admin's. Every cap that applies holds: the total, the person's
+    workspace limit and, on a tile org O owns (the users store's owner of
+    the session's tile — a map lookup, no walk), the person's limit in O.
+    So **"per-user in org" means: a person's sessions on that org's tiles,
+    capped by the org — never widening the workspace's**; a session on a
+    tile no org owns counts for the workspace only. A session counts on the
+    org that owns its tile when the next one opens (a tile moved to another
+    org takes its open sessions with it); nothing ever ends a session —
+    a lowered limit refuses the next one.
+  - **Who counts.** The person whose home a session mounts (`homeKey`), as
+    before: a tile agent a workspace agent starts counts for its person;
+    the root token ("owner") is a person like any other under the default.
+    A rule names an account id, so it never applies to the root token (the
+    API answers 404 for "owner"); an account literally named `owner` still
+    shares the root token's count, as it shares its home (homes.go).
+  - **The refusal** says which limit, whose and what to do (CapPerson,
+    CapOrg, CapTotal; the person's own limits first). It stays wrapped in
+    `errLimit`: 409 on `POST /term/sessions`, 400 on `/ws/term`. No client
+    matched the old words ("per-user terminal limit (32) reached — close
+    some terminals", "session limit (64) reached"): searched web/,
+    workspace-template/, native/, builtin-*/, hack/, test/ and every Go
+    test. A browser can't read a refused WebSocket's body, so bx-terminal
+    asks `GET /limits/sessions/mine?tile=<cwd>` after a new session's
+    refused handshake and writes the words in red (the home-ask path's
+    fallback too) — before, the person read "[disconnected]".
+  - **Bounds** 1–1024 for every limit: a typo guard sized by a session's
+    cost (a sandbox's processes, a fuse-overlayfs, a relay, 256 KiB of
+    scrollback in xbind's heap — 256 MiB at 1024 — and a coding agent's
+    runtime). A default for each person above the total is allowed and
+    said in the UI and `bx` (the total holds first).
+  - **D311 follows the person's limit**: `TokenLiveMax(L) = L − 1`,
+    `TokenOpensPerMinute(L) = L` with L the token's person's workspace
+    limit (own, else default), read at each open — the same relation as
+    D311's 31/32. `TestTokenLimitsFollowPerson`.
+  - **Storage**: `data/session-limits.json`, xbind's own, plain (read while
+    the vault is sealed), written atomically (fsutil.WriteFileAtomicIn,
+    0600) only once someone sets something; absent = the defaults; keys
+    this xbind doesn't know are kept at every level on write (a later
+    xbind's additions survive); unreadable or another schema = the defaults
+    with a loud log line and `unreadable` in the view (the page's error
+    alert), never overwritten (writes 500). An older xbind doesn't read it:
+    32/64 hold there. Rules are keyed by id **and bound to the record's
+    `created`** (users.User/Org.Created): deleting an account or an org
+    drops its rules (deleteAccount, apiOrgDelete), and a rule the delete
+    didn't reach (an older xbind deleted it) holds for no later account or
+    org of that id; every write also sweeps such rules. The uid (uid.go)
+    was not used: it is minted lazily, under an encrypted-home guard, for
+    partitions and homes — not something a limit should mint.
+  - **API, CLI, UI** in the limits surface: `GET /limits/sessions` (the
+    scopes the caller governs — people with sessions open now or an own
+    limit there, their count, the limit that applies, its source — plus
+    `mine`), `GET /limits/sessions/mine[?tile=]`, `PUT /limits/sessions
+    {org?, perPerson?, total?}`, `PUT /limits/sessions/people/{user}
+    {org?, limit}` (null = back to the default); `bx limits sessions`; a
+    Sessions section (`web/limits-sessions.js`, words in
+    `web/sesslimits-kit.js`) above the tiles on `/xbin/limits` and in the
+    admin console's limits tab (loaded with a dynamic import, so the tab
+    still shows its tiles on an older xbind).
+  - **Authority**: writes are a person's own act (limitsActor) — a
+    workspace admin for the workspace and every org, an org's admin for
+    theirs; 403 otherwise in plain words; never a tile's credentials,
+    view-as, or a workspace agent (delegation table: PUT never, `GET
+    /limits/sessions` refused — admin change sets don't cover it — `GET
+    …/mine` a read; the handlers refuse a delegate too). Reads: any person;
+    element principals 403. Audited (who, scope, setting/user, old → new);
+    a `limits` event with no component.
+  - **Not done**: the count and the open aren't atomic (as before: two
+    opens at once can both pass at the last free slot); the people table's
+    counts refresh on `limits`/`term` events and a Refresh button, not on
+    other people's opens; no per-tile session cap.

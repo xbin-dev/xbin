@@ -37,11 +37,16 @@
 //   6. /xbin/limits: served byte for byte; framed, refused by its headers
 //      and, with them stripped, by the element itself; the table and the
 //      org ceilings, a tile's own page, a phone (shots: limitscaps-page-*);
-//      dev1 reads their tiles and their org's ceilings, read-only.
-// The tiles, their decisions, the org's ceiling and the dismissals are
-// removed at the end.
+//      dev1 reads their tiles and their org's ceilings, read-only;
+//   7. the open sessions per person (D320, passes/limitscaps-sessions.js):
+//      dev1's real terminals counted in the admin tab's Sessions, a limit of
+//      their own set inline, the next terminal refused in its words, back to
+//      the default, devs' limit for each person set by dev1 on /xbin/limits.
+// The tiles, their decisions, the org's ceiling, the session limits and
+// dev1's sessions and the dismissals are removed at the end.
 const path = require('path');
 const { URL, fs, login, closeCtx, openShell, usePersonalScreen, openTile, settle, sh, shot, shotEl, checker, sleep, THEME, gotoTab } = require('../lib');
+const { sessionLimits } = require('./limitscaps-sessions');
 
 const WS = process.env.WS || '';
 const REPO = process.env.REPO || path.join(__dirname, '..', '..', '..');
@@ -430,6 +435,10 @@ async function limitsCaps(browser) {
     check(dtiles.includes(TORG) && dtiles.includes(TMINE) && !dtiles.includes(T), `dev1 sees the tiles they manage, not the workspace's (${dtiles})`);
     const ro = await until(async () => { const t = await dt.locator('bx-org-limits[org=devs] .meta').innerText(); return /data disk/.test(t) ? t : null; }, 'dev1\'s ceilings');
     check(/data disk 100 GiB/.test(ro) && await dt.locator('bx-org-limits input').count() === 0, `dev1 reads org devs' ceilings, read-only (${ro})`);
+
+    // ---- 7. the open sessions per person (D320) ----
+    await sessionLimits({ A, D, api, dev1, check, until, TMINE, TORG });
+
     check(errors.length === 0, `no page error (${errors.join(' | ')})`);
     skip('a real cap hit (an OOM needs cgroup delegation, a full quota 50 GiB of writes): the banners\' alerts are served; test/limits drives the real path');
     skip('VM sizes and tile sandbox totals: the harness xbind runs no VM backend and no tile sandboxes (not enforced here)');

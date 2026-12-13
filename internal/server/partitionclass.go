@@ -519,6 +519,11 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /tile-names/release": GlobalOnlyRefused,
 	"PUT /orgs/{org}/limits":   GlobalOnlyRefused,
 	"GET /limits":              PartitionNeutral,
+	// the session limits (D320): people's, never tile code
+	"GET /limits/sessions":               GlobalOnlyRefused,
+	"GET /limits/sessions/mine":          GlobalOnlyRefused,
+	"PUT /limits/sessions":               GlobalOnlyRefused,
+	"PUT /limits/sessions/people/{user}": GlobalOnlyRefused,
 
 	// ---- org constraints on agents (D229): admins', and a person's own
 	// connection view; a person's agent preferences are theirs alone to

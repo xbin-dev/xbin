@@ -447,6 +447,7 @@ func TestDelegateNeverList(t *testing.T) {
 		"GET /frame-token", "POST /path-tickets", "POST /impersonate", // other identities
 		"POST /partitions/consents", "DELETE /partitions/consents", "POST /partitions/binds", // the person's own consents
 		"POST /grants", "DELETE /grants", "POST /bindings", "DELETE /bindings", "POST /limits", "PUT /access", "POST /users", // the admin API
+		"PUT /limits/sessions", "PUT /limits/sessions/people/{user}", // the session limits (D320): the governors' own act
 		"PATCH /auth-settings", "POST /vault-unseal", "POST /vault-rekey", "POST /auth-rotate-token", "GET /users", "GET /vaults", "GET /sessions",
 		"GET /vault/{rest...}", "PUT /kv/{rest...}", "POST /bus/publish", // a tile's stores
 		// answering itself

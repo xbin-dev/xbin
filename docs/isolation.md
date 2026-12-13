@@ -1370,9 +1370,74 @@ backend is capped so it degrades *itself*, not the box:
   remote, extracted trees and build artifacts count against a **10 GiB**
   per-tile quota: an alert at 90 %; when it is full, new checkpoints and
   extractions are refused (`507`) and running deployments keep serving.
-- **Terminals** — 32 per user (64 global), so one person can't exhaust the pool.
+- **Sessions** — terminals and agent sessions together: 32 open per
+  person and 64 in the workspace by default, so one person can't exhaust
+  the pool; the people who govern the workspace and its orgs set others
+  (*Sessions per person*, below).
 
 `XBIN_LIMIT_MEM` / `XBIN_LIMIT_DISK` set the defaults.
+
+### Sessions per person (D320)
+
+Every terminal and every agent session is a sandbox — its processes, its
+tile's overlay, an egress relay, its scrollback in xbind's memory, and for
+an agent a coding agent's runtime — so how many are open at once is
+limited, per person and in all. Terminals and agent sessions are **one
+pool**, counted per person: a tile agent that a person's workspace agent
+starts counts for that person; the root token is a person like any other
+here (its sessions count together under the default for each person — a
+limit set for an account never names it).
+
+| Scope | Setting | Who sets it | Default |
+|---|---|---|---|
+| workspace | sessions per person — everyone's default | a workspace admin | 32 |
+| workspace | a named person's own limit (replaces the default for them) | a workspace admin | none |
+| workspace | all sessions of the workspace together | a workspace admin | 64 |
+| org | sessions per person on the org's tiles | an admin of the org, or a workspace admin | none (no cap beyond the workspace's) |
+| org | a named person's own limit on the org's tiles | an admin of the org, or a workspace admin | none |
+
+- **Every limit that applies holds.** A new session for person U on a tile
+  org O owns needs the workspace's total below its limit, U's sessions in
+  the workspace below U's limit there (their own, else the default) and,
+  when O sets one, U's sessions on O's tiles below U's limit in O (their
+  own there, else O's for each person). An org only narrows what the
+  workspace allows. A session on a tile no org owns counts for the
+  workspace alone. A session counts on the org that owns its tile **now**:
+  a tile moved to another org takes its open sessions with it.
+- **A lower limit ends nothing.** It refuses new sessions until fewer are
+  open.
+- **The refusal says which limit, whose, and what to do**, e.g. "you have
+  32 terminals and agent sessions open, the limit for each person in this
+  workspace (xbin's default): close some, or ask a workspace admin to
+  raise it", or "…open on Sales's tiles, Sales's limit for each person
+  (set by an admin of Sales): close some there, or ask an admin of Sales
+  to raise it". An agent session's start answers it as `409`; a terminal
+  whose start is refused says it in the terminal (it asks `GET
+  /api/xbin/limits/sessions/mine?tile=` for the words).
+- **The limits a terminal's token opens follow the person's.** `bx agent
+  run` in a terminal opens at most the person's workspace limit − 1
+  sessions at a time and their limit a minute (D311): raising a person's
+  limit raises what their scripts may open.
+- **Bounds.** Whole numbers from 1 to 1024 — a typo guard: 1024 sessions
+  is past what any one host holds. A default for each person above the
+  total is allowed (the page says so): the total holds first.
+- **Where.** `/xbin/limits` and the admin console's runtime → limits tab
+  show a Sessions section per scope — the default and the total with the
+  use beside them, and the people with sessions open now (or a limit of
+  their own), the limit that applies and where it comes from (default,
+  own, org), with an inline edit of a person's own limit and "Back to the
+  default"; an org admin sees and sets their org's alone, and anyone reads
+  their own. `bx limits sessions` does the same; the routes are in
+  [protocol/orgs.md](/docs/protocol/orgs.md) §Open sessions per person.
+  Every change is audited (who, what, old → new).
+- **Where it lives.** `data/session-limits.json`: xbind's own, plain JSON
+  (a sealed vault doesn't stop it), written only once someone sets
+  something; absent, the defaults hold. A person's rule is bound to their
+  account and an org's to the org: deleting either drops them, and a later
+  account or org given the same id inherits nothing. A file xbind can't
+  read leaves the defaults in force (never "no limit"), is logged, is said
+  on the page and is never overwritten — fix or remove it by hand. An older
+  xbind ignores the file: the built-in 32 and 64 hold there.
 
 ### Asking for more (D203)
 

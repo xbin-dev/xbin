@@ -572,8 +572,10 @@ starts outside a VM.
 Where xbind's cgroup is delegated, each **restricted** session joins its own
 cgroup leaf with the same memory/pids/CPU caps as a tile backend (D17d) — a
 runaway build or fork bomb degrades that one shell, not the workspace. Admin
-terminals stay unlimited (dev builds are hungry). Session caps: **32 per user,
-64 global**, so no one person exhausts the pool. GPUs are opt-in per session
+terminals stay unlimited (dev builds are hungry). Session caps — terminals and
+agent sessions together — default to **32 per person, 64 in all**, so no one
+person exhausts the pool; workspace and org admins set others
+([isolation.md](/docs/isolation.md) §Sessions per person, D320). GPUs are opt-in per session
 (`?gpu=all|<index>`, owner plane) — the device nodes and driver libs are bound
 in like a `gpu:*` backend grant.
 

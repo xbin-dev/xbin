@@ -29,6 +29,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/signins"
+	"github.com/xbin-dev/xbin/internal/term"
 	"github.com/xbin-dev/xbin/internal/users"
 	"github.com/xbin-dev/xbin/internal/util"
 	"github.com/xbin-dev/xbin/internal/vault"
@@ -99,6 +100,11 @@ type Broker struct {
 	Settings     *wssettings.Store
 	settingsOnce sync.Once
 	plim         partitionLimits // data/partition-limits.json (partitionlimits.go, PD-18)
+	sl           sessLimitsSlot  // data/session-limits.json: open sessions per person (sessionlimits.go, D320)
+	// OpenSessions lists the live terminal and agent sessions, for the
+	// session limits' counts (term.Manager.OpenSessions, wired by boot);
+	// nil: none are known.
+	OpenSessions func() []term.OpenSession
 
 	obs *obs.Plane // tile status, prefs, logs (internal/obs)
 
@@ -464,9 +470,10 @@ func (b *Broker) Register(srv *server.Server) {
 	b.registerScreens(srv)
 	b.registerPolicies(srv)
 	b.registerPartitionLimits(srv)
-	b.registerTileLimits(srv) // GET/POST/DELETE /limits, POST /limits/dismiss (D203; tilelimits_api.go)
-	b.registerTileNames(srv)  // GET /tile-names, POST /tile-names/assign|release (tilenames.go)
-	b.registerImports(srv)    // GET /imports/resolve, POST /imports, GET /imports (imports.go)
+	b.registerTileLimits(srv)    // GET/POST/DELETE /limits, POST /limits/dismiss (D203; tilelimits_api.go)
+	b.registerSessionLimits(srv) // GET/PUT /limits/sessions… (D320; sessionlimits_api.go)
+	b.registerTileNames(srv)     // GET /tile-names, POST /tile-names/assign|release (tilenames.go)
+	b.registerImports(srv)       // GET /imports/resolve, POST /imports, GET /imports (imports.go)
 	// POST /imports/attach (imports_attach.go, D292)
 	b.registerImportAttach(srv)
 	b.delegateHides = srv.DelegateHides

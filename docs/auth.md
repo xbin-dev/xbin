@@ -1870,6 +1870,15 @@ decide, and the admin console decides only under an admin driver. Every
 decision is recorded with its approver in `data/tile-limits.json` and the
 audit log.
 
+**Session limits (D320).** How many terminals and agent sessions a person
+may have open: the workspace's limits (for each person, a named person's
+own, the total) are a workspace admin's; an org's (for each person on its
+tiles, a named person's own there) are its admins' and a workspace
+admin's — an org only narrows what the workspace allows. Set as a person's
+own act (`PUT /api/xbin/limits/sessions…`, the same actors as above),
+never by a tile's credentials, view-as or a person's workspace agent; read
+by anyone for themselves (isolation.md §Sessions per person).
+
 **Agent constraints (D229).** An org says what agents may do on its tiles:
 
 | Rule | Values | Governs |

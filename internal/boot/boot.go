@@ -675,6 +675,9 @@ func (st *State) stepBroker() error {
 	// D54: a terminal's network on an org-owned tile is the org's network
 	// sets; the broker knows ownership + sets, the term manager asks.
 	st.Term.TermNet = brk.TermNetFor
+	// D320: the limits on open sessions are the governors' (the broker's
+	// store); the term manager counts what is open
+	st.Term.SessionLimits, brk.OpenSessions = brk, st.Term.OpenSessions
 	// D229: the harnesses an agent session may run on a tile are its orgs'
 	// and the workspace's to say; the broker knows both.
 	st.Term.AgentGate = func(_ auth.Principal, tile, harness string) error { return brk.AgentHarnessGate(tile, harness) }

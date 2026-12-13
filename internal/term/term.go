@@ -42,11 +42,10 @@ import (
 	"github.com/xbin-dev/xbin/internal/vm"
 )
 
+// (The limits on open sessions are the governors': sesslimit.go, D320.)
 const (
-	maxScrollback      = 256 << 10 // per session
-	maxSessions        = 64
-	maxSessionsPerUser = 32 // so one user can't starve the global pool
-	idleTimeout        = 24 * time.Hour
+	maxScrollback = 256 << 10 // per session
+	idleTimeout   = 24 * time.Hour
 )
 
 type Session struct {
@@ -138,6 +137,9 @@ type Manager struct {
 	// opens a tile agent session (delegate.go); nil refuses every such open
 	// (delegation.NoPolicy).
 	AgentPolicy delegation.Policy
+	// SessionLimits answers the limits on open sessions per person, per
+	// org and in all (sesslimit.go, D320); nil: xbin's built-in ones.
+	SessionLimits SessionLimits
 
 	// HiddenTiles lists the component dirs to mask out of this principal's
 	// terminals (D17a — source visibility scoped to the allow-list): every

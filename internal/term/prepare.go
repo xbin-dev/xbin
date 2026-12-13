@@ -32,20 +32,10 @@ func (m *Manager) prepare(o *openOpts) (dir, rel, homeDir, token string, revokeT
 		}
 	}
 
-	m.mu.Lock()
-	if len(m.sessions) >= maxSessions {
-		m.mu.Unlock()
-		return "", "", "", "", nil, fmt.Errorf("session limit (%d) reached%w", maxSessions, errLimit)
-	}
-	perUser := 0 // one user can't exhaust the global pool
-	for _, s := range m.sessions {
-		if s.homeKey == o.homeKey {
-			perUser++
-		}
-	}
-	m.mu.Unlock()
-	if perUser >= maxSessionsPerUser {
-		return "", "", "", "", nil, fmt.Errorf("per-user terminal limit (%d) reached — close some terminals%w", maxSessionsPerUser, errLimit)
+	// the limits on open sessions: the person's, their org's on this tile,
+	// the workspace's (sesslimit.go, D320)
+	if err = m.admitSession(o, o.onTile(rel)); err != nil {
+		return "", "", "", "", nil, err
 	}
 
 	// Where this user's $HOME is kept (D254, enchome.go): decided before

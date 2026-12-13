@@ -610,6 +610,10 @@ var sealedRules = map[string]SealedRule{
 	"POST /invite/check":                                   {Class: SealedNoTile},
 	"POST /invite/redeem":                                  {Class: SealedNoTile},
 	"POST /limits/dismiss":                                 {Class: SealedNoTile},
+	"GET /limits/sessions":                                 {Class: SealedNoTile}, // people's session limits (D320)
+	"GET /limits/sessions/mine":                            {Class: SealedNoTile},
+	"PUT /limits/sessions":                                 {Class: SealedNoTile},
+	"PUT /limits/sessions/people/{user}":                   {Class: SealedNoTile},
 	"GET /tile-names":                                      {Class: SealedHandled, What: "a sealed component claims no name; ?path= under xbin/ reports the key and no holder"},
 	"POST /tile-names/assign":                              {Class: SealedHandled, What: "400: a sealed component's path is no tile path"},
 	"POST /tile-names/release":                             {Class: SealedHandled, What: "400: a sealed component's path is no tile path"},

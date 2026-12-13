@@ -175,6 +175,12 @@ bx limits approve <tile> [<kind>…] | raise <tile> <kind> [+25%|+50%|+100%|<siz
           | reset <tile> <kind> | dismiss <tile> <kind>
                                        an approver's decisions (--scope <s> in
                                        place of the tile: a scope's disk)
+bx limits sessions [--org <org>] [--json] | mine [--tile <t>] [--json]
+                                       open sessions per person (D320): each
+                                       scope you govern, or your own
+bx limits sessions per-person <n|default> [--org <org>] | total <n|default>
+          | person <user> <n|default> [--org <org>]
+                                       set a scope's session limits
 bx tile-names [--json] [<path>]        storage names (admin): the directories xbind
                                        keeps inert for theirs, contested names, state
                                        no claim explains, what creates moved aside
@@ -950,6 +956,23 @@ the backend so a size that applies at its next start (a VM's) applies now;
 change them (`PUT /api/xbin/orgs/<org>/limits`). Every command exits 6
 against an xbind without tile limits. The page `/xbin/limits` does the same
 in a browser.
+
+**`bx limits sessions`** — the limits on open sessions per person (D320,
+[isolation.md §Sessions per person](/docs/isolation.md)): terminals and
+agent sessions together. `bx limits sessions` prints each scope you govern —
+the workspace's (a workspace admin: the limit for each person and the total,
+with the use beside them) and each org's you admin (the limit for each person
+on its tiles) — and in each the people with sessions open now or a limit of
+their own: open, the limit that applies, and where it comes from (the
+default, own, the org's); `--org <org>` narrows it to one org. Governing
+none, it prints your own, as `mine` does; `mine --tile <t>` adds whether a
+new session there would open, and the refusal's words if not. `per-person
+<n>` and `total <n>` set the workspace's (`--org <org>`: the org's for each
+person on its tiles; total is the workspace's alone), `person <user> <n>` a
+person's own limit (with `--org`, on that org's tiles); `default` (or
+`none`) goes back to the default — an org's: none. n is 1–1024. A lower
+limit ends no session. Every command exits 6 against an xbind without
+session limits (`GET`/`PUT /api/xbin/limits/sessions…`).
 
 **`bx org agents`** — org constraints on agents (D229,
 [auth.md](/docs/auth.md) §Agent constraints). `bx org agents <org>` prints

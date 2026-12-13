@@ -19,7 +19,8 @@ package term
 //   - its GPUs: none the minter doesn't have (capToMinter);
 //
 // and one minter has at most TokenLiveMax sessions open through its token
-// at a time, opening at most TokenOpensPerMinute a minute (admitTokenOpen).
+// at a time, opening at most TokenOpensPerMinute a minute (admitTokenOpen)
+// — both of its person's limit in the workspace (D320, sesslimit.go).
 // A person's own credential (a browser or app session, the root token)
 // opens with the person's own pickers and none of these limits; nor do
 // xbind's own restarts (a protected primary's, target.go).
@@ -41,31 +42,33 @@ import (
 )
 
 // The limits on the agent sessions one session's token opens: live at a
-// time, and opened a minute. Neither refuses what worked before them: a
-// person has maxSessionsPerUser sessions at most, the terminal whose token
-// it is among them, so the live cap is every other one — the limit is the
-// token's own, said in the token's terms, not a smaller share. The
-// per-minute limit is what is new: it lets a script start all of those at
-// once and no more, so sessions cannot be opened and ended in a loop, each
-// a sandbox to build. `bx agent run` opens one session per command.
-const (
-	TokenLiveMax        = maxSessionsPerUser - 1
-	TokenOpensPerMinute = maxSessionsPerUser
-)
+// time, and opened a minute — both of limit, its person's limit in the
+// workspace (D320: their own, else the workspace's for each person; 32 by
+// default), so raising a person's limit raises what their scripts may
+// open and lowering it lowers it. Neither refuses what the person's limit
+// allows: the terminal whose token it is counts among their sessions, so
+// the live cap is every other one — the limit is the token's own, said in
+// the token's terms, not a smaller share. The per-minute limit lets a
+// script start all of those at once and no more, so sessions cannot be
+// opened and ended in a loop, each a sandbox to build. `bx agent run`
+// opens one session per command.
+func TokenLiveMax(limit int) int        { return max(limit-1, 0) }
+func TokenOpensPerMinute(limit int) int { return max(limit, 1) }
 
 // TokenLimitError is an open refused at a session token's limits (429).
 // Retry is when one more open would pass the per-minute limit (0 for the
-// live cap: that waits on a session ending).
+// live cap: that waits on a session ending); Max is the limit it met.
 type TokenLimitError struct {
 	Live  bool
 	Retry time.Duration
+	Max   int
 }
 
 func (e *TokenLimitError) Error() string {
 	if e.Live {
-		return fmt.Sprintf("this terminal has %d agent sessions open that it started, the most one terminal may have at a time: end one first (bx agent ls, bx agent stop <id>) — sessions started from xbin on the web or the app don't count", TokenLiveMax)
+		return fmt.Sprintf("this terminal has %d agent sessions open that it started, the most one terminal may have at a time: end one first (bx agent ls, bx agent stop <id>) — sessions started from xbin on the web or the app don't count", e.Max)
 	}
-	return fmt.Sprintf("this terminal started %d agent sessions in the last minute, the most one terminal may start a minute: try again in %d s", TokenOpensPerMinute, e.RetrySeconds())
+	return fmt.Sprintf("this terminal started %d agent sessions in the last minute, the most one terminal may start a minute: try again in %d s", e.Max, e.RetrySeconds())
 }
 
 // RetrySeconds is Retry in whole seconds, rounded up (at least 1): the
@@ -212,6 +215,8 @@ func (m *Manager) admitTokenOpen(p auth.Principal, replaces *Session) (release f
 	if ref == "" {
 		return nil, errMinterGone
 	}
+	limit := m.personLimit(p) // (before any lock: the broker's answer takes the users store's)
+	liveMax, perMinute := TokenLiveMax(limit), TokenOpensPerMinute(limit)
 	t := &m.opens
 	t.mu.Lock() // (before m.mu, never after: release takes only this one)
 	defer t.mu.Unlock()
@@ -223,8 +228,8 @@ func (m *Manager) admitTokenOpen(p auth.Principal, replaces *Session) (release f
 		}
 	}
 	m.mu.Unlock()
-	if live+t.inflight[ref] >= TokenLiveMax {
-		return nil, &TokenLimitError{Live: true}
+	if live+t.inflight[ref] >= liveMax {
+		return nil, &TokenLimitError{Live: true, Max: liveMax}
 	}
 	now := time.Now()
 	if t.now != nil {
@@ -241,8 +246,8 @@ func (m *Manager) admitTokenOpen(p auth.Principal, replaces *Session) (release f
 			t.recent[k] = at[i:]
 		}
 	}
-	if at := t.recent[ref]; len(at) >= TokenOpensPerMinute {
-		return nil, &TokenLimitError{Retry: at[0].Add(time.Minute).Sub(now)}
+	if at := t.recent[ref]; len(at) >= perMinute {
+		return nil, &TokenLimitError{Retry: at[0].Add(time.Minute).Sub(now), Max: perMinute}
 	}
 	if t.recent == nil {
 		t.recent, t.inflight = map[string][]time.Time{}, map[string]int{}

@@ -374,6 +374,7 @@ func (b *Broker) apiOrgDelete(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusConflict, err.Error())
 		return
 	}
+	b.forgetSessionRules("", users.NormalizeID(r.PathValue("org"))) // its session limits go with it (D320)
 	b.usersEvent()
 	server.WriteOK(w)
 }
