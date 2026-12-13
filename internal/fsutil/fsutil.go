@@ -57,16 +57,21 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 }
 
 // WriteFileInPlace writes data as path keeping the file's inode, for a
-// generated file that readers must keep finding at the same inode: the
-// terminal read guard (docs/isolation.md) grants reading each
-// workspace-root file by its inode when a session starts, so one replaced
-// whole (WriteFileAtomic) is unreadable in every session already open. A
-// regular file at path — opened without following a symbolic link at the
-// name, nor waiting on a FIFO — is truncated, written in one write and
-// synced: a reader opening it meanwhile can find it empty or cut short, and
-// a crash can leave it so, which the next generation must repair. Anything
-// else at path (nothing, a link, a directory, a device) is WriteFileAtomic's
-// to create or replace: a link is replaced, never followed.
+// file that readers must keep finding at the same inode: the terminal read
+// guard (docs/isolation.md) grants reading each workspace-root file by its
+// inode when a session starts, so one replaced whole (WriteFileAtomic) is
+// unreadable in every session already open. A regular file at path —
+// opened without following a symbolic link at the name, nor waiting on a
+// FIFO — gets data in one write from offset 0, padded with newlines to the
+// file's old length when data is shorter, is then cut to data's length and
+// synced: never truncated first, so a reader finds the old content, or the
+// new one followed by blank lines, except inside that one write, where it
+// can find a mix of both. A crash can leave such a mix (or zeros past the
+// old length) on disk: only a file whose next generation repairs that, or
+// one written through a journal (registry wsfile.go), may be written so.
+// Anything else at path (nothing, a link, a directory, a device) is
+// WriteFileAtomic's to create or replace: a link is replaced, never
+// followed.
 func WriteFileInPlace(path string, data []byte, perm os.FileMode) error {
 	fd, err := syscall.Open(path, syscall.O_WRONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
@@ -79,9 +84,17 @@ func WriteFileInPlace(path string, data []byte, perm os.FileMode) error {
 	}
 	_ = syscall.SetNonblock(fd, false)
 	f := os.NewFile(uintptr(fd), path)
-	err = f.Truncate(0)
-	if err == nil {
-		_, err = f.Write(data)
+	buf := data
+	if pad := st.Size - int64(len(data)); pad > 0 {
+		buf = make([]byte, st.Size)
+		copy(buf, data)
+		for i := len(data); i < len(buf); i++ {
+			buf[i] = '\n'
+		}
+	}
+	_, err = f.WriteAt(buf, 0)
+	if err == nil && len(buf) > len(data) {
+		err = f.Truncate(int64(len(data)))
 	}
 	if err == nil {
 		err = f.Sync()

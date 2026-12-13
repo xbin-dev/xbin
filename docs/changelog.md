@@ -152,11 +152,30 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   permission denied`) until it was reopened, and a coding agent fell back
   to a `GOWORK` of its own. xbind now rewrites `go.work` in place (a
   restricted terminal's filtered copy too), and only when its content
-  changed. Still unreadable until the terminal is reopened: the workspace
-  `xbin.json` after xbind changes it (a grant, a network binding, a
-  tile's lifecycle state), and a tile made directly at the workspace root
-  rather than in an existing directory such as `apps/`
-  ([isolation.md](/docs/isolation.md) §Terminal isolation, read guard).
+  changed. The workspace `xbin.json` likewise stays readable when xbind
+  changes it (a grant, a network binding, a tile's lifecycle state): it
+  is rewritten in place, and only when its content changed, through a
+  journal under `.xbin/` — the whole new manifest is written there
+  first, and a write a crash interrupts is finished from it at the next
+  start, before anything reads the manifest, so a crash leaves the old
+  manifest or the new one, never a torn one. Neither file is ever
+  truncated first: a `cat` in a terminal finds the old content or the
+  new, perhaps followed by blank lines. Still unreadable until the
+  terminal is reopened: a root file a person replaces by renaming a new
+  one over it (an editor that saves so, on the host), and a tile made
+  directly at the workspace root rather than in an existing directory
+  such as `apps/` ([isolation.md](/docs/isolation.md) §Terminal
+  isolation, read guard).
+- tile files: **`/c/xbin.json` no longer serves the workspace manifest**
+  (security, D308). The root's `xbin.json` is no tile's file, but the
+  `/c/` plane served it — to an admin, and under the default
+  `--tile-assets=legacy` to a request without a credential that carried
+  a sandboxed frame's Fetch-Metadata headers from an address someone had
+  recently signed in from: the whole grant and binding topology,
+  hostnames included, which a member's terminal shows only redacted. It
+  is now refused like the reserved trees (`400 bad path`; through a link
+  in a tile, `404`), in every asset mode. Admins read it on the host or
+  in a terminal, and through the grants, bindings and lifecycle APIs.
 - runtime: **the admin console says when the host should reboot into a
   kernel it installed.** (D310) Sandboxes rest on kernel interfaces (user
   namespaces, FUSE, OverlayFS, io_uring) where many kernel CVEs land, and a

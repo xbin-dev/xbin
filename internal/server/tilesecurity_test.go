@@ -400,3 +400,37 @@ func TestOriginsNavigationWithinTree(t *testing.T) {
 	}
 	_ = auth.CookieName
 }
+
+// The workspace manifest (the root's xbin.json) is no tile's file: /c/
+// refuses it in every mode, to an admin's session, to a member's, to the
+// legacy plane's credential-less subresource rule (which served it whole —
+// the grant and binding topology restricted terminals see redacted, D40),
+// and through a link in a tile (D308).
+func TestWorkspaceManifestNotServed(t *testing.T) {
+	for _, mode := range allModes {
+		w := newAssetWS(t, mode)
+		if _, err := w.st.Upsert(users.User{ID: "adm", Role: users.RoleAdmin}, "password1"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("../../xbin.json", filepath.Join(w.root, "apps/a/ws.json")); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []string{"/c/xbin.json", "/c/./xbin.json", "/c/apps/../xbin.json"} {
+			for who, opts := range map[string][]reqOpt{
+				"admin": {w.session("adm")}, "member": {w.session("ana")}, "no credential": subresource,
+			} {
+				if rec := w.do(p, opts...); rec.Code == 200 || strings.Contains(rec.Body.String(), "importMap") {
+					t.Errorf("%s: %s as %s: %d %q", mode, p, who, rec.Code, rec.Body.String())
+				}
+			}
+		}
+		if rec := w.do("/c/apps/a/ws.json", w.session("ana")); rec.Code == 200 || strings.Contains(rec.Body.String(), "importMap") {
+			t.Errorf("%s: the manifest through a link in a tile: %d %q", mode, rec.Code, rec.Body.String())
+		}
+		if mode != TileAssetsOrigins {
+			if rec := w.do("/c/apps/a/app.js", w.session("ana")); rec.Code != 200 {
+				t.Errorf("%s: a tile's own file: %d", mode, rec.Code)
+			}
+		}
+	}
+}

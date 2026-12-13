@@ -16,6 +16,7 @@ import (
 	"github.com/xbin-dev/xbin"
 	"github.com/xbin-dev/xbin/internal/builtins"
 	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/fsutil"
 )
 
 // homeSkel maps per-user home dotfiles to their embedded template sources
@@ -125,6 +126,12 @@ func seedTemplateFile(dir, name string) error {
 	}
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 		return err
+	}
+	if dst == "xbin.json" {
+		// the workspace manifest: whole or not at all, so a stop during
+		// `xbind init` leaves none (the next boot seeds it again), never a
+		// torn one that no boot gets past (registry wsfile.go, D308)
+		return fsutil.WriteFileAtomic(out, b, 0o644)
 	}
 	return os.WriteFile(out, b, 0o644)
 }

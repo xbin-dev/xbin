@@ -220,11 +220,14 @@ func readDirOf(d *os.Root) ([]fs.DirEntry, error) {
 // read guard, which grants a workspace-root file by its inode at session
 // start (docs/isolation.md), so a go.work renamed over the old one read as
 // EACCES in every session already open — `go` failed there, from the first
-// Go tile added after the session started. A reader in the instant of a
-// write can find it empty or cut short: that `go` command fails once, as
-// one does while `go work use` rewrites the file (in place too). A crash
-// can leave it so; that is still xbind's (ours) and regenerated on the
-// next pass — at the latest at boot, before any session.
+// Go tile added after the session started. It is never truncated first
+// (fsutil.WriteFileInPlace): a reader finds the old content or the new
+// one, perhaps followed by blank lines; only inside the one write can it
+// find a mix, and that `go` command fails once, as one can while `go work
+// use` rewrites the file (in place too, truncating first). A crash can
+// leave such a mix; with the marker at its start it is still xbind's
+// (ours) and regenerated on the next pass — at the latest at boot, before
+// any session.
 func GoWork(reg *registry.Registry, sdkPath string) error {
 	mods, goLine := goModules(reg, nil)
 	workPath := filepath.Join(reg.Root, "go.work")
@@ -259,9 +262,9 @@ func GoWork(reg *registry.Registry, sdkPath string) error {
 var rootWorkMu sync.Mutex
 
 // ours reports whether a go.work is xbind's: it carries the marker, or it
-// is what an in-place write of it cut short leaves — nothing yet, or the
-// marker's beginning (the marker is the first line), or zeros where a
-// filesystem kept the new length but not the bytes.
+// is what a write of it cut short can leave — nothing, or the marker's
+// beginning (the marker is the first line), or zeros where a filesystem
+// kept a new length but not the bytes.
 func ours(cur string) bool {
 	return strings.Contains(cur, workMarker) || strings.HasPrefix(workMarker, strings.TrimRight(cur, "\x00"))
 }

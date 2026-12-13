@@ -498,15 +498,19 @@ into every namespace it makes later, close that:
   allows reading what exists when the session starts. A file created or
   moved there during the session, one replaced there by renaming another
   over it, and anything in a new directory made there can't be read
-  (`EACCES`) until the next session. The root files xbind regenerates —
-  `go.work`, and a restricted terminal's filtered copy — it rewrites in
-  place, so they stay readable; the workspace `xbin.json`, which xbind
-  replaces whole whenever the workspace manifest changes (a grant, a
-  network binding, a tile's lifecycle state), doesn't, and neither does a
-  tile made directly at the root (a new top-level directory). `$HOME`, the
-  tile's dir, `/tmp` and the other existing directories — an existing
-  top-level one, such as `apps/`, with the tiles made in it later — are
-  unaffected. The guard also
+  (`EACCES`) until the next session. The root files xbind changes while
+  terminals are open it rewrites in place, so they stay readable:
+  `go.work` (and a restricted terminal's filtered copy) when it is
+  regenerated, and the workspace `xbin.json` when the workspace manifest
+  changes (a grant, a network binding, a tile's lifecycle state) — the
+  latter through a journal under `.xbin/`, so a crash leaves the old
+  manifest or the new one. What still can't be read until the next
+  session: a root file a person replaces by renaming a new one over it
+  (an editor that saves that way, on the host), and a tile made directly
+  at the root (a new top-level directory). `$HOME`, the tile's dir, `/tmp`
+  and the other existing directories — an existing top-level one, such as
+  `apps/`, with the tiles made in it later — are unaffected. The guard
+  also
   explicitly grants *reparenting* (`LANDLOCK_ACCESS_FS_REFER`) on every path
   it allows reading: on an ABI-2+ kernel, enforcing any Landlock ruleset
   otherwise denies cross-directory `rename`/`link` with `EXDEV` — which would
