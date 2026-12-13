@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/xbin-dev/xbin/internal/sandbox/vm/proto"
 )
@@ -399,19 +400,34 @@ type Spec struct {
 	// network (unrestricted). For the owner plane (terminals), not components.
 	HostNet bool `json:"hostNet,omitempty"`
 
-	// MountGuard installs a seccomp filter (just before exec) that denies the
-	// mount-teardown/move syscalls — umount2, move_mount, open_tree, and
-	// mount(MS_MOVE) — so a process that is uid 0 in its user namespace can't
-	// unmount or move away the empty-tmpfs masks that hide workspace secrets
-	// (scope masks; docs/isolation.md). Keeps CAP_SYS_ADMIN otherwise. Set for
-	// terminal sandboxes, whose read-only workspace mount carries those masks.
+	// MountGuard installs the terminal guard (termguard_linux.go) just before
+	// exec: a seccomp filter that freezes the sandbox's mount table — nothing
+	// mounted, unmounted, moved, cloned or re-flagged, by any of the calls
+	// that can — so the masks over the workspace's secrets stay where the
+	// init put them and its read-only binds stay read-only, although the
+	// shell is root of the namespace that owns them. Set for tile terminals
+	// and tile sandboxes. With it an unrestricted session also gives up
+	// CAP_SYS_PTRACE, and /dev/fuse is taken out of its /dev.
 	MountGuard bool `json:"mountGuard,omitempty"`
+	// WideSurface leaves out the guard's SURFACE part — io_uring, and the
+	// socket families and netlink protocols a terminal is refused — for an
+	// operator who set XBIN_TERMINAL_SURFACE=wide. The mount part is not
+	// optional. Meaningful with MountGuard.
+	WideSurface bool `json:"wideSurface,omitempty"`
 
 	// ReadGuard, if non-nil, applies a Landlock ruleset (before exec) denying
 	// reads of file *contents* under the workspace secret dirs even if their
-	// mount masks are peeled — defense in depth for the terminal masks. Silent
-	// no-op where Landlock is unavailable.
+	// mount masks are peeled — the layer under the terminal guard's frozen
+	// mount table — and, as every Landlock domain does, keeping the session
+	// from tracing a process outside it. Where the kernel has Landlock the
+	// guard installs or the session does not start; where it has none the
+	// session starts without it unless ReadGuardRequired.
 	ReadGuard *ReadGuardSpec `json:"readGuard,omitempty"`
+	// ReadGuardRequired fails the start where the read guard cannot be
+	// enforced because the kernel has no Landlock (the operator's
+	// XBIN_REQUIRE_READ_GUARD=on). Where the kernel has Landlock, a guard
+	// that does not install fails the start whatever this says.
+	ReadGuardRequired bool `json:"readGuardRequired,omitempty"`
 
 	// Unprivileged (set for tile backends, not terminals) drops all capabilities
 	// and installs a seccomp block-list of privileged/system-damaging syscalls
@@ -555,6 +571,41 @@ type Protections struct {
 	Seccomp     bool `json:"seccomp"`     // mount guard installable (seccomp filter mode)
 	Landlock    bool `json:"landlock"`    // read guard installable
 	LandlockABI int  `json:"landlockAbi"` // Landlock ABI version (0 = none)
+	// The operator's settings (SetTerminalHardening): tile terminals do not
+	// start without the read guard, and the surface part of the terminal
+	// guard is left out. A session that runs on a kernel with Landlock has
+	// the read guard — one that could not install it did not start — so
+	// Landlock here is every running tile terminal's answer too.
+	ReadGuardRequired bool `json:"readGuardRequired"`
+	WideSurface       bool `json:"wideSurface"`
+}
+
+// terminalHardening is the operator's part of the terminal guards
+// (XBIN_REQUIRE_READ_GUARD, XBIN_TERMINAL_SURFACE), set once at boot and
+// read by every launch.
+var terminalHardening struct {
+	requireReadGuard, wideSurface atomic.Bool
+}
+
+// SetTerminalHardening sets the operator's part of the terminal guards for
+// every sandbox launched from here on: requireReadGuard refuses to start a
+// session that has a read guard to install on a kernel without Landlock;
+// wideSurface leaves the surface part of the terminal guard out
+// (Spec.WideSurface). Neither touches the mount part.
+func SetTerminalHardening(requireReadGuard, wideSurface bool) {
+	terminalHardening.requireReadGuard.Store(requireReadGuard)
+	terminalHardening.wideSurface.Store(wideSurface)
+}
+
+// applyTerminalHardening puts the operator's settings into a spec about to
+// be launched.
+func (s *Spec) applyTerminalHardening() {
+	if s.MountGuard && terminalHardening.wideSurface.Load() {
+		s.WideSurface = true
+	}
+	if s.ReadGuard != nil && terminalHardening.requireReadGuard.Load() {
+		s.ReadGuardRequired = true
+	}
 }
 
 // tmpfsSize is the mount option that sizes a tmpfs of this sandbox, "" for

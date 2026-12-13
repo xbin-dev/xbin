@@ -107,6 +107,19 @@ func (st *State) stepIsolation() error {
 			tm.ExtraBinds = append(tm.ExtraBinds, sandbox.Bind{Src: sdk, Dst: sdk, RO: true}) // bind-ok: the SDK's directory beside xbind (XBIN_SDK_PATH, the install's own), read-only
 		}
 	}
+	// The operator's part of the terminal guards, and what this kernel leaves
+	// of them (docs/isolation.md, Terminal isolation).
+	requireGuard := cfg.RequireReadGuard == "on" || cfg.RequireReadGuard == "1"
+	sandbox.SetTerminalHardening(requireGuard, cfg.TerminalSurface == "wide")
+	switch prot := sandbox.DetectProtections(); {
+	case !prot.Landlock && requireGuard:
+		slog.Warn("terminals: this kernel has no Landlock and XBIN_REQUIRE_READ_GUARD is on — tile terminals and agent sessions will not start here until the kernel has it (5.13 or later, with landlock among its LSMs)")
+	case !prot.Landlock:
+		slog.Warn("terminals: this kernel has no Landlock, so tile terminals and agent sessions run without the read guard — the workspace's secrets are kept from them by their frozen mount table alone, with no second layer under it. Run a kernel with Landlock (5.13 or later, landlock among its LSMs); XBIN_REQUIRE_READ_GUARD=on refuses such sessions instead")
+	}
+	if cfg.TerminalSurface == "wide" {
+		slog.Warn("terminals: XBIN_TERMINAL_SURFACE=wide — terminals keep io_uring and every socket family and netlink protocol")
+	}
 	slog.Info("per-component isolation enabled (tier 3)", "rootfs", abs)
 	// Sandboxes need a delegated sub-uid/gid RANGE for apt/dpkg to chown
 	// files to the system users their post-install scripts create. Without

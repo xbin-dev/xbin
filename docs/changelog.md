@@ -47,6 +47,44 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   the existing keys are unchanged. `bx doctor` prints it in one line, a
   pending reboot as a warning that doesn't count as a problem
   ([isolation.md](/docs/isolation.md), "Host kernel").
+- terminals, agent sessions, tile sandboxes: **BREAKING, a security fix: a
+  terminal can no longer change its mounts** (D307). An admin's tile
+  terminal — which is what a coding agent runs in on a single-owner
+  workspace — could get out of its tile's scope: `mount_setattr` made the
+  read-only workspace writable (another tile's source, `xbin.json`, and
+  through a detached clone of the mount the files under the `.xbin/` and
+  `data/` masks), and on a kernel without Landlock a plain bind or overlay
+  mount showed what the masks cover, the owner token included. A
+  non-admin's terminal, a tile sandbox and a backend were not affected.
+  Now, in every tile terminal, agent session and tile sandbox:
+  - **the mount table is frozen**: `mount`, `umount`, `pivot_root`,
+    `mount_setattr`, `open_tree`, `open_tree_attr`, `move_mount` and
+    `open_by_handle_at` answer `EPERM`, the new mount API (`fsopen`,
+    `fsconfig`, `fsmount`, `fspick`) answers `ENOSYS`, and `/dev/fuse` is
+    gone. Only a propagation change (`unshare -m`) is left of the family.
+    Nothing in a terminal mounts a tmpfs, a bind, an overlay or a FUSE
+    filesystem any more; `/tmp` and `/dev/shm` are its scratch space, and
+    containers belong in a container-host tile's backend or a VM terminal;
+  - **an admin's session gives up `CAP_SYS_PTRACE`**, so it cannot reach
+    the root filesystem's helper process, which holds open host
+    directories. `gdb` and `strace` on a program started under them work;
+    attaching to another process may be refused;
+  - **io_uring, and sockets other than unix, inet, inet6 and netlink
+    (netlink without netfilter and xfrm), are refused.** The operator can
+    give this part back with `XBIN_TERMINAL_SURFACE=wide`;
+  - **a system call newer than this xbind has looked at answers `ENOSYS`**;
+  - **the read guard is never silently missing**: on a kernel with
+    Landlock a session that cannot install it does not start. On a kernel
+    without Landlock xbind warns at boot, and `XBIN_REQUIRE_READ_GUARD=on`
+    refuses such sessions.
+
+  What to change if something in a terminal mounted, used io_uring or a
+  packet socket, or attached a debugger:
+  [changes/2026-12-13-terminal-mounts.md](/docs/changes/2026-12-13-terminal-mounts.md).
+  Reference: [isolation.md](/docs/isolation.md) §Terminal isolation.
+  Backends: their block-list gained `mount_setattr`, `open_tree_attr` and
+  `open_by_handle_at`, which they could not use; every filter now answers
+  a call made through amd64's x32 numbering with `ENOSYS`.
 
 ## 2026-12-12
 

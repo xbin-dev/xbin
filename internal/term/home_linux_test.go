@@ -1123,7 +1123,7 @@ func TestFreshHomeAdminIsConfined(t *testing.T) {
 	for _, c := range []struct {
 		user     string
 		view     bool // the allow-list view (as xbind wires it), or the masked workspace
-		landlock bool // the Landlock read guard: where the kernel has it, it refuses a session's mounts too
+		landlock bool // the Landlock read guard, which where the kernel has it refuses a session's mount(2) too
 	}{{"root", true, false}, {"token", false, false}, {"carol", false, true}} {
 		t.Run(c.user, func(t *testing.T) {
 			h.m.TermView, h.m.noReadGuard = nil, !c.landlock
@@ -1170,11 +1170,19 @@ func TestFreshHomeAdminIsConfined(t *testing.T) {
 			if after := treeHash(t, own); after != ownBefore {
 				t.Fatalf("%s's own tile was written from a session on bob's tile:\n--- before\n%s\n--- after\n%s\n--- the session said\n%s", c.user, ownBefore, after, out)
 			}
-			// on their own tile the admin's sandbox is the admin's
+			// on their own tile the admin's sandbox is the admin's: its
+			// capabilities, and — as in every tile terminal since the mount
+			// table was frozen (D307) — none of the mounts those attacks made
 			mine := h.mustOpen(t, c.user, "apps/ws")
-			out, _ = mine.run(`mkdir -p /mnt/y; mount -t tmpfs none /mnt/y 2>&1 && echo CAN-''MOUNT; echo CAPS=$(grep CapEff /proc/self/status)`)
-			if !sysAdmin(out) || (!c.landlock && !strings.Contains(out, "CAN-MOUNT")) {
+			out, _ = mine.run(`mkdir -p /mnt/y; mount -t tmpfs none /mnt/y 2>&1 && echo CAN-''MOUNT; ` + homeMountAttack(h.root, home, "apps/alice"))
+			if !sysAdmin(out) {
 				t.Errorf("%s's session on their own tile lost the admin's sandbox:\n%s", c.user, out)
+			}
+			if strings.Contains(out, "CAN-MOUNT") {
+				t.Errorf("%s's session on their own tile mounted a filesystem:\n%s", c.user, out)
+			}
+			if _, err := os.Stat(filepath.Join(h.root, "apps", "alice", "planted-by-tile")); err == nil {
+				t.Errorf("%s's session on their own tile wrote another tile through a remount:\n%s", c.user, out)
 			}
 			if rows := h.m.ListFor(key, "", nil); len(rows) != 1 || rows[0].Home.Mode != HomeOwn || rows[0].Home.Confined {
 				t.Errorf("%s's row on their own tile: %+v", c.user, rows)

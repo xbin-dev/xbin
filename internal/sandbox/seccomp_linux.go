@@ -11,22 +11,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The mount-guard seccomp filter (plans/terminal-tokens.md, docs/isolation.md).
-//
-// A terminal shell is uid 0 in its own user namespace and keeps CAP_SYS_ADMIN
-// (so `apt`, nested namespaces, profiling still work). That cap would let it
-// `umount` the empty-tmpfs masks that hide the workspace's secrets (.xbin,
-// data, other homes) and read what's underneath. seccomp fixes this without
-// dropping the cap: the filter follows the *process* across execve and every
-// namespace, so blocking the mount-teardown/move syscalls closes the reveal
-// even after unshare(CLONE_NEWNS|CLONE_NEWUSER).
-//
-// Blocked (→ EPERM): umount2, move_mount, open_tree, and mount(MS_MOVE) — the
-// four ways to remove or relocate a mask mount. Plain mount(2) (bind, new fs),
-// unshare, clone, and pivot_root stay allowed, so most nested-container work
-// still functions; only unmounting/moving mounts is denied (see the doc for
-// the collateral). This is a hardening layer, not a complete tenant boundary —
-// per-tenant uids remain the real fix.
+// The seccomp filters of the sandbox profiles (docs/isolation.md): the
+// backends' block-list, the container host's floor, the restricted terminals'
+// namespace filter. The terminals' own guard, which freezes their mount
+// table, is termguard_linux.go.
 
 // seccomp_data field offsets (linux/seccomp.h): nr@0, arch@4, args[0..5]@16+8n.
 // The mount(2) flags argument is args[3], whose low 32 bits sit at offset 40
@@ -70,63 +58,29 @@ func nativeAuditArch() (uint32, bool) {
 	}
 }
 
-// denyProgram builds a classic-BPF seccomp program: EPERM every syscall in
-// deny, and (when mountMove) additionally EPERM mount(2) only if its flags carry
-// MS_MOVE — everything else allowed. A syscall on any *other* arch (e.g. the
-// i386 compat ABI on amd64, whose numbers differ) is killed, so the block can't
-// be bypassed through a different ABI. Kept separate from installation so it can
-// be exercised in a userspace BPF VM (seccomp_test.go) without a real sandbox.
-func denyProgram(arch uint32, deny []uint32, mountMove bool) []bpf.Instruction {
-	// Fixed head: [0]load arch [1]arch==native?skip kill [2]RET kill [3]load nr.
-	// Then one JumpIf per denied nr, then the optional mount-MS_MOVE block, then
-	// BLOCK (RET EPERM) and ALLOW (RET allow). Compute the two tail indices so
-	// every jump lands correctly regardless of len(deny).
-	// Tail indices differ between the two shapes so the fall-through after the
-	// deny checks lands on the right verdict: a plain deny-list must fall
-	// through to ALLOW (deny only on an explicit match), while the mount guard
-	// falls through the deny checks into its mount special, which ends at BLOCK.
-	base := 4 + len(deny) // first index after the deny checks
-	var idxBlock, idxAllow int
-	if mountMove {
-		idxBlock, idxAllow = base+4, base+5 // …special(4), BLOCK, ALLOW
-	} else {
-		idxAllow, idxBlock = base, base+1 // …ALLOW (fall-through), BLOCK
-	}
-	jmp := func(from, to int) uint8 { return uint8(to - from - 1) }
+// x32SyscallBit marks a call made through amd64's x32 ABI: the same
+// audit architecture as a native call, another table of numbers
+// (__X32_SYSCALL_BIT). A filter that compares numbers has to answer it
+// before anything else, or every comparison below is walked past on a kernel
+// built with that ABI. No arm64 number carries the bit.
+const x32SyscallBit = 0x40000000
 
-	prog := []bpf.Instruction{
-		bpf.LoadAbsolute{Off: scOffArch, Size: 4},
-		bpf.JumpIf{Cond: bpf.JumpEqual, Val: arch, SkipTrue: 1},
-		bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_KILL_PROCESS)},
-		bpf.LoadAbsolute{Off: scOffNR, Size: 4},
-	}
-	for i, nr := range deny {
-		prog = append(prog, bpf.JumpIf{Cond: bpf.JumpEqual, Val: nr, SkipTrue: jmp(4+i, idxBlock)})
-	}
-	if mountMove {
-		m := base // index of the mount check
-		prog = append(prog,
-			bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(unix.SYS_MOUNT), SkipFalse: jmp(m, idxAllow)}, // not mount → allow
-			bpf.LoadAbsolute{Off: scOffMountFlags, Size: 4},
-			bpf.ALUOpConstant{Op: bpf.ALUOpAnd, Val: uint32(unix.MS_MOVE)},
-			bpf.JumpIf{Cond: bpf.JumpEqual, Val: 0, SkipTrue: jmp(m+3, idxAllow)}, // no MS_MOVE → allow; else fall to BLOCK
-			bpf.RetConstant{Val: retErrnoEPERM},                                   // idxBlock
-			bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)},                  // idxAllow
-		)
-		return prog
-	}
-	return append(prog,
-		bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)}, // idxAllow (deny-check fall-through)
-		bpf.RetConstant{Val: retErrnoEPERM},                  // idxBlock
-	)
+// scNoX32 appends: a call through the x32 ABI is "not implemented".
+func scNoX32(p []bpf.Instruction) []bpf.Instruction {
+	return append(p,
+		bpf.JumpIf{Cond: bpf.JumpGreaterOrEqual, Val: x32SyscallBit, SkipFalse: 1},
+		bpf.RetConstant{Val: retErrnoENOSYS})
 }
 
-// mountGuardProgram (terminals): deny the mount teardown/move syscalls and
-// mount(MS_MOVE) so the shell can't peel a secret mask; plain mount stays.
-func mountGuardProgram(arch uint32) []bpf.Instruction {
-	return denyProgram(arch, []uint32{
-		uint32(unix.SYS_UMOUNT2), uint32(unix.SYS_MOVE_MOUNT), uint32(unix.SYS_OPEN_TREE),
-	}, true)
+// denyProgram builds a classic-BPF seccomp program: EPERM every syscall in
+// deny, everything else allowed. A syscall on any *other* arch (e.g. the
+// i386 compat ABI on amd64, whose numbers differ) is killed and one through
+// the x32 ABI is ENOSYS, so the block can't be bypassed through a different
+// ABI. Kept separate from installation so it can be exercised in a userspace
+// BPF VM (seccomp_test.go) without a real sandbox.
+func denyProgram(arch uint32, deny []uint32) []bpf.Instruction {
+	p := scAnswer(scNoX32(scHead(arch)), retErrnoEPERM, deny...)
+	return append(p, bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)})
 }
 
 // restrictNSProgram (restricted terminals) blocks creation of new USER and
@@ -148,29 +102,25 @@ func mountGuardProgram(arch uint32) []bpf.Instruction {
 // is ABI-independent, so any exotic-ABI gap here is still covered there.
 func restrictNSProgram(arch uint32) []bpf.Instruction {
 	const (
-		iFlag   = 9  // flags-check block
-		iEPERM  = 12 // deny (has ns flags, or setns)
-		iAllow2 = 13 // allow (flags-check fall-through)
-		iENOSYS = 14 // clone3
+		iFlag   = 11 // flags-check block
+		iEPERM  = 14 // deny (has ns flags, or setns)
+		iAllow2 = 15 // allow (flags-check fall-through)
+		iENOSYS = 16 // clone3
 	)
 	jmp := func(from, to int) uint8 { return uint8(to - from - 1) }
-	return []bpf.Instruction{
-		/* 0  */ bpf.LoadAbsolute{Off: scOffArch, Size: 4},
-		/* 1  */ bpf.JumpIf{Cond: bpf.JumpEqual, Val: arch, SkipTrue: 1}, // native → skip kill
-		/* 2  */ bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_KILL_PROCESS)},
-		/* 3  */ bpf.LoadAbsolute{Off: scOffNR, Size: 4},
-		/* 4  */ bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(unix.SYS_CLONE3), SkipTrue: jmp(4, iENOSYS)},
-		/* 5  */ bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(unix.SYS_CLONE), SkipTrue: jmp(5, iFlag)},
-		/* 6  */ bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(unix.SYS_UNSHARE), SkipTrue: jmp(6, iFlag)},
-		/* 7  */ bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(unix.SYS_SETNS), SkipTrue: jmp(7, iEPERM)},
-		/* 8  */ bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)}, // default: allow
-		/* 9  */ bpf.LoadAbsolute{Off: scOffArg0, Size: 4}, // iFlag: load clone/unshare flags
-		/* 10 */ bpf.ALUOpConstant{Op: bpf.ALUOpAnd, Val: nsCreateFlags},
-		/* 11 */ bpf.JumpIf{Cond: bpf.JumpEqual, Val: 0, SkipTrue: jmp(11, iAllow2)}, // no ns flags → allow
-		/* 12 */ bpf.RetConstant{Val: retErrnoEPERM}, // iEPERM
-		/* 13 */ bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)}, // iAllow2
-		/* 14 */ bpf.RetConstant{Val: retErrnoENOSYS}, // iENOSYS
-	}
+	return append(scNoX32(scHead(arch)), // 0–3 the head, 4–5 the x32 answer
+		/* 6  */ bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(unix.SYS_CLONE3), SkipTrue: jmp(6, iENOSYS)},
+		/* 7  */ bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(unix.SYS_CLONE), SkipTrue: jmp(7, iFlag)},
+		/* 8  */ bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(unix.SYS_UNSHARE), SkipTrue: jmp(8, iFlag)},
+		/* 9  */ bpf.JumpIf{Cond: bpf.JumpEqual, Val: uint32(unix.SYS_SETNS), SkipTrue: jmp(9, iEPERM)},
+		/* 10 */ bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)}, // default: allow
+		/* 11 */ bpf.LoadAbsolute{Off: scOffArg0, Size: 4}, // iFlag: load clone/unshare flags
+		/* 12 */ bpf.ALUOpConstant{Op: bpf.ALUOpAnd, Val: nsCreateFlags},
+		/* 13 */ bpf.JumpIf{Cond: bpf.JumpEqual, Val: 0, SkipTrue: jmp(13, iAllow2)}, // no ns flags → allow
+		/* 14 */ bpf.RetConstant{Val: retErrnoEPERM}, // iEPERM
+		/* 15 */ bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)}, // iAllow2
+		/* 16 */ bpf.RetConstant{Val: retErrnoENOSYS}, // iENOSYS
+	)
 }
 
 // backendDeny is the block-list for tile backends: privileged / system-damaging
@@ -183,6 +133,7 @@ func backendDeny() []uint32 {
 		uint32(unix.SYS_MOUNT), uint32(unix.SYS_UMOUNT2), uint32(unix.SYS_MOVE_MOUNT),
 		uint32(unix.SYS_OPEN_TREE), uint32(unix.SYS_FSOPEN), uint32(unix.SYS_FSMOUNT),
 		uint32(unix.SYS_FSCONFIG), uint32(unix.SYS_FSPICK), uint32(unix.SYS_PIVOT_ROOT),
+		uint32(unix.SYS_MOUNT_SETATTR), uint32(unix.SYS_OPEN_TREE_ATTR), uint32(unix.SYS_OPEN_BY_HANDLE_AT),
 		uint32(unix.SYS_CHROOT), uint32(unix.SYS_SETNS),
 		uint32(unix.SYS_INIT_MODULE), uint32(unix.SYS_FINIT_MODULE), uint32(unix.SYS_DELETE_MODULE),
 		uint32(unix.SYS_KEXEC_LOAD), uint32(unix.SYS_KEXEC_FILE_LOAD), uint32(unix.SYS_REBOOT),
@@ -213,16 +164,16 @@ func containerDeny() []uint32 {
 	}
 }
 
-// installMountGuard / installBackendSeccomp install the respective filter on the
-// calling thread (inherited across execve). Require no_new_privs (init sets it).
-// No-op on architectures without a known syscall table.
-func installMountGuard() error         { return installFilter(mountGuardProgram) }
+// installRestrictNamespaces / installBackendSeccomp / installContainerSeccomp
+// install the respective filter on the calling thread (inherited across
+// execve). Require no_new_privs (init sets it). No-op on architectures
+// without a known syscall table.
 func installRestrictNamespaces() error { return installFilter(restrictNSProgram) }
 func installBackendSeccomp() error {
-	return installFilter(func(arch uint32) []bpf.Instruction { return denyProgram(arch, backendDeny(), false) })
+	return installFilter(func(arch uint32) []bpf.Instruction { return denyProgram(arch, backendDeny()) })
 }
 func installContainerSeccomp() error {
-	return installFilter(func(arch uint32) []bpf.Instruction { return denyProgram(arch, containerDeny(), false) })
+	return installFilter(func(arch uint32) []bpf.Instruction { return denyProgram(arch, containerDeny()) })
 }
 
 func installFilter(build func(arch uint32) []bpf.Instruction) error {

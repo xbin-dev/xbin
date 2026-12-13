@@ -260,6 +260,7 @@ func runInit(specPath string) error {
 	}
 	dropBase() // the base's directory on the host: nothing of this sandbox stays there
 	dbg(s.Debug, "pivot_root done, old root detached")
+	hideFuseDevice(&s)
 
 	// Bring loopback up in our own netns (skip when sharing the host's).
 	if !s.HostNet {
@@ -280,7 +281,17 @@ func runInit(specPath string) error {
 	// Landlock first (it opens paths; the seccomp filter below mustn't be active
 	// yet, though it wouldn't block those syscalls anyway).
 	if s.ReadGuard != nil {
-		_ = installReadGuard(s.ReadGuard) // best effort; the mount guard still applies
+		// A kernel with Landlock enforces the guard or the session does not
+		// start: a guard that silently is not there is the one layer under the
+		// mount table gone unnoticed. A kernel without Landlock starts the
+		// session without it — unless the operator requires the guard — and
+		// xbind says so at boot and in the admin console.
+		if err := installReadGuard(s.ReadGuard); err != nil {
+			return must(err, "install the read guard")
+		}
+		if s.ReadGuardRequired && landlockABI() < 1 {
+			return fmt.Errorf("the read guard is required here (XBIN_REQUIRE_READ_GUARD) and this kernel has no Landlock: the session is not started")
+		}
 	}
 	if s.VM != nil {
 		// A VM sandbox's own profile, whatever the terminal/backend flags say:
@@ -364,8 +375,16 @@ func runInit(specPath string) error {
 		}
 	}
 	if s.MountGuard {
-		if err := installMountGuard(); err != nil {
-			return must(err, "install mount guard")
+		// An admin's terminal keeps the full set but for the capability that
+		// reaches the processes the init started before these guards
+		// (terminalDropCaps); a restricted one gave it up above with the rest.
+		if !s.Restricted {
+			if err := terminalDropCaps(); err != nil {
+				return must(err, "drop the terminal's trace capability")
+			}
+		}
+		if err := installTerminalGuard(!s.WideSurface); err != nil {
+			return must(err, "install the terminal guard")
 		}
 	}
 	cwd := s.Cwd
@@ -386,6 +405,25 @@ func runInit(specPath string) error {
 		return must(err, "exec "+entry)
 	}
 	return nil // unreachable
+}
+
+// hideFuseDevice takes /dev/fuse out of a terminal's /dev once the root is
+// mounted. The device was bound for the root's own fuse-overlayfs, which has
+// it open by now; a terminal cannot mount anything (the terminal guard), so
+// nothing it starts has a use for the device, and a FUSE server is how a
+// sandbox presents files the kernel never made — device nodes with the
+// host's numbers among them. A container host keeps it: podman's storage
+// mounts with it. Best effort: without the device node the session is the
+// same, with it one interface wider.
+func hideFuseDevice(s *Spec) {
+	if !s.MountGuard || s.Containers || s.FuseOverlay == "" {
+		return
+	}
+	if err := unix.Unmount("/dev/fuse", unix.MNT_DETACH); err != nil {
+		dbg(s.Debug, "/dev/fuse stays: "+err.Error())
+		return
+	}
+	_ = os.Remove("/dev/fuse") // the empty file the node was bound on
 }
 
 // mountRoot mounts the overlay root: base rootfs + granted deps (lower, ro)

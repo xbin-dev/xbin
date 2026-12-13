@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"runtime"
 	"testing"
+	"unsafe"
 
 	"golang.org/x/net/bpf"
 	"golang.org/x/sys/unix"
@@ -97,61 +98,6 @@ func TestRestrictNSProgram(t *testing.T) {
 	}
 }
 
-// TestMountGuardProgram runs the filter in a userspace VM over synthetic
-// syscalls, pinning exactly which calls it denies — the security-critical
-// logic, validated without needing the (privileged, locally-flaky) sandbox.
-func TestMountGuardProgram(t *testing.T) {
-	arch, ok := nativeAuditArch()
-	if !ok {
-		t.Skipf("no audit arch for GOARCH=%s", runtime.GOARCH)
-	}
-	vm, err := bpf.NewVM(mountGuardProgram(arch))
-	if err != nil {
-		t.Fatal(err)
-	}
-	run := func(nr int, a uint32, flags uint64) uint32 {
-		v, err := vm.Run(seccompData(nr, a, flags))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return uint32(v)
-	}
-	allow := uint32(unix.SECCOMP_RET_ALLOW)
-	deny := retErrnoEPERM
-	kill := uint32(unix.SECCOMP_RET_KILL_PROCESS)
-
-	cases := []struct {
-		name  string
-		nr    int
-		flags uint64
-		want  uint32
-	}{
-		// The four reveal vectors — deny.
-		{"umount2", unix.SYS_UMOUNT2, 0, deny},
-		{"move_mount", unix.SYS_MOVE_MOUNT, 0, deny},
-		{"open_tree", unix.SYS_OPEN_TREE, 0, deny},
-		{"mount MS_MOVE", unix.SYS_MOUNT, uint64(unix.MS_MOVE), deny},
-		{"mount MS_MOVE|MS_RDONLY", unix.SYS_MOUNT, uint64(unix.MS_MOVE | unix.MS_RDONLY), deny},
-		// Everything else — allow, so the dev box keeps its power.
-		{"mount MS_BIND", unix.SYS_MOUNT, uint64(unix.MS_BIND), allow},
-		{"mount no flags", unix.SYS_MOUNT, 0, allow},
-		{"read", unix.SYS_READ, 0, allow},
-		{"openat", unix.SYS_OPENAT, 0, allow},
-		{"unshare", unix.SYS_UNSHARE, 0, allow},
-		{"pivot_root", unix.SYS_PIVOT_ROOT, 0, allow},
-	}
-	for _, c := range cases {
-		if got := run(c.nr, arch, c.flags); got != c.want {
-			t.Errorf("%s: got %#x, want %#x", c.name, got, c.want)
-		}
-	}
-	// A syscall on a *different* arch (e.g. the i386 compat ABI, whose numbers
-	// differ) is killed — no ABI-confusion bypass of the block.
-	if got := run(unix.SYS_READ, arch^0xFF, 0); got != kill {
-		t.Errorf("foreign arch: got %#x, want kill %#x", got, kill)
-	}
-}
-
 // TestBackendSeccompProgram pins the backend block-list: every listed syscall
 // is EPERM'd, ordinary server syscalls are allowed, foreign arch is killed.
 func TestBackendSeccompProgram(t *testing.T) {
@@ -159,7 +105,7 @@ func TestBackendSeccompProgram(t *testing.T) {
 	if !ok {
 		t.Skipf("no audit arch for GOARCH=%s", runtime.GOARCH)
 	}
-	vm, err := bpf.NewVM(denyProgram(arch, backendDeny(), false))
+	vm, err := bpf.NewVM(denyProgram(arch, backendDeny()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +141,7 @@ func TestContainerSeccompProgram(t *testing.T) {
 	if !ok {
 		t.Skipf("no audit arch for GOARCH=%s", runtime.GOARCH)
 	}
-	vm, err := bpf.NewVM(denyProgram(arch, containerDeny(), false))
+	vm, err := bpf.NewVM(denyProgram(arch, containerDeny()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,8 +173,8 @@ func TestContainerSeccompProgram(t *testing.T) {
 	}
 }
 
-// TestMountGuardKernelInstall installs the real filter in a child process and
-// checks the kernel actually denies umount2 — no namespaces or privileges
+// TestMountGuardKernelInstall installs the real terminal guard in a child
+// process and checks the kernel answers each call it names as the guard says — no namespaces or privileges
 // needed (no_new_privs lets any process install a seccomp filter), so this
 // runs in normal CI unlike the full sandbox e2e.
 func TestMountGuardKernelInstall(t *testing.T) {
@@ -240,17 +186,16 @@ func TestMountGuardKernelInstall(t *testing.T) {
 	out, _ := cmd.CombinedOutput()
 	switch {
 	case bytes.Contains(out, []byte("GUARD-OK")):
-		// filter installed and denied umount2 — the real assertion.
+		// filter installed and every call answered — the real assertion.
 	case bytes.Contains(out, []byte("install:")), bytes.Contains(out, []byte("no_new_privs:")):
 		t.Skipf("environment won't let a process install a seccomp filter:\n%s", out)
 	default:
-		t.Fatalf("mount guard did not deny umount2 in a real process:\n%s", out)
+		t.Fatalf("the terminal guard did not answer as it says in a real process:\n%s", out)
 	}
 }
 
 // TestMountGuardChild is the child half of TestMountGuardKernelInstall: it
-// installs the guard, then umount2's a nonexistent path. Unfiltered that is
-// ENOENT; the filter turns it into EPERM.
+// installs the guard and makes each call.
 func TestMountGuardChild(t *testing.T) {
 	if os.Getenv("XBIN_GUARD_CHILD") != "1" {
 		t.Skip("child-only helper (spawned by TestMountGuardKernelInstall)")
@@ -260,15 +205,71 @@ func TestMountGuardChild(t *testing.T) {
 		fmt.Println("GUARD-FAIL no_new_privs:", err)
 		return
 	}
-	if err := installMountGuard(); err != nil {
+	if err := installTerminalGuard(true); err != nil {
 		fmt.Println("GUARD-FAIL install:", err)
 		return
 	}
-	if err := unix.Unmount("/xbin-guard-probe-nonexistent", 0); err == unix.EPERM {
-		fmt.Println("GUARD-OK")
-	} else {
-		fmt.Println("GUARD-FAIL umount2 not denied:", err)
+	// each call with arguments the kernel itself would refuse another way, so
+	// the errno says which of the two answered
+	var none [1]byte
+	null := uintptr(unsafe.Pointer(&none[0])) // an empty C string
+	sys := func(nr uintptr, a ...uintptr) unix.Errno {
+		var v [6]uintptr
+		copy(v[:], a)
+		_, _, e := unix.Syscall6(nr, v[0], v[1], v[2], v[3], v[4], v[5])
+		return e
 	}
+	bad := ^uintptr(0) // fd -1
+	checks := []struct {
+		name string
+		got  unix.Errno
+		want unix.Errno
+	}{
+		{"umount2", sys(unix.SYS_UMOUNT2, null, 0), unix.EPERM},                             // unfiltered: ENOENT
+		{"mount(MS_BIND)", sys(unix.SYS_MOUNT, null, null, 0, unix.MS_BIND, 0), unix.EPERM}, // unfiltered: ENOENT
+		{"mount(new filesystem)", sys(unix.SYS_MOUNT, null, null, null, 0, 0), unix.EPERM},  // unfiltered: ENOENT
+		{"mount_setattr", sys(unix.SYS_MOUNT_SETATTR, bad, null, 0, 0, 0), unix.EPERM},      // unfiltered: EINVAL/EBADF
+		{"open_tree", sys(unix.SYS_OPEN_TREE, bad, null, 0), unix.EPERM},                    // unfiltered: ENOENT
+		{"open_tree_attr", sys(unix.SYS_OPEN_TREE_ATTR, bad, null, 0, 0, 0), unix.EPERM},    // unfiltered: ENOENT, or ENOSYS before 6.15
+		{"move_mount", sys(unix.SYS_MOVE_MOUNT, bad, null, bad, null, 0), unix.EPERM},       // unfiltered: ENOENT
+		{"pivot_root", sys(unix.SYS_PIVOT_ROOT, null, null), unix.EPERM},                    // unfiltered: ENOENT
+		{"open_by_handle_at", sys(unix.SYS_OPEN_BY_HANDLE_AT, bad, 0, 0), unix.EPERM},       // unfiltered: EFAULT
+		{"fsopen", sys(unix.SYS_FSOPEN, null, 0), unix.ENOSYS},                              // unfiltered: ENODEV
+		{"fspick", sys(unix.SYS_FSPICK, bad, null, 0), unix.ENOSYS},                         // unfiltered: ENOENT
+		{"io_uring_setup", sys(unix.SYS_IO_URING_SETUP, 0, 0), unix.ENOSYS},                 // unfiltered: EFAULT/EINVAL
+		{"a call numbered past the ceiling", sys(terminalSyscallCeiling + 50), unix.ENOSYS}, // (an unknown number is ENOSYS anyway)
+		{"socket(AF_ALG)", sys(unix.SYS_SOCKET, unix.AF_ALG, unix.SOCK_SEQPACKET, 0), unix.EAFNOSUPPORT},
+		{"socket(AF_PACKET)", sys(unix.SYS_SOCKET, unix.AF_PACKET, unix.SOCK_RAW, 0), unix.EAFNOSUPPORT}, // unfiltered: EPERM
+		{"socket(AF_NETLINK, NETFILTER)", sys(unix.SYS_SOCKET, unix.AF_NETLINK, unix.SOCK_RAW, 12), unix.EPROTONOSUPPORT},
+	}
+	for _, c := range checks {
+		if c.got != c.want {
+			fmt.Printf("GUARD-FAIL %s: %v, want %v\n", c.name, c.got, c.want)
+			return
+		}
+	}
+	// and what a shell does all day is untouched
+	if e := sys(unix.SYS_MOUNT, null, null, 0, unix.MS_REC|unix.MS_PRIVATE, 0); e == unix.EPERM {
+		fmt.Println("GUARD-FAIL a propagation change is refused")
+		return
+	}
+	for _, fam := range []int{unix.AF_UNIX, unix.AF_INET, unix.AF_INET6} {
+		fd, err := unix.Socket(fam, unix.SOCK_STREAM, 0)
+		if err != nil && err != unix.EAFNOSUPPORT { // (a host without IPv6 says EAFNOSUPPORT itself)
+			fmt.Println("GUARD-FAIL socket family", fam, err)
+			return
+		}
+		if err == nil {
+			unix.Close(fd)
+		}
+	}
+	if fd, err := unix.Socket(unix.AF_NETLINK, unix.SOCK_RAW, unix.NETLINK_ROUTE); err != nil {
+		fmt.Println("GUARD-FAIL netlink route:", err)
+		return
+	} else {
+		unix.Close(fd)
+	}
+	fmt.Println("GUARD-OK")
 }
 
 // TestRestrictNSKernelInstall installs the ns-restrict filter in a child and
@@ -344,7 +345,7 @@ func TestNetProviderCaps(t *testing.T) {
 	if !ok {
 		t.Skipf("no audit arch for GOARCH=%s", runtime.GOARCH)
 	}
-	vm, err := bpf.NewVM(denyProgram(arch, backendDeny(), false))
+	vm, err := bpf.NewVM(denyProgram(arch, backendDeny()))
 	if err != nil {
 		t.Fatal(err)
 	}
