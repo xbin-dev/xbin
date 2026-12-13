@@ -174,10 +174,22 @@ func TestReadGuardRootFileRewrite(t *testing.T) {
 	must(err)
 	stdout, err := cmd.StdoutPipe()
 	must(err)
-	var out bytes.Buffer
-	cmd.Stderr = &out
+	// out is what the child printed, read here line by line; its stderr goes
+	// to a buffer of its own, which os/exec fills from another goroutine
+	// until Wait — one buffer for both was written from two goroutines at
+	// once, and now and then came out empty (seen as every assertion below
+	// failing at once, one run in a hundred on two cores).
+	var out, errOut bytes.Buffer
+	cmd.Stderr = &errOut
 	must(cmd.Start())
-	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	waited := false
+	wait := func() {
+		if !waited {
+			waited = true
+			_ = cmd.Wait()
+		}
+	}
+	defer func() { _ = cmd.Process.Kill(); wait() }()
 	sc := bufio.NewScanner(stdout)
 	ready := false
 	for !ready && sc.Scan() {
@@ -185,10 +197,11 @@ func TestReadGuardRootFileRewrite(t *testing.T) {
 		ready = sc.Text() == "REWRITE-READY"
 	}
 	if !ready {
+		wait()
 		if bytes.Contains(out.Bytes(), []byte("READGUARD-SKIP")) {
-			t.Skipf("child couldn't apply Landlock:\n%s", &out)
+			t.Skipf("child couldn't apply Landlock:\n%s%s", &out, &errOut)
 		}
-		t.Fatalf("child never installed the guard:\n%s", &out)
+		t.Fatalf("child never installed the guard:\n%s%s", &out, &errOut)
 	}
 	// As xbind does, outside the session, while it runs:
 	must(fsutil.WriteFileAtomic(filepath.Join(root, "replaced"), []byte("v2"), 0o644))
@@ -200,8 +213,9 @@ func TestReadGuardRootFileRewrite(t *testing.T) {
 	for sc.Scan() {
 		fmt.Fprintln(&out, sc.Text())
 	}
+	wait()
 	got := out.String()
-	t.Logf("child:\n%s", got)
+	t.Logf("child:\n%s%s", got, &errOut)
 	if !strings.Contains(got, "inplace=v2\n") {
 		t.Errorf("a root file rewritten in place (same inode) must stay readable, with its new content, in a session started before the write")
 	}
