@@ -199,6 +199,9 @@ type AgentOpen struct {
 	// home: a restart — the mode of the session it restarts: on the tile's
 	// fresh home it stays on it (home.go)
 	home string
+	// replaces: a restart — the session it ends first; admitted by the
+	// restart itself, or xbind's own (sessiontoken.go)
+	replaces *Session
 }
 
 // OpenAgentWith is OpenAgent with the sandbox pickers.
@@ -217,6 +220,10 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 	}
 	if err != nil || rel == "" || !p.CanTerminalTileVia(tile) {
 		return SessionInfo{}, 403, errors.New(noTerminalLevel)
+	}
+	ceil, err := m.tokenCeiling(p, a.replaces) // a session's own token: no more than its session has (sessiontoken.go)
+	if err != nil {
+		return SessionInfo{}, 403, err
 	}
 	// resume: reopen one of the caller's past sessions on this tile
 	// (history.go) — its provider, mode and name carry over; the agent must
@@ -279,16 +286,15 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 	if m.BxPath == "" {
 		return SessionInfo{}, 503, errors.New("agent sessions need the bx binary the daemon could not find at startup (build it: CGO_ENABLED=0 go build -o bin/bx ./cmd/bx, or set XBIN_BIN)")
 	}
-	o := m.openOptsFor(p, tile, cwd, normalizeNet(netMode), a.GPU, !a.NoAPI)
-	o.kind, o.vm = KindAgent, a.VM
-	o.origin = cmp.Or(p.Agent, a.origin) // a delegate's open; a restart keeps its session's (delegate.go)
-	if keepsHome(a.home) || (resumeFrom != nil && keepsHome(resumeFrom.Home)) {
-		// it restarts, or resumes, a session that ran on this tile's fresh
-		// home (or D245's copy, which became it): it stays there (its
-		// agent's own session files are there), whatever the rule says now
-		// — never the other way (home.go)
-		m.setHome(p, &o, m.homePlanFor(p, tile, true))
+	if a.replaces == nil { // (a restart was admitted before its session ended, or is xbind's own)
+		release, err := m.admitTokenOpen(p, nil) // a session token's limits (sessiontoken.go)
+		if err != nil {
+			return SessionInfo{}, tokenLimitCode(err), err
+		}
+		defer release()
 	}
+	a.Net = netMode // (a delegate's, as delegateOpen settled it)
+	o := m.agentOpts(p, tile, a, resumeFrom != nil && keepsHome(resumeFrom.Home), ceil)
 	if o.homeAsk = a.HomeAsk; o.homeAsk && o.home.ask { // nothing started: the client asks its person (D255)
 		return SessionInfo{}, 409, &NeedsHomeError{Question: o.home.trust}
 	}
@@ -335,6 +341,29 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 		m.Rename(s.ID, name)
 	}
 	return m.row(s), 200, nil
+}
+
+// agentOpts is the sandbox of an agent session p opens on tile: its
+// person's pickers, clamped to their grants (openOptsFor), its home — kept
+// on the tile's fresh home when it restarts or resumes a session that ran
+// on it (resumedFresh) — and, opened with a session's own token, no more
+// than ceil, the session the token was minted for, has (sessiontoken.go).
+func (m *Manager) agentOpts(p auth.Principal, tile string, a AgentOpen, resumedFresh bool, ceil *Session) openOpts {
+	o := m.openOptsFor(p, tile, a.Cwd, normalizeNet(a.Net), a.GPU, !a.NoAPI)
+	o.kind, o.vm = KindAgent, a.VM
+	o.origin = cmp.Or(p.Agent, a.origin) // a delegate's open; a restart keeps its session's (delegate.go)
+	if keepsHome(a.home) || resumedFresh {
+		// it restarts, or resumes, a session that ran on this tile's fresh
+		// home (or D245's copy, which became it): it stays there (its
+		// agent's own session files are there), whatever the rule says now
+		// — never the other way (home.go)
+		m.setHome(p, &o, m.homePlanFor(p, tile, true))
+	}
+	if ceil != nil {
+		m.capToMinter(p, &o, normalizeNet(a.Net), ceil)
+		o.byToken = p.TermRef
+	}
+	return o
 }
 
 // HarnessAllowed answers why an agent session of harness may not open on
@@ -489,7 +518,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		ID: id, Cwd: rel, tile: o.onTile(rel), Net: o.net, cmd: cmd, kind: KindAgent, agent: st, pgid: postStart == nil, vm: o.vm,
 		NetNote: o.netNote, Label: o.label, Scopes: o.scopes,
 		cleanup: cleanup, leaf: leaf, relay: rl, envKey: envKey, homeKey: o.homeKey, token: token,
-		baseOld: m.layerOutdated(envKey), gpu: o.gpu, api: o.api, target: o.target, part: o.part,
+		baseOld: m.layerOutdated(envKey), gpu: o.gpu, api: o.api, target: o.target, part: o.part, byToken: o.byToken,
 		origin: o.origin,
 		home:   sessionHome{plan: o.home, dir: o.launch.homeDir, enc: o.launch.enc},
 		born:   time.Now(), hub: termwire.NewHub(0), // no terminal socket: the hub keeps its activity clock

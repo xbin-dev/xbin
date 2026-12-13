@@ -81,6 +81,7 @@ type Session struct {
 	homeEnding bool
 	purpose    string // "" or PurposeSignin, fixed at start (purpose.go)
 	origin     string // "" or the sealed component that opened it for its person (delegate.go), fixed at start
+	byToken    string // the TermRef of the session token that opened it ("" = a person's own credential; sessiontoken.go), fixed at start
 
 	// hub is the session's side of the /ws/term wire: its scrollback, the
 	// attached sockets, the last activity (the reaper's clock) and the exit.
@@ -240,6 +241,7 @@ type Manager struct {
 	envHeld  map[string]bool        // component key → a live session holds its persistent layer
 	rmTree   func(dir string) error // tests: stands in for removeLayer's confined removal
 	parts    partState              // partition holds and opens in flight (partitionhold.go)
+	opens    tokenOpens             // the limits on what session tokens open (sessiontoken.go)
 	copies   homeCopies             // the fresh homes of people on tiles they haven't trusted (homefresh.go)
 	ended    endedSessions          // agent sessions that ended this boot leaving no transcript (agentended.go)
 	// judged counts the sweeps of running sessions (HomeSweep, the sign-in
@@ -399,6 +401,7 @@ type openOpts struct {
 	home       homePlan          // which home it mounts: the person's, or the tile's fresh home (home.go; openOptsFor)
 	homeAsk    bool              // the client asks which home first: no answer ⇒ NeedsHomeError, nothing started (D255)
 	origin     string            // "" or the sealed component opening it for its person (delegate.go)
+	byToken    string            // the TermRef of the session token opening it ("" = a person's own credential; sessiontoken.go)
 	llmOpts                      // its hold on the LLM connector, when it gets one (llmhook.go)
 }
 

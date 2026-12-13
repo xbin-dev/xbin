@@ -253,6 +253,37 @@ POST   /term/sessions             terminal-level on the tile (a shell's own
                                    takes (api false = code-only, no
                                    terminal token). Shells still open on
                                    /ws/term.
+                                   Opened with a shell's own token (bx
+                                   agent run in a terminal), the session
+                                   gets no more than that terminal has:
+                                   no net named, the terminal's scope
+                                   (not the person's default, which may
+                                   be wider); a scope the terminal
+                                   doesn't reach, the terminal's own
+                                   instead (offline when its person may
+                                   no longer have that one) — within it
+                                   are the same scope, none, one of the
+                                   tile owner's sets under the owner's
+                                   scope, and anything under host
+                                   networking (which a token itself is
+                                   never given); no GPU the terminal
+                                   hasn't (dropped, not refused); the
+                                   person's real home only where the
+                                   terminal has it; always the
+                                   restricted tier, an admin's terminal
+                                   too. The row's net/gpu say what it
+                                   got. 403 when that terminal has ended.
+                                   One terminal's token has at most 16 of
+                                   the sessions it opened open at a time
+                                   and opens at most 20 a minute (every
+                                   open past this request's own checks
+                                   counts, started or not; …/restart
+                                   too): one more is 429 {error, docs}
+                                   saying which limit — with Retry-After
+                                   for the per-minute one; end a session
+                                   (DELETE /term/sessions/<id>, bx agent
+                                   stop) for the other. A person's own
+                                   credential has neither limit.
                                    ?deployment=<name>: the session's target,
                                    fixed for its life (the primary's name
                                    follows the primary; a protected primary
@@ -388,7 +419,12 @@ POST   /term/sessions/<id>/restart
                                    and the session keeps running, when its
                                    harness is no longer allowed on the tile
                                    (D229): a restart would end it and could
-                                   not open it again.
+                                   not open it again. With a shell's own
+                                   token, the new session is that
+                                   terminal's like a new one (POST
+                                   /term/sessions), and the restart counts
+                                   against its limits: 429 past them, the
+                                   session still running.
                                    ?deployment=<name>: restart onto that
                                    target (the primary's name follows the
                                    primary; 403 a protected primary, 404

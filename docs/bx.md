@@ -1118,7 +1118,10 @@ target.
 §Agent sessions): `run` opens one on a tile (inside a tile's terminal the
 tile is implied and the terminal's own token is accepted for it — not
 inside an agent session's sandbox: an agent's token opens and drives no
-agent session, D97), sends the
+agent session, D97; the session then has no more than that terminal: its
+network scope unless `--net` names a narrower one, no GPU it hasn't, and
+at most 16 such sessions open per terminal, 20 started a minute — past
+either the command fails with the 429's reason), sends the
 prompt and follows the stream until the turn ends — exit 0 on `end_turn`,
 3 on a refusal or error, 130 when cancelled. Kill the client any time: the
 session keeps running, `bx agent attach <id>` replays it from the start

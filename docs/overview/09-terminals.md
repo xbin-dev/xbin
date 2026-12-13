@@ -732,6 +732,20 @@ What the agent gets:
   restricted session (D18/D17); one started from a shell's own token
   (`bx agent run` in a tile terminal) is restricted even for an admin —
   the terminal token is the tile's element principal, not the human.
+- **never more than the terminal it came from.** A session a shell's own
+  token opens is that terminal's: on the terminal's own tile; on the
+  terminal's network scope when none is named — not its person's
+  default, which may be wider — and never on one the terminal doesn't
+  reach (`--net internet` from a terminal on one of the org's sets runs
+  on that set; offline is always allowed, and so is one of the tile
+  owner's sets under the owner's network); with no GPU the terminal
+  hasn't; with its person's real home only when the terminal has it; with
+  no saved sign-in; and never with host networking. One terminal may
+  have **16** sessions it opened open at a time and open **20** a minute
+  (restarts count): past either, `429` says which — `bx agent ls` and
+  `bx agent stop <id>` free a slot. Sessions a person starts from xbin on
+  the web or the app have neither limit (their person's 32 apply, as to
+  every session).
 
 **How the Agent tab shows what the agent does.** Every tool call is a card
 titled by what the harness says it does — Claude's own description of a

@@ -30,15 +30,22 @@ func (m *Manager) RestartAgent(p auth.Principal, id, net, gpu string, api bool, 
 // refused one (403 a protected primary, 404 unknown, 400 not a name) leaves
 // the session running.
 func (m *Manager) RestartAgentOnto(p auth.Principal, id, net, gpu string, api bool, vm *bool, deployment string) (info SessionInfo, resumed bool, code int, err error) {
-	return m.RestartAgentSignin(p, id, net, gpu, api, vm, deployment, "")
+	return m.restartAgent(p, id, net, gpu, api, vm, deployment, "", false)
 }
 
 // RestartAgentSignin is RestartAgentOnto naming use, the saved sign-in its
 // person chose for this session on its own sign-in card ("": none named —
 // it keeps what it was opened with, signinRestart). Refused before the
 // session ends for anyone but the person themselves, and where the rule
-// keeps that sign-in out (signinbind.go, D267).
+// keeps that sign-in out (signinbind.go, D267). It is the API's restart: a
+// session token's counts against its limits (sessiontoken.go) — refused
+// before the session ends too — where xbind's own (RestartAgent, a
+// protected primary's: target.go) doesn't.
 func (m *Manager) RestartAgentSignin(p auth.Principal, id, net, gpu string, api bool, vm *bool, deployment, use string) (info SessionInfo, resumed bool, code int, err error) {
+	return m.restartAgent(p, id, net, gpu, api, vm, deployment, use, true)
+}
+
+func (m *Manager) restartAgent(p auth.Principal, id, net, gpu string, api bool, vm *bool, deployment, use string, asked bool) (info SessionInfo, resumed bool, code int, err error) {
 	s, st, err := m.agentOf(id)
 	if err != nil {
 		return SessionInfo{}, false, 404, err
@@ -77,7 +84,14 @@ func (m *Manager) RestartAgentSignin(p auth.Principal, id, net, gpu string, api 
 	if c, err := m.pickPartition(p, &probe, tile); err != nil { // a refusal leaves the session running too
 		return SessionInfo{}, false, c, err
 	}
-	m.partOpened(&probe)   // only a probe: the open below counts again
+	m.partOpened(&probe) // only a probe: the open below counts again
+	if asked {
+		release, err := m.admitTokenOpen(p, s) // a session token's limits: the session keeps running when they refuse (sessiontoken.go)
+		if err != nil {
+			return SessionInfo{}, false, tokenLimitCode(err), fmt.Errorf("this session keeps running: %w", err)
+		}
+		defer release()
+	}
 	brief := s.heldBrief() // the brief it holds for its person's sign-in goes with it (signinwait.go)
 
 	s.kill()
@@ -102,8 +116,9 @@ func (m *Manager) RestartAgentSignin(p auth.Principal, id, net, gpu string, api 
 	}
 	info, code, err = m.OpenAgentWith(p, AgentOpen{Cwd: s.Cwd, Net: net, GPU: gpu, NoAPI: !api, VM: inVM,
 		Provider: provider, Mode: mode, Name: name, Resume: resume, Options: options, Deployment: deployment, LLM: llm, Signin: signin, signinBy: by,
-		origin: s.origin,          // still the session the person's agent started (delegate.go)
-		home:   s.home.plan.mode}) // on the tile's fresh home it stays on it (home.go)
+		origin:   s.origin,         // still the session the person's agent started (delegate.go)
+		home:     s.home.plan.mode, // on the tile's fresh home it stays on it (home.go)
+		replaces: s})               // admitted above, or xbind's own; a session token's ceiling when its terminal is gone (sessiontoken.go)
 	if err == nil && brief != nil {
 		m.carryBrief(info.ID, *brief)
 	}

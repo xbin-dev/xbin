@@ -299,6 +299,14 @@ func agentOpenErr(w http.ResponseWriter, code int, err error) {
 		WriteError(w, code, err.Error(), "/docs/auth.md")
 		return
 	}
+	var lim *term.TokenLimitError
+	if errors.As(err, &lim) { // a terminal's token at its limits on the sessions it starts (term/sessiontoken.go): 429
+		if !lim.Live {
+			w.Header().Set("Retry-After", strconv.Itoa(lim.RetrySeconds()))
+		}
+		WriteError(w, http.StatusTooManyRequests, err.Error(), "/docs/protocol/agents.md")
+		return
+	}
 	apiErr(w, code, err.Error())
 }
 
