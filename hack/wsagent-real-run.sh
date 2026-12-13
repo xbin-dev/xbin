@@ -109,6 +109,8 @@ if [[ $bench -gt 0 ]]; then
     ws=$hd/journey-real/ws
     if [[ -d "$ws" && "$ws" == "$out"/harness/journey-real/ws ]]; then
       { grep -F " $ws/" /proc/self/mounts || true; } | cut -d' ' -f2 | while read -r m; do fusermount3 -uz "$m" 2> /dev/null || true; done
+      # (an encrypted home's volume holds a kernel overlay's work directory, mode 000: rm can't look into it)
+      chmod -R u+rwx -- "$ws/homes/.enc" 2> /dev/null || true
       rm -rf -- "$ws"
     fi
     [[ -f "$out/bench/run$n/journey-real-summary.json" ]] && cat "$out/bench/run$n/journey-real-summary.json"
