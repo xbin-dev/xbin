@@ -584,7 +584,7 @@ func (ag *Agent) toolThreadInspect(tc *threadCtx, args map[string]any) (string, 
 	if before <= 0 {
 		before = -1
 	}
-	msgs, err := ag.db.pageMessages(r.ID, before, pageLimit(args["limit"], 30, 100))
+	msgs, err := ag.db.pageMessages(r.ID, shownMsgs, before, pageLimit(args["limit"], 30, 100))
 	if err != nil {
 		return "", err
 	}
@@ -612,7 +612,7 @@ func (ag *Agent) toolThreadInspect(tc *threadCtx, args map[string]any) (string, 
 			fmt.Fprintf(&b, "[#%d %s] %s\n", m.Seq, m.Role, flat(m.Content, 800))
 		}
 	}
-	if first := msgs[0].Seq; ag.db.hasShownBefore(r.ID, first) {
+	if first := msgs[0].Seq; ag.db.hasShownBefore(r.ID, shownMsgs, first) {
 		fmt.Fprintf(&b, "older: thread_inspect {id: %d, before: %d}\n", r.ID, first)
 	}
 	return strings.TrimSpace(b.String()), nil

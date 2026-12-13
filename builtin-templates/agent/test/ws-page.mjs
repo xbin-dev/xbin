@@ -19,7 +19,12 @@
 //   - the session switcher: Main always there, new, rename, archive;
 //   - a compaction's line, and after how long when idleness did it (D317);
 //     the session shown said to the backend once per open (PUT /ws/prefs
-//     {lastSession}: what compacts a session idle past its mark).
+//     {lastSession}: what compacts a session idle past its mark);
+//   - the turns a compaction summarised stay readable (D322): paged in with
+//     the rest, dimmed as a whole (contrast measured, both themes), their
+//     cards at their lines, what waits still at the tail in full; the line
+//     says what it means and folds the summary the agent works from; an old
+//     question takes no answer.
 //
 //   node test/ws-page.mjs        (needs playwright + a chromium build)
 import { launch, checker } from './backend.mjs';
@@ -517,15 +522,18 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   ok('no page errors (a long conversation)', errors.length === 0, errors.join(' | '));
   await ctx.close();
 
-  // a compaction took the first turn: nothing older to load — its cards above the first row, what waits still at the bottom
+  // a compaction summarised the first turn: the page keeps it readable (D322) — its cards at their lines again, dimmed with
+  // it; what waits still at the bottom, in full
   const C = await openWs(browser, { sessions: one(), full: FULL, empty: EMPTY,
     views: { 1: { messages: [...first.map((x) => ({ ...x, compacted: true })), ...later(6)], steps: [{ id: 5, runId: 1, kind: 'compaction', detail: '{}', created: sec0 + 105 }] } }, cards: { 1: cards() } }, { width: 840 });
   await C.page.waitForSelector('.wsc-req[data-req="3"]');
   await C.page.waitForTimeout(300);
-  const top = { head: await keys(C.page, '.wsp-head [data-card]'), tail: await keys(C.page, '.wsp-tail [data-card]'), earlier: !!(await C.page.$('.wsp-earlier')),
-    first: await C.page.evaluate(() => { const h = document.querySelector('.wsp-head'); const r = document.querySelector('.wsp-main .bxc-row'); return !!(h && r && h.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING); }) };
-  ok('a compaction took their turn: the earlier cards above the first row, oldest first; what waits at the bottom', JSON.stringify(top.head) === '["ws:req:1","ws:agent:7","ws:req:2"]'
-    && JSON.stringify(top.tail) === '["ws:req:3"]' && !top.earlier && top.first, JSON.stringify(top));
+  const top = await C.page.evaluate(() => {
+    const where = (sel) => { const e = document.querySelector(sel); const row = e && e.closest('.bxc-row'); return !e ? 'none' : e.closest('.wsp-tail') ? 'tail' : e.closest('.wsp-head') ? 'head' : row ? `${row.dataset.k}${row.classList.contains('wsp-sum') ? ':dim' : ''}` : '?'; };
+    return { r1: where('.wsc-req[data-req="1"]'), a7: where('.wsc-agent[data-agent="7"]'), r2: where('.wsc-req[data-req="2"]'), r3: where('.wsc-req[data-req="3"]'), head: !!document.querySelector('.wsp-head') };
+  });
+  ok('a compaction summarised their turn: the decided cards at the end of it, dimmed with it; what waits at the bottom, not dimmed', top.r1 === 'm8:dim' && top.a7 === 'm8:dim' && top.r2 === 'm8:dim' && top.r3 === 'tail' && !top.head, JSON.stringify(top));
+  ok('…the call of the request that waits draws nothing where it was', !(await C.page.$('.bxc-row[data-k="cc9"] .bxc-tool')));
   await C.page.$eval('.wsp-main', (e) => { e.scrollTop = 0; });
   await shot(C.page, 'cards-head', null);
   ok('no page errors (compaction)', C.errors.length === 0, C.errors.join(' | '));
@@ -545,15 +553,187 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const { ctx, page, errors } = await openWs(browser, { sessions: fresh(SESSIONS), full: FULL, empty: EMPTY, views, cards: {} });
   const opened = async () => (await calls(page, 'PUT', /\/ws\/prefs$/)).map((c) => JSON.parse(c.body)).filter((b) => 'lastSession' in b).map((b) => b.lastSession);
   const lines = () => page.$$eval('.wsp-main .bxc-row', (rows) => rows.map((r) => r.innerText.replace(/\s+/g, ' ').trim()).filter((t) => /summarised|small/i.test(t)));
-  ok('an idle compaction says after how long, rounded to hours', (await lines()).join('|') === 'Earlier turns were summarised after 9 hours without activity', JSON.stringify(await lines()));
+  ok('an idle compaction says after how long, rounded to hours, and what it means for the reader (D322)', (await lines()).join('|') === 'Earlier turns were summarised after 9 hours without activity. Your agent now works from a summary of the dimmed turns above.', JSON.stringify(await lines()));
   ok('…and the session the page opened is said once (PUT /ws/prefs {lastSession})', JSON.stringify(await opened()) === '[1]', JSON.stringify(await opened()));
   await page.click('.wsp-sess');
   await page.click('.wsp-srow[data-session="2"] button');
   await until(async () => (await page.evaluate(() => window.wsAgentPage.testApi().sel)) === 2);
   await until(async () => (await opened()).length === 2);
   ok('picking another session says it once more', JSON.stringify(await opened()) === '[1,2]', JSON.stringify(await opened()));
-  ok('a compaction of the budget\'s says today\'s line, and the journal\'s idle skip draws nothing', await until(async () => (await lines()).join('|') === 'Earlier turns were summarised'), JSON.stringify(await lines()));
+  ok('a compaction of the budget\'s says today\'s line, and the journal\'s idle skip draws nothing', await until(async () => (await lines()).join('|') === 'Earlier turns were summarised. Your agent now works from a summary of the dimmed turns above.'), JSON.stringify(await lines()));
   ok('no page errors (idle compaction)', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+// ---- D322: the turns a compaction summarised stay readable, dimmed; the line says what it means --------------------
+// A session compacted for idleness: the first turns summarised (a plan, a tile agent's start and its agent, a call that
+// still waits, a question answered), the newest ~60 messages kept, the compaction's line, the person's return. The page
+// reads the newest 50 (with compacted=1): the line and the recent turns; "load earlier" brings the summarised ones.
+// WS_SHOTS=<dir> draws it at 840 and 420 px, dark and light.
+{
+  const shots = process.env.WS_SHOTS || '';
+  const shot = async (page, name, sel) => {
+    if (!shots) return;
+    for (const scheme of ['dark', 'light']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.waitForTimeout(150);
+      if (sel) await page.$eval(sel, (e) => e.scrollIntoView({ block: 'center' }));
+      await page.screenshot({ path: `${shots}/${name}-${scheme}.png` });
+    }
+    await page.emulateMedia({ colorScheme: 'dark' });
+  };
+  const sec0 = Math.floor(now / 1000) - 40000;
+  const m = (id, role, content, extra = {}) => ({ id, runId: 1, seq: id, role, content, created: sec0 + id * 10, ...extra });
+  const ms = (id) => (sec0 + id * 10) * 1000 + 500;
+  const said = 'The tile’s settings take a company name, a currency and the first month of the books. Its invoices list reads them, and so does the yearly report.';
+  const summarised = [
+    m(1, 'user', 'Make me a bookkeeping tile, and set the company name.', { context: { tile: 'apps/books', name: 'Books', connected: true } }),
+    m(2, 'assistant', 'Here is the plan.', { toolCalls: [call('p1', 'plan', { steps: [] })] }),
+    m(3, 'tool', 'The plan is in front of your person.', { toolCallId: 'p1', name: 'plan' }),
+    m(4, 'user', 'Go ahead'),
+    m(5, 'assistant', 'Starting the tile’s own agent to build it.', { toolCalls: [call('ts1', 'tile_agent_start', { tile: 'apps/books' })] }),
+    m(6, 'tool', 'Pending — request 1 waits for your person.', { toolCallId: 'ts1', name: 'tile_agent_start' }),
+    m(7, 'assistant', '', { toolCalls: [call('c9', 'tile_call', { tile: 'apps/books', method: 'PUT', path: '/settings' })] }),
+    m(8, 'tool', 'Pending — request 3 waits for your person\'s decision in xbin. Nothing has run.', { toolCallId: 'c9', name: 'tile_call' }),
+    m(9, 'assistant', 'Which name should the books show?', { reasoning: 'The person named no legal form.', reasoningMs: 2000, toolCalls: [call('a1', 'ask_user', { question: 'Which name should the books show?', choices: ['Acme Ltd', 'Acme Sp. z o.o.'] })] }),
+    m(10, 'tool', '(asked the user; awaiting their reply)', { toolCallId: 'a1', name: 'ask_user' }),
+    m(11, 'user', 'Acme Ltd'),
+    m(12, 'assistant', `Noted: Acme Ltd. ${said}`, { toolCalls: [call('s1', 'tile_status', { tile: 'apps/books' })] }),
+    m(13, 'tool', 'apps/books: running, version 3, no errors in the last hour', { toolCallId: 's1', name: 'tile_status' }),
+    m(14, 'user', '[workspace updates — 20:05 — xbin and tile agents reporting, not your person]\ntile agent #7 finished: the tile is built'),
+  ].map((x) => ({ ...x, compacted: true }));
+  const kept = [m(15, 'user', 'status?')];
+  for (let i = 0; i < 30; i++) kept.push(m(16 + 2 * i, 'assistant', `Looking at the bookkeeping tile, step ${i + 1}: its invoices, the ZUS view and the yearly totals.\n\nNothing there yet says what you typed is kept.`, { toolCalls: [call('t' + i, 'tile_agents', {})] }),
+    m(17 + 2 * i, 'tool', `Bookkeeping: idle (${i})`, { toolCallId: 't' + i, name: 'tile_agents' }));
+  kept.push(m(76, 'assistant', 'It is built, and its page looks right.'));
+  const back = Math.floor(now / 1000) - 60;
+  const newest = [m(78, 'user', 'where were we?', { created: back }), m(79, 'assistant', 'On the bookkeeping tile: it is built; the company name waits for your approval.', { created: back + 5 })];
+  const step = { id: 5, runId: 1, seq: 4, kind: 'compaction', detail: JSON.stringify({ messages: 14, reason: 'idle', idleMs: 9 * 3600e3 + 20 * 60e3, seq: 76 }), created: back - 2 };
+  const summary = { step: 5, id: 1, uptoSeq: 14, messages: 14, at: back - 2, text: '**What was asked.** A bookkeeping tile, and its company name set (#1).\n\n- The plan was shown and the person said go ahead (#4).\n- Tile agent #7 built `apps/books` (#13).\n- The name is **Acme Ltd** (#11); setting it waits as request 3.' };
+  const cards = { refusals: [], briefs: [],
+    plan: [{ text: 'Create the bookkeeping tile', kind: 'asks', state: 'done' }, { text: 'Set the company name', kind: 'asks', state: 'done' }],
+    requests: [
+      { id: 1, kind: 'session', ref: 'rq-1', callId: 'ts1', tile: 'apps/books', title: 'start a tile agent in apps/books', state: 'used', outcome: 'approved', createdMs: ms(5), decidedMs: ms(6), by: 'person', via: 'session', grant: 'once', result: 'tile agent #7 started in apps/books (Codex)' },
+      { id: 3, kind: 'call', ref: 'rq-3', callId: 'c9', tile: 'apps/books', title: 'Set the company name', method: 'PUT', path: '/settings', state: 'pending', createdMs: ms(7), expiresMs: now + 80000e3 }],
+    agents: [{ id: 7, session: 'ts-7', tile: 'apps/books', harness: 'codex', request: 1, callId: 'ts1', status: 'idle', waits: false, last: 'Built and verified the bookkeeping tile', startedMs: ms(6) }] };
+  const seed = { sessions: fresh(SESSIONS).slice(0, 1).map((s) => ({ ...s, status: 'idle', agents: 0, requests: 1 })), full: FULL, empty: EMPTY,
+    views: { 1: { messages: [...summarised, ...kept, ...newest], steps: [step], summaries: [summary] } }, cards: { 1: cards } };
+  const { ctx, page, errors } = await openWs(browser, seed, { width: 840, marked: true });
+  await page.waitForSelector('.wsp-compacted');
+  await page.waitForTimeout(300);
+  const reads = await calls(page, 'GET', /\/runs\/1\/view/);
+  ok('the page asks for the summarised turns too (compacted=1), a page at a time', reads.length >= 1 && reads.every((c) => /[?&]limit=50/.test(c.url) && /[?&]compacted=1/.test(c.url)), JSON.stringify(reads.map((c) => c.url)));
+  const line = await page.$eval('.wsp-compacted', (e) => ({ t: e.querySelector('.wsp-cl > span').textContent, btn: e.querySelector('.wsp-sumb').textContent.trim(), exp: e.querySelector('.wsp-sumb').getAttribute('aria-expanded'), dim: !!e.closest('.wsp-sum') }));
+  ok('opened: the line says after how long, and that the agent works from a summary of what is dimmed above', line.t === 'Earlier turns were summarised after 9 hours without activity. Your agent now works from a summary of the dimmed turns above.' && !line.dim, JSON.stringify(line));
+  ok('…with "Show the summary" beside it, folded', line.btn === 'Show the summary' && line.exp === 'false' && !(await page.$('.wsp-summary')), JSON.stringify(line));
+  const atEnd = await page.evaluate(() => { const m = document.querySelector('.wsp-main'); return m.scrollHeight - m.scrollTop - m.clientHeight < 4; });
+  ok('…at the bottom, the newest turn after the line; "load earlier" offered; nothing dimmed yet', atEnd && !!(await page.$('.wsp-earlier button')) && !(await page.$('.wsp-sum'))
+    && await page.$eval('.wsp-compacted', (l) => { const r = [...document.querySelectorAll('.wsp-main .bxc-row')].find((x) => /where were we/.test(x.textContent)); return !!r && !!(l.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING); }));
+  const waits = await page.evaluate(() => { const c = document.querySelector('.wsc-req[data-req="3"]'); return { tail: !!c?.closest('.wsp-tail'), dim: !!c?.closest('.wsp-sum'), live: c?.closest('.bxc-host')?.dataset.live || '' }; });
+  ok('the request that still waits — filed in a summarised turn — is at the bottom, in full, waiting', waits.tail && !waits.dim && waits.live === 'needs', JSON.stringify(waits));
+  await shot(page, 'keepturns-end-840', null);
+  // the summary the agent works from, folded behind the line
+  await page.click('.wsp-sumb');
+  const sum = await page.waitForSelector('.wsp-summary').then(() => page.$eval('.wsp-summary', (e) => ({ strong: [...e.querySelectorAll('strong')].map((x) => x.textContent), code: e.querySelector('code')?.textContent || '', li: e.querySelectorAll('li').length,
+    btn: document.querySelector('.wsp-sumb').textContent.trim(), exp: document.querySelector('.wsp-sumb').getAttribute('aria-expanded'), msg: !!e.closest('.bxc-msg') }))).catch((e) => ({ err: String(e) }));
+  ok('Show the summary: the summary the agent works from, as markdown under the line — not a message', sum.strong && sum.strong.includes('What was asked.') && sum.code === 'apps/books' && sum.li === 3 && !sum.msg, JSON.stringify(sum));
+  ok('…the button says Hide the summary', sum.btn === 'Hide the summary' && sum.exp === 'true', JSON.stringify(sum));
+  await shot(page, 'keepturns-summary-840', '.wsp-compacted');
+  // load earlier: the summarised turns, page by page, dimmed as a whole
+  for (let i = 0; i < 6 && !(await page.$('.wsp-main .bxc-row[data-k="m1"]')); i++) { await page.click('.wsp-earlier button'); await page.waitForTimeout(250); }
+  const rows = await page.$$eval('.wsp-main .bxc-row', (rs) => rs.map((r) => [r.dataset.k, r.classList.contains('wsp-sum')]));
+  const dimmed = rows.filter((r) => r[1]).map((r) => r[0]);
+  ok('load earlier reaches the summarised turns: the person\'s first message is back', rows.some((r) => r[0] === 'm1'), JSON.stringify(rows.slice(0, 8)));
+  ok('…each of their rows dimmed (one class), and none of the kept or newest ones', ['m1', 'm4', 'm11', 'm12', 'cs1', 'm14', 'r9'].every((k) => dimmed.includes(k)) && !rows.some((r) => r[1] && /^(m|c)(1[5-9]|[2-7]\d)$|^ct\d+$/.test(r[0])), JSON.stringify(dimmed));
+  const placed = await page.evaluate(() => {
+    const where = (sel) => { const e = document.querySelector(sel); const row = e && e.closest('.bxc-row'); return !e ? 'none' : e.closest('.wsp-tail') ? 'tail' : row ? `${row.dataset.k}${row.classList.contains('wsp-sum') ? ':dim' : ''}` : '?'; };
+    return { plan: where('.bxc-plan'), r1: where('.wsc-req[data-req="1"]'), a7: where('.wsc-agent[data-agent="7"]'), r3: where('.wsc-req[data-req="3"]'), head: !!document.querySelector('.wsp-head') };
+  });
+  // (the start's turn ends at the person's next message, their answer: after the question)
+  ok('…the finished plan in place of its call, the start and its tile agent at the end of their turn — dimmed with it; what waits still at the bottom', placed.plan === 'cp1:dim' && placed.r1 === 'ca1:dim' && placed.a7 === 'ca1:dim' && placed.r3 === 'tail' && !placed.head, JSON.stringify(placed));
+  const ask = await page.$eval('.bxc-row[data-k="ca1"] .bxc-ask', (e) => ({ t: e.textContent.replace(/\s+/g, ' ').trim(), btns: e.querySelectorAll('button:not([disabled])').length })).catch(() => null);
+  ok('…the answered question shows what was answered, and takes nothing more', ask && /answered by you/.test(ask.t) && /Acme Ltd/.test(ask.t) && ask.btns === 0, JSON.stringify(ask));
+  const works = await page.evaluate(() => {
+    const open = document.querySelector('.wsc-agent[data-agent="7"] .wsc-open'), copy = document.querySelector('.bxc-row[data-k="m12"] .bxc-act');
+    return { open: !!open && !open.disabled && getComputedStyle(open).opacity === '1', copy: !!copy && !copy.disabled, tool: !!document.querySelector('.bxc-row.wsp-sum details.bxc-tool > summary') };
+  });
+  ok('…what still works there keeps working: the tile agent\'s Open, Copy on an answer, a tool row that unfolds', works.open && works.copy && works.tool, JSON.stringify(works));
+  await page.click('.bxc-row.wsp-sum[data-k="cs1"] details.bxc-tool > summary');
+  ok('…and it does unfold: what the call returned', await until(async () => /no errors in the last hour/.test(await text(page, '.bxc-row[data-k="cs1"]'))), await text(page, '.bxc-row[data-k="cs1"]'));
+  // contrast of what is dimmed, measured on what it is drawn on, in both themes
+  const contrast = () => page.evaluate(() => {
+    const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; };
+    const lum = ({ r, g, b }) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const bg = (e) => { for (let x = e; x; x = x.parentElement) { const c = rgb(getComputedStyle(x).backgroundColor); if (c.a > 0.5) return c; } return { r: 255, g: 255, b: 255 }; };
+    const ratio = (e) => { const a = lum(rgb(getComputedStyle(e).color)), b = lum(bg(e)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+    const pick = { user: '.bxc-row.wsp-sum[data-k="m1"] .bxc-text', answer: '.bxc-row.wsp-sum[data-k="m12"] .bxc-md p', thought: '.bxc-row.wsp-sum[data-k="r9"] .bxc-thought summary',
+      plan: '.bxc-row.wsp-sum .bxc-plan .bxc-pt', tool: '.bxc-row.wsp-sum .bxc-tool .bxc-title', agent: '.bxc-row.wsp-sum .wsc-agent .wsc-last', meta: '.bxc-row.wsp-sum .wsc-req[data-req="1"] .wsc-muted',
+      normal: '.bxc-row[data-k="m79"] .bxc-md p' };
+    return Object.fromEntries(Object.entries(pick).map(([k, sel]) => { const e = document.querySelector(sel); return [k, e ? { ratio: Math.round(ratio(e) * 100) / 100, color: getComputedStyle(e).color } : null]; }));
+  });
+  for (const scheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(150);
+    const c = await contrast();
+    const low = Object.entries(c).filter(([, v]) => !v || v.ratio < 4.5);
+    ok(`[${scheme}] the dimmed text is 4.5:1 or more on what it is drawn on — the person's words, an answer, a thought, the plan, a tool row, a tile agent's line, a card's meta`, low.length === 0, JSON.stringify(c));
+    ok(`[${scheme}] …and visibly quieter than the newest turn's text`, c.answer && c.normal && c.answer.color !== c.normal.color, JSON.stringify({ answer: c.answer, normal: c.normal }));
+  }
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.$eval('.wsp-compacted', (e) => e.scrollIntoView({ block: 'end' }));
+  await page.waitForTimeout(100);
+  await shot(page, 'keepturns-line-840', null);
+  await page.$eval('.bxc-plan', (e) => e.scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(100);
+  await shot(page, 'keepturns-summarised-840', null);
+  if (shots) {
+    await page.setViewportSize({ width: 420, height: 900 });
+    await page.waitForTimeout(200);
+    await page.$eval('.bxc-plan', (e) => e.scrollIntoView({ block: 'start' }));
+    await shot(page, 'keepturns-summarised-420', null);
+    await page.$eval('.wsp-compacted', (e) => e.scrollIntoView({ block: 'center' }));
+    await shot(page, 'keepturns-summary-420', null);
+    await page.$eval('.wsp-main', (e) => { e.scrollTop = e.scrollHeight; });
+    await page.waitForTimeout(150);
+    await shot(page, 'keepturns-end-420', null);
+  }
+  ok('NO GRANT on the page (D322)', (await grants(page)).length === 0, (await grants(page)).join(', '));
+  ok('no page errors (summarised turns)', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+  if (shots) {
+    // (for the look: a compaction that kept little — /compact keeps six messages — the summarised turns right above the line)
+    const short = { ...seed, views: { 1: { messages: [...summarised, kept[0], kept[kept.length - 1], ...newest], steps: [step], summaries: [summary] } } };
+    for (const width of [840, 420]) {
+      const L = await openWs(browser, fresh(short), { width, marked: true });
+      await L.page.waitForSelector('.wsp-compacted');
+      await L.page.$eval('.wsp-compacted', (e) => e.scrollIntoView({ block: 'end' }));
+      await L.page.waitForTimeout(150);
+      await shot(L.page, `keepturns-line-summarised-${width}`, null);
+      await L.ctx.close();
+    }
+  }
+}
+{
+  // a question nobody answered, in turns since summarised (the tile agents kept reporting overnight): drawn as asked,
+  // its choices inert — no answer is taken for it, nothing says it waits
+  const sec0 = Math.floor(now / 1000) - 40000;
+  const m = (id, role, content, extra = {}) => ({ id, runId: 1, seq: id, role, content, created: sec0 + id * 10, ...extra });
+  const U = '[workspace updates — 03:10 — xbin and tile agents reporting, not your person]\n';
+  const msgs = [m(1, 'user', 'Set up invoicing.'),
+    m(2, 'assistant', 'Which currency should invoices use?', { toolCalls: [call('q1', 'ask_user', { question: 'Which currency should invoices use?', choices: ['PLN', 'EUR'] })] }),
+    m(3, 'tool', '(asked the user; awaiting their reply)', { toolCallId: 'q1', name: 'ask_user' }),
+    m(4, 'user', U + 'tile agent #2 reports: tests pass'), m(5, 'assistant', 'Noted the tile agent\'s report.')].map((x) => ({ ...x, compacted: true }))
+    .concat([m(6, 'user', U + 'tile agent #2 is idle'), m(7, 'assistant', 'Waiting for your answer on the currency.')]);
+  const step = { id: 9, runId: 1, seq: 1, kind: 'compaction', detail: JSON.stringify({ messages: 5, reason: 'idle', idleMs: 7 * 3600e3, seq: 7 }), created: sec0 + 75 };
+  const cards = { requests: [], agents: [], briefs: [], plan: [], refusals: [], ask: { callId: 'q1', kind: 'choices', question: 'Which currency should invoices use?', choices: ['PLN', 'EUR'] } };
+  const { ctx, page, errors } = await openWs(browser, { sessions: fresh(SESSIONS).slice(0, 1).map((s) => ({ ...s, status: 'idle', agents: 0, requests: 0 })), full: FULL, empty: EMPTY,
+    views: { 1: { messages: msgs, steps: [step], summaries: [{ step: 9, id: 1, uptoSeq: 5, messages: 5, at: sec0 + 75, text: 'The currency question is open (#2).' }] } }, cards: { 1: cards } });
+  await page.waitForSelector('.bxc-row[data-k="cq1"] .bxc-ask');
+  const q = await page.$eval('.bxc-row[data-k="cq1"]', (r) => ({ dim: r.classList.contains('wsp-sum'), live: [...r.querySelectorAll('button, input')].filter((b) => !b.disabled).map((b) => b.textContent.trim() || b.value),
+    opts: r.querySelectorAll('.bxc-opt').length, t: r.textContent.replace(/\s+/g, ' ').trim() }));
+  ok('a question asked in a summarised turn and never answered: drawn as it was asked, dimmed, every control inert', q.dim && q.opts === 2 && q.live.length === 0 && /Which currency/.test(q.t) && !/cancelled/.test(q.t), JSON.stringify(q));
+  ok('…the composer does not take an answer for it, and offers no quick replies', (await page.$eval('bx-chat-composer textarea', (t) => t.placeholder)) !== 'Or type your answer…' && !(await page.$('.wsc-replies')));
+  ok('no page errors (an old question)', errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 

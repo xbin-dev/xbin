@@ -23,18 +23,28 @@ export class Session {
    * @param {string} base  this backend's prefix (/api/<self>)
    * @param {object} on    {change(), runs(), gone(id, movedTo?, row?), lost?(id), event(ev), reset(), frame?(fn)} — the
    *                       page repaints on change; the conversation list takes every event
-   * @param {object} opts  {deltas, page}: stream drafts as deltas (API.md "Deltas"), and
+   * @param {object} opts  {deltas, page, compacted}: stream drafts as deltas (API.md "Deltas"), and
    *                       read the open conversation's view in pages of `page` messages
    *                       (API.md "Paging the view"; loadOlder() reads the next older one,
    *                       keep() lets go of what lies far from the reader, loadNewer()
    *                       reads it back). Off by default (whole views, full drafts);
-   *                       both of this tile's views turn them on.
+   *                       both of this tile's views turn them on. `compacted` (D322):
+   *                       compacted messages are shown messages too, flagged — the pages
+   *                       ask for them (`compacted=1`), they count where a page's size is
+   *                       counted, and every block the fold makes of one says
+   *                       `summarised`; a compaction the stream reports reads the held
+   *                       pages again, so they arrive flagged. Off by default: the
+   *                       template's own page and its native view leave them out; the
+   *                       workspace agent's page turns it on.
    */
   constructor(base, on, opts = {}) {
     this.on = on;
     this.base = base;
     this.deltas = !!opts.deltas;
     this.pageSize = Math.max(0, Math.floor(Number(opts.page) || 0));
+    this.keepCompacted = !!opts.compacted;
+    // a message a page holds and counts (API.md "Paging the view"): with keepCompacted, a compacted one too
+    this.shownMsg = this.keepCompacted ? shownWithCompacted : shown;
     this.thumbs = new Map(); // "run:path" → object URL ('' while loading)
     this.sel = null;
     this.views = new Map();  // run id → view (GET /runs/{id}/view, kept current)
@@ -99,6 +109,9 @@ export class Session {
     this.changed();
   }
 
+  // cq: what a page read adds to ask for the compacted messages too (keepCompacted; D322).
+  cq() { return this.keepCompacted ? '&compacted=1' : ''; }
+
   // liveOf: the stream of the home run id lives in.
   liveOf(id) { return this.liveG && homeOf(id) === 'global' ? this.liveG : this.live; }
 
@@ -129,12 +142,13 @@ export class Session {
   // a reset or resync re-reads what is held instead (reread). limit: a page
   // of another size (a coding agent's card reads its child's newest few).
   async fetchView(id, { paged = !!this.pageSize && id === this.sel, limit = this.pageSize } = {}) {
-    const v = await api(`/runs/${id}/view${paged ? `?limit=${limit || 50}` : ''}`);
+    const v = await api(`/runs/${id}/view${paged ? `?limit=${limit || 50}${this.cq()}` : ''}`);
     v.messages = v.messages || [];
     v.steps = v.steps || [];
     v.links = v.links || [];
     v.queued = v.queued || [];
     v.paged = paged;
+    if (this.keepCompacted) { v.keepCompacted = true; v.summaries = v.summaries || []; }
     v.below = [];       // pages let go below what is held ({from, n}: first message seq, shown messages), oldest first
     v.detached = false; // the live tail is among them: live messages are counted (fresh), not held
     v.fresh = 0;
@@ -156,7 +170,7 @@ export class Session {
     this.loading.add(key);
     try {
       const before = v.nextBefore;
-      const p = await api(`/runs/${id}/view?limit=${this.pageSize}&before=${before}`);
+      const p = await api(`/runs/${id}/view?limit=${this.pageSize}&before=${before}${this.cq()}`);
       if (this.views.get(id) !== v || v.nextBefore !== before) return; // re-read, or let go, meanwhile
       merge(v, [p]);
       v.hasOlder = !!p.hasOlder;
@@ -180,7 +194,7 @@ export class Session {
     v.held = [];
     const [c, next] = v.below;
     try {
-      const pages = next ? [await api(`/runs/${id}/view?limit=${c.n}&before=${next.from}`)] : await this.pagesDownTo(id, null, c.from);
+      const pages = next ? [await api(`/runs/${id}/view?limit=${c.n}&before=${next.from}${this.cq()}`)] : await this.pagesDownTo(id, null, c.from);
       if (this.views.get(id) !== v || v.below[0] !== c) return false;
       merge(v, pages, (m) => m.seq >= c.from && (!next || m.seq < next.from));
       v.below.shift();
@@ -202,7 +216,7 @@ export class Session {
     const pages = [];
     let before = top;
     for (let i = 0; i < 40; i++) {
-      const p = await api(`/runs/${id}/view?limit=${this.pageSize}${before != null ? `&before=${before}` : ''}`);
+      const p = await api(`/runs/${id}/view?limit=${this.pageSize}${before != null ? `&before=${before}` : ''}${this.cq()}`);
       pages.push(p);
       const ms = p.messages || [];
       if (!p.hasOlder || !ms.length || ms[0].seq <= to) break;
@@ -243,17 +257,17 @@ export class Session {
   async readAgain(id) {
     const v = this.views.get(id);
     if (!v || !v.paged || !this.pageSize) return this.fetchView(id, { paged: false });
-    const held = v.messages.filter(shown);
+    const held = v.messages.filter(this.shownMsg);
     const to = v.hasOlder && held.length ? held[0].seq : -1;
     const top = v.detached && v.below.length ? v.below[0].from : null;
     const pages = await this.pagesDownTo(id, top, to);
     if (this.views.get(id) !== v) return v;
-    const nv = { ...pages[0], messages: [], steps: [], links: [], messageFiles: {} };
+    const nv = { ...pages[0], messages: [], steps: [], links: [], messageFiles: {}, ...(this.keepCompacted ? { summaries: [], keepCompacted: true } : {}) };
     nv.queued = nv.queued || [];
     merge(nv, pages);
     const last = pages[pages.length - 1];
     Object.assign(nv, { paged: true, hasOlder: !!last.hasOlder, nextBefore: last.nextBefore, below: v.below, detached: v.detached, fresh: v.fresh });
-    if (to >= 0) cutOlder(nv, to); // the last page reached below what was held
+    if (to >= 0) cutOlder(nv, to, this.shownMsg); // the last page reached below what was held
     this.views.set(id, nv);
     this.runs.set(id, { ...(this.runs.get(id) || {}), ...nv.run });
     for (const d of nv.drafts || []) if (!(this.deltas && this.drafts.has(d.run))) this.drafts.set(d.run, draftOf(d));
@@ -309,14 +323,14 @@ export class Session {
       let i = lo;
       while (i > 0 && seqOf.get(blocks[i].id) == null) i--;
       const s = seqOf.get(blocks[i].id);
-      if (i > 0 && s != null && count(v, (m) => m.seq < s) >= this.pageSize) went = this.dropOlder(id, s);
+      if (i > 0 && s != null && count(v, (m) => m.seq < s, this.shownMsg) >= this.pageSize) went = this.dropOlder(id, s);
     }
     if (canDetach && hi > 0 && hi < blocks.length) {
       // at the first message below hi none of whose blocks is above it
       let top = -Infinity, s = null;
       for (let i = 0; i < hi; i++) { const q = seqOf.get(blocks[i].id); if (q != null && q > top) top = q; }
       for (let i = hi; i < blocks.length && s == null; i++) { const q = seqOf.get(blocks[i].id); if (q != null && q > top) s = q; }
-      if (s != null && count(v, (m) => m.seq >= s) >= this.pageSize) went = this.dropNewer(id, s) || went;
+      if (s != null && count(v, (m) => m.seq >= s, this.shownMsg) >= this.pageSize) went = this.dropNewer(id, s) || went;
     }
     return went;
   }
@@ -326,7 +340,7 @@ export class Session {
   // back (loadOlder). A cut at a call's result is refused.
   dropOlder(id = this.sel, seq) {
     const v = this.views.get(id);
-    if (!v || !v.paged || !cutOlder(v, seq)) return false;
+    if (!v || !v.paged || !cutOlder(v, seq, this.shownMsg)) return false;
     this.changed();
     return true;
   }
@@ -337,12 +351,12 @@ export class Session {
   dropNewer(id = this.sel, seq) {
     const v = this.views.get(id);
     if (!v || !v.paged || !this.pageSize) return false;
-    const cut = v.messages.find((m) => m.seq >= seq && shown(m));
+    const cut = v.messages.find((m) => m.seq >= seq && this.shownMsg(m));
     if (!cut || cut.role === 'tool') return false;
     const pages = [];
     let cur = null;
     for (const m of v.messages) {
-      if (m.seq < cut.seq || !shown(m)) continue;
+      if (m.seq < cut.seq || !this.shownMsg(m)) continue;
       if (!cur || (cur.n >= this.pageSize && m.role !== 'tool')) pages.push(cur = { from: m.seq, n: 0 });
       cur.n++;
     }
@@ -404,6 +418,7 @@ export class Session {
         break;
       case 'message': case 'step':
         if (v) this.take(v, ev);
+        if (v && ev.type === 'step' && this.keepCompacted && folded(d)) this.reread(ev.run).then(() => this.changed()).catch(() => {}); // (D322)
         break;
       case 'inbox':
         if (v) v.queued = d.queued || [];
@@ -470,7 +485,7 @@ export class Session {
     const i = v.messages.findIndex((m) => m.id === d.id);
     if (i >= 0) { v.messages[i] = { ...v.messages[i], ...d }; return; }
     if (v.paged && v.hasOlder && v.messages.length && d.seq < v.messages[0].seq) return;
-    const counted = shown(d) && d.role !== 'tool';
+    const counted = this.shownMsg(d) && d.role !== 'tool';
     if (v.detached) {
       if (counted) v.fresh++;
       return;
@@ -570,8 +585,8 @@ export class Session {
     const blocks = this.blocks(this.sel, v);
     return {
       run: v.run, chain: v.chain, blocks, activity: v.detached ? '' : activity(v, blocks), conn: this.conn,
-      // a page leaves compacted messages out and counts them instead
-      olderHidden: v.paged ? (v.compacted || 0) > 0 : v.messages.some((m) => m.compacted && m.role !== 'system'),
+      // a page leaves compacted messages out and counts them instead (with keepCompacted they are shown: nothing is hidden)
+      olderHidden: this.keepCompacted ? false : v.paged ? (v.compacted || 0) > 0 : v.messages.some((m) => m.compacted && m.role !== 'system'),
       hasOlder: !!v.hasOlder,
       hasNewer: !!(v.below && v.below.length), detached: !!v.detached, fresh: v.fresh || 0,
     };
@@ -710,11 +725,14 @@ function upsert(list, item) {
 
 // What a page holds of the transcript; the rest of a view is the run's state.
 const TRANSCRIPT = new Set(['messages', 'steps', 'links', 'messageFiles', 'hasOlder', 'nextBefore', 'compacted', 'linkCount',
-  'paged', 'below', 'detached', 'fresh', 'held']);
-// shown: a message a page may hold (API.md "Paging the view").
+  'paged', 'below', 'detached', 'fresh', 'held', 'summaries', 'keepCompacted']);
+// shown: a message a page may hold (API.md "Paging the view"); shownWithCompacted: one a page with compacted=1 holds (D322).
 const shown = (m) => m.role !== 'system' && !m.compacted;
+const shownWithCompacted = (m) => m.role !== 'system';
+// folded: a compaction step that folded messages into a summary (its detail's `messages`) — what moves rows into the summarised part
+const folded = (s) => s && s.kind === 'compaction' && (() => { try { return (JSON.parse(s.detail || '{}') || {}).messages > 0; } catch { return false; } })();
 const bySeq = (a, b) => a.seq - b.seq || a.id - b.id;
-const count = (v, f) => v.messages.reduce((n, m) => n + (shown(m) && f(m) ? 1 : 0), 0);
+const count = (v, f, sh = shown) => v.messages.reduce((n, m) => n + (sh(m) && f(m) ? 1 : 0), 0);
 
 // merge folds pages into a view: messages (those `keep` passes) and links
 // upsert by id, steps are added once, message files join; messages stay in
@@ -725,15 +743,17 @@ function merge(v, pages, keep = () => true) {
     for (const s of p.steps || []) if (!v.steps.some((x) => x.id === s.id)) v.steps.push(s);
     for (const l of p.links || []) upsert(v.links, l);
     v.messageFiles = { ...(p.messageFiles || {}), ...(v.messageFiles || {}) };
+    // what each compaction step folded its messages into (a page with compacted=1; D322), by the step's id
+    if (p.summaries && v.summaries) for (const x of p.summaries) { const i = v.summaries.findIndex((y) => y.step === x.step); if (i >= 0) v.summaries[i] = x; else v.summaries.push(x); }
   }
   for (let i = 1; i < v.messages.length; i++) if (bySeq(v.messages[i - 1], v.messages[i]) > 0) { v.messages.sort(bySeq); break; }
 }
 
 // cutOlder: v without its messages before the shown message at or after
 // seq, and the steps before that one's time (a cut at a call's result is
-// refused: false).
-function cutOlder(v, seq) {
-  const first = v.messages.find((m) => m.seq >= seq && shown(m));
+// refused: false). sh: what is shown (Session.shownMsg).
+function cutOlder(v, seq, sh = shown) {
+  const first = v.messages.find((m) => m.seq >= seq && sh(m));
   if (!first || first.role === 'tool' || !v.messages.some((m) => m.seq < first.seq)) return false;
   v.messages = v.messages.filter((m) => m.seq >= first.seq);
   v.steps = v.steps.filter((s) => s.created >= first.created);

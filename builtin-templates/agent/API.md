@@ -743,7 +743,7 @@ background tab doesn't keep a partition running.
 | `POST /ask` | `{text, class?, toolset?, model?, effort?, hold?, draft?, files?, share?}` | a quick ask: a run titled from `text`, `kind:"quick"`, driven immediately (`hold`, `draft`: see Attachments; `class`: see **Agent classes**; `effort`: its reasoning effort, §Reasoning effort under **Config, models, features**; `share` — `{visibility: "team", teamRole}` and/or `{members: [{user, role}]}` — shares it at once, as the sharing routes below would right after; not with `draft`) |
 | `PUT /ask/upload?draft=&name=` | raw bytes, the file's own `Content-Type` | attach a file to a new ask before it exists (a native app's upload at home): into the run held for the draft key `{path, mime, bytes, binary, run}` — see Attachments |
 | `GET /runs/{id}` | — | run detail: `{run, messages, steps, memory, config, class, files, draft, messageFiles, slots, queued}` (`class`: the conversation's class, see **Agent classes**) (`draft` = live streaming text; `files` is session-file METADATA only; `messageFiles` = `{msgId: [path…]}`, the files each user message carried; `slots` = `{active, limit}` model calls in flight; `queued` = messages not yet delivered) |
-| `GET /runs/{id}/view` | — | the run as the chat draws it, plus a stream cursor — see **The live view**. `?limit=&before=` pages it, newest first — see **Paging the view** |
+| `GET /runs/{id}/view` | — | the run as the chat draws it, plus a stream cursor — see **The live view**. `?limit=&before=` pages it, newest first, and `&compacted=1` puts the compacted messages in the pages too — see **Paging the view** |
 | `GET /stream?run=&since=` · `GET /runs/{id}/stream?since=` | — | SSE: run-list changes plus the whole tree of `run` — see **The live view**. `&deltas=1`: draft text and tool-call arguments as appended pieces |
 | `DELETE /runs/{id}` | — | delete a run, its history, and every subagent run below it. A conversation's sandbox jobs still running are killed in the background (§The coding tools); its sandboxes stay |
 | `POST /runs/{id}/message` | `{text, files?, clientId?}` | send a user message → `{inboxId, queued}`. An idle, finished or failed run starts a new turn; a working run gets it at its next step (`queued:true`). A retried post with the same `clientId` is stored once. `files` names session files (normally just uploaded) the message carries — each must exist, or **400** and nothing is written. `text` may be empty when `files` is not. A workspace agent's session also takes `context` (§Workspace mode); anywhere else it is ignored |
@@ -904,6 +904,33 @@ On `reset` or `resync`, drop the older pages and re-read the newest. When
 older pages exist, the first message you hold is not the run's first: a
 subagent's first user message (its task) and a run's opening message are
 only in the oldest page.
+
+**Compacted messages too: `&compacted=1`** (D322). A reader that keeps the
+turns a compaction summarised readable — the workspace agent's page —
+adds `compacted=1` to every page it reads (`0` or no parameter: as above;
+anything else is **400**). Its pages hold every message but the stored
+system prompt, compacted ones among them in `seq` order and flagged as their
+rows are (`compacted: true`), by the same rules: `limit` and `before`
+count them, a page still never starts with a tool result, `hasOlder` is
+true until the run's first message, and `steps`, `links` and
+`messageFiles` follow the page's span as above. `compacted` still counts
+them. Each page also carries `summaries` — `[{step, id, uptoSeq, messages,
+at, text}]`, one for each compaction step of the page that folded messages
+into a summary (`step` is that step's `id`; `uptoSeq` the last message it
+folded; `text` the summary the agent worked from after it — each one
+merges the one before, so the newest is what it works from now). A step
+that only masked has none. What a compacted message shows is what was said
+and returned: compaction never rewrites a row, and a masked tool result
+(`masked: true`) keeps its content — the model alone is shown the stub.
+On the whole view (no `limit` or `before`), which holds the compacted
+messages already, `compacted=1` adds `summaries` for all of its steps. The
+option changes what a page reads, never what the model is sent, and the
+summaries are read under the view's own guard: whoever may read the
+conversation. Without it every page is byte for byte what it was. A
+compaction that happens while a page is open is said by its `step` event
+(`kind: "compaction"`, its detail's `messages`); the stream carries no
+`message` events for the rows it compacted, so such a reader reads the
+pages it holds again on that step (`model/session.js` does).
 
 ### Thumbnails
 
@@ -4195,14 +4222,20 @@ beside them are the model's, and neither is parsed out of the other.
   where it waited. Without a call in view, the turn it follows in time.
   A card whose line isn't held — the transcript is paged (the page reads
   the newest 50 messages first) and its turn is on an earlier page, or a
-  compaction took it — and that no held line precedes is an earlier card:
+  compaction took it from a reader that leaves compacted messages out (the
+  page keeps them, D322) — and that no held line precedes is an earlier card:
   it is drawn above the first row while the transcript's start is on
   screen, and nowhere while "load earlier" is offered; once the page that
   holds its line is loaded it sits at its turn's end. Only what still waits
   for the person keeps the tail whatever its age: a request `pending`,
   `proposed` or to try again (`retry`), a brief `draft` or `asked`, a tile
   agent that waits for its person. A decided card never reappears at the
-  bottom after a reload.
+  bottom after a reload. Lines a compaction summarised (D322) are held
+  lines for what is decided — its card sits at its turn's end there, dimmed
+  with it — and not for what waits: that is placed as if they weren't
+  there, so it keeps the tail in full; the plan at work is never set in one
+  (its first call kept verbatim, else the tail), and a question asked in
+  one that nobody answered takes no answer (drawn as asked, inert).
 - **A tile agent's card** (`cards.agents[]`): nothing on it is this
   backend's own knowledge of coding agents. `status` (`starting` \|
   `running` \| `idle` \| `ended` \| `failed` \| `stopped`), `turn` (the
@@ -4400,6 +4433,25 @@ sentences beside them; the
 empty state (`/ws/empty`: a starter fills the composer, never sends);
 the notebook; and the kit's composer with the context chip. The words are
 `ws/words.js`; the choices the owner hasn't settled are its `CHOICES`.
+**Summarised turns stay readable** (D322). The page's session is made
+with `compacted` (`createStore({summarised: true})`): it reads its pages
+with `compacted=1` (§Paging the view), "load earlier" reaches the turns a
+compaction summarised page by page like any earlier messages, and every
+block the fold makes of a compacted message carries `summarised` — a
+person's message, the agent's text, its thinking, a call and its result.
+Such a row is dimmed as a whole (one class on the kit's row, `wsp-sum`:
+the text in the muted colour, what was muted in the subtle one, bubbles
+and cards without their fill — tokens only, 4.5:1 or more in both themes);
+a button keeps its look, and so does a card that waits or is at work; what
+would answer the live conversation there is inert (a question's choices).
+The compaction's line says, where it folded turns, "… Your agent now works
+from a summary of the dimmed turns above." and offers **Show the summary**:
+the step's summary (`summaries`) as markdown under the line, never as a
+message. A compaction while the page is open reads its held pages again on
+the step's event, so the rows it compacted are dimmed where they are. The
+native view (below) leaves the option off: the app's vocabulary has no
+dimmed row yet, so it shows what it always did.
+
 The composer runs xbin's own slash commands (D316, `ws/commands.js` through
 the kit's `xbinCommands`): `/compact` (`POST /runs/{id}/compact`, open in
 this mode), `/clear` and `/new` (a new session, as the switcher's New
@@ -4566,7 +4618,7 @@ it stands on the kit too, and a module cannot ask first: on an older xbind
 | `model/` | What it holds |
 |---|---|
 | `app.js` | `createApp()`: the model in one object — where you are (`sel`, `page`), who you are (`me`), the class for new asks (`classes`, `classId`, `pickClass`; `toolset` is its lane), what needs you, the halt switch, the composer's attachments and sending — wired to the one live stream; views subscribe with `app.on(event, fn)` |
-| `session.js` | the open conversation: its views, the model calls in flight, `shown()` (what the chat draws), `blocks(id)` (a held run folded through its cache); a long one held as a run of pages — `loadOlder()`, `keep(lo, hi, canDetach)` (let go of what lies far from the blocks drawn), `loadNewer()`, `latest()`, `follow(atBottom)`; `failed` (`Failures`: a card's child whose read failed — `loadChild` and `loadTail` wait before reading it again; `ui.readError(id)` says why, `ui.act.retryRead(id)` is the card's Retry) |
+| `session.js` | the open conversation: its views, the model calls in flight, `shown()` (what the chat draws), `blocks(id)` (a held run folded through its cache); a long one held as a run of pages — `loadOlder()`, `keep(lo, hi, canDetach)` (let go of what lies far from the blocks drawn), `loadNewer()`, `latest()`, `follow(atBottom)`; with the option `compacted` (D322) compacted messages are shown ones too, flagged (`compacted=1` on every page read, counted where a page is, `summarised` on their blocks, the held pages read again on a compaction's step — off by default, on for the workspace agent's page alone); `failed` (`Failures`: a card's child whose read failed — `loadChild` and `loadTail` wait before reading it again; `ui.readError(id)` says why, `ui.act.retryRead(id)` is the card's Retry) |
 | `fold.js`, `tool-heads.js` | a run's view → chat blocks (with a `FoldCache`, only the blocks whose message, result, step, link or subagent changed are rebuilt; the rest come back as the same objects); a tool call's headline, family and state |
 | `conv-list.js`, `conv-groups.js` | the conversation list: paging, search, pins, read state, live updates; date groups |
 | `stream.js` | the live connection (`GET /stream`, resumable) |

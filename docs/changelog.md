@@ -378,6 +378,27 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   activity" — an older page shows today's line. Starting the backend
   compacts nothing ([workspace-agent.md](/docs/workspace-agent.md)
   §Running it; the template's `API.md` §The task and compaction).
+- agent template, workspace agent: **summarised turns stay readable on the
+  workspace agent's page** (D322). A compaction takes older turns out of
+  what the model is sent, and no longer off the page: the person scrolls
+  and loads earlier messages through the whole conversation; what the
+  agent no longer has word for word is drawn dimmed (tokens only, 4.5:1 or
+  more in both themes), its cards at their turns, dimmed with them, except
+  what still waits for the person, which keeps the bottom in full; a
+  question there nobody answered takes no answer. The compaction's line
+  adds "Your agent now works from a summary of the dimmed turns above."
+  and **Show the summary** unfolds that summary. For readers of the run
+  view, additively: `GET /runs/{id}/view?limit=&before=&compacted=1` puts
+  the compacted messages in the pages too, flagged `compacted: true`, by
+  the same paging rules, with `summaries` — `[{step, id, uptoSeq,
+  messages, at, text}]`, what each compaction step of the page folded its
+  messages into; on the whole view `compacted=1` adds `summaries`; any
+  other value is 400. Without it every page is as it was, and the model is
+  sent the same either way. `model/session.js` takes the option
+  `compacted` (off by default); the template's own page and the app's
+  views leave it off and show what they did
+  ([workspace-agent.md](/docs/workspace-agent.md) §The agent's page; the
+  template's `API.md` §Paging the view).
 
 ## 2026-12-12
 

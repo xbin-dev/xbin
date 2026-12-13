@@ -131,6 +131,22 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
   font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); background: var(--bx-panel); color: var(--bx-text); margin-bottom: 4px; max-width: 100%; }
 .wsp-about b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wsp-about.not { border-color: var(--bx-warn); }
+/* the turns a compaction summarised (D322): the row dimmed as a whole — its text in the muted colour, what was muted in
+   the subtle one (both 4.5:1 or more on the panels, in both themes), bubbles and cards without their fill — while what
+   still works keeps its look: a button, a card that waits or is at work (the page's own tokens, read before the row
+   redefines them) */
+.wsp { --wsp-text: var(--bx-text); --wsp-muted: var(--bx-muted); }
+.bxc-row.wsp-sum { --bx-text: var(--bx-muted); color: var(--bx-muted); }
+.bxc-row.wsp-sum > * { --bx-muted: var(--bx-subtle); }
+.bxc-row.wsp-sum .bxc-user .bxc-bubble, .bxc-row.wsp-sum .bxc-tool, .bxc-row.wsp-sum .bxc-host:not([data-live]) { background: transparent; }
+.bxc-row.wsp-sum :is(button, .bxc-host[data-live]) { --bx-text: var(--wsp-text); --bx-muted: var(--wsp-muted); }
+.bxc-row.wsp-sum .bxc-host[data-live] { color: var(--wsp-text); }
+/* the line where it happened, and the summary the agent works from folded behind it */
+.wsp-compacted .wsp-cl { flex: 1; min-width: 0; white-space: normal; }
+.wsp-compacted > .bxc-ng { align-self: flex-start; margin-top: 2px; }
+.bx .wsp-compacted .wsp-sumb { padding: 0 2px; min-height: 0; border: 0; font: inherit; letter-spacing: inherit; color: var(--bx-accent); }
+.wsp-summary { white-space: normal; color: var(--bx-text); font: var(--bx-font-ui); letter-spacing: var(--bx-tracking-ui);
+  border-left: 2px solid var(--bx-border); padding: 2px 0 2px 12px; margin: 4px 0 0; }
 
 /* the composer */
 .wsp-compose { border-top: 1px solid var(--bx-border); padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; background: var(--bx-panel); }

@@ -12,7 +12,8 @@
 // whatIf: {<model>: {backend, full}}, taint: [models a PATCH refuses],
 // cards: {<id>}, startDefaults, empty, pages, views: {<id>: run view}} — a
 // view read with ?limit=&before= answered a page at a time, as the backend
-// pages one (messages that carry their seq), and a request's Dismiss kept on
+// pages one (messages that carry their seq; with &compacted=1 the compacted
+// ones too, and the view's `summaries` of the page's steps), and a request's Dismiss kept on
 // its card — and records every call in window.__calls; the live stream is driven with
 // window.__push(event), window.__bye() (the backend is being replaced) and
 // window.__drop(on) (the connection is lost until __drop(false)). Messages
@@ -29,7 +30,7 @@ const tileDir = join(here, '..');
 const web = join(here, '..', '..', '..', 'web');
 export const ORIGIN = 'http://tile.test';
 
-export async function serveWs(ctx) {
+export async function serveWs(ctx, { marked = false } = {}) {
   const modules = new Set([...readdirSync(tileDir).filter((f) => f.endsWith('.js')),
     ...['model', 'native', 'ws'].flatMap((d) => readdirSync(join(tileDir, d)).filter((f) => f.endsWith('.js')).map((f) => `${d}/${f}`))]);
   await ctx.route(`${ORIGIN}/**`, (route) => {
@@ -44,7 +45,8 @@ export async function serveWs(ctx) {
   });
   await serveKit(ctx);
   await ctx.route('**/vendor/lit-all.min.js', (r) => r.fulfill({ contentType: 'text/javascript', body: readFileSync(join(web, 'vendor', 'lit-all.min.js'), 'utf8') }));
-  await ctx.route('**/vendor/marked.esm.js', (r) => r.fulfill({ contentType: 'text/javascript', body: MARKED_STUB }));
+  // (marked: the real renderer, for a script that looks at markdown — else a stub that hands the text back)
+  await ctx.route('**/vendor/marked.esm.js', (r) => r.fulfill({ contentType: 'text/javascript', body: marked ? readFileSync(join(web, 'vendor', 'marked.esm.js'), 'utf8') : MARKED_STUB }));
 }
 
 // WS_STUB runs in the page (addInitScript).
@@ -85,19 +87,22 @@ export function WS_STUB(seed) {
     return paged(whole, new URL(url, 'http://x').searchParams);
   };
   // ?limit=&before=: one page, newest first, as the backend pages a view (view_page.go): the newest `limit` messages the
-  // chat shows (nothing compacted) before `before`, reaching back to the call a tool result answers; the steps in the
-  // page's time window; hasOlder, nextBefore
+  // chat shows (nothing compacted — with &compacted=1, those too) before `before`, reaching back to the call a tool result
+  // answers; the steps in the page's time window; hasOlder, nextBefore; with compacted=1 the summaries of its steps
   const paged = (v, q) => {
-    if (!q.has('limit') || !v.messages.every((m) => m.seq != null)) return v;
+    const keep = q.get('compacted') === '1';
+    if (!q.has('limit') || !v.messages.every((m) => m.seq != null)) { if (keep) return v; const { summaries, ...w } = v; return w; }
     const limit = +q.get('limit') || 50, before = q.has('before') ? +q.get('before') : Infinity;
-    const shown = v.messages.filter((m) => m.role !== 'system' && !m.compacted).sort((a, b) => a.seq - b.seq);
+    const shown = v.messages.filter((m) => m.role !== 'system' && (keep || !m.compacted)).sort((a, b) => a.seq - b.seq);
     const upto = shown.filter((m) => m.seq < before);
     let from = Math.max(0, upto.length - limit);
     while (from > 0 && upto[from].role === 'tool') from--;
     const msgs = upto.slice(from), older = from > 0;
     const next = shown.find((m) => m.seq >= before);
     const steps = (v.steps || []).filter((st) => (!older || st.created >= msgs[0].created) && (!next || st.created < next.created));
-    return { ...v, messages: msgs, steps, hasOlder: older, nextBefore: msgs.length ? msgs[0].seq : 0, compacted: v.messages.filter((m) => m.compacted).length };
+    const { summaries = [], ...rest } = v;
+    return { ...rest, messages: msgs, steps, hasOlder: older, nextBefore: msgs.length ? msgs[0].seq : 0, compacted: v.messages.filter((m) => m.compacted).length,
+      ...(keep ? { summaries: summaries.filter((x) => steps.some((st) => st.id === x.step)) } : {}) };
   };
   const routes = [
     ['GET', /\/ws\/state$/, () => json(S.state || { user: 'ana', mode: 'workspace', delegation: { workspace: true, paused: false }, models: { default: 'hosted/big', models: [] } })],
@@ -277,10 +282,11 @@ export const CARDS = {
   ],
 };
 
-// openWs(browser, seed, {width, height, scheme}): the page in a new context, settled — {ctx, page, errors}
-export async function openWs(browser, seed, { width = 432, height = 900, scheme = 'dark' } = {}) {
+// openWs(browser, seed, {width, height, scheme, marked}): the page in a new context, settled — {ctx, page, errors}
+// (marked: markdown rendered by the real renderer)
+export async function openWs(browser, seed, { width = 432, height = 900, scheme = 'dark', marked = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
-  await serveWs(ctx);
+  await serveWs(ctx, { marked });
   await ctx.addInitScript(WS_STUB, seed);
   const page = await ctx.newPage();
   const errors = [];

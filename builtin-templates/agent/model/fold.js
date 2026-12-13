@@ -21,6 +21,12 @@
 // `kids` when the call is held here — an orphan stays flat. An `agent`
 // block whose child a harness drives carries the child's `harness` summary.
 //
+// A view that keeps its compacted messages (`v.keepCompacted`: a Session
+// made with `compacted`, D322) folds them as any other — a person's message,
+// the agent's text, its thinking, a call and its result — and every block
+// made of one carries `summarised: true` (the model now works from the
+// summary of it); a view without it leaves them out, as it always did.
+//
 // blockOf() says a block in xbind's chat kit's block model
 // (/vendor/chat/blocks.js, D224) — what the web view hands the kit's views
 // (chat-kit.js); the fold's own blocks stay what the native view and the
@@ -191,23 +197,25 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
   // view with older pages holds neither the task nor the run's opening message.
   let skippedTask = depth === 0 || !!v.hasOlder;
   let first = !v.hasOlder;
+  const keep = !!v.keepCompacted; // compacted messages folded too, their blocks summarised (D322)
   for (const m of msgs) {
-    const opening = first && m.role === 'user' && !m.compacted;
+    const opening = first && m.role === 'user' && (keep || !m.compacted);
     if (opening) first = false;
     flushSteps(m.created, opening && creationNote);
-    if (m.role === 'system' || m.role === 'tool' || m.compacted) continue;
+    if (m.role === 'system' || m.role === 'tool' || (m.compacted && !keep)) continue;
+    const sum = keep && m.compacted ? { summarised: true } : null;
     if (m.role === 'user') {
       if (!skippedTask) { skippedTask = true; continue; }
       out.push(memo('m' + m.id, [m], () => {
         const { text, files } = splitAttachments(m.content);
-        if (NOTICE.test(text)) return { k: 'notice', id: 'm' + m.id, text, created: m.created };
+        if (NOTICE.test(text)) return { k: 'notice', id: 'm' + m.id, text, created: m.created, ...sum };
         if (m.origin && ORIGIN_LABEL[m.origin]) {
           // what an automation delivered, not a person typing (D83)
-          return { k: 'notice', id: 'm' + m.id, text: `[${ORIGIN_LABEL[m.origin]}${m.label ? ' · ' + m.label : ''}]\n${text}`, created: m.created };
+          return { k: 'notice', id: 'm' + m.id, text: `[${ORIGIN_LABEL[m.origin]}${m.label ? ' · ' + m.label : ''}]\n${text}`, created: m.created, ...sum };
         }
         // a copy brought it from elsewhere (API.md "Shared conversations"): who wrote it there, never a sender here
         const sender = m.origin === 'copy' ? `copied${m.label ? ' · ' + m.label : ''}` : m.sender || '';
-        return { k: 'user', id: 'm' + m.id, text, files, msgId: m.id, sender, created: m.created };
+        return { k: 'user', id: 'm' + m.id, text, files, msgId: m.id, sender, created: m.created, ...sum };
       }));
       continue;
     }
@@ -215,8 +223,8 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
     const under = m.acp && m.acp.parent ? { parent: m.acp.parent } : null;
     // (with the reasoning tokens its answer's usage reports, when it does: "Thought for 21s · 4.3k tokens", D249)
     if (m.reasoning) out.push(memo('r' + m.id, [m], () => ({ k: 'think', id: 'r' + m.id, text: m.reasoning, ms: m.reasoningMs || 0, live: false, created: m.created,
-      ...(m.usage && m.usage.reasoning_tokens > 0 ? { tokens: m.usage.reasoning_tokens } : {}), ...under })));
-    if (m.content) out.push(memo('m' + m.id, [m], () => ({ k: 'assistant', id: 'm' + m.id, text: m.content, model: m.model, usage: m.usage, created: m.created, ...under })));
+      ...(m.usage && m.usage.reasoning_tokens > 0 ? { tokens: m.usage.reasoning_tokens } : {}), ...under, ...sum })));
+    if (m.content) out.push(memo('m' + m.id, [m], () => ({ k: 'assistant', id: 'm' + m.id, text: m.content, model: m.model, usage: m.usage, created: m.created, ...under, ...sum })));
     for (const c of m.toolCalls || []) {
       const name = c.function?.name || '';
       const raw = c.function?.arguments || '';
@@ -232,7 +240,7 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
           state: acp ? acpState(acp, resultState(content)) : resultState(content), result: content, resultId: res ? res.id : 0, created: m.created,
           // a sandbox call (D115): its command under a summary, and what it came to
           sub: words.sub, outcome: outcome(name, content, acp),
-          ...(acp ? { acp } : {}), ...(parent ? { parent } : {}),
+          ...(acp ? { acp } : {}), ...(parent ? { parent } : {}), ...sum,
         };
       };
       if (isSpawn(name)) {

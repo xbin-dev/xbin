@@ -32,8 +32,11 @@
 // drawn while "load earlier" is offered; loaded earlier, each at the end of
 // the turn that filed it; Dismiss on the partly applied one (one click, its
 // failure mark gone, the record kept), and after another reload still
-// dismissed. Screenshots out/wsagent-cards-*.png, dark and light (copied to
-// $WS_CARDS_SHOTS when set).
+// dismissed. Then (D322) the page's own /compact: the session compacted while
+// the page is open, the earlier turns stay on it — the first request among
+// them —, dimmed; the line says what it means and folds the summary the agent
+// works from. Screenshots out/wsagent-cards-*.png and wsagent-keepturns-*.png,
+// dark and light (copied to $WS_CARDS_SHOTS when set).
 //
 // The helpers at the end are shared with the agentChrome pass's real-holder
 // section.
@@ -669,6 +672,29 @@ async function earlierCards(browser, { check, stamp }) {
     // what xbind keeps of the plan is as it was: a dismiss is the template's alone
     const x1 = await xstate();
     check(!!x0 && x1 === x0, `xbind's change set is as it was (${x0} → ${x1})`);
+
+    // D322: compacted while the page is open (its own /compact — a forced compaction keeps the newest 6 messages): the
+    // earlier turns stay on the page, dimmed, the person's first request among them; the line folds the summary
+    const firstAsk = () => f.evaluate(() => { const r = [...document.querySelectorAll('.wsp-main .bxc-row')].find((x) => x.dataset.kind === 'user' && /Make the bookkeeping tiles/.test(x.textContent));
+      return r ? (r.classList.contains('wsp-sum') ? 'dim' : 'plain') : null; });
+    await loadEarlier(f, async () => (await firstAsk()) !== null);
+    check((await firstAsk()) === 'plain', `before the compaction the first request is drawn as ever (${await firstAsk()})`);
+    await aside(f);
+    await f.waitForFunction(() => { const c = document.querySelector('bx-chat-composer'); return c && !c.sending && !c.busy; }, null, { timeout: 60000 });
+    // (as test/ws-commands.mjs runs one: the line typed, the slash menu closed, Enter — the exact command runs on the page)
+    await f.fill(TA, '/compact');
+    await f.focus(TA);
+    await f.press(TA, 'Escape');
+    await f.press(TA, 'Enter');
+    const dimmed = await until(async () => ((await firstAsk()) === 'dim' && (await f.$('.wsp-compacted .wsp-sumb')) ? 'dim' : null), 'the earlier turns dimmed after /compact', 90000).catch(() => '');
+    const rows = await f.$$eval('.wsp-main .bxc-row', (rs) => [rs.length, rs.filter((r) => r.classList.contains('wsp-sum')).length]);
+    check(dimmed === 'dim' && rows[1] > 0 && rows[1] < rows[0], `after the page's /compact the earlier turns are still on the page, dimmed — the first request among them; the newest not (${await firstAsk()}; ${rows[1]} of ${rows[0]} rows dimmed)`);
+    const compLine = await text(f, '.wsp-compacted .wsp-cl > span').catch(() => '');
+    check(compLine === 'Earlier turns were summarised. Your agent now works from a summary of the dimmed turns above.', `…the line says what it means for the reader (${compLine})`);
+    if (await f.$('.wsp-compacted .wsp-sumb')) await f.click('.wsp-compacted .wsp-sumb');
+    const sumText = await f.waitForSelector('.wsp-summary', { timeout: 10000 }).then(() => text(f, '.wsp-summary')).catch(() => '');
+    check(/SUMMARY: \d+ transcript line/.test(sumText), `…and Show the summary shows what the agent works from (${sumText.slice(0, 120)})`);
+    await keepShots(page, f, '.wsp-compacted', 'wsagent-keepturns');
     // tidy: the pass's session archived, its tiles left (a tile is its person's to delete)
     await wsCall('PATCH', `/ws/sessions/${sid}`, { archived: true });
   } finally {

@@ -1,0 +1,2394 @@
+{
+ "1": [
+  {
+   "compacted": 2,
+   "hasOlder": true,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "nextBefore",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [],
+   "messageFiles": {},
+   "messages": [
+    {
+     "compacted": false,
+     "content": "four",
+     "created": 106,
+     "id": 13,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 12,
+     "toolCallId": ""
+    }
+   ],
+   "nextBefore": 12,
+   "steps": [
+    {
+     "created": 106,
+     "detail": "{\"result\":\"four\"}",
+     "id": 5,
+     "kind": "finish",
+     "runId": 1,
+     "seq": 4
+    }
+   ]
+  },
+  {
+   "compacted": 2,
+   "hasOlder": true,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "nextBefore",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [],
+   "messageFiles": {},
+   "messages": [
+    {
+     "compacted": false,
+     "content": "third",
+     "created": 105,
+     "id": 12,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 11,
+     "toolCallId": ""
+    }
+   ],
+   "nextBefore": 11,
+   "steps": []
+  },
+  {
+   "compacted": 2,
+   "hasOlder": true,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "nextBefore",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [
+    {
+     "child": {
+      "activityMs": 0,
+      "completionTokens": 0,
+      "created": 0,
+      "depth": 1,
+      "engine": "",
+      "id": 2,
+      "kind": "",
+      "llmCalls": 0,
+      "origin": "",
+      "originId": 0,
+      "owner": "",
+      "parentId": 1,
+      "pending": false,
+      "pendingState": {
+       "kind": ""
+      },
+      "promptTokens": 0,
+      "result": "",
+      "rootId": 1,
+      "sessionKey": "",
+      "status": "idle",
+      "teamRole": "participant",
+      "title": "child",
+      "titleSrc": "origin",
+      "turnStarted": 0,
+      "turnSteps": 0,
+      "updated": 0,
+      "visibility": "team",
+      "wakeAt": 0
+     },
+     "childId": 2,
+     "created": 104,
+     "deadline": 0,
+     "delivered": false,
+     "demotedAt": 0,
+     "id": 1,
+     "label": "",
+     "mode": "fg",
+     "outcome": "",
+     "parentId": 1,
+     "phase": "done",
+     "result": "",
+     "settled": 0,
+     "state": "done",
+     "toolCallId": "c3"
+    },
+    {
+     "child": {
+      "activityMs": 0,
+      "completionTokens": 0,
+      "created": 0,
+      "depth": 1,
+      "engine": "",
+      "id": 2,
+      "kind": "",
+      "llmCalls": 0,
+      "origin": "",
+      "originId": 0,
+      "owner": "",
+      "parentId": 1,
+      "pending": false,
+      "pendingState": {
+       "kind": ""
+      },
+      "promptTokens": 0,
+      "result": "",
+      "rootId": 1,
+      "sessionKey": "",
+      "status": "idle",
+      "teamRole": "participant",
+      "title": "child",
+      "titleSrc": "origin",
+      "turnStarted": 0,
+      "turnSteps": 0,
+      "updated": 0,
+      "visibility": "team",
+      "wakeAt": 0
+     },
+     "childId": 2,
+     "created": 104,
+     "deadline": 0,
+     "delivered": false,
+     "demotedAt": 0,
+     "id": 2,
+     "label": "",
+     "mode": "fg",
+     "outcome": "",
+     "parentId": 1,
+     "phase": "done",
+     "result": "",
+     "settled": 0,
+     "state": "done",
+     "toolCallId": ""
+    }
+   ],
+   "messageFiles": {},
+   "messages": [
+    {
+     "compacted": false,
+     "content": "",
+     "created": 104,
+     "id": 10,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 9,
+     "toolCallId": "",
+     "toolCalls": [
+      {
+       "function": {
+        "arguments": "{\"task\":\"x\"}",
+        "name": "subagent_spawn"
+       },
+       "id": "c3",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "compacted": false,
+     "content": "spawned",
+     "created": 104,
+     "id": 11,
+     "name": "subagent_spawn",
+     "role": "tool",
+     "runId": 1,
+     "seq": 10,
+     "toolCallId": "c3"
+    }
+   ],
+   "nextBefore": 9,
+   "steps": [
+    {
+     "created": 104,
+     "detail": "{\"runId\":2,\"toolCallId\":\"c3\"}",
+     "id": 4,
+     "kind": "spawn",
+     "runId": 1,
+     "seq": 3
+    }
+   ]
+  },
+  {
+   "compacted": 2,
+   "hasOlder": true,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "nextBefore",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [],
+   "messageFiles": {
+    "9": [
+     "a.png"
+    ]
+   },
+   "messages": [
+    {
+     "compacted": false,
+     "content": "second",
+     "created": 103,
+     "id": 9,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 8,
+     "toolCallId": ""
+    }
+   ],
+   "nextBefore": 8,
+   "steps": []
+  },
+  {
+   "compacted": 2,
+   "hasOlder": true,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "nextBefore",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [],
+   "messageFiles": {},
+   "messages": [
+    {
+     "compacted": false,
+     "content": "two",
+     "created": 102,
+     "id": 8,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 7,
+     "toolCallId": ""
+    }
+   ],
+   "nextBefore": 7,
+   "steps": [
+    {
+     "created": 102,
+     "detail": "{\"text\":\"hm\"}",
+     "id": 3,
+     "kind": "note",
+     "runId": 1,
+     "seq": 2
+    }
+   ]
+  },
+  {
+   "compacted": 2,
+   "hasOlder": true,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "nextBefore",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [],
+   "messageFiles": {},
+   "messages": [
+    {
+     "compacted": false,
+     "content": "",
+     "created": 101,
+     "id": 5,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 4,
+     "toolCallId": "",
+     "toolCalls": [
+      {
+       "function": {
+        "arguments": "{}",
+        "name": "file_list"
+       },
+       "id": "c1",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{}",
+        "name": "file_list"
+       },
+       "id": "c2",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "compacted": false,
+     "content": "r1",
+     "created": 101,
+     "id": 6,
+     "name": "file_list",
+     "role": "tool",
+     "runId": 1,
+     "seq": 5,
+     "toolCallId": "c1"
+    },
+    {
+     "compacted": false,
+     "content": "r2",
+     "created": 101,
+     "id": 7,
+     "name": "file_list",
+     "role": "tool",
+     "runId": 1,
+     "seq": 6,
+     "toolCallId": "c2"
+    }
+   ],
+   "nextBefore": 4,
+   "steps": [
+    {
+     "created": 101,
+     "detail": "{\"model\":\"m\"}",
+     "id": 2,
+     "kind": "llm_call",
+     "runId": 1,
+     "seq": 1
+    }
+   ]
+  },
+  {
+   "compacted": 2,
+   "hasOlder": false,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [],
+   "messageFiles": {},
+   "messages": [
+    {
+     "compacted": false,
+     "content": "first",
+     "created": 100,
+     "id": 4,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 3,
+     "toolCallId": ""
+    }
+   ],
+   "steps": [
+    {
+     "created": 100,
+     "detail": "{\"text\":\"started\"}",
+     "id": 1,
+     "kind": "note",
+     "runId": 1,
+     "seq": 0
+    }
+   ]
+  }
+ ],
+ "2": [
+  {
+   "compacted": 2,
+   "hasOlder": true,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "nextBefore",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [],
+   "messageFiles": {},
+   "messages": [
+    {
+     "compacted": false,
+     "content": "third",
+     "created": 105,
+     "id": 12,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 11,
+     "toolCallId": ""
+    },
+    {
+     "compacted": false,
+     "content": "four",
+     "created": 106,
+     "id": 13,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 12,
+     "toolCallId": ""
+    }
+   ],
+   "nextBefore": 11,
+   "steps": [
+    {
+     "created": 106,
+     "detail": "{\"result\":\"four\"}",
+     "id": 5,
+     "kind": "finish",
+     "runId": 1,
+     "seq": 4
+    }
+   ]
+  },
+  {
+   "compacted": 2,
+   "hasOlder": true,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "nextBefore",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [
+    {
+     "child": {
+      "activityMs": 0,
+      "completionTokens": 0,
+      "created": 0,
+      "depth": 1,
+      "engine": "",
+      "id": 2,
+      "kind": "",
+      "llmCalls": 0,
+      "origin": "",
+      "originId": 0,
+      "owner": "",
+      "parentId": 1,
+      "pending": false,
+      "pendingState": {
+       "kind": ""
+      },
+      "promptTokens": 0,
+      "result": "",
+      "rootId": 1,
+      "sessionKey": "",
+      "status": "idle",
+      "teamRole": "participant",
+      "title": "child",
+      "titleSrc": "origin",
+      "turnStarted": 0,
+      "turnSteps": 0,
+      "updated": 0,
+      "visibility": "team",
+      "wakeAt": 0
+     },
+     "childId": 2,
+     "created": 104,
+     "deadline": 0,
+     "delivered": false,
+     "demotedAt": 0,
+     "id": 1,
+     "label": "",
+     "mode": "fg",
+     "outcome": "",
+     "parentId": 1,
+     "phase": "done",
+     "result": "",
+     "settled": 0,
+     "state": "done",
+     "toolCallId": "c3"
+    },
+    {
+     "child": {
+      "activityMs": 0,
+      "completionTokens": 0,
+      "created": 0,
+      "depth": 1,
+      "engine": "",
+      "id": 2,
+      "kind": "",
+      "llmCalls": 0,
+      "origin": "",
+      "originId": 0,
+      "owner": "",
+      "parentId": 1,
+      "pending": false,
+      "pendingState": {
+       "kind": ""
+      },
+      "promptTokens": 0,
+      "result": "",
+      "rootId": 1,
+      "sessionKey": "",
+      "status": "idle",
+      "teamRole": "participant",
+      "title": "child",
+      "titleSrc": "origin",
+      "turnStarted": 0,
+      "turnSteps": 0,
+      "updated": 0,
+      "visibility": "team",
+      "wakeAt": 0
+     },
+     "childId": 2,
+     "created": 104,
+     "deadline": 0,
+     "delivered": false,
+     "demotedAt": 0,
+     "id": 2,
+     "label": "",
+     "mode": "fg",
+     "outcome": "",
+     "parentId": 1,
+     "phase": "done",
+     "result": "",
+     "settled": 0,
+     "state": "done",
+     "toolCallId": ""
+    }
+   ],
+   "messageFiles": {},
+   "messages": [
+    {
+     "compacted": false,
+     "content": "",
+     "created": 104,
+     "id": 10,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 9,
+     "toolCallId": "",
+     "toolCalls": [
+      {
+       "function": {
+        "arguments": "{\"task\":\"x\"}",
+        "name": "subagent_spawn"
+       },
+       "id": "c3",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "compacted": false,
+     "content": "spawned",
+     "created": 104,
+     "id": 11,
+     "name": "subagent_spawn",
+     "role": "tool",
+     "runId": 1,
+     "seq": 10,
+     "toolCallId": "c3"
+    }
+   ],
+   "nextBefore": 9,
+   "steps": [
+    {
+     "created": 104,
+     "detail": "{\"runId\":2,\"toolCallId\":\"c3\"}",
+     "id": 4,
+     "kind": "spawn",
+     "runId": 1,
+     "seq": 3
+    }
+   ]
+  },
+  {
+   "compacted": 2,
+   "hasOlder": true,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "nextBefore",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [],
+   "messageFiles": {
+    "9": [
+     "a.png"
+    ]
+   },
+   "messages": [
+    {
+     "compacted": false,
+     "content": "two",
+     "created": 102,
+     "id": 8,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 7,
+     "toolCallId": ""
+    },
+    {
+     "compacted": false,
+     "content": "second",
+     "created": 103,
+     "id": 9,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 8,
+     "toolCallId": ""
+    }
+   ],
+   "nextBefore": 7,
+   "steps": [
+    {
+     "created": 102,
+     "detail": "{\"text\":\"hm\"}",
+     "id": 3,
+     "kind": "note",
+     "runId": 1,
+     "seq": 2
+    }
+   ]
+  },
+  {
+   "compacted": 2,
+   "hasOlder": true,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "nextBefore",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [],
+   "messageFiles": {},
+   "messages": [
+    {
+     "compacted": false,
+     "content": "",
+     "created": 101,
+     "id": 5,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 4,
+     "toolCallId": "",
+     "toolCalls": [
+      {
+       "function": {
+        "arguments": "{}",
+        "name": "file_list"
+       },
+       "id": "c1",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{}",
+        "name": "file_list"
+       },
+       "id": "c2",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "compacted": false,
+     "content": "r1",
+     "created": 101,
+     "id": 6,
+     "name": "file_list",
+     "role": "tool",
+     "runId": 1,
+     "seq": 5,
+     "toolCallId": "c1"
+    },
+    {
+     "compacted": false,
+     "content": "r2",
+     "created": 101,
+     "id": 7,
+     "name": "file_list",
+     "role": "tool",
+     "runId": 1,
+     "seq": 6,
+     "toolCallId": "c2"
+    }
+   ],
+   "nextBefore": 4,
+   "steps": [
+    {
+     "created": 101,
+     "detail": "{\"model\":\"m\"}",
+     "id": 2,
+     "kind": "llm_call",
+     "runId": 1,
+     "seq": 1
+    }
+   ]
+  },
+  {
+   "compacted": 2,
+   "hasOlder": false,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [],
+   "messageFiles": {},
+   "messages": [
+    {
+     "compacted": false,
+     "content": "first",
+     "created": 100,
+     "id": 4,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 3,
+     "toolCallId": ""
+    }
+   ],
+   "steps": [
+    {
+     "created": 100,
+     "detail": "{\"text\":\"started\"}",
+     "id": 1,
+     "kind": "note",
+     "runId": 1,
+     "seq": 0
+    }
+   ]
+  }
+ ],
+ "3": [
+  {
+   "compacted": 2,
+   "hasOlder": true,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "nextBefore",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [
+    {
+     "child": {
+      "activityMs": 0,
+      "completionTokens": 0,
+      "created": 0,
+      "depth": 1,
+      "engine": "",
+      "id": 2,
+      "kind": "",
+      "llmCalls": 0,
+      "origin": "",
+      "originId": 0,
+      "owner": "",
+      "parentId": 1,
+      "pending": false,
+      "pendingState": {
+       "kind": ""
+      },
+      "promptTokens": 0,
+      "result": "",
+      "rootId": 1,
+      "sessionKey": "",
+      "status": "idle",
+      "teamRole": "participant",
+      "title": "child",
+      "titleSrc": "origin",
+      "turnStarted": 0,
+      "turnSteps": 0,
+      "updated": 0,
+      "visibility": "team",
+      "wakeAt": 0
+     },
+     "childId": 2,
+     "created": 104,
+     "deadline": 0,
+     "delivered": false,
+     "demotedAt": 0,
+     "id": 1,
+     "label": "",
+     "mode": "fg",
+     "outcome": "",
+     "parentId": 1,
+     "phase": "done",
+     "result": "",
+     "settled": 0,
+     "state": "done",
+     "toolCallId": "c3"
+    },
+    {
+     "child": {
+      "activityMs": 0,
+      "completionTokens": 0,
+      "created": 0,
+      "depth": 1,
+      "engine": "",
+      "id": 2,
+      "kind": "",
+      "llmCalls": 0,
+      "origin": "",
+      "originId": 0,
+      "owner": "",
+      "parentId": 1,
+      "pending": false,
+      "pendingState": {
+       "kind": ""
+      },
+      "promptTokens": 0,
+      "result": "",
+      "rootId": 1,
+      "sessionKey": "",
+      "status": "idle",
+      "teamRole": "participant",
+      "title": "child",
+      "titleSrc": "origin",
+      "turnStarted": 0,
+      "turnSteps": 0,
+      "updated": 0,
+      "visibility": "team",
+      "wakeAt": 0
+     },
+     "childId": 2,
+     "created": 104,
+     "deadline": 0,
+     "delivered": false,
+     "demotedAt": 0,
+     "id": 2,
+     "label": "",
+     "mode": "fg",
+     "outcome": "",
+     "parentId": 1,
+     "phase": "done",
+     "result": "",
+     "settled": 0,
+     "state": "done",
+     "toolCallId": ""
+    }
+   ],
+   "messageFiles": {},
+   "messages": [
+    {
+     "compacted": false,
+     "content": "",
+     "created": 104,
+     "id": 10,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 9,
+     "toolCallId": "",
+     "toolCalls": [
+      {
+       "function": {
+        "arguments": "{\"task\":\"x\"}",
+        "name": "subagent_spawn"
+       },
+       "id": "c3",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "compacted": false,
+     "content": "spawned",
+     "created": 104,
+     "id": 11,
+     "name": "subagent_spawn",
+     "role": "tool",
+     "runId": 1,
+     "seq": 10,
+     "toolCallId": "c3"
+    },
+    {
+     "compacted": false,
+     "content": "third",
+     "created": 105,
+     "id": 12,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 11,
+     "toolCallId": ""
+    },
+    {
+     "compacted": false,
+     "content": "four",
+     "created": 106,
+     "id": 13,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 12,
+     "toolCallId": ""
+    }
+   ],
+   "nextBefore": 9,
+   "steps": [
+    {
+     "created": 104,
+     "detail": "{\"runId\":2,\"toolCallId\":\"c3\"}",
+     "id": 4,
+     "kind": "spawn",
+     "runId": 1,
+     "seq": 3
+    },
+    {
+     "created": 106,
+     "detail": "{\"result\":\"four\"}",
+     "id": 5,
+     "kind": "finish",
+     "runId": 1,
+     "seq": 4
+    }
+   ]
+  },
+  {
+   "compacted": 2,
+   "hasOlder": true,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "nextBefore",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [],
+   "messageFiles": {
+    "9": [
+     "a.png"
+    ]
+   },
+   "messages": [
+    {
+     "compacted": false,
+     "content": "",
+     "created": 101,
+     "id": 5,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 4,
+     "toolCallId": "",
+     "toolCalls": [
+      {
+       "function": {
+        "arguments": "{}",
+        "name": "file_list"
+       },
+       "id": "c1",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{}",
+        "name": "file_list"
+       },
+       "id": "c2",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "compacted": false,
+     "content": "r1",
+     "created": 101,
+     "id": 6,
+     "name": "file_list",
+     "role": "tool",
+     "runId": 1,
+     "seq": 5,
+     "toolCallId": "c1"
+    },
+    {
+     "compacted": false,
+     "content": "r2",
+     "created": 101,
+     "id": 7,
+     "name": "file_list",
+     "role": "tool",
+     "runId": 1,
+     "seq": 6,
+     "toolCallId": "c2"
+    },
+    {
+     "compacted": false,
+     "content": "two",
+     "created": 102,
+     "id": 8,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 7,
+     "toolCallId": ""
+    },
+    {
+     "compacted": false,
+     "content": "second",
+     "created": 103,
+     "id": 9,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 8,
+     "toolCallId": ""
+    }
+   ],
+   "nextBefore": 4,
+   "steps": [
+    {
+     "created": 101,
+     "detail": "{\"model\":\"m\"}",
+     "id": 2,
+     "kind": "llm_call",
+     "runId": 1,
+     "seq": 1
+    },
+    {
+     "created": 102,
+     "detail": "{\"text\":\"hm\"}",
+     "id": 3,
+     "kind": "note",
+     "runId": 1,
+     "seq": 2
+    }
+   ]
+  },
+  {
+   "compacted": 2,
+   "hasOlder": false,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [],
+   "messageFiles": {},
+   "messages": [
+    {
+     "compacted": false,
+     "content": "first",
+     "created": 100,
+     "id": 4,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 3,
+     "toolCallId": ""
+    }
+   ],
+   "steps": [
+    {
+     "created": 100,
+     "detail": "{\"text\":\"started\"}",
+     "id": 1,
+     "kind": "note",
+     "runId": 1,
+     "seq": 0
+    }
+   ]
+  }
+ ],
+ "5": [
+  {
+   "compacted": 2,
+   "hasOlder": true,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "nextBefore",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [
+    {
+     "child": {
+      "activityMs": 0,
+      "completionTokens": 0,
+      "created": 0,
+      "depth": 1,
+      "engine": "",
+      "id": 2,
+      "kind": "",
+      "llmCalls": 0,
+      "origin": "",
+      "originId": 0,
+      "owner": "",
+      "parentId": 1,
+      "pending": false,
+      "pendingState": {
+       "kind": ""
+      },
+      "promptTokens": 0,
+      "result": "",
+      "rootId": 1,
+      "sessionKey": "",
+      "status": "idle",
+      "teamRole": "participant",
+      "title": "child",
+      "titleSrc": "origin",
+      "turnStarted": 0,
+      "turnSteps": 0,
+      "updated": 0,
+      "visibility": "team",
+      "wakeAt": 0
+     },
+     "childId": 2,
+     "created": 104,
+     "deadline": 0,
+     "delivered": false,
+     "demotedAt": 0,
+     "id": 1,
+     "label": "",
+     "mode": "fg",
+     "outcome": "",
+     "parentId": 1,
+     "phase": "done",
+     "result": "",
+     "settled": 0,
+     "state": "done",
+     "toolCallId": "c3"
+    },
+    {
+     "child": {
+      "activityMs": 0,
+      "completionTokens": 0,
+      "created": 0,
+      "depth": 1,
+      "engine": "",
+      "id": 2,
+      "kind": "",
+      "llmCalls": 0,
+      "origin": "",
+      "originId": 0,
+      "owner": "",
+      "parentId": 1,
+      "pending": false,
+      "pendingState": {
+       "kind": ""
+      },
+      "promptTokens": 0,
+      "result": "",
+      "rootId": 1,
+      "sessionKey": "",
+      "status": "idle",
+      "teamRole": "participant",
+      "title": "child",
+      "titleSrc": "origin",
+      "turnStarted": 0,
+      "turnSteps": 0,
+      "updated": 0,
+      "visibility": "team",
+      "wakeAt": 0
+     },
+     "childId": 2,
+     "created": 104,
+     "deadline": 0,
+     "delivered": false,
+     "demotedAt": 0,
+     "id": 2,
+     "label": "",
+     "mode": "fg",
+     "outcome": "",
+     "parentId": 1,
+     "phase": "done",
+     "result": "",
+     "settled": 0,
+     "state": "done",
+     "toolCallId": ""
+    }
+   ],
+   "messageFiles": {
+    "9": [
+     "a.png"
+    ]
+   },
+   "messages": [
+    {
+     "compacted": false,
+     "content": "second",
+     "created": 103,
+     "id": 9,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 8,
+     "toolCallId": ""
+    },
+    {
+     "compacted": false,
+     "content": "",
+     "created": 104,
+     "id": 10,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 9,
+     "toolCallId": "",
+     "toolCalls": [
+      {
+       "function": {
+        "arguments": "{\"task\":\"x\"}",
+        "name": "subagent_spawn"
+       },
+       "id": "c3",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "compacted": false,
+     "content": "spawned",
+     "created": 104,
+     "id": 11,
+     "name": "subagent_spawn",
+     "role": "tool",
+     "runId": 1,
+     "seq": 10,
+     "toolCallId": "c3"
+    },
+    {
+     "compacted": false,
+     "content": "third",
+     "created": 105,
+     "id": 12,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 11,
+     "toolCallId": ""
+    },
+    {
+     "compacted": false,
+     "content": "four",
+     "created": 106,
+     "id": 13,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 12,
+     "toolCallId": ""
+    }
+   ],
+   "nextBefore": 8,
+   "steps": [
+    {
+     "created": 104,
+     "detail": "{\"runId\":2,\"toolCallId\":\"c3\"}",
+     "id": 4,
+     "kind": "spawn",
+     "runId": 1,
+     "seq": 3
+    },
+    {
+     "created": 106,
+     "detail": "{\"result\":\"four\"}",
+     "id": 5,
+     "kind": "finish",
+     "runId": 1,
+     "seq": 4
+    }
+   ]
+  },
+  {
+   "compacted": 2,
+   "hasOlder": false,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [],
+   "messageFiles": {},
+   "messages": [
+    {
+     "compacted": false,
+     "content": "first",
+     "created": 100,
+     "id": 4,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 3,
+     "toolCallId": ""
+    },
+    {
+     "compacted": false,
+     "content": "",
+     "created": 101,
+     "id": 5,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 4,
+     "toolCallId": "",
+     "toolCalls": [
+      {
+       "function": {
+        "arguments": "{}",
+        "name": "file_list"
+       },
+       "id": "c1",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{}",
+        "name": "file_list"
+       },
+       "id": "c2",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "compacted": false,
+     "content": "r1",
+     "created": 101,
+     "id": 6,
+     "name": "file_list",
+     "role": "tool",
+     "runId": 1,
+     "seq": 5,
+     "toolCallId": "c1"
+    },
+    {
+     "compacted": false,
+     "content": "r2",
+     "created": 101,
+     "id": 7,
+     "name": "file_list",
+     "role": "tool",
+     "runId": 1,
+     "seq": 6,
+     "toolCallId": "c2"
+    },
+    {
+     "compacted": false,
+     "content": "two",
+     "created": 102,
+     "id": 8,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 7,
+     "toolCallId": ""
+    }
+   ],
+   "steps": [
+    {
+     "created": 100,
+     "detail": "{\"text\":\"started\"}",
+     "id": 1,
+     "kind": "note",
+     "runId": 1,
+     "seq": 0
+    },
+    {
+     "created": 101,
+     "detail": "{\"model\":\"m\"}",
+     "id": 2,
+     "kind": "llm_call",
+     "runId": 1,
+     "seq": 1
+    },
+    {
+     "created": 102,
+     "detail": "{\"text\":\"hm\"}",
+     "id": 3,
+     "kind": "note",
+     "runId": 1,
+     "seq": 2
+    }
+   ]
+  }
+ ],
+ "50": [
+  {
+   "compacted": 2,
+   "hasOlder": false,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [
+    {
+     "child": {
+      "activityMs": 0,
+      "completionTokens": 0,
+      "created": 0,
+      "depth": 1,
+      "engine": "",
+      "id": 2,
+      "kind": "",
+      "llmCalls": 0,
+      "origin": "",
+      "originId": 0,
+      "owner": "",
+      "parentId": 1,
+      "pending": false,
+      "pendingState": {
+       "kind": ""
+      },
+      "promptTokens": 0,
+      "result": "",
+      "rootId": 1,
+      "sessionKey": "",
+      "status": "idle",
+      "teamRole": "participant",
+      "title": "child",
+      "titleSrc": "origin",
+      "turnStarted": 0,
+      "turnSteps": 0,
+      "updated": 0,
+      "visibility": "team",
+      "wakeAt": 0
+     },
+     "childId": 2,
+     "created": 104,
+     "deadline": 0,
+     "delivered": false,
+     "demotedAt": 0,
+     "id": 1,
+     "label": "",
+     "mode": "fg",
+     "outcome": "",
+     "parentId": 1,
+     "phase": "done",
+     "result": "",
+     "settled": 0,
+     "state": "done",
+     "toolCallId": "c3"
+    },
+    {
+     "child": {
+      "activityMs": 0,
+      "completionTokens": 0,
+      "created": 0,
+      "depth": 1,
+      "engine": "",
+      "id": 2,
+      "kind": "",
+      "llmCalls": 0,
+      "origin": "",
+      "originId": 0,
+      "owner": "",
+      "parentId": 1,
+      "pending": false,
+      "pendingState": {
+       "kind": ""
+      },
+      "promptTokens": 0,
+      "result": "",
+      "rootId": 1,
+      "sessionKey": "",
+      "status": "idle",
+      "teamRole": "participant",
+      "title": "child",
+      "titleSrc": "origin",
+      "turnStarted": 0,
+      "turnSteps": 0,
+      "updated": 0,
+      "visibility": "team",
+      "wakeAt": 0
+     },
+     "childId": 2,
+     "created": 104,
+     "deadline": 0,
+     "delivered": false,
+     "demotedAt": 0,
+     "id": 2,
+     "label": "",
+     "mode": "fg",
+     "outcome": "",
+     "parentId": 1,
+     "phase": "done",
+     "result": "",
+     "settled": 0,
+     "state": "done",
+     "toolCallId": ""
+    }
+   ],
+   "messageFiles": {
+    "9": [
+     "a.png"
+    ]
+   },
+   "messages": [
+    {
+     "compacted": false,
+     "content": "first",
+     "created": 100,
+     "id": 4,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 3,
+     "toolCallId": ""
+    },
+    {
+     "compacted": false,
+     "content": "",
+     "created": 101,
+     "id": 5,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 4,
+     "toolCallId": "",
+     "toolCalls": [
+      {
+       "function": {
+        "arguments": "{}",
+        "name": "file_list"
+       },
+       "id": "c1",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{}",
+        "name": "file_list"
+       },
+       "id": "c2",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "compacted": false,
+     "content": "r1",
+     "created": 101,
+     "id": 6,
+     "name": "file_list",
+     "role": "tool",
+     "runId": 1,
+     "seq": 5,
+     "toolCallId": "c1"
+    },
+    {
+     "compacted": false,
+     "content": "r2",
+     "created": 101,
+     "id": 7,
+     "name": "file_list",
+     "role": "tool",
+     "runId": 1,
+     "seq": 6,
+     "toolCallId": "c2"
+    },
+    {
+     "compacted": false,
+     "content": "two",
+     "created": 102,
+     "id": 8,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 7,
+     "toolCallId": ""
+    },
+    {
+     "compacted": false,
+     "content": "second",
+     "created": 103,
+     "id": 9,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 8,
+     "toolCallId": ""
+    },
+    {
+     "compacted": false,
+     "content": "",
+     "created": 104,
+     "id": 10,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 9,
+     "toolCallId": "",
+     "toolCalls": [
+      {
+       "function": {
+        "arguments": "{\"task\":\"x\"}",
+        "name": "subagent_spawn"
+       },
+       "id": "c3",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "compacted": false,
+     "content": "spawned",
+     "created": 104,
+     "id": 11,
+     "name": "subagent_spawn",
+     "role": "tool",
+     "runId": 1,
+     "seq": 10,
+     "toolCallId": "c3"
+    },
+    {
+     "compacted": false,
+     "content": "third",
+     "created": 105,
+     "id": 12,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 11,
+     "toolCallId": ""
+    },
+    {
+     "compacted": false,
+     "content": "four",
+     "created": 106,
+     "id": 13,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 12,
+     "toolCallId": ""
+    }
+   ],
+   "steps": [
+    {
+     "created": 100,
+     "detail": "{\"text\":\"started\"}",
+     "id": 1,
+     "kind": "note",
+     "runId": 1,
+     "seq": 0
+    },
+    {
+     "created": 101,
+     "detail": "{\"model\":\"m\"}",
+     "id": 2,
+     "kind": "llm_call",
+     "runId": 1,
+     "seq": 1
+    },
+    {
+     "created": 102,
+     "detail": "{\"text\":\"hm\"}",
+     "id": 3,
+     "kind": "note",
+     "runId": 1,
+     "seq": 2
+    },
+    {
+     "created": 104,
+     "detail": "{\"runId\":2,\"toolCallId\":\"c3\"}",
+     "id": 4,
+     "kind": "spawn",
+     "runId": 1,
+     "seq": 3
+    },
+    {
+     "created": 106,
+     "detail": "{\"result\":\"four\"}",
+     "id": 5,
+     "kind": "finish",
+     "runId": 1,
+     "seq": 4
+    }
+   ]
+  }
+ ],
+ "8": [
+  {
+   "compacted": 2,
+   "hasOlder": true,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "nextBefore",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [
+    {
+     "child": {
+      "activityMs": 0,
+      "completionTokens": 0,
+      "created": 0,
+      "depth": 1,
+      "engine": "",
+      "id": 2,
+      "kind": "",
+      "llmCalls": 0,
+      "origin": "",
+      "originId": 0,
+      "owner": "",
+      "parentId": 1,
+      "pending": false,
+      "pendingState": {
+       "kind": ""
+      },
+      "promptTokens": 0,
+      "result": "",
+      "rootId": 1,
+      "sessionKey": "",
+      "status": "idle",
+      "teamRole": "participant",
+      "title": "child",
+      "titleSrc": "origin",
+      "turnStarted": 0,
+      "turnSteps": 0,
+      "updated": 0,
+      "visibility": "team",
+      "wakeAt": 0
+     },
+     "childId": 2,
+     "created": 104,
+     "deadline": 0,
+     "delivered": false,
+     "demotedAt": 0,
+     "id": 1,
+     "label": "",
+     "mode": "fg",
+     "outcome": "",
+     "parentId": 1,
+     "phase": "done",
+     "result": "",
+     "settled": 0,
+     "state": "done",
+     "toolCallId": "c3"
+    },
+    {
+     "child": {
+      "activityMs": 0,
+      "completionTokens": 0,
+      "created": 0,
+      "depth": 1,
+      "engine": "",
+      "id": 2,
+      "kind": "",
+      "llmCalls": 0,
+      "origin": "",
+      "originId": 0,
+      "owner": "",
+      "parentId": 1,
+      "pending": false,
+      "pendingState": {
+       "kind": ""
+      },
+      "promptTokens": 0,
+      "result": "",
+      "rootId": 1,
+      "sessionKey": "",
+      "status": "idle",
+      "teamRole": "participant",
+      "title": "child",
+      "titleSrc": "origin",
+      "turnStarted": 0,
+      "turnSteps": 0,
+      "updated": 0,
+      "visibility": "team",
+      "wakeAt": 0
+     },
+     "childId": 2,
+     "created": 104,
+     "deadline": 0,
+     "delivered": false,
+     "demotedAt": 0,
+     "id": 2,
+     "label": "",
+     "mode": "fg",
+     "outcome": "",
+     "parentId": 1,
+     "phase": "done",
+     "result": "",
+     "settled": 0,
+     "state": "done",
+     "toolCallId": ""
+    }
+   ],
+   "messageFiles": {
+    "9": [
+     "a.png"
+    ]
+   },
+   "messages": [
+    {
+     "compacted": false,
+     "content": "",
+     "created": 101,
+     "id": 5,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 4,
+     "toolCallId": "",
+     "toolCalls": [
+      {
+       "function": {
+        "arguments": "{}",
+        "name": "file_list"
+       },
+       "id": "c1",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{}",
+        "name": "file_list"
+       },
+       "id": "c2",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "compacted": false,
+     "content": "r1",
+     "created": 101,
+     "id": 6,
+     "name": "file_list",
+     "role": "tool",
+     "runId": 1,
+     "seq": 5,
+     "toolCallId": "c1"
+    },
+    {
+     "compacted": false,
+     "content": "r2",
+     "created": 101,
+     "id": 7,
+     "name": "file_list",
+     "role": "tool",
+     "runId": 1,
+     "seq": 6,
+     "toolCallId": "c2"
+    },
+    {
+     "compacted": false,
+     "content": "two",
+     "created": 102,
+     "id": 8,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 7,
+     "toolCallId": ""
+    },
+    {
+     "compacted": false,
+     "content": "second",
+     "created": 103,
+     "id": 9,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 8,
+     "toolCallId": ""
+    },
+    {
+     "compacted": false,
+     "content": "",
+     "created": 104,
+     "id": 10,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 9,
+     "toolCallId": "",
+     "toolCalls": [
+      {
+       "function": {
+        "arguments": "{\"task\":\"x\"}",
+        "name": "subagent_spawn"
+       },
+       "id": "c3",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "compacted": false,
+     "content": "spawned",
+     "created": 104,
+     "id": 11,
+     "name": "subagent_spawn",
+     "role": "tool",
+     "runId": 1,
+     "seq": 10,
+     "toolCallId": "c3"
+    },
+    {
+     "compacted": false,
+     "content": "third",
+     "created": 105,
+     "id": 12,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 11,
+     "toolCallId": ""
+    },
+    {
+     "compacted": false,
+     "content": "four",
+     "created": 106,
+     "id": 13,
+     "name": "",
+     "role": "assistant",
+     "runId": 1,
+     "seq": 12,
+     "toolCallId": ""
+    }
+   ],
+   "nextBefore": 4,
+   "steps": [
+    {
+     "created": 101,
+     "detail": "{\"model\":\"m\"}",
+     "id": 2,
+     "kind": "llm_call",
+     "runId": 1,
+     "seq": 1
+    },
+    {
+     "created": 102,
+     "detail": "{\"text\":\"hm\"}",
+     "id": 3,
+     "kind": "note",
+     "runId": 1,
+     "seq": 2
+    },
+    {
+     "created": 104,
+     "detail": "{\"runId\":2,\"toolCallId\":\"c3\"}",
+     "id": 4,
+     "kind": "spawn",
+     "runId": 1,
+     "seq": 3
+    },
+    {
+     "created": 106,
+     "detail": "{\"result\":\"four\"}",
+     "id": 5,
+     "kind": "finish",
+     "runId": 1,
+     "seq": 4
+    }
+   ]
+  },
+  {
+   "compacted": 2,
+   "hasOlder": false,
+   "keys": [
+    "access",
+    "acl",
+    "chain",
+    "ci",
+    "class",
+    "compacted",
+    "config",
+    "cursor",
+    "drafts",
+    "files",
+    "halted",
+    "hasOlder",
+    "linkCount",
+    "links",
+    "memory",
+    "messageFiles",
+    "messages",
+    "queued",
+    "run",
+    "slots",
+    "steps"
+   ],
+   "linkCount": 3,
+   "links": [],
+   "messageFiles": {},
+   "messages": [
+    {
+     "compacted": false,
+     "content": "first",
+     "created": 100,
+     "id": 4,
+     "name": "",
+     "role": "user",
+     "runId": 1,
+     "seq": 3,
+     "toolCallId": ""
+    }
+   ],
+   "steps": [
+    {
+     "created": 100,
+     "detail": "{\"text\":\"started\"}",
+     "id": 1,
+     "kind": "note",
+     "runId": 1,
+     "seq": 0
+    }
+   ]
+  }
+ ]
+}
