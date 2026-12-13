@@ -348,7 +348,7 @@ function stage(f, placed) {
           component=${f.src} session=${t.id ?? nothing} provider=${t.history || t.restarting ? nothing : (t.provider || nothing)} ?ended=${!!t.ended} ?restarting=${!!t.restarting} ?vm=${!!t.vm} ?home-ask=${!!t.homeAsk} .home=${t.home || null} ?by-agent=${t.origin === 'agent'}
           history=${t.history || nothing} resume=${t.resume || nothing} .draft=${t.draft || ''}
           @bx-session=${(ev) => f._gotSession(t.key, ev)}
-          @bx-resume=${(ev) => resumeHistory(f, ev.detail, t.key)} @bx-new-agent=${(ev) => { ev.preventDefault(); f._startKind('agent', ev.detail.provider); }}
+          @bx-resume=${(ev) => resumeHistory(f, ev.detail, t.key)} @bx-new-agent=${(ev) => { ev.preventDefault(); const from = ev.detail.replace ? t.key : ''; f._startKind('agent', ev.detail.provider).then((ok) => { if (ok && from) f._closeTerm(from); }); }}
           @bx-open-terminal=${(ev) => f._signIn(ev)}
           @bx-agent-restart=${(ev) => restartAgent(f, f._sessions.findIndex((s) => s.key === t.key), {}, ev.detail?.what || '', ev.detail?.quiet, ev.detail?.signin)}
           @bx-home-refused=${(ev) => homeRefused(f, t.key, ev)}

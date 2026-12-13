@@ -726,9 +726,10 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   the ones the coding agent advertises, xbin's with an "xbin" chip —
   `/compact`, `/clear` (also `/new`), `/stop`, `/model`, `/mode`, `/effort`,
   `/help` — each a shortcut to what the tab already does: `/clear` starts a
-  new session of the same coding agent in a new tab, as the launcher does
-  (its mode and model are your last picks for that agent), and leaves this
-  one open in its own; `/stop` is Stop; `/model`, `/mode` and `/effort`
+  new session of the same coding agent in this tab's place, as the launcher
+  does (its mode and model are your last picks for that agent), and ends
+  this one — its transcript stays in History, where it can be continued;
+  while a turn runs it says to `/stop` first; `/stop` is Stop; `/model`, `/mode` and `/effort`
   open that picker over the box, or pick the choice you name (`/model
   sonnet`; a mode that stops the agent asking is confirmed first); `/help`
   lists the commands here. For what is done to its own context the coding

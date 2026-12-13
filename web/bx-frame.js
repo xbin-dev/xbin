@@ -808,13 +808,14 @@ export class BxFrame extends LitElement {
   async _startKind(kind, provider, opts = {}) {
     // (a shell for an agent session's sign-in has that session's home, which xbind reads from it: nothing to ask)
     const asked = kind === 'shell' && opts.for ? null : await askHome(this);
-    if (asked === false) return;
+    if (asked === false) return false;
     rememberKind(provider ? { kind, provider } : { kind });
     const tab = { key: uid(), ref: uid(), id: null, kind, name: '', vm: opts.vm ?? wantVM(this), homeAsk: asked === true };
     if (kind === 'shell') { tab.net = null; tab.gpu = 'none'; if (opts.run) tab.run = opts.run; if (opts.for) tab.for = opts.for; }
     else { tab.provider = provider; if (opts.draft) tab.draft = opts.draft; } // draft: the composer's first words, unsent (openNew)
     this._sessions = [...this._sessions, tab]; // a tab in the focused pane (ideSync)
     this._setActive(this._sessions.length - 1);
+    return true; // (false: the person turned the home question down — nothing was started)
   }
 
   // open the + menu anchored under the button

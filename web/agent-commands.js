@@ -6,10 +6,14 @@
  * 'bx-chat-command', which runXbin answers here.
  *
  * Each command is a shortcut to what the tab already does:
- *   /clear (/new)  a new session of the same coding agent in a new tab, as
- *                  the launcher starts one (bx-frame _startKind: its mode and
- *                  model are the person's last picks for that agent, D229);
- *                  this session stays open in its own tab
+ *   /clear (/new)  a new session of the same coding agent in this one's
+ *                  place, as the launcher starts one (bx-frame _startKind:
+ *                  its mode and model are the person's last picks for that
+ *                  agent, D229). This session is ended — a session left
+ *                  running in a tab nobody looks at keeps its process and
+ *                  counts toward the person's session limit — and its
+ *                  transcript stays in History, where it can be continued.
+ *                  Not while a turn runs: /stop first
  *   /stop          Stop (agent-queue.js stop: what waits comes back first)
  *   /model /mode /effort  the picker over the box, or the choice named
  *   /compact       the coding agent's own when it advertises one (its row
@@ -34,7 +38,7 @@ export function xbinOffer(a) {
   const has = (k) => notYet || (pickerOf(a, k) ? '' : `${name} offers no ${k === 'effort' ? 'effort setting' : k === 'mode' ? 'modes' : 'model choice'}`);
   return [
     { name: 'compact', disabled: SAY.noCompact(name) },
-    { name: 'clear', disabled: a.session ? '' : notYet },
+    { name: 'clear', disabled: !a.session ? notYet : busy ? 'a turn is running: /stop it first' : '' },
     { name: 'stop', disabled: busy ? '' : SAY.nothingRuns },
     { name: 'model', disabled: has('model') },
     { name: 'mode', disabled: has('mode') },
@@ -60,10 +64,11 @@ export function pickerOf(a, kind) {
 export async function runXbin(a, d) {
   const name = a._provName();
   if (d.name === 'clear') {
-    // the launcher's start, beside this one: the window takes it (bx-frame _startKind) and says so by preventDefault
-    const ev = new CustomEvent('bx-new-agent', { detail: { provider: a.provider || a._provider || a._tx.meta?.provider || '' }, bubbles: true, cancelable: true });
+    // the launcher's start, in this tab's place: the window takes it (bx-frame _startKind), ends this session and closes
+    // its tab once the new one is there (`replace`), and says it took it by preventDefault. The new tab is the answer.
+    const ev = new CustomEvent('bx-new-agent', { detail: { provider: a.provider || a._provider || a._tx.meta?.provider || '', replace: true }, bubbles: true, cancelable: true });
     a.dispatchEvent(ev);
-    if (ev.defaultPrevented) d.say(`A new ${name} session was started in a new tab; this one stays open here.`, 'ok');
+    if (ev.defaultPrevented) d.say(`Starting a new ${name} session; this one is ended and kept in History.`, 'ok');
     else d.say('A new session can’t be started from here: start one with + in the window.', 'bad');
     return;
   }

@@ -7,8 +7,8 @@
 //     the agent's own /compact in xbin's place;
 //   - the agent's advertised /compact wins: sent to it as a prompt, as before;
 //   - without one, /compact is refused in words and nothing is sent;
-//   - /clear starts a new session of the same coding agent in a new tab,
-//     and the earlier one stays open in its own (nothing ended);
+//   - /clear starts a new session of the same coding agent in the tab's place;
+//     the earlier one is ended and its transcript is in History;
 //   - /model names a model (the agent's option, set); /help is drawn here;
 //   - a command with a file staged is refused, the file kept;
 //   - "/etc/hosts …" is a message.
@@ -117,21 +117,33 @@ async function agentSlash(browser) {
   await page.setViewportSize({ width: 1400, height: 1100 });
   await settle(page);
 
-  // ---- /clear: a new session of the same agent; the earlier one stays ----
+  // ---- /clear: a new session of the same agent in this one's place; the earlier one is ended and kept in History ----
   const before = await fr(page, TILE, (f) => f.tabs.length);
   const p4 = prompts;
   await enter('/clear');
-  await waitFor(page, (t, n) => (t.frameFor('apps/crawler')?.testApi().tabs.length || 0) > n, before, { timeout: 15000, label: 'a new tab' });
+  // the new tab takes the old one's place: as many tabs as before, and the agent tab now holds another session
+  await waitFor(page, (t, a) => {
+    const f = t.frameFor('apps/crawler')?.testApi();
+    if (!f || f.tabs.length !== a.n) return false;
+    for (let i = 0; i < f.tabs.length; i++) { const g = f.agent(i); if (g && g.sessionId && g.sessionId !== a.sid) return true; }
+    return false;
+  }, { n: before, sid }, { timeout: 30000, label: 'the new session in the old tab\'s place' });
+  const at = { i: await fr(page, TILE, (f, t, a) => { for (let i = 0; i < f.tabs.length; i++) { const g = f.agent(i); if (g && g.sessionId && g.sessionId !== a.sid) return i; } return -1; }, { sid }) };
   const n = await fr(page, TILE, (f) => f.tabs.length);
-  await waitFor(page, (t, i) => { const a = t.frameFor('apps/crawler')?.testApi().agent(i); return !!(a && a.sessionId); }, n - 1, { timeout: 30000, label: 'the new session started' });
-  const fresh = await fr(page, TILE, (f, t, i) => { const a = f.agent(i); return { id: a.sessionId, provider: a.provider, users: a.blocks.filter((b) => b.kind === 'msg' && b.role === 'user').length }; }, n - 1);
-  const old = await fr(page, TILE, (f, t, i) => { const a = f.agent(i); return a && { id: a.sessionId, status: a.status }; }, idx);
-  check(n === before + 1 && fresh.id && fresh.id !== sid && fresh.provider === 'fake' && fresh.users === 0, `/clear: a new session of the same coding agent in a new tab, empty (${JSON.stringify(fresh)})`);
-  check(old && old.id === sid && old.status !== 'exited' && prompts === p4, `…the earlier one stays open in its tab, nothing sent or ended (${JSON.stringify(old)})`);
-  const list = await (await A.ctx.request.get(`${URL}/api/xbin/term/sessions?cwd=apps%2Fcrawler`)).json();
-  check(list.some((s) => s.id === sid) && list.some((s) => s.id === fresh.id), `…both sessions are on the tile (${list.map((s) => s.id).join(', ')})`);
-  await fr(page, TILE, (f, t, i) => f.closeTab(i), n - 1).catch(() => {});
-  await fr(page, TILE, (f, t, i) => f.closeTab(i), idx).catch(() => {});
+  const fresh = await fr(page, TILE, (f, t, i) => { const a = f.agent(i); return { id: a.sessionId, provider: a.provider, users: a.blocks.filter((b) => b.kind === 'msg' && b.role === 'user').length }; }, at.i);
+  check(n === before && fresh.id && fresh.id !== sid && fresh.provider === 'fake' && fresh.users === 0 && prompts === p4, `/clear: a new session of the same coding agent in the old tab's place, empty, nothing sent (${JSON.stringify({ n, before, fresh })})`);
+  // the earlier session is ended — it no longer holds a process or a slot of the person's limit — and its transcript is kept
+  let list = [];
+  for (let i = 0; i < 50; i++) {
+    list = await (await A.ctx.request.get(`${URL}/api/xbin/term/sessions?cwd=apps%2Fcrawler`)).json();
+    if (!list.some((s) => s.id === sid)) break;
+    await page.waitForTimeout(100);
+  }
+  check(!list.some((s) => s.id === sid) && list.some((s) => s.id === fresh.id), `…the earlier session is ended, the new one is the tile's (${list.map((s) => s.id).join(', ')})`);
+  const hist = await (await A.ctx.request.get(`${URL}/api/xbin/agent/history?cwd=apps%2Fcrawler`)).json().catch(() => null);
+  const kept = JSON.stringify(hist || '').includes(sid);
+  check(kept, `…and its transcript is in History (${JSON.stringify(hist).slice(0, 200)})`);
+  await fr(page, TILE, (f, t, i) => f.closeTab(i), at.i).catch(() => {});
   await settle(page);
   for (const s of list) await A.ctx.request.delete(`${URL}/ws/term?session=${encodeURIComponent(s.id)}`).catch(() => {});
   await closeCtx(A.ctx, A.page);

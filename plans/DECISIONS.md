@@ -5667,12 +5667,15 @@ here: cut from the old end, never reword.
     agent and its options) for that chat only — nothing remembered as a
     default, since a command shouldn't change your settings behind the
     pickers; the workspace page's New session (the switcher's: scope and
-    model copied); the Agent tab's launcher start beside this tab, which
-    stays open. Rejected for the Agent tab: replacing the tab and ending
-    its session so it lands in History — that ends a live agent process
-    (and a turn, if one runs), and the tab strip already is the list of
-    sessions; the template has no empty conversation to open, so its
-    "opened at once" is the new-chat view, whose first message starts it.
+    model copied); the Agent tab's launcher start in this tab's place: the
+    session it was typed in is ended and its transcript kept in History
+    (where it can be continued), and `/clear` is refused while a turn runs
+    ("/stop it first"). First built as a new tab beside one left open; I
+    changed it: "start over" that leaves the old agent running keeps its
+    process and its slot of the person's session limit for nothing, and a
+    person who clears a few times a day would walk into the limit. The
+    template has no empty conversation to open, so its "opened at once" is
+    the new-chat view, whose first message starts it.
   - Compat: the template's page and its native view load the kit module
     with a guarded dynamic import; on an xbind before revision 6 there are
     no commands and every "/…" is a message, as before — so no `NEEDS`
