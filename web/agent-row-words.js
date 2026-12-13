@@ -33,7 +33,7 @@ import { homeOf, homeQuestion, offerWords } from './agent-signins.js';
 /** ROW_KINDS: the request kinds a row may allow — what else xbind files is the sheet's (a newer kind: Review… alone). */
 export const ROW_KINDS = Object.freeze(['call', 'template', 'web', 'mcp', 'session']);
 /** DECIDES: the request kinds this chrome knows, so a row may deny them (a kind it doesn't know is never decided here). */
-const DECIDES = ['call', 'session', 'template', 'message', 'web', 'mcp'];
+const DECIDES = ['call', 'session', 'template', 'message', 'web', 'mcp', 'end'];
 
 const hides = (s) => reveal(s).hidden > 0;
 const onlyKeys = (o, keys) => !!o && typeof o === 'object' && Object.keys(o).every((k) => keys.includes(k));

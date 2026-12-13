@@ -69,6 +69,10 @@ const (
 	// …/queue): such a session acts on what it is told, so the message is
 	// the person's to approve (D250)
 	KindMessage = "message"
+	// KindEnd: ending sessions of the person's that their agent didn't open
+	// — terminals, coding-agent sessions (POST /delegate/term-sessions/end,
+	// D321): the person may untick some (Ticked)
+	KindEnd = "end"
 )
 
 // Standing approval scopes.
@@ -196,6 +200,9 @@ type Request struct {
 	// that one, names this.
 	Replaces   *Replacement `json:"replaces,omitempty"`
 	ReplacedBy string       `json:"replacedBy,omitempty"`
+	// Ticked is, on an end's approval (kind "end"), the sessions the person
+	// left ticked — what the ticket ends; nil: every one it names (D321).
+	Ticked []string `json:"ticked,omitempty"`
 }
 
 // StartChoice is a person's pick on a tile agent start's approval (D250):
@@ -490,6 +497,9 @@ type Decision struct {
 	// that pick (nil: kept as it was).
 	Chosen  *StartChoice
 	Preview map[string]any
+	// Ticked: an end's sessions the person left ticked (nil: all it names) —
+	// the caller checked they are among them (D321)
+	Ticked []string
 }
 
 // DecideAs is DecideWith with where the decision was made recorded.
@@ -550,6 +560,9 @@ func (s *Store) DecideAs(user, id string, d Decision) (Request, *Approval, error
 	r.DecidedFrom, r.DecidedDevice = d.From, d.Device
 	r.ApprovedUnseen = grant != "" && r.BodyBinary
 	r.UseSignin = grant != "" && d.UseSignin && r.Kind == KindSession
+	if grant != "" && r.Kind == KindEnd {
+		r.Ticked = d.Ticked
+	}
 	if grant != "" && r.Kind == KindSession {
 		r.Chosen = d.Chosen
 		if d.Preview != nil {

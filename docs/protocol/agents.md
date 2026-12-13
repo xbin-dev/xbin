@@ -244,8 +244,11 @@ POST   /term/sessions             terminal-level on the tile (a shell's own
                                    sessions (D320: the person's, their
                                    org's on this tile, the workspace's —
                                    the error says which, whose and what
-                                   to do; isolation.md §Sessions per
-                                   person), 503 vault sealed / no bx. 403 with the
+                                   to do, and the answer carries
+                                   `refusal: "limit"` and `cap`: person |
+                                   org | total, for a caller that must not
+                                   read the words; isolation.md §Sessions
+                                   per person), 503 vault sealed / no bx. 403 with the
                                    reason when the tile's orgs or the
                                    workspace don't allow the harness
                                    ("Finance allows these coding agents

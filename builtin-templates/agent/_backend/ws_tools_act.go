@@ -189,6 +189,8 @@ func wsDryWords(what string, d *wsDry) string {
 			return what + " is refused. Nothing was asked and nothing ran. " + wsTaintedBriefWords(d.Error) + "."
 		case "command":
 			return what + " is refused. Nothing was asked and nothing ran. " + wsHarnessCommandWords + "."
+		case "limit": // the person's sessions are at the limit (D321)
+			return what + " is refused: " + wsLimitWords + ". Nothing was asked and nothing ran."
 		}
 		return fmt.Sprintf("%s would be refused: %s. Nothing ran.", what, orStr(d.Error, orStr(d.Refusal, "the tile or its org doesn't allow it")))
 	}

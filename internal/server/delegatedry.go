@@ -91,6 +91,9 @@ func dryStart(s *Server, p auth.Principal, _ *http.Request, body []byte, row *de
 	if _, why := s.sessionPreview(p, body); why != "" {
 		return "start", why // no terminal level, an unknown harness or mode, an org's rule
 	}
+	if why := s.startLimitRefusal(p, ask); why != "" {
+		return "limit", why // a new session can't open now: said before anything is put in front of the person (D321)
+	}
 	if s.startsUnasked(p, ask) {
 		preview["needsApproval"], preview["under"] = false, "preference"
 	}

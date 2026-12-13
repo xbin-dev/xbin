@@ -446,6 +446,12 @@ func (ag *Agent) wsDecide(ctx context.Context, s *wsSession, r *wsReq, xr wsRequ
 				state = wsReqRetry
 				outcome = how + ", but the tile agent didn't start. xbin says: " + wsRefusal(err) + ". This is not your doing and not a refusal: your person can try it again from the card, under the same approval — don't file it again; you are told when it starts."
 			}
+			if de.Cause == "limit" {
+				// the person's sessions are at the limit (D321): what frees a slot is the agent's to do first
+				outcome += " It met your person's session limit: " + wsLimitWords + " — then tell them it can be tried again from the card."
+			}
+		case wsLimitRefused(err, nil): // a start their preference let through, refused at the limit (D321)
+			outcome = how + ", but the tile agent didn't start: " + wsLimitWords + "."
 		case errors.Is(err, xbin.ErrBadTicket):
 			// xbind's words say what differed from what the person approved, and what to do (D250)
 			outcome = how + ", but xbin didn't make the call: " + wsRefusal(err) + ". Nothing ran."
@@ -544,6 +550,13 @@ func (ag *Agent) wsDecide(ctx context.Context, s *wsSession, r *wsReq, xr wsRequ
 		outcome, done.Result = o, res
 	case wsReqWeb:
 		o, res, err := ag.wsDecideWeb(ctx, s, r, ticket, how)
+		if err != nil {
+			fail(err)
+			break
+		}
+		outcome, done.Result = o, res
+	case wsReqEnd: // the person's sessions, as they ticked them (ws_tools_sessions.go, D321)
+		o, res, err := ag.wsDecideEnd(ctx, s, r, ticket, how)
 		if err != nil {
 			fail(err)
 			break

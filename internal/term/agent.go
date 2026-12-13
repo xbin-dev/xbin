@@ -140,6 +140,12 @@ type agentState struct {
 	pubWait   bool                // wait as last handed to OnStatus (agentstatus.go); under mu
 	exit      *agentExit          // how its process ended, for a start that failed (agentstart.go)
 
+	// titled: the session's name is its coding agent's own title (set below
+	// when nobody had named it), not a person's or a start's words — a name
+	// a person's agent is never shown for a session it didn't start (D321,
+	// activity.go); a rename clears it
+	titled atomic.Bool
+
 	// killed: the session is being ended (Session.kill) — the turn that
 	// ends with its agent flushes no held message into it (flushQueue):
 	// they are dropped at the teardown, and said so (dropQueue)
@@ -798,6 +804,7 @@ func (s *Session) logOne(m *Manager, e agent.Event) {
 			s.mu.Lock()
 			if s.name == "" {
 				s.name, renamed = d.Title, true
+				st.titled.Store(true)
 			}
 			s.mu.Unlock()
 		}

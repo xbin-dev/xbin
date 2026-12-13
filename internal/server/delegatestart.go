@@ -151,7 +151,8 @@ func (s *Server) startOutcome(w http.ResponseWriter, user, ticket string, dw *de
 		return
 	}
 	var e struct {
-		Error string `json:"error"`
+		Error   string `json:"error"`
+		Refusal string `json:"refusal"`
 	}
 	_ = json.Unmarshal(dw.hold.Bytes(), &e)
 	why := cmp.Or(strings.TrimSpace(e.Error), strings.TrimSpace(dw.hold.String()), http.StatusText(dw.status))
@@ -163,8 +164,14 @@ func (s *Server) startOutcome(w http.ResponseWriter, user, ticket string, dw *de
 	if retry {
 		then = "it is not the agent's doing: the person can try it again from the card without a new request, and you are told when it starts"
 	}
-	WriteJSON(w, dw.status, map[string]any{"error": "approved by the person, but the tile agent didn't start: " + why + " — " + then,
-		"refusal": "start-failed", "reason": delegation.ReasonFailed, "retry": retry, "request": ticket, "docs": delegationDocs})
+	out := map[string]any{"error": "approved by the person, but the tile agent didn't start: " + why + " — " + then,
+		"refusal": "start-failed", "reason": delegation.ReasonFailed, "retry": retry, "request": ticket, "docs": delegationDocs}
+	if e.Refusal == "limit" {
+		// a limit on open sessions (D320) kept it from opening: the open's own code, passed on, so the agent can
+		// look at its finished sessions before its person tries again (D321) — never read out of the words
+		out["cause"] = "limit"
+	}
+	WriteJSON(w, dw.status, out)
 }
 
 // reasoned carries a ticket refusal's reason code to the answer

@@ -354,6 +354,8 @@ func (s *Server) requestPush(r delegation.Request) AgentPush {
 		body = "Your workspace agent wants to read a web page. Open to see the address."
 	case delegation.KindMCP:
 		body = "Your workspace agent wants to use a tool of the tile " + quoted + "."
+	case delegation.KindEnd: // (D321) how many, never which: the names are the sheet's
+		body = "Your workspace agent wants to end " + plural(len(endSessionIDs(r)), "of your open sessions", "of your open sessions") + "."
 	default:
 		body = "Your workspace agent wants to change something in the tile " + quoted + "."
 	}

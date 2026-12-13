@@ -268,3 +268,49 @@ func TestTokenLimitsFollowPerson(t *testing.T) {
 		t.Fatalf("live once raised to 4: %d %v", code, err)
 	}
 }
+
+// covers D320 with D321: what a workspace agent is told before it starts a
+// tile agent is the open's own judgement — the person's own limit (not the
+// built-in 32), an org's on its tiles, the workspace's total — for the
+// person the call is made for, and nil while a session may still open.
+func TestSessionRefusalIsTheOpensAnswer(t *testing.T) {
+	m := NewManager(t.TempDir(), nil)
+	lim := newFakeLimits()
+	m.SessionLimits = lim
+	lim.owner["apps/sales"] = "sales"
+	alice := auth.Principal{UserID: "alice"}
+	t0 := time.Unix(1000, 0)
+	if r := m.SessionRefusal(alice, "apps/x"); r != nil {
+		t.Fatalf("nothing open: %v", r)
+	}
+	if got := m.PerUserLimit(alice); got != sesslimits.DefaultPerPerson {
+		t.Fatalf("PerUserLimit under the default = %d", got)
+	}
+	lim.change(func(f *sesslimits.File) { f.Workspace.People = map[string]*sesslimits.Person{"alice": own(2, 1)} })
+	if got := m.PerUserLimit(alice); got != 2 {
+		t.Fatalf("PerUserLimit with her own limit = %d, want 2", got)
+	}
+	stub(m, "a1", HomeKey(alice), "apps/x", t0)
+	if r := m.SessionRefusal(alice, "apps/x"); r != nil {
+		t.Fatalf("1 of 2: %v", r)
+	}
+	stub(m, "a2", HomeKey(alice), "apps/x", t0)
+	if r := m.SessionRefusal(alice, "apps/x"); r == nil || r.Cap != sesslimits.CapPerson || r.Open != 2 || r.Limit.Value != 2 {
+		t.Fatalf("2 of 2: %+v, want her own limit", r)
+	}
+	if r := m.SessionRefusal(auth.Principal{UserID: "bob"}, "apps/x"); r != nil {
+		t.Fatalf("bob beside her: %v", r)
+	}
+	// an org's limit on its tiles is met sooner than the workspace's
+	lim.change(func(f *sesslimits.File) {
+		f.Workspace.People = nil
+		f.Orgs = map[string]*sesslimits.Org{"sales": {Created: 7, PerPerson: &sesslimits.Setting{Value: 1}}}
+	})
+	stub(m, "a3", HomeKey(alice), "apps/sales", t0)
+	if r := m.SessionRefusal(alice, "apps/sales"); r == nil || r.Cap != sesslimits.CapOrg || r.Org.ID != "sales" {
+		t.Fatalf("at sales's limit: %+v, want the org's", r)
+	}
+	if r := m.SessionRefusal(alice, "apps/x"); r != nil {
+		t.Fatalf("on a tile no org owns: %v", r)
+	}
+}

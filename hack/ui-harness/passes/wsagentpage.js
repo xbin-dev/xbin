@@ -262,6 +262,72 @@ async function pickMain(f) {
   await f.waitForSelector('.wsp-main[aria-busy="false"]');
 }
 
+/** openTerminal(page, tile): a terminal of the page's person on tile, as a tab opens one (/ws/term) — the socket closed
+ *  once its session frame came: the session stays open. → its id. */
+async function openTerminal(page, tile) {
+  return page.evaluate(async (t) => {
+    const ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/ws/term?cwd=${encodeURIComponent(t)}`);
+    try {
+      return await new Promise((res, rej) => {
+        const timer = setTimeout(() => rej(new Error('no session frame from /ws/term')), 60000);
+        ws.onmessage = (e) => { if (typeof e.data !== 'string') return; try { const m = JSON.parse(e.data); if (m.op === 'session' && m.id) { clearTimeout(timer); res(m.id); } } catch { /* not JSON */ } };
+        ws.onerror = () => { clearTimeout(timer); rej(new Error('/ws/term refused the socket')); };
+      });
+    } finally { ws.close(); }
+  }, tile);
+}
+
+/**
+ * sessionsAndEnd: D321 against the real holder — a terminal the person opened is in the agent's listing as theirs,
+ * with the count against their limit; the agent can't end it on its own: session_end files ONE request, which xbin's
+ * sheet draws as a line per session, ticked; Allow ends exactly that terminal (gone from xbind's directory, the count
+ * one less), and the request's card says so. (A tile agent the agent started can't run in this instance — the scripted
+ * coding agent is a host path a tile's sandbox can't reach, as agentTab — so ending its own is the Go tests'.)
+ */
+async function sessionsAndEnd({ check, page, f, call, wsCall, sid }) {
+  const tid = await openTerminal(page, NOTE);
+  const mine = async () => ((await call('GET', '/term/sessions')).data || []).map((x) => x.id);
+  check((await mine()).includes(tid), `a terminal of the person's on ${NOTE} is open (${tid})`);
+  const toolText = async (name) => {
+    const msgs = ((await wsCall('GET', `/runs/${sid}/view`)).data || {}).messages || [];
+    const m = msgs.filter((x) => x.role === 'tool' && x.name === name).pop();
+    return m ? String(m.content || '') : '';
+  };
+  const listed = await say(f, 'What is open?\nws: sessions {}');
+  const list0 = await toolText('sessions');
+  const n0 = Number((/^(\d+) of (\d+) sessions open/.exec(list0) || [])[1] || -1);
+  check(/^Done: \d+ of 32 sessions open for your person/.test(listed) && n0 >= 1, `the agent's listing says how many are open against the limit (${listed.slice(0, 120)})`);
+  const row = list0.split('\n').find((l) => l.includes(tid)) || '';
+  check(row.startsWith(`- ${tid}: terminal, your person's own`) && row.includes('last input or output') && !/working|idle/.test(row),
+    `…and names the person's terminal as theirs, its last input or output, never what is in it nor whether it works (${row.slice(0, 160)})`);
+  const ended = await say(f, `End my terminal.\nws: session_end {"sessions":["${tid}"],"why":"An old terminal of yours holds a slot."}`);
+  check(/one request asks them/.test(ended) && (await mine()).includes(tid), `session_end of the person's terminal files one request and ends nothing (${ended.slice(0, 160)})`);
+  const reqs = ((await call('GET', '/delegate/requests')).data || {}).requests || [];
+  const req = reqs.find((r) => r.kind === 'end');
+  check(!!req && req.state === 'pending' && JSON.stringify(((req.preview || {}).end || {}).sessions || []).includes(tid), `xbind keeps it as an end of that terminal, pending (${req && req.id})`);
+  await f.waitForSelector(`.wsc-req[data-ref="${req.id}"][data-state="pending"] [data-marker]`, { timeout: 30000 });
+  await f.click(`.wsc-req[data-ref="${req.id}"][data-state="pending"] [data-marker]`);
+  await page.waitForSelector(`${SHEET} [role="dialog"][data-kind="end"]`);
+  const sheet = await page.evaluate(() => { // (through the shadow roots: the sheet is the dock's own, or in its foot where the input is — D302)
+    const deep = (root, sel) => { const hit = root.querySelector(sel); if (hit) return hit; for (const el of root.querySelectorAll('*')) if (el.shadowRoot) { const x = deep(el.shadowRoot, sel); if (x) return x; } return null; };
+    const host = deep(document, 'bx-agent-approve'); const r = host.shadowRoot || host; const d = r.querySelector('[role="dialog"]');
+    return { text: d.textContent.replace(/\s+/g, ' ').trim(), rows: [...r.querySelectorAll('[data-end]')].map((l) => [l.dataset.end, l.querySelector('input').checked]),
+      allow: (r.querySelector('button[data-allow]') || {}).textContent }; });
+  check(sheet.rows.length === 1 && sheet.rows[0][0] === tid && sheet.rows[0][1] === true && /Your agent wants to end one of your sessions/.test(sheet.text) && /Terminal/.test(sheet.text) && sheet.text.includes(NOTE)
+    && /An old terminal of yours holds a slot/.test(sheet.text) && (sheet.allow || '').trim() === 'End 1 session', `xbin's sheet: a line per session, ticked, the agent's words quoted, Allow says what it ends (${JSON.stringify(sheet.rows)}; ${sheet.text.slice(0, 160)})`);
+  await shot(page, 'wsagent-page-end-sessions', { fullPage: false });
+  await armed(page, ['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
+  await page.click(`${SHEET} button[data-allow]`);
+  await f.waitForSelector(`.wsc-req[data-ref="${req.id}"][data-state="used"]`, { timeout: 30000 });
+  await until(async () => !(await mine()).includes(tid), 'the terminal leaves xbind\'s directory', 30000);
+  check(!(await mine()).includes(tid), 'approved: the terminal is gone from xbind\'s directory');
+  const after = (((await wsCall('GET', `/ws/sessions/${sid}/cards`)).data || {}).requests || []).find((r) => r.ref === req.id) || {};
+  check(after.state === 'used' && /ended: /.test(after.outcome || '') && (after.outcome || '').includes(tid), `the request's card: what the person's approval ended (${(after.outcome || '').slice(0, 160)})`);
+  await say(f, 'And now?\nws: sessions {}');
+  const n1 = Number((/^(\d+) of (\d+) sessions open/.exec(await toolText('sessions')) || [])[1] || -1);
+  check(n1 === n0 - 1, `the count against the limit is one less (${n0} → ${n1})`);
+}
+
 // ---- the pass -----------------------------------------------------------------------------------
 
 async function wsAgentPage(browser) {
@@ -423,6 +489,9 @@ async function drive(browser, { check, ctx, page, call, stamp }) {
   await f.waitForFunction(() => /Updates from xbin and your tile agents/.test(document.querySelector('.wsp-main').textContent), null, { timeout: 30000 });
   check(true, 'the outcome reaches the conversation as an update from xbin, not as the person\'s message');
   await shot(page, 'wsagent-page-outcome', { fullPage: false });
+
+  // ---- the person's open sessions (D321): listed with their count; a terminal of theirs ends only on their approval ----
+  await sessionsAndEnd({ check, page, f, call, wsCall, sid });
 
   // ---- the notebook: the agent's page, the person's own ----
   await say(f, `ws: notebook_write {"slug":"note-tile-${stamp}","title":"The note tile","body":"## What it is\\n\\nIt holds **one** note.","summary":"what ${NOTE} is for"}`);

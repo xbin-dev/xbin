@@ -18,6 +18,7 @@
  */
 
 import { clipText, clipNote, briefParts } from './agent-brief-words.js';
+import { KNOWS_END, endRows, endTitle, endLabel } from './agent-end-words.js';
 import { waitWhat } from './agent-result-words.js';
 
 /** The design's recommendations, where the owner has not decided otherwise. */
@@ -99,6 +100,7 @@ function msgOf(req) {
 
 /** needTitle(req): a request as a row of Needs you. */
 export function needTitle(req) {
+  if (req.kind === 'end') return endTitle(req);
   if (req.kind === 'message') return `Send a message to ${msgOf(req).agent} in ${msgOf(req).tile}`;
   if (req.kind === 'web') return `Read a web page on ${webOf(req).host || 'the web'}`;
   if (req.kind === 'mcp') return `Run ${mcpOf(req).tool || 'a tool'} on ${mcpOf(req).server}`;
@@ -110,6 +112,7 @@ export function needTitle(req) {
 
 /** heading(req): the sheet's heading — {before, strong, after}: the tile's name is the strong part. */
 export function heading(req) {
+  if (req.kind === 'end') { const n = endRows(req).length; return { before: 'Your agent wants to end ', strong: n === 1 ? 'one of your sessions' : `${n} of your sessions`, after: '' }; }
   if (req.kind === 'message') return { before: `Send this message to the ${msgOf(req).agent} session in `, strong: msgOf(req).tile, after: '?' };
   if (req.kind === 'web') return { before: 'Your agent wants to read a page on ', strong: webOf(req).host || 'the web', after: '' };
   if (req.kind === 'mcp') return { before: 'Your agent wants to run ', strong: mcpOf(req).tool || 'a tool', after: ` on ${mcpOf(req).server}${mcpOf(req).outside ? ', outside this workspace' : ''}` };
@@ -124,6 +127,8 @@ export function heading(req) {
 
 // a text as a sheet shows it — clipped, and a brief apart from xbin's standing lines (D270): its own module, re-exported
 export { CLIP, clipText, clipNote, STANDING, briefParts, standingLines, briefShown } from './agent-brief-words.js';
+// an end of the person's sessions (D321): its own module, re-exported
+export { KNOWS_END, endRows, endTitle, endLabel, END } from './agent-end-words.js';
 
 /**
  * sends(req, all): what the call carries — {text, note, binary, clipped}:
@@ -222,6 +227,7 @@ export const DURATIONS = Object.freeze([{ id: 'hour', label: 'For one hour' }, {
 
 /** allowLabel(req, choice): the Allow button's words — they follow the choice. */
 export function allowLabel(req, choice = 'once') {
+  if (req.kind === 'end') return endLabel(endRows(req).length); // (the sheet's follows its ticks: endLabel)
   if (req.kind === 'session') return 'Start'; // whatever its mode: the mode is a fact the sheet states (D251), not a warning
   if (req.kind === 'message') return 'Send'; // exactly that text, once (D250)
   if (req.kind === 'template') return 'Create the tile';
@@ -255,6 +261,8 @@ export function approveBody(req, choice = 'once', duration = '', ticks = null) {
     const d = duration === 'hour' || duration === 'always' ? duration : CHOICES.duration.tool;
     return { grant: d, scope: 'tool', ...unseen };
   }
+  // an end's (D321): the approve says its sheet showed each session it ends; the sheet adds the ones left ticked (end)
+  if (req.kind === 'end') return { grant: 'once', knows: [KNOWS_END] };
   if (req.kind !== 'call' || choice === 'once') return { grant: 'once', ...unseen };
   const d = duration === 'hour' || duration === 'always' ? duration : CHOICES.duration[choice] || 'hour';
   return { grant: d, scope: choice === 'tile' ? 'tile' : 'call', ...unseen };

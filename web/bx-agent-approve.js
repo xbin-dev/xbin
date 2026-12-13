@@ -68,6 +68,7 @@ import { pickOf, picked, startView, choose, contChoice, messageView, askedParts,
 import {
   CHOICES, DURATIONS, tile, levelWords, sends, undoWords, grantChoices, allowLabel, allowSpoken, approveBody, widerWords, sessionRows, settled,
   stopRefusal, stopWords, reveal, HIDDEN_NOTE, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN, STANDING, standingLines, briefShown,
+  endRows, endLabel, END,
 } from '/vendor/agent-chrome-words.js';
 
 /** shown(text): the agent's text as parts — each hidden character (bidi, zero-width, control) a chip, ⟨U+202E⟩, never interpreted. */
@@ -229,6 +230,7 @@ export class BxAgentApprove extends LitElement {
     _stopped: { state: true }, _allBrief: { state: true }, _ticks: { state: true }, // _ticks: the start's own sign-in lines {signin, trust, all}
     _note: { state: true }, // "Ask for changes…": null closed, else the words so far (D269)
     _pick: { state: true }, // a start's coding agent, model and mode as the person picks them here (D250)
+    _kept: { state: true }, // an end's sessions the person unticked, by id (D321): every one starts ticked
   };
 
   static styles = [chromeCss, css`
@@ -275,6 +277,7 @@ export class BxAgentApprove extends LitElement {
     this._ticks = {};
     this._pick = null;
     this._note = null;
+    this._kept = {};
     this._timer = 0;
     this.store = agentStore();
     this._widen = new WidenGuard(this); // the wider standing choices
@@ -294,7 +297,7 @@ export class BxAgentApprove extends LitElement {
 
   willUpdate(ch) {
     if (ch.has('request')) {
-      this._choice = 'once'; this._duration = ''; this._step = 'main'; this._err = ''; this._all = false; this._allBrief = false; this._stopped = ''; this._ticks = {}; this._note = null;
+      this._choice = 'once'; this._duration = ''; this._step = 'main'; this._err = ''; this._all = false; this._allBrief = false; this._stopped = ''; this._ticks = {}; this._note = null; this._kept = {};
       this._pick = this.request && this.request.kind === 'session' ? pickOf(this.request) : null;
       this._arm();
     }
@@ -371,6 +374,11 @@ export class BxAgentApprove extends LitElement {
     // H1, D252) — a Try again only what a retry takes; the app's sheet sends the same (sheetBody, D253)
     const continuing = !!(req.kind === 'session' && this._pick && startView(req, this._pick).continuing); // (no Home line: no answer of it)
     const base = allowBase(req, this._pick, this._choice, this._duration || CHOICES.duration[this._choice], this._ticks); // (a row's Start builds on it too: D267)
+    if (req.kind === 'end') { // the sessions left ticked, and nothing to end is no approval (D321)
+      const ends = this._ended(req);
+      if (!ends.length) { this._busy = false; this._err = END.none; return; }
+      base.end = ends;
+    }
     const body = sheetBody(req, this._pick, this._onScreen(req).text, continuing ? base : homeBody(req, this._ticks, base)); // the Home line's answer (D255)
     const r = req.state === 'failed' ? await this.store.retry(req.id, body) : await this.store.approve(req.id, body);
     this._busy = false;
@@ -427,7 +435,7 @@ export class BxAgentApprove extends LitElement {
           <h2 id="h" tabindex="-1">${shown(h.before)}<b>${shown(h.strong)}</b>${shown(h.after)}</h2>
           ${req.preview && req.preview.readWeb ? html`<div class="banner warn" data-read-web><bx-icon name="globe"></bx-icon><span>${READ_WEB}</span></div>` : nothing}
           ${req.replaces && req.replaces.line ? html`<div class="banner" data-replaces><bx-icon name="info"></bx-icon><span>${shown(req.replaces.line)}</span></div>` : nothing}
-          ${req.kind === 'session' ? this._session(req, v) : req.kind === 'message' ? this._message(req) : req.kind === 'template' ? this._template(req) : req.kind === 'web' ? this._web(req) : req.kind === 'mcp' ? this._mcp(req) : this._call(req)}
+          ${req.kind === 'session' ? this._session(req, v) : req.kind === 'message' ? this._message(req) : req.kind === 'template' ? this._template(req) : req.kind === 'web' ? this._web(req) : req.kind === 'mcp' ? this._mcp(req) : req.kind === 'end' ? this._end(req) : this._call(req)}
           ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
         </div>${this._foot(req, v)}`}
     </div>`;
@@ -591,6 +599,25 @@ export class BxAgentApprove extends LitElement {
       ${this._choice !== 'once' ? this._durations() : nothing}`;
   }
 
+  /** _ended(req): an end's sessions still ticked, by id (D321). */
+  _ended(req) { return endRows(req).filter((r) => !this._kept[r.id]).map((r) => r.id); }
+
+  // the person's sessions their agent asks to end (D321): each a line of its own, every one ticked — unticking keeps
+  // it; what Allow sends changes with the ticks, so it waits again after each
+  _end(req) {
+    const rows = endRows(req);
+    const toggle = (id, on) => { this._kept = { ...this._kept, [id]: !on }; this._arm(); };
+    return html`<fieldset class="choices" data-ends aria-label=${END.group}>
+        <legend><h3>${END.group}</h3></legend>
+        ${rows.map((r) => html`<label class="choice ${this._kept[r.id] ? '' : 'on'}" data-end=${r.id}>
+          <input type="checkbox" .checked=${!this._kept[r.id]} @change=${(e) => toggle(r.id, e.target.checked)}>
+          <span class="ct"><b><span>${shown(r.kind)}</span>${r.name ? html`<span data-end-name>“${shown(r.name)}”</span>` : nothing}</b>
+            <span class="small parts"><span class="mono">${shown(r.tile)}</span>${r.parts.map((x) => html`<span>${x}</span>`)}${r.by ? html`<span>${r.by}</span>` : nothing}</span></span></label>`)}
+      </fieldset>
+      <p class="small muted" data-end-fact>${END.fact}</p>
+      ${this._quote(req.summary)}`;
+  }
+
   _template(req) {
     // what is created is xbind's reading of the body (preview.create), never this sheet's own (D252)
     const c = (req.preview && req.preview.create) || {};
@@ -609,11 +636,13 @@ export class BxAgentApprove extends LitElement {
   // (D251); never by promoting Deny (D250). The when: each fact an element of its own.
   _foot(req, v) {
     const unread = this._unread(req);
-    const on = this._armed && !this._busy && !unread;
+    const none = req.kind === 'end' && !this._ended(req).length; // (D321: nothing ticked, nothing to allow)
+    const on = this._armed && !this._busy && !unread && !none;
     const when = req.kind === 'call' || req.kind === 'mcp' ? askedParts(req) : ['asked every time', ...(req.kind === 'session' ? ['change in Preferences'] : [])];
     // a start that would begin signed out (D267): said above the buttons, and starting so is the secondary choice, in its own words
     const out = this.stopped ? '' : signedOutStart(req, this._pick, this._ticks);
-    const label = out ? SIGNED_OUT.start : req.state === 'failed' ? TRY_AGAIN : v ? v.label : req.kind === 'message' ? messageView(req).label : allowLabel(req, this._choice);
+    const label = out ? SIGNED_OUT.start : req.state === 'failed' ? TRY_AGAIN : v ? v.label : req.kind === 'message' ? messageView(req).label
+      : req.kind === 'end' ? endLabel(this._ended(req).length) : allowLabel(req, this._choice);
     // (opted out of the sign-in its Start would accept, D268: said so — the sign-in can be taken back above)
     const outLine = out && this._ticks.without && signinWith(req, this._pick) ? SIGNED_OUT.without(out) : SIGNED_OUT.line(out);
     // "Ask for changes…": a denial with the person's words for their agent (D269) — a request's, never a Try again's
@@ -624,7 +653,7 @@ export class BxAgentApprove extends LitElement {
       <span class="when small muted">${unread ? html`<span data-unread>${SHEET.unread}</span>` : when.map((x) => html`<span>${x}</span>`)}</span>
       ${/* the quiet one — filled only where nothing can be allowed and it is the sheet's one button (as the app's) */ ''}<button data-deny class=${this.stopped ? 'primary' : ''} ?disabled=${this._busy} @click=${this._deny}>Deny</button>
       ${asks ? html`<button data-ask-changes aria-expanded=${this._note !== null ? 'true' : 'false'} ?disabled=${this._busy} @click=${() => this._askChanges()}>${NOTE.ask}</button>` : nothing}
-      ${this.stopped ? this._stop() : html`<button class=${out ? 'arming' : 'primary arming'} data-allow=${this._choice} data-signed-out=${out ? 'true' : nothing} aria-disabled=${on ? 'false' : 'true'} aria-label=${v || req.kind === 'message' || out ? label : allowSpoken(req, this._choice)}
+      ${this.stopped ? this._stop() : html`<button class=${out ? 'arming' : 'primary arming'} data-allow=${this._choice} data-signed-out=${out ? 'true' : nothing} aria-disabled=${on ? 'false' : 'true'} aria-label=${v || req.kind === 'message' || req.kind === 'end' || out ? label : allowSpoken(req, this._choice)}
         @click=${this._allow}>${shown(label)}</button>`}
     </div>`;
   }

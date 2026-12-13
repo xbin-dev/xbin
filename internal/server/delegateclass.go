@@ -282,8 +282,8 @@ var delegateClasses = map[string]delegateRow{
 	"DELETE /term/sessions/{id}/queue":       dAct().on(bySession).judged(dryDrive),
 	"DELETE /term/sessions/{id}/queue/{qid}": dAct().on(bySession).judged(dryDrive),
 	"POST /term/sessions/{id}/cancel":        dAct().on(bySession).judged(dryDrive),
-	"DELETE /term/sessions/{id}":             dAct().on(bySession).judged(dryDrive), // only a session it opened
-	"POST /templates/new":                    dAct().ticketed().judged(dryCreate),   // where the person may create
+	"DELETE /term/sessions/{id}":             dAct().on(bySession).judged(dryKill), // only a session it opened, and not one that works (D321)
+	"POST /templates/new":                    dAct().ticketed().judged(dryCreate),  // where the person may create
 
 	// ---- its own asking: approval requests and change-set proposals ----
 	"POST /delegate/requests":        dAct(),
@@ -299,6 +299,12 @@ var delegateClasses = map[string]delegateRow{
 	"DELETE /delegate/sessions/{id}":         dAct(),
 	"GET /delegate/sessions/{id}/connection": dRead(),
 	"GET /delegate/map":                      dRead(),
+	// the person's open sessions — terminals and coding-agent sessions — as
+	// metadata, and ending them: one this agent opened at once, any other
+	// under its person's approval of one request naming them (D321,
+	// delegateterm.go; each session's tile is judged by the handler)
+	"GET /delegate/term-sessions":      dRead(),
+	"POST /delegate/term-sessions/end": dAct().judged(dryEnd),
 	// what a start would resolve to on a tile; whether the session's model
 	// satisfies some orgs' rules; taint for what the agent took in elsewhere
 	"GET /delegate/start-defaults":        dRead().on(byTileQuery),

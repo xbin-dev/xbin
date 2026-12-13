@@ -105,6 +105,7 @@ GET /delegate/sessions/{id}	no-tile
 GET /delegate/sessions/{id}/connection	no-tile
 GET /delegate/start-defaults	refused	?tile
 GET /delegate/state	no-tile
+GET /delegate/term-sessions	no-tile
 GET /delegate/tile	refused	?tile
 GET /delegate/updates	refused	?tile
 GET /delegate/workspace	no-tile
@@ -262,6 +263,7 @@ POST /delegate/requests/{id}/retry	no-tile
 POST /delegate/sessions	no-tile
 POST /delegate/sessions/{id}/allows	no-tile
 POST /delegate/sessions/{id}/taint	no-tile
+POST /delegate/term-sessions/end	no-tile
 POST /delegate/web/fetch	no-tile
 POST /deployments/add	refused	?tile body.tile
 POST /deployments/always-on	refused	?tile body.tile

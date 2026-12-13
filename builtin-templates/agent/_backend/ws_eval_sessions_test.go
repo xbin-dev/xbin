@@ -1,0 +1,120 @@
+package main
+
+// The scripted twins of the housekeeping D321 is for: a person's sessions
+// at xbin's limit, and a tile agent the workspace agent wants to start.
+// The tools' answers and the prompt carry the way — look with sessions,
+// end its own finished tile agents, start again, and only then ask about
+// the person's own — so each eval checks what the model was told at every
+// step, and what reached xbind.
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The limit is reached: the start is refused saying what to do; the agent
+// looks, ends its own idle tile agent — nobody asked — and starts again,
+// which files the start. No question, no request about the person's own.
+func TestWsEvalLimitEndsOwnIdleAndRetries(t *testing.T) {
+	fx := newWsFix(t)
+	s := fx.main(t)
+	f := fakeOf(fx.ag)
+	row, sid := fx.idleAgent(t, s, "apps/invoices", time.Now().Add(-20*time.Hour))
+	fx.x.term("t-1", "apps/orders", "build", time.Now().Add(-2*time.Minute))
+	fx.x.mu.Lock()
+	fx.x.sess.limit = 2
+	fx.x.mu.Unlock()
+	if !strings.Contains(wsSystem(), "end yours (session_end) once its work is reported and nothing more is planned for it") ||
+		!strings.Contains(wsSystem(), "A start refused for the limit: look with sessions, end your own finished ones, start again; ask about your person's sessions only after that.") {
+		t.Fatal("the prompt says nothing of housekeeping")
+	}
+	brief := `{"tile":"apps/orders","goal":"an overdue filter","done_when":"the list filters by overdue"}`
+	f.on(forRun(s.Run, lastUser("overdue filter")), callTools(tc("b1", "tile_agent_brief", brief))).once()
+	f.on(forRun(s.Run, lastTool("tile_agent_brief")), callTools(tc("s1", "tile_agent_start", `{"brief":1}`))).once()
+	f.on(forRun(s.Run, lastTool("tile_agent_start")), callTools(tc("l1", "sessions", `{}`))).once()
+	f.on(forRun(s.Run, lastTool("sessions")), callTools(tc("e1", "session_end", fmt.Sprintf(`{"sessions":["#%d"]}`, row.ID)))).once()
+	f.on(forRun(s.Run, lastTool("session_end")), callTools(tc("s2", "tile_agent_start", `{"brief":1}`))).once()
+	f.on(forRun(s.Run, lastTool("tile_agent_start")), say("I ended the invoices tile agent, which had finished, and asked you to start one in Orders.")).once()
+	fx.say(t, s, "add an overdue filter to Orders")
+	fx.idle(t, s)
+	calls := fx.toolCalls(t, s)
+	if !slices.Equal(calls, []string{"tile_agent_brief", "tile_agent_start", "sessions", "session_end", "tile_agent_start"}) {
+		t.Fatalf("the calls: %v", calls)
+	}
+	// what each step told it
+	var results []string
+	rows, _ := fx.ag.db.q.Query(`SELECT name, content FROM messages WHERE run_id=? AND role='tool' ORDER BY seq`, s.Run)
+	for rows.Next() {
+		var n, c string
+		_ = rows.Scan(&n, &c)
+		results = append(results, n+": "+c)
+	}
+	rows.Close()
+	if r := results[1]; !strings.Contains(r, "is refused: your person has as many sessions open as one person may") || !strings.Contains(r, "Look with sessions, end the tile agents you started whose work is reported") ||
+		!strings.Contains(r, "Ask your person about their own sessions only if yours aren't enough") || !strings.Contains(r, "Nothing was asked and nothing ran") {
+		t.Errorf("the refused start: %s", r)
+	}
+	if r := results[2]; !strings.Contains(r, "2 of 2 sessions open") || !strings.Contains(r, "That is the limit") || !strings.Contains(r, "1 tile agent you started is idle") {
+		t.Errorf("the listing: %s", r)
+	}
+	if r := results[3]; !strings.Contains(r, fmt.Sprintf("Ended: #%d", row.ID)) {
+		t.Errorf("the end: %s", r)
+	}
+	if r := results[4]; !strings.Contains(r, "Pending — request") {
+		t.Errorf("the second start: %s", r)
+	}
+	// at xbind: its own ended, nobody asked about it, the start filed — and nothing of the person's
+	if !slices.Equal(fx.x.sess.ended, []string{sid}) || fx.x.count("Ask ") != 1 {
+		t.Fatalf("ended %v; calls %v", fx.x.sess.ended, fx.x.calls)
+	}
+	if r := fx.x.pending(t); r.Kind != "session" {
+		t.Fatalf("what waits: %+v", r.wsRequest)
+	}
+	if card := fx.ag.db.wsReqs(`WHERE run_id=? AND kind=?`, s.Run, wsReqEnd); len(card) != 0 {
+		t.Fatalf("a request about the person's sessions: %+v", card)
+	}
+	if r := fx.agentRow(t, row.ID); r.EndedBy != "agent" || r.Status != "ended" {
+		t.Fatalf("the ended tile agent's row: %+v", r)
+	}
+}
+
+// The limit is reached by the person's own terminals and nothing of the
+// agent's is open: it ends nothing on its own, and asks once — one
+// request naming the terminals — rather than a question per terminal.
+func TestWsEvalPersonsTerminalsAskedInOneRequest(t *testing.T) {
+	fx := newWsFix(t)
+	s := fx.main(t)
+	f := fakeOf(fx.ag)
+	fx.x.term("t-1", "apps/orders", "build", time.Now().Add(-4*time.Hour))
+	fx.x.term("t-2", "apps/invoices", "", time.Now().Add(-3*time.Hour))
+	fx.x.mu.Lock()
+	fx.x.sess.limit = 2
+	fx.x.mu.Unlock()
+	brief := `{"tile":"apps/orders","goal":"an overdue filter","done_when":"the list filters by overdue"}`
+	f.on(forRun(s.Run, lastUser("overdue filter")), callTools(tc("b1", "tile_agent_brief", brief))).once()
+	f.on(forRun(s.Run, lastTool("tile_agent_brief")), callTools(tc("s1", "tile_agent_start", `{"brief":1}`))).once()
+	f.on(forRun(s.Run, lastTool("tile_agent_start")), callTools(tc("l1", "sessions", `{}`))).once()
+	f.on(forRun(s.Run, lastTool("sessions")), callTools(tc("e1", "session_end", `{"sessions":["t-1","t-2"],"why":"Two terminals you last used hours ago hold the slots a new tile agent needs."}`))).once()
+	f.on(forRun(s.Run, lastTool("session_end")), say("Your two terminals hold every slot. I asked you to end them; once you do, I'll start the Orders tile agent.")).once()
+	fx.say(t, s, "add an overdue filter to Orders")
+	fx.idle(t, s)
+	if calls := fx.toolCalls(t, s); !slices.Equal(calls, []string{"tile_agent_brief", "tile_agent_start", "sessions", "session_end"}) {
+		t.Fatalf("the calls: %v", calls)
+	}
+	if got := fx.toolResult(t, s, "sessions"); strings.Contains(got, "tile agents you started") || strings.Contains(got, "tile agent you started") {
+		t.Errorf("a hint about its own, with none open: %s", got)
+	}
+	if got := fx.toolResult(t, s, "session_end"); !strings.Contains(got, "Your person's (not yours to end): t-1 (terminal on apps/orders, named «build»); t-2 (terminal on apps/invoices) — one request asks them") {
+		t.Errorf("the end: %s", got)
+	}
+	if fx.x.count("Ask ") != 1 || len(fx.x.sess.ended) != 0 || fx.x.count("EndSessions") != 0 {
+		t.Fatalf("one request, nothing ended: %v", fx.x.calls)
+	}
+	r := fx.x.pending(t)
+	if r.Kind != "end" || string(r.call.Body) != `{"ids":["t-1","t-2"]}` {
+		t.Fatalf("the request: %+v %s", r.wsRequest, r.call.Body)
+	}
+}

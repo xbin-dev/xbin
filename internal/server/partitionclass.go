@@ -687,6 +687,8 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /delegate/map":                      PartitionNeutral,
 	"GET /delegate/tile":                     PartitionNeutral,
 	"GET /delegate/updates":                  PartitionNeutral,
+	"GET /delegate/term-sessions":            PartitionNeutral,
+	"POST /delegate/term-sessions/end":       PartitionNeutral,
 	"POST /delegate/accounts/lookup":         PartitionNeutral,
 	"GET /delegate/start-defaults":           PartitionNeutral,
 	"POST /delegate/sessions/{id}/allows":    PartitionNeutral,

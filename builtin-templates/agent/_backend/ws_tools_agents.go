@@ -91,7 +91,7 @@ func wsAgentTools() []coordTool {
 			Parameters: obj([]string{"agent"}, map[string]any{"agent": agent})}},
 			Run: wsTool(wsAgentResultTool)},
 		{Write: true, Spec: toolSpec{Type: "function", Function: funcDef{Name: "tile_agent_cancel",
-			Description: "Stop the turn a tile agent you started is running. What it already changed stays; the session stays open and its transcript is kept. " +
+			Description: "Stop the turn a tile agent you started is running. What it already changed stays; the session stays open and its transcript is kept — it still counts toward your person's session limit (session_end ends it for good). " +
 				"Use it when your person asks, or when it is plainly working on the wrong thing — say so to them afterwards.",
 			Parameters: obj([]string{"agent"}, map[string]any{"agent": agent, "dry_run": wsDryProp()})}},
 			Run: wsTool(wsAgentCancelTool)},

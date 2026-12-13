@@ -739,6 +739,8 @@ var sealedRules = map[string]SealedRule{
 	"POST /delegate/sessions/{id}/taint":     {Class: SealedNoTile}, // orgs
 	"POST /delegate/page/dismiss":            {Class: SealedNoTile}, // a person's own notice
 	"POST /delegate/web/fetch":               {Class: SealedNoTile}, // a URL, never a tile
+	"GET /delegate/term-sessions":            {Class: SealedNoTile}, // the person's sessions, on tiles (a sealed component has none: D321)
+	"POST /delegate/term-sessions/end":       {Class: SealedNoTile}, // session ids, each judged on its tile
 	"POST /delegate/mcp/call":                {Class: SealedRefused, Body: []string{"server"}, What: sealedNoAgentWhat},
 	"GET /delegate/mcp/servers":              {Class: SealedNoTile}, // outside servers, never a tile (D240)
 	"POST /delegate/mcp/tools":               {Class: SealedNoTile},

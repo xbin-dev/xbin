@@ -170,6 +170,9 @@ func (d *DB) addWsSchema() error {
 		// when the person dismissed a decided request's card (0: never): its failure mark goes quiet, on every device;
 		// the person's alone — the model is told nothing of it, xbind keeps its own record as it was
 		`ALTER TABLE ws_requests ADD COLUMN dismissed_ms INTEGER NOT NULL DEFAULT 0`,
+		// a tile agent this agent ended (session_end, D321): by whom ("agent") and when — its card says so
+		`ALTER TABLE ws_agents ADD COLUMN ended_by TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE ws_agents ADD COLUMN ended_ms INTEGER NOT NULL DEFAULT 0`,
 	} {
 		_, _ = d.q.Exec(q)
 	}
@@ -502,6 +505,10 @@ type wsAgentRow struct {
 	// what is there (D250)
 	Model     string `json:"model,omitempty"`
 	BriefLine string `json:"briefLine,omitempty"`
+	// EndedBy is "agent" for a tile agent this agent ended (session_end,
+	// D321), at EndedMs; "" otherwise
+	EndedBy string `json:"endedBy,omitempty"`
+	EndedMs int64  `json:"endedMs,omitempty"`
 }
 
 // live: it may still change.
@@ -529,12 +536,13 @@ func (a *wsAgentRow) state() string {
 	return a.Status
 }
 
-const wsAgentCols = `id, run_id, session, tile, harness, mode, asks, brief_id, request_id, call_id, status, waiting, waits, last, turn, told, owed, wake, started_ms, updated_ms, refused, told_turn, model`
+const wsAgentCols = `id, run_id, session, tile, harness, mode, asks, brief_id, request_id, call_id, status, waiting, waits, last, turn, told, owed, wake, started_ms, updated_ms, refused, told_turn, model,
+	ended_by, ended_ms`
 
 func scanWsAgent(scan func(...any) error) (*wsAgentRow, error) {
 	var a wsAgentRow
 	err := scan(&a.ID, &a.Run, &a.Session, &a.Tile, &a.Harness, &a.Mode, &a.Asks, &a.Brief, &a.Request, &a.CallID, &a.Status, &a.Waiting, &a.Waits, &a.Last, &a.Turn,
-		&a.Told, &a.Owed, &a.Wake, &a.Started, &a.Updated, &a.Refused, &a.ToldTurn, &a.Model)
+		&a.Told, &a.Owed, &a.Wake, &a.Started, &a.Updated, &a.Refused, &a.ToldTurn, &a.Model, &a.EndedBy, &a.EndedMs)
 	return &a, err
 }
 

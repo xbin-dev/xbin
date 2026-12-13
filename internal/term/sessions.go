@@ -191,6 +191,9 @@ func (m *Manager) Rename(id, name string) bool {
 	s.mu.Lock()
 	s.name = name
 	s.mu.Unlock()
+	if s.agent != nil {
+		s.agent.titled.Store(false) // a name someone gave it, not its coding agent's title (activity.go)
+	}
 	m.changed("rename", s)
 	return true
 }

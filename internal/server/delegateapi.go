@@ -530,7 +530,7 @@ func (s *Server) apiDelegateRequestNew(w http.ResponseWriter, r *http.Request) {
 	case v.deny != "":
 		WriteError(w, http.StatusBadRequest, "this call isn't delegated: "+v.deny, delegationDocs)
 		return
-	case !v.effect || !(v.tileAPI || v.row.ticket || v.pattern == webFetchPattern || v.pattern == mcpCallPattern || messagePatterns[v.pattern]):
+	case !v.effect || !(v.tileAPI || v.row.ticket || v.pattern == webFetchPattern || v.pattern == mcpCallPattern || v.pattern == endSessionsPattern || messagePatterns[v.pattern]):
 		WriteError(w, http.StatusBadRequest, "this call needs no approval: make it", delegationDocs)
 		return
 	case v.tileAPI && s.mcpEndpointOf(u.Path) != "":
@@ -613,6 +613,10 @@ func (s *Server) apiDelegateRequestNew(w http.ResponseWriter, r *http.Request) {
 		req.Tile = tile
 		for k, v := range mp {
 			preview[k] = v
+		}
+	case v.pattern == endSessionsPattern: // the person's sessions their agent didn't open, to end (delegateterm.go, D321)
+		if !s.endRequestInto(w, p, body, &req, preview) {
+			return
 		}
 	case v.pattern == webFetchPattern: // a URL the conversation may read (delegateweb.go)
 		req.Kind = delegation.KindWeb
@@ -731,7 +735,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	grant, scope, unseen := "", "", false
+	grant, scope, unseen, ticked := "", "", false, []string(nil)
 	approve := strings.HasSuffix(r.URL.Path, "/approve")
 	var body struct {
 		Grant string `json:"grant"`
@@ -759,10 +763,11 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		Knows    []string `json:"knows"`
 		// seen: what the sheet showed of what is resolved again now — the sign-in it offered, the network (D250 review L2)
 		Seen *seenBasis `json:"seen"`
+		End  *[]string  `json:"end"` // an end's sessions the person left ticked (D321) — absent, every one it names
 	}
 	if r.ContentLength != 0 {
 		if err := DecodeJSON(r, &body); err != nil {
-			WriteError(w, http.StatusBadRequest, `need {grant?: "once" | "hour" | "always", scope?: "call" | "tile", unseen?: true, signin?: true | false, trust?: true, home?: "fresh" | "trust", via?: "notification", harness?, model?, mode?, remember?: true, continue?: false, knows?: [..], seen?: {signInId?, net?, harness?, mode?, textLen?}}`, delegationDocs)
+			WriteError(w, http.StatusBadRequest, `need {grant?: "once" | "hour" | "always", scope?: "call" | "tile", unseen?: true, signin?: true | false, trust?: true, home?: "fresh" | "trust", via?: "notification", harness?, model?, mode?, remember?: true, continue?: false, knows?: [..], seen?: {signInId?, net?, harness?, mode?, textLen?}, end?: [..]}`, delegationDocs)
 			return
 		}
 	}
@@ -809,6 +814,9 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 			refuseSeen(w, status, why)
 			return
 		}
+		if ticked, ok = s.endTicks(w, cur, found, body.End, body.Knows); !ok { // an end's ticks (delegateterm.go, D321)
+			return
+		}
 	}
 	device := ""
 	if a.p.Via == "device" {
@@ -835,7 +843,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		return
 	}
 	req, ap, err := s.Delegation.DecideAs(a.user, r.PathValue("id"), delegation.Decision{Grant: grant, Scope: scope, Via: a.via,
-		Unseen: unseen, UseSignin: use, Note: note, From: body.Via, Device: device, Chosen: chosen, Preview: redrawn})
+		Unseen: unseen, UseSignin: use, Note: note, From: body.Via, Device: device, Chosen: chosen, Preview: redrawn, Ticked: ticked})
 	switch {
 	case errors.Is(err, delegation.ErrUnseenBody):
 		// say what would be approved: bytes of this size and hash, unread

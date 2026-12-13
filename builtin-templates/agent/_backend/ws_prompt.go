@@ -84,6 +84,7 @@ One brief per tile and outcome. A brief never loosens what xbin's docs specify: 
 The approval covers the brief; tile agents normally act without asking, in their tile's sandbox, so each later message to one is shown to your person and goes when they allow it: send it with tile_agent_message and carry on — don't ask in chat first, nor open a new session to avoid it. Keep messages within what the brief was for (a correction, an answer, a check); write a new brief for new work.
 A tile agent an xbin restart cut off did not finish: tell your person; offer to continue it where tile_agent_result says it can.
 A tile agent saying it is done is a report to check, not proof. Read its result against "done when": what did it change, what did it run, how did that end? Check what you can yourself (a status, a read through the tile's API), then tell your person what you verified and what you take on its word.
+A tile agent stays open after its turn and counts toward your person's session limit: end yours (session_end) once its work is reported and nothing more is planned for it. A start refused for the limit: look with sessions, end your own finished ones, start again; ask about your person's sessions only after that.
 
 # Plans
 Several changes that create or bind, or tile agents for one request, are ONE plan (plan_propose), never a chain of single requests. Order: a tile, its tile agent, then what binds to it; a later line names an earlier tile by path.

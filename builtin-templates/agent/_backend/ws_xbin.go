@@ -121,6 +121,17 @@ type wsXbin interface {
 	AgentSayTicket(ctx context.Context, sid, id, text, ticket string) (outcome string, err error)
 	AgentCancel(ctx context.Context, sid, id string) error
 	AgentReport(ctx context.Context, sid, id string) (wsAgentReport, error)
+	// The person's open sessions — terminals and coding-agent sessions —
+	// as the conversation may see them, and ending them (D321;
+	// ws_tools_sessions.go): TermSessions is GET /delegate/term-sessions
+	// (metadata, who opened each by xbind's record, the count against the
+	// limit); EndSessions is POST /delegate/term-sessions/end — one this agent
+	// opened at once, any other under ticket, its person's approval of
+	// exactly that list (AskEnd files it); with dry, xbind's word on what it
+	// would need. errWsUnavailable from an xbind before them.
+	TermSessions(ctx context.Context, sid string) (wsOpenSessions, error)
+	EndSessions(ctx context.Context, sid string, e wsEnd, ticket string, dry bool) (wsEnded, *wsDry, error)
+	AskEnd(ctx context.Context, sid string, e wsEnd, summary string) (wsRequest, error)
 	Templates(ctx context.Context, sid string) ([]wsTemplate, error)
 
 	// Admin change sets (an admin who opted in) and previews.
@@ -709,6 +720,63 @@ func (d wsStartDefaults) name(id string) string {
 type wsTileCreate struct {
 	Template string `json:"template"`
 	Path     string `json:"path"`
+}
+
+// wsOpenSession is one of the person's open sessions as xbind lists it to
+// the agent (D321): metadata only — never a terminal's output, a command or
+// a session's last line. By is xbind's record of who opened it: "this
+// agent", "another agent" or "person". LastIO (RFC 3339) is when bytes last
+// went through it; Status, Working and Waits are an agent session's alone.
+type wsOpenSession struct {
+	ID           string `json:"id"`
+	Tile         string `json:"tile"`
+	Kind         string `json:"kind"` // terminal | agent
+	Provider     string `json:"provider,omitempty"`
+	ProviderName string `json:"providerName,omitempty"`
+	By           string `json:"by"`
+	Name         string `json:"name,omitempty"`
+	Started      string `json:"started"`
+	LastIO       string `json:"lastIO"`
+	Status       string `json:"status,omitempty"`
+	Working      bool   `json:"working,omitempty"`
+	Waits        bool   `json:"waits,omitempty"`
+	Pending      int    `json:"pending,omitempty"`
+	Questions    int    `json:"questions,omitempty"`
+	NeedsSignin  bool   `json:"needsSignin,omitempty"`
+}
+
+// wsOpenSessions is the listing: the rows the conversation may see, every
+// session the person holds against the limit, and how many of them it can't.
+type wsOpenSessions struct {
+	Sessions  []wsOpenSession `json:"sessions"`
+	Open      int             `json:"open"`
+	Limit     int             `json:"limit"`
+	NotListed int             `json:"notListed"`
+}
+
+// wsEnd is an end as xbind takes it — the same bytes asked for and made.
+type wsEnd struct {
+	IDs           []string `json:"ids"`
+	EvenIfWorking bool     `json:"evenIfWorking,omitempty"`
+}
+
+// wsEnded is what an end did: the sessions it ended (and what that
+// interrupted), the ones it didn't and why (kept: the person unticked it;
+// gone: it ended meanwhile; working).
+type wsEnded struct {
+	Ended []struct {
+		ID          string `json:"id"`
+		Tile        string `json:"tile"`
+		Kind        string `json:"kind"`
+		By          string `json:"by"`
+		Interrupted string `json:"interrupted,omitempty"`
+	} `json:"ended"`
+	Skipped []struct {
+		ID   string `json:"id"`
+		Why  string `json:"why"`
+		Said string `json:"said"`
+	} `json:"skipped"`
+	Request string `json:"request,omitempty"`
 }
 
 // wsAgentReport is what a session's last turn left: its final answer, the

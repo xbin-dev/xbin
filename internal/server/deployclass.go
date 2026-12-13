@@ -525,6 +525,8 @@ var routeClasses = map[string]RouteClass{
 	"GET /delegate/map":                      PrimaryOnly,
 	"GET /delegate/tile":                     PrimaryOnly,
 	"GET /delegate/updates":                  PrimaryOnly,
+	"GET /delegate/term-sessions":            PrimaryOnly,
+	"POST /delegate/term-sessions/end":       PrimaryOnly,
 	"POST /delegate/accounts/lookup":         PrimaryOnly,
 	"POST /delegate/web/fetch":               PrimaryOnly,
 	"POST /delegate/mcp/call":                PrimaryOnly,

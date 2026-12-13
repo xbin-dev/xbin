@@ -22,6 +22,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/sesslimits"
 	"github.com/xbin-dev/xbin/internal/term"
 )
 
@@ -295,6 +296,13 @@ func agentOpenErr(w http.ResponseWriter, code int, err error) {
 		WriteJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "needsHome": needs.Question, "docs": term.HomeDocs})
 		return
 	}
+	// a limit on open sessions (D320): said in words, and as a code a caller reads without parsing them — the
+	// person's workspace agent looks at its own finished sessions when it meets one (D321) — with which limit it was
+	var met *sesslimits.Refusal
+	if errors.As(err, &met) {
+		WriteJSON(w, code, map[string]any{"error": err.Error(), "refusal": "limit", "cap": met.Cap, "docs": "/docs/isolation.md"})
+		return
+	}
 	if errors.Is(err, term.ErrTargetProtected) {
 		WriteError(w, code, err.Error(), "/docs/auth.md")
 		return
@@ -503,6 +511,10 @@ func (s *Server) apiAgentDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.delegateDrives(w, r, id) { // a person's agent ends only the sessions it opened
+		return
+	}
+	if why := s.killRefusal(auth.PrincipalOf(r), id); why != "" { // …and not one that works, unless an end says so (D321)
+		WriteJSON(w, http.StatusConflict, map[string]string{"error": why, "refusal": "working", "docs": delegationDocs})
 		return
 	}
 	if !s.Term.Kill(id) {

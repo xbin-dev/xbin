@@ -166,3 +166,11 @@ test('the batch as the list draws it: Deny on every row that decides, Reject a p
   assert.ok(R.rows({ ...store, state: { workspace: true, paused: true } }).every((r) => r.stopped === 'paused'));
   assert.equal(R.rows(store, 'held')[0].stopped, 'held', 'xbind\'s refusal of a row\'s Allow');
 });
+
+// An end of the person's sessions (D321) is decided on the sheet, where each session is a line to untick: a row
+// offers Deny and Review… only — never an Allow that would end every one unseen.
+test('an end of the person\'s sessions: a row denies it, never allows it', () => {
+  const r = { id: 'r9', kind: 'end', state: 'pending', preview: { end: { sessions: [{ id: 't-1', tile: 'apps/orders', kind: 'terminal' }] } } };
+  assert.equal(R.rowAllow(r), null);
+  assert.equal(R.rowDeny({ kind: 'request', id: 'r9' }, r), 'Deny');
+});

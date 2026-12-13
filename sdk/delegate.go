@@ -177,6 +177,10 @@ type DelegateError struct {
 	// Message says it in words.
 	Orgs   []string
 	Reason string
+	// Cause: for a start that was approved and didn't open (ErrStartFailed),
+	// xbind's code for what kept the session from opening, where it has one —
+	// "limit": a limit on the person's open sessions.
+	Cause string
 	// Said: what an outside MCP server itself wrote behind the refusal
 	// (D240) — an outsider's words, never xbind's: show it as data.
 	Said string
@@ -245,11 +249,12 @@ func DelegateRefusal(resp *http.Response) error {
 		Code    string   `json:"code"`
 		Orgs    []string `json:"orgs"`
 		Reason  string   `json:"reason"`
+		Cause   string   `json:"cause"`
 		Said    string   `json:"said"`
 		Retry   bool     `json:"retry"`
 	}
 	_ = json.Unmarshal(raw, &b)
-	e := &DelegateError{Status: resp.StatusCode, Refusal: b.Refusal, Class: b.Class, Message: b.Error, Orgs: b.Orgs, Reason: b.Reason, Said: b.Said, Retry: b.Retry}
+	e := &DelegateError{Status: resp.StatusCode, Refusal: b.Refusal, Class: b.Class, Message: b.Error, Orgs: b.Orgs, Reason: b.Reason, Cause: b.Cause, Said: b.Said, Retry: b.Retry}
 	if b.Refusal == "" && b.Code == "model_taint" {
 		e.Refusal = b.Code
 	}
