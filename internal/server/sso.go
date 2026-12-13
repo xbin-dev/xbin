@@ -6,9 +6,10 @@
 // admin-configured domain allow-rule (users.ProvisionSSO). Config lives in
 // the users store (readable while the vault is sealed at boot).
 //
-// These handlers are the daemon's only outbound HTTP (discovery, JWKS, token
-// exchange — to the configured issuer); the default transport honors
-// HTTPS_PROXY.
+// Every request these handlers make (discovery, JWKS, token exchange,
+// UserInfo, the group APIs) and the connection test's go through ssoClient
+// (ssohttp.go): judged where it connects, redirects on its own host only,
+// failures in xbind's words.
 package server
 
 import (
@@ -18,8 +19,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -102,7 +103,7 @@ const googleGroupsScope = "https://www.googleapis.com/auth/cloud-identity.groups
 // Group-reading scopes are requested ONLY while group rules exist
 // (wantGroups): adding a scope re-prompts consent, and Google rejects
 // scopes its project doesn't serve.
-func (s *Server) oauthConfig(ctx context.Context, c *users.SSOConfig, wantGroups bool) (*oauth2.Config, *oidc.Provider, error) {
+func (s *Server) oauthConfig(ctx context.Context, c *users.SSOConfig, wantGroups bool) (*oauth2.Config, *ssoProvider, error) {
 	oc := &oauth2.Config{
 		ClientID:     c.ClientID,
 		ClientSecret: c.ClientSecret,
@@ -120,7 +121,7 @@ func (s *Server) oauthConfig(ctx context.Context, c *users.SSOConfig, wantGroups
 	if err != nil {
 		return nil, nil, err
 	}
-	oc.Endpoint = prov.Endpoint()
+	oc.Endpoint = oauth2.Endpoint{AuthURL: prov.doc.Auth, TokenURL: prov.doc.Token}
 	oc.Scopes = []string{oidc.ScopeOpenID, "email", "profile"}
 	if wantGroups {
 		switch {
@@ -138,17 +139,17 @@ func (s *Server) wantGroups() bool {
 	return s.Auth != nil && s.Auth.Users != nil && s.Auth.Users.SSOGroupRulesExist()
 }
 
-func (s *Server) oidcProvider(ctx context.Context, issuer string) (*oidc.Provider, error) {
+func (s *Server) oidcProvider(ctx context.Context, issuer string) (*ssoProvider, error) {
 	s.ssoMu.Lock()
 	defer s.ssoMu.Unlock()
-	if s.ssoProv != nil && s.ssoProvIssuer == issuer {
+	if s.ssoProv != nil && s.ssoProv.issuer == issuer {
 		return s.ssoProv, nil
 	}
-	prov, err := oidc.NewProvider(ctx, issuer)
+	prov, err := ssoDiscover(ctx, issuer)
 	if err != nil {
 		return nil, err
 	}
-	s.ssoProv, s.ssoProvIssuer = prov, issuer
+	s.ssoProv = prov
 	return prov, nil
 }
 
@@ -303,9 +304,9 @@ func (s *Server) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 		fail("failed", "issuer discovery", err)
 		return
 	}
-	tok, err := oc.Exchange(r.Context(), r.URL.Query().Get("code"), oauth2.VerifierOption(st.Verifier))
+	tok, err := oc.Exchange(ssoCtx(r.Context()), r.URL.Query().Get("code"), oauth2.VerifierOption(st.Verifier))
 	if err != nil {
-		fail("failed", "code exchange", err)
+		fail("failed", "code exchange", ssoTokenErr(err))
 		return
 	}
 
@@ -433,12 +434,12 @@ type ssoIdentity struct {
 // ssoGroupsTimeout bounds the extra directory calls a sign-in may make.
 const ssoGroupsTimeout = 8 * time.Second
 
-func oidcIdentity(ctx context.Context, c *users.SSOConfig, prov *oidc.Provider, tok *oauth2.Token, nonce string, wantGroups bool) (ssoIdentity, error) {
+func oidcIdentity(ctx context.Context, c *users.SSOConfig, prov *ssoProvider, tok *oauth2.Token, nonce string, wantGroups bool) (ssoIdentity, error) {
 	raw, _ := tok.Extra("id_token").(string)
 	if raw == "" {
 		return ssoIdentity{}, fmt.Errorf("no id_token in the token response")
 	}
-	idt, err := prov.Verifier(&oidc.Config{ClientID: c.ClientID}).Verify(ctx, raw)
+	idt, err := prov.verifier(c.ClientID).Verify(ctx, raw)
 	if err != nil {
 		return ssoIdentity{}, err
 	}
@@ -480,14 +481,14 @@ func oidcIdentity(ctx context.Context, c *users.SSOConfig, prov *oidc.Provider, 
 		id.groups, id.groupsFetched, id.groupsErr = groups, err == nil, err
 		return id, nil
 	}
-	ui, err := prov.UserInfo(ctx, oauth2.StaticTokenSource(tok))
+	ui, err := prov.prov.UserInfo(ssoCtx(ctx), oauth2.StaticTokenSource(tok))
 	if err != nil {
-		id.groupsErr = fmt.Errorf("groups claim %q absent from the ID token and UserInfo failed: %w", claim, err)
+		id.groupsErr = fmt.Errorf("groups claim %q absent from the ID token and UserInfo failed: %w", claim, ssoFailed(err, "its answer couldn't be read"))
 		return id, nil
 	}
 	all = nil
 	if err := ui.Claims(&all); err != nil {
-		id.groupsErr = fmt.Errorf("userinfo: %w", err)
+		id.groupsErr = errors.New("userinfo: its claims aren't a JSON object")
 		return id, nil
 	}
 	groups, present, err := groupsClaim(all, claim)
@@ -523,20 +524,19 @@ func groupsClaim(all map[string]json.RawMessage, claim string) (groups []string,
 // token), the display name, and — with group rules active — the account's
 // teams (org/team-slug) and orgs (org), which need the read:org scope.
 func githubIdentity(ctx context.Context, oc *oauth2.Config, tok *oauth2.Token, wantGroups bool) (ssoIdentity, error) {
-	client := oc.Client(ctx, tok)
+	client := oc.Client(ssoCtx(ctx), tok) // ssoClient underneath: any answer but 200 is its error
 	get := func(url string, v any) error {
 		req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
 		req.Header.Set("Accept", "application/vnd.github+json")
 		resp, err := client.Do(req)
 		if err != nil {
-			return err
+			return fmt.Errorf("%s: %w", url, ssoFailed(err, "the request failed"))
 		}
 		defer resp.Body.Close()
-		if resp.StatusCode != 200 {
-			b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-			return fmt.Errorf("%s: %s: %s", url, resp.Status, strings.TrimSpace(string(b)))
+		if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
+			return fmt.Errorf("%s: %w", url, ssoFailed(err, "the answer isn't the JSON expected"))
 		}
-		return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(v)
+		return nil
 	}
 	var emails []struct {
 		Email    string `json:"email"`
@@ -620,7 +620,7 @@ var googleCloudIdentityAPI = "https://cloudidentity.googleapis.com/v1"
 // the Cloud Identity API enabled on the OAuth client's GCP project; groups
 // the user may not view are silently filtered by Google.
 func googleGroups(ctx context.Context, oc *oauth2.Config, tok *oauth2.Token, email string) ([]string, error) {
-	client := oc.Client(ctx, tok)
+	client := oc.Client(ssoCtx(ctx), tok) // ssoClient underneath: any answer but 200 is its error
 	var groups []string
 	pageToken := ""
 	for page := 0; page < 10; page++ {
@@ -631,7 +631,11 @@ func googleGroups(ctx context.Context, oc *oauth2.Config, tok *oauth2.Token, ema
 		req, _ := http.NewRequestWithContext(ctx, "GET", googleCloudIdentityAPI+"/groups/-/memberships:searchDirectGroups?"+q.Encode(), nil)
 		resp, err := client.Do(req)
 		if err != nil {
-			return nil, err
+			var fe *ssoFetchError
+			if errors.As(err, &fe) && fe.Status != 0 {
+				return nil, fmt.Errorf("cloud identity: %w (is the Cloud Identity API enabled on the OAuth client's project, and was the groups scope consented?)", fe)
+			}
+			return nil, fmt.Errorf("cloud identity: %w", ssoFailed(err, "the request failed"))
 		}
 		var body struct {
 			Memberships []struct {
@@ -641,15 +645,10 @@ func googleGroups(ctx context.Context, oc *oauth2.Config, tok *oauth2.Token, ema
 			} `json:"memberships"`
 			NextPageToken string `json:"nextPageToken"`
 		}
-		if resp.StatusCode != 200 {
-			b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-			resp.Body.Close()
-			return nil, fmt.Errorf("cloud identity: %s: %s (is the Cloud Identity API enabled on the OAuth client's project, and was the groups scope consented?)", resp.Status, strings.TrimSpace(string(b)))
-		}
-		err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body)
+		err = json.NewDecoder(resp.Body).Decode(&body)
 		resp.Body.Close()
 		if err != nil {
-			return nil, fmt.Errorf("cloud identity: %w", err)
+			return nil, fmt.Errorf("cloud identity: %w", ssoFailed(err, "the answer isn't the JSON expected"))
 		}
 		for _, m := range body.Memberships {
 			if m.GroupKey.ID != "" {
@@ -680,10 +679,12 @@ type SSOTestResult struct {
 }
 
 // SSOTest probes the provider without a user: OIDC discovery + a JWKS fetch
-// (the two unauthenticated halves of a sign-in), or GitHub API reachability.
-// draft, when given, is the admin's unsaved form (an empty secret means the
-// stored one) — so a typo'd issuer is caught before saving. Never mutates
-// config; on OIDC success the provider cache is refreshed.
+// (the two unauthenticated halves of a sign-in), or GitHub API reachability
+// — through ssoClient and ssoDiscover, as a sign-in would. draft, when
+// given, is the admin's unsaved form (an empty secret means the stored one)
+// — so a typo'd issuer is caught before saving. Never mutates config; on
+// OIDC success the provider cache is refreshed. Its error is xbind's words
+// (ssoFailed): a status and a fixed sentence, never what the far end said.
 func (s *Server) SSOTest(ctx context.Context, draft *users.SSOConfig) SSOTestResult {
 	c := s.ssoConfig()
 	if draft != nil {
@@ -708,58 +709,46 @@ func (s *Server) SSOTest(ctx context.Context, draft *users.SSOConfig) SSOTestRes
 	switch c.Kind {
 	case "github":
 		req, _ := http.NewRequestWithContext(ctx, "GET", githubAPI+"/", nil)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			res.Error = "GitHub API unreachable: " + err.Error()
+		resp, err := ssoClient.Do(req)
+		var fe *ssoFetchError
+		if err != nil && !(errors.As(err, &fe) && fe.Status != 0) { // any HTTP answer is an answer
+			res.Error = "GitHub API unreachable: " + ssoFailed(err, "the request failed").Error()
 			return res
 		}
-		resp.Body.Close()
+		if resp != nil {
+			resp.Body.Close()
+		}
 		res.Endpoints = map[string]string{"authorization": githubEndpoint.AuthURL, "token": githubEndpoint.TokenURL, "api": githubAPI}
 		if rules {
 			res.Warnings = append(res.Warnings, "group rules are active: sign-ins request the read:org scope (existing authorizations re-consent once)")
 		}
 	case "oidc":
 		issuer := ssoIssuer(c)
+		res.Issuer = issuer
 		if strings.HasPrefix(issuer, "http://") {
 			res.Warnings = append(res.Warnings, "issuer is plain http — fine for a local IdP, never for production")
 		}
-		prov, err := oidc.NewProvider(ctx, issuer)
+		prov, err := ssoDiscover(ctx, issuer)
 		if err != nil {
-			res.Issuer = issuer
 			res.Error = "discovery failed: " + err.Error()
 			return res
 		}
-		var ep struct {
-			Auth     string `json:"authorization_endpoint"`
-			Token    string `json:"token_endpoint"`
-			JWKS     string `json:"jwks_uri"`
-			UserInfo string `json:"userinfo_endpoint"`
-		}
-		_ = prov.Claims(&ep)
-		res.Issuer = issuer
+		ep := prov.doc
 		res.Endpoints = map[string]string{"authorization": ep.Auth, "token": ep.Token, "jwks": ep.JWKS, "userinfo": ep.UserInfo}
-		if ep.JWKS == "" {
-			res.Error = "discovery document has no jwks_uri — ID tokens could not be verified"
-			return res
-		}
-		req, _ := http.NewRequestWithContext(ctx, "GET", ep.JWKS, nil)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			res.Error = "JWKS fetch failed: " + err.Error()
-			return res
-		}
 		var jwks struct {
 			Keys []json.RawMessage `json:"keys"`
 		}
-		err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&jwks)
-		resp.Body.Close()
-		if err != nil || len(jwks.Keys) == 0 {
+		if err := ssoGetJSON(ctx, ep.JWKS, &jwks); err != nil {
+			res.Error = "JWKS fetch from " + ep.JWKS + " failed: " + err.Error()
+			return res
+		}
+		if len(jwks.Keys) == 0 {
 			res.Error = "JWKS at " + ep.JWKS + " has no usable signing keys"
 			return res
 		}
 		res.JWKSKeys = len(jwks.Keys)
 		s.ssoMu.Lock()
-		s.ssoProv, s.ssoProvIssuer = prov, issuer
+		s.ssoProv = prov
 		s.ssoMu.Unlock()
 		switch {
 		case rules && c.Preset == "google":

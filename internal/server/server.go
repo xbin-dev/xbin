@@ -19,8 +19,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/coreos/go-oidc/v3/oidc"
-
 	"github.com/xbin-dev/xbin/internal/agentprefs"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/branding"
@@ -237,12 +235,11 @@ type Server struct {
 	// token — the owner's push registrations — ends with it.
 	OnOwnerTokenRotated func()
 
-	// SSO runtime state (sso.go): per-issuer cached OIDC provider and the
+	// SSO runtime state (sso.go): the cached discovered OIDC issuer and the
 	// boot-random HMAC key signing the one-shot login-state cookie.
-	ssoMu         sync.Mutex
-	ssoProv       *oidc.Provider
-	ssoProvIssuer string
-	ssoStateKey   []byte
+	ssoMu       sync.Mutex
+	ssoProv     *ssoProvider
+	ssoStateKey []byte
 
 	// Preview renders pages as a person sees them (preview.go); nil = off.
 	Preview     *preview.Service

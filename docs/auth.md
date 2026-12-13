@@ -1443,7 +1443,42 @@ timeout is just a recorded failure.
 **Connection test.** *Test connection* in the console (`POST
 /auth-settings/sso/test`) runs OIDC discovery + a JWKS fetch (or checks the
 GitHub API) for the stored config or the unsaved form — a typo'd issuer is
-caught before the first user clicks the button.
+caught before the first user clicks the button. It makes its requests the
+way a sign-in does (§Where SSO requests go), so what it reports is what a
+sign-in will meet. A failure is said in xbind's words: the status the
+provider answered (`answered 404 Not Found`), a refusal, or a fixed
+sentence (`the answer isn't JSON`) — never the provider's own text.
+
+**Where SSO requests go.** Every request xbind makes for SSO — discovery,
+the JWKS, the token exchange, UserInfo, GitHub's and Google's group APIs,
+and the connection test's — goes through one client:
+
+- **Addresses.** A provider on **loopback or a private network** (a
+  Keycloak beside xbind, an IdP on the LAN or a tailnet) is reached as
+  before. Refused: **link-local** addresses (`169.254.0.0/16`,
+  `fe80::/10` — where the clouds' metadata service sits), the clouds'
+  **metadata** addresses off link-local (`fd00:ec2::254`, `fd20:ce::254`,
+  `fd00:c1::a9fe:a9fe`, `100.100.100.200`, `168.63.129.16`), unspecified
+  and "this network" (`0.0.0.0/8`, `::`), multicast and broadcast —
+  including those addresses inside IPv4-mapped and NAT64 forms. The
+  address is judged as the connection is made, on the address actually
+  connected to, so a name that resolves elsewhere a moment later reaches
+  nothing; and it is judged for every URL the discovery document names
+  (`jwks_uri`, the token and UserInfo endpoints) as for the issuer.
+- **Redirects**: at most 3, and only on the request's own scheme and host
+  (`https://idp.corp/a` → `https://idp.corp/b`, never to another host).
+- **http and https** only; 20 s per request; an answer larger than 1 MiB
+  is refused. A discovery document without an http(s)
+  `authorization_endpoint`, `token_endpoint` and `jwks_uri` is refused.
+- **Failures in xbind's words.** An answer other than 200 becomes its
+  status code — and, from a token endpoint, its error code when it is a
+  standard one, RFC 6749's or GitHub's (`answered 401 Unauthorized
+  (invalid_client)`). No
+  response body, reason phrase or banner of the far end reaches the
+  connection test, the server's log, or a user's group-sync error.
+- **`HTTPS_PROXY`** is honoured as before. Through a proxy xbind judges a
+  URL that names an address, and the proxy's own address; the proxy
+  resolves names, so a name is the proxy's to judge.
 
 **SSO-only mode (D53).** `passwordLoginDisabled` (sign-in tab → *SSO-only
 sign-in*; `PATCH /auth-settings`) refuses password sign-in and invite links
@@ -1466,8 +1501,8 @@ its sessions die, as everywhere); logins and JIT provisioning emit audit
 lines. The client secret is stored in `data/users.json` (0600, masked from
 every terminal mount — the vault can't hold it: it's sealed at boot, and
 login must work before an admin can unseal) and is write-only through the
-API. SSO discovery/token calls are the daemon's only outbound HTTP
-(`HTTPS_PROXY` honored). Password login stays available alongside SSO;
+API. SSO's requests go where §Where SSO requests go says (`HTTPS_PROXY`
+honoured). Password login stays available alongside SSO;
 sessions, TTLs, throttling, and the sessions tab treat SSO logins exactly
 like password ones.
 

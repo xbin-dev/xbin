@@ -10,6 +10,44 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-13
+
+- **Security: an SSO admin could make xbind fetch from inside its network
+  and read the answer back** (every release since the SSO connection
+  test, D53). The console's *Test connection* (`POST
+  /auth-settings/sso/test`) fetched the issuer's discovery document and
+  its `jwks_uri` with Go's default client, from any address, through any
+  redirect, and reported a failed answer's body — so
+  whoever may edit SSO settings (`xbin:users`) could point it at the
+  cloud's metadata service or a service on xbind's own network and read
+  what it said; a sign-in's log lines and a user's group-sync error quoted
+  the provider's answers the same way. Every request xbind makes for SSO —
+  discovery, the JWKS, the token exchange, UserInfo, GitHub's and Google's
+  group APIs, and the connection test's — now goes through one client:
+  - **A provider on loopback or a private network is reached as before.**
+    Refused: link-local addresses (`169.254.0.0/16`, `fe80::/10`, where the
+    clouds' metadata service sits), the clouds' metadata addresses off
+    link-local (`fd00:ec2::254` and others), unspecified, multicast and
+    broadcast — judged on the address actually connected to, for the issuer
+    and for every URL its discovery document names.
+  - **Redirects:** at most 3, on the request's own scheme and host.
+    **Bounds:** http and https only, 20 s and 1 MiB an answer; a discovery
+    document without an http(s) `authorization_endpoint`, `token_endpoint`
+    and `jwks_uri` is refused by the test as by a sign-in.
+  - **Failures in xbind's words:** a status (`answered 404 Not Found`; from
+    a token endpoint, with its standard error code: `answered 401
+    Unauthorized (invalid_client)`), a refusal, or a fixed sentence (`the
+    answer isn't JSON`) — never the answer's body, in the test's report,
+    the server's log or a group-sync error. Google's own explanation of a
+    Cloud Identity failure is no longer shown; its status and the hint to
+    enable the API stay.
+  `HTTPS_PROXY` is honoured as before. A provider that worked only through
+  a redirect to another host, or that answered a status other than 200
+  with what sign-in needed, now fails, and the connection test or the
+  server's log says why.
+  [auth.md](/docs/auth.md) §Where SSO requests go,
+  [protocol/users.md](/docs/protocol/users.md).
+
 ## 2026-12-12
 
 - agent sessions: **an OpenCode session with internet no longer stalls or

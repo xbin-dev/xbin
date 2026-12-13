@@ -387,7 +387,18 @@ POST   /auth-settings/sso/test    admin/xbin:users. probe the provider
                                    unsaved draft (empty clientSecret = the
                                    stored one). Always 200 → {ok, kind,
                                    issuer, redirectUri, externalUrl, ready,
-                                   endpoints, jwksKeys, warnings, error}
+                                   endpoints, jwksKeys, warnings, error}.
+                                   Requests go as a sign-in's do
+                                   (docs/auth.md §Where SSO requests go):
+                                   loopback and private addresses reached,
+                                   link-local, cloud-metadata, multicast,
+                                   broadcast and unspecified ones refused
+                                   where the connection is made, for every
+                                   URL the discovery document names;
+                                   redirects ≤ 3 on the same scheme and
+                                   host. error is xbind's words: the status
+                                   answered, a refusal, or a fixed
+                                   sentence — never the provider's body
 ```
 
 ## First run
