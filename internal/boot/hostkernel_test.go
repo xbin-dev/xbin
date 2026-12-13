@@ -69,9 +69,10 @@ func TestRuntimeHostKernel(t *testing.T) {
 		default:
 			t.Errorf("%s: hostKernel.reboot %q", c.where, hk.Reboot)
 		}
-		for _, k := range []string{"seccomp", "landlock", "landlockAbi"} {
-			if _, ok := c.iso.Protections[k]; !ok || len(c.iso.Protections) != 3 {
-				t.Errorf("%s: protections %v, want seccomp, landlock and landlockAbi", c.where, c.iso.Protections)
+		// the kernel's three answers and the operator's two settings (D307)
+		for _, k := range []string{"seccomp", "landlock", "landlockAbi", "readGuardRequired", "wideSurface"} {
+			if _, ok := c.iso.Protections[k]; !ok || len(c.iso.Protections) != 5 {
+				t.Errorf("%s: protections %v, want seccomp, landlock, landlockAbi, readGuardRequired and wideSurface", c.where, c.iso.Protections)
 				break
 			}
 		}

@@ -136,9 +136,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   open sessions is unchanged; the person's own sessions (web, app) are
   unchanged. (The home was already capped so, D255.) Restarting such a
   session with the terminal's token applies the same rule.
-- agent sessions: **limits on what one terminal's token opens**: at most
-  16 of the agent sessions it opened open at a time, and 20 opened a
-  minute (restarts with the token count). One more is `429` with the API's
+- agent sessions: **a limit on how fast one terminal's token opens
+  sessions**: 32 a minute (restarts with the token count), and at most 31
+  of the agent sessions it opened open at a time — every session a person
+  may have besides the terminal itself, so nothing that worked is refused
+  sooner; what is new is that sessions can't be opened and ended in a loop.
+  One more is `429` with the API's
   error shape saying which limit — with `Retry-After` for the per-minute
   one; `bx agent run` prints it. `bx agent ls` / `bx agent stop <id>`
   free a slot. Sessions started from xbin on the web or the app have

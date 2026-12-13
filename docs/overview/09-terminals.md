@@ -741,7 +741,7 @@ What the agent gets:
   owner's sets under the owner's network); with no GPU the terminal
   hasn't; with its person's real home only when the terminal has it; with
   no saved sign-in; and never with host networking. One terminal may
-  have **16** sessions it opened open at a time and open **20** a minute
+  have **31** sessions it opened open at a time and open **32** a minute
   (restarts count): past either, `429` says which — `bx agent ls` and
   `bx agent stop <id>` free a slot. Sessions a person starts from xbin on
   the web or the app have neither limit (their person's 32 apply, as to

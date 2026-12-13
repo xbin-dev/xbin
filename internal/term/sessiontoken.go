@@ -40,13 +40,16 @@ import (
 )
 
 // The limits on the agent sessions one session's token opens: live at a
-// time (half a person's maxSessionsPerUser, so a script in one terminal
-// never takes all of its person's sessions), and opened a minute — at
-// least the live cap, so a script may start all of its sessions at once.
-// `bx agent run` opens one session per command.
+// time, and opened a minute. Neither refuses what worked before them: a
+// person has maxSessionsPerUser sessions at most, the terminal whose token
+// it is among them, so the live cap is every other one — the limit is the
+// token's own, said in the token's terms, not a smaller share. The
+// per-minute limit is what is new: it lets a script start all of those at
+// once and no more, so sessions cannot be opened and ended in a loop, each
+// a sandbox to build. `bx agent run` opens one session per command.
 const (
-	TokenLiveMax        = 16
-	TokenOpensPerMinute = 20
+	TokenLiveMax        = maxSessionsPerUser - 1
+	TokenOpensPerMinute = maxSessionsPerUser
 )
 
 // TokenLimitError is an open refused at a session token's limits (429).

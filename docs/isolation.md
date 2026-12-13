@@ -980,8 +980,8 @@ owner's sets under the owner's network, and anything under host
 networking count as within; host networking itself is never a token's).
 So a terminal you narrowed to run something untrusted can't widen its
 own reach by starting an agent beside it. It gets no GPU the terminal
-hasn't either, and one terminal opens at most 20 such sessions a minute,
-with 16 open at a time ([overview](/docs/overview/09-terminals.md)
+hasn't either, and one terminal opens at most 32 such sessions a minute,
+with 31 open at a time ([overview](/docs/overview/09-terminals.md)
 §Agent sessions).
 
 Note the contrast: a **terminal** on a personal tile defaults to public-

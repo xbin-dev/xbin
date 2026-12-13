@@ -273,9 +273,9 @@ POST   /term/sessions             terminal-level on the tile (a shell's own
                                    restricted tier, an admin's terminal
                                    too. The row's net/gpu say what it
                                    got. 403 when that terminal has ended.
-                                   One terminal's token has at most 16 of
+                                   One terminal's token has at most 31 of
                                    the sessions it opened open at a time
-                                   and opens at most 20 a minute (every
+                                   and opens at most 32 a minute (every
                                    open past this request's own checks
                                    counts, started or not; …/restart
                                    too): one more is 429 {error, docs}
