@@ -1,8 +1,8 @@
 // ws-stub.mjs — the workspace agent's page (ws/page.js), served for a test,
 // against an in-page fake of the backend in workspace mode (API.md
 // §Workspace mode) and of the one xbind route the page reads itself (GET
-// /api/xbin/agents/connection?session=). Not a script: test/ws-page.mjs and
-// test/ws-states.mjs import it.
+// /api/xbin/agents/connection?session=). Not a script: test/ws-page.mjs,
+// test/ws-states.mjs, ws-scope.mjs and ws-loading.mjs import it.
 //
 // serveWs(ctx) answers the tile's files (index.html, boot.js, the modules
 // beside it, model/, ws/), the kit, theme.css (the real one: the pages are
@@ -36,7 +36,8 @@ export async function serveWs(ctx) {
     if (/^vendor\/fonts\/[\w.-]+\.woff2$/.test(path)) return route.fulfill({ contentType: 'font/woff2', body: readFileSync(join(web, 'vendor', 'fonts', path.slice('vendor/fonts/'.length))) });
     if (path !== 'index.html' && !modules.has(path)) return route.fulfill({ status: 404, body: '' });
     let body = readFileSync(join(tileDir, path), 'utf8');
-    if (path === 'index.html') body = tileHtml(body);
+    // as xbind's injection names the component in <head> (index.html hides the normal shell on its strength)
+    if (path === 'index.html') body = tileHtml(body).replace('<head>', '<head><meta name="xbin-component" content="xbin/wsagent">');
     route.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : 'text/html', body });
   });
   await serveKit(ctx);

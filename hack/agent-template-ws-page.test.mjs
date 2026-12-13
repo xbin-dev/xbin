@@ -17,7 +17,9 @@ const dock = await import(new URL('ws/dock.js', T));
 const W = await import(new URL('ws/words.js', T));
 const SM = await import(new URL('ws/scope-model.js', T));
 const { compose, askBlock, UPDATES } = await import(new URL('ws/place.js', T));
-const { pageMode, NEEDS } = await import(new URL('boot.js', T));
+const { pageMode, NEEDS, sealedSelf } = await import(new URL('boot.js', T));
+const { modeDelay } = await import(new URL('model/mode.js', T));
+const L = await import(new URL('ws/loading.js', T));
 const src = (f) => readFileSync(new URL(f, T), 'utf8');
 const backend = readdirSync(new URL('_backend/', T)).filter((f) => /^ws_.*\.go$/.test(f) && !f.endsWith('_test.go')).map((f) => src('_backend/' + f)).join('\n')
   + src('_backend/coord_workspace.go') + src('_backend/inbox.go'); // inbox.go: the message route's `context`
@@ -500,6 +502,91 @@ test('boot: the workspace page only when the backend says so; the normal page ot
   assert.deepEqual(urls, ['/api/xbin/wsagent/ws/state']);
   assert.equal(NEEDS.kit, 4, 'the normal page needs no newer kit');
   assert.equal(NEEDS.ws, 5);
+  // the native view keeps the bounded asking: four tries, then its normal view (native.js asks with the defaults)
+  const waits = [];
+  assert.equal(await pageMode(async () => { throw new Error('down'); }, 'xbin/wsagent', async (ms) => { waits.push(ms); }), 'normal');
+  assert.deepEqual(waits, [250, 750, 2250, 6750], 'by default: the old four waits, then the normal page');
+  assert.match(src('native.js'), /await pageMode\(\)/, 'native.js asks with the defaults (bounded)');
+});
+
+test('boot: on a sealed path the page keeps asking while the backend starts, and only an answer decides', async () => {
+  const W8 = [];
+  const wait = async (ms) => { W8.push(ms); };
+  const told = [];
+  // no connection three times, then three refusals (xbind's JSON error), then the answer: more tries than the old four
+  let n = 0;
+  const starting = async () => {
+    n++;
+    if (n <= 3) throw new TypeError('Failed to fetch');
+    if (n <= 6) return { status: 503, ok: false, text: async () => JSON.stringify({ error: 'partition caps reached' }) };
+    return { status: 200, ok: true, text: async () => '{"mode":"workspace"}' };
+  };
+  assert.equal(await pageMode(starting, 'xbin/wsagent', wait, { patient: true, onWait: (w) => told.push(w) }), 'workspace', 'slow is not normal: the answer decides');
+  assert.equal(n, 7);
+  assert.deepEqual(W8, [250, 750, 2250, 4000, 4000, 4000], 'backing off, at most 4 s between tries');
+  assert.deepEqual(told.map((t) => [t.kind, t.attempt, t.status ?? null, t.error]), [
+    ['offline', 1, null, 'Failed to fetch'], ['offline', 2, null, 'Failed to fetch'], ['offline', 3, null, 'Failed to fetch'],
+    ['refused', 4, 503, 'partition caps reached'], ['refused', 5, 503, 'partition caps reached'], ['refused', 6, 503, 'partition caps reached'],
+  ], 'each try that decided nothing is told: what it met');
+  // the definite answers still decide at once
+  const once = (status, body) => async () => ({ status, ok: status >= 200 && status < 300, text: async () => JSON.stringify(body) });
+  assert.equal(await pageMode(once(404, { error: 'not found' }), 'xbin/wsagent', wait, { patient: true }), 'normal', 'a 404: the normal page');
+  assert.equal(await pageMode(once(200, { mode: 'x' }), 'xbin/wsagent', wait, { patient: true }), 'normal', 'a 200 without the mode: the normal page');
+  assert.equal(await pageMode(once(200, { mode: 'workspace' }), 'apps/agent', wait, { patient: true }), 'normal', 'a tile\'s path: nothing asked');
+  // a 502 without a JSON body: refused, no words of xbind's
+  let k = 0;
+  const told2 = [];
+  assert.equal(await pageMode(async () => (++k < 2 ? { status: 502, ok: false, text: async () => '<html>' } : { status: 200, ok: true, text: async () => '{"mode":"workspace"}' }), 'xbin/wsagent', wait, { patient: true, onWait: (w) => told2.push(w) }), 'workspace');
+  assert.deepEqual(told2, [{ kind: 'refused', status: 502, error: '', attempt: 1 }]);
+  // a long start: thirty tries, and still asking
+  let m = 0;
+  assert.equal(await pageMode(async () => { if (++m <= 30) throw new Error('down'); return { status: 200, ok: true, text: async () => '{"mode":"workspace"}' }; }, 'xbin/wsagent', wait, { patient: true }), 'workspace');
+  assert.equal(modeDelay(0), 250);
+  assert.equal(modeDelay(9), 4000);
+  // a caller's onWait that throws never decides
+  let j = 0;
+  assert.equal(await pageMode(async () => (++j < 2 ? { status: 503, ok: false, text: async () => '' } : { status: 200, ok: true, text: async () => '{"mode":"workspace"}' }), 'xbin/wsagent', wait, { patient: true, onWait: () => { throw new Error('words'); } }), 'workspace');
+});
+
+test('boot: what is known before anything paints says a sealed path — xbin.self, else the meta xbind injects', () => {
+  const doc = (content) => ({ querySelector: (s) => (s === 'meta[name="xbin-component"]' && content != null ? { content } : null) });
+  assert.equal(globalThis.xbin, undefined);
+  assert.equal(sealedSelf(doc('xbin/wsagent')), 'xbin/wsagent');
+  assert.equal(sealedSelf(doc('apps/agent')), '');
+  assert.equal(sealedSelf(doc('xbin/a/b')), '', 'one name under xbin/: a component, not a path in one');
+  assert.equal(sealedSelf(doc(null)), '');
+  globalThis.xbin = { self: 'xbin/wsagent' };
+  try { assert.equal(sealedSelf(doc(null)), 'xbin/wsagent', 'the injected client\'s word first'); } finally { delete globalThis.xbin; }
+  // index.html hides the normal shell only where the injection names a system component, until boot.js says normal
+  const page = src('index.html');
+  assert.match(page, /html:has\(> head > meta\[name="xbin-component"\]\[content\^="xbin\/"\]\):not\(\[data-agent-page="normal"\]\) body > \.wrap \{ display: none; \}/);
+  assert.match(src('boot.js'), /dataset\.agentPage = 'normal'/);
+});
+
+test('the loading state: its words, the page\'s own where they show the same thing, the kit\'s box rule for rule', () => {
+  assert.equal(L.WORDS.placeholder, W.W.placeholder);
+  assert.equal(L.WORDS.title, W.W.title);
+  assert.equal(L.WORDS.room, W.W.hint, 'the room kept under the box is the line the page shows there first');
+  assert.equal(L.WORDS.label, 'Message to your workspace agent');
+  const s = (state, error) => L.statusOf({ state, error });
+  assert.deepEqual(s('starting'), { text: 'Starting your workspace agent…', tone: '', working: true, action: '' });
+  assert.equal(s('slow').working, true);
+  assert.match(s('slow').text, /^Still starting your workspace agent\. .*compile.*This page keeps trying\.$/);
+  assert.deepEqual(s('offline'), { text: 'No connection to xbind. What you type stays here; this page keeps trying.', tone: 'warn', working: false, action: 'retry' });
+  assert.equal(s('refused', 'partition caps reached.').text, 'xbind could not start your workspace agent: partition caps reached. What you type stays here; this page keeps trying.');
+  assert.equal(s('refused', '').text, 'xbind could not start your workspace agent. What you type stays here; this page keeps trying.');
+  assert.deepEqual(s('broken', 'Failed to fetch dynamically imported module'), { text: 'The workspace agent’s page did not load: Failed to fetch dynamically imported module. Reload to try again.', tone: 'bad', working: false, action: 'reload' });
+  for (const st of ['starting', 'slow', 'offline', 'refused', 'broken']) {
+    const t = s(st, 'x').text;
+    assert.ok(!t.includes('·') && !t.includes('!'), `${st}: no middot, no exclamation`);
+  }
+  assert.ok(L.LOADING.slowAfterMs === 20000 && L.LOADING.backAfterMs === 2000);
+  // the box: the kit's composer rules, copied because this module loads before the kit
+  const norm = (x) => x.replace(/\s+/g, ' ').trim();
+  const kit = norm(readFileSync(new URL('../web/chat/css.js', import.meta.url), 'utf8'));
+  for (const rule of L.KIT_COMPOSER_CSS) assert.ok(kit.includes(norm(rule)), `the kit draws it the same: ${norm(rule).slice(0, 60)}…`);
+  // no lit, nothing of the kit: it draws before them
+  assert.deepEqual([...src('ws/loading.js').matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map((m) => m[1]), ['./css.js']);
 });
 
 test('the page is its own tree: the normal app never imports ws/, ws/ never imports the normal app\'s views', () => {

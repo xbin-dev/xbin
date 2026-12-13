@@ -39,6 +39,22 @@
 // answers its mode. A normal instance is asked nothing more than before.
 // The workspace agent's page needs `ws` (revision 5: a plan and a question
 // in the host's words); it ships with xbind, so the two always match.
+//
+// While it starts. On a sealed path the page is the workspace agent's until
+// the backend says otherwise, and a first start takes seconds — xbind holds
+// GET /ws/state while it builds and starts the person's backend. So there:
+//   - the normal page's shell is never on screen: index.html hides it (its
+//     style keys on the <meta name="xbin-component"> xbind's injection puts
+//     in <head>, before anything paints), and this file shows it only when
+//     the answer is the normal page (data-agent-page="normal");
+//   - the moment this file runs it draws the workspace agent's loading state
+//     (ws/loading.js: the page in grey, a status line, a message box to type
+//     into), which ws/page.js takes over from (globalThis.wsLoading);
+//   - pageMode is patient: asked again, at most 4 s apart, until an answer
+//     decides — a 404 or a 200 — never "normal" because it was slow; the
+//     loading state says what each try that didn't decide met.
+// At any other path none of this happens: nothing is hidden, nothing more
+// is loaded, and the shell is the page as before.
 export const NEEDS = Object.freeze({ kit: 4, ws: 5, xbind: 'v0.3.80' });
 
 // What xbin's chrome said before the page listened: the dock tells a workspace agent's page what it was opened about
@@ -50,7 +66,20 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 
 // pageMode(fetch, self): 'workspace' | 'normal' — model/mode.js, which the native view (native.js) asks the same way.
 export { pageMode } from './model/mode.js';
-import { pageMode } from './model/mode.js';
+import { pageMode, SEALED } from './model/mode.js';
+
+/**
+ * sealedSelf(doc): this page's component path when it is a sealed
+ * component's (xbin/<name>), else '' — the injected client's xbin.self, or
+ * the <meta name="xbin-component"> it reads it from.
+ */
+export function sealedSelf(doc = globalThis.document) {
+  const self = globalThis.xbin?.self ?? doc?.querySelector?.('meta[name="xbin-component"]')?.content ?? '';
+  return SEALED.test(self) ? self : '';
+}
+
+// the normal page's shell, which index.html hides on a sealed path, shown: the answer is the normal page after all
+const normalShell = (doc) => { doc.documentElement.dataset.agentPage = 'normal'; };
 
 // kitRevision(): the KIT this xbind serves; 0 when it serves none.
 export async function kitRevision(load = () => import('/vendor/chat/rev.js')) {
@@ -87,22 +116,37 @@ export function needsXbind(doc, kit, need = NEEDS.kit) {
 }
 
 async function boot() {
+  // a sealed path: the workspace agent's loading state at once (the kit's revision is asked meanwhile)
+  const sealed = sealedSelf(document);
+  const drawing = sealed
+    ? import('./ws/loading.js').then((m) => m.show(document)).catch((e) => { console.warn('[agent] the loading state did not draw', e); return null; })
+    : null;
   const kit = await kitRevision();
+  const loading = await drawing;
+  const notThis = () => { if (loading) loading.remove(true); if (sealed) normalShell(document); };
   if (kit < NEEDS.kit) {
     console.warn(`[agent] this page needs xbind ≥ ${NEEDS.xbind} (chat kit revision ${NEEDS.kit}; this xbind serves ${kit || 'none'})`);
+    notThis();
     needsXbind(document, kit);
     return;
   }
   // a workspace agent's page (ws/page.js), or the normal one; their own failure is said the way a failing
-  // <script type="module"> says it
-  const ws = (await pageMode()) === 'workspace';
+  // <script type="module"> says it (and, on the loading state, in its words)
+  const ask = (u) => { if (loading) loading.asking(); return globalThis.xbin.fetch(u); };
+  const ws = sealed && (await pageMode(ask, sealed, loading ? (ms) => loading.wait(ms) : undefined, { patient: true, onWait: loading ? (w) => loading.waiting(w) : null })) === 'workspace';
   if (ws && kit < NEEDS.ws) {
     console.warn(`[agent] the workspace agent's page needs chat kit revision ${NEEDS.ws}; this xbind serves ${kit}`);
+    notThis();
     needsXbind(document, kit, NEEDS.ws);
     return;
   }
   const fail = (e) => { if (typeof reportError === 'function') reportError(e); else setTimeout(() => { throw e; }); };
-  if (ws) import('./ws/page.js').catch(fail);
-  else import('./agent.js').catch(fail);
+  if (ws) {
+    globalThis.wsLoading = loading; // ws/page.js takes over from it: the typed text, its caret, the focus
+    import('./ws/page.js').catch((e) => { if (loading) loading.broken((e && e.message) || e); fail(e); });
+  } else {
+    notThis();
+    import('./agent.js').catch(fail);
+  }
 }
 if (typeof document !== 'undefined') boot();

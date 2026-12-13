@@ -113,6 +113,9 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
 
   async function select(id) {
     S.sel = id;
+    // a draft written while no session was in view (what the loading state handed over to a boot that failed) is the
+    // first shown session's
+    if (S.drafts.has(null)) { if (!S.drafts.get(id)) S.drafts.set(id, S.drafts.get(null)); S.drafts.delete(null); }
     S.cards = null; S.conn = null; S.full = null; S.empty = null; S.sd.clear(); S.pop = ''; S.view = 'chat'; S.whatCan = false;
     hook('reset');
     paint();

@@ -10,7 +10,9 @@
 // conversation — the template's run view folded as ever (model/session.js,
 // model/fold.js) and drawn with the chat kit's rows and window, the agent's
 // own cards set into it (ws/place.js, ws/cards.js) — the empty state, the
-// notebook, and the composer with the context chip.
+// notebook, and the composer with the context chip. Until it can draw that,
+// the loading state boot.js drew (ws/loading.js) stays on screen, and the
+// page takes over from it in one swap (takeOver).
 //
 // What it never draws: a grant. A request, a tile agent's start, an admin
 // change set are opened in xbin's chrome by id (ws/dock.js); the page only
@@ -39,6 +41,11 @@ const icon = (name) => (name ? html`<bx-icon name=${name} aria-hidden="true"></b
 
 let root = null;
 let win = null;
+// The loading state boot.js drew (ws/loading.js) stays until this page can draw what it is — the state, the sessions
+// and the session in view, or the failure to say — and nothing of the page is drawn before: one swap (takeOver), and
+// what the person typed meanwhile is the session's draft, with its caret and the focus.
+const loading = globalThis.wsLoading || null;
+let held = true;
 // the chrome said what the dock was opened about before the page could draw
 // its composer (the first open; the first-run sheet's hand-over): the
 // composer takes the keys once it is there, unless something else has them
@@ -237,7 +244,7 @@ function closePop() { S.pop = ''; S.ses.renaming = null; paint(); if (opener && 
 
 let painting = false;
 function paint() {
-  if (!root || painting) return;
+  if (!root || painting || held) return;
   painting = true;
   const sc = root.querySelector('.wsp-main');
   const chat = !!(sc && S.view === 'chat' && session.current());
@@ -311,10 +318,13 @@ function chatTpl(v) {
 
 // ---- start --------------------------------------------------------------------------------------
 
-/** testApi: what the browser tests read (never private state they would have to know). */
+/**
+ * testApi: what the browser tests read (never private state they would have to know). `sel` is the session in view:
+ * none while the loading state is on screen (`loading`), whatever the boot already chose.
+ */
 export function testApi() {
-  return { sel: S.sel, view: S.view, pop: S.pop, context: S.context, sessions: S.sessions.map((s) => s.id), offline: !!offline(), updating: S.updating, said: S.said,
-    docked: S.docked, waits: store.waits().map((w) => w.id) };
+  return { sel: held ? null : S.sel, view: S.view, pop: S.pop, context: S.context, sessions: S.sessions.map((s) => s.id), offline: !!offline(), updating: S.updating, said: S.said,
+    docked: S.docked, waits: store.waits().map((w) => w.id), loading: held };
 }
 
 export function mount(doc = document) {
@@ -325,7 +335,6 @@ export function mount(doc = document) {
   doc.head.append(style);
   root = doc.createElement('div');
   root.id = 'ws-page';
-  doc.body.replaceChildren(root);
   const narrow = () => { const n = globalThis.innerWidth < CHOICES.narrow; if (n !== S.narrow) { S.narrow = n; paint(); } };
   S.narrow = globalThis.innerWidth < CHOICES.narrow;
   globalThis.addEventListener('resize', narrow);
@@ -335,11 +344,38 @@ export function mount(doc = document) {
   // xbind's own events (a request decided, a change set, the switches), and the tick of running times (ws/store.js)
   store.wire();
   globalThis.wsAgentPage = { testApi };
+  store.boot()
+    .catch((e) => { if (!S.err) S.err = String((e && e.message) || e || 'Your agent could not start.'); })
+    .then(() => takeOver(doc))
+    .then(() => {
+      if (contextEarly) requestAnimationFrame(() => { contextEarly = false; const a = doc.activeElement; if (!a || a === doc.body) composer()?.focus(); });
+    });
+}
+
+/**
+ * takeOver(doc): the page in place of the loading state, in one task — no
+ * frame and no keystroke between them. An IME composition in the loading
+ * box ends first (settled); then its text, read at that moment, is the
+ * session's draft, and its caret and focus move into the composer once the
+ * kit's element has drawn its box (updateComplete: a microtask, before the
+ * next frame), whose height follows the text.
+ */
+async function takeOver(doc) {
+  const h = loading ? await loading.settled().then(() => loading.handOver()) : null;
+  if (h && h.text && !S.drafts.get(S.sel)) S.drafts.set(S.sel, h.text);
+  held = false;
+  doc.body.replaceChildren(root);
+  if (loading) loading.remove();
+  globalThis.wsLoading = null;
   paint();
-  store.boot().then(() => {
-    paint();
-    if (contextEarly) requestAnimationFrame(() => { contextEarly = false; const a = doc.activeElement; if (!a || a === doc.body) composer()?.focus(); });
-  });
+  paint(); // (the first draws the conversation's scroller, the second places its window in it: paint's `chat`)
+  if (!h || !h.focused) return;
+  const c = composer();
+  if (c && c.updateComplete) await c.updateComplete;
+  const ta = c && c.querySelector('textarea');
+  if (!ta || ta.disabled) return;
+  ta.focus();
+  ta.setSelectionRange(h.start, h.end, h.dir);
 }
 
 if (typeof document !== 'undefined') mount(document);

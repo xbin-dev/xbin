@@ -1540,7 +1540,16 @@ events, the sheet from the page's message and from the tray, the ticket
 used, pause, an admin change set. `wsAgentPage` is the agent's own page in
 the dock on that real backend — empty state, sessions, the scope panel, a
 scripted turn's cards, the notebook — in dark and light, at 1280 and 430.
-Both need `HARNESS_ISOLATE=1`; a development xbind compiles the agent's
+`wsAgentLoad` is that page while its backend starts (`ws/loading.js`): the
+page's `GET /ws/state` held by a route (as xbind holds it during a start)
+or failed, it asserts from the frame's first byte (an init script samples
+every mutation and animation frame) that the normal page's shell is never
+on screen, the loading state and typing into it, one swap that keeps the
+text, caret and focus and moves neither the strip nor the box (±1 px), and,
+on Playwright's fake clock, tries past the old budget (no connection, a
+503, Try again, "taking longer" after 20 s); its shots,
+`out/wsagent-load-*.png`, are dark and light at 840 and 420.
+All three need `HARNESS_ISOLATE=1`; a development xbind compiles the agent's
 backend on first use (about 15 s warm). After a decision on a sheet the
 dock shows the next request that waits once it has read it — for a moment
 there is no sheet at all — so a pass waits with `afterDecision`

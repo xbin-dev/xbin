@@ -44,6 +44,11 @@
        document and puts the message input below the fold. min() asks for 640
        when there is room and yields to the viewport when there isn't. */
     .wrap { display: grid; grid-template-columns: 220px 1fr; height: 100vh; min-height: min(640px, 100vh); }
+    /* A system component's page (xbin/<name>: a person's workspace agent, D235) is the workspace agent's own: boot.js
+       draws its loading state and then its page (ws/), so this shell is never shown there, not for a frame — xbind's
+       injection names the component in <head>, before anything paints. boot.js sets data-agent-page="normal" when the
+       backend answers that this is the normal page after all. Any other path matches nothing here. */
+    html:has(> head > meta[name="xbin-component"][content^="xbin/"]):not([data-agent-page="normal"]) body > .wrap { display: none; }
     .side { border-right: 1px solid var(--bx-border); display: flex; flex-direction: column; min-height: 0; background: var(--bx-panel-2); }
     .side .hd { padding: 4px 8px 4px 12px; min-height: var(--bx-topbar-h); box-sizing: border-box; display: flex; gap: 4px; align-items: center; border-bottom: 1px solid var(--bx-border); }
     .side .hd b { display: inline-flex; align-items: center; gap: 4px; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro);
