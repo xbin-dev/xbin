@@ -273,6 +273,25 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   ([workspace-agent.md](/docs/workspace-agent.md) §The agent's page). A
   tile's agent strip and the dock's **Waiting for you** wear the same
   marks.
+- agent template, workspace agent: **a conversation idle for a while is
+  compacted before it goes on** (D317). A provider caches a conversation
+  for minutes, so the first answer after a long pause sends all of it
+  again; now a top-level conversation idle for the config's new
+  `idleCompactAfter` ("6h", "90m", "2d", "off"; the ⚙ Config tab's
+  "Compact after idle"; off unless set) has its older turns summarised —
+  before the next turn that starts from rest or a wait, or, in a workspace
+  agent's session, as soon as its person opens it (the page's `PUT
+  /ws/prefs {lastSession}`), or at the mark while the process happens to
+  be up. **A workspace agent does it after six hours by default**, each
+  person's own `idleCompact` of `/ws/prefs` over it. It keeps the newest
+  ~8 000 tokens verbatim and runs only when at least 12 000 would be
+  folded, and never while the agent is paused or a quota stops it; a skip
+  is a journal step of kind `idle` the chat doesn't draw. The compaction
+  step carries `seq`, and for this one `reason: "idle"` and `idleMs`: the
+  chat says "Earlier turns were summarised after 9 hours without
+  activity" — an older page shows today's line. Starting the backend
+  compacts nothing ([workspace-agent.md](/docs/workspace-agent.md)
+  §Running it; the template's `API.md` §The task and compaction).
 
 ## 2026-12-12
 

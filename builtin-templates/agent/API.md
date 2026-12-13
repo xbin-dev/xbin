@@ -1080,6 +1080,10 @@ interface bound (`bx bind <this component> net=internet`); unbound, they return
                                //   known); 0 — and 12000, the old default — = 60% of the model's
                                //   context window as its provider lists it, at least 32000
                                //   (32000 when unknown). See **The task and compaction**
+  "idleCompactAfter": "",      // compact a conversation idle this long before it goes on: "6h",
+                               //   "90m", "2d" (a minute to a year), "off"; "" = off (a workspace
+                               //   agent: six hours). Read live; a bad value is 400. The ⚙ Config
+                               //   tab's "Compact after idle". See **The task and compaction**
   "maxIters": 12,              // legacy: sizes the default maxTurnSteps (8×)
   "maxTurnSteps": 96,          // model calls in one turn before it stops as incomplete
   "toolTimeout": 120,          // seconds per tool call
@@ -1729,7 +1733,40 @@ stages):
    `runs.summary` is the latest.
 
 The journal's `compaction` step says what happened: `{messages?,
-summaryTokens?, masked?, savedTokens?, budget, budgetFrom, promptTokens}`.
+summaryTokens?, masked?, savedTokens?, budget, budgetFrom, promptTokens,
+seq, reason?, idleMs?}` — `seq` the newest message it saw; `reason: "idle"`
+and `idleMs` (how long the conversation had been idle) on the one below.
+
+**After a pause** (D317). A provider keeps its prompt cache for minutes, so
+the first call after a long pause sends the whole context again, at full
+price and slowly. A top-level conversation (not a coding agent's) idle for
+`idleCompactAfter` — no message added, no turn started — is compacted
+before it goes on: both stages, keeping verbatim the newest messages that
+fit in 8000 tokens (at least the newest 6), and only when what it would
+fold is at least 12000 tokens. Off unless the config says a time; a
+workspace agent's is six hours unless its person set another
+(§Workspace mode, `/ws/prefs`). It is done when the conversation is next
+used, since the backend may not be running at the mark: before the next
+turn that starts from rest or from a wait for a person (a message, an
+answer, an update that starts a turn) — in that turn, before what woke it
+is delivered —, and in a workspace agent's session as soon as its person
+opens it (the page's `PUT /ws/prefs {lastSession}`): a `compact` row of
+`reason: "idle"` in the run's inbox, taken in order, never beside a turn.
+While the process happens to be up at the mark (an `alwaysOn` instance) a
+timer does it then — one that keeps nothing running. Starting the backend
+compacts nothing: only a conversation that is used. Once per idle spell:
+it is skipped, and said once in the journal as a step of kind `idle`
+(`{reason, seq, idleMs, foldTokens, error?}`, which the chat doesn't
+draw), when nothing was added since the last compaction (`unchanged`),
+when what it would fold is under 12000 tokens (`small`), when a workspace
+agent's switch is off (`off`) or a quota stopped its model calls
+(`quota`), or when the call fails (`failed`, with the error); the turn
+then goes on uncompacted. The first two hold until something is added;
+the others are judged again at the next use. The call is the `memory`
+model's, under the conversation's handle and counted as any compaction's
+(the LLM connector meters it); the chat says it on the step: "…, after 9
+hours without activity" (rounded to hours, from two days on to days) —
+an older page shows the step as before.
 
 **Getting it back.** `recall {query, match?, order?, limit?}` searches the
 whole transcript — compacted and masked messages included — and the summary
@@ -3772,7 +3809,7 @@ orgs, reason, offer: {newSession: {model}}}`.
 | `GET /ws/empty?session=` | the empty state, computed from xbind's map without a model call: `{heading, line, can[], cant[], connected, notConnected, summary, placeholder, hint, startersTitle, starters: [{kind: Ask\|Fix\|Change\|New, text, tile?, blank?}], off?}`. A starter fills the composer; a tile that reports a failure becomes a Fix. Nothing in `cant` is a thing the agent can get done another way: a tile's code is in `can` ("by briefing that tile's own agent"); the web and MCP tools are in `can` when the session's reach has them, in `cant` with who can turn them on when it doesn't. `off` is the agent's switch when xbind says it can't act (`paused`, `workspace-off`, `held`, `no-agent` — an admin too has no agent unless one was given them): `line` then says which, who changes it and where, and `can` and `starters` are empty |
 | `GET /ws/notebook?session=` | `{pages: [{slug, title, summary, version, updatedBy, updatedMs, orgs, tile, rev, locked?, lockedWhy?}]}` — every page is the person's to see; `locked` says the session's model isn't allowed by an org on the page's stamp (`lockedWhy`: xbind's reason) |
 | `GET` / `PUT` / `DELETE /ws/notebook/{slug}` | read; write `{title?, body, summary?, base}` (`base`: the version seen, `0` for a new page; `409 {current}` when it moved; the page keeps its `orgs`: how they clear, below); delete makes the agent forget (history kept) |
-| `GET` / `PUT /ws/prefs` | `{model, harness, lastSession}`: the model new sessions start on and the session the page last showed. `harness` is kept for the page and decides nothing: a started tile agent's harness, mode and network are xbind's to resolve (`/agent/prefs`, the tile's org), or the person's pick on the brief |
+| `GET` / `PUT /ws/prefs` | `{model, harness, lastSession, idleCompact}`: the model new sessions start on and the session the page last showed. `harness` is kept for the page and decides nothing: a started tile agent's harness, mode and network are xbind's to resolve (`/agent/prefs`, the tile's org), or the person's pick on the brief. `lastSession` is also the page's word that its person opened that session (sent on each open or pick, by them alone): one idle past its mark is compacted then (§The task and compaction, After a pause; D317). `idleCompact`: after how long idle a session is compacted — `""` six hours, `"off"`, or a duration (`"90m"`, `"12h"`, `"2d"`; a minute to a year, else **400**) |
 | (out) `POST /api/xbin/notify` | the person's phone (needs_push.go, ws_done.go): kind `question` when the agent asks them something, `done` once per finished request — a turn of a workspace session that ended with nothing of it open (no tile agent starting or running, no request or proposal waiting) after the person wrote; xbind words both itself (D241) |
 | `POST /delegate/notify` | xbind's notice path (`xbin.ReadHolderNotice`: partition mail's principal): `{partition, events: [{kind, id}]}`, never trusted — any notice asks for a reconcile that reads the state again through xbind. Coalescing and idempotent; everything open is also re-read at start-up and by a timer while anything is open |
 

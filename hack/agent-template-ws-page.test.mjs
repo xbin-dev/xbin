@@ -20,7 +20,8 @@ const { compose, askBlock, UPDATES, host } = await import(new URL('ws/place.js',
 const { pageMode, NEEDS } = await import(new URL('boot.js', T));
 const src = (f) => readFileSync(new URL(f, T), 'utf8');
 const backend = readdirSync(new URL('_backend/', T)).filter((f) => /^ws_.*\.go$/.test(f) && !f.endsWith('_test.go')).map((f) => src('_backend/' + f)).join('\n')
-  + src('_backend/coord_workspace.go') + src('_backend/inbox.go'); // inbox.go: the message route's `context`
+  + src('_backend/coord_workspace.go') + src('_backend/inbox.go') // inbox.go: the message route's `context`
+  + src('_backend/compact.go'); // compact.go: a compaction step's reason and idleMs (D317)
 
 // ---- the contract with the chrome --------------------------------------------------------------
 
@@ -215,7 +216,8 @@ test('every field the page reads is a JSON name the backend writes', () => {
     'refusals', 'callId', 'tool', 'question', 'choices', 'context', 'connected', 'screen',
     'session', 'harness', 'asks', 'waits', 'last', 'startedMs', 'request',
     'goal', 'doneWhen', 'leaveAlone', 'checkBy', 'edited', 'updatedMs', 'plan', 'text', 'started', 'heading', 'line', 'can', 'cant', 'hint', 'startersTitle', 'starters', 'blank',
-    'pages', 'slug', 'version', 'updatedBy', 'rev', 'locked', 'lockedWhy', 'body', 'base', 'page', 'lastSession', 'defaults', 'harnesses', 'ticket', 'harnessName', 'needsTicket', 'scope', 'archived'];
+    'pages', 'slug', 'version', 'updatedBy', 'rev', 'locked', 'lockedWhy', 'body', 'base', 'page', 'lastSession', 'defaults', 'harnesses', 'ticket', 'harnessName', 'needsTicket', 'scope', 'archived',
+    'idleMs'];
   const missing = read.filter((n) => !names.has(n));
   assert.deepEqual(missing, [], 'fields the page reads that no workspace route writes');
 });
@@ -525,6 +527,22 @@ test('the page is its own tree: the normal app never imports ws/, ws/ never impo
     assert.ok(s.split('\n').length <= 1000, `ws/${f} is under the 1000-line cap`);
   }
   for (const f of readdirSync(T).filter((x) => x.endsWith('.js') && x !== 'boot.js')) assert.doesNotMatch(src(f), /['"]\.\/ws\//, `${f} does not load the workspace page`);
+});
+
+// D317: a compaction's line says after how long when idleness did it; any other is today's line
+test('a compaction\'s line: after how long idle, rounded to hours or days; else as it was', () => {
+  const idle = (ms) => W.compactedLine({ messages: 40, reason: 'idle', idleMs: ms });
+  assert.equal(W.compactedLine({ messages: 40, budget: 32000 }), 'Earlier turns were summarised');
+  assert.equal(W.compactedLine(null), 'Earlier turns were summarised');
+  assert.equal(W.compactedLine({ reason: 'idle' }), 'Earlier turns were summarised', 'no idleMs: nothing to say of it');
+  assert.equal(idle(9 * 3600e3 + 20 * 60e3), 'Earlier turns were summarised after 9 hours without activity');
+  assert.equal(idle(6 * 3600e3), 'Earlier turns were summarised after 6 hours without activity');
+  assert.equal(idle(47 * 3600e3), 'Earlier turns were summarised after 47 hours without activity');
+  assert.equal(idle(3 * 86400e3 + 5 * 3600e3), 'Earlier turns were summarised after 3 days without activity');
+  assert.equal(idle(3600e3), 'Earlier turns were summarised after 1 hour without activity');
+  assert.equal(idle(90 * 60e3), 'Earlier turns were summarised after 2 hours without activity');
+  assert.equal(idle(30 * 60e3), 'Earlier turns were summarised after 30 minutes without activity');
+  assert.ok(!W.compactedLine({ reason: 'idle', idleMs: 9 * 3600e3 }).includes('·'));
 });
 
 // D239: the web and MCP tools in the connection line, and the cards of what xbin didn't read or run

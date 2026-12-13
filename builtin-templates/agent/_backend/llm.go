@@ -57,8 +57,13 @@ type Config struct {
 	// model's context window when its provider says, at least 32000
 	// (compact.go tokenBudget).
 	TokenBudget int `json:"tokenBudget"`
-	MaxIters    int `json:"maxIters"`    // legacy: sizes the default turn step cap (8×)
-	ToolTimeout int `json:"toolTimeout"` // seconds per tool call (0 ⇒ default)
+	// IdleCompactAfter compacts a conversation idle this long before it goes
+	// on (idle_compact.go, D317): a duration ("6h", "90m", "2d"), "off"; ""
+	// = the mode's default — off, a workspace agent's six hours. Read live
+	// from the tile's config, like MaxActiveRuns.
+	IdleCompactAfter string `json:"idleCompactAfter,omitempty"`
+	MaxIters         int    `json:"maxIters"`    // legacy: sizes the default turn step cap (8×)
+	ToolTimeout      int    `json:"toolTimeout"` // seconds per tool call (0 ⇒ default)
 	// REPL sandbox limits (0 ⇒ defaults). The time budget is per statement and
 	// far below ToolTimeout on purpose: a runaway loop should come back as a
 	// normal tool error the model can react to, not eat the whole tool slot.

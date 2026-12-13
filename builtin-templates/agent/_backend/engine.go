@@ -40,6 +40,11 @@ type actor struct {
 	dirty bool
 	// cancel aborts the step in flight (a model call, a tool batch).
 	cancel context.CancelCauseFunc
+	// idleBefore: the turn the pass starts comes from rest or from a wait
+	// for a person, and this is the run as the pass found it — its last
+	// turn's start, not this one's; the turn's first step judges the idle
+	// compaction by it (idle_compact.go).
+	idleBefore *Run
 }
 
 type Engine struct {
@@ -80,6 +85,7 @@ type Engine struct {
 	epoch    int64
 	actors   map[int64]*actor
 	timers   map[int64]*time.Timer
+	idle     map[int64]*idleTimer      // a resting run's idle mark while this process is up (idle_compact.go): holds nothing up
 	jobWatch map[int64]*jobWatch       // a sleeping run's watcher over its sandbox jobs (sandbox_wait.go)
 	delivery map[int64][]chan struct{} // inbox id → closed when consumed
 	drafts   map[int64]*draft
@@ -153,7 +159,7 @@ func newEngine(db *DB, ag *Agent, llm LLM, lockPath string) *Engine {
 		db: db, ag: ag, llm: llm, lockPath: lockPath,
 		gen:  generationID(),
 		base: base, cancelBase: cancel, closingCh: make(chan struct{}),
-		actors: map[int64]*actor{}, timers: map[int64]*time.Timer{}, jobWatch: map[int64]*jobWatch{},
+		actors: map[int64]*actor{}, timers: map[int64]*time.Timer{}, idle: map[int64]*idleTimer{}, jobWatch: map[int64]*jobWatch{},
 		delivery: map[int64][]chan struct{}{}, drafts: map[int64]*draft{}, harness: map[int64]*hsess{},
 		titling: map[int64]bool{},
 		now:     time.Now,
@@ -307,7 +313,11 @@ func (e *Engine) runActor(a *actor) {
 		if !a.dirty || e.closing {
 			delete(e.actors, a.id)
 			e.afterActorExitLocked()
+			closing := e.closing
 			e.mu.Unlock()
+			if !closing {
+				e.idleArm(a.id) // its idle mark, while this process is up (idle_compact.go)
+			}
 			return
 		}
 		a.dirty = false
@@ -484,6 +494,10 @@ func (e *Engine) BeginShutdown() {
 	for id, t := range e.timers {
 		t.Stop()
 		delete(e.timers, id)
+	}
+	for id, t := range e.idle {
+		t.t.Stop()
+		delete(e.idle, id)
 	}
 	if e.legacyTimer != nil {
 		e.legacyTimer.Stop()
