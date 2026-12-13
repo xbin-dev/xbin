@@ -18,7 +18,6 @@ package term
 // of the session's own (llmhook.go).
 
 import (
-	"cmp"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -341,29 +340,6 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 		m.Rename(s.ID, name)
 	}
 	return m.row(s), 200, nil
-}
-
-// agentOpts is the sandbox of an agent session p opens on tile: its
-// person's pickers, clamped to their grants (openOptsFor), its home — kept
-// on the tile's fresh home when it restarts or resumes a session that ran
-// on it (resumedFresh) — and, opened with a session's own token, no more
-// than ceil, the session the token was minted for, has (sessiontoken.go).
-func (m *Manager) agentOpts(p auth.Principal, tile string, a AgentOpen, resumedFresh bool, ceil *Session) openOpts {
-	o := m.openOptsFor(p, tile, a.Cwd, normalizeNet(a.Net), a.GPU, !a.NoAPI)
-	o.kind, o.vm = KindAgent, a.VM
-	o.origin = cmp.Or(p.Agent, a.origin) // a delegate's open; a restart keeps its session's (delegate.go)
-	if keepsHome(a.home) || resumedFresh {
-		// it restarts, or resumes, a session that ran on this tile's fresh
-		// home (or D245's copy, which became it): it stays there (its
-		// agent's own session files are there), whatever the rule says now
-		// — never the other way (home.go)
-		m.setHome(p, &o, m.homePlanFor(p, tile, true))
-	}
-	if ceil != nil {
-		m.capToMinter(p, &o, normalizeNet(a.Net), ceil)
-		o.byToken = p.TermRef
-	}
-	return o
 }
 
 // HarnessAllowed answers why an agent session of harness may not open on
