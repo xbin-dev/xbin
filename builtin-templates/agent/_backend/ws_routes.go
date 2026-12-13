@@ -949,6 +949,7 @@ type wsPrefsData struct {
 	Model       string `json:"model"`       // the model a new session starts on ("": the connector's for the agent role)
 	Harness     string `json:"harness"`     // kept for the page; a start's harness is xbind's to resolve, or the person's pick on the brief
 	LastSession int64  `json:"lastSession"` // the session the page last showed
+	IdleCompact string `json:"idleCompact"` // after how long idle a session is compacted ("": six hours; "off"; a duration — ws_idle.go)
 }
 
 const wsPrefsKey = "ws_prefs"
@@ -975,6 +976,7 @@ func handleWsPrefsPut(w http.ResponseWriter, r *http.Request) {
 		Model       *string `json:"model"`
 		Harness     *string `json:"harness"`
 		LastSession *int64  `json:"lastSession"`
+		IdleCompact *string `json:"idleCompact"`
 	}
 	if !decodeBody(w, r, &body) {
 		return
@@ -986,14 +988,25 @@ func handleWsPrefsPut(w http.ResponseWriter, r *http.Request) {
 	if body.Harness != nil {
 		p.Harness = clip(strings.TrimSpace(*body.Harness), 64)
 	}
+	if body.IdleCompact != nil {
+		if _, _, err := parseIdleAfter(*body.IdleCompact); err != nil {
+			xbin.WriteError(w, http.StatusBadRequest, "idleCompact: "+err.Error())
+			return
+		}
+		p.IdleCompact = strings.ToLower(strings.TrimSpace(*body.IdleCompact))
+	}
+	opened := int64(0)
 	if body.LastSession != nil {
 		if s, err := agent.db.wsSession(*body.LastSession); err == nil && s.Owner == owner {
-			p.LastSession = s.Run
+			p.LastSession, opened = s.Run, s.Run
 		}
 	}
 	if err := agent.db.putSetting(wsPrefsKey, mustJSON(p)); err != nil {
 		xbin.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if opened != 0 {
+		agent.idleOpened(opened) // its person opened it: a session idle past its mark is compacted now (ws_idle.go)
 	}
 	xbin.WriteJSON(w, http.StatusOK, p)
 }

@@ -803,6 +803,7 @@ async function tabConfig(bd) {
       <div class="field"><label title="the prompt size that starts compaction; 0 (or the old default 12000) = 60% of the model's context window, at least 32000">Token budget (0 = from the model)</label><input id="cf-budget" type="number" value="${num(c.tokenBudget)}"></div>
       <div class="field"><label>Max iters / drive</label><input id="cf-iters" type="number" value="${num(c.maxIters)}"></div>
       <div class="field"><label>Tool timeout (s)</label><input id="cf-timeout" type="number" value="${num(c.toolTimeout)}"></div>
+      <div class="field"><label for="cf-idle" title="a conversation idle this long has its older turns summarised before it goes on, so the next answer doesn't resend them all: 6h, 90m or 2d; empty or off = never">Compact after idle</label><input id="cf-idle" type="text" placeholder="off" value="${esc(c.idleCompactAfter || '')}"></div>
     </div></div>
     <div class="sec"><h4>Subagents &amp; fairness</h4><div class="grid4">
       ${actions.WF_LIMITS.map(([k, label, def, tip]) => `<div class="field"><label title="${esc(tip)}">${esc(label)}</label>
@@ -819,6 +820,7 @@ async function tabConfig(bd) {
       models: { general: $('cf-general').value, code: $('cf-code').value, memory: $('cf-memory').value, vlm: $('cf-vlm').value },
       system: $('cf-system').value,
       tokenBudget: num($('cf-budget').value), maxIters: num($('cf-iters').value), toolTimeout: num($('cf-timeout').value),
+      idleCompactAfter: $('cf-idle').value.trim(),
       subagents: $('cf-sub').checked, approve: $('cf-appr').checked, reasoningEffort: $('cf-effort').value,
       ...Object.fromEntries(actions.WF_LIMITS.map(([k]) => [k, num($('cf-' + k).value)])),
     };

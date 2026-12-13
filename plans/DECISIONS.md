@@ -5689,3 +5689,106 @@ here: cut from the old end, never reword.
     section for them in `native/tools/agent-parity.mjs`, and handlers for
     the launcher, Stop and its pickers), and the workspace agent's native
     view (`native/ws-chat.js`).
+- **D317 — A conversation idle for hours is compacted before it goes on;
+  a workspace agent's after six hours, by default** (2026-12-13; the
+  owner: "Additionally workspace agent by default should auto-compact on
+  idle when it's idle for 6 hours or more").
+  - Why: a provider's prompt cache lives minutes (an hour at most), so the
+    first call after a long pause resends the whole context uncached —
+    full price and the slowest time to first token. Folding the older
+    turns first makes that call, and every one after it, carry a summary
+    instead.
+  - Idle: no message added to the transcript (a person's, an update from
+    xbin or a tile agent, the model's own — every model call writes one)
+    and no turn started, for the threshold. The mark is read, not stored:
+    the newest message's `created` and `runs.turn_started`. What was
+    judged of a spell is the journal's: every compaction step now carries
+    `seq` (the newest message it saw), and a skip is a step of kind `idle`
+    `{reason, seq, idleMs, foldTokens, error?}` that model/fold.js never
+    draws. No schema change, so an old database opens as it was; a
+    compaction step from before (no `seq`) is judged by size instead.
+  - When: the sealed backend stops after three idle minutes and xbind
+    can't wake it at a time, so the work is done at the next use after the
+    mark — (1) before the next turn that starts from rest or a wait for a
+    person, in that turn's actor, before what woke it is delivered (the
+    pass snapshots the run: `startTurn` writes this turn's start); (2)
+    when the person opens the session: the page already sends `PUT
+    /ws/prefs {lastSession}` on every open or pick, only the person can
+    send it, and the handler queues an inbox row `compact {reason: idle}`
+    the run's actor takes in order, never beside a turn — so it is usually
+    done by the time they have typed; (3) while the process happens to be
+    up at the mark (an `alwaysOn` instance), a timer armed when the run's
+    actor goes quiet. That timer is kept apart from the engine's wake
+    timers, which hold the process up (`updateHoldLocked`): a six-hour
+    hold would keep every workspace agent running for six hours. Starting
+    the backend compacts nothing: a mark already past arms no timer, and
+    only an opened or used session is judged.
+  - Worth a call: it keeps verbatim the newest messages within 8 000
+    tokens (at least `keepTailMsgs`, 6) and runs only when at least
+    12 000 tokens (8 × `summaryAllowance`) would be folded. The summarizer
+    reads about what it folds (tool outputs cut to 1500 characters) and
+    writes up to 1 500 tokens, at output prices several times input's;
+    below the floor the first call after the pause saves less than that,
+    and a few thousand tokens read in a fraction of a second. Skipped,
+    once, when nothing was added since the last compaction (`unchanged`),
+    under the floor (`small`), while a workspace agent's switch is off
+    (`off`: off means no model call) or a quota the connector stopped a
+    call for is in force (`quota`), or when the call fails (`failed`: no
+    model, a refusal — the error kept). The first two hold until something
+    is added; the rest are judged again at the next use, and not said
+    twice for one spell. The turn then goes on uncompacted, as before.
+  - Measured with the fake model (estimator tokens, chars/4; a workspace
+    session with its own system prompt and tools):
+    (a) 12 turns answered with ~3 000 tokens each, resumed after 7 h: 2
+    calls instead of 1 — the compaction read ~7 200 tokens (the fake's
+    summary is 14 tokens; a real one up to 1 500) — and the turn's first
+    prompt fell from ~40 800 to ~14 000 tokens (every later call of that
+    turn and the next ones saves the same ~26 800);
+    (b) 3 turns of ~500 tokens: 1 call, no compaction;
+    (c) nothing added since a person's compaction, opened and resumed: 1
+    call, no compaction;
+    (d) four such sessions idle 7 h, one opened: 1 compaction, for that
+    one; the other three none.
+    The call is the session's `memory` model (the session's own model in a
+    workspace agent), under its handle; like every compaction and title
+    call it is metered by the LLM connector, not counted in the run's own
+    `llm_calls` (unchanged).
+  - The setting: the engine's `idleCompactAfter` (a duration, "2d",
+    "off"; "" the mode's default), read live from the tile's config like
+    `maxActiveRuns`: off in a normal instance (the ⚙ Config tab's "Compact
+    after idle"), six hours in workspace mode. For the workspace agent the
+    knob is the person's own `idleCompact` in the backend's `/ws/prefs` —
+    the one per-person settings surface it already has (model, last
+    session). xbind's agent preferences (internal/agentprefs) are the
+    person's other surface, with a UI in the dock, but adding it there
+    means a new field in xbind, its UI and a way for the backend to read
+    it; the workspace's contextBudget (internal/delegation) is an admin
+    policy, not a person's. No page control was built.
+  - The chat says it on the step it already draws: `reason: "idle"`,
+    `idleMs` → "Earlier turns were summarised after 9 hours without
+    activity" (rounded: minutes, hours under two days, else days); the
+    template's line gains ", after 9 hours without activity". An older
+    page ignores the fields.
+  - Rejected: **a sweep at start-up** (it would spend a call on every old
+    session whether or not anyone returns); **a polling ticker** (D81: no
+    tickers); **the wake machinery that holds the process** (above);
+    **compacting on a state poll or any read** (only the person's own
+    open); **a forced compaction** (it keeps only 6 messages, which empties
+    the chat of everything older — the idle one keeps ~8 000 tokens);
+    **the budget's rule** (keep half the budget: on a 200k-window model it
+    would fold nothing below ~68 000 tokens); **masking alone when under
+    the floor** (free, but "nothing changes" is the simpler promise);
+    **a new inbox kind** (an older binary sharing the file in a swap, or
+    after a downgrade, would leave it undelivered and keep a resume job
+    alive; a `compact` row with a reason it doesn't know it takes as a
+    person's compaction instead — the lesser harm).
+  - Surprises worth saying to people: the chat shows only messages not
+    compacted, so after it a long conversation shows its newest few turns
+    and "earlier turns were compacted into the summary" (recall and
+    `message_get` still reach the rest); an open page keeps showing the
+    older messages until it reads the view again (a reload, picking the
+    session again: model/session.js takes no message rows on a
+    compaction — read from the code, not driven); the step line may sort
+    after the message that triggered it when both fall in the same
+    second; the iOS app sends no open signal, so there it happens before
+    the next turn.

@@ -168,6 +168,7 @@ func (e *Engine) pass(a *actor) {
 		if p.Kind == "approval" {
 			if len(in.approve) > 0 {
 				if row := e.verdictFor(run, p, in.approve); row != nil {
+					a.idleBefore = snapRun(run)
 					e.turn(a, run, &verdict{row: row, all: in.approve})
 					return
 				}
@@ -176,18 +177,26 @@ func (e *Engine) pass(a *actor) {
 			if len(in.user) > 0 {
 				// Replying instead of approving DENIES the parked calls — the
 				// transcript must answer them before the reply is delivered.
+				before := snapRun(run)
 				if e.denyParked(run, p, "(not executed: you replied instead of approving — ask again if you still need it)") {
+					a.idleBefore = before
 					e.turn(a, run, nil)
 				}
+				return
 			}
+			e.idleNow(run, in.idle) // opened by its person while it waits (idle_compact.go)
 			return
 		}
 		e.consumeStale(run, in.approve)
 		if len(in.user) > 0 || len(in.wake) > 0 {
+			before := snapRun(run)
 			if e.setRunning(run, in.wake) {
+				a.idleBefore = before
 				e.turn(a, run, nil)
 			}
+			return
 		}
+		e.idleNow(run, in.idle)
 		return
 
 	case statusAwait:
@@ -219,13 +228,17 @@ func (e *Engine) pass(a *actor) {
 	wantTurn := len(in.user) > 0 || len(in.wake) > 0 || len(in.watch) > 0 ||
 		(run.Status != statusError && run.ParentID == 0 && (e.db.hasNotices(run.ID) || coordWakes(e.db, run)))
 	if wantTurn {
+		before := snapRun(run) // its last turn's start: startTurn writes this one's
 		if e.startTurn(run, in.wake) {
+			a.idleBefore = before
 			e.turn(a, run, nil)
 		}
 		return
 	}
 	if len(in.compact) > 0 {
-		e.compactNow(run, in.compact)
+		e.compactNow(run, in.compact) // a person's: it takes the idle rows with it
+	} else {
+		e.idleNow(run, in.idle)
 	}
 }
 
@@ -421,6 +434,8 @@ func (e *Engine) denyParked(run *Run, p pendingState, text string) bool {
 // crash) before anything else happens — provided it still answers the park
 // in force (read again here); else they are dropped and the run stays parked.
 func (e *Engine) turn(a *actor, run *Run, v *verdict) {
+	idleBefore := a.idleBefore // this turn's alone (idle_compact.go), whatever way it ends
+	a.idleBefore = nil
 	ctx, cancel := context.WithCancelCause(e.base)
 	ctx = e.ag.personalCtx(ctx, run) // a person's own providers in their own conversations (iface_personal.go)
 	e.setStepCancel(run.ID, cancel)
@@ -515,6 +530,7 @@ func (e *Engine) turn(a *actor, run *Run, v *verdict) {
 			return
 		}
 	}
+	first := true
 	for {
 		if run, err = e.db.getRun(run.ID); err != nil {
 			return
@@ -535,6 +551,18 @@ func (e *Engine) turn(a *actor, run *Run, v *verdict) {
 		if run.TurnSteps >= cfg.maxTurnSteps() {
 			e.endTurn(ts, endCap, fmt.Sprintf("stopped after %d steps in one turn (maxTurnSteps) — send a message to continue", run.TurnSteps))
 			return
+		}
+		if first {
+			// a conversation idle past its mark is compacted before what woke
+			// it is delivered (idle_compact.go); the idle rows go either way
+			first = false
+			if idleBefore != nil {
+				e.idleCompact(ctx, ts, idleBefore)
+				if ctx.Err() != nil {
+					return
+				}
+			}
+			e.consumeIdle(run.ID)
 		}
 		if !e.deliverBoundary(ts) {
 			return
@@ -616,9 +644,11 @@ func (e *Engine) controlQueued(runID int64) bool {
 	return n > 0
 }
 
+// forceCompactQueued: a person asked for a compaction (an idle one's row is
+// not that: idle_compact.go).
 func (e *Engine) forceCompactQueued(runID int64) bool {
 	var n int
-	_ = e.db.q.QueryRow(`SELECT count(*) FROM inbox WHERE run_id=? AND delivered_at=0 AND kind='compact'`, runID).Scan(&n)
+	_ = e.db.q.QueryRow(`SELECT count(*) FROM inbox WHERE run_id=? AND delivered_at=0 AND kind='compact' AND NOT `+idleRowSQL, runID).Scan(&n)
 	return n > 0
 }
 

@@ -5,6 +5,7 @@
 // the plan's steps, the states of the page (quota, paused, offline). No lit,
 // no DOM: node-tested (hack/agent-template-ws-page.test.mjs).
 import { nameOf } from '../model/harness.js';
+import { idleCompacted, idleSpan } from '../model/idle.js';
 
 /**
  * CHOICES — the design's recommendations for questions the owner has not
@@ -105,6 +106,13 @@ export function inWords(ms) {
   if (h < 48) return r ? `${h} h ${r} min` : `${h} h`;
   return `${Math.round(h / 24)} days`;
 }
+
+/**
+ * compactedLine(detail): a compaction step's line — and after how long, for
+ * the one a spell of idleness did (detail.reason "idle", detail.idleMs; D317):
+ * "Earlier turns were summarised after 9 hours without activity".
+ */
+export const compactedLine = (d) => `Earlier turns were summarised${idleCompacted(d) ? ` after ${idleSpan(d.idleMs)} without activity` : ''}`;
 
 /** short(model): a model reference as the chip says it — "hosted/big" → "big". */
 export const short = (model) => { const s = String(model || ''); return s.includes('/') ? s.slice(s.lastIndexOf('/') + 1) : s; };

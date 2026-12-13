@@ -16,7 +16,10 @@
 //   - a request's card from waiting to settled; the brief edited and
 //     started; a question answered; the context chip from the chrome sent
 //     with the next message and shown above it;
-//   - the session switcher: Main always there, new, rename, archive.
+//   - the session switcher: Main always there, new, rename, archive;
+//   - a compaction's line, and after how long when idleness did it (D317);
+//     the session shown said to the backend once per open (PUT /ws/prefs
+//     {lastSession}: what compacts a session idle past its mark).
 //
 //   node test/ws-page.mjs        (needs playwright + a chromium build)
 import { launch, checker } from './backend.mjs';
@@ -527,6 +530,31 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   await shot(C.page, 'cards-head', null);
   ok('no page errors (compaction)', C.errors.length === 0, C.errors.join(' | '));
   await C.ctx.close();
+}
+
+// ---- D317: compaction after idleness — the page says it was, and says when a session is opened -----------
+{
+  const sec = Math.floor(Date.now() / 1000);
+  const views = {
+    1: { messages: [msg(1, 'user', 'where were we?', { created: sec - 30 }), msg(2, 'assistant', 'On the invoices.', { created: sec - 20 })],
+      steps: [{ id: 1, runId: 1, seq: 0, kind: 'compaction', detail: JSON.stringify({ messages: 40, reason: 'idle', idleMs: 9 * 3600e3 + 20 * 60e3, seq: 41 }), created: sec - 40 }] },
+    2: { messages: [msg(1, 'user', 'close the month', { runId: 2, created: sec - 30 }), msg(2, 'assistant', 'Done.', { runId: 2, created: sec - 20 })],
+      steps: [{ id: 2, runId: 2, seq: 0, kind: 'compaction', detail: JSON.stringify({ messages: 12, budget: 32000 }), created: sec - 40 },
+        { id: 3, runId: 2, seq: 1, kind: 'idle', detail: JSON.stringify({ reason: 'small', seq: 3, idleMs: 7 * 3600e3 }), created: sec - 10 }] },
+  };
+  const { ctx, page, errors } = await openWs(browser, { sessions: fresh(SESSIONS), full: FULL, empty: EMPTY, views, cards: {} });
+  const opened = async () => (await calls(page, 'PUT', /\/ws\/prefs$/)).map((c) => JSON.parse(c.body)).filter((b) => 'lastSession' in b).map((b) => b.lastSession);
+  const lines = () => page.$$eval('.wsp-main .bxc-row', (rows) => rows.map((r) => r.innerText.replace(/\s+/g, ' ').trim()).filter((t) => /summarised|small/i.test(t)));
+  ok('an idle compaction says after how long, rounded to hours', (await lines()).join('|') === 'Earlier turns were summarised after 9 hours without activity', JSON.stringify(await lines()));
+  ok('…and the session the page opened is said once (PUT /ws/prefs {lastSession})', JSON.stringify(await opened()) === '[1]', JSON.stringify(await opened()));
+  await page.click('.wsp-sess');
+  await page.click('.wsp-srow[data-session="2"] button');
+  await until(async () => (await page.evaluate(() => window.wsAgentPage.testApi().sel)) === 2);
+  await until(async () => (await opened()).length === 2);
+  ok('picking another session says it once more', JSON.stringify(await opened()) === '[1,2]', JSON.stringify(await opened()));
+  ok('a compaction of the budget\'s says today\'s line, and the journal\'s idle skip draws nothing', await until(async () => (await lines()).join('|') === 'Earlier turns were summarised'), JSON.stringify(await lines()));
+  ok('no page errors (idle compaction)', errors.length === 0, errors.join(' | '));
+  await ctx.close();
 }
 
 // ---- sessions ----------------------------------------------------------------------------------

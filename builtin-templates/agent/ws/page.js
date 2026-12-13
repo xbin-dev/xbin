@@ -26,7 +26,7 @@ import { ChatWindow } from '../chat-window.js';
 import { copyAnswer } from '../chat-copy.js';
 import { md } from '../chat-md.js';
 import * as dock from './dock.js';
-import { W, CHOICES, aboutOf, blankAt } from './words.js';
+import { W, CHOICES, aboutOf, blankAt, compactedLine } from './words.js';
 import { UPDATES } from './place.js';
 import { hostCard } from './cards.js';
 import { chipView, panelView } from './scope.js';
@@ -143,7 +143,7 @@ function plainOther(kb) {
     const say = (i, t, more = {}) => noticeView({ k: kb.k, v: kb.v, kind: 'notice', icon: i, text: t, ...more }, ctx);
     switch (kb.step) {
       case 'error': return say('warning', d.error || d.text || '', { tone: 'bad' });
-      case 'compaction': return say('compact', 'Earlier turns were summarised');
+      case 'compaction': return say('compact', compactedLine(d)); // after how long, when idleness did it (D317)
       case 'finish': return d.result ? say('check', d.result, { md: true }) : say('check', 'finished');
       case 'cancel': return say('stop', `stopped${d.reason ? ': ' + d.reason : ''}`);
       case 'ask': return nothing;

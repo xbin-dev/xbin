@@ -26,7 +26,7 @@ const (
 	inboxWake      = "wake"      // continue now (the Resume button)
 	inboxInterrupt = "interrupt" // stop the turn, keep the run
 	inboxCancel    = "cancel"    // stop the run (and, via fan-out, its subtree)
-	inboxCompact   = "compact"   // compact the context now
+	inboxCompact   = "compact"   // compact the context now (reason "idle": if it is due and worth it, idle_compact.go)
 	inboxWatch     = "watch"     // a watcher round's "check now"
 )
 
@@ -161,9 +161,11 @@ func (d *DB) queuedView(runID int64) []map[string]any {
 	return out
 }
 
-// inboxSet sorts a run's pending rows by what they are.
+// inboxSet sorts a run's pending rows by what they are. idle: compaction
+// rows of reason idle — the idle compaction's, done only when it is due and
+// worth it (idle_compact.go); compact holds the others, a person's.
 type inboxSet struct {
-	user, approve, wake, interrupt, cancel, compact, watch []*InboxRow
+	user, approve, wake, interrupt, cancel, compact, watch, idle []*InboxRow
 }
 
 func sortInbox(rows []*InboxRow) inboxSet {
@@ -181,7 +183,11 @@ func sortInbox(rows []*InboxRow) inboxSet {
 		case inboxCancel:
 			s.cancel = append(s.cancel, r)
 		case inboxCompact:
-			s.compact = append(s.compact, r)
+			if r.Body.Reason == idleReason {
+				s.idle = append(s.idle, r)
+			} else {
+				s.compact = append(s.compact, r)
+			}
 		case inboxWatch:
 			s.watch = append(s.watch, r)
 		}

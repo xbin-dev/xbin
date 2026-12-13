@@ -88,13 +88,15 @@ await page.waitForSelector('#cf-save');
 ok('config: the tiers offer the listed models', (await page.$$eval('#cf-general option', (os) => os.map((o) => o.textContent))).join('|') === "— the provider's default —|m-big|m-small");
 ok('config: the current tier is chosen', (await page.$eval('#cf-general', (s) => s.value)) === 'm-big');
 await shot('config');
+ok('config: compaction after idleness is off unless set (D317)', (await page.$eval('#cf-idle', (i) => [i.value, i.placeholder, i.labels[0]?.textContent].join('|'))) === '|off|Compact after idle');
 await page.selectOption('#cf-code', 'm-small');
 await page.fill('#cf-system', 'be very brief');
+await page.fill('#cf-idle', ' 6h ');
 await page.click('#cf-save');
 await page.waitForFunction(() => document.getElementById('cf-msg')?.textContent === 'saved');
 let s = await S();
 ok('config: Save sends the whole config, untouched parts included', s.config.models.code === 'm-small' && s.config.system === 'be very brief' &&
-  s.config.features.recall === true && s.config.mcp.length === 1 && s.config.subagents === true, JSON.stringify(s.config));
+  s.config.features.recall === true && s.config.mcp.length === 1 && s.config.subagents === true && s.config.idleCompactAfter === '6h', JSON.stringify(s.config));
 
 // Features: a switch merges into the config
 await tab('features', '[data-f="vision"]');

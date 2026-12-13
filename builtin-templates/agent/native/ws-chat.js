@@ -20,7 +20,7 @@ import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ctx } from './ui.js';
 import { isOpen, setOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl } from './blocks.js';
 import { winOf, more, anchors, scrolled, edge, pillOf, jump } from './win.js';
-import { W, aboutOf, aboutLabel, agentCard, requestCard, briefCard, refusalCard, possessive } from '../ws/words.js';
+import { W, aboutOf, aboutLabel, agentCard, requestCard, briefCard, refusalCard, possessive, compactedLine } from '../ws/words.js';
 import { UPDATES } from '../ws/place.js';
 import * as dock from '../ws/dock.js';
 import { reviewable } from '../ws/store.js';
@@ -285,7 +285,7 @@ function stepTpl(b) {
   const d = b.detail || {};
   switch (b.kind) {
     case 'error': return html`<notice tone="danger" text=${d.error || d.text || 'It failed.'}/>`;
-    case 'compaction': return html`<step glyph="≡" tone="muted" text="Earlier turns were summarised"/>`;
+    case 'compaction': return html`<step glyph="≡" tone="muted" text=${compactedLine(d)}/>`; // after how long, when idleness did it (D317)
     case 'finish': return d.result ? html`<step glyph="✓" tone="ok" text="finished"/><markdown source=${d.result}/>` : html`<step glyph="✓" tone="ok" text="finished"/>`; // theme-ok: the step primitive's text glyph
     case 'cancel': return html`<step glyph="■" tone="warn" text=${`stopped${d.reason ? ': ' + d.reason : ''}`}/>`;
     case 'ask': return nothing;

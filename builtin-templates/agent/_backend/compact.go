@@ -15,12 +15,15 @@
 //
 // The requests themselves are never summarised: they are in the task ledger
 // (asks.go), pinned in every prompt. Masking alone matching or beating LLM
-// summaries is the finding this follows (decision D133).
+// summaries is the finding this follows (decision D133). A conversation
+// left idle long enough is compacted before it goes on, whatever its size
+// against the budget (idle_compact.go, D317).
 package main
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -80,21 +83,45 @@ func (e *Engine) maybeCompact(ctx context.Context, ts *turnState, force bool) {
 			e.consumeCompact(ts.run.ID)
 		}
 	}()
+	e.compactRun(ctx, ts, compactHow{force: force})
+}
+
+// compactHow is what a compaction is for: the budget (the zero value), a
+// person's request (force: both stages, keeping only the newest messages),
+// or a spell of idleness (idleMs, idle_compact.go: both stages, keeping the
+// newest idleKeepTokens, and only when at least idleFoldFloor tokens would
+// be folded; the step says why).
+type compactHow struct {
+	force  bool
+	idleMs int64
+}
+
+// compactDone is what an idle compaction came to: skip says why it didn't
+// summarise ("" it did), folded what it would fold (or folded), err the
+// summarizer's failure.
+type compactDone struct {
+	skip   string
+	folded int
+	err    error
+}
+
+func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) compactDone {
+	force, idle := how.force, how.idleMs > 0
 	run, err := e.db.getRun(ts.run.ID)
 	if err != nil {
-		return
+		return compactDone{skip: idleSkipFailed, err: err}
 	}
 	cfg := ts.cfg
 	live, err := e.db.messages(run.ID, true)
 	if err != nil {
-		return
+		return compactDone{skip: idleSkipFailed, err: err}
 	}
 	jobs := e.db.jobsByCall(run.ID, live)
 	carry := e.carryFor(ctx, run, cfg)
 	total, sent := promptSize(cfg, run, live, jobs, carry)
 	budget, why := e.tokenBudget(ctx, cfg)
-	if !force && total <= budget {
-		return
+	if !force && !idle && total <= budget {
+		return compactDone{}
 	}
 	overhead := max(total-sent, 0) // the system prompt, the tools: what cutting messages can't shrink
 
@@ -108,6 +135,12 @@ func (e *Engine) maybeCompact(ctx context.Context, ts *turnState, force bool) {
 	detail := map[string]any{"budget": budget, "budgetFrom": why, "promptTokens": total}
 	if len(mask) > 0 {
 		detail["masked"], detail["savedTokens"] = len(mask), saved
+	}
+	if n := len(live); n > 0 {
+		detail["seq"] = live[n-1].Seq // the newest message it saw: nothing was added since while it is still the newest (idle_compact.go)
+	}
+	if idle {
+		detail["reason"], detail["idleMs"] = idleReason, how.idleMs
 	}
 	// write commits what this compaction did; the turn goes on with the run
 	// as it now is (its summary, the pending note).
@@ -133,29 +166,45 @@ func (e *Engine) maybeCompact(ctx context.Context, ts *turnState, force bool) {
 			return nil
 		})
 	}
-	if !force && total-saved <= budget*maskEnough/100 {
+	if !force && !idle && total-saved <= budget*maskEnough/100 {
 		if len(mask) > 0 {
 			write(nil)
 		}
-		return
+		return compactDone{}
 	}
 
-	// Stage 2: summarise the oldest turns.
-	cut := foldCut(live, jobs, force, budget*keepAfterSummary/100-overhead-summaryAllowance, carry)
+	// Stage 2: summarise the oldest turns. An idle compaction keeps the
+	// newest idleKeepTokens and goes on only when what it folds is worth a
+	// call; until it has a summary it writes nothing, masks included.
+	keep := budget*keepAfterSummary/100 - overhead - summaryAllowance
+	if idle {
+		keep = idleKeepTokens
+	}
+	cut := foldCut(live, jobs, force, keep, carry)
+	folded := 0
+	for _, m := range live[:max(cut, 0)] {
+		folded += sentTokens(m, jobs) + replayTokens(m, carry)
+	}
+	if idle && folded < idleFoldFloor {
+		return compactDone{skip: idleSkipSmall, folded: folded}
+	}
 	if cut <= 0 {
 		if len(mask) > 0 {
 			write(nil)
 		}
-		return
+		return compactDone{}
 	}
 	prefix := live[:cut]
 	asks, _ := e.db.asks(run.ID)
-	summary := e.summarize(ctx, run, cfg, taskBlock(asks), run.Summary, foldText(prefix, asks, jobs))
+	summary, serr := e.summarizeErr(ctx, run, cfg, taskBlock(asks), run.Summary, foldText(prefix, asks, jobs))
 	if summary == "" {
+		if idle {
+			return compactDone{skip: idleSkipFailed, folded: folded, err: serr}
+		}
 		if len(mask) > 0 {
 			write(nil)
 		}
-		return
+		return compactDone{}
 	}
 	ids := make([]int64, len(prefix))
 	for i, m := range prefix {
@@ -171,6 +220,7 @@ func (e *Engine) maybeCompact(ctx context.Context, ts *turnState, force bool) {
 		}
 		return t.addSummary(run.ID, summary, prefix[len(prefix)-1].Seq, len(prefix))
 	})
+	return compactDone{folded: folded}
 }
 
 // maskCandidates are the tool results stage 1 hides: older than the newest
@@ -434,13 +484,13 @@ const summarizerSystem = "You compact an AI agent's working context. Merge the p
 	"outranks this summary: never restate, paraphrase or reinterpret it, and refer to requests by their #number. Cite #numbers for " +
 	"details the agent may want to read again (message_get restores any message). Output only the summary."
 
-// summarize is one model call under the gate (it competes for the same slots
-// as every other call).
-func (e *Engine) summarize(ctx context.Context, run *Run, cfg Config, task, prior, transcript string) string {
+// summarizeErr is one model call under the gate (it competes for the same
+// slots as every other call): the summary, or why there is none.
+func (e *Engine) summarizeErr(ctx context.Context, run *Run, cfg Config, task, prior, transcript string) (string, error) {
 	ctx = e.ag.personalCtx(ctx, run) // iface_personal.go
 	release, err := e.acquireLLM(ctx, e.modelGateTop(run))
 	if err != nil {
-		return ""
+		return "", err
 	}
 	defer release()
 	var user strings.Builder
@@ -456,7 +506,11 @@ func (e *Engine) summarize(ctx context.Context, run *Run, cfg Config, task, prio
 		Wire:  cfg.Wire,
 	}, nil)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return strings.TrimSpace(asString(reply.Msg.Content))
+	s := strings.TrimSpace(asString(reply.Msg.Content))
+	if s == "" {
+		return "", errors.New("the model answered with no summary")
+	}
+	return s, nil
 }

@@ -8,6 +8,7 @@ import { badge } from './classes.js';
 import { sharing } from './partition.js';
 import { publishes } from './homes.js';
 import { hostingOf } from './hosted.js';
+import { idleCompacted, idleSpan } from './idle.js';
 import { keepsHome, barredWhy, BARRED_WORDS } from './harness-homes.js';
 
 // access: what you may do in a conversation (its view's `access`: owner |
@@ -109,13 +110,15 @@ export function askFrom(a) {
 }
 
 // compactionWords is a compaction step's line (D133): what was summarised,
-// what was hidden behind stubs.
+// what was hidden behind stubs — and, for the one a spell of idleness did
+// (detail.reason "idle", D317), after how long.
 export function compactionWords(d) {
   d = d || {};
   const parts = [];
   if (d.messages) parts.push(`compacted ${d.messages} message(s) into the summary`);
   if (d.masked) parts.push(`hid ${d.masked} old tool output(s) — the agent can restore them`);
-  return parts.join('; ') || `compacted ${d.messages || 0} message(s) into the summary`;
+  const line = parts.join('; ') || `compacted ${d.messages || 0} message(s) into the summary`;
+  return idleCompacted(d) ? `${line}, after ${idleSpan(d.idleMs)} without activity` : line;
 }
 
 // --- grants (D111) ----------------------------------------------------------------
