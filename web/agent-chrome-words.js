@@ -967,33 +967,9 @@ export function setupSteps({ llm = null, state = null } = {}) {
 }
 export const SETUP_INTRO = { title: 'Set up the workspace agent', text: 'One agent per person that plans work across tiles and asks before anything changes. It is off until you finish these three steps. Nobody else sees it yet.' };
 
-// ---- Preferences: the mode a tile agent your agent starts gets -------------------------------
+// ---- Preferences: the mode a tile agent your agent starts gets: its own module, re-exported (agent-prefs.js) ----
 
-/**
- * sessionModes(providers, modes): the Preferences picker for the modes of
- * tile agents the agent starts (agentSessions.modes of GET /agent/prefs),
- * one row per coding agent of GET /agent/providers that lists modes —
- * {id, name, value, options: [{id, name}], never: [name]}. options are the
- * catalog's non-explicit modes, asking or not (D251: the ones xbind saves
- * there); never names its bypass (explicit) ones, which xbind refuses
- * there — shown with why, picked only on an approval. value '' is the
- * coding agent's default (MODE_DEFAULT; also for a stored mode that isn't
- * offered).
- */
-export function sessionModes(providers, modes) {
-  const saved = modes && typeof modes === 'object' ? modes : {};
-  return (Array.isArray(providers) ? providers : []).filter((p) => p && p.id && Array.isArray(p.modes) && p.modes.length).map((p) => {
-    const ms = p.modes.filter((m) => m && m.id);
-    const options = ms.filter((m) => !m.explicit).map((m) => ({ id: m.id, name: m.name || m.id }));
-    const cur = typeof saved[p.id] === 'string' ? saved[p.id] : '';
-    return { id: p.id, name: p.name || p.id, value: options.some((o) => o.id === cur) ? cur : '', options, never: ms.filter((m) => m.explicit).map((m) => m.name || m.id) };
-  });
-}
-
-/** notOffered(names): why those modes (a coding agent's bypass ones) aren't a preference for tile agents the agent starts. */
-export const notOffered = (names) => `Not offered here: ${names.join(', ')} — ${names.length === 1 ? 'it skips' : 'they skip'} every check of the coding agent's own. You can pick ${names.length === 1 ? 'it' : 'one'} on an approval, for that start.`;
-/** MODE_DEFAULT: the Preferences mode picker's "" — each coding agent's ordinary mode for a task, which acts without asking (D251). */
-export const MODE_DEFAULT = 'Its default, which acts without asking';
+export { sessionModes, notOffered, MODE_DEFAULT } from './agent-prefs.js';
 
 // ---- what the page may ask of the dock: its own module, re-exported (agent-page-words.js) ------------------
 
