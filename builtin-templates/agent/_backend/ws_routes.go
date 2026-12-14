@@ -178,8 +178,9 @@ func handleWsState(w http.ResponseWriter, r *http.Request) {
 		out["quota"] = q // the stopping quota a model call met (ws_context.go)
 	}
 	if e := agent.eng; e != nil {
-		// when a session that has rested is compacted, and whose setting that is (D327, ws_idle.go)
-		after, said, from := e.idleSetting()
+		// when a session that has rested is compacted, and whose setting that is (D327, ws_idle.go) — from the state
+		// read above, never one more: this route only looks, and leaves the switch's cache as it was
+		after, said, from := e.idleSettingSeen()
 		out["idleCompact"] = map[string]any{"after": said, "afterMs": after.Milliseconds(), "from": from}
 	}
 	xbin.WriteJSON(w, http.StatusOK, out)

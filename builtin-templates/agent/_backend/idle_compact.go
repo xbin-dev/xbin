@@ -133,7 +133,16 @@ func (e *Engine) idleAfter() time.Duration {
 // and where that is: "config", or "default" (off) — in workspace mode the
 // person's own rule's answer (ws_idle.go: "xbin", "agent", "config",
 // "default").
-func (e *Engine) idleSetting() (time.Duration, string, string) {
+func (e *Engine) idleSetting() (time.Duration, string, string) { return e.idleSettingBy(wsIdleOfXbin) }
+
+// idleSettingSeen is idleSetting for a reader that has just read xbind's
+// state itself (GET /ws/state): the person's preference as that read left
+// it, and no read of its own (ws_idle.go wsIdleSeen).
+func (e *Engine) idleSettingSeen() (time.Duration, string, string) {
+	return e.idleSettingBy(wsIdleSeen)
+}
+
+func (e *Engine) idleSettingBy(xbind func() (string, bool)) (time.Duration, string, string) {
 	if e.scope != nil || e.db == nil {
 		return 0, "", wsIdleFromDefault
 	}
@@ -143,7 +152,7 @@ func (e *Engine) idleSetting() (time.Duration, string, string) {
 		d, set = 0, false // stored before it was checked: the mode's default
 	}
 	if wsMode() {
-		return wsIdleResolve(e.db, raw, d, set)
+		return wsIdleResolve(e.db, raw, d, set, xbind)
 	}
 	if !set {
 		return 0, "", wsIdleFromDefault

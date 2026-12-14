@@ -58,6 +58,17 @@ func wsLearnState(st wsState) {
 // read at most a second old (wsOffCached) — and whether xbind answered.
 func wsIdleOfXbin() (string, bool) {
 	_ = wsOffCached()
+	return wsIdleSeen()
+}
+
+// wsIdleSeen is the person's preference as xbind last said it, and whether
+// it has said one since the process started — no read is made. It is for
+// whoever has just read xbind's state itself (GET /ws/state): a read that
+// only looks must not fill the switch's one-second cache (wsOffCached).
+// With the agent paused it would keep "paused" there, and the message its
+// person sends right after resuming it would be answered as if it still
+// were.
+func wsIdleSeen() (string, bool) {
 	if p := wsIdleSaid.Load(); p != nil {
 		return *p, true
 	}
@@ -69,15 +80,17 @@ var wsPrefsMu sync.Mutex
 
 // wsIdleAfter is a workspace agent's threshold (cfg, set: the config's).
 func wsIdleAfter(d *DB, cfg time.Duration, set bool) time.Duration {
-	after, _, _ := wsIdleResolve(d, "", cfg, set)
+	after, _, _ := wsIdleResolve(d, "", cfg, set, wsIdleOfXbin)
 	return after
 }
 
 // wsIdleResolve is a workspace agent's threshold, the value it was read
 // from as written (cfgSaid: the config's, for a config value), and where
-// that is (wsIdleFrom…) — and it makes /ws/prefs agree with xbind's.
-func wsIdleResolve(d *DB, cfgSaid string, cfg time.Duration, set bool) (time.Duration, string, string) {
-	said, known := wsIdleOfXbin()
+// that is (wsIdleFrom…) — and it makes /ws/prefs agree with xbind's. xbind
+// is what the person's preference in xbin is read with: wsIdleOfXbin where
+// a session's rest is judged, wsIdleSeen where the state was just read.
+func wsIdleResolve(d *DB, cfgSaid string, cfg time.Duration, set bool, xbind func() (string, bool)) (time.Duration, string, string) {
+	said, known := xbind()
 	if known && said != "" {
 		if x, xset, err := parseIdleAfter(said); err == nil && xset {
 			wsIdleAgree(d, said)
