@@ -255,7 +255,8 @@ func TestCompactionRunsThroughTheEngine(t *testing.T) {
 	if w := serve(handleCompact, "POST", "/runs/x/compact", id, nil, ""); w.Code != 200 {
 		t.Fatalf("compact = %d %s", w.Code, w.Body)
 	}
-	if r, _ := db.getRun(id); r.Summary != "SUMMARY" {
+	// the model's summary, then xbin's own lines of where the requests it folded stand (compact.go's foldStatus, D329)
+	if r, _ := db.getRun(id); !strings.HasPrefix(r.Summary, "SUMMARY\n\n"+foldStatusHead+"\n- #1 (human): the agent's reply at #") {
 		t.Fatalf("summary = %q", r.Summary)
 	}
 }

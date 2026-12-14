@@ -1,10 +1,12 @@
 package llm
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -500,5 +502,25 @@ func TestListedModelsCarryTheUpstreamsMetadata(t *testing.T) {
 	r.addUpstream("other", up2, map[string]any{"models": []string{"qwen"}})
 	if m := list()["other/qwen"]; m == nil {
 		t.Errorf("a listed model of an upstream whose own list fails is gone from the list")
+	}
+}
+
+// A listing its asker abandoned mid-way — a page closed while its request
+// asked — is not kept (D329, round three): kept, it made every listing for
+// the next ten seconds name the upstream's models alone, and the agent
+// template, which sizes a conversation by the model's window, compacted a
+// 1 M-token model's conversation at 32 000 tokens.
+func TestAnAbandonedModelListIsNotKept(t *testing.T) {
+	r := newRig(t, "")
+	up := newUpstream(t)
+	r.addUpstream("main", up, map[string]any{"models": []string{"gpt-5"}})
+	r.s.models.drop()
+	req := r.req(pOwner, "GET", "/llm/v1/models", nil)
+	ctx, cancel := context.WithCancel(req.Context())
+	cancel() // the asker is gone before the upstream answers
+	r.mux.ServeHTTP(httptest.NewRecorder(), req.WithContext(ctx))
+	data, _ := r.must(200, pOwner, "GET", "/llm/v1/models", nil).json(t)["data"].([]any)
+	if len(data) != 1 || data[0].(map[string]any)["context_length"] != 400000.0 {
+		t.Fatalf("the listing after an abandoned one: %v — want gpt-5 with its context_length, asked again", data)
 	}
 }

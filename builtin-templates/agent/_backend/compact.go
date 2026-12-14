@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -47,7 +48,11 @@ const (
 // tokenBudget is the compaction trigger in prompt tokens, and where it came
 // from. An explicit config value wins; otherwise 60% of the model's context
 // window as its provider lists it, at least 32000 (never more than 80% of
-// the window); 32000 when the window is unknown.
+// the window); 32000 when its provider doesn't say the window. 0 when the
+// window isn't known yet — the list it would be on couldn't be read, now
+// and when asked again at once (modelWindow): no compaction for size this
+// step. Taking "not learned yet" for "not said" compacted a 1 M-token
+// model's conversation at 32 000 tokens (D329, round three).
 func (e *Engine) tokenBudget(ctx context.Context, cfg Config) (int, string) {
 	if cfg.TokenBudget > 0 && cfg.TokenBudget != legacyTokenBudget {
 		return cfg.TokenBudget, "config"
@@ -56,14 +61,29 @@ func (e *Engine) tokenBudget(ctx context.Context, cfg Config) (int, string) {
 		return budgetFloor, "default"
 	}
 	model := modelFor(ctx, cfg, "general")
+	w, known := modelWindow(ctx, model)
+	if !known {
+		fetchCatalog(ctx) // asked again now, past the cache
+		w, known = modelWindow(ctx, model)
+	}
 	if set := wsBudgetSetting(); set > 0 { // a workspace agent: its workspace's setting, under the window (ws_budget.go, D246)
-		w := contextWindow(ctx, model)
+		if !known {
+			return 0, wsBudgetFrom(set, -1, model)
+		}
 		return wsEffectiveBudget(set, w), wsBudgetFrom(set, w, model)
 	}
-	if w := contextWindow(ctx, model); w > 0 {
+	if w > 0 {
 		return budgetForWindow(w), fmt.Sprintf("%d%% of %s's %d-token window", budgetShare, bareModel(model), w)
 	}
+	if !known {
+		return 0, windowNotKnown(model)
+	}
 	return budgetFloor, "default"
+}
+
+// windowNotKnown is a budget's words while model's window isn't known yet.
+func windowNotKnown(model string) string {
+	return fmt.Sprintf("none yet: %s's window isn't known — its provider's model list couldn't be read just now — so nothing is compacted for size until it is", bareModel(model))
 }
 
 func budgetForWindow(w int) int {
@@ -120,7 +140,7 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	carry := e.carryFor(ctx, run, cfg)
 	total, sent := promptSize(cfg, run, live, jobs, carry)
 	budget, why := e.tokenBudget(ctx, cfg)
-	if !force && !idle && total <= budget {
+	if !force && !idle && (budget <= 0 || total <= budget) { // 0: the window isn't known yet (tokenBudget)
 		return compactDone{}
 	}
 	overhead := max(total-sent, 0) // the system prompt, the tools: what cutting messages can't shrink
@@ -196,7 +216,11 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	}
 	prefix := live[:cut]
 	asks, _ := e.db.asks(run.ID)
-	summary, serr := e.summarizeErr(ctx, run, cfg, taskBlock(asks), run.Summary, foldText(prefix, asks, jobs))
+	status := e.foldStatus(run, live, cut, asks)
+	summary, serr := e.summarizeErr(ctx, run, cfg, taskBlock(asks), run.Summary, foldText(prefix, asks, jobs), status)
+	if summary != "" && len(status) > 0 {
+		summary += "\n\n" + foldStatusHead + "\n" + strings.Join(status, "\n")
+	}
 	if summary == "" {
 		if idle {
 			return compactDone{skip: idleSkipFailed, folded: folded, err: serr}
@@ -486,9 +510,120 @@ const summarizerSystem = "You compact an AI agent's working context. Merge the p
 	"don't call something unanswered or open only because its answer comes after the part you fold. Keep, item by item, what the person " +
 	"decided on each request: which ones they approved, which they unticked or denied. Output only the summary."
 
+// foldStatusHead heads xbin's own lines under a summary (foldStatus).
+const foldStatusHead = "Where things stood at this summary, from xbin's records (they outrank the summary above where they differ):"
+
+// foldStatusMax bounds each kind of line foldStatus writes (the newest).
+const foldStatusMax = 12
+
+// foldStatusHooks add lines of their own to foldStatus: a workspace
+// agent's requests to its person (ws_fold.go).
+var foldStatusHooks []func(d *DB, run *Run, uptoCreated int64) []string
+
+// foldStatus is where the requests the folded part holds stand now, from
+// the backend's own records, never the model's: for each request whose
+// turns are folded (or still live), the agent's reply that ended its turn
+// — saying so when that reply stays word for word after the summary — or
+// that there is none yet; then what the hooks add. The summarizer is shown
+// these lines and they are written under its summary as they are. It folds
+// only the oldest part, so it can't know what the kept tail resolved: told
+// in words that the newest messages stay after it, a real model still
+// called a question "in progress" whose answer was the first message kept
+// (D329, round three).
+func (e *Engine) foldStatus(run *Run, live []*Message, cut int, asks []*Ask) []string {
+	if cut <= 0 || cut > len(live) {
+		return nil
+	}
+	upto := live[cut-1].Seq
+	var lines []string
+	for i, a := range asks {
+		if a.Seq > upto {
+			break
+		}
+		next := math.MaxInt
+		if i+1 < len(asks) {
+			next = asks[i+1].Seq
+		}
+		reply, how, seen := 0, "", a.Live
+		for _, m := range live {
+			if m.Seq <= a.Seq || m.Seq >= next {
+				continue
+			}
+			seen = true
+			if h := turnEnd(m); h != "" {
+				reply, how = m.Seq, h
+			}
+		}
+		if !seen {
+			continue // its turns were folded by an earlier summary, which said where it stood
+		}
+		who := fmt.Sprintf("- #%d (%s)", a.Seq, askWho(a))
+		switch {
+		case how == "asked" && next != math.MaxInt:
+			lines = append(lines, fmt.Sprintf("%s: the agent's question to its person at #%d ended its turn on it; the next request is #%d.", who, reply, next))
+		case how == "asked" && reply > upto:
+			lines = append(lines, fmt.Sprintf("%s: the agent asked its person a question at #%d, which stays word for word after this summary, and waits for their answer.", who, reply))
+		case how == "asked":
+			lines = append(lines, fmt.Sprintf("%s: the agent asked its person a question at #%d and waits for their answer.", who, reply))
+		case reply > upto:
+			lines = append(lines, fmt.Sprintf("%s: the agent's reply at #%d ended its turn on it; that reply stays word for word after this summary.", who, reply))
+		case reply > 0:
+			lines = append(lines, fmt.Sprintf("%s: the agent's reply at #%d ended its turn on it.", who, reply))
+		case next != math.MaxInt:
+			lines = append(lines, fmt.Sprintf("%s: the next request, #%d, came before a reply ended a turn on it.", who, next))
+		case run != nil && run.Status == statusRunning:
+			lines = append(lines, who+": no reply yet; the agent's turn on it was still going.")
+		default:
+			lines = append(lines, who+": no reply yet.")
+		}
+	}
+	if len(lines) > foldStatusMax {
+		lines = lines[len(lines)-foldStatusMax:]
+	}
+	if run != nil {
+		for _, h := range foldStatusHooks {
+			lines = append(lines, h(e.db, run, live[cut-1].Created)...)
+		}
+	}
+	return lines
+}
+
+// turnEnd is how m ended the agent's turn: "reply" — its text (or a
+// finish) with no tool calls but turn-ending ones —, "asked" — a question
+// to its person (ask_user) —, or "" when it didn't end one.
+func turnEnd(m *Message) string {
+	if m.Role != "assistant" {
+		return ""
+	}
+	text := strings.TrimSpace(m.Content) != ""
+	if m.ToolCalls == "" {
+		return map[bool]string{true: "reply"}[text]
+	}
+	var calls []toolCall
+	if json.Unmarshal([]byte(m.ToolCalls), &calls) != nil {
+		return ""
+	}
+	how := map[bool]string{true: "reply"}[text]
+	for _, c := range calls {
+		switch c.Function.Name {
+		case "ask_user":
+			how = "asked"
+		case "finish":
+			if how == "" {
+				how = "reply"
+			}
+		case "yield":
+		default:
+			return ""
+		}
+	}
+	return how
+}
+
 // summarizeErr is one model call under the gate (it competes for the same
-// slots as every other call): the summary, or why there is none.
-func (e *Engine) summarizeErr(ctx context.Context, run *Run, cfg Config, task, prior, transcript string) (string, error) {
+// slots as every other call): the summary, or why there is none. status is
+// foldStatus's lines, shown after the transcript.
+func (e *Engine) summarizeErr(ctx context.Context, run *Run, cfg Config, task, prior, transcript string, status []string) (string, error) {
 	ctx = e.ag.personalCtx(ctx, run) // iface_personal.go
 	release, err := e.acquireLLM(ctx, e.modelGateTop(run))
 	if err != nil {
@@ -501,6 +636,10 @@ func (e *Engine) summarizeErr(ctx context.Context, run *Run, cfg Config, task, p
 		user.WriteString(task + "\n\n")
 	}
 	user.WriteString("Prior summary:\n" + orStr(prior, "(none)") + "\n\nNew transcript to fold in:\n" + transcript)
+	if len(status) > 0 {
+		user.WriteString("\n\nWhere things stand now, from xbin's records — newer than the transcript above, whose later turns stay word for word after your summary and are not shown to you. Write the summary so it agrees with them; xbin writes these lines under it itself:\n")
+		user.WriteString(strings.Join(status, "\n"))
+	}
 	reply, err := e.chat(ctx, LLMRequest{
 		Run: run.ID, Purpose: "compact",
 		Model: modelFor(ctx, cfg, "memory"),

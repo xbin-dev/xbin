@@ -431,6 +431,8 @@ S['5'] = (C) => row(C, '5', 'compaction after a rest: (a) opened, (b) a message 
   for (const run of [main, second].filter(Boolean)) await settleRun(C, run, 0, 5 * 60000);
   facts.sizeEst = { main: est(await C.msgs(main)), second: second ? est(await C.msgs(second)) : null };
   const steps0 = { main: compSteps(await C.view(main)), second: second ? compSteps(await C.view(second)) : [] };
+  // the compactions before the rest, with the budget each was judged by (D329: one at 32 000 while the window wasn't read)
+  facts.before = Object.fromEntries(Object.entries(steps0).map(([k, v]) => [k, v.map((s) => ({ seq: s.seq, budget: s.detail.budget, budgetFrom: s.detail.budgetFrom, reason: s.detail.reason, promptTokens: s.detail.promptTokens, messages: s.detail.messages }))]));
   // the smallest the backend takes: a minute ("30s" refused — said)
   const tooSmall = await C.ws('PUT', '/ws/prefs', { idleCompact: '30s' });
   const set = await C.ws('PUT', '/ws/prefs', { idleCompact: '1m' });

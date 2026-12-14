@@ -1228,9 +1228,13 @@ or the host's file presets one (`workspaceAgent.contextBudget`, a preset
 and a ceiling, as a web or MCP mode). The agent keeps `min(setting,
 max(60 % of the model's window, window − 64 000))` — on a 1 048 576-token
 model 984 576, on a 262 144-token one 198 144, below a 160 000-token
-window today's 60 % — and 32 000 when the model's window isn't known;
-past it, the oldest tool results are folded away first and then the
-oldest turns summarised. The 64 000-token margin is one step's growth
+window today's 60 % — and 32 000 when the model's provider doesn't say
+its window; past it, the oldest tool results are folded away first and
+then the oldest turns summarised. While the window isn't known yet — the
+list it would be on couldn't be read, now and when asked again at once —
+there is no budget and nothing is folded for size (D329): a window once
+read stays known to the agent's backend, and "not read yet" is never taken
+for "not said". The 64 000-token margin is one step's growth
 between the size the provider last reported and the next call, and the
 reply's room. It is **not a spend limit**: each person's usage and the
 connector's quotas bound what an agent spends ([llm.md](/docs/llm.md)).

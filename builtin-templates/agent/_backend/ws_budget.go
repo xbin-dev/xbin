@@ -5,7 +5,8 @@
 // min(setting, what the model's window allows) — the larger of the rule
 // before the setting (compact.go's budgetForWindow: 60 % of the window, at
 // least 32 000, never above 80 % of it) and the window less a margin of
-// 64 000 tokens; 32 000 for an unknown window, as before. The margin:
+// 64 000 tokens; 32 000 for a window its provider doesn't say, as before —
+// and none while it isn't known yet (compact.go's tokenBudget). The margin:
 // compaction is judged before each model call from the size the provider
 // reported for the previous one, so the next call carries one step's
 // growth — the reply and its tools' results, each capped at a few thousand
@@ -53,9 +54,12 @@ func wsEffectiveBudget(setting, window int) int {
 }
 
 // wsBudgetFrom says where a workspace agent's budget came from, for the
-// compaction's journal.
+// compaction's journal (window -1: not known yet — none, for now).
 func wsBudgetFrom(setting, window int, model string) string {
-	if window <= 0 {
+	if window < 0 {
+		return fmt.Sprintf("the workspace's setting (%d), under %s's window, which isn't known yet — its provider's model list couldn't be read just now — so nothing is compacted for size until it is", setting, bareModel(model))
+	}
+	if window == 0 {
 		return fmt.Sprintf("the workspace's setting (%d), under %s's window, which its provider doesn't say", setting, bareModel(model))
 	}
 	return fmt.Sprintf("the workspace's setting (%d), under %s's %d-token window less %d", setting, bareModel(model), window, wsBudgetMargin)

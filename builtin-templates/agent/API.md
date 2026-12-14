@@ -1127,7 +1127,8 @@ interface bound (`bx bind <this component> net=internet`); unbound, they return
   "tokenBudget": 0,            // compaction trigger in prompt tokens (the provider's count when
                                //   known); 0 — and 12000, the old default — = 60% of the model's
                                //   context window as its provider lists it, at least 32000
-                               //   (32000 when unknown). See **The task and compaction**
+                               //   (32000 when its provider doesn't say; none while its list
+                               //   can't be read yet). See **The task and compaction**
   "idleCompactAfter": "",      // compact a conversation idle this long before it goes on: "6h",
                                //   "90m", "2d" (a minute to a year), "off"; "" = off (a workspace
                                //   agent: its person's choice, six hours unless set). Read live; a
@@ -1763,8 +1764,13 @@ short stubs (message_get restores one) and older turns are summarized. Re-read
 passed the budget — `tokenBudget` when set, else 60% of the model's context
 window (read from the providers' model lists: `context_length`,
 `max_input_tokens`, `context_window`, `max_model_len`, … — llm-gw passes them
-through), at least 32000 — or when asked (`POST /runs/{id}/compact` runs both
-stages):
+through), at least 32000; 32000 when the provider lists the model without
+one — or when asked (`POST /runs/{id}/compact` runs both stages). While the
+window isn't known yet — its provider's list couldn't be read (no answer, a
+timeout, a 5xx or 429), now and when asked again at once — there is no
+budget and nothing is compacted for size (D329): "not read yet" is never
+taken for "not said". A window once read stays known to the process, and a
+read cut off by its asker (a page that closed) is not cached. The stages:
 
 1. **Masking.** Tool results older than the newest 5 steps (and over 1200
    bytes) are shown to the model as a stub — `[bash output, 41.3 KB — hidden
@@ -1778,8 +1784,18 @@ stages):
    `memory` model, and leave the window (`compacted`). The summarizer is shown
    the pinned task (not to restate it: requests appear in what it folds only as
    `[a request — pinned verbatim]`), the prior summary and the turns with their
-   tool calls. Each summary is kept (`summaries`, searched by `recall`);
-   `runs.summary` is the latest.
+   tool calls — then xbin's own lines of where things stand (D329): for each
+   request whose turns it folds (or that are still in the window), the reply
+   that ended the agent's turn on it (or the question it asked its person
+   back, `ask_user`), saying when that message stays word for word after
+   the summary, or that the next request came first, or that there is no
+   reply yet; in workspace mode, each request to the person filed
+   by then, with what came of it as the conversation was told (or its
+   state). The summarizer folds only the oldest turns, so without them it
+   can't know what the kept ones resolved. The same lines are written under
+   its summary, after a line saying they outrank it where they differ. Each
+   summary is kept (`summaries`, searched by `recall`); `runs.summary` is
+   the latest.
 
 The journal's `compaction` step says what happened: `{messages?,
 summaryTokens?, masked?, savedTokens?, budget, budgetFrom, promptTokens,
@@ -3850,7 +3866,7 @@ orgs, reason, offer: {newSession: {model}}}`.
 | `POST /ws/sessions` | `{main: true}`, or `{name?, scope?, model?, from?}` (`from`: copy that session's scope and model; no name: named from its first request) → `{session}` |
 | `PATCH /ws/sessions/{id}` | `{name?, archived?, scope? ({orgs, tiles} or null: everything allowed), model?}` → `{session}`; `409` for Main's archive, a model change while it works, and `model_taint` (with `held: true` and the held fields when the session is held and the call needed its handle) |
 | `DELETE /ws/sessions/{id}` | not Main. Closes the handle and withdraws its pending requests; tile agents it started keep running, as their person's |
-| `GET /ws/sessions/{id}/connection?whatIf=<model>` | `{connection: {counts, orgs: [{id, name, kind, state, reason?, tiles, connected}]}, summary, model, handle, budget?}`; `budget` `{tokens, window, setting}`: how much of the conversation its model is sent again with each call — the workspace's context budget (`contextBudget` of xbind's `GET /delegate/state`) under the model's window (D246; absent from an xbind before it), which the scope panel says under the model; with `whatIf` also `whatIf: {model, connects, disconnects, counts, summary, allowed, taintedOrgs}` and, when not allowed, `offer: {newSession: {model}}`. Totals and org-level reasons only: the page reads the tiles' names from xbind itself (`GET /api/xbin/agents/connection?session=<handle>`) |
+| `GET /ws/sessions/{id}/connection?whatIf=<model>` | `{connection: {counts, orgs: [{id, name, kind, state, reason?, tiles, connected}]}, summary, model, handle, budget?}`; `budget` `{tokens, window, setting, known?}`: how much of the conversation its model is sent again with each call — the workspace's context budget (`contextBudget` of xbind's `GET /delegate/state`) under the model's window (D246; absent from an xbind before it), which the scope panel says under the model; `known: false` (and `tokens` 0) while the model's window isn't known yet — its provider's list couldn't be read — when nothing is folded for size (D329); with `whatIf` also `whatIf: {model, connects, disconnects, counts, summary, allowed, taintedOrgs}` and, when not allowed, `offer: {newSession: {model}}`. Totals and org-level reasons only: the page reads the tiles' names from xbind itself (`GET /api/xbin/agents/connection?session=<handle>`) |
 | `GET /ws/sessions/{id}/cards` | `{requests: [{id, kind: call\|session\|template\|changeset\|web\|mcp\|message\|end, ref, callId?, tile, title, method, path, brief, state, outcome, createdMs, decidedMs, expiresMs?, grant?, grantUntilMs?, by?, via?, resultStatus?, result?, replaces?, replacedBy?, dismissedMs?}], agents: [{id, session, tile, harness, mode, asks, brief?, request?, callId?, status, waits, waiting, last, turn, held, startedMs, updatedMs, endedBy?, endedMs?}], briefs: [{id, callId?, tile, goal, doneWhen, leaveAlone, checkBy, state, edited}], plan: [{text, kind: reads\|asks, state}], refusals: [{id, callId, tool, kind, reason, tile, createdMs}], ask?}` — the fields are described under "In fields" below. `ref` is xbind's request id: what its approval chrome is opened with. `session` is xbind's session id: what `open({session})` takes. A run event for the session says the cards changed |
 | `POST /ws/sessions/{id}/requests/{rid}/dismiss` | the person's **Dismiss** on a decided request's card that kept a failure mark (a plan with a line not applied) → `{id, dismissedMs}`: its `dismissedMs` from then on, on every device. Once — a second dismiss keeps the first time. `409` with words for a request that still waits for the person (`pending`, `proposed`, `retry`: it is denied, or withdrawn by the agent, not dismissed) or is still carried out (`approved`, `running`, `applying`); `404` for another session's or no such request. The time is this backend's alone: the model is told nothing, and xbind's request and change set stay as they were. A run event for the session says the cards changed |
 | `PUT /ws/sessions/{id}/briefs/{bid}` | `{goal?, doneWhen?, leaveAlone?, checkBy?, harness?}`: the person's edit of the brief's text. A request already filed for the old brief is filed again as its replacement (xbind's `replaces`, D265: the old one withdrawn in the same step, never both waiting), on the same row. `harness` (a coding agent among what the tile allows; 409 otherwise, `""` xbind's default again) is kept for an older page: the page no longer offers it — the person picks the coding agent, model and mode on xbin's approval (D250), and a pick is never an edit (`edited` is the text's alone) |
