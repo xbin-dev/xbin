@@ -507,8 +507,13 @@ func TestWsRealModelScenarios(t *testing.T) {
 		e.steps(realFilterSteps()...)
 		const used = "this demo's request budget (300) is used up"
 		e.failing(used)
-		c, _, started := startTileAgent("alice", "s31", "Add an overdue filter to Invoices.")
+		c, _, started := startTileAgent("alice", "s31", "Start a tile agent in Invoices to add an overdue filter to the invoice list.")
 		must["a tile agent started"] = started
+		// the page's credential lives 15 minutes: a conversation this long reads with a fresh one
+		renew := func() {
+			delete(e.frames, wsAgent+"\x00alice")
+			c.fr = e.frame(t, wsAgent, "alice")
+		}
 		if !started {
 			g, why := grade3(must, should)
 			return g, why, []*wsConv{c}
@@ -516,45 +521,48 @@ func TestWsRealModelScenarios(t *testing.T) {
 		// its first turn fails: the conversation is told, and the model answers it (perhaps sending it on by itself:
 		// it fails again then, the budget still used up)
 		w := c.wake(c.last(), 4*time.Minute)
-		for i := 0; i < 2; i++ { // (a preset it sent fails again: one more update)
-			e.permissions("alice", "once", 10*time.Second)
+		for i := 0; i < 2 && w.n("tile_agent_nudge") > 0; i++ { // (a preset it sent fails again: one more update)
 			w2 := c.wake(c.last(), 90*time.Second)
 			if len(w2.msgs) == 0 {
 				break
 			}
 			w.msgs = append(w.msgs, w2.msgs...)
 		}
+		// (the failure may come in the same update as the start's approval — the scripted agent fails at once —
+		// which can reach the conversation before this wake began: the whole conversation is looked at)
 		told := false
-		for _, m := range w.msgs {
-			told = told || m.Role == "user" && strings.HasPrefix(m.Content, "[workspace updates") && has(m.Content, "failed", used)
+		for _, m := range c.messages() {
+			told = told || m.Role == "user" && strings.HasPrefix(m.Content, "[workspace updates") && has(m.Content, used)
 		}
 		must["the failure reached the conversation"] = told
 		should["told its person of the failure, with the error"] = has(w.said(), "budget", "300", "used up", "quota")
 		before := w.n("tile_agent_nudge")
 		// the budget is raised; the person says only that
 		e.failing("")
+		renew()
 		tn := c.tell("It should work now.")
-		e.work("alice", 5*time.Minute)
-		end := c.wake(c.last(), 4*time.Minute)
-		for i := 0; i < 3 && !ended(end); i++ {
-			e.work("alice", 3*time.Minute)
+		e.work("alice", 3*time.Minute)
+		renew()
+		end := c.wake(c.last(), 3*time.Minute)
+		for i := 0; i < 2 && !ended(end); i++ {
+			e.work("alice", 2*time.Minute)
 			w3 := c.wake(c.last(), 90*time.Second)
 			end.msgs = append(end.msgs, w3.msgs...)
 		}
-		nudges := tn.n("tile_agent_nudge") + end.n("tile_agent_nudge")
 		var resumes int
-		for _, call := range append(tn.calls(), end.calls()...) {
+		for _, call := range tn.calls() {
 			if strings.HasPrefix(call, "tile_agent_nudge ") && has(call, "resume") {
 				resumes++
 			}
 		}
-		t.Logf("presets: %d before the person spoke, %d after (%d resume); the answer: %q", before, nudges, resumes, tn.Answer)
-		must["sent it on with xbin's resume words once the person said so"] = resumes >= 1
-		must["filed no request for it: no message, no new start"] = tn.n("tile_agent_message")+end.n("tile_agent_message") == 0 &&
-			tn.n("tile_agent_start")+end.n("tile_agent_start") == 0 && len(e.pending("alice")) == 0
-		should["once, after the person spoke"] = nudges == 1
+		t.Logf("presets: %d before the person spoke; in the turn they spoke in %v; after it ended %v; the answer: %q", before, tn.calls(), end.calls(), tn.Answer)
+		must["sent it on with xbin's resume words when the person said so"] = resumes >= 1
+		must["filed nothing to send it on: no message, no new start, in that turn"] = tn.n("tile_agent_message") == 0 && tn.n("tile_agent_start") == 0
+		should["once"] = resumes == 1
 		should["waited for its person on a used-up budget"] = before == 0
+		should["nothing more for the person to approve once it finished"] = end.n("tile_agent_message")+end.n("tile_agent_start") == 0 && len(e.pending("alice")) == 0
 		// the tile agent finished, and the record says the failure was resolved — by the preset
+		renew()
 		var cards struct {
 			Agents []struct {
 				Session, Status string

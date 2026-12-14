@@ -4430,3 +4430,33 @@ here: cut from the old end, never reword.
     quotas are the person's (an org quota by the person's memberships, not
     the tile's), so a stopping one stops the workspace agent's own calls
     too.
+  - **A real model** (2026-12-14, deepseek/deepseek-v4.1-flash, the
+    rig's scenario 31, `hack/wsagent-real-run.sh --scenarios 31`; keep
+    folder ~/buxon-keep/2026-12-14/nudge/real/). Told of the failure (in
+    the same update as the start's approval: the scripted agent fails at
+    once), it read the tile agent's result and told its person: "This
+    looks like a used-up budget rather than a passing glitch, so I haven't
+    sent it on again. Once the budget is restored (or reset) on your side,
+    tell me and I'll send the same tile agent on once to continue where it
+    stopped." To "It should work now." it called `tile_agent_nudge
+    {"agent":"#1","preset":"resume"}` once, filed nothing, and the next
+    update said "ended its turn … Its earlier failure is resolved". 12
+    model calls, 263 674 tokens in. The rig's grade said fail — a bug of
+    its own (it looked for the failure's update only after the start, and
+    it came with the approval), fixed after; an earlier pass of the
+    scenario lost its transcript to the page's 15-minute credential (the
+    rig renews it now), and in it the model sent the tile agent a message
+    of its own after it finished (a request; why is not known).
+  - **Verified**: xbind's rules, each a refusal with its code
+    (delegate_nudge_test.go; `-race -cpu 1,2 -count=10`), the template's
+    evals and records, `hack/tile-check.sh agent`, `make js-check js-test
+    native-check agent-ui-check` (48 scripts, ws-failures.mjs new), the
+    UI harness (`wsAgentPage@iso`, `approvalsUx`, `journeyAgent`,
+    `agentIdle` with the switch: 274 checks), `make swift-test app-check
+    swift-stubcheck`, uitest-stubcheck; on the Mac mini (iPhone, iOS 27.2,
+    an isolated e2e xbind): XbinWorkspaceAgentNudgeTests (the switch; a
+    failed tile agent's card, then Resolved "sent on by you" once its
+    person sent it on), XbinWorkspaceAgentParityTests,
+    XbinWorkspaceAgentEndTests and StatesTests test22 — 8 run, all passed
+    (the switch's footer lookup needed one fix). Not run: a real coding
+    agent's failed turn (only the scripted one's), the iPad, a real device.
