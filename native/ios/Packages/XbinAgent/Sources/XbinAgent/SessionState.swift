@@ -10,6 +10,10 @@ public struct AgentSessionState: Sendable, Hashable {
     public var status: SessionStatus = .starting
     /// The last non-empty detail a status carried (an error names what to do) — sticky, as on the web.
     public var detail = ""
+    /// xbind's sentence for a session whose coding agent ended before it
+    /// answered xbin (D329: how its process ended, what it wrote) — the
+    /// last status that carried one, as the web's fold keeps it.
+    public var why = ""
     public var currentMode: String?
     public var modes: [SessionMode] = []
     /// The agent's settings (model, effort, …) in its order.
@@ -47,6 +51,7 @@ public struct AgentSessionState: Sendable, Hashable {
             status = v
         }
         if let d = s.detail, !d.isEmpty { detail = d }
+        if let w = s.why { why = w }
         if let v = s.currentMode { currentMode = v }
         if let v = s.modes { modes = v }
         if let v = s.options { options = v }
@@ -103,6 +108,18 @@ public struct AgentSessionState: Sendable, Hashable {
         lastTurnError = t.error
         if let u = t.usage { usage = u }
         if t.stopReason != .error { login = nil } // a turn that ran means the agent is signed in
+    }
+
+    /// Why an ended session ended, said once in its ended line (D326,
+    /// D329): xbind's sentence for a start whose coding agent ended before
+    /// it answered (`why`) — or the error, when it already holds that
+    /// sentence (a message sent meanwhile met it: "the agent did not
+    /// start: <why> (…)") — else the error, else the last status's detail
+    /// (the driver's own words). "" when nothing says.
+    public func endedWhy(error: String?) -> String {
+        let e = error ?? ""
+        if !why.isEmpty { return e.contains(why) ? e : why }
+        return e.isEmpty ? detail : e
     }
 
     /// The sign-in to offer: the agent's own report, else — when a create or
