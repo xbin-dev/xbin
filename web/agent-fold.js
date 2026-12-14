@@ -219,10 +219,11 @@ export const llmLabel = (st) => (st?.llm !== 'connector' ? null : st.llmOffered
   ? { text: 'offered: workspace connector', title: "this workspace's LLM connector is offered to the agent as its default model, metered to you — its own or the project's configuration can still pick another provider" }
   : { text: 'on the workspace connector', title: "model calls go through this workspace's LLM connector, metered to you" });
 
-// the status digest: status/detail/currentMode/options/modes/commands each
-// from the last status that carried it, last = the last status's data (its
+// the status digest: status/detail/currentMode/why/options/modes/commands each
+// from the last status that carried it (why: xbind's words for a session whose
+// coding agent ended before it answered — D329), last = the last status's data (its
 // login), usage = the last turn.end's
-export const newStatus = () => ({ status: '', detail: '', currentMode: '', options: null, modes: null, commands: null, last: null, usage: null, queue: [] });
+export const newStatus = () => ({ status: '', detail: '', currentMode: '', why: '', options: null, modes: null, commands: null, last: null, usage: null, queue: [] });
 
 // foldStatus(st, e): apply one event to a status digest (status, turn.end,
 // queue — the messages held for the turn's end, D197 — and a notice naming
@@ -239,6 +240,7 @@ export function foldStatus(st, e) {
   if (e.type !== 'status') return st;
   if (d.status) st.status = d.status;
   if (d.detail) st.detail = d.detail;
+  if (d.why) st.why = d.why;
   if (d.currentMode) st.currentMode = d.currentMode;
   if (Array.isArray(d.options)) st.options = d.options;
   if (Array.isArray(d.modes)) st.modes = d.modes;
