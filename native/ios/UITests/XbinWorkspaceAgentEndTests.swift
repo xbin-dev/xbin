@@ -278,9 +278,22 @@ extension E2E {
         let top = app.windows.firstMatch.frame.minY + app.windows.firstMatch.frame.height * 0.3
         var tries = 0
         while element.exists, element.frame.minY < top, tries < 6 {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+            let x = wsTranscriptX(element)
+            app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.4)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)))
             tries += 1
         }
+    }
+
+    /// Where across the window the transcript is, as a fraction: under
+    /// `element` once it has a frame, else under the agent's message box
+    /// (an iPad's agent is a column at the trailing side — a drag in the
+    /// window's middle moved Home's list), else the middle.
+    func wsTranscriptX(_ element: XCUIElement) -> CGFloat {
+        let w = app.windows.firstMatch.frame
+        let box = wsComposer
+        let f = element.exists && !element.frame.isEmpty ? element.frame : box.exists ? box.frame : .zero
+        guard !f.isEmpty, w.width > 0 else { return 0.5 }
+        return min(0.95, max(0.05, (f.midX - w.minX) / w.width))
     }
 
     /// Scrolls the agent's transcript until `element` can be tapped: up,
@@ -295,8 +308,9 @@ extension E2E {
             if tries == 0, element.waitForExistence(timeout: 30), element.isHittable { break }
             let below = element.exists && !element.frame.isEmpty && element.frame.midY > window.midY
             let (a, b): (CGFloat, CGFloat) = below ? (0.7, 0.35) : (0.35, 0.7)
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: a))
-            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: b)))
+            let x = wsTranscriptX(element)
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: a))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: b)))
             tries += 1
         }
         if !(element.exists && element.isHittable) { print("xbin-e2e: \(element) not in reach:\n\(app.debugDescription)"); shot("fail-reveal-\(line)") }

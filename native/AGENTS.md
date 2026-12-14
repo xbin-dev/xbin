@@ -1553,7 +1553,11 @@ Sharing the Mac (learned 2026-09-26, several agents at once):
   What a test must expect on a closed Duo (2026-12-01, D275): a sheet's
   bar *minimizes* as its list scrolls down (iOS 27's bar minimization, the
   system's choice on that screen) and comes back on a scroll the other way
-  — Done is not in the tree until then; a sheet, and a panel's content,
+  — Done is not in the tree until then (`E2E.tapSheetDone` drags back a
+  little first); a lazy list makes a row only once scrolled to, so a row
+  below the fold of the Duo's outer screen is scrolled for before it is
+  waited on, and rows are counted as the list is read (a conversation held
+  three of four asks at once); a sheet, and a panel's content,
   stop at the vertical bar (394 of 466 pt), so "full width" and "kept
   aside, off screen" are measured against that, not the window; a tap
   at the window's top edge is the status bar's scroll-to-top; and
