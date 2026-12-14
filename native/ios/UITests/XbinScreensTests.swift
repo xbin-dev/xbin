@@ -33,11 +33,11 @@ final class XbinScreensTests: XCTestCase {
         XCTAssertTrue(e.card("apps/counter").exists && e.card("apps/wide").exists, "every tile of the screen as a card")
         e.shot("screens-01-screen")
         welcome.tap()
-        let heading = e.app.webViews.firstMatch.staticTexts["the mental model"]
+        let heading = e.app.webViews.firstMatch.staticTexts["Welcome to your workspace"]
         XCTAssertTrue(heading.waitForExistence(timeout: 30), "apps/welcome's page, full screen")
         XCTAssertEqual(e.backButton.label, E2EServer.screenName, "the bar's way back names the screen")
         // where the page ends in front: the window's width, or on an iPhone Duo what its vertical bar leaves
-        let page = e.app.webViews.containing(.staticText, identifier: "the mental model").firstMatch
+        let page = e.app.webViews.containing(.staticText, identifier: "Welcome to your workspace").firstMatch
         let front = page.frame
 
         // Back: the screen again, its Edit in the bar.
@@ -94,7 +94,7 @@ final class XbinScreensTests: XCTestCase {
         let welcome = e.card("apps/welcome")
         XCTAssertTrue(welcome.waitForExistence(timeout: 20), "the screen's cards")
         welcome.tap()
-        let heading = e.app.webViews.firstMatch.staticTexts["the mental model"]
+        let heading = e.app.webViews.firstMatch.staticTexts["Welcome to your workspace"]
         XCTAssertTrue(heading.waitForExistence(timeout: 30), "apps/welcome's page")
         e.edgeSwipe(fromLeft: true, fraction: 0.5)
         XCTAssertTrue(e.until(10) { e.barItem("Edit") != nil && e.hittableInWindow(welcome) }, "back on the screen: forward to the tile is possible")

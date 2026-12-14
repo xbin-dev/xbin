@@ -44,7 +44,7 @@ final class XbinTileAgentNoteTests: XCTestCase {
             // The tile's screen: the strip under its page.
             card.tap()
             let page = e.app.webViews.firstMatch
-            XCTAssertTrue(page.staticTexts["the mental model"].waitForExistence(timeout: 30), "apps/welcome's page")
+            XCTAssertTrue(page.staticTexts["Welcome to your workspace"].waitForExistence(timeout: 30), "apps/welcome's page")
             let open = e.app.buttons.matching(identifier: "agent-note-open").firstMatch
             XCTAssertTrue(open.waitForExistence(timeout: 20), "the strip's button")
             XCTAssertEqual(open.label.hasPrefix("Open \(Self.name) on "), true, "the button names the coding agent and the tile: \(open.label)")

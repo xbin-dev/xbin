@@ -61,7 +61,7 @@ final class XbinDuoBarTests: XCTestCase {
         XCTAssertTrue(e.until(10) { e.barItem("Edit") != nil }, "Done leaves edit mode")
 
         e.card("apps/welcome").tap()
-        e.expect(e.app.webViews.firstMatch.staticTexts["the mental model"], 30, "apps/welcome's page")
+        e.expect(e.app.webViews.firstMatch.staticTexts["Welcome to your workspace"], 30, "apps/welcome's page")
         e.barCheck("duo-04-web-tile", ["Workspaces", "panel-back", "More", "panel-agent"])
         // the tile's ⋯ works from the bar
         e.barItem("More")?.tap()

@@ -63,7 +63,7 @@ final class XbinThemeGalleryTests: XCTestCase {
             XCTAssertTrue(count.waitForExistence(timeout: 60), "the native counter")
             shot(e, "native-tile")
             e.openTile("apps/welcome")
-            XCTAssertTrue(e.app.webViews.firstMatch.staticTexts["the mental model"].waitForExistence(timeout: 30), "apps/welcome's page")
+            XCTAssertTrue(e.app.webViews.firstMatch.staticTexts["Welcome to your workspace"].waitForExistence(timeout: 30), "apps/welcome's page")
             shot(e, "web-tile")
             e.app.terminate()
 

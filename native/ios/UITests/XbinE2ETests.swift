@@ -41,12 +41,12 @@ final class XbinE2ETests: XCTestCase {
         e.openTile("apps/welcome")
         let web = e.app.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: 30), "the web tile's view")
-        let heading = web.staticTexts["the mental model"]
+        let heading = web.staticTexts["Welcome to your workspace"]
         XCTAssertTrue(heading.waitForExistence(timeout: 30), "apps/welcome's page")
         let width = e.app.windows.firstMatch.frame.width
         let readable = e.until(10) { heading.frame.height >= 12 }
         e.shot("02-web-tile")
-        XCTAssertTrue(readable, "the 13 px heading at about 1:1 (\(heading.frame) in a \(width) pt window)")
+        XCTAssertTrue(readable, "the page's heading at about 1:1 (\(heading.frame) in a \(width) pt window)")
         XCTAssertTrue(heading.frame.minX >= 0 && heading.frame.maxX <= width, "on screen: \(heading.frame)")
         // The page starts right under the toolbar: no band between them (a
         // large-title area, empty, once stood there, ~60 pt).
