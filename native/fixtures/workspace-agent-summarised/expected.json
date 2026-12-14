@@ -1,0 +1,47 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Main","style":"scroll"},"c":[
+  {"k":"r.0","t":"toolbar","c":[
+    {"k":"r.0.0","t":"button","p":{"icon":"bell","role":"primary","label":"1 needs you, 1 working"}},
+    {"k":"r.0.1","t":"button","p":{"icon":"list","label":"Sessions"}}
+  ]},
+  {"k":"r.1","t":"transcript","p":{"follow":true},"c":[
+    {"k":"r.1.0:m1","t":"message","p":{"role":"user","text":"Make me a bookkeeping tile, and set the company name.","sender":"About Books","muted":true}},
+    {"k":"r.1.0:r9","t":"thinking","p":{"text":"The person named no legal form.","seconds":2,"muted":true}},
+    {"k":"r.1.0:m9","t":"message","p":{"role":"assistant","markdown":true,"text":"Noted: **Acme Ltd**. The tile’s settings take a company name, a currency and the first month of the books.","muted":true,"tokens":[
+        {"t":"paragraph","c":[{"t":"text","text":"Noted: "},{"t":"strong","c":[{"t":"text","text":"Acme Ltd"}]},{"t":"text","text":". The tile’s settings take a company name, a currency and the first month of the books."}]}
+      ]}},
+    {"k":"r.1.0:c13","t":"toolcard","p":{"title":"Books: status","icon":"box","family":"xbin","state":"ok","muted":true},"c":[
+      {"k":"r.1.0:c13.0","t":"code","p":{"text":"apps/books: running, version 3, no errors in the last hour"}}
+    ]},
+    {"k":"r.1.0:a7","t":"card","p":{"title":"Start a tile agent in Books","subtitle":"Codex","icon":"check","tone":"ok","badge":"allowed once","muted":true},"c":[
+      {"k":"r.1.0:a7.0","t":"text","p":{"text":"Tile agent #7 started in apps/books."}},
+      {"k":"r.1.0:a7.1","t":"text","p":{"style":"footnote","tone":"muted","text":"decided by you at 20:01"}}
+    ]},
+    {"k":"r.1.0:s5.0","t":"step","p":{"glyph":"≡","tone":"muted","text":"Earlier turns were summarised after 9 hours without activity. Your agent now works from a summary of the dimmed turns above."}},
+    {"k":"r.1.0:s5.1","t":"toolcard","p":{"title":"Hide the summary","icon":"archive","family":"notice","open":true},"e":["toggle"],"c":[
+      {"k":"r.1.0:s5.1.0","t":"markdown","p":{"tokens":[
+          {"t":"paragraph","c":[{"t":"strong","c":[{"t":"text","text":"What was asked."}]},{"t":"text","text":" A bookkeeping tile, and its company name set."}]},
+          {"t":"list","ordered":false,"loose":false,"items":[{"c":[{"t":"paragraph","c":[{"t":"text","text":"The plan was shown and you said go ahead."}]}]},{"c":[{"t":"paragraph","c":[{"t":"text","text":"Tile agent #7 built "},{"t":"codespan","text":"apps/books"},{"t":"text","text":"."}]}]},{"c":[{"t":"paragraph","c":[{"t":"text","text":"The name is "},{"t":"strong","c":[{"t":"text","text":"Acme Ltd"}]},{"t":"text","text":"; setting it waits as request 3."}]}]}]}
+        ]}}
+    ]},
+    {"k":"r.1.0:m78","t":"message","p":{"role":"user","text":"Where were we?"}},
+    {"k":"r.1.0:m79","t":"message","p":{"role":"assistant","markdown":true,"text":"On the bookkeeping tile: it is built, and the company name waits for your approval.","tokens":[
+        {"t":"paragraph","c":[{"t":"text","text":"On the bookkeeping tile: it is built, and the company name waits for your approval."}]}
+      ]}},
+    {"k":"r.1.0:b4","t":"card","p":{"title":"Brief for Invoices’ agent","icon":"doc","badge":"Draft","live":"needs"},"c":[
+      {"k":"r.1.0:b4.0","t":"text","p":{"style":"caption","tone":"muted","text":"Goal"}},
+      {"k":"r.1.0:b4.1","t":"text","p":{"text":"Add the company name to the invoice header."}},
+      {"k":"r.1.0:b4.2","t":"button","p":{"role":"primary","icon":"shield","label":"Review and start…"}},
+      {"k":"r.1.0:b4.3","t":"button","p":{"role":"plain","icon":"pencil","label":"Edit"}}
+    ]},
+    {"k":"r.1.0:t9","t":"card","p":{"title":"Team calendar","subtitle":"Claude Code","icon":"clock","badge":"starting","live":"agent"},"c":[
+      {"k":"r.1.0:t9.0","t":"text","p":{"text":"Its session opens in a moment."}}
+    ]},
+    {"k":"r.1.0:x12","t":"toolcard","p":{"title":"Read the supplier invoices from November","icon":"branch","family":"agent","state":"running","live":"agent","chips":[{"text":"#12"},{"text":"reading","tone":"accent"}]}},
+    {"k":"r.1.0:w1","t":"card","p":{"title":"Tidying the notebook","icon":"refresh","live":"work"},"c":[
+      {"k":"r.1.0:w1.0","t":"text","p":{"text":"xbin works on this in the background."}}
+    ]},
+    {"k":"r.1.0:w2","t":"toolcard","p":{"title":"Re-reading the scope","icon":"wrench","family":"xbin","state":"running","live":"work"}},
+    {"k":"r.1.0:w3","t":"toolcard","p":{"title":"Waiting for your sign-in","icon":"bell","family":"xbin","state":"running","live":"needs","chips":[{"text":"waits for you","tone":"warn"}]}}
+  ]},
+  {"k":"r.2","t":"composer","p":{"value":"/","placeholder":"Reply, or ask for something else…","slash":[{"name":"compact","description":"xbin: Summarise earlier turns now and keep working in this session"},{"name":"clear","description":"xbin: Start over in a new session with the same settings; this one is kept"},{"name":"stop","description":"xbin: not now: nothing is running"},{"name":"model","hint":"model","description":"xbin: Open the model picker, or switch to the model you name"},{"name":"help","description":"xbin: List the commands you can use here"}]},"e":["input","send"]}
+]}}

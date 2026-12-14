@@ -12,7 +12,19 @@
 //   ├─ the conversation, the agent's cards set where it made them (native/ws-chat.js)
 //   └─ the composer: the context chip, quick replies, the hint
 //   pushed: the notebook, one tool call in full
-//   sheets: Sessions, the scope panel, "What can it do?" (native/ws-panels.js)
+//   sheets: Sessions, the scope panel, "What can it do?", the tile agents at
+//           work (native/ws-panels.js)
+//
+// Level with the web page (D324): the turns a compaction summarised stay in
+// the conversation, quieter (`muted`, where the app draws it — the store's
+// `summarised`), the compaction's line says what that means and folds the
+// summary; the live marks on the cards (D313); the bar's control for the
+// session's tile agents, what waits first; xbin's own slash commands in the
+// composer (D316, native/ws-commands.js); and the "opened" signal: when the
+// app shows the view again, the backend is told as a pick tells it (D317).
+// While the agent starts, native.js draws native/ws-start.js — this view's
+// own screen, with a message box — and this view takes over in one paint
+// once it can draw the session (what was typed is its draft).
 //
 // It grants nothing. A request, a tile agent's start and an admin change
 // set are the app's own to draw and to decide (the `request` node; the
@@ -27,14 +39,16 @@
 //   #screen=<name>      …about a screen
 //   #scope · #models    the scope panel, or its models
 //   #sessions · #notebook · #can
-import { html, render, repeat, nothing, native } from '/vendor/xb-native.js';
+import { html, render, nothing, native } from '/vendor/xb-native.js';
 import { createStore } from '../ws/store.js';
 import * as dock from '../ws/dock.js';
-import { W, chipWords, short } from '../ws/words.js';
+import { W, chipWords, short, agentsSaid } from '../ws/words.js';
 import { ui, ctx, fail, nextFrame } from './ui.js';
 import { chatDrawn } from './win.js';
 import * as chat from './ws-chat.js';
 import * as panels from './ws-panels.js';
+import * as cmds from './ws-commands.js';
+import * as start from './ws-start.js';
 
 const { has } = chat;
 
@@ -50,14 +64,19 @@ const agentApi = () => { const n = globalThis.xbin?.native; return n && typeof n
 
 // --- painting ------------------------------------------------------------------
 
+// held: the starting screen (native/ws-start.js) is on screen until the view can draw the session — nothing of the view
+// is drawn before, so the app gets one change, the message box kept
+let held = start.active();
 let queued = false;
 function paint() {
-  if (queued) return;
+  if (queued || held) return;
   queued = true;
   nextFrame(() => { queued = false; draw(); });
 }
 
-const store = createStore({ paint, post: chrome, frame: nextFrame, hooks: { reset: () => { ui.win = null; ui.stack = []; } } });
+// summarised (D322): the turns a compaction summarised stay readable, drawn quieter — where the app draws `muted`
+// (vocabulary D324); an older app gets today's view, which shows them not
+const store = createStore({ paint, post: chrome, frame: nextFrame, summarised: chat.MUTED(), hooks: { reset: () => { ui.win = null; ui.stack = []; } } });
 // what the shared rows read of their host (native/blocks.js, native/win.js)
 ctx.app = { session: store.session, get sel() { return store.S.sel; } };
 ctx.paint = paint;
@@ -67,9 +86,10 @@ panels.bind(store);
 let screens = [];
 let meta = '';
 function draw() {
+  // the last tile agent stopped: its sheet goes with the bar's control (as the web's pop-over does)
+  if (store.S.pop === 'agents' && !store.activeAgents().list.length) store.S.pop = '';
   screens = [{ key: 'main', tpl: mainScreen }, ...panels.notebookScreens(), ...panels.callScreens()];
-  render(html`<nav @pop=${pop}>${repeat(screens, (s) => s.key, (s) => s.tpl())}</nav>
-    ${panels.sessionsSheet()}${panels.scopeSheet()}${panels.whatCanSheet()}`);
+  render(start.frame(screens, pop, html`${panels.sessionsSheet()}${panels.scopeSheet()}${panels.whatCanSheet()}${panels.agentsSheet()}`));
   // the tile's name and how many things wait for the person, for the app's own button
   const n = store.needs();
   const m = JSON.stringify({ title: W.title, badge: n ? String(n) : null });
@@ -96,9 +116,17 @@ function mainScreen() {
   const composer = chat.composerTpl(pill);
   const ask = (view) => () => chrome(dock.openView(view));
   const open = (name2) => () => { S.pop = name2; paint(); };
-  return html`<screen title=${name} style="scroll">
-    <toolbar>
+  const ag = store.activeAgents();
+  // the session's tile agents at work, in the bar whatever the scroll (D313): what waits first, then what works;
+  // nothing when none is active. It opens their sheet.
+  const agents = ag.needs || ag.working
+    ? html`<button icon=${ag.needs ? 'bell' : 'box'} role=${ag.needs ? 'primary' : nothing} @tap=${open('agents')}>${agentsSaid(ag)}</button>` : nothing;
+  // (the screen's slots are native/ws-start.js shell's: the starting screen draws the same, and the message box keeps its key)
+  return start.shell({
+    title: name,
+    toolbar: html`<toolbar>
       ${s && !has('connection') ? html`<badge>${connWords(s).summary}</badge>` : nothing}
+      ${agents}
       <button icon="list" @tap=${open('sessions')}>Sessions</button>
       <menu icon="ellipsis" label="More">
         <button icon="list" @tap=${open('sessions')}>Sessions</button>
@@ -111,15 +139,15 @@ function mainScreen() {
         <button icon="shield" @tap=${ask('approvals')}>Approvals</button>
         <button icon="clock" @tap=${ask('activity')}>What my agent did</button>
       </menu>
-    </toolbar>
-    ${s && has('connection') ? connectionTpl(s) : nothing}
-    ${[...store.banners().filter(appSays), ...switchBanner()].map(bannerTpl)}
-    ${S.err ? html`<notice tone="danger" text=${S.err}/><button @tap=${() => { S.err = ''; store.boot(); }}>Try again</button>` : nothing}
-    ${ui.err ? html`<notice tone="danger" text=${ui.err}/>` : nothing}
-    ${tpl}
-    ${S.sendErr ? html`<notice tone="warn" text=${S.sendErr}/>` : nothing}
-    ${composer}
-  </screen>`;
+    </toolbar>`,
+    connection: s && has('connection') ? connectionTpl(s) : nothing,
+    top: [...store.banners().filter(appSays), ...switchBanner()].map(bannerTpl),
+    err: S.err ? html`<notice tone="danger" text=${S.err}/><button @tap=${() => { S.err = ''; store.boot(); }}>Try again</button>` : nothing,
+    note: ui.err ? html`<notice tone="danger" text=${ui.err}/>` : nothing,
+    body: tpl,
+    after: S.sendErr ? html`<notice tone="warn" text=${S.sendErr}/>` : nothing,
+    composer,
+  });
 }
 
 // connWords: the chip's segments in xbind's own numbers (ws/words.js chipWords), and one line of them
@@ -164,6 +192,20 @@ function switchBanner() {
 try { native.on('agent', (m) => { const c = dock.contextOf(m); if (c) store.onContext(c); }); } catch { /* a runtime from before the agent bridge */ }
 try { native.on('width', () => paint()); } catch { /* a runtime from before width */ }
 
+// The "opened" signal (D317): the app keeps this view's runtime while its container is closed, and shows it again when
+// the person opens the agent — a visibility change (hidden while away). Each time it is shown again the backend hears it
+// as a pick says it (store.opened: PUT /ws/prefs {lastSession}), once per opening: a session that rested past its mark
+// is summarised before they type, and its line reads as on the web. (The first opening is the boot's own select.)
+// (the runtime document's visibility — set by the app, xbn.visibility, tree.md — is the one thing of the DOM read here)
+let away = false;
+const doc = globalThis.document;
+doc?.addEventListener?.('visibilitychange', () => {
+  if (doc.visibilityState === 'hidden') { away = true; return; }
+  if (!away || held || store.S.sel == null) return;
+  away = false;
+  store.opened();
+});
+
 // link: an address of the view (the header lists them)
 async function link(hash) {
   const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
@@ -180,9 +222,27 @@ async function link(hash) {
 
 // --- start --------------------------------------------------------------------------------
 
+// what the starting screen holds when the view takes over: the text typed meanwhile is the first session's draft
+// (store.select moves a draft written with no session in view to it)
+function takeOver() {
+  if (!held) return;
+  const text = start.handOver();
+  if (text && !store.S.drafts.get(store.S.sel)) store.S.drafts.set(store.S.sel, text);
+  held = false;
+  draw();
+}
+
+cmds.bind(store, paint);
 paint();
 store.wire();
-store.boot().then(() => link(globalThis.location?.hash || '')).then(paint, fail);
+store.boot()
+  .catch((e) => { if (!store.S.err) store.S.err = String((e && e.message) || e || 'Your agent could not start.'); })
+  .then(takeOver)
+  .then(() => link(globalThis.location?.hash || ''))
+  .then(paint, fail);
 globalThis.addEventListener?.('hashchange', () => { link(globalThis.location.hash).catch(fail); });
+
+/** testApi: what the tests read (never private state they would have to know). */
+export const testApi = () => ({ held, sel: store.S.sel, pop: store.S.pop, away, agents: store.activeAgents().list.map((x) => x.a.id) });
 
 export { store as app };

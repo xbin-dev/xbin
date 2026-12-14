@@ -11,9 +11,10 @@
 // panel says so. Nothing here grants, pauses or resumes.
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import { ui, ctx, fmtN } from './ui.js';
-import { has, compact, ico, tone, starter } from './ws-chat.js';
+import { has, compact, ico, tone, starter, showCard } from './ws-chat.js';
 import { W, short, sessionRow, day, pageTag, pageClosed } from '../ws/words.js';
 import { STATES, tree, staged } from '../ws/scope-model.js';
+import * as dock from '../ws/dock.js';
 
 let st = null;
 export function bind(store) { st = store; }
@@ -60,6 +61,43 @@ export function sessionsSheet() {
       <section>${repeat(live, (x) => x.id, row)}</section>
       ${old.length ? html`<section title=${`Older (${old.length})`} collapsible collapsed=${!bag.older} @toggle=${(e) => { bag.older = !e.collapsed; ctx.paint(); }}>${repeat(old, (x) => x.id, row)}</section>` : nothing}
       <section><text style="footnote" tone="muted">${W.sessionsFoot}</text></section>
+    </screen>
+  </sheet>`;
+}
+
+// ---- the tile agents at work (D313; the bar's control, ws.js) -----------------------------------------
+
+/**
+ * agentsSheet(): the session's tile agents that wait for the person or work —
+ * those that wait first, each a card with its mark (D313) and its card's
+ * words (ws/words.js agentCard: the tile, the coding agent, the status with
+ * its running time, the last line) and two ways to it: Open — Answer when it
+ * waits — (the app's own agent screen for its session: what the card's
+ * button does) and Show in conversation (its card in the transcript; one on
+ * an earlier page is reached by reading the earlier messages up to it).
+ * Without `card`: a row each, the same words, the same two buttons.
+ */
+export function agentsSheet() {
+  const S = st.S;
+  if (S.pop !== 'agents') return nothing;
+  const { list } = st.activeAgents();
+  const open = (a) => { S.pop = ''; ctx.paint(); st.chrome(dock.openSession(a.session, a.tile)); };
+  const item = ({ a, w }) => {
+    const btns = html`<button role=${w.waits ? 'primary' : nothing} icon="external" ?disabled=${!a.session} @tap=${() => open(a)}>${w.button}</button>
+      <button role="plain" @tap=${() => showCard(a)}>${W.showInConversation}</button>`;
+    if (!has('card')) {
+      return html`<section title=${w.tile} footer=${a.session ? nothing : W.notOpenYet}>
+        <row title=${w.word} subtitle=${w.line || nothing} detail=${w.harness} icon=${ico(w.glyph)} tone=${tone(w.tone)}/>${btns}</section>`;
+    }
+    return html`<card icon="box" title=${w.tile} subtitle=${w.harness} badge=${w.word} tone=${w.waits ? 'warn' : nothing}
+        note=${a.session ? (w.note || nothing) : W.notOpenYet} live=${has('card', 2) ? (w.waits ? 'needs' : 'agent') : nothing}>
+      ${w.line ? html`<text style="footnote">${w.line}</text>` : nothing}
+      ${btns}
+    </card>`;
+  };
+  return html`<sheet open title=${W.agentsTitle} detents=${['medium', 'large']} @dismiss=${close}>
+    <screen title=${W.agentsTitle} style=${has('card') ? 'scroll' : 'list'}>
+      ${repeat(list, (x) => x.a.id, item)}
     </screen>
   </sheet>`;
 }

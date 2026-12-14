@@ -286,7 +286,7 @@ public struct MessageView<Actions: View>: View {
         case .system:
             Text(verbatim: message.text)
                 .font(.footnote)
-                .foregroundStyle(XbinColor.muted)
+                .foregroundStyle(Quiet.secondary(message.muted))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
@@ -298,10 +298,11 @@ public struct MessageView<Actions: View>: View {
                     // Panel-2 with a 1 pt edge, as the web's agent chat
                     // draws a person's turn: in Day, panel-2 alone barely
                     // differs from the transcript's panel.
+                    // muted (rev 2, D324): its edge alone, the words in the muted colour
                     bubble
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
-                        .background(XbinColor.bubble, in: RoundedRectangle.xbinPlate)
+                        .background(message.muted ? Color.clear : XbinColor.bubble, in: RoundedRectangle.xbinPlate)
                         .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1))
                         .opacity(message.queued ? 0.6 : 1)
                 }
@@ -333,12 +334,16 @@ public struct MessageView<Actions: View>: View {
                 if let t = message.time { Text(verbatim: t) }
             }
             .font(.caption)
-            .foregroundStyle(XbinColor.muted)
+            .foregroundStyle(Quiet.secondary(message.muted))
         }
     }
 
-    @ViewBuilder
     private var bubble: some View {
+        bubbleContent.modifier(QuietText(muted: message.muted))
+    }
+
+    @ViewBuilder
+    private var bubbleContent: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let blocks = message.markdown {
                 // Selectable as the plain text is (#34): within a block — a
@@ -417,7 +422,7 @@ public struct ThinkingView: View {
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                 }
                 .font(.subheadline)
-                .foregroundStyle(XbinColor.muted)
+                .foregroundStyle(Quiet.secondary(thinking.muted))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -425,7 +430,7 @@ public struct ThinkingView: View {
             if isOpen && !thinking.text.isEmpty {
                 Text(verbatim: thinking.text)
                     .font(.subheadline)
-                    .foregroundStyle(XbinColor.muted)
+                    .foregroundStyle(Quiet.secondary(thinking.muted))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 10)
                     .overlay(alignment: .leading) {
@@ -454,6 +459,8 @@ public struct ActivityView: View {
 /// compacted …).
 public struct StepView: View {
     public let step: ChatStep
+    /// In a muted row (a card of a summarised turn, D324): its words quieter still.
+    @Environment(\.xbinMuted) private var muted
 
     public init(step: ChatStep) { self.step = step }
 
@@ -465,7 +472,7 @@ public struct StepView: View {
                 .frame(minWidth: 14)
             Text(verbatim: step.text)
                 .font(.footnote)
-                .foregroundStyle(XbinColor.muted)
+                .foregroundStyle(Quiet.secondary(muted))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

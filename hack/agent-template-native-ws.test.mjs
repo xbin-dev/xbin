@@ -627,3 +627,274 @@ test('what waits docks above the composer: the oldest by xbind\'s id, how many m
   assert.deepEqual(all(r1.tree.root, { t: 'request', in: { t: 'transcript' } }).map((n) => n.p.docked), [undefined, undefined], 'both cards in full');
   assert.notEqual(find(r1.tree, { t: 'composer' }).p.placeholder, W.placeholderWaits, 'nor the docked placeholder');
 });
+
+// ---- D324: the native view level with the page of v0.3.95 ------------------------------------------------------------
+
+// a session compacted for idleness (the page's own D322 seed, test/ws-page.mjs): the first turns summarised (a plan, a
+// tile agent's start and its agent, a call that still waits, a question answered), ~60 messages kept, the compaction's
+// line and the person's return
+function compactedSeed({ unanswered = false } = {}) {
+  const sec0 = Math.floor(NOW / 1000) - 40000;
+  const m = (id, role, content, extra = {}) => ({ id, runId: 1, seq: id, role, content, created: sec0 + id * 10, ...extra });
+  const ms = (id) => (sec0 + id * 10) * 1000 + 500;
+  const summarised = [
+    m(1, 'user', 'Make me a bookkeeping tile, and set the company name.', { context: { tile: 'apps/books', name: 'Books', connected: true } }),
+    m(2, 'assistant', 'Here is the plan.', { toolCalls: [call('p1', 'plan', { steps: [] })] }),
+    m(3, 'tool', 'The plan is in front of your person.', { toolCallId: 'p1', name: 'plan' }),
+    m(4, 'user', 'Go ahead'),
+    m(5, 'assistant', 'Starting the tile’s own agent to build it.', { toolCalls: [call('ts1', 'tile_agent_start', { tile: 'apps/books' })] }),
+    m(6, 'tool', 'Pending — request 1 waits for your person.', { toolCallId: 'ts1', name: 'tile_agent_start' }),
+    m(7, 'assistant', '', { toolCalls: [call('c9', 'tile_call', { tile: 'apps/books', method: 'PUT', path: '/settings' })] }),
+    m(8, 'tool', 'Pending — request 3 waits for your person\'s decision in xbin. Nothing has run.', { toolCallId: 'c9', name: 'tile_call' }),
+    m(9, 'assistant', 'Which name should the books show?', { reasoning: 'The person named no legal form.', reasoningMs: 2000, toolCalls: [call('a1', 'ask_user', { question: 'Which name should the books show?', choices: ['Acme Ltd', 'Acme Sp. z o.o.'] })] }),
+    m(10, 'tool', '(asked the user; awaiting their reply)', { toolCallId: 'a1', name: 'ask_user' }),
+    ...(unanswered ? [] : [m(11, 'user', 'Acme Ltd')]),
+    m(12, 'assistant', 'Noted. The tile’s settings take a company name, a currency and the first month of the books.', { toolCalls: [call('s1', 'tile_status', { tile: 'apps/books' })] }),
+    m(13, 'tool', 'apps/books: running, version 3, no errors in the last hour', { toolCallId: 's1', name: 'tile_status' }),
+    m(14, 'user', '[workspace updates — 20:05 — xbin and tile agents reporting, not your person]\ntile agent #7 finished: the tile is built'),
+  ].map((x) => ({ ...x, compacted: true }));
+  const kept = [m(15, 'user', 'status?')];
+  for (let i = 0; i < 30; i++) kept.push(m(16 + 2 * i, 'assistant', `Looking at the bookkeeping tile, step ${i + 1}.`, { toolCalls: [call('t' + i, 'tile_agents', {})] }),
+    m(17 + 2 * i, 'tool', `Bookkeeping: idle (${i})`, { toolCallId: 't' + i, name: 'tile_agents' }));
+  kept.push(m(76, 'assistant', 'It is built, and its page looks right.'));
+  const back = Math.floor(NOW / 1000) - 60;
+  const newest = [m(78, 'user', 'where were we?', { created: back }), m(79, 'assistant', 'On the bookkeeping tile: it is built; the company name waits for your approval.', { created: back + 5 })];
+  const step = { id: 5, runId: 1, seq: 4, kind: 'compaction', detail: JSON.stringify({ messages: 14, reason: 'idle', idleMs: 9 * 3600e3 + 20 * 60e3, seq: 76 }), created: back - 2 };
+  const summary = { step: 5, id: 1, uptoSeq: 14, messages: 14, at: back - 2, text: '**What was asked.** A bookkeeping tile, and its company name set (#1).\n\n- The plan was shown and the person said go ahead (#4).' };
+  const cards = { refusals: [], briefs: [],
+    plan: [{ text: 'Create the bookkeeping tile', kind: 'asks', state: 'done' }, { text: 'Set the company name', kind: 'asks', state: 'done' }],
+    requests: [
+      { id: 1, kind: 'session', ref: 'rq-1', callId: 'ts1', tile: 'apps/books', title: 'start a tile agent in apps/books', state: 'used', outcome: 'approved', createdMs: ms(5), decidedMs: ms(6), by: 'person', via: 'session', grant: 'once', result: 'tile agent #7 started in apps/books (Codex)' },
+      { id: 3, kind: 'call', ref: 'rq-3', callId: 'c9', tile: 'apps/books', title: 'Set the company name', method: 'PUT', path: '/settings', state: 'pending', createdMs: ms(7), expiresMs: NOW + 80000e3 }],
+    agents: [{ id: 7, session: 'ts-7', tile: 'apps/books', harness: 'codex', request: 1, callId: 'ts1', status: 'idle', waits: false, last: 'Built and verified the bookkeeping tile', startedMs: ms(6) }] };
+  return seedOf({ sessions: fresh(SESSIONS).slice(0, 1).map((s) => ({ ...s, status: 'idle', agents: 0, requests: 1 })),
+    views: { 1: { messages: [...summarised, ...kept, ...newest], steps: [step], summaries: [summary] } }, cards: { 1: cards } });
+}
+const LINE = 'Earlier turns were summarised after 9 hours without activity. Your agent now works from a summary of the dimmed turns above.';
+// the transcript's loader, fired until the person's first message is held (as a reader scrolling up)
+const upTo = (text, n = 6) => Array.from({ length: n }, () => [{ event: { k: { t: 'transcript' }, type: 'more', payload: {} } }, { wait: 200 }]).flat();
+
+test('D324: the summarised turns stay readable, muted; the line says the web\'s two sentences and folds the summary; what waits keeps the tail', async () => {
+  const r = await run(compactedSeed(), [{ snapshot: 'opened' }, { event: { k: { t: 'toolcard', p: { title: W.showSummary } }, type: 'toggle', payload: { open: true } } },
+    { snapshot: 'summary' }, ...upTo('Make me')]);
+  const reads = sent(r, 'GET', /\/runs\/1\/view/);
+  assert.ok(reads.length >= 2 && reads.every((c) => /[?&]compacted=1/.test(c.url)), 'the view asks for the summarised turns too (compacted=1), a page at a time');
+  const t0 = r.snapshots.opened;
+  assert.equal(find(t0, { t: 'step', p: { text: LINE } })?.p.glyph, '≡', 'the compaction\'s line: after how long, and what it means for the reader');
+  const fold = find(t0, { t: 'toolcard', p: { title: W.showSummary } });
+  assert.ok(fold && fold.p.open === false, '…with the summary folded under it, "Show the summary"');
+  assert.match(find(r.snapshots.summary, { t: 'toolcard', p: { title: W.hideSummary } }).c[0].p.tokens ? JSON.stringify(find(r.snapshots.summary, { t: 'toolcard', p: { title: W.hideSummary } }).c[0].p.tokens) : '', /What was asked/,
+    'opened: the summary the agent works from, as markdown — and the fold says Hide the summary');
+  assert.ok(!all(t0.root, { t: 'message' }).some((n) => n.p.muted), 'nothing muted while only the kept turns are in view');
+  // the request that still waits — filed in a summarised turn — at the end, never muted, docked
+  const tr = find(t0, { t: 'transcript' });
+  const last = (tr.c || []).filter((n) => n.t === 'request').pop();
+  assert.deepEqual(last && last.p, { id: 'rq-3', kind: 'call', docked: true }, 'what waits keeps the tail, in full');
+  // read up: the summarised turns, muted row by row; the newest not
+  const t = r.tree;
+  const msgs = all(t.root, { t: 'message' });
+  const first = msgs.find((n) => /bookkeeping tile, and set/.test(n.p.text || ''));
+  assert.equal(first?.p.muted, true, 'the person\'s first message is back, muted');
+  assert.equal(msgs.find((n) => /Here is the plan/.test(n.p.text || ''))?.p.muted, true, 'the agent\'s words in a summarised turn: muted');
+  assert.equal(msgs.find((n) => /where were we/.test(n.p.text || ''))?.p.muted, undefined, 'the newest turn is not');
+  assert.equal(find(t, { t: 'thinking' })?.p.muted, true, 'its thinking too');
+  assert.equal(find(t, { t: 'toolcard', has: 'Updates from xbin' })?.p.muted, true, 'xbin\'s updates folded in a summarised turn: muted');
+  const tool = all(t.root, { t: 'toolcard' }).find((n) => /status/i.test(n.p.title || '') && n.p.muted);
+  assert.ok(tool, 'a tool call of a summarised turn: muted');
+  // the decided start and its tile agent at the end of their turn — the app's own nodes, by id; the answered question there
+  // is a quiet card that says what was answered, nothing to tap
+  assert.deepEqual(all(t.root, { t: 'session' }).map((n) => n.p.id), ['ts-7']);
+  const q = find(t, { t: 'card', p: { title: 'Which name should the books show?' } });
+  assert.ok(q && q.p.muted === true && all(q, { t: 'button' }).length === 0, 'the answered question: muted, nothing to answer');
+  assert.ok(all(q, { t: 'text' }).some((x) => x.p.text === 'You answered: Acme Ltd'));
+  assert.equal(find(t, { t: 'question' }), null, 'no live question node for it');
+  for (const word of ['"Allow', '"Deny"', '"Approve"']) assert.ok(!json(t).includes(word), `the view draws no ${word}`);
+});
+
+// a question asked in a turn a compaction summarised, and since then only xbin's updates and the agent's own lines: nobody
+// answered it
+function staleSeed() {
+  const sec0 = Math.floor(NOW / 1000) - 40000;
+  const m = (id, role, content, extra = {}) => ({ id, runId: 1, seq: id, role, content, created: sec0 + id * 10, ...extra });
+  const summarised = [
+    m(1, 'user', 'Make me a bookkeeping tile, and set the company name.'),
+    m(2, 'assistant', 'Which name should the books show?', { toolCalls: [call('a1', 'ask_user', { question: 'Which name should the books show?', choices: ['Acme Ltd', 'Acme Sp. z o.o.'] })] }),
+    m(3, 'tool', '(asked the user; awaiting their reply)', { toolCallId: 'a1', name: 'ask_user' }),
+    m(4, 'user', '[workspace updates — 20:05 — xbin and tile agents reporting, not your person]\ntile agent #7 finished: the tile is built'),
+  ].map((x) => ({ ...x, compacted: true }));
+  const kept = [m(5, 'assistant', 'The tile is built.')];
+  const step = { id: 5, runId: 1, seq: 4, kind: 'compaction', detail: JSON.stringify({ messages: 4, reason: 'idle', idleMs: 9 * 3600e3, seq: 5 }), created: sec0 + 60 };
+  return seedOf({ sessions: fresh(SESSIONS).slice(0, 1).map((s) => ({ ...s, status: 'idle', agents: 0, requests: 0 })),
+    views: { 1: { messages: [...summarised, ...kept], steps: [step], summaries: [] } }, cards: { 1: { requests: [], agents: [], briefs: [], plan: [] } } });
+}
+
+test('D324: a question asked in a summarised turn and never answered takes no answer — its choices as words, why it waits for nothing', async () => {
+  const r = await run(staleSeed());
+  const q = find(r.tree, { t: 'card', p: { title: 'Which name should the books show?' } });
+  assert.ok(q, 'drawn as asked');
+  assert.equal(q.p.muted, true);
+  assert.equal(q.p.note, W.staleQuestion);
+  assert.deepEqual(all(q, { t: 'text' }).map((x) => x.p.text), ['Acme Ltd', 'Acme Sp. z o.o.'], 'its choices, as words');
+  assert.equal(all(q, { t: 'button' }).length, 0, 'nothing to tap');
+  assert.equal(find(r.tree, { t: 'question' }), null);
+  assert.equal(find(r.tree, { t: 'composer' }).p.replies, undefined, 'no quick replies for it: the composer takes no answer to it');
+});
+
+test('D324: an app that draws no muted row gets today\'s view — the summarised turns not kept, the line as before', async () => {
+  const old = app();
+  Object.assign(old.prims, { message: 1, thinking: 1, toolcard: 1, card: 1 });
+  const r = await run(compactedSeed(), upTo('Make me'), { caps: old });
+  assert.ok(sent(r, 'GET', /\/runs\/1\/view/).every((c) => !/compacted=1/.test(c.url)), 'not asked for');
+  assert.ok(!json(r.tree).includes('"muted":'), 'no muted prop anywhere: its tree validates');
+  assert.ok(!json(r.tree).includes('"live":"'), 'no live mark either');
+  assert.ok(find(r.tree, { t: 'step', p: { text: 'Earlier turns were summarised after 9 hours without activity' } }), 'the line as it was');
+  assert.equal(find(r.tree, { t: 'toolcard', p: { title: W.showSummary } }), null);
+  assert.ok(!all(r.tree.root, { t: 'message' }).some((n) => /bookkeeping tile, and set/.test(n.p.text || '')), 'the summarised turns are not shown, as before');
+});
+
+test('D324: the live marks where the web page marks its cards — a tile agent at work, what waits for the person', async () => {
+  // a brief in draft (it waits for its person), a tile agent starting with no session yet (at work), one that waits
+  const cards = fresh(CARDS);
+  cards.briefs = [{ ...cards.briefs[0], state: 'draft' }];
+  cards.requests = cards.requests.filter((q) => q.id !== 11);
+  cards.agents = [{ id: 9, tile: 'people/calendar', harness: 'claude', status: 'starting', waits: false, startedMs: NOW - 5e3 }, cards.agents[1]];
+  const r = await run(talking({ cards: { 1: cards } }));
+  const brief = find(r.tree, { t: 'card', p: { title: 'Brief for Orders’ agent' } });
+  assert.equal(brief.p.live, 'needs', 'a brief in draft waits for the person');
+  const starting = find(r.tree, { t: 'card', p: { title: 'Team calendar' } });
+  assert.equal(starting.p.live, 'agent', 'a tile agent starting: work goes on for it (the agents\' colour)');
+  assert.equal(starting.p.subtitle, 'Claude Code', 'its tile and its coding agent apart');
+  assert.equal(find(r.tree, { t: 'card', p: { title: 'Ledger is blocked by a rule' } }).p.live, undefined, 'a refusal waits for nothing');
+  // an app before the mark: the words alone
+  const old = app();
+  old.prims.card = 1;
+  const r1 = await run(talking({ cards: { 1: cards } }), [], { caps: old });
+  assert.equal(find(r1.tree, { t: 'card', p: { title: 'Brief for Orders’ agent' } }).p.live, undefined);
+});
+
+test('D324: the bar\'s control for the session\'s tile agents — what waits first, their sheet, Open and Show in conversation', async () => {
+  const r = await run(talking(), [{ snapshot: 'bar' }, { event: { k: { t: 'button', p: { label: '1 needs you, 1 working' } }, type: 'tap' } }, { snapshot: 'sheet' },
+    { event: { k: { t: 'button', p: { label: W.answer } }, type: 'tap' } }, { snapshot: 'answered' },
+    { event: { k: { t: 'button', p: { label: '1 needs you, 1 working' } }, type: 'tap' } },
+    { event: { k: { t: 'button', p: { label: W.showInConversation }, in: { t: 'card', p: { title: 'Orders' } } }, type: 'tap' } }, { wait: 300 }, { snapshot: 'shown' }]);
+  const bar = find(r.snapshots.bar, { t: 'toolbar' });
+  const ctl = all(bar, { t: 'button' }).find((b) => /needs you/.test(b.p.label));
+  assert.deepEqual([ctl.p.label, ctl.p.icon, ctl.p.role], ['1 needs you, 1 working', 'bell', 'primary'], 'what waits first, then what works');
+  const sheet = find(r.snapshots.sheet, { t: 'sheet', p: { title: W.agentsTitle } });
+  assert.ok(sheet, 'its sheet');
+  const cs = all(sheet, { t: 'card' });
+  assert.deepEqual(cs.map((c) => [c.p.title, c.p.live]), [['Invoices', 'needs'], ['Orders', 'agent']], 'those that wait first, each with its mark');
+  assert.match(cs[1].p.badge, /^working \d+:\d\d$/, 'the status words with the running time');
+  assert.deepEqual(all(cs[0], { t: 'button' }).map((b) => b.p.label), [W.answer, W.showInConversation], 'Answer when it waits');
+  assert.deepEqual(all(cs[1], { t: 'button' }).map((b) => b.p.label), [W.open, W.showInConversation]);
+  assert.ok(all(cs[1], { t: 'text' }).some((x) => /3 of 5 cases pass/.test(x.p.text)), 'its last line');
+  assert.deepEqual(r.asked.find((m) => m.type === 'xbin:open-session'), { type: 'xbin:open-session', session: 'ts-8', tile: 'sales/invoices' }, 'Answer: the app\'s own agent screen for its session');
+  assert.equal(find(r.snapshots.answered, { t: 'sheet', p: { title: W.agentsTitle } }), null, '…and the sheet goes');
+  // Show in conversation: the sheet goes and the transcript scrolls to the card, by its key
+  assert.equal(find(r.snapshots.shown, { t: 'sheet', p: { title: W.agentsTitle } }), null);
+  const tr = find(r.snapshots.shown, { t: 'transcript' });
+  assert.match(tr.p.scrollTo, /^agent-7#\d+$/, 'scrolled to its card');
+  assert.ok((tr.c || []).some((n) => n.t === 'session' && n.k.endsWith(':agent-7')), 'the card the transcript scrolls to is there, keyed so');
+  // none active: no control
+  const idle = fresh(CARDS);
+  idle.agents = idle.agents.map((a) => ({ ...a, status: 'idle', waits: false }));
+  const none = await run(talking({ cards: { 1: idle } }));
+  assert.ok(!all(find(none.tree, { t: 'toolbar' }), { t: 'button' }).some((b) => /working|need/.test(b.p.label)), 'nothing when none is active');
+});
+
+test('D324: Show in conversation reaches a card on an earlier page by reading the earlier messages up to it', async () => {
+  const cards = fresh(CARDS);
+  const v = fresh(CONVERSATION);
+  // sixty more lines after the brief's turn: the card's line is on an earlier page than the newest 50
+  for (let i = 0; i < 60; i++) v.messages.push(msg(20 + 2 * i, 'user', `more ${i}`), msg(21 + 2 * i, 'assistant', `ok ${i}`));
+  v.messages = v.messages.filter((x) => !['a1'].includes((x.toolCalls || [])[0]?.id) && x.toolCallId !== 'a1');
+  delete cards.ask;
+  const r = await run(talking({ views: { 1: v }, cards: { 1: cards } }), [{ snapshot: 'before' },
+    { event: { k: { t: 'button', p: { label: '1 needs you, 1 working' } }, type: 'tap' } },
+    { event: { k: { t: 'button', p: { label: W.showInConversation }, in: { t: 'card', p: { title: 'Orders' } } }, type: 'tap' } }, { wait: 600 }]);
+  assert.ok(!find(r.snapshots.before, { t: 'session', p: { id: 'ts-7' } }), 'not held at first');
+  assert.ok(sent(r, 'GET', /\/runs\/1\/view\?.*before=/).length >= 1, 'the earlier messages were read');
+  const tr = find(r.tree, { t: 'transcript' });
+  assert.match(tr.p.scrollTo, /^agent-7#\d+$/);
+  assert.ok((tr.c || []).some((n) => n.t === 'session' && n.k.endsWith(':agent-7')), 'its card is in the window now');
+});
+
+test('D324: slash commands in the composer — xbin\'s own, run by the view, never sent; a disabled one says why; // sends as it is', async () => {
+  const cmd = (value) => [{ event: { k: { t: 'composer' }, type: 'input', payload: { value } } }, { event: { k: { t: 'composer' }, type: 'send', payload: { value } } }, { wait: 200 }];
+  const r = await run(talking(), [{ snapshot: 'menu' }, ...cmd('/help'), { snapshot: 'help' }, ...cmd('/compact'), { snapshot: 'compact' },
+    ...cmd('/model'), { snapshot: 'model' }]);
+  const slash = find(r.snapshots.menu, { t: 'composer' }).p.slash;
+  assert.deepEqual(slash.map((s) => s.name), ['compact', 'clear', 'stop', 'model', 'help'], 'xbin\'s commands for this surface');
+  assert.ok(slash.every((s) => s.description.startsWith('xbin: ')), 'each says it is xbin\'s (the primitive has no chip)');
+  assert.ok(!slash.some((s) => s.description.includes('·')));
+  const help = find(r.snapshots.help, { t: 'notice', p: { title: 'Commands here' } });
+  assert.ok(help && /\/clear \(or \/new\)/.test(help.p.text) && /sent as it is/.test(help.p.text), '/help drawn here, a line each, with how to send a line as it is');
+  assert.equal(find(r.snapshots.help, { t: 'composer' }).p.value, '', 'the box is emptied');
+  assert.equal(sent(r, 'POST', /\/runs\/1\/message$/).length, 0, 'nothing went to the model');
+  assert.equal(sent(r, 'POST', /\/runs\/1\/compact$/).length, 1, '/compact: earlier turns summarised now');
+  assert.ok(find(r.snapshots.model, { t: 'sheet', p: { title: 'Connected to' } }), '/model: the model picker');
+  // nothing runs: /stop says why and keeps the text; //help and " /help" are messages
+  const idle = fresh(SESSIONS).map((s) => ({ ...s, status: 'idle' }));
+  const r2 = await run(seedOf({ sessions: idle, views: { 1: { messages: [msg(1, 'user', 'hi'), msg(2, 'assistant', 'hello')] } }, cards: { 1: { requests: [], agents: [], briefs: [], plan: [] } } }),
+    [...cmd('/stop'), { snapshot: 'stop' }, ...cmd('//help'), ...cmd(' /help')]);
+  const why = find(r2.snapshots.stop, { t: 'notice', p: { text: '/stop: nothing is running' } });
+  assert.ok(why, 'a disabled one says why');
+  assert.equal(find(r2.snapshots.stop, { t: 'composer' }).p.value, '/stop', '…and keeps the text in the box');
+  assert.deepEqual(sent(r2, 'POST', /\/runs\/1\/message$/).map((c) => JSON.parse(c.body).text), ['//help', '/help'], '// or a leading space: sent as it is (trimmed as every message is)');
+  assert.equal(sent(r2, 'POST', /\/runs\/1\/interrupt$/).length, 0);
+});
+
+test('D324: the "opened" signal — the app shows the view again: the backend hears it as a pick, once per opening', async () => {
+  const r = await run(talking(), [{ visibility: 'hidden' }, { wait: 100 }, { visibility: 'visible' }, { wait: 100 }, { visibility: 'visible' }, { wait: 100 },
+    { visibility: 'hidden' }, { visibility: 'visible' }, { wait: 100 }]);
+  const puts = sent(r, 'PUT', /\/ws\/prefs$/).map((c) => JSON.parse(c.body));
+  assert.deepEqual(puts, [{ lastSession: 1 }, { lastSession: 1 }, { lastSession: 1 }], 'the first opening (its boot), then each time it is shown again — not twice for one');
+});
+
+test('D324: starting — the agent\'s own screen while xbind holds the first read, never the normal view; a message box whose text the view takes over', async () => {
+  // xbind holds the first read 25 s (it builds the backend), then refuses it; then a 502, no connection, two 503s; then it answers
+  const fails = [{ hold: 25000, status: 503, error: 'the backend is starting' }, { status: 502 }, { offline: true }, { status: 503 }, { status: 503 }];
+  const steps = [{ wait: 50 }, { snapshot: 'starting' },
+    { event: { k: { t: 'composer' }, type: 'input', payload: { value: 'Set the note to Shopping' } } },
+    { wait: 21000 }, { snapshot: 'slow' }, { wait: 4000 }, { snapshot: 'refused' }, { wait: 30000 }];
+  const r = await runNative({ caps: PHONE, entry: TPL + 'native.js', steps,
+    data: { now: NOW, self: 'xbin/wsagent', setup: TPL + 'test/ws-native-stub.mjs', seed: talking({ stateFails: fails }) } });
+  assert.equal(r.fatal, null);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.diagnostics.filter((d) => d.level !== 'info'), []);
+  r.calls = (r.extra && r.extra.calls) || [];
+  const s0 = r.snapshots.starting;
+  assert.equal(find(s0, { t: 'screen' }).p.title, 'Workspace agent');
+  assert.equal(find(s0, { t: 'card' })?.p.live, 'work', 'its status under the live mark while it starts');
+  assert.ok(all(s0.root, { t: 'text' }).some((x) => x.p.text === 'Starting your workspace agent…'), 'the web\'s words');
+  assert.equal(find(s0, { t: 'composer' }).p.hint, 'Your message stays here while the agent starts.');
+  assert.ok(all(r.snapshots.slow.root, { t: 'text' }).some((x) => /^Still starting your workspace agent\. Its first start sets it up/.test(x.p.text)), 'after 20 s: that it takes longer, and why');
+  assert.equal(find(r.snapshots.slow, { t: 'composer' }).p.value, 'Set the note to Shopping', 'what was typed stays');
+  const refused = r.snapshots.refused;
+  assert.equal(find(refused, { t: 'notice' })?.p.text, 'xbind could not start your workspace agent: the backend is starting. What you type stays here; this page keeps trying.', 'a refusal says xbind\'s words');
+  assert.ok(find(refused, { t: 'button', p: { label: 'Try again' } }), '…with Try again');
+  assert.equal(find(refused, { t: 'screen' }).p.title, 'Workspace agent', 'still the agent\'s screen, not the template\'s');
+  // in the end the workspace agent's view — never the template's — with what was typed in its composer
+  const t = r.tree;
+  assert.equal(find(t, { t: 'screen' }).p.title, 'Main');
+  assert.equal(find(t, { t: 'composer' }).p.value, 'Set the note to Shopping', 'what was typed while it started is the session\'s draft');
+  assert.ok(sent(r, 'GET', /\/ws\/state$/).length >= 6, 'asked more than the old four times');
+  // one tree from the first paint on: the view took over by a patch, the message box the same node
+  const mounts = r.messages.filter((m) => m.op === 'mount');
+  assert.equal(mounts.length, 1, 'never a second mount: the box the person types in stays');
+  const keyOf = (tree) => all(tree.root, { t: 'composer' })[0].k;
+  assert.equal(keyOf(s0), keyOf(t), 'the composer keeps its key');
+  assert.equal(sent(r, 'POST', /\/runs\/1\/message$/).length, 0, 'nothing was sent');
+});
+
+test('D324: a tile agent the workspace agent ended says so on its card (D321), with Open — the app\'s session directory says only "finished"', async () => {
+  const cards = fresh(CARDS);
+  cards.agents = [{ ...cards.agents[0], status: 'ended', endedBy: 'agent', endedMs: NOW - 60e3, waits: false }, cards.agents[1]];
+  const r = await run(talking({ cards: { 1: cards } }), [{ event: { k: { t: 'button', p: { label: W.open }, in: { t: 'card', p: { title: 'Orders' } } }, type: 'tap' } }]);
+  const c = find(r.tree, { t: 'card', p: { title: 'Orders' } });
+  assert.match(c.p.badge, /^ended by your agent at \d\d:\d\d$/);
+  assert.equal(c.p.subtitle, 'Claude Code');
+  assert.ok(c.k.endsWith(':agent-7'), 'keyed as its session node is');
+  assert.deepEqual(all(r.tree.root, { t: 'session' }).map((n) => n.p.id), ['ts-8'], 'the other still the app\'s own node');
+  assert.deepEqual(r.asked.find((m) => m.type === 'xbin:open-session'), { type: 'xbin:open-session', session: 'ts-7', tile: 'sales/orders' }, 'Open: the app\'s agent screen');
+});

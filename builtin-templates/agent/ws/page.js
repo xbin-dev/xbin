@@ -286,7 +286,7 @@ async function showCard(a) {
     // on an earlier page than the page holds: the pages before it are read until one holds its line — or none is left,
     // and it is above the first row. A read that brought nothing (one already under way) is waited out a frame at a time.
     for (let i = 0, idle = 0; at == null && i < 60 && idle < 30 && session.current() && session.shown().hasOlder; i++) {
-      if (!i) store.announce('Loading earlier messages…');
+      if (!i) store.announce(W.loadingEarlier);
       const had = session.shown().blocks.length;
       await session.loadOlder();
       if (session.shown().blocks.length === had) { idle++; await frame(); } else idle = 0;
@@ -300,7 +300,7 @@ async function showCard(a) {
     await frame();
     el = cardEl(a.id);
   }
-  if (!el) { store.announce('Its card isn’t in the part of the conversation loaded now.'); if (opener && opener.isConnected) opener.focus(); opener = null; return; }
+  if (!el) { store.announce(W.cardNotLoaded); if (opener && opener.isConnected) opener.focus(); opener = null; return; }
   el.scrollIntoView({ block: 'center' });
   const b = el.querySelector('.wsc-open:not([disabled])');
   if (b) b.focus({ preventScroll: true }); else if (opener && opener.isConnected) opener.focus({ preventScroll: true });

@@ -15,7 +15,9 @@
  *   --xb-bg --xb-surface --xb-surface2 --xb-border --xb-text --xb-muted
  *   --xb-accent (fills: cobalt, periwinkle in dark) --xb-accent-text (text
  *   and icons in the accent) --xb-on-accent (the accent ink)
- *   --xb-ok --xb-warn --xb-danger
+ *   --xb-subtle (tertiary text: a muted row's quiet words, D324)
+ *   --xb-ok --xb-warn --xb-danger --xb-warn-bg (the warning's tint: the live
+ *   mark `needs`) --xb-agent (the agents' colour: the live mark `agent`)
  * Derived: --xb-separator (the border) --xb-fill --xb-control-on (a
  *   selected segment) --xb-bubble (the user's chat turns: panel-2)
  *   --xb-scrim --xb-shadow --xb-chart-1…6 (the terminal's ANSI order: blue,
@@ -54,8 +56,8 @@ const TERM = {
 };
 const LIGHT = {
   bg: '#E8E9EE', surface: '#FFFFFF', surface2: '#F7F8FA', border: '#CDD0D8',
-  text: '#0B0C12', muted: '#4B4D5C', accent: '#1F3DFF', 'accent-text': '#1F3DFF',
-  'on-accent': '#FFFFFF', ok: '#436C0C', warn: '#9A4A06', danger: '#C81E1E',
+  text: '#0B0C12', muted: '#4B4D5C', subtle: '#626576', accent: '#1F3DFF', 'accent-text': '#1F3DFF',
+  'on-accent': '#FFFFFF', ok: '#436C0C', warn: '#9A4A06', 'warn-bg': '#FBEEDF', danger: '#C81E1E', agent: '#DB0072',
   separator: '#CDD0D8', fill: '#EEF0F4', 'control-on': '#FFFFFF', bubble: '#F7F8FA',
   scrim: 'rgba(11, 12, 18, 0.32)', shadow: '0 1px 0 rgba(11, 12, 18, 0.06), 0 12px 32px rgba(11, 12, 18, 0.18)',
   'chart-1': '#1F3DFF', 'chart-2': '#B0005C', 'chart-3': '#0E7490', 'chart-4': '#00794A',
@@ -66,8 +68,8 @@ const LIGHT = {
 };
 const DARK = {
   bg: '#0B0C12', surface: '#1F2028', surface2: '#262730', border: '#33353F',
-  text: '#E9EAF0', muted: '#A3A6B6', accent: '#8C9BFF', 'accent-text': '#8C9BFF',
-  'on-accent': '#0B0C12', ok: '#A3CF5E', warn: '#F2994A', danger: '#FF7A7A',
+  text: '#E9EAF0', muted: '#A3A6B6', subtle: '#8E91A2', accent: '#8C9BFF', 'accent-text': '#8C9BFF',
+  'on-accent': '#0B0C12', ok: '#A3CF5E', warn: '#F2994A', 'warn-bg': '#382F2C', danger: '#FF7A7A', agent: '#DB0072',
   separator: '#33353F', fill: '#2A2B34', 'control-on': '#5C5F70', bubble: '#262730',
   scrim: 'rgba(0, 0, 0, 0.55)', shadow: '0 12px 32px rgba(0, 0, 0, 0.6)',
   'chart-1': '#6F86FF', 'chart-2': '#FF5FB0', 'chart-3': '#4FC3DC', 'chart-4': '#4CD69B',

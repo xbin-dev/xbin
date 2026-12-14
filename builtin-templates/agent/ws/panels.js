@@ -4,7 +4,7 @@
 // page). Views only: the page (ws/page.js) holds the state and does the
 // calls.
 import { html, nothing } from '/vendor/lit-all.min.js';
-import { sessionRow, day, pageTag, pageClosed, W } from './words.js';
+import { sessionRow, day, pageTag, pageClosed, W, agentsSaid } from './words.js';
 
 const icon = (name) => (name ? html`<bx-icon name=${name} aria-hidden="true"></bx-icon>` : nothing);
 
@@ -49,7 +49,6 @@ export function sessionsView(s, act) {
 
 // ---- the tile agents at work (D313) --------------------------------------------------------------
 
-const needsWords = (n) => `${n === 1 ? 'needs' : 'need'} you`;
 
 /**
  * agentsChip(c, act): the strip's control for this session's tile agents —
@@ -62,7 +61,7 @@ const needsWords = (n) => `${n === 1 ? 'needs' : 'need'} you`;
  */
 export function agentsChip(c, act) {
   if (!c.needs && !c.working) return nothing;
-  const said = [c.needs ? `${c.needs} ${needsWords(c.needs)}` : '', c.working ? `${c.working} working` : ''].filter(Boolean).join(', ');
+  const said = agentsSaid(c);
   return html`<button class="wsp-agents-b ${c.open ? 'on' : ''} ${c.narrow ? 'narrow' : ''}" aria-haspopup="dialog" aria-expanded=${c.open ? 'true' : 'false'}
       aria-label=${`Tile agents: ${said}`} title=${`Tile agents of this session: ${said}`} @click=${(e) => act.toggle(e)}>
     ${c.needs ? html`<span class="seg wsp-ag-needs bx-needs-you" data-needs=${c.needs}>${icon('bell')}<b>${c.needs}</b> <span class="w">${needsWords(c.needs)}</span></span>` : nothing}
@@ -80,8 +79,8 @@ export function agentsChip(c, act) {
  * the click loads the earlier messages up to it, and the title says so).
  */
 export function agentsView(v, act) {
-  return html`<div class="wsp-pop wsp-agents" role="dialog" aria-label="Tile agents of this session" @keydown=${(e) => act.key(e)}>
-    <div class="wsp-pop-h"><b>Tile agents of this session</b><button class="quiet" aria-label="close" @click=${() => act.close()}>${icon('xmark')}</button></div>
+  return html`<div class="wsp-pop wsp-agents" role="dialog" aria-label=${W.agentsTitle} @keydown=${(e) => act.key(e)}>
+    <div class="wsp-pop-h"><b>${W.agentsTitle}</b><button class="quiet" aria-label="close" @click=${() => act.close()}>${icon('xmark')}</button></div>
     <ul class="wsp-alist">${v.list.map(({ a, w, at }) => html`<li class="wsp-arow ${w.waits ? 'bx-needs-you' : 'bx-working agent'}" data-agent=${a.id} data-live=${w.waits ? 'needs' : 'agent'}>
       <div class="wsc-row"><span class="wsc-name">${icon('grid')}<b>${w.tile}</b><span class="wsc-chip wsc-harness">${w.harness}</span></span>
         <span class="wsc-st ${w.tone ? 'wsc-' + w.tone : ''}">${icon(w.glyph)}${w.word}</span></div>
@@ -90,7 +89,7 @@ export function agentsView(v, act) {
         <button class="wsc-open ${w.waits ? 'primary' : ''}" data-open ?disabled=${!a.session} title=${a.session ? `show this session in ${w.tile}` : 'its session isn’t open yet'}
           @click=${() => act.open(a)}>${w.button}${icon('external')}</button>
         <button class="quiet" data-show data-held=${at ? 'yes' : 'no'} title=${at ? 'scroll the conversation to its card' : 'its card is further up than what is loaded: the earlier messages are loaded up to it'}
-          @click=${() => act.show(a)}>Show in conversation</button>
+          @click=${() => act.show(a)}>${W.showInConversation}</button>
       </div></li>`)}</ul>
   </div>`;
 }

@@ -80,7 +80,7 @@ test('the native view imports the model and the runtime, not the web view', asyn
 // The workspace agent's page has model files of its own under ws/ (D233,
 // D235): what both of its views — ws/page.js and native/ws.js — stand on.
 // They are held to the model's rule: no lit, and nothing of the web's views.
-const WS_MODEL = ['ws/api.js', 'ws/words.js', 'ws/place.js', 'ws/scope-model.js', 'ws/dock.js', 'ws/store.js'];
+const WS_MODEL = ['ws/api.js', 'ws/words.js', 'ws/place.js', 'ws/scope-model.js', 'ws/dock.js', 'ws/store.js', 'ws/commands.js', 'ws/loading-words.js'];
 test('the workspace agent\'s model files (ws/) import the model only: no lit, no web view', async () => {
   const { readFileSync } = await import('node:fs');
   for (const f of WS_MODEL) {

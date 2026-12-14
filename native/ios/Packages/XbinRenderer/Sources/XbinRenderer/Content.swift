@@ -12,6 +12,8 @@ import XbinRendererModel
 /// characters instead of being hyphenated (``WrappingText``).
 struct TextNodeView: View {
     let node: XbinNode
+    /// In a muted row (D324): the text colour is the muted one, muted the subtle one.
+    @Environment(\.xbinMuted) private var muted
 
     var body: some View {
         let p = node.props
@@ -22,14 +24,14 @@ struct TextNodeView: View {
             Text(verbatim: p.string("text") ?? "")
                 .font(XbinFont.font(role))
                 .monospaced(p.bool("mono"))
-                .foregroundStyle(XbinColor.text(p.tone()))
+                .foregroundStyle(Quiet.tone(p.tone(), muted: muted))
                 .lineLimit(lines > 0 ? lines : nil)
                 .textSelection(.enabled)
         } else {
             WrappingText(text: p.string("text") ?? "", mono: mono)
                 .font(XbinFont.font(role))
                 .monospaced(p.bool("mono"))
-                .foregroundStyle(XbinColor.text(p.tone()))
+                .foregroundStyle(Quiet.tone(p.tone(), muted: muted))
                 .lineLimit(lines > 0 ? lines : nil)
         }
     }

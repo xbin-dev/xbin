@@ -34,15 +34,21 @@ public struct CardView<Content: View, Buttons: View>: View {
         self.buttons = buttons()
     }
 
+    /// Muted, and not waiting for the person: a card that waits is drawn
+    /// in full, on the warning's tint (what waits is never quieted).
+    private var quiet: Bool { card.muted && card.live != "needs" }
+
     public var body: some View {
         let accent = card.accent
+        let mark = LiveMark(prop: card.live)
         VStack(alignment: .leading, spacing: 10) {
             if card.hasHeader { header }
             content
+                .environment(\.xbinMuted, quiet)
             if let note = card.note {
                 Text(verbatim: note)
                     .font(.footnote)
-                    .foregroundStyle(XbinColor.muted)
+                    .foregroundStyle(Quiet.secondary(quiet))
                     .fixedSize(horizontal: false, vertical: true)
             }
             if buttonCount > 0 {
@@ -55,29 +61,31 @@ public struct CardView<Content: View, Buttons: View>: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(ChatCard())
+        // rev 2 (D324): quieter in a summarised turn, the warning's tint while it waits for the person
+        .modifier(ChatCard(muted: quiet, mark: mark))
         .overlay(alignment: .leading) {
             if let accent, accent != .muted {
                 Rectangle().fill(XbinColor.tone(accent)).frame(width: 3).accessibilityHidden(true)
             }
         }
         .clipShape(.xbinPlate)
+        .liveMark(mark)
     }
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if let symbol = XbinIcons.symbol(card.icon) {
                 Image(systemName: symbol)
-                    .foregroundStyle(card.accent.map(XbinColor.tone) ?? XbinColor.muted)
+                    .foregroundStyle(card.accent.map(XbinColor.tone) ?? Quiet.secondary(quiet))
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
                 if let title = card.title {
-                    Text(verbatim: title).font(.headline).foregroundStyle(XbinColor.text)
+                    Text(verbatim: title).font(.headline).foregroundStyle(Quiet.text(quiet))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let subtitle = card.subtitle {
-                    Text(verbatim: subtitle).font(.footnote).foregroundStyle(XbinColor.muted)
+                    Text(verbatim: subtitle).font(.footnote).foregroundStyle(Quiet.secondary(quiet))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

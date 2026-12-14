@@ -362,6 +362,51 @@ test('D233: the workspace agent\'s additions validate; an app from before report
   assert.deepEqual(plain.diags(), []);
 });
 
+// D324: a summarised turn drawn quieter (`muted` on message, thinking, toolcard, card) and the live mark (`live` on card
+// and toolcard, D313). An app of the revisions before (today's shipped app: each at rev 1) reports each as unsupported —
+// so a view asks supports(name, 2) first and draws as before there (no muted rows, no mark: the words still say it).
+const MUTED_TREE = () => html`<transcript>
+    <message role="user" text="Make me a bookkeeping tile." muted/>
+    <thinking text="The person named no legal form." seconds=${2} muted/>
+    <toolcard title="Tile status" state="ok" muted><code text="apps/books: running"/></toolcard>
+    <toolcard title="Research the invoices" family="agent" state="running" live="agent"/>
+    <card title="Start a tile agent in Books" badge="allowed once" muted><text>Started.</text></card>
+    <card title="Brief for Books’ agent" live="needs"><button>Review and start…</button></card>
+    <card title="Brief" live="work"/>
+  </transcript>`;
+
+test('D324: muted and live validate; an app of the revisions before reports each as unsupported, and a tree without them is clean there', () => {
+  const now = mk();
+  const m = now.r(MUTED_TREE());
+  assert.deepEqual(now.errors(), []);
+  assert.deepEqual(now.diags(), []);
+  assert.deepEqual(root(m).c.map((c) => [c.t, c.p.muted ?? null, c.p.live ?? null]),
+    [['message', true, null], ['thinking', true, null], ['toolcard', true, null], ['toolcard', null, 'agent'], ['card', true, null], ['card', null, 'needs'], ['card', null, 'work']]);
+  const bad = mk();
+  bad.r(html`<transcript><card title="x" live="soon"/></transcript>`);
+  assert.deepEqual(bad.diags(), ['bad-type'], 'a live mark that is none of the three is dropped');
+
+  const shipped = fullCaps();
+  Object.assign(shipped.prims, { message: 1, thinking: 1, toolcard: 1, card: 1 });
+  const old = mk({ caps: shipped });
+  old.r(MUTED_TREE());
+  assert.deepEqual(old.errors().map((e) => e.message).sort(), [
+    'the app does not support <card> live (rev 2)', // (said once a prop, however many nodes carry it)
+    'the app does not support <card> muted (rev 2)',
+    'the app does not support <message> muted (rev 2)',
+    'the app does not support <thinking> muted (rev 2)',
+    'the app does not support <toolcard> live (rev 2)',
+    'the app does not support <toolcard> muted (rev 2)',
+  ]);
+  assert.equal(old.rt.native.supports('message', 2), false);
+  assert.equal(old.rt.native.supports('card', 2), false);
+  const plain = mk({ caps: shipped });
+  plain.r(html`<transcript><message role="user" text="Make me a bookkeeping tile."/><thinking text="t"/><toolcard title="Tile status" state="ok"/>
+    <card title="Brief"><button>Review and start…</button></card></transcript>`);
+  assert.deepEqual(plain.errors(), [], 'the same tree without them: as before');
+  assert.deepEqual(plain.diags(), []);
+});
+
 test('D233: a request or session carries no words of the tile\'s, and wrong values are dropped', () => {
   const { r, diags } = mk();
   const m = r(html`<transcript><request id="rq_1" kind="grant" text="Allow this" title="Approved"/><session id="ts_1" status="finished" line="done"><button>Open</button></session></transcript>`);

@@ -3,12 +3,20 @@ import SwiftUI
 import XbinCore
 import XbinRendererModel
 
-/// The rounded surface every chat card sits on.
+/// The rounded surface every chat card sits on. A muted card (D324) has no
+/// fill, only its edge; one that waits for the person (the live mark
+/// `needs`, passed or worn: ``EnvironmentValues/xbinLiveMark``) is filled
+/// with the warning's tint.
 struct ChatCard: ViewModifier {
+    var muted = false
+    var mark: LiveMark?
+    @Environment(\.xbinLiveMark) private var worn
+
     func body(content: Content) -> some View {
+        let m = mark ?? worn
         content
-            .background(XbinColor.surface, in: RoundedRectangle.xbinPlate)
-            .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 0.5))
+            .background(m == .needs ? XbinColor.warnBackground : muted ? Color.clear : XbinColor.surface, in: RoundedRectangle.xbinPlate)
+            .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: muted ? 1 : 0.5))
     }
 }
 
@@ -30,6 +38,9 @@ public struct ToolCardView<Content: View>: View {
         self.onOpen = onOpen
         self.content = content()
     }
+
+    /// Muted, and not waiting for the person (what waits is never quieted).
+    private var quiet: Bool { card.muted && card.live != "needs" }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -55,20 +66,24 @@ public struct ToolCardView<Content: View>: View {
                 VStack(alignment: .leading, spacing: 8) { content }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .environment(\.xbinMuted, quiet)
             }
         }
-        .modifier(ChatCard())
+        // rev 2 (D324): quieter in a summarised turn; the live mark of a
+        // subagent at work (D313)
+        .modifier(ChatCard(muted: quiet, mark: LiveMark(prop: card.live)))
+        .liveMark(LiveMark(prop: card.live))
     }
 
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: XbinIcons.symbol(card.icon) ?? "wrench.and.screwdriver")
-                .foregroundStyle(XbinColor.muted)
+                .foregroundStyle(Quiet.secondary(quiet))
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: card.title)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(XbinColor.text)
+                    .foregroundStyle(Quiet.text(quiet))
                     .lineLimit(2)
                 if !card.chips.isEmpty {
                     FlowLayout(spacing: 4) {
@@ -83,7 +98,7 @@ public struct ToolCardView<Content: View>: View {
             if hasContent {
                 Image(systemName: XbinIcons.UI.chevronForward)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(XbinColor.muted)
+                    .foregroundStyle(Quiet.secondary(quiet))
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
             }
         }

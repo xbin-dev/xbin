@@ -120,6 +120,7 @@ export const jump = guard(async () => {
   const v = s.shown();
   if (v.hasNewer || v.detached) await s.latest();
   w.fromKey = w.toKey = w.anchor = null;
+  w.target = null; // (the end, not a card a view scrolled to: native/ws-chat.js showCard)
   w.jumps++;
   atEnd(w, true);
 });

@@ -292,10 +292,7 @@ extension PresentationSizing where Self == PagePresentationSizing {
 public struct ViewThatFits<Content: View>: _Leaf {
     public init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> Content) {}
 }
-extension Animation {
-    public static func easeInOut(duration: TimeInterval) -> Animation { Animation() }
-    public func repeatForever(autoreverses: Bool = true) -> Animation { self }
-}
+// (Animation's easeInOut and repeatForever: swiftui-stubcheck's State.swift, D324)
 public protocol AccessibilityNotification {}
 extension AccessibilityNotification {
     @MainActor public func post() {}

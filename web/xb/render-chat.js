@@ -12,7 +12,7 @@
  * tile only hears the events it listens to.
  */
 import { css, live } from '/vendor/lit-all.min.js';
-import { html, nothing, own, P, cls, tone, icon, spinner, str, composing } from '/vendor/xb/render-base.js';
+import { html, nothing, own, P, cls, tone, icon, spinner, str, composing, liveClass } from '/vendor/xb/render-base.js';
 import { mdBlocks, tokensOf } from '/vendor/xb/render-markdown.js';
 import { folded, edges, scrollAttr, scrollBase } from '/vendor/xb/render-structure.js';
 import { transcriptEmpty } from '/vendor/xb/render-agent.js';
@@ -73,7 +73,7 @@ function message(n, cx) {
   const menu = acts.length ? (e) => { e.preventDefault(); cx.v.openMenu(acts[0], e.currentTarget); } : null;
   const more = acts.length && (acts[0].c || []).length ? html`<button class="m-more" aria-label="Message actions" aria-haspopup="menu"
     @click=${(e) => { e.stopPropagation(); cx.v.openMenu(acts[0], e.currentTarget); }}>${icon('ellipsis')}</button>` : nothing;
-  return html`<xb-message data-k=${n.k} class=${cls('msg', `m-${role}`, p.queued && 'queued', tap && 'tap')}>
+  return html`<xb-message data-k=${n.k} class=${cls('msg', `m-${role}`, p.queued && 'queued', tap && 'tap', p.muted && 'muted')}>
     ${meta}
     <div class="m-bubble" @click=${tap} @contextmenu=${menu}>${str(p.text) || !files ? body : nothing}${files}</div>
     ${p.queued ? html`<div class="m-q">${icon('clock')}queued</div>` : nothing}
@@ -86,7 +86,7 @@ function thinking(n, cx) {
   const p = P(n);
   const open = !!cx.val(n, 'open', false);
   const label = p.live ? 'Thinking…' : p.seconds != null ? `Thought for ${fmtSecs(p.seconds)}` : 'Thought';
-  return html`<xb-thinking data-k=${n.k} class=${cls('think', p.live && 'live', open && 'open')}>
+  return html`<xb-thinking data-k=${n.k} class=${cls('think', p.live && 'live', open && 'open', p.muted && 'muted')}>
     <button class="th-head" aria-expanded=${open ? 'true' : 'false'} @click=${() => cx.emit(n, 'toggle', { open: !open })}>
       <span class="th-label">${label}</span>${icon('forward', 'th-chev')}</button>
     ${open && p.text ? html`<div class="th-body">${p.text}</div>` : nothing}
@@ -107,7 +107,7 @@ function toolcard(n, cx) {
   const st = STATE[p.state];
   const chips = Array.isArray(p.chips) ? p.chips.filter((c) => c && c.text != null) : [];
   const toggle = () => { if (has) cx.emit(n, 'toggle', { open: !open }); };
-  return html`<xb-toolcard data-k=${n.k} class=${cls('card', 'tool', `s-${p.state || 'none'}`, open && 'open')}>
+  return html`<xb-toolcard data-k=${n.k} class=${cls('card', 'tool', `s-${p.state || 'none'}`, open && 'open', p.muted && 'muted', liveClass(p.live))} data-live=${liveClass(p.live) ? p.live : nothing}>
     <div class="tc-head">
       <button class="tc-main" aria-expanded=${has ? (open ? 'true' : 'false') : nothing} @click=${toggle}>
         <span class="tc-ic">${icon(p.icon || 'wrench')}</span>
@@ -408,6 +408,17 @@ export const CHAT_CSS = css`
   .tc-open .ic { width: 16px; height: 16px; }
   .tc-body { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; }
   .tool.s-error { box-shadow: 0 0 0 1px color-mix(in srgb, var(--xb-danger) 45%, transparent); }
+
+  /* D324: a turn the agent works from a summary of — readable, quieter. Text in the muted colour, what was muted in
+     the subtle one (both 4.5:1 on the panel and the canvas); a bubble and a card lose their fill. A button keeps its
+     own look; a status colour stays what it is (a word says it too). */
+  xb-message.muted, xb-thinking.muted, .card.muted:not(.live-needs) { color: var(--xb-muted); }
+  .muted .m-meta, .muted .m-q, .think.muted .th-head, .think.muted .th-body, .tool.muted:not(.live-needs) .tc-ic, .tool.muted:not(.live-needs) .tc-chev,
+  .wcard.muted:not(.live-needs) .wc-sub, .wcard.muted:not(.live-needs) .wc-note, .wcard.muted:not(.live-needs) .wc-ic:not([class*="tone-"]) { color: var(--xb-subtle); }
+  .m-user.muted .m-bubble { background: none; }
+  .card.muted:not(.live-needs) { background: none; }
+  .tool.muted:not(.live-needs) .tc-title { font-weight: 500; }
+  /* (what waits for the person is never quieted: a muted card with the mark needs is drawn in full, on the tint) */
 
   .appr, .quest { padding: 14px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--xb-accent) 45%, transparent); }
   .appr.settled, .quest.settled { box-shadow: 0 0 0 0.5px var(--xb-separator); }

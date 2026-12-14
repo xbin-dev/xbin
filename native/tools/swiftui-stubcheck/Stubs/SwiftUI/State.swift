@@ -80,6 +80,11 @@ public struct Environment<Value>: DynamicProperty {
 // MARK: Animation
 
 public struct Animation: Sendable { public static let snappy = Animation(), `default` = Animation() }
+// the live mark's line (D324, LiveMark.swift; the app's tile agent strip too)
+extension Animation {
+    public static func easeInOut(duration: TimeInterval) -> Animation { Animation() }
+    public func repeatForever(autoreverses: Bool = true) -> Animation { self }
+}
 public func withAnimation<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result { try body() }
 
 @propertyWrapper

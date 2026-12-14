@@ -1,0 +1,8 @@
+{"v":1,"root":{"k":"r.0","t":"nav","c":[
+  {"k":"r.0.0","t":"screen","p":{"title":"Workspace agent","style":"scroll"},"c":[
+    {"k":"r.0.0.0","t":"card","p":{"live":"work"},"c":[
+      {"k":"r.0.0.0.0","t":"text","p":{"text":"Still starting your workspace agent. Its first start sets it up, and some installs compile it first, so this can take a while. This page keeps trying."}}
+    ]},
+    {"k":"r.0.0.1","t":"composer","p":{"value":"Set the note in Notes to Shopping","placeholder":"Ask for an outcome…","hint":"Your message stays here while the agent starts."},"e":["input"]}
+  ]}
+]}}

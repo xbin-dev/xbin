@@ -73,6 +73,12 @@ export const W = Object.freeze({
   showSummary: 'Show the summary',
   hideSummary: 'Hide the summary',
   staleQuestion: 'Not answered before these turns were summarised.',
+  // the strip's tile agents at work (D313): its pop-over, or the app's sheet (D324)
+  agentsTitle: 'Tile agents of this session',
+  showInConversation: 'Show in conversation',
+  notOpenYet: 'Its session isn’t open yet.',
+  loadingEarlier: 'Loading earlier messages…',
+  cardNotLoaded: 'Its card isn’t in the part of the conversation loaded now.',
   updateToReview: 'Something waits for your approval. Update the app to review it.',
   needsApp: 'That opens in xbin’s own panels: update the app, or use xbin on the web.',
   startFromBrief: 'Start it from the brief.',
@@ -127,6 +133,15 @@ export const compactedLine = (d) => `Earlier turns were summarised${idleCompacte
  * above."
  */
 export const summarisedLine = (d) => (d && d.messages > 0 ? `${compactedLine(d)}. ${W.summarisedNote}` : compactedLine(d));
+
+/** needsWords(n): how the strip says what waits for the person — "needs you", "need you" (D313). */
+export const needsWords = (n) => `${n === 1 ? 'needs' : 'need'} you`;
+/**
+ * agentsSaid({needs, working}): the strip's control for the session's tile
+ * agents in words, what waits first — "1 needs you, 2 working" ('' when
+ * none is active; D313).
+ */
+export const agentsSaid = (c) => [c.needs ? `${c.needs} ${needsWords(c.needs)}` : '', c.working ? `${c.working} working` : ''].filter(Boolean).join(', ');
 
 /** short(model): a model reference as the chip says it — "hosted/big" → "big". */
 export const short = (model) => { const s = String(model || ''); return s.includes('/') ? s.slice(s.lastIndexOf('/') + 1) : s; };

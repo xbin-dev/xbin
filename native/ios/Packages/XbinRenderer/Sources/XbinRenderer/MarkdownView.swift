@@ -84,12 +84,14 @@ struct MarkdownBlocks: View {
 /// One block.
 struct MarkdownBlockView: View {
     let block: MarkdownBlock
+    /// In a muted row (D324): headings and quotes a step quieter.
+    @Environment(\.xbinMuted) private var muted
 
     var body: some View {
         switch block {
         case .heading(let level, let inlines):
             Text(MarkdownText.attributed(inlines, font: MarkdownText.heading(level)))
-                .foregroundStyle(level >= 6 ? XbinColor.muted : XbinColor.text)
+                .foregroundStyle(level >= 6 ? Quiet.secondary(muted) : Quiet.text(muted))
                 .padding(.top, level <= 2 ? 6 : 2)
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let inlines):
@@ -106,7 +108,7 @@ struct MarkdownBlockView: View {
         case .quote(let blocks):
             HStack(alignment: .top, spacing: 10) {
                 RoundedRectangle(cornerRadius: 1.5).fill(XbinColor.border).frame(width: 3)
-                MarkdownBlocks(blocks: blocks, spacing: 8).foregroundStyle(XbinColor.muted)
+                MarkdownBlocks(blocks: blocks, spacing: 8).foregroundStyle(Quiet.secondary(muted))
             }
             .fixedSize(horizontal: false, vertical: true)
         case .table(let table):

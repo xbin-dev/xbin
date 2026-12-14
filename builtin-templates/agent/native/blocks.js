@@ -16,6 +16,12 @@ import { argsShown } from '../model/tool-heads.js';
 
 export const CUT = 1200; // a long result is cut here; the card's ↗ opens all of it
 
+// A row of a turn a compaction summarised (D322) is drawn quieter where the
+// app draws `muted` (vocabulary D324): the row templates below take {muted};
+// the host says which rows (native/ws-chat.js). `m(o)` is the prop's value —
+// absent unless set, so an app before D324 is never sent it.
+const m = (o) => (o && o.muted ? true : nothing);
+
 // isOpen/setOpen keep a card's open state where the web keeps it (the
 // session's ui map), so a streamed token never folds what you opened.
 export const isOpen = (id, dflt) => ctx.app.session.ui.isOpen(id, dflt);
@@ -40,18 +46,18 @@ function blockTpl(b, depth = 0) {
 
 const copyRich = () => { try { return !!native.supports?.('button', 2); } catch { return false; } };
 
-export const thinkTpl = (b) => html`<thinking text=${b.text} ?live=${b.live} seconds=${b.live ? nothing : b.ms ? secs(b.ms) : nothing}
-  open=${isOpen(b.id, b.live)} @toggle=${setOpen(b.id)}/>`;
-export const assistantTpl = (b) => html`<message role="assistant" markdown text=${b.text}>
+export const thinkTpl = (b, o) => html`<thinking text=${b.text} ?live=${b.live} seconds=${b.live ? nothing : b.ms ? secs(b.ms) : nothing}
+  open=${isOpen(b.id, b.live)} @toggle=${setOpen(b.id)} muted=${m(o)}/>`;
+export const assistantTpl = (b, o) => html`<message role="assistant" markdown text=${b.text} muted=${m(o)}>
   <actions><button icon="copy" copy=${b.text} copyFormat=${copyRich() ? 'markdown' : nothing}>Copy</button></actions></message>`;
 export const draftTpl = (b) => html`<message role="assistant" markdown streaming text=${b.text}/>`;
 
-export function noticeTpl(b) {
+export function noticeTpl(b, o) {
   const lines = b.text.split('\n');
   const head = lines[0].replace(/^\[|\]$/g, '').replace(/ — .*$/, '');
   const label = head.split(' · ')[0];
   return html`<toolcard title=${'↵ ' + head} icon=${NOTICE_ICON[label] || 'mail'} family="notice"
-      open=${isOpen(b.id, false)} @toggle=${setOpen(b.id)}>
+      open=${isOpen(b.id, false)} @toggle=${setOpen(b.id)} muted=${m(o)}>
     <text selectable>${lines.slice(1).join('\n')}</text>
   </toolcard>`;
 }
@@ -77,16 +83,22 @@ function argRows(b) {
 // A sandbox call's outcome (model/tool-heads.js outcome) as a chip's tone.
 const OUTCOME_TONE = { ok: 'ok', bad: 'danger', run: 'accent' };
 
-export function toolTpl(b, depth = 0, draw = blockTpl) {
+// the live mark (D313) a subagent's card wears while it works — the agents' colour, as the web kit's — where the app
+// draws `live` (vocabulary D324); absent else
+const working = (on) => (on && liveMarks() ? 'agent' : nothing);
+const liveMarks = () => { try { return !!native.supports?.('toolcard', 2); } catch { return false; } };
+
+export function toolTpl(b, depth = 0, draw = blockTpl, o = {}) {
   const { state, chip } = cardState(b.state);
   const long = b.result && b.result.length > CUT;
   const done = b.result && b.state !== 'running';
   // a sandbox call (▣) says what it came to on the card, and its command inside
   const oc = b.outcome ? [{ text: b.outcome.text, ...(OUTCOME_TONE[b.outcome.tone] ? { tone: OUTCOME_TONE[b.outcome.tone] } : {}) }] : [];
   const chips = [...oc, ...(chip ? [chip] : [])];
+  // (a coding harness's subagent: its blocks inside, at work while it runs)
   return html`<toolcard title=${b.headline} icon=${FAMILY_ICON[b.fam] || 'wrench'} family=${b.fam} state=${state}
       chips=${chips.length ? chips : nothing} open=${isOpen(b.id, false)} @toggle=${setOpen(b.id)}
-      @open=${long ? () => push({ kind: 'call', run: ctx.app.sel, id: b.id }) : nothing}>
+      @open=${long ? () => push({ kind: 'call', run: ctx.app.sel, id: b.id }) : nothing} muted=${m(o)} live=${working(b.kids && state === 'running')}>
     <text style="caption" tone="muted" mono>${b.name}</text>
     ${b.sub ? html`<text mono selectable>${b.sub}</text>` : nothing}
     ${argRows(b)}
@@ -99,7 +111,7 @@ export function toolTpl(b, depth = 0, draw = blockTpl) {
 // A delivered child result starts with "--- #id title (outcome) ---".
 const stripHead = (s) => String(s || '').replace(/^--- #\d+ .*? ---\n/, '');
 
-export function agentTpl(b, depth = 0, draw = blockTpl, { approval = null, open: openIt = null } = {}) {
+export function agentTpl(b, depth = 0, draw = blockTpl, { approval = null, open: openIt = null, muted = false } = {}) {
   const running = b.state === 'running' || b.state === 'approval';
   const open = isOpen(b.id, running);
   const child = b.child || {};
@@ -117,7 +129,7 @@ export function agentTpl(b, depth = 0, draw = blockTpl, { approval = null, open:
   const answer = !running && b.result && !b.result.startsWith('(') ? stripHead(b.result) : '';
   return html`<toolcard title=${title} icon="branch" family="agent" state=${state} chips=${chips}
       open=${open} @toggle=${(e) => { if (e.open && b.childId) ctx.app.session.failed.clear(b.childId); setOpen(b.id)(e); }}
-      @open=${b.childId && openIt ? () => openIt(b.childId) : nothing}>
+      @open=${b.childId && openIt ? () => openIt(b.childId) : nothing} muted=${m({ muted })} live=${working(b.state === 'running')}>
     ${b.task ? html`<text style="footnote" tone="muted" lines=${isOpen(b.id + ':task', false) ? nothing : 3}>${'task: ' + b.task}</text>` : nothing}
     <transcript>
       ${b.blocks ? repeat(b.blocks, (x) => x.id, (x) => draw(x, depth + 1))

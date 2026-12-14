@@ -47,9 +47,13 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
     public var time: String?
     public var files: [ChatFile]
     public var queued: Bool
+    /// Rev 2 (D324): drawn quieter — a turn the agent now works from a
+    /// summary of; still readable (the text in the muted colour, what was
+    /// muted in the subtle one, a bubble without its fill).
+    public var muted: Bool
 
     public init(id: String, role: ChatRole, sender: String? = nil, text: String, markdown: [MarkdownBlock]? = nil,
-                streaming: Bool = false, time: String? = nil, files: [ChatFile] = [], queued: Bool = false) {
+                streaming: Bool = false, time: String? = nil, files: [ChatFile] = [], queued: Bool = false, muted: Bool = false) {
         self.id = id
         self.role = role
         self.sender = sender
@@ -59,6 +63,7 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
         self.time = time
         self.files = files
         self.queued = queued
+        self.muted = muted
     }
 
     /// From a `message` node's props. A markdown message without tokens
@@ -70,7 +75,7 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
             text: p.string("text") ?? "", markdown: blocks.isEmpty ? nil : blocks,
             streaming: p.bool("streaming"), time: ChatFormat.time(p["time"]),
             files: p.objects("files").map { ChatFile(name: Props.text($0["name"]) ?? "", mime: Props.text($0["mime"]) ?? "", src: Props.text($0["src"])) },
-            queued: p.bool("queued"))
+            queued: p.bool("queued"), muted: p.bool("muted"))
     }
 }
 
@@ -80,16 +85,19 @@ public struct ChatThinking: Sendable, Equatable, Identifiable {
     /// Still thinking: shimmers, and reads "Thinking…".
     public var live: Bool
     public var seconds: Double?
+    /// Rev 2 (D324): drawn quieter (its words in the subtle colour).
+    public var muted: Bool
 
-    public init(id: String, text: String, live: Bool = false, seconds: Double? = nil) {
+    public init(id: String, text: String, live: Bool = false, seconds: Double? = nil, muted: Bool = false) {
         self.id = id
         self.text = text
         self.live = live
         self.seconds = seconds
+        self.muted = muted
     }
 
     public init(id: String, props p: Props) {
-        self.init(id: id, text: p.string("text") ?? "", live: p.bool("live"), seconds: p.number("seconds"))
+        self.init(id: id, text: p.string("text") ?? "", live: p.bool("live"), seconds: p.number("seconds"), muted: p.bool("muted"))
     }
 
     /// "Thinking…", "Thought for 4s", "Thought for 1m 5s" or "Thought".
@@ -125,15 +133,22 @@ public struct ChatToolCard: Sendable, Equatable, Identifiable {
     public var family: String?
     public var state: ToolState?
     public var chips: [ChatChip]
+    /// Rev 2 (D324): drawn quieter — no fill, the title in the muted colour.
+    public var muted: Bool
+    /// Rev 2 (D324): its live mark (D313) — `work`, `agent` or `needs`
+    /// (``XbinLive``); nil: none.
+    public var live: String?
 
     public init(id: String, title: String, icon: String? = nil, family: String? = nil, state: ToolState? = nil,
-                chips: [ChatChip] = []) {
+                chips: [ChatChip] = [], muted: Bool = false, live: String? = nil) {
         self.id = id
         self.title = title
         self.icon = icon
         self.family = family
         self.state = state
         self.chips = chips
+        self.muted = muted
+        self.live = XbinLive.mark(live)
     }
 
     public init(id: String, props p: Props) {
@@ -142,7 +157,8 @@ public struct ChatToolCard: Sendable, Equatable, Identifiable {
                   chips: p.objects("chips").compactMap { c in
                       guard let t = Props.text(c["text"]) else { return nil }
                       return ChatChip(text: t, tone: XbinTone(Props.text(c["tone"])))
-                  })
+                  },
+                  muted: p.bool("muted"), live: p.nonEmpty("live"))
     }
 }
 

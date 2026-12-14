@@ -408,6 +408,55 @@ test('D233: an empty transcript shows its empty slot, and a suggestion reports i
   await ctx.close();
 });
 
+// D324: a summarised turn drawn quieter (`muted`) and the live marks (`live`): the rows keep their words, readable at
+// 4.5:1 or more on what they are drawn on in both themes, and the cards wear their mark beside their words.
+test('D324: muted rows are quieter and still 4.5:1; live marks on cards and tool cards', { skip }, async () => {
+  const { p, ctx, errors } = await page();
+  await p.goto(`${base}/vendor/xb/fixture.html`);
+  await p.waitForFunction(() => window.xbnFixture);
+  await p.evaluate((t) => window.xbnFixture.load(t), fixtureTree('workspace-agent-summarised'));
+  const root = p.locator('xb-view');
+  assert.equal(await root.locator('xb-message.muted').count(), 2, 'a message each way');
+  assert.equal(await root.locator('xb-thinking.muted').count(), 1);
+  assert.equal(await root.locator('xb-toolcard.muted').count(), 1);
+  assert.equal(await root.locator('xb-card.muted').count(), 1);
+  assert.equal(await root.locator('xb-message:not(.muted)').count(), 2, 'the newest turn in full');
+  assert.deepEqual(await root.locator('[data-live]').evaluateAll((es) => es.map((e) => `${e.localName}:${e.dataset.live}`)),
+    ['xb-card:needs', 'xb-card:agent', 'xb-toolcard:agent', 'xb-card:work', 'xb-toolcard:work', 'xb-toolcard:needs']);
+  assert.equal(await root.locator('xb-toolcard', { hasText: 'Hide the summary' }).count(), 1, 'the summary folded under the line, opened');
+  const measure = () => root.evaluate((view) => {
+    const sr = view.shadowRoot;
+    const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; };
+    const lum = ({ r, g, b }) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const bg = (e) => { for (let x = e; x; x = x.parentElement || x.getRootNode().host) { const c = rgb(getComputedStyle(x).backgroundColor); if (c.a > 0.5) return c; } return { r: 255, g: 255, b: 255 }; };
+    const ratio = (e) => { const a = lum(rgb(getComputedStyle(e).color)), b = lum(bg(e)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+    const pick = { user: 'xb-message.muted.m-user .m-text', answer: 'xb-message.muted.m-assistant .m-bubble', thought: 'xb-thinking.muted .th-head',
+      tool: 'xb-toolcard.muted .tc-title', card: 'xb-card.muted .wc-title', sub: 'xb-card.muted .wc-sub', meta: 'xb-message.muted .m-meta',
+      normal: 'xb-message:not(.muted).m-assistant .m-bubble' };
+    return Object.fromEntries(Object.entries(pick).map(([k, sel]) => { const e = sr.querySelector(sel); return [k, e ? { ratio: Math.round(ratio(e) * 100) / 100, color: getComputedStyle(e).color } : null]; }));
+  });
+  for (const theme of ['light', 'dark']) {
+    await root.evaluate((v, t) => v.setAttribute('theme', t), theme);
+    await p.waitForTimeout(50);
+    const c = await measure();
+    const low = Object.entries(c).filter(([, v]) => !v || v.ratio < 4.5);
+    assert.deepEqual(low, [], `[${theme}] every muted text 4.5:1 or more: ${JSON.stringify(c)}`);
+    assert.notEqual(c.answer.color, c.normal.color, `[${theme}] and visibly quieter than the newest turn`);
+  }
+  // the mark: a line along the top edge (work: the accent; agent: the agents' colour), a rule down the leading edge on
+  // the warning's tint (needs) — beside the words, never instead of them
+  const marks = await root.evaluate((view) => {
+    const sr = view.shadowRoot;
+    const one = (sel) => { const e = sr.querySelector(sel); const b = getComputedStyle(e, '::before'); return { line: b.content !== 'none' && b.height === '2px', bg: getComputedStyle(e).backgroundColor, text: e.textContent.trim().slice(0, 30) }; };
+    return { needs: one('xb-card[data-live="needs"]'), agent: one('xb-card[data-live="agent"]'), work: one('xb-card[data-live="work"]') };
+  });
+  assert.ok(marks.agent.line && marks.work.line, 'a line on the cards at work');
+  assert.ok(!marks.needs.line, 'no moving line on what waits');
+  assert.ok(marks.needs.text && marks.agent.text, 'each keeps its words');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('message thumbnails open the image preview', { skip }, async () => {
   const { p, ctx, errors } = await page();
   await p.goto(`${base}/vendor/xb/fixture.html`);

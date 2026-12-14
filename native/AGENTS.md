@@ -1310,6 +1310,11 @@ conversations use hack/fakeopenai's phrases ("Set the note in <tile> to
 ID, VoiceOver's own speech (the tests read labels, traits and order), and
 an open iPhone Duo (Book, Open: no test can set the pose, see "The iPhone
 Duo" below) — a closed one runs every test with `XBIN_DUO=1`.
+`XbinWorkspaceAgentParityTests` (D324, the same e2e xbind): a session
+compacted by the person's /compact — the summarised turns read again, the
+line's second sentence, Show the summary; the composer's "/" palette and
+/help drawn with nothing sent — and a tile agent at work: the bar's control,
+its sheet, Show in conversation (`parity-<light|dark>-NN-<what>.png`).
 `XbinWorkspaceAgentFollowupsTests` (D253, demo `followups`: the
 start-words corpus): a start's pickers (where each value came from, a pick
 of the person's own, another coding agent's defaults and sign-in line, a

@@ -1,0 +1,21 @@
+{
+  "about": "the bar's control for a workspace agent session's tile agents (D313, D324): what waits first, then what works, and the sheet it opens — a `card` a tile agent with its live mark (`live` needs, agent), its words, Answer or Open, and Show in conversation",
+  "self": "xbin/wsagent",
+  "now": "2026-12-14T08:12:00Z",
+  "agent": true,
+  "routes": {
+    "GET /api/xbin/wsagent/ws/agents": {
+      "json": {
+        "needs": 1,
+        "working": 1,
+        "agents": [
+          {"id": 8, "tile": "Invoices", "harness": "Claude Code", "word": "waiting for you", "waits": true, "line": "Asks: may I run the export tests?", "note": "Only you can answer."},
+          {"id": 7, "tile": "Team calendar", "harness": "Codex", "word": "working 4:10", "waits": false, "line": "Writing sync_test.go — 3 of 5 cases pass"}
+        ]
+      }
+    }
+  },
+  "interactions": [
+    {"select": "toolbar button[label=\"1 needs you, 1 working\"]", "type": "tap", "note": "the control opens the session's tile agents"}
+  ]
+}
