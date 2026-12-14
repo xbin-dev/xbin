@@ -70,21 +70,28 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             show.tap()
             e.expect(e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Hide the summary")).firstMatch, 15, "Hide the summary")
             shot("summary-open")
-            // every asking turn is in the conversation's tree — the summarised ones too (before D324 the view showed them
-            // not: one of the four)
+            // every asking turn is in the conversation — the summarised ones too (before D324 the view showed them not:
+            // one of the four). Counted as the conversation is read up, each by its place in the conversation's content:
+            // a lazy list holds only some of them at a time on a small screen (a closed iPhone Duo held three).
             let asks = e.app.staticTexts.matching(NSPredicate(format: "label == %@", Self.ask))
-            XCTAssertTrue(e.until(20) { asks.count >= 4 }, "the summarised turns are in the conversation: \(asks.count) of 4")
-            // read up to them: a swipe down on what is in view scrolls the conversation back (a drag at the sheet's own
-            // top would move the sheet), until the person's first ask is on screen
-            let window = e.app.windows.firstMatch.frame
-            for _ in 0..<10 {
-                if asks.element(boundBy: 0).isHittable { break }
-                // (a text in the middle of the sheet: never one off screen, which XCUITest would scroll back into view)
-                guard let inView = e.app.staticTexts.allElementsBoundByIndex.first(where: {
-                    $0.isHittable && $0.frame.midY > window.height * 0.35 && $0.frame.midY < window.height * 0.7
-                }) else { break }
-                inView.swipeDown()
+            let conversation = Self.conversation(e, around: line)
+            let content = conversation.children(matching: .other).firstMatch
+            var seen = Set<Int>()
+            func note() {
+                let top = content.frame.minY
+                for a in asks.allElementsBoundByIndex where a.exists { seen.insert(Int((a.frame.minY - top).rounded())) }
             }
+            _ = e.until(20) { asks.count >= 1 }
+            note()
+            // read up to them: flicks on the conversation itself (a drag at the sheet's own top would move the sheet),
+            // until the person's first ask is on screen
+            for _ in 0..<10 {
+                if asks.element(boundBy: 0).isHittable, asks.element(boundBy: 0).frame.minY > conversation.frame.minY { break }
+                conversation.swipeDown(velocity: .slow)
+                _ = e.until(1) { false }
+                note()
+            }
+            XCTAssertGreaterThanOrEqual(seen.count, 4, "the summarised turns are in the conversation: \(seen.count) of 4")
             XCTAssertTrue(asks.element(boundBy: 0).isHittable, "the first, summarised turn is on screen")
             shot("summarised-turns")
 
@@ -167,6 +174,16 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
         if !session.isEmpty { await server.end(session) }
     }
 
+    /// The conversation's scroll view: the one holding `element` (found
+    /// once, by where it is — a lazy list drops a row from the tree as it
+    /// scrolls out).
+    @MainActor
+    static func conversation(_ e: E2E, around element: XCUIElement) -> XCUIElement {
+        let f = element.frame
+        let at = e.app.scrollViews.allElementsBoundByIndex.lastIndex { $0.frame.contains(CGPoint(x: f.midX, y: f.midY)) } ?? 0
+        return e.app.scrollViews.element(boundBy: at)
+    }
+
     /// The person's /compact, as the view's command sends it (the agent's
     /// own route), and its step in the journal.
     @MainActor
@@ -234,11 +251,7 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             shot("opened")
             // read up to them: flicks down on the conversation itself (the view loads the summarised pages as the
             // reader nears its top) until both are on screen — never one more: at its top a pull lowers the sheet
-            // (found once, by where the line is: a lazy list drops the line from the tree as it scrolls out)
-            let line = e.containing(Self.line).frame
-            let views = e.app.scrollViews.allElementsBoundByIndex
-            let at = views.lastIndex { $0.frame.contains(CGPoint(x: line.midX, y: line.midY)) } ?? 0
-            let conversation = e.app.scrollViews.element(boundBy: at)
+            let conversation = Self.conversation(e, around: e.containing(Self.line))
             let first = e.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Set the note in apps/note")).firstMatch
             for _ in 0..<16 {
                 if request.exists, request.isHittable, card.exists, card.isHittable { break }
@@ -252,7 +265,6 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
                 shot("not-reached")
             }
             XCTAssertTrue(request.exists && request.isHittable, "the decided request of the summarised turn is on screen")
-            XCTAssertTrue(card.exists, "the tile agent's card of the summarised turn")
             XCTAssertFalse(e.app.buttons["agent-review:\(done)"].exists, "decided: nothing to review")
             shot("quiet-cards")
             // …and down to the tile agent's card of the same summarised turn

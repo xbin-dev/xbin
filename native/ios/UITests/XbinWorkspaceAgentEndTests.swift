@@ -283,14 +283,20 @@ extension E2E {
         }
     }
 
-    /// Scrolls the agent's transcript (up, from the newest) until `element`
-    /// can be tapped.
+    /// Scrolls the agent's transcript until `element` can be tapped: up,
+    /// from the newest — or down, once the element is known to lie below
+    /// what shows (a small screen: a closed iPhone Duo's card was taller
+    /// than the view, and the drags up reached the transcript's top and
+    /// pulled the sheet down).
     func wsRevealInTranscript(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         var tries = 0
+        let window = app.windows.firstMatch.frame
         while !(element.exists && element.isHittable), tries < 14 {
             if tries == 0, element.waitForExistence(timeout: 30), element.isHittable { break }
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
+            let below = element.exists && !element.frame.isEmpty && element.frame.midY > window.midY
+            let (a, b): (CGFloat, CGFloat) = below ? (0.7, 0.35) : (0.35, 0.7)
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: a))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: b)))
             tries += 1
         }
         if !(element.exists && element.isHittable) { print("xbin-e2e: \(element) not in reach:\n\(app.debugDescription)"); shot("fail-reveal-\(line)") }
