@@ -755,6 +755,18 @@ err = llm.ReadSSE(resp.Body, func(_ string, data []byte) error {
   usage)` in USD (per million tokens; `CachedIn` prices cached input).
 - **Errors**: `llm.WriteError(w, status, llm.Error{…})` answers in OpenAI's
   shape, `llm.ParseError(body)` reads one.
+- **Rate limits** (D333) — the rule xbind's LLM connector and the `llm-gw`
+  tile hold a call by, for a client or proxy of your own:
+  `llm.Throttled(status, header, body)` reports a short-term rate limit (a
+  `429`, or a `503`/`529` with `Retry-After`, unless the body says a
+  used-up quota or balance, or a request too large for the limit —
+  `llm.HardLimit(body)`); `llm.RetryAfter(header, now)` is the wait it
+  states (`Retry-After` in seconds or as a date, `retry-after-ms`,
+  `x-ratelimit-reset-tokens`/`-requests`); `llm.Backoff(n, jitter)` the
+  wait when it states none (1, 2, 4, 8, 15, then 30 s, less up to a fifth
+  by `jitter`). `llm.HeldHeader` (`X-XBin-LLM-Held`) is the answer header
+  that says a call was held — `llm.ParseHeld(v)` reads it, `llm.HeldValue`
+  writes it.
 
 ### An LLM key for a coding tool — `xbin.LLMKeyFor`
 

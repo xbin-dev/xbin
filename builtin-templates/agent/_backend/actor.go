@@ -710,7 +710,7 @@ func (e *Engine) modelStep(ctx context.Context, ts *turnState) (LLMReply, bool) 
 			e.failTurn(ctx, ts, llmStopWords(err, try+1))
 			return LLMReply{}, false
 		}
-		note := fmt.Sprintf("The model's provider failed (%s): trying again in %s — try %d of %d.", flatClip(err.Error(), 160), wait, try+2, len(turnRetryWaits)+1)
+		note := heldNote(err, wait, try)
 		_ = e.fenced(func(t *DB) error {
 			e.emitStep(t, ts.root, t.journal(run.ID, "note", map[string]string{"text": note}))
 			return nil
@@ -786,6 +786,9 @@ func (e *Engine) recordAssistant(ts *turnState, reply LLMReply, calls []toolCall
 		}
 		if reply.Effort != "" {
 			call["effort"] = reply.Effort // what the LLM connector sent the model (X-XBin-LLM-Effort, D249)
+		}
+		if reply.HeldMs > 0 || reply.HeldTries > 1 { // the connector held it for a rate limit or a slot (X-XBin-LLM-Held, D333)
+			call["heldMs"], call["heldTries"] = reply.HeldMs, reply.HeldTries
 		}
 		t.journal(run.ID, "llm_call", call)
 		e.emitRun(t, run.ID)

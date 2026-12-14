@@ -190,7 +190,7 @@ func ResponsesViaChatWith(ctx context.Context, plane Connector, w http.ResponseW
 		}
 	}
 	said()
-	call := Call{Target: t, Path: sdkllm.PathChat, Body: chat, Header: h, Sink: usageSink, Answer: answer}
+	call := Call{Target: t, Path: sdkllm.PathChat, Body: chat, Header: h, Sink: usageSink, Answer: answer, Hold: opt.Hold}
 	var over string
 	refused, named := false, false // the upstream refused the reasoning sent back; its refusal named the field
 	withhold := func(replay bool) func(int, []byte) bool {

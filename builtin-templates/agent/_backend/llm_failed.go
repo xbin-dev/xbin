@@ -26,6 +26,32 @@ type llmFailed struct {
 	Status int
 	// Transient: worth another try later (llmTransient).
 	Transient bool
+	// Held, HeldTries: the connector already held the call for a rate limit
+	// (or a slot) this long, asking the provider so many times, before it
+	// answered this refusal (X-XBin-LLM-Held, D333).
+	Held      time.Duration
+	HeldTries int
+}
+
+// heldNote is the transcript's note before the turn makes again a call
+// that failed with err after try tries: said in plain words when the
+// connector had already held it for a rate limit, so it doesn't read as a
+// first failure.
+func heldNote(err error, wait time.Duration, try int) string {
+	var f *llmFailed
+	if errors.As(err, &f) && f.Held > 0 && strings.Contains(err.Error(), "xbin_llm_busy") {
+		return fmt.Sprintf("Too many model calls were in flight for the same person: xbin's connector already held this one for %s waiting for one of them to end (%s). Trying again in %s — try %d of %d.",
+			f.Held.Round(time.Second), flatClip(err.Error(), 160), wait, try+2, len(turnRetryWaits)+1)
+	}
+	if errors.As(err, &f) && f.Held > 0 {
+		asked := ""
+		if f.HeldTries > 0 {
+			asked = fmt.Sprintf(" and asked the provider %d times", f.HeldTries)
+		}
+		return fmt.Sprintf("The model's provider is rate-limiting this workspace: xbin's connector already held the call for %s%s before giving up (%s). Trying again in %s — try %d of %d.",
+			f.Held.Round(time.Second), asked, flatClip(err.Error(), 160), wait, try+2, len(turnRetryWaits)+1)
+	}
+	return fmt.Sprintf("The model's provider failed (%s): trying again in %s — try %d of %d.", flatClip(err.Error(), 160), wait, try+2, len(turnRetryWaits)+1)
 }
 
 func (f *llmFailed) Error() string { return f.err.Error() }

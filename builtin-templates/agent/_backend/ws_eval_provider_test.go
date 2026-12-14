@@ -49,6 +49,31 @@ func TestWsEvalProviderFailureRetries(t *testing.T) {
 		t.Fatalf("the transcript's notes of the retries:\n%s", got)
 	}
 
+	// a rate limit xbin's connector already held for its whole hold (D333): the note says so in plain words,
+	// not as a first failure; the answer that comes after records how long its own call was held
+	n = 0
+	f.on(forRun(s.Run, lastUser("how many users")), func(LLMRequest) (LLMReply, error) {
+		if n++; n == 1 {
+			e := bad(429, `{"error":{"code":"tpm","message":"token rate limit (1000000/min) reached","type":"rate_limit_exceeded"}}`)
+			e.(*llmFailed).Held, e.(*llmFailed).HeldTries = 3*time.Minute, 11
+			return LLMReply{}, e
+		}
+		return LLMReply{Msg: wireMsg{Role: "assistant", Content: "Four users."}, HeldMs: 2000, HeldTries: 2}, nil
+	})
+	fx.say(t, s, "how many users are there?")
+	fx.idle(t, s)
+	if got := fx.lastAssistant(t, s); got != "Four users." || n != 2 {
+		t.Fatalf("after a held rate limit: answer %q after %d calls", got, n)
+	}
+	if got := notes(); !strings.Contains(got, "rate-limiting this workspace: xbin's connector already held the call for 3m0s and asked the provider 11 times before giving up") ||
+		!strings.Contains(got, "token rate limit") {
+		t.Fatalf("the note of a held rate limit:\n%s", got)
+	}
+	calls := dbStrings(t, fx.ag.db, `SELECT detail FROM steps WHERE run_id=? AND kind='llm_call' ORDER BY seq`, s.Run)
+	if last := calls[len(calls)-1]; !strings.Contains(last, `"heldMs":2000`) || !strings.Contains(last, `"heldTries":2`) {
+		t.Fatalf("the model call's step doesn't record its hold: %s", last)
+	}
+
 	// a provider that stays down: a bounded number of tries, then the turn stops — saying what was tried,
 	// that nothing is lost, and who can look
 	n = 0

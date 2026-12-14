@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -64,7 +65,11 @@ func (s *Service) apiCall(path string) http.HandlerFunc {
 			ref.write(w)
 			return
 		}
-		release, ref := s.enter(snap, c)
+		// a caller at its cap waits for a slot, in arrival order, for up to the hold (D333)
+		release, waited, ref := s.enter(r.Context(), snap, c, snap.hold)
+		if waited > 0 { // on whatever answers it: a refusal of the connector's own too
+			w.Header().Set(sdkllm.HeldHeader, sdkllm.HeldValue(waited, 0))
+		}
 		if ref != nil {
 			ref.write(w)
 			return
@@ -146,6 +151,11 @@ func (s *Service) apiCall(path string) http.HandlerFunc {
 		if a := r.Header.Get("Accept"); a != "" {
 			h.Set("Accept", a)
 		}
+		// a short-term refusal of the upstream is held and the call made again, for what is left of the hold (D333)
+		var hold *Hold
+		if snap.hold > 0 {
+			hold = &Hold{Budget: max(snap.hold-waited, 0), Held: waited, Model: model}
+		}
 		start := s.now()
 		if path == sdkllm.PathResponses && u.ResponsesVia != ViaUpstream {
 			// an upstream without a Responses API is served by translation (translate.go, D244). An explicit
@@ -154,18 +164,23 @@ func (s *Service) apiCall(path string) http.HandlerFunc {
 			// only once such a call has worked: a refusal alone is something a caller can provoke.
 			translate, probed := u.ResponsesVia == ViaChat, false
 			if !translate && !s.wires.isChatOnly(t, model, start) {
-				res := s.plane.Relay(r.Context(), w, Call{Target: t, Path: path, Body: out, Header: h, Sink: usageSink, Answer: answer, Withhold: routeMissing})
+				res := s.plane.Relay(r.Context(), w, Call{Target: t, Path: path, Body: out, Header: h, Sink: usageSink, Answer: answer, Withhold: routeMissing, Hold: hold})
 				if !res.Withheld {
 					s.account(c, u, model, name, res, len(out))
 					s.logCall(c, name, res, s.now().Sub(start))
 					return
 				}
-				probed = true // nothing was generated and nothing answered: the call is made again, and metered once
+				// nothing was generated and nothing answered: the call is made again, and metered once; what
+				// the first ask was held for is spent from the hold
+				probed = true
+				if hold != nil && res.Held > hold.Held {
+					hold = &Hold{Budget: max(hold.Budget-(res.Held-hold.Held), 0), Held: res.Held, Model: model}
+				}
 			}
 			// what this caller found this upstream's model refusing (replay.go): one caller's requests never
 			// change what another sends
 			tag, who := mintTag(t, model), replayCaller(c)
-			xo := XlateOptions{Effort: eff, NoReplay: s.noReplay.refused(tag, who), Refused: func(field string) {
+			xo := XlateOptions{Effort: eff, NoReplay: s.noReplay.refused(tag, who), Hold: hold, Refused: func(field string) {
 				// only a refusal that named the field, with the call then working without it
 				s.noReplay.remember(u.Name, model, tag, who, field, s.now())
 				s.log.Info("llm: upstream refused the reasoning sent back to this model; this caller's translated calls send none until reset",
@@ -188,7 +203,7 @@ func (s *Service) apiCall(path string) http.HandlerFunc {
 			}
 			return
 		}
-		res := s.plane.Relay(r.Context(), w, Call{Target: t, Path: path, Body: out, Header: h, Sink: usageSink, Answer: answer})
+		res := s.plane.Relay(r.Context(), w, Call{Target: t, Path: path, Body: out, Header: h, Sink: usageSink, Answer: answer, Hold: hold})
 		s.account(c, u, model, name, res, len(out))
 		s.logCall(c, name, res, s.now().Sub(start))
 	}
@@ -228,33 +243,118 @@ func callerKey(c Caller) string {
 	return "component:" + c.Component
 }
 
-// enter takes one of c's slots among its calls in flight, or refuses with
-// 429 when the caller already has as many as the workspace allows one
-// caller (Settings.Concurrency). release gives the slot back.
-func (s *Service) enter(snap *snapshot, c Caller) (release func(), ref *refusal) {
+// enter takes one of c's slots among its calls in flight. A caller that
+// has as many as the workspace allows one caller (Settings.Concurrency)
+// waits for one, in arrival order, for up to budget (D333: the hold) —
+// then, or at once with no budget, it is refused with 429. waited is how
+// long it waited; release gives the slot back (to the next call waiting
+// for one).
+func (s *Service) enter(ctx context.Context, snap *snapshot, c Caller, budget time.Duration) (release func(), waited time.Duration, ref *refusal) {
 	key := callerKey(c)
 	s.flightMu.Lock()
-	defer s.flightMu.Unlock()
 	if s.flight == nil {
-		s.flight = map[string]int{}
+		s.flight, s.flightQ = map[string]int{}, map[string][]*slotWaiter{}
 	}
-	if s.flight[key] >= snap.concurrency {
-		ref := refuse(http.StatusTooManyRequests, "xbin_llm_busy",
-			"too many LLM calls at once: "+strconv.Itoa(s.flight[key])+" of yours are in flight, and this workspace allows one caller "+strconv.Itoa(snap.concurrency)+" — wait for one to end")
-		ref.header = http.Header{"Retry-After": {"1"}}
-		return nil, ref
+	if s.flight[key] < snap.concurrency && len(s.flightQ[key]) == 0 {
+		s.flight[key]++
+		s.flightMu.Unlock()
+		return s.releaser(key), 0, nil
 	}
-	s.flight[key]++
+	if budget <= 0 {
+		n := s.flight[key]
+		s.flightMu.Unlock()
+		return nil, 0, busy(n, snap.concurrency, 0)
+	}
+	wt := &slotWaiter{ready: make(chan struct{})}
+	s.flightQ[key] = append(s.flightQ[key], wt)
+	s.flightMu.Unlock()
+	clock := s.holdClock()
+	start := clock.Now()
+	timer, stop := clock.After(budget)
+	defer stop()
+	gone := false
+	select {
+	case <-wt.ready:
+		return s.releaser(key), clock.Now().Sub(start), nil
+	case <-ctx.Done():
+		gone = true
+	case <-timer:
+	}
+	waited = clock.Now().Sub(start)
+	s.flightMu.Lock()
+	if wt.got { // a slot came as the wait ended
+		s.flightMu.Unlock()
+		release = s.releaser(key)
+		if !gone {
+			return release, waited, nil
+		}
+		release()
+	} else {
+		if q := s.flightQ[key]; len(q) > 0 {
+			s.flightQ[key] = slices.DeleteFunc(q, func(x *slotWaiter) bool { return x == wt })
+		}
+		if len(s.flightQ[key]) == 0 {
+			delete(s.flightQ, key)
+		}
+		n := s.flight[key]
+		s.flightMu.Unlock()
+		if !gone {
+			return nil, waited, busy(n, snap.concurrency, waited)
+		}
+	}
+	return nil, waited, refuse(499, "xbin_llm_canceled", "the call was cancelled")
+}
+
+// slotWaiter is a call waiting for one of its caller's slots (enter).
+type slotWaiter struct {
+	ready chan struct{} // closed when a slot is handed to it
+	got   bool
+}
+
+// releaser gives back one slot of key's: to the earliest call waiting for
+// one while the cap in force allows, else to nobody. Once.
+func (s *Service) releaser(key string) func() {
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			s.flightMu.Lock()
-			if s.flight[key]--; s.flight[key] <= 0 {
+			defer s.flightMu.Unlock()
+			s.flight[key]--
+			limit := s.snap.Load().concurrency
+			for q := s.flightQ[key]; len(q) > 0 && s.flight[key] < limit; q = s.flightQ[key] {
+				s.flightQ[key] = q[1:]
+				q[0].got = true
+				s.flight[key]++
+				close(q[0].ready)
+			}
+			if len(s.flightQ[key]) == 0 {
+				delete(s.flightQ, key)
+			}
+			if s.flight[key] <= 0 {
 				delete(s.flight, key)
 			}
-			s.flightMu.Unlock()
 		})
-	}, nil
+	}
+}
+
+// busy is the refusal of a call whose caller has n calls in flight at a cap
+// of limit, after it waited for one to end.
+func busy(n, limit int, waited time.Duration) *refusal {
+	msg := "too many LLM calls at once: " + strconv.Itoa(n) + " of yours are in flight, and this workspace allows one caller " + strconv.Itoa(limit) + " — wait for one to end"
+	if waited > 0 {
+		msg = "too many LLM calls at once: " + strconv.Itoa(n) + " of yours stayed in flight for the " + waited.Round(time.Second).String() +
+			" this call waited, and this workspace allows one caller " + strconv.Itoa(limit) + " — wait for one to end"
+	}
+	ref := refuse(http.StatusTooManyRequests, "xbin_llm_busy", msg)
+	ref.header = http.Header{"Retry-After": {"1"}}
+	return ref
+}
+
+func (s *Service) holdClock() holdClock {
+	if s.clock != nil {
+		return s.clock
+	}
+	return wallClock{}
 }
 
 // keyRefusal answers a call whose upstream key can't be had.
@@ -360,6 +460,9 @@ func (s *Service) logCall(c Caller, name string, res Outcome, took time.Duration
 		"in", res.Usage.InputTokens, "out", res.Usage.OutputTokens, "ms", took.Milliseconds()}
 	if c.Label != "" {
 		args = append(args, "key", c.Label)
+	}
+	if res.Held > 0 || res.Tries > 1 { // held for a rate limit, or for a slot (D333)
+		args = append(args, "heldMs", res.Held.Milliseconds(), "tries", res.Tries)
 	}
 	switch {
 	case res.Canceled:

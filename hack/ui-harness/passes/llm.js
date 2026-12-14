@@ -255,6 +255,38 @@ async function llm(browser) {
     await admin.locator('form[data-concurrency] input').fill('8');
     await admin.locator('[data-save-concurrency]').click();
     await until(async () => (await cfg()).concurrency === 8, 'calls at once is 8 again');
+    // how long a rate-limited call is held (D333): seconds, 0 off, empty the default
+    const hold = admin.locator('form[data-hold] input');
+    check((await hold.inputValue()) === '180', `rate limits: the field shows the default, 180 (${await hold.inputValue()})`);
+    await hold.fill('90');
+    await admin.locator('[data-save-hold]').click();
+    await admin.locator('[data-saved=hold]').waitFor({ timeout: 10000 });
+    check((await cfg()).rateLimitHold === 90, 'rate limits: 90 s is saved');
+    await hold.fill('0');
+    await admin.locator('[data-save-hold]').click();
+    await until(async () => (await cfg()).rateLimitHold === 0, 'rate limits: 0 turns holding off');
+    check((await hold.inputValue()) === '0', 'rate limits: off reads 0');
+    await hold.fill('');
+    await admin.locator('[data-save-hold]').click();
+    await until(async () => (await cfg()).rateLimitHold === 180, 'rate limits: empty is the default again');
+    // a model whose calls wait at its gate for a rate limit: the provider's row says how many and until when (the
+    // gate's state is put into one answer here — what xbind's own answer carries is internal/llm's TestHoldGateNoHerd)
+    const gated = async (route) => {
+      if (route.request().method() !== 'PUT') return route.continue();
+      const res = await route.fetch();
+      const j = await res.json();
+      j.upstreams = (j.upstreams ?? []).map((u) => (u.name === UP ? { ...u, holds: [{ model: MODEL, waiting: 3, until: '2026-12-14T12:00:02Z' }] } : u));
+      return route.fulfill({ response: res, json: j });
+    };
+    await A.page.route('**/api/xbin/llm/config', gated);
+    await hold.fill('180');
+    await admin.locator('[data-save-hold]').click();
+    const held = A.page.locator(`bx-llm-upstreams [data-hold="${MODEL}"]`);
+    await held.waitFor({ timeout: 10000 });
+    await A.page.unroute('**/api/xbin/llm/config', gated);
+    check(new RegExp(`^${MODEL}: rate limited, 3 calls wait until \\d{1,2}[:.]\\d{2}`).test((await held.innerText()).trim()),
+      `a provider whose model's calls are held says so under its row (${(await held.innerText()).trim()})`);
+    await shotEl(A.page, `bx-llm-upstreams tr[data-upstream=${UP}] + tr`, `llm-provider-held-${THEME}`);
     const base = await used('dev1'); // counts from an earlier run today stay: limits are set relative to them
     const quotas = admin.locator('bx-llm-quotas');
     const setQuota = async (subject, fields, action) => {

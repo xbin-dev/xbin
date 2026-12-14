@@ -647,6 +647,11 @@ type LLMReply struct {
 	Effort        string `json:",omitempty"`
 	ReplayRefused string `json:",omitempty"`
 	ReplayBack    bool   `json:",omitempty"`
+	// HeldMs, HeldTries: how long xbin's LLM connector held the call for a
+	// rate limit (or a slot) before it answered, and how many times it asked
+	// the provider (X-XBin-LLM-Held, D333); 0 when it wasn't held.
+	HeldMs    int64 `json:",omitempty"`
+	HeldTries int   `json:",omitempty"`
 }
 
 // thinkEdge is the whitespace a leading <think> block came with: before it,

@@ -3,7 +3,7 @@
 # files change without a version bump; regenerate with UPDATE_TILE_VERSIONS=1 (see the test).
 chat 6 sha256:be8799fd1e6f72f2dec0bd8309fe703b383b37c6d4bf81edb0deae60c4589a0c
 egress-approver 6 sha256:ecf286db108fdb75095470ef17d80996c24506fd7fc97239fd1a82590168263e
-llm-gw 13 sha256:3dfee82d7e40726f4414bd67e3218c5a1349afc7e1f16a678977a23fb5f6d146
+llm-gw 14 sha256:b61f255c689803c085384b8447f68f8c8049797f081b1c8beec63f7e3d2ff239
 prometheus-viewer 6 sha256:7cf63647359baf7571d08fd8e4ff7c0832fcdabd49a3b23f954a23e8de06d38e
 s3-archiver 6 sha256:02eaf1f3a184af97b6a1684883dc84b163dd7d994395d6b60625da59f063cf82
 sandbox-terminal 15 sha256:3fb7486bd2ee9dbdaf66bf0fedae809a3f73d4d9dbf1a25019f719873fdbd895

@@ -65,6 +65,13 @@ type Call struct {
 	// written to w and Outcome.Withheld is set (the caller makes the call
 	// another way). Bounded like every refusal (maxErrorBody).
 	Withhold func(status int, body []byte) bool
+	// Hold, when set, holds a short-term refusal of the upstream — a rate
+	// limit — and makes the call again, for up to its budget (D333,
+	// hold.go); nil relays the refusal as it came.
+	Hold *Hold
+	// throttled is the hold's own Withhold (hold.go), asked after Withhold:
+	// it sees the refusal's headers too.
+	throttled func(status int, h http.Header, body []byte) bool
 }
 
 // Outcome is how a call went.
@@ -86,7 +93,12 @@ type Outcome struct {
 	Withheld bool
 	// Canceled: the client went away before the answer ended.
 	Canceled bool
-	Err      string // why it failed, for the log: never a body or a key
+	// Held: how long the call was held before its answer (D333: waiting
+	// for its caller's slot, for a rate limit to pass); Tries: how many
+	// times the upstream was asked (0 for a plane without holds).
+	Held  time.Duration
+	Tries int
+	Err   string // why it failed, for the log: never a body or a key
 }
 
 // OK reports a call the upstream answered with success.
@@ -112,6 +124,11 @@ type Proxy struct {
 	Grace         time.Duration // how long an upstream call outlives its client, to report its usage
 	WriteTimeout  time.Duration // one write to the client waits this long at most
 	Log           *slog.Logger
+	// Clock and Jitter run the holds (hold.go): nil is the wall clock and
+	// a random jitter.
+	Clock  holdClock
+	Jitter func() float64
+	gates  gateSet // the holds' gates, one per upstream, key and model
 }
 
 // DefaultGrace is Proxy.Grace unless set (XBIN_LLM_CANCEL_GRACE).
@@ -176,6 +193,14 @@ func (p *Proxy) request(ctx context.Context, method string, t Target, path strin
 
 // Relay implements Connector.
 func (p *Proxy) Relay(ctx context.Context, w http.ResponseWriter, c Call) Outcome {
+	if c.Hold != nil {
+		return p.relayHeld(ctx, w, c)
+	}
+	return p.relayOnce(ctx, w, c)
+}
+
+// relayOnce asks the upstream once.
+func (p *Proxy) relayOnce(ctx context.Context, w http.ResponseWriter, c Call) Outcome {
 	fail := func(status int, code, msg, logged string) Outcome {
 		copyHeader(w.Header(), c.Answer)
 		sdkllm.WriteError(w, status, sdkllm.Error{Message: msg, Code: code})
@@ -317,11 +342,25 @@ func (p *Proxy) Relay(ctx context.Context, w http.ResponseWriter, c Call) Outcom
 // A redirect is refused the same way.
 func (p *Proxy) relayError(w http.ResponseWriter, resp *http.Response, c Call) Outcome {
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
-	out := Outcome{Status: resp.StatusCode, Upstream: true, Sent: true, Err: "upstream status " + resp.Status}
-	if c.Withhold != nil && c.Withhold(resp.StatusCode, body) {
-		out.Withheld = true
-		return out
+	if (c.Withhold != nil && c.Withhold(resp.StatusCode, body)) || (c.throttled != nil && c.throttled(resp.StatusCode, resp.Header, body)) {
+		return Outcome{Status: resp.StatusCode, Upstream: true, Sent: true, Withheld: true, Err: "upstream status " + resp.Status}
 	}
+	return p.answerRefusal(w, upRefusal{status: resp.StatusCode, line: resp.Status, h: resp.Header, body: body}, c)
+}
+
+// upRefusal is an upstream's refusal as it came: its status, its status
+// line, its headers and its (bounded) body.
+type upRefusal struct {
+	status int
+	line   string
+	h      http.Header
+	body   []byte
+}
+
+// answerRefusal answers w an upstream's refusal (relayError).
+func (p *Proxy) answerRefusal(w http.ResponseWriter, r upRefusal, c Call) Outcome {
+	body := r.body
+	out := Outcome{Status: r.status, Upstream: true, Sent: true, Err: "upstream status " + r.line}
 	own := func(code, msg string) Outcome {
 		copyHeader(w.Header(), c.Answer)
 		sdkllm.WriteError(w, http.StatusBadGateway, sdkllm.Error{Message: msg, Code: code})
@@ -329,9 +368,9 @@ func (p *Proxy) relayError(w http.ResponseWriter, resp *http.Response, c Call) O
 		return out
 	}
 	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+	case r.status == http.StatusUnauthorized || r.status == http.StatusForbidden:
 		return own("xbin_llm_upstream_auth", "the upstream "+c.Target.Name+" refused the workspace's key (an admin checks it: bx llm upstream test "+c.Target.Name+")")
-	case resp.StatusCode >= 300 && resp.StatusCode < 400:
+	case r.status >= 300 && r.status < 400:
 		return own("xbin_llm_upstream", "the upstream "+c.Target.Name+" answered with a redirect, which is never followed (an admin sets its base URL to the final address)")
 	}
 	if c.Target.Key != "" {
@@ -339,18 +378,18 @@ func (p *Proxy) relayError(w http.ResponseWriter, resp *http.Response, c Call) O
 	}
 	h := w.Header()
 	for _, k := range answerHeaders {
-		if vs := resp.Header.Values(k); len(vs) > 0 {
+		if vs := r.h.Values(k); len(vs) > 0 {
 			h[k] = vs
 		}
 	}
 	if _, ok := sdkllm.ParseError(body); !ok { // not an OpenAI-shaped error (a gateway's HTML page): say so in one
 		copyHeader(h, c.Answer)
-		sdkllm.WriteError(w, resp.StatusCode, sdkllm.Error{Message: "the upstream " + c.Target.Name + " answered " + resp.Status, Code: "xbin_llm_upstream"})
+		sdkllm.WriteError(w, r.status, sdkllm.Error{Message: "the upstream " + c.Target.Name + " answered " + r.line, Code: "xbin_llm_upstream"})
 		return out
 	}
 	h.Set("Content-Type", "application/json")
 	copyHeader(h, c.Answer)
-	w.WriteHeader(resp.StatusCode)
+	w.WriteHeader(r.status)
 	_, _ = w.Write(body)
 	return out
 }

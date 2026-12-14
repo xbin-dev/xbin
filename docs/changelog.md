@@ -22,6 +22,29 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   ([protocol/agents.md](/docs/protocol/agents.md) → the `status` event). The
   failed turn keeps its error in the transcript. `sdk/acp/acptest`: the
   prompt `rpcerr` fails a turn that way.
+- LLM connector: **a call the provider rate-limits for a moment waits and
+  is made again instead of failing** (D333). An upstream's `429` (or a
+  `503`/`529` with `Retry-After`) that isn't a used-up quota or balance is
+  held — after the wait it states, else 1, 2, 4, 8, 15, 30 s — for up to
+  three minutes in all; calls for the same model wait together and go one
+  at a time when the limit lifts. A caller at its calls-in-flight cap now
+  waits for a slot the same way before `xbin_llm_busy`. What changes for a
+  client: such a call takes longer instead of answering `429` at once; a
+  refusal that asks for a longer wait than is left is still answered at
+  once, and so is the last one when the time is up. A held call's answer
+  carries `X-XBin-LLM-Held: <ms>; tries=<n>`; `GET /llm/config` gains
+  `rateLimitHold` and each upstream's `holds` (the models whose calls wait
+  now, shown on `/xbin/llm`). Set it with `PUT /llm/config
+  {rateLimitHold: <seconds>}` (at most 600), `bx llm hold <seconds>` or
+  `/xbin/llm` → *Rate limits*; **`bx llm hold off` (`rateLimitHold: -1`)
+  gives back the old answer-at-once behaviour.** The SDK's `sdk/llm` has the
+  rule for your own client (`Throttled`, `RetryAfter`, `Backoff`,
+  `HeldHeader`/`ParseHeld`). The agent template records a model call's hold
+  (`heldMs`, `heldTries` on its `llm_call` step), and its retry note says
+  when the connector had already held the call. The `llm-gw` tile (v14)
+  holds by the same rule (180 s in all, in place of three tries at most 30 s apart;
+  `5xx` retries unchanged) — a workspace's copy changes only when its owner
+  updates the tile.
 - iOS app: **`clear` in a terminal leaves its prompt in view** (D331). In
   a terminal with output above the screen, `clear` (or anything that
   erases the scrollback, `ESC [ 3 J`) left the app's terminal scrolled

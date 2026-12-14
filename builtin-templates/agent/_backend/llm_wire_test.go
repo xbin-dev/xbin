@@ -256,6 +256,53 @@ func TestChatRetriesOnlyBeforeTheFirstToken(t *testing.T) {
 	}
 }
 
+// covers D333 — the connector's X-XBin-LLM-Held is read off an answer (the
+// call's hold) and off a refusal: a rate limit it already held for its whole
+// hold is not made again at once by this client's own quick retries.
+func TestChatReadsTheConnectorsHold(t *testing.T) {
+	fastWires(t)
+	var n atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if n.Add(1) == 1 {
+			w.Header().Set("X-XBin-LLM-Held", "180000; tries=11")
+			http.Error(w, `{"error":{"message":"Rate limit reached","code":"rate_limit_exceeded"}}`, http.StatusTooManyRequests)
+			return
+		}
+		w.Header().Set("X-XBin-LLM-Held", "2000; tries=2")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`)
+	}))
+	defer srv.Close()
+	_, err := testGW(srv).Chat(context.Background(), LLMRequest{Model: "m", Wire: "chat"}, nil)
+	var f *llmFailed
+	if !errors.As(err, &f) || f.Status != 429 || !f.Transient || f.Held != 3*time.Minute || f.HeldTries != 11 || n.Load() != 1 {
+		t.Fatalf("a held refusal: %v (%+v) after %d attempts", err, f, n.Load())
+	}
+	rep, err := testGW(srv).Chat(context.Background(), LLMRequest{Model: "m", Wire: "chat"}, nil)
+	if err != nil || rep.HeldMs != 2000 || rep.HeldTries != 2 {
+		t.Fatalf("a held answer: %+v, %v", rep, err)
+	}
+}
+
+// covers D333 — the turn's retry note: a first failure, a rate limit the
+// connector already held, a slot it waited for.
+func TestHeldNote(t *testing.T) {
+	plain := &llmFailed{err: errors.New("llm-gw 502 Bad Gateway: down"), Status: 502, Transient: true}
+	held := &llmFailed{err: errors.New(`llm-gw 429 Too Many Requests: {"error":{"code":"tpm"}}`), Status: 429, Transient: true, Held: 3 * time.Minute, HeldTries: 11}
+	busy := &llmFailed{err: errors.New(`llm-gw 429 Too Many Requests: {"error":{"code":"xbin_llm_busy"}}`), Status: 429, Transient: true, Held: 3 * time.Minute}
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{plain, "The model's provider failed (llm-gw 502 Bad Gateway: down): trying again in 30s — try 3 of 4."},
+		{held, "The model's provider is rate-limiting this workspace: xbin's connector already held the call for 3m0s and asked the provider 11 times before giving up"},
+		{busy, "Too many model calls were in flight for the same person: xbin's connector already held this one for 3m0s waiting for one of them to end"},
+	} {
+		if got := heldNote(c.err, 30*time.Second, 1); !strings.HasPrefix(got, c.want) || !strings.HasSuffix(got, "Trying again in 30s — try 3 of 4.") && c.err != plain {
+			t.Errorf("heldNote(%v) = %q", c.err, got)
+		}
+	}
+}
+
 func TestChatNonStreaming(t *testing.T) {
 	fastWires(t)
 	var body map[string]any

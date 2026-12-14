@@ -83,6 +83,7 @@ func (f *fakeUpstream) call(w http.ResponseWriter, r *http.Request, chat bool) {
 	var body map[string]any
 	raw, _ := io.ReadAll(r.Body)
 	_ = json.Unmarshal(raw, &body)
+	r.Body = io.NopCloser(bytes.NewReader(raw)) // fail reads it again
 	f.note(r, body)
 	f.mu.Lock()
 	f.raws = append(f.raws, raw)

@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import {
   LIMITS, LIMIT_META, UNLIMITED, PEOPLE, fmtTokens, fmtCost, limitText, fmtLimit, parseLimit, lockOf, isLocked, fullyLocked, lockLabel, lockedPaths,
   statusOf, vaultWords, vaultShut, keyWords, modelsWords, testWords, validName, validBaseURL, parseModels, priceRows, pricesBody, upstreamBody,
-  upstreamDraft, addressChanged, modelChoices, modelsDraft, modelsChanges, aliasShadows, concurrencyChange, ceilingOf, ceilingProblem, quotaDraft, quotaBody, quotaSummary, sourceWords, limitPct, usedWords, resetWords, quotaMessage, today,
+  upstreamDraft, addressChanged, modelChoices, modelsDraft, modelsChanges, aliasShadows, concurrencyChange, holdChange, holdWords, ceilingOf, ceilingProblem, quotaDraft, quotaBody, quotaSummary, sourceWords, limitPct, usedWords, resetWords, quotaMessage, today,
   personLabel, componentLabel, modelLabel, requestMarks, tokensWords, aggregate, totalsOf, sortGroups, USAGE_COLS, costWords, tokensTitle, setupAlert, isLLMAlert,
 } from '../web/llm-kit.js';
 import { llmClient, errorText, quotaRules, quotaOf, quotaLockPath } from '../web/llm-client.js';
@@ -192,6 +192,14 @@ test('an alias never takes over a name the configuration has; calls in flight', 
   assert.deepEqual(concurrencyChange('32'), { value: 32 });
   assert.deepEqual(concurrencyChange(' '), { value: 0 }, 'empty: the default');
   for (const bad of ['0', '1025', '1.5', 'many']) assert.ok(concurrencyChange(bad).error, bad);
+  // the rate-limit hold (D333): the field shows what is in force, 0 meaning off
+  assert.deepEqual(holdChange('90'), { value: 90 });
+  assert.deepEqual(holdChange('0'), { value: -1 }, '0 in the field: off');
+  assert.deepEqual(holdChange(''), { value: 0 }, 'empty: the default');
+  for (const bad of ['601', '-1', '2.5', 'soon']) assert.ok(holdChange(bad).error, bad);
+  const at = (d) => d.toISOString().slice(11, 19);
+  assert.equal(holdWords({ model: 'gpt-5', waiting: 3, until: '2026-12-14T12:00:02Z' }, at), 'gpt-5: rate limited, 3 calls wait until 12:00:02');
+  assert.equal(holdWords({ model: 'gpt-5', waiting: 1, probing: true }, at), 'gpt-5: rate limited, 1 call waits for the one call let through to answer');
 });
 
 test('the host\'s default is a ceiling over the admin\'s per-person and per-org entries', () => {

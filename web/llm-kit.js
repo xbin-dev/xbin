@@ -327,6 +327,26 @@ export function concurrencyChange(text) {
   return { value: +t };
 }
 
+// holdChange(text) → {value} or {error}: how long, in seconds, a call that
+// meets a rate limit is held and tried again (D333), 1–600 on the wire; the
+// field shows what is in force, 0 meaning off: so 0 here turns it off (-1 on
+// the wire), and empty is the default (0 on the wire).
+export function holdChange(text) {
+  const t = String(text ?? '').trim();
+  if (!t) return { value: 0 };
+  if (!/^\d+$/.test(t) || +t > 600) return { error: 'hold: a whole number of seconds from 0 (off) to 600, or empty for the default' };
+  return { value: +t === 0 ? -1 : +t };
+}
+
+// holdWords(h) → a model's calls held at its gate (D333), as one line:
+// how many wait, and until when (or for the one call it let through).
+export function holdWords(h, fmtTime = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })) {
+  const n = h?.waiting ?? 0, calls = n === 1 ? '1 call waits' : `${n} calls wait`;
+  const at = h?.until ? new Date(h.until) : null;
+  const when = at && !Number.isNaN(at.getTime()) ? ` until ${fmtTime(at)}` : h?.probing ? ' for the one call let through to answer' : '';
+  return `${h?.model ?? ''}: rate limited, ${calls}${when}`;
+}
+
 // modelsChanges(draft, cfg) → {changes} or {error}: PUT /llm/config's body
 // for the rows that differ — "" removes a role, an alias or the default; a
 // row the host locks is never named. changes is null when nothing differs.

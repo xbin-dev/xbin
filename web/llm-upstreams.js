@@ -27,7 +27,7 @@ import { limitsCss } from '/vendor/bx-limits.js';
 import { llmCss, lockTpl, errTpl } from '/vendor/llm-css.js';
 import { lockOf, fullyLocked, keyWords, modelsWords, testWords, upstreamBody, upstreamDraft, addressChanged, vaultShut, vaultWords, plural,
   effortLine, upstreamModels, REASONING_PRESETS, EFFORT_LEVELS, effortDraft, effortRecord, effortDraftWords,
-  suggestLine, suggestRecord, replayLine } from '/vendor/llm-kit.js';
+  suggestLine, suggestRecord, replayLine, holdWords } from '/vendor/llm-kit.js';
 
 const NEW = '+';
 
@@ -250,6 +250,7 @@ export class BxLlmUpstreams extends LitElement {
           <button class="small quiet" data-remove ?disabled=${lock.locked || busy} title=${why} @click=${() => { this._rm = u.name; this._edit = null; }}>remove</button>
         </td>
       </tr>
+      ${(u.holds ?? []).length ? html`<tr class="sub"><td colspan="6">${u.holds.map((h) => html`<div class="meta warnc" data-hold=${h.model}><bx-icon name="clock"></bx-icon> ${holdWords(h)}</div>`)}</td></tr>` : nothing}
       ${t ? html`<tr class="sub"><td colspan="6"><div class="result ${t.running ? 'muted' : tw.ok ? 'ok' : 'bad'}" data-test-result=${t.running ? 'running' : tw.ok ? 'ok' : 'fail'}>
         ${t.running ? nothing : html`<bx-icon name=${tw.ok ? 'ok' : 'error'}></bx-icon>`}<span>${tw.text}</span></div></td></tr>` : nothing}
       ${this._rm === u.name ? html`<tr class="sub"><td colspan="6"><div class="line">Remove ${u.name}? Its key goes with it; the usage already counted under its name stays.

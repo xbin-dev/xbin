@@ -18,7 +18,6 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -117,7 +116,16 @@ func tokenFor(name string) string {
 	return tok
 }
 
-const maxRetries = 3 // up to maxRetries+1 upstream attempts
+// maxRetries bounds the retries of an upstream's 5xx and of a transport
+// failure: up to maxRetries+1 attempts.
+const maxRetries = 3
+
+// rateLimitHold bounds how long a call is held and made again while the
+// upstream refuses it with a short-term rate limit (D333, the rule xbind's
+// LLM connector holds calls by: llm.Throttled, llm.RetryAfter, llm.Backoff):
+// a stated wait that would end past it is not waited for — the refusal is
+// answered at once, as it came.
+const rateLimitHold = 180 * time.Second
 
 func retryableStatus(code int) bool {
 	switch code {
@@ -128,31 +136,74 @@ func retryableStatus(code int) bool {
 	return false
 }
 
-// sleepBackoff waits before a retry: honors a numeric Retry-After (seconds) if
-// present, else exponential backoff with jitter (capped). Returns false if the
-// request context is canceled while waiting.
+// serverBackoff is the wait before retry attempt+1 of a 5xx or a transport
+// failure that states none: exponential with jitter, at most 30 s.
+func serverBackoff(attempt int) time.Duration {
+	base := 400 * time.Millisecond * time.Duration(int64(1)<<attempt)
+	return min(base+time.Duration(rand.Int63n(int64(base/2)+1)), 30*time.Second)
+}
+
+// sleepBackoff waits before retry attempt+1 of a 5xx or a transport failure:
+// the wait a Retry-After states, else serverBackoff. False if the request's
+// context ended first.
 func sleepBackoff(ctx context.Context, attempt int, retryAfter string) bool {
-	var d time.Duration
-	if s := strings.TrimSpace(retryAfter); s != "" {
-		if secs, err := strconv.Atoi(s); err == nil && secs >= 0 {
-			d = time.Duration(secs) * time.Second
+	d, ok := llm.RetryAfter(http.Header{"Retry-After": {retryAfter}}, now())
+	if !ok {
+		d = serverBackoff(attempt)
+	}
+	return sleep(ctx, d)
+}
+
+// now, sleep and jitter are the retries' clock and dice (tests replace them).
+var (
+	now    = time.Now
+	jitter = rand.Float64
+	sleep  = func(ctx context.Context, d time.Duration) bool {
+		t := time.NewTimer(d)
+		defer t.Stop()
+		select {
+		case <-ctx.Done():
+			return false
+		case <-t.C:
+			return true
 		}
 	}
-	if d == 0 {
-		base := 400 * time.Millisecond * time.Duration(int64(1)<<attempt)
-		d = base + time.Duration(rand.Int63n(int64(base/2)+1))
+)
+
+// retryWait judges an upstream's refusal: whether the call is made again,
+// and after how long. A short-term rate limit (llm.Throttled — its body is
+// read, and put back for the caller should it be answered) is held for the
+// wait it states, else the next backoff step, while that ends by deadline;
+// a 5xx is retried maxRetries times at serverBackoff's spacing, or after
+// the wait a Retry-After states when that ends by deadline.
+func retryWait(resp *http.Response, attempt, strikes *int, deadline time.Time) (time.Duration, bool) {
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	resp.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(body), resp.Body), resp.Body}
+	t := now()
+	stated, ok := llm.RetryAfter(resp.Header, t)
+	if llm.Throttled(resp.StatusCode, resp.Header, body) {
+		wait := max(stated, 250*time.Millisecond) // "Retry-After: 0" is asked again soon, not in a loop
+		if !ok {
+			wait = llm.Backoff(*strikes, jitter())
+		}
+		*strikes++
+		return wait, !t.Add(wait).After(deadline)
 	}
-	if d > 30*time.Second {
-		d = 30 * time.Second
+	if resp.StatusCode == http.StatusTooManyRequests || !retryableStatus(resp.StatusCode) || *attempt >= maxRetries {
+		return 0, false // a 429 that isn't short-term (a used-up quota) is not made again
 	}
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-t.C:
-		return true
+	wait := serverBackoff(*attempt)
+	if ok {
+		if t.Add(stated).After(deadline) {
+			return 0, false
+		}
+		wait = stated
 	}
+	*attempt++
+	return wait, true
 }
 
 // upstreamURL joins a configured base URL with a /v1/... request path and
@@ -602,9 +653,14 @@ func handleProxy(w http.ResponseWriter, r *http.Request) {
 
 	// Attempt the upstream, retrying transient failures while nothing has been
 	// written to the client yet (streaming keeps working — Do returns at the
-	// response headers, before the body relay below).
+	// response headers, before the body relay below): a short-term rate limit
+	// for up to rateLimitHold, a 5xx or a transport failure maxRetries times.
 	var resp *http.Response
-	for attempt := 0; ; attempt++ {
+	deadline := now().Add(rateLimitHold)
+	var held time.Duration             // waited between tries
+	tries, strikes, attempt := 0, 0, 0 // attempt: the 5xx and transport retries so far
+	for {
+		tries++
 		reqBody := body
 		if replayable {
 			reqBody = bytes.NewReader(rawBody)
@@ -625,25 +681,34 @@ func handleProxy(w http.ResponseWriter, r *http.Request) {
 		var derr error
 		resp, derr = upstream.Do(upReq)
 		if derr != nil {
-			if replayable && attempt < maxRetries && sleepBackoff(r.Context(), attempt, "") {
-				continue
+			if replayable && attempt < maxRetries {
+				t0 := now()
+				ok := sleepBackoff(r.Context(), attempt, "")
+				held += now().Sub(t0)
+				if ok {
+					attempt++
+					continue
+				}
 			}
 			bumpStats(beName, 0, 0, 0)
 			countCaller(caller, 0, 0, 0)
 			xbin.WriteError(w, http.StatusBadGateway, fmt.Sprintf("%s %s: %s", r.Method, target, derr.Error()))
 			return
 		}
-		if replayable && attempt < maxRetries && retryableStatus(resp.StatusCode) {
-			ra := resp.Header.Get("Retry-After")
-			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-			resp.Body.Close()
-			if sleepBackoff(r.Context(), attempt, ra) {
-				continue
-			}
+		if !replayable || resp.StatusCode < 400 {
+			break
+		}
+		wait, again := retryWait(resp, &attempt, &strikes, deadline)
+		if !again {
+			break
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		resp.Body.Close()
+		held += wait
+		if !sleep(r.Context(), wait) {
 			xbin.WriteError(w, http.StatusGatewayTimeout, "canceled during retry backoff")
 			return
 		}
-		break
 	}
 	defer resp.Body.Close()
 
@@ -654,6 +719,9 @@ func handleProxy(w http.ResponseWriter, r *http.Request) {
 		for _, v := range vs {
 			w.Header().Add(k, v)
 		}
+	}
+	if tries > 1 {
+		w.Header().Set(llm.HeldHeader, llm.HeldValue(held, tries)) // the answer says it was held, as xbind's connector's do
 	}
 	w.WriteHeader(resp.StatusCode)
 

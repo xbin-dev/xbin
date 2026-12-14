@@ -364,7 +364,8 @@ func TestConcurrencyCap(t *testing.T) {
 	up := newUpstream(t)
 	up.hold = make(chan struct{})
 	r.addUpstream("main", up, map[string]any{"models": []string{"gpt-5"}})
-	v := r.must(200, pOwner, "PUT", "/llm/config", map[string]any{"people": "everyone", "concurrency": 2}).json(t)
+	// holding off: the third call is refused at once (D333: TestBusyWaitsForSlot holds it)
+	v := r.must(200, pOwner, "PUT", "/llm/config", map[string]any{"people": "everyone", "concurrency": 2, "rateLimitHold": -1}).json(t)
 	if v["concurrency"] != 2.0 {
 		t.Fatalf("concurrency in the view: %v", v["concurrency"])
 	}

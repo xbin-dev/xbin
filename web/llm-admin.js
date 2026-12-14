@@ -9,7 +9,8 @@
  *   models      the default model, each role's (agent, harness, your own),
  *               and aliases — one Save, sending only what differs
  *   people      who may call directly: admins, everyone, nobody; how many
- *               calls one caller may have in flight
+ *               calls one caller may have in flight; how long a
+ *               rate-limited call is held (D333)
  *   quotas      <bx-llm-quotas>: workspace, default, per person, per org
  *   usage       <bx-llm-usage>: per person and per component
  *
@@ -33,7 +34,7 @@ import { llmClient, directory } from '/vendor/llm-client.js';
 import '/vendor/llm-upstreams.js';
 import '/vendor/llm-quotas.js';
 import '/vendor/llm-usage.js';
-import { ROLES, PEOPLE, lockOf, fullyLocked, statusOf, vaultWords, modelChoices, modelsDraft, modelsChanges, concurrencyChange } from '/vendor/llm-kit.js';
+import { ROLES, PEOPLE, lockOf, fullyLocked, statusOf, vaultWords, modelChoices, modelsDraft, modelsChanges, concurrencyChange, holdChange } from '/vendor/llm-kit.js';
 
 export class BxLlmAdmin extends LitElement {
   static properties = {
@@ -45,6 +46,7 @@ export class BxLlmAdmin extends LitElement {
     _remind: { state: true },  // admins are being reminded to set the connector up (the llm-setup alert)
     _notices: { state: true }, // what the last write did beyond what was asked (a key removed)
     _cc: { state: true },      // the calls-in-flight field's draft; undefined: as saved
+    _hold: { state: true },    // the rate-limit hold field's draft; undefined: as saved
     _err: { state: true }, _merr: { state: true }, _busy: { state: true }, _saved: { state: true },
   };
   static styles = [limitsCss, llmCss, css`
@@ -98,6 +100,12 @@ export class BxLlmAdmin extends LitElement {
     if (error) { this._err = error; return; }
     const err = await this._put({ concurrency: value }, 'concurrency');
     if (err) this._err = err; else this._cc = undefined;
+  }
+  async _saveHold() {
+    const { value, error } = holdChange(this._hold);
+    if (error) { this._err = error; return; }
+    const err = await this._put({ rateLimitHold: value }, 'hold');
+    if (err) this._err = err; else this._hold = undefined;
   }
   async _saveModels() {
     const { changes, error } = modelsChanges(this._md, this._cfg);
@@ -206,13 +214,14 @@ export class BxLlmAdmin extends LitElement {
       ${this._concurrency(cfg)}`;
   }
 
-  // calls one caller may have in flight (concurrency): the next is refused, "busy"
+  // calls one caller may have in flight (concurrency): the next waits for a slot, then is refused, "busy"
   _concurrency(cfg) {
     if (cfg.concurrency == null) return nothing; // an xbind from before the cap
     const lock = lockOf(cfg.locks, 'concurrency'), dirty = this._cc !== undefined;
     return html`<h4>Calls at once ${lockTpl(lock)}</h4>
-      <div class="hint">How many calls one caller — a person, or a tile calling for nobody — may have in flight; the next one is refused as busy and
-        retried by its client. It also bounds how far calls running together can overshoot a quota.</div>
+      <div class="hint">How many calls one caller — a person, or a tile calling for nobody — may have in flight; the next one waits for one to end,
+        for as long as rate-limited calls are held (below), and is then refused as busy. It also bounds how far calls running together can
+        overshoot a quota.</div>
       <form class="line" data-concurrency @submit=${(e) => { e.preventDefault(); this._saveConcurrency(); }}>
         <input aria-label="calls in flight per caller" inputmode="numeric" size="6" style="width:7em" .value=${dirty ? this._cc : String(cfg.concurrency)}
           ?disabled=${lock.locked || this._busy} @input=${(e) => { this._cc = e.target.value; this._saved = ''; }}>
@@ -220,6 +229,26 @@ export class BxLlmAdmin extends LitElement {
           ${dirty ? html`<button type="button" class="quiet small" @click=${() => { this._cc = undefined; }}>Cancel</button>` : nothing}`}
         ${this._saved === 'concurrency' ? html`<span class="ok" data-saved="concurrency"><bx-icon name="ok"></bx-icon> saved</span>` : nothing}
         <span class="meta">1–1024; empty: the default</span>
+      </form>
+      ${this._holdTpl(cfg)}`;
+  }
+
+  // how long a call that meets a rate limit is held and tried again (rateLimitHold, D333)
+  _holdTpl(cfg) {
+    if (cfg.rateLimitHold == null) return nothing; // an xbind from before holds
+    const lock = lockOf(cfg.locks, 'rateLimitHold'), dirty = this._hold !== undefined;
+    return html`<h4>Rate limits ${lockTpl(lock)}</h4>
+      <div class="hint">A call the provider refuses for a short-term rate limit — or one that finds its caller’s calls at the limit above — waits
+        and is tried again, for up to this many seconds, before the refusal reaches its client. Calls waiting for the same model go one at a time
+        when the limit lifts, so they don’t all meet it again.</div>
+      <form class="line" data-hold @submit=${(e) => { e.preventDefault(); this._saveHold(); }}>
+        <input aria-label="seconds a rate-limited call is held" inputmode="numeric" size="6" style="width:7em" .value=${dirty ? this._hold : String(cfg.rateLimitHold)}
+          ?disabled=${lock.locked || this._busy} @input=${(e) => { this._hold = e.target.value; this._saved = ''; }}>
+        <span>seconds</span>
+        ${lock.locked ? nothing : html`<button class="primary small" type="submit" data-save-hold ?disabled=${!dirty || this._busy}>Save</button>
+          ${dirty ? html`<button type="button" class="quiet small" @click=${() => { this._hold = undefined; }}>Cancel</button>` : nothing}`}
+        ${this._saved === 'hold' ? html`<span class="ok" data-saved="hold"><bx-icon name="ok"></bx-icon> saved</span>` : nothing}
+        <span class="meta">0 turns it off; at most 600; empty: the default, 180</span>
       </form>`;
   }
 

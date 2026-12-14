@@ -364,7 +364,14 @@ func (g *gatewayLLM) attempt(ctx context.Context, base string, req LLMRequest, w
 			return LLMReply{}, false, fmt.Errorf("%w (llm-gw %s: %s)", errWireUnsupported, resp.Status, msg)
 		}
 		transient := llmTransient(resp.StatusCode, msg)
-		return LLMReply{}, transient, &llmFailed{err: fmt.Errorf("llm-gw %s: %s", resp.Status, msg), Status: resp.StatusCode, Transient: transient}
+		f := &llmFailed{err: fmt.Errorf("llm-gw %s: %s", resp.Status, msg), Status: resp.StatusCode, Transient: transient}
+		retry := transient
+		if held, tries, ok := llm.ParseHeld(resp.Header.Get(llm.HeldHeader)); ok && held > 0 && resp.StatusCode == http.StatusTooManyRequests {
+			// a rate limit (or a full slot) the connector held for its whole hold already (D333): not again at once — the turn's own,
+			// spaced retries are what is left, and its note says the call was held
+			f.Held, f.HeldTries, retry = held, tries, false
+		}
+		return LLMReply{}, retry, f
 	}
 	for _, f := range llmStatusHooks {
 		f(req, resp.StatusCode, nil)
@@ -374,6 +381,7 @@ func (g *gatewayLLM) attempt(ctx context.Context, base string, req LLMRequest, w
 	if len(served) > 200 {
 		served = ""
 	}
+	held, heldTries, _ := llm.ParseHeld(resp.Header.Get(llm.HeldHeader)) // how long the connector held it (D333)
 	if !req.Stream {
 		raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 		if err != nil {
@@ -383,12 +391,12 @@ func (g *gatewayLLM) attempt(ctx context.Context, base string, req LLMRequest, w
 			return LLMReply{}, true, fmt.Errorf("llm-gw read: %w", causeOf(cctx, err))
 		}
 		rep, err := w.parseBody(raw)
-		rep.Effort, rep.Served = said, served
+		rep.Effort, rep.Served, rep.HeldMs, rep.HeldTries = said, served, held.Milliseconds(), heldTries
 		return rep, false, err
 	}
 	idle.Reset(llmIdleTimeout)
 	rep, err = w.parseStream(&watchedReader{r: resp.Body, idle: idle}, emit)
-	rep.Effort, rep.Served = said, served
+	rep.Effort, rep.Served, rep.HeldMs, rep.HeldTries = said, served, held.Milliseconds(), heldTries
 	if err != nil {
 		if ctx.Err() != nil {
 			return rep, false, ctx.Err()

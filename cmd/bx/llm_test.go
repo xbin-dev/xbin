@@ -23,7 +23,7 @@ func TestBxLLMRequests(t *testing.T) {
 		{"name":"hosted","kind":"openai","baseURL":"https://host.example","key":{"set":true,"source":"host"},"models":[],"private":true,"source":"host","locked":true}],
 		"defaults":{"model":"main/gpt-5","roles":{"agent":"main/gpt-5"}},"aliases":{"fast":"main/gpt-5"},"quotas":{},
 		"locks":{"upstreams.hosted":{"locked":true,"reason":"set by your host"},"people":{"locked":true,"reason":"set by your host"}},
-		"host":{"active":true},"vault":"open","problems":["alias old: no upstream offers it"],"concurrency":16,"notices":["the key of upstream main was removed: its address changed"]}`
+		"host":{"active":true},"vault":"open","problems":["alias old: no upstream offers it"],"concurrency":16,"rateLimitHold":180,"notices":["the key of upstream main was removed: its address changed"]}`
 	var got []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -79,6 +79,9 @@ func TestBxLLMRequests(t *testing.T) {
 		{"alias", "rm", "fast"},
 		{"people", "everyone"},
 		{"concurrency", "8"},
+		{"hold", "90"},
+		{"hold", "off"},
+		{"hold", "default"},
 		{"upstream", "set", "main", "--price", "*=2:4"},
 		{"upstream", "set", "main", "--reasoning", "deepseek*=deepseek", "--reasoning=plain=-", "--reasoning", "z-ai/glm-5.2=xhigh,none,medium,high/high"},
 		{"upstream", "set", "main", "--reasoning", "kimi-k3=maker"},
@@ -113,6 +116,9 @@ func TestBxLLMRequests(t *testing.T) {
 		`PUT /api/xbin/llm/config {"aliases":{"fast":""}}`,
 		`PUT /api/xbin/llm/config {"people":"everyone"}`,
 		`PUT /api/xbin/llm/config {"concurrency":8}`,
+		`PUT /api/xbin/llm/config {"rateLimitHold":90}`,
+		`PUT /api/xbin/llm/config {"rateLimitHold":-1}`,
+		`PUT /api/xbin/llm/config {"rateLimitHold":0}`,
 		"GET /api/xbin/llm/config",
 		`PUT /api/xbin/llm/upstreams/main {"prices":{"*":{"in":2,"out":4},"gpt-5":{"in":1.25,"out":10}}}`,
 		`PUT /api/xbin/llm/upstreams/main {"reasoning":{"deepseek*":{"preset":"deepseek"},"plain":null,"z-ai/glm-5.2":{"can_disable":true,"default_level":"high","supported_levels":["medium","high","xhigh"]}}}`,
@@ -152,6 +158,7 @@ func TestBxLLMRequests(t *testing.T) {
 		"alias fast → main/gpt-5",
 		"! alias old: no upstream offers it",
 		"calls in flight per caller: 16",
+		"a rate-limited call is held and tried again for up to 180 s",
 		"note: the key of upstream main was removed: its address changed",
 		"you (owner) may call it at /api/xbin/llm/v1",
 		"tokens/day (default, stop): 1200 of 1000, resets 2026-11-15T00:00:00Z  ← reached (stop)",

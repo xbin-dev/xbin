@@ -129,7 +129,9 @@ type Service struct {
 	droppedKinds atomic.Int32
 
 	flightMu sync.Mutex
-	flight   map[string]int // caller → its calls in flight (serve.go)
+	flight   map[string]int           // caller → its calls in flight (serve.go)
+	flightQ  map[string][]*slotWaiter // caller → its calls waiting for a slot, in arrival order
+	clock    holdClock                // what the waits run on (nil: the wall clock; D333)
 
 	mu       sync.Mutex // serializes changes to the admin's store
 	store    storeFile
@@ -310,7 +312,7 @@ func (s *Service) Test(ctx context.Context, name, model string, who Caller) (Tes
 			return TestResult{}, &apiError{status: http.StatusForbidden, msg: err.Error()}
 		}
 	}
-	release, ref := s.enter(snap, who)
+	release, _, ref := s.enter(ctx, snap, who, 0) // a test call is never held: it says what the upstream says now
 	if ref == nil {
 		defer release()
 		ref = s.checkQuota(snap, who, http.Header{})
