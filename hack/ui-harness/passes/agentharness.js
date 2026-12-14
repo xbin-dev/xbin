@@ -488,11 +488,26 @@ async function controls(a, check, conv, dialogs) {
   // agent's first words in), the key is Enter's usual send and the message
   // waits behind the whole slow turn. On a loaded machine that start takes
   // longer than the 10 s this wait once gave up after, silently.
-  await until(a, () => !document.getElementById('stop').hidden &&
+  // …and the page must be able to send again (Send enabled): the agent's
+  // first words come down the stream and can be on the page before the
+  // answer to the page's own POST of "slow" is — while that send is on its
+  // way a second one is not taken (app.send; Send is disabled for it), so a
+  // ⌘⏎ pressed then does nothing, the text stays in the box and the slow
+  // turn runs out: the failure this step had about one full run in six.
+  await until(a, () => !document.getElementById('stop').hidden && !document.getElementById('send').disabled &&
     [...document.querySelectorAll('#timeline .msg.assistant.live')].some((e) => /tick/.test(e.textContent)), null, 60000);
   await a.fill('#msg', 'after the interrupt');
   await a.press('#msg', 'Control+Enter');
-  await answered(a, 'echo: after the interrupt', 60000);
+  await answered(a, 'echo: after the interrupt', 60000).catch(async (e) => {
+    // what the page held when the answer didn't come: was the message sent at all?
+    const st = await a.evaluate(() => ({
+      box: document.getElementById('msg').value, sendOff: document.getElementById('send').disabled, stopHidden: document.getElementById('stop').hidden,
+      focus: document.activeElement && document.activeElement.id, queued: [...document.querySelectorAll('#queue *, .queued')].map((q) => q.textContent.trim()).slice(0, 4),
+      tail: [...document.querySelectorAll('#timeline .msg')].slice(-4).map((m) => `${m.className}: ${m.textContent.replace(/\s+/g, ' ').trim().slice(0, 120)}`),
+      err: [...document.querySelectorAll('.toast, .err, [role="alert"]')].map((x) => x.textContent.trim()).filter(Boolean).slice(0, 3),
+    })).catch((x) => ({ evaluate: String(x) }));
+    throw new Error(`${e.message.split('\n')[0]} — after ⌘⏎: ${JSON.stringify(st)}`);
+  });
   await resting(a);
   const tail = (await text(a, '#timeline .msg')).slice(-4).join(' | ');
   check(!/tick 9/.test(tail), `⌘⏎: the slow turn was cut short, the message answered next (${tail.slice(0, 200)})`);
