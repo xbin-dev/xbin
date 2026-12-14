@@ -164,7 +164,13 @@ struct TerminalScreen: View {
         case .exited:
             Banner(text: "The session ended.", action: ("New session", { Task { await c.newSession() } }))
         case .failed(let f):
-            Banner(text: Self.describe(f, notice: c.notice), action: ("Retry", { Task { await c.start(session: c.info?.id) } }))
+            if let words = c.refusal {
+                // refused at a limit on open sessions (D320): which one, whose, and what to do — whole and selectable
+                Banner(text: SessionLimitWords.notStarted(words), lines: nil, action: ("Retry", { Task { await c.start(session: c.info?.id) } }))
+                    .accessibilityIdentifier("terminal-refusal")
+            } else {
+                Banner(text: Self.describe(f, notice: c.notice), action: ("Retry", { Task { await c.start(session: c.info?.id) } }))
+            }
         default:
             if let n = c.notice {
                 Banner(text: n, action: ("OK", { c.notice = nil }))
@@ -188,12 +194,18 @@ struct TerminalScreen: View {
 struct Banner: View {
     var text: String
     var busy = false
+    /// The most lines it shows (nil: all of it, selectable — xbind's words).
+    var lines: Int? = 3
     var action: (String, () -> Void)?
 
     var body: some View {
         HStack(spacing: 10) {
             if busy { ProgressView().controlSize(.small) }
-            Text(verbatim: text).font(.footnote).lineLimit(3)
+            if let lines {
+                Text(verbatim: text).font(.footnote).lineLimit(lines)
+            } else {
+                Text(verbatim: text).font(.footnote).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
             if let action {
                 Button(action.0, action: action.1).font(.footnote.bold())
             }

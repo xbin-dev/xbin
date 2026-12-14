@@ -1,15 +1,34 @@
 // native/tools/agent-parity.mjs — generates js-parity.json for the XbinAgent
 // Swift package: the web's own outputs (web/agent-tools.js,
-// web/agent-slash.js, the Agent tab's fold) over a corpus, for the Swift
-// port's parity tests (Tests/XbinAgentTests/ParityTests.swift). Run after
-// the captured sessions change or the web modules do:
+// web/agent-slash.js, the Agent tab's fold, xbin's own slash commands —
+// web/chat/commands.js and the Agent tab's web/agent-commands.js, D316)
+// over a corpus, for the Swift port's parity tests
+// (Tests/XbinAgentTests/ParityTests.swift). Run after the captured sessions
+// change or the web modules do (hack/agent-parity.test.mjs, in `make
+// js-test`, fails until the file is regenerated):
 //
 //   node native/tools/agent-parity.mjs . native/ios/Packages/XbinAgent/Tests/XbinAgentTests/Fixtures
 import fs from 'node:fs';
 import path from 'node:path';
+import { registerHooks } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
 const [repo, fixDir] = process.argv.slice(2);
+
+// the Agent tab's modules import from /vendor/ (xbind serves web/ there); its
+// queue module (lit's) is only Stop here: a stand-in that records the call
+const web = pathToFileURL(path.resolve(repo, 'web') + '/');
+const queueStub = 'data:text/javascript,' + encodeURIComponent('export async function stop(a) { a._calls.stopped = true; }');
+registerHooks({
+  resolve: (spec, ctx, next) => {
+    if (spec === '/vendor/agent-queue.js') return { url: queueStub, shortCircuit: true };
+    if (spec.startsWith('/vendor/')) {
+      const u = new URL(spec.slice('/vendor/'.length), web);
+      if (fs.existsSync(u)) return { url: u.href, shortCircuit: true };
+    }
+    return next(spec, ctx);
+  },
+});
 const tools = await import(pathToFileURL(path.join(repo, 'web/agent-tools.js')));
 // what a card is called: the chat kit's headline over the call's record (the
 // Agent tab draws that one; /vendor/agent-tools.js's own `headline` leaves
@@ -162,6 +181,140 @@ const slashOut = drafts.map((d) => {
   return { draft: d, query: q, menu: q == null ? [] : slash.matchCommands(cmds, q).map((c) => c.name), hint: slash.commandHint(cmds, d) };
 });
 
+// ---- xbin's own slash commands (D316): the kit's table and rules, the Agent tab's offer and handlers ----
+
+const C = await import(pathToFileURL(path.join(repo, 'web/chat/commands.js')));
+const { matchCommands, slashQuery } = await import(pathToFileURL(path.join(repo, 'web/chat/ask.js')));
+const tabCmds = await import(pathToFileURL(path.join(repo, 'web/agent-commands.js')));
+
+// what surfaces offer ([{name, disabled?, description?, hint?}]) and what agents advertise (as xbind's status carries them)
+const offers = {
+  test: [{ name: 'compact' }, { name: 'clear' }, { name: 'stop', disabled: 'nothing is running' }, { name: 'model' }, { name: 'help' }],
+  idle: [{ name: 'compact', disabled: 'Claude Code has no /compact' }, { name: 'clear' }, { name: 'stop', disabled: 'nothing is running' }, { name: 'model' },
+    { name: 'mode' }, { name: 'effort', disabled: 'Claude Code offers no effort setting' }, { name: 'help' }],
+  busy: [{ name: 'compact', disabled: 'Claude Code has no /compact' }, { name: 'clear', disabled: 'a turn is running: /stop it first' }, { name: 'stop' },
+    { name: 'model' }, { name: 'mode' }, { name: 'effort', disabled: 'Claude Code offers no effort setting' }, { name: 'help' }],
+  has: [{ name: 'compact' }, { name: 'clear' }, { name: 'stop' }, { name: 'model' }, { name: 'help' }],
+  modelOff: [{ name: 'compact' }, { name: 'model', disabled: 'it offers no model choice' }, { name: 'help' }],
+  stopOff: [{ name: 'stop', disabled: 'nothing is running' }],
+  dupes: [{ name: 'help' }, { name: 'nope' }, { name: 'help', disabled: 'x' }, { name: 'NEW', disabled: 'by alias' }, { name: '/stop' }],
+  words: [{ name: 'clear', description: 'Begin a fresh {thing} here', hint: 'nothing' }, { name: 'model', hint: 'which' }],
+  every: C.COMMANDS.map((c) => ({ name: c.name })),
+  none: [],
+};
+const agents = {
+  none: [],
+  claude: [{ name: 'compact', description: 'Clear conversation history but keep a summary' }, { name: 'init', description: 'Write a CLAUDE.md' },
+    { name: 'review', description: 'Review a pull request', hint: 'pr number' }],
+  fake: [{ name: 'review', description: 'Review the pending changes', hint: 'what to focus on' }, { name: 'compact', description: 'Summarize the conversation to free context' },
+    { name: 'init', description: 'Write a CLAUDE.md for this project' }],
+  own: [{ name: 'stop', description: 'its own stop' }, { name: 'help', description: 'its own help' }, { name: 'model', description: 'its own model' }, { name: 'compact', description: 'its own compact' }],
+  opencode: [{ name: 'new', description: 'start a new session' }],
+  slashCase: [{ name: '/Clear', description: 'its clear' }, { name: 'Effort' }],
+  dupes: [{ name: 'init', description: 'a' }, { name: 'Init', description: 'b' }, { name: 'compact', description: 'c1' }, { name: 'COMPACT', description: 'c2' }],
+  many: Array.from({ length: 14 }, (_, k) => ({ name: `cmd${k}`, description: k % 3 ? 'does a thing' : 'clears the model cache' })),
+};
+const pairs = [['test', 'none'], ['test', 'claude'], ['idle', 'fake'], ['idle', 'none'], ['busy', 'fake'], ['has', 'own'], ['modelOff', 'own'], ['stopOff', 'own'],
+  ['test', 'opencode'], ['test', 'slashCase'], ['dupes', 'none'], ['dupes', 'dupes'], ['words', 'none'], ['every', 'many'], ['none', 'claude'], ['none', 'none'], ['idle', 'slashCase']];
+const cmdDrafts = [
+  '/clear', '/new', '/CLEAR', '/clear ', '/clear \n', '/clear\t', '/clear  ', '/model gpt-5.1', '/model', '/model ', '/model  gpt', '/model\tgpt', '/model gpt-5.1 ',
+  '/model  gpt', '/model g x', '/model gpt', '/stop', '/help', '/compact', '/compact focus on the tests', '/review 12', '/mode yolo', '/effort high',
+  '/etc/hosts is broken', '/etc/hosts', '/compactly', '/clear please', '/clear\nand then this', '/model which one is best for this?', '/model gpt 5', ' /clear', '//clear',
+  '//compact', 'clear', '', '/', '/ clear', 'hi /clear', '/foo', '/learn', '/stop now', '/model\nsecond line', '/model a b', '/clear ', '/model ' + 'x'.repeat(80),
+  '/model ' + 'x'.repeat(81), '/model ' + '\u{1F600}'.repeat(40), '/model ' + '\u{1F600}'.repeat(41), '/Clear', '/NEW', '/init', '/Init', '/cmd3 x', '/effort', '/clear!',
+  '/model:x', '/help me', '/stop\r\n', '/resume', '/c', '/cle', '/m', '/mo', '/e', '/sum', '/cache',
+];
+// (the typed line and the menu while typing: over fewer pairs, every draft)
+const fewer = [['test', 'claude'], ['idle', 'fake'], ['busy', 'fake'], ['has', 'own'], ['test', 'opencode'], ['dupes', 'dupes'], ['every', 'many'], ['none', 'claude']];
+const menuOf = (o, a, thing = 'session') => C.commandMenu(offers[o], agents[a], { thing });
+const menus = [];
+for (const [o, a] of pairs) for (const thing of ['session', '']) menus.push({ offer: o, agent: a, thing, rows: C.commandMenu(offers[o], agents[a], thing ? { thing } : {}) });
+const parsed = [];
+for (const [o, a] of pairs) for (const d of cmdDrafts) parsed.push({ offer: o, agent: a, draft: d, out: C.commandOf(d, offers[o], agents[a]) });
+const runners = [];
+for (const [o, a] of pairs) for (const n of ['clear', '/clear', 'CLEAR', 'new', 'NEW', 'compact', 'stop', 'help', 'model', 'mode', 'effort', 'learn', 'retry', 'resume', 'init', 'Init', 'review', '/Clear', 'nope', '', '/']) {
+  runners.push({ offer: o, agent: a, name: n, out: C.runner(n, offers[o], agents[a]) });
+}
+const typed = [];
+for (const [o, a] of fewer) for (const d of cmdDrafts) { const r = C.typedCommand(menuOf(o, a), d); typed.push({ offer: o, agent: a, draft: d, out: r ? r.name : null }); }
+const slashMenus = [];
+for (const [o, a] of fewer) for (const d of cmdDrafts) { const q = slashQuery(d); slashMenus.push({ offer: o, agent: a, draft: d, out: q == null ? [] : matchCommands(menuOf(o, a), q, 12).map((r) => r.name) }); }
+const choiceSets = {
+  models: [{ value: 'anthropic/claude-sonnet-4-5', name: 'Claude Sonnet 4.5' }, { value: 'anthropic/claude-opus-4-5', name: 'Claude Opus 4.5' }, { value: 'openai/gpt-5.1', name: 'gpt-5.1' }],
+  modes: [{ value: 'default', name: 'Default' }, { value: 'acceptEdits', name: 'Accept Edits' }, { value: 'plan', name: 'Plan Mode' }, { value: 'bypassPermissions', name: 'Bypass permissions', explicit: true }],
+  twice: [{ value: 'x', name: 'Same' }, { value: 'x', name: 'Other words' }, { value: 'y', name: 'Same' }],
+  fake: [{ value: 'fake-default', name: 'Fake default' }, { value: 'fake-fast', name: 'Fake fast' }],
+  empty: [],
+};
+const pickNames = ['gpt-5.1', 'GPT_5.1', 'opus', 'claudesonnet4.5', 'claude', 'llama', '', ' ', 'accept-edits', 'plan', 'same', 'other words', 'x', 'fast', 'fake', 'FAKE DEFAULT', 'bypass', 'y', '-', 'é'];
+const picks = [];
+for (const [k, cs] of Object.entries(choiceSets)) for (const n of pickNames) {
+  const r = C.pickName(cs, n);
+  picks.push({ choices: k, name: n, out: r.pick ? { pick: r.pick.value, name: r.pick.name } : r.many ? { many: r.many.map((c) => [c.value, c.name]) } : { none: true } });
+}
+const helps = [];
+for (const [o, a] of pairs) for (const who of ['Claude Code', '']) { const h = C.helpOf(menuOf(o, a), who ? { agentName: who } : {}); helps.push({ offer: o, agent: a, agentName: who, help: h, text: C.helpText(h) }); }
+const say = {
+  compacting: C.SAY.compacting, compactQueued: C.SAY.compactQueued, stopping: C.SAY.stopping, nothingRuns: C.SAY.nothingRuns, files: C.SAY.files,
+  offline: C.SAY.offline, escape: C.SAY.escape, title: C.SAY.title,
+  noCompact: ['OpenCode', ''].map((n) => [n, C.SAY.noCompact(n)]),
+  pickerOpen: ['model', 'mode', 'effort'].map((w) => [w, C.SAY.pickerOpen(w)]),
+  noSuch: [['model', 'llama'], ['mode', 'x y']].map(([w, n]) => [w, n, C.SAY.noSuch(w, n)]),
+  several: [['model', 'claude', ['A', 'B']], ['mode', 'a', ['1', '2', '3', '4', '5']], ['effort', 'h', ['1', '2', '3', '4']]].map(([w, n, l]) => [w, n, l, C.SAY.several(w, n, l)]),
+  picked: [['model', 'Claude Opus 4.5'], ['mode', 'Plan Mode'], ['effort', 'high']].map(([w, n]) => [w, n, C.SAY.picked(w, n)]),
+};
+const xbinCommands = { table: C.COMMANDS, say, offers, agents, menus, parsed, runners, typed, slashMenus, choiceSets, picks, helps };
+
+// the Agent tab (web/agent-commands.js) over stand-ins of <bx-agent>: what it offers, and what each command comes to
+globalThis.CSS ??= { escape: (s) => String(s) };
+const optModel = { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: 'fake-default', options: [{ value: 'fake-default', name: 'Fake default' }, { value: 'fake-fast', name: 'Fake fast' }] };
+const optEffort = { id: 'reasoning_effort', name: 'Reasoning effort', category: '', type: 'select', currentValue: 'medium', options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }] };
+const optThought = { id: 'tl', name: 'Level', category: 'thought_level', type: 'select', currentValue: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] };
+const optMode = { id: 'approval', name: 'Mode', category: '', type: 'select', currentValue: 'ask', options: [{ value: 'ask', name: 'Ask' }, { value: 'auto', name: 'Auto' }] };
+const optEmpty = { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: '', options: [] };
+const optText = { id: 'effort', name: 'Effort', category: '', type: 'text', currentValue: 'x', options: [{ value: 'x', name: 'X' }] };
+const modesFake = [{ id: 'ask', name: 'Ask before acting' }, { id: 'auto', name: 'Auto' }, { id: 'yolo', name: 'Yolo', explicit: true }];
+const tabFacts = {
+  idle: { name: 'Fake agent', provider: 'fake', status: 'idle', options: [optModel], modes: modesFake },
+  running: { name: 'Fake agent', provider: 'fake', status: 'running', options: [optModel], modes: modesFake },
+  waiting: { name: 'Claude Code', provider: 'claude', status: 'waiting_permission', options: [optModel, optEffort], modes: [] },
+  cancelling: { name: 'Codex', provider: 'codex', status: 'cancelling', options: [optThought, optMode], modes: modesFake },
+  starting: { name: 'OpenCode', provider: 'opencode', status: '', options: [], modes: [] },
+  noSession: { name: 'OpenCode', provider: 'opencode', session: '', status: '', options: [], modes: [] },
+  restarting: { name: 'Gemini CLI', provider: 'gemini', restarting: true, status: 'idle', options: [optModel], modes: modesFake },
+  ended: { name: 'Fake agent', provider: 'fake', ended: true, status: 'exited', options: [optModel], modes: modesFake },
+  history: { name: 'Fake agent', provider: 'fake', history: 'h1', status: 'idle', options: [optModel], modes: modesFake },
+  bare: { name: '', provider: '', status: 'idle', options: [optEmpty, optText], modes: [] },
+  modeOpt: { name: 'Codex', provider: 'codex', status: 'error', options: [optMode, optThought], modes: modesFake },
+};
+const tabOf = (f, o = {}) => {
+  const calls = { says: [], picker: null, confirm: null, set: null, event: null, stopped: false };
+  const a = {
+    _calls: calls, history: f.history || '', ended: !!f.ended, session: f.session ?? 's1', restarting: !!f.restarting, provider: f.provider, _tx: { meta: {} },
+    _provName: () => f.name || f.provider || 'the agent',
+    _status() { return f.status || (this.session ? 'starting' : 'new'); },
+    _options: () => f.options, _modes: () => f.modes, _error: o.error || '',
+    renderRoot: { querySelector: (sel) => { calls.picker = /data-picker="([^"]*)"/.exec(sel)?.[1] ?? null; return { focus() {}, showPicker() {} }; } },
+    chatCtx: { confirm: async (text) => { calls.confirm = text; return o.confirm ?? true; } },
+    _setOption: async (id, value) => { calls.set = [id, value]; return o.setOk ?? true; },
+    dispatchEvent: (ev) => { calls.event = { ...ev.detail }; ev.preventDefault(); return false; },
+  };
+  return { a, calls };
+};
+const factsOut = (f) => ({ providerName: f.name || f.provider || 'the agent', provider: f.provider, session: (f.session ?? 's1') !== '', restarting: !!f.restarting,
+  status: f.status, history: !!f.history, ended: !!f.ended, options: f.options, modes: f.modes });
+const tabOffers = Object.entries(tabFacts).map(([k, f]) => ({ facts: k, out: tabCmds.xbinOffer(tabOf(f).a) }));
+const tabRuns = [];
+for (const [k, f] of Object.entries(tabFacts)) {
+  for (const [name, args] of [['clear', ''], ['stop', ''], ['model', ''], ['model', 'fast'], ['model', 'fake'], ['model', 'llama'], ['mode', ''], ['mode', 'yolo'], ['mode', 'a'],
+    ['mode', 'auto'], ['effort', ''], ['effort', 'high'], ['effort', 'b'], ['effort', 'zzz'], ['compact', ''], ['help', '']]) {
+    const { a, calls } = tabOf(f);
+    await tabCmds.runXbin(a, { name, args, alias: '', say: (text, tone) => calls.says.push([text, tone || '']) });
+    tabRuns.push({ facts: k, name, args, out: calls });
+  }
+}
+const agentTab = { facts: Object.fromEntries(Object.entries(tabFacts).map(([k, f]) => [k, factsOut(f)])), offers: tabOffers, runs: tabRuns };
+
 const transcripts = {};
 for (const f of fs.readdirSync(fixDir).filter((f) => f.endsWith('.json') && f !== 'js-parity.json')) {
   const d = JSON.parse(fs.readFileSync(path.join(fixDir, f), 'utf8'));
@@ -169,5 +322,5 @@ for (const f of fs.readdirSync(fixDir).filter((f) => f.endsWith('.json') && f !=
   transcripts[d.name] = blocksOf(d.events).map(summarize);
 }
 
-fs.writeFileSync(path.join(fixDir, 'js-parity.json'), JSON.stringify({ about: 'outputs of the web modules over a corpus (generated by the parity script; native/tools/agent-parity.mjs)', describe, headlines, rawTexts, forms, diffs, ansi, slash: { commands: cmds, cases: slashOut }, transcripts }, null, 1) + '\n');
+fs.writeFileSync(path.join(fixDir, 'js-parity.json'), JSON.stringify({ about: 'outputs of the web modules over a corpus (generated by the parity script; native/tools/agent-parity.mjs)', describe, headlines, rawTexts, forms, diffs, ansi, slash: { commands: cmds, cases: slashOut }, commands: xbinCommands, agentTab, transcripts }, null, 1) + '\n');
 console.log('ok', Object.keys(transcripts));

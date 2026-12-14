@@ -65,6 +65,21 @@ final class AgentScreenModel {
     /// end again, as before.
     var queueSupported = true
     let picker = AttachPicker()
+    /// What the last of xbin's slash commands came to (D316): a line over
+    /// the composer, said to VoiceOver; the person's next keystroke clears it.
+    var said: AgentSaid?
+    /// /help's list (XbinCommands.help), in a sheet.
+    var help: XbinCommands.Help?
+    /// The picker a command opened (/model, /mode, /effort), in a sheet.
+    var commandPicker: CommandPicker?
+    /// A choice that waits for the person's yes: a mode that stops the agent asking.
+    var pendingChoice: PendingChoice?
+    /// A /clear on its way: this session ends, a new one takes its place.
+    var clearing = false
+    /// The feed said the session is gone (a 404), whatever its last status said.
+    var feedEnded = false
+    /// The sessions screen's tab this screen is (D132), told when a new session takes its place.
+    @ObservationIgnored weak var tabLink: SessionTabLink?
 
     @ObservationIgnored private var feed: AgentSessionFeed?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
@@ -171,10 +186,11 @@ final class AgentScreenModel {
         #endif
     }
 
-    private func attach(_ id: String) {
+    func attach(_ id: String) {
         stop()
         let f = AgentSessionFeed(client: client, sessionID: id, pageLimit: Self.pageLimit)
         feed = f
+        feedEnded = false
         bottomTask = nil
         if !saidBottom { deliverBottom() }
         // A build chooser started this session with its first message: send
@@ -190,7 +206,7 @@ final class AgentScreenModel {
         tasks.append(Task { [weak self] in
             for await w in await f.updates() {
                 guard let self else { return }
-                self.rows.apply(w) // touches only the rows (and facts) that changed
+                self.rows.apply(w, ended: self.feedEnded) // touches only the rows (and facts) that changed
                 let login = w.state.signIn(provider: self.provider, lastError: nil)
                 if self.signInCommand != login { self.signInCommand = login }
             }
@@ -200,7 +216,13 @@ final class AgentScreenModel {
                 guard let self else { return }
                 switch s {
                 case .failing(let why): self.streamProblem = "Can't follow the session (\(why)) — retrying"
-                case .live, .ended: self.streamProblem = nil
+                case .live: self.streamProblem = nil
+                case .ended:
+                    // gone (ended here, elsewhere, by the person's workspace agent, D321): the tab is in its ended state
+                    // even when its last status never said so — xbind's answer was a 404
+                    self.streamProblem = nil
+                    self.feedEnded = true
+                    self.rows.apply(self.rows.window, ended: true)
                 case .connecting: break
                 }
             }
@@ -276,6 +298,8 @@ final class AgentScreenModel {
     }
 
     func send() async {
+        // xbin's own command (D316): an exact one runs here — even while a message is on its way — and nothing is sent
+        if runCommand() { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let files = attachments
         guard !text.isEmpty || !files.isEmpty else { return }
@@ -355,14 +379,35 @@ final class AgentScreenModel {
 
     func cancel() async { try? await feed?.cancel() }
 
+    /// Stop (and /stop): what waits for the turn's end comes back into the
+    /// composer first, then the turn is cancelled — nothing the person
+    /// queued goes in behind their back (D197, the web's agent-queue.js).
+    func stopTurn() async {
+        guard let feed else { return }
+        if !(state?.queue ?? []).isEmpty, queueSupported {
+            do {
+                putBack(try await feed.unqueueAll().map(\.text))
+            } catch let e as AgentAPIError where e.isNotFound {
+                // sent already, or taken back elsewhere: nothing to put back
+            } catch {
+                self.error = describe(error)
+            }
+        }
+        try? await feed.cancel()
+    }
+
+    /// Held messages back into the composer, before what is typed there (the web's takeBack).
+    private func putBack(_ texts: [String]) {
+        let back = texts.filter { !$0.isEmpty }
+        guard !back.isEmpty else { return }
+        draft = (back + [draft]).filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
     /// A held message's × (D197): taken back, whole, into the composer.
     func takeBack(_ qid: String) async {
         guard let feed else { return }
         do {
-            let back = try await feed.unqueue(qid).map(\.text).filter { !$0.isEmpty }
-            guard !back.isEmpty else { return }
-            let current = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-            draft = ([current].filter { !$0.isEmpty } + back).joined(separator: "\n\n")
+            putBack(try await feed.unqueue(qid).map(\.text))
         } catch let e as AgentAPIError where e.isNotFound {
             error = "It went in already"
         } catch {
@@ -398,6 +443,12 @@ final class AgentScreenModel {
 
     func set(_ picker: String, to value: String) async {
         do { try await feed?.set(picker, to: value) } catch { self.error = describe(error) }
+    }
+
+    /// Sets a session option, or throws why not (a command's pick says it).
+    func setOption(_ id: String, to value: String) async throws {
+        guard let feed else { throw AgentAPIError(status: 0, message: XbinCommands.Say.offline) }
+        try await feed.set(id, to: value)
     }
 
     func end() async {
@@ -444,7 +495,7 @@ final class AgentScreenModel {
             homeIsFresh = r.session.homeIsFresh
             startedSignedOut = r.session.waitsForSignin
             attach(r.session.id)
-            nav?.restarted(from: id, to: r.session.id)
+            replaced(id, by: r.session.id)
             Haptics.settle()
             await workspace.refreshSessions()
         } catch let e as AgentAPIError {
@@ -462,6 +513,14 @@ final class AgentScreenModel {
         if let a = e as? AgentAPIError { return a.description }
         if let f = e as? FormError { return f.description }
         return workspace.describe(e)
+    }
+
+    /// A new session took this one's place (a sign-in restart, a /clear):
+    /// this window's back, restore and Handoff, and the sessions screen's
+    /// tab, name the session that runs.
+    func replaced(_ old: String, by new: String) {
+        nav?.restarted(from: old, to: new)
+        tabLink?.shows(session: new)
     }
 }
 
@@ -498,6 +557,7 @@ struct AgentScreen: View {
         .task {
             if model == nil {
                 let m = AgentScreenModel(workspace: workspace, nav: nav, cwd: cwd, sessionID: sessionID)
+                m.tabLink = tab
                 model = m
                 await m.load()
             }
@@ -541,19 +601,15 @@ struct AgentScreen: View {
             AgentTranscriptList(model: m)
                 .background(XbinColor.surface)
                 .sheet(item: Binding(get: { m.review }, set: { m.review = $0 })) { r in ChangeReviewSheet(request: r, source: m.reviewSource) }
-            if let p = m.streamProblem {
-                Label { Text(verbatim: p) } icon: { Image(systemName: XbinGlyphs.symbol("warning")) }
-                    .font(.footnote).foregroundStyle(XbinColor.warn).padding(.horizontal)
-            }
-            if let e = m.error {
-                Text(verbatim: e).font(.footnote).foregroundStyle(XbinColor.danger).padding(.horizontal).onTapGesture { m.error = nil }
-            }
+            // the stream's trouble, an error, the ended state, xbin's slash menu and what a command came to (D316)
+            AgentComposerLines(model: m)
             // a draft the workspace agent's view handed over: labelled as its
             // suggestion until the person edits or sends it (D233)
             AgentSuggestedDraft(model: m)
             composer(m)
         }
         .modifier(AttachPickers(picker: m.picker))
+        .modifier(AgentCommandSheets(model: m))
         .toolbar {
             if tab == nil || panelActive {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -596,24 +652,27 @@ struct AgentScreen: View {
         }
     }
 
-    /// Stop, while a turn runs (a plain function: a ViewBuilder can't assign).
+    /// Stop, while a turn runs (a plain function: a ViewBuilder can't
+    /// assign): what waits comes back into the composer first (D197).
     private func stopAction(_ m: AgentScreenModel, busy: Bool) -> (@MainActor () -> Void)? {
         guard busy else { return nil }
-        return { Task { await m.cancel() } }
+        return { Task { await m.stopTurn() } }
     }
 
     @ViewBuilder private func composer(_ m: AgentScreenModel) -> some View {
         let busy = m.state?.isBusy ?? false
-        let slash = (m.state?.commands ?? []).map {
-            XbinRendererModel.SlashCommand(name: "/" + $0.name, hint: $0.hint.isEmpty ? nil : $0.hint,
-                                           description: $0.description.isEmpty ? nil : $0.description)
-        }
         let chips = m.attachments.map { ChatAttachment(id: $0.id, name: $0.file.name, mime: $0.file.mime) }
+        // (the slash menu is the screen's own, over the composer: xbin's commands with the agent's — AgentCommandMenu)
         let c = ChatComposer(placeholder: m.ended ? "The session ended" : "Message the agent", busy: busy,
-                             disabled: m.ended, attachments: chips, canAttach: !m.ended, slash: slash,
+                             disabled: m.ended, attachments: chips, canAttach: !m.ended, slash: [],
                              sendWhileBusy: m.queueSupported && !m.ended)
         let held = m.state?.queue ?? []
-        let text = Binding(get: { m.draft }, set: { m.draft = $0 })
+        // what a command came to stays until the person types again
+        let text = Binding(get: { m.draft }, set: { v in
+            guard v != m.draft else { return }
+            m.draft = v
+            if m.said != nil, !v.isEmpty { m.said = nil }
+        })
         let onSend: @MainActor (String) -> Void = { text in
             m.draft = text
             Task { await m.send() }
@@ -983,7 +1042,15 @@ struct AgentLauncher: View {
                     }
                 }
             }
-            if let e = model.error { Section { Text(verbatim: e).foregroundStyle(XbinColor.danger) } }
+            if let e = model.error {
+                // a start xbind refused, in its words (a limit: which, whose, what to do — D320): whole, selectable
+                Section {
+                    Text(verbatim: e).foregroundStyle(XbinColor.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("agent-start-error")
+                }
+            }
         }
         .overlay { if model.starting { ProgressView() } }
     }

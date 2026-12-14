@@ -21,6 +21,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   workspace agent's page and a tile's Agent tab already kept it. An
   instance gets the fix by merging the template (`model/sent.js`,
   `agent.js`, `harness-controls.js`).
+- iOS app: **the Agent tab has xbin's own slash commands** (D326), as the
+  web's has since D316: typing `/` lists `/compact`, `/clear` (`/new`),
+  `/stop`, `/model`, `/mode`, `/effort` and `/help` with the coding agent's
+  own (xbin's with an "xbin" tag, one that can't run now with why); the
+  agent's `/compact` and `/clear` win and go to it as text; `/clear` starts
+  a new session of the same agent in this one's place and ends this one
+  (refused while a turn runs); `/model`, `/mode` and `/effort` open a
+  picker or pick the choice you name; `/help` is a sheet. Only an exact
+  command runs — `/etc/hosts is broken`, a second line, `//…` or a leading
+  space are messages. Stop now takes the messages held for the turn's end
+  back into the box first, as the web's does. A session refused at a limit
+  on open sessions (D320) says which limit in the terminal ("Not started:
+  …", from `GET /api/xbin/limits/sessions/mine?tile=`, where it said
+  "Refused (400)") and in the Agent tab; a failed start's words (D315) are
+  shown whole and selectable, once; a session that ended under the screen
+  (a 404) leaves it in its ended state. The fake ACP agent
+  (`sdk/acp/acptest`) fails its next start once when
+  `$HOME/.fakeacp/start-dies` exists (a test's failed start).
 
 ## 2026-12-13
 

@@ -440,6 +440,11 @@ public actor AgentSessionFeed {
         try await act { try await self.client.unqueue(self.sessionID, qid: qid) }
     }
 
+    /// Takes every held message back (D197: what Stop does before it cancels).
+    public func unqueueAll() async throws -> [QueuedMessage] {
+        try await act { try await self.client.unqueue(self.sessionID) }
+    }
+
     public func cancel() async throws { try await act { try await self.client.cancel(self.sessionID) } }
 
     /// Answers a permission (404: another client answered first — the

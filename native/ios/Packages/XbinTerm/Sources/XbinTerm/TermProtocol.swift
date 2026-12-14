@@ -241,6 +241,31 @@ public enum TermPaths {
     }
 }
 
+/// A new session refused at a limit on open sessions (D320). xbind refuses
+/// its socket with 400 and the words in the body, which a WebSocket can't
+/// read, so the client asks what a new session on the tile would meet now —
+/// `GET /api/xbin/limits/sessions/mine?tile=` — and says those words
+/// (bx-terminal's #refusedStart, web/sesslimits-kit.js `refusalPath` and
+/// `refusalOf`). docs/protocol/orgs.md, docs/protocol/terminals.md.
+public enum SessionLimitWords {
+    /// What a client asks after a new session's refused handshake.
+    public static func path(tile: String) -> String {
+        "/api/xbin/limits/sessions/mine?tile=" + TermPaths.encodeURIComponent(tile)
+    }
+
+    /// The refusal's words when the answer says a new session would be
+    /// refused ("" when it wouldn't, or the answer isn't one), with control
+    /// characters left out as the web writes them.
+    public static func refusal(_ body: Data) -> String {
+        guard let o = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              let tile = o["tile"] as? [String: Any], let words = tile["refusal"] as? String else { return "" }
+        return String(String.UnicodeScalarView(words.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F }))
+    }
+
+    /// What the terminal says of it.
+    public static func notStarted(_ words: String) -> String { "Not started: \(words)" }
+}
+
 /// `GET /ws/term/env?cwd=` — the tile's persistent terminal layer and whether
 /// a VM terminal would start there.
 public struct TermEnvState: Equatable, Sendable, Decodable {

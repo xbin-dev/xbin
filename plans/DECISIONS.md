@@ -6190,3 +6190,113 @@ here: cut from the old end, never reword.
   - Not done: the sandboxes listing's per-row sort (it orders the groups;
     the rows keep their nesting); a time series per org; history across
     xbind restarts.
+
+- **D326 — The iOS app's Agent tab runs xbin's own slash commands by the
+  web's rules, a port held to the web's output** (2026-12-14; the owner,
+  told the app "has no slash commands in its Agent tab": "iOS -> should
+  have matching agent functionality").
+  - **One table, two languages, one output.** The table, the parse, the
+    clash rule (`over`), the menu, `pickName`, `/help` and the words stay
+    `web/chat/commands.js`'s; the Agent tab's offer and handlers
+    `web/agent-commands.js`'s. XbinAgent ports both — `Commands.swift`
+    (`XbinCommands`: table, `Say`, `menu`, `parse` = commandOf, `runner`,
+    `typed`, `slashMenu` = the composer's 12-row menu, `pick`, `help`,
+    `helpText`, and `step`, the composer's `_command`) and
+    `AgentTabCommands.swift` (`offer` = xbinOffer, `picker` = pickerOf,
+    `decide` = runXbin's choices as an `Outcome` the screen carries out).
+    `native/tools/agent-parity.mjs` writes two new sections of
+    js-parity.json from the web's own modules: `commands` (17 offer×agent
+    pairs over 60 drafts — every "not a command" case of
+    hack/chat-commands.test.mjs, Unicode blanks, U+2028, 80/81-unit and
+    emoji arguments —, runners, menus, the typed line, the menu while
+    typing, picks, help rows and text, the words) and `agentTab`
+    (xbinOffer and runXbin over stand-ins of `<bx-agent>` in eleven states:
+    what is said in which tone, which picker opens, the confirmation's
+    words, what is set, the `bx-new-agent` event, Stop). The generator loads
+    agent-commands.js with a `/vendor/` resolver and a stand-in for its
+    lit-using queue module. `CommandsParityTests` and `AgentTabParityTests`
+    hold the Swift side to every case; `hack/agent-parity.test.mjs` (make
+    js-test) fails when the committed file is not what the generator writes
+    today, so a change to the web's table can't land without the fixture
+    (and the port) following. The existing `SlashCompletion` and its
+    fixture section are unchanged.
+  - **The app's own parts, not the renderer's.** The renderer's
+    `ComposerView` (another package's) draws a 6-row prefix menu with no
+    tag and no disabled rows; the Agent screen now passes it no `slash`
+    and draws its own menu over the composer (App/Agent/AgentCommands.swift):
+    the kit's 12-row match, xbin's rows with a square "xbin" tag (the app's
+    tag idiom, accent), a row that can't run now with "Not now: why"; a tap
+    puts `/name ` in the box (the web's Enter on a row) and Send runs it;
+    once a whole command is typed the line under says what Send will do.
+    `/help` is a sheet (the list can be long: Claude Code advertises dozens;
+    the screen's sheets are its idiom for a list over the transcript);
+    `/model`, `/mode`, `/effort` open a picker sheet — SwiftUI can't open the
+    toolbar's Menu by code — whose rows are the session's own picker values;
+    a name that picks no one choice opens it with the words as its header.
+    What a command came to is a line over the box with the tone's glyph,
+    announced to VoiceOver (`AccessibilityNotification.Announcement`), until
+    the person types again (only a real change of the text clears it: the
+    text view echoing the emptied box doesn't).
+  - **/clear in this one's place.** The web's window starts the new tab and
+    closes the old one, ending its session. The app ends the old session
+    first, then starts the same agent as its launcher does, on the same kind
+    of sandbox (the old session's `vm`), with the old session's model and
+    mode when the mode asks (never a bypass mode: D229's rule for defaults)
+    — the app keeps no agent preferences of its own (D229's store isn't
+    read by the app). Ending first is so a person at their limit can start
+    over (D320); the old session still counts until xbind has let it go
+    (its sandbox comes down after the DELETE answers), so a start refused
+    with `refusal: "limit"` waits — up to 6 s, polling the session list —
+    for the old one to leave, then goes once more (measured on the e2e
+    xbind: the start right after the DELETE was admitted; the wait is for a
+    slower teardown). The screen attaches the new session and tells the
+    window (`restarted`) and the sessions screen's tab (`SessionTabLink.
+    shows`, which a sign-in restart now does too: the tab used to keep the
+    old id and the directory then added a second tab). A start that fails
+    leaves the old transcript, ended, and says why.
+  - **Stop takes back what waits first** (D197's rule, the web's
+    agent-queue.js `stop`): the app's Stop only cancelled, so held messages
+    went in behind the person's back after a Stop; Stop and `/stop` now
+    `DELETE …/queue` (XbinAgent `AgentSessionFeed.unqueueAll`) and put the
+    texts before what is typed (the single × now does the same, as the web).
+  - **D315, D320, D321 in the app.** `AgentAPIError` keeps `refusal` and
+    `cap`. The launcher's and the sessions launcher's refusal (a limit's
+    words) and the screen's error are wrapped whole and selectable; once the
+    session ended, the error moves into the ended line — shown once, the
+    error, else the session's last status detail (the web's `_error ||
+    _statusDetail()`). The terminal, refused on a new session's handshake
+    (400, unreadable to a WebSocket), asks `GET /api/xbin/limits/sessions/
+    mine?tile=` (XbinTerm `SessionLimitWords`, the web's sesslimits-kit
+    `refusalPath`/`refusalOf`) and says "Not started: <words>" in a banner
+    that wraps, where it said "Refused (400)". A session ended under the
+    screen — by the person elsewhere or by their workspace agent's end
+    (D321) — answers the feed with a 404 or a final status; the screen kept
+    its composer enabled on a 404 (`AgentRows.apply` was never told the
+    feed ended): it is now in its ended state either way. xbind records no
+    "who ended it" (`term.Manager.Kill`, the `term` close event and the
+    exit status say nothing of the delegate), so the ended line is the
+    plain one.
+  - **The fake's failed start.** acptest's `Main` fails its next start once
+    when `$HOME/.fakeacp/start-dies` exists — after `FailStartAfter` (10 s,
+    so a message sent meanwhile meets xbind's sentence) it writes the
+    file's line and exits 1 before `initialize` — so a UI test makes a real
+    D315 failure through a session's `run:` without touching the host. Not
+    named after "fail": the fake's scripts match words anywhere in a prompt
+    ("fail" signs it out).
+  - Found: xbind's D315 sentence is the answer of a message sent while the
+    start is judged (`…/queue`, `…/prompt` wait for it); a start that fails
+    with nobody sending leaves only the session's last status, whose detail
+    is the driver's own ("initialize: io: read/write on closed pipe") — on
+    the web's tab and in the app alike. Putting the sentence in that final
+    status is xbind's (internal/term/agent.go's start goroutine), not done
+    here.
+  - Not done: the app's launcher doesn't start a session with the person's
+    saved picks (D229, `GET /agent/prefs`) and a pick made in the app isn't
+    remembered; the app asks no home question (D255); a hardware keyboard's
+    arrows and Enter don't walk the menu; the workspace agent's native view
+    (`native/ws-chat.js`) still has no commands (another's part). Open: the
+    UI tests log SwiftUI's runtime issue "Modifying state during view
+    update" in the command flows (the menu shown, /help, /clear) and once
+    in test05AgentSession right after the terminal test; seven plain sends
+    on this build and the base commit's test05 logged none, the issue's
+    stack is unsymbolicated, and no test fails — not attributed yet.

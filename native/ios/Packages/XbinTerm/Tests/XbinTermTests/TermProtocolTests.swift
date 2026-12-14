@@ -111,3 +111,26 @@ struct TermProtocolTests {
         #expect(n.vm?.reason == "VM sandboxes need isolation (xbind --isolate)")
     }
 }
+
+/// A new session refused at a limit on open sessions (D320): the words xbind
+/// gives on `GET /limits/sessions/mine?tile=` (docs/protocol/orgs.md), as
+/// web/sesslimits-kit.js reads them.
+@Suite("session limit words")
+struct SessionLimitWordsTests {
+    @Test("the path asks about the tile, encoded as encodeURIComponent does")
+    func path() {
+        #expect(SessionLimitWords.path(tile: "apps/welcome") == "/api/xbin/limits/sessions/mine?tile=apps%2Fwelcome")
+        #expect(SessionLimitWords.path(tile: "a b&c") == "/api/xbin/limits/sessions/mine?tile=a%20b%26c")
+    }
+
+    @Test("a refusal's words, control characters left out; none when a new session would open")
+    func words() {
+        let refused = #"{"user":"e2e","open":1,"limit":{"value":1,"source":"own","set":true},"total":{"value":64,"source":"default","open":3},"orgs":[],"tile":{"tile":"apps/welcome","refusal":"you have 1 terminal or agent session open, your own limit in this workspace (set by a workspace admin): close some,\u001b[31m or ask a workspace admin to raise it","cap":"person"}}"#
+        #expect(SessionLimitWords.refusal(Data(refused.utf8))
+            == "you have 1 terminal or agent session open, your own limit in this workspace (set by a workspace admin): close some,[31m or ask a workspace admin to raise it")
+        #expect(SessionLimitWords.refusal(Data(#"{"user":"e2e","open":0,"tile":{"tile":"apps/welcome"}}"#.utf8)) == "")
+        #expect(SessionLimitWords.refusal(Data(#"{"user":"e2e"}"#.utf8)) == "")
+        #expect(SessionLimitWords.refusal(Data("not json".utf8)) == "")
+        #expect(SessionLimitWords.notStarted("x") == "Not started: x")
+    }
+}

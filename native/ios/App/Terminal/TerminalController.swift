@@ -28,6 +28,10 @@ final class TerminalController: NSObject {
     @ObservationIgnored private let initialInput: [UInt8]?
 
     var phase: TermSession.Phase = .idle
+    /// A new session xbind refused at a limit on open sessions (D320): its
+    /// words — which limit, whose, what to do — asked for after the refused
+    /// handshake, whose own body a WebSocket can't read (SessionLimitWords).
+    var refusal: String?
     var info: TermSessionInfo?
     var rtt: Double?
     var lagging = false
@@ -134,6 +138,7 @@ final class TerminalController: NSObject {
     /// Opens (or reattaches to) a session on this tile.
     func start(session id: String? = nil, options: TermNewSession? = nil) async {
         session?.close()
+        refusal = nil
         do {
             token = try await workspace.auth.session(replacing: nil).token
         } catch {
@@ -342,6 +347,26 @@ extension TerminalController: TermSessionDelegate {
             }
         }
         if case .live = phase { resignedForThisSocket = false }
+        // a new session's handshake refused (a socket never opened for it): a limit on open sessions says why in
+        // words xbind gives on asking (bx-terminal's #refusedStart) — said instead of a bare refusal
+        if case .failed(let f) = phase, case .new = s.target, Self.mayBeLimit(f) {
+            let path = SessionLimitWords.path(tile: cwd)
+            Task { [weak self] in
+                guard let self, let r = try? await self.workspace.auth.send(APIRequest("GET", path)), r.isSuccess else { return }
+                let words = SessionLimitWords.refusal(r.body)
+                if !words.isEmpty, case .failed = self.phase { self.refusal = words }
+            }
+        }
+    }
+
+    /// A new session's failure that a limit on open sessions may be behind
+    /// (xbind's 400, or a socket that never opened for a reason it can't see).
+    static func mayBeLimit(_ f: TermSession.Failure) -> Bool {
+        switch f {
+        case .refused(let status, _): return status < 500
+        case .disconnected: return true
+        case .unauthorized, .forbidden, .sessionGone: return false
+        }
     }
 
     func termSession(_ s: TermSession, attached info: TermSessionInfo) {
