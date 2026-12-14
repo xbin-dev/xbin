@@ -2145,7 +2145,7 @@
    }
   },
   "request": {
-   "rev": 2,
+   "rev": 3,
    "group": "chat",
    "doc": "an approval request of the person's workspace agent, by id. THE APP draws it — what waits, for which tile, what came of it, and Review… — from xbind's own reading of the request, and presents its own sheet; a tile names the id and nothing else",
    "props": {
@@ -2180,6 +2180,11 @@
      "type": "bool",
      "doc": "in a transcript: this is the request docked above the composer — the app draws it as a quiet line with no button of its own (the dock is where it is reviewed)",
      "since": 2
+    },
+    "muted": {
+     "type": "bool",
+     "doc": "drawn quieter, as `card`'s `muted`: a decided card of a turn the agent now works from a summary of — no fill, its words in the secondary colours, its button and status colours as ever. One that still waits for the person is never quieted",
+     "since": 3
     }
    },
    "events": {},
@@ -2188,7 +2193,7 @@
    }
   },
   "session": {
-   "rev": 1,
+   "rev": 2,
    "group": "chat",
    "doc": "a tile agent's session, by id. THE APP draws it — the tile, the coding agent, its status and last line — from xbind's session directory; Open (Answer when it waits for the person) goes to the app's own agent screen",
    "props": {
@@ -2198,6 +2203,11 @@
     "tile": {
      "type": "string",
      "doc": "the tile it runs in (named while the session is being looked up)"
+    },
+    "muted": {
+     "type": "bool",
+     "doc": "drawn quieter, as `card`'s `muted`: a decided card of a turn the agent now works from a summary of — no fill, its words in the secondary colours, its button and status colours as ever. One that still waits for the person is never quieted",
+     "since": 2
     }
    },
    "events": {},

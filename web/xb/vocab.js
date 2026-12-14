@@ -35,7 +35,8 @@
  * `thinking`, `toolcard` and `card` (rev 2) — a turn a compaction summarised,
  * drawn quieter but readable — and `live` on `card` and `toolcard` (rev 2) —
  * the workspace's live mark (D313): work going on for it, or it waits for
- * the person.
+ * the person. `muted` on `request` (rev 3) and `session` (rev 2): the
+ * app's own cards of a summarised turn drawn quieter as well.
  *
  * Schema (all plain JSON):
  *   prop:     {type: 'string'|'number'|'bool'|'json'|'array'|'object' | [types…],
@@ -121,6 +122,8 @@ const EDGE = { edge: since(2, { payload: { edge: 'string', at: 'bool' } }) };
 // D324: a row of a turn a compaction summarised (the agent works from a
 // summary of it; the person still reads it), and the live mark (D313).
 const MUTED = since(2, { ...B, doc: 'drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look' });
+// …and on the two cards the app draws itself (a decided request, a tile agent's session), at their own revisions
+const MUTED_APP = (rev) => since(rev, { ...B, doc: 'drawn quieter, as `card`\'s `muted`: a decided card of a turn the agent now works from a summary of — no fill, its words in the secondary colours, its button and status colours as ever. One that still waits for the person is never quieted' });
 const LIVE = since(2, { ...en('work', 'agent', 'needs'), doc: 'the live mark, beside the words that say the state and never instead of them: `work` a line that keeps moving along the top edge (work goes on for it), `agent` the same in the agents\' colour (a coding agent works on it), `needs` a warning rule down the leading edge on the warning tint (it waits for the person)' });
 
 const P = {
@@ -312,15 +315,16 @@ const P = {
       model: S, private: { ...B, doc: 'the model is marked private' },
       label: { ...S, doc: 'the whole line as one sentence, for VoiceOver' }, disabled: B },
     events: { tap: {}, model: {} }, children: NONE },
-  request: { rev: 2, group: 'chat', doc: 'an approval request of the person\'s workspace agent, by id. THE APP draws it — what waits, for which tile, what came of it, and Review… — from xbind\'s own reading of the request, and presents its own sheet; a tile names the id and nothing else',
+  request: { rev: 3, group: 'chat', doc: 'an approval request of the person\'s workspace agent, by id. THE APP draws it — what waits, for which tile, what came of it, and Review… — from xbind\'s own reading of the request, and presents its own sheet; a tile names the id and nothing else',
     props: { id: S, kind: en('call', 'session', 'template', 'changeset'),
       dock: since(2, { ...B, doc: 'a screen\'s child, docked above its composer where the input is (D302): the app draws what waits there — compact, with Review… and a way to set it aside; quiet while `busy` — and it decides nothing by itself' }),
       more: since(2, { ...N, doc: 'docked: how many more wait in the conversation besides it' }),
       busy: since(2, { ...B, doc: 'docked: the agent\'s turn runs (the app shows it in its quiet form)' }),
-      docked: since(2, { ...B, doc: 'in a transcript: this is the request docked above the composer — the app draws it as a quiet line with no button of its own (the dock is where it is reviewed)' }) },
+      docked: since(2, { ...B, doc: 'in a transcript: this is the request docked above the composer — the app draws it as a quiet line with no button of its own (the dock is where it is reviewed)' }),
+      muted: MUTED_APP(3) },
     events: {}, children: NONE },
-  session: { rev: 1, group: 'chat', doc: 'a tile agent\'s session, by id. THE APP draws it — the tile, the coding agent, its status and last line — from xbind\'s session directory; Open (Answer when it waits for the person) goes to the app\'s own agent screen',
-    props: { id: S, tile: { ...S, doc: 'the tile it runs in (named while the session is being looked up)' } },
+  session: { rev: 2, group: 'chat', doc: 'a tile agent\'s session, by id. THE APP draws it — the tile, the coding agent, its status and last line — from xbind\'s session directory; Open (Answer when it waits for the person) goes to the app\'s own agent screen',
+    props: { id: S, tile: { ...S, doc: 'the tile it runs in (named while the session is being looked up)' }, muted: MUTED_APP(2) },
     events: {}, children: NONE },
 
   // ── 8.5 escape hatches ────────────────────────────────────────────────────

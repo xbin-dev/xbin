@@ -20,6 +20,11 @@ import XCTest
 ///   control ("1 needs you" or "1 working"), its sheet with the agent's card
 ///   and Show in conversation, which brings the conversation back to the
 ///   card. Light and dark: `parity-<light|dark>-NN-<what>.png`.
+/// - test03: the app's own cards in a summarised turn (`muted` on `request`
+///   rev 3 and `session` rev 2): a note's change allowed and a tile agent's
+///   start allowed, then the person's asks and their /compact — the decided
+///   request and the tile agent's card are drawn as quietly as the rows
+///   around them. Light and dark: `parity-<light|dark>-2N-<what>.png`.
 final class XbinWorkspaceAgentParityTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -37,16 +42,7 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
         let server = try XCTUnwrap(E2EServer.fromEnvironment())
         let run = try await server.wsPrepare("E2E summarised")
         for _ in 0..<4 { try await server.wsSay(run, Self.ask) }
-        // the person's /compact, as the view's command sends it (the agent's own route); its step in the journal
-        _ = try await server.wsCall("POST", "/runs/\(run)/compact", json: [:])
-        let deadline = Date().addingTimeInterval(90)
-        var compacted = false
-        while Date() < deadline, !compacted {
-            let steps = try await server.wsCall("GET", "/runs/\(run)/view?compacted=1")["steps"] as? [[String: Any]] ?? []
-            compacted = steps.contains { ($0["kind"] as? String) == "compaction" }
-            if !compacted { try await Task.sleep(for: .milliseconds(500)) }
-        }
-        XCTAssertTrue(compacted, "the conversation was compacted")
+        try await Self.compact(server, run)
         let shown = try await server.wsCall("GET", "/runs/\(run)/view?compacted=1")["messages"] as? [[String: Any]] ?? []
         let asked = shown.filter { ($0["role"] as? String) == "user" && ($0["content"] as? String) == Self.ask }
         XCTAssertEqual(asked.count, 4, "the view holds every turn, the summarised ones flagged")
@@ -165,6 +161,73 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             XCTAssertTrue(e.until(15) { !title.exists }, "the sheet goes")
             XCTAssertTrue(e.until(20) { card.exists && card.isHittable }, "the conversation shows its card")
             shot("shown-in-conversation")
+            e.app.terminate()
+        }
+        if !session.isEmpty { await server.end(session) }
+    }
+
+    /// The person's /compact, as the view's command sends it (the agent's
+    /// own route), and its step in the journal.
+    @MainActor
+    static func compact(_ server: E2EServer, _ run: Int) async throws {
+        _ = try await server.wsCall("POST", "/runs/\(run)/compact", json: [:])
+        let deadline = Date().addingTimeInterval(90)
+        var compacted = false
+        while Date() < deadline, !compacted {
+            let steps = try await server.wsCall("GET", "/runs/\(run)/view?compacted=1")["steps"] as? [[String: Any]] ?? []
+            compacted = steps.contains { ($0["kind"] as? String) == "compaction" }
+            if !compacted { try await Task.sleep(for: .milliseconds(500)) }
+        }
+        XCTAssertTrue(compacted, "the conversation was compacted")
+    }
+
+    @MainActor
+    func test03SummarisedCardsAreQuiet() async throws {
+        let server = try XCTUnwrap(E2EServer.fromEnvironment())
+        let run = try await server.wsPrepare("E2E quiet cards")
+        // the turns a compaction will fold: a note's change, allowed; a tile agent's start, allowed (the fake answers its brief)
+        let done = try await server.wsFileNoteRequest(run, note: "Lunch moved to 12:30")
+        try await server.wsApprove(done)
+        let start = try await server.wsFileSessionStart(run)
+        try await server.wsApprove(start)
+        var session = ""
+        let deadline = Date().addingTimeInterval(60)
+        while Date() < deadline, session.isEmpty {
+            session = try await server.sessions(cwd: "apps/note").first { $0.kind == "agent" }?.id ?? ""
+            if session.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
+        }
+        XCTAssertFalse(session.isEmpty, "the tile agent runs on apps/note")
+        for _ in 0..<4 { try await server.wsSay(run, Self.ask) }
+        try await Self.compact(server, run)
+
+        for mode in ["light", "dark"] {
+            var n = 0
+            let e = try E2E(self)
+            func shot(_ what: String) {
+                n += 1
+                e.shot(String(format: "parity-%@-%02d-%@", mode, 20 + n, what))
+            }
+            e.app.launchArguments += ["-XbinAppearance", mode]
+            e.launch()
+            e.ensureWorkspace()
+            e.goHome()
+            e.wsOpen()
+            e.expect(e.containing(Self.line), 90, "the compaction's line")
+            let request = e.app.descendants(matching: .any).matching(identifier: "agent-request:\(done)").firstMatch
+            let card = e.app.descendants(matching: .any).matching(identifier: "agent-session:\(session)").firstMatch
+            // read up to them, as test01 reads up to the first ask
+            let window = e.app.windows.firstMatch.frame
+            for _ in 0..<12 {
+                if request.exists, request.isHittable, card.exists, card.isHittable { break }
+                guard let inView = e.app.staticTexts.allElementsBoundByIndex.first(where: {
+                    $0.isHittable && $0.frame.midY > window.height * 0.35 && $0.frame.midY < window.height * 0.7
+                }) else { break }
+                inView.swipeDown()
+            }
+            XCTAssertTrue(request.exists && request.isHittable, "the decided request of the summarised turn is on screen")
+            XCTAssertTrue(card.exists, "the tile agent's card of the summarised turn")
+            XCTAssertFalse(e.app.buttons["agent-review:\(done)"].exists, "decided: nothing to review")
+            shot("quiet-cards")
             e.app.terminate()
         }
         if !session.isEmpty { await server.end(session) }

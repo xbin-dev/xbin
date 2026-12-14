@@ -17,7 +17,9 @@
 // for a request or a tile agent, markdown and composer chips for a card,
 // the rev-1 question and plan, a plain composer. So is D324's: without
 // `muted` the summarised turns are not kept (the store's `summarised` is
-// off: today's view), without `live` a card has no mark (its words say it).
+// off: today's view), without `live` a card has no mark (its words say it);
+// `muted` goes on a `request` (rev 3) or a `session` (rev 2) only where the
+// app draws it.
 //
 // Summarised turns (D322, D324): a row the fold flags `summarised` is drawn
 // `muted` — the person's words, the agent's, its thinking and tool calls,
@@ -59,6 +61,9 @@ export const MUTED = () => has('message', 2) && has('thinking', 2) && has('toolc
 // D324: a card's live mark (D313) — work going on for it, or it waits for the person
 const LIVE = () => has('card', 2);
 const muted = (on) => (on && MUTED() ? true : nothing);
+// …and the app's own cards of a summarised turn, as quiet as the rows around them (request rev 3, session rev 2)
+const mutedReq = (on) => (on && has('request', 3) ? muted(on) : nothing);
+const mutedSession = (on) => (on && has('session', 2) ? muted(on) : nothing);
 
 // the web's glyph names → the vocabulary's icons (an older app has no plug or tick boxes)
 const ICON = { signal: 'network', grid: 'box', compact: 'archive', stop: 'stop', 'chevron-down': 'expand' };
@@ -126,7 +131,8 @@ function requestTpl(q, o = {}) {
   }
   const again = w.button === W.askAgain ? cardTpl({ buttons: [{ label: W.askAgain, tap: () => st.send(`Please ask again: ${q.title || w.what}`) }] }) : nothing;
   // the one docked above the composer (D302) is a quiet line here: the dock is where it is reviewed
-  if (REQUEST()) return html`<request id=${q.ref} kind=${KINDS.includes(q.kind) ? q.kind : 'call'} docked=${(q.ref && q.ref === dockedRef()) || nothing}/>${again}`;
+  // (in a summarised turn: quiet, as the rows around it — what still waits is never placed there, and the app draws one in full anyway)
+  if (REQUEST()) return html`<request id=${q.ref} kind=${KINDS.includes(q.kind) ? q.kind : 'call'} docked=${(q.ref && q.ref === dockedRef()) || nothing} muted=${mutedReq(o.muted)}/>${again}`;
   // an app from before the node can't review it: say so; what came of a decided one is words
   return w.waits ? html`<notice tone="warn" title=${W.updateToReview} text=${w.what}/>`
     : html`<notice tone=${w.tone === 'bad' ? 'danger' : w.tone === 'ok' ? 'ok' : 'muted'} title=${w.head} text=${[w.what, w.line, w.result].filter(Boolean).join(' · ')}/>`;
@@ -140,7 +146,7 @@ function sessionTpl(a, o = {}) {
   // app draws a `session` from, says "finished" for it and not who ended it — with Open, the app's agent screen
   const endedHere = a.status === 'ended' && a.endedBy === 'agent';
   // (keyed: the bar's tile agents show their card in the conversation by it, D313)
-  if (a.session && SESSION() && !(endedHere && CARD())) return html`<session key=${'agent-' + a.id} id=${a.session} tile=${a.tile || nothing}/>`;
+  if (a.session && SESSION() && !(endedHere && CARD())) return html`<session key=${'agent-' + a.id} id=${a.session} tile=${a.tile || nothing} muted=${mutedSession(o.muted)}/>`;
   const w = agentCard(a, Date.now(), st.tileName);
   if (a.session && endedHere) {
     return cardTpl({ key: 'agent-' + a.id, icon: w.glyph, title: w.tile, subtitle: w.harness, badge: w.word, parts: [w.line ? { text: w.line } : null],

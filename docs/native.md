@@ -618,8 +618,8 @@ given.)
 | `composer` (rev 2) | the message composer; attachments are uploaded by the app | `value`, `placeholder`, `busy` bool, `disabled` bool, `attachments` [{id, name, mime, progress}], `accept`, `upload` {method, path}, `slash` [{name, hint, description}], `context` [{id, label, icon, tone}] (rev 2+), `replies` [{id, label}] (rev 2+), `hint` (rev 2+) | `input` {value}, `send` {value}, `stop`, `uploaded` {name, response}, `remove` {id}, `context` {id} (rev 2+), `remove-context` {id} (rev 2+), `reply` {id} (rev 2+) | `button` |
 | `card` (rev 2) | a card of the tile's own in a transcript: a title, then text, fields and rows, its buttons in a row at the bottom | `title`, `subtitle`, `icon` *icon*, `tone` *noticeTone*, `badge`, `note`, `muted` bool (rev 2+), `live` work·agent·needs (rev 2+) | — | `text`, `markdown`, `field`, `picker`, `toggle`, `button`, `notice`, `row`, `step`, `badge` |
 | `connection` | the line that says what a conversation is connected to, above its transcript; a tap is the tile's to answer (its scope panel) | `connected`, `not`, `model`, `private` bool, `label`, `disabled` bool | `tap`, `model` | — |
-| `request` (rev 2) | an approval request of the person's workspace agent, by id. THE APP draws it — what waits, for which tile, what came of it, and Review… — from xbind's own reading of the request, and presents its own sheet; a tile names the id and nothing else | `id`, `kind` call·session·template·changeset, `dock` bool (rev 2+), `more` number (rev 2+), `busy` bool (rev 2+), `docked` bool (rev 2+) | — | — |
-| `session` | a tile agent's session, by id. THE APP draws it — the tile, the coding agent, its status and last line — from xbind's session directory; Open (Answer when it waits for the person) goes to the app's own agent screen | `id`, `tile` | — | — |
+| `request` (rev 3) | an approval request of the person's workspace agent, by id. THE APP draws it — what waits, for which tile, what came of it, and Review… — from xbind's own reading of the request, and presents its own sheet; a tile names the id and nothing else | `id`, `kind` call·session·template·changeset, `dock` bool (rev 2+), `more` number (rev 2+), `busy` bool (rev 2+), `docked` bool (rev 2+), `muted` bool (rev 3+) | — | — |
+| `session` (rev 2) | a tile agent's session, by id. THE APP draws it — the tile, the coding agent, its status and last line — from xbind's session directory; Open (Answer when it waits for the person) goes to the app's own agent screen | `id`, `tile`, `muted` bool (rev 2+) | — | — |
 
 - `transcript` `anchor`: the key of a child (its key=, or its wire key): the view opens at it, and it keeps its place on screen when children are inserted or trimmed around it (a transcript stops following its end meanwhile).
 - `transcript` `scrollTo`: scroll to a child by key, or to `start`/`end`, whenever the value changes — the first value is where the view starts, not a jump (text after a # is ignored: `end#3` jumps again).
@@ -652,7 +652,9 @@ given.)
 - `request` `more`: docked: how many more wait in the conversation besides it.
 - `request` `busy`: docked: the agent's turn runs (the app shows it in its quiet form).
 - `request` `docked`: in a transcript: this is the request docked above the composer — the app draws it as a quiet line with no button of its own (the dock is where it is reviewed).
+- `request` `muted`: drawn quieter, as `card`'s `muted`: a decided card of a turn the agent now works from a summary of — no fill, its words in the secondary colours, its button and status colours as ever. One that still waits for the person is never quieted.
 - `session` `tile`: the tile it runs in (named while the session is being looked up).
+- `session` `muted`: drawn quieter, as `card`'s `muted`: a decided card of a turn the agent now works from a summary of — no fill, its words in the secondary colours, its button and status colours as ever. One that still waits for the person is never quieted.
 <!-- /generated:prims-chat -->
 
 ### The workspace agent's nodes
@@ -722,7 +724,12 @@ by the app**.
   one (both 4.5:1 or more on the panel and the canvas in either
   appearance), a person's bubble and a card lose their fill and keep their
   edge, a status colour stays (its word says it too) and a button keeps its
-  own look. What still waits for the person is never muted.
+  own look. What still waits for the person is never muted. The two cards
+  the app draws itself take it too — `muted` on `request` (rev 3) and
+  `session` (rev 2): a decided request or a tile agent's card set in a
+  summarised turn is drawn as quietly as the rows around it (no fill, its
+  words in the secondary colours, its button and status colours as ever);
+  one that still waits is drawn in full whatever the prop says.
 - **The live mark** (`live`, rev 2 of `card` and `toolcard`, D324): the
   workspace's one look for "work is going on for this" — `work`, a 2-point
   line that keeps moving along the top edge in the accent; `agent`, the
@@ -783,6 +790,7 @@ with `supports()` and draw the older way:
 | `composer` rev 2 | `supports('composer', 2)` | chips and quick replies as child `button`s |
 | `transcript` rev 3 `empty` | `supports('transcript', 3)` | an `empty` node and `button`s beside the transcript |
 | `muted` (D324) | `supports('message', 2)` (and `thinking`, `toolcard`, `card` at 2) | leave the quieter rows out, or draw them plain — the workspace agent's view keeps the summarised turns only where the app draws them quieter |
+| `request` `muted`, `session` `muted` | `supports('request', 3)` / `supports('session', 2)` | leave it off: the card is drawn at full emphasis |
 | `live` (D324) | `supports('card', 2)` / `supports('toolcard', 2)` | no mark: the words alone |
 
 Each of these is sent only when it is set: a `muted` of `false` or an absent

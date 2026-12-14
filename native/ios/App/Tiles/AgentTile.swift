@@ -200,8 +200,9 @@ struct AgentTileView: View {
         }
         let node: @MainActor (XbinTrustedNode) -> AnyView = { n in
             switch n {
-            case .request(let id, let kind):
-                return AnyView(AgentRequestCard(workspace: workspace, id: id, isChangeSet: kind == "changeset").environment(scene))
+            case .request(let id, let kind, let muted):
+                // (muted: it sits in a summarised turn — quiet once decided, D324)
+                return AnyView(AgentRequestCard(workspace: workspace, id: id, isChangeSet: kind == "changeset", muted: muted).environment(scene))
             case .requestDockedBelow(let id, let kind):
                 // its card in the transcript while it is docked: a quiet line, no Review… of its own (D302)
                 return AnyView(AgentRequestCard(workspace: workspace, id: id, isChangeSet: kind == "changeset", dockedBelow: true)
@@ -210,8 +211,9 @@ struct AgentTileView: View {
                 // where the input is (D302): Review… opens the same sheet; nothing approves here
                 return AnyView(AgentRequestDock(workspace: workspace, id: id, isChangeSet: kind == "changeset", more: more, busy: busy)
                     .environment(scene))
-            case .session(let id, let tile):
-                return AnyView(AgentSessionCard(workspace: workspace, id: id, tileHint: tile, opened: opened).environment(scene).environment(nav))
+            case .session(let id, let tile, let muted):
+                return AnyView(AgentSessionCard(workspace: workspace, id: id, tileHint: tile, muted: muted, opened: opened)
+                    .environment(scene).environment(nav))
             }
         }
         return AgentHost(ask: ask, node: node)

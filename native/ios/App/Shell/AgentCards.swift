@@ -16,13 +16,17 @@ private struct AgentCardFrame<Content: View>: View {
     /// plate's clip — so the line runs along the card's top edge and the
     /// warning's tint is the card's fill, not a band around it.
     var mark: LiveMark? = nil
+    /// Quiet (D324: `muted` on the node, a card of a summarised turn): no
+    /// fill, its edge kept — the renderer's cards' look. The card's words
+    /// take ``Quiet``'s colours themselves; one that waits is never quiet.
+    var quiet = false
     @ViewBuilder var content: Content
 
     var body: some View {
         content
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(mark == .needs ? XbinColor.warnBackground : XbinColor.surface)
+            .background(mark == .needs ? XbinColor.warnBackground : quiet ? Color.clear : XbinColor.surface)
             .overlay(alignment: .leading) { Rectangle().fill(AgentTone.color(tone)).frame(width: 3) }
             .liveMark(mark)
             .overlay { RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1) }
@@ -72,6 +76,10 @@ struct AgentRequestCard: View {
     let id: String
     let isChangeSet: Bool
     var dockedBelow = false
+    /// The view's `muted` (request rev 3, D324): it sits in a summarised
+    /// turn — drawn as quietly as the rows around it once decided; while it
+    /// waits, in full.
+    var muted = false
     @Environment(SceneModel.self) private var scene
     @ScaledMetric private var buttonHeight: CGFloat = 32
     @State private var dismissing = false
@@ -98,32 +106,36 @@ struct AgentRequestCard: View {
                 // a decided plan's failure mark, or its quiet record once dismissed: the page card's glyph and tone (D318)
                 let glyph = plan.map { $0.dismiss || !$0.dismissed.isEmpty ? $0.glyph : card.glyph } ?? card.glyph
                 let tone = plan.map { $0.dismiss || !$0.dismissed.isEmpty ? $0.tone : card.tone } ?? card.tone
+                // a decided one of a summarised turn: quiet, as the rows around it (D324); what waits never is
+                let quiet = muted && !card.waits
                 // what waits for the person wears the live mark (D313, D324)
-                AgentCardFrame(tone: tone, mark: card.waits ? .needs : nil) {
+                AgentCardFrame(tone: tone, mark: card.waits ? .needs : nil, quiet: quiet) {
                     VStack(alignment: .leading, spacing: 6) {
                         Label {
-                            Text(verbatim: card.head).font(.subheadline.weight(.semibold))
+                            Text(verbatim: card.head).font(.subheadline.weight(.semibold)).foregroundStyle(Quiet.text(quiet))
                         } icon: {
                             Image(systemName: AgentTone.symbol(glyph)).foregroundStyle(AgentTone.color(tone))
                         }
-                        if !card.what.isEmpty { Text(verbatim: card.what).font(.callout) }
+                        if !card.what.isEmpty { Text(verbatim: card.what).font(.callout).foregroundStyle(Quiet.text(quiet)) }
                         if let title = planTitle(agent) {
                             // the agent's words, quoted — never markup, each hidden character as its escape
                             Text(AgentReveal.attributed("“\(title)”", font: .callout.italic()))
+                                .foregroundStyle(Quiet.text(quiet))
                                 .accessibilityLabel(Text(verbatim: "Your agent's words: \(DelegationWords.revealed(title))"))
                         }
                         if !card.line.isEmpty {
-                            Text(verbatim: card.line).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
+                            Text(verbatim: card.line).font(.caption.monospacedDigit()).foregroundStyle(Quiet.secondary(quiet))
                         }
                         if let outcome = outcome(agent) {
                             // what came of an end (D321), in the agent's backend's words: which ended, which were kept, gone or working
                             Text(AgentReveal.attributed(outcome, font: .callout))
+                                .foregroundStyle(Quiet.text(quiet))
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("agent-request-outcome:\(id)")
                         }
-                        if let plan { AgentPlanLines(card: plan, id: id) }
+                        if let plan { AgentPlanLines(card: plan, id: id, quiet: quiet) }
                         if !card.button.isEmpty || plan?.dismiss == true || plan?.dismissed.isEmpty == false {
-                            buttons(card, plan: plan, agent: agent)
+                            buttons(card, plan: plan, agent: agent, quiet: quiet)
                         }
                         if let dismissProblem {
                             Label { Text(verbatim: dismissProblem) } icon: { Image(systemName: "exclamationmark.octagon") }
@@ -152,7 +164,8 @@ struct AgentRequestCard: View {
 
     /// The card's own buttons: Review… / Results (xbin's sheet), and a decided
     /// plan's Dismiss while it keeps a failure mark — "Dismissed" and the time once dismissed.
-    @ViewBuilder private func buttons(_ card: DelegationWords.RequestCard, plan: PageWords.PlanCard?, agent: WorkspaceAgentModel) -> some View {
+    @ViewBuilder private func buttons(_ card: DelegationWords.RequestCard, plan: PageWords.PlanCard?, agent: WorkspaceAgentModel,
+                                      quiet: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if !card.button.isEmpty { reviewButton(card, agent: agent) }
             if let plan, plan.dismiss, let row = agent.pageCards[id] {
@@ -177,7 +190,7 @@ struct AgentRequestCard: View {
                     Text(verbatim: plan.dismissed)
                     if !plan.dismissedAt.isEmpty { Text(verbatim: plan.dismissedAt).monospacedDigit() }
                 }
-                .font(.caption).foregroundStyle(XbinColor.muted)
+                .font(.caption).foregroundStyle(Quiet.secondary(quiet))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("agent-dismissed:\(id)")
             }
@@ -263,20 +276,23 @@ struct AgentRequestCard: View {
 struct AgentPlanLines: View {
     let card: PageWords.PlanCard
     let id: String
+    /// Its card is quiet (a summarised turn, D324): the words in ``Quiet``'s colours, a status's colour kept.
+    var quiet = false
 
     var body: some View {
         if !card.lines.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(card.lines) { l in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(AgentReveal.attributed("\(l.n). \(l.text)", font: .callout)).fixedSize(horizontal: false, vertical: true)
+                        Text(AgentReveal.attributed("\(l.n). \(l.text)", font: .callout)).foregroundStyle(Quiet.text(quiet))
+                            .fixedSize(horizontal: false, vertical: true)
                         Label {
                             Text(verbatim: l.word).font(.caption.weight(.semibold))
                         } icon: {
                             Image(systemName: AgentTone.symbol(l.glyph))
                         }
-                        .foregroundStyle(l.tone.isEmpty ? XbinColor.muted : AgentTone.color(l.tone))
-                        if !l.picked.isEmpty { Text(verbatim: l.picked).font(.caption).foregroundStyle(XbinColor.muted) }
+                        .foregroundStyle(l.tone.isEmpty ? Quiet.secondary(quiet) : AgentTone.color(l.tone))
+                        if !l.picked.isEmpty { Text(verbatim: l.picked).font(.caption).foregroundStyle(Quiet.secondary(quiet)) }
                         if !l.note.isEmpty { Text(AgentReveal.attributed(l.note, font: .caption)).foregroundStyle(XbinColor.danger) }
                     }
                     .accessibilityElement(children: .combine)
@@ -286,7 +302,7 @@ struct AgentPlanLines: View {
             .padding(.vertical, 2)
         }
         if !card.todo.isEmpty {
-            Text(verbatim: card.todo).font(.callout).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: card.todo).font(.callout).foregroundStyle(Quiet.text(quiet)).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("agent-plan-todo:\(id)")
         }
     }
@@ -300,6 +316,9 @@ struct AgentSessionCard: View {
     let workspace: WorkspaceModel
     let id: String
     let tileHint: String
+    /// The view's `muted` (session rev 2, D324): it sits in a summarised
+    /// turn — quiet, as the rows around it, unless it waits for the person.
+    var muted = false
     var opened: () -> Void = {}
     @Environment(WorkspaceNav.self) private var nav
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -317,16 +336,19 @@ struct AgentSessionCard: View {
             }
             return c
         }
+        // of a summarised turn: quiet, as the rows around it (D324) — unless it waits for the person
+        let quiet = muted && card?.waits != true
         // waits for the person, or a coding agent at work on it: the live marks (D313, D324)
-        AgentCardFrame(tone: card?.tone ?? "", mark: card.flatMap { c -> LiveMark? in c.waits ? .needs : ["working", "starting"].contains(c.word) ? .agent : nil }) {
+        AgentCardFrame(tone: card?.tone ?? "", mark: card.flatMap { c -> LiveMark? in c.waits ? .needs : ["working", "starting"].contains(c.word) ? .agent : nil },
+                       quiet: quiet) {
             let stacked = typeSize.isAccessibilitySize
             let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
             layout {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Image(systemName: XbinGlyphs.symbol("agent")).foregroundStyle(XbinColor.partAgent)
-                        Text(verbatim: agent.tileName(tilePath)).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        if let card { Text(verbatim: card.harness).font(.caption).foregroundStyle(XbinColor.muted).lineLimit(1) }
+                        Text(verbatim: agent.tileName(tilePath)).font(.subheadline.weight(.semibold)).foregroundStyle(Quiet.text(quiet)).lineLimit(1)
+                        if let card { Text(verbatim: card.harness).font(.caption).foregroundStyle(Quiet.secondary(quiet)).lineLimit(1) }
                     }
                     if let card {
                         Label {
@@ -334,13 +356,13 @@ struct AgentSessionCard: View {
                         } icon: {
                             Image(systemName: AgentTone.symbol(card.glyph))
                         }
-                        .foregroundStyle(card.tone.isEmpty ? XbinColor.muted : AgentTone.color(card.tone))
+                        .foregroundStyle(card.tone.isEmpty ? Quiet.secondary(quiet) : AgentTone.color(card.tone))
                         if !card.line.isEmpty {
-                            Text(verbatim: card.line).font(.callout).lineLimit(stacked ? 4 : 1).truncationMode(.tail)
+                            Text(verbatim: card.line).font(.callout).foregroundStyle(Quiet.text(quiet)).lineLimit(stacked ? 4 : 1).truncationMode(.tail)
                         }
-                        if !card.note.isEmpty { Text(verbatim: card.note).font(.caption).foregroundStyle(XbinColor.muted) }
+                        if !card.note.isEmpty { Text(verbatim: card.note).font(.caption).foregroundStyle(Quiet.secondary(quiet)) }
                     } else {
-                        Text("Looking it up…").font(.caption).foregroundStyle(XbinColor.muted)
+                        Text("Looking it up…").font(.caption).foregroundStyle(Quiet.secondary(quiet))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

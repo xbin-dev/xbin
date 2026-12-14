@@ -16,6 +16,8 @@
       {"k":"r.1.0:a7.0","t":"text","p":{"text":"Tile agent #7 started in apps/books."}},
       {"k":"r.1.0:a7.1","t":"text","p":{"style":"footnote","tone":"muted","text":"decided by you at 20:01"}}
     ]},
+    {"k":"r.1.0:q1","t":"request","p":{"id":"7f3a91c2e0b4d5a6c7b8e9f0","kind":"session","muted":true}},
+    {"k":"r.1.0:t7","t":"session","p":{"id":"ts_41b0","tile":"apps/books","muted":true}},
     {"k":"r.1.0:s5.0","t":"step","p":{"glyph":"≡","tone":"muted","text":"Earlier turns were summarised after 9 hours without activity. Your agent now works from a summary of the dimmed turns above."}},
     {"k":"r.1.0:s5.1","t":"toolcard","p":{"title":"Hide the summary","icon":"archive","family":"notice","open":true},"e":["toggle"],"c":[
       {"k":"r.1.0:s5.1.0","t":"markdown","p":{"tokens":[

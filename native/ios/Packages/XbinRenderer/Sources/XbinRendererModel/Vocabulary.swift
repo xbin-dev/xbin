@@ -38,7 +38,7 @@ public enum XbinVocabulary {
         // cards)
         "transcript": 3, "message": 2, "thinking": 2, "toolcard": 2, "approval": 1, "question": 2,
         "plan": 2, "diff": 1, "activity": 1, "step": 1, "composer": 2,
-        "card": 2, "connection": 1, "request": 2, "session": 1,
+        "card": 2, "connection": 1, "request": 3, "session": 2,
         // 8.5 escape hatches (canvas rev 2, D208: fill, zoom, link)
         "terminal": 1, "canvas": 2,
     ]

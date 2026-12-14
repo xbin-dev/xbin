@@ -1,5 +1,5 @@
 {
-  "about": "a workspace agent the morning after an idle compaction (D322, D324): the summarised turns kept and `muted` (a message each way, thinking, a tool call, a decided card), the compaction's line with the summary folded under it (opened), the newest turn in full, the live marks on what works and what waits (`live` work, agent, needs on `card` and `toolcard`), xbin's slash commands in the composer's palette",
+  "about": "a workspace agent the morning after an idle compaction (D322, D324): the summarised turns kept and `muted` (a message each way, thinking, a tool call, a decided card, and the app's own `request` and `session` cards placed there by id), the compaction's line with the summary folded under it (opened), the newest turn in full, the live marks on what works and what waits (`live` work, agent, needs on `card` and `toolcard`), xbin's slash commands in the composer's palette",
   "self": "xbin/wsagent",
   "now": "2026-12-14T08:12:00Z",
   "agent": true,
@@ -20,6 +20,8 @@
           {"key": "m9", "type": "assistant", "past": true, "text": "Noted: **Acme Ltd**. The tile’s settings take a company name, a currency and the first month of the books."},
           {"key": "c13", "type": "tool", "past": true, "title": "Books: status", "result": "apps/books: running, version 3, no errors in the last hour"},
           {"key": "a7", "type": "decided", "past": true, "title": "Start a tile agent in Books", "subtitle": "Codex", "badge": "allowed once", "text": "Tile agent #7 started in apps/books.", "line": "decided by you at 20:01"},
+          {"key": "q1", "type": "request", "past": true, "id": "7f3a91c2e0b4d5a6c7b8e9f0", "kind": "session"},
+          {"key": "t7", "type": "session", "past": true, "id": "ts_41b0", "tile": "apps/books"},
           {"key": "s5", "type": "line", "text": "Earlier turns were summarised after 9 hours without activity. Your agent now works from a summary of the dimmed turns above."},
           {"key": "m78", "type": "user", "text": "Where were we?"},
           {"key": "m79", "type": "assistant", "text": "On the bookkeeping tile: it is built, and the company name waits for your approval."},
