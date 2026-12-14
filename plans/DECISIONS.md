@@ -4441,9 +4441,12 @@ here: cut from the old end, never reword.
     stopped." To "It should work now." it called `tile_agent_nudge
     {"agent":"#1","preset":"resume"}` once, filed nothing, and the next
     update said "ended its turn … Its earlier failure is resolved". 12
-    model calls, 263 674 tokens in. The rig's grade said fail — a bug of
-    its own (it looked for the failure's update only after the start, and
-    it came with the approval), fixed after; an earlier pass of the
+    model calls, 263 674 tokens in. Every other check of the scenario held
+    — its card's record resolved "by the preset", the update that told of
+    it linked to the record, no request filed in the turn nor after. The
+    rig's grade said fail on one — a bug of its own (it looked for the
+    failure's update only after the start, and it came with the approval),
+    fixed after, not run again; an earlier pass of the
     scenario lost its transcript to the page's 15-minute credential (the
     rig renews it now), and in it the model sent the tile agent a message
     of its own after it finished (a request; why is not known).
@@ -4460,3 +4463,6 @@ here: cut from the old end, never reword.
     XbinWorkspaceAgentEndTests and StatesTests test22 — 8 run, all passed
     (the switch's footer lookup needed one fix). Not run: a real coding
     agent's failed turn (only the scripted one's), the iPad, a real device.
+    `make check` green once D334's lines were split out of two files past
+    the size cap (internal/term/agentdelta.go; the Preferences mode words
+    moved to web/agent-prefs.js, re-exported).
