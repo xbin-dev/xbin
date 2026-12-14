@@ -28,6 +28,14 @@ export const MINI = {
     <rect class="f k-grow" style="--d:1.35s" x="30.25" y="30.25" width="2.5" height="7"/>
     <rect class="f k-grow" style="--d:1.45s" x="33.75" y="26.25" width="2.5" height="11"/>
     <rect class="f k-grow" style="--d:1.55s" x="37.25" y="22.25" width="2.5" height="15"/>`,
+  // the mental model: the workspace, its shell's bar, two tiles in it and the binding between them
+  model: svg`<rect class="s" x="4.75" y="8.75" width="38.5" height="32.5"/>
+    <path class="s" d="M4.75 14.75h38.5"/>
+    <rect class="s k-pop" style="--d:.1s" x="9.75" y="19.75" width="12.5" height="16.5"/>
+    <path class="s" d="M9.75 24.25h12.5"/>
+    <rect class="s k-pop" style="--d:.35s" x="30.75" y="22.75" width="8.5" height="10.5"/>
+    <path class="s k-draw" pathLength="1" style="--d:.6s" d="M22.25 28h8.5"/>
+    <rect class="a k-pop" style="--d:.9s" x="24.5" y="26" width="4" height="4"/>`,
   // building: a tile's window, a prompt, what is typed and what it printed
   building: svg`<rect class="s" x="5.75" y="8.75" width="36.5" height="30.5"/>
     <path class="s" d="M5.75 14.75h36.5"/>

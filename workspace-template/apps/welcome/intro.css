@@ -1,8 +1,8 @@
 /* intro.css — the welcome tile's tour (D278): the stage, an abstract
    workspace in the theme's tokens (intro-stage.js draws it), its caption
    and its controls. Its motion is the tour's own and is never decoration:
-   it plays once, the person controls it, and under reduced motion nothing
-   moves (intro.js renders stills). */
+   each scene plays once and waits for the person's Next, and under reduced
+   motion nothing moves (intro.js renders stills). */
 
 .tour { --t-move: 420ms; --t-quick: 200ms; --t-ease: cubic-bezier(0.16, 1, 0.3, 1); }
 
@@ -553,17 +553,9 @@
 .tour-cap p { margin: 2px 0 0; font: var(--bx-font-body); letter-spacing: var(--bx-tracking-body); }
 .tour-cap p b { font-weight: 600; }
 .tour-cap .gl { display: inline-flex; vertical-align: -3px; padding: 0 1px; border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); }
-.tour-ctl { margin: 8px 0 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* the markers where the tour stands, and the one button: Start, Next, the way on — at the right, always there */
+.tour-ctl { margin: 10px 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; }
 .tour-ctl button { display: inline-flex; align-items: center; gap: 6px; }
-.tour-ctl .play .ic { display: inline-flex; }
-/* Play, Pause, Replay: the button as wide as its longest word, whichever it says */
-.tour-ctl .play .lbl { display: inline-grid; }
-.tour-ctl .play .lbl > span, .tour-ctl .play .lbl::before, .tour-ctl .play .lbl::after { grid-area: 1 / 1; }
-.tour-ctl .play .lbl::before { content: 'Replay'; visibility: hidden; }
-.tour-ctl .play .lbl::after { content: 'Pause'; visibility: hidden; }
-.tour-ctl [hidden] { display: none; }
-/* a phone: the markers fill the row; Next step only where the slideshow is all there is */
-@media (max-width: 520px) and (prefers-reduced-motion: no-preference) { .tour-ctl .next { display: none; } }
 .steps { display: flex; gap: 4px; flex-wrap: wrap; }
 .steps button.st {
   min-width: 28px; justify-content: center; padding: 0; font-variant-numeric: tabular-nums;
@@ -571,21 +563,46 @@
 }
 .steps button.st.seen { color: var(--bx-text); border-color: var(--bx-border-strong); }
 .steps button.st[aria-current="step"] { background: var(--bx-selection); color: var(--bx-selection-text); border-color: var(--bx-accent); box-shadow: inset 0 -2px 0 var(--bx-accent); }
-.tour-end { margin: 12px 0 0; padding: 12px; box-sizing: border-box;
-  border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); background: var(--bx-panel); }
-.tour-end[hidden] { display: none; }
+/* (as wide as its longest words, whichever it says: the start's, the way on's) */
+.tour-ctl .next { justify-content: center; }
+.tour-ctl .next .lbl { display: inline-grid; justify-items: center; }
+.tour-ctl .next .lbl > * { grid-area: 1 / 1; }
+.tour-ctl .next .lbl .gh { visibility: hidden; }
+/* while a scene plays: there, quiet, not pressable (the caption says what happens) */
+.tour-ctl .next[aria-disabled="true"], .tour-ctl .next[aria-disabled="true"]:hover {
+  background: transparent; border-color: var(--bx-border); color: var(--bx-subtle); cursor: default;
+}
+/* Waiting for the person: the edge breathes, slowly — the welcome tile's licence (design.md, D278, D328); nothing
+   grows, nothing moves, and it stops the moment the next scene plays */
+.tour-ctl .next[data-wait] { animation: tour-wait 1.8s ease-in-out infinite; }
+.tour-ctl .next[data-wait]:focus-visible { animation-name: tour-wait-focus; }
+@keyframes tour-wait {
+  0%, 100% { box-shadow: 0 0 0 3px transparent; }
+  50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--bx-accent) 45%, transparent); }
+}
+@keyframes tour-wait-focus {
+  0%, 100% { box-shadow: var(--bx-focus-halo), 0 0 0 9px transparent; }
+  50% { box-shadow: var(--bx-focus-halo), 0 0 0 9px color-mix(in srgb, var(--bx-accent) 45%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { .tour-ctl .next[data-wait] { animation: none; } }
+/* under them: the quiet way out, or — at the end — the agent and Replay; one box, the larger of the two */
+.tour-foot { margin: 8px 0 0; display: grid; }
+.tour-foot > * { grid-area: 1 / 1; min-width: 0; }
+.tour-foot > .off { visibility: hidden; }
+.tour-foot .skip { justify-self: start; }
+.tour-foot .skip button { padding-left: 0; padding-right: 0; color: var(--bx-muted); font-weight: 400; }
+.tour-foot .skip button:hover { color: var(--bx-accent); }
 .tour-end .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.tour-end p { margin: 8px 0 0; font: var(--bx-font-body); letter-spacing: var(--bx-tracking-body); color: var(--bx-muted); }
+.tour-end .row button { display: inline-flex; align-items: center; gap: 6px; }
+.tour-end p { margin: 6px 0 0; font: var(--bx-font-ui); letter-spacing: var(--bx-tracking-ui); color: var(--bx-muted); }
 .tour-end p kbd { font: 400 var(--bx-mono-size)/16px var(--bx-mono); letter-spacing: var(--bx-tracking-code); padding: 0 4px; border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); color: var(--bx-text); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* a phone: the twelve markers in one row (two of six on the narrowest), the button the row's width under them */
 @media (max-width: 520px) {
-  .tour-ctl .grow { display: none; }
-  /* Play / Pause / Replay as its glyph beside the twelve markers, two rows of six: the box is the same in every scene */
-  .tour-ctl .play { padding-left: 8px; padding-right: 8px; }
-  .tour-ctl .play .lbl { display: none; }
-  .tour-ctl { gap: 6px; flex-wrap: nowrap; }
-  .steps { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-  .steps button.st { min-width: 0; min-height: 26px; height: 26px; }
   .tour-cap { margin-top: 8px; }
-  .tour-ctl { margin-top: 6px; }
+  .tour-ctl { margin-top: 6px; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .steps { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
+  .steps button.st { min-width: 0; min-height: 26px; height: 26px; }
+  .tour-ctl .next { width: 100%; }
 }
+@media (max-width: 360px) { .steps { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; } }

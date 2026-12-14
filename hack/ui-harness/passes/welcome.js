@@ -1,15 +1,27 @@
-// hack/ui-harness/passes/welcome.js — the welcome tile (D278), alone on a
-// Tiled screen as a new workspace shows it: its tour plays once by itself
-// and stops at its end frame; the step markers and the keyboard move
-// between scenes; Replay; reduced motion gets stills and no movement; a
-// hovered note's picture moves and the others don't; deep links still open
-// notes; "Open my workspace agent" (xbin:open-agent) opens the dock — and a
-// page's message without the person's click doesn't; on a phone the dock
-// leaves the top bar's button to close it; no sideways scroll at 360 and
-// 390 px; no console error; both themes. The drawn menus are checked
-// against the shell's own (tileMenuItems, canvasMenuItems, modes.js, the
-// literals in shell-tabs.js and the agent's words): a line drawn must be a
-// real line, in the real order. A plan's review and its cards are checked
+// hack/ui-harness/passes/welcome.js — the welcome tile (D278, D328), alone on
+// a Tiled screen as a new workspace shows it. A first visit draws the
+// showcase alone and centred — no notes board in the layout — stopped, under
+// "Start the N-second showcase", N the scenes' own length (within a second of
+// their sum, which the measured play agrees with); nothing starts by itself
+// across what was the autoplay's wait (watched frame by frame). Each scene
+// plays and stops on its last frame: Next is quiet while it plays and
+// breathes only while it waits (never under reduced motion), and moves on by
+// exactly one; → and Space go on, ← Home End and the markers play a scene
+// from its start; after the last scene "See the working parts" replaces the
+// showcase with the board, the record says so, and a reload opens on the
+// board; "Watch the showcase again" plays it again; Skip records the visit;
+// a note's link opens the board whatever the record says. The tour's own
+// pace is checked once in real time — scene 1, pauses and pointer travel,
+// takes twice as long as composed, while a transition of the drawing and
+// scene 2's typing keep their speed. Reduced motion gets stills and no
+// movement; a hovered note's picture moves and the others don't; deep links
+// still open notes; "Open my workspace agent" (xbin:open-agent) opens the
+// dock — and a page's message without the person's click doesn't; on a
+// phone the dock leaves the top bar's button to close it; no sideways scroll
+// at 360 and 390 px; no console error; both themes. The drawn menus are
+// checked against the shell's own (tileMenuItems, canvasMenuItems, modes.js,
+// the literals in shell-tabs.js and the agent's words): a line drawn must be
+// a real line, in the real order. A plan's review and its cards are checked
 // word for word against the product: the chrome's own functions
 // (agent-plan-words.js planWords, lineNotes, closingWords; agent-chrome-
 // words.js kindTag, resultsWords, sessionRows; agent-decide-words.js; the
@@ -18,57 +30,62 @@
 // planstart.go, plan_slotwait.go and the agent's ws_notify.go and
 // ws_tools_plan.go — a binding line that waits for its own tile (D279) and
 // its Change… (D280) included. A tile a plan made comes on the screen by
-// itself as its review closes, never after a press on the sidebar (D281). The motion
-// is held to its rules from inside the page, every animation frame
-// (WATCH): the stage, the caption and the controls keep their boxes from
-// the first frame (the first 2.5 s of autoplay and across every still, at
-// 1280 and 390); no tile named welcome is ever drawn; slack-bridge is under
-// mine from the first frame; scene 1 starts on an empty screen; the tile
-// agent's window shows only once 90 % of the new tile's page is in place;
-// the Configure tab shows while the page is part built, its key only dots;
-// a plan's review is drawn over everything, the dock too, never inside it,
-// and closes itself PLAN_CLOSE_MS after its results; in the second example
-// wbr-bot's rows say bound — and the plan's card says its two waiting lines
-// were applied — only after the plan's results and once the page shows the
-// two slots. At 390 the stage, the caption and all twelve markers (each at
-// least 24 px, with a gap) are on screen without scrolling. No word of
-// either example page, or of a review, is cut, outside its box or over
-// another.
-// Stills of every scene at 1280×800, 1600×1000 and 390 px in both themes
-// land in out/welcome-<theme>-<w>-s<n>.png.
-// WELCOME_VIDEO=1 also records the whole tour in each theme (out/welcome-video-*),
-// which takes a minute a theme and asserts nothing but logs each scene's length.
+// itself as its review closes, never after a press on the sidebar (D281).
+// The motion is held to its rules from inside the page, every animation
+// frame (WATCH): the stage, the caption, the controls and the box under
+// them keep their boxes from the first frame (the first 2.5 s of playing and
+// across every scene's end, at 1280 and 390); no tile named welcome is ever
+// drawn; slack-bridge is under mine from the first frame; scene 1 starts on
+// an empty screen; the tile agent's window shows only once 90 % of the new
+// tile's page is in place; the Configure tab shows while the page is part
+// built, its key only dots; a plan's review is drawn over everything, the
+// dock too, never inside it, and closes itself PLAN_CLOSE_MS after its
+// results; in the second example wbr-bot's rows say bound — and the plan's
+// card says its two waiting lines were applied — only after the plan's
+// results and once the page shows the two slots. At 390 the stage, the
+// caption, all twelve markers (each at least 24 px, with a gap) and the
+// button are on screen without scrolling. No word of either example page,
+// or of a review, is cut, outside its box or over another.
+// Each scene's end, as it waits, at 1280×800, 1600×1000 and 390 px in both
+// themes lands in out/welcome-<theme>-<w>-s<n>.png. WELCOME_VIDEO=1 also
+// records a whole self-paced run in each theme (out/welcome-video-*), which
+// takes three minutes a theme and asserts nothing but logs each scene's
+// length. The click labels are welcomeClicks' (welcome-clicks.js); the
+// board, the mental model and the way back from a note welcomeNotes'.
 const path = require('path');
 const { URL, OUT, fs, sleep, sh, login, openShell, tileFrame, checker, log } = require('../lib');
+const { api, pace, record, reload, alone, tour, until, waiting, stays, startSeconds, sideways } = require('./welcome-lib');
 
 const REPO = path.resolve(__dirname, '../../..');
 const read = (p) => fs.readFileSync(path.join(REPO, p), 'utf8');
 const PREFS = `${URL}/api/xbin/prefs/layout`;
 
 // WATCH: added to a context before the tile loads, it records in the welcome
-// page, every animation frame from when the tour shows: each box the stage,
-// the caption block and the controls had (document coordinates), those of the
-// first 2.5 s of playing apart; the first playing frame; when each step began;
-// and what the stage drew that the rules forbid.
+// page, every animation frame from when the tour shows (and the showcase is
+// the view): each box the stage, the caption block, the controls and the box
+// under them had (document coordinates), those of the first 2.5 s of playing
+// apart; the first frame and the first playing frame; every change of the
+// tour's state (mode, scene, when); and what the stage drew that the rules
+// forbid.
 const WATCH = () => {
   if (!/\/c\/apps\/welcome\//.test(location.pathname)) return;
-  const W = window.__tour = { boxes: { stage: {}, cap: {}, ctl: {} }, early: { stage: {}, cap: {}, ctl: {} }, frames: 0, play0: null, poster: null,
-    steps: [], welcome: 0, winLow: [], cfg: [], keyBad: [], playing: false,
+  const W = window.__tour = { boxes: { stage: {}, cap: {}, ctl: {}, foot: {} }, early: { stage: {}, cap: {}, ctl: {}, foot: {} }, frames: 0, play0: null, poster: null,
+    modes: [], welcome: 0, winLow: [], cfg: [], keyBad: [], playing: false,
     noSlack: 0, planIn: 0, planBare: 0, res: [], cur: null, order: {}, boundEarly: [], presses: [], shownAt: {} };
   const box = (e) => { const r = e.getBoundingClientRect(); return [r.x + scrollX, r.y + scrollY, r.width, r.height].map((v) => Math.round(v)).join(','); };
   const tick = () => {
     const root = document.querySelector('.tour.ready'), st = root?.querySelector('.stage');
-    if (st) {
+    if (st && document.body.dataset.view === 'showcase') {
       const now = performance.now(), q = (x) => root.querySelector(x);
-      const step = q('.tour-cap .step').textContent, playing = /Pause/.test(q('[data-play]').textContent);
+      const mode = root.dataset.mode, at = Number(root.dataset.at), playing = mode === 'playing';
       const shown = [...st.querySelectorAll('.s-tile')].filter((t) => getComputedStyle(t).opacity > 0.01);
-      if (!W.poster) W.poster = { step, tiles: shown.length, callouts: st.querySelectorAll('.s-co').length };
-      if (playing && !W.play0) W.play0 = { t: now, step, tiles: shown.length, callouts: st.querySelectorAll('.s-co').length };
-      if (W.steps.at(-1)?.[0] !== step) W.steps.push([step, Math.round(now)]);
-      if (W.play0 && !W.end && /Replay/.test(q('[data-play]').textContent)) W.end = Math.round(now);
+      if (!W.poster) W.poster = { mode, tiles: shown.length, callouts: st.querySelectorAll('.s-co').length };
+      if (playing && !W.play0) W.play0 = { t: now, at, tiles: shown.length, callouts: st.querySelectorAll('.s-co').length };
+      const last = W.modes.at(-1);
+      if (!last || last[0] !== mode || last[1] !== at) W.modes.push([mode, at, Math.round(now)]);
       W.frames++;
       W.playing = playing;
-      for (const [k, el] of [['stage', st], ['cap', q('.tour-cap')], ['ctl', q('.tour-ctl')]]) {
+      for (const [k, el] of [['stage', st], ['cap', q('.tour-cap')], ['ctl', q('.tour-ctl')], ['foot', q('.tour-foot')]]) {
         const b = `${innerWidth}|${box(el)}`; // (per width of the page: the shell's dock opening narrows the tile)
         W.boxes[k][b] = (W.boxes[k][b] || 0) + 1;
         if (W.play0 && now - W.play0.t <= 2500) W.early[k][b] = (W.early[k][b] || 0) + 1;
@@ -114,21 +131,24 @@ const WATCH = () => {
   requestAnimationFrame(tick);
 };
 const watched = (f) => f.evaluate(() => window.__tour);
-// stepSeen is when the watcher saw a step begin (ms on the page's clock),
-// waited for in the page: the step's label is in the document a frame
-// before the watcher's next tick records it, and on a loaded machine that
-// frame is long enough for a read of the record to come between the two
-// (null: never recorded within ms).
-const stepSeen = (f, label, ms = 5000) => f.evaluate(([label, ms]) => new Promise((res) => {
+// when the watcher saw the tour go into a state (ms on the page's clock), waited for in the page: the state is in
+// the document a frame before the watcher's next tick records it (null: never recorded within ms)
+const seenAt = (f, mode, at, ms = 5000) => f.evaluate(([mode, at, ms]) => new Promise((res) => {
   const t0 = performance.now();
   const look = () => {
-    const hit = window.__tour.steps.find((x) => x[0] === label);
-    if (hit) return res(hit[1]);
+    const hit = window.__tour.modes.find((x) => x[0] === mode && x[1] === at);
+    if (hit) return res(hit[2]);
     if (performance.now() - t0 > ms) return res(null);
     requestAnimationFrame(look);
   };
   look();
-}), [label, ms]);
+}), [mode, at, ms]);
+// how long each scene played: from the frame it started playing to the frame it waited (ms, by scene)
+const played = (modes) => {
+  const out = {};
+  modes.forEach(([m, at, t], i) => { if (m !== 'playing') return; const w = modes.slice(i + 1).find((x) => x[0] === 'waiting' && x[1] === at); const o = modes.slice(i + 1).find((x) => x[0] === 'playing'); if (w && (!o || o[2] >= w[2])) out[at] = w[2] - t; });
+  return out;
+};
 const kinds = (o) => Object.keys(o);
 // one box per width of the page: nothing the tour did moved them
 const steady = (o) => kinds(o).length === new Set(kinds(o).map((k) => k.split('|')[0])).size;
@@ -165,8 +185,7 @@ const clipped = (f) => f.evaluate(() => {
 // buttons and each of its lines inside the dialog, nothing cut off its bottom (a rule of the new tile's page once
 // reached the old approval sheet's footer and pushed a button out of it)
 async function planOut(f, step) {
-  await f.click(`.steps .st[data-step="${step}"]`);
-  await sleep(200);
+  await api(f, 'still', step);
   return f.evaluate(() => {
     const p = document.querySelector('.stage .s-plan'), d = p.querySelector('.pl-dlg'), r = d.getBoundingClientRect(), views = p.querySelector('.pl-views');
     const out = (q) => { const x = q.getBoundingClientRect(); return x.width < 1 || x.bottom > r.bottom + 1 || x.right > r.right + 1 || x.left < r.left - 1 || x.top < r.top - 1; };
@@ -175,10 +194,10 @@ async function planOut(f, step) {
       ticked: p.querySelectorAll('.pl-rev .tick.on').length, out: [...bs, ...its].filter(out).map((e) => e.textContent.trim().slice(0, 30)), cut: views.scrollHeight > views.clientHeight + 1 };
   });
 }
-// each still shows the control its scene taught: the plan's review, the half-built page and its note, Configure
+// each still (the slideshow's picture of a scene, reduced motion's tour) shows the control its scene taught: the plan's review, the half-built page and its note, Configure
 // connected, the session's window; the second plan's review, the slots bound by xbin, the PDF sent
 async function stillsShow(f, theme, w, check) {
-  const at = async (i) => { await f.click(`.steps .st[data-step="${i}"]`); await sleep(120); return f.evaluate(() => {
+  const at = async (i) => { await api(f, 'still', i); return f.evaluate(() => {
     const st = document.querySelector('.stage'), pg = st.querySelector('.pg'), parts = [...pg.querySelectorAll('[data-part]')], plan = st.querySelector('.s-plan');
     return { noted: pg.classList.contains('noted'), cfg: pg.classList.contains('cfg'), ok: !!st.querySelector('.cfgp .ok.on'),
       key: st.querySelector('.fld.key .v').textContent, addr: st.querySelector('.fld[data-k="cfg-addr"] .v').textContent,
@@ -207,76 +226,6 @@ async function stillsShow(f, theme, w, check) {
   }
 }
 
-// The tour's pace (intro.js PACE: how much longer than composed its pauses
-// and its pointer's travel last): read, or set. The pass plays the tour at
-// the tempo it was composed at (1) — its waits and the times it checks are
-// that tempo's — and checks the tour's own pace once, where it loads the
-// tour as a person gets it.
-const pace = (f, x) => f.evaluate(async (v) => (await import('./intro.js')).tour.testApi().pace(v ?? undefined), x ?? null);
-// how long a move of the drawing takes (the stage's dock opening: --t-move)
-const dockMove = (f) => f.evaluate(() => getComputedStyle(document.querySelector('.stage .s-dock')).transitionDuration.split(',')[0].trim());
-
-// a Tiled screen with the welcome tile alone; the tile's document — its tour
-// at the composed tempo unless own (the tour's own pace, as a person gets it)
-async function alone(page, own = false) {
-  await openShell(page);
-  await sh(page, (t) => t.addScreen('tiled'));
-  await sh(page, (t) => { for (const o of [...t.openTiles]) t.closeTile(o.path); t.openTile('apps/welcome'); return t.flushSave(); });
-  const f = await tileFrame(page, 'apps/welcome');
-  await f.waitForSelector('.steps .st', { timeout: 15000 });
-  if (!own) await pace(f, 1);
-  return f;
-}
-
-// where the tour stands, read from its page
-const tour = (f) => f.evaluate(() => {
-  const stage = document.querySelector('.stage');
-  return {
-    step: document.querySelector('.tour-cap .step')?.textContent ?? '',
-    play: document.querySelector('[data-play]')?.textContent.trim() ?? '',
-    playHidden: !!document.querySelector('[data-play]')?.hidden,
-    end: !document.querySelector('.tour-end')?.hidden,
-    current: document.querySelector('.steps .st[aria-current="step"]')?.dataset.step ?? null,
-    phone: stage.classList.contains('phone'),
-    narrow: stage.classList.contains('narrow'),
-    running: stage.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
-  };
-});
-async function until(f, pred, ms, label) {
-  const end = Date.now() + ms;
-  let s;
-  while (Date.now() < end) { s = await tour(f); if (pred(s)) return s; await sleep(100); }
-  throw new Error(`welcome: ${label} (last: ${JSON.stringify(s)})`);
-}
-// the page's own horizontal overflow, scrolled to its end
-const sideways = (f) => f.evaluate(async () => {
-  scrollTo(0, document.documentElement.scrollHeight);
-  await new Promise((r) => requestAnimationFrame(r));
-  const el = document.documentElement;
-  return el.scrollWidth - el.clientWidth;
-});
-// the welcome notes' pictures: how many animations each one holds
-const minis = (f) => f.evaluate(() => [...document.querySelector('welcome-notes').shadowRoot.querySelectorAll('.note.go svg.mini')]
-  .map((s) => s.getAnimations({ subtree: true }).length));
-const crumb = (f) => f.evaluate(() => document.querySelector('welcome-notes').shadowRoot.querySelector('nav.crumbs .here')?.textContent.trim() ?? '');
-const dockOpen = (page) => page.evaluate(() => !!document.querySelector('bx-shell')?.shadowRoot?.querySelector('bx-agent-dock[open]'));
-const pause = async (f) => { if ((await tour(f)).play === 'Pause') await f.click('[data-play]'); };
-
-// how many scenes the tour has, read from its markers
-const count = (f) => f.$$eval('.steps .st', (b) => b.length);
-// every scene's still, as the slideshow shows it; the boxes of the stage, the caption and the controls in each
-async function stills(f, theme, w) {
-  await pause(f);
-  const n = await count(f), seen = new Set();
-  for (let i = 0; i < n; i++) {
-    await f.click(`.steps .st[data-step="${i}"]`);
-    await sleep(150);
-    seen.add(JSON.stringify(await f.evaluate(() => ['.stage', '.tour-cap', '.tour-ctl'].map((x) => { const r = document.querySelector(x).getBoundingClientRect(); return [r.x + scrollX, r.y + scrollY, r.width, r.height].map(Math.round); }))));
-    await f.locator('.tour').screenshot({ path: `${OUT}/welcome-${theme}-${w}-s${i + 1}.png` });
-  }
-  log('wrote', `welcome-${theme}-${w}-s1…${n}.png`);
-  return { n, boxes: [...seen] };
-}
 
 // a is a subsequence of b: every drawn line is a real one, in the real order
 const inOrder = (a, b) => { let j = 0; for (const x of a) { while (j < b.length && b[j] !== x) j++; if (j++ >= b.length) return false; } return true; };
@@ -337,8 +286,7 @@ async function planWordsCheck(f, check) {
   const bad = [];
   const eq = (label, got, want) => { if (got !== want) bad.push(`${label}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`); };
   for (const [step, id] of [[2, 'p1'], [6, 'p2']]) {
-    await f.click(`.steps .st[data-step="${step}"]`);
-    await sleep(150);
+    await api(f, 'still', step);
     const d = await readPlan(f), want = PLANS[id];
     // (a binding: a slot wait, D279 — as xbind describes it, and pickable, D280)
     const slotOf = (l) => /'s (\w+) to (\S+)$/.exec(l);
@@ -377,12 +325,10 @@ async function planWordsCheck(f, check) {
   }
   // the cards: a plan that waits — the marker; decided — how many applied (ws_notify.go), each line's sentence and outcome, Open
   const word = WS.planLines({ lines: [{ n: 1, line: 'x', result: 'applied' }] })[0].word;
-  await f.click('.steps .st[data-step="2"]');
-  await sleep(120);
+  await api(f, 'still', 2);
   let c = await readCards(f);
   eq('p1 marker', (c.p1?.marker || []).join(' '), `${WS.W.marker} ${WS.W.markerShow}`);
-  await f.click('.steps .st[data-step="7"]');
-  await sleep(120);
+  await api(f, 'still', 7);
   c = await readCards(f);
   for (const id of ['p1', 'p2']) {
     const n = PLANS[id].length;
@@ -406,6 +352,55 @@ async function planWordsCheck(f, check) {
   check(!bad.length, `every word of xbin's two reviews (both views) and of the plans' cards is the product's (${JSON.stringify(bad)})`);
 }
 
+// how long a move of the drawing takes (the stage's dock opening: --t-move)
+const dockMove = (f) => f.evaluate(() => getComputedStyle(document.querySelector('.stage .s-dock')).transitionDuration.split(',')[0].trim());
+// the welcome notes' pictures: how many animations each one holds
+const minis = (f) => f.evaluate(() => [...document.querySelector('welcome-notes').shadowRoot.querySelectorAll('.note.go svg.mini')]
+  .map((s) => s.getAnimations({ subtree: true }).length));
+const crumb = (f) => f.evaluate(() => document.querySelector('welcome-notes').shadowRoot.querySelector('nav.crumbs .here')?.textContent.trim() ?? '');
+const dockOpen = (page) => page.evaluate(() => !!document.querySelector('bx-shell')?.shadowRoot?.querySelector('bx-agent-dock[open]'));
+// how many scenes the tour has, read from its markers
+const count = (f) => f.$$eval('.steps .st', (b) => b.length);
+
+// The first visit as the page draws it: only the showcase in the layout (the board, the phone's note and anything
+// of the notes have no box), its column centred in the tile both ways (or starting at the top where it is taller)
+const firstVisit = (f) => f.evaluate(() => {
+  const r = (q) => document.querySelector(q)?.getBoundingClientRect(), sc = r('.showcase .sc'), vw = document.documentElement.clientWidth, vh = innerHeight;
+  const notes = r('welcome-notes'), parts = r('.view.parts');
+  const left = sc.left, right = vw - sc.right, top = sc.top + scrollY, bottom = Math.max(vh, document.documentElement.scrollHeight) - (sc.bottom + scrollY);
+  return { view: document.body.dataset.view, notes: notes ? notes.width * notes.height : 0, parts: parts ? parts.width * parts.height : 0,
+    left: Math.round(left), right: Math.round(right), top: Math.round(top), bottom: Math.round(bottom), tall: sc.height > vh - 24 };
+});
+const centred = (g) => g.view === 'showcase' && g.notes === 0 && g.parts === 0 && Math.abs(g.left - g.right) <= 2 && (g.tall ? g.top <= 24 : Math.abs(g.top - g.bottom) <= 2);
+
+// every scene's end as it waits — the frame Next leaves the person on; the boxes of the stage, the caption, the
+// controls and the box under them in each
+async function ends(f, theme, w) {
+  const n = await count(f), seen = new Set();
+  for (let i = 0; i < n; i++) {
+    await api(f, 'at', i);
+    await sleep(120);
+    seen.add(JSON.stringify(await f.evaluate(() => ['.stage', '.tour-cap', '.tour-ctl', '.tour-foot'].map((x) => { const r = document.querySelector(x).getBoundingClientRect(); return [r.x + scrollX, r.y + scrollY, r.width, r.height].map(Math.round); }))));
+    await f.locator('.tour').screenshot({ path: `${OUT}/welcome-${theme}-${w}-s${i + 1}.png` });
+  }
+  log('wrote', `welcome-${theme}-${w}-s1…${n}.png`);
+  return { n, boxes: [...seen] };
+}
+
+// Play scenes from → to as a person does: Next when each waits. each(i, s) after scene i waits; while each plays,
+// Next is quiet and doesn't breathe; as each waits, it breathes and the tour is on exactly that scene.
+async function walk(f, from, to, check, label, each) {
+  for (let i = from; i <= to; i++) {
+    if (i > from) {
+      await f.click('#tour [data-next]');
+      const p = await tour(f);
+      check(p.mode === 'playing' && p.at === i && p.off && !p.breathes && !p.primary, `${label}: Next plays scene ${i + 1} — exactly one on — and is quiet, not breathing, while it plays (${JSON.stringify(p)})`);
+    }
+    const s = await waiting(f, i, 60000);
+    if (each) await each(i, s);
+  }
+}
+
 async function welcome(browser) {
   const { check, done } = checker('welcome');
   const shell = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 800 } });
@@ -419,17 +414,28 @@ async function welcome(browser) {
     page.on('pageerror', (e) => errs.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error' && /\/c\/apps\/welcome\//.test(m.location()?.url || '')) errs.push(m.text()); });
     await ctx.addInitScript(WATCH);
-    // ---- the tour's own pace: scene 1 as a person gets it, timed (compared below with the composed tempo's) ----
+    // ---- a first visit as a person gets it: the showcase alone, centred, stopped; the tour's own pace ----
     let own = null;
     if (theme === 'dark') {
-      const fo = await alone(page, true);
-      const two = `Step 2 of ${await count(fo)}`;
-      own = { pace: await pace(fo), move: await dockMove(fo) };
-      await until(fo, (x) => x.step === two, 25000, 'scene 1 plays into scene 2 at the tour\'s own pace');
-      const twoAt = await stepSeen(fo, two), wo = await watched(fo);
-      own.ms = twoAt - Math.round(wo.play0.t);
+      const fo = await alone(page, { own: true });
+      const g = await firstVisit(fo);
+      check(centred(g), `a first visit draws the showcase alone — no notes board in the layout — centred in the tile (${JSON.stringify(g)})`);
+      const idle = await stays(fo, 3000, 'idle');
+      check(idle.bad === 0 && idle.moving === 0 && idle.frames > 30, `it doesn't start by itself: idle on every frame for 3 s after it shows, past the old autoplay's wait, nothing moving (${JSON.stringify(idle)})`);
+      const s0 = await tour(fo);
+      const ls = await api(fo, 'lengths', 2), secs = await startSeconds(fo), sum = ls.reduce((a, b) => a + b, 0);
+      check(await pace(fo) === 2 && /^Start the \d+-second showcase$/.test(s0.next) && s0.primary && !s0.breathes && Math.abs(secs - sum / 1000) <= 1,
+        `one primary button, quiet until a scene has played: "${s0.next}" — N within a second of the scenes' own length at the tour's pace (${(sum / 1000).toFixed(1)} s: ${ls.join(' ')})`);
+      own = { pace: await pace(fo), move: await dockMove(fo), scene1: ls[0] };
+      await fo.click('#tour [data-next]');
+      await waiting(fo, 0, 25000);
+      const w0 = await watched(fo), t0 = await seenAt(fo, 'playing', 0), t1 = await seenAt(fo, 'waiting', 0);
+      own.ms = t1 - t0;
+      check(w0.poster?.tiles === 0 && w0.poster?.callouts === 0 && w0.play0?.at === 0 && w0.play0?.tiles === 0,
+        `scene 1 starts on an empty screen: no tile, no callout, before and as it plays (${JSON.stringify({ poster: w0.poster, play0: w0.play0 })})`);
+      check(own.ms >= own.scene1 - 50 && own.ms <= own.scene1 * 1.03 + 150, `scene 1 played for as long as the scenes say at the tour's pace: ${own.ms} ms against ${own.scene1} ms`);
       // …and scene 2's question, from its first character to its last: what the drawing does keeps its speed
-      own.typed = await fo.evaluate(async () => {
+      const typed = fo.evaluate(async () => {
         const { ASK } = await import('./intro-stage.js');
         const el = document.querySelector('.stage .s-comp .typed');
         return new Promise((res) => {
@@ -444,39 +450,38 @@ async function welcome(browser) {
           setTimeout(() => done(-1), 20000);
         });
       });
+      await fo.click('#tour [data-next]');
+      own.typed = await typed;
     }
     const f = await alone(page);
-    const N = await count(f), of = (i) => `Step ${i} of ${N}`;
+    const N = await count(f);
     check(N === 12, `${theme}: twelve scenes (${N})`);
-    let s = await until(f, (x) => x.play === 'Pause', 6000, 'the tour starts by itself');
-    check(s.step === of(1) && !s.end, `${theme}: it starts by itself at step 1, the stage in view (${JSON.stringify(s)})`);
-    s = await until(f, (x) => x.step === of(2), 9000, 'it goes on to step 2');
-    check(true, `${theme}: scene 1 plays into scene 2`);
-    let w = await watched(f);
-    if (own) {
-      const composed = { move: await dockMove(f), ms: (await stepSeen(f, of(2))) - Math.round(w.play0.t) };
-      check(own.pace === 2 && own.ms / composed.ms > 1.6 && own.ms / composed.ms < 2.2,
-        `the tour gives the eye time: its pauses and its pointer's travel last twice what they were composed at (pace ${own.pace}; scene 1, pauses and travel but for one click, ${own.ms} ms against ${composed.ms} ms as composed)`);
-      // 22 ms a character as composed (intro.js); stretched, it would be twice that
-      check(own.move === composed.move && own.typed.ms > 0 && own.typed.ms < own.typed.chars * 22 * 1.5 + 300,
-        `…and what the drawing itself does keeps its speed: a move of it ${own.move} (${composed.move} as composed), scene 2's ${own.typed.chars} characters typed in ${own.typed.ms} ms`);
+    let s = await tour(f);
+    check(s.view === 'showcase' && s.mode === 'idle' && /^Start the \d+-second showcase$/.test(s.next) && !s.end, `${theme}: a first visit: the showcase, stopped, its start button (${JSON.stringify(s)})`);
+    if (theme === 'light') {
+      const idle = await stays(f, 2500, 'idle');
+      check(idle.bad === 0 && idle.moving === 0, `${theme}: nothing starts by itself (${JSON.stringify(idle)})`);
     }
-    check(w.poster?.tiles === 0 && w.poster?.callouts === 0 && w.play0?.step === of(1) && w.play0?.tiles === 0 && w.play0?.callouts === 0,
-      `${theme}: scene 1 starts on an empty screen: no tile, no callout, before and as it plays (${JSON.stringify({ poster: w.poster, play0: w.play0 })})`);
-    check(kinds(w.early.stage).length === 1 && kinds(w.early.cap).length === 1 && kinds(w.early.ctl).length === 1,
-      `${theme}: the stage, the caption and the controls keep their boxes through the first 2.5 s of autoplay (${JSON.stringify(w.early)})`);
+    await f.click('#tour [data-next]');
+    s = await tour(f);
+    check(s.mode === 'playing' && s.at === 0 && s.off && s.next === 'Next', `${theme}: Start plays scene 1, the button now a quiet Next (${JSON.stringify(s)})`);
+    s = await waiting(f, 0, 15000);
+    check(s.breathes > 0 && s.primary && !s.off && s.current === '0', `${theme}: scene 1 stops on its last frame and waits: Next, the accent's, breathing (${JSON.stringify(s)})`);
+    const still1 = await stays(f, 1500, 'waiting');
+    check(still1.bad === 0 && still1.moving === 0, `${theme}: …and stays there, nothing moving, until the person goes on (${JSON.stringify(still1)})`);
+    let w = await watched(f);
+    check(kinds(w.early.stage).length === 1 && kinds(w.early.cap).length === 1 && kinds(w.early.ctl).length === 1 && kinds(w.early.foot).length === 1,
+      `${theme}: the stage, the caption, the controls and the box under them keep their boxes through the first 2.5 s of playing (${JSON.stringify(w.early)})`);
     if (theme === 'dark') {
-      // the first plan's review, the tile taking shape, connected, its agent shown: played through, watched every frame
-      await f.click('.steps .st[data-step="2"]');
-      await until(f, (x) => x.step === of(7), 60000, 'scenes 3 to 6 play through');
+      // the whole tour as a person takes it, at the composed tempo, watched every frame: the first plan's review, the
+      // tile taking shape, connected, its agent shown; the second example; the menus
+      await walk(f, 0, N - 1, check, theme, async (i) => {
+        if (i < N - 1) { const x = await tour(f); if (!(x.breathes > 0)) check(false, `${theme}: scene ${i + 1} waits with Next breathing (${JSON.stringify(x)})`); }
+      });
       w = await watched(f);
       check(w.winLow.length === 0, `the tile agent's window never shows while under 90 % of the page is in place (${JSON.stringify(w.winLow.slice(0, 5))})`);
       check(w.cfg.length > 0 && w.cfg.every((r) => r > 0 && r < 1), `the Configure tab shows while the page is part built, neither empty nor whole (${w.cfg.length} frames, ${Math.min(...w.cfg)}–${Math.max(...w.cfg)})`);
       check(w.keyBad.length === 0, `the API key field never shows anything but dots (${JSON.stringify(w.keyBad.slice(0, 3))})`);
-      // the second example: its plan reviewed, wbr-bot built, its waiting bindings applied by xbin, Send now — watched every frame
-      await f.evaluate(() => { const W = window.__tour; W.order = {}; W.res = []; W.boundEarly = []; });
-      await until(f, (x) => x.step === of(10), 60000, 'scenes 7 to 9 play through');
-      w = await watched(f);
       const o = w.order, closed = w.res.find((r) => r.id === 'p2'), PW = await import(path.join(REPO, 'web/agent-plan-words.js'));
       check(o.p2res > 0 && o.slots > o.p2res && o.bound >= o.slots && o.card >= o.slots && w.boundEarly.length === 0,
         `wbr-bot's rows say bound, and the plan's card that its waiting lines were applied, only after the plan's results and once the page shows its two slots (${JSON.stringify({ order: o, early: w.boundEarly.slice(0, 3) })})`);
@@ -486,45 +491,56 @@ async function welcome(browser) {
       const by = ['crm', 'wbr'].map((id) => [id, w.shownAt[id]]);
       check(by.every(([, x]) => x && x.last && x.last[0] === 'plan-apply' && !x.last[2]) && read('workspace-template/shell/shell-agent.js').includes("addEventListener('bx-agent-created'"),
         `a tile a plan made appears on the screen without a click on the sidebar, as the shell opens it (bx-agent-created, D281) — ${JSON.stringify(by)}`);
+      // the length the button says against the play: each scene as measured, at the composed tempo, with the scenes' sum there
+      // (each scene on its own: a frame either side of its start and end, and timers that fire late on a loaded machine,
+      // a few ms each — while a click or a pause the count forgot would be 220 ms or more in one scene)
+      const lens1 = await api(f, 'lengths', 1), took = played(w.modes), sum1 = lens1.reduce((a, b) => a + b, 0), ran = Object.values(took).reduce((a, b) => a + b, 0);
+      const off = lens1.filter((l, i) => !(took[i] >= l - 50 && took[i] <= l * 1.03 + 150));
+      check(Object.keys(took).length === N && off.length === 0,
+        `the scenes played for as long as their lengths say: ${(ran / 1000).toFixed(1)} s measured against ${(sum1 / 1000).toFixed(1)} s at the composed tempo, each within a frame early and 3 % + 150 ms late (${lens1.map((l, i) => `${i + 1}:${took[i] ?? '?'}/${l}`).join(' ')})`);
+      // the tour's own pace: scene 1 (pauses and travel but for one click) twice its composed length; typing as composed
+      check(own.pace === 2 && own.ms / took[0] > 1.6 && own.ms / took[0] < 2.2,
+        `the tour gives the eye time: its pauses and its pointer's travel last twice what they were composed at (pace ${own.pace}; scene 1 ${own.ms} ms against ${took[0]} ms as composed)`);
+      check(own.move === await dockMove(f) && own.typed.ms > 0 && own.typed.ms < own.typed.chars * 22 * 1.5 + 300,
+        `…and what the drawing itself does keeps its speed: a move of it ${own.move} (${await dockMove(f)} as composed), scene 2's ${own.typed.chars} characters typed in ${own.typed.ms} ms`);
+    } else {
+      await walk(f, 0, 1, check, theme);
+      // a marker plays its scene from its start, and it waits there
+      await f.click(`.steps .st[data-step="${N - 1}"]`);
+      s = await tour(f);
+      check(s.mode === 'playing' && s.at === N - 1, `${theme}: a marker plays that scene (${JSON.stringify(s)})`);
+      await waiting(f, N - 1, 30000);
     }
-    // the last scene, then the end frame — and nothing after it
-    await f.click(`.steps .st[data-step="${N - 1}"]`);
+    // the end: the way on to the working parts, Replay, the agent — and nothing after it
     s = await tour(f);
-    check(s.play === 'Pause' && s.step === of(N), `${theme}: a marker while it plays plays that scene (${JSON.stringify(s)})`);
-    s = await until(f, (x) => x.play === 'Replay', 15000, 'it reaches its end frame');
-    check(s.end && s.step === of(N), `${theme}: it stops at its end frame, Replay and the end panel shown (${JSON.stringify(s)})`);
-    await sleep(1500);
+    check(s.end && s.next === 'See the working parts' && s.breathes > 0 && s.at === N - 1, `${theme}: after the last scene the button is the way on, breathing, with the end's panel under it (${JSON.stringify(s)})`);
+    await until(f, (x) => x.running === 0, 2000, 'the end frame settles (the pointer fades out)');
+    const rest = await stays(f, 1500, 'waiting');
+    check(rest.bad === 0 && rest.moving === 0, `${theme}: it never loops: still at the end for 1.5 s once settled, nothing running (${JSON.stringify(rest)})`);
+    // the keys and the markers: ← plays the scene before, → goes on as Next, Home and End
+    await page.keyboard.press('ArrowLeft');
     s = await tour(f);
-    check(s.play === 'Replay' && s.step === of(N) && s.running === 0, `${theme}: it never loops: still at the end 1.5 s later, nothing running (${JSON.stringify(s)})`);
-    // Replay, Pause
-    await f.click('[data-play]');
-    s = await tour(f);
-    check(s.play === 'Pause' && s.step === of(1) && !s.end, `${theme}: Replay plays it again from step 1 (${JSON.stringify(s)})`);
-    await sleep(800);
-    await f.click('[data-play]');
-    await sleep(100);
-    s = await tour(f);
-    check(s.play === 'Play' && s.running === 0, `${theme}: Pause holds it, nothing moving (${JSON.stringify(s)})`);
-    // the markers and the keyboard: a slideshow of stills
-    await f.click('.steps .st[data-step="2"]');
-    s = await tour(f);
-    check(s.step === of(3) && s.current === '2' && s.play === 'Play', `${theme}: a marker while paused shows that scene's still, marked current (${JSON.stringify(s)})`);
-    const label = await f.getAttribute('.steps .st[data-step="2"]', 'aria-label');
-    check(/^Step 3: /.test(label || ''), `${theme}: a marker says its step in words (${label})`);
+    check(s.mode === 'playing' && s.at === N - 2, `${theme}: ← plays the scene before from its start (${JSON.stringify(s)})`);
+    await waiting(f, N - 2, 30000);
     await page.keyboard.press('ArrowRight');
     s = await tour(f);
-    check(s.step === of(4) && s.current === '3', `${theme}: ArrowRight, the next scene (${s.step})`);
-    await page.keyboard.press('End');
-    check((await tour(f)).step === of(N), `${theme}: End, the last scene`);
+    check(s.mode === 'playing' && s.at === N - 1, `${theme}: → goes on as Next does (${JSON.stringify(s)})`);
     await page.keyboard.press('Home');
-    check((await tour(f)).step === of(1), `${theme}: Home, the first`);
-    await page.keyboard.press('ArrowLeft');
-    check((await tour(f)).step === of(1), `${theme}: ArrowLeft at the first stays there`);
-    check(errs.length === 0, `${theme}: no console error from the page (${JSON.stringify(errs)})`);
+    check((await tour(f)).at === 0, `${theme}: Home, the first scene`);
+    await page.keyboard.press('End');
+    s = await tour(f);
+    check(s.at === N - 1 && s.mode === 'playing', `${theme}: End, the last (${JSON.stringify(s)})`);
+    const label = await f.getAttribute('.steps .st[data-step="2"]', 'aria-label');
+    check(/^Step 3: /.test(label || ''), `${theme}: a marker says its step in words (${label})`);
+    await waiting(f, N - 1, 30000);
+    await f.click('[data-replay]');
+    s = await tour(f);
+    check(s.mode === 'playing' && s.at === 0 && !s.end, `${theme}: Replay plays it again from scene 1 (${JSON.stringify(s)})`);
+    await api(f, 'at', N - 1);
 
     if (theme === 'dark') {
       // the drawn menus are the shell's own lines, in its order
-      await f.click('.steps .st[data-step="9"]');
+      await api(f, 'still', 9);
       const drawnTile = await f.evaluate(() => [...document.querySelectorAll('.s-menu .mq span, .s-menu .mi .ml')].map((e) => e.textContent.trim()));
       const realTile = await sh(page, (t) => t.tileMenuItems('apps/welcome').flatMap((x) => (x.kind === 'grid' ? x.cells.map((c) => c.label) : x.label ? [x.label] : [])));
       const agentLine = 'Ask my agent about this tile';
@@ -532,7 +548,7 @@ async function welcome(browser) {
       const tileOk = inOrder(drawnTile.filter((x) => x !== agentLine).map(plain), realTile.map(plain));
       check(tileOk && drawnTile.indexOf(agentLine) === drawnTile.indexOf('Open full page') + 1,
         `the drawn tile menu is the real one's lines in its order (${JSON.stringify(drawnTile)} in ${JSON.stringify(realTile)})`);
-      await f.click('.steps .st[data-step="11"]');
+      await api(f, 'still', 11);
       const drawnCanvas = await f.evaluate(() => [...document.querySelectorAll('.s-menu .mi .ml')].map((e) => e.textContent.trim()));
       const drawnOpen = await f.evaluate(() => ({ find: document.querySelector('.s-sub .minput')?.textContent.trim(), rows: [...document.querySelectorAll('.s-sub .mi .ml')].map((e) => e.textContent.trim()) }));
       const realCanvas = await sh(page, (t) => t.canvasMenuItems().map((x) => x.label).filter(Boolean));
@@ -540,7 +556,7 @@ async function welcome(browser) {
       check(inOrder(drawnCanvas.map(plain), realCanvas.map(plain)), `the drawn background menu is the real one's lines in order (${JSON.stringify(drawnCanvas)} in ${JSON.stringify(realCanvas)})`);
       check(drawnOpen.find === realOpen[0].placeholder && inOrder(drawnOpen.rows, [...drawnOpen.rows].sort()),
         `Open tile ▸: the find box's words (${drawnOpen.find}) and the tiles by name`);
-      await f.click('.steps .st[data-step="10"]');
+      await api(f, 'still', 10);
       const drawnTab = await f.evaluate(() => [...document.querySelectorAll('.s-menu .mi .ml')].map((e) => e.textContent.trim()));
       const modes = await import(path.join(REPO, 'workspace-template/shell/modes.js'));
       const layout = Object.values(modes.MODE_INFO).map((m) => m.label);
@@ -550,6 +566,73 @@ async function welcome(browser) {
         `the drawn screen-tab menu is the shell's (${JSON.stringify(drawnTab)}; Layout ${JSON.stringify(layout)})`);
       await planWordsCheck(f, check);
 
+      // xbin:open-agent: a page's own message opens nothing — not while the person is
+      // elsewhere, not once their last click in it has gone cold — and the person's click does
+      await api(f, 'at', N - 1);
+      await page.mouse.click(110, 660); // the sidebar's figures (inert): the shell has the click, the tile not the focus
+      await f.evaluate(() => parent.postMessage({ type: 'xbin:open-agent' }, '*'));
+      await sleep(600);
+      check(!(await dockOpen(page)), 'a page\'s xbin:open-agent while the person works elsewhere opens nothing');
+      // (Playwright's evaluate is itself a gesture: the page sends it later, by its own timer —
+      // a click's activation lasts 5 s in Chromium)
+      await f.click('.tour-cap');
+      await f.evaluate(() => { setTimeout(() => parent.postMessage({ type: 'xbin:open-agent' }, '*'), 5600); });
+      await sleep(6300);
+      check(!(await dockOpen(page)), 'nor once the person\'s last click in the tile has gone cold');
+      await f.click('[data-open-agent]');
+      await sleep(1500);
+      check(await dockOpen(page), '"Open my workspace agent" opens the dock, as the chip does');
+      const about = await page.evaluate(() => document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock')?.context ?? null);
+      check(about === null, `…about nothing: the welcome tile isn't made the next message's subject (${JSON.stringify(about)})`);
+      await page.click('button.chip.agent');
+      await sleep(400);
+      check(!(await dockOpen(page)), 'the chip closes it again');
+    }
+    const st1280 = await ends(f, theme, 1280);
+    check(st1280.boxes.length === 1, `${theme}: at 1280 every scene's end keeps the stage, caption, controls and the box under them where they were (${JSON.stringify(st1280.boxes)})`);
+    w = await watched(f);
+    check(steady(w.boxes.stage) && steady(w.boxes.cap) && steady(w.boxes.ctl) && steady(w.boxes.foot),
+      `${theme}: …and so does everything it did at 1280, played or stepped (${w.frames} frames: ${JSON.stringify(w.boxes)})`);
+    check(w.welcome === 0, `${theme}: no tile named welcome is ever drawn on the stage (${w.welcome} frames)`);
+    check(w.noSlack === 0, `${theme}: slack-bridge is listed under mine from the first frame (${w.noSlack} frames without it)`);
+    check(w.planIn === 0 && w.planBare === 0, `${theme}: a plan's review is never drawn inside the dock, and its scrim covers the dock (${JSON.stringify({ inDock: w.planIn, bare: w.planBare })})`);
+    await stillsShow(f, theme, 1280, check);
+    check((await sideways(f)) <= 0, `${theme}: no sideways scroll at 1280`);
+
+    // ---- the way on: the working parts replace the showcase, and stay the view; the way back ----
+    await api(f, 'at', N - 1);
+    const recEnded = await record.read(f);
+    await f.click('#tour [data-next]');
+    await sleep(300);
+    const parts = await f.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return { view: document.body.dataset.view, showcase: r('.view.showcase').height, notes: r('welcome-notes').height, again: document.querySelector('[data-again]').innerText.trim() }; });
+    const secs = await f.evaluate(async () => (await import('./intro.js')).tour.seconds);
+    check(recEnded?.done === 'ended' && parts.view === 'parts' && parts.showcase === 0 && parts.notes > 0 && parts.again === `Watch the showcase again, ${secs} seconds`,
+      `${theme}: the end recorded the visit (${JSON.stringify(recEnded)}); "See the working parts" puts the board in the showcase's place, with "${parts.again}" (${JSON.stringify(parts)})`);
+    await reload(f);
+    s = await tour(f);
+    check(s.view === 'parts', `${theme}: a reload opens on the working parts (${s.view})`);
+    await f.click('[data-again]');
+    s = await tour(f);
+    check(s.view === 'showcase' && s.mode === 'playing' && s.at === 0, `${theme}: "Watch the showcase again" plays it from scene 1 in its place (${JSON.stringify(s)})`);
+    await f.click('#tour [data-skip]');
+    check((await tour(f)).view === 'parts' && (await record.read(f))?.done === 'ended', `${theme}: Skip goes back to the working parts, the record still "ended"`);
+    if (theme === 'dark') {
+      // a skip on a first visit is recorded, and holds across a reload
+      await record.clear(f);
+      await reload(f);
+      check((await tour(f)).view === 'showcase', 'with no record the showcase is the view again');
+      await f.click('#tour [data-skip]');
+      s = await tour(f);
+      const rec = await record.read(f);
+      await reload(f);
+      const after = await tour(f);
+      check(s.view === 'parts' && rec?.done === 'skipped' && after.view === 'parts', `Skip records the visit (${JSON.stringify(rec)}): the working parts now, and after a reload (${after.view})`);
+      // a note's link opens the board whatever the record says
+      await record.clear(f);
+      await f.evaluate(() => { location.hash = 'rbac'; });
+      await reload(f);
+      check((await tour(f)).view === 'parts' && await crumb(f) === 'roles & grants', `a link to a note opens the working parts on it, with no record (${await crumb(f)})`);
+      await f.evaluate(() => { history.replaceState(null, '', location.pathname); dispatchEvent(new HashChangeEvent('hashchange')); });
       // the pictures: the hovered note's moves, the others don't
       await f.hover('welcome-notes >> .note.go >> nth=3');
       await sleep(200);
@@ -562,45 +645,14 @@ async function welcome(browser) {
         check(await crumb(f) === want, `#${hash} opens its note (${await crumb(f)})`);
       }
       await f.evaluate(() => { history.replaceState(null, '', location.pathname); dispatchEvent(new HashChangeEvent('hashchange')); });
-
-      // xbin:open-agent: a page's own message opens nothing — not while the person is
-      // elsewhere, not once their last click in it has gone cold — and the person's click does
-      await page.mouse.click(110, 660); // the sidebar's figures (inert): the shell has the click, the tile not the focus
-      await f.evaluate(() => parent.postMessage({ type: 'xbin:open-agent' }, '*'));
-      await sleep(600);
-      check(!(await dockOpen(page)), 'a page\'s xbin:open-agent while the person works elsewhere opens nothing');
-      // (Playwright's evaluate is itself a gesture: the page sends it later, by its own timer —
-      // a click's activation lasts 5 s in Chromium)
-      await f.click('.tour-cap');
-      await f.evaluate(() => { setTimeout(() => parent.postMessage({ type: 'xbin:open-agent' }, '*'), 5600); });
-      await sleep(6300);
-      check(!(await dockOpen(page)), 'nor once the person\'s last click in the tile has gone cold');
-      await f.click(`.steps .st[data-step="${N - 1}"]`);
-      await f.click('[data-open-agent]');
-      await sleep(1500);
-      check(await dockOpen(page), '"Open my workspace agent" opens the dock, as the chip does');
-      const about = await page.evaluate(() => document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock')?.context ?? null);
-      check(about === null, `…about nothing: the welcome tile isn't made the next message's subject (${JSON.stringify(about)})`);
-      await page.click('button.chip.agent');
-      await sleep(400);
-      check(!(await dockOpen(page)), 'the chip closes it again');
-      await f.click('welcome-notes >> .note.featured');
+      await f.click('welcome-notes >> .note.featured >> nth=0');
       await f.click('welcome-notes >> .open-agent button');
       await sleep(1500);
       check(await dockOpen(page), 'the workspace agent note\'s button opens it too');
       await page.click('button.chip.agent');
       await f.evaluate(() => { history.replaceState(null, '', location.pathname); dispatchEvent(new HashChangeEvent('hashchange')); });
     }
-    const st1280 = await stills(f, theme, 1280);
-    check(st1280.boxes.length === 1, `${theme}: at 1280 every scene's still keeps the stage, caption and controls where they were (${JSON.stringify(st1280.boxes)})`);
-    w = await watched(f);
-    check(steady(w.boxes.stage) && steady(w.boxes.cap) && steady(w.boxes.ctl),
-      `${theme}: …and so does everything it did at 1280, played or stepped (${w.frames} frames: ${JSON.stringify(w.boxes)})`);
-    check(w.welcome === 0, `${theme}: no tile named welcome is ever drawn on the stage (${w.welcome} frames)`);
-    check(w.noSlack === 0, `${theme}: slack-bridge is listed under mine from the first frame (${w.noSlack} frames without it)`);
-    check(w.planIn === 0 && w.planBare === 0, `${theme}: a plan's review is never drawn inside the dock, and its scrim covers the dock (${JSON.stringify({ inDock: w.planIn, bare: w.planBare })})`);
-    await stillsShow(f, theme, 1280, check);
-    check((await sideways(f)) <= 0, `${theme}: no sideways scroll at 1280`);
+    check(errs.length === 0, `${theme}: no console error from the page (${JSON.stringify(errs)})`);
     await sh(page, (t) => t.flushSave());
     await ctx.close();
 
@@ -608,44 +660,53 @@ async function welcome(browser) {
     {
       const w = await login(browser, 'admin', 'admin', { viewport: { width: 1600, height: 1000 }, colorScheme: theme });
       const fw = await alone(w.page);
-      await stills(fw, theme, 1600);
+      const g = await firstVisit(fw);
+      check(centred(g), `${theme}: 1600 × 1000: the showcase alone and centred (${JSON.stringify(g)})`);
+      await ends(fw, theme, 1600);
       check(!(await tour(fw)).phone && (await sideways(fw)) <= 0, `${theme}: 1600 × 1000 draws the desktop, no sideways scroll`);
       check(await fw.evaluate(() => document.getElementById('onphone').hidden), `${theme}: on a desk the page says nothing of the phone's app`);
       await sh(w.page, (t) => t.flushSave());
       await w.ctx.close();
     }
 
-    // ---- a Canvas card at its default size (576 × 384): the tour starts there too, drawn
-    // as the desktop it is on (the phone's drawing is a phone's, not a narrow tile's) ----
+    // ---- a Canvas card at its default size (576 × 384): the desktop's drawing (the phone's is a phone's, not a
+    // narrow tile's); a playing scene holds out of sight and goes on in sight ----
     if (theme === 'dark') {
       const c = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 800 }, colorScheme: theme });
       await openShell(c.page);
       await sh(c.page, (t) => t.addScreen('canvas'));
       await sh(c.page, (t) => { for (const o of [...t.openTiles]) t.closeTile(o.path); t.openTile('apps/welcome'); return t.flushSave(); });
       const fc = await tileFrame(c.page, 'apps/welcome');
-      await fc.waitForSelector('.steps .st', { timeout: 15000 });
+      await fc.waitForFunction(() => !!document.body?.dataset.view && !!document.querySelector('.tour.ready'), null, { timeout: 20000 });
+      await record.clear(fc);
+      await reload(fc);
       await pace(fc, 1);
-      const s = await until(fc, (x) => x.play === 'Pause', 6000, 'the tour starts by itself in a Canvas card');
-      check(s.step === `Step 1 of ${await count(fc)}` && !s.phone && s.narrow && (await sideways(fc)) <= 0,
-        `a Canvas card on a desktop: the tour starts by itself in the desktop's drawing, its sidebar folded, no sideways scroll (${JSON.stringify(s)})`);
-      // (sideways() left the page scrolled to its end: the stage is out of sight)
-      await sleep(400);
       let h = await tour(fc);
-      check(h.play === 'Pause' && h.running === 0, `out of sight it holds — nothing moving — and its button still says Pause (${JSON.stringify(h)})`);
-      await fc.click('[data-play]');
+      check(h.view === 'showcase' && h.mode === 'idle' && !h.phone && h.narrow, `a Canvas card on a desktop: the showcase, stopped, in the desktop's drawing with its sidebar folded (${JSON.stringify(h)})`);
+      await fc.click('#tour [data-next]');
+      check((await sideways(fc)) <= 0, 'no sideways scroll in the card');
       await fc.evaluate(() => scrollTo(0, 0));
-      await sleep(400);
+      // the tile not drawn (its frame out of the layout, the page in it still running: no intersection at all, as on
+      // a screen not in front) — a playing scene holds there
+      const frame = await fc.frameElement();
+      await frame.evaluate((e) => { e.getRootNode().host.style.display = 'none'; });
+      await fc.waitForFunction(() => document.querySelector('#tour').dataset.held === 'held', null, { timeout: 5000 });
       h = await tour(fc);
-      check(h.play === 'Play' && h.running === 0, `Pause pressed while it held pauses it: back in sight it stays paused (${JSON.stringify(h)})`);
-      await fc.click('.steps .st[data-step="9"]');
+      const at0 = await api(fc, 'state');
+      const frozen = await fc.evaluate(() => new Promise((r) => setTimeout(() => r(document.querySelector('.stage').getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length), 600)));
+      check(h.mode === 'playing' && at0.held && frozen === 0 && (await tour(fc)).mode === 'playing', `out of sight (the tile not drawn) a playing scene holds — nothing moving — and is still playing (${JSON.stringify(h)})`);
+      await frame.evaluate((e) => { e.getRootNode().host.style.display = ''; });
+      await fc.waitForFunction(() => document.querySelector('#tour').dataset.held === '', null, { timeout: 5000 });
+      await until(fc, (x) => x.running > 0 || x.mode === 'waiting', 8000, 'back in sight, it goes on');
+      check(true, 'back in sight it goes on');
+      await api(fc, 'still', 9);
       h = await fc.evaluate(() => document.querySelector('.stage').classList.contains('menued'));
-      check(h, 'a marker then shows its still (scene 10: the tile menu)');
+      check(h, 'scene 10\'s still: the tile menu');
       await fc.locator('.stage').screenshot({ path: `${OUT}/welcome-dark-canvas-card-s10.png` });
       // the small card's drawing: every still, the words inside their boxes, none over another
       const cut = [];
       for (const i of [2, 3, 4, 5, 6, 7, 8, 10, 11]) {
-        await fc.click(`.steps .st[data-step="${i}"]`);
-        await sleep(120);
+        await api(fc, 'still', i);
         await fc.locator('.stage').screenshot({ path: `${OUT}/welcome-dark-canvas-card-s${i + 1}.png` });
         for (const x of await clipped(fc)) cut.push(`s${i + 1}: ${x}`);
       }
@@ -664,29 +725,11 @@ async function welcome(browser) {
       const p = await login(browser, 'admin', 'admin', { viewport: { width: 390, height: 844 }, colorScheme: theme, isMobile: true, hasTouch: true });
       await p.ctx.addInitScript(WATCH);
       const fp = await alone(p.page);
-      check((await tour(fp)).phone, `${theme}: the phone's drawing at 390`);
+      let x = await tour(fp);
+      check(x.phone && x.view === 'showcase' && x.mode === 'idle', `${theme}: the phone's drawing at 390, the showcase stopped (${JSON.stringify(x)})`);
       const NP = await count(fp);
-      await until(fp, (x) => x.play === 'Pause', 6000, 'the tour starts by itself at 390');
-      await sleep(2700);
-      let wp = await watched(fp);
-      check(wp.play0?.tiles === 0 && wp.play0?.callouts === 0 && kinds(wp.early.stage).length === 1 && kinds(wp.early.cap).length === 1 && kinds(wp.early.ctl).length === 1,
-        `${theme}: at 390 it starts on an empty screen, and the stage, the caption and the controls keep their boxes through its first 2.5 s (${JSON.stringify({ play0: wp.play0, early: wp.early })})`);
-      if (theme === 'dark') {
-        // (the markers brought into view as a person would — Playwright's own scroll centres them, the stage out of sight, and the tour holds)
-        await fp.evaluate(() => document.querySelector('.tour-ctl').scrollIntoView({ block: 'nearest' }));
-        await fp.click('.steps .st[data-step="3"]');
-        await until(fp, (x) => x.step === `Step 7 of ${NP}`, 50000, 'scenes 4 to 6 play through at 390');
-        wp = await watched(fp);
-        check(wp.winLow.length === 0 && wp.cfg.length > 0 && wp.cfg.every((r) => r > 0 && r < 1) && wp.keyBad.length === 0,
-          `at 390 the tile agent's window waits for 90 % of the page, Configure shows while it is part built, the key only dots (${JSON.stringify({ winLow: wp.winLow.slice(0, 3), cfg: wp.cfg.length && [Math.min(...wp.cfg), Math.max(...wp.cfg)], keyBad: wp.keyBad.slice(0, 2) })})`);
-      }
-      const st390 = await stills(fp, theme, 390);
-      wp = await watched(fp);
-      check(st390.boxes.length === 1 && steady(wp.boxes.stage) && steady(wp.boxes.cap) && steady(wp.boxes.ctl) && wp.welcome === 0,
-        `${theme}: at 390 the boxes never change, played or stepped, and no welcome tile is drawn (${JSON.stringify({ stills: st390.boxes, all: wp.boxes, welcome: wp.welcome })})`);
-      await stillsShow(fp, theme, 390, check);
-      // a phone in the shell: the stage, the caption and every control on screen without scrolling; the twelve
-      // markers at least 24 px each way, with a gap between them
+      // a phone in the shell: the stage, the caption, every control — the button too — on screen without scrolling;
+      // the twelve markers at least 24 px each way, with a gap between them
       const geo = await fp.evaluate(async () => {
         scrollTo(0, 0);
         await new Promise((r) => requestAnimationFrame(r));
@@ -696,62 +739,95 @@ async function welcome(browser) {
           const dx = Math.max(b.left - a.right, a.left - b.right), dy = Math.max(b.top - a.bottom, a.top - b.bottom);
           gap = Math.min(gap, Math.max(dx, dy));
         }
-        return { vh: innerHeight, vw: innerWidth, stage: Math.round(r('.stage').bottom), cap: Math.round(r('.tour-cap').bottom), ctl: Math.round(r('.tour-ctl').bottom),
+        return { vh: innerHeight, vw: innerWidth, stage: Math.round(r('.stage').bottom), cap: Math.round(r('.tour-cap').bottom), ctl: Math.round(r('.tour-ctl').bottom), next: Math.round(r('#tour [data-next]').bottom),
           right: Math.round(Math.max(...ms.map((m) => m.right), r('.tour-ctl').right)), w: Math.round(Math.min(...ms.map((m) => m.width))), h: Math.round(Math.min(...ms.map((m) => m.height))), gap: Math.round(gap) };
       });
-      check(geo.ctl <= geo.vh && geo.cap <= geo.ctl && geo.right <= geo.vw && geo.w >= 24 && geo.h >= 24 && geo.gap >= 2,
+      check(geo.ctl <= geo.vh && geo.next <= geo.vh && geo.cap <= geo.ctl && geo.right <= geo.vw && geo.w >= 24 && geo.h >= 24 && geo.gap >= 2,
         `${theme}: at 390 the stage, the caption and all the controls are on screen unscrolled; the markers ≥ 24 px with a gap (${JSON.stringify(geo)})`);
-      check((await sideways(fp)) <= 0, `${theme}: no sideways scroll at 390 in the shell`);
-      const app = await fp.evaluate(() => { const b = document.getElementById('onphone'); const a = b.querySelector('a'); return { shown: !b.hidden && b.getBoundingClientRect().height > 0, href: a.getAttribute('href'), target: a.target, words: b.textContent.replace(/\s+/g, ' ') }; });
-      check(app.shown && app.href === '/xbin/devices?add=1' && app.target === '_blank' && /add a device/.test(app.words) && /Open the xbin app on this phone/.test(app.words),
-        `${theme}: a phone's browser in the shell is shown the way to the app (${JSON.stringify(app).slice(0, 160)})`);
+      await fp.tap('#tour [data-next]');
+      await fp.waitForFunction(() => window.__tour.play0 && performance.now() - window.__tour.play0.t > 2600, null, { timeout: 10000 });
+      let wp = await watched(fp);
+      check(wp.play0?.tiles === 0 && wp.play0?.callouts === 0 && kinds(wp.early.stage).length === 1 && kinds(wp.early.cap).length === 1 && kinds(wp.early.ctl).length === 1,
+        `${theme}: at 390 it starts on an empty screen, and the stage, the caption and the controls keep their boxes through its first 2.5 s (${JSON.stringify({ play0: wp.play0, early: wp.early })})`);
       if (theme === 'dark') {
-        await fp.click('.steps .st[data-step="9"]');
+        await fp.tap('.steps .st[data-step="3"]');
+        await walk(fp, 3, 5, check, 'at 390');
+        wp = await watched(fp);
+        check(wp.winLow.length === 0 && wp.cfg.length > 0 && wp.cfg.every((r) => r > 0 && r < 1) && wp.keyBad.length === 0,
+          `at 390 the tile agent's window waits for 90 % of the page, Configure shows while it is part built, the key only dots (${JSON.stringify({ winLow: wp.winLow.slice(0, 3), cfg: wp.cfg.length && [Math.min(...wp.cfg), Math.max(...wp.cfg)], keyBad: wp.keyBad.slice(0, 2) })})`);
+      }
+      const st390 = await ends(fp, theme, 390);
+      wp = await watched(fp);
+      check(st390.boxes.length === 1 && steady(wp.boxes.stage) && steady(wp.boxes.cap) && steady(wp.boxes.ctl) && steady(wp.boxes.foot) && wp.welcome === 0,
+        `${theme}: at 390 the boxes never change, played or stepped, and no welcome tile is drawn (${JSON.stringify({ ends: st390.boxes, all: wp.boxes, welcome: wp.welcome })})`);
+      await stillsShow(fp, theme, 390, check);
+      check((await sideways(fp)) <= 0, `${theme}: no sideways scroll at 390 in the shell`);
+      if (theme === 'dark') {
+        await api(fp, 'still', 9);
         const cap7 = await fp.evaluate(() => document.querySelector('.tour-cap p').textContent);
         check(/Press and hold/.test(cap7) && !/Right-click/.test(cap7), `the phone's words: press and hold, not right-click (${cap7})`);
         // the button opens the dock as a page under the top bar, and the agent's button there closes it
-        await fp.click(`.steps .st[data-step="${NP - 1}"]`);
+        await api(fp, 'at', NP - 1);
         await fp.tap('[data-open-agent]');
         await sleep(1500);
-        const geo = await p.page.evaluate(() => {
+        const g2 = await p.page.evaluate(() => {
           const r = document.querySelector('bx-shell').shadowRoot;
           const top = r.querySelector('.top')?.getBoundingClientRect(), dock = r.querySelector('bx-agent-dock[open]')?.getBoundingClientRect();
           return { top: top?.bottom ?? -1, dock: dock?.top ?? null };
         });
-        check(geo.dock !== null && geo.dock >= geo.top, `on a phone the dock opens under the top bar (${JSON.stringify(geo)})`);
+        check(g2.dock !== null && g2.dock >= g2.top, `on a phone the dock opens under the top bar (${JSON.stringify(g2)})`);
         await p.page.tap('button.chip.agent');
         await sleep(500);
         check(!(await dockOpen(p.page)), 'and the agent\'s button in the top bar closes it');
       }
+      // the working parts on a phone in the shell (the end's way on): the way to the app
+      await api(fp, 'at', NP - 1);
+      await fp.tap('#tour [data-next]');
+      x = await tour(fp);
+      const app = await fp.evaluate(() => { const b = document.getElementById('onphone'); const a = b.querySelector('a'); return { shown: !b.hidden && b.getBoundingClientRect().height > 0, href: a.getAttribute('href'), target: a.target, words: b.textContent.replace(/\s+/g, ' ') }; });
+      check(x.view === 'parts' && app.shown && app.href === '/xbin/devices?add=1' && app.target === '_blank' && /add a device/.test(app.words) && /Open the xbin app on this phone/.test(app.words),
+        `${theme}: a phone's browser in the shell is shown the way to the app with the working parts (${JSON.stringify(app).slice(0, 160)})`);
+      check((await sideways(fp)) <= 0, `${theme}: no sideways scroll at 390 in the shell, the working parts`);
       await sh(p.page, (t) => t.flushSave());
       await p.ctx.close();
     }
   }
 
-  // ---- the page on its own at 360 and 390: no sideways scroll ----
+  // ---- the page on its own at 360 and 390: no sideways scroll, either view ----
   for (const width of [360, 390]) {
     const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width, height: 740 }, isMobile: true, hasTouch: true });
     await page.goto(`${URL}/c/apps/welcome/`);
-    await page.waitForSelector('.steps .st');
-    await pace(page.mainFrame(), 1);
-    await page.click('welcome-notes >> .note.featured');
-    const over = await sideways(page.mainFrame());
-    check(over <= 0 && (await tour(page.mainFrame())).phone, `${width} px on its own: the phone's drawing, no sideways scroll (${over})`);
+    await page.waitForFunction(() => !!document.body.dataset.view && !!document.querySelector('.tour.ready'));
+    const f = page.mainFrame();
+    await record.clear(f);
+    await reload(f);
+    await pace(f, 1);
+    const over = await sideways(f);
+    check(over <= 0 && (await tour(f)).phone && (await tour(f)).view === 'showcase', `${width} px on its own: the showcase in the phone's drawing, no sideways scroll (${over})`);
+    await f.evaluate(() => scrollTo(0, 0));
+    await page.tap('#tour [data-skip]');
+    await page.tap('welcome-notes >> .note.featured >> nth=0');
+    const over2 = await sideways(f);
+    check(over2 <= 0, `${width} px on its own: a note open, no sideways scroll (${over2})`);
     check(await page.evaluate(() => document.getElementById('onphone').hidden), `${width} px on its own (as the app shows it): nothing about adding this phone`);
     await ctx.close();
   }
 
-  // ---- reduced motion: stills only ----
+  // ---- reduced motion: the slideshow of stills, stepped by the same button ----
   {
     const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
     const f = await alone(page);
-    await sleep(2500);
-    let s = await tour(f);
     const n = await count(f);
-    check(s.step === `Step 1 of ${n}` && s.playHidden && s.running === 0, `reduced motion: no autoplay, no Play, nothing moving (${JSON.stringify(s)})`);
-    await f.click('[data-next]');
+    const idle = await stays(f, 2500, 'idle');
+    let s = await tour(f);
+    check(idle.bad === 0 && idle.moving === 0 && s.next === `Start the showcase, ${n} steps`, `reduced motion: nothing starts by itself; "${s.next}" (${JSON.stringify(idle)})`);
+    await f.click('#tour [data-next]');
     s = await tour(f);
-    check(s.step === `Step 2 of ${n}` && s.running === 0, `reduced motion: Next step shows the next still, nothing moving (${JSON.stringify(s)})`);
+    check(s.mode === 'waiting' && s.at === 0 && s.running === 0 && s.breathes === 0 && s.next === 'Next', `reduced motion: scene 1's still, waiting, nothing moving, Next not breathing (${JSON.stringify(s)})`);
+    await f.click('#tour [data-next]');
+    s = await tour(f);
+    check(s.at === 1 && s.mode === 'waiting' && s.running === 0, `reduced motion: Next shows the next still, nothing moving (${JSON.stringify(s)})`);
+    await f.click('#tour [data-skip]');
     await f.hover('welcome-notes >> .note.go >> nth=2');
     await sleep(200);
     check((await minis(f)).every((n) => n === 0), 'reduced motion: a hovered note\'s picture stays still');
@@ -759,18 +835,19 @@ async function welcome(browser) {
     await ctx.close();
   }
 
-  // ---- the whole tour on video (WELCOME_VIDEO=1): no assertion ----
+  // ---- a whole self-paced run on video (WELCOME_VIDEO=1): no assertion ----
   if (process.env.WELCOME_VIDEO) {
     for (const theme of ['dark', 'light']) {
       for (const [w, h, phone] of [[1280, 800, false], [390, 844, true]]) {
         const dir = path.join(OUT, `welcome-video-${theme}-${w}`);
         const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: w, height: h }, colorScheme: theme, recordVideo: { dir, size: { width: w, height: h } }, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
         await ctx.addInitScript(WATCH);
-        const f = await alone(page);
-        await until(f, (x) => x.play === 'Replay', 140000, 'the recorded tour ends');
-        const v = await watched(f), at = v.steps.filter(([st]) => /^Step/.test(st)), t0 = v.play0?.t ?? at[0][1];
-        const lens = at.map(([st, a], i) => `${st.replace(/^Step (\d+).*/, '$1')}:${(((at[i + 1]?.[1] ?? v.end) - Math.max(a, t0)) / 1000).toFixed(1)}s`);
-        log('scenes', `${theme} ${w}: ${lens.join(' ')}; total ${((v.end - t0) / 1000).toFixed(1)}s`);
+        const f = await alone(page, { own: true });
+        await sleep(1500);
+        await f.click('#tour [data-next]');
+        for (let i = 0; i < 12; i++) { await waiting(f, i, 60000); await sleep(1500); if (i < 11) await f.click('#tour [data-next]'); }
+        const took = played((await watched(f)).modes);
+        log('scenes', `${theme} ${w}: ${Object.entries(took).map(([i, ms]) => `${+i + 1}:${(ms / 1000).toFixed(1)}s`).join(' ')}; total ${(Object.values(took).reduce((a, b) => a + b, 0) / 1000).toFixed(1)}s`);
         await sleep(1500);
         await sh(page, (t) => t.flushSave());
         await ctx.close();

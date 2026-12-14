@@ -97,17 +97,20 @@ both themes (Settings → Theme: Light, then Dark) before you call it done.
     everywhere, so it is read at a glance; it goes beside the "working"
     label, never instead of it, and it is still under reduced motion.
 
-**One exception, the welcome tile's** (D278). Its tour is the workspace's
-one teaching animation: an abstract workspace drawn from blocks and lines
-in the tokens, with the real names of the controls, played as short
-scenes under captions. It plays once, by itself, when it is in view, and
-stops; the person pauses it, steps through its scenes and replays it; it
-holds while the tile or the tab is hidden; under reduced motion it is a
-slideshow of stills. The small pictures on its notes move only under the
-pointer or the keyboard's focus (once as a note opens, on touch), and are
-still glyphs otherwise. It uses no field colour, no gradient and no glow.
-That licence is the welcome tile's alone: no other tile takes it as one
-for an illustration or a loop of its own.
+**One exception, the welcome tile's** (D278, D328). Its showcase is the
+workspace's one teaching animation: an abstract workspace drawn from
+blocks and lines in the tokens, with the real names of the controls,
+played as short scenes under captions. It never starts by itself: the
+person starts it, each scene plays once and stops on its last frame, and
+the button under it, Next, waits for them — the one place a control may
+breathe (its edge, slowly, only while it waits, never under reduced
+motion). It holds while the tile or the tab is hidden; under reduced
+motion it is a slideshow of stills. The small pictures on its notes move
+only under the pointer or the keyboard's focus (once as a note opens, on
+touch), and are still glyphs otherwise; its drawing of the mental model is
+still. It uses no field colour, no gradient and no glow. That licence is
+the welcome tile's alone: no other tile takes it as one for an
+illustration, a loop or a pulse of its own.
 
 ## Components
 

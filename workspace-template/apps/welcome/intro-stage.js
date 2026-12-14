@@ -646,11 +646,138 @@ export class Stage {
 
   // a menu at a point, kept inside the stage (flipped up or left when it would leave it)
   _place(menu, p, dy) {
-    const W = this.el.clientWidth, H = this.el.clientHeight, w = menu.offsetWidth, h = menu.offsetHeight;
+    const [x, y] = this._spot(p, menu.offsetWidth, menu.offsetHeight, dy);
+    Object.assign(menu.style, { left: x + 'px', top: y + 'px' });
+  }
+  _spot(p, w, h, dy) {
+    const W = this.el.clientWidth, H = this.el.clientHeight;
     let x = p.x + 2, y = p.y + dy;
     if (x + w > W - 4) x = Math.max(4, p.x - w - 2);
     if (y + h > H - 4) y = Math.max(4, H - h - 4);
-    Object.assign(menu.style, { left: x + 'px', top: y + 'px' });
+    return [x, y];
+  }
+
+  // ---- where the pointer's word may go (intro.js _tag): boxes in the stage's px, {l, t, r, b} ----
+  // box(el, shown): an element's box; shown: as drawn — cut by what clips it (a closed dock, a tile's card, the
+  // stage), and null when nothing of it shows (hidden, faded out, clipped away)
+  box(el, shown = false) {
+    if (!el) return null;
+    const r0 = this.el.getBoundingClientRect(), r = el.getBoundingClientRect();
+    let l = r.left, t = r.top, rr = r.right, b = r.bottom;
+    if (shown) {
+      const gone = (e) => { const cs = getComputedStyle(e); return cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.05; };
+      if (gone(el)) return null;
+      for (let a = el.parentElement; a && a !== this.el; a = a.parentElement) {
+        if (gone(a)) return null;
+        if (getComputedStyle(a).overflow !== 'visible') { const q = a.getBoundingClientRect(); l = Math.max(l, q.left); t = Math.max(t, q.top); rr = Math.min(rr, q.right); b = Math.min(b, q.bottom); }
+      }
+      l = Math.max(l, r0.left); t = Math.max(t, r0.top); rr = Math.min(rr, r0.right); b = Math.min(b, r0.bottom);
+      if (rr - l < 1 || b - t < 1) return null;
+    }
+    return { l: l - r0.left, t: t - r0.top, r: rr - r0.left, b: b - r0.top };
+  }
+  // what is typed into, and its caret: the agent's message box and the Configure tab's fields, wherever they show
+  typedBoxes() { return [...this.el.querySelectorAll('.s-comp, .fld')].map((e) => this.box(e, true)).filter(Boolean); }
+
+  // clearOf(hint): the box a press keeps its word clear of besides its own part — what the click makes appear, or
+  // what is about to be typed:
+  //   'dock'               the dock as it opens (a phone's: the whole page under the bars)
+  //   ['grow', text]       the message box once text is typed into it (it grows a line at a time)
+  //   ['said', text]       the message box and, above it, where the message lands once it is sent
+  //   ['menu', kind, at]   the menu a press opens (a phone's: its sheet), where Stage._menu will put it
+  //   ['tile', id]         a tile that opens on a Canvas screen, where it lands
+  //   'drawer', 'win'      a phone's sidebar drawer; the tile's window
+  //   a part's key or a selector ('.pl-views'): that part, shown or not
+  clearOf(hint) {
+    const [name, a, b] = Array.isArray(hint) ? hint : [hint];
+    const k = (key) => this.box(this.k(key));
+    switch (name) {
+      case 'dock': {
+        const body = k('body');
+        return this.phone ? body : { ...body, l: body.r - this.el.querySelector('.s-dk').offsetWidth };
+      }
+      case 'grow': return { ...this._grown(a), hard: true }; // (what will be typed: kept clear like what is)
+      case 'said': { // (the box, back to its one line, and the message just above it: as tall as typed, a line more at most)
+        const g = this._grown(a);
+        return { l: g.l, r: g.r, t: g.b - 34 - Math.round((g.b - g.t + 4) * 1.4), b: g.b };
+      }
+      case 'menu': return this._menuBox(a, b);
+      case 'tile': {
+        const area = k('tiles'), c = CANVAS[this.narrow ? 'narrow' : 'wide'][a], w = area.r - area.l, h = area.b - area.t;
+        return { l: area.l + c[0] / 100 * w, t: area.t + c[1] / 100 * h, r: area.l + (c[0] + c[2]) / 100 * w, b: area.t + (c[1] + c[3]) / 100 * h };
+      }
+      case 'drawer': {
+        const side = this.k('side'), body = k('body');
+        return { l: body.l + side.offsetLeft, t: body.t + side.offsetTop, r: body.l + side.offsetLeft + side.offsetWidth, b: body.t + side.offsetTop + side.offsetHeight };
+      }
+      default: return name.startsWith('.') ? this.box(this.el.querySelector(name)) : k(name);
+    }
+  }
+  // the message box as it will be with text typed in (measured in place, put back before anything is painted)
+  _grown(text) {
+    const c = this.k('composer'), ty = c.querySelector('.typed'), had = ty.textContent, typing = c.classList.contains('typing');
+    c.classList.add('typing'); ty.textContent = text;
+    const g = this.box(c);
+    ty.textContent = had; c.classList.toggle('typing', typing);
+    return g;
+  }
+  // where a menu will open: its words laid out unseen for a moment, placed as _menu places it
+  _menuBox(kind, at) {
+    const m = document.createElement('div'), small = this.phone ? 2 : this.el.clientHeight < 400 ? 2 : this.el.clientHeight < 520 ? 1 : 0;
+    m.className = 's-menu on';
+    m.dataset.kind = kind;
+    m.style.cssText = 'visibility:hidden;animation:none';
+    m.innerHTML = menuHTML(MENUS[kind], { small, phone: this.phone, title: TITLES[kind] });
+    this.el.appendChild(m);
+    let out;
+    if (this.phone) out = this.box(m); // (a phone's sheet: at the bottom, by CSS)
+    else {
+      const w = m.offsetWidth, h = m.offsetHeight, [x, y] = this._spot(this.point(at, kind === 'tab' ? 'c' : 'l'), w, h, kind === 'tab' ? 4 : 2);
+      out = { l: x, t: y, r: x + w, b: y + h };
+    }
+    m.remove();
+    return out;
+  }
+
+  // tagSpot(p, w, h, hard, soft): where a w × h word goes beside the pointer at p. Each side — below right, below
+  // left, above right, above left, right, left, in that order of preference — is tried from the pointer and pushed
+  // past whatever it would cover, along its own direction, until it is clear (or has gone too far from the pointer,
+  // or out of the stage); the nearest clear spot wins, the order weighing in. Hard boxes (the part pressed, what is
+  // typed and its caret, the pointer itself) are kept clear with a margin; soft ones (what the click makes appear)
+  // may be grazed at their edges. Where no side is clear, the spot over the least of them.
+  tagSpot(p, w, h, hard, soft = []) {
+    const W = this.el.clientWidth, H = this.el.clientHeight, M = 4, G = 4, FAR = 120;
+    const ptr = this.phone ? { l: p.x - 13, t: p.y - 13, r: p.x + 13, b: p.y + 13 } : { l: p.x, t: p.y, r: p.x + 15, b: p.y + 21 };
+    const boxes = [...[...hard, ptr].map((x) => ({ l: x.l - 2, t: x.t - 2, r: x.r + 2, b: x.b + 2, hard: 1 })),
+      ...soft.map((x) => ({ l: x.l + 6, t: x.t + 6, r: x.r - 6, b: x.b - 6 })).filter((x) => x.r > x.l && x.b > x.t)];
+    const hit = (x, y) => boxes.find((q) => x < q.r && x + w > q.l && y < q.b && y + h > q.t);
+    const inX = (x) => Math.max(M, Math.min(W - w - M, x)), inY = (y) => Math.max(M, Math.min(H - h - M, y));
+    const sides = [[p.x + 18, p.y + 12, 0, 1], [p.x - w - 6, p.y + 14, 0, 1], [p.x + 8, p.y - h - 6, 0, -1], [p.x - w - 6, p.y - h - 6, 0, -1],
+      [p.x + 20, p.y - h / 2, 1, 0], [p.x - w - 8, p.y - h / 2, -1, 0]];
+    const far = (x, y) => Math.hypot(Math.max(x - p.x, p.x - (x + w), 0), Math.max(y - p.y, p.y - (y + h), 0));
+    let best = null;
+    const search = (hit) => sides.forEach(([x0, y0, ax, ay], order) => {
+      let x = ay ? inX(x0) : x0, y = ax ? inY(y0) : y0;
+      for (let n = 0; n < 12; n++) {
+        if (x < M || y < M || x + w > W - M || y + h > H - M || far(x, y) > FAR) return; // not this side
+        const q = hit(x, y);
+        if (!q) {
+          const score = far(x, y) + order * 12;
+          if (!best || score < best.score) best = { x, y, score };
+          return;
+        }
+        if (ay > 0) y = q.b + G; else if (ay < 0) y = q.t - h - G; else if (ax > 0) x = q.r + G; else x = q.l - w - G;
+      }
+    });
+    search(hit);
+    // nothing clear of both near the pointer: clear of the hard ones (what the click makes appear takes the word away
+    // as it shows: the scene's untagOver)
+    if (!best) search((x, y) => boxes.find((q) => q.hard && x < q.r && x + w > q.l && y < q.b && y + h > q.t));
+    if (!best) { // nothing clear near the pointer at all: the side over the least, hard boxes ×10
+      const over = (x, y) => boxes.reduce((s, q) => s + Math.max(0, Math.min(x + w, q.r) - Math.max(x, q.l)) * Math.max(0, Math.min(y + h, q.b) - Math.max(y, q.t)) * (q.hard ? 10 : 1), 0);
+      sides.forEach(([x0, y0], order) => { const x = inX(x0), y = inY(y0), score = over(x, y) + order; if (!best || score < best.score) best = { x, y, score }; });
+    }
+    return { x: Math.round(best.x), y: Math.round(best.y) };
   }
 
   _callouts(list) {

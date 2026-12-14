@@ -30,6 +30,30 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `idleCompact: {after, afterMs, from}`. The agent template's ⚙ Config
   field is now labelled *Summarise after it has rested* (the same
   `idleCompactAfter`, off unless set).
+- welcome tile: **one thing at a time, and the showcase at your pace**
+  (D328). A first visit shows the showcase alone, centred, stopped under
+  one button, **Start the N-second showcase** — N is the length of its
+  motion, read from its scenes (150 s on a desk, 152 s in the phone's
+  drawing). Each step plays once and stops on its last frame; **Next**,
+  under the stage in the same place every time, waits for you (its edge
+  breathes slowly while it waits; not under reduced motion), → and Space
+  go on too, the step numbers and ← play a step again. After the last step
+  **See the working parts** puts the notes in the showcase's place, and
+  that is what the tile opens on from then on, with **Watch the showcase
+  again** in its bar; **Skip to the working parts** does the same at any
+  step. It is remembered per person in the tile's own preferences
+  (`/api/xbin/prefs/tour`), on every device; a link to a note (`#rbac`)
+  opens the notes whatever it says. The showcase no longer plays by itself
+  and has no Pause (a step is at most about 20 s, and each waits for you).
+  The pointer's "Click" and "Tap" labels now keep clear of the text being
+  typed, its caret, the control pressed and, where there is room, what the
+  click opens. In the working parts, **the mental model** is a note in
+  "start here" beside the workspace agent, drawn as one diagram with a line
+  of words per part, instead of a section under every note (`#model-h`
+  lands on it); an opened note has a real way back, **Back to the working
+  parts**, at the top left (and Escape). A new workspace has all of it; an
+  existing one keeps its own welcome tile until `bx builtin update
+  scaffold:apps/welcome`.
 - agent template: **what you type while a message is on its way stays in
   the box.** The page emptied the message box when the backend had taken
   a message — a moment after Send — of whatever it held by then, so a next
