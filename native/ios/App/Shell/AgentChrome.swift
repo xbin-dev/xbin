@@ -119,6 +119,7 @@ struct AgentHomeRow: View {
                 }
             }
             .tint(.primary)
+            .liveMark(chip.count > 0 && !chip.paused ? .needs : nil) // D324: something waits for you (D313)
             .compactRow()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: chip.spoken))

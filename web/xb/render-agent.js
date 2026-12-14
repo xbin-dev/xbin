@@ -11,7 +11,7 @@
  * Review, an Allow or anything else that looks like a decision.
  */
 import { css } from '/vendor/lit-all.min.js';
-import { html, nothing, P, cls, tone, icon, str } from '/vendor/xb/render-base.js';
+import { html, nothing, P, cls, tone, icon, str, liveClass } from '/vendor/xb/render-base.js';
 
 const TONES = new Set(['info', 'muted', 'accent', 'ok', 'warn', 'danger']);
 
@@ -24,7 +24,7 @@ function card(n, cx) {
   const buttons = all.filter((c) => c.t === 'button');
   const body = all.filter((c) => c.t !== 'button');
   const inner = cx.in('free');
-  return html`<xb-card data-k=${n.k} class=${cls('card', 'wcard', t && `w-${t}`)}>
+  return html`<xb-card data-k=${n.k} class=${cls('card', 'wcard', t && `w-${t}`, p.muted && 'muted', liveClass(p.live))} data-live=${liveClass(p.live) ? p.live : nothing}>
     ${p.title || p.icon || p.badge ? html`<div class="wc-head">
       ${p.icon ? html`<span class=${cls('wc-ic', tone(t === 'info' ? 'accent' : t))}>${icon(p.icon)}</span>` : nothing}
       <span class="wc-title">${str(p.title)}</span>
@@ -118,6 +118,20 @@ export const AGENT_CSS = css`
   .wcard.w-danger { box-shadow: inset 3px 0 0 var(--xb-danger), 0 0 0 0.5px var(--xb-separator); }
   .wcard.w-ok { box-shadow: inset 3px 0 0 var(--xb-ok), 0 0 0 0.5px var(--xb-separator); }
   .wcard.w-muted { background: var(--xb-surface2); }
+
+  /* The live mark (D313, D324: live on card and toolcard) — the workspace's one sanctioned loop, beside the words that say the state:
+     a 2px line that keeps moving along the top edge (work: the accent; agent: the agents' colour), still at 60 %
+     under reduced motion; or a 2px warning rule down the leading edge over the warning's tint (needs). */
+  .live-work, .live-agent { position: relative; overflow: hidden; }
+  .live-work { --xb-live: var(--xb-accent); }
+  .live-agent { --xb-live: var(--xb-agent); }
+  .live-work::before, .live-agent::before { content: ''; position: absolute; z-index: 1; top: 0; left: 0; right: 0; height: 2px; pointer-events: none;
+    background: linear-gradient(var(--xb-live), var(--xb-live)) no-repeat -43% 0 / 30% 100%; animation: xb-live-go 2.2s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+  @keyframes xb-live-go { from { background-position: -43% 0; } to { background-position: 143% 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .live-work::before, .live-agent::before { animation: none; background-size: 100% 100%; background-position: 0 0; opacity: 0.6; }
+  }
+  .card.live-needs, .card.muted.live-needs { background: var(--xb-warn-bg); box-shadow: inset 2px 0 0 var(--xb-warn), 0 0 0 0.5px var(--xb-separator); }
   .wc-head { display: flex; align-items: flex-start; gap: 8px; }
   .wc-ic { display: flex; padding-top: 2px; color: var(--xb-muted); }
   .wc-ic .ic { width: 1.1em; height: 1.1em; }

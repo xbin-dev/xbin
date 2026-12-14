@@ -125,6 +125,7 @@ struct AgentRequestCard: View {
                         }
                     }
                 }
+                .liveMark(card.waits ? .needs : nil) // D324: what waits for the person wears the live mark (D313)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("agent-request:\(id)")
             } else if agent.missing.contains(id) {
@@ -352,6 +353,7 @@ struct AgentSessionCard: View {
                 }
             }
         }
+        .liveMark(card.flatMap { c -> LiveMark? in c.waits ? .needs : ["working", "starting"].contains(c.word) ? .agent : nil }) // D324 (D313)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent-session:\(id)")
         .onAppear { agent.watchSession(id) }

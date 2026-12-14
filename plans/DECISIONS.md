@@ -6489,3 +6489,84 @@ here: cut from the old end, never reword.
     run, 0 failed, 2 skipped by design (the push relay's, the iPad's);
     States test01/test07 on an iPhone Duo: passed. Not run: a real device,
     the push relay's Allow once path (XBIN_E2E_PUSH), an iPad.
+- **D324 — The workspace agent's native view level with its page of
+  v0.3.95** (2026-12-14; the owner: "iOS -> should have matching agent
+  functionality", on hearing what the app lacked: summarised turns left out,
+  no slash commands, no "opened" signal, the normal view on a slow start).
+  This entry is the native view (`builtin-templates/agent/native/ws*.js`)
+  and the vocabulary; the app's approval sheets, Dismiss and the Agent tab's
+  commands are other changes of the same day.
+  - **Summarised turns (D322) in the app.** The vocabulary had no quieter
+    row, so the view made its store without `summarised`. Now rev 2 of
+    `message`, `thinking`, `toolcard` and `card` carries `muted` (one bool:
+    the smallest shape that says what the web's `wsp-sum` class says — the
+    row as a whole, not a tone of each part). The app draws it with tokens
+    only: the text colour becomes the muted one and muted the subtle one
+    (`Quiet`, an environment value `xbinMuted` the text, markdown and step
+    views read inside a muted card or tool card), a bubble and a card lose
+    their fill and keep their edge, statuses and buttons stay. Measured:
+    subtle on the canvas 4.76:1 (Day) and 6.25:1 (Night), on the panels
+    held by VocabularyTests as before; the reference renderer's test
+    measures every muted text ≥ 4.5:1 in both themes. Rejected: opacity (it
+    drops below 4.5:1, as D322 found on the web), a `tone` on each node (a
+    muted message is not a tone of its text), muting `request` and `session`
+    (the app draws them from xbind; a decided one in a summarised turn stays
+    at full emphasis — the one visible difference from the web), `question`
+    and `plan` (a question in a summarised turn becomes a muted `card`: its
+    answer, or its choices as words and "Not answered before these turns
+    were summarised.", nothing to tap; a finished plan keeps its node).
+    The compaction's line is a `step` with the web's two sentences and,
+    under it, a `toolcard` "Show the summary" holding the summary as
+    markdown — the vocabulary's own fold, no new primitive.
+  - **Live marks (D313) in the app.** `LiveMark` (`work`, `agent`, `needs`)
+    and `.liveMark(_:)` in XbinRenderer: a 2-point line that keeps moving
+    along the top edge (the accent; the agents' colour), still at 60 %
+    under Reduce Motion and under the UI tests (a looping animation keeps
+    XCUITest waiting, as the tile strip's did); a 2-point warning rule down
+    the leading edge, the warning's tint behind — and as the fill of a view
+    that paints its own (`xbinLiveMark` in the environment: the renderer's
+    cards). Hidden from VoiceOver: the words say the state. A tile asks for
+    it with `live` on `card` and `toolcard`; the view puts it where the
+    page's `liveOf` does. The app's own cards wear it by one line each
+    (a request that waits, a tile agent working or waiting, the docked
+    request, Home's agent row while something waits). `AgentCardFrame`
+    pads itself 4 points above and below and paints the surface inside, so
+    on those cards the line sits 4 points above the card and the `needs`
+    tint shows as a band above and below it (seen on the simulator) — a
+    follow-up for their owner: the mark inside the padding, or the frame
+    reading `xbinLiveMark` for its fill.
+  - **The bar's tile agents, Show in conversation.** A toolbar button
+    ("1 needs you, 2 working": the strip's words, now `ws/words.js`
+    `agentsSaid` for both — words without a glyph: a bar draws a button
+    with an icon as the icon alone) and a sheet of cards, each with its
+    mark. Show in conversation reads
+    earlier pages until the card's line is held (as the page), moves the
+    window to it and `scrollTo`s the card's key — the session or card node
+    is keyed `agent-<id>` for that.
+  - **Slash commands (D316).** The page's offer and handlers
+    (`ws/commands.js`) with the kit's rules, through the composer's `slash`;
+    what a command came to is a notice at the conversation's end, and the
+    conversation goes there — the page draws /help by its composer; a reader
+    scrolled up in the app saw nothing (the UI test caught it).
+  - **The "opened" signal (D317).** The app keeps the runtime while the
+    agent's container is closed and sets its visibility; each hidden →
+    visible sends `PUT /ws/prefs {lastSession}` (`store.opened()`), once an
+    opening — the first is the boot's pick. Not the `xbin:agent-context`
+    message: it is sent only on some openings.
+  - **Starting (D319).** On a sealed path `native.js` draws
+    `native/ws-start.js` and asks `pageMode({patient: true})` in the
+    background (a top-level await on it would also stall the node runner's
+    virtual clock; the normal path keeps its blocking import, so a module
+    that fails still falls back to the web page). The starting screen and
+    the view draw through one `shell()`, so the composer keeps its key
+    (`…main.7.1`) and the take-over is one patch, not a mount: the app
+    keeps the same node and text view, the keyboard up (the node test
+    checks the patch and the key; not seen on a device). Its words are the
+    page's (`ws/loading-words.js`, split out of `ws/loading.js`).
+  - Found on the way: a tile agent the agent ended (D321) read "finished"
+    in the app, whose `session` card comes from xbind's directory; the view
+    draws its own card for one ("ended by your agent at 14:02", Open).
+  - Not done: the decided `request` and `session` of a summarised turn are
+    not muted; `AgentCardFrame` paints over the `needs` tint; the agent
+    pane's "Needs you" menu item can't wear a mark (a menu item), so Home's
+    row does.

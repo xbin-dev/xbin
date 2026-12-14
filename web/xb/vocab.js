@@ -30,7 +30,12 @@
  * else", pages), `plan` rev 2 (tags, numbers, a note), `composer` rev 2
  * (context chips, quick replies, a hint). `request` rev 2 (D302): `dock`,
  * `more`, `busy` — the pending approval docked above the composer — and
- * `docked`, its card in the transcript, quiet meanwhile.
+ * `docked`, its card in the transcript, quiet meanwhile. D324 (the workspace
+ * agent's native view level with its page): `muted` on `message`,
+ * `thinking`, `toolcard` and `card` (rev 2) — a turn a compaction summarised,
+ * drawn quieter but readable — and `live` on `card` and `toolcard` (rev 2) —
+ * the workspace's live mark (D313): work going on for it, or it waits for
+ * the person.
  *
  * Schema (all plain JSON):
  *   prop:     {type: 'string'|'number'|'bool'|'json'|'array'|'object' | [types…],
@@ -112,6 +117,11 @@ const SCROLL = {
   scrollTo: since(2, { ...S, doc: 'scroll to a child by key, or to `start`/`end`, whenever the value changes — the first value is where the view starts, not a jump (text after a # is ignored: `end#3` jumps again)' }),
 };
 const EDGE = { edge: since(2, { payload: { edge: 'string', at: 'bool' } }) };
+
+// D324: a row of a turn a compaction summarised (the agent works from a
+// summary of it; the person still reads it), and the live mark (D313).
+const MUTED = since(2, { ...B, doc: 'drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look' });
+const LIVE = since(2, { ...en('work', 'agent', 'needs'), doc: 'the live mark, beside the words that say the state and never instead of them: `work` a line that keeps moving along the top edge (work goes on for it), `agent` the same in the agents\' colour (a coding agent works on it), `needs` a warning rule down the leading edge on the warning tint (it waits for the person)' });
 
 const P = {
   // ── 8.1 structure and navigation ──────────────────────────────────────────
@@ -243,16 +253,16 @@ const P = {
     children: { only: ['message', 'thinking', 'toolcard', 'approval', 'question', 'plan', 'diff',
       'activity', 'step', 'notice', 'text', 'markdown', 'image', 'progress', 'card', 'request', 'session'],
     since: { card: 3, request: 3, session: 3 } } },
-  message: { rev: 1, group: 'chat',
+  message: { rev: 2, group: 'chat',
     props: { role: en('user', 'assistant', 'system'), sender: S, text: S, markdown: B, streaming: B,
       time: { type: ['string', 'number'] }, files: arr(obj({ name: S, mime: S, src: S })), queued: B,
-      tokens: { type: 'array', runtime: true, doc: 'added by the runtime when markdown is set' } },
+      tokens: { type: 'array', runtime: true, doc: 'added by the runtime when markdown is set' }, muted: MUTED },
     events: { tap: {}, link: { payload: { href: 'string' } } }, children: only('actions') },
-  thinking: { rev: 1, group: 'chat', props: { text: S, live: B, seconds: N, open: B },
+  thinking: { rev: 2, group: 'chat', props: { text: S, live: B, seconds: N, open: B, muted: MUTED },
     events: { toggle: { payload: { open: 'bool' }, ...reports('open') } }, children: NONE },
-  toolcard: { rev: 1, group: 'chat',
+  toolcard: { rev: 2, group: 'chat',
     props: { title: S, icon: tok('icon'), family: S, state: en('writing', 'running', 'ok', 'error', 'canceled'),
-      chips: arr(obj({ text: S, tone: tok('tone') })), open: B },
+      chips: arr(obj({ text: S, tone: tok('tone') })), open: B, muted: MUTED, live: LIVE },
     events: { toggle: { payload: { open: 'bool' }, ...reports('open') }, open: {} },
     children: only('code', 'text', 'diff', 'image', 'transcript', 'markdown', 'notice') },
   approval: { rev: 1, group: 'chat',
@@ -292,9 +302,9 @@ const P = {
       reply: since(2, { payload: { id: 'string' } }) },
     children: only('button') },
   // D233 — the workspace agent's conversation (docs/native.md §The workspace agent's nodes)
-  card: { rev: 1, group: 'chat', doc: 'a card of the tile\'s own in a transcript: a title, then text, fields and rows, its buttons in a row at the bottom',
+  card: { rev: 2, group: 'chat', doc: 'a card of the tile\'s own in a transcript: a title, then text, fields and rows, its buttons in a row at the bottom',
     props: { title: S, subtitle: S, icon: tok('icon'), tone: tok('noticeTone'), badge: S,
-      note: { ...S, doc: 'a quiet sentence above the buttons' } },
+      note: { ...S, doc: 'a quiet sentence above the buttons' }, muted: MUTED, live: LIVE },
     events: {}, children: only('text', 'markdown', 'field', 'picker', 'toggle', 'button', 'notice', 'row', 'step', 'badge') },
   connection: { rev: 1, group: 'chat', doc: 'the line that says what a conversation is connected to, above its transcript; a tap is the tile\'s to answer (its scope panel)',
     props: { connected: { ...S, doc: 'what is connected ("14 tiles · 3 orgs")' },

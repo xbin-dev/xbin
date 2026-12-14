@@ -18,20 +18,30 @@ public struct CardModel: Sendable, Equatable {
     public var badge: String?
     /// A quiet sentence above the buttons.
     public var note: String?
+    /// Rev 2 (D324): drawn quieter — a decided card of a turn the agent now
+    /// works from a summary of: no fill, its words in the secondary colours
+    /// (its buttons keep their own look).
+    public var muted: Bool
+    /// Rev 2 (D324): its live mark (D313) — `work`, `agent` or `needs`
+    /// (``XbinLive``); nil: none.
+    public var live: String?
 
     public init(title: String? = nil, subtitle: String? = nil, icon: String? = nil, tone: XbinNoticeTone? = nil,
-                badge: String? = nil, note: String? = nil) {
+                badge: String? = nil, note: String? = nil, muted: Bool = false, live: String? = nil) {
         self.title = title
         self.subtitle = subtitle
         self.icon = icon
         self.tone = tone
         self.badge = badge
         self.note = note
+        self.muted = muted
+        self.live = XbinLive.mark(live)
     }
 
     public init(props p: Props) {
         self.init(title: p.nonEmpty("title"), subtitle: p.nonEmpty("subtitle"), icon: p.nonEmpty("icon"),
-                  tone: XbinNoticeTone(p.string("tone")), badge: p.nonEmpty("badge"), note: p.nonEmpty("note"))
+                  tone: XbinNoticeTone(p.string("tone")), badge: p.nonEmpty("badge"), note: p.nonEmpty("note"),
+                  muted: p.bool("muted"), live: p.nonEmpty("live"))
     }
 
     /// Whether the card has a header line at all.
@@ -254,5 +264,23 @@ public enum XbinTrustedNode: Sendable, Hashable {
     /// look nothing up).
     public static func placeholderTitle(type: String) -> String {
         type == "session" ? "Tile agent" : "Approval request"
+    }
+}
+
+/// The live mark's names (D313; `live` on `card` and `toolcard`, D324): `work`
+/// — work goes on for it (a line moving along its top edge, the accent),
+/// `agent` — a coding agent works on it (the same line in the agents'
+/// colour), `needs` — it waits for the person (a warning rule down its
+/// leading edge, on the warning's tint). The SwiftUI target draws them
+/// (`LiveMark`, `.liveMark(_:)`); the mark is never the only sign — the
+/// node's words say the state too.
+public enum XbinLive {
+    /// Every name, in the vocabulary's order.
+    public static let names = ["work", "agent", "needs"]
+
+    /// `s` when it is one of ``names``, else nil (an unknown mark is none).
+    public static func mark(_ s: String?) -> String? {
+        guard let s, names.contains(s) else { return nil }
+        return s
     }
 }

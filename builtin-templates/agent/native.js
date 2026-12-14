@@ -10,15 +10,32 @@
 //                   says so (GET /ws/state → mode "workspace", model/mode.js)
 //
 // A normal instance is asked nothing: its path is not a sealed component's.
-// A sealed component draws a line while its backend answers (it may be
-// starting), so the app has a tree at once.
-import { html, render } from '/vendor/xb-native.js';
+// On a sealed component's path the view is the workspace agent's until the
+// backend says otherwise (D319, in the app D324): the starting screen at once
+// (native/ws-start.js — its status, and a message box to type into, whose
+// text the view takes over), and the backend asked patiently — again, at most
+// 4 s apart, until a 404 or an answer decides — never the normal view because
+// a first start is slow.
 import { pageMode } from './model/mode.js';
 
 const sealed = /^xbin\/[^/]+$/.test(globalThis.xbin?.self ?? '');
-if (sealed) render(html`<screen title="Workspace agent" style="scroll"><progress label="Starting your agent…"/></screen>`);
-const mode = sealed ? await pageMode() : 'normal';
-const view = mode === 'workspace' ? await import('./native/ws.js') : await import('./native/main.js');
 
-/** The view's model (the template's app; a workspace agent's store). */
-export const app = view.app;
+/** The view's model (the template's app; a workspace agent's store) — on a sealed path, once the backend decided. */
+export let app = null;
+
+if (!sealed) {
+  // a normal instance: its view, as before — a module that fails to load fails this one (the app shows the web page)
+  app = (await import('./native/main.js')).app;
+} else {
+  const start = await import('./native/ws-start.js');
+  const loading = start.begin();
+  const ask = (u) => { loading.asking(); return globalThis.xbin.fetch(u); };
+  // (not awaited: the starting screen is this view until an answer decides — a first start can take a minute — and the
+  // module is loaded meanwhile; what fails from here is said on that screen, with Reload)
+  pageMode(ask, globalThis.xbin.self, (ms) => loading.wait(ms), { patient: true, onWait: (w) => loading.waiting(w) })
+    .then(async (mode) => {
+      if (mode !== 'workspace') start.end();
+      app = (await import(mode === 'workspace' ? './native/ws.js' : './native/main.js')).app;
+    })
+    .catch((e) => loading.broken((e && e.message) || e));
+}

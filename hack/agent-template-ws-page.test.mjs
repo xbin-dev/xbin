@@ -680,11 +680,13 @@ test('boot: the workspace page only when the backend says so; the normal page ot
   assert.deepEqual(urls, ['/api/xbin/wsagent/ws/state']);
   assert.equal(NEEDS.kit, 4, 'the normal page needs no newer kit');
   assert.equal(NEEDS.ws, 5);
-  // the native view keeps the bounded asking: four tries, then its normal view (native.js asks with the defaults)
+  // by default (a caller that asks nothing more) the asking is bounded: four tries, then the normal page
   const waits = [];
   assert.equal(await pageMode(async () => { throw new Error('down'); }, 'xbin/wsagent', async (ms) => { waits.push(ms); }), 'normal');
   assert.deepEqual(waits, [250, 750, 2250, 6750], 'by default: the old four waits, then the normal page');
-  assert.match(src('native.js'), /await pageMode\(\)/, 'native.js asks with the defaults (bounded)');
+  // …and the app's native view asks patiently on a sealed path, as the page does (D324): never its normal view because a
+  // first start is slow (hack/agent-template-native-ws.test.mjs drives it)
+  assert.match(src('native.js'), /pageMode\([^;]*\{ patient: true/, 'native.js asks patiently');
 });
 
 test('boot: on a sealed path the page keeps asking while the backend starts, and only an answer decides', async () => {
@@ -764,7 +766,8 @@ test('the loading state: its words, the page\'s own where they show the same thi
   const kit = norm(readFileSync(new URL('../web/chat/css.js', import.meta.url), 'utf8'));
   for (const rule of L.KIT_COMPOSER_CSS) assert.ok(kit.includes(norm(rule)), `the kit draws it the same: ${norm(rule).slice(0, 60)}…`);
   // no lit, nothing of the kit: it draws before them
-  assert.deepEqual([...src('ws/loading.js').matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map((m) => m[1]), ['./css.js']);
+  // (its words are a pure module of their own, which the app's starting screen says too: native/ws-start.js, D324)
+  assert.deepEqual([...src('ws/loading.js').matchAll(/^(?:import|export)[^'"]*from ['"]([^'"]+)['"]/gm)].map((m) => m[1]), ['./css.js', './loading-words.js', './loading-words.js']);
 });
 
 test('the page is its own tree: the normal app never imports ws/, ws/ never imports the normal app\'s views', () => {

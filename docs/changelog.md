@@ -69,6 +69,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   (D318). An end's card says what came of it ("1 ended, 1 not") and a tile
   agent your agent ended says "ended by your agent". An older app shows an
   end as one to decide on the web, as before.
+- native: **the workspace agent's native view is level with its page**
+  (D324; the iOS app). The turns a compaction summarised stay in the
+  conversation, quieter, with the line's second sentence and **Show the
+  summary**; the live marks (D313) on what works and what waits, the app's
+  own cards included; the bar's control for the session's tile agents with
+  its sheet and **Show in conversation**; xbin's slash commands in the
+  composer (`/compact`, `/clear`, `/stop`, `/model`, `/help`); the "opened"
+  signal, so an idle session is summarised before you type; and, while the
+  agent starts, its own screen with a message box — never the template's
+  view because the backend is slow. Vocabulary: `muted` on `message`,
+  `thinking`, `toolcard` and `card`, `live` (`work`, `agent`, `needs`) on
+  `card` and `toolcard`, each a rev 2 ([native.md](/docs/native.md) §The
+  workspace agent's nodes). Additive: a tile sends either only when it is
+  set, and an app before them gets the tile's web page as with any newer
+  prop — the workspace agent's view asks `supports()` first and draws as
+  before there. A tile agent the workspace agent ended now says so on its
+  card in the app too.
+
 - agent template: **what you type while a message is on its way stays in
   the box.** The page emptied the message box when the backend had taken
   a message — a moment after Send — of whatever it held by then, so a next

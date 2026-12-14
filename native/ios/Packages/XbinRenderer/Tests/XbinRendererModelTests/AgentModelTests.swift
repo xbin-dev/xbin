@@ -17,6 +17,37 @@ import XbinCore
 
     func props(_ json: String) throws -> Props { Props(try #require(try JSONValue(parsing: json).objectValue)) }
 
+    // MARK: D324 — a summarised turn quieter, the live marks
+
+    /// `muted` (message, thinking, toolcard, card) and `live` (card,
+    /// toolcard) from the `workspace-agent-summarised` fixture; an unknown
+    /// mark is none, and a node without them draws as before.
+    @Test func mutedAndLive() throws {
+        let f = "workspace-agent-summarised"
+        #expect(ChatMessage(id: "m1", props: try props(f, "r.1.0:m1")).muted)
+        #expect(ChatMessage(id: "m9", props: try props(f, "r.1.0:m9")).muted)
+        #expect(!ChatMessage(id: "m78", props: try props(f, "r.1.0:m78")).muted, "the newest turn in full")
+        #expect(ChatThinking(id: "r9", props: try props(f, "r.1.0:r9")).muted)
+        let tool = ChatToolCard(id: "c13", props: try props(f, "r.1.0:c13"))
+        #expect(tool.muted && tool.live == nil)
+        let decided = CardModel(props: try props(f, "r.1.0:a7"))
+        #expect(decided.muted && decided.live == nil && decided.accent == .ok, "muted keeps its status")
+        #expect(CardModel(props: try props(f, "r.1.0:b4")).live == "needs")
+        #expect(CardModel(props: try props(f, "r.1.0:t9")).live == "agent")
+        #expect(CardModel(props: try props(f, "r.1.0:w1")).live == "work")
+        #expect(ChatToolCard(id: "x12", props: try props(f, "r.1.0:x12")).live == "agent")
+        #expect(ChatToolCard(id: "w2", props: try props(f, "r.1.0:w2")).live == "work")
+        #expect(ChatToolCard(id: "w3", props: try props(f, "r.1.0:w3")).live == "needs")
+        #expect(!CardModel(props: try props(f, "r.1.0:b4")).muted)
+        #expect(CardModel(props: try props(#"{"title":"x","live":"soon"}"#)).live == nil, "an unknown mark is none")
+        #expect(CardModel(live: "later").live == nil && ChatToolCard(id: "t", title: "t", live: "work").live == "work")
+        #expect(XbinLive.names == ["work", "agent", "needs"])
+        // a node of an older tile: as before
+        let plain = CardModel(props: try props("workspace-agent", "r.0.1.0:b1"))
+        #expect(!plain.muted && plain.live == nil)
+        #expect(!ChatMessage(id: "m", props: try props(#"{"role":"user","text":"hi"}"#)).muted)
+    }
+
     // MARK: card
 
     @Test func cards() throws {

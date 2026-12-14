@@ -54,6 +54,15 @@ export const spinner = (c = '') => html`<svg class=${cls('spin', c)} viewBox="0 
 // str(v): a prop as display text ('' for null/undefined)
 export const str = (v) => (v == null ? '' : String(v));
 
+/**
+ * liveClass(live): a card's live mark (D313; `live` on `card` and `toolcard`,
+ * D324) as the class render-agent.js's CSS draws — a line moving along the
+ * top edge in the accent (`work`) or the agents' colour (`agent`), or a
+ * warning rule down the leading edge on the warning's tint (`needs`); ''
+ * for none.
+ */
+export const liveClass = (live) => (live === 'work' || live === 'agent' || live === 'needs' ? `live-${live}` : '');
+
 // composing(n, cx): a text control's input-method rules (native/spec/tree.md
 // §6, the app's TextInputGate): no `input` while a composition is in
 // progress (the reading before its kanji are chosen), one when it commits;

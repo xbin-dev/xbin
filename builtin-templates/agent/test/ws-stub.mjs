@@ -105,7 +105,16 @@ export function WS_STUB(seed) {
       ...(keep ? { summaries: summaries.filter((x) => steps.some((st) => st.id === x.step)) } : {}) };
   };
   const routes = [
-    ['GET', /\/ws\/state$/, () => json(S.state || { user: 'ana', mode: 'workspace', delegation: { workspace: true, paused: false }, models: { default: 'hosted/big', models: [] } })],
+    // (stateFails: what the first reads of /ws/state meet while the backend starts — [{status, error, hold?} | {offline:
+    // true}], in turn; `hold` (ms): xbind holds the read that long first, as it does while it builds and starts the
+    // backend. The app's native view keeps asking, D324)
+    ['GET', /\/ws\/state$/, () => {
+      const f = (S.stateFails || []).shift();
+      if (f && f.offline) return Promise.reject(new TypeError('Failed to fetch'));
+      if (f && f.hold) return new Promise((r) => setTimeout(r, f.hold)).then(() => json(f.error ? { error: f.error } : {}, f.status || 503));
+      if (f) return json(f.error ? { error: f.error } : {}, f.status || 503);
+      return json(S.state || { user: 'ana', mode: 'workspace', delegation: { workspace: true, paused: false }, models: { default: 'hosted/big', models: [] } });
+    }],
     ['GET', /\/ws\/sessions$/, () => json({ sessions: S.sessions })],
     ['POST', /\/ws\/sessions$/, (m, o) => {
       const b = JSON.parse(o.body || '{}');
@@ -181,6 +190,8 @@ export function WS_STUB(seed) {
       return json(S.offAnswer, 409);
     }],
     ['POST', /\/runs\/(\d+)\/interrupt$/, () => json({ ok: 'true' })],
+    // /compact (D316): done, or queued while a turn runs (compactAnswer: what it answers)
+    ['POST', /\/runs\/(\d+)\/compact$/, () => json(S.compactAnswer || { ok: 'true' }, (S.compactAnswer && S.compactAnswer.status) || 200)],
     ['GET', /\/api\/xbin\/agents\/connection\?session=([^&]+)(?:&whatIf=([^&]+))?$/, (m) => {
       if (!S.full) return json({ error: 'not here' }, 403);
       if (!m[2]) return json(S.full);

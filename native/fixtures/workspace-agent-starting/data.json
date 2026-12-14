@@ -1,0 +1,10 @@
+{
+  "about": "the workspace agent's native view while its backend starts (D319, D324): its own screen, the status in a `card` under the live mark (`live` work) — after 20 s, that it takes longer and why — and a message box typed into at once",
+  "self": "xbin/wsagent",
+  "now": "2026-12-14T08:12:00Z",
+  "agent": true,
+  "interactions": [
+    {"select": "composer", "type": "input", "payload": {"value": "Set the note in Notes to Shopping"}, "note": "typed while it starts"},
+    {"after": 21000, "note": "past 20 s: the status says it takes longer"}
+  ]
+}

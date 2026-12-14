@@ -1,0 +1,30 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"screen","p":{"title":"Main","style":"scroll"},"c":[
+    {"k":"r.0.0","t":"toolbar","c":[
+      {"k":"r.0.0.0","t":"button","p":{"role":"primary","label":"1 needs you, 1 working"},"e":["tap"]},
+      {"k":"r.0.0.1","t":"button","p":{"icon":"list","label":"Sessions"}}
+    ]},
+    {"k":"r.0.1","t":"transcript","p":{"follow":true},"c":[
+      {"k":"r.0.1.0","t":"message","p":{"role":"user","text":"Add the company name to the invoices, and keep the calendar in sync."}},
+      {"k":"r.0.1.1","t":"message","p":{"role":"assistant","markdown":true,"text":"Two tile agents are on it: Invoices’ and Team calendar’s.","tokens":[
+          {"t":"paragraph","c":[{"t":"text","text":"Two tile agents are on it: Invoices’ and Team calendar’s."}]}
+        ]}},
+      {"k":"r.0.1.2","t":"activity","p":{"live":true,"text":"2 tile agents working"}}
+    ]},
+    {"k":"r.0.2","t":"composer","p":{"value":"","placeholder":"Reply, or ask for something else…"}}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":true,"title":"Tile agents of this session","detents":["medium","large"]},"e":["dismiss"],"c":[
+    {"k":"r.1.0","t":"screen","p":{"title":"Tile agents of this session","style":"scroll"},"c":[
+      {"k":"r.1.0.0:8","t":"card","p":{"icon":"box","title":"Invoices","subtitle":"Claude Code","badge":"waiting for you","tone":"warn","note":"Only you can answer.","live":"needs"},"c":[
+        {"k":"r.1.0.0:8.0","t":"text","p":{"style":"footnote","text":"Asks: may I run the export tests?"}},
+        {"k":"r.1.0.0:8.1","t":"button","p":{"role":"primary","icon":"external","label":"Answer"}},
+        {"k":"r.1.0.0:8.2","t":"button","p":{"role":"plain","label":"Show in conversation"},"e":["tap"]}
+      ]},
+      {"k":"r.1.0.0:7","t":"card","p":{"icon":"box","title":"Team calendar","subtitle":"Codex","badge":"working 4:10","live":"agent"},"c":[
+        {"k":"r.1.0.0:7.0","t":"text","p":{"style":"footnote","text":"Writing sync_test.go — 3 of 5 cases pass"}},
+        {"k":"r.1.0.0:7.1","t":"button","p":{"icon":"external","label":"Open"}},
+        {"k":"r.1.0.0:7.2","t":"button","p":{"role":"plain","label":"Show in conversation"},"e":["tap"]}
+      ]}
+    ]}
+  ]}
+]}}

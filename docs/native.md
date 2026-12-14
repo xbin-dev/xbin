@@ -603,9 +603,9 @@ The app draws these with the same components as its own agent screen.
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
 | `transcript` (rev 3) | a chat transcript (stick to bottom with follow) | `follow` bool, `older` bool, `anchor` (rev 2+), `scrollTo` (rev 2+), `empty` {title, text, lists, suggestionsTitle, suggestions} (rev 3+) | `more`, `scrolled` {atBottom}, `edge` {edge, at} (rev 2+), `suggestion` {id} (rev 3+) | `message`, `thinking`, `toolcard`, `approval`, `question`, `plan`, `diff`, `activity`, `step`, `notice`, `text`, `markdown`, `image`, `progress`, `card` (rev 3+), `request` (rev 3+), `session` (rev 3+) |
-| `message` | one chat message (a user bubble, assistant text, a system line) | `role` user·assistant·system, `sender`, `text`, `markdown` bool, `streaming` bool, `time` string\|number, `files` [{name, mime, src}], `queued` bool | `tap`, `link` {href} | `actions` |
-| `thinking` | the model's reasoning, folded to "Thought for Ns" | `text`, `live` bool, `seconds` number, `open` bool | `toggle` {open} | — |
-| `toolcard` | a tool call: title, state, chips; its children show when open | `title`, `icon` *icon*, `family`, `state` writing·running·ok·error·canceled, `chips` [{text, tone}], `open` bool | `toggle` {open}, `open` | `code`, `text`, `diff`, `image`, `transcript`, `markdown`, `notice` |
+| `message` (rev 2) | one chat message (a user bubble, assistant text, a system line) | `role` user·assistant·system, `sender`, `text`, `markdown` bool, `streaming` bool, `time` string\|number, `files` [{name, mime, src}], `queued` bool, `muted` bool (rev 2+) | `tap`, `link` {href} | `actions` |
+| `thinking` (rev 2) | the model's reasoning, folded to "Thought for Ns" | `text`, `live` bool, `seconds` number, `open` bool, `muted` bool (rev 2+) | `toggle` {open} | — |
+| `toolcard` (rev 2) | a tool call: title, state, chips; its children show when open | `title`, `icon` *icon*, `family`, `state` writing·running·ok·error·canceled, `chips` [{text, tone}], `open` bool, `muted` bool (rev 2+), `live` work·agent·needs (rev 2+) | `toggle` {open}, `open` | `code`, `text`, `diff`, `image`, `transcript`, `markdown`, `notice` |
 | `approval` | a permission request: the options to choose from, optional feedback | `title`, `text`, `options` [{id, label, kind}], `note`, `feedback` bool, `settled` {by, id} | `choose` {id, feedback} | — |
 | `question` (rev 2) | a form built from a flat JSON Schema | `title`, `schema` JSON, `settled` JSON, `style` form·rows (rev 2+), `other` JSON (rev 2+), `paged` bool (rev 2+), `submitLabel` (rev 2+), `skipLabel` (rev 2+) | `submit` {content}, `skip` | — |
 | `plan` (rev 2) | a checklist of plan entries | `entries` [{text, status}], `title` (rev 2+), `numbered` bool (rev 2+), `tags` [{text, icon, tone}] (rev 2+), `note` (rev 2+), `meta` (rev 2+) | — | — |
@@ -613,7 +613,7 @@ The app draws these with the same components as its own agent screen.
 | `activity` | a status line, shimmering while `live` | `text`, `live` bool | — | — |
 | `step` | a glyph and a line of text | `glyph`, `text`, `tone` *tone* | — | — |
 | `composer` (rev 2) | the message composer; attachments are uploaded by the app | `value`, `placeholder`, `busy` bool, `disabled` bool, `attachments` [{id, name, mime, progress}], `accept`, `upload` {method, path}, `slash` [{name, hint, description}], `context` [{id, label, icon, tone}] (rev 2+), `replies` [{id, label}] (rev 2+), `hint` (rev 2+) | `input` {value}, `send` {value}, `stop`, `uploaded` {name, response}, `remove` {id}, `context` {id} (rev 2+), `remove-context` {id} (rev 2+), `reply` {id} (rev 2+) | `button` |
-| `card` | a card of the tile's own in a transcript: a title, then text, fields and rows, its buttons in a row at the bottom | `title`, `subtitle`, `icon` *icon*, `tone` *noticeTone*, `badge`, `note` | — | `text`, `markdown`, `field`, `picker`, `toggle`, `button`, `notice`, `row`, `step`, `badge` |
+| `card` (rev 2) | a card of the tile's own in a transcript: a title, then text, fields and rows, its buttons in a row at the bottom | `title`, `subtitle`, `icon` *icon*, `tone` *noticeTone*, `badge`, `note`, `muted` bool (rev 2+), `live` work·agent·needs (rev 2+) | — | `text`, `markdown`, `field`, `picker`, `toggle`, `button`, `notice`, `row`, `step`, `badge` |
 | `connection` | the line that says what a conversation is connected to, above its transcript; a tap is the tile's to answer (its scope panel) | `connected`, `not`, `model`, `private` bool, `label`, `disabled` bool | `tap`, `model` | — |
 | `request` (rev 2) | an approval request of the person's workspace agent, by id. THE APP draws it — what waits, for which tile, what came of it, and Review… — from xbind's own reading of the request, and presents its own sheet; a tile names the id and nothing else | `id`, `kind` call·session·template·changeset, `dock` bool (rev 2+), `more` number (rev 2+), `busy` bool (rev 2+), `docked` bool (rev 2+) | — | — |
 | `session` | a tile agent's session, by id. THE APP draws it — the tile, the coding agent, its status and last line — from xbind's session directory; Open (Answer when it waits for the person) goes to the app's own agent screen | `id`, `tile` | — | — |
@@ -622,6 +622,10 @@ The app draws these with the same components as its own agent screen.
 - `transcript` `scrollTo`: scroll to a child by key, or to `start`/`end`, whenever the value changes — the first value is where the view starts, not a jump (text after a # is ignored: `end#3` jumps again).
 - `transcript` `empty`: what a transcript with no children shows: a heading, a sentence, short titled lists, and suggestions (each a kind in small caps and a line) that report `suggestion` — fill your composer with it.
 - `message` `tokens` is set by the runtime, never by a tile.
+- `message` `muted`: drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look.
+- `thinking` `muted`: drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look.
+- `toolcard` `muted`: drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look.
+- `toolcard` `live`: the live mark, beside the words that say the state and never instead of them: `work` a line that keeps moving along the top edge (work goes on for it), `agent` the same in the agents' colour (a coding agent works on it), `needs` a warning rule down the leading edge on the warning tint (it waits for the person).
 - `question` `style`: `rows`: a property with choices (`enum`, `oneOf`) draws them as full-width rows, one tap each, instead of a menu; `form` (the default): as rev 1.
 - `question` `other`: `{<choice property>: <string property>}`: that string property is the free text riding on the choices ("Something else": its `title` the label, its `description` the placeholder) — typing in it clears the choice, choosing clears it; it is not drawn as a field of its own.
 - `question` `paged`: several questions: one a page ("1 of 2"), Back and Next at the bottom, submit on the last.
@@ -635,6 +639,8 @@ The app draws these with the same components as its own agent screen.
 - `composer` `replies`: quick replies in a row above the box (they scroll sideways and stay with the keyboard down): a tap reports `reply`.
 - `composer` `hint`: a quiet line under the box.
 - `card` `note`: a quiet sentence above the buttons.
+- `card` `muted`: drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look.
+- `card` `live`: the live mark, beside the words that say the state and never instead of them: `work` a line that keeps moving along the top edge (work goes on for it), `agent` the same in the agents' colour (a coding agent works on it), `needs` a warning rule down the leading edge on the warning tint (it waits for the person).
 - `connection` `connected`: what is connected ("14 tiles · 3 orgs").
 - `connection` `not`: what is not ("6 not connected"); absent: nothing is left out.
 - `connection` `private`: the model is marked private.
@@ -706,6 +712,24 @@ by the app**.
   the dock right below is where it is reviewed. An app before rev 2 has
   neither: name them only when `xbin.native.supports('request', 2)` (the
   full card in the transcript is the way there otherwise).
+- **A quieter row** (`muted`, rev 2 of `message`, `thinking`, `toolcard` and
+  `card`, D324): a turn the agent no longer works from verbatim — a compaction
+  summarised it — but the person still reads. The app draws it quieter, never
+  faded: the text colour becomes the muted one and the muted one the subtle
+  one (both 4.5:1 or more on the panel and the canvas in either
+  appearance), a person's bubble and a card lose their fill and keep their
+  edge, a status colour stays (its word says it too) and a button keeps its
+  own look. What still waits for the person is never muted.
+- **The live mark** (`live`, rev 2 of `card` and `toolcard`, D324): the
+  workspace's one look for "work is going on for this" — `work`, a 2-point
+  line that keeps moving along the top edge in the accent; `agent`, the
+  same in the agents' colour, for a coding agent's work — and for "this
+  waits for you" — `needs`, a 2-point warning rule down the leading edge on
+  the warning's tint. It is the web's `.bx-working` and `.bx-needs-you`
+  (D313), and the app's own cards wear the same (a request that waits, a
+  tile agent at work or waiting, the docked request). Under Reduce Motion
+  the line stands still; VoiceOver doesn't read the mark — **say the state
+  in words as well**, the mark only goes beside them.
 
 **The agent bridge.** For that one tile the app lists the wire feature
 `agent` (`xbin.native.supports('agent')`), and two calls exist — the native
@@ -755,6 +779,12 @@ with `supports()` and draw the older way:
 | `plan` rev 2 | `supports('plan', 2)` | rev 1: the tag written into the entry's text |
 | `composer` rev 2 | `supports('composer', 2)` | chips and quick replies as child `button`s |
 | `transcript` rev 3 `empty` | `supports('transcript', 3)` | an `empty` node and `button`s beside the transcript |
+| `muted` (D324) | `supports('message', 2)` (and `thinking`, `toolcard`, `card` at 2) | leave the quieter rows out, or draw them plain — the workspace agent's view keeps the summarised turns only where the app draws them quieter |
+| `live` (D324) | `supports('card', 2)` / `supports('toolcard', 2)` | no mark: the words alone |
+
+Each of these is sent only when it is set: a `muted` of `false` or an absent
+`live` is no prop at all (`muted=${on || nothing}`), so a tree that never
+quiets a row validates on an older app.
 
 ### Escape hatches
 

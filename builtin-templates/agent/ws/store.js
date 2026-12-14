@@ -13,9 +13,10 @@
 //                  asks the app (xbin.native.agent)
 //   frame(fn)      the Session's repaint clock (optional)
 //   summarised     keep the summarised turns readable (D322): the Session
-//                  pages in the compacted messages too, flagged (the web
-//                  page draws them dimmed; the native view, whose vocabulary
-//                  has no dimmed row yet, leaves it off and shows them not)
+//                  pages in the compacted messages too, flagged — both views
+//                  draw them dimmed (the native view where the app draws
+//                  `muted`, vocabulary D324; an older app leaves it off and
+//                  shows them not, as before)
 //   hooks          what only a view can do, each optional: reset() (a new
 //                  session is in view: forget the scroll window),
 //                  filled(text) (the composer was filled: put the cursor in
@@ -127,6 +128,18 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     S.loadedAt = Date.now();
     ws.putPrefs({ lastSession: id });
     await Promise.all([loadCards(), loadConnection(), loadEmpty()]);
+  }
+
+  /**
+   * opened(): its person opened the view again, on the session in view — said
+   * to the backend as a pick says it (PUT /ws/prefs {lastSession}), so a
+   * session idle past its mark is summarised before they type (D317). The
+   * app's native view sends it when the app shows it again (D324); a pick and
+   * the first boot already do (select).
+   */
+  function opened() {
+    if (S.sel == null) return null;
+    return ws.putPrefs({ lastSession: S.sel });
   }
 
   async function boot() {
@@ -631,7 +644,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
 
   return {
     S, session, bag, soon, get layout() { return layout; }, place,
-    loadState, loadSessions, loadCards, loadConnection, loadEmpty, current, select, boot, announce,
+    loadState, loadSessions, loadCards, loadConnection, loadEmpty, current, select, boot, opened, announce,
     offline, paused, delegation, fill, send, stop, takeBack, composerNow, hint, hasUserMessage, replies, reply, waits, dockWaits, onDocked,
     tileName, onContext, dropContext, contextNow, review, dismiss, openNeeds, chrome: (msg) => post(msg), startDefaults, signIn, signinsChanged, briefSave, briefStart,
     openScope, models, scope, counts, isPrivate, budget, sessions, openNotebook, notebook, showWhatCan,

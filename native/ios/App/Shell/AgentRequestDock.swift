@@ -41,6 +41,7 @@ struct AgentRequestDock: View {
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(XbinColor.warnBackground)
+                .liveMark(.needs) // D324: it waits for the person — the live mark (D313)
                 .overlay(alignment: .top) { Rectangle().fill(XbinColor.border).frame(height: 1).accessibilityHidden(true) }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(Text(verbatim: "Waiting for your approval in this conversation"))

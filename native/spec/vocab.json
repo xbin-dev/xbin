@@ -1435,7 +1435,7 @@
    }
   },
   "message": {
-   "rev": 1,
+   "rev": 2,
    "group": "chat",
    "props": {
     "role": {
@@ -1488,6 +1488,11 @@
      "type": "array",
      "runtime": true,
      "doc": "added by the runtime when markdown is set"
+    },
+    "muted": {
+     "type": "bool",
+     "doc": "drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look",
+     "since": 2
     }
    },
    "events": {
@@ -1505,7 +1510,7 @@
    }
   },
   "thinking": {
-   "rev": 1,
+   "rev": 2,
    "group": "chat",
    "props": {
     "text": {
@@ -1519,6 +1524,11 @@
     },
     "open": {
      "type": "bool"
+    },
+    "muted": {
+     "type": "bool",
+     "doc": "drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look",
+     "since": 2
     }
    },
    "events": {
@@ -1536,7 +1546,7 @@
    }
   },
   "toolcard": {
-   "rev": 1,
+   "rev": 2,
    "group": "chat",
    "props": {
     "title": {
@@ -1576,6 +1586,21 @@
     },
     "open": {
      "type": "bool"
+    },
+    "muted": {
+     "type": "bool",
+     "doc": "drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look",
+     "since": 2
+    },
+    "live": {
+     "type": "string",
+     "enum": [
+      "work",
+      "agent",
+      "needs"
+     ],
+     "doc": "the live mark, beside the words that say the state and never instead of them: `work` a line that keeps moving along the top edge (work goes on for it), `agent` the same in the agents' colour (a coding agent works on it), `needs` a warning rule down the leading edge on the warning tint (it waits for the person)",
+     "since": 2
     }
    },
    "events": {
@@ -2026,7 +2051,7 @@
    }
   },
   "card": {
-   "rev": 1,
+   "rev": 2,
    "group": "chat",
    "doc": "a card of the tile's own in a transcript: a title, then text, fields and rows, its buttons in a row at the bottom",
    "props": {
@@ -2050,6 +2075,21 @@
     "note": {
      "type": "string",
      "doc": "a quiet sentence above the buttons"
+    },
+    "muted": {
+     "type": "bool",
+     "doc": "drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look",
+     "since": 2
+    },
+    "live": {
+     "type": "string",
+     "enum": [
+      "work",
+      "agent",
+      "needs"
+     ],
+     "doc": "the live mark, beside the words that say the state and never instead of them: `work` a line that keeps moving along the top edge (work goes on for it), `agent` the same in the agents' colour (a coding agent works on it), `needs` a warning rule down the leading edge on the warning tint (it waits for the person)",
+     "since": 2
     }
    },
    "events": {},

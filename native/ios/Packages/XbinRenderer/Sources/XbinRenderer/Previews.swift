@@ -85,6 +85,9 @@ public struct XbinFixturePreview: View {
 #Preview("widget-wide") { XbinFixturePreview("widget-wide") }
 #Preview("workspace-agent") { XbinFixturePreview("workspace-agent") }
 #Preview("workspace-agent-empty") { XbinFixturePreview("workspace-agent-empty") }
+#Preview("workspace-agent-starting") { XbinFixturePreview("workspace-agent-starting") }
+#Preview("workspace-agent-summarised") { XbinFixturePreview("workspace-agent-summarised") }
+#Preview("workspace-agent-tile-agents") { XbinFixturePreview("workspace-agent-tile-agents") }
 
 #Preview("chat components") {
     ScrollView {

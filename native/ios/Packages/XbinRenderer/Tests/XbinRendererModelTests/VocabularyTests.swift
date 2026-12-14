@@ -92,9 +92,16 @@ import XbinCore
                     #expect(XbinPalette.contrast(fg, bg) >= 4.5, "\(String(fg, radix: 16)) on \(String(bg, radix: 16))")
                 }
             }
-            for c in [XbinPalette.text, XbinPalette.muted, XbinPalette.accent] {
+            // (subtle too: a muted row's quiet words — its meta, its thinking — sit on the canvas, D324)
+            for c in [XbinPalette.text, XbinPalette.muted, XbinPalette.subtle, XbinPalette.accent] {
                 let (fg, bg) = (c.value(dark: dark), XbinPalette.bg.value(dark: dark))
                 #expect(XbinPalette.contrast(fg, bg) >= 4.5, "\(String(fg, radix: 16)) on the canvas \(String(bg, radix: 16))")
+            }
+            // a card that waits for the person (the live mark `needs`) on the warning's tint: its words read — the
+            // text and the muted colour; never the subtle one, which a card that waits doesn't take even when muted
+            for c in [XbinPalette.text, XbinPalette.muted] {
+                let (fg, bg) = (c.value(dark: dark), XbinPalette.warnBg.value(dark: dark))
+                #expect(XbinPalette.contrast(fg, bg) >= 4.5, "\(String(fg, radix: 16)) on the warning's tint \(String(bg, radix: 16))")
             }
             let (ink, accent) = (XbinPalette.accentInk.value(dark: dark), XbinPalette.accent.value(dark: dark))
             #expect(XbinPalette.contrast(ink, accent) >= 4.5, "the accent ink on the accent")

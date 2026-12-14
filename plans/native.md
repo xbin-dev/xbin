@@ -505,6 +505,21 @@ native/spec/vocab.json; the bridge gained one call (`agent`) and one
 app-to-runtime function (`xbn.agent`), both behind the wire feature `agent`
 that only the person's agent's runtime gets (native/spec/tree.md §5, §8).
 
+**The workspace agent's native view level with its page (D324,
+2026-12-14).** Rev 2 of `message`, `thinking`, `toolcard` and `card`:
+`muted` — a row of a turn a compaction summarised, drawn quieter (the text
+colour becomes the muted one and muted the subtle one, a bubble or card
+loses its fill; tokens only, 4.5:1 kept; never opacity) — and, on `card` and
+`toolcard`, `live` (`work`, `agent`, `needs`) — the live mark of D313, drawn
+by the app's `LiveMark` modifier (`XbinRenderer`), which its own request,
+tile-agent and docked cards wear as well. Both are sent only when set
+(`muted=${on || nothing}`), so a tree without them validates on an app of
+rev 1; the workspace agent's view asks `supports(name, 2)` and keeps the
+summarised turns only where the app draws them quieter. The fixtures
+`workspace-agent-summarised`, `workspace-agent-tile-agents` and
+`workspace-agent-starting` are the contract; `hack/xb-native.test.mjs` holds
+an app of the revisions before to reporting each as unsupported.
+
 ### 8.5 Escape hatches
 
 | Primitive | Props | What |

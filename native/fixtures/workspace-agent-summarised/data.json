@@ -1,0 +1,39 @@
+{
+  "about": "a workspace agent the morning after an idle compaction (D322, D324): the summarised turns kept and `muted` (a message each way, thinking, a tool call, a decided card), the compaction's line with the summary folded under it (opened), the newest turn in full, the live marks on what works and what waits (`live` work, agent, needs on `card` and `toolcard`), xbin's slash commands in the composer's palette",
+  "self": "xbin/wsagent",
+  "now": "2026-12-14T08:12:00Z",
+  "agent": true,
+  "routes": {
+    "GET /api/xbin/wsagent/ws/view": {
+      "json": {
+        "summary": "**What was asked.** A bookkeeping tile, and its company name set.\n\n- The plan was shown and you said go ahead.\n- Tile agent #7 built `apps/books`.\n- The name is **Acme Ltd**; setting it waits as request 3.",
+        "slash": [
+          {"name": "compact", "description": "xbin: Summarise earlier turns now and keep working in this session"},
+          {"name": "clear", "description": "xbin: Start over in a new session with the same settings; this one is kept"},
+          {"name": "stop", "description": "xbin: not now: nothing is running"},
+          {"name": "model", "hint": "model", "description": "xbin: Open the model picker, or switch to the model you name"},
+          {"name": "help", "description": "xbin: List the commands you can use here"}
+        ],
+        "rows": [
+          {"key": "m1", "type": "user", "past": true, "about": "About Books", "text": "Make me a bookkeeping tile, and set the company name."},
+          {"key": "r9", "type": "thinking", "past": true, "text": "The person named no legal form.", "seconds": 2},
+          {"key": "m9", "type": "assistant", "past": true, "text": "Noted: **Acme Ltd**. The tile’s settings take a company name, a currency and the first month of the books."},
+          {"key": "c13", "type": "tool", "past": true, "title": "Books: status", "result": "apps/books: running, version 3, no errors in the last hour"},
+          {"key": "a7", "type": "decided", "past": true, "title": "Start a tile agent in Books", "subtitle": "Codex", "badge": "allowed once", "text": "Tile agent #7 started in apps/books.", "line": "decided by you at 20:01"},
+          {"key": "s5", "type": "line", "text": "Earlier turns were summarised after 9 hours without activity. Your agent now works from a summary of the dimmed turns above."},
+          {"key": "m78", "type": "user", "text": "Where were we?"},
+          {"key": "m79", "type": "assistant", "text": "On the bookkeeping tile: it is built, and the company name waits for your approval."},
+          {"key": "b4", "type": "brief", "title": "Brief for Invoices’ agent", "goal": "Add the company name to the invoice header."},
+          {"key": "t9", "type": "starting", "tile": "Team calendar", "harness": "Claude Code", "line": "Its session opens in a moment."},
+          {"key": "x12", "type": "research", "title": "Read the supplier invoices from November"},
+          {"key": "w1", "type": "working", "title": "Tidying the notebook", "text": "xbin works on this in the background."},
+          {"key": "w2", "type": "tidy", "title": "Re-reading the scope"},
+          {"key": "w3", "type": "waits", "title": "Waiting for your sign-in"}
+        ]
+      }
+    }
+  },
+  "interactions": [
+    {"select": "toolcard[title=\"Show the summary\"]", "type": "toggle", "payload": {"open": true}, "note": "the summary the agent works from, folded under the line"}
+  ]
+}
