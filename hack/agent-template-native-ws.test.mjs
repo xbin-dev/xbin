@@ -779,7 +779,7 @@ test('D324: the bar\'s control for the session\'s tile agents — what waits fir
     { event: { k: { t: 'button', p: { label: W.showInConversation }, in: { t: 'card', p: { title: 'Orders' } } }, type: 'tap' } }, { wait: 300 }, { snapshot: 'shown' }]);
   const bar = find(r.snapshots.bar, { t: 'toolbar' });
   const ctl = all(bar, { t: 'button' }).find((b) => /needs you/.test(b.p.label));
-  assert.deepEqual([ctl.p.label, ctl.p.icon, ctl.p.role], ['1 needs you, 1 working', 'bell', 'primary'], 'what waits first, then what works');
+  assert.deepEqual([ctl.p.label, ctl.p.icon, ctl.p.role], ['1 needs you, 1 working', undefined, 'primary'], 'what waits first, then what works — in words (a bar shows an icon alone)');
   const sheet = find(r.snapshots.sheet, { t: 'sheet', p: { title: W.agentsTitle } });
   assert.ok(sheet, 'its sheet');
   const cs = all(sheet, { t: 'card' });

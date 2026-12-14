@@ -46,7 +46,7 @@ function row(x) {
 
 const paint = () => render(!v ? nothing : html`
   <screen title="Main" style="scroll">
-    <toolbar><button icon="bell" role="primary">1 needs you, 1 working</button><button icon="list">Sessions</button></toolbar>
+    <toolbar><button role="primary">1 needs you, 1 working</button><button icon="list">Sessions</button></toolbar>
     <transcript follow>${repeat(v.rows, (x) => x.key, row)}</transcript>
     <composer value=${draft} placeholder="Reply, or ask for something else…" slash=${v.slash}
               @input=${(e) => { draft = e.value; paint(); }} @send=${() => { draft = ''; paint(); }}/>

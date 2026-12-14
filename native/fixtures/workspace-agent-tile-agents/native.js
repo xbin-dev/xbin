@@ -27,7 +27,7 @@ const agent = (a) => html`<card icon="box" title=${a.tile} subtitle=${a.harness}
 const paint = () => render(!v ? nothing : html`
   <screen title="Main" style="scroll">
     <toolbar>
-      ${v.needs || v.working ? html`<button icon=${v.needs ? 'bell' : 'box'} role=${v.needs ? 'primary' : nothing} @tap=${() => { open = true; paint(); }}>${said()}</button>` : nothing}
+      ${v.needs || v.working ? html`<button role=${v.needs ? 'primary' : nothing} @tap=${() => { open = true; paint(); }}>${said()}</button>` : nothing}
       <button icon="list">Sessions</button>
     </toolbar>
     <transcript follow>

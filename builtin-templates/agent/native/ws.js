@@ -118,9 +118,10 @@ function mainScreen() {
   const open = (name2) => () => { S.pop = name2; paint(); };
   const ag = store.activeAgents();
   // the session's tile agents at work, in the bar whatever the scroll (D313): what waits first, then what works;
-  // nothing when none is active. It opens their sheet.
+  // nothing when none is active. It opens their sheet. Words, no glyph: a bar draws a button with an icon as the icon
+  // alone, and the words are what the control says
   const agents = ag.needs || ag.working
-    ? html`<button icon=${ag.needs ? 'bell' : 'box'} role=${ag.needs ? 'primary' : nothing} @tap=${open('agents')}>${agentsSaid(ag)}</button>` : nothing;
+    ? html`<button role=${ag.needs ? 'primary' : nothing} @tap=${open('agents')}>${agentsSaid(ag)}</button>` : nothing;
   // (the screen's slots are native/ws-start.js shell's: the starting screen draws the same, and the message box keeps its key)
   return start.shell({
     title: name,

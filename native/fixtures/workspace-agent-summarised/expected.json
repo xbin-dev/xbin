@@ -1,6 +1,6 @@
 {"v":1,"root":{"k":"r","t":"screen","p":{"title":"Main","style":"scroll"},"c":[
   {"k":"r.0","t":"toolbar","c":[
-    {"k":"r.0.0","t":"button","p":{"icon":"bell","role":"primary","label":"1 needs you, 1 working"}},
+    {"k":"r.0.0","t":"button","p":{"role":"primary","label":"1 needs you, 1 working"}},
     {"k":"r.0.1","t":"button","p":{"icon":"list","label":"Sessions"}}
   ]},
   {"k":"r.1","t":"transcript","p":{"follow":true},"c":[
