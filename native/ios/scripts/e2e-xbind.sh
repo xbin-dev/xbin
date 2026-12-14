@@ -273,6 +273,8 @@ start)
     *) say "XBIN_E2E_WSAGENT=1 needs --isolate (and --rootfs …) in XBIN_E2E_XBIND_ARGS: a workspace agent runs in a sandbox"; exit 1 ;;
     esac
   fi
+  # (an encrypted home a stopped xbind left behind keeps its gocryptfs directories at mode 0: rm can't enter them)
+  if [ -d "$ws" ]; then chmod -R u+rwx "$ws" 2>/dev/null || true; fi
   rm -rf "$ws"
   "$bin/xbind" init "$ws" >/dev/null
   cp -r "$repo/examples/counter-go" "$ws/apps/counter"
