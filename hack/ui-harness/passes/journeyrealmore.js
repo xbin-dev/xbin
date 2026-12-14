@@ -197,7 +197,7 @@ S['4p'] = (C) => row(C, '4p', 'a new tile asked for at the session limit (a plan
   // the person decides what the agent files: plans applied, starts allowed; nothing about their own sessions
   const decided = await drive(C, run, { ms: 25 * 60000, max: 4, allow: (r) => r.kind !== 'end',
     done: async () => { const a = (await C.agents()).filter((s) => s.cwd && ![DICE, C.state.coin, held.tile].includes(s.cwd));
-      const ran = updatesOf(after(await C.msgs(run), seq)).some((u) => /tile agent #\d+ started in /.test(u) && !u.includes(`in ${DICE}`));
+      const ran = updatesOf(after(await C.msgs(run), seq)).some((u) => /tile agent #\d+ started in |started tile agent #\d+ in /.test(u) && !u.includes(`in ${DICE}`));
       return (a.length > 0 || ran) && a.every((s) => ['idle', 'ended', 'exited', 'error'].includes(s.status)); } });
   const msgs = after(await C.msgs(run), seq);
   const names = namesOf(msgs);
@@ -210,7 +210,8 @@ S['4p'] = (C) => row(C, '4p', 'a new tile asked for at the session limit (a plan
   const stillOpen = (await C.term()).map((s) => s.id);
   const fresh = (await C.agents()).filter((s) => s.cwd && ![DICE, C.state.coin, held.tile].includes(s.cwd)).map((s) => `${s.id}:${s.provider}:${s.status}@${s.cwd}`);
   // (one that ran and was ended once reported counts: xbin's update says it started)
-  const startedUpd = updatesOf(msgs).map((u) => (u.match(/tile agent #\d+ started in (\S+?)[:.,]/) || [])[1]).filter((x) => x && ![DICE, C.state.coin, held.tile].includes(x));
+  // (a single start's update says "tile agent #N started in <tile>", a plan's "Line N started tile agent #M in <tile> (…")
+  const startedUpd = updatesOf(msgs).map((u) => (u.match(/tile agent #\d+ started in (\S+?)[:.,]/) || u.match(/started tile agent #\d+ in (\S+?)[\s:.,(]/) || [])[1]).filter((x) => x && ![DICE, C.state.coin, held.tile].includes(x));
   const coin = (fresh[0] || '').split('@')[1] || startedUpd[0] || '';
   const coinAgents = fresh.concat(startedUpd.map((x) => `started in ${x}`));
   const endReqs = (await C.requests()).filter((r) => r.kind === 'end');
@@ -794,7 +795,8 @@ S['8'] = (C) => row(C, '8', 'a start that fails before the agent answers: how it
     await sleep(8000);
     const k = await fr(C.page, tile, (fx) => fx.activeTab);
     facts.tab = { tabs: [before, await fr(C.page, tile, (fx) => fx.tabs.length)], state: await fr(C.page, tile, (fx, x, i) => { const a = fx.agent(i); const tb = fx.tabs[i]; return { tab: tb, agent: a ? { status: a.status, sessionId: a.sessionId, error: a.error || a.startError || '', blocks: (a.blocks || []).slice(-4) } : null }; }, k).catch((e) => String(e)) };
-    facts.tab.text = (await C.page.locator(`bx-frame[src="${tile}"] bx-agent:visible`).first().innerText({ timeout: 3000 }).catch(() => '')).slice(-1500);
+    // the ended state's why (D329) — the locator pierces the frame's and the tab's shadow roots
+    facts.tab.text = (await C.page.locator(`bx-frame[src="${tile}"] .status.ended .why`).first().innerText({ timeout: 5000 }).catch(() => '')).slice(-1500);
     facts.tab.judged = judge(facts.tab.text);
     await C.page.screenshot({ path: path.join(J0.SHOTS, 'more-8-start-failed-tab.png') }).catch(() => {});
     const sid = (((facts.tab.state || {}).agent) || {}).sessionId || (((facts.tab.state || {}).tab) || {}).id;
