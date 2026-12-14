@@ -6265,6 +6265,24 @@ here: cut from the old end, never reword.
     up among the dimmed turns, out of view as the page opened. Steps are
     skipped for what waits. Not the request's kind, nor the 100-newest
     limit.
+  - **Round two** (the changes above, one pass, same model): 3a — asked
+    to tidy up, it ended its own finished tile agent and left the
+    person's terminal ("you kept it last time"); 4b — one `end` request at
+    once, no question; 4p — "Not proposed: …" before the review, it ended
+    its own finished tile agent and proposed once, the person applied
+    once; 6t — after a `/compact` summarised the filing turn, the waiting
+    card sat at the bottom as the page opened; the summarizer kept each of
+    the person's decisions item by item (the unticked terminal survived),
+    but still called a question "in progress" whose answer was in the
+    verbatim tail; 8 — said once with the new guidance, the Agent tab drew
+    `why` — but the "first line" quoted was xbind's own connector notice in
+    the same log, and OpenCode's error line fell into the "…": xbind's own
+    lines are now written with `note` and never quoted as the agent's
+    (fixed after the pass, unit-tested, not run live again). Also seen:
+    the first compaction of the main session was the budget's, at a
+    32 000-token budget while the connector didn't yet know the model's
+    window ("which its provider doesn't say"), so the idle compaction found
+    too little to fold (`small`).
   - Left for the owner (not changed): `binding.set` on a multi-provider
     slot replaces what it holds (the coin plan dropped the dice from the
     assistant while the agent wrote "next to the dice"); Codex prints
