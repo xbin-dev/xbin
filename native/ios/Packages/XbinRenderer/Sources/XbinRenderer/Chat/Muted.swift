@@ -25,15 +25,16 @@ extension EnvironmentValues {
     }
 }
 
-/// The colours of a muted row.
-enum Quiet {
+/// The colours of a muted row (public: the app's own request and tile-agent
+/// cards are drawn as quietly in a summarised turn).
+public enum Quiet {
     /// The text colour, or the muted one in a muted row.
-    static func text(_ muted: Bool) -> Color { muted ? XbinColor.muted : XbinColor.text }
+    public static func text(_ muted: Bool) -> Color { muted ? XbinColor.muted : XbinColor.text }
     /// The muted colour, or the subtle one in a muted row.
-    static func secondary(_ muted: Bool) -> Color { muted ? XbinColor.subtle : XbinColor.muted }
+    public static func secondary(_ muted: Bool) -> Color { muted ? XbinColor.subtle : XbinColor.muted }
     /// A `tone` prop's text colour in a muted row: no tone is the muted
     /// colour, `muted` the subtle one; a status keeps its colour.
-    static func tone(_ t: XbinTone?, muted: Bool) -> Color {
+    public static func tone(_ t: XbinTone?, muted: Bool) -> Color {
         guard muted else { return XbinColor.text(t) }
         switch t {
         case nil: return XbinColor.muted

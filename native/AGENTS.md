@@ -1318,7 +1318,10 @@ Duo" below) — a closed one runs every test with `XBIN_DUO=1`.
 compacted by the person's /compact — the summarised turns read again, the
 line's second sentence, Show the summary; the composer's "/" palette and
 /help drawn with nothing sent — and a tile agent at work: the bar's control,
-its sheet, Show in conversation (`parity-<light|dark>-NN-<what>.png`).
+its sheet, Show in conversation (`parity-<light|dark>-NN-<what>.png`); and
+a summarised turn holding an allowed note change and an allowed tile agent
+start — the app's own request and session cards drawn quiet there
+(`muted`, `parity-<light|dark>-22-quiet-cards.png`).
 `XbinWorkspaceAgentFollowupsTests` (D253, demo `followups`: the
 start-words corpus): a start's pickers (where each value came from, a pick
 of the person's own, another coding agent's defaults and sign-in line, a
@@ -1349,7 +1352,10 @@ after the fake's `commands review,init` and sent as text once it advertises
 it again; `/clear` puts a new fake session in the tab's place (checked on
 the server: the old one ended and in `/agent/history`), refused while
 `stall` runs, `/stop` stops it; a failed start (the fake's
-`~/.fakeacp/start-dies`, written by a `run:`) says xbind's sentence once;
+`~/.fakeacp/start-dies`, written by a `run:`) says xbind's sentence once,
+with nobody sending (the session's last status's `why`, D329:
+`cmd-*-09-failed-start-nobody-sent`) and with a message sent meanwhile (its
+refusal: `cmd-*-06-failed-start`);
 and with the e2e account's own session limit at 1 (`PUT /limits/sessions/
 people/e2e`, put back in a teardown) a terminal says "Not started: …" and a
 second agent's start the limit's words.
@@ -1547,7 +1553,11 @@ Sharing the Mac (learned 2026-09-26, several agents at once):
   What a test must expect on a closed Duo (2026-12-01, D275): a sheet's
   bar *minimizes* as its list scrolls down (iOS 27's bar minimization, the
   system's choice on that screen) and comes back on a scroll the other way
-  — Done is not in the tree until then; a sheet, and a panel's content,
+  — Done is not in the tree until then (`E2E.tapSheetDone` drags back a
+  little first); a lazy list makes a row only once scrolled to, so a row
+  below the fold of the Duo's outer screen is scrolled for before it is
+  waited on, and rows are counted as the list is read (a conversation held
+  three of four asks at once); a sheet, and a panel's content,
   stop at the vertical bar (394 of 466 pt), so "full width" and "kept
   aside, off screen" are measured against that, not the window; a tap
   at the window's top edge is the status bar's scroll-to-top; and

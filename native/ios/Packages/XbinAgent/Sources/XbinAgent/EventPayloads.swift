@@ -650,6 +650,11 @@ public struct StatusUpdate: Sendable, Hashable {
     public var usage: Usage?
     /// The agent's title for the session (most adapters write one after the first turn).
     public var title: String?
+    /// xbind's sentence for a session whose coding agent ended before it
+    /// answered (D329): how its process ended and what it wrote — on the
+    /// last status (`exited`) of a start that failed, and on the tail
+    /// page's `state.status`.
+    public var why: String?
     /// The keys present on the wire (for the partial-update rules).
     public var keys: Set<String>
 
@@ -669,6 +674,7 @@ public struct StatusUpdate: Sendable, Hashable {
         }
         usage = Usage(json: d["usage"])
         title = d["title"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+        why = d["why"]?.string.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// One of the driver's partial updates, which never carry `login` even

@@ -60,8 +60,27 @@ private enum TextInputLook {
         if v.autocorrectionType != s.autocorrection { v.autocorrectionType = s.autocorrection }
         if v.returnKeyType != s.returnKey { v.returnKeyType = s.returnKey }
         if v.isSecureTextEntry != s.secure { v.isSecureTextEntry = s.secure }
-        if v.isEnabled != enabled { v.isEnabled = enabled }
+        (v as? TextInputWanting)?.wantsEnabled = enabled
+        if v.isEnabled != enabled { disable(v, enabled) { v.isEnabled = $0 } isOn: { v.isEnabled } }
         colors(enabled: enabled, text: v.textColor, tint: v.tintColor) { v.textColor = $0 } setTint: { v.tintColor = $0 }
+    }
+
+    /// The control turns on or off. Turned off while it has the keyboard
+    /// (a session that ended under the composer, D326), UIKit resigns it
+    /// on the spot — and SwiftUI, which follows the first responder for its
+    /// focus, records that as a state change in the middle of the view
+    /// update that called `updateUIView` ("Modifying state during view
+    /// update, this will cause undefined behavior"). So the keyboard is
+    /// let go of first, on the next turn of the run loop, and the control
+    /// turned off then — unless it was turned on again meanwhile.
+    static func disable(_ v: UIView, _ enabled: Bool, set: @escaping @MainActor @Sendable (Bool) -> Void,
+                        isOn: @escaping @MainActor @Sendable () -> Bool) {
+        guard !enabled, v.isFirstResponder, v is TextInputWanting else { set(enabled); return }
+        Task { @MainActor [weak v] in
+            guard let v, (v as? TextInputWanting)?.wantsEnabled == false, isOn() else { return }
+            v.resignFirstResponder()
+            set(false)
+        }
     }
 
     /// Sets the text colour (`label`, `secondaryLabel` when disabled) and
@@ -82,10 +101,23 @@ private enum TextInputLook {
         if v.textContentType != s.contentType { v.textContentType = s.contentType }
         if v.autocapitalizationType != s.autocapitalization { v.autocapitalizationType = s.autocapitalization }
         if v.autocorrectionType != s.autocorrection { v.autocorrectionType = s.autocorrection }
-        if v.isEditable != enabled { v.isEditable = enabled }
+        v.wantsEnabled = enabled
+        if v.isEditable != enabled { disable(v, enabled) { v.isEditable = $0 } isOn: { v.isEditable } }
         colors(enabled: enabled, text: v.textColor, tint: v.tintColor) { v.textColor = $0 } setTint: { v.tintColor = $0 }
         v.refreshPlaceholder()
     }
+}
+
+/// A text control that remembers whether SwiftUI last asked for it on or
+/// off (``TextInputLook/disable(_:_:set:isOn:)`` turns one off a moment later).
+@MainActor
+protocol TextInputWanting: AnyObject {
+    var wantsEnabled: Bool { get set }
+}
+
+/// The one-line control's UITextField, with what it was last asked to be.
+final class XbinField: UITextField, TextInputWanting {
+    var wantsEnabled = true
 }
 
 // MARK: - One line
@@ -104,7 +136,7 @@ struct XbinTextField: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(value: text) }
 
     func makeUIView(context: Context) -> UITextField {
-        let v = UITextField()
+        let v = XbinField()
         v.text = text
         v.borderStyle = .none
         v.backgroundColor = .clear
@@ -297,8 +329,10 @@ struct XbinTextArea: UIViewRepresentable {
 
 /// A UITextView with a placeholder (UITextView has none), hidden as soon
 /// as there is any text, marked text included.
-final class XbinTextView: UITextView {
+final class XbinTextView: UITextView, TextInputWanting {
     private let placeholderLabel = UILabel()
+    /// What SwiftUI last asked: editable or not (applied a moment later when it means letting go of the keyboard).
+    var wantsEnabled = true
 
     var placeholder = "" {
         didSet {

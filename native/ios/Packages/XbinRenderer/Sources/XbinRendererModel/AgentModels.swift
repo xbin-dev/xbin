@@ -194,8 +194,11 @@ public struct TranscriptEmpty: Sendable, Equatable {
 public enum XbinTrustedNode: Sendable, Hashable {
     /// `request`: an approval request of the person's workspace agent.
     /// `kind` is the tile's hint of what it is (`call`, `session`,
-    /// `template`, `changeset`); the app reads the truth by `id`.
-    case request(id: String, kind: String)
+    /// `template`, `changeset`); the app reads the truth by `id`. `muted`
+    /// (rev 3, D324): it sits in a turn a compaction summarised — the app
+    /// draws a decided one as quietly as the rows around it, one that still
+    /// waits in full.
+    case request(id: String, kind: String, muted: Bool = false)
     /// `request` with `dock` (rev 2, D302): the one that waits in the
     /// conversation, docked above the composer where the input is — the
     /// app draws it compact, with Review… (its own sheet) and a way to set
@@ -208,8 +211,10 @@ public enum XbinTrustedNode: Sendable, Hashable {
     /// with no button of its own (the dock is where it is reviewed).
     case requestDockedBelow(id: String, kind: String)
     /// `session`: a tile agent's session. `tile` names where it runs while
-    /// the app looks the session up.
-    case session(id: String, tile: String)
+    /// the app looks the session up. `muted` (rev 2, D324): it sits in a
+    /// summarised turn — quiet, as the rows around it, unless it waits for
+    /// the person.
+    case session(id: String, tile: String, muted: Bool = false)
 
     /// The request kinds of the vocabulary; anything else reads as `call`.
     public static let requestKinds: Set<String> = ["call", "session", "template", "changeset"]
@@ -231,11 +236,11 @@ public enum XbinTrustedNode: Sendable, Hashable {
             } else if p.bool("docked") {
                 self = .requestDockedBelow(id: id, kind: kind)
             } else {
-                self = .request(id: id, kind: kind)
+                self = .request(id: id, kind: kind, muted: p.bool("muted"))
             }
         case "session":
             guard DelegateID.isSession(id), id != "new" else { return nil }
-            self = .session(id: id, tile: p.string("tile") ?? "")
+            self = .session(id: id, tile: p.string("tile") ?? "", muted: p.bool("muted"))
         default:
             return nil
         }
@@ -243,7 +248,7 @@ public enum XbinTrustedNode: Sendable, Hashable {
 
     public var id: String {
         switch self {
-        case .request(let id, _), .dockedRequest(let id, _, _, _), .requestDockedBelow(let id, _), .session(let id, _): return id
+        case .request(let id, _, _), .dockedRequest(let id, _, _, _), .requestDockedBelow(let id, _), .session(let id, _, _): return id
         }
     }
 
@@ -251,9 +256,9 @@ public enum XbinTrustedNode: Sendable, Hashable {
     /// a snapshot): a neutral, inert line — never a button.
     public var placeholderTitle: String {
         switch self {
-        case .request(_, let kind), .dockedRequest(_, let kind, _, _), .requestDockedBelow(_, let kind):
+        case .request(_, let kind, _), .dockedRequest(_, let kind, _, _), .requestDockedBelow(_, let kind):
             return kind == "changeset" ? "Admin changes" : "Approval request"
-        case .session(_, let tile):
+        case .session(_, let tile, _):
             return tile.isEmpty ? "Tile agent" : "Tile agent · \(tile)"
         }
     }

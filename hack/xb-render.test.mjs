@@ -420,6 +420,9 @@ test('D324: muted rows are quieter and still 4.5:1; live marks on cards and tool
   assert.equal(await root.locator('xb-thinking.muted').count(), 1);
   assert.equal(await root.locator('xb-toolcard.muted').count(), 1);
   assert.equal(await root.locator('xb-card.muted').count(), 1);
+  // the app's own cards placed there by id (request rev 3, session rev 2): their placeholders as quiet as the rows
+  assert.equal(await root.locator('xb-request.muted').count(), 1);
+  assert.equal(await root.locator('xb-session.muted').count(), 1);
   assert.equal(await root.locator('xb-message:not(.muted)').count(), 2, 'the newest turn in full');
   assert.deepEqual(await root.locator('[data-live]').evaluateAll((es) => es.map((e) => `${e.localName}:${e.dataset.live}`)),
     ['xb-card:needs', 'xb-card:agent', 'xb-toolcard:agent', 'xb-card:work', 'xb-toolcard:work', 'xb-toolcard:needs']);
@@ -432,6 +435,7 @@ test('D324: muted rows are quieter and still 4.5:1; live marks on cards and tool
     const ratio = (e) => { const a = lum(rgb(getComputedStyle(e).color)), b = lum(bg(e)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
     const pick = { user: 'xb-message.muted.m-user .m-text', answer: 'xb-message.muted.m-assistant .m-bubble', thought: 'xb-thinking.muted .th-head',
       tool: 'xb-toolcard.muted .tc-title', card: 'xb-card.muted .wc-title', sub: 'xb-card.muted .wc-sub', meta: 'xb-message.muted .m-meta',
+      request: 'xb-request.muted .ws-title', requestNote: 'xb-request.muted .ws-note', session: 'xb-session.muted .ws-title', sessionId: 'xb-session.muted .ws-id',
       normal: 'xb-message:not(.muted).m-assistant .m-bubble' };
     return Object.fromEntries(Object.entries(pick).map(([k, sel]) => { const e = sr.querySelector(sel); return [k, e ? { ratio: Math.round(ratio(e) * 100) / 100, color: getComputedStyle(e).color } : null]; }));
   });

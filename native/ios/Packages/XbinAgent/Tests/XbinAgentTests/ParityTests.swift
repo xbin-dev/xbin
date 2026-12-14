@@ -92,6 +92,43 @@ import Testing
         }
     }
 
+    /// The status digest the Agent tab's ended state reads — the status,
+    /// its sticky detail and xbind's `why` for a start whose coding agent
+    /// ended before it answered (D329) — as the web's fold keeps it, from
+    /// a page's state and the log's statuses.
+    @Test func statusDigest() throws {
+        let cases = try #require(p["statuses"]?.array)
+        #expect(cases.count >= 7)
+        #expect(cases.contains { !($0["out"]?["why"]?.string ?? "").isEmpty }, "the corpus says why somewhere")
+        for c in cases {
+            let name = c["name"]?.string ?? "?"
+            var s = AgentSessionState()
+            if let seed = c["seed"], seed.object != nil { s.seed(PageState(json: seed)) }
+            for e in try #require(c["events"]?.list(AgentEvent.self)) { s.absorb(e) }
+            let want = try #require(c["out"])
+            #expect(s.status.rawValue == want["status"]?.string, "\(name): status")
+            #expect(s.detail == want["detail"]?.string, "\(name): detail")
+            #expect(s.why == want["why"]?.string, "\(name): why")
+            #expect((s.currentMode ?? "") == want["currentMode"]?.string, "\(name): currentMode")
+        }
+    }
+
+    /// The ended line says why once: xbind's sentence over the driver's
+    /// words, and not again beside an error that already quotes it.
+    @Test func endedWhySaidOnce() throws {
+        let why = "the coding agent's process exited with status 1 before it answered xbin; what it wrote: fakeacp: no home"
+        var s = AgentSessionState()
+        s.absorb(ev(1, "status", ["status": "exited", "detail": "initialize: io: read/write on closed pipe"]))
+        #expect(s.endedWhy(error: nil) == "initialize: io: read/write on closed pipe", "no sentence: the driver's words, as before")
+        #expect(s.endedWhy(error: "session not found") == "session not found")
+        s.absorb(ev(2, "status", ["status": "exited", "why": .string(why)]))
+        #expect(s.endedWhy(error: nil) == why, "nobody sent: xbind's sentence, not the driver's words")
+        let refusal = "the agent did not start: \(why) (initialize: io: read/write on closed pipe)"
+        #expect(s.endedWhy(error: refusal) == refusal, "a message met it: the refusal, which holds the sentence — once")
+        #expect(s.endedWhy(error: "session not found") == why, "an error that says less gives way to the sentence")
+        #expect(AgentSessionState().endedWhy(error: nil) == "")
+    }
+
     /// Every captured session folds to the same transcript the web renders.
     @Test(arguments: ["basic", "permissions", "plan", "ask", "subagent", "shell", "cancel", "signedout", "attach"])
     func transcript(_ name: String) throws {

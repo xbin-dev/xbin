@@ -6272,6 +6272,32 @@ here: cut from the old end, never reword.
     not muted; `AgentCardFrame` paints over the `needs` tint; the agent
     pane's "Needs you" menu item can't wear a mark (a menu item), so Home's
     row does.
+  - **Follow-up, the same day: the app's own cards quiet too.** `muted` on
+    `request` (rev 3) and `session` (rev 2) — a hint of presentation like
+    `docked`, not a description of the request: the app still reads what
+    the card says from xbind. The view sets it where it sets `muted` on its
+    own cards (a host block placed in a summarised turn) and only when the
+    app has that revision; the app's AgentRequestCard and AgentSessionCard
+    draw as the renderer's cards do (no fill, the edge kept, words in
+    `Quiet`'s colours, now public; status colours and buttons as ever) and
+    never while the card waits — the docked forms carry no `muted` at all.
+    The reference renderer's placeholders take it too and its D324 test
+    measures them; fixture workspace-agent-summarised places both. The
+    "rejected: muting request and session" above is withdrawn: the reason
+    (the app draws them from xbind) holds for what they say, not for how
+    loud they are. And the frame's mark (3827841da, looked at on the
+    simulator): the tint is the card's fill and no band shows, but the
+    plate's edge was drawn over the rule and the moving line (a grey point
+    down the rule's outside, the line read as one point under a grey
+    edge); the edge is drawn first now, as on the renderer's cards.
+    Verified on the Mac (Xcode 27.2, iOS 27.2) against an isolated e2e
+    xbind with the workspace agent: XbinWorkspaceAgentParityTests test03
+    (a summarised turn holding an allowed note change and a finished tile
+    agent: both cards quiet, light and dark) on an iPhone 18 Pro, a closed
+    iPhone Duo and an iPad Pro 11-inch; the whole XbinUITests bundle on
+    the iPhone, the Duo's and the iPad's workspace-agent classes — the
+    batch's tests fixed for the small screen and the iPad's column on the
+    way (a sheet's minimized bar, lazy rows, drags beside the transcript).
 
 - **D325 — The app approves an end of the person's sessions as the web's
   sheet does, and a failed plan's card has Dismiss** (2026-12-14; the
@@ -6471,6 +6497,22 @@ here: cut from the old end, never reword.
     in test05AgentSession right after the terminal test; seven plain sends
     on this build and the base commit's test05 logged none, the issue's
     stack is unsymbolicated, and no test fails — not attributed yet.
+  - **Follow-up, the same day.** *A start that fails with nobody sending*
+    now says xbind's sentence too: the session's last status carries it as
+    `why` (D329), XbinAgent's status digest keeps it as the web's fold does
+    (held to it by js-parity.json's `statuses`, from the web's own Fold),
+    and the ended line says it once — the sentence, or an error that
+    already quotes it, else the error, else the detail
+    (`AgentSessionState.endedWhy`); test04 makes the failure both ways.
+    *The runtime issue* was every test that ends its session while the
+    screen shows it with the keyboard up: since the 404 puts the screen in
+    its ended state, the composer is disabled, and the renderer's
+    XbinTextArea set `isEditable = false` on its first responder inside
+    `updateUIView` — UIKit resigns it at once and SwiftUI's focus records
+    that mid-update. A control turned off with the keyboard now lets go of
+    it on the next turn and is turned off then (TextInput.swift). The same
+    tests: 5 warnings before, 0 after. The xcresult's stack for it is zero
+    addresses, so the attribution is by timing and by the count alone.
 
 - **D327 — When the workspace agent summarises a conversation that has
   rested is a choice in Preferences** (2026-12-14; the owner: "idle

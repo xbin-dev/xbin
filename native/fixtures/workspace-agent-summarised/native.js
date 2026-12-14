@@ -2,7 +2,9 @@
 // its session was compacted for idleness (D322, in the app D324): the turns
 // the compaction summarised stay in the conversation, drawn quieter (`muted`
 // on the person's message, the agent's thinking and answer, a tool call, the
-// decided card at the end of its turn), the compaction's line says what that
+// decided card at the end of its turn — and on the app's own cards placed
+// there by id: the decided start, `request` rev 3, and its tile agent,
+// `session` rev 2), the compaction's line says what that
 // means and folds the summary the agent works from (opened here), the
 // newest turn at full emphasis, and what waits for the person at the end with
 // the workspace's live marks (D313: `live` — a brief that waits for you, a
@@ -31,6 +33,8 @@ function row(x) {
     case 'tool': return html`<toolcard title=${x.title} icon="box" family="xbin" state="ok" muted=${m}><code text=${x.result}/></toolcard>`;
     case 'decided': return html`<card title=${x.title} subtitle=${x.subtitle} icon="check" tone="ok" badge=${x.badge} muted=${m}>
       <text>${x.text}</text><text style="footnote" tone="muted">${x.line}</text></card>`;
+    case 'request': return html`<request id=${x.id} kind=${x.kind} muted=${m}/>`;
+    case 'session': return html`<session id=${x.id} tile=${x.tile} muted=${m}/>`;
     case 'line': return html`<step glyph="≡" tone="muted" text=${x.text}/>
       <toolcard title=${summaryOpen ? 'Hide the summary' : 'Show the summary'} icon="archive" family="notice" open=${summaryOpen}
         @toggle=${(e) => { summaryOpen = e.open; paint(); }}><markdown source=${v.summary}/></toolcard>`;

@@ -402,15 +402,18 @@ struct AgentSaidLine: View {
 
 /// The session has ended (here, elsewhere, or by the person's workspace
 /// agent, D321): said once over the disabled composer, with why where the
-/// session said why — the last error, else its last status's detail (a
-/// start that failed says how) — wrapping and selectable.
+/// session said why — xbind's sentence for a start whose coding agent ended
+/// before it answered (`why`, D329: also when nobody sent a message), or
+/// the error that quotes it, else the error, else its last status's detail
+/// (AgentSessionState.endedWhy) — whole, wrapping and selectable.
 struct AgentEndedLine: View {
     let model: AgentScreenModel
 
     var body: some View {
         let m = model
         if m.ended {
-            let why = m.error ?? m.state.map { $0.detail } ?? ""
+            let why = m.state?.endedWhy(error: m.error) ?? m.error ?? ""
+            let failed = m.state?.status == .error || m.error != nil || !(m.state?.why ?? "").isEmpty
             // xbind keeps a prompted session's transcript in History, never an empty one's
             let prompted = m.rows.state.lastTurn != nil || m.rows.rows.contains { r in
                 if case .message(let msg) = r.item, case .user = msg.role { return true }
@@ -423,7 +426,7 @@ struct AgentEndedLine: View {
                 .font(.footnote.weight(.semibold))
                 if !why.isEmpty {
                     Text(verbatim: why).font(.footnote)
-                        .foregroundStyle(m.state?.status == .error || m.error != nil ? XbinColor.danger : XbinColor.muted)
+                        .foregroundStyle(failed ? XbinColor.danger : XbinColor.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                         .accessibilityIdentifier("agent-ended-why")

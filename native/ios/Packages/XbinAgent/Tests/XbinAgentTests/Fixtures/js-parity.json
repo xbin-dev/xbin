@@ -29007,6 +29007,218 @@
    }
   ]
  },
+ "statuses": [
+  {
+   "name": "a start that fails, nobody sending",
+   "events": [
+    {
+     "seq": 1,
+     "ts": 100,
+     "type": "status",
+     "data": {
+      "status": "starting"
+     }
+    },
+    {
+     "seq": 2,
+     "ts": 200,
+     "type": "status",
+     "data": {
+      "status": "exited",
+      "detail": "initialize: io: read/write on closed pipe"
+     }
+    },
+    {
+     "seq": 3,
+     "ts": 300,
+     "type": "status",
+     "data": {
+      "status": "exited",
+      "why": "the coding agent's process exited with status 1 before it answered xbin; what it wrote: Error: Config file at /home/agent/.config/opencode/opencode.json is not valid JSON(C): … | Unexpected token } at line 4"
+     }
+    }
+   ],
+   "out": {
+    "status": "exited",
+    "detail": "initialize: io: read/write on closed pipe",
+    "why": "the coding agent's process exited with status 1 before it answered xbin; what it wrote: Error: Config file at /home/agent/.config/opencode/opencode.json is not valid JSON(C): … | Unexpected token } at line 4",
+    "currentMode": ""
+   }
+  },
+  {
+   "name": "why with the final status",
+   "events": [
+    {
+     "seq": 1,
+     "ts": 100,
+     "type": "status",
+     "data": {
+      "status": "starting"
+     }
+    },
+    {
+     "seq": 2,
+     "ts": 200,
+     "type": "status",
+     "data": {
+      "status": "exited",
+      "why": "the coding agent's process exited with status 1 before it answered xbin; what it wrote: Error: Config file at /home/agent/.config/opencode/opencode.json is not valid JSON(C): … | Unexpected token } at line 4",
+      "detail": "the agent process ended"
+     }
+    }
+   ],
+   "out": {
+    "status": "exited",
+    "detail": "the agent process ended",
+    "why": "the coding agent's process exited with status 1 before it answered xbin; what it wrote: Error: Config file at /home/agent/.config/opencode/opencode.json is not valid JSON(C): … | Unexpected token } at line 4",
+    "currentMode": ""
+   }
+  },
+  {
+   "name": "kept by a later status without one",
+   "events": [
+    {
+     "seq": 1,
+     "ts": 100,
+     "type": "status",
+     "data": {
+      "status": "exited",
+      "why": "the coding agent's process exited with status 1 before it answered xbin; what it wrote: Error: Config file at /home/agent/.config/opencode/opencode.json is not valid JSON(C): … | Unexpected token } at line 4"
+     }
+    },
+    {
+     "seq": 2,
+     "ts": 200,
+     "type": "status",
+     "data": {
+      "status": "exited"
+     }
+    }
+   ],
+   "out": {
+    "status": "exited",
+    "detail": "",
+    "why": "the coding agent's process exited with status 1 before it answered xbin; what it wrote: Error: Config file at /home/agent/.config/opencode/opencode.json is not valid JSON(C): … | Unexpected token } at line 4",
+    "currentMode": ""
+   }
+  },
+  {
+   "name": "an empty why is none",
+   "events": [
+    {
+     "seq": 1,
+     "ts": 100,
+     "type": "status",
+     "data": {
+      "status": "idle",
+      "currentMode": "default"
+     }
+    },
+    {
+     "seq": 2,
+     "ts": 200,
+     "type": "status",
+     "data": {
+      "status": "exited",
+      "why": ""
+     }
+    }
+   ],
+   "out": {
+    "status": "exited",
+    "detail": "",
+    "why": "",
+    "currentMode": "default"
+   }
+  },
+  {
+   "name": "a normal end says no why",
+   "events": [
+    {
+     "seq": 1,
+     "ts": 100,
+     "type": "status",
+     "data": {
+      "status": "idle",
+      "currentMode": "plan"
+     }
+    },
+    {
+     "seq": 2,
+     "ts": 200,
+     "type": "status",
+     "data": {
+      "status": "running"
+     }
+    },
+    {
+     "seq": 3,
+     "ts": 300,
+     "type": "status",
+     "data": {
+      "status": "idle"
+     }
+    },
+    {
+     "seq": 4,
+     "ts": 400,
+     "type": "status",
+     "data": {
+      "status": "exited"
+     }
+    }
+   ],
+   "out": {
+    "status": "exited",
+    "detail": "",
+    "why": "",
+    "currentMode": "plan"
+   }
+  },
+  {
+   "name": "the page state carries it",
+   "seed": {
+    "status": {
+     "status": "exited",
+     "why": "the coding agent's process exited with status 1 before it answered xbin; what it wrote: Error: Config file at /home/agent/.config/opencode/opencode.json is not valid JSON(C): … | Unexpected token } at line 4",
+     "detail": "initialize: io: read/write on closed pipe"
+    },
+    "turn": 0
+   },
+   "events": [],
+   "out": {
+    "status": "exited",
+    "detail": "initialize: io: read/write on closed pipe",
+    "why": "the coding agent's process exited with status 1 before it answered xbin; what it wrote: Error: Config file at /home/agent/.config/opencode/opencode.json is not valid JSON(C): … | Unexpected token } at line 4",
+    "currentMode": ""
+   }
+  },
+  {
+   "name": "the page state, then the log",
+   "seed": {
+    "status": {
+     "status": "starting"
+    }
+   },
+   "events": [
+    {
+     "seq": 5,
+     "ts": 500,
+     "type": "status",
+     "data": {
+      "status": "exited",
+      "why": "the coding agent's process exited with status 1 before it answered xbin; what it wrote: Error: Config file at /home/agent/.config/opencode/opencode.json is not valid JSON(C): … | Unexpected token } at line 4"
+     }
+    }
+   ],
+   "out": {
+    "status": "exited",
+    "detail": "",
+    "why": "the coding agent's process exited with status 1 before it answered xbin; what it wrote: Error: Config file at /home/agent/.config/opencode/opencode.json is not valid JSON(C): … | Unexpected token } at line 4",
+    "currentMode": ""
+   }
+  }
+ ],
  "transcripts": {
   "ask": [
    {

@@ -62,14 +62,17 @@ const REQUEST = {
 };
 const APP_DRAWN = 'Drawn by the xbin app from xbind’s own reading.';
 
-// docked (rev 2, D302): the same stub where the input is, saying how many more wait and whether the turn runs
+// docked (rev 2, D302): the same stub where the input is, saying how many more wait and whether the turn runs;
+// muted (request rev 3, session rev 2 — D324): a decided card of a summarised turn, as quiet as the rows around it
+// (never the docked one or its card in the transcript: those wait)
 function request(n) {
   const p = P(n);
   const [ic, title] = REQUEST[p.kind] || REQUEST.call;
   const dock = p.dock === true;
   const more = dock && Number(p.more) > 0 ? Number(p.more) : 0;
+  const muted = p.muted === true && !dock && p.docked !== true;
   // (`docked`: the transcript's card of the one docked below — a quiet line)
-  return html`<xb-request data-k=${n.k} class=${cls('card wstub', dock && 'docked', (dock && p.busy === true || p.docked === true) && 'quiet')}>
+  return html`<xb-request data-k=${n.k} class=${cls('card wstub', dock && 'docked', (dock && p.busy === true || p.docked === true) && 'quiet', muted && 'muted')}>
     <span class="ws-ic">${icon(ic)}</span>
     <span class="ws-text"><span class="ws-title">${dock ? `Waits for your approval: ${title}` : title}</span>${more ? html`<span class="ws-note">${more} more</span>` : nothing}<span class="ws-id">${str(p.id)}</span><span class="ws-note">${APP_DRAWN}</span></span>
   </xb-request>`;
@@ -77,7 +80,7 @@ function request(n) {
 
 function session(n) {
   const p = P(n);
-  return html`<xb-session data-k=${n.k} class="card wstub">
+  return html`<xb-session data-k=${n.k} class=${cls('card wstub', p.muted === true && 'muted')}>
     <span class="ws-ic">${icon('agent')}</span>
     <span class="ws-text"><span class="ws-title">Tile agent${p.tile ? html` · ${p.tile}` : nothing}</span><span class="ws-id">${str(p.id)}</span><span class="ws-note">${APP_DRAWN}</span></span>
   </xb-session>`;
@@ -171,6 +174,7 @@ export const AGENT_CSS = css`
   .ws-title { font: var(--xb-font-subheadline); font-weight: 600; overflow-wrap: anywhere; }
   .ws-id { font: var(--xb-font-caption); font-family: var(--xb-mono); font-variant-ligatures: none; color: var(--xb-muted); overflow-wrap: anywhere; }
   .ws-note { font: var(--xb-font-caption); color: var(--xb-muted); }
+  .wstub.muted .ws-ic, .wstub.muted .ws-id, .wstub.muted .ws-note { color: var(--xb-subtle); }
 
   .tr-empty { display: flex; flex-direction: column; gap: 14px; padding: 12px 4px; }
   .te-title { margin: 0; font: var(--xb-font-title-2); letter-spacing: -0.01em; }

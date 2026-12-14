@@ -39,6 +39,12 @@ import XbinCore
         #expect(ChatToolCard(id: "w2", props: try props(f, "r.1.0:w2")).live == "work")
         #expect(ChatToolCard(id: "w3", props: try props(f, "r.1.0:w3")).live == "needs")
         #expect(!CardModel(props: try props(f, "r.1.0:b4")).muted)
+        // the app's own cards of the summarised turn (request rev 3, session rev 2): quiet too, by a hint the app weighs
+        #expect(XbinTrustedNode(type: "request", props: try props(f, "r.1.0:q1")) == .request(id: "7f3a91c2e0b4d5a6c7b8e9f0", kind: "session", muted: true))
+        #expect(XbinTrustedNode(type: "session", props: try props(f, "r.1.0:t7")) == .session(id: "ts_41b0", tile: "apps/books", muted: true))
+        #expect(XbinTrustedNode(type: "session", props: try props(#"{"id":"ts_1","muted":false}"#)) == .session(id: "ts_1", tile: ""))
+        // (docked, it waits: the docked forms carry no muted)
+        #expect(XbinTrustedNode(type: "request", props: try props(#"{"id":"0123456789abcdef01234567","docked":true,"muted":true}"#)) == .requestDockedBelow(id: "0123456789abcdef01234567", kind: "call"))
         #expect(CardModel(props: try props(#"{"title":"x","live":"soon"}"#)).live == nil, "an unknown mark is none")
         #expect(CardModel(live: "later").live == nil && ChatToolCard(id: "t", title: "t", live: "work").live == "work")
         #expect(XbinLive.names == ["work", "agent", "needs"])
@@ -124,8 +130,9 @@ import XbinCore
         // the vocabulary gives them no props beyond the id (and a kind, a tile) and no events
         // (request rev 2, D302: where it is drawn — docked — and two hints of presentation; never what it says)
         let prims = try #require(try vocabJSON()["prims"]?.objectValue)
-        #expect(Set(prims["request"]?["props"]?.objectValue?.keys.map { $0 } ?? []) == ["id", "kind", "dock", "more", "busy", "docked"])
-        #expect(Set(prims["session"]?["props"]?.objectValue?.keys.map { $0 } ?? []) == ["id", "tile"])
+        // (request rev 3, session rev 2 — D324: `muted`, quiet in a summarised turn; a hint of presentation too)
+        #expect(Set(prims["request"]?["props"]?.objectValue?.keys.map { $0 } ?? []) == ["id", "kind", "dock", "more", "busy", "docked", "muted"])
+        #expect(Set(prims["session"]?["props"]?.objectValue?.keys.map { $0 } ?? []) == ["id", "tile", "muted"])
         #expect(prims["request"]?["events"]?.objectValue?.isEmpty == true && prims["session"]?["events"]?.objectValue?.isEmpty == true)
         #expect(Set((prims["request"]?["props"]?["kind"]?["enum"]?.arrayValue ?? []).compactMap(\.stringValue)) == XbinTrustedNode.requestKinds)
     }

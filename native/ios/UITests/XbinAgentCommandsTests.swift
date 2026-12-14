@@ -60,7 +60,7 @@ final class XbinAgentCommandsTests: XCTestCase {
             let escape = e.containing("A message that starts with // or a space is sent as it is.")
             for _ in 0..<4 where !escape.exists { e.app.swipeUp() }
             XCTAssertTrue(escape.waitForExistence(timeout: 5), "the line about //")
-            e.app.buttons["Done"].tap()
+            e.tapSheetDone()
             XCTAssertTrue(e.until(10) { !help.exists }, "Done closes it")
 
             send(e, input, "/etc/hosts is broken")
@@ -149,37 +149,71 @@ final class XbinAgentCommandsTests: XCTestCase {
         }
     }
 
-    /// A start that fails says why, whole (D315): the next start of the
-    /// fake fails once, after a pause; a message sent meanwhile meets
-    /// xbind's sentence — how the process ended and the last it wrote.
+    /// A start that fails says why, whole, once (D315, D329): the next
+    /// start of the fake fails once, after a pause. With nobody sending,
+    /// the session's last status carries xbind's sentence (`why`) — how the
+    /// process ended and what it wrote — and the ended line says it in
+    /// place of the driver's own words; a message sent meanwhile meets the
+    /// same sentence as its refusal, said once too.
     @MainActor
     func test04AFailedStartSaysWhy() async throws {
+        let line = "fakeacp: cannot create the log directory under the new home: no child processes (the start this test breaks)"
         for mode in ["light", "dark"] {
-            let e = try E2E(self)
+            // nobody sends: the tab reads why from the session's last status
+            var e = try E2E(self)
             try await endEverything(e)
-            let input = try start(e, mode: mode)
-            let line = "fakeacp: cannot create the log directory under the new home: no child processes (the start this test breaks)"
-            send(e, input, "run: mkdir -p \"$HOME/.fakeacp\" && printf '%s' '\(line)' > \"$HOME/.fakeacp/start-dies\" && echo armed")
-            XCTAssertTrue(e.containing("run: armed").waitForExistence(timeout: 60), "the next start will fail")
-            let first = try await Self.agentSession(e.server)
-            send(e, input, "/clear")
-            XCTAssertTrue(e.containing("this one is ended and kept in History").waitForExistence(timeout: 10), "/clear starts the next one")
-            // the new session is there, its start failing 10 s in (acptest.FailStartAfter): a message sent now meets it
-            await e.eventually("the new session", timeout: 10) {
-                try await e.server.sessions(cwd: Self.tile).contains { $0.kind == "agent" && $0.id != first }
-            }
+            var input = try start(e, mode: mode)
+            try await breakNextStart(e, input, line: line)
+            XCTAssertTrue(e.until(60) { e.element("agent-ended").exists }, "the tab is in its ended state, with nothing sent")
+            let sentence = e.containing("before it answered xbin")
+            XCTAssertTrue(sentence.waitForExistence(timeout: 10), "xbind's sentence (D329), not only the driver's words")
+            XCTAssertTrue(sentence.label.contains("cannot create the log directory"), "…with what the agent wrote")
+            XCTAssertFalse(e.containing("read/write on closed pipe").exists, "the driver's words give way to it")
+            _ = e.until(2) { false }
+            shot(e, mode, 9, "failed-start-nobody-sent")
+            XCTAssertEqual(saidCount(e, "before it answered xbin"), 1, "said once, to VoiceOver too")
+            XCTAssertEqual(saidCount(e, "cannot create the log directory"), 1, "what it wrote, once")
+            XCTAssertFalse(e.containing("Its transcript is kept in History").exists, "a session that never had a prompt isn't kept in History")
+            try await endEverything(e)
+            e.app.terminate()
+
+            // a message sent meanwhile meets the same sentence as its refusal
+            e = try E2E(self)
+            input = try start(e, mode: mode)
+            try await breakNextStart(e, input, line: line)
             send(e, input, "hello")
             let why = e.containing("the agent did not start")
             XCTAssertTrue(why.waitForExistence(timeout: 60), "the start's failure in xbind's words")
-            XCTAssertTrue(e.containing("cannot create the log directory").exists, "…with the last line the agent wrote")
+            XCTAssertTrue(e.containing("cannot create the log directory").exists, "…with what the agent wrote")
             XCTAssertTrue(e.until(30) { e.element("agent-ended").exists }, "the tab is in its ended state")
             _ = e.until(2) { false }
             shot(e, mode, 6, "failed-start")
-            let shown = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "the agent did not start")).count
-            XCTAssertEqual(shown, 1, "said once, not twice")
+            XCTAssertEqual(saidCount(e, "the agent did not start"), 1, "said once, not twice")
+            XCTAssertEqual(saidCount(e, "cannot create the log directory"), 1, "the refusal holds the sentence: not said again beside it")
             try await endEverything(e)
             e.app.terminate()
         }
+    }
+
+    /// Arms the fake's failed start (its `run:` leaves ~/.fakeacp/start-dies)
+    /// and puts the next session in this one's place with /clear: its start
+    /// fails 10 s in (acptest.FailStartAfter).
+    @MainActor
+    private func breakNextStart(_ e: E2E, _ input: XCUIElement, line: String) async throws {
+        send(e, input, "run: mkdir -p \"$HOME/.fakeacp\" && printf '%s' '\(line)' > \"$HOME/.fakeacp/start-dies\" && echo armed")
+        XCTAssertTrue(e.containing("run: armed").waitForExistence(timeout: 60), "the next start will fail")
+        let first = try await Self.agentSession(e.server)
+        send(e, input, "/clear")
+        XCTAssertTrue(e.containing("this one is ended and kept in History").waitForExistence(timeout: 10), "/clear starts the next one")
+        await e.eventually("the new session", timeout: 10) {
+            try await e.server.sessions(cwd: Self.tile).contains { $0.kind == "agent" && $0.id != first }
+        }
+    }
+
+    /// How many elements the accessibility tree has whose label says `words`.
+    @MainActor
+    private func saidCount(_ e: E2E, _ words: String) -> Int {
+        e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).count
     }
 
     /// A session refused at a limit on open sessions says which, whose and

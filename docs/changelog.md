@@ -94,7 +94,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   set, and an app before them gets the tile's web page as with any newer
   prop — the workspace agent's view asks `supports()` first and draws as
   before there. A tile agent the workspace agent ended now says so on its
-  card in the app too.
+  card in the app too. The app's own cards are quiet there as well: `muted`
+  on `request` (rev 3) and `session` (rev 2) draws a decided request or a
+  tile agent's card of a summarised turn like the rows around it (one that
+  still waits stays in full); the workspace agent's view sets it where the
+  app supports it.
 
 - agent sessions, plans, the workspace agent: **what a real model showed
   of v0.3.95's mechanics, fixed** (D329).
@@ -189,7 +193,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   on open sessions (D320) says which limit in the terminal ("Not started:
   …", from `GET /api/xbin/limits/sessions/mine?tile=`, where it said
   "Refused (400)") and in the Agent tab; a failed start's words (D315) are
-  shown whole and selectable, once; a session that ended under the screen
+  shown whole and selectable, once — also with nobody sending a message:
+  the ended line says xbind's sentence from the session's last status
+  (`why`, D329) where it said only "initialize: io: read/write on closed
+  pipe"; a session that ended under the screen
   (a 404) leaves it in its ended state. The fake ACP agent
   (`sdk/acp/acptest`) fails its next start once when
   `$HOME/.fakeacp/start-dies` exists (a test's failed start).

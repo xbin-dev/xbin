@@ -255,6 +255,21 @@ final class E2E {
         return (query ?? app.descendants(matching: .any)).matching(predicate).firstMatch
     }
 
+    /// Taps the Done of the sheet in front. On an iPhone Duo a sheet's bar
+    /// minimizes as its list scrolls down and comes back when it scrolls the
+    /// other way (D275): Done is not in the tree until then — a short drag
+    /// back first.
+    func tapSheetDone(file: StaticString = #filePath, line: UInt = #line) {
+        let done = app.buttons["Done"]
+        if !(done.exists && done.isHittable) {
+            let w = app.windows.firstMatch
+            w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+                .press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        }
+        XCTAssertTrue(until(10) { done.exists && done.isHittable }, "the sheet's Done", file: file, line: line)
+        done.tap()
+    }
+
     /// Any element whose label contains `text`.
     func containing(_ text: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch

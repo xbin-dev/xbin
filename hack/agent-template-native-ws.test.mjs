@@ -704,6 +704,10 @@ test('D324: the summarised turns stay readable, muted; the line says the web\'s 
   // the decided start and its tile agent at the end of their turn — the app's own nodes, by id; the answered question there
   // is a quiet card that says what was answered, nothing to tap
   assert.deepEqual(all(t.root, { t: 'session' }).map((n) => n.p.id), ['ts-7']);
+  // …as quiet as the rows around them (request rev 3, session rev 2): the decided start and its finished tile agent
+  assert.equal(find(t, { t: 'session', p: { id: 'ts-7' } }).p.muted, true, 'the tile agent\'s card of a summarised turn: muted');
+  assert.equal(find(t, { t: 'request', p: { id: 'rq-1' } })?.p.muted, true, 'the decided request of a summarised turn: muted');
+  assert.equal(find(t, { t: 'request', p: { id: 'rq-3', docked: true } }).p.muted, undefined, 'what waits is never muted');
   const q = find(t, { t: 'card', p: { title: 'Which name should the books show?' } });
   assert.ok(q && q.p.muted === true && all(q, { t: 'button' }).length === 0, 'the answered question: muted, nothing to answer');
   assert.ok(all(q, { t: 'text' }).some((x) => x.p.text === 'You answered: Acme Ltd'));
@@ -738,6 +742,16 @@ test('D324: a question asked in a summarised turn and never answered takes no an
   assert.equal(all(q, { t: 'button' }).length, 0, 'nothing to tap');
   assert.equal(find(r.tree, { t: 'question' }), null);
   assert.equal(find(r.tree, { t: 'composer' }).p.replies, undefined, 'no quick replies for it: the composer takes no answer to it');
+});
+
+test('D324: an app that draws muted rows but not its own cards quiet (request rev 2, session rev 1) gets no muted on them', async () => {
+  const older = app();
+  Object.assign(older.prims, { request: 2, session: 1 });
+  const r = await run(compactedSeed(), upTo('Make me'), { caps: older });
+  const t = r.tree;
+  assert.equal(all(t.root, { t: 'message' }).find((n) => /bookkeeping tile, and set/.test(n.p.text || ''))?.p.muted, true, 'the rows are muted');
+  assert.deepEqual(all(t.root, { t: 'session' }).map((n) => n.p), [{ id: 'ts-7', tile: 'apps/books' }], 'the session as before: no muted');
+  assert.ok(all(t.root, { t: 'request' }).every((n) => !('muted' in n.p)), 'no request carries muted: its tree validates');
 });
 
 test('D324: an app that draws no muted row gets today\'s view — the summarised turns not kept, the line as before', async () => {
