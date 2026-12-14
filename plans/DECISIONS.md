@@ -6235,7 +6235,9 @@ here: cut from the old end, never reword.
     for their owner is to read `xbinLiveMark` in `AgentCardFrame`.
   - **The bar's tile agents, Show in conversation.** A toolbar button
     ("1 needs you, 2 working": the strip's words, now `ws/words.js`
-    `agentsSaid` for both) and a sheet of cards. Show in conversation reads
+    `agentsSaid` for both — words without a glyph: a bar draws a button
+    with an icon as the icon alone) and a sheet of cards, each with its
+    mark. Show in conversation reads
     earlier pages until the card's line is held (as the page), moves the
     window to it and `scrollTo`s the card's key — the session or card node
     is keyed `agent-<id>` for that.
