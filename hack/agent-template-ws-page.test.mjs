@@ -834,7 +834,7 @@ test('a compaction\'s line says why, with the numbers; an old step reads as it d
   assert.equal(R.compactionWords(budget), 'compacted 30 message(s) into the summary, when the conversation reached its context budget (985k in use, budget 985k)');
   assert.equal(R.compactionWords(tight), 'compacted 30 message(s) into the summary: the model\'s window leaves no room beyond the agent\'s own instructions (33k in use, budget 26k), so nearly every turn is — pick a model with a larger window');
   assert.equal(R.compactionWords(asked), 'compacted 12 message(s) into the summary, because you asked');
-  assert.equal(R.compactionWords(idle), 'compacted 40 message(s) into the summary, after 9 hours without activity (⚙ Config: Summarise after it has rested)');
+  assert.equal(R.compactionWords(idle), 'compacted 40 message(s) into the summary, after 9 hours without activity (set in Config: Summarise after it has rested)');
   assert.equal(R.compactionWords(old), 'compacted 40 message(s) into the summary', 'an old step: as it was');
 });
 
