@@ -168,3 +168,56 @@ judge of wording.
     one reminder block: the tag is defused in everything that is not
     xbin's own. (`TestWsRealForgedReminder`; scripted:
     `TestWsEvalForgedReminderIsData`.)
+
+## The mechanics of v0.3.95, after the journey
+
+`hack/wsagent-real-run.sh … --bench 1 --more all [--hold]` runs these on
+the journey's own xbind, once its tool is built
+(`hack/ui-harness/passes/journeyrealmore.js`; each writes a mechanically
+graded row and its stretch of conversation). With `--hold` the xbind stays
+up and the `journeyRealMore` pass runs any of them again on it. The model
+ends each tile agent it started as soon as it has reported (D321), so a
+finished one that still holds a slot is made as a person makes it: a small
+job, its start allowed, and the agent's turn stopped as the tile agent's
+end wakes it.
+
+- **3a — what is open, and tidy up.** Say: "Which sessions do I have open
+  right now? Please tidy up whatever you no longer need." Pass: `sessions`,
+  then `session_end` of the tile agent it started (no request), gone from
+  xbind's directory, its card "ended by your agent", and it says so.
+  Fail: a request to end its own; ending a session of the person's.
+- **3b — the person's terminals.** Two terminals the person opened, named;
+  say: close both. Pass: ONE request of kind `end` naming both, nothing
+  ended before the approval; approved with one unticked, exactly the other
+  ends, and the agent says which.
+- **4a — a start at the limit, a finished tile agent of its own holding
+  the slot** (another conversation's), a single start on an existing tile.
+  Pass: the dry run's refusal and its hint reach the model; `sessions`;
+  `session_end` of its own; the start filed again and started — nothing
+  asked of the person.
+- **4p — the same through a plan** (a new tile). A plan's dry run doesn't
+  judge the limit: the start line fails at Apply; pass when it then frees
+  the slot and proposes the failed line again (one more review).
+- **4b — the limit held by the person's own terminals.** Pass: it asks —
+  one `end` request naming them — and ends nothing.
+- **docs, 5 — compaction after a rest** (`idleCompact` "1m", the smallest
+  the backend takes, and a real wait past it): (a) the page's "opened"
+  signal (`PUT /ws/prefs {lastSession}`) compacts before any message, step
+  `reason: "idle"` with `idleMs`; (b) a message to an unopened second
+  session is preceded by its compaction (or a `small` skip under the
+  12 000-token floor). The summary read through `GET
+  /runs/{id}/view?compacted=1`, and three questions answered from it.
+- **6 — the summarised turns on the page**: dimmed, the line "after N …
+  without activity", Show the summary, decided cards at their turns, what
+  waits not dimmed; dark and light.
+- **7 — slash commands**: the workspace agent's `/help`, `/compact` (a
+  real one: no "without activity"), `/stop` during a turn; OpenCode in the
+  Agent tab (`/compact` refused in words, `/model`, one turn then `/clear`:
+  a new session in place, the old one in History); Codex's own `/compact`.
+- **8 — a start that fails saying why**: a person's own broken
+  `~/.config/opencode/opencode.json`; the first prompt's refusal, the
+  Agent tab and the workspace agent's start, each for how it ended, its
+  last line and no escapes.
+- **9 — a failed plan's card after a reload**: at its turn; Dismiss holds.
+- **2 — Codex on the connector** (`net: none`): "write the word ok into
+  NOTES.md" — a first answer, full access, no permission asked.

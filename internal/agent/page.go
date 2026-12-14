@@ -55,7 +55,7 @@ type Page struct {
 // and — on the tail page of a live session — the requests waiting now.
 type PageState struct {
 	// Status is a status event's data: the last status before the page, with
-	// status, detail, currentMode, options, modes and commands each taken
+	// status, detail, currentMode, why, options, modes and commands each taken
 	// from the latest earlier status that carried it (the fold's digest). A
 	// client folds it first, as a status event, then the page.
 	Status       json.RawMessage `json:"status,omitempty"`
@@ -380,7 +380,7 @@ func stateBefore(evs []Event) PageState {
 				continue
 			}
 			last = d
-			for _, k := range []string{"status", "detail", "currentMode"} { // a non-empty string sticks
+			for _, k := range []string{"status", "detail", "currentMode", "why"} { // a non-empty string sticks
 				var s string
 				if json.Unmarshal(d[k], &s) == nil && s != "" {
 					digest[k] = d[k]

@@ -116,6 +116,7 @@ type agentState struct {
 	status    string
 	turn      uint64
 	text      []byte
+	own       map[string]bool     // the log's lines that are xbind's own notes (note, agentstart.go): never what the agent wrote
 	acpID     string              // the agent's own session id (after the handshake)
 	loadable  bool                // the agent can reopen acpID later (session/load) — resume
 	resumed   string              // the history entry this session reopened (superseded when this one is saved)
@@ -728,14 +729,14 @@ func (s *Session) agentPump(m *Manager, onExit func()) {
 		}
 	}
 ended:
-	s.noteOOM(m)                        // a process of it killed at the memory cap is said, never silent (sbx.go, D306)
-	s.stopDetached()                    // the agent's own turn ends with the session, unsaid (agentdetached.go)
-	s.dropQueue(m, "the session ended") // held messages go with it, said in the log (D197)
-	s.endReplay(m)                      // a replay the session never finished (agentpage.go)
-	s.publishStatus(m)                  // the last word before the directory's close
+	s.noteOOM(m)                         // a process of it killed at the memory cap is said, never silent (sbx.go, D306)
+	s.stopDetached()                     // the agent's own turn ends with the session, unsaid (agentdetached.go)
+	s.dropQueue(m, "the session ended")  // held messages go with it, said in the log (D197)
+	s.endReplay(m)                       // a replay the session never finished (agentpage.go)
+	waitErr, waited := s.endedAtStart(m) // a coding agent gone before it answered says why on its last status (agentstart.go, D329)
+	s.publishStatus(m)                   // the last word before the directory's close
 	s.hub.End(termwire.Exit{})
-	s.kill()                          // the host and the agent go with the session, whatever ended first
-	waitErr := s.waited(s.cmd.Wait()) // a failed start's words first (agentstart.go)
+	waitErr = s.killWaitUnless(waited, waitErr)
 	if s.relay != nil {
 		s.relay.Close()
 	}

@@ -24,7 +24,9 @@
 //     the rest, dimmed as a whole (contrast measured, both themes), their
 //     cards at their lines, what waits still at the tail in full; the line
 //     says what it means and folds the summary the agent works from; an old
-//     question takes no answer.
+//     question takes no answer;
+//   - what waits, filed in a summarised turn the page holds with a step
+//     among it (the hidden "asked: …"), at the bottom as it opens (D329).
 //
 //   node test/ws-page.mjs        (needs playwright + a chromium build)
 import { launch, checker } from './backend.mjs';
@@ -768,6 +770,42 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   ok('New session… asks nothing up front: it copies the scope and model of the one in view', made.from === 1 && !made.name, JSON.stringify(made));
   ok('…and opens on its empty state', await until(async () => !!(await page.$('.wsp-empty'))));
   ok('no page errors (sessions)', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+// ---- D329: a request that waits, filed in a summarised turn the page holds, is at the bottom as the page opens -----
+// A real run: the agent asked which terminal to close (ask_user — the journal's hidden "asked: …" step), the person
+// answered, it filed one end request; a later compaction summarised those turns, and the newest page held them, dimmed.
+// The card went after that step (no message, never flagged summarised), up among the dimmed turns: as the page opened it
+// was nowhere in view. What waits keeps the tail (D318).
+{
+  const sec0 = Math.floor(now / 1000) - 4000;
+  const m = (id, role, content, extra = {}) => ({ id, runId: 1, seq: id, role, content, created: sec0 + id * 10, ...extra });
+  const summarised = [
+    m(1, 'user', 'Please add a short README to the coin tile.'),
+    m(2, 'assistant', 'Your two terminals hold the slots.', { toolCalls: [call('a1', 'ask_user', { question: 'Close which terminal?', choices: ['scratch', 'notes', 'both'] })] }),
+    m(3, 'tool', '(asked the user; awaiting their reply)', { toolCallId: 'a1', name: 'ask_user' }),
+    m(4, 'user', 'Close both.'),
+    m(5, 'assistant', '', { toolCalls: [call('se1', 'session_end', { sessions: ['t-1', 't-2'] })] }),
+    m(6, 'tool', 'Your person\'s (not yours to end): … Pending — request 14 waits for your person\'s decision in xbin.', { toolCallId: 'se1', name: 'session_end' }),
+    m(7, 'assistant', 'One request asks you to close both.'),
+  ].map((x) => ({ ...x, compacted: true }));
+  const kept = [m(8, 'user', 'thanks'), m(9, 'assistant', 'You\'re welcome.')];
+  const steps = [{ id: 1, runId: 1, seq: 1, kind: 'ask', detail: JSON.stringify({ kind: 'ask_user', question: 'Close which terminal?' }), created: sec0 + 20 },
+    { id: 2, runId: 1, seq: 2, kind: 'compaction', detail: JSON.stringify({ messages: 7, seq: 9 }), created: sec0 + 95 }];
+  const cards = { refusals: [], briefs: [], plan: [],
+    requests: [{ id: 14, kind: 'end', ref: 'rq-14', callId: 'se1', title: 'end 2 sessions: terminal on apps/dice named «scratch»; terminal on apps/dice named «notes»', state: 'pending', createdMs: (sec0 + 60) * 1000 + 500, expiresMs: now + 80000e3 }],
+    agents: [] };
+  const seed = { sessions: fresh(SESSIONS).slice(0, 1).map((s) => ({ ...s, status: 'idle', agents: 0, requests: 1 })), full: FULL, empty: EMPTY,
+    views: { 1: { messages: [...summarised, ...kept], steps, summaries: [{ step: 2, id: 1, uptoSeq: 7, messages: 7, at: sec0 + 95, text: 'Asked to close both terminals: request 14 waits.' }] } }, cards: { 1: cards } };
+  const { ctx, page, errors } = await openWs(browser, seed, { width: 840, marked: true });
+  await page.waitForSelector('.wsp-compacted');
+  await page.waitForTimeout(300);
+  const at = await page.evaluate(() => { const c = document.querySelector('.wsc-req[data-req="14"]'); return { drawn: !!c, tail: !!c?.closest('.wsp-tail'), dim: !!c?.closest('.wsp-sum'), live: c?.closest('.bxc-host')?.dataset.live || '' }; });
+  ok('a request that waits, filed in a summarised turn the page holds (a question asked before it), is at the bottom as the page opens', at.drawn && at.tail && !at.dim && at.live === 'needs', JSON.stringify(at));
+  const turn = await page.evaluate(() => [...document.querySelectorAll('.wsp-main .bxc-row')].filter((r) => r.classList.contains('wsp-sum')).length);
+  ok('…the turns that filed it on the page, dimmed', turn > 0, String(turn));
+  ok('no page errors (D329)', errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 

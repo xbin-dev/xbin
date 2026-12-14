@@ -460,6 +460,10 @@ type ChangeSetItem struct {
 	Blocked  string   `json:"blocked,omitempty"`
 	Result   string   `json:"result,omitempty"`
 	Error    string   `json:"error,omitempty"`
+	// Cause: of an agent.start line that failed, xbind's code for what kept
+	// its session from opening — "limit": a limit on the person's open
+	// sessions (D329).
+	Cause string `json:"cause,omitempty"`
 	// Notes: what xbind says of the line that its person reads and that
 	// leaves it ticked, as a warning doesn't — an import's "CODE: it runs
 	// that repository's code…" (D294). An older xbind sends none.

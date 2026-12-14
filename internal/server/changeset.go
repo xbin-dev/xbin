@@ -678,6 +678,13 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 			}
 			if status >= 300 {
 				it.Result, it.Error = delegation.ItemFailed, msg
+				if it.Kind == delegation.KindAgentStart {
+					var c struct {
+						Cause string `json:"cause"`
+					}
+					_ = json.Unmarshal(out, &c)
+					it.Cause = c.Cause // "limit": a limit on open sessions kept it from opening (D329)
+				}
 			} else {
 				it.Result, it.Inverse, it.Out = delegation.ItemApplied, pv.Inverse, out
 			}

@@ -393,6 +393,9 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 			if errors.Is(err, errWsUnavailable) {
 				return plain, nil
 			}
+			if wsLimitRefused(err, nil) {
+				return wsPlanLimitWords, nil
+			}
 			return "", err
 		}
 		cs.ID, cs.State = "(not proposed)", "a dry run"
@@ -404,6 +407,9 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 	// xbind's dry run first (D279): which lines bind a slot a tile agent is still to declare — that tile's brief then
 	// says exactly what to declare —, and whether a line is dead: such a plan is not put in front of anyone
 	dry, slots, err := ag.wsPlanSlots(ctx, s, a.Title, items, meta.Starts)
+	if wsLimitRefused(err, nil) { // a start line would meet the person's session limit: said before anyone reviews it (D329)
+		return wsPlanLimitWords, nil
+	}
 	if err != nil {
 		return "", err
 	}
@@ -422,6 +428,9 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 		pctx = wsReplacingRef(ctx, rp.old.Ref)
 	}
 	if err := ag.wsWith(pctx, s, func(sid string) (err error) { cs, err = wsX.ProposePlan(pctx, sid, a.Title, items); return }); err != nil {
+		if wsLimitRefused(err, nil) {
+			return wsPlanLimitWords, nil
+		}
 		return "", err
 	}
 	body, _ := json.Marshal(meta)
@@ -439,6 +448,11 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 	return wsChangeSetText(cs) + "\n" + wsBriefsText(briefs) + wsPlanNotes(cs) + "Proposed as one plan; nothing is applied. Your person reviews it in xbin (the lines above are xbin's, and what they see) and applies what they tick, in order. " +
 		fmt.Sprintf("Their decision reaches you as a workspace update — don't wait for it here, and don't file any of these steps again as single requests. It is request %d: to change it, propose the plan as it should be with replaces: %d.", row.ID, row.ID), nil
 }
+
+// wsPlanLimitWords is what a plan whose start line would meet the person's
+// session limit tells the model: nothing was proposed, and what frees a
+// slot first (D321, D329) — so its person reviews the plan once.
+const wsPlanLimitWords = "Not proposed: a tile agent this plan starts can't start now, because " + wsLimitWords + ". Then propose the plan again."
 
 // wsBriefsText is the briefs the model is shown, in line order.
 func wsBriefsText(briefs map[int]string) string {
@@ -557,6 +571,11 @@ func (ag *Agent) wsPlanDecided(ctx context.Context, s *wsSession, r *wsReq, cs w
 	}
 	if failed > 0 {
 		b.WriteString("\nA line failed, so the lines after it were skipped and the earlier ones stay. Say which, in xbin's words, and what you would propose instead — don't file the skipped steps as single requests.")
+	}
+	for _, it := range cs.Items {
+		if it.Kind == "agent.start" && it.Result == "failed" && it.Cause == "limit" { // the limit was reached after it was proposed (D329)
+			fmt.Fprintf(&b, "\nLine %d met your person's session limit: %s — then propose that line again.", it.N, wsLimitWords)
+		}
 	}
 	if waits > 0 {
 		b.WriteString("\nA line that needs an admin was not applied: your person can send it to an admin from the plan's review (\"Ask an admin\"); admin_changes shows where it stands. Until an admin applies it, what depends on it doesn't work — say so.")

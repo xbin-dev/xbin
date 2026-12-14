@@ -600,7 +600,13 @@ func (s *Server) startLimitRefusal(p auth.Principal, ask sessionAsk) string {
 	if s.Term == nil || ask.Continue != "" {
 		return ""
 	}
-	r := s.Term.SessionRefusal(p, s.sessionTile(ask.Cwd))
+	return limitWords(p, s.Term.SessionRefusal(p, s.sessionTile(ask.Cwd)))
+}
+
+// limitWords is a start's refusal at a limit on open sessions, in words for
+// the person's agent: which limit (D320), and what to do first (D321) — ""
+// for none.
+func limitWords(p auth.Principal, r *sesslimits.Refusal) string {
 	if r == nil {
 		return ""
 	}
@@ -614,7 +620,40 @@ func (s *Server) startLimitRefusal(p auth.Principal, ask sessionAsk) string {
 	}
 	return fmt.Sprintf("%s (terminals and coding-agent sessions together), so a new tile agent can't start: "+
 		"list %s's (GET /api/xbin/delegate/term-sessions), end the ones you started whose work is done (POST %s), then start it again — "+
-		"a session %s opened is theirs: ask for one request that names the ones to end, only once yours are ended", met, p.UserID, endSessionsPath, p.UserID)
+		"a session %s opened is theirs: file one request naming the ones you would end — they untick the ones they keep; don't ask which first", met, p.UserID, endSessionsPath, p.UserID)
+}
+
+// planLimitRefusal judges a plan's agent.start lines as a single start's dry
+// run judges one (startLimitRefusal), each with the sessions the start
+// lines before it would open (D329): the words for the first line that
+// would meet a limit, and every such line's number — "" and none when each
+// can open. A plan's start used to meet the limit only at Apply, after its
+// person had reviewed it.
+func (s *Server) planLimitRefusal(p auth.Principal, ops []delegation.ChangeOp) (string, []int) {
+	if s.Term == nil {
+		return "", nil
+	}
+	var why string
+	var lines []int
+	var before []string
+	for i, op := range ops {
+		if op.Kind != delegation.KindAgentStart {
+			continue
+		}
+		var a struct {
+			Tile string `json:"tile"`
+		}
+		_ = json.Unmarshal(op.Args, &a)
+		tile := s.sessionTile(strings.Trim(a.Tile, "/"))
+		if r := s.Term.SessionRefusalAfter(p, tile, before); r != nil {
+			if why == "" {
+				why = limitWords(p, r)
+			}
+			lines = append(lines, i+1)
+		}
+		before = append(before, tile)
+	}
+	return why, lines
 }
 
 // endRequestInto fills req and preview for an end its person is asked to

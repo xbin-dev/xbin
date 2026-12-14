@@ -58,6 +58,8 @@ func TestWsSessionsListing(t *testing.T) {
 		"- p-1: Codex session, your person's own", "working (a turn is running",
 		"- o-1: Claude Code session, started by another agent", "waits for your person's answer to a permission request",
 		"2 tile agents you started are idle (the oldest since " + now.Add(-26*time.Hour).UTC().Format("2 Jan 15:04 UTC") + "), each holding a slot: end the ones whose work you have reported",
+		// a terminal is told of by what xbind knows (D329: a real model called one "empty")
+		"\nDescribe a terminal only by its name, its tile and when bytes last went through it; xbin does not know what runs in it or whether it is empty.",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the listing lacks %q:\n%s", want, out)

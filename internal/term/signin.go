@@ -716,7 +716,7 @@ func (s *Session) signinHello(m *Manager, h acp.HelloParams) {
 	}
 	if text != "" {
 		s.logEvent(m, agent.New(EvNotice, signinNotice{Text: text, Signin: v}))
-		s.agent.logf(text)
+		s.agent.note(text)
 	}
 	m.changed("rename", s) // the directory row gained its sign-in: clients re-read it
 }
@@ -787,7 +787,7 @@ func (s *Session) dropSignin() {
 func (m *Manager) endForSignin(s *Session, why string) {
 	if s.agent != nil {
 		s.logEvent(m, agent.New(EvNotice, noticeData{Text: why}))
-		s.agent.logf(why)
+		s.agent.note(why)
 	}
 	slog.Info("agent session ended: its saved sign-in", "id", s.ID, "tile", s.Cwd)
 	s.kill()

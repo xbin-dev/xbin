@@ -38,6 +38,8 @@ export const agentCss = css`
     border: 1px solid var(--bx-border-strong, #666A7E); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); border-radius: var(--bx-radius, 2px); }
   .bxc-signin button.bxc-primary { border-color: var(--bx-accent, #8C9BFF); background: var(--bx-accent, #8C9BFF); color: var(--bx-accent-ink, #0B0C12); }
   .status.signed { color: var(--bx-ok, #A3CF5E); }
+  /* why a session whose coding agent ended before it answered ended (D329): xbind's words in full, selectable */
+  .status.ended .why { flex-basis: 100%; margin: 4px 0 0; color: var(--bx-text, #E9EAF0); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; cursor: text; }
   .status.ended button { margin-left: auto; box-sizing: border-box; min-height: var(--bx-control-h, 28px); padding: 0 11px; cursor: pointer; font-weight: 600; white-space: nowrap;
     border: 1px solid var(--bx-accent, #8C9BFF); background: var(--bx-accent, #8C9BFF); color: var(--bx-accent-ink, #0B0C12); border-radius: var(--bx-radius, 2px); }
   .status.ended button:hover { background: var(--bx-accent-hover, #A9B4FF); border-color: var(--bx-accent-hover, #A9B4FF); }

@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,6 +28,8 @@ import (
 	"unicode"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/xbin-dev/xbin/internal/agent"
 )
 
 // agentExit is how an agent session's process ended, for a start that
@@ -48,8 +51,15 @@ func newAgentExit() *agentExit {
 // its last output (a var: tests shorten it).
 var exitWait = 5 * time.Second
 
-// tailBytes bounds what a start's error quotes of the session's log.
-const tailBytes = 400
+// tailBytes bounds what a start's error quotes of the session's log: the
+// first line the coding agent wrote and its last lines together (logTail).
+// 600, not the 400 of the tail alone: a CLI's first line names the error
+// and often the file it is about — a home's path is a hundred bytes or so
+// of it — and the tail still needs room for the lines that end it (a real
+// run, 2026-12-14: OpenCode's "Error: Config file at …/opencode.json is not
+// valid JSON(C):" fell off the front of a 400-byte tail, and the person
+// was told a JSONC dump without the file it came from).
+const tailBytes = 600
 
 // watch is the session's stderr as the driver reads it: drained closes at
 // its end — EOF, or the pipe closed by the wait.
@@ -90,7 +100,8 @@ func processGone(err error) bool {
 }
 
 // startFailed is the driver's start error as the person reads it: where
-// the process was gone, how it ended, the last it wrote and an OOM kill —
+// the process was gone, how it ended, what it wrote (its first line and its
+// last: logTail) and an OOM kill —
 // the driver's error kept at the end. Any other error (a refusal, a
 // handshake that timed out with the process alive) is returned as it is.
 func (s *Session) startFailed(err error) error {
@@ -114,9 +125,70 @@ func (s *Session) startFailed(err error) error {
 		msg += " — the kernel stopped a process of it for using more memory than the session is allowed (XBIN_LIMIT_MEM on the host)"
 	}
 	if tail := st.logTail(tailBytes); tail != "" {
-		msg += "; the last it wrote: " + tail
+		msg += "; what it wrote: " + tail
 	}
 	return &startError{msg: msg, err: err}
+}
+
+// endedAtStart is the end of a session whose coding agent was gone while its
+// start was still being judged (D329): the start is judged once the process
+// was waited for, and the person who opened the session reads why on its
+// last status (`why`) — logged before the directory's close, so a client
+// following the session gets it. Never on a session whose start was over
+// (a normal end): waited is false and the caller waits as ever.
+func (s *Session) endedAtStart(m *Manager) (waitErr error, waited bool) {
+	st := s.agent
+	if !st.starting() {
+		return nil, false
+	}
+	waitErr = s.killWait()
+	if why := st.startWhy(); why != "" {
+		s.logEvent(m, agent.New(agent.EvStatus, map[string]any{"status": agent.StatusExited, "why": why}))
+	}
+	return waitErr, true
+}
+
+// killWaitUnless is killWait, unless the session's process was waited for
+// already (endedAtStart): then that wait's answer.
+func (s *Session) killWaitUnless(waited bool, err error) error {
+	if waited {
+		return err
+	}
+	return s.killWait()
+}
+
+// killWait ends the session's process — the host and the agent go with the
+// session, whatever ended first — and waits for it; a failed start's words
+// are set first (waited).
+func (s *Session) killWait() error {
+	s.kill()
+	return s.waited(s.cmd.Wait())
+}
+
+// starting reports whether the session's start is still being judged: its
+// driver hasn't answered yet (the start's error is set when it has).
+func (st *agentState) starting() bool {
+	select {
+	case <-st.ready:
+		return false
+	default:
+		return true
+	}
+}
+
+// startWhy is xbind's words for a start whose coding agent was gone before it
+// answered (startFailed) — how it ended and what it wrote — or "" for any
+// other start, failed or not: what the session's last status carries for
+// the person who opened it (`why`, D329).
+func (st *agentState) startWhy() string {
+	st.mu.Lock()
+	err := st.startErr
+	st.mu.Unlock()
+	var se *startError
+	if errors.As(err, &se) {
+		return se.msg
+	}
+	return ""
 }
 
 // startError is a start's error in xbind's words, the driver's under it.
@@ -127,6 +199,16 @@ type startError struct {
 
 func (e *startError) Error() string { return e.msg + " (" + e.err.Error() + ")" }
 func (e *startError) Unwrap() error { return e.err }
+
+// saidError is an error in xbind's words alone, the cause kept under it for
+// errors.Is — a failed start said once, without the driver's closed pipe.
+type saidError struct {
+	msg string
+	err error
+}
+
+func (e *saidError) Error() string { return e.msg }
+func (e *saidError) Unwrap() error { return e.err }
 
 // exitWords says how a process ended, from its wait.
 func exitWords(err error) string {
@@ -146,32 +228,85 @@ func exitWords(err error) string {
 	return "ended (" + err.Error() + ")"
 }
 
-// logTail is the end of the session's text log, about n bytes of whole
-// lines joined with " | ", without the host's notes on keeping OpenCode
-// from installing packages (they precede any start, and are no reason it
-// failed). The log's lines were masked as they were written (logf).
+// note is a line of xbind's own in the session's text log (the connector
+// offered, a sign-in kept, a home's state, a base moved): logged as any line
+// is, and known as xbind's, so a start's quote of what the agent wrote never
+// takes it for the agent's (a real run, D329: the connector's notice was the
+// "first line" OpenCode wrote, and its own error fell out of the quote).
+func (st *agentState) note(line string) {
+	m := maskLLMKeys(line)
+	if st.redact != nil {
+		m = st.redact(m)
+	}
+	st.logf(line)
+	st.mu.Lock()
+	if st.own == nil {
+		st.own = map[string]bool{}
+	}
+	st.own[plainLine(m)] = true
+	st.mu.Unlock()
+}
+
+// logTail is what a start's error quotes of the session's text log, about
+// n bytes of it joined with " | ": the first line the coding agent wrote —
+// a CLI's first line usually names the error and the file it is about —
+// then its last lines, with "…" where lines between were left out. A first
+// line longer than half of n keeps its start; a last line that alone fills
+// what is left keeps its end. Whatever fits whole is quoted whole. The
+// host's notes on keeping OpenCode from installing packages, and xbind's own
+// notes in the log (note), are left out (they are no reason it failed, nor
+// what it wrote), and the first line
+// is never one of the host's own ("[agent-host] …": a note of the host's is
+// quoted only among the last lines). Every line is plainLine's; the log's
+// lines were masked as they were written (logf).
 func (st *agentState) logTail(n int) string {
 	st.mu.Lock()
-	text := string(st.text)
+	text, own := string(st.text), st.own
 	st.mu.Unlock()
-	lines := strings.Split(text, "\n")
-	var keep []string
-	size := 0
-	for i := len(lines) - 1; i >= 0 && size < n; i-- {
-		l := plainLine(lines[i])
-		if l == "" || strings.HasPrefix(l, "[agent-host] opencode: ") {
-			continue
+	var lines []string
+	for _, l := range strings.Split(text, "\n") {
+		if l = plainLine(l); l != "" && !strings.HasPrefix(l, "[agent-host] opencode: ") && !own[l] {
+			lines = append(lines, l)
 		}
-		if size+len(l) > n {
+	}
+	const sep = " | "
+	if whole := strings.Join(lines, sep); len(whole) <= n {
+		return whole
+	}
+	first := slices.IndexFunc(lines, func(l string) bool { return !strings.HasPrefix(l, "[agent-host] ") })
+	var head string
+	if first >= 0 && first < len(lines)-1 { // (the last line alone is the tail's)
+		head = lines[first]
+		if len(head) > n/2 {
+			head = strings.ToValidUTF8(head[:n/2], "") + "…"
+		}
+	} else {
+		first = -1
+	}
+	room := n - len(head)
+	if head != "" {
+		room -= len(sep + "…" + sep)
+	}
+	var tail []string
+	size := 0
+	for i := len(lines) - 1; i > first; i-- {
+		l := lines[i]
+		if size+len(l) > room {
 			if size > 0 {
 				break
 			}
-			l = "…" + strings.ToValidUTF8(l[len(l)-n:], "")
+			l = "…" + strings.ToValidUTF8(l[max(0, len(l)-room):], "")
 		}
-		keep = append([]string{l}, keep...)
-		size += len(l) + 3
+		tail = append([]string{l}, tail...)
+		size += len(l) + len(sep)
 	}
-	return strings.Join(keep, " | ")
+	if head == "" {
+		return strings.Join(tail, sep)
+	}
+	if first+1+len(tail) < len(lines) { // lines between the first and the tail were left out
+		return head + sep + "…" + sep + strings.Join(tail, sep)
+	}
+	return head + sep + strings.Join(tail, sep)
 }
 
 // plainLine is a line of the session's log as a sentence of xbind's may

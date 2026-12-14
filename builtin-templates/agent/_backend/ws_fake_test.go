@@ -1024,6 +1024,21 @@ func (f *fakeXbin) plan(ctx context.Context, sid, title string, items []xbin.Cha
 		f.note("DescribePlan")
 		return wsChangeSet{}, errWsUnavailable
 	}
+	// a start line that would meet the person's session limit, with the starts before it (D329): refused, as
+	// xbind refuses the proposal (and wsHTTP reads its dry run's refusal)
+	if f.sess.limit > 0 {
+		open, n := len(f.openRows())+f.sess.notListed, 0
+		for i, it := range items {
+			if it.Kind != "agent.start" {
+				continue
+			}
+			if open+n >= f.sess.limit {
+				f.note("PlanLimit %d", i+1)
+				return wsChangeSet{}, &xbin.DelegateError{Status: 409, Refusal: "limit", Message: fmt.Sprintf("line %d of the plan can't start now: alice has %d of %d sessions open. Nothing was proposed", i+1, open+n, f.sess.limit)}
+			}
+			n++
+		}
+	}
 	cs := &wsChangeSet{Title: title, State: "proposed", Plan: true}
 	if !dry {
 		cs.ID = f.id("cs")
@@ -1152,6 +1167,9 @@ func (f *fakeXbin) applyPlan(id string, ticks []int, failAt int) {
 			it.Result = "rejected"
 		case failed:
 			it.Result = "skipped"
+			problems++
+		case it.N == failAt && it.Kind == "agent.start" && f.sess.limit > 0: // the limit reached since it was proposed (D329)
+			it.Result, it.Error, it.Cause, failed = "failed", "you have 2 terminal or agent sessions open, your own limit in this workspace: close some", "limit", true
 			problems++
 		case it.N == failAt:
 			it.Result, it.Error, failed = "failed", "the tile's org turned agents away meanwhile", true

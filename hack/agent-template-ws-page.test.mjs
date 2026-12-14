@@ -820,3 +820,33 @@ test('a brief card says whether xbin or the agent wrote it', async () => {
   assert.equal(briefCard(b).by, 'Written by your agent');
   assert.equal(briefCard({ ...b, goal: "xbin's update brief — written by xbin" }).by, 'Written by your agent', 'the text never decides it');
 });
+
+// A real run (2026-12-14, D329): a request of kind "end" waited, filed in a turn a compaction had summarised; as the
+// page opened, its card was nowhere near the bottom. Its filing call was summarised, so (D322) it was placed by its time
+// as if the summarised lines were absent — but a step of those turns (the hidden "asked: …" line of the question the
+// agent asked first, a finish, a compaction's line) is no message and is never flagged summarised: the card went after
+// that step, up among the dimmed turns, outside what the page showed. Not its kind, and not the 100 newest requests.
+// What waits keeps the tail (D318), whatever its kind.
+test('compose: a request that waits, filed in a summarised turn with a step among it, keeps the tail — every kind', () => {
+  const sum = (b) => ({ ...b, summarised: true });
+  const blocks = [
+    ...[{ k: 'user', id: 'u1', text: 'add a README to the coin tile', created: 1000 },
+      tool('a1', 'ask_user', '(asked the user; awaiting their reply)', { created: 1001 })].map(sum),
+    { k: 'step', id: 's1', kind: 'ask', detail: { kind: 'ask_user', question: 'Close which terminal?' }, created: 1001 }, // the journal's "asked: …": hidden, never summarised
+    ...[{ k: 'user', id: 'u2', text: 'Close both.', created: 1010 },
+      tool('se1', 'session_end', 'Pending — request 14 waits for your person.', { created: 1011 }),
+      { k: 'assistant', id: 'x1', text: 'One request asks you.', created: 1012 }].map(sum),
+    { k: 'step', id: 'f1', kind: 'finish', created: 1013 },
+    { k: 'step', id: 'c1', kind: 'compaction', created: 1200 },
+    { k: 'user', id: 'u3', text: 'what waits?', created: 2000 }, { k: 'assistant', id: 'x3', text: 'The close of your notes terminal.', created: 2001 },
+  ];
+  for (const kind of ['end', 'call', 'session', 'template', 'changeset', 'web', 'mcp']) {
+    const q = { id: 14, kind, ref: kind === 'changeset' ? '0123456789abcdef01234567' : 'rq-14', callId: 'se1', state: kind === 'changeset' ? 'proposed' : 'pending', createdMs: 1_011_500, ...(kind === 'changeset' ? { plan: true } : {}) };
+    const L = compose(blocks, { requests: [q] }, { status: 'idle' }, { words: W.W });
+    const where = [...L.at.entries()].filter(([, e]) => (e.after || []).some((b) => b.k === 'ws:req:14')).map(([id]) => id);
+    assert.deepEqual([L.tail.map((b) => b.k), where, L.head.map((b) => b.k)], [['ws:req:14'], [], []], `a waiting request of kind ${kind}: at the tail, nowhere else`);
+  }
+  // decided, it is a record of its turn: at the end of that turn as before (the dimmed one), not the tail
+  const D = compose(blocks, { requests: [{ id: 14, kind: 'end', ref: 'rq-14', callId: 'se1', state: 'used', createdMs: 1_011_500 }] }, { status: 'idle' }, { words: W.W });
+  assert.deepEqual(D.tail.map((b) => b.k), [], 'a decided end request is not at the tail');
+});

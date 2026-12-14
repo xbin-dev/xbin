@@ -11,6 +11,7 @@
 #   hack/wsagent-real-run.sh <base-url> <model> <key-file> [--out DIR]
 #                            [--scenarios 4,5,7 | --no-scenarios] [--bench N]
 #                            [--port P] [--quota TOKENS]
+#                            [--more all|4a,9,3a,…] [--hold] [--journey-quota T]
 #
 #   <base-url>  the upstream's OpenAI-compatible base URL (https://…/v1);
 #               chat completions is enough — a Responses call for an
@@ -27,6 +28,20 @@
 #               scenarios' xbind on P, the journey's on P+13 and P+14
 #   --quota     tokens per person and day in the connector (default
 #               3000000): a loop can't run away with the endpoint's quota
+#   --more      after each journey, on its xbind, the agent mechanics of
+#               v0.3.95 (hack/ui-harness/passes/journeyrealmore.js: the
+#               session limit and ending sessions — D320, D321 —, compaction
+#               after a rest and its page — D317, D322 —, slash commands with
+#               real coding agents — D316 —, a start that fails saying why —
+#               D315 —, Codex through the connector — D312, D314 — and a
+#               failed plan's Dismiss — D318): "all" or a list of ids; the
+#               rows go to bench/run<N>/journey-real-more.md
+#   --hold      keep the journey's xbind up afterwards (its harness dir's
+#               out/journey-real-hold.json says where): the journeyRealMore
+#               pass runs scenarios again on it; touch
+#               out/journey-real-release to end the run
+#   --journey-quota  the journey's connector quota per person and day
+#               (default 6000000; 12000000 with --more)
 #
 # The grades are mechanical (which tools the model called, what reached
 # xbind, a few words of its answer): read the transcript before quoting
@@ -38,11 +53,11 @@
 # cached prompt) and ~150 k output; a journey ~1 M and ~20 k.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-usage() { sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-2}"; }
+usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit "${1:-2}"; }
 [[ $# -ge 3 ]] || usage
 base=$1 model=$2 keyfile=$3
 shift 3
-out=${TMPDIR:-/tmp}/xbin-wsagent-real scenarios="" bench=0 port=19530 quota=3000000 run_scenarios=1
+out=${TMPDIR:-/tmp}/xbin-wsagent-real scenarios="" bench=0 port=19530 quota=3000000 run_scenarios=1 more="" hold="" jquota=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --out) out=$2; shift 2 ;;
@@ -51,6 +66,9 @@ while [[ $# -gt 0 ]]; do
     --bench) bench=$2; shift 2 ;;
     --port) port=$2; shift 2 ;;
     --quota) quota=$2; shift 2 ;;
+    --more) more=$2; shift 2 ;;
+    --hold) hold=1; shift ;;
+    --journey-quota) jquota=$2; shift 2 ;;
     -h | --help) usage 0 ;;
     *) echo "unknown argument: $1" >&2; usage ;;
   esac
@@ -97,10 +115,12 @@ if [[ $bench -gt 0 ]]; then
   go build -o bin/fakeacp ./hack/fakeacp && go build -o bin/fakeopenai ./hack/fakeopenai
   env -u GOOS -u GOARCH CGO_ENABLED=0 go run ./cmd/xbind sealed-build --out bin/sealed --sdk sdk --os "" --arch "" > /dev/null
   hd=$out/harness
+  [[ -n "$more" && -z "$jquota" ]] && jquota=12000000
   for n in $(seq 1 "$bench"); do
     echo "journey $n of $bench → $out/bench/run$n"
     PORT=$((port + 10)) FAKEOPENAI_ADDR=127.0.0.1:$((port + 15)) HARNESS_DIR=$hd HARNESS_ISOLATE=1 \
       JOURNEY_REAL_BASE=$base JOURNEY_REAL_MODEL=$model JOURNEY_REAL_KEYFILE=$keyfile \
+      JOURNEY_REAL_MORE=$more JOURNEY_REAL_HOLD=$hold JOURNEY_REAL_QUOTA=$jquota \
       ./hack/ui-harness/run.sh --shots journeyReal > "$out/bench/run$n.log" 2>&1 || rc=$?
     mkdir -p "$out/bench/run$n"
     cp -f "$hd"/out/journey-real* "$hd/out/shots.log" "$out/bench/run$n/" 2> /dev/null || true

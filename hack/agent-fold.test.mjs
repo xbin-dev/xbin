@@ -198,13 +198,14 @@ test('a version moves only when its block (or a nested one) changed', () => {
 test('the status digest matches a scan of the log', () => {
   for (const [name, events] of logs()) {
     const st = new Fold(events).st;
-    let status = '', detail = '', mode = '', options = null, modes = null, commands = null, last = null, usage = null, queue = [];
+    let status = '', detail = '', why = '', mode = '', options = null, modes = null, commands = null, last = null, usage = null, queue = [];
     for (const e of events) {
       const d = e.data || {};
       if (e.type === 'queue') queue = d.items || [];
       if (e.type === 'status') {
         if (d.status) status = d.status;
         detail = d.detail || detail;
+        why = d.why || why;
         if (d.currentMode) mode = d.currentMode;
         if (Array.isArray(d.options)) options = d.options;
         if (Array.isArray(d.modes)) modes = d.modes;
@@ -213,7 +214,7 @@ test('the status digest matches a scan of the log', () => {
       }
       if (e.type === 'turn.end' && d.usage) usage = d.usage;
     }
-    assert.deepEqual({ ...st }, { status, detail, currentMode: mode, options, modes, commands, last, usage, queue }, name);
+    assert.deepEqual({ ...st }, { status, detail, currentMode: mode, why, options, modes, commands, last, usage, queue }, name);
   }
 });
 
@@ -341,4 +342,19 @@ test('the launcher says "on" the connector only where the rule holds a session t
   assert.equal(llmHint({ llm: { use: 'own' } }), 'your sign-in');
   assert.equal(llmHint({ llm: { use: 'unavailable', forced: true } }), "can't run here");
   assert.equal(llmHint({ id: 'claude' }), '');
+});
+
+// D329: a session whose coding agent ended before it answered says why on its last status — the digest keeps it
+// (the ended state draws it), and a later status without one doesn't clear it
+test('the status digest keeps why a session ended at its start', () => {
+  const st = newStatus();
+  assert.equal(st.why, '');
+  foldStatus(st, { type: 'status', data: { status: 'starting' } });
+  foldStatus(st, { type: 'status', data: { status: 'exited', detail: 'the agent process ended' } });
+  assert.equal(st.why, '');
+  const why = "the coding agent's process exited with status 1 before it answered xbin; what it wrote: Error: Config file at /h/.config/opencode/opencode.json is not valid JSON(C): | … | --- End ---";
+  foldStatus(st, { type: 'status', data: { status: 'exited', why } });
+  foldStatus(st, { type: 'status', data: { status: 'exited' } });
+  assert.equal(st.why, why);
+  assert.equal(st.detail, 'the agent process ended');
 });

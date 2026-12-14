@@ -6570,3 +6570,103 @@ here: cut from the old end, never reword.
     not muted; `AgentCardFrame` paints over the `needs` tint; the agent
     pane's "Needs you" menu item can't wear a mark (a menu item), so Home's
     row does.
+- **D329 — What a real model showed of v0.3.95's agent mechanics, and what
+  was changed for it** (2026-12-14; the owner: "Test all new harness
+  mechanics with real model"). Two runs on deepseek/deepseek-v4.1-flash
+  through the LLM connector of a throwaway isolated xbind (encrypted
+  homes, OpenCode and Codex as tile agents), driven by
+  `hack/wsagent-real-run.sh --more` (`hack/ui-harness/passes/
+  journeyrealmore.js`; the scenario list says what each checks). Findings
+  and keep folder: ~/buxon-keep/2026-12-14/real/.
+  - **What held** (first run): the journey hands-off (0 permission
+    answers, 0 dead ends, `home.create … encrypted=true` before OpenCode's
+    first start, no start error); Codex through the connector (Responses
+    translated, full access, nothing asked); the agent ends its own tile
+    agents once it has reported (it did so unasked in every journey) and
+    files one `end` request for the person's sessions, approved with one
+    unticked; a start at the limit with another conversation's finished
+    tile agent holding the slot (refusal, `sessions`, `session_end`, start
+    again, nothing asked); compaction after a rest (opened, and written to
+    unopened) with summaries the agent answered from correctly; the page's
+    dimmed turns; slash commands with OpenCode and Codex; Dismiss.
+  - **A start that fails says why, to whoever opened it.** OpenCode with a
+    person's broken `~/.config/opencode/opencode.json` exits before
+    `initialize`; its first line names the error and the file, and the
+    400-byte tail cut it off. `logTail` quotes the first line the agent
+    wrote, then its last lines, "…" between, within 600 bytes (a home's
+    path is about a hundred bytes of that first line); plainLine on each.
+    The tile's Agent tab, which sends no prompt, read "exited · the agent
+    process ended": the session's last status now carries `why` (logged
+    once its process was waited for, before it leaves the directory;
+    never for any other end), the page state keeps it, and the ended
+    state draws it whole and selectable; the status line lost its
+    middots. The workspace agent's update doubled xbind's words ("approved
+    by your person, but the tile agent didn't start: approved by the
+    person, but …", plus "the session started but its first prompt
+    couldn't be handed over … the agent did not start: … (closed pipe)"):
+    said once now, xbind's start-failure sentence alone, and the model is
+    told to read what the coding agent wrote, tell its person exactly that
+    without guessing whose fault it is (it had called the person's own
+    file "an admin or xbin matter"), and that it can be tried again from
+    the card once fixed. The template's HTTP client also dropped xbind's
+    `retry` and `cause` (fb1997d0f): the retry wording and the limit's way
+    forward for an approved start never reached the model.
+  - **A plan's start meets the limit before it is proposed.** Only a
+    single start's dry run judged the session limit; a plan's start line
+    met it at Apply, after the review, and a second plan was reviewed.
+    `POST /delegate/plans` now judges each `agent.start` line with the
+    sessions the start lines before it would open
+    (`term.Manager.SessionRefusalAfter`): the dry run answers
+    `refusalCode: "limit"` with the words, a proposal is refused 409
+    `{refusal: "limit", lines}`, and a line that meets the limit at Apply
+    anyway carries `cause: "limit"`, which the update turns into D321's
+    way forward. Rejected: marking such a line blocked on the review
+    (a person may free a slot before Apply — but then the agent would
+    still propose a plan its person can't apply as it stands).
+  - **Words** (each where a real model read the old ones otherwise; no
+    rule changed): the limit's way forward for the person's own sessions
+    — "file one session_end naming the ones you would end — they untick
+    the ones they keep; don't ask which first" (it asked which terminal
+    with four choices); `session_end` — the person's own sessions are
+    theirs to keep unless they asked or a start needs the slot (asked to
+    "tidy up", it asked to end three of the person's idle sessions);
+    `sessions` — a terminal is described only by name, tile and last I/O
+    (it called one "the empty scratch terminal"); the summarizer — the
+    newest messages stay verbatim after its summary, so nothing is
+    "unanswered" only because its answer is there, and each of the
+    person's decisions on a request is kept item by item (one summary
+    called an answered question open; another merged an unticked session
+    into "both closed").
+  - **A request that waits keeps the tail** when the turn that filed it
+    was summarised: placed by time as if summarised lines were absent
+    (D322), it was anchored to a step of that turn — the hidden "asked: …"
+    of the question asked before it, never flagged summarised — and drawn
+    up among the dimmed turns, out of view as the page opened. Steps are
+    skipped for what waits. Not the request's kind, nor the 100-newest
+    limit.
+  - **Round two** (the changes above, one pass, same model): 3a — asked
+    to tidy up, it ended its own finished tile agent and left the
+    person's terminal ("you kept it last time"); 4b — one `end` request at
+    once, no question; 4p — "Not proposed: …" before the review, it ended
+    its own finished tile agent and proposed once, the person applied
+    once; 6t — after a `/compact` summarised the filing turn, the waiting
+    card sat at the bottom as the page opened; the summarizer kept each of
+    the person's decisions item by item (the unticked terminal survived),
+    but still called a question "in progress" whose answer was in the
+    verbatim tail; 8 — said once with the new guidance, the Agent tab drew
+    `why` — but the "first line" quoted was xbind's own connector notice in
+    the same log, and OpenCode's error line fell into the "…": xbind's own
+    lines are now written with `note` and never quoted as the agent's
+    (fixed after the pass, unit-tested, not run live again). Also seen:
+    the first compaction of the main session was the budget's, at a
+    32 000-token budget while the connector didn't yet know the model's
+    window ("which its provider doesn't say"), so the idle compaction found
+    too little to fold (`small`).
+  - Left for the owner (not changed): `binding.set` on a multi-provider
+    slot replaces what it holds (the coin plan dropped the dice from the
+    assistant while the agent wrote "next to the dice"); Codex prints
+    "Model metadata for … not found" into the person's transcript on a
+    connector model; the Agent tab's `/model` pick becomes the person's
+    default for later starts, and OpenCode lists its own hosted models
+    beside the connector's. Not run: Claude Code and Gemini (sign-ins),
+    the iOS app (it reads `why` from the same status), a second model.

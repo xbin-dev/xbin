@@ -809,6 +809,7 @@ export class BxAgent extends LitElement {
         ${pill ? html`<button class="bxc-pill" @click=${() => this._jumpLatest()}><bx-icon name="chevron-down"></bx-icon>${pill}</button>` : nothing}
         ${this.ended ? html`<div class="status ended"><span class="dot exited"></span>
           <span>${this.history ? 'a past session — read-only' : 'this session has ended — the transcript stays until you close the tab'}</span>
+          ${tx.st.why ? html`<p class="why" data-why>${tx.st.why}</p>` : nothing}
           ${this.history && this._historyMeta?.loadable && !this._historyMeta.resumeGone ? html`<button @click=${this._doResume} title="reopen this conversation: the agent replays these turns, then continues">Resume</button>` : nothing}
           ${this.history && this._historyMeta?.resumeGone ? html`<span class="bxc-muted" data-resume-gone>${this._historyMeta.resumeGone}</span>` : nothing}
           ${this.history && this._historyMeta && (!this._historyMeta.loadable || this._historyMeta.resumeGone) ? html`<button @click=${this._doNewHere} title=${this._historyMeta.resumeGone ? 'start a fresh session on this tile' : 'this agent cannot reopen a session — start a fresh one on this tile'}>Start a new session here</button>` : nothing}
@@ -816,11 +817,11 @@ export class BxAgent extends LitElement {
         <div class="status">
           <span class="dot ${status}"></span>
           <span>${this.history ? 'past session' : this.session ? (status === 'waiting_permission' ? 'waiting for you' : status.replace('_', ' ')) : 'not started'}</span>
-          ${this._curMode() && !this._options().length ? html`<span>· ${this._curMode()}</span>` : nothing}
-          ${tx.st.usage ? html`<span>· ${usageView(tx.st.usage)}</span>` : nothing}
-          ${this.session && llmLabel(tx.st) ? html`<span title=${llmLabel(tx.st).title}>· ${llmLabel(tx.st).text}</span>` : nothing}
-          ${this.session && signinChip(tx.st.signin, this._provName()) ? html`<span class="signin-chip ${signinChip(tx.st.signin).tone}" title=${signinChip(tx.st.signin, this._provName()).title}>· ${signinChip(tx.st.signin).text}</span>` : nothing}
-          ${this._followUp ? html`<span title=${this._followUp.text}>· your feedback goes in when the turn ends</span>` : nothing}
+          ${this._curMode() && !this._options().length ? html`<span>${this._curMode()}</span>` : nothing}
+          ${tx.st.usage ? html`<span>${usageView(tx.st.usage)}</span>` : nothing}
+          ${this.session && llmLabel(tx.st) ? html`<span title=${llmLabel(tx.st).title}>${llmLabel(tx.st).text}</span>` : nothing}
+          ${this.session && signinChip(tx.st.signin, this._provName()) ? html`<span class="signin-chip ${signinChip(tx.st.signin).tone}" title=${signinChip(tx.st.signin, this._provName()).title}>${signinChip(tx.st.signin).text}</span>` : nothing}
+          ${this._followUp ? html`<span title=${this._followUp.text}>your feedback goes in when the turn ends</span>` : nothing}
           ${this._error || this._statusDetail() ? html`<span class="err">${this._error || this._statusDetail()}</span>` : nothing}
           ${this._trustNeed(true) && !this._trustNeed() ? html`<button class="link trust-again" title="xbin asks whether you trust this tile's source" @click=${() => this._setDeclined('')}>Use my sign-in here…</button>` : nothing}
           ${!lg && this._savable() ? html`<bx-agent-signin class="signins" view="button" harness=${this.provider || this._provider || ''} component=${this.component}

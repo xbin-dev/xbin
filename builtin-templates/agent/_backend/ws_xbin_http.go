@@ -394,10 +394,12 @@ func (h wsHTTP) Call(ctx context.Context, sid string, c wsCall) (wsAnswer, error
 	if resp.StatusCode/100 != 2 {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		resp.Body.Close()
-		var b struct{ Error, Refusal, Class string }
+		var b struct{ Refusal string }
 		_ = json.Unmarshal(raw, &b)
 		if b.Refusal != "" || strings.HasPrefix(c.Path, "/api/xbin/") {
-			return wsAnswer{}, &xbin.DelegateError{Status: resp.StatusCode, Refusal: b.Refusal, Class: b.Class, Message: orStr(b.Error, strings.TrimSpace(string(raw)))}
+			// all of xbind's refusal, as the SDK reads it — an approved start that didn't open says whether the
+			// person can try it again (retry) and why (cause "limit", D321), which the conversation is told
+			return wsAnswer{}, xbin.DelegateRefusal(&http.Response{StatusCode: resp.StatusCode, Header: resp.Header, Body: io.NopCloser(bytes.NewReader(raw))})
 		}
 		return wsAnswer{Status: resp.StatusCode, Type: resp.Header.Get("Content-Type"), Body: raw}, nil
 	}
@@ -1174,7 +1176,9 @@ func (h wsHTTP) propose(ctx context.Context, sid, path, title string, items []xb
 func (h wsHTTP) DescribePlan(ctx context.Context, sid, title string, items []xbin.Change) (wsChangeSet, error) {
 	var out struct {
 		wsChangeSet
-		DryRun bool `json:"dryRun"`
+		DryRun      bool   `json:"dryRun"`
+		Refusal     string `json:"refusal"`
+		RefusalCode string `json:"refusalCode"`
 	}
 	if err := h.json(ctx, sid, http.MethodPost, "/api/xbin/delegate/plans", map[string]any{"title": title, "items": items, "dryRun": true}, &out); err != nil {
 		if wsNoDryRun(err) {
@@ -1185,6 +1189,9 @@ func (h wsHTTP) DescribePlan(ctx context.Context, sid, title string, items []xbi
 	if !out.DryRun && out.ID != "" { // an xbind that read past the field proposed it: withdrawn
 		_ = h.json(ctx, sid, http.MethodDelete, "/api/xbin/delegate/changesets/"+url.PathEscape(out.ID), nil, nil)
 		return wsChangeSet{}, errWsUnavailable
+	}
+	if out.RefusalCode == "limit" { // a start line would meet a limit on open sessions: what its proposal would answer (D329)
+		return wsChangeSet{}, &xbin.DelegateError{Status: http.StatusConflict, Refusal: "limit", Message: out.Refusal}
 	}
 	return out.wsChangeSet, nil
 }

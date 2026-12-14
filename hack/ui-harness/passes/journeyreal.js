@@ -23,6 +23,12 @@
 //   JOURNEY_REAL_BUILD_MIN  how long the tile agent may build (default 25)
 //   JOURNEY_REAL_HARNESS  hold the workspace to this coding agent (codex,
 //                         opencode) instead of xbind's own pick
+//   JOURNEY_REAL_QUOTA    tokens per person and day in the connector (default
+//                         6000000): a loop can't run away with the endpoint
+//   JOURNEY_REAL_MORE     after the journey, the agent mechanics' scenarios on
+//                         the same xbind (journeyrealmore.js: "all" or a list)
+//   JOURNEY_REAL_HOLD     keep the xbind up afterwards for the journeyRealMore
+//                         pass (journeyrealmore.js)
 //
 // Needs HARNESS_ISOLATE=1 and `make sealed`; SKIPs without the endpoint.
 'use strict';
@@ -40,7 +46,7 @@ const redact = (s) => String(s).replace(/\b(xbl_|xbs_|xbt_|sk-)[A-Za-z0-9_-]{8,}
 
 async function journeyReal(browser) {
   const { check, skip, done } = checker('journey-real');
-  const real = { base: process.env.JOURNEY_REAL_BASE, model: process.env.JOURNEY_REAL_MODEL, keyFile: process.env.JOURNEY_REAL_KEYFILE };
+  const real = { base: process.env.JOURNEY_REAL_BASE, model: process.env.JOURNEY_REAL_MODEL, keyFile: process.env.JOURNEY_REAL_KEYFILE, quota: Number(process.env.JOURNEY_REAL_QUOTA) || undefined };
   if (!real.base || !real.model || !real.keyFile) { skip('the journey against a real model: no JOURNEY_REAL_BASE/_MODEL/_KEYFILE (hack/wsagent-real-run.sh sets them)'); done(); return; }
   const why = J0.noJourney();
   if (why) { skip(`the journey against a real model: ${why}`); done(); return; }
@@ -285,14 +291,26 @@ async function journeyReal(browser) {
     const usage = (await call('GET', '/llm/usage')).data || {};
     const t = J.write();
     const tot = usage.totals || {};
+    // D315: the tile agent's first start was in a newborn encrypted home — xbind's journal has home.create … encrypted=true
+    // before the session, the session came up (idle before any error or exit) and the start's error path was not taken
+    const first = await firstStart(X, call);
+    say(`the first start (D315): ${JSON.stringify(first)}`);
     const summary = { interactions: t.interactions, toDone: toDone.interactions, byHand: t.hand, deadEnds: t.deadEnds, questions: asked, permissionAnswers: answers, extraRequests: extra,
       secPromptToPlan: Math.round((tApplied - tPrompt) / 1000), secApplyToBound: builtAt ? Math.round((builtAt - tApplied) / 1000) : null, secApplyToRest: Math.round((tDone - tApplied) / 1000), secTotal: Math.round((Date.now() - t0) / 1000),
-      requests: tot.requests, inputTokens: tot.inputTokens, outputTokens: tot.outputTokens, cachedTokens: tot.cachedTokens || 0, rolled: !!rolled, bound: !!b };
+      requests: tot.requests, inputTokens: tot.inputTokens, outputTokens: tot.outputTokens, cachedTokens: tot.cachedTokens || 0, rolled: !!rolled, bound: !!b,
+      homeCreatedEncrypted: first.homeCreatedEncrypted, firstStartCameUp: first.cameUp, startErrorPath: first.startErrorPath, provider: first.provider };
     say(`summary: ${JSON.stringify(summary)}`);
     say(`usage by component: ${JSON.stringify((usage.rows || []).map((r) => ({ component: r.component, model: r.model, requests: r.requests, in: r.inputTokens, out: r.outputTokens })))}`);
     await keep();
     fs.writeFileSync(path.join(OUT, 'journey-real-notes.md'), redact(note.map((n) => `- ${n}`).join('\n')) + '\n');
     fs.writeFileSync(path.join(OUT, 'journey-real-summary.json'), JSON.stringify(summary, null, 1) + '\n');
+    // JOURNEY_REAL_MORE: the agent mechanics of v0.3.95, on this xbind and this person's browser (journeyrealmore.js)
+    if (process.env.JOURNEY_REAL_MORE) {
+      try {
+        await require('./journeyrealmore').more({ url: X.url, dir: X.dir, page, ctx, person: PERSON, say, check, state: { assistant: b && b[0] } });
+      } catch (e) { say(`the scenarios after the journey stopped: ${String(e.message || e).split('\n').slice(0, 3).join(' ')}`); check(false, 'the scenarios after the journey ran'); }
+      fs.writeFileSync(path.join(OUT, 'journey-real-notes.md'), redact(note.map((n) => `- ${n}`).join('\n')) + '\n');
+    }
   } catch (e) {
     say(`stopped: ${String(e.message || e).split('\n').slice(0, 3).join(' ')}`);
     await keep().catch(() => {});
@@ -300,9 +318,55 @@ async function journeyReal(browser) {
     check(false, `the journey ran to its end (${String(e.message || e).split('\n')[0].slice(0, 200)})`);
   } finally {
     if (ctx) await ctx.close().catch(() => {});
+    await hold(X);
     await X.stop();
   }
   done();
+}
+
+/**
+ * firstStart(X, call): the tile agent's first start, as xbind's journal and
+ * the session's events tell it (D315) — the home made encrypted before it,
+ * the session idle before any error or exit, no start error said.
+ */
+async function firstStart(X, call) {
+  const log = ['xbind.err', 'xbind.log'].map((f) => { try { return fs.readFileSync(path.join(X.dir, f), 'utf8'); } catch { return ''; } }).join('\n').split('\n');
+  const homes = log.filter((l) => /home\.create/.test(l));
+  const errs = log.filter((l) => /before it answered xbin|the agent did not start/.test(l));
+  const out = { homeCreate: homes.slice(0, 3).map((l) => redact(l).slice(0, 300)), homeCreatedEncrypted: homes.some((l) => /encrypted=true/.test(l)), startErrorPath: errs.length > 0, startErrors: errs.slice(0, 3).map((l) => redact(l).slice(0, 400)) };
+  // the tile agent's session — open still, or (the agent ended it once it had reported: D321) in History
+  const ss = [].concat((await call('GET', '/term/sessions?origin=agent&compact=1')).data || []).filter((s) => s && s.kind !== 'shell');
+  const h = (await call('GET', '/agent/history')).data;
+  const hist = [].concat((h && (h.sessions || h.entries)) || h || []);
+  const s = ss[0] || hist[hist.length - 1];
+  if (s) {
+    out.provider = s.provider;
+    out.session = s.id;
+    const evs = ss[0] ? (((await call('GET', `/term/sessions/${encodeURIComponent(s.id)}/events?since=0`)).data || {}).events || [])
+      : (((await call('GET', `/agent/history/${encodeURIComponent(s.id)}/events`)).data || {}).events || []);
+    const ev = evs.filter((e) => (e.type || e.kind) === 'status').map((e) => (e.data || {}).status);
+    out.statuses = ev.slice(0, 12);
+    const iIdle = ev.indexOf('idle'), iBad = ev.findIndex((x) => x === 'error' || x === 'exited');
+    out.cameUp = iIdle >= 0 && (iBad < 0 || iIdle < iBad);
+  }
+  return out;
+}
+
+/**
+ * hold(X): JOURNEY_REAL_HOLD — keep this xbind up for the journeyRealMore
+ * pass: out/journey-real-hold.json says where and whose (a password made for
+ * this run, mode 600; never the key), and a file journey-real-release beside
+ * it lets it go (or JOURNEY_REAL_HOLD_MIN minutes, default 180).
+ */
+async function hold(X) {
+  if (!process.env.JOURNEY_REAL_HOLD) return;
+  const file = path.join(OUT, 'journey-real-hold.json'), release = path.join(OUT, 'journey-real-release');
+  try { fs.rmSync(release, { force: true }); } catch { /* none */ }
+  fs.writeFileSync(file, JSON.stringify({ url: X.url, dir: X.dir, ws: X.ws, person: PERSON }, null, 1) + '\n', { mode: 0o600 });
+  log(`journeyReal: holding ${X.url} up (${file}); touch ${release} to let it go`);
+  const until = Date.now() + Number(process.env.JOURNEY_REAL_HOLD_MIN || 180) * 60000;
+  while (Date.now() < until && !fs.existsSync(release)) await sleep(2000);
+  try { fs.rmSync(file, { force: true }); fs.rmSync(release, { force: true }); } catch { /* gone */ }
 }
 
 module.exports = { journeyReal };

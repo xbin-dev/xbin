@@ -307,8 +307,15 @@ func TestWsEvalApprovalFailedStartTriedAgain(t *testing.T) {
 	waitFor(t, "the failure's outcome", func() bool { return strings.Contains(fx.lastAssistant(t, s), "try again from the card") })
 	fx.idle(t, s)
 	up := fx.updates(t, s)
-	if len(up) != 1 || !strings.Contains(up[0], "the tile agent didn't start") || !strings.Contains(up[0], "This is not your doing and not a refusal") || strings.Contains(up[0], "no longer covered") {
+	if len(up) != 1 || !strings.Contains(up[0], "approved by your person, but the tile agent didn't start: the tile's sandbox didn't start.") || strings.Contains(up[0], "no longer covered") {
 		t.Fatalf("the failure's update: %q", up)
+	}
+	// said once (D329: a real run's update read "…didn't start: approved by the person, but the tile agent didn't
+	// start: …"), and what to do: read what the coding agent wrote, tell the person exactly that, no guessing whose
+	// fault it is, it can be tried again from the card once fixed
+	if n := strings.Count(up[0], "didn't start"); n != 2 || strings.Contains(up[0], "approved by the person") ||
+		!strings.Contains(up[0], "Read what the coding agent wrote last — it usually names the cause (a file, a sign-in, a setting); tell your person exactly that in a sentence, without guessing whose fault it is, and say it can be tried again from the card once that is fixed.") {
+		t.Fatalf("the failure's update says it once (%d), with what to do: %q", n, up[0])
 	}
 	if r, _ := fx.ag.db.wsReq(1); r.State != wsReqRetry {
 		t.Fatalf("the request's state: %s", r.State)

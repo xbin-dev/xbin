@@ -652,7 +652,11 @@ POST /delegate/term-sessions/end  {ids: [1–64 ids], evenIfWorking?: true}
 - When a start would open a session past the limit, its dry run says so
   (`refusalCode: "limit"`), pointing at these routes; an approved start
   that meets the limit fails as any start that can't open does (the person
-  can try it again).
+  can try it again), with `cause: "limit"`. A plan's start lines are judged
+  the same way before it is proposed — each with the starts before it in
+  the plan — and one at the limit is refused then, not at Apply (D329;
+  `POST /delegate/plans` below); one that meets it at Apply carries
+  `cause: "limit"` on its line.
 
 ## Web and MCP
 
@@ -2528,6 +2532,19 @@ POST   /delegate/plans          the person's agent only, under its agent
                                  Retry-After past that. (An xbind from
                                  before dry runs answers the field with
                                  its 400 "need {title, items: …}".)
+                                 Its agent.start lines are judged against
+                                 the limits on open sessions as a single
+                                 start's dry run judges one (§Sessions
+                                 the agent can see and end), each with the
+                                 sessions the start lines before it would
+                                 open (D329): a dry run says it with
+                                 refusal (the words), refusalCode "limit"
+                                 and limitLines; a proposal is refused,
+                                 409 {error, refusal: "limit", lines} —
+                                 nothing is proposed. A start line that
+                                 still meets a limit at Apply fails with
+                                 cause "limit" on the line (the open's
+                                 409, D320).
 POST   /delegate/accounts/lookup
                                  the person's agent, under its session.
                                  {name} → {name, exists?, id?,
