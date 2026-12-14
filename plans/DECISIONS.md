@@ -6190,3 +6190,141 @@ here: cut from the old end, never reword.
   - Not done: the sandboxes listing's per-row sort (it orders the groups;
     the rows keep their nesting); a time series per org; history across
     xbind restarts.
+
+- **D328 — The welcome tile shows one thing at a time: the showcase alone
+  and stopped on a first visit, played at the person's pace, then the
+  working parts; the mental model is a drawing in a note; a note has a real
+  way back (2026-12-14; amends D278; docs/design.md §The rules,
+  docs/getting-started.md, workspace-template/apps/welcome/).** The owner:
+  "Welcome tile -> the showcase video and the working parts section
+  shouldn't appear both at the same time. On first visit just show
+  centered welcome showcase. Start with it stopped, with a clear 'start N
+  second showcase'. In the showcase after each step have a 'next' (pulsing
+  maybe?) button for the user to click - that lets the user progress
+  through the demo at their own pace. Also make sure the 'CLICK' popups
+  next to the mouse don't cover important things like the typed text";
+  then "'the mental model' always shows below navigable 'the working
+  parts', that's also confusing; The mental model should be some nicer
+  infographic in a submenu, maybe next to 'Workspace Agent' also under
+  'Start Here'; Also in the working parts the 'all notes' link to go back
+  is very small and hard to see". His earlier words still hold: slowed by
+  pauses and pointer travel, never slow motion (PACE stays 2); the scenes
+  are not redesigned.
+  - **Two views, one shown (page.js).** The showcase — the tour, its
+    caption and controls, a heading — alone, centred both ways in the
+    tile (a flex column, `margin: auto`, the stage as large as lets
+    everything show: `min(100%, 1040px, max(560px, (100vh − 300px) ×
+    1.6))`); or the working parts — the board in a bar with "Watch the
+    showcase again, N seconds", the phone's way to the app under it. A
+    plain replacement with the panel's fade (0 under reduced motion).
+    Neither view shows until the page knows which (one request), so a
+    returning person never sees the showcase flash.
+  - **The record.** D278 said "a sandboxed tile has no storage": it has no
+    browser storage, but every tile has its per-(person × tile) prefs
+    bucket (`/api/xbin/prefs/<key>` through `xbin.fetch`, protocol/
+    workspace.md), the same on every device. Key `tour`, `{"done":
+    "ended" | "skipped", "at"}`; written when the last scene has played
+    (or its still shows) and on Skip, never downgrading "ended" to
+    "skipped". Read as the whole bucket (`GET /prefs`), because one key's
+    GET answers a first visit with a 404 that the browser logs as an
+    error. No record (or no answer within 2.5 s): the showcase. A link to
+    a note opens the working parts whatever the record says. Steps seen
+    stay per load (the markers' "seen"); a person who leaves mid-way
+    gets the showcase again, stopped.
+  - **Stopped, and N.** No autoplay, no IntersectionObserver start: the
+    stage shows scene 1's first frame (the empty screen, no pointer) and
+    the caption says what is coming, under one primary button, "Start the
+    N-second showcase". N is the motion's own length: `sceneLengths` runs
+    every scene against a `t` that only adds up its times by the
+    player's own rules (a wait and the pointer's travel × the pace, a tick
+    as composed, a click 220 ms, a hold 560 ms) and draws nothing; their
+    sum at the current pace, rounded to the second, is N — 150 s in the
+    desktop's drawing (84.6 s as composed), 152 s in the phone's — and it
+    is measured again when the pace or the drawing changes. The harness
+    holds the measured play to it (within a second over the twelve
+    scenes). Under reduced motion the same button reads "Start the
+    showcase, 12 steps" and starts the stills.
+  - **The person sets the pace.** Each scene plays by itself and stops on
+    its last frame (`_ends`); the button — the same element, in the same
+    place under the caption, as wide as its longest words — is quiet
+    and `aria-disabled` while a scene plays (not `disabled`: a disabled
+    button drops the keyboard's focus, and Enter would then do nothing
+    after the scene), and while it waits it is the accent's primary
+    "Next", its edge breathing (a 3 px ring of the accent at 45 %, 1.8 s a
+    cycle, `box-shadow` only, so nothing moves; with the focus ring it
+    breathes outside it). Not before the start (the one primary is clear
+    enough on a still page) and never under reduced motion. Next plays
+    the next scene from the frame on the stage. After the last scene the
+    button is "See the working parts", with Replay and "Open my workspace
+    agent" (now a secondary button: one primary per view) under it — in
+    one box shared with "Skip to the working parts", the larger of the
+    two, so nothing moves when it changes. → and Space (off a button) go
+    on as Next does; ←, Home, End and the step markers play a scene from
+    its start — the markers stay as the quiet "where am I", and they are
+    the way back. Pause is gone: a scene lasts 7–21 s at the tour's pace,
+    every scene waits at its end, and Back replays one. A playing scene
+    still holds while the tile, the tab or the screen is out of sight.
+  - **The pointer's word (`_tag`, `Stage.tagSpot`).** Placed per click from
+    the geometry: below-right of the pointer first, then below-left, above
+    right, above left, right, left — each pushed along its own direction
+    past what it would cover, never more than 120 px from the pointer or
+    out of the stage, the nearest clear one winning (12 px a rank of
+    preference). Hard boxes, kept clear by 2 px: the part pressed, every
+    message box and field that shows (typed text and caret), the message
+    box as it will be once the scene's words are typed (measured in place
+    before anything paints), and the pointer itself. Soft boxes — what the
+    click makes appear: the dock as it opens, the menu or sheet a press
+    opens (laid out unseen and placed as the stage places it), the band a
+    sent message lands in, the Configure pane, "Connected", a tile that
+    opens on the canvas, a phone's drawer and tile area — may be grazed at
+    their edges; where nothing near the pointer is clear of both, the
+    hard ones decide and the scene takes the word away as what it covers
+    appears (`untagOver`: a review's results, a phone's window, a message
+    that lands under it). The right-click "away" rule and its top-edge
+    special case are gone into this. The harness (`welcomeClicks`) checks
+    every click of every scene at six widths: no word over typed text,
+    caret or control; the smallest gap 3 px.
+  - **The mental model, drawn (`model.js`).** The page's "the mental
+    model" section (a table under the board, on every view) is now a
+    note, `#model`, featured beside the workspace agent in one "start
+    here" plate; `#model-h`, the old heading's anchor, redirects to it. Its
+    intro is one still diagram in HTML and CSS (not one SVG, so it
+    restacks instead of shrinking): you ↔ workspace agent ("ask for an
+    outcome", "approve its plan" in the accent: the one action), its brief
+    down into the workspace; in the workspace the `shell/` bar (screens
+    as tabs), a dashed scope (`apps/`), a tile opened up — page
+    `index.html`, backend "Go, Node or Python, live", data `kv sqlite files
+    bus cron`, `>_` "coding agent, acting as the tile" — and a second tile
+    using it through a binding ("an API you granted"). Under it a line per
+    part (you, workspace agent, workspace, shell/, scope, tile, backend,
+    data, >_, binding) and "What that adds up to", which is also the
+    figure's text for a screen reader (the drawing is `aria-hidden`).
+    Kept from the old text: every idea — the directory tree served live,
+    the page being a file in it, a tile's own git repo, path as identity
+    (move renames, copy forks), the backend rebuilt and swapped on save
+    and live reload a tile can pause, the scope owning its resources and
+    trust boundary, the shell as an editable component, `>_` acting as
+    the tile never as you with admin work in the browser or host-side
+    `bx`, the agent asking before it changes anything, and "no deploy step,
+    no build step". Dropped: the separate `scope`/`workspace` table
+    layout, and "(a component, in the docs)" kept only in the key.
+  - **The way back from a note.** The 12 px "all notes" link becomes a
+    button at the top left of the bar — "Back to the working parts" with
+    the back arrow, the control's height, first in the keyboard's order
+    (a note opened from the board puts the focus on it; back on the board
+    the note that was open has it) — with the note's place beside it as a
+    breadcrumb (the topic a link). Escape climbs a level. The bar is
+    sticky on a desk; on a phone (≤ 520 px) it scrolls with the note
+    (two rows sticky took a fifth of a small screen), and leaves out the
+    topic's crumb, which its heading repeats, and the showcase's button,
+    which the board keeps.
+  - **Harness.** `welcome` reads the tour's state from the page
+    (`data-mode`, `data-at`, `data-held`, `body[data-view]`) and waits on
+    it; a first visit clears the record. New: `welcomeClicks`,
+    `welcomeNotes` (needs.js), sharing `welcome-lib.js`.
+  - **The iOS UI tests** wait for "the mental model" as the page's heading
+    (XbinE2ETests test02WebTile, XbinScreensTests, XbinDuoBarTests): it is
+    no longer on the page outside its note; "Welcome to your workspace" is
+    the heading of both views.
+  - Not done: a persistent "seen steps" record; resuming a showcase left
+    mid-way; the other browsers and the iOS app's web view (not run here).

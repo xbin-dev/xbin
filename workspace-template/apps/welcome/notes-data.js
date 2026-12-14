@@ -7,6 +7,7 @@
  * are its deep link (#storage/kv): never rename one.
  */
 import { html } from '/vendor/lit-all.min.js';
+import { MODEL } from './model.js';
 
 export const NOTES = [
   {
@@ -78,6 +79,14 @@ export const NOTES = [
           opens on your screen.</p>`,
       },
     ],
+  },
+  {
+    // (the page's "mental model" section until D328: one drawing now, model.js; its old anchor #model-h lands here)
+    id: 'model', title: 'The mental model',
+    featured: true, badge: 'start here',
+    teaser: 'how the pieces fit: the workspace and its shell, tiles with their backends and data, the agents that work in them, and what you approve',
+    intro: MODEL,
+    docs: 'index.md',
   },
   {
     id: 'building', title: 'Building & Terminal',

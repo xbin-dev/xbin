@@ -1,8 +1,10 @@
 <!doctype html>
 <!-- data-bx-theme="auto": the page follows the person's light or dark theme;
      its styles use theme.css's tokens only (docs/frontend-kit.md, docs/design.md).
-     The welcome tile: the workspace's one teaching animation (intro.js, D278),
-     then the working parts (notes.js), then the mental model. -->
+     The welcome tile shows one thing at a time (page.js, D328): the showcase —
+     the workspace's one teaching animation (intro.js, D278) — alone and centred
+     on a first visit, or the working parts (notes.js), the mental model among
+     them, once the showcase was watched or skipped. -->
 <html lang="en" data-bx-theme="auto">
 <head>
   <meta charset="utf-8">
@@ -12,107 +14,80 @@
   <link rel="stylesheet" href="./intro.css">
   <style>
     body { margin: 0; }
-    .page { box-sizing: border-box; max-width: 1088px; padding: 16px 24px 40px; }
     h1 { margin: 0; font: var(--bx-font-heading); letter-spacing: var(--bx-tracking-heading); }
-    .lead { margin: 4px 0 12px; font: var(--bx-font-body); letter-spacing: var(--bx-tracking-body); color: var(--bx-muted); max-width: 72ch; }
-    .tour { width: min(100%, 1040px, max(560px, calc((100vh - 230px) * 1.6))); }
-    section.part { margin-top: 36px; }
     h2 { margin: 0; font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); }
-    .sub { margin: 2px 0 10px; font: var(--bx-font-body); letter-spacing: var(--bx-tracking-body); color: var(--bx-muted); }
     p { margin: 8px 0 0; font: var(--bx-font-body); letter-spacing: var(--bx-tracking-body); }
-    code { background: var(--bx-code-bg); border: 1px solid var(--bx-border);
-           border-radius: var(--bx-radius); padding: 0 4px; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     a { color: var(--bx-link); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    table { border-collapse: collapse; width: 100%; margin: 8px 0 4px; }
-    td { padding: 6px 8px 6px 0; font: var(--bx-font-body); letter-spacing: var(--bx-tracking-body); vertical-align: top;
-         border-top: 1px solid var(--bx-border); }
-    tr:first-child td { border-top: none; }
-    td:first-child { white-space: nowrap; padding-right: 16px; }
-    .model { color: var(--bx-muted); }
-    .model td:last-child, .model p { color: var(--bx-text); }
-    .bx-label { display: block; margin-top: 16px; }
+    code { background: var(--bx-code-bg); border: 1px solid var(--bx-border);
+           border-radius: var(--bx-radius); padding: 0 4px; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
+
+    /* one view at a time: none until page.js knows which (a frame, not a flash of the wrong one); a plain fade in */
+    body:not([data-view]) .view { visibility: hidden; }
+    body:not([data-view]) .parts, body[data-view="showcase"] .parts, body[data-view="parts"] .showcase { display: none; }
+    body[data-view] .view { animation: view-in var(--bx-dur-panel) var(--bx-ease-out); }
+    @keyframes view-in { from { opacity: 0; } }
+
+    /* the showcase: alone, centred in the tile both ways; the stage as large as lets its words and controls show */
+    .showcase { box-sizing: border-box; display: flex; min-height: 100vh; min-height: 100dvh; padding: 16px 24px; }
+    .showcase .sc { margin: auto; width: min(100%, 1040px, max(560px, calc((100vh - 300px) * 1.6))); }
+    .showcase header { margin: 0 0 12px; }
+    .showcase .lead { margin: 2px 0 0; color: var(--bx-muted); }
+
+    /* the working parts: the board, its bar on top (notes.js) */
+    .parts { box-sizing: border-box; max-width: 1088px; padding: 0 24px 40px; }
+    .parts .sub { margin: 2px 0 10px; color: var(--bx-muted); }
+    .parts section.part { margin-top: 36px; }
     welcome-notes { display: block; }
+    welcome-notes h1 { font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); }
+    button.again { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    button.again .short { display: none; }
+    @media (max-width: 560px) { button.again .long { display: none; } button.again .short { display: inline; } }
     @media (max-width: 520px) {
-      .page { padding: 12px 12px 32px; }
-      .lead .more { display: none; } /* (the tour and all its controls fit a phone's screen unscrolled) */
-      .tour { width: 100%; }
-      table, tbody, tr, td { display: block; }
-      tr { padding: 6px 0; border-top: 1px solid var(--bx-border); }
-      tr:first-child { border-top: none; }
-      td { padding: 2px 0; border: 0; white-space: normal !important; }
+      /* (a phone in the shell: the stage, its caption and the button fit the screen unscrolled — the lead gives way) */
+      .showcase { padding: 12px; }
+      .showcase .sc { width: 100%; }
+      .showcase header { margin-bottom: 8px; }
+      .showcase .lead { display: none; }
+      .parts { padding: 0 12px 32px; }
     }
   </style>
 </head>
 <body class="bx">
 <main class="page">
-  <header>
-    <h1>Welcome to your workspace</h1>
-    <p class="lead">A short tour of the controls you'll use most.<span class="more"> It plays once; the
-      steps under it go back to any part.</span></p>
-  </header>
+  <noscript><p>The welcome tile needs JavaScript: its showcase plays in the page, and its notes open in place.</p></noscript>
 
-  <section class="tour" id="tour" aria-label="Tour of the workspace">
-    <noscript><p>The tour needs JavaScript. The working parts and the mental model below
-      read without it.</p></noscript>
+  <section class="view showcase" aria-label="Showcase of the workspace">
+    <div class="sc">
+      <header>
+        <h1>Welcome to your workspace</h1>
+        <p class="lead">A short tour of the controls you’ll use most.</p>
+      </header>
+      <section class="tour" id="tour" aria-label="Showcase"></section>
+    </div>
   </section>
 
-  <!-- shown by intro.js to a phone's browser inside the shell, never in the app (D278) -->
-  <section class="part" id="onphone" aria-labelledby="onphone-h" hidden>
-    <h2 id="onphone-h">xbin on this phone</h2>
-    <p>There is an xbin app for the phone: your screens and tiles, and what your workspace agent
-      needs from you. With the app installed, open <b>settings</b> in the top bar, choose
-      <b>add a device</b>, and tap <b>Open the xbin app on this phone</b>. Or open
-      <a href="/xbin/devices?add=1" target="_blank" rel="noopener">the add-a-device page</a>
-      in a tab of its own.</p>
-  </section>
+  <section class="view parts" aria-label="The working parts">
+    <welcome-notes>
+      <h1 slot="title" tabindex="-1">Welcome to your workspace</h1>
+      <button slot="end" type="button" class="again" data-again><bx-icon name="play"></bx-icon><span class="long">Watch the showcase again<span data-secs></span></span><span class="short">Watch again<span data-secs-short></span></span></button>
+      <div slot="head">
+        <h2 id="parts-h">the working parts</h2>
+        <p class="sub">Each opens a short note, with a link to its full story in the docs.</p>
+      </div>
+    </welcome-notes>
 
-  <section class="part" aria-labelledby="parts-h">
-    <h2 id="parts-h">the working parts</h2>
-    <p class="sub">Each opens a short note, with a link to its full story in the docs.</p>
-    <welcome-notes></welcome-notes>
-  </section>
-
-  <section class="part model" aria-labelledby="model-h">
-    <h2 id="model-h">the mental model</h2>
-    <table>
-      <tr><td><code>workspace</code></td>
-          <td>this directory tree, served live — the page you're looking at is a
-              file in it, and each tile is its own git repo</td></tr>
-      <tr><td><code>tile</code></td>
-          <td>any directory with an <code>index.html</code> and/or a backend
-              (a <em>component</em>, in the docs); its path is its identity —
-              moving it renames it, copying it forks it</td></tr>
-      <tr><td><code>backend</code></td>
-          <td>an optional live process (Go, Node or Python) beside the page,
-              rebuilt and swapped in when you save — live reload, which a
-              tile can pause</td></tr>
-      <tr><td><code>scope</code></td>
-          <td>a subtree that acts as one app: it owns its resources (kv,
-              sqlite, files, bus, cron) and its trust boundary</td></tr>
-      <tr><td><code>shell</code></td>
-          <td>the layout around this tile — top bar, sidebar, screens — is
-              itself the <code>shell/</code> component, editable like any
-              other</td></tr>
-      <tr><td><code>&gt;_</code></td>
-          <td>a tile's window: terminals and coding agents in that tile's
-              own sandbox — they act <em>as the tile</em>, never as you;
-              admin work stays in the browser or host-side <code>bx</code></td></tr>
-      <tr><td><code>workspace agent</code></td>
-          <td>your own agent across the whole workspace: it plans, briefs each
-              tile's own agent, and asks you before it changes anything</td></tr>
-    </table>
-
-    <span class="bx-label">what that adds up to</span>
-    <p>You build and reshape apps from the inside, while they run: ask your
-       agent for an outcome, or open a tile's window and work in it; save a
-       file and the tile reloads; give a tile a backend and wire tiles to
-       each other through granted APIs. No deploy step, no build step — see
-       <a href="/docs/" target="_blank" rel="noopener">the docs</a> or
-       <code>AGENTS.md</code> to start.</p>
+    <!-- shown by page.js to a phone's browser inside the shell, never in the app (D278) -->
+    <section class="part" id="onphone" aria-labelledby="onphone-h" hidden>
+      <h2 id="onphone-h">xbin on this phone</h2>
+      <p>There is an xbin app for the phone: your screens and tiles, and what your workspace agent
+        needs from you. With the app installed, open <b>settings</b> in the top bar, choose
+        <b>add a device</b>, and tap <b>Open the xbin app on this phone</b>. Or open
+        <a href="/xbin/devices?add=1" target="_blank" rel="noopener">the add-a-device page</a>
+        in a tab of its own.</p>
+    </section>
   </section>
 </main>
-  <script type="module" src="./intro.js"></script>
-  <script type="module" src="./notes.js"></script>
+  <script type="module" src="./page.js"></script>
 </body>
 </html>

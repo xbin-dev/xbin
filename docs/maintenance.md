@@ -1482,43 +1482,62 @@ namespaces, and the agent's own tool sandbox off — runs that half.
 list in the launcher, and the admin console's `<bx-org-agents>` editor on
 `apps/focusy` with the scripted `fake` provider; it sets org rules and the
 workspace's bounds and puts every one back.
-`welcome` (D278) drives the welcome tile alone on a Tiled screen, as a new
-workspace shows it (the tour at the tempo it was composed at, through its
-`testApi().pace(1)`: the pass's waits are that tempo's; the tour's own pace
-is checked once in real time — scene 1, pauses and pointer travel, takes
-twice as long, while a transition of the drawing and scene 2's typing keep
-their speed): the tour starts by itself, plays into its next scene,
-stops at its end frame and stays there; markers, the arrow keys, Replay,
-Pause; reduced motion's stills; a hovered note's picture; deep links;
-`xbin:open-agent` opening the dock on a click and not on a page's own
-message; the phone's dock under the top bar; no sideways scroll at 360
+`welcome` (D278, D328) drives the welcome tile alone on a Tiled screen, as
+a new workspace shows it (the showcase at the tempo it was composed at,
+through its `testApi().pace(1)`: the pass's waits are that tempo's; the
+tour's own pace is checked once in real time — scene 1, pauses and
+pointer travel, takes twice as long, while a transition of the drawing and
+scene 2's typing keep their speed). It reads where the tour stands from
+the page (`#tour[data-mode][data-at][data-held]`, `body[data-view]`) and
+waits on those, and it clears the person's record of the showcase (the
+tile's `tour` pref) for a first visit: only the showcase in the layout,
+centred; nothing starts by itself (idle on every frame across 3 s);
+"Start the N-second showcase" with N within a second of the scenes' own
+length, which the measured play agrees with; each scene plays and waits,
+Next quiet while it plays and breathing only while it waits, one scene
+on per press; → ← Home End, the markers, Replay; after the last scene the
+working parts take the showcase's place, the record says `ended` and a
+reload opens on them; Watch the showcase again; Skip recorded; a note's
+link opens the board whatever the record says; a playing scene holds on
+another screen; reduced motion's stills; a hovered note's picture; deep
+links; `xbin:open-agent` opening the dock on a click and not on a page's
+own message; the phone's dock under the top bar; no sideways scroll at 360
 and 390 px. It holds the tour's drawn menus to the shell's own lines and
 order (`tileMenuItems`, `canvasMenuItems`, `modes.js`, the literals in
 `shell-tabs.js` and the agent's words), so a renamed control fails it
 until the tour says the new name. It holds the motion to its rules from
 inside the page, every animation frame (an init script, `WATCH`): the
-stage, the caption block and the controls keep their boxes through the
-first 2.5 s of autoplay and across every still, at 1280 and 390; no tile
-named welcome is drawn; slack-bridge is under *mine* from the first
-frame; scene 1 starts with no tile and no callout; the tile agent's
-window shows only once 90 % of the new tile's page is in place; the
-Configure tab shows while the page is part built, its key only dots; a
-plan's review is drawn over the dock, never in it, and closes itself
-`PLAN_CLOSE_MS` after its results; wbr-bot's rows say bound, and the
-plan's card that its waiting lines were applied, only after the plan's
-results and once its page shows the two slots; each still shows its
-control; at 390 the stage, caption and all twelve markers (≥ 24 px, with
-a gap) are on screen unscrolled; no word of either example page or of a
-review is cut, outside its box or over another. It holds a plan's review
-and the plans' cards word for word to the product — the chrome's own
-functions (`planWords`, `lineNotes`, `resultsWords`, …) run on the same
-plan, and xbind's sentences to the format strings in its Go sources —
-except the words of a binding line that waits for its own tile and its
-Change…, two declared SKIPs (needs.js) until those product changes are
-merged. Its stills of every scene land in
+stage, the caption block, the controls and the box under them keep their
+boxes through the first 2.5 s of playing and across every scene's end, at
+1280 and 390; no tile named welcome is drawn; slack-bridge is under
+*mine* from the first frame; scene 1 starts with no tile and no callout;
+the tile agent's window shows only once 90 % of the new tile's page is in
+place; the Configure tab shows while the page is part built, its key only
+dots; a plan's review is drawn over the dock, never in it, and closes
+itself `PLAN_CLOSE_MS` after its results; wbr-bot's rows say bound, and
+the plan's card that its waiting lines were applied, only after the
+plan's results and once its page shows the two slots; each still shows
+its control; at 390 the stage, caption, button and all twelve markers
+(≥ 24 px, with a gap) are on screen unscrolled; no word of either example
+page or of a review is cut, outside its box or over another. It holds a
+plan's review and the plans' cards word for word to the product — the
+chrome's own functions (`planWords`, `lineNotes`, `resultsWords`, …) run
+on the same plan, and xbind's sentences to the format strings in its Go
+sources. Each scene's end as it waits lands in
 `out/welcome-<theme>-<width>-s<n>.png`; `WELCOME_VIDEO=1` also records
-the whole tour in each theme (a minute and a half each) and logs each
-scene's length.
+a whole self-paced run in each theme and logs each scene's length.
+`welcomeClicks` (D328) plays the whole showcase at six widths at once —
+the desktop's drawing at three stage widths, the phone's at three — and
+holds every click label clear of the typed text (each line of it), its
+caret and the control pressed, from the word's first frame until the
+next word; it checks it saw every click the scenes make (the tour's own
+count, `testApi().clicks()`) and logs the smallest gap. `welcomeNotes`
+(D328) holds the working parts at 1280, 720, 400 and 320 px in both
+themes: the mental model only as its note, in "start here" beside
+Workspace agent, its drawing inside its figure with no word under 13 px
+and its caption saying every part; the old `#model-h` anchor; the way back
+from a note — at least the control's height, in contrast, first in the
+keyboard's order, by click, Enter and Escape.
 `codeEdit` (D286) drives the tile window's editor on a tile it makes
 (`apps/codeedit`, two committed files): autosave and the tab's word,
 Ctrl/Cmd+S (never reaching the shell's own), the gutter against HEAD and

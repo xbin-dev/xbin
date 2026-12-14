@@ -17,7 +17,15 @@ Open the login URL. It sets a cookie, and the first time the first-run
 sheet makes your account (a username — `admin` to start — and a password),
 sets up the vault and, when the server wasn't started with a model,
 connects one ([install.md](/docs/install.md)); then the workspace opens on
-its first screen: the welcome tile, Tiled (D277). The Tile Manager, the API
+its first screen: the welcome tile, Tiled (D277). The welcome tile shows one
+thing at a time (D328): on your first visit its showcase alone, stopped
+until you press **Start the N-second showcase** (N is the length of its
+motion, about two and a half minutes), each step waiting for your **Next**;
+once you have watched it to the end or skipped it, the working parts — a
+board of notes, the workspace agent and the mental model first — with
+**Watch the showcase again** in its bar. Which one you get is remembered
+for you in the tile's own preferences, on every device; a link to a note
+(`#rbac`) always opens the board. The Tile Manager, the API
 docs and the admin console are in the sidebar and in a screen's **Open
 tile** menu. Binding to `127.0.0.1` is deliberate: xbin is remote code execution by
 design, so expose it via Tailscale/WireGuard or a TLS reverse proxy, never raw

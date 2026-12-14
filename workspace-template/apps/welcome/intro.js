@@ -11,21 +11,26 @@
  * the data move — pulled from new-users, pushed through slack-bridge — on
  * the tile's Monday schedule. Then the menus and the layout.
  *
- * The workspace's one teaching animation, and it keeps to that: it plays
- * once, by itself, when the stage is mostly in view; it pauses while the
- * tile or the tab is hidden; it never loops. It gives the eye time (PACE):
- * the pointer travels and the scenes pause between their steps at half the
- * tempo they were composed at, so each step can be taken in before the next;
- * what the drawing itself does — typing, a part appearing, a transition, a
- * press — keeps its own speed. The person can pause it, play
- * it, jump to a scene (the step markers, or the arrow keys) and replay it.
- * Every scene ends on a still that says what the scene taught, so the
- * markers work as a slideshow; with reduced motion the tour is only that —
- * stills, stepped by hand, nothing moving. Nothing it does moves the page
- * around it: it shows once its fonts are in, the caption keeps the height
- * of the tallest caption, the buttons the width of their longest word.
+ * The workspace's one teaching animation, and it keeps to that (D278,
+ * D328): it starts stopped, on scene 1's first frame, under one button —
+ * "Start the N-second showcase", N the motion's own length (sceneLengths);
+ * then each scene plays by itself and stops on its last frame, and the same
+ * button, now Next, waits for the person (its edge breathes while it waits,
+ * nowhere else and never under reduced motion). After the last scene it is
+ * the way on to the working parts, with Replay beside "Open my workspace
+ * agent". A playing scene holds while the tile or the tab is hidden; nothing
+ * loops. It gives the eye time (PACE): the pointer travels and the scenes
+ * pause between their steps at half the tempo they were composed at, so
+ * each step can be taken in before the next; what the drawing itself does —
+ * typing, a part appearing, a transition, a press — keeps its own speed.
+ * The step markers (and ←, Home, End) play a scene from its start; → and
+ * Space go on as Next does. With reduced motion the tour is stills, each
+ * scene's picture of what it taught, stepped by the same button, nothing
+ * moving. Nothing it does moves the page around it: it shows once its fonts
+ * are in, the caption keeps the height of the tallest caption, the button
+ * the width of its longest words.
  *
- * Its end frame offers "Open my workspace agent": the message
+ * Its end offers "Open my workspace agent": the message
  * xbin:open-agent asks the shell to open the person's dock, as its chip
  * does (docs/protocol.md, tile ↔ shell messaging). The words beside it
  * always name the other ways in, so a shell that doesn't know the message
@@ -48,6 +53,8 @@ const CANCEL = Symbol('cancelled');
 //                               the click: as composed, like intro.css's
 //                               transitions, which nothing stretches
 const PACE = 2;
+// the pointer's travel when a scene names none, a click, a press and hold (sceneLengths counts them the same way)
+const MOVE_MS = 600, PRESS_MS = 220, HOLD_MS = 560;
 
 // Clock: the scenes' time — sleeps that stop while the tour is paused and
 // end (rejecting with CANCEL) when it jumps elsewhere. rate stretches a
@@ -167,6 +174,7 @@ async function review(t, c, id, rest, after, closed) {
   await t.move('plan-apply', 450);
   await t.press('plan-apply', tapOr(c));
   t.set({ plan: { id, view: 'results' }, ...after });
+  t.untagOver(['.pl-views', '.pl-fres .fw']); // (a small stage's review is the whole stage: the results take the word's place)
   await t.wait(PLAN_CLOSE_MS);
   t.set({ plan: null, ...closed }); // (a tile the plan made opens on the screen as the review closes, listed under mine)
 }
@@ -189,7 +197,7 @@ const SCENES = [
       t.ptrAt('main');
       await t.wait(350);
       await t.move('chip', 900);
-      await t.press('chip', tapOr(c));
+      await t.press('chip', tapOr(c), ['dock']);
       t.set({ chip: true, dock: true, ptr: 'chip' });
       await t.wait(1400);
     },
@@ -199,13 +207,14 @@ const SCENES = [
     cap: () => 'Ask for an outcome in plain words: what you want, and how you will know it is done. The agent works out the steps.',
     async run(t, c) {
       await t.move('composer', 700, 'l');
-      await t.press('composer', tapOr(c));
+      await t.press('composer', tapOr(c), [['grow', ASK]]);
       t.set({ focus: true });
       for (let i = 1; i <= ASK.length; i++) { t.set({ comp: ASK.slice(0, i) }); await t.tick(22); }
       await t.wait(450);
       await t.move('send', 500);
-      await t.press('send', tapOr(c));
+      await t.press('send', tapOr(c), [['said', ASK]]);
       t.set({ comp: '', focus: false, convo: [U1], ptr: 'send' });
+      t.untagOver(['.s-items > :last-child']); // (a tall message box leaves no room clear of where it lands)
       await t.wait(1100);
     },
   },
@@ -261,25 +270,25 @@ const SCENES = [
       t.ptrAt('pg-body');
       await t.wait(300);
       await t.move('tab-cfg', 700);
-      await t.press('tab-cfg', tapOr(c));
+      await t.press('tab-cfg', tapOr(c), ['pg-body']);
       t.set({ pane: 'cfg' });
       await t.wait(550);
       await t.move('cfg-addr', 500, 'l');
-      await t.press('cfg-addr', tapOr(c));
+      await t.press('cfg-addr', tapOr(c), ['.cfgp .f:nth-child(1) > span:first-child']); // (clear of the field's label too)
       t.set({ fld: 'addr' });
       for (let i = 1; i <= ADDR.length; i++) { t.set({ addr: ADDR.slice(0, i) }); await t.tick(28); }
       await t.wait(250);
       await t.move('cfg-key', 400, 'l');
-      await t.press('cfg-key', tapOr(c));
+      await t.press('cfg-key', tapOr(c), ['.cfgp .f:nth-child(2) > span:first-child', 'cfg-connect']);
       t.set({ fld: 'key' });
       for (let i = 1; i <= KEYLEN; i++) { t.set({ key: i }); await t.tick(30); }
       await t.wait(250);
       await t.move('cfg-connect', 450);
-      await t.press('cfg-connect', tapOr(c));
+      await t.press('cfg-connect', tapOr(c), ['cfg-ok']);
       t.set({ fld: '', linked: true });
       await t.wait(900);
       await t.move('tab-dash', 600);
-      await t.press('tab-dash', tapOr(c));
+      await t.press('tab-dash', tapOr(c), ['pg-body']);
       t.set({ pane: 'dash', note: false, convo: [...ASKED, RUN('working', '0:33', 'Drawing the chart')] });
       await t.wait(350);
       // the numbers: the bars grow from the baseline, the values replace "—", the meters fill
@@ -298,14 +307,15 @@ const SCENES = [
         t.ptrAt('main');
         await t.wait(250);
         await t.move('chip', 600);
-        await t.press('chip', 'Tap');
+        await t.press('chip', 'Tap', ['dock']);
         t.set({ dock: true, chip: true });
         await t.wait(700);
       }
       await t.move('open-run', 700);
-      await t.press('open-run', tapOr(c));
+      await t.press('open-run', tapOr(c), ['win']);
       // (on a phone the shell closes the agent's page as it lands on the session)
       t.set({ win: true, rows: 0, ...(c.phone ? { dock: false, chip: false } : {}) });
+      t.untagOver(['win']); // (a phone's window is the whole page: it opens over where the word was)
       if (c.phone) t.ptrHide();
       await t.wait(350);
       for (let r = 1; r <= ROWS - 2; r++) { t.set({ rows: r }); await t.tick(150); } // what it did so far
@@ -333,19 +343,20 @@ const SCENES = [
         t.ptrAt('pg-body');
         await t.wait(200);
         await t.move('chip', 550);
-        await t.press('chip', 'Tap');
+        await t.press('chip', 'Tap', ['dock']);
         t.set({ dock: true, chip: true });
         await t.wait(500);
       }
       await t.move('composer', 600, 'l');
-      await t.press('composer', tapOr(c));
+      await t.press('composer', tapOr(c), [['grow', ASK2]]);
       t.set({ focus: true });
       for (let i = 3; i < ASK2.length; i += 3) { t.set({ comp: ASK2.slice(0, i) }); await t.tick(18); } // (the viewer knows typing by now)
       t.set({ comp: ASK2 });
       await t.wait(300);
       await t.move('send', 400);
-      await t.press('send', tapOr(c));
+      await t.press('send', tapOr(c), [['said', ASK2]]);
       t.set({ comp: '', focus: false, convo: [...BUILT, U2] });
+      t.untagOver(['.s-items > :last-child']);
       await t.wait(500);
       t.set({ convo: ASKED2 });
       await t.wait(1300);
@@ -399,7 +410,7 @@ const SCENES = [
         await t.wait(750);
       }
       await t.move('bp-send', 600);
-      await t.press('bp-send', tapOr(c));
+      await t.press('bp-send', tapOr(c), ['.bp-go', 'bp-crm', 'bp-slack']); // (what was sent shows beside it; the slots light)
       // pulled: new-users' numbers, through the crm binding (a phone shows one tile: the row lights)
       if (!c.phone) { t.pulse('pg-chart', 'bp-crm', 650); await t.tick(560); }
       t.flash('bp-crm');
@@ -425,7 +436,8 @@ const SCENES = [
     async run(t, c) {
       const at = c.touch && !c.phone ? 'more-wbr' : 'th-wbr'; // a tablet: the tile menu button (no long-press on a wide screen)
       await t.move(at, 700, at === 'th-wbr' ? 'l' : undefined);
-      if (c.phone) await t.hold(at); else await t.press(at, c.touch ? 'Tap' : 'Right-click');
+      const menu = [['menu', 'tile', 'th-wbr']]; // (its menu opens beside the press, or a phone's sheet comes up)
+      if (c.phone) await t.hold(at, menu); else await t.press(at, c.touch ? 'Tap' : 'Right-click', menu);
       t.set({ menu: { kind: 'tile', at: 'th-wbr' } });
       await t.wait(650);
       for (const q of ['m-terminal', 'm-logs', 'm-source', 'm-proposals']) { await t.move(q, 240); t.hot(q); await t.wait(220); }
@@ -446,7 +458,7 @@ const SCENES = [
       await t.wait(450);
       if (c.phone) {
         await t.move('ham', 650);
-        await t.press('ham', 'Tap');
+        await t.press('ham', 'Tap', ['drawer']);
         t.set({ drawer: true });
         await t.wait(900);
         await t.move('row-manager', 550, 'l');
@@ -457,7 +469,7 @@ const SCENES = [
         return;
       }
       await t.move('tab', 750);
-      await t.press('tab', 'Right-click');
+      await t.press('tab', 'Right-click', [['menu', 'tab', 'tab']]);
       t.set({ menu: { kind: 'tab', at: 'tab' } });
       await t.wait(850);
       await t.move('m-canvas', 550);
@@ -479,21 +491,21 @@ const SCENES = [
     async run(t, c) {
       if (c.phone) {
         await t.move('sw-crm', 650);
-        await t.press('sw-crm', 'Tap');
+        await t.press('sw-crm', 'Tap', ['tiles']);
         t.set({ front: 'crm' });
         await t.wait(900);
         await t.move('sw-mgr', 450);
-        await t.press('sw-mgr', 'Tap');
+        await t.press('sw-mgr', 'Tap', ['tiles']);
         t.set({ front: 'mgr' });
         await t.wait(800);
         await t.move('sw-wbr', 450);
-        await t.press('sw-wbr', 'Tap');
+        await t.press('sw-wbr', 'Tap', ['tiles']);
         t.set({ front: 'wbr', callouts: ['switch'], ptr: 'sw-wbr' });
         await t.wait(1700);
         return;
       }
       await t.move('bg', 850);
-      await t.press('bg', 'Right-click');
+      await t.press('bg', 'Right-click', [['menu', 'canvas', 'bg']]);
       t.set({ menu: { kind: 'canvas', at: 'bg' } });
       await t.wait(850);
       await t.move('m-open', 500);
@@ -502,7 +514,7 @@ const SCENES = [
       await t.move('s-manager', 550);
       t.set({ menu: { ...t.S().menu, subHot: 's-manager' } });
       await t.wait(450);
-      await t.press('s-manager', 'Click');
+      await t.press('s-manager', 'Click', [['tile', 'mgr']]);
       t.set({ menu: null, tiles: ['crm', 'wbr', 'mgr'], ptr: 'th-mgr' });
       await t.wait(500);
       await t.move('th-mgr', 500, 'l');
@@ -512,6 +524,7 @@ const SCENES = [
 ];
 
 const framed = window.parent !== window;
+const LAST = SCENES.length - 1;
 
 // the theme's faces the stage and the caption use, loaded (at most 3 s: a font that never comes doesn't hold the tour)
 function fontsIn() {
@@ -523,19 +536,48 @@ function fontsIn() {
   return Promise.race([all, new Promise((r) => setTimeout(r, 3000))]);
 }
 
+// The tour's length: how long each scene's motion takes at a pace, read from
+// the scenes themselves — each runs against a t that only adds up its times
+// (the same rules as the player's t below: a pause and the pointer's travel
+// at the pace, what the drawing does as composed) and draws nothing. The
+// start button's "N-second" is their sum at the tour's pace, so it stays
+// true when PACE or a scene changes; the person's waits between scenes are
+// theirs and not in it.
+export async function sceneLengths(c, pace = PACE) { return (await dryRun(c, pace)).ms; }
+// each scene's clicks (a press or a hold: each shows the pointer's word), counted the same way
+export async function sceneClicks(c) { return (await dryRun(c, 1)).clicks; }
+async function dryRun(c, pace) {
+  const out = { ms: [], clicks: [] };
+  let S = { ...BASE }, ms = 0, n = 0;
+  const done = Promise.resolve();
+  const t = {
+    S: () => S, set: (p) => { S = { ...S, ...p }; }, hot: (k) => { S = { ...S, menu: { ...S.menu, hot: k } }; },
+    wait: (x) => { ms += x * pace; return done; }, tick: (x) => { ms += x; return done; },
+    move: (k, x = MOVE_MS) => { ms += x * pace; return done; }, press: () => { ms += PRESS_MS; n++; return done; }, hold: () => { ms += HOLD_MS; n++; return done; },
+    ptrAt() {}, ptrHide() {}, untag() {}, untagOver() {}, pulse() {}, flash() {},
+  };
+  for (const s of SCENES) { ms = 0; n = 0; await s.run(t, c); out.ms.push(Math.round(ms)); out.clicks.push(n); }
+  return out;
+}
+
+// what the showcase says before it starts, in the caption's place
+const INTRO = () => `<b>What you will see.</b> You ask your workspace agent for a tile, review its plan, and watch the tile build itself; then a second tile that uses the first, and the menus. Each step plays, then waits for you.`;
+
 class Tour {
   constructor(root) {
     this.root = root;
     root.innerHTML = `<div class="tour-stage"></div>
-      <div class="tour-cap" aria-live="polite"><span class="step"></span><div class="caps"><p></p>${SCENES.map(() => '<p class="ghost" aria-hidden="true"></p>').join('')}</div></div>
+      <div class="tour-cap" aria-live="polite"><span class="step"></span><div class="caps"><p></p><p class="ghost" aria-hidden="true"></p>${SCENES.map(() => '<p class="ghost" aria-hidden="true"></p>').join('')}</div></div>
       <div class="tour-ctl">
-        <button type="button" class="play" data-play><span class="ic"></span><span class="lbl"><span></span></span></button>
-        <div class="steps" role="group" aria-label="Steps of the tour">${SCENES.map((s, i) => `<button type="button" class="st" data-step="${i}">${i + 1}</button>`).join('')}</div>
-        <button type="button" class="quiet next" data-next>Next step${iconSvg('chevron-right', { size: 16 })}</button>
+        <div class="steps" role="group" aria-label="Steps of the showcase">${SCENES.map((s, i) => `<button type="button" class="st" data-step="${i}">${i + 1}</button>`).join('')}</div>
+        <button type="button" class="primary next" data-next><span class="lbl"><span class="now"></span><span class="gh" aria-hidden="true"></span><span class="gh" aria-hidden="true">See the working parts</span></span></button>
       </div>
-      <div class="tour-end" hidden>
-        ${framed ? '<div class="row"><button type="button" class="primary" data-open-agent>Open my workspace agent</button></div>' : ''}
-        <p data-ways></p>
+      <div class="tour-foot">
+        <div class="skip"><button type="button" class="quiet" data-skip>Skip to the working parts</button></div>
+        <div class="tour-end off">
+          <div class="row">${framed ? '<button type="button" data-open-agent>Open my workspace agent</button>' : ''}<button type="button" class="quiet" data-replay>${iconSvg('refresh', { size: 16 })}<span>Replay</span></button></div>
+          <p data-ways></p>
+        </div>
       </div>`;
     this.stage = new Stage(root.querySelector('.tour-stage'));
     this.ptr = this.stage.el.querySelector('.s-ptr');
@@ -543,20 +585,19 @@ class Tour {
     this.clock = new Clock(PACE);
     this.i = 0;
     this.seen = new Set();
-    this.mode = 'still'; // still | playing | paused (by the person) | ended
-    this.held = false; // out of sight (the stage scrolled away, another screen, the tab hidden): a playing tour waits, still "playing"
-    this.started = false;
-    this.visible = false;
+    // idle (before it starts) | playing (a scene plays) | waiting (a scene has ended: Next waits for the person)
+    this.mode = 'idle';
+    this.held = false; // out of sight (the tile, the tab, the stage scrolled away): a playing scene waits, still "playing"
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.coarse = matchMedia('(hover: none)');
+    this.lengths = [];
     this._layout();
     this._first();
     this._reserve();
-    // it shows once the fonts are in (its caption's height measured in them), and starts only once that first frame is painted
-    this.ready = fontsIn().then(() => {
+    // it shows once the fonts are in (its caption's height measured in them) and its length is known
+    this.ready = Promise.all([fontsIn(), this._measure()]).then(() => {
       this._reserve();
       root.classList.add('ready');
-      return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
     document.fonts?.addEventListener?.('loadingdone', () => { this._reserve(); this.stage.refit(); }); // (a face later than the 3 s wait)
     this._wire();
@@ -564,20 +605,36 @@ class Tour {
 
   ctx() { return { phone: this.stage.phone, narrow: this.stage.narrow, touch: this.coarse.matches }; }
 
-  // what the welcome harness pass drives (docs/maintenance.md, UI harness): a scene's end drawn as it is, and back;
-  // the tour's pace — read, or set (the pass plays most of the tour at the tempo it was composed at: its waits are that tempo's)
-  testApi() {
-    return { end: (i) => this._ends[i], draw: (S) => this.stage.render(S, true), back: () => this.still(this.i, false),
-      pace: (x) => { if (x !== undefined) this.setPace(x); return this.clock.rate; } };
+  // the tour's motion in whole seconds, at its pace, in the drawing in hand
+  get seconds() { return Math.round(this.lengths.reduce((a, b) => a + b, 0) / 1000); }
+
+  async _measure() {
+    const c = this.ctx(), pace = this.clock.rate, ls = await sceneLengths(c, pace);
+    const now = this.ctx();
+    if (now.phone !== c.phone || now.narrow !== c.narrow || now.touch !== c.touch || this.clock.rate !== pace) return this._measure(); // (it changed meanwhile)
+    this.lengths = ls;
+    this._controls();
+    this.root.dispatchEvent(new CustomEvent('welcome-tour', { bubbles: true, detail: { what: 'length', seconds: this.seconds } }));
   }
 
-  // setPace: the pauses and the pointer's travel from now on (the pauses under way too)
-  setPace(x) { this.clock.setRate(x); }
+  // what the welcome harness pass drives (docs/maintenance.md, UI harness): a scene's end drawn as it is, and back;
+  // the tour's pace — read, or set (the pass plays most of the tour at the tempo it was composed at); where it stands;
+  // each scene's length at a pace
+  testApi() {
+    return { end: (i) => this._ends[i], draw: (S) => this.stage.render(S, true), back: () => this._redraw(),
+      pace: (x) => { if (x !== undefined) this.setPace(x); return this.clock.rate; },
+      state: () => ({ mode: this.mode, i: this.i, seen: [...this.seen].sort((a, b) => a - b), n: SCENES.length, seconds: this.seconds, lengths: [...this.lengths], held: this.held }),
+      lengths: (pace) => sceneLengths(this.ctx(), pace ?? this.clock.rate), clicks: () => sceneClicks(this.ctx()),
+      start: () => this.start(), next: () => this.next(), jump: (i) => this.jump(i), reset: () => this.reset(),
+      // scene i's end, waiting for the person, as Next would leave it; scene i's still (the slideshow's picture)
+      at: (i) => { this._stop(); this.i = i; this.seen.add(i); this.mode = 'waiting'; this._redraw(); }, still: (i) => this.still(i) };
+  }
 
-  // the first frame, until the person or the tour moves on: scene 1's start (an empty screen) where the
-  // tour will play by itself — its first frame then is the one already shown; scene 1's still under reduced motion
+  // setPace: the pauses and the pointer's travel from now on (the pauses under way too); the start button's length follows
+  setPace(x) { const was = this.clock.rate; this.clock.setRate(x); if (this.clock.rate !== was) this._measure(); }
+
+  // the first frame, before it starts: scene 1's opening — an empty screen, no pointer
   _first() {
-    if (this.reduced.matches) { this.still(0, false); return; }
     this.i = 0;
     this.stage.render(BASE, true);
     this._ptrAt(null);
@@ -611,14 +668,12 @@ class Tour {
       tick: (ms) => tour.clock.sleep(ms, true), // the drawing's own rhythm: as composed
       ptrAt: (k) => tour._ptrAt(k),
       ptrHide: () => tour.ptr.classList.remove('on'), // it fades out where it is
-      untag() { // a dialog opened over where it was: the word goes at once
-        const el = tour.tagEl;
-        clearTimeout(tour._tagT);
-        el.style.transition = 'none'; el.classList.remove('on'); void el.offsetWidth; el.style.transition = '';
-      },
+      untag: () => tour._untag(), // a dialog opened over where it was: the word goes at once
+      // …and when what the click made shows where the word is (a review's results, a window over the page)
+      untagOver: (keys) => { const b = st.box(tour.tagEl); if (b && keys.some((k) => overlaps(b, st.clearOf(k)))) tour._untag(); },
       pulse: (from, to, ms) => st.pulse(from, to, ms),
       flash: (k) => st.flash(k),
-      async move(k, ms = 600, at) {
+      async move(k, ms = MOVE_MS, at) {
         const to = st.point(k, at), from = tour._ptr || to;
         tour.ptr.classList.add('on');
         tour._ptr = to;
@@ -627,20 +682,22 @@ class Tour {
         tour.ptr.animate([{ transform: a }, { transform: b }], { duration: ms * tour.clock.rate, easing: 'cubic-bezier(0.45, 0, 0.2, 1)' });
         await tour.clock.sleep(ms);
       },
-      async press(k, tag) {
-        const el = st.k(k), right = el ? el.getBoundingClientRect().right - st.el.getBoundingClientRect().left : null;
-        tour._tag(tag, /right-click/i.test(tag), right); // a menu opens below-right of a right-click: its word goes the other way
+      // press(k, word, clear): the click on part k, its word beside the pointer — clear of the part, of what is typed,
+      // and of what the click makes appear (clear: Stage.clearOf's names)
+      async press(k, tag, clear = []) {
+        const el = st.k(k);
+        tour._tag(tag, k, clear);
         tour.ptr.classList.add('down');
         el?.classList.add('press');
-        await tour.clock.sleep(220, true);
+        await tour.clock.sleep(PRESS_MS, true);
         el?.classList.remove('press');
         tour.ptr.classList.remove('down');
       },
-      async hold(k) {
-        tour._tag('Press and hold');
+      async hold(k, clear = []) {
+        tour._tag('Press and hold', k, clear);
         tour.ptr.classList.add('hold');
         st.k(k)?.classList.add('press');
-        await tour.clock.sleep(560, true);
+        await tour.clock.sleep(HOLD_MS, true);
         st.k(k)?.classList.remove('press');
         tour.ptr.classList.remove('hold');
       },
@@ -660,34 +717,40 @@ class Tour {
     el.classList.add('on');
   }
 
-  // the word for what the pointer does, beside it, inside the stage
-  _tag(text, away = false, right = null) {
-    const p = this._ptr || { x: 0, y: 0 }, el = this.tagEl, W = this.stage.el.clientWidth, H = this.stage.el.clientHeight;
+  // The word for what the pointer does, beside it, inside the stage: below
+  // and right of it where that is clear, else the nearest side that is —
+  // never over the part it presses, over what is typed or its caret, over
+  // what the click makes appear (clear), or over the pointer (Stage.tagSpot)
+  _tag(text, k, clear = []) {
+    const p = this._ptr || { x: 0, y: 0 }, el = this.tagEl, st = this.stage;
     el.textContent = text;
     const w = el.offsetWidth || 80, h = el.offsetHeight || 18;
-    let x = away ? p.x - w - 10 : p.x + 14, y = away ? p.y - h - 6 : p.y + 14;
-    if (x + w > W - 4) x = p.x - w - 10;
-    if (x < 4) x = Math.min(W - w - 4, p.x + 14);
-    if (y + h > H - 4) y = p.y - h - 8;
-    if (y < 4 && away) { y = 2; x = Math.min(W - w - 4, (right ?? p.x + 10) + 6); } // at the top edge (a tab): beside it, clear of the menu below
-    else if (y < 4) y = p.y + 14;
+    const cl = clear.map((c) => st.clearOf(c)).filter(Boolean);
+    const hard = [st.box(st.k(k), true), ...st.typedBoxes(), ...cl.filter((b) => b.hard)].filter(Boolean), soft = cl.filter((b) => !b.hard);
+    const { x, y } = st.tagSpot(p, w, h, hard, soft);
     Object.assign(el.style, { left: `${x}px`, top: `${y}px` });
     el.classList.add('on');
     clearTimeout(this._tagT);
     this._tagT = setTimeout(() => el.classList.remove('on'), 900 * this.clock.rate);
   }
 
+  _untag() {
+    const el = this.tagEl;
+    clearTimeout(this._tagT);
+    el.style.transition = 'none'; el.classList.remove('on'); void el.offsetWidth; el.style.transition = '';
+  }
+
   // ---- showing a scene ----
   _caption() {
-    const s = SCENES[this.i], c = this.ctx();
+    const s = SCENES[this.i], c = this.ctx(), idle = this.mode === 'idle';
     const title = (c.phone && s.titlePhone) || s.title;
-    this.root.querySelector('.tour-cap .step').textContent = `Step ${this.i + 1} of ${SCENES.length}`;
-    this.root.querySelector('.tour-cap p').innerHTML = `<b>${title}.</b> ${s.cap(c)}`; // (its height is reserved: _reserve)
+    this.root.querySelector('.tour-cap .step').textContent = idle ? `${SCENES.length} steps` : `Step ${this.i + 1} of ${SCENES.length}`;
+    this.root.querySelector('.tour-cap p').innerHTML = idle ? INTRO() : `<b>${title}.</b> ${s.cap(c)}`; // (its height is reserved: _reserve)
     this.root.querySelectorAll('.steps .st').forEach((b, j) => {
       const sj = SCENES[j];
       b.setAttribute('aria-label', `Step ${j + 1}: ${(c.phone && sj.titlePhone) || sj.title}`);
       b.classList.toggle('seen', this.seen.has(j));
-      if (j === this.i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+      if (j === this.i && !idle) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
     });
     this._controls();
   }
@@ -697,48 +760,64 @@ class Tour {
   // grid cell as the one shown, so the height follows the width in the same
   // frame (measured by script, a new width showed the old height for a frame).
   _reserve() {
-    const c = this.ctx();
-    this.root.querySelectorAll('.tour-cap .ghost').forEach((g, i) => {
-      const s = SCENES[i];
-      g.innerHTML = `<b>${(c.phone && s.titlePhone) || s.title}.</b> ${s.cap(c)}`;
-    });
+    const c = this.ctx(), gs = this.root.querySelectorAll('.tour-cap .ghost');
+    gs[0].innerHTML = INTRO();
+    SCENES.forEach((s, i) => { gs[i + 1].innerHTML = `<b>${(c.phone && s.titlePhone) || s.title}.</b> ${s.cap(c)}`; });
   }
 
+  // The one button under the stage, in the same place throughout: Start, then
+  // Next — quiet while a scene plays, the accent's breathing edge while it
+  // waits for the person — then the way on to the working parts. It keeps the
+  // width of its longest words, so nothing beside it moves.
   _controls() {
-    const play = this.root.querySelector('[data-play]');
-    const reduced = this.reduced.matches;
-    play.hidden = reduced;
-    const [icon, word] = this.mode === 'playing' ? ['pause', 'Pause'] : this.mode === 'ended' ? ['refresh', 'Replay'] : ['play', 'Play'];
-    // (the button keeps the width of its longest word: the markers beside it never move)
-    play.querySelector('.ic').innerHTML = iconSvg(icon, { size: 16 });
-    play.querySelector('.lbl > span').textContent = word;
-    play.setAttribute('aria-label', word); // (a phone shows the glyph alone)
-    const next = this.root.querySelector('[data-next]'), off = this.mode === 'playing' || this.i >= SCENES.length - 1;
-    next.style.visibility = off ? 'hidden' : '';
-    next.tabIndex = off ? -1 : 0;
-    const end = this.root.querySelector('.tour-end');
-    end.hidden = !(this.i === SCENES.length - 1 && this.mode !== 'playing');
+    const r = this.root, reduced = this.reduced.matches, next = r.querySelector('[data-next]'), n = this.seconds;
+    r.dataset.mode = this.mode; // (where it stands, for the page's own tests: idle | playing | waiting, at scene data-at)
+    r.dataset.at = String(this.i);
+    const start = reduced ? `Start the showcase, ${SCENES.length} steps` : `Start the ${n}-second showcase`;
+    const word = this.mode === 'idle' ? start : this.mode === 'waiting' && this.i === LAST ? 'See the working parts' : 'Next';
+    next.querySelector('.now').textContent = word;
+    next.querySelector('.gh').textContent = start;
+    const playing = this.mode === 'playing';
+    next.classList.toggle('primary', !playing);
+    if (playing) next.setAttribute('aria-disabled', 'true'); else next.removeAttribute('aria-disabled');
+    // (the breathing edge: waiting for the person after a scene; not before the start, never under reduced motion — CSS)
+    if (this.mode === 'waiting') next.dataset.wait = ''; else delete next.dataset.wait;
+    const end = this.mode === 'waiting' && this.i === LAST;
+    // (the skip and the end's panel share one box, the larger of the two: nothing under them moves at the end)
+    r.querySelector('.tour-end').classList.toggle('off', !end);
+    r.querySelector('.tour-foot .skip').classList.toggle('off', end);
     const c = this.ctx();
-    end.querySelector('[data-ways]').innerHTML = framed
+    r.querySelector('.tour-end [data-ways]').innerHTML = framed
       ? (c.phone
         ? 'Or tap its button in the top bar — the agent’s glyph, beside settings. No button there? Workspace agents aren’t set up for you yet: an admin turns them on.'
         : 'Or use the <b>workspace agent</b> chip in the top bar, or <kbd>Ctrl+J</kbd> (<kbd>⌘J</kbd> on a Mac). No chip there? Workspace agents aren’t set up for you yet: an admin turns them on.')
-      : 'Open it from your workspace: the <b>workspace agent</b> chip in the top bar, or <kbd>Ctrl+J</kbd> (<kbd>⌘J</kbd> on a Mac). In the xbin app, it has a button of its own at the end of each bar.';
+      : 'Open your agent from your workspace: the <b>workspace agent</b> chip in the top bar, or <kbd>Ctrl+J</kbd> (<kbd>⌘J</kbd> on a Mac). In the xbin app, it has a button of its own at the end of each bar.';
   }
 
-  // still(i): scene i's end, as a picture (the slideshow, reduced motion, a jump while paused)
-  still(i, mark = true) {
+  // still(i): scene i as a picture, waiting for the person (reduced motion's slideshow)
+  still(i) {
     this._stop();
-    this.i = Math.max(0, Math.min(SCENES.length - 1, i));
-    if (mark) this.seen.add(this.i);
-    const end = this.mode === 'ended' && this.i === SCENES.length - 1; // the end frame: the workspace at rest
-    const S = end ? this._ends[this.i] : this._stills[this.i];
+    this.i = Math.max(0, Math.min(LAST, i));
+    this.seen.add(this.i);
+    this.mode = 'waiting';
+    const S = this._stills[this.i];
     this.stage.render(S, true);
     this.stage.el.classList.add('instant'); // a still: the pointer lands, it doesn't fade in
-    this._ptrAt(end ? null : S.ptr);
+    this._ptrAt(S.ptr);
     void this.stage.el.offsetWidth;
     this.stage.el.classList.remove('instant');
-    if (!(this.mode === 'ended' && this.i === SCENES.length - 1)) this.mode = 'still';
+    this._caption();
+    if (this.i === LAST) this._said('ended');
+  }
+
+  // the frame the tour is on, drawn again (a new width, the other drawing, after the harness drew another)
+  _redraw() {
+    if (this.mode === 'idle') return this._first();
+    if (this.mode === 'playing') return this.play(this.i);
+    if (this.reduced.matches) return this.still(this.i);
+    const S = this._ends[this.i];
+    this.stage.render(S, true);
+    this._ptrAt(this.i === LAST ? null : S.ptr);
     this._caption();
   }
 
@@ -748,56 +827,61 @@ class Tour {
     for (const a of this.stage.el.getAnimations({ subtree: true })) a.cancel();
   }
 
-  // play(from): the scenes from `from` to the end, each going on from where the one before it ended
-  async play(from = 0) {
-    if (this.reduced.matches) return this.still(from);
-    this._stop();
-    this.started = true;
+  _said(what) { this.root.dispatchEvent(new CustomEvent('welcome-tour', { bubbles: true, detail: { what } })); }
+
+  // play(i, on): scene i, and then wait for the person. On goes on from the
+  // frame on the stage (Next after the scene before it ended); otherwise the
+  // scene starts from its first frame, the pointer fading in at its place (a
+  // jump, Back, Replay).
+  async play(i, on = false) {
+    if (this.reduced.matches) return this.still(i);
+    if (on) { this.clock.cancel(); this.clock = new Clock(this.clock.rate); } else this._stop();
+    this.i = Math.max(0, Math.min(LAST, i));
+    this.seen.add(this.i);
     this.mode = 'playing';
     const run = this.clock;
-    this.held = !this.visible || document.hidden;
+    this.held = this._out();
     this._sync();
+    if (!on) {
+      const start = this.i ? this._ends[this.i - 1] : BASE;
+      this.stage.render(start, true);
+      this._ptrAt(this.i ? start.ptr : null);
+    }
+    this._caption();
     try {
-      for (let i = from; i < SCENES.length; i++) {
-        this.i = i;
-        this.seen.add(i);
-        if (i === from) { // a start or a jump: that scene's first frame, the pointer fading in at its place
-          const start = i ? this._ends[i - 1] : BASE;
-          this.stage.render(start, true);
-          this._ptrAt(i ? start.ptr : null);
-        }
-        this._caption();
-        await SCENES[i].run(this.t, this.ctx());
-        if (run !== this.clock) return; // jumped away meanwhile
-        this.stage.render(this._ends[i]); // where it ends, exactly
-      }
-      this.mode = 'ended';
-      this.ptr.classList.remove('on');
-      this._caption();
+      await SCENES[this.i].run(this.t, this.ctx());
     } catch (e) {
       if (e !== CANCEL) throw e;
+      return;
     }
+    if (run !== this.clock) return; // moved elsewhere meanwhile
+    this.stage.render(this._ends[this.i]); // where it ends, exactly
+    this.mode = 'waiting';
+    if (this.i === LAST) this.ptr.classList.remove('on'); // the end frame: the workspace at rest
+    this._caption();
+    if (this.i === LAST) this._said('ended');
   }
 
-  // by itself, once: when the fonts are in and the first frame is painted, if it is still in sight and untouched
-  _autostart() {
-    if (this._auto) return;
-    this._auto = this.ready.then(() => {
-      this._auto = null;
-      if (this.visible && !this.started && !this.reduced.matches && !document.hidden) this.play(0);
-    });
+  // the person's controls
+  start() { if (this.mode === 'idle') this.play(0); }
+  next() {
+    if (this.mode === 'idle') return this.start();
+    if (this.mode !== 'waiting') return; // (Next is quiet while a scene plays)
+    if (this.i < LAST) return this.play(this.i + 1, true);
+    this._said('on'); // after the last scene: the way on, to the working parts
   }
+  // a step marker, Back, Home and End, Replay: that scene from its start
+  jump(i) { this.play(Math.max(0, Math.min(LAST, i))); }
+  // stopped, at its first frame (the page shows the working parts instead)
+  reset() { this._stop(); this.mode = 'idle'; this._untag(); this._first(); }
 
-  // the person's Pause and Play
-  pause() { if (this.mode === 'playing') { this.mode = 'paused'; this._sync(); this._controls(); } }
-  resume() { if (this.mode === 'paused') { this.mode = 'playing'; this._sync(); this._controls(); } }
+  // out of sight (the tile, the tab, the stage scrolled away): a playing scene waits and goes on when it is seen again
+  _out() { return document.hidden || !this.visible; }
+  _autoPause() { this.held = this._out(); this._sync(); }
 
-  // out of sight (the tile, the tab, the stage scrolled away): the tour waits and goes on when it is
-  // seen again — its own hold, apart from the person's Pause, so their button never changes under them
-  _autoPause(hidden) { this.held = !!hidden; this._sync(); }
-
-  // time and motion run only while the tour plays and is seen
+  // time and motion run only while a scene plays and is seen
   _sync() {
+    this.root.dataset.held = this.held ? 'held' : '';
     const run = this.mode === 'playing' && !this.held;
     if (run === !this.clock.paused) return;
     if (run) {
@@ -809,77 +893,56 @@ class Tour {
     }
   }
 
-  // a step marker, an arrow key: that scene — played when the tour is playing, else its still
-  jump(i) {
-    i = Math.max(0, Math.min(SCENES.length - 1, i));
-    this.started = true; // the person took the tour in hand: it never starts again by itself
-    if (this.mode === 'playing') { this.play(i); return; }
-    this.mode = 'still';
-    this.still(i);
-  }
-
   _wire() {
     const r = this.root;
-    r.querySelector('[data-play]').addEventListener('click', () => {
-      if (this.mode === 'playing') this.pause();
-      else if (this.mode === 'paused') this.resume();
-      else if (this.mode === 'ended') this.play(0);
-      else this.play(this.i);
-    });
-    r.querySelector('[data-next]').addEventListener('click', () => this.jump(this.i + 1));
+    r.querySelector('[data-next]').addEventListener('click', () => this.next());
+    r.querySelector('[data-replay]').addEventListener('click', () => this.jump(0));
+    r.querySelector('[data-skip]').addEventListener('click', () => this._said('skip'));
     r.querySelectorAll('.steps .st').forEach((b) => b.addEventListener('click', () => this.jump(Number(b.dataset.step))));
-    r.addEventListener('keydown', (e) => {
-      if (e.target.closest('.tour-end')) return;
-      const k = e.key, n = SCENES.length;
-      const to = k === 'ArrowRight' ? this.i + 1 : k === 'ArrowLeft' ? this.i - 1 : k === 'Home' ? 0 : k === 'End' ? n - 1 : null;
-      if (to == null || e.altKey || e.ctrlKey || e.metaKey) return;
+    // the keys, anywhere on the page while it shows the showcase: → and Space go on as Next does, ← back a
+    // scene, Home and End; a button keeps its own Space and Enter
+    document.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || !this.root.offsetParent) return;
+      const tg = e.target, onButton = tg.closest?.('button, a, input, select, textarea, [contenteditable]');
+      if (tg.closest?.('welcome-notes, .tour-end')) return;
+      const k = e.key;
+      if (k === 'ArrowRight' || (k === ' ' && !onButton)) { e.preventDefault(); this.next(); return; }
+      if (this.mode === 'idle') return;
+      const to = k === 'ArrowLeft' ? this.i - 1 : k === 'Home' ? 0 : k === 'End' ? LAST : null;
+      if (to == null || to < 0) return;
       e.preventDefault();
-      this.started = true;
-      if (this.mode === 'playing') this.pause();
-      this.mode = 'still';
-      this.still(to);
-      r.querySelector(`.steps .st[data-step="${this.i}"]`)?.focus();
+      this.jump(to);
     });
     r.querySelector('[data-open-agent]')?.addEventListener('click', () => {
       // the shell opens the dock as its chip would: nothing is typed or granted (D278)
       window.parent.postMessage({ type: 'xbin:open-agent' }, '*');
     });
-    // plays once, by itself, when the stage is mostly in view
-    // (a frame that isn't shown — another screen, a closed tile — reports no intersection at all)
-    const io = new IntersectionObserver((es) => {
-      for (const e of es) {
-        const ratio = e.isIntersecting ? e.intersectionRatio : 0;
-        this.visible = ratio >= 0.55;
-        if (this.visible && !this.started && !this.reduced.matches && !document.hidden) this._autostart();
-        else if (ratio < 0.25) this._autoPause(true);
-        else if (this.visible) this._autoPause(document.hidden);
-      }
-    }, { threshold: [0, 0.25, 0.55, 0.8] });
-    io.observe(this.stage.el);
-    document.addEventListener('visibilitychange', () => this._autoPause(document.hidden || !this.visible));
-    this.reduced.addEventListener?.('change', () => { if (this.reduced.matches) { this.mode = 'still'; this.still(this.i); } else this._controls(); });
-    // a new width: the other drawing (phone ↔ desktop), or the same one placed again
+    // out of sight, a scene waits: a frame that isn't shown (another screen, a closed tile, the working parts in its
+    // place) reports no intersection at all
+    this.visible = true;
+    new IntersectionObserver((es) => {
+      for (const e of es) { this.visible = e.isIntersecting && e.intersectionRatio >= 0.25; this._autoPause(); }
+    }, { threshold: [0, 0.25, 0.5] }).observe(this.stage.el);
+    document.addEventListener('visibilitychange', () => this._autoPause());
+    this.reduced.addEventListener?.('change', () => {
+      if (this.mode !== 'idle') { if (this.reduced.matches) this.still(this.i); else this._redraw(); }
+      this._controls();
+    });
+    // a new width: the other drawing (phone ↔ desktop), or the same one placed again; a hidden tour (width 0) is left be
     let width = this.root.clientWidth;
     new ResizeObserver(() => {
-      if (this.root.clientWidth === width) return;
-      width = this.root.clientWidth;
+      const w = this.root.clientWidth;
+      if (w === width || !w) return;
+      width = w;
       const swapped = this._layout();
       this._reserve();
-      if (this.mode === 'playing' && swapped) this.play(this.i);
-      else if (!this.started && this.mode === 'still') this._first();
-      else if (swapped || (this.mode !== 'playing' && this.mode !== 'paused')) this.still(this.i, false); // paused mid-scene in the other drawing: its still
+      if (swapped) this._measure();
+      if (this.mode !== 'playing' || swapped) this._redraw();
     }).observe(this.root);
   }
 }
 
-export const tour = new Tour(document.querySelector('#tour'));
+// two boxes in the stage's px overlap
+const overlaps = (a, b) => !!a && !!b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
 
-// The way on to the app, for a phone's browser inside the shell: settings → add a device there has "Open the xbin
-// app on this phone" (D276). Never in the app itself, which shows this page bare, and not on a desk (D278).
-const onPhone = document.getElementById('onphone');
-if (onPhone) {
-  const mq = matchMedia('(pointer: coarse) and (max-width: 820px)');
-  const show = () => { onPhone.hidden = !(framed && mq.matches); };
-  mq.addEventListener('change', show);
-  show();
-}
+export const tour = new Tour(document.querySelector('#tour'));
