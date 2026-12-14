@@ -62,7 +62,7 @@ func (m *Manager) personLimit(p auth.Principal) int {
 // admitSession is the limits' answer to o's new session on tile: nil, or
 // the refusal wrapped in errLimit (the API's 409; a terminal socket's 400).
 func (m *Manager) admitSession(o *openOpts, tile string) error {
-	if r := m.limitRefusal(o.userID, o.homeKey, tile); r != nil {
+	if r := m.limitRefusal(o.userID, o.homeKey, tile, nil); r != nil {
 		return fmt.Errorf("%w%w", r, errLimit)
 	}
 	return nil
@@ -73,14 +73,24 @@ func (m *Manager) admitSession(o *openOpts, tile string) error {
 // opens one (a workspace agent's start, which then looks at its own
 // finished sessions: D321). The open itself judges again (admitSession).
 func (m *Manager) SessionRefusal(p auth.Principal, tile string) *sesslimits.Refusal {
-	return m.limitRefusal(p.UserID, HomeKey(p), tile)
+	return m.limitRefusal(p.UserID, HomeKey(p), tile, nil)
 }
 
-// limitRefusal counts homeKey's sessions against what applies to userID
-// opening one on tile.
-func (m *Manager) limitRefusal(userID, homeKey, tile string) *sesslimits.Refusal {
+// SessionRefusalAfter is SessionRefusal once p's sessions on the tiles of
+// more are open too: a plan's start line, judged with the starts the lines
+// before it would open (D329).
+func (m *Manager) SessionRefusalAfter(p auth.Principal, tile string, more []string) *sesslimits.Refusal {
+	return m.limitRefusal(p.UserID, HomeKey(p), tile, more)
+}
+
+// limitRefusal counts homeKey's sessions — and as many more on the tiles
+// of more — against what applies to userID opening one on tile.
+func (m *Manager) limitRefusal(userID, homeKey, tile string, more []string) *sesslimits.Refusal {
 	caps := m.capsFor(userID, tile)
 	all := m.OpenSessions() // (never under m.mu below: the broker's answers take the users store's lock)
+	for _, t := range more {
+		all = append(all, OpenSession{HomeKey: homeKey, Tile: t})
+	}
 	person, inOrg := 0, 0
 	orgOf := map[string]string{}
 	for _, s := range all {

@@ -496,6 +496,15 @@ func (s *Server) apiPlanNew(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, err.Error(), delegationDocs)
 		return
 	}
+	// a start line that would meet a limit on open sessions — with the sessions the start lines before it would
+	// open — is said before anything is in front of the person, as a single start's dry run says it (D321, D329):
+	// the dry run with its code and words, a proposal refused with them
+	limit, limitLines := s.planLimitRefusal(a.p, ops)
+	if limit != "" && !in.DryRun {
+		WriteJSON(w, http.StatusConflict, map[string]any{"error": fmt.Sprintf("line %s of the plan can't start now: %s. Nothing was proposed", joinInts(limitLines), limit),
+			"refusal": "limit", "lines": limitLines, "docs": delegationDocs})
+		return
+	}
 	if in.DryRun {
 		// what proposing it would answer, line for line (the same redaction: an agent reads of a line it can't
 		// apply, or that is an admin's, xbind's sentence and no more) — so an agent that looks before it files
@@ -504,10 +513,17 @@ func (s *Server) apiPlanNew(w http.ResponseWriter, r *http.Request) {
 			items[i].N = i + 1
 		}
 		dry := s.setFor(a, delegation.ChangeSet{User: a.user, Agent: a.p.Agent, Title: in.Title, Items: items, Plan: true, Session: a.p.AgentSession, State: delegation.SetProposed})
-		WriteJSON(w, http.StatusOK, struct {
+		out := struct {
 			delegation.ChangeSet
-			DryRun bool `json:"dryRun"`
-		}{dry, true})
+			DryRun      bool   `json:"dryRun"`
+			Refusal     string `json:"refusal,omitempty"`     // a start line meets a limit on open sessions: the words
+			RefusalCode string `json:"refusalCode,omitempty"` // …and the code, "limit" (D329)
+			LimitLines  []int  `json:"limitLines,omitempty"`  // …and which lines
+		}{ChangeSet: dry, DryRun: true}
+		if limit != "" {
+			out.Refusal, out.RefusalCode, out.LimitLines = limit, "limit", limitLines
+		}
+		WriteJSON(w, http.StatusOK, out)
 		return
 	}
 	cs, err := s.Delegation.NewChangeSet(delegation.ChangeSet{User: a.user, Agent: a.p.Agent, Title: in.Title, Items: items, Plan: true, Session: a.p.AgentSession, Replaces: replaces})
@@ -608,6 +624,18 @@ func cmpOr(vs ...string) string {
 		}
 	}
 	return ""
+}
+
+// joinInts is "2", "2 and 3", "2, 3 and 4".
+func joinInts(ns []int) string {
+	parts := make([]string, len(ns))
+	for i, n := range ns {
+		parts[i] = strconv.Itoa(n)
+	}
+	if len(parts) < 2 {
+		return strings.Join(parts, "")
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
 // errorOf is a refused internal call's error text.

@@ -1176,7 +1176,9 @@ func (h wsHTTP) propose(ctx context.Context, sid, path, title string, items []xb
 func (h wsHTTP) DescribePlan(ctx context.Context, sid, title string, items []xbin.Change) (wsChangeSet, error) {
 	var out struct {
 		wsChangeSet
-		DryRun bool `json:"dryRun"`
+		DryRun      bool   `json:"dryRun"`
+		Refusal     string `json:"refusal"`
+		RefusalCode string `json:"refusalCode"`
 	}
 	if err := h.json(ctx, sid, http.MethodPost, "/api/xbin/delegate/plans", map[string]any{"title": title, "items": items, "dryRun": true}, &out); err != nil {
 		if wsNoDryRun(err) {
@@ -1187,6 +1189,9 @@ func (h wsHTTP) DescribePlan(ctx context.Context, sid, title string, items []xbi
 	if !out.DryRun && out.ID != "" { // an xbind that read past the field proposed it: withdrawn
 		_ = h.json(ctx, sid, http.MethodDelete, "/api/xbin/delegate/changesets/"+url.PathEscape(out.ID), nil, nil)
 		return wsChangeSet{}, errWsUnavailable
+	}
+	if out.RefusalCode == "limit" { // a start line would meet a limit on open sessions: what its proposal would answer (D329)
+		return wsChangeSet{}, &xbin.DelegateError{Status: http.StatusConflict, Refusal: "limit", Message: out.Refusal}
 	}
 	return out.wsChangeSet, nil
 }

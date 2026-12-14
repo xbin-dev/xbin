@@ -103,6 +103,14 @@ func (s *Server) planStart(ctx context.Context, a planAgent, pv delegation.Chang
 	rec := &memWriter{header: http.Header{}, status: http.StatusOK}
 	s.handleAPI(rec, req)
 	if rec.status >= 300 {
+		// a limit on open sessions kept it from opening (the open's own code, D320): the line says so, so the
+		// conversation is told the way forward (D321, D329)
+		var e struct {
+			Refusal string `json:"refusal"`
+		}
+		if json.Unmarshal(rec.body.Bytes(), &e) == nil && e.Refusal == "limit" {
+			return rec.status, errorOf(rec), json.RawMessage(`{"cause":"limit"}`)
+		}
 		return rec.status, errorOf(rec), nil
 	}
 	var info struct{ ID string }

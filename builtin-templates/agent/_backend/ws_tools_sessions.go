@@ -489,7 +489,7 @@ func (ag *Agent) wsDecideEnd(ctx context.Context, s *wsSession, r *wsReq, ticket
 // then ask the person about theirs.
 const wsLimitWords = "your person has as many sessions open as one person may (terminals and coding-agent sessions together), so a new tile agent can't start. " +
 	"Look with sessions, end the tile agents you started whose work is reported and that nothing more is planned for (session_end), then start it again. " +
-	"Ask your person about their own sessions only if yours aren't enough"
+	"If yours aren't enough, a session your person opened is theirs: file one session_end naming the ones you would end — they untick the ones they keep; don't ask which first"
 
 // wsLimitRefused: err, or a dry run's refusal d, is xbind's refusal of a
 // start for the session limit.

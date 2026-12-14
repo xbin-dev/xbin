@@ -318,6 +318,10 @@ type ChangeItem struct {
 	Inverse *ChangeOp `json:"inverse,omitempty"`
 	Result  string    `json:"result,omitempty"`
 	Error   string    `json:"error,omitempty"`
+	// Cause: of an agent.start line that failed, xbind's code for what kept
+	// its session from opening, where it has one — "limit": a limit on the
+	// person's open sessions (D320, D329).
+	Cause string `json:"cause,omitempty"`
 
 	// The fields below are a plan's (ChangeSet.Plan).
 
