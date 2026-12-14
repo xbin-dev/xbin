@@ -8,6 +8,8 @@
 // the workspace's live marks (D313: `live` — a brief that waits for you, a
 // tile agent starting, a research subagent at work, a card xbin works on).
 // The composer holds "/": xbin's own slash commands (D316) in its palette.
+// The transcript is read from its top (no `follow`): the summarised turns
+// are what a snapshot shows.
 //
 // The script opens the summary (the fold under the line).
 import { html, render, repeat, nothing } from '/vendor/xb-native.js';
@@ -47,7 +49,7 @@ function row(x) {
 const paint = () => render(!v ? nothing : html`
   <screen title="Main" style="scroll">
     <toolbar><button role="primary">1 needs you, 1 working</button><button icon="list">Sessions</button></toolbar>
-    <transcript follow>${repeat(v.rows, (x) => x.key, row)}</transcript>
+    <transcript>${repeat(v.rows, (x) => x.key, row)}</transcript>
     <composer value=${draft} placeholder="Reply, or ask for something else…" slash=${v.slash}
               @input=${(e) => { draft = e.value; paint(); }} @send=${() => { draft = ''; paint(); }}/>
   </screen>`);

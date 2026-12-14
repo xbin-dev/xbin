@@ -3,7 +3,7 @@
     {"k":"r.0.0","t":"button","p":{"role":"primary","label":"1 needs you, 1 working"}},
     {"k":"r.0.1","t":"button","p":{"icon":"list","label":"Sessions"}}
   ]},
-  {"k":"r.1","t":"transcript","p":{"follow":true},"c":[
+  {"k":"r.1","t":"transcript","c":[
     {"k":"r.1.0:m1","t":"message","p":{"role":"user","text":"Make me a bookkeeping tile, and set the company name.","sender":"About Books","muted":true}},
     {"k":"r.1.0:r9","t":"thinking","p":{"text":"The person named no legal form.","seconds":2,"muted":true}},
     {"k":"r.1.0:m9","t":"message","p":{"role":"assistant","markdown":true,"text":"Noted: **Acme Ltd**. The tile’s settings take a company name, a currency and the first month of the books.","muted":true,"tokens":[

@@ -68,6 +68,9 @@ import XbinRendererModel
     }
 
     @Test func everyFixture() throws {
+        // the live mark's line (D324) drawn still, as under the UI tests: a moving one is caught wherever it happens
+        // to be — off the edge at its first frame — and two runs would differ
+        UserDefaults.standard.set(true, forKey: "XbinUITesting")
         let set = try #require(XbinFixtures.locate(from: #filePath), "native/fixtures not found")
         let names = try set.names()
         #expect(!names.isEmpty)
