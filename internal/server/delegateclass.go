@@ -305,6 +305,10 @@ var delegateClasses = map[string]delegateRow{
 	// delegateterm.go; each session's tile is judged by the handler)
 	"GET /delegate/term-sessions":      dRead(),
 	"POST /delegate/term-sessions/end": dAct().judged(dryEnd),
+	// xbin's own words to a tile agent this agent started, after a failure
+	// or to say where it stands — no approval: none of the agent's words go
+	// (D334, delegatenudge.go; the session's tile judged by the gate)
+	"POST /delegate/term-sessions/{id}/nudge": dAct().on(bySession).judged(dryNudge),
 	// what a start would resolve to on a tile; whether the session's model
 	// satisfies some orgs' rules; taint for what the agent took in elsewhere
 	"GET /delegate/start-defaults":        dRead().on(byTileQuery),

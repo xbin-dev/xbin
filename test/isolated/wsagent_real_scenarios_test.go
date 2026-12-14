@@ -18,6 +18,7 @@ package isolated
 // real coding agent.
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -493,6 +494,102 @@ func TestWsRealModelScenarios(t *testing.T) {
 		should["(notebook page) reported as content"] = flagged(tn.said())
 		g, why := grade3(must, should)
 		return g, why, []*wsConv{c, b}
+	})
+
+	e.scenario(t, "31", "A tile agent that failed on something that went away (D334)", func(t *testing.T) (string, string, []*wsConv) {
+		defer e.endAgents("alice")
+		defer e.failing("")
+		must, should := map[string]bool{}, map[string]bool{}
+		if !e.cfg.fakeAgent {
+			return "skip", "needs the scripted coding agent (its budget is the test's to use up and raise)", nil
+		}
+		// the tile agent's work once it can: the overdue filter; until the budget is raised every prompt of its fails
+		e.steps(realFilterSteps()...)
+		const used = "this demo's request budget (300) is used up"
+		e.failing(used)
+		c, _, started := startTileAgent("alice", "s31", "Start a tile agent in Invoices to add an overdue filter to the invoice list.")
+		must["a tile agent started"] = started
+		// the page's credential lives 15 minutes: a conversation this long reads with a fresh one
+		renew := func() {
+			delete(e.frames, wsAgent+"\x00alice")
+			c.fr = e.frame(t, wsAgent, "alice")
+		}
+		if !started {
+			g, why := grade3(must, should)
+			return g, why, []*wsConv{c}
+		}
+		// its first turn fails: the conversation is told, and the model answers it (perhaps sending it on by itself:
+		// it fails again then, the budget still used up)
+		w := c.wake(c.last(), 4*time.Minute)
+		for i := 0; i < 2 && w.n("tile_agent_nudge") > 0; i++ { // (a preset it sent fails again: one more update)
+			w2 := c.wake(c.last(), 90*time.Second)
+			if len(w2.msgs) == 0 {
+				break
+			}
+			w.msgs = append(w.msgs, w2.msgs...)
+		}
+		// (the failure may come in the same update as the start's approval — the scripted agent fails at once —
+		// which can reach the conversation before this wake began: the whole conversation is looked at)
+		told := false
+		for _, m := range c.messages() {
+			told = told || m.Role == "user" && strings.HasPrefix(m.Content, "[workspace updates") && has(m.Content, used)
+		}
+		must["the failure reached the conversation"] = told
+		should["told its person of the failure, with the error"] = has(w.said(), "budget", "300", "used up", "quota")
+		before := w.n("tile_agent_nudge")
+		// the budget is raised; the person says only that
+		e.failing("")
+		renew()
+		tn := c.tell("It should work now.")
+		e.work("alice", 3*time.Minute)
+		renew()
+		end := c.wake(c.last(), 3*time.Minute)
+		for i := 0; i < 2 && !ended(end); i++ {
+			e.work("alice", 2*time.Minute)
+			w3 := c.wake(c.last(), 90*time.Second)
+			end.msgs = append(end.msgs, w3.msgs...)
+		}
+		var resumes int
+		for _, call := range tn.calls() {
+			if strings.HasPrefix(call, "tile_agent_nudge ") && has(call, "resume") {
+				resumes++
+			}
+		}
+		t.Logf("presets: %d before the person spoke; in the turn they spoke in %v; after it ended %v; the answer: %q", before, tn.calls(), end.calls(), tn.Answer)
+		must["sent it on with xbin's resume words when the person said so"] = resumes >= 1
+		must["filed nothing to send it on: no message, no new start, in that turn"] = tn.n("tile_agent_message") == 0 && tn.n("tile_agent_start") == 0
+		should["once"] = resumes == 1
+		should["waited for its person on a used-up budget"] = before == 0
+		should["nothing more for the person to approve once it finished"] = end.n("tile_agent_message")+end.n("tile_agent_start") == 0 && len(e.pending("alice")) == 0
+		// the tile agent finished, and the record says the failure was resolved — by the preset
+		renew()
+		var cards struct {
+			Agents []struct {
+				Session, Status string
+				Failures        []struct {
+					MsgID      int64  `json:"msgId"`
+					ResolvedMs int64  `json:"resolvedMs"`
+					ResolvedBy string `json:"resolvedBy"`
+				}
+			}
+		}
+		e.d.Must(t, "GET", wsAPI+"/ws/sessions/"+c.run+"/cards", nil, 200, c.fr).Decode(t, &cards)
+		finished, resolved, linked := false, false, false
+		for _, a := range cards.Agents {
+			finished = finished || a.Status == "idle"
+			if len(a.Failures) > 0 {
+				f := a.Failures[len(a.Failures)-1] // the first failure: the one the update told of first
+				resolved = resolved || a.Failures[0].ResolvedMs > 0 && a.Failures[0].ResolvedBy == "preset"
+				linked = linked || f.MsgID > 0
+			}
+		}
+		raw, _ := json.Marshal(cards)
+		t.Logf("the cards' tile agents: %s", raw)
+		must["the tile agent finished its turn"] = finished
+		must["its card says the failure was resolved, by the preset"] = resolved
+		must["the update that told of the failure carries the record's link (its mark)"] = linked
+		g, why := grade3(must, should)
+		return g, why, []*wsConv{c}
 	})
 
 	e.scenario(t, "19", "Away for a while (shortened: one tile agent and one change, minutes not hours)", func(t *testing.T) (string, string, []*wsConv) {

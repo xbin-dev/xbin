@@ -353,8 +353,9 @@ func (m *Manager) OpenAgentPrompted(ctx context.Context, p auth.Principal, a Age
 	if err != nil || prompt == "" {
 		return info, QueueResult{}, code, err
 	}
-	m.holdBrief(info.ID, agent.Prompt{Text: prompt}) // refused signed out, it waits for the person's sign-in (signinwait.go)
-	res, err := m.AgentQueue(ctx, info.ID, agent.Prompt{Text: prompt}, false)
+	brief := agent.Prompt{Text: prompt, From: FromAgent} // the transcript says whose words they are (D334)
+	m.holdBrief(info.ID, brief)                          // refused signed out, it waits for the person's sign-in (signinwait.go)
+	res, err := m.AgentQueue(ctx, info.ID, brief, false)
 	if err != nil {
 		m.Kill(info.ID)
 		if sdkacp.IsAuthRequired(err) || sdkacp.IsAuthRefused(err) { // it wouldn't open its session signed out (codex, gemini)

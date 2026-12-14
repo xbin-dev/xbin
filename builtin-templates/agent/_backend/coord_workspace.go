@@ -50,7 +50,9 @@ func init() {
 		Allow: []string{
 			"workspace_map", "tile_status", "tile_logs", "docs_search", "docs_read", "tile_api_doc",
 			"tile_call",
-			"tile_agent_brief", "tile_agent_start", "tile_agent_message", "tile_agent_status", "tile_agent_result", "tile_agent_cancel", "tile_agents",
+			"tile_agent_brief", "tile_agent_start", "tile_agent_message",
+			"tile_agent_nudge", // xbin's own words to a tile agent it started, unasked (ws_failures.go; D334)
+			"tile_agent_status", "tile_agent_result", "tile_agent_cancel", "tile_agents",
 			"research", "tile_create", "admin_propose", "admin_changes", "preview", "plan_propose",
 			"plan", "notebook_search", "notebook_read", "notebook_write", "notebook_edit", "notebook_archive",
 			"web_read",              // the web, through xbind (ws_tools_web.go; D239)
@@ -155,7 +157,11 @@ func wsDeliver(t *DB, run *Run) *coordUpdate {
 		fmt.Fprintf(&b, "request %d (%s): %s\n", r.ID, wsPlain(r.Title), strings.TrimSpace(r.Outcome))
 	}
 	for _, a := range agents {
-		b.WriteString(wsAgentLine(a) + "\n")
+		b.WriteString(wsAgentLine(a))
+		if a.Status == "idle" && !a.Waits {
+			b.WriteString(t.wsResolvedWords(a)) // its earlier failure is resolved (D334)
+		}
+		b.WriteString("\n")
 	}
 	return &coordUpdate{Text: strings.TrimRight(b.String(), "\n"), Meta: msgMeta{Origin: originWorkspace, Label: "workspace updates"},
 		Mark: func(msgID int64) {
@@ -164,6 +170,9 @@ func wsDeliver(t *DB, run *Run) *coordUpdate {
 			}
 			for _, a := range agents {
 				_, _ = t.q.Exec(`UPDATE ws_agents SET owed=0, wake=0, told=?, told_turn=?, refused='' WHERE id=?`, a.state(), a.Turn, a.ID)
+				if a.Status == "failed" {
+					t.wsFailureTold(a.ID, a.Turn, msgID) // the update's line carries the record's mark (D334)
+				}
 			}
 		}}
 }
@@ -193,7 +202,7 @@ func wsAgentState(a *wsAgentRow) string {
 	case a.Status == "starting":
 		return who + " is starting."
 	case a.Status == "failed":
-		return who + " failed" + wsLast(a) + ". Tell your person; tile_agent_result reads what it left, and whether it can be continued where it stopped."
+		return who + " failed" + wsLast(a) + ". " + wsFailedNext(a)
 	case a.Status == "stopped":
 		// xbind says a restart ended it when it keeps no record of its end: no transcript, nothing a resume reopens
 		return who + " was cut off by an xbin restart before it finished, and xbin kept no transcript of it: it can't be continued. What it changed in " + a.Tile + " stays. Tell your person, and offer to brief a new tile agent with what matters."

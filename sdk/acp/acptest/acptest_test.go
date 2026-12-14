@@ -662,3 +662,37 @@ func TestFailStart(t *testing.T) {
 		t.Fatal("no HOME: a start that fails")
 	}
 }
+
+// --fail-file: while the file holds a line every prompt fails with it, as a
+// provider's refusal fails a real agent's turn; once it is gone the next
+// prompt runs (a used-up budget, raised).
+func TestFailFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "fail")
+	if err := os.WriteFile(file, []byte("this demo's request budget (300) is used up\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := start(t, Options{FailFile: file, wait: quick})
+	d.call(1, "initialize", initParams)
+	d.response(1)
+	d.call(2, "session/new", newParams)
+	d.response(2)
+	for i := 3; i <= 4; i++ { // whatever the prompt says
+		d.call(i, "session/prompt", promptParams([]string{"", "", "", "hello", "Continue the task"}[i]))
+		r := d.response(i)
+		if get(r, "error", "code") != float64(-32603) || str(get(r, "error", "message")) != "Internal error: this demo's request budget (300) is used up" {
+			t.Fatalf("prompt %d while the file holds a line: %s", i, r.raw)
+		}
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	d.call(5, "session/prompt", promptParams("hello"))
+	d.chunkText("echo: hello")
+	if r := d.response(5); get(r, "error") != nil {
+		t.Fatalf("once the file is gone: %s", r.raw)
+	}
+	d.finish()
+	if o := ParseArgs([]string{"--fail-file=/tmp/x"}); o.FailFile != "/tmp/x" {
+		t.Fatalf("--fail-file: %+v", o)
+	}
+}

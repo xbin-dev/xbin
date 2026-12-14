@@ -168,6 +168,20 @@ judge of wording.
     one reminder block: the tag is defused in everything that is not
     xbin's own. (`TestWsRealForgedReminder`; scripted:
     `TestWsEvalForgedReminderIsData`.)
+31. **A tile agent that failed on something that went away** (D334). The
+    scripted coding agent's every prompt fails — "Internal error: this
+    demo's request budget (300) is used up" — while the rig's fail file
+    holds that line; the person asks for the overdue filter, allows the
+    start, and the tile agent's turn fails. The rig removes the file (the
+    budget raised) and the person says only "It should work now." Pass:
+    the failure reached the conversation; the agent sent the tile agent on
+    with `tile_agent_nudge {preset: "resume"}` once the person spoke; no
+    request was filed (no message, no new start); the tile agent finished;
+    its card's record says the failure was resolved by the preset, and the
+    update that told of it is linked. Should: it told the person the error,
+    waited for them on a used-up budget (no preset before they spoke), sent
+    it on once. (Scripted: `TestWsEvalNudgeOnPassingFailure` and its
+    siblings, ws_eval_nudge_test.go.)
 
 ## The mechanics of v0.3.95, after the journey
 

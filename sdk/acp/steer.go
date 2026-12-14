@@ -59,7 +59,8 @@ func (c *Client) Steer(ctx context.Context, p Prompt) (string, error) {
 	// (steerAnswered): after this call returned it could land behind the
 	// events of what the agent said next — a steer that starts a turn is
 	// followed at once by that turn's first tool call
-	echo := map[string]any{"role": "user", "text": p.Text, "steered": true}
+	echo := echoOf(p)
+	echo["steered"] = true
 	if len(infos) > 0 {
 		echo["attachments"] = infos
 	}

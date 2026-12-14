@@ -84,7 +84,7 @@ forwards them):
 |---|---|
 | reads, at the person's level | `GET /whoami`, `/components`, `/components/<path>`, `/tile-status`, `/tile-report`, `/logs`, `/alerts`, `/screens`, `/templates`, `/agent/providers`, `/term/sessions`, `/term/sessions/<id>`, `/limits/sessions/mine` (the session limits that apply to the person: what a refused start met, D320), `…/events`, `…/log`, `…/diff`, `/agent/history`, `/agent/history/<id>/events`, `/code/tree`, `/code/file`, `/delegate/tile` (§Where a tile stands), `/delegate/updates` (§Updates), and its own `/delegate/state`, `/delegate/approvals`, `/delegate/requests/<id>`, `/delegate/changesets[/<id>]` |
 | a tile's API | `/api/<tile>/…` where the person can read the tile: `GET`/`HEAD` freely; any other method needs the person's approval — except on a tile's declared MCP endpoint, where `initialize`, `ping` and `tools/list` are reads and every other POST is refused (§MCP tiles) |
-| acts | `POST /preview` (a picture of one tile, as the person: [preview.md](/docs/protocol/preview.md) — no approval; an act for the rate limit; past the person's running preview limit it waits its turn in the line and answers when drawn), `POST /term/sessions` (approval, or the person's preference), `POST /templates/new` (approval); on sessions **it opened**: `…/prompt`, `…/queue`, `DELETE …/queue[/<qid>]`, `…/cancel`, `DELETE /term/sessions/<id>`; asking: `POST`/`DELETE /delegate/requests…`, `POST`/`DELETE /delegate/changesets…`, `POST /delegate/plans`, `POST /delegate/accounts/lookup` (§A person's access); the web: `POST /delegate/web/fetch` (§Web and MCP: the person's approval of the URL when the conversation holds data); MCP tiles: `POST /delegate/mcp/call` (approval of each tool, §MCP tiles) |
+| acts | `POST /preview` (a picture of one tile, as the person: [preview.md](/docs/protocol/preview.md) — no approval; an act for the rate limit; past the person's running preview limit it waits its turn in the line and answers when drawn), `POST /term/sessions` (approval, or the person's preference), `POST /templates/new` (approval); on sessions **it opened**: `…/prompt`, `…/queue`, `POST /delegate/term-sessions/<id>/nudge` (xbin's own preset words, no approval: §Sending a tile agent on with xbin's words), `DELETE …/queue[/<qid>]`, `…/cancel`, `DELETE /term/sessions/<id>`; asking: `POST`/`DELETE /delegate/requests…`, `POST`/`DELETE /delegate/changesets…`, `POST /delegate/plans`, `POST /delegate/accounts/lookup` (§A person's access); the web: `POST /delegate/web/fetch` (§Web and MCP: the person's approval of the URL when the conversation holds data); MCP tiles: `POST /delegate/mcp/call` (approval of each tool, §MCP tiles) |
 | admin reads, only for an admin who opted in | `GET /grants`, `/bindings`, `/orgs` (without SSO group rules), `/limits` — answered as the person |
 | refused | everything else: `403 {error, refusal: "not-delegated", class}`. In particular: answering a tile agent's permission request or question, a session's options and restart, terminals, deleting or disabling tiles, code writes and pull requests, the account, devices and sign-in tickets, frame tokens and path tickets, view-as, a person's consents, tile stores, the admin API (the session limits a person governs among it: `GET`/`PUT /limits/sessions…`, D320), and every approval on this page |
 
@@ -658,6 +658,71 @@ POST /delegate/term-sessions/end  {ids: [1–64 ids], evenIfWorking?: true}
   `POST /delegate/plans` below); one that meets it at Apply carries
   `cause: "limit"` on its line.
 
+### Sending a tile agent on with xbin's words
+
+A tile agent's turn that fails — a provider's rate limit, a network error,
+a used-up quota — leaves its session open, at rest, status `error`. A
+message from the agent to a tile agent that acts without asking goes only
+with its person's approval of that text (D251), and that approval guards
+one thing: the agent's own words reaching a coding agent that acts on
+them. A **preset** carries none of them, so it needs no approval (D334):
+
+```
+POST /delegate/term-sessions/<id>/nudge  {preset: "resume" | "report",
+                                          dryRun?: true}
+         → {sent: true, preset, session, tile, turn, text}
+         (dryRun → {dryRun: true, allowed: true, preset, session, tile,
+          text}; nothing sent, nothing counted)
+```
+
+- **The body names a preset and nothing else**: any other key — a text, a
+  key in another case, a second `preset` — is `400 {refusal:
+  "nudge-body"}`, read one way only like every described body (D252). The
+  words are xbind's own:
+  - `resume` — only after a turn that stopped with an error: "Your last
+    turn stopped with an error. Its cause may be gone now. Continue the
+    task from where you stopped. If the same error comes back, stop and
+    say so." The error itself is not quoted: its text can echo what
+    somebody chose (a model's name, a path, a page a tool read), and a
+    preset goes unasked only because nobody's words but xbind's are in it.
+  - `report` — at rest, idle or after an error: "In a few lines, say what
+    is done, what is left, and what stopped you, if anything. Change
+    nothing for this."
+- **Whose**: only a session xbind's own record says this person's agent
+  opened — the rule an end follows without asking (§The person's open
+  sessions) — `403 {refusal: "not-own"}` otherwise; one the conversation
+  can't see, another person's, or one that ended is `404 {refusal:
+  "session"}`, all alike (an ended one is continued with a resume start,
+  which its person approves). The session's tile is judged as any call
+  that drives a session is: readable, in scope, its orgs' agent rules.
+- **Never instead of the person**: `409 {refusal: "waits"}` while a
+  permission request, a question or a sign-in waits for them; `409
+  {refusal: "working"}` while a turn runs, it starts, or a prompt is going
+  in; `409 {refusal: "not-failed"}` for `resume` when the last turn didn't
+  stop with an error; `403 {refusal: "nudge-off"}` while the person turned
+  presets off (agent preferences `nudge: false`, *Let my agent send its
+  tile agents on after a failure* in Preferences; on by default); and
+  every switch that stops the agent (the workspace's, a pause, no agent,
+  held) refuses it as any act. The conversation's taint holds as for a
+  message: a session on a model an org whose data the conversation holds
+  doesn't allow takes no preset either (`403 {refusal: "taint"}`).
+- **It can't loop**, by xbind's count, never the caller's: at most **two
+  `resume` in a row** for a session without a turn of its that ended well
+  — neither in an error nor cancelled — in between (`409 {refusal:
+  "resumed-twice"}`: "it stopped with an error again after being sent on
+  twice … tell <person>, with the error"), and at most **three presets a
+  session in any 30 minutes** (`429 {refusal: "nudge-limit"}` with
+  `Retry-After`). A preset whose prompt didn't go isn't counted.
+- **On the record**: an act, counted by the rate limit; its audit row
+  names the session (`sessions`) and the preset (`preset`), never the
+  words. The session's transcript echoes the prompt with `from: "agent"`
+  and `preset` (`message.delta` of role user): the Agent tab says the
+  person's workspace agent sent it, in xbin's words. Every prompt a
+  person's agent sends a session — its brief, a message, a follow-up —
+  carries `from: "agent"` the same way.
+- `GET /delegate/state` says `nudge: false` while the person turned presets
+  off (absent: on).
+
 ## Web and MCP
 
 A person's agent reads the web and uses MCP servers only through xbind
@@ -1120,7 +1185,11 @@ GET    /delegate/state          the person, their agent's page, or their
                                  never set, six hours) — their agent
                                  preference (D327; agents.md §Agent
                                  preferences), which the agent reads
-                                 here and can't change. takes: what an
+                                 here and can't change. nudge?: false
+                                 while the person turned off its
+                                 presets (D334; §Sending a tile agent
+                                 on with xbin's words; absent: on).
+                                 takes: what an
                                  approve and a Try again may carry beyond
                                  v0.3.84's — "seen-text" (seen.textLen),
                                  "seen-session" (a continue's seen.harness

@@ -79,6 +79,17 @@ func wsAgentTools() []coordTool {
 				"dry_run":  wsDryProp(),
 			})}},
 			Run: wsTool(wsReplacing(false, wsMessageTool))},
+		{Write: true, Spec: toolSpec{Type: "function", Function: funcDef{Name: "tile_agent_nudge",
+			Description: "Send a tile agent you started on with xbin's own words — no approval, since none of yours go: preset \"resume\" after its turn stopped with an error (xbin quotes the error and tells it to continue from where it stopped, and to stop and say so if the same error comes back), or \"report\" to have it say where it stands, changing nothing. " +
+				"Use resume once, by itself, when the error reads as passing — a rate limit, a network or provider error, \"try again\" — or after your person says the cause is fixed (a used-up quota or budget, a sign-in, a setting). " +
+				"Never for something the tile agent should do differently: that is tile_agent_message, which your person sees. If it fails the same way after being sent on, don't send it on again: tell your person, with the error. " +
+				"xbin refuses it while the tile agent works or waits for your person (only they answer it), once it ended (tile_agent_start with resume continues it), when your person turned this off, after two resumes in a row, and past three presets in 30 minutes.",
+			Parameters: obj([]string{"agent", "preset"}, map[string]any{
+				"agent":   agent,
+				"preset":  map[string]any{"type": "string", "enum": []string{"resume", "report"}, "description": "resume: after a turn that stopped with an error | report: where it stands, changing nothing"},
+				"dry_run": wsDryProp(),
+			})}},
+			Run: wsTool(wsNudgeTool)},
 		// tile_agent_status: folded into tile_agent_result (D246) — not offered any more (wsSpecs), and still
 		// answered, for one release, for a conversation whose history calls it
 		{Spec: toolSpec{Type: "function", Function: funcDef{Name: "tile_agent_status",
@@ -559,7 +570,7 @@ func (ag *Agent) wsLiveAgent(ctx context.Context, s *wsSession, name string) (*w
 	if err != nil {
 		return nil, fmt.Errorf("there is no tile agent %s in this session: you steer and read only the ones this session started (tile_agents lists them)", clip(strings.TrimSpace(name), 40))
 	}
-	if !row.live() {
+	if !row.followed() { // (a failed one is read again: its session may still be open, D334)
 		return row, nil
 	}
 	var a wsAgent
@@ -603,7 +614,7 @@ func wsMessageTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (s
 	if err != nil {
 		return "", err
 	}
-	if !row.live() {
+	if !row.followed() { // (a failed one whose session is open takes one: D334)
 		if row.Status == "stopped" {
 			return "", fmt.Errorf("tile agent #%d is stopped: it takes no message, and it can't be continued — xbin keeps no transcript of its session. Brief a new tile agent with what matters", row.ID)
 		}
@@ -643,6 +654,8 @@ func wsMessageTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (s
 	if err != nil {
 		return "", err
 	}
+	// a failure it has: resolved by this message if the turn it begins ends well (D334)
+	ag.db.wsFailureVia(row.ID, "message", 0)
 	wsReplaceRan(ctx) // delivered: what it was to replace is obsolete
 	switch outcome {
 	case "steered":

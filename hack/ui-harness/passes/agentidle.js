@@ -9,7 +9,10 @@
 //     the panel opens again; a value of the API's own ("90m") is shown as it
 //     is, in its place, and goes once another is picked; the control fits
 //     the dock. Screenshots out/agent-idle[-custom][-430]-{dark,light}.png
-//     ($IDLE_SHOTS: copied there too).
+//     ($IDLE_SHOTS: copied there too). And D334's switch beside it, "Let my
+//     agent send its tile agents on after a failure": on by default, said
+//     what it is, off saved at once ({nudge: false}) and shown so again, on
+//     again armed ({nudge: null}). Screenshots out/agent-nudge[-430]-*.png.
 //   real — the real xbind and the real holder xbin/wsagent (sandboxes:
 //     HARNESS_ISOLATE=1; SKIP without): a pick reaches xbind, holds through
 //     a reload of the page, and reaches the agent's backend — which says
@@ -61,6 +64,7 @@ async function faked(browser, check, width) {
     if (route.request().method() === 'PUT') {
       const p = route.request().postDataJSON() || {};
       if ('idleCompact' in p) { if (p.idleCompact === null) delete S.prefs.idleCompact; else S.prefs.idleCompact = p.idleCompact; }
+      if ('nudge' in p) { if (p.nudge === null) delete S.prefs.nudge; else S.prefs.nudge = p.nudge; } // (D334)
     }
     return route.fallback();
   });
@@ -98,6 +102,31 @@ async function faked(browser, check, width) {
   for (let i = 0; i < 50 && S.prefs.idleCompact !== '1h'; i++) await page.waitForTimeout(40);
   const c3 = await control(page);
   check(S.prefs.idleCompact === '1h' && sent().length === 2 && c3.value === '1h' && !c3.custom.length, `[${width}] …and goes once another is picked (${c3.options.join(' | ')})`);
+
+  // D334: whether the agent may send its tile agents on after a failure with xbin's words — on by default; off saved at
+  // once; on again only a moment after the panel shows (it widens what the agent does unasked: armed like Allow)
+  const BOX = `${PREFS} input[data-nudge-pref]`;
+  const nudged = () => sent().filter((c) => c.body && 'nudge' in c.body).map((c) => JSON.stringify(c.body));
+  await openPrefs(page);
+  await page.waitForSelector(BOX);
+  const n0 = await page.$eval(BOX, (b) => b.checked);
+  const nw = await text(`${PREFS} [data-nudge]`);
+  check(n0 && /Let my agent send its tile agents on after a failure/.test(nw) && /With xbin’s own words, never its own/.test(nw) && !/·/.test(nw),
+    `[${width}] Preferences: sending tile agents on after a failure with xbin's words — on by default, said what it is (${nw})`);
+  await page.$eval(PREFS, (el) => el.shadowRoot.querySelector('[data-nudge]').scrollIntoView({ block: 'center' }));
+  for (const scheme of ['dark', 'light']) { await page.emulateMedia({ colorScheme: scheme }); await sleep(200); await shot(page, `agent-nudge${tag}-${scheme}`, { fullPage: false }); }
+  await page.emulateMedia({ colorScheme: null });
+  await page.click(BOX);
+  for (let i = 0; i < 50 && S.prefs.nudge !== false; i++) await page.waitForTimeout(40);
+  check(S.prefs.nudge === false && nudged().join() === '{"nudge":false}', `[${width}] …turned off at once (narrowing is never held): {nudge: false} (${nudged().join(' ')})`);
+  await openPrefs(page);
+  await page.waitForSelector(BOX);
+  check(!(await page.$eval(BOX, (b) => b.checked)), `[${width}] …and off when the panel opens again`);
+  await page.waitForTimeout(900); // (turning it on is armed like Allow: a click a moment after the panel shows)
+  await page.click(BOX);
+  for (let i = 0; i < 50 && 'nudge' in S.prefs; i++) await page.waitForTimeout(40);
+  check(!('nudge' in S.prefs) && nudged().join(' ') === '{"nudge":false} {"nudge":null}', `[${width}] …on again, armed: {nudge: null} — the default (${nudged().join(' ')})`);
+  check(await page.$eval(BOX, (b) => b.getAttribute('data-widen') === 'on'), `[${width}] …turning it on is a widening control (data-widen="on": WidenGuard's)`);
   await ctx.close();
 }
 

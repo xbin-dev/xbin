@@ -163,7 +163,7 @@ func wsBoot() {
 // still change.
 func (ag *Agent) wsOpenSessions() []*wsSession {
 	rows, err := ag.db.q.Query(`SELECT DISTINCT run_id FROM ws_requests WHERE state IN ('pending','approved','proposed','applying','running','waiting','retry')
-		UNION SELECT DISTINCT run_id FROM ws_agents WHERE status IN ('starting','running','idle')`)
+		UNION SELECT DISTINCT run_id FROM ws_agents WHERE status IN ('starting','running','idle','failed')`)
 	if err != nil {
 		return nil
 	}
@@ -205,7 +205,8 @@ func (ag *Agent) wsReconcileSession(ctx context.Context, s *wsSession, boot bool
 		}
 	}
 	wake := false
-	for _, row := range ag.db.wsAgents(`WHERE run_id=? AND status IN ('starting','running','idle') ORDER BY id`, s.Run) {
+	// (a failed one too: its session stays open in xbind, and its person — or a preset — may send it on, D334)
+	for _, row := range ag.db.wsAgents(`WHERE run_id=? AND status IN ('starting','running','idle','failed') ORDER BY id`, s.Run) {
 		var a wsAgent
 		if err := ag.wsWith(ctx, s, func(sid string) (err error) { a, err = wsX.Agent(ctx, sid, row.Session); return }); err != nil {
 			open = true // paused, off, unreachable: as it was
@@ -566,6 +567,7 @@ func (ag *Agent) wsDecide(ctx context.Context, s *wsSession, r *wsReq, xr wsRequ
 		name := sid
 		if row, err := ag.db.wsAgentOf(r.Run, sid); err == nil {
 			name = fmt.Sprintf("#%d", row.ID)
+			ag.db.wsFailureVia(row.ID, "message", 0) // a failure it has is resolved by this message, if the turn it begins ends well (D334)
 		}
 		outcome = fmt.Sprintf("%s — your message went to tile agent %s (%s). You are told when it ends its turn.", how, name, orStr(said, "delivered"))
 		done.Result = "the message went to tile agent " + name
@@ -723,6 +725,10 @@ func (ag *Agent) wsAddAgent(s *wsSession, r *wsReq, a wsAgent) *wsAgentRow {
 		}
 		return nil
 	})
+	var start wsAgentStart
+	if r.Kind == wsReqSession && json.Unmarshal(r.Body, &start) == nil && start.Resume != "" {
+		ag.db.wsNoteResume(row, start.Resume) // a good turn of it resolves the failures of the one it continues (D334)
+	}
 	wsArmPoll()
 	return row
 }
@@ -777,7 +783,12 @@ func (ag *Agent) wsSeen(ctx context.Context, s *wsSession, row *wsAgentRow, a ws
 	// news: a state the conversation wasn't told — or the state it was told,
 	// reached again by a turn it wasn't told of. A turn that begins and ends
 	// between two reads leaves "idle" as it was; only its number moved (G12)
-	news := next.state() != row.Told || next.Status == "idle" && !next.Waits && next.Turn > row.ToldTurn
+	// …and a turn that failed again, after one the conversation was told failed (D334: sent on, it may fail the same way)
+	news := next.state() != row.Told || (next.Status == "idle" && !next.Waits || next.Status == "failed") && next.Turn > row.ToldTurn
+	if row.Status == "failed" && row.Told == "failed" && (next.Status == "ended" || next.Status == "stopped") && next.Turn <= row.Turn {
+		// a failed tile agent's session ended without another turn: the failure was told, and stays on its card (D334)
+		news, next.Told = false, next.Status
+	}
 	next.Owed, next.Wake = news, news
 	if next.Waits && a.Questions == 0 && !a.NeedsSignin { // (its person's sign-in is news: the conversation asks them for it)
 		// a permission request alone is not the conversation's news: only its person can answer it, and
@@ -796,6 +807,9 @@ func (ag *Agent) wsSeen(ctx context.Context, s *wsSession, row *wsAgentRow, a ws
 		_, _ = ag.db.q.Exec(`UPDATE ws_agents SET refused=?, owed=1, wake=1 WHERE id=?`, clip(told, 900), row.ID)
 		next.Refused, next.Owed, next.Wake = told, true, true
 		row.Refused = told
+		ag.wsChanged(row.Run, "agent")
+	}
+	if ag.wsFailureSeen(row, &next) { // its failures and what resolved them (D334): the page's card and the update's mark
 		ag.wsChanged(row.Run, "agent")
 	}
 	if next == *row {
@@ -888,6 +902,7 @@ func (ag *Agent) wsFlushHeld(ctx context.Context, s *wsSession, row *wsAgentRow)
 		if err != nil {
 			return // the rest stay held, in order
 		}
+		ag.db.wsFailureVia(row.ID, "message", 0)
 		_, _ = ag.db.q.Exec(`DELETE FROM ws_held WHERE id=?`, id)
 	}
 }

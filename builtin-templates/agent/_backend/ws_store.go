@@ -173,6 +173,8 @@ func (d *DB) addWsSchema() error {
 		// a tile agent this agent ended (session_end, D321): by whom ("agent") and when — its card says so
 		`ALTER TABLE ws_agents ADD COLUMN ended_by TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE ws_agents ADD COLUMN ended_ms INTEGER NOT NULL DEFAULT 0`,
+		// the tile agent a resume start continues (D334, ws_failures.go): a good turn of this one resolves that one's failures
+		`ALTER TABLE ws_agents ADD COLUMN resumes INTEGER NOT NULL DEFAULT 0`,
 	} {
 		_, _ = d.q.Exec(q)
 	}

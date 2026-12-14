@@ -2,7 +2,10 @@
 // launcher and the Agent tab use them (D229): the session kind and harness
 // they last started, and per harness the mode, model and settings a new
 // session starts with — and the words of the workspace agent's Preferences
-// for when it summarises a conversation that has rested (IDLE, D327). They
+// for when it summarises a conversation that has rested (IDLE, D327), for
+// whether it sends a failed tile agent on (NUDGE, D334) and for the modes of
+// the tile agents it starts (sessionModes, re-exported by
+// agent-chrome-words.js, where it was before). They
 // live on the server (GET/PUT
 // /api/xbin/agent/prefs, docs/protocol/agents.md), so every browser the
 // person signs into starts a session the same way.
@@ -170,6 +173,26 @@ export function idlePatch(p, value) {
   return { idleCompact: value };
 }
 
+// NUDGE: whether the workspace agent may send a tile agent it started on
+// after a failure with xbin's own preset words, unasked (D334) — the
+// Preferences' switch, on by default; the app's AgentNudgeWords holds the
+// same words by vectors (native/tools/nudge-words.mjs).
+export const NUDGE = {
+  title: 'Tile agents after a failure',
+  label: 'Let my agent send its tile agents on after a failure',
+  line: 'With xbin’s own words, never its own: continue after an error that passed, or say where it stands. At most twice in a row; if the error comes back, it tells you.',
+};
+
+// nudgeOn(prefs) → whether the switch is on: absent (never set) and true are on.
+export const nudgeOn = (p) => p?.nudge !== false;
+
+// nudgePatch(prefs, on) → the merge patch that saves the switch, or null
+// when it changes nothing: off is kept as false, on as never set (null).
+export function nudgePatch(p, on) {
+  if (!!on === nudgeOn(p)) return null;
+  return { nudge: on ? null : false };
+}
+
 // merge(target, patch): RFC 7386, as the server applies a PUT.
 function merge(t, p) {
   const out = t && typeof t === 'object' && !Array.isArray(t) ? { ...t } : {};
@@ -259,3 +282,31 @@ export function makeAgentPrefs({ fetch: f = globalThis.fetch, storage = globalTh
 // The page's one store: the frames and Agent tabs of a shell share it.
 let shared = null;
 export const agentPrefs = () => (shared ||= makeAgentPrefs());
+
+// ---- the workspace agent's Preferences: the mode a tile agent your agent starts gets -------------------------------
+
+/**
+ * sessionModes(providers, modes): the Preferences picker for the modes of
+ * tile agents the agent starts (agentSessions.modes of GET /agent/prefs),
+ * one row per coding agent of GET /agent/providers that lists modes —
+ * {id, name, value, options: [{id, name}], never: [name]}. options are the
+ * catalog's non-explicit modes, asking or not (D251: the ones xbind saves
+ * there); never names its bypass (explicit) ones, which xbind refuses
+ * there — shown with why, picked only on an approval. value '' is the
+ * coding agent's default (MODE_DEFAULT; also for a stored mode that isn't
+ * offered).
+ */
+export function sessionModes(providers, modes) {
+  const saved = modes && typeof modes === 'object' ? modes : {};
+  return (Array.isArray(providers) ? providers : []).filter((p) => p && p.id && Array.isArray(p.modes) && p.modes.length).map((p) => {
+    const ms = p.modes.filter((m) => m && m.id);
+    const options = ms.filter((m) => !m.explicit).map((m) => ({ id: m.id, name: m.name || m.id }));
+    const cur = typeof saved[p.id] === 'string' ? saved[p.id] : '';
+    return { id: p.id, name: p.name || p.id, value: options.some((o) => o.id === cur) ? cur : '', options, never: ms.filter((m) => m.explicit).map((m) => m.name || m.id) };
+  });
+}
+
+/** notOffered(names): why those modes (a coding agent's bypass ones) aren't a preference for tile agents the agent starts. */
+export const notOffered = (names) => `Not offered here: ${names.join(', ')} — ${names.length === 1 ? 'it skips' : 'they skip'} every check of the coding agent's own. You can pick ${names.length === 1 ? 'it' : 'one'} on an approval, for that start.`;
+/** MODE_DEFAULT: the Preferences mode picker's "" — each coding agent's ordinary mode for a task, which acts without asking (D251). */
+export const MODE_DEFAULT = 'Its default, which acts without asking';

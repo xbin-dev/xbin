@@ -281,3 +281,11 @@ test('usageBadge, cached, stageFiles', () => {
   assert.equal(stageFiles([], [{ name: 'x', size: 1 }, { name: 'y', size: 1 }], { files: 1, bytes: 9, total: 9 }).refused[0], 'y: at most 1 files go with a message');
   assert.deepEqual([fmtSize(12), fmtSize(2048), fmtSize(3 << 20)], ['12 B', '2 KiB', '3.0 MiB']);
 });
+
+// D334: a prompt the person's workspace agent sent — in xbin's preset words or its own — says so on its bubble
+test('a user bubble the workspace agent sent says so, and names xbin\'s preset', () => {
+  const { fromWords } = model;
+  assert.equal(fromWords({ from: 'agent', preset: 'resume' }), 'xbin’s resume words, sent by your workspace agent');
+  assert.equal(fromWords({ from: 'agent' }), 'sent by your workspace agent');
+  assert.ok(src('chat/views.js').includes("b.from === 'agent'"));
+});

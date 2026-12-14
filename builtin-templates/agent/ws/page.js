@@ -27,9 +27,9 @@ import { ChatWindow } from '../chat-window.js';
 import { copyAnswer } from '../chat-copy.js';
 import { md } from '../chat-md.js';
 import * as dock from './dock.js';
-import { W, CHOICES, aboutOf, blankAt, summarisedLine, compactedFigures, compactedFrom } from './words.js';
+import { W, CHOICES, aboutOf, blankAt, summarisedLine, compactedFigures, compactedFrom, updateMarks, updateMark, agentOfLine } from './words.js';
 import { UPDATES } from './place.js';
-import { hostCard } from './cards.js';
+import { hostCard, failureMarkView } from './cards.js';
 import { chipView, panelView } from './scope.js';
 import { sessionsView, emptyView, notebookView, bannersView, agentsChip, agentsView } from './panels.js';
 import { WS_CSS } from './css.js';
@@ -104,7 +104,7 @@ const ctx = {
   get me() { return S.state ? S.state.user : ''; },
   isOpen: (b, slot, dflt) => session.ui.isOpen(slotKey(b, slot), !!dflt),
   setOpen: (b, slot, open, dflt) => { if (session.ui.isOpen(slotKey(b, slot), !!dflt) !== !!open) { win.keepView(); S.rev++; session.ui.toggle(slotKey(b, slot), !!dflt); } },
-  rev: (b) => { const e = b.$src && layout.at.get(b.$src.id); return `${S.rev}:${offline() ? 1 : 0}:${e ? e.rev : ''}:${e && e.after.concat(e.replace || []).some(ticking) ? Math.floor(Date.now() / CHOICES.tick) : 0}`; },
+  rev: (b) => { const e = b.$src && layout.at.get(b.$src.id); return `${S.rev}:${offline() ? 1 : 0}:${e ? e.rev : ''}:${e && e.after.concat(e.replace || []).some(ticking) ? Math.floor(Date.now() / CHOICES.tick) : 0}:${markKey(b)}`; },
   state: (b) => bag('kit:' + b.k),
   copy: (t) => navigator.clipboard.writeText(t),
   copyMessage: (b, e) => copyAnswer(e, b.text),
@@ -129,6 +129,11 @@ const ctx = {
   },
 };
 const plain = Object.create(ctx, { other: { value: (kb) => plainOther(kb) } });
+// the failures' marks of the updates that told of them (D334), read once per card read: an update's row is drawn
+// again when its mark moves (the kit keeps a row while its revision holds)
+let marksOf = { cards: undefined, map: new Map() };
+const marksNow = () => { if (marksOf.cards !== S.cards) marksOf = { cards: S.cards, map: updateMarks((S.cards && S.cards.agents) || []) }; return marksOf.map; };
+const markKey = (b) => { const m = b && b.$src && marksNow().get(b.$src.msgId); return m ? m.map((x) => `${x.agent}${x.mark.word}${x.mark.at}`).join(',') : ''; };
 // a summarised turn's blocks: drawn as the session's are, its controls that would answer the live conversation inert
 const summarised = (kb) => !!(kb && kb.$src && kb.$src.summarised);
 const past = Object.create(ctx, { ended: { value: true } });
@@ -142,6 +147,8 @@ function plainOther(kb) {
     const text = String(kb.text || '');
     if (text.startsWith(UPDATES)) {
       const nl = text.indexOf('\n');
+      const marks = marksNow().get(kb.$src && kb.$src.msgId);
+      if (marks) return updatesView(kb, nl >= 0 ? text.slice(nl + 1) : '', marks);
       return noticeView({ k: kb.k, v: kb.v, kind: 'notice', icon: 'info', fold: true, title: 'Updates from xbin and your tile agents', text: `updates\n${nl >= 0 ? text.slice(nl + 1) : ''}` }, ctx);
     }
     const about = aboutOf(contextOf(kb));
@@ -162,6 +169,15 @@ function plainOther(kb) {
     return say('', d.text || d.summary || '');
   }
   return null;
+}
+// an update that told the conversation of a tile agent's failure (D334): folded as the kit folds any update, its
+// folded line wearing the failure's mark (one that stands first), and the line about that tile agent the same mark
+function updatesView(kb, body, marks) {
+  const open = ctx.isOpen(kb, 'body', false);
+  const toggle = (e) => { if (e.target.open !== open) ctx.setOpen(kb, 'body', e.target.open, false); };
+  const lines = open ? body.split('\n').map((line) => ({ line, m: marks.find((x) => x.agent === agentOfLine(line)) })) : [];
+  // (the kit's notice keeps white space: nothing between the elements here)
+  return html`<details class="bxc-notice bxc-nfold wsp-upd" ?open=${open} @toggle=${toggle} data-failure-marks=${marks.length}><summary><bx-icon class="bxc-cr" name="caret-right"></bx-icon><bx-icon class="bxc-cd" name="caret-down"></bx-icon><bx-icon class="bxc-ng" name="info"></bx-icon><span class="wsp-ut">${W.updates}</span>${failureMarkView(updateMark(marks))}</summary>${open ? html`<div class="bxc-nbody">${lines.map((x) => html`<div class="wsp-uline">${x.line}${x.m ? failureMarkView(x.m.mark) : nothing}</div>`)}</div>` : nothing}</details>`;
 }
 // where a compaction happened and why (D332): the budget, with what was in use of it and the budget as figures; a rest,
 // after how long (D317) and where that time is set; a person's request — and, where it folded turns into a summary,

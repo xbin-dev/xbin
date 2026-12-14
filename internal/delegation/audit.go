@@ -86,6 +86,9 @@ type Call struct {
 	// Proposed is the provider the agent proposed.
 	Picked   bool   `json:"picked,omitempty"`
 	Proposed string `json:"proposed,omitempty"`
+	// Preset: the name of xbind's own words the agent sent a tile agent
+	// it started (D334: "resume", "report") — never the words themselves
+	Preset string `json:"preset,omitempty"`
 }
 
 // Log is the store. A nil *Log records nothing. Rows are appended under a

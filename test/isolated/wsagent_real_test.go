@@ -109,6 +109,24 @@ type realEnv struct {
 	// for a real coding agent's work in the scenarios that need one to
 	// behave a certain way.
 	stepsFile string
+	// failFile is a cause that fails every prompt of the scripted coding
+	// agent while it holds a line (acptest's --fail-file): a provider's
+	// used-up budget, until someone raises it (D334's scenario).
+	failFile string
+}
+
+// failing sets the scripted coding agent's every prompt to fail with why ("" = the cause is gone).
+func (e *realEnv) failing(why string) {
+	e.t.Helper()
+	if why == "" {
+		if err := os.Remove(e.failFile); err != nil && !os.IsNotExist(err) {
+			e.t.Fatal(err)
+		}
+		return
+	}
+	if err := os.WriteFile(e.failFile, []byte(why+"\n"), 0o644); err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 // steps sets what the scripted coding agent does next ("" = it echoes).
@@ -297,7 +315,7 @@ func startReal(t *testing.T, fakeTile string) *realEnv {
 		t.Fatal(err)
 	}
 	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, Production: true, WS: ws, Addr: cfg.addr,
-		Env: []string{"XBIN_VAULT_PASSPHRASE=xbindtest-vault", "XBIN_AGENT_FAKE=" + acp + " --steps-file=" + acp + ".steps", "XBIN_LLM_CONFIG=" + hostFile}})
+		Env: []string{"XBIN_VAULT_PASSPHRASE=xbindtest-vault", "XBIN_AGENT_FAKE=" + acp + " --steps-file=" + acp + ".steps --fail-file=" + acp + ".fail", "XBIN_LLM_CONFIG=" + hostFile}})
 	if err := os.MkdirAll(filepath.Dir(acp), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +324,7 @@ func startReal(t *testing.T, fakeTile string) *realEnv {
 		t.Fatalf("building hack/fakeacp: %v\n%s", err, out)
 	}
 	e := &realEnv{wsEnv: &wsEnv{sealedEnv: &sealedEnv{d: d, sess: map[string]string{}, frames: map[string]xbindtest.Header{}}, t: t, signedIn: map[string]time.Time{}},
-		cfg: cfg, model: realUp + "/" + cfg.model, key: strings.TrimSpace(string(kb)), stepsFile: acp + ".steps"}
+		cfg: cfg, model: realUp + "/" + cfg.model, key: strings.TrimSpace(string(kb)), stepsFile: acp + ".steps", failFile: acp + ".fail"}
 	t.Cleanup(func() { e.writeTable(t) })
 	return e
 }

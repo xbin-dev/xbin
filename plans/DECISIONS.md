@@ -4581,3 +4581,171 @@ here: cut from the old end, never reword.
     `TestWsEvalProviderFailureRetries`; the tile's `TestGateway*`;
     end to end through a real xbind, `test/llm` `TestConnectorHoldsRateLimits`
     (`hack/fakeopenai`'s new `POST /debug/refuse {n, retryAfter}`).
+
+- **D334 — A tile agent that failed is sent on with xbin's own words, and a
+  failure that was resolved says so where it is shown** (2026-12-14; the
+  owner: "when a workspace agent gets info about tile agent error, eg
+  'apps/jdg-ksiegi / OpenCode / failed / Open / rpc -32603: Internal
+  error: this demo's request budget (300) is used up' … 1. the workspace
+  agent should have a way to try and resolve that error
+  non-interactively, eg preset prompts to send to the agent like 'resume'
+  from some special tool, 2. once the related problem is resolved the
+  workspace agent conversation should say the error but have some
+  'resolved' flag on the element").
+  - **What was there.** A failed turn leaves the session open in xbind
+    (status `error`); the backend set the row `failed` and told the
+    conversation. Then it stopped following it: the reconcile read only
+    `starting`, `running` and `idle` rows, `tile_agent_message` refused a
+    failed one ("it takes no message"), and `wsResumeWords` said only its
+    person could send it on. So a failed card said "failed" for good, even
+    after its person sent it on and it finished (the brief that started
+    this took the card to turn "finished": it did not). No preset, no
+    record of a failure, nothing that said it was resolved.
+  - **The preset is xbind's** (`POST /delegate/term-sessions/{id}/nudge
+    {preset, dryRun?}`, delegatenudge.go). The approval of a message to a
+    tile agent that acts without asking (D251) guards the agent's words
+    reaching a coding agent that acts on them; a preset has none, so it
+    goes unasked. The body names the preset and nothing else
+    (StrictDecode: any other key, a key in another case, a second preset
+    are 400 `nudge-body`); the words are xbind's table's: `resume` ("Your
+    last turn stopped with an error. Its cause may be gone now. Continue
+    the task from where you stopped. If the same error comes back, stop
+    and say so.") only after a turn that stopped with an error — the
+    error is not quoted (review, 2026-12-14: the first build quoted
+    xbind's record of it, ≤ 300 runes; an error's text can echo what
+    somebody chose — a model's name the agent suggested at the start, a
+    path, a page a tool read — and the one reason a preset goes unasked is
+    that nobody's words but xbind's are in it);
+    `report` ("In a few lines, say what is done, what is left, and what
+    stopped you, if anything. Change nothing for this.") at rest. A new
+    preset is a row of the table and its docs.
+  - **The checks a message goes through, and what a preset keeps.** The
+    gate: the credential's switches (DelegationGate: no sandbox, the
+    workspace's switch, the pause; AgentGivenGate; AgentHeldGate), the
+    handle (no-session), the session's tile by `bySession` (tileHidden,
+    the conversation's scope, the orgs' `TileAllows`), the act rate limit
+    (`allowAct`), `delegateStill` while it runs, the audit row. The
+    handler: `MayDrive` (the person's own session), `delegateDrives` (its
+    origin is this holder), `harnessCommand` (no "/"), the **mode rule**
+    (a session that doesn't ask takes a text only as an approval of it),
+    `sendRefusal` (the conversation's taint against the session's model),
+    `ReservePrompt` (busy). A preset keeps every one but the mode rule —
+    its reason to exist — with `harnessCommand` moot (the words are
+    fixed); it is stricter in `endTargetOf` (D321's own rule: live, the
+    person's, `MayKill`, seen by this conversation — `termVisible`: scope
+    and orgs — and xbind's origin record this person's agent), refuses a
+    session that waits for its person (`waits`) or works (`working`),
+    `resume` after a turn that didn't fail (`not-failed`), the person's
+    switch off (`nudge-off`), and asks `decideRefusal` again.
+  - **It can't loop, by xbind's count.** In memory per live session
+    (`delegateRuntime.nudges`, dropped with its session): at most two
+    resumes in a row without a turn that ended well in between
+    (`term.AgentTurnsOK`: a turn's end neither error nor cancelled; 409
+    `resumed-twice`, "… tell <person>, with the error: «…»"), three
+    presets a session in any 30 minutes (429 `nudge-limit`, Retry-After,
+    "another can go at HH:MM UTC"); a preset whose prompt didn't go is
+    taken back. Rejected: persisting it (sessions end with xbind).
+  - **The person's switch**: agent preferences `nudge` (absent or true: on;
+    false: off; `GET /delegate/state` says `nudge: false`), *Let my agent
+    send its tile agents on after a failure* in Preferences (the dock's and
+    the app's; on is armed like Allow — it widens what the agent does
+    unasked; off is never held), as D327 added `idleCompact`.
+  - **On the record**: the audit row names the session and the preset
+    (`Call.Preset`), never the words; "What my agent did" says "Sent a
+    tile agent on with xbin's resume words in <tile>" (web and app). The
+    transcript: an approved follow-up was NOT attributed in a session's
+    log (the user `message.delta` was `{role, text}`), so every prompt a
+    person's agent sends — the brief, a message, a follow-up, a preset —
+    now carries `from: "agent"`, and a preset its name (`preset`), set by
+    xbind from the principal (`acp.Prompt.From/Preset`, the coalescer
+    carries them); the Agent tab draws "sent by your workspace agent" /
+    "xbin's resume words, sent by your workspace agent" on the bubble.
+  - **The template** (ws_failures.go): `tile_agent_nudge {agent, preset,
+    dry_run}`; a failed row is followed (reconcile, `wsLiveAgent`) while
+    its session is open, takes a `tile_agent_message`, and a later failed
+    turn is news (the same state, a later turn). The failure's update
+    says: send it on once with the preset when the error reads as passing
+    (rate limit, network or provider error, "try again"); tell the person
+    when it needs them (a used-up quota or budget, a sign-in, a setting)
+    and send it on once they say it is fixed; message it when it should
+    work otherwise; tell the person with the error if it fails the same
+    way after being sent on — or, with the switch off, tell them and that
+    they can send it on from the tile's Agent tab. A refusal is the tool's
+    answer in xbind's words (no refusal card). A failed session's end
+    without another turn is not news (the failure was told).
+  - **The record**: each failed turn of a followed tile agent is a row
+    (`ws_failures`: the turn, when, the error as read, the update that told
+    of it — `msg_id`, set when the update is delivered), the newest eight
+    per tile agent. A later turn that ends without an error (idle, a higher
+    turn) resolves what stands: `preset` (this backend's preset began that
+    turn), `message` (its message did), `person` (this backend sent
+    nothing since — the person or their own tab), `""` (it sent something,
+    but a later turn ended it: resolved, who not known); a tile agent
+    started with `resume` of it (`ws_agents.resumes`) that ends a turn well
+    resolves it as `resume`. One whose session ended without a good turn
+    stays unresolved. The update of the good turn says "Its earlier failure
+    is resolved" once. Old rows have none; the cards carry
+    `agents[].failures` only where there are some.
+  - **Where it is shown.** The page: under the card's state, a line per
+    failure that stands or was resolved within a day (three at most):
+    when, the error, and the mark as its own element — **Resolved** (ok
+    tone), the time and how ("sent on by your agent with xbin's words",
+    "sent on by your agent's message", "sent on by you", "continued in a
+    new session"), or **Not resolved** (bad tone); a card whose state is
+    failed draws no line for its newest failure while it stands. The
+    update that told of a failure (its message id) is drawn by the page
+    with the mark on its folded line (one that stands first) and on the
+    line about that tile agent; an update without a record reads as
+    before. The native view: the same words on the update's toolcard (a
+    chip, a notice each); the app's own tile-agent card (AgentCards.swift)
+    lists the lines from the agent's record (`PageAgent.failures`, read
+    again when the session comes to rest), the words ported
+    (AgentNudgeWords, vectors `nudge-words.json` from the web's modules —
+    delegation-words.json is at the 1 MiB cap).
+  - **The strip's control (D313)** counts tile agents that wait for the
+    person and those at work; a failed one is in neither, so none was
+    added: a failure is the card's and the update's to say.
+  - **Deviations.** `dryRun` in the body as well as the gate's dry-run
+    header (both answer the same judge). The real-model run's cause is the
+    scripted coding agent's `--fail-file` (every prompt fails with the
+    file's line while it exists — "this demo's request budget (300) is
+    used up" — removed: raised), not a connector quota: the connector's
+    quotas are the person's (an org quota by the person's memberships, not
+    the tile's), so a stopping one stops the workspace agent's own calls
+    too.
+  - **A real model** (2026-12-14, deepseek/deepseek-v4.1-flash, the
+    rig's scenario 31, `hack/wsagent-real-run.sh --scenarios 31`; keep
+    folder ~/buxon-keep/2026-12-14/nudge/real/). Told of the failure (in
+    the same update as the start's approval: the scripted agent fails at
+    once), it read the tile agent's result and told its person: "This
+    looks like a used-up budget rather than a passing glitch, so I haven't
+    sent it on again. Once the budget is restored (or reset) on your side,
+    tell me and I'll send the same tile agent on once to continue where it
+    stopped." To "It should work now." it called `tile_agent_nudge
+    {"agent":"#1","preset":"resume"}` once, filed nothing, and the next
+    update said "ended its turn … Its earlier failure is resolved". 12
+    model calls, 263 674 tokens in. Every other check of the scenario held
+    — its card's record resolved "by the preset", the update that told of
+    it linked to the record, no request filed in the turn nor after. The
+    rig's grade said fail on one — a bug of its own (it looked for the
+    failure's update only after the start, and it came with the approval),
+    fixed after, not run again; an earlier pass of the
+    scenario lost its transcript to the page's 15-minute credential (the
+    rig renews it now), and in it the model sent the tile agent a message
+    of its own after it finished (a request; why is not known).
+  - **Verified**: xbind's rules, each a refusal with its code
+    (delegate_nudge_test.go; `-race -cpu 1,2 -count=10`), the template's
+    evals and records, `hack/tile-check.sh agent`, `make js-check js-test
+    native-check agent-ui-check` (48 scripts, ws-failures.mjs new), the
+    UI harness (`wsAgentPage@iso`, `approvalsUx`, `journeyAgent`,
+    `agentIdle` with the switch: 274 checks), `make swift-test app-check
+    swift-stubcheck`, uitest-stubcheck; on the Mac mini (iPhone, iOS 27.2,
+    an isolated e2e xbind): XbinWorkspaceAgentNudgeTests (the switch; a
+    failed tile agent's card, then Resolved "sent on by you" once its
+    person sent it on), XbinWorkspaceAgentParityTests,
+    XbinWorkspaceAgentEndTests and StatesTests test22 — 8 run, all passed
+    (the switch's footer lookup needed one fix). Not run: a real coding
+    agent's failed turn (only the scripted one's), the iPad, a real device.
+    `make check` green once D334's lines were split out of two files past
+    the size cap (internal/term/agentdelta.go; the Preferences mode words
+    moved to web/agent-prefs.js, re-exported).

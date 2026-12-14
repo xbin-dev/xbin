@@ -1081,6 +1081,10 @@ public enum DelegationWords {
         if row.cls == "session" || row.path.hasSuffix("/term/sessions") {
             return Did(text: "Started a tile agent in ", strong: t, detail: under, icon: "agent", group: "change", at: row.ts)
         }
+        // xbind's own preset words to a tile agent it started (D334): named by the preset, never the words
+        if AgentNudgeWords.isNudge(row.path), !row.dryRun {
+            return Did(text: AgentNudgeWords.did(row.preset), strong: t, detail: AgentNudgeWords.didDetail, icon: "agent", group: "change", at: row.ts)
+        }
         let own = asking(row)
         if !own.isEmpty {
             return Did(text: own, strong: "", detail: "", icon: own.contains("session") ? "agent" : "shield", group: "read", at: row.ts)

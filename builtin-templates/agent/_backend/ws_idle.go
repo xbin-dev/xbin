@@ -52,6 +52,7 @@ func wsLearnState(st wsState) {
 	}
 	v := st.IdleCompact
 	wsIdleSaid.Store(&v)
+	wsLearnNudge(st) // whether the person lets it send its tile agents on with xbin's words (D334, ws_failures.go)
 }
 
 // wsIdleOfXbin is the person's preference as xbind says it now — a state

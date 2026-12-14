@@ -265,6 +265,7 @@ POST /delegate/sessions	act
 POST /delegate/sessions/{id}/allows	act
 POST /delegate/sessions/{id}/taint	act
 POST /delegate/term-sessions/end	act
+POST /delegate/term-sessions/{id}/nudge	act	tile:bySession
 POST /delegate/web/fetch	act
 POST /deployments/add	refused
 POST /deployments/always-on	refused

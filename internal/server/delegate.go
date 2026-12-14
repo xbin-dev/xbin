@@ -222,6 +222,7 @@ type delegateRuntime struct {
 	buckets map[string]*actBucket
 	noise   map[string]*noiseBucket
 	net     map[string]*actBucket // a person's and a conversation's web fetches and MCP tool calls (delegateweb.go)
+	nudges  map[string]*nudgeLog  // the presets sent to each live tile agent session (delegatenudge.go, D334)
 	calls   map[string]map[uint64]*runningCall
 	nextID  uint64
 	now     func() time.Time // tests (setClock)

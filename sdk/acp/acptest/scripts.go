@@ -24,6 +24,10 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 			}
 		}
 	}
+	if why := f.failing(); why != "" { // its cause holds until the file goes (--fail-file)
+		f.fail(why)
+		return
+	}
 	switch {
 	case strings.HasPrefix(text, "commands "): // advertise these slash commands instead (Claude Code's commands_changed)
 		f.update(map[string]any{"sessionUpdate": acp.UpAvailableCmds, "availableCommands": commandsOf(strings.TrimPrefix(text, "commands "))})
@@ -72,12 +76,7 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 	case strings.Contains(text, "rpcerr"):
 		// a turn that fails with the agent's internal error and nothing else (no
 		// sign-out): the session is idle-able again, its next prompt runs
-		f.mu.Lock()
-		id := f.prompt
-		f.prompt = nil
-		f.cur = nil
-		f.mu.Unlock()
-		_ = f.conn.Reply(id, nil, &acp.Error{Code: -32603, Message: "Internal error: this demo's request budget (300) is used up"})
+		f.fail("this demo's request budget (300) is used up")
 		return
 	case strings.Contains(text, "fail"):
 		f.mu.Lock()
@@ -448,4 +447,29 @@ func (f *fake) shots(n int) {
 			"content": []map[string]any{{"type": "content", "content": acp.ContentBlock{Type: "image", Data: pic, MimeType: "image/png"}}}})
 	}
 	f.say(fmt.Sprintf("shots: %d pictures", n))
+}
+
+// fail ends the turn as a provider's refusal ends a real agent's: the
+// prompt's answer is -32603 "Internal error: <why>" and nothing else (no
+// sign-out); the session is at rest again, its next prompt runs.
+func (f *fake) fail(why string) {
+	f.mu.Lock()
+	id := f.prompt
+	f.prompt = nil
+	f.cur = nil
+	f.mu.Unlock()
+	_ = f.conn.Reply(id, nil, &acp.Error{Code: -32603, Message: "Internal error: " + why})
+}
+
+// failing is the first line of --fail-file while it holds one ("" none).
+func (f *fake) failing() string {
+	if f.o.FailFile == "" {
+		return ""
+	}
+	b, err := os.ReadFile(f.o.FailFile)
+	if err != nil {
+		return ""
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(string(b)), "\n")
+	return strings.TrimSpace(line)
 }

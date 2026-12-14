@@ -242,7 +242,7 @@ func (s *Server) continueSession(w http.ResponseWriter, r *http.Request, id, pro
 		return
 	}
 	// (a follow-up its person approved: held behind a turn that began meanwhile, it goes in as approved)
-	res, err := s.Term.AgentQueue(term.QueuedBy(r.Context(), auth.PrincipalOf(r).Agent, true), id, agent.Prompt{Text: prompt}, false)
+	res, err := s.Term.AgentQueue(term.QueuedBy(r.Context(), auth.PrincipalOf(r).Agent, true), id, agent.Prompt{Text: prompt, From: term.FromAgent}, false)
 	if err != nil {
 		apiErr(w, agentStatus(err), "the follow-up couldn't be handed to the session: "+err.Error())
 		return
@@ -553,6 +553,7 @@ func (s *Server) apiAgentPrompt(w http.ResponseWriter, r *http.Request) {
 		s.Term.KickQueue(id)
 		return
 	}
+	p.From = promptFrom(r) // the transcript says the person's agent sent it (D334)
 	turn, err := s.Term.AgentPromptWith(r.Context(), id, p)
 	if err != nil {
 		apiErr(w, agentStatus(err), err.Error())
@@ -590,6 +591,7 @@ func (s *Server) apiAgentQueue(w http.ResponseWriter, r *http.Request) {
 	if !s.delegateSends(w, r, id, p.Text) {
 		return
 	}
+	p.From = promptFrom(r) // the transcript says the person's agent sent it (D334)
 	ctx := r.Context()
 	if pr := auth.PrincipalOf(r); pr.Agent != "" {
 		// a person's workspace agent's message: one held behind a running turn is judged again when it goes in
@@ -619,6 +621,16 @@ func (s *Server) apiAgentUnqueue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// promptFrom is who sent a prompt as its transcript says it: the person's
+// workspace agent ("agent") for a delegate's call, "" for the person's own
+// hand (D334). From the principal xbind resolved, never from the body.
+func promptFrom(r *http.Request) string {
+	if auth.PrincipalOf(r).Agent != "" {
+		return term.FromAgent
+	}
+	return ""
 }
 
 // decodePrompt reads a prompt body: the text, and the attachments decoded

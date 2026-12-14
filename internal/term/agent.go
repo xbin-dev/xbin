@@ -132,6 +132,7 @@ type agentState struct {
 	statusMu  sync.Mutex          // a status's logging, one step against det's begin (logEvent, beginDetached); before mu
 	quiet     *time.Timer         // looks at det's deadline; under mu
 	said      []byte              // the tail of what the agent wrote since its last prompt (agentstatus.go); under mu
+	okTurns   uint64              // turns that ended neither in an error nor cancelled (agentstatus.go AgentTurnsOK); under mu
 	llm       *llmSession         // the session's hold on the LLM connector (llmhook.go); nil = none
 	llmChoice string              // the session's own choice of who serves it, kept for a restart
 	redact    func(string) string // masks the session's saved sign-in in a log line (signin.go); nil = none
@@ -642,17 +643,6 @@ func sortedKeys(m map[string]string) []string {
 	return out
 }
 
-// delta is a message/thought delta being coalesced (a tool's output run:
-// sdk/acp's OutputChunk, agentpage.go).
-type delta struct {
-	Role        string          `json:"role,omitempty"`
-	Text        string          `json:"text"`
-	MessageID   string          `json:"messageId,omitempty"`
-	Parent      string          `json:"parent,omitempty"`      // a subagent's text never merges into the main thread's
-	Attachments json.RawMessage `json:"attachments,omitempty"` // a prompt's files (names, types, sizes): never merged
-	Steered     bool            `json:"steered,omitempty"`     // a message the running turn took mid-turn (D197): never merged
-}
-
 // agentPump drains the driver's events into the log and the hub, merging
 // runs of message/thought deltas and of a tool call's output chunks (flushed
 // after deltaCoalesce or on any other event) so a token burst or a chatty
@@ -693,8 +683,7 @@ func (s *Session) agentPump(m *Manager, onExit func()) {
 			if e.Type == agent.EvMessageDelta || e.Type == agent.EvThoughtDelta {
 				var d delta
 				_ = json.Unmarshal(e.Data, &d)
-				if pend != nil && pend.Type == e.Type && pd.Role == d.Role && pd.MessageID == d.MessageID && pd.Parent == d.Parent &&
-					len(pd.Attachments) == 0 && len(d.Attachments) == 0 && !pd.Steered && !d.Steered {
+				if pend != nil && pend.Type == e.Type && pd.joins(d) {
 					pd.Text += d.Text
 					continue
 				}

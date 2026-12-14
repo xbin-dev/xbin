@@ -31,6 +31,26 @@ type Attachment struct {
 type Prompt struct {
 	Text        string
 	Attachments []Attachment
+	// From says who sent the prompt when it isn't the session's own person
+	// — "agent" (their workspace agent) — and Preset, when it is a client's
+	// own fixed words rather than the sender's (xbind's preset name:
+	// "resume", "report"). Both go into the transcript's echo of the
+	// prompt (message.delta "from", "preset"), never to the agent. A client
+	// sets them from what it knows, never from a request's body.
+	From   string
+	Preset string
+}
+
+// echoOf is the transcript's echo of p (message.delta, role user).
+func echoOf(p Prompt) map[string]any {
+	echo := map[string]any{"role": "user", "text": p.Text}
+	if p.From != "" {
+		echo["from"] = p.From
+	}
+	if p.Preset != "" {
+		echo["preset"] = p.Preset
+	}
+	return echo
 }
 
 // AttachmentInfo is what the transcript keeps of an attachment (the user's

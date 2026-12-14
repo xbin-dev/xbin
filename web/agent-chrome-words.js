@@ -740,12 +740,20 @@ export function did(row) {
   if (row.refused) return { text: 'Was refused: ', strong: t || call, detail: String(row.refused), icon: 'lock', group: 'refused', at };
   const under = underWords(row);
   if (cls === 'session' || /\/term\/sessions$/.test(row.path || '')) return { text: 'Started a tile agent in ', strong: t, detail: [effect, under].filter(Boolean).join(' · '), icon: 'agent', group: 'change', at };
+  // xbin's own preset words to a tile agent it started (D334): named by the preset, never the words
+  if (NUDGE_PATH.test(row.path || '') && !row.dryRun) return { text: nudgeDid(row.preset), strong: t, detail: NUDGE_DETAIL, icon: 'agent', group: 'change', at };
   const own = asking(row);
   if (own) return { text: own, strong: '', detail: '', icon: /session/.test(own) ? 'agent' : 'shield', group: 'read', at };
   const write = row.method && row.method !== 'GET' && !row.dryRun;
   if (write) return { text: 'Changed ', strong: t || call, detail: [call, under].filter(Boolean).join(' · '), icon: 'pencil', group: 'change', at };
   return { text: row.dryRun ? 'Checked what a change would do in ' : 'Read ', strong: t || call, detail: call + (row.n ? ` · ${row.n} more before this weren't listed` : ''), icon: 'eye', group: 'read', at };
 }
+
+// a preset to a tile agent (POST /delegate/term-sessions/<id>/nudge, D334): its sentence, by the preset's name
+const NUDGE_PATH = /^\/api\/xbin\/delegate\/term-sessions\/[^/]+\/nudge$/;
+/** nudgeDid(preset): the log's sentence for a preset its agent sent a tile agent ("… in " and the tile after it). */
+export const nudgeDid = (preset) => `Sent a tile agent on with xbin’s ${preset || 'preset'} words in `;
+export const NUDGE_DETAIL = 'without asking you: none of your agent’s own words went';
 
 /** DID_FILTERS: Changes (default) · Refused · Everything. */
 export const DID_FILTERS = Object.freeze([{ id: 'change', label: 'Changes' }, { id: 'refused', label: 'Refused' }, { id: 'all', label: 'Everything' }]);
@@ -959,33 +967,9 @@ export function setupSteps({ llm = null, state = null } = {}) {
 }
 export const SETUP_INTRO = { title: 'Set up the workspace agent', text: 'One agent per person that plans work across tiles and asks before anything changes. It is off until you finish these three steps. Nobody else sees it yet.' };
 
-// ---- Preferences: the mode a tile agent your agent starts gets -------------------------------
+// ---- Preferences: the mode a tile agent your agent starts gets: its own module, re-exported (agent-prefs.js) ----
 
-/**
- * sessionModes(providers, modes): the Preferences picker for the modes of
- * tile agents the agent starts (agentSessions.modes of GET /agent/prefs),
- * one row per coding agent of GET /agent/providers that lists modes —
- * {id, name, value, options: [{id, name}], never: [name]}. options are the
- * catalog's non-explicit modes, asking or not (D251: the ones xbind saves
- * there); never names its bypass (explicit) ones, which xbind refuses
- * there — shown with why, picked only on an approval. value '' is the
- * coding agent's default (MODE_DEFAULT; also for a stored mode that isn't
- * offered).
- */
-export function sessionModes(providers, modes) {
-  const saved = modes && typeof modes === 'object' ? modes : {};
-  return (Array.isArray(providers) ? providers : []).filter((p) => p && p.id && Array.isArray(p.modes) && p.modes.length).map((p) => {
-    const ms = p.modes.filter((m) => m && m.id);
-    const options = ms.filter((m) => !m.explicit).map((m) => ({ id: m.id, name: m.name || m.id }));
-    const cur = typeof saved[p.id] === 'string' ? saved[p.id] : '';
-    return { id: p.id, name: p.name || p.id, value: options.some((o) => o.id === cur) ? cur : '', options, never: ms.filter((m) => m.explicit).map((m) => m.name || m.id) };
-  });
-}
-
-/** notOffered(names): why those modes (a coding agent's bypass ones) aren't a preference for tile agents the agent starts. */
-export const notOffered = (names) => `Not offered here: ${names.join(', ')} — ${names.length === 1 ? 'it skips' : 'they skip'} every check of the coding agent's own. You can pick ${names.length === 1 ? 'it' : 'one'} on an approval, for that start.`;
-/** MODE_DEFAULT: the Preferences mode picker's "" — each coding agent's ordinary mode for a task, which acts without asking (D251). */
-export const MODE_DEFAULT = 'Its default, which acts without asking';
+export { sessionModes, notOffered, MODE_DEFAULT } from './agent-prefs.js';
 
 // ---- what the page may ask of the dock: its own module, re-exported (agent-page-words.js) ------------------
 

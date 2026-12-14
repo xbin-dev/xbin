@@ -14,6 +14,10 @@ public struct MessageDelta: Sendable, Hashable {
     /// A message the running turn took mid-turn (`POST …/queue`, D197): a
     /// bubble of its own, never merged into the one before.
     public var steered: Bool
+    /// Who sent a prompt when it wasn't the session's person: "agent", their
+    /// workspace agent; `preset`, xbin's own words it sent (D334).
+    public var from = ""
+    public var preset = ""
 
     public init(role: MessageRole = .agent, text: String, messageId: String = "", parent: String = "",
                 attachments: [MessageAttachment] = [], steered: Bool = false) {
@@ -32,6 +36,8 @@ public struct MessageDelta: Sendable, Hashable {
         parent = d["parent"]?.string ?? ""
         attachments = (d["attachments"]?.array ?? []).compactMap(MessageAttachment.init(json:))
         steered = d["steered"]?.bool ?? false
+        from = d["from"]?.string ?? ""
+        preset = d["preset"]?.string ?? ""
     }
 }
 
@@ -682,5 +688,13 @@ public struct StatusUpdate: Sendable, Hashable {
     public var isPartial: Bool {
         let rest = keys.subtracting(["status"])
         return rest.count == 1 && ["commands", "usage", "title", "options"].contains(rest.first!)
+    }
+}
+
+/// Who sent a prompt the person didn't type themselves, on its bubble
+/// (D334) — the web's chat kit's `fromWords` (web/chat/blocks.js).
+public enum AgentFrom {
+    public static func words(preset: String) -> String {
+        preset.isEmpty ? "sent by your workspace agent" : "xbin’s \(preset) words, sent by your workspace agent"
     }
 }

@@ -33,6 +33,13 @@ type Options struct {
 	// …), read at each prompt; no file, or an empty one, changes nothing.
 	// For a prompt the test doesn't write — a brief a real model wrote.
 	StepsFile string
+	// FailFile (--fail-file=<path>): while this file holds a line, every
+	// prompt fails as a provider's refusal fails a real agent's turn —
+	// -32603 "Internal error: <that line>" and nothing else, read at each
+	// prompt; no file, or an empty one, changes nothing. A cause that holds
+	// until someone removes it (a used-up budget raised): for a test of
+	// what is sent on after a failure, and whether it then works.
+	FailFile string
 	// DeviceDelay is how long after the client accepts the device-code URL
 	// the sign-in completes (--device-ms): 0 = 1 s, negative = at once.
 	DeviceDelay time.Duration
@@ -136,6 +143,10 @@ func ParseArgs(args []string) Options {
 		case "steps-file":
 			if hasVal {
 				o.StepsFile = val
+			}
+		case "fail-file":
+			if hasVal {
+				o.FailFile = val
 			}
 		case "codex-auth":
 			o.CodexAuth = on
