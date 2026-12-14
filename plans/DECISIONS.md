@@ -4417,7 +4417,38 @@ here: cut from the old end, never reword.
     in use" while no budget), its title the window and where it is from;
     the scope panel Context and Window rows; the model picker each model's
     window. The page reads the connection again 1.5 s after a run event.
-    The app: the `connection` node's model text carries the context
-    ("flash, 31k of 985k") and its `label` the whole sentence — no new
+    The app: the `connection` node's model text carries the context first
+    ("31k of 985k, flash": the app's first run cut "fake-chat, 5k of 7…" —
+    the figure is the part to keep) and its `label` the whole sentence — no new
     prop, no vocabulary revision; the scope sheet has the rows; the picker
     rows the window.
+  - **Verified.** The tests above; the full backend suite; `make js-test`
+    (the words of every reason, `tight`, an old step; the app's view saying
+    the web's sentences), `native-check` (733/733), `agent-ui-check` (47
+    scripts); harness `wsAgentPage@iso` (the context beside the model on a
+    real xbind — the fake provider's 128 000-token window, "N of 77k", "as
+    its provider lists it" — the panel's rows, the /compact line's "because
+    you asked"), `agentIdle` (the dock's Preferences: the choice there and
+    working), `llm` (the window column and an admin's window set in the
+    editor). A real model (deepseek/deepseek-v4.1-flash through ai.aur.lu,
+    the connector's configured list, `hack/ui-harness/passes/ctxreal.js`):
+    the connector listed the model's window as 1 048 576 from the upstream;
+    the strip read "19k of 985k", "20k of 985k", "21k of 985k", then "39k of
+    985k", its title "…This model's window: 1,048,576 tokens, as its
+    provider lists it."; the panel "Context 39k in use of 985k budget",
+    "Window 1,048,576 tokens, as its provider lists it"; no compaction
+    step; after the person's /compact the line read "Earlier turns were
+    summarised because you asked". Only four of the twelve messages ran:
+    the run's own cap (600 000 tokens a person a day in the connector, the
+    brief's ceiling) was reached in the fourth — 28 requests, 596 240 input
+    tokens (502 016 cached), most of them a research sub-agent's — and the
+    connector refused the rest (the shell's quota banner; the turns ended
+    in an error). So "twelve turns, no compaction" stands on the
+    deterministic reproduction, not on the real run.
+  - **Noticed, not changed.** A forced compaction whose summariser call
+    fails (here: the quota) still writes its masking as a step, and the
+    line says "summarised" though only old tool outputs were hidden — older
+    than this (a masking-only step always read "Earlier turns were
+    summarised"). The research sub-agent spends most of a short session's
+    tokens. The scope panel's budget sentence had no side padding (D246's
+    line; given the panel's padding now).

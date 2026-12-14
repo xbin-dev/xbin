@@ -157,13 +157,14 @@ function connWords(s) {
   return { ...w, summary: [w.summary || [w.conn, w.not].filter(Boolean).join(' · '), w.net].filter(Boolean).join(' · ') };
 }
 // the connection line: a tap opens the scope panel, its model part the models; the web and MCP tools, when on,
-// ride the connected part ("14 tiles · 3 orgs · web"); the context — tokens in use of the budget (D332) — rides the
-// model's part ("flash, 31k of 984k"), and the label says it whole
+// ride the connected part ("14 tiles · 3 orgs · web"); the context — tokens in use of the budget (D332) — leads the
+// model's part ("31k of 984k, flash": where the app runs out of room it is the model's name that is cut, as on the
+// web), and the label says it whole
 function connectionTpl(s) {
   const w = connWords(s);
   const ctx = contextChip(store.budget());
   const model = short(s.model);
-  return html`<connection connected=${[w.conn, w.net].filter(Boolean).join(' · ')} not=${w.not || nothing} model=${model ? (ctx ? `${model}, ${ctx.text}` : model) : nothing} ?private=${store.isPrivate()}
+  return html`<connection connected=${[w.conn, w.net].filter(Boolean).join(' · ')} not=${w.not || nothing} model=${model ? (ctx ? `${ctx.text}, ${model}` : model) : nothing} ?private=${store.isPrivate()}
     label=${ctx ? `${w.label} ${ctx.title}` : w.label} @tap=${() => store.openScope({})} @model=${() => store.openScope({ models: true })}/>`;
 }
 

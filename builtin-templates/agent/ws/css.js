@@ -85,6 +85,7 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-win { margin-left: auto; white-space: nowrap; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); font-variant-numeric: tabular-nums; }
 .wsp-win.assumed, .wsp-win.unknown { color: var(--bx-warn); }
 .wsp-ctxrow b { font-variant-numeric: tabular-nums; }
+.wsp-budget { padding: 2px 12px 6px; }
 .wsp-tag { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 0 6px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta);
   color: var(--bx-muted); white-space: nowrap; }
 .wsp-tag.ok { color: var(--bx-ok); } .wsp-tag.warn { color: var(--bx-warn); }

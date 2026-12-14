@@ -11,8 +11,10 @@
 // Nothing asserts what the model says. Writes out/ctx-real.json and
 // screenshots out/ctx-real-*.png.
 //
-//   JOURNEY_REAL_BASE, JOURNEY_REAL_MODEL, JOURNEY_REAL_KEYFILE  as journeyreal.js
-//   JOURNEY_REAL_QUOTA   tokens per person and day in the connector (default
+//   CTX_REAL_BASE, CTX_REAL_MODEL, CTX_REAL_KEYFILE  as journeyreal.js's
+//                        JOURNEY_REAL_* (which run.sh --all doesn't pass on;
+//                        a --shots run may use those)
+//   CTX_REAL_QUOTA       tokens per person and day in the connector (default
 //                        600000 here: the run stops there whatever happens)
 //   CTX_REAL_KEEP        a folder the record and screenshots are copied to
 //
@@ -32,7 +34,7 @@ const redact = (s) => String(s).replace(/\b(xbl_|xbs_|xbt_|sk-)[A-Za-z0-9_-]{8,}
 const ASKS = [
   'What tiles do I have in this workspace? Look, then list them in one line each.',
   'Which of them are running right now, and is any of them failing? Check their status.',
-  'Open the welcome tile\'s notes and tell me in two sentences what they cover.',
+  'Look at the welcome tile: what kind of tile is it, and what is its status? Don\'t call its API.',
   'What screens does my workspace have, and which tiles are on each?',
   'Do I have any terminals or coding agent sessions open? Check.',
   'Which orgs exist here and which of my tiles belong to them?',
@@ -40,14 +42,15 @@ const ASKS = [
   'Search the xbin docs: how does a tile get a backend? Answer in three sentences.',
   'Search the docs again: what is a binding, briefly?',
   'Look at the workspace map once more: has anything changed since you first looked?',
-  'Check the welcome tile\'s status again and tell me its version if it says one.',
+  'Check the admin tile\'s status and tell me its version if it says one. Look only, don\'t call its API.',
   'Summarise in four bullet points what you found in this conversation.',
 ];
 
 async function ctxReal(browser) {
   const { check, skip, done } = checker('ctx-real');
-  const real = { base: process.env.JOURNEY_REAL_BASE, model: process.env.JOURNEY_REAL_MODEL, keyFile: process.env.JOURNEY_REAL_KEYFILE, quota: Number(process.env.JOURNEY_REAL_QUOTA) || 600000 };
-  if (!real.base || !real.model || !real.keyFile) { skip('D332 against a real model: no JOURNEY_REAL_BASE/_MODEL/_KEYFILE'); done(); return; }
+  const env = (k) => process.env[`CTX_REAL_${k}`] || process.env[`JOURNEY_REAL_${k}`];
+  const real = { base: env('BASE'), model: env('MODEL'), keyFile: env('KEYFILE'), quota: Number(env('QUOTA')) || 600000 };
+  if (!real.base || !real.model || !real.keyFile) { skip('D332 against a real model: no CTX_REAL_BASE/_MODEL/_KEYFILE'); done(); return; }
   const why = J0.noJourney();
   if (why) { skip(`D332 against a real model: ${why}`); done(); return; }
   const X = await J0.boot('ctxreal', { real });
@@ -77,7 +80,15 @@ async function ctxReal(browser) {
     const session = async () => (((await agentAPI('/ws/sessions')) || {}).sessions || [])[0] || null;
     const chip = async () => f.$eval('.wsp-chip [data-context]', (e) => ({ text: e.textContent.trim(), title: e.title })).catch(() => null);
 
+    // an approval the agent asked for docks where the input is (D302): the person sets it aside — nothing is decided
+    const aside = async () => {
+      if (!(await f.$('.wsp-compose[hidden]'))) return;
+      say('an approval waited where the input is: set aside (nothing decided)');
+      await page.click(`${DOCK} bx-agent-foot [data-foot-tell]`).catch(() => {});
+      await f.waitForSelector('.wsp-compose:not([hidden])', { timeout: 10000 }).catch(() => {});
+    };
     for (let i = 0; i < ASKS.length; i++) {
+      await aside();
       await f.waitForFunction(() => { const c = document.querySelector('bx-chat-composer'); return c && !c.sending && !c.busy; }, null, { timeout: 300000 });
       await f.fill(TA, ASKS[i]);
       await f.press(TA, 'Enter');
@@ -90,6 +101,11 @@ async function ctxReal(browser) {
         await sleep(1000);
       }
       await sleep(2500); // (the page reads the connection again 1.5 s after the run's change)
+      if (s && s.status === 'error') { // what went wrong, in the backend's words (the newest error step)
+        const v = (await agentAPI(`/runs/${s.id}/view?limit=20`)) || {};
+        const errs = (v.steps || []).filter((x) => x.kind === 'error');
+        say(`turn ${i + 1} ended in an error: ${errs.length ? String(errs[errs.length - 1].detail).slice(0, 600) : '(no error step)'}`);
+      }
       const c = await chip();
       out.turns.push({ n: i + 1, status: s && s.status, sec: Math.round((Date.now() - t0) / 1000), chip: c && c.text });
       out.chip.push(c);
@@ -104,6 +120,8 @@ async function ctxReal(browser) {
     say(`twelve messages: ${calls.length} tool calls (${[...new Set(calls)].join(', ')}); ${steps.length} compaction step(s)`);
     check(steps.length === 0, `no compaction in twelve turns on a listed window (${steps.length}: ${JSON.stringify(steps).slice(0, 400)})`);
     check(calls.length >= 12, `the messages made tool calls (${calls.length})`);
+    const failed = out.turns.filter((t) => t.status === 'error').map((t) => t.n);
+    check(!failed.length, `every turn ended without an error (${failed.length ? `turns ${failed.join(', ')} did not — a quota? out/ctx-real.json says why` : 'all twelve'})`);
 
     // the scope panel: the context and the window, each a row, and the budget's sentence
     await f.click('.wsp-chip');
@@ -119,6 +137,7 @@ async function ctxReal(browser) {
     if (await f.$('.wsp-scope')) await f.click('.wsp-chip');
 
     // the person's /compact: the line says why
+    await aside();
     await f.waitForFunction(() => { const c = document.querySelector('bx-chat-composer'); return c && !c.sending && !c.busy; }, null, { timeout: 120000 });
     await f.fill(TA, '/compact');
     await f.focus(TA);
