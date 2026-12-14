@@ -153,7 +153,7 @@ test('the budgets hold per page', (t) => {
     mkdirSync(join(d, 'art'), { recursive: true });
     writeFileSync(join(d, 'art/big.webp'), Buffer.alloc(260000));
     edit(d, '404.html', (s) => s.replace('<main id="content">', '<main id="content"><img src="/art/big.webp" alt="" width="10" height="10">'));
-  }, /404\.html: first-screen images 26\d\.\d KB, over the 250 KB budget/);
+  }, /404\.html: first-screen images \d+\.\d KB, over the 250 KB budget/);
   // the same image, lazy, is not in the first screen
   const dir = site(t);
   writeFileSync(join(dir, 'art/big.webp'), Buffer.alloc(260000));

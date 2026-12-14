@@ -98,6 +98,9 @@ a:hover{text-decoration-thickness:2px}
 .foot-grid{display:grid;grid-template-columns:minmax(0,4fr) repeat(4,minmax(0,2fr));gap:var(--s-6) var(--gutter)}
 .foot-lockup{display:flex;align-items:flex-start;gap:10px}
 .foot-lockup img+img{margin-top:11px}
+/* Aurora's logo, half the mark's height, light or dark with the page */
+.foot-brand-of{display:flex;align-items:center;gap:8px;margin-top:var(--s-4);font:var(--t-small)}
+.foot-brand-of img{width:auto;height:20px}
 .foot-def{max-width:26em;margin-top:var(--s-4);font:var(--t-small)}
 .foot-h{margin-bottom:var(--s-3);font:var(--t-micro);letter-spacing:var(--ls-micro);text-transform:uppercase;color:var(--muted)}
 .foot-col ul{list-style:none;padding:0}

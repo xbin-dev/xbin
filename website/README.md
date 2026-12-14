@@ -115,31 +115,40 @@ for just the poster. Run `make website-guard` after regenerating.
 
 ### The demonstration
 
-`#demo` is a staged replay, and says so three times: its label, the yellow strip
-across the top of its window, the note under it. It must never read as a
-feature of xbin: what is shown is one person's request, and xbin is the window
-around it.
+`#demo` replays one person's request in a drawing so abstract that it reads as a
+drawing: it carries no label or note saying so (the owner's call: such
+disclaimers only confused visitors). It must never read as a feature of xbin:
+what is shown is one person's request, and xbin is the window around it.
 
-The window is an abstract xbin: the top bar, a screen with tiles, the
-workspace agent's panel. It replays the product's own welcome tour in five
-steps, two of them the person's (yellow) and three xbin's (cobalt): one
-sentence asked, one click on Apply, then the team's app (`new-users`), the job
-(`wbr-bot`) and its Monday runs, drawn as a flow from the CRM to the chat
-channel. The numbers on the window's parts are the rail's.
+The window is an abstract xbin: the top bar, a screen with a tile, the
+workspace agent's panel. It replays the product's own welcome tour in three
+steps, two of them the person's (yellow) and one xbin's (cobalt): one short
+sentence asked ("Chart new users from CRM"), one click on Apply, then the
+team's app (`new-users`), live and fed by the CRM. The numbers on the window's
+parts are the rail's.
 
-CSS draws every state. The window's classes `s1`…`s5` (and `s2b`, the click)
+CSS draws every state. The window's classes `s1`…`s3` (and `s2b`, the click)
 say how far the replay is; what a step adds carries `data-at`, and
 `js/story.js` only moves between the states, types the sentence and keeps the
-rail in step. The page ships the window at its end (`s1 … s5`), which is what a
-visitor without JavaScript sees. With it, the window waits empty (the agent's
-composer with the product's placeholder, the button saying Play) and the replay
-plays once, not before the whole of it is on screen: the window and its rail
-where both fit the viewport, the window alone where only it fits, and on a
-screen shorter than the window, once the window fills it from its top. Then it
-holds; Stop holds the step it reached, a step of the rail shows that step's
-still, and under reduced motion it stands at its end and nothing plays until
-asked. Nothing in it changes the window's size. No workspace, CRM, chat
-service or model is behind it.
+rail in step. The page ships the window at its end (`s1 s2 s2b s3`), which is
+what a visitor without JavaScript sees. With it, the window waits empty (the
+agent's composer with the product's placeholder, the button saying Play) and
+the replay plays once, when the window's middle comes up to the middle of the
+screen (at once if the page opens past that point). It is paced as a teaching
+animation: long pauses between steps and a slow cursor, the typing and the
+reveals at a natural speed. Then it holds; Stop holds the step it reached, a
+step of the rail shows that step's still, and under reduced motion it stands at
+its end and nothing plays until asked. Nothing in it changes the window's size.
+No workspace, CRM or model is behind it.
+
+### The figures
+
+The three figures under `#measured` run down to their values once, as most of
+their row comes on screen: each from the round number in its `data-from` (60,
+12, 30), with an ease-out over 1.5 s, 150 ms apart. The digits are tabular in a
+box that keeps the start's width; the `<` of `<1` and the unit come in with the
+value. A screen reader is given the final text throughout. Without JavaScript,
+or under reduced motion, the figures stand at their values (the HTML's).
 
 Its names are its own: `.mini` and `.ext` are taken (the hero's stripe, the
 external link's arrow), which is why the bars are `.spark` and the outside
@@ -196,6 +205,13 @@ workspace says for itself that it is a demo.
   Bricolage's width, so a headline breaks on the same words before and after
   the swap. Unadjusted it is an eighth wider, the home page's headline took a
   line more on a phone, and the copy under it jumped when the font arrived.
+- **The home page's headline** is three lines on desktops and phones ("Software has /
+  entered its / exponential era.", two on a tablet). Its size, `--hs` on `.hero-copy` in
+  `css/gallery.css`, makes the longest line (7.25 em) fill the column: `100cqw / 7.3`,
+  or less where a short, wide screen needs it for the calls to action. The kicker above
+  it is sized from `--hs` by `--kick`, the ratio of the two measured widths, so its row
+  (the bars and the words) is as wide as the headline's widest line; a change to either
+  text means measuring both again.
 - **Marks:** `img/mark.svg`, `img/wordmark.svg` (wordmark A) and `favicon.svg` are
   copies of `plans/brand/marks/`; `apple-touch-icon.png` is `icon-1024.svg` at 180 px
   (`rsvg-convert`, then `oxipng`). Swapping in wordmark B is more than the file: B is
@@ -205,6 +221,12 @@ workspace says for itself that it is a demo.
   3.5 px (A: 51 × 20, 5 px), the footer's 105 × 30 with `.foot-lockup img+img` 5 px
   (A: 61 × 24, 11 px), `og.html`'s 154 × 44, then `make website-og`. The guard fails on
   a wordmark `<img>` whose sizes do not fit the file in use.
+- **Aurora's logo** (the footer's "An Aurora Brand" line): `img/aurora-light.svg` and
+  `img/aurora-dark.svg` are Aurora's logo pack's `Aurora_Logo_Brand(LIGHT THEME).svg` and
+  `(DARK THEME).svg`, with only the root element's `width`, `height` and `viewBox`
+  cropped to the drawing (`60 60 588 142` of 708 × 262), so the `<img>` is the logo's
+  height: 83 × 20, half the footer's 40 px mark. A `<picture>` picks the dark file
+  under `prefers-color-scheme: dark`. `make website` ships them with the rest of `img/`.
 - **The original glass hall:** the generated masters, with their prompts and reports, are in
   `art/` (`hall-day.jpg` and `hall-night.jpg`, both 2736 × 1536, with the `.json` beside
   each). `art/` itself is not served. The original hero files are in `img/`, written
