@@ -12,6 +12,39 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-14
 
+- agent sessions, plans, the workspace agent: **what a real model showed
+  of v0.3.95's mechanics, fixed** (D329).
+  - A coding agent that ends before it answers says why to whoever
+    opened it: the quote of what it wrote keeps its first line (where a
+    CLI names the error and the file — OpenCode's broken-config line fell
+    off a 400-byte tail) and then its last lines, within 600 bytes; the
+    session's last status carries it as `why` (`docs/protocol/agents.md`),
+    and a tile's Agent tab draws it in the ended state, whole and
+    selectable — it said "the agent process ended" and nothing more. The
+    tab's status line has no middots now (separate elements).
+  - A workspace agent's failed start is said once ("approved by your
+    person, but the tile agent didn't start: <why>.") — the update
+    doubled xbind's words — and the agent is told to read what the coding
+    agent wrote, tell its person exactly that without guessing whose fault
+    it is, and that it can be tried again from the card once fixed.
+  - A plan's start lines are judged against the session limit before the
+    plan is proposed, as a single start's are, each with the starts
+    before it: the dry run says `refusalCode: "limit"`, a proposal is
+    refused 409 `{refusal: "limit", lines}` and nothing is put in front of
+    the person; a start line that still meets the limit at Apply carries
+    `cause: "limit"` (`docs/protocol/delegation.md`) and the agent is told
+    the way forward.
+  - The limit's way forward for the person's own sessions: one
+    `session_end` naming the ones it would end — they untick the ones they
+    keep — and no question first; the person's own sessions are theirs to
+    keep unless they asked or a start needs the slot; a terminal is
+    described only by its name, tile and last I/O; the summarizer keeps
+    what the person decided on each request and doesn't call something
+    open only because its answer is in the turns kept verbatim.
+  - The workspace agent's page: a request that waits, filed in a turn a
+    compaction summarised, keeps the bottom as the page opens (a step of
+    that turn — the hidden "asked: …" line — took its card up among the
+    dimmed turns, out of view).
 - workspace agent: **an approved tile-agent start that fails is told as
   one you can try again, and the session limit's way forward reaches
   it.** The agent's client of xbind kept only the words of xbind's
