@@ -48,6 +48,7 @@ public enum NSTextAlignment: Int, Sendable { case left, center, right, justified
     open var inputView: UIView? { nil }
     @discardableResult open func becomeFirstResponder() -> Bool { true }
     @discardableResult open func resignFirstResponder() -> Bool { true }
+    open var isFirstResponder: Bool { false }
     open func reloadInputViews() {}
     open func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {}
     open func copy(_ sender: Any?) {}
