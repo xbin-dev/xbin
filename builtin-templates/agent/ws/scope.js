@@ -15,10 +15,12 @@ import { STATES, tree, staged } from './scope-model.js';
 const icon = (name) => (name ? html`<bx-icon name=${name} aria-hidden="true"></bx-icon>` : nothing);
 
 /**
- * chipView(c, act): the chip — {counts, model, private, narrow, open,
- * budget} — one button: "Scope: 14 tiles in 3 orgs connected, 6 not
+ * chipView(c, act): the chip — {counts, model, private, narrow, tight,
+ * open, budget} — one button: "Scope: 14 tiles in 3 orgs connected, 6 not
  * connected. Model big." — and, beside the model, the context: tokens in use
- * of the budget ("31k of 984k"; D332), its title the whole of it.
+ * of the budget ("31k of 984k"; D332), its title the whole of it. Where
+ * the strip is short of room the model's name gives way first (css.js): it
+ * is in the title, the label and the panel.
  */
 export function chipView(c, act) {
   const w = chipWords(c.counts, c.model, c.narrow, c.private, c.reach);

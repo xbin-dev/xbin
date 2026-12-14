@@ -55,6 +55,7 @@ const seed = () => ({
   // CHOICES.tight —, its label the whole sentence as ever)
   ok('the chip: connected, not connected, the model, and beside it the context (D332)', chip.t === '3 connected | 3 not | web | big | 31k of 198k' && /^Scope: 3 tiles in 2 orgs connected, 3 not connected\. Model big\./.test(chip.label), JSON.stringify(chip));
   ok('…the context\'s title: in use of the budget, the window and where xbin has it from', (await page.$eval('[data-context]', (e) => e.title)) === 'Context: 31,234 tokens in use of a 198,144-token budget. This model’s window: 262,144 tokens, as its provider lists it.', await page.$eval('[data-context]', (e) => e.title));
+  ok('…never cut short at a phone\'s width: the model\'s name gives way first', await page.$eval('.wsp-chip [data-context]', (e) => e.scrollWidth <= e.clientWidth + 1));
   ok('…one element for a screen reader', chip.label === 'Scope: 3 tiles in 2 orgs connected, 3 not connected. Model big. Reads web pages you approve. Context: 31,234 tokens in use of a 198,144-token budget. This model’s window: 262,144 tokens, as its provider lists it.' && chip.exp === 'false', JSON.stringify(chip));
   await page.click('.wsp-chip');
   await until(async () => !!(await page.$('.wsp-tree')));

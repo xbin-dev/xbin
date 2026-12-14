@@ -11,7 +11,9 @@ import XCTest
 /// - test01: a conversation compacted by the person's /compact (the
 ///   agent's own route, as the view's command sends it): the summarised
 ///   turns stay in the conversation (D322 — drawn `muted`; before, the view
-///   showed them not), the compaction's line says the web's second sentence,
+///   showed them not), the compaction's line says why ("because you
+///   asked", D332) and the web's second sentence, the connection line the
+///   context (in use of the budget, the window and its source),
 ///   "Show the summary" folds the summary under it; the composer's "/" shows
 ///   xbin's commands, and /help is drawn here, nothing sent to the model.
 ///   Light and dark: `parity-<light|dark>-NN-<what>.png`.
@@ -60,10 +62,15 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             e.ensureWorkspace()
             e.goHome()
             e.wsOpen()
-            // the line: the web's two sentences (a person's /compact: no "after … without activity")
+            // the line: why (D332: a person's /compact — "because you asked"), then the web's second sentence
             let line = e.containing(Self.line)
             e.expect(line, 90, "the compaction's line")
-            XCTAssertTrue(line.label.hasPrefix("Earlier turns were summarised."), "its first sentence: \(line.label)")
+            XCTAssertTrue(line.label.hasPrefix("Earlier turns were summarised because you asked."), "its first sentence says why: \(line.label)")
+            // the context beside the model on the connection line (D332): in use of the budget, the window and its source
+            let context = e.containing("tokens in use of a")
+            e.expect(context, 30, "the connection line's context")
+            XCTAssertTrue(context.label.contains("as its provider lists it"), "the window and where xbin has it from: \(context.label)")
+            shot("context")
             // the summary the agent works from, folded under it
             let show = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show the summary")).firstMatch
             e.expect(show, 30, "Show the summary")

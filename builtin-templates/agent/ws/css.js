@@ -20,7 +20,8 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-chip .seg + .seg { border-left: 1px solid var(--bx-border); }
 .wsp-chip .seg.model { color: var(--bx-muted); }
 /* the context beside the model (D332): tokens in use of the budget, in figures */
-.wsp-chip .seg.ctx { color: var(--bx-muted); font-variant-numeric: tabular-nums; }
+.wsp-chip .seg.ctx { color: var(--bx-muted); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.wsp-chip .seg.model { flex-shrink: 4; min-width: 6ch; } /* where room is short, the model's name gives way first (title, label, panel say it) */
 .wsp-chip .seg.ctx.unknown, .wsp-chip .seg.ctx.assumed { color: var(--bx-warn); }
 .wsp-chip.on { background: var(--bx-selection); color: var(--bx-selection-text); box-shadow: inset 0 -2px 0 var(--bx-accent); }
 .bx .wsp-menu-b { border-color: transparent; background: transparent; padding: 4px 6px; }
