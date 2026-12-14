@@ -394,10 +394,12 @@ func (h wsHTTP) Call(ctx context.Context, sid string, c wsCall) (wsAnswer, error
 	if resp.StatusCode/100 != 2 {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		resp.Body.Close()
-		var b struct{ Error, Refusal, Class string }
+		var b struct{ Refusal string }
 		_ = json.Unmarshal(raw, &b)
 		if b.Refusal != "" || strings.HasPrefix(c.Path, "/api/xbin/") {
-			return wsAnswer{}, &xbin.DelegateError{Status: resp.StatusCode, Refusal: b.Refusal, Class: b.Class, Message: orStr(b.Error, strings.TrimSpace(string(raw)))}
+			// all of xbind's refusal, as the SDK reads it — an approved start that didn't open says whether the
+			// person can try it again (retry) and why (cause "limit", D321), which the conversation is told
+			return wsAnswer{}, xbin.DelegateRefusal(&http.Response{StatusCode: resp.StatusCode, Header: resp.Header, Body: io.NopCloser(bytes.NewReader(raw))})
 		}
 		return wsAnswer{Status: resp.StatusCode, Type: resp.Header.Get("Content-Type"), Body: raw}, nil
 	}

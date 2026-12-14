@@ -12,6 +12,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-14
 
+- workspace agent: **an approved tile-agent start that fails is told as
+  one you can try again, and the session limit's way forward reaches
+  it.** The agent's client of xbind kept only the words of xbind's
+  refusal, not its `retry` and `cause`, so an approved start that didn't
+  open (its coding agent exited before it answered, or a limit on open
+  sessions, D320) was told to the model as one that can't be tried again,
+  and the limit's "end your own finished tile agents first" (D321) never
+  reached it. It reads the whole refusal now, as the SDK does. Found by
+  running the agent against a real model.
 - agent template: **what you type while a message is on its way stays in
   the box.** The page emptied the message box when the backend had taken
   a message — a moment after Send — of whatever it held by then, so a next
