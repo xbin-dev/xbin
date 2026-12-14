@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -275,6 +276,14 @@ func (s *Service) upstreamOwn(ctx context.Context, u effUpstream) ([]sdkllm.Mode
 	e := modelEntry{at: now, target: fp, models: models}
 	if err != nil {
 		e.err = err.Error()
+		if errors.Is(ctx.Err(), context.Canceled) {
+			// the asker went away mid-list (a page closed while its request
+			// asked): that says nothing of the upstream, and kept it made
+			// every listing for modelsErrTTL name the upstream's models
+			// alone — their windows unknown to whoever sizes a context by
+			// them (D329, round three)
+			return e.models, e.err
+		}
 	}
 	s.models.put(u.Name, e)
 	return e.models, e.err

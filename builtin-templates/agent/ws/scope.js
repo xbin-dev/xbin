@@ -98,9 +98,11 @@ function tileRow(t, act) {
   </div>`;
 }
 
-/** budgetWords(b): what the conversation keeps, from the backend's {tokens, window, setting} (D246) — never a spend limit. */
+/** budgetWords(b): what the conversation keeps, from the backend's {tokens, window, setting, known?} (D246) — never a spend limit. */
 export function budgetWords(b) {
   const n = (x) => Number(x || 0).toLocaleString('en-US');
+  // known: false — the model's window isn't learned yet (its provider's list couldn't be read): nothing is folded for size meanwhile (D329)
+  if (b.known === false) return `Keeps all of this conversation for now — this model's window isn't known yet (its provider's model list couldn't be read just now), so nothing is folded away for size until it is. The workspace's setting is ${n(b.setting)}.`;
   const win = b.window ? `this model's window is ${n(b.window)} tokens` : 'its provider doesn’t say this model’s window';
   return `Keeps up to ${n(b.tokens)} tokens of this conversation — the workspace's setting is ${n(b.setting)}, and ${win}. Older parts are folded away past that.`;
 }

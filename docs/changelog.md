@@ -120,6 +120,20 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     compaction summarised, keeps the bottom as the page opens (a step of
     that turn — the hidden "asked: …" line — took its card up among the
     dimmed turns, out of view).
+  - A model's window not read yet is never taken for one its provider
+    doesn't say. A conversation on a 1 M-token model was compacted at a
+    32 000-token budget while the agent's backend didn't have the window
+    for a moment: a model list a page was still reading when it closed
+    was cached a minute as the provider's failure (and the LLM connector
+    kept its upstream's list, cut off the same way, ten seconds, listing
+    the models by name alone). Now neither is kept, a list that fails is
+    asked again at once, a window once read stays known to the backend,
+    and while a window still isn't known there is no budget and nothing is
+    folded for size; the compaction step's `budgetFrom` says so, and the
+    workspace agent's scope panel says "this model's window isn't known
+    yet" (`budget.known: false` of `GET /ws/sessions/{id}/connection`)
+    rather than "its provider doesn't say". Ordinary instances of the
+    agent template alike (`tokenBudget` 0, as by default).
 - workspace agent: **an approved tile-agent start that fails is told as
   one you can try again, and the session limit's way forward reaches
   it.** The agent's client of xbind kept only the words of xbind's

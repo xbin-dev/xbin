@@ -47,7 +47,11 @@ const (
 // tokenBudget is the compaction trigger in prompt tokens, and where it came
 // from. An explicit config value wins; otherwise 60% of the model's context
 // window as its provider lists it, at least 32000 (never more than 80% of
-// the window); 32000 when the window is unknown.
+// the window); 32000 when its provider doesn't say the window. 0 when the
+// window isn't known yet — the list it would be on couldn't be read, now
+// and when asked again at once (modelWindow): no compaction for size this
+// step. Taking "not learned yet" for "not said" compacted a 1 M-token
+// model's conversation at 32 000 tokens (D329, round three).
 func (e *Engine) tokenBudget(ctx context.Context, cfg Config) (int, string) {
 	if cfg.TokenBudget > 0 && cfg.TokenBudget != legacyTokenBudget {
 		return cfg.TokenBudget, "config"
@@ -56,14 +60,29 @@ func (e *Engine) tokenBudget(ctx context.Context, cfg Config) (int, string) {
 		return budgetFloor, "default"
 	}
 	model := modelFor(ctx, cfg, "general")
+	w, known := modelWindow(ctx, model)
+	if !known {
+		fetchCatalog(ctx) // asked again now, past the cache
+		w, known = modelWindow(ctx, model)
+	}
 	if set := wsBudgetSetting(); set > 0 { // a workspace agent: its workspace's setting, under the window (ws_budget.go, D246)
-		w := contextWindow(ctx, model)
+		if !known {
+			return 0, wsBudgetFrom(set, -1, model)
+		}
 		return wsEffectiveBudget(set, w), wsBudgetFrom(set, w, model)
 	}
-	if w := contextWindow(ctx, model); w > 0 {
+	if w > 0 {
 		return budgetForWindow(w), fmt.Sprintf("%d%% of %s's %d-token window", budgetShare, bareModel(model), w)
 	}
+	if !known {
+		return 0, windowNotKnown(model)
+	}
 	return budgetFloor, "default"
+}
+
+// windowNotKnown is a budget's words while model's window isn't known yet.
+func windowNotKnown(model string) string {
+	return fmt.Sprintf("none yet: %s's window isn't known — its provider's model list couldn't be read just now — so nothing is compacted for size until it is", bareModel(model))
 }
 
 func budgetForWindow(w int) int {
@@ -120,7 +139,7 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	carry := e.carryFor(ctx, run, cfg)
 	total, sent := promptSize(cfg, run, live, jobs, carry)
 	budget, why := e.tokenBudget(ctx, cfg)
-	if !force && !idle && total <= budget {
+	if !force && !idle && (budget <= 0 || total <= budget) { // 0: the window isn't known yet (tokenBudget)
 		return compactDone{}
 	}
 	overhead := max(total-sent, 0) // the system prompt, the tools: what cutting messages can't shrink

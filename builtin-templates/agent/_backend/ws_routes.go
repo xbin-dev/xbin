@@ -367,8 +367,12 @@ func handleWsConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{"connection": c, "summary": wsConnLine(c), "model": s.Model, "handle": s.Handle}
 	if set := wsBudgetSetting(); set > 0 { // how much of this conversation its model is sent again with each call (ws_budget.go, D246)
-		win := contextWindow(r.Context(), s.Model)
-		out["budget"] = map[string]any{"tokens": wsEffectiveBudget(set, win), "window": win, "setting": set}
+		win, known := modelWindow(r.Context(), s.Model)
+		b := map[string]any{"tokens": wsEffectiveBudget(set, win), "window": win, "setting": set}
+		if !known { // not learned yet: nothing is folded for size until it is (compact.go's tokenBudget)
+			b["tokens"], b["known"] = 0, false
+		}
+		out["budget"] = b
 	}
 	if what != nil {
 		out["whatIf"] = map[string]any{"model": what.Model, "connects": what.Connects, "disconnects": what.Disconnects, "counts": what.Counts,

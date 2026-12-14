@@ -13,6 +13,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"sort"
@@ -161,10 +162,41 @@ func (m *catalogModel) UnmarshalJSON(b []byte) error {
 }
 
 // contextWindow is a model reference's context size as its provider lists it
-// (an alias: its target's), 0 when unknown. Read from the cached catalog.
+// (an alias: its target's), 0 when unknown (modelWindow says which unknown).
 func contextWindow(ctx context.Context, ref string) int {
+	w, _ := modelWindow(ctx, ref)
+	return w
+}
+
+// windowsSeen is each model reference's window as a provider's list last
+// said it in this process: a list that can't be read a moment later, or one
+// that names the model alone (the connector's, while its upstream's own
+// list fails), doesn't unlearn it.
+var windowsSeen sync.Map // ref → int
+
+// modelWindow is a model reference's context window and whether it is
+// known: learned from its provider's list (now, or earlier in this
+// process), or known to be unsaid — the provider answered, and lists the
+// model without one, doesn't list it, or has no list to read. (0, false):
+// not learned yet — the list it would be on couldn't be read just now (no
+// answer, a timeout, a 5xx or 429, or the read was cut off), which says
+// nothing of the model. Read from the cached catalog.
+func modelWindow(ctx context.Context, ref string) (int, bool) {
+	w, known := windowIn(modelCatalog(ctx), ref)
+	if w > 0 {
+		windowsSeen.Store(ref, w)
+		return w, true
+	}
+	if v, ok := windowsSeen.Load(ref); ok {
+		return v.(int), true
+	}
+	return 0, known
+}
+
+// windowIn is ref's window in c and whether c can say it: the model found,
+// or not found where every provider it could be on answered.
+func windowIn(c *catalog, ref string) (int, bool) {
 	prov, id := splitModelRef(ref)
-	c := modelCatalog(ctx)
 	find := func(id string) *catalogModel {
 		for i := range c.Models {
 			m := &c.Models[i]
@@ -182,14 +214,19 @@ func contextWindow(ctx context.Context, ref string) int {
 		}
 	}
 	if m == nil {
-		return 0
+		for _, p := range c.Providers {
+			if p.transient && (prov == "" || p.Path == prov) {
+				return 0, false // it may be on the list that couldn't be read
+			}
+		}
+		return 0, true
 	}
 	if m.ContextWindow == 0 && m.AliasOf != "" {
 		if t := find(m.AliasOf); t != nil {
-			return t.ContextWindow
+			return t.ContextWindow, true
 		}
 	}
-	return m.ContextWindow
+	return m.ContextWindow, true
 }
 
 // catalogProvider is one provider's answer: its models, or why none.
@@ -198,19 +235,38 @@ type catalogProvider struct {
 	OK     bool   `json:"ok"`
 	Legacy bool   `json:"legacy,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// transient: its list couldn't be read just now (no answer, a timeout,
+	// a 5xx or 429, the read cut off) — what it lists isn't known yet. An
+	// Error without it is the provider's own answer (403, 404: no list for
+	// us).
+	transient bool
 }
 
 type catalog struct {
 	Models    []catalogModel
 	Providers []catalogProvider
 	at        time.Time
+	ttl       time.Duration // 0: catalogTTL
 }
 
 var (
 	catalogMu    sync.Mutex
 	catalogCache *catalog
 	catalogTTL   = 60 * time.Second
+	// catalogErrTTL is how long a catalog with a list that couldn't be read
+	// is kept: long enough that a burst of reads doesn't ask a provider that
+	// is down once each, short enough that the next step asks again.
+	catalogErrTTL = 5 * time.Second
 )
+
+// fresh: c may still be answered from the cache.
+func (c *catalog) fresh() bool {
+	ttl := c.ttl
+	if ttl == 0 {
+		ttl = catalogTTL
+	}
+	return time.Since(c.at) < ttl
+}
 
 // modelCatalog is the model list a call in ctx may use (iface_personal.go:
 // a person's own providers only in their own conversations).
@@ -221,11 +277,21 @@ func modelCatalog(ctx context.Context) *catalog { return catalogIn(ctx, fullCata
 // that fails is reported, not fatal.
 func fullCatalog(ctx context.Context) *catalog {
 	catalogMu.Lock()
-	if c := catalogCache; c != nil && time.Since(c.at) < catalogTTL {
+	if c := catalogCache; c != nil && c.fresh() {
 		catalogMu.Unlock()
 		return c
 	}
 	catalogMu.Unlock()
+	return fetchCatalog(ctx)
+}
+
+// fetchCatalog asks every provider now. A list that couldn't be read is
+// kept only catalogErrTTL; and what a read whose context ended got (a page
+// that went away while its request asked: the model picker, the scope
+// panel) is not kept at all — it says nothing of the providers, and kept
+// for a minute it made every model's window unknown to every conversation's
+// budget meanwhile.
+func fetchCatalog(ctx context.Context) *catalog {
 	provs := llmProviders()
 	many := len(provs) > 1
 	type answer struct {
@@ -241,7 +307,7 @@ func fullCatalog(ctx context.Context) *catalog {
 			a := answer{prov: catalogProvider{Path: p.Path, Legacy: p.Legacy}}
 			ids, err := listModels(ctx, p)
 			if err != nil {
-				a.prov.Error = err.Error()
+				a.prov.Error, a.prov.transient = err.Error(), listTransient(ctx, err)
 			} else {
 				a.prov.OK = true
 				for _, m := range ids {
@@ -257,6 +323,12 @@ func fullCatalog(ctx context.Context) *catalog {
 	for _, a := range answers {
 		c.Models = append(c.Models, a.models...)
 		c.Providers = append(c.Providers, a.prov)
+		if a.prov.transient {
+			c.ttl = catalogErrTTL
+		}
+	}
+	if ctx.Err() != nil {
+		return c
 	}
 	catalogMu.Lock()
 	catalogCache = c
@@ -264,11 +336,29 @@ func fullCatalog(ctx context.Context) *catalog {
 	return c
 }
 
-// dropCatalog forgets the cached catalog: the next read asks again.
+// listTransient: a provider's list failed in a way that says nothing of
+// what it lists — no answer, a timeout, the read cut off, a 5xx or 429 —
+// rather than its own answer (an HTTP refusal, a body that is no list).
+func listTransient(ctx context.Context, err error) bool {
+	if ctx.Err() != nil {
+		return true
+	}
+	var he *httpStatusError
+	if errors.As(err, &he) {
+		return he.code >= 500 || he.code == http.StatusTooManyRequests
+	}
+	var se *json.SyntaxError
+	var te *json.UnmarshalTypeError
+	return !errors.As(err, &se) && !errors.As(err, &te)
+}
+
+// dropCatalog forgets the cached catalog and the windows learned from it
+// (a name's target moved): the next read asks again.
 func dropCatalog() {
 	catalogMu.Lock()
 	catalogCache = nil
 	catalogMu.Unlock()
+	windowsSeen.Clear()
 }
 
 // listModels is one provider's GET /v1/models.
