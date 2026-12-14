@@ -158,10 +158,12 @@ export function compose(blocks, cards, run, opts = {}) {
   const known = list.find((b) => b.created);
   if (known) for (const b of list) { if (b === known) break; times.set(b.id, known.created * 1000); }
   const drafty = (b) => b.k === 'draft' || String(b.id).startsWith('draft-'); // the call in flight: not a line yet
-  // (fresh: what waits for the person is placed among the lines the agent still holds verbatim — never a summarised one)
+  // (fresh: what waits for the person is placed among the lines the agent still holds verbatim — never a summarised one,
+  // and never a step: a journal line — the hidden "asked: …", a finish, a compaction's line — is no message, so the fold
+  // never flags one summarised, and one among summarised turns took a waiting card up there, out of view (D329))
   const anchorAt = (ms, fresh = false) => {
     let id = null;
-    for (const b of list) { if (drafty(b) || (fresh && b.summarised)) continue; if (times.get(b.id) <= ms) id = b.id; else if (times.get(b.id)) break; }
+    for (const b of list) { if (drafty(b) || (fresh && (b.summarised || b.k === 'step'))) continue; if (times.get(b.id) <= ms) id = b.id; else if (times.get(b.id)) break; }
     return id;
   };
   const old = new Set(list.filter((b) => b.summarised).map((b) => b.id)); // the summarised lines (D322)
