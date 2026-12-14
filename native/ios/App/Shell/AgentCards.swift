@@ -11,14 +11,20 @@ import XbinRenderer
 /// A card's frame: a left rule in its tone, the theme's surface.
 private struct AgentCardFrame<Content: View>: View {
     var tone: String
+    /// The live mark the card wears (D313, in the app D324): laid on the
+    /// plate itself — inside the row's own vertical margin, under the
+    /// plate's clip — so the line runs along the card's top edge and the
+    /// warning's tint is the card's fill, not a band around it.
+    var mark: LiveMark? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
         content
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(XbinColor.surface)
+            .background(mark == .needs ? XbinColor.warnBackground : XbinColor.surface)
             .overlay(alignment: .leading) { Rectangle().fill(AgentTone.color(tone)).frame(width: 3) }
+            .liveMark(mark)
             .overlay { RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1) }
             .clipShape(.xbinPlate)
             .padding(.vertical, 4) // (the transcript gives its rows their side margins)
@@ -92,7 +98,8 @@ struct AgentRequestCard: View {
                 // a decided plan's failure mark, or its quiet record once dismissed: the page card's glyph and tone (D318)
                 let glyph = plan.map { $0.dismiss || !$0.dismissed.isEmpty ? $0.glyph : card.glyph } ?? card.glyph
                 let tone = plan.map { $0.dismiss || !$0.dismissed.isEmpty ? $0.tone : card.tone } ?? card.tone
-                AgentCardFrame(tone: tone) {
+                // what waits for the person wears the live mark (D313, D324)
+                AgentCardFrame(tone: tone, mark: card.waits ? .needs : nil) {
                     VStack(alignment: .leading, spacing: 6) {
                         Label {
                             Text(verbatim: card.head).font(.subheadline.weight(.semibold))
@@ -125,7 +132,6 @@ struct AgentRequestCard: View {
                         }
                     }
                 }
-                .liveMark(card.waits ? .needs : nil) // D324: what waits for the person wears the live mark (D313)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("agent-request:\(id)")
             } else if agent.missing.contains(id) {
@@ -311,7 +317,8 @@ struct AgentSessionCard: View {
             }
             return c
         }
-        AgentCardFrame(tone: card?.tone ?? "") {
+        // waits for the person, or a coding agent at work on it: the live marks (D313, D324)
+        AgentCardFrame(tone: card?.tone ?? "", mark: card.flatMap { c -> LiveMark? in c.waits ? .needs : ["working", "starting"].contains(c.word) ? .agent : nil }) {
             let stacked = typeSize.isAccessibilitySize
             let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
             layout {
@@ -353,7 +360,6 @@ struct AgentSessionCard: View {
                 }
             }
         }
-        .liveMark(card.flatMap { c -> LiveMark? in c.waits ? .needs : ["working", "starting"].contains(c.word) ? .agent : nil }) // D324 (D313)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent-session:\(id)")
         .onAppear { agent.watchSession(id) }
