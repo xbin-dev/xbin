@@ -74,15 +74,22 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             show.tap()
             e.expect(e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Hide the summary")).firstMatch, 15, "Hide the summary")
             shot("summary-open")
-            // read up: every asking turn is in the conversation — the summarised ones drawn quieter
+            // every asking turn is in the conversation's tree — the summarised ones too (before D324 the view showed them
+            // not: one of the four)
             let asks = e.app.staticTexts.matching(NSPredicate(format: "label == %@", Self.ask))
-            // (a drag in the middle of the conversation: the sheet's own top would move the sheet)
-            let window = e.app.windows.firstMatch
-            for _ in 0..<8 where asks.count < 4 {
-                window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-                    .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)))
+            XCTAssertTrue(e.until(20) { asks.count >= 4 }, "the summarised turns are in the conversation: \(asks.count) of 4")
+            // read up to them: a swipe down on what is in view scrolls the conversation back (a drag at the sheet's own
+            // top would move the sheet), until the person's first ask is on screen
+            let window = e.app.windows.firstMatch.frame
+            for _ in 0..<10 {
+                if asks.element(boundBy: 0).isHittable { break }
+                // (a text in the middle of the sheet: never one off screen, which XCUITest would scroll back into view)
+                guard let inView = e.app.staticTexts.allElementsBoundByIndex.first(where: {
+                    $0.isHittable && $0.frame.midY > window.height * 0.35 && $0.frame.midY < window.height * 0.7
+                }) else { break }
+                inView.swipeDown()
             }
-            XCTAssertTrue(e.until(20) { asks.count >= 3 }, "the summarised turns are read again: \(asks.count) of 4 in view")
+            XCTAssertTrue(asks.element(boundBy: 0).isHittable, "the first, summarised turn is on screen")
             shot("summarised-turns")
 
             // the composer's "/": xbin's own commands; /help drawn here, nothing sent
