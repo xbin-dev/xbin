@@ -1355,10 +1355,19 @@ the server: the old one ended and in `/agent/history`), refused while
 `~/.fakeacp/start-dies`, written by a `run:`) says xbind's sentence once,
 with nobody sending (the session's last status's `why`, D329:
 `cmd-*-09-failed-start-nobody-sent`) and with a message sent meanwhile (its
-refusal: `cmd-*-06-failed-start`);
+refusal: `cmd-*-06-failed-start`), and /clear's "Starting a new …" line
+is gone once that session has ended;
 and with the e2e account's own session limit at 1 (`PUT /limits/sessions/
 people/e2e`, put back in a teardown) a terminal says "Not started: …" and a
-second agent's start the limit's words.
+second agent's start the limit's words; with a terminal open beside the
+agent (`openTerminal`) and the limit at 1, a /clear's start is refused and
+its words stay over the old session's ended line
+(`cmd-*-10-clear-start-refused`).
+`XbinThemeGalleryTests` shoot the app's own surfaces light and dark
+(`theme-<light|dark>-NN-*.png`); its terminal step types `seq 80; clear; …`
+and counts the bright-black blocks printed after the `clear` on screen —
+SGR 90 in palette 8 (D185), and the output after an erase of the
+scrollback in view (D331).
 `XbinOnboardingTests` launch the app as a fresh install (Debug builds'
 `-XbinFreshStart YES`: no workspace, the saved list untouched): the
 Welcome's levels and the help, Install xbin, address → methods →
@@ -1440,6 +1449,15 @@ Sharing the Mac (learned 2026-09-26, several agents at once):
   `XBIN_MAC_PULL` and `XBIN_E2E_DIR` of your own (the latter defaults to
   `/tmp/xbin-e2e`, whose `stop` kills whichever xbind is recorded there).
   `XBIN_E2E_ERASE=0` keeps the simulator's app and workspace between runs.
+- **Never switch the checkout under a running e2e xbind.** The `--dev`
+  xbind builds tile backends (the workspace agent's, `apps/note`'s, a
+  template's) from the checkout it runs in, whenever it (re)builds one,
+  and serves the scaffold from it (`--dev-overlay workspace-template`): a
+  `git checkout` of another commit while it is up changes what it builds
+  and serves under the tests (2026-12-14: 13 tests failed so). To compare
+  with another commit, give that commit a worktree of its own (`git
+  worktree add`) and an xbind of its own (another `--port`,
+  `XBIN_E2E_DIR`, `XBIN_MAC_DIR`), and run its tests from there.
 - **A freshly erased simulator needs a moment.** Right after `bootstatus`
   it is still setting itself up, and the first test's first tap could hang
   (an iPad, 2026-10-07). `ci-uitests.sh` therefore warms an erased one up:
