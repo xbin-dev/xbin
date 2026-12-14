@@ -46,6 +46,8 @@ type XlateOptions struct {
 	Effort   *EffortRecord
 	NoReplay bool
 	Refused  func(field string)
+	// Hold holds the chat completion's rate-limit refusals (Call.Hold, D333).
+	Hold *Hold
 }
 
 // drop notes that what — a field, or tools.<type> — was not sent. The

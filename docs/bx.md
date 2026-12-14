@@ -152,10 +152,11 @@ bx llm models [--json]                 the models it offers, each with its
                                        reasoning effort when described
 bx llm default [set <model> [--role <role>] | unset [--role <role>]]
 bx llm alias [set <alias> <model> | rm <alias>] | on | off | people admins|everyone|nobody
-          | concurrency <n>
+          | concurrency <n> | hold <seconds>|off|default
                                        default models (xbin/default, xbin/<role>),
                                        model aliases ("*": every unknown name),
-                                       the switches, calls in flight per caller
+                                       the switches, calls in flight per caller,
+                                       how long a rate-limited call is held
                                        (admin)
 bx llm sessions [agents=on|off] [terminals=on|off] [openai-env=on|off]
                                        what coding agents and terminals get of
@@ -925,7 +926,11 @@ none (`xbin/default`); `--role agent|harness|<any>` sets `xbin/<role>`.
 nothing else resolves). `people everyone|admins|nobody` says which
 signed-in people may call directly — tiles are admitted by binding their
 slot: `bx bind <tile> <slot>=xbin:llm`. `concurrency <n>` sets how many
-calls one caller may have in flight (16 unless set). `usage` prints the counters per day
+calls one caller may have in flight (16 unless set). `hold <seconds>` sets
+how long a call that meets a short-term rate limit — the provider's, or
+its caller's calls in flight at that cap — is held and tried again before
+it is refused (180 unless set, at most 600; `off` refuses at once, as
+before D333; `default` goes back to 180). `usage` prints the counters per day
 (`--month`: per month): your own, or — a workspace admin — everyone's,
 narrowed with `--user`, `--component`; a `+` after a cost means some calls
 used a model without a price. `quota set` takes a target (`default`: each

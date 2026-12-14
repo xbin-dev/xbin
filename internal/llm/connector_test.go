@@ -536,6 +536,7 @@ func TestUpstreamErrorsAndBounds(t *testing.T) {
 	r := newRig(t, "")
 	up := newUpstream(t)
 	r.addUpstream("main", up, nil)
+	r.must(200, pOwner, "PUT", "/llm/config", map[string]any{"rateLimitHold": -1}) // a 429 passes as it came (D333: TestHold* hold it)
 	other := newUpstream(t)
 	call := func() answer { return r.do(pOwner, "POST", "/llm/v1/chat/completions", chatBody("gpt-5", false)) }
 	fail := func(f func(w http.ResponseWriter, req *http.Request)) {

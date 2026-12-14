@@ -3,6 +3,7 @@ package llm
 import (
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	sdkllm "github.com/xbin-dev/xbin/sdk/llm"
@@ -50,9 +51,12 @@ type UpstreamView struct {
 	// ReplayOff: its models found to refuse the reasoning a translated call
 	// sends back (in memory until reset — POST …/replay-reset — or a restart).
 	ReplayOff map[string]ReplayOff `json:"replayOff,omitempty"`
-	Source    string               `json:"source"` // admin | host
-	Locked    bool                 `json:"locked"`
-	Reason    string               `json:"reason,omitempty"`
+	// Holds: its models whose calls are held now for a rate limit (D333):
+	// how many wait, and until when.
+	Holds  []HoldView `json:"holds,omitempty"`
+	Source string     `json:"source"` // admin | host
+	Locked bool       `json:"locked"`
+	Reason string     `json:"reason,omitempty"`
 }
 
 // HostView says whether a deployment file is in force.
@@ -77,8 +81,11 @@ type ConfigView struct {
 	Sessions sessionsInForce `json:"sessions"`
 	// Concurrency is how many calls one caller may have in flight.
 	Concurrency int `json:"concurrency"`
+	// RateLimitHold is how long, in seconds, a rate-limited call is held
+	// and tried again (D333); 0: holding is off.
+	RateLimitHold int `json:"rateLimitHold"`
 	// Locks maps a setting's path (enabled, people, upstreams.<name>,
-	// defaults.model, defaults.roles.<role>, aliases.<alias>, concurrency,
+	// defaults.model, defaults.roles.<role>, aliases.<alias>, concurrency, rateLimitHold,
 	// sessions.agents|terminals|openaiEnv,
 	// quotas.workspace|default|users|orgs; "*" when the host locks every
 	// setting) to its lock.
@@ -97,6 +104,37 @@ type ConfigView struct {
 	// ReasoningPresets are the descriptions an admin can give a model in one
 	// pick (PUT /llm/upstreams/<name> {reasoning: {<model>: {preset}}}).
 	ReasoningPresets []ReasoningPreset `json:"reasoningPresets"`
+}
+
+// HoldView is one model of an upstream whose calls are held now (D333): how
+// many calls wait at its gate, the time it opens (RFC 3339; none while it
+// waits for the one call it let through, Probing).
+type HoldView struct {
+	Model   string `json:"model"`
+	Waiting int    `json:"waiting"`
+	Until   string `json:"until,omitempty"`
+	Probing bool   `json:"probing,omitempty"`
+}
+
+// holdsOf are the gates of upstream u that hold calls now, by model.
+func (s *Service) holdsOf(u effUpstream) []HoldView {
+	hp, ok := s.plane.(interface{ Holds() []HoldState })
+	if !ok {
+		return nil
+	}
+	var out []HoldView
+	for _, h := range hp.Holds() {
+		if h.Upstream != u.Name || h.BaseURL != u.BaseURL {
+			continue
+		}
+		v := HoldView{Model: h.Model, Waiting: h.Waiting, Probing: h.Probing}
+		if !h.Until.IsZero() {
+			v.Until = h.Until.UTC().Format(time.RFC3339)
+		}
+		out = append(out, v)
+	}
+	slices.SortFunc(out, func(a, b HoldView) int { return strings.Compare(a.Model, b.Model) })
+	return out
 }
 
 // ReasoningPreset is one of them: its name and what it says.
@@ -141,6 +179,7 @@ func (s *Service) upstreamView(snap *snapshot, u effUpstream) UpstreamView {
 		v.Reasoning[m] = rec
 	}
 	v.ReplayOff = s.noReplay.of(u.Name)
+	v.Holds = s.holdsOf(u)
 	if v.Models == nil {
 		v.Models = []string{}
 	}
@@ -174,7 +213,8 @@ func (s *Service) configView() ConfigView {
 	v := ConfigView{Configured: snap.configured(), Enabled: snap.enabled, People: snap.people, Upstreams: []UpstreamView{},
 		Defaults: Defaults{Model: snap.defaults.Model, Roles: maps.Clone(snap.defaults.Roles)}, Aliases: maps.Clone(snap.aliases),
 		Quotas: snap.quotas.clone(), Sessions: snap.sessions, Locks: locksView(snap), Host: HostView{Active: snap.host, LockAll: snap.lockAll, Error: snap.hostErr},
-		Vault: s.keys.state(), Problems: snap.problems(), Set: set, By: by, Concurrency: snap.concurrency, ReasoningPresets: reasoningPresets()}
+		Vault: s.keys.state(), Problems: snap.problems(), Set: set, By: by, Concurrency: snap.concurrency, ReasoningPresets: reasoningPresets(),
+		RateLimitHold: int(snap.hold / time.Second)}
 	if v.Problems == nil {
 		v.Problems = []string{}
 	}

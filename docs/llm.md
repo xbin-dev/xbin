@@ -58,11 +58,15 @@ bottom:
    is only ever sent to the address it was set for — so the form asks for
    the key again (or for *remove the key*). **Test** makes the smallest
    call through the provider and answers in the row; it is a call like any
-   other (refused while the connector is off or at your quota).
+   other (refused while the connector is off or at your quota), except that
+   it is never held for a rate limit: it says what the provider says now.
+   While a model's calls are held for a rate limit, the row says so.
 3. **Models** — the default model, the model of each role (`xbin/agent`,
    `xbin/harness`, or a role you add) and aliases; one *Save models*.
 4. **Who may call directly** — admins (the default), everyone, nobody;
-   and *Calls at once*, how many calls one caller may have in flight.
+   *Calls at once*, how many calls one caller may have in flight; and
+   *Rate limits*, how many seconds a rate-limited call is held and tried
+   again (§When the provider rate-limits).
 5. **Quotas** — the workspace total, the default for each person, and
    overrides per person and per organisation; each limit *stops calls* or
    *warns only*. A person's quota is also in the console's users → *LLM
@@ -430,8 +434,57 @@ it.
 `bx llm off` stops every call; `bx llm on` resumes.
 
 **One caller, so many calls at once.** A person (or, for calls nobody acts
-in, a tile) may have 16 calls in flight; the next one is answered `429
-xbin_llm_busy` with `Retry-After: 1`. `bx llm concurrency <n>` changes it.
+in, a tile) may have 16 calls in flight; the next one waits for one of them
+to end — in the order the calls came, for up to the rate-limit hold (three
+minutes unless set, §When the provider rate-limits) — and only then is it
+answered `429 xbin_llm_busy` with `Retry-After: 1`. `bx llm concurrency
+<n>` changes the 16; with holding off (`bx llm hold off`) the next call is
+refused at once, as before.
+
+### When the provider rate-limits
+
+A provider (or a relay in front of one) that refuses a call for a
+short-term rate limit — "token rate limit (1000000/min) reached" — would
+otherwise fail the call in whatever runs it: an agent's turn stops, a
+coding CLI shows the error. The connector **holds such a call and makes it
+again itself** (D333), so a busy demo slows down instead of breaking:
+
+- **What is held**: the provider's `429`, or its `503`/`529` that says
+  when to come back (`Retry-After`), unless its body says a limit that
+  waiting won't lift — a used-up quota or credit balance
+  (`insufficient_quota`, "exceeded your current quota", "credit balance",
+  …), or one request too large for the limit itself. Those, and any other
+  error, are answered at once, as before. Only a refusal is held: an answer
+  that started streaming is never made again.
+- **How long between tries**: what the refusal states (`Retry-After` in
+  seconds or as a date, `retry-after-ms`, `x-ratelimit-reset-tokens` /
+  `-requests`), else 1, 2, 4, 8, 15, then 30 s each time, a little less at
+  random.
+- **For how long in all**: three minutes unless an admin sets otherwise
+  (`bx llm hold <seconds>`, `/xbin/llm` → *Rate limits*; at most 600; `off`
+  passes every refusal on at once, as before) — under the five minutes a
+  client commonly waits for an answer to start. A refusal that asks for a
+  longer wait than what is left is answered at once, its `Retry-After`
+  passed on, and so is the last refusal once the time is up.
+- **One at a time when it lifts**: the calls for one model of one provider
+  wait together. While its limit holds, a new call waits with them instead
+  of spending a round trip on a refusal; when the wait is over the earliest
+  goes alone, and only when it gets through do the rest follow, in the
+  order they came. Another model's calls are not held by it.
+- **What the caller sees**: the call simply takes longer. Its answer — the
+  model's, or the refusal the time ran out on — carries `X-XBin-LLM-Held:
+  <milliseconds>; tries=<n>`: how long it waited (for the limit, or for a
+  slot among its caller's calls in flight) and how many times the provider
+  was asked (`0` when it never got that far). A call that wasn't held has
+  no such header. A held call is metered once, for the try that answered,
+  and keeps its place among its caller's calls in flight while it waits; a
+  client that goes away ends the wait at once and nothing more is sent.
+- **What an admin sees**: on `/xbin/llm` a provider's row lists the models
+  whose calls wait right now, how many, and until when.
+
+The `llm-gw` tile holds calls by the same rule (its own copy: three
+minutes, not a setting); a workspace's copy of the tile changes only when
+its owner updates it.
 
 **A tile's non-primary deployments** ([tile-deployments.md](/docs/tile-deployments.md))
 use the binding by the tile's edge policy, like a slot bound to a provider
@@ -511,6 +564,10 @@ resp, err := xbin.Client().Do(req) // streams as the model answers
 - `GET <url>/preferred?use=<role>` answers `{use, model}` — the convention
   `llm-gw` has, so a tile that asks its provider for the default model works
   bound to either.
+- A call the provider rate-limits for a moment is held and made again by
+  the connector, for up to three minutes, instead of failing (§When the
+  provider rate-limits); an answer that was held says so in
+  `X-XBin-LLM-Held`.
 - The Go types for both wires, usage and prices are in the SDK:
   `github.com/xbin-dev/xbin/sdk/llm`.
 
@@ -741,9 +798,13 @@ to them, under the tile's model rule — and are not held to the tile's edge
 policy, which governs what the deployment's own *backend* may use (a key
 that backend asks for is: §Sandboxes made by a sandbox manager).
 
+A provider's short-term rate limit, and too many of the person's calls at
+once, are first waited out by the connector (§When the provider
+rate-limits): the session's CLI sees a slower answer, not an error.
 When the connector refuses an agent session's call — a quota reached
-(`xbin_llm_quota_exceeded`), too many calls at once (`xbin_llm_busy`), a
-model nothing serves (`model_not_found`), a provider's own error — xbind
+(`xbin_llm_quota_exceeded`), too many calls at once for longer than the
+hold (`xbin_llm_busy`), a model nothing serves (`model_not_found`), a
+provider's own error — xbind
 says so in the session, as a line of its own with the code and the
 message: a coding CLI often keeps such an answer to itself (OpenCode waits
 out a `429`'s `Retry-After` in silence, until midnight UTC for a daily
@@ -960,7 +1021,8 @@ bring its own models and hold quotas the workspace's admins can't lift.
   limit still stops), one that is higher or `unlimited` gives nothing. The
   host's own `users` and `orgs` entries are the host's to give and may
   exceed its default.
-- `concurrency` (calls in flight per caller) is lockable like the rest.
+- `concurrency` (calls in flight per caller) and `rateLimitHold` (how
+  long a rate-limited call is held, seconds) are lockable like the rest.
 - The file is read at boot — xbind does not start with a file it can't
   read, so a host never runs without the limits it wrote — and again when
   it or a key file changes (looked at every couple of seconds while the
@@ -1009,8 +1071,10 @@ bring its own models and hold quotas the workspace's admins can't lift.
   serves them on the OpenAI wire.
 - The `llm-gw` tile can't be an upstream yet (the connector has no identity
   to call a tile with); bind tiles to one or the other.
-- The connector doesn't retry: a provider's `429` or `5xx` passes with its
-  `Retry-After`, and the client's own retry applies.
+- The connector retries only a short-term rate limit (§When the provider
+  rate-limits): a provider's `5xx` passes with its `Retry-After`, and the
+  client's own retry applies. Quotas are never waited for: the shortest is
+  a day.
 - Responses calls run in the background (`background: true`) are refused.
 - Reasoning effort is mapped onto a model's levels; there is no ceiling per
   upstream yet, no token-budget or numeric (1–100) knob, and no request

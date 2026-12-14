@@ -1029,7 +1029,7 @@ func newMux(chatOnly bool) *http.ServeMux {
 		}
 		writeJSON(w, list)
 	})
-	mux.HandleFunc("POST "+llm.PathChat, chatCompletions)
+	mux.HandleFunc("POST "+llm.PathChat, refusing(chatCompletions))
 	if chatOnly {
 		mux.HandleFunc("POST "+llm.PathResponses, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
@@ -1037,14 +1037,60 @@ func newMux(chatOnly bool) *http.ServeMux {
 			_, _ = w.Write([]byte(`{"detail":"Not Found"}` + "\n"))
 		})
 	} else {
-		mux.HandleFunc("POST "+llm.PathResponses, responses)
+		mux.HandleFunc("POST "+llm.PathResponses, refusing(responses))
 	}
+	// the next n model calls are refused as a rate limit (D333's end-to-end test): {n, retryAfter?: "<seconds>"}
+	mux.HandleFunc("POST /debug/refuse", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			N          int    `json:"n"`
+			RetryAfter string `json:"retryAfter"`
+		}
+		if json.NewDecoder(r.Body).Decode(&body) != nil || body.N < 0 {
+			llm.WriteError(w, 400, llm.Error{Message: "need {n, retryAfter?}"})
+			return
+		}
+		refuseMu.Lock()
+		refuseN, refuseAfter = body.N, body.RetryAfter
+		refuseMu.Unlock()
+		writeJSON(w, map[string]any{"n": body.N})
+	})
 	mux.HandleFunc("GET /debug/requests", func(w http.ResponseWriter, r *http.Request) {
 		recMu.Lock()
 		defer recMu.Unlock()
 		writeJSON(w, recs)
 	})
 	return mux
+}
+
+// refuseN model calls are still to be refused as a rate limit, with
+// Retry-After refuseAfter ("" none) — POST /debug/refuse.
+var (
+	refuseMu    sync.Mutex
+	refuseN     int
+	refuseAfter string
+)
+
+// refusing answers a model call 429 while POST /debug/refuse says so: the
+// refusal a relay's per-minute token limit gives.
+func refusing(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		refuseMu.Lock()
+		refuse, after := refuseN > 0, refuseAfter
+		if refuse {
+			refuseN--
+		}
+		refuseMu.Unlock()
+		if !refuse {
+			next(w, r)
+			return
+		}
+		if after != "" {
+			w.Header().Set("Retry-After", after)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error":{"code":"tpm","message":"token rate limit (1000000/min) reached","type":"rate_limit_exceeded"}}` + "\n"))
+	}
 }
 
 // thinkModel is the thinking model (D249): reasons on every answer, needs its

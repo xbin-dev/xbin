@@ -56,8 +56,30 @@ them — `403 xbin_llm_edge`.
 
 One caller — a person, or a component for calls nobody acts in — has a
 bounded number of calls in flight (`concurrency`, 16 unless set): the next
-is `429 xbin_llm_busy` with `Retry-After: 1`. Who is calling, that bound
+waits for a slot, in the order the calls came, for up to `rateLimitHold`
+seconds (180 unless set; D333), and is then `429 xbin_llm_busy` with
+`Retry-After: 1` — at once when holding is off. Who is calling, that bound
 and the quotas are checked before the body is read.
+
+**Held calls** (D333, [llm.md §When the provider rate-limits](/docs/llm.md#when-the-provider-rate-limits)).
+An upstream's short-term rate limit — its `429`, or its `503`/`529` with
+`Retry-After`, unless the body says a used-up quota or balance, or a
+request too large for the limit — is not passed on: the call waits and is
+made again, after the wait the refusal states (`Retry-After`,
+`retry-after-ms`, `x-ratelimit-reset-tokens`/`-requests`) or else 1, 2,
+4, 8, 15, 30, 30… s, for up to `rateLimitHold` seconds in all (counting a
+wait for a slot). A stated wait past what is left is not waited for: that
+refusal is answered at once, as is the last one when the time is up. The
+calls for one model of one upstream (and key) wait together: while its
+limit holds a new call waits with them; when it lifts the earliest goes
+alone, and the rest follow once it got through. Only a refusal is held —
+nothing of an answer was relayed — and a held call is metered once, for
+its last try. A client that goes away ends the wait (nothing more is sent).
+**The answer of a held call** — the upstream's, or a refusal — carries
+`X-XBin-LLM-Held: <milliseconds>; tries=<n>`: how long the call waited
+(for a slot, for the limit) and how many times the upstream was asked
+(`0`: never, e.g. `xbin_llm_busy` after the whole hold); a call that
+wasn't held has no such header.
 
 **The LLM-only listener.** A tile sandbox created with `net.llm`
 ([sandboxes.md](/docs/protocol/sandboxes.md)) has no route to xbind but
@@ -98,7 +120,9 @@ POST   /llm/v1/chat/completions    a caller (above). OpenAI's Chat Completions
                                    an estimate. Answer
                                    headers: the upstream's Content-Type,
                                    Retry-After, request id and x-ratelimit-*
-                                   only; X-XBin-LLM-Quota: warn; quota=<name>;
+                                   only; X-XBin-LLM-Held: <ms>; tries=<n> on
+                                   a call that was held (Held calls, above);
+                                   X-XBin-LLM-Quota: warn; quota=<name>;
                                    resets=<time> when a warn quota is reached;
                                    X-XBin-LLM-Dropped: <field>,… on a
                                    translated Responses call that left
@@ -222,7 +246,7 @@ configuration has (a name under an upstream, a listed model).
 | 403 | `xbin_llm_people_off` | a person the people switch doesn't admit (with `X-XBin-LLM-Tile`: and the tile didn't — the message says why) |
 | 403 | `xbin_llm_policy` | the call's upstream or model is not allowed for this caller |
 | 403 | `xbin_llm_edge` | a non-primary deployment under its tile's edge policy: a call under `read`, anything under `block` |
-| 429 | `xbin_llm_busy` | the caller already has `concurrency` calls in flight; `Retry-After: 1` |
+| 429 | `xbin_llm_busy` | the caller's calls in flight stayed at `concurrency` for the whole `rateLimitHold` this call waited (at once with holding off); `Retry-After: 1` |
 | 429 | `xbin_llm_keys` | `POST /llm/keys`: the tile holds its cap of live LLM keys (64 for one person, 512 in all) |
 | 404 | `model_not_found` | the model resolves to no upstream, or isn't on its upstream's list |
 | 429 | `xbin_llm_quota_exceeded` | a stopping quota is reached. `type: "insufficient_quota"`, plus `quota` (`user.tokensPerDay`, `org:<id>.costPerMonth`, `default.…`, `workspace.…`), `resets` (RFC 3339, UTC), `limit`, `used`; `Retry-After` in seconds |
@@ -235,7 +259,8 @@ configuration has (a name under an upstream, a listed model).
 Any other upstream error passes with the upstream's status and body (the
 key cut out of it, should the upstream echo it); one that isn't
 OpenAI-shaped is answered as `xbin_llm_upstream` with the same status. The
-connector does not retry.
+connector makes a call again only for a short-term rate limit (Held calls,
+above).
 
 ## Status and defaults
 
@@ -355,11 +380,12 @@ GET    /llm/config                 admin. The configuration in force, the
                                    baseURL, key: {set, source?: vault|host,
                                    hint?}, models, private, prices?,
                                    reasoning?, replayOff?: {<model>:
-                                   {since, field, callers}}, source: admin|host,
-                                   locked, reason?}], defaults:
+                                   {since, field, callers}}, holds?: [{model,
+                                   waiting, until?, probing?}], source:
+                                   admin|host, locked, reason?}], defaults:
                                    {model?, roles}, aliases, quotas,
                                    sessions: {agents, terminals, openaiEnv},
-                                   locks, concurrency, host: {active,
+                                   locks, concurrency, rateLimitHold, host: {active,
                                    lockAll?, error?}, vault: open | sealed |
                                    locked | plaintext, problems,
                                    storeError?, notices?, set?, by?,
@@ -368,12 +394,18 @@ GET    /llm/config                 admin. The configuration in force, the
                                    enabled, people, upstreams.<name>,
                                    defaults.model, defaults.roles.<role>,
                                    aliases.<alias>, concurrency,
-                                   sessions.agents | terminals |
+                                   rateLimitHold, sessions.agents | terminals |
                                    openaiEnv, quotas.workspace | default |
                                    users | orgs, and "*" when it locks all —
                                    to {locked: true, reason: "set by your
                                    host"}. concurrency: calls one caller may
-                                   have in flight. notices: on the answer to
+                                   have in flight. rateLimitHold: seconds a
+                                   rate-limited call is held and made again
+                                   (0: holding is off; D333). holds: the
+                                   upstream's models whose calls are held
+                                   now — how many wait at its gate, until
+                                   when (RFC 3339; none while the one call
+                                   let through is out: probing). notices: on the answer to
                                    a write, what it did beyond what was
                                    asked (a key removed). No key is ever answered:
                                    hint is an admin-set key's last four
@@ -384,7 +416,9 @@ PUT    /llm/config                 admin. {enabled?, people?: admins |
                                    everyone | nobody, defaults?: {model?,
                                    roles?: {<role>: <model>}}, aliases?:
                                    {<alias>: <model>}, concurrency?: 1–1024
-                                   (0: the default, 16), sessions?:
+                                   (0: the default, 16), rateLimitHold?:
+                                   seconds, at most 600 (0: the default,
+                                   180; negative: off), sessions?:
                                    {agents?, terminals?, openaiEnv?}} —
                                    only what is
                                    named changes; "" removes a role, an

@@ -4302,3 +4302,132 @@ here: cut from the old end, never reword.
     passed, light and dark, iPhone 18 Pro, iOS 27.2, the isolated e2e
     xbind). CI's ios.yml only builds the UI tests; they run through
     `mac-remote.sh e2e`.
+
+- **D333 — The LLM connector holds a call that met a short-term rate limit
+  and makes it again, instead of passing the refusal on** (2026-12-14).
+  The owner, after a heavy demo: "The model's provider failed (llm-gw 429
+  Too Many Requests: {"error":{"code":"tpm","message":"token rate limit
+  (1000000/min) reached","type":"rate_limit_exceeded"}}): trying again in
+  30s — try 3 of 4. — the proxy should hold the request and backoff/retry
+  internally … if retry backoff is less than eg 3 min, do internal
+  backoff". That 429 was the upstream's (a relay's per-minute token limit),
+  relayed as it came (`plane.go`, `Retry-After` passed on); the agent
+  template then retried on its own schedule and said so in the
+  conversation, and a coding agent such as OpenCode just showed it.
+  - **The rule** (`internal/llm/hold.go`; the classifier and the waits in
+    `sdk/llm/ratelimit.go`, shared with the `llm-gw` tile): held is an
+    upstream's `429`, or its `503`/`529` that carries `Retry-After` (or
+    `retry-after-ms`), whose body says no limit only a person lifts — a
+    used-up quota or balance (`insufficient_quota`,
+    `billing_hard_limit_reached`, "exceeded your current quota", "credit
+    balance", "insufficient credit/balance") — nor one request too large
+    for the limit itself (OpenAI's "Request too large … must be reduced",
+    a 429 that no later try passes). Never a bare "billing" or "quota":
+    OpenAI's per-minute messages point at the billing page, Gemini's say
+    "quota exceeded" for a per-minute quota. An unknown 429 is short-term.
+    The wait: `Retry-After` (seconds or an HTTP date), `retry-after-ms`,
+    `x-ratelimit-reset-tokens`/`-requests` (the one whose remaining counter
+    is the one at 0, else the larger), floored at 250 ms; else 1, 2, 4, 8,
+    15, 30, 30… s less up to a fifth by jitter (never longer than the
+    step, so a schedule's total is never past its nominal). A wait that
+    ends past what is left of the call's budget is not waited for: the
+    refusal is answered at once, as today, its `Retry-After` passed on —
+    and so is the last refusal when the budget is spent.
+  - **Three minutes** (`Settings.RateLimitHold`, seconds: 0 the default
+    180, negative off — today's behaviour byte for byte, at most 600;
+    lockable by the host's file; `bx llm hold`, `/xbin/llm` → *Rate
+    limits*). A client's own wait for an answer's first byte is commonly
+    five minutes; three leaves it room, and is past a per-minute limit's
+    window twice over. Waiting is not free — the call holds its caller's
+    slot (`concurrency`) and an open connection — but a held call costs
+    the upstream nothing, and the alternative was the error.
+  - **One gate per upstream, key and model, not one loop per call.** A
+    held refusal sets the gate's "not before"; a call that arrives
+    meanwhile waits at it instead of spending a round trip on a refusal.
+    When the time comes the earliest waiting call (by arrival: a refused
+    call keeps its place) goes alone as the probe; when it gets an answer
+    that isn't a held refusal the gate opens and the rest follow, in
+    arrival order; when it is refused again the gate moves on to the new
+    time (one strike more on the backoff). A probe refused with a wait
+    past its budget is answered and its place passes to the next waiting
+    call — the gate does not open on a refusal. A probe whose client goes
+    away before an answer passes its place on too. A refusal met by a call
+    that went through while the gate was open shuts it (and counts a
+    strike only if the gate was open: ten calls refused together are one
+    episode). **Model in the key — a deviation from the brief's "per
+    upstream (and key)"**: most providers limit per model (OpenAI per
+    model and organisation), and with one gate per upstream a limited
+    model's calls, taking turns as the probe, could hold another model's
+    calls for the whole budget though nothing limits them. A relay that
+    limits per key (the owner's case) then gets at most one probe per
+    model at a time, still no herd. Tests:
+    `TestHoldGateNoHerd` (ten calls while shut: the upstream sees one
+    probe — the earliest — with the other ten provably queued, then ten;
+    another model's call goes straight through; the admin view),
+    `TestHoldProbeRefused`, `TestHoldProbeRefusedPastBudget`.
+  - **Only a call nothing of whose answer was sent.** A refusal is the
+    answer's status: nothing was relayed, the body was already buffered.
+    A stream that fails midway is never made again. A client that goes
+    away while held ends the wait at once and gives its slot back; no
+    further upstream call is made for it (`TestHoldClientGoes`: 499, the
+    slot free, one upstream call, metered as one failed request with no
+    estimate).
+  - **The connector's own short-term refusal** waits the same way: `enter`
+    queues a caller at its cap, in arrival order per caller (a released
+    slot is handed to the earliest waiter; no barging), for up to the same
+    budget, before `xbin_llm_busy`; a slot's wait is spent from the budget
+    the upstream hold gets. An admin's upstream test is never held (it says
+    what the provider says now). **Quotas are left alone**: the shortest
+    period a quota has is a UTC day (`tokensPerDay`, `costPerDay`), so a
+    stopping quota's reset is never within three minutes but in the last
+    three minutes of a day — not worth a mechanism.
+  - **Accounting and saying it**: a held call is metered once (the final
+    try's outcome; withheld tries are never returned by the plane); the
+    call's log line carries `heldMs` and `tries`. The final answer —
+    success or refusal — of a held call carries `X-XBin-LLM-Held:
+    <milliseconds>; tries=<n>` (`sdkllm.HeldHeader`; `tries=0` when it
+    never reached the upstream, e.g. `xbin_llm_busy` after the whole hold;
+    no header on a call that wasn't held). Response headers from xbind's
+    own API pass untouched (only inbound `X-XBin-*` is stripped), and the
+    `llm-gw` tile copies every upstream header. `GET /llm/config`'s
+    upstreams gain `holds: [{model, waiting, until?, probing?}]`, drawn on
+    `/xbin/llm` under the provider's row.
+  - **The agent template** (small): `llm_call` steps record `heldMs` and
+    `heldTries` from the header; a 429 the connector already held (the
+    header on the refusal) is not made again by the client's own quick
+    retries (each would be held another budget — twelve minutes before the
+    turn's first note), only by the turn's spaced ones, and their note
+    says in plain words that the connector already held the call for so
+    long over so many tries (`heldNote`).
+  - **The `llm-gw` tile** holds by the same rule with the shared
+    classifier and waits: 180 s in all (a constant, not a setting) in place
+    of three tries at most 30 s apart; a used-up-quota 429 is no longer
+    retried at all; `5xx` and transport retries keep their count (3) and
+    spacing (0.4 s doubling, jittered) unless a `Retry-After` says
+    otherwise (then that wait, when it ends within the 180 s); a retried
+    answer carries `X-XBin-LLM-Held`. A workspace's copy changes only when
+    its owner updates the tile.
+  - **Rejected**: keep-alive bytes on a held stream (an SSE comment, or
+    whitespace before a JSON body) to keep a client's header timer quiet —
+    that writes the status line, committing a 200 before the outcome is
+    known, so a refusal could no longer be answered as one. Answering the
+    calls waiting at a gate with another call's long refusal (a 600 s
+    `Retry-After`) without asking the upstream — it would answer requests
+    the upstream might accept (one request's own refusal, another key);
+    such a refusal is answered to its own call only and doesn't move the
+    gate, and the waiters probe one at a time. A loop per call (each call
+    backing off alone): N calls make N refusals per window — the herd the
+    gate exists to stop. Leaving the retry to clients: the owner's point,
+    a demo's CLIs show the error.
+  - Tests (an injectable clock and jitter, no real waits):
+    `sdk/llm` `TestThrottled` (the owner's body among OpenAI's, Gemini's,
+    Anthropic's, relays' refusals), `TestRetryAfter`, `TestBackoff`;
+    `internal/llm` `TestHoldRetryAfterThenOK` (both wires, streamed or
+    not, translated: one answer, the header, metered once, the log line),
+    `TestHoldOwnerBody`, `TestHoldNotHeld`, `TestHoldBackoffThenBudget`
+    (asked at 0, 1, 3, 7, 15, 30, 60 … 180 s, then the refusal),
+    `TestBusyWaitsForSlot`, `TestHoldOff`, `TestHoldSetting`; the template's
+    `TestChatReadsTheConnectorsHold` and the held case of
+    `TestWsEvalProviderFailureRetries`; the tile's `TestGateway*`;
+    end to end through a real xbind, `test/llm` `TestConnectorHoldsRateLimits`
+    (`hack/fakeopenai`'s new `POST /debug/refuse {n, retryAfter}`).

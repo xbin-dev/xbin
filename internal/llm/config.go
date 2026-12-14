@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	sdkllm "github.com/xbin-dev/xbin/sdk/llm"
@@ -39,12 +40,26 @@ type Settings struct {
 	// Concurrency is how many calls one caller (a person; a component, for
 	// calls nobody acts in) may have in flight; 0 is DefaultConcurrency.
 	Concurrency int `json:"concurrency,omitempty"`
+	// RateLimitHold is how long, in seconds, a call that meets a short-term
+	// rate limit — an upstream's, or its caller's own calls in flight — is
+	// held and tried again before the refusal is answered (D333, hold.go):
+	// 0 is DefaultRateLimitHold, a negative value turns holding off, at most
+	// MaxRateLimitHold.
+	RateLimitHold int `json:"rateLimitHold,omitempty"`
 }
 
 // DefaultConcurrency and MaxConcurrency bound Settings.Concurrency.
 const (
 	DefaultConcurrency = 16
 	MaxConcurrency     = 1024
+)
+
+// DefaultRateLimitHold and MaxRateLimitHold bound Settings.RateLimitHold, in
+// seconds: three minutes stays under the five a client commonly waits for
+// an answer's first byte.
+const (
+	DefaultRateLimitHold = 180
+	MaxRateLimitHold     = 600
 )
 
 // Defaults are the workspace's default models: Model for a call that names
@@ -210,6 +225,9 @@ func (s Settings) validate() error {
 	if s.Concurrency < 0 || s.Concurrency > MaxConcurrency {
 		return fmt.Errorf("concurrency: 1–%d calls in flight per caller (0: the default, %d)", MaxConcurrency, DefaultConcurrency)
 	}
+	if s.RateLimitHold > MaxRateLimitHold {
+		return fmt.Errorf("rateLimitHold: 1–%d seconds a rate-limited call is held (0: the default, %d; a negative value: off)", MaxRateLimitHold, DefaultRateLimitHold)
+	}
 	return s.Quotas.validate()
 }
 
@@ -353,6 +371,8 @@ type snapshot struct {
 	sessions  sessionsInForce // the switches for coding tools (sessions.go)
 	// concurrency is the per-caller cap in force (never 0).
 	concurrency int
+	// hold is how long a rate-limited call is held (0: off; D333).
+	hold time.Duration
 
 	locks   map[string]bool // setting path → set by the host
 	lockAll bool            // the host's file locks every setting
@@ -399,6 +419,10 @@ func merge(admin Settings, host *hostConfig) *snapshot {
 	if admin.Concurrency > 0 {
 		s.concurrency = admin.Concurrency
 	}
+	s.hold = holdOf(DefaultRateLimitHold)
+	if admin.RateLimitHold != 0 {
+		s.hold = holdOf(admin.RateLimitHold)
+	}
 	if host == nil {
 		return s
 	}
@@ -444,7 +468,15 @@ func merge(admin Settings, host *hostConfig) *snapshot {
 	if h.Concurrency > 0 {
 		s.concurrency, s.locks["concurrency"] = h.Concurrency, true
 	}
+	if h.RateLimitHold != 0 {
+		s.hold, s.locks["rateLimitHold"] = holdOf(h.RateLimitHold), true
+	}
 	return s
+}
+
+// holdOf is a RateLimitHold setting other than 0 as a duration: 0 is off.
+func holdOf(sec int) time.Duration {
+	return time.Duration(max(sec, 0)) * time.Second
 }
 
 // problems lists what in the configuration can't work as written, for the

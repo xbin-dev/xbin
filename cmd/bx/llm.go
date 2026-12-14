@@ -45,6 +45,9 @@ const llmUsage = `  bx llm [status] [--json]              the LLM connector: ups
   bx llm alias [set <alias> <model> | rm <alias>]      "*" catches every unknown model name
   bx llm on | off | people admins|everyone|nobody | concurrency <n>
                                         concurrency: calls one caller may have in flight
+  bx llm hold <seconds>|off|default     how long a call that meets a rate limit is held
+                                        and tried again before it is refused (180 s
+                                        unless set, at most 600)
   bx llm sessions [agents=on|off] [terminals=on|off] [openai-env=on|off]
                                         what coding agents and terminals get of it
   bx llm usage [--month] [--from <day>] [--to <day>] [--user <id>] [--component <tile>] [--json]
@@ -131,7 +134,10 @@ type llmConfig struct {
 	Problems    []string `json:"problems"`
 	StoreError  string   `json:"storeError"`
 	Concurrency int      `json:"concurrency"`
-	Notices     []string `json:"notices"`
+	// RateLimitHold: seconds a rate-limited call is held, 0 off; nil from
+	// an xbind before holds (D333).
+	RateLimitHold *int     `json:"rateLimitHold"`
+	Notices       []string `json:"notices"`
 }
 
 type llmLimit struct {
@@ -250,6 +256,21 @@ func cmdLLM(args []string) error {
 			return usage
 		}
 		return llmPutConfig(map[string]any{"concurrency": n})
+	case "hold":
+		if len(pos) != 2 {
+			return usage
+		}
+		switch pos[1] {
+		case "off":
+			return llmPutConfig(map[string]any{"rateLimitHold": -1})
+		case "default":
+			return llmPutConfig(map[string]any{"rateLimitHold": 0})
+		}
+		n, err := strconv.Atoi(strings.TrimSuffix(pos[1], "s"))
+		if err != nil || n < 0 {
+			return usage
+		}
+		return llmPutConfig(map[string]any{"rateLimitHold": n})
 	case "usage":
 		return llmUsageCmd(pos[1:], jsonOut)
 	case "quota", "quotas":
@@ -353,6 +374,13 @@ func printLLMConfig(v llmConfig) {
 	fmt.Printf("  people who may call directly: %s%s\n", v.People, lock("people"))
 	if v.Concurrency > 0 {
 		fmt.Printf("  calls in flight per caller: %d%s\n", v.Concurrency, lock("concurrency"))
+	}
+	if h := v.RateLimitHold; h != nil {
+		if *h > 0 {
+			fmt.Printf("  a rate-limited call is held and tried again for up to %d s%s\n", *h, lock("rateLimitHold"))
+		} else {
+			fmt.Printf("  a rate-limited call is refused at once (holding is off)%s\n", lock("rateLimitHold"))
+		}
 	}
 	printLLMSessions(v.Sessions, lock)
 	if v.Vault != "open" && v.Vault != "" {

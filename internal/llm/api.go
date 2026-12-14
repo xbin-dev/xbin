@@ -267,12 +267,13 @@ func (s *Service) apiPutConfig(w http.ResponseWriter, r *http.Request) {
 			Model *string           `json:"model"`
 			Roles map[string]string `json:"roles"`
 		} `json:"defaults"`
-		Aliases     map[string]string `json:"aliases"`
-		Concurrency *int              `json:"concurrency"`
-		Sessions    *sessionsBody     `json:"sessions"`
+		Aliases       map[string]string `json:"aliases"`
+		Concurrency   *int              `json:"concurrency"`
+		RateLimitHold *int              `json:"rateLimitHold"`
+		Sessions      *sessionsBody     `json:"sessions"`
 	}
 	if err := decode(r, &body); err != nil {
-		server.WriteError(w, http.StatusBadRequest, "need {enabled?, people?: admins|everyone|nobody, defaults?: {model?, roles?: {<role>: <model>}}, aliases?: {<alias>: <model>}, concurrency?, sessions?: {agents?, terminals?, openaiEnv?}}", docs)
+		server.WriteError(w, http.StatusBadRequest, "need {enabled?, people?: admins|everyone|nobody, defaults?: {model?, roles?: {<role>: <model>}}, aliases?: {<alias>: <model>}, concurrency?, rateLimitHold?, sessions?: {agents?, terminals?, openaiEnv?}}", docs)
 		return
 	}
 	err := s.change(r, func(next *Settings, snap *snapshot) error {
@@ -335,6 +336,15 @@ func (s *Service) apiPutConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.Concurrency != nil && !hold("concurrency", *body.Concurrency == snap.concurrency) {
 			next.Concurrency = *body.Concurrency
+		}
+		if n := body.RateLimitHold; n != nil {
+			inForce := holdOf(*n)
+			if *n == 0 {
+				inForce = holdOf(DefaultRateLimitHold)
+			}
+			if !hold("rateLimitHold", inForce == snap.hold) {
+				next.RateLimitHold = *n
+			}
 		}
 		body.Sessions.apply(next, snap, hold)
 		if len(locked) > 0 {
