@@ -4,7 +4,7 @@
 // page). Views only: the page (ws/page.js) holds the state and does the
 // calls.
 import { html, nothing } from '/vendor/lit-all.min.js';
-import { sessionRow, day, pageTag, pageClosed, W, agentsSaid } from './words.js';
+import { sessionRow, day, pageTag, pageClosed, W, agentsSaid, needsWords } from './words.js';
 
 const icon = (name) => (name ? html`<bx-icon name=${name} aria-hidden="true"></bx-icon>` : nothing);
 
