@@ -19,7 +19,9 @@ covers, in Swift 6 mode:
   and runs it; `Stubs/App/AppStubs.swift` mirrors its signatures);
 - `FILES` in `run.sh`: a native tile's escape hatches (`Tiles/TileAttach`,
   `TileTerminal`, `TileCanvas`, `TileHatches`; `Terminal/KeyRow`, the key
-  row's bar, shared with the shell's terminal), a screen's card
+  row's bar, and `Terminal/TerminalViewSync` with `SwiftTermLines`, the
+  view's sync to its buffer (D331), shared with the shell's terminal), a
+  screen's card
   (`Tiles/Widgets/TileCard`) and the Agent tab (`Agent/*`).
 
 They are compiled together, so the seams between them (a window's

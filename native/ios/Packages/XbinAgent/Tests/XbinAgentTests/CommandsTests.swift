@@ -323,6 +323,39 @@ private func runJSON(_ o: AgentTabCommands.Outcome) -> JSONValue {
     }
 }
 
+/// What /clear said, against what the screen then shows (D326): its
+/// "Starting a new … session" holds while the session it started lives,
+/// and goes when that one ends before it answered — the ended line with
+/// xbind's why is the news then; a refused start's words stay.
+@Suite struct ClearSaidTests {
+    let words = AgentTabCommands.Say.clearing("Fake agent")
+    typealias Said = AgentTabCommands.Said
+
+    @Test func theStartingLineGoesWithAStartThatDied() {
+        let said = Said.started(Said(text: words, tone: .ok), "new", clearing: words)
+        #expect(said?.starts == "new")
+        #expect(Said.after(said, ended: "old") == said, "the old session's end is not this line's news")
+        #expect(Said.after(said, ended: "new") == nil, "the new one ended: the line goes")
+    }
+
+    @Test func aRefusedStartKeepsItsWords() {
+        // the create call refused: the line says why, in the bad tone, on the old session — ended
+        let refused = Said(text: "you have 1 terminal or agent session open", tone: .bad)
+        #expect(Said.after(refused, ended: "old") == refused)
+        #expect(Said.started(refused, "new", clearing: words) == refused, "never bound: it is not the starting line")
+    }
+
+    @Test func onlyTheStartingLineIsBound() {
+        #expect(Said.started(nil, "new", clearing: words) == nil, "dismissed meanwhile: nothing comes back")
+        let other = Said(text: XbinCommands.Say.stopping, tone: .info)
+        #expect(Said.started(other, "new", clearing: words) == other, "another command's line since")
+        #expect(Said.after(other, ended: "new") == other)
+        let bound = Said.started(Said(text: words, tone: .ok), "first", clearing: words)
+        #expect(Said.started(bound, "second", clearing: words)?.starts == "first", "bound once")
+        #expect(Said.after(nil, ended: "new") == nil)
+    }
+}
+
 @Suite struct AgentAPIErrorTests {
     @Test func aLimitRefusalKeepsItsCode() {
         let body = Data(#"{"error":"you have 1 terminal or agent session open, your own limit in this workspace (set by a workspace admin): close some, or ask a workspace admin to raise it","refusal":"limit","cap":"person","docs":"/docs/isolation.md"}"#.utf8)

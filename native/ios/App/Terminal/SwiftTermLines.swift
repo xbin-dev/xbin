@@ -62,6 +62,15 @@ struct SwiftTermLines: TermLineSource {
     func cell(bufferRow: Int, col: Int) -> TermCell { TermCell(row: bufferRow + trimmed, col: col) }
 }
 
+extension Terminal {
+    /// Whether the buffer holds other than `viewRows` rows: the view sized
+    /// its content for a buffer that is no longer there — an erase of the
+    /// scrollback (`clear`'s ED 3) tells it nothing (TermViewSync, D331).
+    func buffer(differsFromView viewRows: Int) -> Bool {
+        TermViewSync.behind(viewRows: viewRows, first: buffer.totalLinesTrimmed) { getScrollInvariantLine(row: $0) != nil }
+    }
+}
+
 extension SelectionService {
     /// Shows `range` as SwiftTerm's selection, which the view draws with its
     /// handles and its Copy menu copies. `setSelection` would clamp an end at

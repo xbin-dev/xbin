@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-14
 
+- iOS app: **`clear` in a terminal leaves its prompt in view** (D331). In
+  a terminal with output above the screen, `clear` (or anything that
+  erases the scrollback, `ESC [ 3 J`) left the app's terminal scrolled
+  below the new screen: a blank terminal, or the last lines of what came
+  next at its top, until output filled the screen. The terminal now
+  follows the erase as it follows a scroll — in the shell's terminals and
+  in a native tile's `terminal` element.
 - agent template: **a new assistant no longer says HALTED when nobody
   halted it** (D330). In a person's own space of a partitioned agent the
   halt switch reads as on until that space has read the shared settings —
@@ -185,7 +192,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   own (xbin's with an "xbin" tag, one that can't run now with why); the
   agent's `/compact` and `/clear` win and go to it as text; `/clear` starts
   a new session of the same agent in this one's place and ends this one
-  (refused while a turn runs); `/model`, `/mode` and `/effort` open a
+  (refused while a turn runs) — its "Starting a new … session" line goes
+  when that new session ends before it answered (its coding agent died
+  starting: the ended line with xbind's why is the news), while a start
+  xbind refused stays said, in the warning tone, over the old session's
+  ended line; `/model`, `/mode` and `/effort` open a
   picker or pick the choice you name; `/help` is a sheet. Only an exact
   command runs — `/etc/hosts is broken`, a second line, `//…` or a leading
   space are messages. Stop now takes the messages held for the turn's end

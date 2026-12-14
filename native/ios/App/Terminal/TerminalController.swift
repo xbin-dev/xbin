@@ -316,7 +316,11 @@ final class TerminalController: NSObject {
 // MARK: - XbinTerm's emulator
 
 extension TerminalController: TermEmulator {
-    func write(_ bytes: [UInt8]) { terminalView.feed(byteArray: bytes[...]) }
+    func write(_ bytes: [UInt8]) {
+        terminalView.feed(byteArray: bytes[...])
+        // `clear` erased the scrollback: the view back on the screen (D331)
+        if terminalView.syncToBuffer() { screenMoved() }
+    }
     /// SwiftTerm parses synchronously in `feed`.
     func afterParsed(_ body: @escaping @MainActor () -> Void) { body() }
     func reset() {

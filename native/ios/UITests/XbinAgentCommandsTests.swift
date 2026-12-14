@@ -154,7 +154,8 @@ final class XbinAgentCommandsTests: XCTestCase {
     /// the session's last status carries xbind's sentence (`why`) — how the
     /// process ended and what it wrote — and the ended line says it in
     /// place of the driver's own words; a message sent meanwhile meets the
-    /// same sentence as its refusal, said once too.
+    /// same sentence as its refusal, said once too. Either way /clear's
+    /// "Starting a new … session" goes with the session it started.
     @MainActor
     func test04AFailedStartSaysWhy() async throws {
         let line = "fakeacp: cannot create the log directory under the new home: no child processes (the start this test breaks)"
@@ -169,6 +170,8 @@ final class XbinAgentCommandsTests: XCTestCase {
             XCTAssertTrue(sentence.waitForExistence(timeout: 10), "xbind's sentence (D329), not only the driver's words")
             XCTAssertTrue(sentence.label.contains("cannot create the log directory"), "…with what the agent wrote")
             XCTAssertFalse(e.containing("read/write on closed pipe").exists, "the driver's words give way to it")
+            XCTAssertTrue(e.until(5) { !e.containing("Starting a new").exists },
+                          "/clear's \"Starting a new … session\" goes with the session it started: the ended line is the news")
             _ = e.until(2) { false }
             shot(e, mode, 9, "failed-start-nobody-sent")
             XCTAssertEqual(saidCount(e, "before it answered xbin"), 1, "said once, to VoiceOver too")
@@ -186,6 +189,7 @@ final class XbinAgentCommandsTests: XCTestCase {
             XCTAssertTrue(why.waitForExistence(timeout: 60), "the start's failure in xbind's words")
             XCTAssertTrue(e.containing("cannot create the log directory").exists, "…with what the agent wrote")
             XCTAssertTrue(e.until(30) { e.element("agent-ended").exists }, "the tab is in its ended state")
+            XCTAssertFalse(e.containing("Starting a new").exists, "no \"starting\" line over the ended one")
             _ = e.until(2) { false }
             shot(e, mode, 6, "failed-start")
             XCTAssertEqual(saidCount(e, "the agent did not start"), 1, "said once, not twice")
@@ -248,6 +252,37 @@ final class XbinAgentCommandsTests: XCTestCase {
             XCTAssertTrue(e.containing("you have 1 terminal or agent session open").exists, "…in xbind's words")
             XCTAssertTrue(e.containing("close some, or ask a workspace admin to raise it").exists, "…with what to do")
             shot(e, mode, 8, "limit-agent")
+            try await e.server.setOwnSessionLimit(nil)
+            try await endEverything(e)
+            e.app.terminate()
+        }
+    }
+
+    /// A /clear whose new session xbind refuses keeps saying why (D326):
+    /// a terminal open beside the agent and the account's limit at 1 — the
+    /// old session ends, the new one's start is refused at the limit, and
+    /// the refusal stays, in the bad tone, over the old session's ended line.
+    @MainActor
+    func test06ClearRefusedSaysWhy() async throws {
+        for mode in ["light", "dark"] {
+            let e = try E2E(self)
+            try await endEverything(e)
+            let server = e.server
+            addTeardownBlock { try? await server.setOwnSessionLimit(nil) } // a failure must not leave the account at 1
+            let input = try start(e, mode: mode)
+            _ = try await Self.agentSession(e.server)
+            _ = try await e.server.openTerminal(cwd: Self.tile)
+            try await e.server.setOwnSessionLimit(1)
+
+            send(e, input, "/clear")
+            let words = e.containing("you have 1 terminal or agent session open")
+            XCTAssertTrue(words.waitForExistence(timeout: 30), "the new session's start refused, in xbind's words")
+            XCTAssertTrue(e.app.descendants(matching: .any).matching(identifier: "agent-said").firstMatch.exists, "…said as what /clear came to")
+            XCTAssertTrue(e.until(30) { e.element("agent-ended").exists }, "over the old session, ended")
+            _ = e.until(3) { false }
+            XCTAssertTrue(words.exists, "the refusal stays")
+            XCTAssertFalse(e.containing("Starting a new").exists, "nothing says a session is starting")
+            shot(e, mode, 10, "clear-start-refused")
             try await e.server.setOwnSessionLimit(nil)
             try await endEverything(e)
             e.app.terminate()
