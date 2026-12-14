@@ -6269,3 +6269,13 @@ here: cut from the old end, never reword.
     lines in Needs you (D243, older than v0.3.94); D322's summarised turns,
     D316's commands and D319's loading fallback are the native view's and
     the Agent tab's (other workstreams).
+  - Verified (2026-12-14): `make swift-test` (XbinCore 430), `make
+    swift-stubcheck`, uitest-stubcheck, `make app-check`, `make
+    native-check`, `make js-test`, `make js-check`; on the Mac mini
+    (iPhone 18 Pro, iOS 27.2, Xcode 27.2) against an isolated e2e xbind
+    with the workspace agent: XbinWorkspaceAgentEndTests and every existing
+    approval suite (XbinWorkspaceAgentTests, …RowsTests, …DockTests,
+    …NotifyTests, …PlanTests, …FollowupsTests, six of …StatesTests) — 37
+    run, 0 failed, 2 skipped by design (the push relay's, the iPad's);
+    States test01/test07 on an iPhone Duo: passed. Not run: a real device,
+    the push relay's Allow once path (XBIN_E2E_PUSH), an iPad.
