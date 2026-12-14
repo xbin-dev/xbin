@@ -412,8 +412,16 @@ func (d *DB) lastStepByRun(rootID int64) map[int64]string {
 	return out
 }
 
+// handleHaltGet is the brake as this process reads it. pending: a person's
+// partition that hasn't read the shared settings yet reads the brake as on
+// (brake.go: nothing runs until they are read), but nobody put it on — a
+// page says so rather than "halted", and asks again.
 func handleHaltGet(w http.ResponseWriter, r *http.Request) {
-	xbin.WriteJSON(w, 200, map[string]any{"on": agent.eng.halted()})
+	out := map[string]any{"on": agent.eng.halted()}
+	if brakePending() {
+		out["pending"] = true
+	}
+	xbin.WriteJSON(w, 200, out)
 }
 
 // handleHaltPut is the brake: durable (it must survive the restart a runaway

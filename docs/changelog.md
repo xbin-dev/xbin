@@ -12,6 +12,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-14
 
+- agent template: **a new assistant no longer says HALTED when nobody
+  halted it** (D330). In a person's own space of a partitioned agent the
+  halt switch reads as on until that space has read the shared settings —
+  a few seconds on a first start — and the page, which asked once as it
+  loaded, kept a red HALTED beside Home for good, on an assistant that
+  then answered. `GET /halt` says `pending: true` for that; the page
+  doesn't show it as halted and asks again until the settings are read,
+  and while the switch does read HALTED, a run that moves makes it ask
+  again (a message of yours takes a halt off at the backend).
 - workspace agent: **when it summarises a conversation that has rested is
   a choice in Preferences** (D327). *Summarise a conversation after it has
   rested* — 1 hour, 6 hours (the default), 1 day, 1 week or Never — in the

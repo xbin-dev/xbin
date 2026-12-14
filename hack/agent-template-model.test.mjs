@@ -70,6 +70,7 @@ const page7 = (limit, before, keep) => {
   return view(7, { messages: page, hasOlder, ...(hasOlder ? { nextBefore: page[0].seq } : {}), compacted: run7.messages.filter((x) => x.compacted).length, linkCount: 0, steps,
     ...(keep ? { summaries: run7.summaries.filter((x) => steps.some((st) => st.id === x.step)) } : {}) });
 };
+let haltSays = () => ({ on: false }); // GET /halt (the halt tests change it)
 const routes = [
   ['GET', /\/runs\/7\/view\?limit=(\d+)(?:&before=(\d+))?(&compacted=1)?$/, (m) => json(page7(+m[1], m[2] ? +m[2] : Infinity, !!m[3]))],
   // no class picked yet: the lane picked before classes (D116) says which
@@ -80,7 +81,7 @@ const routes = [
     { id: 'web', name: 'Web', icon: '🌐', toolsets: ['web'], lane: 'web', egress: true },
     { id: 'coding', name: 'Coding', icon: '▣', toolsets: ['sandbox', 'web'], lane: 'web', egress: true }] })],
   ['GET', /\/me$/, () => json({ kind: 'user', user: 'alice', manager: true, epochMs: 0 })],
-  ['GET', /\/halt$/, () => json({ on: false })],
+  ['GET', /\/halt$/, () => json(haltSays())],
   ['GET', /\/needs$/, () => json({ items: [{ reason: 'question', run: { id: 2, title: 'q' } }] })],
   ['GET', /\/automations\?summary=1$/, () => json({ count: 1, unread: 2, attention: 1, failing: 0 })],
   ['GET', /\/automations$/, () => json({ items: [{ kind: 'schedule', id: 3, name: 'digest', access: 'owner', enabled: true, config: { cron: '0 9 * * *', goal: 'g' } }] })],
@@ -759,3 +760,58 @@ test('compacted messages kept (D322): paged in with the rest, counted, folded as
   assert.equal(reads().length, n2, 'a compaction reads nothing again, as before');
   t.live.close();
 });
+
+// D330: a person's partition that hasn't read the shared settings yet reads
+// the brake as on (it fails closed), and the page showed "HALTED" on a new
+// assistant for it — for good, since it asked once.
+test('the halt switch: pending is not halted, and a run that moves under HALTED asks again', async () => {
+  const was = haltSays;
+  try {
+    // pending: not HALTED, asked again until it is read
+    let n = 0;
+    haltSays = () => (++n < 3 ? { on: true, pending: true } : { on: false });
+    const app = createApp({ haltAgain: 5, haltGap: 20 });
+    const heard = [];
+    app.on('halt', () => heard.push([app.halted, app.haltPending]));
+    await app.loadHalt();
+    assert.deepEqual([app.halted, app.haltPending], [false, true], 'settings not read yet: the switch is not HALTED');
+    assert.equal(rules.halt(app.me, app.halted, []).shown, false, '…and is not shown');
+    await until(() => !app.haltPending);
+    assert.deepEqual([app.halted, n], [false, 3], 'asked again until the settings were read');
+    assert.deepEqual(heard.at(-1), [false, false]);
+
+    // pending for good: after its tries the switch says what the backend says
+    haltSays = () => ({ on: true, pending: true });
+    const stuck = createApp({ haltAgain: 1, haltTries: 3, haltGap: 20 });
+    await stuck.loadHalt();
+    await until(() => stuck.halted);
+    assert.equal(stuck.haltPending, false, 'never read: shown as halted, as the backend answers');
+
+    // a manager's halt is HALTED at once
+    haltSays = () => ({ on: true });
+    await app.loadHalt();
+    assert.deepEqual([app.halted, app.haltPending], [true, false]);
+
+    // …and a run that moves while it reads HALTED asks again: a message took the brake off at the backend
+    let asked = 0;
+    haltSays = () => (asked++, { on: false });
+    app.event({ type: 'run', run: 1, root: 1, data: { id: 1, status: 'running' } });
+    app.event({ type: 'step', run: 1, root: 1, data: { id: 9 } });
+    app.event({ type: 'message', run: 1, root: 1, data: { id: 10, role: 'assistant' } });
+    await until(() => !app.halted);
+    await new Promise((r) => setTimeout(r, 60));
+    assert.ok(asked >= 1 && asked <= 2, `a burst of events is one read, the last ask still answered (${asked})`);
+    // off: events ask nothing
+    asked = 0;
+    app.event({ type: 'run', run: 1, root: 1, data: { id: 1, status: 'idle' } });
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(asked, 0, 'while the switch is off a run asks nothing');
+
+    // the person's own switch settles it
+    haltSays = () => ({ on: true, pending: true });
+    await app.loadHalt();
+    await app.setHalt(true);
+    assert.deepEqual([app.halted, app.haltPending], [true, false]);
+  } finally { haltSays = was; }
+});
+

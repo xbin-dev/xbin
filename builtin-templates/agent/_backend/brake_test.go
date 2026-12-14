@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -221,4 +222,45 @@ func TestBrakeWatchStops(t *testing.T) {
 		defer c.mu.Unlock()
 		return c.watch == nil
 	})
+}
+
+// TestHaltGetSaysPending: a person's partition that hasn't read conf yet
+// reads the brake as on, and GET /halt says that this is all it is — a page
+// showed "HALTED" on a new assistant for it (D330). Read, the answer is the
+// switch alone; without conf in the manifest's uses it is on for good, and
+// not pending; unpartitioned there is no such state.
+func TestHaltGetSaysPending(t *testing.T) {
+	setMode(t, modeUser, "alice")
+	shorten(t, &confTTL, 0)
+	_, h := partAgent(t)
+	get := func() map[string]any {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, as("GET", "/halt", "", alicesFrame("read")))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /halt: %d %s", rec.Code, rec.Body)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	kv := newMemKV()
+	confInP.Store(newConfReader(kv, nil)) // nothing written yet
+	if got := get(); got["on"] != true || got["pending"] != true {
+		t.Fatalf("before conf was read: %v, want on and pending", got)
+	}
+	putConf(kv, "", `{}`)
+	if got := get(); got["on"] != false || got["pending"] != nil {
+		t.Fatalf("conf read, the brake off: %v, want off and no pending", got)
+	}
+	putConf(kv, "1", `{}`)
+	if got := get(); got["on"] != true || got["pending"] != nil {
+		t.Fatalf("a manager's halt: %v, want on and no pending", got)
+	}
+	confInP.Store(newConfReader(emptyKV{}, nil)) // conf isn't in the manifest's uses
+	if got := get(); got["on"] != true || got["pending"] != nil {
+		t.Fatalf("without conf: %v, want on for good, not pending", got)
+	}
 }
