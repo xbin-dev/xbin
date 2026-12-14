@@ -482,7 +482,9 @@ const summarizerSystem = "You compact an AI agent's working context. Merge the p
 	"that lets the agent continue: facts learned, decisions and their reasons, what was tried and what failed, the files, paths, ids " +
 	"and commands that matter, the current state of the work, and open threads. The agent's task is pinned verbatim in its context and " +
 	"outranks this summary: never restate, paraphrase or reinterpret it, and refer to requests by their #number. Cite #numbers for " +
-	"details the agent may want to read again (message_get restores any message). Output only the summary."
+	"details the agent may want to read again (message_get restores any message). The newest messages stay word for word after your summary: " +
+	"don't call something unanswered or open only because its answer comes after the part you fold. Keep, item by item, what the person " +
+	"decided on each request: which ones they approved, which they unticked or denied. Output only the summary."
 
 // summarizeErr is one model call under the gate (it competes for the same
 // slots as every other call): the summary, or why there is none.

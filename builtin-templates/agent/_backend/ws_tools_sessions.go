@@ -34,6 +34,10 @@ import (
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
 
+// wsTerminalWords is how a terminal is told of (D329: a real model called
+// one "the empty scratch terminal").
+const wsTerminalWords = "Describe a terminal only by its name, its tile and when bytes last went through it; xbin does not know what runs in it or whether it is empty."
+
 // wsReqEnd is the end of sessions of the person's that this agent didn't
 // open, filed for their approval (kind "end" at xbind): Body is the end.
 const wsReqEnd = "end"
@@ -42,12 +46,14 @@ func wsSessionTools() []coordTool {
 	return []coordTool{
 		{Spec: toolSpec{Type: "function", Function: funcDef{Name: "sessions",
 			Description: "Your person's open sessions on the tiles this conversation is connected to — terminals and coding-agent sessions — grouped by tile, the last active first: who started each (this conversation, another of yours, your person, another agent), its kind, name, when it started, whether it is working or waits for your person, when it was last active; for your own tile agents what tile_agents tells. " +
-				"With how many your person has open against their limit (terminals and coding-agent sessions count together; a new tile agent can't start at the limit). Never a terminal's contents. A read: look before you end any, and when a start is refused for the limit.",
+				"With how many your person has open against their limit (terminals and coding-agent sessions count together; a new tile agent can't start at the limit). Never a terminal's contents. A read: look before you end any, and when a start is refused for the limit. " +
+				wsTerminalWords,
 			Parameters: obj(nil, map[string]any{"tile": strProp("a tile: only the sessions on it (optional)")})}},
 			Run: wsTool(wsSessionsTool)},
 		{Write: true, Spec: toolSpec{Type: "function", Function: funcDef{Name: "session_end",
 			Description: "End sessions for good: the process stops, it no longer counts toward your person's limit; a tile agent's transcript stays in their History. Not tile_agent_cancel, which stops a turn and keeps the session. " +
 				"The ones you started (any conversation of yours) end at once, nobody asked: end a tile agent once its work is reported and nothing more is planned for it. Any other — your person's own terminal or coding agent, another agent's — is theirs: this files ONE request naming them all, which they approve (and may untick some); you are told which ended. " +
+				"Your person's own sessions are theirs to keep: ask to end one only when they asked for it, or when a start of yours needs the slot. " +
 				"A session that is working or waits for your person isn't ended unless even_if_working: say why to your person.",
 			Parameters: obj([]string{"sessions"}, map[string]any{
 				"sessions": map[string]any{"type": "array", "minItems": 1, "maxItems": 32, "items": map[string]any{"type": "string"},
@@ -240,6 +246,12 @@ func wsSessionsTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (
 				b.WriteString(wsAgentFacts(ag.db.withBriefLine(row)))
 			}
 			b.WriteString(".\n")
+		}
+	}
+	for _, o := range l.Sessions {
+		if o.Kind != "agent" && (only == "" || o.Tile == only) {
+			b.WriteString("\n" + wsTerminalWords)
+			break
 		}
 	}
 	if idleOwn > 0 {
