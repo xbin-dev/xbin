@@ -363,6 +363,10 @@ struct AgentSessionCard: View {
                             Text(verbatim: card.line).font(.callout).foregroundStyle(Quiet.text(quiet)).lineLimit(stacked ? 4 : 1).truncationMode(.tail)
                         }
                         if !card.note.isEmpty { Text(verbatim: card.note).font(.caption).foregroundStyle(Quiet.secondary(quiet)) }
+                        // its failures under its state, each with its mark (D334): the page's words, from the agent's record
+                        if let a = agent.pageAgents[id] {
+                            ForEach(AgentNudgeWords.lines(a)) { l in AgentFailureLine(line: l, card: id, quiet: quiet) }
+                        }
                     } else {
                         Text("Looking it up…").font(.caption).foregroundStyle(Quiet.secondary(quiet))
                     }
@@ -392,5 +396,46 @@ struct AgentSessionCard: View {
             guard let row, row.status == "ended" || row.status == "exited", row.endedBy != "restart" else { return }
             await agent.pageAgent(session: id)
         }
+        // at rest after a turn — failed, done or ended: its failures and what resolved them (its record says, D334)
+        .task(id: row.map { ["error", "idle", "ended", "exited"].contains($0.status) ? "\($0.status):\($0.turn)" : "" } ?? "") {
+            guard let row, ["error", "idle", "ended", "exited"].contains(row.status) else { return }
+            await agent.pageAgentFresh(session: id)
+            // (its backend follows xbind's directory, which this read may be ahead of: once more, a moment later)
+            if row.status == "idle", let f = agent.pageAgents[id]?.failures.first, f.resolvedMs == 0, f.turn < row.turn {
+                try? await Task.sleep(for: .seconds(2))
+                await agent.pageAgentFresh(session: id)
+            }
+        }
+    }
+}
+
+/// One failure of a tile agent on its card (D334): when, the error as it
+/// was read then, and its mark — **Resolved** with when and how in the ok
+/// tone, or **Not resolved** in the bad tone — each an element of its own.
+struct AgentFailureLine: View {
+    let line: AgentNudgeWords.Line
+    let card: String
+    var quiet = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: line.when).font(.caption.monospacedDigit()).foregroundStyle(Quiet.secondary(quiet))
+                Text(verbatim: line.error).font(.caption).foregroundStyle(Quiet.text(quiet)).lineLimit(2).truncationMode(.tail)
+            }
+            HStack(spacing: 6) {
+                Label {
+                    Text(verbatim: line.mark.word).font(.caption.weight(.semibold))
+                } icon: {
+                    Image(systemName: AgentTone.symbol(line.mark.resolved ? "check" : "error"))
+                }
+                .foregroundStyle(AgentTone.color(line.mark.tone))
+                .accessibilityIdentifier("agent-session-failure-mark:\(card):\(line.id)")
+                if !line.mark.at.isEmpty { Text(verbatim: line.mark.at).font(.caption.monospacedDigit()).foregroundStyle(Quiet.secondary(quiet)) }
+                if !line.mark.how.isEmpty { Text(verbatim: line.mark.how).font(.caption).foregroundStyle(Quiet.secondary(quiet)).lineLimit(1) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("agent-session-failure:\(card):\(line.id)")
     }
 }

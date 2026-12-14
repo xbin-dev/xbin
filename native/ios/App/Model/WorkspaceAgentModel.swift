@@ -597,7 +597,7 @@ final class WorkspaceAgentModel {
         guard let req = PageRoute.cards(holder: holder, conversation: conversation), let j = await get(req) else { return }
         pageRead.insert(conversation)
         for c in PageCards.cards(j, conversation: conversation) where pageCards[c.ref] != c { pageCards[c.ref] = c }
-        for a in PageCards.agents(j) where pageAgents[a.session] != a { pageAgents[a.session] = a }
+        for a in PageCards.agents(j, conversation: conversation) where pageAgents[a.session] != a { pageAgents[a.session] = a }
     }
 
     /// The agent's record of the tile agents it started, by xbind's session
@@ -624,6 +624,21 @@ final class WorkspaceAgentModel {
             if let a = pageAgents[session], a.status == "ended" { return a }
         }
         return pageAgents[session]
+    }
+
+    /// The record of tile agent `session` read again — its failures and what
+    /// resolved them (D334), which move as it fails and is sent on: the
+    /// conversation that holds it, where a read found it, else looked for
+    /// once in its conversations (``pageAgent(session:)``).
+    @discardableResult
+    func pageAgentFresh(session: String) async -> PageAgent? {
+        let holder = holderPath
+        guard !holder.isEmpty else { return nil }
+        if let a = pageAgents[session], a.conversation > 0 {
+            await readPageCards(holder, a.conversation)
+            return pageAgents[session]
+        }
+        return await pageAgent(session: session)
     }
 
     /// The person's Dismiss of a decided card's failure mark (D318): kept by

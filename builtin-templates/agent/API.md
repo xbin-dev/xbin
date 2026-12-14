@@ -3867,7 +3867,7 @@ orgs, reason, offer: {newSession: {model}}}`.
 | `PATCH /ws/sessions/{id}` | `{name?, archived?, scope? ({orgs, tiles} or null: everything allowed), model?}` → `{session}`; `409` for Main's archive, a model change while it works, and `model_taint` (with `held: true` and the held fields when the session is held and the call needed its handle) |
 | `DELETE /ws/sessions/{id}` | not Main. Closes the handle and withdraws its pending requests; tile agents it started keep running, as their person's |
 | `GET /ws/sessions/{id}/connection?whatIf=<model>` | `{connection: {counts, orgs: [{id, name, kind, state, reason?, tiles, connected}]}, summary, model, handle, budget?}`; `budget` `{tokens, window, setting, known?}`: how much of the conversation its model is sent again with each call — the workspace's context budget (`contextBudget` of xbind's `GET /delegate/state`) under the model's window (D246; absent from an xbind before it), which the scope panel says under the model; `known: false` (and `tokens` 0) while the model's window isn't known yet — its provider's list couldn't be read — when nothing is folded for size (D329); with `whatIf` also `whatIf: {model, connects, disconnects, counts, summary, allowed, taintedOrgs}` and, when not allowed, `offer: {newSession: {model}}`. Totals and org-level reasons only: the page reads the tiles' names from xbind itself (`GET /api/xbin/agents/connection?session=<handle>`) |
-| `GET /ws/sessions/{id}/cards` | `{requests: [{id, kind: call\|session\|template\|changeset\|web\|mcp\|message\|end, ref, callId?, tile, title, method, path, brief, state, outcome, createdMs, decidedMs, expiresMs?, grant?, grantUntilMs?, by?, via?, resultStatus?, result?, replaces?, replacedBy?, dismissedMs?}], agents: [{id, session, tile, harness, mode, asks, brief?, request?, callId?, status, waits, waiting, last, turn, held, startedMs, updatedMs, endedBy?, endedMs?}], briefs: [{id, callId?, tile, goal, doneWhen, leaveAlone, checkBy, state, edited}], plan: [{text, kind: reads\|asks, state}], refusals: [{id, callId, tool, kind, reason, tile, createdMs}], ask?}` — the fields are described under "In fields" below. `ref` is xbind's request id: what its approval chrome is opened with. `session` is xbind's session id: what `open({session})` takes. A run event for the session says the cards changed |
+| `GET /ws/sessions/{id}/cards` | `{requests: [{id, kind: call\|session\|template\|changeset\|web\|mcp\|message\|end, ref, callId?, tile, title, method, path, brief, state, outcome, createdMs, decidedMs, expiresMs?, grant?, grantUntilMs?, by?, via?, resultStatus?, result?, replaces?, replacedBy?, dismissedMs?}], agents: [{id, session, tile, harness, mode, asks, brief?, request?, callId?, status, waits, waiting, last, turn, held, startedMs, updatedMs, endedBy?, endedMs?, failures?: [{id, agent, turn, atMs, error, msgId?, resolvedMs?, resolvedBy?, preset?}]}], briefs: [{id, callId?, tile, goal, doneWhen, leaveAlone, checkBy, state, edited}], plan: [{text, kind: reads\|asks, state}], refusals: [{id, callId, tool, kind, reason, tile, createdMs}], ask?}` — the fields are described under "In fields" below. `ref` is xbind's request id: what its approval chrome is opened with. `session` is xbind's session id: what `open({session})` takes. A run event for the session says the cards changed |
 | `POST /ws/sessions/{id}/requests/{rid}/dismiss` | the person's **Dismiss** on a decided request's card that kept a failure mark (a plan with a line not applied) → `{id, dismissedMs}`: its `dismissedMs` from then on, on every device. Once — a second dismiss keeps the first time. `409` with words for a request that still waits for the person (`pending`, `proposed`, `retry`: it is denied, or withdrawn by the agent, not dismissed) or is still carried out (`approved`, `running`, `applying`); `404` for another session's or no such request. The time is this backend's alone: the model is told nothing, and xbind's request and change set stay as they were. A run event for the session says the cards changed |
 | `PUT /ws/sessions/{id}/briefs/{bid}` | `{goal?, doneWhen?, leaveAlone?, checkBy?, harness?}`: the person's edit of the brief's text. A request already filed for the old brief is filed again as its replacement (xbind's `replaces`, D265: the old one withdrawn in the same step, never both waiting), on the same row. `harness` (a coding agent among what the tile allows; 409 otherwise, `""` xbind's default again) is kept for an older page: the page no longer offers it — the person picks the coding agent, model and mode on xbin's approval (D250), and a pick is never an edit (`edited` is the text's alone) |
 | `GET /ws/sessions/{id}/briefs/{bid}/start-defaults` | what the brief's start would run on, from xbind: `{defaults, picked, harness, harnessName, mode, asks, model, from, chips, line}` — what xbin's approval would preselect and where each part came from (`from`, xbind's start-defaults `chosen`), each fact a chip of its own (`chips: [{text, kind: harness\|model\|mode\|signin, tone?}]`), and `line` them joined with commas for a view that draws text ("Claude Code, asks before acting") |
@@ -3886,10 +3886,14 @@ orgs, reason, offer: {newSession: {model}}}`.
 status read as before), `tile_logs`, `docs_search`, `docs_read`,
 `tile_api_doc` (`file`: `API.md` or a part it names, `API-<part>.md`);
 `tile_call`; `tile_agent_brief`, `tile_agent_start`,
-`tile_agent_message`, `tile_agent_result` (where a tile agent stands now
-and what its last turn left; `tile_agent_status`, folded into it, is no
-longer offered and still answers a conversation whose history calls it,
-for one release), `tile_agent_cancel`, `tile_agents`; `research`,
+`tile_agent_message`, `tile_agent_nudge` (xbin's own preset words to a
+tile agent it started — `resume` after a turn that stopped with an error,
+`report` — with no approval, through xbind's `POST
+/delegate/term-sessions/{id}/nudge`; below), `tile_agent_result` (where a
+tile agent stands now and what its last turn left; `tile_agent_status`,
+folded into it, is no longer offered and still answers a conversation
+whose history calls it, for one release), `tile_agent_cancel`,
+`tile_agents`; `research`,
 `research_tiles` (one question over a list of tiles, each its own research
 subagent, the answers per tile in one result; below); `tile_create`;
 `plan_propose`; `admin_propose`, `admin_changes` (the change sets and
@@ -3958,6 +3962,30 @@ kept. A start xbind refuses for the limit (its dry run's `refusalCode:
 ask the person about theirs; the refusal's card is kind `limit`.
 `tile_agent_cancel` stops a turn and keeps the session (it still holds a
 slot).
+
+**A tile agent's failed turn** (D334). A turn that fails leaves the
+session open in xbind (status `error`): its row is `failed` and still
+followed — read again on every pass and every notice — until xbind says it
+ended. The update that tells of it says what to do: send it on once with
+`tile_agent_nudge {agent, preset: "resume"}` when the error reads as
+passing (a rate limit, a network or provider error, "try again"), tell the
+person when it needs them (a used-up quota or budget, a sign-in, a
+setting) and send it on once they say it is fixed, message it
+(`tile_agent_message`, which the person sees) when it should work
+otherwise, and tell the person, with the error, if it fails the same way
+after being sent on. The preset is xbind's (its words, its limits — two
+resumes in a row, three presets in 30 minutes — its refusals while the
+session works, waits for its person or ended, or the person turned it
+off); a refusal comes back as the tool's answer in xbind's words, no
+refusal card. A failed tile agent takes a `tile_agent_message` too. Every
+failed turn of a tile agent is a record of its own (`ws_failures`, the
+newest eight per tile agent): a later turn that ends without an error
+resolves it — `resolvedBy` `preset` (the turn its preset began), `message`
+(the turn a message of the agent's began), `person` (a turn this backend
+didn't begin), `resume` (a tile agent started with `resume` of it ended a
+turn well) or `""` (resolved; who not known) — and the update that tells
+of the good turn says so once. A failure whose session ended without
+another good turn stays unresolved.
 
 **Imported tiles** (D291; xbin's /docs/imported-tiles.md). The agent
 looks at a repository only through the web read: `repo_look {source,
@@ -4310,7 +4338,19 @@ beside them are the model's, and neither is parsed out of the other.
   its id), and a mode xbind doesn't name, or none, is not known to ask
   (`asks: false`). Nothing the page, the prompt or the brief card says
   promises "asks before acting" without that answer. `waits` and `waiting` (what it asks its person; `"xbin:sign-in"` when it waits for their sign-in, D267) come
-  from the session's own read, made only while it waits.
+  from the session's own read, made only while it waits. `failures` (D334;
+  absent for a tile agent from before them, and for one that never
+  failed) are its failed turns, newest first, at most eight: the turn, when
+  (`atMs`), the error as xbind's read gave it then, the update that told the
+  conversation of it (`msgId`, the message's id; absent until it was
+  told), and once a later turn ended without an error when (`resolvedMs`)
+  and how (`resolvedBy`: `preset` — with `preset`, its name — `message`,
+  `person`, `resume`; absent: resolved, who not known). The page lists
+  under a card's state those that stand and those resolved within a day
+  (one whose card says `failed` draws no line for its newest failure while
+  it stands), each with its mark — **Resolved**, the time and how, or
+  **Not resolved** — and the update `msgId` names carries the same mark on
+  its folded line and on the line about that tile agent.
 - **A refusal** (`cards.refusals[]`, newest first, 50 at most): a tool call
   that xbind refused, or that named a tile the session isn't connected to —
   `{callId, tool, kind, reason, tile}`, `callId` being the tool call it

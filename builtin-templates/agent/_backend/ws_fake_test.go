@@ -77,6 +77,8 @@ type fakeXbin struct {
 
 	sess fakeSessions // the person's open sessions and the limit; ending them (ws_fake_sessions_test.go; D321)
 
+	nudge fakeNudge // xbin's presets to a tile agent, and the person's switch (ws_fake_nudge_test.go; D334)
+
 	said  map[string][]string // messages delivered to each tile agent
 	calls []string            // every call made, in order ("Request r-1", "Call POST /api/…")
 }

@@ -121,6 +121,11 @@ type wsXbin interface {
 	AgentSayTicket(ctx context.Context, sid, id, text, ticket string) (outcome string, err error)
 	AgentCancel(ctx context.Context, sid, id string) error
 	AgentReport(ctx context.Context, sid, id string) (wsAgentReport, error)
+	// AgentNudge sends tile agent id one of xbind's presets — its own words,
+	// none of this agent's, with no approval (D334; ws_tools_agents.go
+	// tile_agent_nudge): POST /delegate/term-sessions/{id}/nudge {preset,
+	// dryRun}. errWsUnavailable from an xbind before it.
+	AgentNudge(ctx context.Context, sid, id, preset string, dry bool) (wsNudged, error)
 	// The person's open sessions — terminals and coding-agent sessions —
 	// as the conversation may see them, and ending them (D321;
 	// ws_tools_sessions.go): TermSessions is GET /delegate/term-sessions
@@ -411,6 +416,23 @@ type wsState struct {
 	// rested is compacted (D327; ws_idle.go) — "" unset, and from an xbind
 	// before it.
 	IdleCompact string `json:"idleCompact,omitempty"`
+	// Nudge is false while the person turned off xbin's presets to tile
+	// agents (D334; tile_agent_nudge) — absent: on, and from an xbind
+	// before it.
+	Nudge *bool `json:"nudge,omitempty"`
+}
+
+// wsNudged is what xbind answered a preset: sent (with the turn it began)
+// or, for a dry run, allowed — and the words it sends.
+type wsNudged struct {
+	Sent    bool   `json:"sent"`
+	DryRun  bool   `json:"dryRun"`
+	Allowed bool   `json:"allowed"`
+	Preset  string `json:"preset"`
+	Session string `json:"session"`
+	Tile    string `json:"tile"`
+	Turn    int    `json:"turn"`
+	Text    string `json:"text"`
 }
 
 // wsMap is the compact map of what the person sees.

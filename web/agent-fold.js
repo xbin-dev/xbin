@@ -97,8 +97,9 @@ export class Fold {
           const role = d.role || 'agent';
           // a prompt's attachments (names, types, sizes) ride its one user delta
           // a message the running turn took mid-turn (D197) is a bubble of its own
-          if (c && c.kind === 'msg' && c.role === role && c.mid === (d.messageId || '') && !c.files && !d.attachments && !c.steered && !d.steered) { c.text += d.text || ''; bump(c); }
-          else { c = this._new({ kind: 'msg', role, mid: d.messageId || '', text: d.text || '', files: d.attachments, ...(d.steered ? { steered: true } : {}) }, into); list.push(c); }
+          // a prompt the person's workspace agent sent (from), in xbin's preset words (preset): said on it (D334)
+          if (c && c.kind === 'msg' && c.role === role && c.mid === (d.messageId || '') && !c.files && !d.attachments && !c.steered && !d.steered && (c.from || '') === (d.from || '') && !c.preset && !d.preset) { c.text += d.text || ''; bump(c); }
+          else { c = this._new({ kind: 'msg', role, mid: d.messageId || '', text: d.text || '', files: d.attachments, ...(d.steered ? { steered: true } : {}), ...(d.from ? { from: String(d.from) } : {}), ...(d.preset ? { preset: String(d.preset) } : {}) }, into); list.push(c); }
         }
         if (into) into.cur = c; else this.cur = c;
         break;
@@ -262,7 +263,7 @@ function toBlock(b) {
   switch (b.kind) {
     case 'msg':
       return b.role === 'user'
-        ? block('user', k, { text: b.text, files: (b.files || []).map((f) => ({ name: f.name, mime: f.mime || '', size: f.size ?? null })), steered: !!b.steered })
+        ? block('user', k, { text: b.text, files: (b.files || []).map((f) => ({ name: f.name, mime: f.mime || '', size: f.size ?? null })), steered: !!b.steered, ...(b.from ? { from: b.from } : {}), ...(b.preset ? { preset: b.preset } : {}) })
         : block('assistant', k, { text: b.text, mid: b.mid });
     case 'thought':
       return block('thought', k, { text: b.text, live: !b.done, ms: Math.max(0, (b.t1 || 0) - (b.t0 || 0)), at: b.t0 || 0 });

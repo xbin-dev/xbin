@@ -384,3 +384,17 @@ test('the status digest drops a detail when the status moves on without one', ()
   assert.equal(seeded.st.detail, '');
 });
 
+
+// D334: a prompt the person's workspace agent sent says so (from), and one of xbin's preset words its name
+// (preset): a bubble of its own, never merged with the person's own words next to it; the kit's line on it
+test('a prompt the workspace agent sent, in xbin\'s preset words', () => {
+  const f = new Fold([
+    { seq: 1, ts: 10, type: 'message.delta', data: { role: 'user', text: 'Goal: an export', from: 'agent' } },
+    { seq: 2, ts: 20, type: 'turn.end', data: { turn: 1, stopReason: 'error', error: 'rpc -32603' } },
+    { seq: 3, ts: 30, type: 'message.delta', data: { role: 'user', text: 'Your last turn stopped with an error: «rpc -32603».', from: 'agent', preset: 'resume' } },
+    { seq: 4, ts: 40, type: 'message.delta', data: { role: 'user', text: 'and mine' } },
+  ]);
+  const msgs = f.blocks.filter((b) => b.kind === 'msg');
+  assert.deepEqual(msgs.map((b) => [b.text, b.from || '', b.preset || '']), [['Goal: an export', 'agent', ''],
+    ['Your last turn stopped with an error: «rpc -32603».', 'agent', 'resume'], ['and mine', '', '']]);
+});

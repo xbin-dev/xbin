@@ -156,6 +156,9 @@ func (s *Server) nudgeJudge(p auth.Principal, id string, b nudgeBody) (nudgeTarg
 			"tell them what stopped it, with the error; they can send it on from the tile's Agent tab, or turn that back on")
 	}
 	t, ok := s.endTargetOf(p, id)
+	if ok && s.Term.MayDrive(id, p) != nil { // (the person's own drive of it, as a message's: the session's routes' rule)
+		ok = false
+	}
 	if !ok || t.info.Kind != term.KindAgent {
 		return refuse(http.StatusNotFound, "session", "no open tile agent "+id+" among "+p.UserID+"'s this conversation can see — a preset goes only to an open session; "+
 			"one that ended is continued with a resume start (POST /api/xbin/term/sessions {resume}), which "+p.UserID+" approves")

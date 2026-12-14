@@ -65,7 +65,8 @@ public struct PageCard: Sendable, Equatable {
 
 /// A tile agent the workspace agent started, as its record keeps it (the
 /// cards' `agents`): only what xbind's directory doesn't say — that the
-/// agent ended it itself, and when (D321).
+/// agent ended it itself, and when (D321); its failed turns and what
+/// resolved each (D334).
 public struct PageAgent: Sendable, Equatable {
     /// xbind's session id.
     public var session: String
@@ -73,12 +74,51 @@ public struct PageAgent: Sendable, Equatable {
     /// "agent": the workspace agent ended it (session_end); "" else.
     public var endedBy: String
     public var endedMs: Int64
+    /// The backend's own id for the row (the update lines name it: "tile agent #3").
+    public var id: Int64
+    /// The conversation whose cards hold it (0: not known).
+    public var conversation: Int
+    /// Its failures, newest first (none for a row from before them).
+    public var failures: [PageFailure]
 
-    public init(session: String, status: String = "", endedBy: String = "", endedMs: Int64 = 0) {
+    public init(session: String, status: String = "", endedBy: String = "", endedMs: Int64 = 0, id: Int64 = 0, conversation: Int = 0, failures: [PageFailure] = []) {
         self.session = session
         self.status = status
         self.endedBy = endedBy
         self.endedMs = endedMs
+        self.id = id
+        self.conversation = conversation
+        self.failures = failures
+    }
+}
+
+/// One failed turn of a tile agent, as its record keeps it (the cards'
+/// `agents[].failures`, D334): when, the error as read then, the update that
+/// told the conversation of it, and when and how a later turn resolved it.
+public struct PageFailure: Sendable, Equatable, Identifiable {
+    public var id: Int64
+    public var turn: Int
+    public var atMs: Int64
+    public var error: String
+    public var msgId: Int64
+    /// 0 while it stands.
+    public var resolvedMs: Int64
+    /// preset | message | person | resume | "" (resolved, who not known).
+    public var resolvedBy: String
+
+    public init(id: Int64, turn: Int = 0, atMs: Int64 = 0, error: String = "", msgId: Int64 = 0, resolvedMs: Int64 = 0, resolvedBy: String = "") {
+        self.id = id
+        self.turn = turn
+        self.atMs = atMs
+        self.error = error
+        self.msgId = msgId
+        self.resolvedMs = resolvedMs
+        self.resolvedBy = resolvedBy
+    }
+
+    public init(json f: JSONValue) {
+        self.init(id: f["id"]?.intValue ?? 0, turn: Int(f["turn"]?.intValue ?? 0), atMs: f["atMs"]?.intValue ?? 0, error: f["error"]?.stringValue ?? "",
+                  msgId: f["msgId"]?.intValue ?? 0, resolvedMs: f["resolvedMs"]?.intValue ?? 0, resolvedBy: f["resolvedBy"]?.stringValue ?? "")
     }
 }
 
@@ -105,11 +145,13 @@ public enum PageCards {
         }
     }
 
-    /// `GET /ws/sessions/{id}/cards`'s tile agents that have a session.
-    public static func agents(_ json: JSONValue?) -> [PageAgent] {
+    /// `GET /ws/sessions/{id}/cards`'s tile agents that have a session —
+    /// of conversation `conversation` (0: not said).
+    public static func agents(_ json: JSONValue?, conversation: Int = 0) -> [PageAgent] {
         (json?["agents"]?.arrayValue ?? []).compactMap { a in
             guard let s = a["session"]?.stringValue, !s.isEmpty else { return nil }
-            return PageAgent(session: s, status: a["status"]?.stringValue ?? "", endedBy: a["endedBy"]?.stringValue ?? "", endedMs: a["endedMs"]?.intValue ?? 0)
+            return PageAgent(session: s, status: a["status"]?.stringValue ?? "", endedBy: a["endedBy"]?.stringValue ?? "", endedMs: a["endedMs"]?.intValue ?? 0,
+                             id: a["id"]?.intValue ?? 0, conversation: conversation, failures: (a["failures"]?.arrayValue ?? []).map(PageFailure.init(json:)))
         }
     }
 

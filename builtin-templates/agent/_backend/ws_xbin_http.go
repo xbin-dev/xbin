@@ -844,6 +844,24 @@ func (h wsHTTP) AgentSay(ctx context.Context, sid, id, text string) (string, err
 	return out.Outcome, err
 }
 
+// AgentNudge is POST /delegate/term-sessions/{id}/nudge (D334): the
+// preset's name and nothing else — xbind writes the words.
+func (h wsHTTP) AgentNudge(ctx context.Context, sid, id, preset string, dry bool) (wsNudged, error) {
+	var out wsNudged
+	body := map[string]any{"preset": preset}
+	if dry {
+		body["dryRun"] = true
+	}
+	err := h.json(ctx, sid, http.MethodPost, "/api/xbin/delegate/term-sessions/"+url.PathEscape(id)+"/nudge", body, &out)
+	if wsMissing(err) {
+		var de *xbin.DelegateError
+		if errors.As(err, &de) && de.Refusal == "" { // an xbind before presets: no such route
+			return out, errWsUnavailable
+		}
+	}
+	return out, err
+}
+
 func (h wsHTTP) AgentCancel(ctx context.Context, sid, id string) error {
 	return h.json(ctx, sid, http.MethodPost, "/api/xbin/term/sessions/"+url.PathEscape(id)+"/cancel", nil, nil)
 }

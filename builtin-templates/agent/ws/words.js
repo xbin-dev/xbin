@@ -181,6 +181,72 @@ export function agentCard(a, now = Date.now(), tileName = (p) => p) {
   return { ...base, glyph: 'pause', word: 'stopped', tone: '' };
 }
 
+// ---- a tile agent's failures, and what resolved them (cards → agents[].failures; D334) -------
+
+/**
+ * FAILURES — how many of a tile agent's failures its card lists under its state: the ones that stand, and those
+ * resolved within recentMs (a day), newest first, at most max.
+ */
+export const FAILURES = Object.freeze({ recentMs: 24 * 3600 * 1000, max: 3 });
+
+/** RESOLVED_BY — how a failure was resolved (a record's `resolvedBy`), in the mark's words. */
+export const RESOLVED_BY = Object.freeze({
+  preset: 'sent on by your agent with xbin’s words',
+  message: 'sent on by your agent’s message',
+  person: 'sent on by you',
+  resume: 'continued in a new session',
+});
+
+/**
+ * failureMark(f): the mark a failure record wears — {resolved, word, tone, at, how}: "Resolved" in the ok tone with
+ * the time it was resolved and how (RESOLVED_BY; '' when its backend couldn't tell who), or "Not resolved" in the bad
+ * tone while it stands. Each part is drawn as an element of its own.
+ */
+export function failureMark(f) {
+  if (f && f.resolvedMs) return { resolved: true, word: 'Resolved', tone: 'ok', at: clock(f.resolvedMs), how: RESOLVED_BY[f.resolvedBy] || '' };
+  return { resolved: false, word: 'Not resolved', tone: 'bad', at: '', how: '' };
+}
+
+/**
+ * failureLines(a, now): the lines a tile agent's card shows under its state, one per failure — [{id, when, error,
+ * mark}] — those that stand and those resolved within FAILURES.recentMs, newest first, at most FAILURES.max. A card
+ * whose state is "failed" says its newest failure itself: that one, while it stands, has no line of its own. A
+ * row from before the records (no `failures`) has none.
+ */
+export function failureLines(a, now = Date.now()) {
+  const list = Array.isArray(a && a.failures) ? a.failures : [];
+  const out = [];
+  list.forEach((f, i) => {
+    if (out.length >= FAILURES.max) return;
+    if (!f.resolvedMs && i === 0 && a.status === 'failed') return;
+    if (f.resolvedMs && now - f.resolvedMs > FAILURES.recentMs) return;
+    out.push({ id: f.id, when: clock(f.atMs), error: String(f.error || ''), mark: failureMark(f) });
+  });
+  return out;
+}
+
+/**
+ * updateMarks(agents): the updates that told the conversation of a failure, by the update's message id — Map(msgId →
+ * [{agent, mark}]): the line about tile agent #agent carries the mark. An update with no record reads as it did.
+ */
+export function updateMarks(agents) {
+  const out = new Map();
+  for (const a of agents || []) {
+    for (const f of (a && a.failures) || []) {
+      if (!f.msgId) continue;
+      if (!out.has(f.msgId)) out.set(f.msgId, []);
+      out.get(f.msgId).push({ agent: a.id, mark: failureMark(f) });
+    }
+  }
+  return out;
+}
+
+/** updateMark(marks): the one mark an update's folded line wears — one that stands first, else the first. */
+export const updateMark = (marks) => ((marks || []).find((m) => !m.mark.resolved) || (marks || [])[0] || null)?.mark || null;
+
+/** agentOfLine(line): the tile agent an update's line is about ("tile agent #3 in …" → 3), 0 for none. */
+export const agentOfLine = (line) => { const m = /^tile agent #(\d+) /.exec(String(line || '')); return m ? Number(m[1]) : 0; };
+
 // ---- a request for the person's approval (cards → requests) -----------------------------
 
 const KIND_WORD = { call: 'change something in', session: 'start a tile agent in', template: 'create a tile', changeset: 'propose admin changes', web: 'read a web page', mcp: 'use a tool of', message: 'send a message to the tile agent in', end: 'end sessions of yours in' };

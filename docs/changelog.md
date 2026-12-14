@@ -12,6 +12,29 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-14
 
+- delegation, workspace agent: **a tile agent whose turn failed on
+  something passing can be sent on with xbin's own words, unasked, and
+  the conversation says when a failure was resolved** (D334). `POST
+  /api/xbin/delegate/term-sessions/<id>/nudge {preset: "resume" |
+  "report"}` sends a tile agent the person's agent started one of xbind's
+  presets — "resume" only after a turn that stopped with an error, quoting
+  xbind's record of it; "report" asks where it stands — with no approval:
+  nothing of the agent's goes ([protocol/delegation.md](/docs/protocol/delegation.md)
+  §Sending a tile agent on with xbin's words). Refused while the session
+  waits for its person, works, ended, isn't the agent's, or the person
+  turned it off — *Let my agent send its tile agents on after a failure*
+  in Preferences, agent preferences `nudge` (on by default;
+  [protocol/agents.md](/docs/protocol/agents.md)); at most two resumes in
+  a row without a turn that ended well, three presets a session in 30
+  minutes. Its audit row names the preset (`preset`). A prompt a
+  person's workspace agent sends a session — its brief, a message, a
+  preset — is echoed in the transcript with `from: "agent"` (and
+  `preset`), and the Agent tab says so on it. The workspace agent's page
+  and the iOS app list a tile agent's failures under its card's state —
+  when, the error, and **Resolved** (when and how) or **Not resolved** —
+  and the update that told of a failure carries the same mark; the agent
+  template's cards carry them (`agents[].failures`, its `API.md`
+  §Workspace mode).
 - Agent tab, iOS app: **a failed turn's error no longer stays on the status
   line once the agent works again.** A turn that ended with an error
   ("rpc -32603: Internal error: …") left its text beside "running" for

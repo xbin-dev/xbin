@@ -32,7 +32,7 @@ import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ui, ctx, fail } from './ui.js';
 import { isOpen, setOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl } from './blocks.js';
 import { winOf, more, anchors, scrolled, edge, pillOf, jump } from './win.js';
-import { W, aboutOf, aboutLabel, agentCard, requestCard, briefCard, refusalCard, possessive, compactedLine, summarisedLine } from '../ws/words.js';
+import { W, aboutOf, aboutLabel, agentCard, requestCard, briefCard, refusalCard, possessive, compactedLine, summarisedLine, failureLines, updateMarks, updateMark } from '../ws/words.js';
 import { UPDATES } from '../ws/place.js';
 import * as dock from '../ws/dock.js';
 import { reviewable } from '../ws/store.js';
@@ -154,7 +154,8 @@ function sessionTpl(a, o = {}) {
   }
   // (before it has a session: its tile, and its coding agent apart — no "·" in new UI)
   if (!a.session) return cardTpl({ key: 'agent-' + a.id, icon: w.glyph, tone: tone(w.tone), title: w.tile, subtitle: w.harness, badge: w.word, parts: [w.line ? { text: w.line } : null], note: w.note, ...o });
-  return html`<notice tone=${w.waits ? 'warn' : 'muted'} title=${`${w.tile} · ${w.harness} — ${w.word}`} text=${[w.line, w.note, 'Open it from the tile.'].filter(Boolean).join(' ')}/>`;
+  const fails = failureLines(a).map((l) => `${l.when} ${l.error}: ${[l.mark.word, l.mark.at, l.mark.how].filter(Boolean).join(', ')}.`); // (D334)
+  return html`<notice tone=${w.waits ? 'warn' : 'muted'} title=${`${w.tile} · ${w.harness} — ${w.word}`} text=${[w.line, w.note, ...fails, 'Open it from the tile.'].filter(Boolean).join(' ')}/>`;
 }
 
 // ---- the brief ("scope, then hand off") ----------------------------------------------------------
@@ -314,8 +315,13 @@ function plainTpl(b, past = false) {
       if (text.startsWith(UPDATES)) {
         // what xbin and the tile agents reported: folded, never drawn as the person's words
         const nl = text.indexOf('\n');
-        return html`<toolcard title=${'↵ ' + W.updates} icon="info" family="notice" open=${isOpen(b.id, false)} @toggle=${setOpen(b.id)} muted=${muted(past)}>
-          <text selectable>${nl >= 0 ? text.slice(nl + 1) : ''}</text></toolcard>`;
+        // one that told of a tile agent's failure wears its mark (D334): a chip on the folded card, a notice for each
+        const marks = updateMarks((st.S.cards && st.S.cards.agents) || []).get(b.msgId) || [];
+        const mk = updateMark(marks);
+        return html`<toolcard title=${'↵ ' + W.updates} icon="info" family="notice" open=${isOpen(b.id, false)} @toggle=${setOpen(b.id)} muted=${muted(past)}
+          chips=${mk ? [{ text: mk.word, tone: tone(mk.tone) }] : nothing}>
+          <text selectable>${nl >= 0 ? text.slice(nl + 1) : ''}</text>
+          ${marks.map((m) => html`<notice tone=${tone(m.mark.tone)} title=${m.mark.word} text=${[`tile agent #${m.agent}`, m.mark.at, m.mark.how].filter(Boolean).join(', ')}/>`)}</toolcard>`;
       }
       // its "About …" chip, from what the backend resolved, rides above the words
       const about = aboutOf(contextOf(b));

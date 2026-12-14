@@ -54,7 +54,7 @@ func wsResumeWords(row *wsAgentRow, rep wsAgentReport) string {
 	case !rep.Ended && row.Status == "failed":
 		// still in xbind's directory (a turn that failed leaves its session open): a resume reopens only a
 		// session that ended — xbind answers one that is open "no such past session"
-		return fmt.Sprintf("Its session is still open in xbin (its last turn failed): a resume reopens only an ended session. Your person can send it on from %s's Agent tab; or brief a new tile agent with what matters from this report.", row.Tile)
+		return fmt.Sprintf("Its session is still open in xbin (its last turn failed): a resume reopens only an ended session. %s Your person can also send it on from %s's Agent tab; or brief a new tile agent with what matters from this report.", wsFailedNext(row), row.Tile)
 	case r != nil && !r.Loadable:
 		return "It can't be continued where it stopped: its coding agent can't reopen a session. xbin keeps its transcript (this report). " + brief
 	case r != nil && r.Gone != "":

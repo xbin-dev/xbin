@@ -170,6 +170,26 @@ export function idlePatch(p, value) {
   return { idleCompact: value };
 }
 
+// NUDGE: whether the workspace agent may send a tile agent it started on
+// after a failure with xbin's own preset words, unasked (D334) — the
+// Preferences' switch, on by default; the app's AgentNudgeWords holds the
+// same words by vectors (native/tools/nudge-words.mjs).
+export const NUDGE = {
+  title: 'Tile agents after a failure',
+  label: 'Let my agent send its tile agents on after a failure',
+  line: 'With xbin’s own words, never its own: continue after an error that passed, or say where it stands. At most twice in a row; if the error comes back, it tells you.',
+};
+
+// nudgeOn(prefs) → whether the switch is on: absent (never set) and true are on.
+export const nudgeOn = (p) => p?.nudge !== false;
+
+// nudgePatch(prefs, on) → the merge patch that saves the switch, or null
+// when it changes nothing: off is kept as false, on as never set (null).
+export function nudgePatch(p, on) {
+  if (!!on === nudgeOn(p)) return null;
+  return { nudge: on ? null : false };
+}
+
 // merge(target, patch): RFC 7386, as the server applies a PUT.
 function merge(t, p) {
   const out = t && typeof t === 'object' && !Array.isArray(t) ? { ...t } : {};

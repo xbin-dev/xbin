@@ -740,12 +740,20 @@ export function did(row) {
   if (row.refused) return { text: 'Was refused: ', strong: t || call, detail: String(row.refused), icon: 'lock', group: 'refused', at };
   const under = underWords(row);
   if (cls === 'session' || /\/term\/sessions$/.test(row.path || '')) return { text: 'Started a tile agent in ', strong: t, detail: [effect, under].filter(Boolean).join(' · '), icon: 'agent', group: 'change', at };
+  // xbin's own preset words to a tile agent it started (D334): named by the preset, never the words
+  if (NUDGE_PATH.test(row.path || '') && !row.dryRun) return { text: nudgeDid(row.preset), strong: t, detail: NUDGE_DETAIL, icon: 'agent', group: 'change', at };
   const own = asking(row);
   if (own) return { text: own, strong: '', detail: '', icon: /session/.test(own) ? 'agent' : 'shield', group: 'read', at };
   const write = row.method && row.method !== 'GET' && !row.dryRun;
   if (write) return { text: 'Changed ', strong: t || call, detail: [call, under].filter(Boolean).join(' · '), icon: 'pencil', group: 'change', at };
   return { text: row.dryRun ? 'Checked what a change would do in ' : 'Read ', strong: t || call, detail: call + (row.n ? ` · ${row.n} more before this weren't listed` : ''), icon: 'eye', group: 'read', at };
 }
+
+// a preset to a tile agent (POST /delegate/term-sessions/<id>/nudge, D334): its sentence, by the preset's name
+const NUDGE_PATH = /^\/api\/xbin\/delegate\/term-sessions\/[^/]+\/nudge$/;
+/** nudgeDid(preset): the log's sentence for a preset its agent sent a tile agent ("… in " and the tile after it). */
+export const nudgeDid = (preset) => `Sent a tile agent on with xbin’s ${preset || 'preset'} words in `;
+export const NUDGE_DETAIL = 'without asking you: none of your agent’s own words went';
 
 /** DID_FILTERS: Changes (default) · Refused · Everything. */
 export const DID_FILTERS = Object.freeze([{ id: 'change', label: 'Changes' }, { id: 'refused', label: 'Refused' }, { id: 'all', label: 'Everything' }]);

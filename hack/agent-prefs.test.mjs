@@ -232,3 +232,22 @@ test('idle: the Swift port\'s vectors are what agent-prefs.js says now', async (
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), JSON.parse(JSON.stringify(idleWords)),
     'run: node native/tools/idle-words.mjs > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/idle-words.json');
 });
+
+// D334: the Preferences switch — on unless set to false; its patch keeps off as false and on as never set
+test('nudge: on by default, off kept as false, on as never set', async () => {
+  const { NUDGE, nudgeOn, nudgePatch } = await import('../web/agent-prefs.js');
+  assert.ok(nudgeOn({}) && nudgeOn({ nudge: true }) && nudgeOn(null) && !nudgeOn({ nudge: false }));
+  assert.deepEqual(nudgePatch({}, false), { nudge: false });
+  assert.deepEqual(nudgePatch({ nudge: false }, true), { nudge: null });
+  assert.equal(nudgePatch({}, true), null);
+  assert.equal(nudgePatch({ nudge: false }, false), null);
+  for (const w of [NUDGE.title, NUDGE.label, NUDGE.line]) assert.ok(!w.includes('·'), w);
+});
+
+test('nudge: the Swift port\'s vectors are what the web\'s modules say now', async () => {
+  const fs = await import('node:fs');
+  const { nudgeWords } = await import('../native/tools/nudge-words.mjs');
+  const file = new URL('../native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/nudge-words.json', import.meta.url);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), JSON.parse(JSON.stringify(nudgeWords)),
+    'run: node native/tools/nudge-words.mjs > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/nudge-words.json');
+});

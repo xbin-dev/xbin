@@ -196,6 +196,7 @@ struct AgentPrefsView: View {
             } header: {
                 Text("The web and MCP tools")
             }
+            nudgeSection
             idleSection
             if agent.state?.canAdminChanges == true {
                 let on = agent.state?.adminChanges ?? false
@@ -286,6 +287,44 @@ struct AgentPrefsView: View {
         .accessibilityIdentifier("prefs-start-\(id)")
         // (outermost: the element made above is the one that is dimmed)
         .widens(armed: loaded && (!widening || widen.armed))
+    }
+
+    /// Whether the agent may send its tile agents on after a failure with
+    /// xbin's own words (D334): the web's switch in the web's words
+    /// (AgentNudgeWords), on by default. Turning it on widens what the agent
+    /// does unasked: armed like Allow; off is never held.
+    private var nudgeSection: some View {
+        let on = AgentNudgeWords.on(prefs)
+        return Section {
+            Toggle(isOn: Binding(get: { on }, set: { next in
+                guard AgentWidening.takes(widening: AgentWidening.widens(from: on, to: next), armed: widen.armed) else { return }
+                save(nudge: next)
+            })) { Text(verbatim: AgentNudgeWords.label) }
+            .disabled(!loaded)
+            .widens(armed: on || widen.armed)
+            .accessibilityIdentifier("prefs-nudge")
+        } header: {
+            Text(verbatim: AgentNudgeWords.title)
+        } footer: {
+            Text(verbatim: AgentNudgeWords.line)
+        }
+    }
+
+    private func save(nudge next: Bool) {
+        guard let patch = AgentNudgeWords.patch(prefs, on: next) else { return }
+        let before = prefs
+        var shown = prefs?.objectValue ?? [:]
+        shown["nudge"] = next ? nil : .bool(false)
+        prefs = .object(shown) // (shown at once; put back if xbind didn't take it)
+        Task {
+            if let now = await workspace.agent.setPrefs(patch) {
+                prefs = now
+                problem = nil
+            } else {
+                prefs = before
+                problem = "That couldn't be saved."
+            }
+        }
     }
 
     /// When the agent summarises a conversation that has rested (D327): one

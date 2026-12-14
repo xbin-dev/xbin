@@ -850,3 +850,40 @@ test('compose: a request that waits, filed in a summarised turn with a step amon
   const D = compose(blocks, { requests: [{ id: 14, kind: 'end', ref: 'rq-14', callId: 'se1', state: 'used', createdMs: 1_011_500 }] }, { status: 'idle' }, { words: W.W });
   assert.deepEqual(D.tail.map((b) => b.k), [], 'a decided end request is not at the tail');
 });
+
+// D334: a tile agent's failures on its card and on the update that told of them
+test('failures: the card lists what stands and what was resolved within a day, newest first, three at most', () => {
+  const now = Date.UTC(2026, 11, 14, 12), MIN = 60e3, DAY = 86400e3;
+  const F = (id, o = {}) => ({ id, turn: id, atMs: now - id * MIN, error: `e${id}`, ...o });
+  assert.deepEqual(W.failureLines({ status: 'idle' }, now), [], 'a row from before the records: none');
+  assert.deepEqual(W.failureLines({ status: 'failed', failures: [F(1)] }, now), [], 'the card\'s own state says its newest failure');
+  const one = W.failureLines({ status: 'idle', failures: [F(2, { resolvedMs: now - MIN, resolvedBy: 'preset' })] }, now);
+  assert.equal(one.length, 1);
+  assert.deepEqual([one[0].error, one[0].mark.word, one[0].mark.tone, one[0].mark.how], ['e2', 'Resolved', 'ok', 'sent on by your agent with xbin’s words']);
+  assert.deepEqual(W.failureLines({ status: 'idle', failures: [F(2, { resolvedMs: now - DAY - MIN, resolvedBy: 'person' })] }, now), [], 'resolved more than a day ago: off the card');
+  const ended = W.failureLines({ status: 'ended', failures: [F(3)] }, now);
+  assert.deepEqual([ended[0].mark.word, ended[0].mark.tone, ended[0].mark.at, ended[0].mark.how], ['Not resolved', 'bad', '', '']);
+  const many = W.failureLines({ status: 'idle', failures: [1, 2, 3, 4].map((i) => F(i, { resolvedMs: now - i * 1000, resolvedBy: 'message' })) }, now);
+  assert.deepEqual(many.map((l) => l.id), [1, 2, 3]);
+  assert.equal(W.failureMark({ resolvedMs: now, resolvedBy: 'who knows' }).how, '', 'a way it doesn\'t know: resolved, without saying who');
+  for (const w of Object.values(W.RESOLVED_BY)) assert.ok(!w.includes('·'), w);
+});
+
+test('failures: an update that told of one carries its mark, on its line and its folded line', () => {
+  const agents = [{ id: 9, failures: [{ id: 1, msgId: 7, resolvedMs: 1, resolvedBy: 'preset' }] }, { id: 10, failures: [{ id: 2, msgId: 7 }, { id: 3, msgId: 0 }] }, { id: 11 }];
+  const m = W.updateMarks(agents);
+  assert.deepEqual([...m.keys()], [7], 'by the update\'s message id; a failure not told yet has none');
+  assert.deepEqual(m.get(7).map((x) => [x.agent, x.mark.word]), [[9, 'Resolved'], [10, 'Not resolved']]);
+  assert.equal(W.updateMark(m.get(7)).word, 'Not resolved', 'the folded line: one that stands first');
+  assert.equal(W.updateMark([m.get(7)[0]]).word, 'Resolved');
+  assert.equal(W.updateMark([]), null);
+  assert.equal(W.agentOfLine('tile agent #10 in sales/invoices (OpenCode) failed: «x»'), 10);
+  assert.equal(W.agentOfLine('request 3 (start a tile agent): approved'), 0);
+});
+
+test('failures: the backend writes every field the page reads of them', () => {
+  const src = readFileSync(new URL('_backend/ws_failures.go', T), 'utf8');
+  for (const f of ['"atMs"', '"error"', '"msgId,omitempty"', '"resolvedMs,omitempty"', '"resolvedBy,omitempty"']) assert.ok(src.includes(f), f);
+  assert.ok(readFileSync(new URL('_backend/ws_routes.go', T), 'utf8').includes('`json:"failures,omitempty"`'));
+  for (const k of Object.keys(W.RESOLVED_BY)) assert.ok(src.includes(`"${k}"`) || src.includes(`= "${k}"`) || src.includes(`"preset:"`), k);
+});

@@ -397,11 +397,13 @@ func handleWsCards(w http.ResponseWriter, r *http.Request) {
 	type agentCard struct {
 		*wsAgentRow
 		Held int `json:"held"`
+		// Failures: its failed turns, newest first, and what resolved each (D334, ws_failures.go)
+		Failures []wsTurnFailure `json:"failures,omitempty"`
 	}
 	cards := make([]agentCard, 0, len(agents))
 	for _, a := range agents {
 		ids, _ := agent.db.wsHeld(a.ID)
-		cards = append(cards, agentCard{a, len(ids)})
+		cards = append(cards, agentCard{a, len(ids), agent.db.wsFailuresOf(a.ID)})
 	}
 	var plan []wsPlanStep
 	if s.Plan != "" {

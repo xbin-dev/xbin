@@ -183,6 +183,9 @@
 //	                removing the file doesn't sign the running agent out; no
 //	                key from the environment; session/new and session/load
 //	                refused signed out (-32000); `whoami` says "key …<last 4>"
+//	--fail-file=P   while P holds a line, every prompt fails as rpcerr does
+//	                 with that line ("Internal error: <line>"), read at each
+//	                 prompt: a cause that holds until the test removes it
 //	--steps-file=P  a prompt that carries no "fakeacp-steps:" line plays the
 //	                 steps P holds (its first line, <cmd> ||| <cmd> …; read at
 //	                 each prompt; no file or an empty one: nothing changes) —

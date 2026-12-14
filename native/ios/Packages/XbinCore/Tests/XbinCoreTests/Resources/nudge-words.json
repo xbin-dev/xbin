@@ -1,0 +1,828 @@
+{
+ "prefs": {
+  "title": "Tile agents after a failure",
+  "label": "Let my agent send its tile agents on after a failure",
+  "line": "With xbin’s own words, never its own: continue after an error that passed, or say where it stands. At most twice in a row; if the error comes back, it tells you.",
+  "on": [
+   {
+    "prefs": {},
+    "on": true
+   },
+   {
+    "prefs": {
+     "nudge": true
+    },
+    "on": true
+   },
+   {
+    "prefs": {
+     "nudge": false
+    },
+    "on": false
+   },
+   {
+    "prefs": {
+     "nudge": null
+    },
+    "on": true
+   },
+   {
+    "prefs": {
+     "idleCompact": "1d"
+    },
+    "on": true
+   }
+  ],
+  "patches": [
+   {
+    "prefs": {},
+    "on": true,
+    "patch": null
+   },
+   {
+    "prefs": {},
+    "on": false,
+    "patch": {
+     "nudge": false
+    }
+   },
+   {
+    "prefs": {
+     "nudge": false
+    },
+    "on": true,
+    "patch": {
+     "nudge": null
+    }
+   },
+   {
+    "prefs": {
+     "nudge": false
+    },
+    "on": false,
+    "patch": null
+   },
+   {
+    "prefs": {
+     "nudge": true
+    },
+    "on": false,
+    "patch": {
+     "nudge": false
+    }
+   },
+   {
+    "prefs": {
+     "nudge": true
+    },
+    "on": true,
+    "patch": null
+   }
+  ]
+ },
+ "resolvedBy": {
+  "preset": "sent on by your agent with xbin’s words",
+  "message": "sent on by your agent’s message",
+  "person": "sent on by you",
+  "resume": "continued in a new session"
+ },
+ "recentMs": 86400000,
+ "max": 3,
+ "now": 1797249600000,
+ "cards": [
+  {
+   "agent": {
+    "id": 1,
+    "status": "failed",
+    "failures": [
+     {
+      "id": 3,
+      "agent": 1,
+      "turn": 3,
+      "atMs": 1797247800000,
+      "error": "error 3: rate limit",
+      "msgId": 30
+     },
+     {
+      "id": 2,
+      "agent": 1,
+      "turn": 2,
+      "atMs": 1797248400000,
+      "error": "error 2: rate limit",
+      "resolvedMs": 1797246000000,
+      "resolvedBy": "person"
+     },
+     {
+      "id": 1,
+      "agent": 1,
+      "turn": 1,
+      "atMs": 1797249000000,
+      "error": "error 1: rate limit",
+      "resolvedMs": 1797076800000,
+      "resolvedBy": "preset",
+      "preset": "resume"
+     }
+    ]
+   },
+   "lines": [
+    {
+     "id": 2,
+     "when": "11:40",
+     "error": "error 2: rate limit",
+     "mark": {
+      "resolved": true,
+      "word": "Resolved",
+      "tone": "ok",
+      "at": "11:00",
+      "how": "sent on by you"
+     }
+    }
+   ]
+  },
+  {
+   "agent": {
+    "id": 2,
+    "status": "idle",
+    "failures": [
+     {
+      "id": 2,
+      "agent": 1,
+      "turn": 2,
+      "atMs": 1797248400000,
+      "error": "error 2: rate limit",
+      "msgId": 20,
+      "resolvedMs": 1797249540000,
+      "resolvedBy": "preset",
+      "preset": "resume"
+     }
+    ]
+   },
+   "lines": [
+    {
+     "id": 2,
+     "when": "11:40",
+     "error": "error 2: rate limit",
+     "mark": {
+      "resolved": true,
+      "word": "Resolved",
+      "tone": "ok",
+      "at": "11:59",
+      "how": "sent on by your agent with xbin’s words"
+     }
+    }
+   ]
+  },
+  {
+   "agent": {
+    "id": 3,
+    "status": "ended",
+    "failures": [
+     {
+      "id": 4,
+      "agent": 1,
+      "turn": 4,
+      "atMs": 1797247200000,
+      "error": "error 4: rate limit",
+      "msgId": 40
+     }
+    ]
+   },
+   "lines": [
+    {
+     "id": 4,
+     "when": "11:20",
+     "error": "error 4: rate limit",
+     "mark": {
+      "resolved": false,
+      "word": "Not resolved",
+      "tone": "bad",
+      "at": "",
+      "how": ""
+     }
+    }
+   ]
+  },
+  {
+   "agent": {
+    "id": 4,
+    "status": "idle",
+    "failures": [
+     {
+      "id": 5,
+      "agent": 1,
+      "turn": 5,
+      "atMs": 1797246600000,
+      "error": "error 5: rate limit",
+      "resolvedMs": 1797249599000,
+      "resolvedBy": "message"
+     },
+     {
+      "id": 4,
+      "agent": 1,
+      "turn": 4,
+      "atMs": 1797247200000,
+      "error": "error 4: rate limit",
+      "resolvedMs": 1797249480000,
+      "resolvedBy": "resume"
+     },
+     {
+      "id": 3,
+      "agent": 1,
+      "turn": 3,
+      "atMs": 1797247800000,
+      "error": "error 3: rate limit",
+      "resolvedMs": 1797249420000
+     },
+     {
+      "id": 2,
+      "agent": 1,
+      "turn": 2,
+      "atMs": 1797248400000,
+      "error": "error 2: rate limit",
+      "resolvedMs": 1797249360000,
+      "resolvedBy": "something new"
+     }
+    ]
+   },
+   "lines": [
+    {
+     "id": 5,
+     "when": "11:10",
+     "error": "error 5: rate limit",
+     "mark": {
+      "resolved": true,
+      "word": "Resolved",
+      "tone": "ok",
+      "at": "11:59",
+      "how": "sent on by your agent’s message"
+     }
+    },
+    {
+     "id": 4,
+     "when": "11:20",
+     "error": "error 4: rate limit",
+     "mark": {
+      "resolved": true,
+      "word": "Resolved",
+      "tone": "ok",
+      "at": "11:58",
+      "how": "continued in a new session"
+     }
+    },
+    {
+     "id": 3,
+     "when": "11:30",
+     "error": "error 3: rate limit",
+     "mark": {
+      "resolved": true,
+      "word": "Resolved",
+      "tone": "ok",
+      "at": "11:57",
+      "how": ""
+     }
+    }
+   ]
+  },
+  {
+   "agent": {
+    "id": 5,
+    "status": "running"
+   },
+   "lines": []
+  },
+  {
+   "agent": {
+    "id": 6,
+    "status": "failed",
+    "failures": [
+     {
+      "id": 1,
+      "agent": 1,
+      "turn": 1,
+      "atMs": 1797249000000,
+      "error": "error 1: rate limit"
+     }
+    ]
+   },
+   "lines": []
+  },
+  {
+   "agent": {
+    "id": 7,
+    "status": "stopped",
+    "failures": [
+     {
+      "id": 2,
+      "agent": 1,
+      "turn": 2,
+      "atMs": 1797248400000,
+      "error": "error 2: rate limit",
+      "msgId": 40
+     },
+     {
+      "id": 1,
+      "agent": 1,
+      "turn": 1,
+      "atMs": 1797249000000,
+      "error": "error 1: rate limit",
+      "msgId": 41,
+      "resolvedMs": 1797163140000,
+      "resolvedBy": "person"
+     }
+    ]
+   },
+   "lines": [
+    {
+     "id": 2,
+     "when": "11:40",
+     "error": "error 2: rate limit",
+     "mark": {
+      "resolved": false,
+      "word": "Not resolved",
+      "tone": "bad",
+      "at": "",
+      "how": ""
+     }
+    }
+   ]
+  },
+  {
+   "agent": {
+    "id": 8,
+    "status": "idle",
+    "failures": [
+     {
+      "id": 1,
+      "agent": 1,
+      "turn": 1,
+      "atMs": 1797249000000,
+      "error": "error 1: rate limit",
+      "resolvedMs": 1797163260000,
+      "resolvedBy": "person"
+     }
+    ]
+   },
+   "lines": [
+    {
+     "id": 1,
+     "when": "11:50",
+     "error": "error 1: rate limit",
+     "mark": {
+      "resolved": true,
+      "word": "Resolved",
+      "tone": "ok",
+      "at": "12:01",
+      "how": "sent on by you"
+     }
+    }
+   ]
+  }
+ ],
+ "marks": [
+  {
+   "failure": {
+    "id": 3,
+    "agent": 1,
+    "turn": 3,
+    "atMs": 1797247800000,
+    "error": "error 3: rate limit",
+    "msgId": 30
+   },
+   "mark": {
+    "resolved": false,
+    "word": "Not resolved",
+    "tone": "bad",
+    "at": "",
+    "how": ""
+   }
+  },
+  {
+   "failure": {
+    "id": 2,
+    "agent": 1,
+    "turn": 2,
+    "atMs": 1797248400000,
+    "error": "error 2: rate limit",
+    "resolvedMs": 1797246000000,
+    "resolvedBy": "person"
+   },
+   "mark": {
+    "resolved": true,
+    "word": "Resolved",
+    "tone": "ok",
+    "at": "11:00",
+    "how": "sent on by you"
+   }
+  },
+  {
+   "failure": {
+    "id": 1,
+    "agent": 1,
+    "turn": 1,
+    "atMs": 1797249000000,
+    "error": "error 1: rate limit",
+    "resolvedMs": 1797076800000,
+    "resolvedBy": "preset",
+    "preset": "resume"
+   },
+   "mark": {
+    "resolved": true,
+    "word": "Resolved",
+    "tone": "ok",
+    "at": "12:00",
+    "how": "sent on by your agent with xbin’s words"
+   }
+  },
+  {
+   "failure": {
+    "id": 2,
+    "agent": 1,
+    "turn": 2,
+    "atMs": 1797248400000,
+    "error": "error 2: rate limit",
+    "msgId": 20,
+    "resolvedMs": 1797249540000,
+    "resolvedBy": "preset",
+    "preset": "resume"
+   },
+   "mark": {
+    "resolved": true,
+    "word": "Resolved",
+    "tone": "ok",
+    "at": "11:59",
+    "how": "sent on by your agent with xbin’s words"
+   }
+  },
+  {
+   "failure": {
+    "id": 4,
+    "agent": 1,
+    "turn": 4,
+    "atMs": 1797247200000,
+    "error": "error 4: rate limit",
+    "msgId": 40
+   },
+   "mark": {
+    "resolved": false,
+    "word": "Not resolved",
+    "tone": "bad",
+    "at": "",
+    "how": ""
+   }
+  },
+  {
+   "failure": {
+    "id": 5,
+    "agent": 1,
+    "turn": 5,
+    "atMs": 1797246600000,
+    "error": "error 5: rate limit",
+    "resolvedMs": 1797249599000,
+    "resolvedBy": "message"
+   },
+   "mark": {
+    "resolved": true,
+    "word": "Resolved",
+    "tone": "ok",
+    "at": "11:59",
+    "how": "sent on by your agent’s message"
+   }
+  },
+  {
+   "failure": {
+    "id": 4,
+    "agent": 1,
+    "turn": 4,
+    "atMs": 1797247200000,
+    "error": "error 4: rate limit",
+    "resolvedMs": 1797249480000,
+    "resolvedBy": "resume"
+   },
+   "mark": {
+    "resolved": true,
+    "word": "Resolved",
+    "tone": "ok",
+    "at": "11:58",
+    "how": "continued in a new session"
+   }
+  },
+  {
+   "failure": {
+    "id": 3,
+    "agent": 1,
+    "turn": 3,
+    "atMs": 1797247800000,
+    "error": "error 3: rate limit",
+    "resolvedMs": 1797249420000
+   },
+   "mark": {
+    "resolved": true,
+    "word": "Resolved",
+    "tone": "ok",
+    "at": "11:57",
+    "how": ""
+   }
+  },
+  {
+   "failure": {
+    "id": 2,
+    "agent": 1,
+    "turn": 2,
+    "atMs": 1797248400000,
+    "error": "error 2: rate limit",
+    "resolvedMs": 1797249360000,
+    "resolvedBy": "something new"
+   },
+   "mark": {
+    "resolved": true,
+    "word": "Resolved",
+    "tone": "ok",
+    "at": "11:56",
+    "how": ""
+   }
+  },
+  {
+   "failure": {
+    "id": 1,
+    "agent": 1,
+    "turn": 1,
+    "atMs": 1797249000000,
+    "error": "error 1: rate limit"
+   },
+   "mark": {
+    "resolved": false,
+    "word": "Not resolved",
+    "tone": "bad",
+    "at": "",
+    "how": ""
+   }
+  },
+  {
+   "failure": {
+    "id": 2,
+    "agent": 1,
+    "turn": 2,
+    "atMs": 1797248400000,
+    "error": "error 2: rate limit",
+    "msgId": 40
+   },
+   "mark": {
+    "resolved": false,
+    "word": "Not resolved",
+    "tone": "bad",
+    "at": "",
+    "how": ""
+   }
+  },
+  {
+   "failure": {
+    "id": 1,
+    "agent": 1,
+    "turn": 1,
+    "atMs": 1797249000000,
+    "error": "error 1: rate limit",
+    "msgId": 41,
+    "resolvedMs": 1797163140000,
+    "resolvedBy": "person"
+   },
+   "mark": {
+    "resolved": true,
+    "word": "Resolved",
+    "tone": "ok",
+    "at": "11:59",
+    "how": "sent on by you"
+   }
+  },
+  {
+   "failure": {
+    "id": 1,
+    "agent": 1,
+    "turn": 1,
+    "atMs": 1797249000000,
+    "error": "error 1: rate limit",
+    "resolvedMs": 1797163260000,
+    "resolvedBy": "person"
+   },
+   "mark": {
+    "resolved": true,
+    "word": "Resolved",
+    "tone": "ok",
+    "at": "12:01",
+    "how": "sent on by you"
+   }
+  }
+ ],
+ "updates": [
+  {
+   "msgId": 30,
+   "marks": [
+    {
+     "agent": 1,
+     "mark": {
+      "resolved": false,
+      "word": "Not resolved",
+      "tone": "bad",
+      "at": "",
+      "how": ""
+     }
+    }
+   ],
+   "mark": {
+    "resolved": false,
+    "word": "Not resolved",
+    "tone": "bad",
+    "at": "",
+    "how": ""
+   }
+  },
+  {
+   "msgId": 20,
+   "marks": [
+    {
+     "agent": 2,
+     "mark": {
+      "resolved": true,
+      "word": "Resolved",
+      "tone": "ok",
+      "at": "11:59",
+      "how": "sent on by your agent with xbin’s words"
+     }
+    }
+   ],
+   "mark": {
+    "resolved": true,
+    "word": "Resolved",
+    "tone": "ok",
+    "at": "11:59",
+    "how": "sent on by your agent with xbin’s words"
+   }
+  },
+  {
+   "msgId": 40,
+   "marks": [
+    {
+     "agent": 3,
+     "mark": {
+      "resolved": false,
+      "word": "Not resolved",
+      "tone": "bad",
+      "at": "",
+      "how": ""
+     }
+    },
+    {
+     "agent": 7,
+     "mark": {
+      "resolved": false,
+      "word": "Not resolved",
+      "tone": "bad",
+      "at": "",
+      "how": ""
+     }
+    }
+   ],
+   "mark": {
+    "resolved": false,
+    "word": "Not resolved",
+    "tone": "bad",
+    "at": "",
+    "how": ""
+   }
+  },
+  {
+   "msgId": 41,
+   "marks": [
+    {
+     "agent": 7,
+     "mark": {
+      "resolved": true,
+      "word": "Resolved",
+      "tone": "ok",
+      "at": "11:59",
+      "how": "sent on by you"
+     }
+    }
+   ],
+   "mark": {
+    "resolved": true,
+    "word": "Resolved",
+    "tone": "ok",
+    "at": "11:59",
+    "how": "sent on by you"
+   }
+  }
+ ],
+ "did": [
+  {
+   "row": {
+    "ts": "2026-12-14T12:00:00.000Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/term-sessions/3a27ea79ef90a827/nudge",
+    "tile": "apps/invoices",
+    "class": "act",
+    "effect": true,
+    "status": 200,
+    "sessions": [
+     "3a27ea79ef90a827"
+    ],
+    "preset": "resume"
+   },
+   "did": {
+    "text": "Sent a tile agent on with xbin’s resume words in ",
+    "strong": "Invoices",
+    "detail": "without asking you: none of your agent’s own words went",
+    "icon": "agent",
+    "group": "change"
+   }
+  },
+  {
+   "row": {
+    "ts": "2026-12-14T12:00:00.000Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/term-sessions/3a27ea79ef90a827/nudge",
+    "tile": "apps/invoices",
+    "class": "act",
+    "effect": true,
+    "status": 200,
+    "sessions": [
+     "3a27ea79ef90a827"
+    ],
+    "preset": "report"
+   },
+   "did": {
+    "text": "Sent a tile agent on with xbin’s report words in ",
+    "strong": "Invoices",
+    "detail": "without asking you: none of your agent’s own words went",
+    "icon": "agent",
+    "group": "change"
+   }
+  },
+  {
+   "row": {
+    "ts": "2026-12-14T12:00:00.000Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/term-sessions/3a27ea79ef90a827/nudge",
+    "tile": "apps/invoices",
+    "class": "act",
+    "effect": true,
+    "status": 200,
+    "sessions": [
+     "3a27ea79ef90a827"
+    ]
+   },
+   "did": {
+    "text": "Sent a tile agent on with xbin’s preset words in ",
+    "strong": "Invoices",
+    "detail": "without asking you: none of your agent’s own words went",
+    "icon": "agent",
+    "group": "change"
+   }
+  },
+  {
+   "row": {
+    "ts": "2026-12-14T12:00:00.000Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/term-sessions/3a27ea79ef90a827/nudge",
+    "tile": "apps/invoices",
+    "class": "act",
+    "effect": true,
+    "status": 200,
+    "sessions": [
+     "3a27ea79ef90a827"
+    ],
+    "preset": "resume",
+    "refused": "nothing was sent: a turn is running"
+   },
+   "did": {
+    "text": "Was refused: ",
+    "strong": "Invoices",
+    "detail": "nothing was sent: a turn is running",
+    "icon": "lock",
+    "group": "refused"
+   }
+  },
+  {
+   "row": {
+    "ts": "2026-12-14T12:00:00.000Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/term-sessions/3a27ea79ef90a827/nudge",
+    "tile": "apps/invoices",
+    "class": "act",
+    "effect": true,
+    "status": 200,
+    "sessions": [
+     "3a27ea79ef90a827"
+    ],
+    "preset": "resume",
+    "dryRun": true
+   },
+   "did": {
+    "text": "Checked what a change would do in ",
+    "strong": "Invoices",
+    "detail": "POST /api/xbin/delegate/term-sessions/3a27ea79ef90a827/nudge",
+    "icon": "eye",
+    "group": "read"
+   }
+  }
+ ]
+}

@@ -19,7 +19,7 @@
 // only where the person's own preference lets tile agents start without
 // asking (the backend decides) is it "Start".
 import { html, nothing } from '/vendor/lit-all.min.js';
-import { agentCard, requestCard, briefCard, refusalCard, possessive, W } from './words.js';
+import { agentCard, requestCard, briefCard, refusalCard, possessive, failureLines, W } from './words.js';
 
 const icon = (name, label) => (name ? html`<bx-icon name=${name} aria-hidden=${label ? nothing : 'true'} label=${label || nothing}></bx-icon>` : nothing);
 
@@ -59,7 +59,21 @@ function sessionCard(a, act) {
         @click=${() => act.openSession(a)}>${w.button}${icon('external')}</button>
     </div>
     ${w.line || w.note ? html`<div class="wsc-line">${w.line ? html`<span class="wsc-last">${w.line}</span>` : nothing}${w.note ? html` <b>${w.note}</b>` : nothing}</div>` : nothing}
+    ${failuresView(failureLines(a, act.now()))}
   </div>`;
+}
+
+// its failures under its state (D334): when, the error as it was, and the mark — Resolved (when, how) or Not resolved
+function failuresView(lines) {
+  if (!lines.length) return nothing;
+  return html`<ul class="wsc-fails" data-failures aria-label="earlier failures">${lines.map((l) => html`<li data-failure=${l.id}>
+    <span class="wsc-when">${l.when}</span><span class="wsc-ferr">${l.error}</span>${failureMarkView(l.mark)}</li>`)}</ul>`;
+}
+
+/** failureMarkView(m): a failure's mark (words.js failureMark) as an element of its own — its word, time and how apart. */
+export function failureMarkView(m) {
+  if (!m) return nothing;
+  return html`<span class="wsc-mark wsc-${m.tone}" data-mark=${m.resolved ? 'resolved' : 'open'}>${icon(m.resolved ? 'check' : 'error')}<b>${m.word}</b>${m.at ? html`<span>${m.at}</span>` : nothing}${m.how ? html`<span>${m.how}</span>` : nothing}</span>`;
 }
 
 // ---- a request for the person's approval -------------------------------------------------------

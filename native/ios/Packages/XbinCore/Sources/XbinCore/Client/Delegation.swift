@@ -525,6 +525,8 @@ public struct AuditRow: Sendable, Equatable {
     public var note: Bool
     /// An admin's decision on another person's request: whose (D269).
     public var from: String
+    /// A preset of xbind's words its agent sent a tile agent: its name (D334).
+    public var preset: String
 
     public init(json: JSONValue) {
         ts = DelegateTime.date(json["ts"])
@@ -544,6 +546,7 @@ public struct AuditRow: Sendable, Equatable {
         tool = json["tool"]?.stringValue ?? ""
         note = json["note"]?.boolValue ?? false
         from = json["from"]?.stringValue ?? ""
+        preset = json["preset"]?.stringValue ?? ""
     }
 
     public static func list(_ json: JSONValue?) -> [AuditRow] {

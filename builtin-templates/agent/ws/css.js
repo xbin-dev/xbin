@@ -200,6 +200,15 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsc-line { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); overflow: hidden; text-overflow: ellipsis; }
 .wsc-line b { color: var(--bx-text); font-weight: 600; }
 .wsc-last { white-space: nowrap; }
+.wsc-fails { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+.wsc-fails li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.wsc-fails .wsc-when { flex: none; color: var(--bx-muted); font-variant-numeric: tabular-nums; }
+.wsc-fails .wsc-ferr { flex: 1 1 160px; min-width: 0; color: var(--bx-text); overflow-wrap: anywhere; }
+.wsc-mark { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
+.wsc-mark > bx-icon { flex: none; } .wsc-mark > b { font-weight: 600; } .wsc-mark > span { white-space: nowrap; }
+.wsc-mark.wsc-ok > b, .wsc-mark.wsc-ok > bx-icon { color: var(--bx-ok); } .wsc-mark.wsc-bad > b, .wsc-mark.wsc-bad > bx-icon { color: var(--bx-danger); }
+.wsp-upd > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; white-space: normal; } .wsp-upd > summary .wsc-mark { margin-left: 8px; }
+.wsp-uline { white-space: pre-wrap; overflow-wrap: anywhere; } .wsp-uline .wsc-mark { margin-left: 8px; }
 .wsc-lines { margin: 2px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 2px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
 .wsc-lines .wsc-ltext { overflow-wrap: anywhere; }
 .wsc-lines .wsc-picked { color: var(--bx-muted); font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); }

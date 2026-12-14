@@ -54,7 +54,7 @@ import '/vendor/bx-agent-permits.js';
 import { standingRow, STANDING_NOTE, didByDay, DID_FILTERS, DID_NOTE, clock, stateWords, setupSteps, SETUP_INTRO, dockState, sessionModes, notOffered, MODE_DEFAULT, netPrefs, CHOICES, stopWords } from '/vendor/agent-chrome-words.js';
 import { batch, batchTitle, rowText, rowSeen, withSeenText, SHEET, SIGNED_OUT } from '/vendor/agent-start-words.js';
 import { rows as needRows } from '/vendor/agent-row-words.js';
-import { IDLE, idleChoice, idlePatch } from '/vendor/agent-prefs.js';
+import { IDLE, idleChoice, idlePatch, NUDGE, nudgeOn, nudgePatch } from '/vendor/agent-prefs.js';
 
 // an element that draws the store: it subscribes while it is in the page
 class StoreView extends LitElement {
@@ -529,6 +529,22 @@ export class BxAgentPrefs extends StoreView {
       <div class="small muted" id="pidle-line" data-idle-line>${IDLE.line}</div></div>`;
   }
 
+  // whether it may send its tile agents on after a failure with xbin's own words (D334): on widens what it does
+  // unasked, so turning it on answers only a deliberate click, as Allow does; off is saved at once
+  _nudge() {
+    return html`<div class="sec" data-nudge><h3 id="pnudge">${NUDGE.title}</h3>
+      <label class="row"><input type="checkbox" data-nudge-pref data-widen="on" aria-describedby="pnudge-line" .checked=${nudgeOn(this._prefs)}
+        @click=${this._widen.click} @keydown=${this._widen.key} @change=${(e) => this._pickNudge(e.target)}>
+        <span><b>${NUDGE.label}</b><div class="small muted" id="pnudge-line" data-nudge-line>${NUDGE.line}</div></span></label></div>`;
+  }
+
+  async _pickNudge(box) {
+    const patch = nudgePatch(this._prefs, box.checked);
+    if (!patch) return;
+    await this._save(patch, true);
+    if (this._err) box.checked = nudgeOn(this._prefs); // not saved: the control says what holds
+  }
+
   async _pickIdle(sel) {
     const patch = idlePatch(this._prefs, sel.value);
     if (!patch) return;
@@ -577,6 +593,7 @@ export class BxAgentPrefs extends StoreView {
             @click=${this._widen.click} @keydown=${this._widen.key} @change=${(e) => this._net(e, x.id)}>
           <span><b>${x.label}</b><div class="small muted">${x.allowed ? x.note : x.why}</div></span></label>
         ${x.allowed && x.servers && x.servers.length ? html`<ul class="small outside" data-mcp-servers aria-label="MCP servers outside this workspace">${x.servers.map((s) => html`<li><b>${s.name}</b> <span class="mono muted">${s.host}</span></li>`)}</ul>` : nothing}`)}</div>
+      ${this._nudge()}
       ${this._idle()}
       ${st.canAdminChanges ? html`<div class="sec" data-admin><h3>Admin changes</h3>
         <label class="row"><input type="checkbox" data-admin-changes data-widen="on" .checked=${!!st.adminChanges} @click=${this._widen.click} @keydown=${this._widen.key}
