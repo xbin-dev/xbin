@@ -6784,3 +6784,38 @@ here: cut from the old end, never reword.
     default for later starts, and OpenCode lists its own hosted models
     beside the connector's. Not run: Claude Code and Gemini (sign-ins),
     the iOS app (it reads `why` from the same status), a second model.
+
+- **D330 — The halt switch on a page is what the brake is now, and "not
+  read yet" is not "halted"** (2026-12-14). Seen in a real-model journey's
+  screenshot (round three of D329): the assistant a plan had just made
+  wore a red HALTED beside Home after answering its first message. Two
+  causes, both older than this batch. (1) In a person's partition the
+  brake reads as on until conf has been read once (conf.go, brake.go: it
+  fails closed, runs are parked, nothing is cancelled) — right for what
+  runs, wrong as a word on the page: nobody halted the agent. (2) The page
+  asked `GET /halt` once, as it loaded, and never again: whatever was true
+  in that second stayed on the switch — also after the person's own
+  message had taken a real halt off at the backend (resumeIfHalted), and
+  after another manager had.
+  - **`GET /halt` answers `pending: true`** beside `on` while a person's
+    partition hasn't read conf (confPending; never for conf missing from
+    the manifest's uses, which is on for good). The page model
+    (`model/app.js` loadHalt) holds that as `haltPending`, not `halted`,
+    and asks again every 2 s, 15 times; after that the switch says what
+    the backend says, so a partition whose settings never arrive is not
+    shown as fine.
+  - **A run that moves while the switch reads HALTED asks again**
+    (`askHalt`: a `run`, `message` or `step` event; one read a second at
+    most, the last ask of a burst still answered). Nothing runs under the
+    brake, so movement there means the switch is stale. Rejected: reading
+    `halted` off the conversation's view — the view is read when a
+    conversation opens and then kept current by events, which carry no
+    brake, so it is as stale as the switch was; and a `halt` event on the
+    stream — the partition learns of the brake by reading conf, not by an
+    event, so there is nothing to send at the moment it changes.
+  - `/me`'s `halted` is unchanged (the native shell doesn't draw it). The
+    web page and the template's native views share the model, so both
+    follow. Tests: `TestHaltGetSaysPending`; the model test's "the halt
+    switch" case (pending, pending for good, a halt, a burst of events,
+    the person's own switch).
+

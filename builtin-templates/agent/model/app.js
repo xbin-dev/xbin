@@ -70,6 +70,10 @@ export function createApp(opts = {}) {
     for (const fn of [...(listeners.get('*') || [])]) fn(type, ...args);
   };
   let needsT = null, autosT = null;
+  // the brake asked again (loadHalt, askHalt below): while it is pending, every haltAgain ms, haltTries times;
+  // while it reads on and a run moves, at most once in haltGap ms
+  const haltAgain = opts.haltAgain ?? 2000, haltMax = opts.haltTries ?? 15, haltGap = opts.haltGap ?? 1000;
+  let haltT = null, haltTries = 0, haltAsked = 0, haltSoonT = null;
 
   const app = {
     base, actions, rules, router, HOME,
@@ -81,6 +85,7 @@ export function createApp(opts = {}) {
     catalog: null,         // GET /models: the bound providers' models (the pickers)
     needs: [],
     halted: false,
+    haltPending: false,    // the brake reads on only until this partition has read the shared settings (loadHalt)
     draft: actions.draftKey(), // where the app uploads what is picked at home (API.md "Attachments")
     sel: null,             // the open conversation (a run id), null = home
     page: null,            // what the main pane shows with no conversation: null (home) | 'automations' | 'projects'
@@ -139,14 +144,46 @@ export function createApp(opts = {}) {
       try { app.needs = await actions.needs(); } catch { app.needs = []; }
       emit('needs');
     },
+    // loadHalt reads the brake. A person's partition that hasn't read the
+    // shared settings yet answers on with `pending` (it fails closed: nothing
+    // runs until they are read) — nobody halted the agent, so the switch
+    // isn't HALTED for it, and the brake is asked again shortly, a bounded
+    // number of times; after that it is shown as the backend says it.
     async loadHalt() {
-      try { app.halted = !!(await actions.getHalt()).on; emit('halt'); } catch { /* ignore */ }
+      let r;
+      try { r = await actions.getHalt(); } catch { return; }
+      clearTimeout(haltT);
+      const pending = !!(r.on && r.pending);
+      if (!pending) haltTries = 0;
+      app.haltPending = pending && haltTries < haltMax;
+      app.halted = !!r.on && !app.haltPending;
+      if (app.haltPending) {
+        haltTries++;
+        haltT = setTimeout(() => app.loadHalt(), haltAgain);
+        haltT.unref?.();
+      }
+      emit('halt');
+    },
+    // askHalt: the brake is read again because it may have moved without
+    // this page's doing — a run moved while the switch reads HALTED (nothing
+    // runs under the brake: a message of the person's took it off at the
+    // backend, or another manager did). At most one read in haltGap, and the
+    // last ask of a burst is still answered.
+    askHalt() {
+      const wait = haltGap - (Date.now() - haltAsked);
+      clearTimeout(haltSoonT);
+      if (wait > 0) { haltSoonT = setTimeout(() => app.askHalt(), wait); haltSoonT.unref?.(); return; }
+      haltAsked = Date.now();
+      app.loadHalt();
     },
     // setHalt: one call, no confirm — during a runaway every dialog is another
     // second of spend. The undo is the same switch. Throws on failure.
     async setHalt(on) {
       await actions.setHalt(on);
+      clearTimeout(haltT);
+      haltTries = 0;
       app.halted = on;
+      app.haltPending = false;
       emit('halt');
     },
     // loadClasses reads the classes you may start a chat in and your pick for
@@ -394,6 +431,7 @@ export function createApp(opts = {}) {
     // conversation you are looking at stays read.
     event(ev) {
       app.convs.apply(ev);
+      if (app.halted && (ev.type === 'run' || ev.type === 'message' || ev.type === 'step')) app.askHalt();
       if (ev.type === 'run') app.sbx.fromEvent(ev);
       app.board.take(ev); // the Coding agents board (model/harness-board.js)
       app.projects.take(ev); // Projects: a `project` event (model/projects.js)

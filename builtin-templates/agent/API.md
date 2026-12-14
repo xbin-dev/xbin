@@ -760,7 +760,7 @@ background tab doesn't keep a partition running.
 | `DELETE /runs/{id}/memory?key=` | — | delete a memory block |
 | `POST /runs/{id}/cancel` | `{scope?, reason?}` | durable cancel; `scope` defaults to `subtree` |
 | `GET /runs/{id}/tree` | — | the whole workflow this run belongs to: nodes (each with its `link` and `phase`, `engine`, and a coding agent's compact `harness` — §Coding agents), statuses, blockers, cost. Metadata only |
-| `GET /halt` · `PUT /halt` | `{on}` | the global brake: cancels live runs and blocks new spawns |
+| `GET /halt` · `PUT /halt` | `{on}` | the global brake: cancels live runs and blocks new spawns. `GET` also answers `pending: true` in a person's partition that hasn't read `conf` yet: the brake reads as on there, but nobody put it on ("The halt switch in a partition") — a page doesn't show that as halted, and asks again |
 | `GET /runs/{id}/files` | — | the run's session files: `[{path, bytes, version, updated, mime?, binary?}]`, no content |
 | `GET /runs/{id}/file?path=` | — | one file with its content — a binary-stored text file up to 2 MiB too (a report over the text cap that `render_html` shows), still `binary: true` |
 | `PUT /runs/{id}/file` | `{path, content, version?}` | write a file; a non-zero `version` that no longer matches answers **409** |

@@ -49,6 +49,15 @@ func (e *Engine) onBrake(run *Run) {
 	confIn().watchBrake()
 }
 
+// brakePending: the brake reads as on only because this person's partition
+// hasn't read conf yet (not written yet, or a kv error at start) — what
+// GET /halt says beside `on`, so a page doesn't show a new assistant as
+// halted by somebody. Without conf in the manifest's uses it is on for good,
+// and not pending.
+func brakePending() bool {
+	return userMode() && confIn() != nil && confIn().view(false).State == confPending
+}
+
 // brakeInTurn is the brake between two steps of a turn: unpartitioned and
 // at the global instance PUT /halt cancels a turn at once, so only a person's
 // partition looks (conf, cached for confTTL) — true: the turn ends here.
