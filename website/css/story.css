@@ -1,12 +1,10 @@
 /* Type, rules and a common left margin hold the different scales together. */
 .display{font:800 clamp(2.5rem,4.35vw,6.6rem)/.97 var(--f-display);letter-spacing:-.046em}
 .intro{font:400 clamp(1.125rem,1.48vw,1.75rem)/1.4 var(--f-text);letter-spacing:-.012em;text-wrap:pretty}
-.eyebrow,.capture figcaption,.plot-title,.note,.chart figcaption{
+.capture figcaption,.plot-title,.chart figcaption{
   font:500 .84rem/1.35 var(--f-mono);letter-spacing:.015em
 }
-.eyebrow,.capture figcaption,.note{text-transform:uppercase}
-.eyebrow{display:flex;align-items:center;gap:12px}
-.eyebrow svg{fill:var(--accent)}
+.capture figcaption{text-transform:uppercase}
 .story,.shift,.workspace,.proof,.start{padding-inline:var(--edge);border-top:1px solid var(--text)}
 .spread,.chapter,.invitation,.proof,.tour{display:grid;align-items:center}
 .spread{grid-template-columns:42fr 50fr;gap:8%;background:var(--surface);padding-block:clamp(42px,4.3vw,90px)}
@@ -41,37 +39,31 @@
 .chart figcaption{color:var(--muted);margin-top:43px;font:400 .86rem/1.45 var(--f-text)}
 .chart a{color:inherit}
 /* The demonstration: a window onto an abstract xbin that replays one request. Yellow is the person's
-   part, cobalt is what xbin made. The window's classes s1…s5 say how far the replay is; without a
+   part, cobalt is what xbin made. The window's classes s1…s3 say how far the replay is; without a
    script it stands at its end. */
 .story{padding-block:clamp(52px,5vw,110px)}
 .setup{display:grid;grid-template-columns:54fr 40fr;gap:6%;align-items:end}
-.setup .display{margin-top:24px;line-height:1.02;font-size:clamp(2rem,3.6vw,6.2rem)}
+.setup .display{line-height:1.02;font-size:clamp(2rem,3.6vw,6.2rem)}
 .setup em{font-style:normal;text-decoration:underline .12em var(--yellow);text-underline-offset:.05em}
 .setup .intro{max-width:34em}
 .window{position:relative;margin-top:clamp(40px,3.8vw,76px);border:1px solid var(--text);box-shadow:6px 6px var(--text);background:var(--bg)}
-.tape,.tile em,.rail i,.plan b{font:500 .75rem/1.5 var(--f-mono);font-style:normal;letter-spacing:.06em;text-transform:uppercase}
-.tape{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 16px;padding:6px 16px;border-bottom:1px solid var(--text);background:var(--yellow);color:var(--ink);font-size:.84rem}
-.tape b{font-weight:500}
+.tile em,.rail i,.plan b{font:500 .75rem/1.5 var(--f-mono);font-style:normal;letter-spacing:.06em;text-transform:uppercase}
 .w-bar{display:flex;align-items:center;gap:14px;height:46px;padding-inline:16px;border-bottom:1px solid var(--text);font:600 .9rem/1 var(--f-text)}
 .w-bar b{align-self:stretch;display:flex;align-items:center;padding-inline:4px;box-shadow:inset 0 -3px var(--text)}
-.w-bar span,.tile>b,.port,.when{font:500 .8rem/1.3 var(--f-mono)}
+.w-bar span,.tile>b,.port{font:500 .8rem/1.3 var(--f-mono)}
 .w-bar span{margin-left:auto;padding:6px 10px;background:var(--text);color:var(--bg)}
 .w-body{display:grid;grid-template-columns:1fr minmax(250px,31%)}
-.flow{display:flex;padding:clamp(22px,3vw,56px) clamp(14px,1.6vw,28px);background:var(--surface);min-width:0}
+.flow{display:flex;justify-content:center;padding:clamp(22px,3vw,56px) clamp(14px,1.6vw,28px);background:var(--surface);min-width:0}
 .port,.edge{align-self:center}
 .port{padding:6px 9px;border:1px dashed var(--text);white-space:nowrap}
-.edge{position:relative;flex:1;min-width:14px;height:2px;background:var(--cobalt);transform-origin:0}
+.edge{position:relative;flex:1;min-width:14px;max-width:260px;height:2px;background:var(--cobalt);transform-origin:0}
 .edge::before{content:"";position:absolute;right:-1px;top:-4px;border:5px solid transparent;border-left-color:var(--cobalt);border-right:0}
 .edge::after{content:"";position:absolute;top:-4px;width:10px;height:10px;background:var(--text);opacity:0}
-.tile{flex:0 1 clamp(130px,19vw,300px);min-width:0;display:flex;flex-direction:column;border:1px solid var(--text);background:var(--bg)}
+.tile{flex:0 1 clamp(150px,24vw,420px);min-width:0;display:flex;flex-direction:column;border:1px solid var(--text);background:var(--bg)}
 .tile>b{padding:7px 10px;border-bottom:1px solid var(--text)}
 .tile em{align-self:start;margin:auto 10px 10px;padding:2px 7px;background:var(--cobalt);color:var(--paper)}
 .spark{flex:1;display:flex;align-items:end;gap:3px;min-height:70px;margin:12px 10px}
 .spark i{flex:1;height:calc(var(--h)*1%);background:var(--cobalt);transform-origin:bottom}
-.when{margin:12px 10px 10px}
-.runs{display:flex;gap:6px;margin:0 10px 14px}
-.runs i{width:16px;height:16px;border:1px solid var(--text)}
-.sheet{flex:1;min-height:22px;max-height:64px;margin:0 10px 12px;background:repeating-linear-gradient(to bottom,var(--surface-3) 0 6px,transparent 6px 14px)}
 .dock{display:grid;align-content:start;gap:14px;padding:clamp(14px,1.5vw,26px);border-left:1px solid var(--text)}
 .ask{padding:10px 12px;border:1px solid var(--ink);background:var(--yellow);color:var(--ink);font:600 clamp(.94rem,1.08vw,1.2rem)/1.35 var(--f-text)}
 .ask span+span{visibility:hidden}
@@ -85,45 +77,36 @@
 .apply::after{content:"Apply"}
 .s2b .apply{border-color:var(--text);background:var(--text);color:var(--bg)}
 .s2b .apply::after{content:"Applied"}
-/* the rail's numbers, on what each step is about: the person's two in yellow, xbin's three in cobalt */
+/* the rail's numbers, on what each step is about: the person's two in yellow, xbin's in cobalt */
 [data-n]{position:relative}
 [data-n]::before{content:attr(data-n);position:absolute;top:-11px;left:-11px;display:grid;place-items:center;width:20px;height:20px;border:1px solid var(--ink);background:var(--yellow);color:var(--ink);font:500 .75rem/1 var(--f-mono)}
 .flow [data-n]::before{border-color:var(--cobalt);background:var(--cobalt);color:var(--paper)}
-.cursor{position:absolute;right:24px;bottom:2px;filter:drop-shadow(1px 0 var(--bg)) drop-shadow(-1px 0 var(--bg)) drop-shadow(0 1px var(--bg)) drop-shadow(0 -1px var(--bg));opacity:0;transform:translate(-110px,-64px);transition:opacity .2s linear,transform .9s var(--ease-in-out)}
+.cursor{position:absolute;right:24px;bottom:2px;filter:drop-shadow(1px 0 var(--bg)) drop-shadow(-1px 0 var(--bg)) drop-shadow(0 1px var(--bg)) drop-shadow(0 -1px var(--bg));opacity:0;transform:translate(-110px,-64px);transition:opacity .2s linear,transform 1.8s var(--ease-in-out)}
 .cursor::before{content:"";display:block;width:13px;height:19px;background:var(--text);clip-path:polygon(0 0,0 100%,28% 74%,48% 100%,66% 92%,46% 66%,100% 66%)}
-.s2:not(.s3) .cursor{opacity:1;transform:none;transition-delay:.45s}
+.s2:not(.s3) .cursor{opacity:1;transform:none;transition-delay:.9s}
 /* what a step adds comes in once, then holds */
 .window [data-at]{transition:opacity .25s linear,transform .5s var(--ease-out)}
-.window:not(.s2) [data-at="2"],.window:not(.s3) [data-at="3"],.window:not(.s4) [data-at="4"]{opacity:0;transform:translateY(10px)}
-.window:not(.s3) .edge[data-at="3"],.window:not(.s4) .edge[data-at="4"]{opacity:1;transform:scaleX(0)}
+.window:not(.s2) [data-at="2"],.window:not(.s3) [data-at="3"]{opacity:0;transform:translateY(10px)}
+.window:not(.s3) .edge{opacity:1;transform:scaleX(0)}
 .s3 .spark i{transition:transform .5s var(--ease-out) calc(var(--h)*7ms)}
 .window:not(.s3) .spark i{transform:scaleY(0)}
-/* Monday, three weeks running: the numbers go from the CRM through both tiles to the channel */
-.s5 .edge::after{animation:hop1 1.2s linear 3 both}
-.s5 .tile+.edge::after{animation-name:hop2}
-.s5 .tile~.tile+.edge::after{animation-name:hop3}
-@keyframes hop1{0%{left:0;opacity:1}30%{left:calc(100% - 10px);opacity:1}33%,to{left:calc(100% - 10px);opacity:0}}
-@keyframes hop2{0%,33%{left:0;opacity:0}34%{left:0;opacity:1}63%{left:calc(100% - 10px);opacity:1}66%,to{left:calc(100% - 10px);opacity:0}}
-@keyframes hop3{0%,66%{left:0;opacity:0}67%{left:0;opacity:1}96%{left:calc(100% - 10px);opacity:1}to{left:calc(100% - 10px);opacity:0}}
-.s5 .runs i{border-color:var(--cobalt);background:var(--cobalt);transition:background-color 0s 1.2s,border-color 0s 1.2s}
-.s5 .runs i+i{transition-delay:2.4s}
-.s5 .runs i+i+i{transition-delay:3.6s}
-.s5 .out{border-style:solid;background:var(--text);color:var(--bg);transition:background-color 0s 1.2s,color 0s 1.2s}
+/* the CRM's numbers reach the app, twice, once the edge is drawn */
+.s3 .edge::after{animation:hop 1.2s linear .5s 2}
+@keyframes hop{0%{left:0;opacity:1}90%{left:calc(100% - 10px);opacity:1}to{left:calc(100% - 10px);opacity:0}}
 .rail{display:flex;margin-top:clamp(26px,2.6vw,48px);border:1px solid var(--text);background:var(--ink);color:var(--paper);--focus:var(--yellow);--focus-gap:var(--ink)}
-.rail ol{flex:1;display:grid;grid-template-columns:repeat(5,1fr);padding:0;list-style:none}
+.rail ol{flex:1;display:grid;grid-template-columns:repeat(3,1fr);padding:0;list-style:none}
 .rail li+li{border-left:1px solid var(--c-700)}
-.rail ol button{display:grid;align-content:start;justify-items:start;gap:9px;width:100%;height:100%;padding:clamp(14px,1.5vw,26px);border:0;background:none;color:inherit;text-align:left;font:600 clamp(.94rem,1.15vw,1.35rem)/1.25 var(--f-text);cursor:pointer}
+.rail ol button{display:grid;align-content:start;justify-items:start;gap:9px;width:100%;height:100%;padding:clamp(14px,1.5vw,26px);border:0;background:none;color:inherit;text-align:left;font:600 clamp(.94rem,1.15vw,1.35rem)/1.25 var(--f-text);text-wrap:balance;cursor:pointer}
 .rail ol button:disabled{cursor:default}
 .rail ol button:focus-visible{outline-offset:-5px}
 .rail.active ol button:not(.on){color:var(--c-400)}
 .rail [aria-current]{box-shadow:inset 0 4px var(--yellow)}
 .rail li{counter-increment:step}
-.rail i{padding:2px 7px;background:var(--yellow);color:var(--ink)}
+.rail i{flex:none;padding:2px 7px;background:var(--yellow);color:var(--ink)}
 .rail i::before{content:counter(step) " "}
 .rail li:nth-child(n+3) i{background:var(--cobalt);color:var(--paper)}
 .rail>.btn{align-self:center;min-width:92px;min-height:48px;margin-inline:clamp(14px,1.5vw,26px);border:0;background:var(--yellow);color:var(--ink);font-size:1rem}
 .rail>.btn:hover{background:var(--paper)}
-.note{margin-top:16px;color:var(--muted)}
 [hidden]{display:none!important}
 /* The product spread */
 .workspace{background:var(--cobalt);color:var(--paper);--focus:var(--yellow);--focus-gap:var(--cobalt);padding-block:clamp(56px,6.2vw,132px)}
@@ -160,6 +143,9 @@ body:has(dialog[open]){overflow:hidden}
 .proof .facts p{margin:0;font-size:clamp(1rem,1.26vw,1.625rem)}
 .facts strong{display:block;font:800 clamp(2.1rem,4.4vw,7.5rem)/1 var(--f-display);letter-spacing:-.05em;margin-bottom:8px}
 .facts span{color:var(--accent)}
+/* a figure on its way down (js/story.js): tabular digits; the unit waits for the value */
+.facts .roll{display:inline-block;font-variant-numeric:tabular-nums;color:inherit}
+.facts .roll~span{visibility:hidden}
 .facts details{grid-column:1/-1;color:var(--muted);border-top:1px solid var(--divider);padding-top:12px;line-height:1.6}
 .facts summary,.ssh summary{cursor:pointer;font-weight:600}
 .proof details p{margin-top:12px}

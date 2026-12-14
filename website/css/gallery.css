@@ -12,10 +12,13 @@
 @media(min-width:981px){.entry .btn{padding-inline:20px}}
 /* Keep the 4:3 fallback crop inside the outer panes on tall and wide screens. */
 .hero{display:grid;grid-template-columns:46% 54%;min-height:clamp(max(590px,39vw),100svh - 83px,58vw)}
-.hero-copy{align-self:center;padding:clamp(40px,6vh,92px) 2vw clamp(48px,7vh,112px) var(--edge)}
-.kicker{display:flex;align-items:center;gap:12px;font:500 clamp(12px,.94vw,16px)/1.3 var(--f-mono);text-transform:uppercase;letter-spacing:.035em}
-.kicker .mini{width:56px;height:10px}
-.hero h1{font:800 min(6.18vw,10.7vh + 1vw)/.95 var(--f-display);letter-spacing:-.045em;margin:clamp(28px,4vh,58px) 0}
+/* The headline's longest line ("exponential era.", 7.25 em) fills the column (cqw), or a height that keeps the
+   calls to action in the first screen; the kicker's row (bars, gap, 22.23 em of text: 26.48 em) is as wide. */
+.hero-copy{container-type:inline-size;--hs:min(100cqw / 7.3,14.3vh + 1.3vw);--kick:.2738;align-self:center;padding:clamp(40px,6vh,92px) 2vw clamp(48px,7vh,112px) var(--edge)}
+.kicker{display:flex;align-items:center;gap:.75em;font:500 calc(var(--hs) * var(--kick))/1.3 var(--f-mono);text-transform:uppercase;letter-spacing:.035em;white-space:nowrap;text-rendering:geometricPrecision}
+.kicker .mini{width:3.5em;height:.625em}
+@supports not (width:1cqw){.hero-copy{--hs:min(5.4vw,14.3vh + 1.3vw)}}
+.hero h1{font:800 var(--hs)/.95 var(--f-display);letter-spacing:-.045em;margin:clamp(28px,4vh,58px) 0}
 .hero h1 span{color:var(--accent)}
 .hero .lead{max-width:20em;text-wrap:balance;font:400 clamp(20px,1.65vw,32px)/1.35 var(--f-text);letter-spacing:-.02em}
 .hero .actions{margin-top:clamp(24px,4.3vh,58px)}
@@ -37,13 +40,11 @@
 @media(max-width:980px){.nav{margin-left:auto}}
 @media(min-width:901px) and (max-height:745px){
   .hero-copy{padding-block:30px}
-  .hero h1{font-size:min(6.18vw,max(58px,10.8vh));margin-block:24px}
+  .hero h1{margin-block:24px}
   .hero .actions{margin-top:24px}
 }
 @media (max-width:1100px){
   .hero .btn{padding-inline:18px;font-size:16px}
-  .kicker{letter-spacing:0}
-  .kicker .mini{width:40px}
 }
 @media (max-width:900px){
   .head-row{height:60px}
@@ -51,8 +52,9 @@
   .lockup img+img{width:55px;margin-top:5px}
   .nav{margin-left:auto}
   .hero{display:flex;flex-direction:column}
-  .hero-copy{align-self:stretch;padding:36px var(--edge) 48px}
-  .hero h1{font-size:clamp(40px,7.85vw,74px);margin:22px 0}
+  /* two lines: the kicker as wide as the first, "Software has entered its" (11.17 em) */
+  .hero-copy{--hs:clamp(40px,7.85vw,74px);--kick:.4219;align-self:stretch;padding:36px var(--edge) 48px}
+  .hero h1{margin:22px 0}
   .hero h1 br:nth-of-type(odd){display:none}
   .gallery{border:0;border-bottom:1px solid var(--text);order:-1}
   .stage{flex:none;height:clamp(max(280px,70vw),80vw,56svh)}
@@ -60,10 +62,9 @@
 @media (max-width:540px){
   .page-home{--edge:5vw}
   .hero .btn{font-size:15px;min-height:46px;padding-inline:14px}
-  .hero-copy{padding-block:30px 38px}
-  .hero h1{font-size:11.5vw;line-height:.97}
+  .hero-copy{--hs:11.5vw;--kick:.2738;padding-block:30px 38px}
+  .hero h1{line-height:.97}
   .hero h1 br:first-child{display:block}
-  .kicker{font-size:12px;gap:9px}
   .hero .lead{font-size:18px}
 }
 @media (max-width:379px){
@@ -71,6 +72,7 @@
   .lockup img:first-child{width:24px}
   .lockup img+img{width:44px;margin-top:4px}
   .head-row{gap:8px}
+  .hero-copy{--kick:.3262}
   .kicker .mini{display:none}
   .actions{gap:8px}
   .hero .btn{padding-inline:10px;gap:6px}

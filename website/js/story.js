@@ -44,8 +44,23 @@ quarter.addEventListener('pointerleave', event => {
   readQuarter();
 });
 
-// The demonstration is a staged replay in five steps: CSS draws each state (the window's
-// classes s1…s5), this only moves between them. No workspace, CRM or model is called.
+// Each job runs once, as soon as its test passes while the page scrolls or resizes.
+function once(test, run) {
+  const check = () => {
+    if (!test()) return;
+    removeEventListener('scroll', check);
+    removeEventListener('resize', check);
+    run();
+  };
+  addEventListener('scroll', check, { passive: true });
+  addEventListener('resize', check);
+  check();
+}
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const high = () => document.documentElement.clientHeight;
+
+// The demonstration replays one request in three steps: CSS draws each state (the window's
+// classes s1…s3), this only moves between them. No workspace, CRM or model is called.
 const demo = document.querySelector('.window');
 const rail = document.querySelector('.rail');
 const steps = [...rail.querySelectorAll('ol button')];
@@ -53,11 +68,11 @@ const replay = document.getElementById('replay');
 const [typed, rest] = demo.querySelectorAll('.ask span');
 const ask = typed.textContent;
 let timers = [];
-let reached = 5;
+let reached = 3;
 // A still: everything up to step n. Step 2 is the plan, then the click on Apply.
 function still(n, clicked = n > 1) {
   reached = n;
-  for (let i = 1; i <= 5; i++) demo.classList.toggle('s' + i, i <= n);
+  for (let i = 1; i <= 3; i++) demo.classList.toggle('s' + i, i <= n);
   demo.classList.toggle('s2b', clicked);
   typed.textContent = n ? ask : '';
   rest.textContent = n ? '' : ask;
@@ -73,26 +88,24 @@ function stop() {
   replay.textContent = reached ? 'Replay' : 'Play';
 }
 // The person's part is short and typed at a person's speed. The pauses between
-// steps are long enough to see what each one made.
+// steps are long enough to see what each one made; the cursor takes its time.
 function play() {
   stop();
   replay.textContent = 'Stop';
   still(0);
   const at = (ms, run) => timers.push(setTimeout(run, ms));
-  at(600, () => still(1));
+  at(1200, () => still(1));
   for (let i = 0; i <= ask.length; i++) {
-    at(600 + i * 24, () => {
+    at(1200 + i * 48, () => {
       typed.textContent = ask.slice(0, i);
       rest.textContent = ask.slice(i);
     });
   }
-  const asked = 600 + ask.length * 24;
-  at(asked + 900, () => still(2, false));
-  at(asked + 2600, () => still(2));
-  at(asked + 3700, () => still(3));
-  at(asked + 6100, () => still(4));
-  at(asked + 8500, () => still(5));
-  at(asked + 12800, stop);
+  const asked = 1200 + ask.length * 48;
+  at(asked + 1800, () => still(2, false));
+  at(asked + 5200, () => still(2));
+  at(asked + 7400, () => still(3));
+  at(asked + 12200, stop);
 }
 steps.forEach((step, i) => {
   step.disabled = false;
@@ -108,39 +121,61 @@ replay.addEventListener('click', () => {
   still(reached);
 });
 rail.classList.add('active');
-still(5);
-// It plays once, and not before the whole of it is on screen: the window and its rail
-// where both fit the viewport, the window where only it fits, and where not even it
-// fits (a phone), once the window fills the screen from its top. Until then it waits
-// empty, with Play. Under reduced motion it stands at its end until the visitor asks.
-function whole() {
-  const box = demo.getBoundingClientRect();
-  const high = document.documentElement.clientHeight;
-  const both = rail.getBoundingClientRect().bottom - box.top;
-  const span = both <= high ? both : box.height;
-  return span <= high ? box.top >= -1 && box.top + span <= high + 1 : box.top <= 1 && box.bottom >= high - 1;
-}
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+still(3);
+// It plays once, when the window's middle comes up to the middle of the screen (at once
+// if the page opens past that point). Until then it waits empty, with Play. A visitor
+// who plays it or picks a step first keeps control. Under reduced motion it stands at
+// its end until the visitor asks.
+if (!reduce) {
   still(0);
   stop();
-  const watch = () => {
-    if (timers.length || reached) return unwatch();
-    if (whole()) play();
-  };
-  const unwatch = () => {
-    removeEventListener('scroll', watch);
-    removeEventListener('resize', watch);
-  };
-  addEventListener('scroll', watch, { passive: true });
-  addEventListener('resize', watch);
-  watch();
+  once(() => {
+    const box = demo.getBoundingClientRect();
+    return timers.length || reached || box.top + box.height / 2 <= high() / 2;
+  }, () => timers.length || reached || play());
+}
+
+// The three figures run down to their values from round numbers (data-from), staggered,
+// once, as most of their row comes on screen. A screen reader is given the final text
+// throughout; the moving digits are hidden from it, and so is the unit until they land.
+// Without a script, or under reduced motion, they stand at their values.
+const figs = [...document.querySelectorAll('.facts strong[data-from]')];
+if (!reduce) {
+  const rolls = figs.map(fig => {
+    const end = fig.firstChild;
+    const said = document.createElement('span');
+    const roll = document.createElement('span');
+    said.className = 'sr';
+    said.textContent = fig.textContent;
+    roll.className = 'roll';
+    roll.setAttribute('aria-hidden', 'true');
+    roll.textContent = fig.dataset.from;
+    end.replaceWith(said, roll);
+    return { end, said, roll, from: +fig.dataset.from, to: parseInt(end.data.replace(/\D/g, ''), 10) };
+  });
+  const row = figs.map(fig => fig.parentNode);
+  once(() => {
+    const top = Math.min(...row.map(p => p.getBoundingClientRect().top));
+    const bottom = Math.max(...row.map(p => p.getBoundingClientRect().bottom));
+    return Math.min(bottom, high()) - Math.max(top, 0) >= .6 * Math.min(bottom - top, high());
+  }, () => rolls.forEach((r, i) => {
+    // the box keeps the start's width, so nothing beside it moves while digits drop
+    r.roll.style.minWidth = r.roll.getBoundingClientRect().width / parseFloat(getComputedStyle(r.roll).fontSize) + 'em';
+    const start = performance.now() + i * 150;
+    const tick = now => {
+      const t = Math.min(1, Math.max(0, (now - start) / 1500));
+      r.roll.textContent = Math.round(r.from + (r.to - r.from) * (1 - (1 - t) ** 3));
+      if (t < 1) return requestAnimationFrame(tick);
+      r.said.replaceWith(r.end);
+      r.roll.remove();
+    };
+    requestAnimationFrame(tick);
+  }));
 }
 
 // Load just the selected product capture. Native disclosure controls also work offline.
 const inspect = document.querySelector('.inspect');
 const shot = inspect.querySelector('img');
-const caption = document.querySelector('.capture figcaption span');
-const titles = { 13: 'One person’s screen', 14: 'The agent', 15: 'An app an agent built', 16: 'A nightly report' };
 const modal = document.querySelector('dialog');
 for (const item of document.querySelectorAll('.steps details')) {
   item.addEventListener('toggle', () => {
@@ -149,7 +184,6 @@ for (const item of document.querySelectorAll('.steps details')) {
     shot.alt = item.dataset.alt;
     shot.srcset = prefix + '800.webp 800w, ' + prefix + '1600.webp 1600w';
     shot.src = prefix + '800.webp';
-    caption.textContent = titles[item.dataset.shot];
   });
 }
 inspect.disabled = false;

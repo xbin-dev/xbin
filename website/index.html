@@ -66,7 +66,7 @@
   <section class="hero" id="top" aria-labelledby="top-h">
     <div class="hero-copy">
       <p class="kicker"><span class="mini" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>The first exponential era workspace</p>
-      <h1 id="top-h">Software has<br> entered its<br> exponential<br> era<span>.</span></h1>
+      <h1 id="top-h">Software has<br> entered its<br> exponential era<span>.</span></h1>
       <p class="lead">Agents now make software faster than companies can run it.</p>
       <p class="actions"><a class="btn btn-primary btn-lg btn-two" href="https://vcpu.sh/xbin"><span>Open your demo workspace</span> <small>No signup, instant access, one hour</small></a> <a class="btn btn-strong btn-lg btn-two" href="https://service.xbin.dev/"><span>Get your own workspace</span> <small>Hosted for you, nothing to install</small></a></p>
     </div>
@@ -107,28 +107,20 @@
 
   <section class="story" id="demo" aria-labelledby="demo-h">
     <div class="setup">
-      <div>
-        <p class="eyebrow"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 1l15 9-15 9z"/></svg>Demonstration</p>
-        <h2 class="display" id="demo-h">Build systems like<br> a high-level <em>executive.</em></h2>
-      </div>
-      <p class="intro">Executives with large teams do not spell out how an accounting tool should reconcile invoices. They hand over the whole project and judge the result. Now you can too: in this replay, one sentence and one approval become a team app and a weekly report.</p>
+      <h2 class="display" id="demo-h">Build systems like<br> a high-level <em>executive.</em></h2>
+      <p class="intro">Executives with large teams do not spell out how an accounting tool should reconcile invoices. They hand over the whole project and judge the result. Now you can too: in this replay, one sentence and one approval become a team app.</p>
     </div>
-    <figure class="window s1 s2 s2b s3 s4 s5" role="img" aria-label="A staged demonstration, not a live workspace: a drawing of xbin. In the agent’s panel, one sentence asks for a chart of new users from the CRM and a weekly review sent to Slack. After one click on Apply, two tiles stand on the screen: new-users, a team app fed by the CRM, and wbr-bot, a job that posts to #weekly-review every Monday.">
-      <p class="tape"><b>Demo replay</b><span>Sample data. Nothing here is live</span></p>
+    <figure class="window s1 s2 s2b s3" role="img" aria-label="A drawing of xbin. In the agent’s panel, one sentence asks for a chart of new users from the CRM. After one click on Apply, a team app called new-users stands on the screen, fed by the CRM.">
       <div class="w-bar"><img src="/img/mark.svg" alt="" width="20" height="20"><b>Home</b><span>Workspace agent</span></div>
       <div class="w-body">
         <div class="flow">
           <span class="port" data-at="3">CRM</span>
           <i class="edge" data-at="3"></i>
           <div class="tile" data-at="3" data-n="3"><b>new-users</b><p class="spark"><i style="--h:34"></i><i style="--h:40"></i><i style="--h:37"></i><i style="--h:52"></i><i style="--h:60"></i><i style="--h:57"></i><i style="--h:74"></i><i style="--h:82"></i><i style="--h:96"></i></p><em>Team app</em></div>
-          <i class="edge" data-at="4"></i>
-          <div class="tile" data-at="4" data-n="4"><b>wbr-bot</b><p class="when">Mondays 09:00</p><p class="runs"><i></i><i></i><i></i></p><p class="sheet"></p><em>Automation</em></div>
-          <i class="edge" data-at="4"></i>
-          <span class="port out" data-at="4" data-n="5">#weekly-review</span>
         </div>
         <div class="dock">
-          <p class="ask" data-n="1"><span>Chart new users per week from our CRM, by owner. Send the review to Slack every Monday.</span><span></span></p>
-          <div class="plan" data-at="2"><b>Plan</b><ul><li>App: new-users</li><li>Job: wbr-bot, Mondays 09:00</li><li>Access: CRM, Slack</li></ul><span class="apply" data-n="2"></span><i class="cursor"></i></div>
+          <p class="ask" data-n="1"><span>Chart new users from CRM</span><span></span></p>
+          <div class="plan" data-at="2"><b>Plan</b><ul><li>App: new-users</li><li>Access: CRM</li></ul><span class="apply" data-n="2"></span><i class="cursor"></i></div>
         </div>
       </div>
     </figure>
@@ -136,13 +128,10 @@
       <ol>
         <li><button type="button" disabled><i>You</i>Ask in one sentence</button></li>
         <li><button type="button" disabled><i>You</i>Approve with one click</button></li>
-        <li><button type="button" disabled><i>xbin</i>Builds the team’s app</button></li>
-        <li><button type="button" disabled><i>xbin</i>Deploys the job</button></li>
-        <li><button type="button" disabled><i>xbin</i>Runs it every Monday</button></li>
+        <li><button type="button" disabled><i>xbin</i>Builds the team’s app and puts it live</button></li>
       </ol>
       <button type="button" class="btn" id="replay" hidden>Replay</button>
     </div>
-    <p class="note">A staged replay with sample data. This page runs no workspace and calls no CRM or model.</p>
   </section>
 
   <section id="what" class="workspace" aria-labelledby="what-h">
@@ -175,7 +164,7 @@
           <img src="/img/shots/S-13-light-800.webp" srcset="/img/shots/S-13-light-800.webp 800w, /img/shots/S-13-light-1600.webp 1600w" sizes="(max-width: 900px) 90vw, 52vw" loading="lazy" decoding="async" width="1600" height="1000" alt="One person’s screen in xbin: the team’s agent answering a question about the sales pipeline, beside the pipeline board, last night’s operations report and the calendar.">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg>
         </button>
-        <figcaption>Inside xbin <span>One person’s screen</span></figcaption>
+        <figcaption>Inside xbin</figcaption>
       </figure>
     </div>
   </section>
@@ -190,9 +179,9 @@
       <p>Save a change and it is on every open screen. Nobody deploys it, and nobody waits for a release.</p>
     </div>
     <div class="facts">
-      <p><strong>&lt;1<span>s</span></strong>From Save to every open screen</p>
-      <p><strong>0</strong>Deploy steps. Saving is the release</p>
-      <p><strong>0</strong>Downtime while an app updates</p>
+      <p><strong data-from="60">&lt;1<span>s</span></strong>From Save to every open screen</p>
+      <p><strong data-from="12">0</strong>Deploy steps. Saving is the release</p>
+      <p><strong data-from="30">0</strong>Downtime while an app updates</p>
       <details>
         <summary>How we measured it</summary>
         <p>We saved a page 90 times and timed each save until the new page was drawn in a browser: the slowest took 0.34 seconds, of which 0.3 is a deliberate wait for the save to settle. A change to an app’s backend takes as long as its build. For downtime we updated a running app 60 times under load: the new version starts before the old one stops, and every one of 5.39 million page reads was answered. Fifteen of 2.34 million writes landed on the instant of a switch and failed. Measured on xbin v0.3.67, 3 October 2026, on a large workstation; smaller machines were not tested. <a href="/product.html#measured">Full test conditions</a></p>
@@ -241,6 +230,7 @@
     <div class="foot-grid">
       <div class="foot-brand">
         <div class="foot-lockup"><img src="/img/mark.svg" alt="" width="40" height="40"><img src="/img/wordmark.svg" alt="xbin" width="61" height="24"></div>
+        <p class="foot-brand-of">An Aurora Brand<picture><source srcset="/img/aurora-dark.svg" media="(prefers-color-scheme: dark)"><img src="/img/aurora-light.svg" alt="" width="83" height="20"></picture></p>
         <p class="foot-def">An open-source workspace where people and AI agents build and run software together.</p>
       </div>
       <div class="foot-col">
