@@ -27,7 +27,7 @@
 // shown as words, nothing to tap). The compaction's line says the web's two
 // sentences and folds the summary the agent works from ("Show the summary").
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
-import { ui, ctx } from './ui.js';
+import { ui, ctx, fail } from './ui.js';
 import { isOpen, setOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl } from './blocks.js';
 import { winOf, more, anchors, scrolled, edge, pillOf, jump } from './win.js';
 import { W, aboutOf, aboutLabel, agentCard, requestCard, briefCard, refusalCard, possessive, compactedLine, summarisedLine } from '../ws/words.js';
@@ -461,7 +461,8 @@ export async function showCard(a) {
     at = cardAt(st.place().layout, a.id);
   }
   const w = ui.win;
-  if (at == null || !w) { st.announce(W.cardNotLoaded); ctx.paint(); return false; }
+  // (said where the view says what went wrong: the page's live region has no counterpart in the app)
+  if (at == null || !w) { fail(W.cardNotLoaded); return false; }
   const blocks = st.session.shown().blocks;
   if (at === 'tail') { w.fromKey = w.toKey = w.anchor = null; }
   else {
