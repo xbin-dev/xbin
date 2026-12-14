@@ -27,9 +27,11 @@ private struct AgentCardFrame<Content: View>: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(mark == .needs ? XbinColor.warnBackground : quiet ? Color.clear : XbinColor.surface)
+            // the edge first, then the rule in the card's tone and the mark over it, as the renderer's cards lay them:
+            // drawn after them, the edge's grey ran down the rule's outer point and across the moving line's top
+            .overlay { RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1) }
             .overlay(alignment: .leading) { Rectangle().fill(AgentTone.color(tone)).frame(width: 3) }
             .liveMark(mark)
-            .overlay { RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1) }
             .clipShape(.xbinPlate)
             .padding(.vertical, 4) // (the transcript gives its rows their side margins)
     }
