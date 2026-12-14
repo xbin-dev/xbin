@@ -46,7 +46,9 @@ const call = (page, p, opt) => page.evaluate(async ([p, opt]) => {
 }, [p, opt]);
 const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const convId = (page) => page.evaluate(() => +(/c=(\d+)/.exec(location.hash)?.[1] || 0));
-const say = async (a, t) => { await a.fill('#msg', t); await a.press('#msg', 'Enter'); };
+// say: a message typed and sent — once the page can send: while its last send is on its way it takes no other (Send
+// is disabled for it), and a message's first effects can be on the page before that send's answer is
+const say = async (a, t) => { await until(a, () => !document.getElementById('send').disabled); await a.fill('#msg', t); await a.press('#msg', 'Enter'); };
 // answered: an assistant row (not the live draft) holding t
 const answered = (a, t, timeout = 30000) => until(a, (t) => [...document.querySelectorAll('#timeline .msg.assistant:not(.live)')]
   .some((e) => e.textContent.includes(t)), t, timeout);
