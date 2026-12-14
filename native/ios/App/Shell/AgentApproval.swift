@@ -32,6 +32,12 @@ import XbinRenderer
 //     What the sheet sends is StartWords.sheetBody — the web's, by vectors.
 //   - A text is allowed only once all of it has been on screen: a clipped
 //     one after Show all, a message once its end has been in view too.
+//   - An end of the person's sessions (D321; the app's since D325) draws
+//     each session xbind previews as a line of its own, every one ticked;
+//     unticking one keeps it, and Allow — "End N sessions" for the ticked
+//     count, unarmed at zero — sends exactly the ids still ticked with
+//     `knows: ["end"]` (EndWords.approveBody, the web's by vectors). Each
+//     tick changes what Allow sends, so it is armed again after each.
 //   - What WIDENS the grant is armed like Allow (the web chrome's
 //     WidenGuard): a standing choice, "until I take it back" — dimmed and
 //     inert for 600 ms after the sheet shows, while another sheet covers it
@@ -471,6 +477,9 @@ struct AgentApprovalSheet: View {
     @State private var note: String?
     /// A message's end has been on screen (the whole-text rule, D253).
     @State private var reachedEnd = false
+    /// An end's sessions the person unticked, by id (D321): every one starts
+    /// ticked; reset with another request, or one read again.
+    @State private var kept: Set<String> = []
     /// A 409's refusal: the agent stopped while the sheet was open.
     @State private var refusal = ""
     /// Where a request that no longer waits was decided ("on the web",
@@ -527,6 +536,7 @@ struct AgentApprovalSheet: View {
             signinTick = false
             without = false
             note = nil
+            kept = []
             loaded = true
             if let r = request {
                 await workspace.agent.readSignInNames(for: [StartWords.signInIdOf(r), pick.map { StartWords.tickableSignIn(r, pick: $0, takes: takes) } ?? "",
@@ -556,6 +566,8 @@ struct AgentApprovalSheet: View {
             arming.arm()
         }
         .onChange(of: signinTick) { _, _ in arming.arm() }
+        // an end's ticks: what Allow sends changed under it — it waits again (the web's toggle re-arms)
+        .onChange(of: kept) { _, _ in arming.arm() }
         // started without the sign-in, or with it again: what Start sends changed — it waits again (D268)
         .onChange(of: without) { _, _ in arming.arm() }
         // Something covers the sheet: nothing under it is armed.
@@ -607,6 +619,7 @@ struct AgentApprovalSheet: View {
         case .message: messageRows(r)
         case .call, .template: callRows(r)
         case .web, .mcp: AgentNetRows(request: r)
+        case .end: endRows(r)
         case .unknown: EmptyView() // a newer xbind's kind: said above, never decided here
         }
         if !r.summary.isEmpty { AgentQuote(label: "The agent's own words — not checked by xbin", text: r.summary) }
@@ -621,7 +634,7 @@ struct AgentApprovalSheet: View {
     private func footer(_ r: DelegateRequest) -> String {
         let asked = DelegationWords.asked(created: r.created, expires: r.isPending ? r.expires : nil)
         if r.kind == .call || r.kind == .mcp { return asked }
-        return [asked, r.kind == .web || r.kind == .message ? "asked every time" : "asked every time · change in Preferences"].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [asked, r.kind == .web || r.kind == .message || r.kind == .end ? "asked every time" : "asked every time · change in Preferences"].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     // MARK: A tile call, a tile's creation
@@ -873,6 +886,33 @@ struct AgentApprovalSheet: View {
         AgentDetails(call: "\(r.method) \(r.target)")
     }
 
+    // MARK: An end of the person's sessions
+
+    /// Each session the end names (xbind's preview, D321): a line of its own
+    /// — what it is, its name quoted, where, since when, last active, whether
+    /// it works or waits for you, each a fact of its own — and a tick, every
+    /// one ticked; unticking keeps it. A decided end shows the ticks as its
+    /// person left them, read-only.
+    @ViewBuilder private func endRows(_ r: DelegateRequest) -> some View {
+        let rows = EndWords.rows(r)
+        let open = r.isPending
+        let left = open ? kept : EndWords.keptOf(r)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: EndWords.group).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(rows) { row in
+                AgentEndLine(row: row, on: !left.contains(row.id), enabled: open && !working) { on in
+                    if on { kept.remove(row.id) } else { kept.insert(row.id) }
+                }
+            }
+            Text(verbatim: EndWords.fact).font(.callout).foregroundStyle(XbinColor.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("approval-end-fact")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("approval-ends")
+    }
+
     // MARK: Deciding
 
     private func buttons(_ r: DelegateRequest) -> some View {
@@ -881,8 +921,11 @@ struct AgentApprovalSheet: View {
         // its own words — started without the sign-in its Start would accept (D268), the words for that
         let off = startsWithout(r)
         let out = stop.isEmpty ? StartWords.signedOutStart(r, pick: pick, signinTicked: ticked(r), without: off, takes: takes) : ""
-        let label = !out.isEmpty ? StartWords.SignedOut.start : r.isRetryable ? DelegationWords.tryAgain : v?.label ?? DelegationWords.allowLabel(r, choice: choice)
-        let held = unread(r)
+        // an end's Allow follows its ticks, and nothing ticked is nothing to allow (D321)
+        let ends = r.kind == .end ? EndWords.ticked(r, kept: kept).count : -1
+        let label = !out.isEmpty ? StartWords.SignedOut.start : r.isRetryable ? DelegationWords.tryAgain : ends >= 0 ? EndWords.label(ends)
+            : v?.label ?? DelegationWords.allowLabel(r, choice: choice)
+        let held = unread(r) || ends == 0
         // an older xbind that couldn't hold this to what the sheet shows: declined here, never sent otherwise (D253)
         let older = StartWords.olderRefusal(r, pick: pick, takes: takes)
         // "Ask for changes…" (D269): a request's, never a Try again's — where this xbind takes the words
@@ -895,10 +938,11 @@ struct AgentApprovalSheet: View {
                     .overlay(alignment: .top) { Rectangle().fill(XbinColor.border).frame(height: 1) }
             }
             AgentDecisionBar(deny: "Deny", allow: label,
-                             allowSpoken: v != nil || r.kind == .message || !out.isEmpty ? label : DelegationWords.allowSpoken(r, choice: choice),
+                             allowSpoken: v != nil || r.kind == .message || r.kind == .end || !out.isEmpty ? label : DelegationWords.allowSpoken(r, choice: choice),
                              armed: arming.armed && !held && older.isEmpty, working: working,
                              stopped: DelegationWords.stopLine(stop),
-                             note: !older.isEmpty ? older : held && r.kind != .unknown ? (clipped(r) ? StartWords.Sheet.unread : StartWords.Sheet.reachEnd) : "",
+                             note: !older.isEmpty ? older : ends == 0 ? EndWords.none
+                                 : held && r.kind != .unknown ? (clipped(r) ? StartWords.Sheet.unread : StartWords.Sheet.reachEnd) : "",
                              banner: out.isEmpty ? "" : off && StartWords.signinWith(r, pick: pick, takes: takes) != nil ? StartWords.SignedOut.without(out) : StartWords.SignedOut.line(out),
                              quietAllow: !out.isEmpty,
                              askOpen: note != nil, onAsk: asks ? { note = note == nil ? "" : nil } : nil,
@@ -935,7 +979,7 @@ struct AgentApprovalSheet: View {
             return (c.binary ? "" : c.text, c.clipped)
         case .web: return (DelegationWords.webOf(r).url, false)
         case .mcp: return (DelegationWords.mcpOf(r).arguments, false)
-        case .unknown: return ("", false)
+        case .end, .unknown: return ("", false) // (an end's lines are drawn whole: it binds no text)
         }
     }
 
@@ -974,6 +1018,17 @@ struct AgentApprovalSheet: View {
         // app's rows send the same (sheetBody, D253)
         let takes = workspace.agent.takes
         guard StartWords.olderRefusal(r, pick: pick, takes: takes).isEmpty else { working = false; return }
+        if r.kind == .end {
+            // exactly the sessions still ticked, and that the sheet showed each one (knows end) — nothing at all with
+            // none ticked (D321; EndWords.approveBody, the web sheet's by vectors)
+            guard let body = EndWords.approveBody(r, kept: kept) else { working = false; problem = EndWords.none; return }
+            Task {
+                let out = await workspace.agent.approve(id: r.id, body: body)
+                working = false
+                settle(out, allowed: true)
+            }
+            return
+        }
         let start = r.kind == .session || r.kind == .message
         // a start whose Start accepts the sign-in it names (D268): the word and the sign-in shown — or signin: false,
         // started without it
@@ -1027,6 +1082,7 @@ struct AgentApprovalSheet: View {
                 showAll = false
                 showAllBrief = false
                 reachedEnd = false
+                kept = []
                 choice = .once
                 problem = why
                 arming.arm()
@@ -1055,6 +1111,66 @@ struct AgentReplacesBanner: View {
             .background(XbinColor.surface2, in: .xbinPlate)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("approval-replaces")
+    }
+}
+
+/// One session an end names, as a tick (D321): what it is and its name —
+/// someone's words, quoted and revealed — the tile, and each fact its own
+/// element (started, last active, working or waits for you, opened by
+/// another agent). The whole line is the tick's target; VoiceOver reads it
+/// as one, selected while ticked. Re-ticking one is not held back: Allow
+/// waits again after every change of the ticks (its sheet's `kept`).
+struct AgentEndLine: View {
+    let row: EndWords.Row
+    let on: Bool
+    var enabled = true
+    let toggle: (Bool) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var facts: [String] { row.parts + (row.by.isEmpty ? [] : [row.by]) }
+
+    var body: some View {
+        Button { if enabled { toggle(!on) } } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: on ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(on ? XbinColor.accent : XbinColor.muted)
+                    .font(.title3)
+                VStack(alignment: .leading, spacing: 3) {
+                    let head = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                                                            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+                    head {
+                        Text(verbatim: row.kind).font(.body.weight(.semibold))
+                        if !row.name.isEmpty { Text(AgentReveal.attributed("“\(row.name)”", font: .body)) }
+                    }
+                    if !row.tile.isEmpty { Text(AgentReveal.attributed(row.tile, font: XbinFont.code)).foregroundStyle(XbinColor.muted) }
+                    // each fact its own element, apart on one row or one under the other (no "·" in new UI)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { ForEach(facts, id: \.self) { fact($0).fixedSize() } }
+                        VStack(alignment: .leading, spacing: 2) { ForEach(facts, id: \.self) { fact($0) } }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(on ? XbinColor.selection : XbinColor.surface, in: .xbinPlate)
+            .overlay { RoundedRectangle.xbinPlate.strokeBorder(on ? XbinColor.accent : XbinColor.border, lineWidth: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: ([row.kind] + (row.name.isEmpty ? [] : ["“\(DelegationWords.revealed(row.name))”"]) + [row.tile] + facts)
+            .filter { !$0.isEmpty }.joined(separator: ", ")))
+        .accessibilityValue(Text(on ? "Ticked: it ends" : "Unticked: it stays open"))
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint(enabled ? Text(on ? "Untick to keep this session open." : "Tick to end this session too.") : Text(verbatim: ""))
+        .accessibilityIdentifier("approval-end-\(row.id)")
+        .disabled(!enabled)
+    }
+
+    private func fact(_ f: String) -> some View {
+        Text(verbatim: f).font(.caption.monospacedDigit())
+            .foregroundStyle(f == "waits for you" ? XbinColor.warn : XbinColor.muted)
     }
 }
 

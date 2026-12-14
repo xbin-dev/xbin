@@ -72,6 +72,10 @@ struct E2EServer: Sendable {
         return t
     }
 
+    /// The checks' own session token, for what `send` can't carry (a
+    /// WebSocket's upgrade: XbinWorkspaceAgentEndTests' terminals).
+    func bearer() async throws -> String { try await session() }
+
     func send(_ method: String, _ path: String, json: [String: Any]? = nil) async throws -> Data {
         var r = URLRequest(url: URL(string: address + path)!)
         r.httpMethod = method

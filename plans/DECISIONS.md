@@ -6190,3 +6190,82 @@ here: cut from the old end, never reword.
   - Not done: the sandboxes listing's per-row sort (it orders the groups;
     the rows keep their nesting); a time series per org; history across
     xbind restarts.
+
+- **D325 — The app approves an end of the person's sessions as the web's
+  sheet does, and a failed plan's card has Dismiss** (2026-12-14; the
+  owner, told the app "does not show Dismiss" and "cannot approve a request
+  to end sessions (it says to decide it on the web)": "iOS -> should have
+  matching agent functionality"). D321's and D318's "not done" for the app.
+  - **The end (kind `end`) is its own kind** in XbinCore
+    (`DelegateRequest.Kind.end`; an older app reads it `unknown` and says
+    to decide it on the web, as before — that rule stays for kinds still
+    unknown). `EndWords` (DelegationEndWords.swift) ports
+    web/agent-end-words.js — the rows, the title, the heading, "End N
+    sessions", the sheet's words — and how bx-agent-approve.js sends it:
+    `{grant: "once", knows: ["end"], end: [the ids still ticked]}`, in the
+    request's order, never an id it doesn't name, and no body at all with
+    none ticked (Allow is unarmed then and the sheet says the web's "Tick at
+    least one session, or deny the request."). The sheet draws one line per
+    session of xbind's preview, every one ticked; each tick re-arms Allow
+    (the web's toggle does) — re-ticking is not itself held (the web's
+    checkboxes aren't WidenGuard's either). The words and bodies are held
+    by vectors (end-words.json, `--end-words`: every state of the ticks,
+    all, the first unticked, only the last, none), and the end requests are
+    checked by the same per-request checks as the words' corpus (needTitle,
+    the card, Needs you's rows, the generic approve body) — in a file of
+    their own because delegation-words.json is at the repository's 1 MiB
+    cap (hack/check-large-files.sh), and an exception there was not worth it.
+  - **Away from the sheet, nothing allows an end**: a row of Needs you
+    denies it and opens the sheet (RowWords: in `decides`, not in
+    `rowKinds`); a notification is Review… and Deny only — `eligible`
+    takes a tile call alone, `verify` refuses Allow once for anything but
+    one — and its text is xbind's sentence with the count, only that
+    sentence (`AgentNotice.endWords`): the payload has no count field, and
+    anything else in its place gives way to the same words without one.
+    `AgentNoticeTests.anEndIsNeverAllowedAwayFromTheSheet` walks every
+    setting, offer and device. xbind's `409 {review: true}` (an approve
+    that needs a sheet) is now read as xbind's words, not "no longer
+    waits".
+  - **What came of it, and Dismiss, are the agent's record**, not xbind's:
+    the backend keeps an end's `result` ("1 ended, 1 not" — what the web
+    page's card shows; the per-session words go to the model and the
+    conversation's update) and a plan's `dismissedMs`; Dismiss is the
+    backend's `POST /ws/sessions/{id}/requests/{rid}/dismiss`. The view
+    names a card by xbind's id alone (the vocabulary's rule for `request`),
+    so the app finds the row by that id (`ref`) in `GET
+    /ws/sessions/{id}/cards`, read with the device's session like its
+    other holder calls: first the conversation whose current handle is the
+    one xbind recorded on the request (`session`; a session owns one handle,
+    made again after a day unused), then the open ones, then the archived,
+    at most 24 reads, each conversation's cards indexed at once, a miss not
+    looked for again until a fresh read (AgentPageCards.swift,
+    `WorkspaceAgentModel.pageCard`). Rejected: new props on `request` (the
+    renderer and the view are another workstream's, and a tile naming the
+    backend's row would be a vocabulary change for a card xbind's id
+    already names); asking the view which conversation is in front (the
+    bridge is view → app only).
+  - **The plan's card** (the app's AgentRequestCard over xbind's change
+    set) now lists each line's outcome in the page card's words
+    (`PageWords`, a port of ws/words.js planLines and requestCard's
+    Dismiss, held by vectors), from xbind's items mapped as the backend
+    maps them (ws_tools_plan.go wsPlanLines). With a line failed, stale or
+    skipped: the red rule (tone bad), the paragraph and Dismiss beside
+    Results; dismissed: the quiet record, "Dismissed" and the time, the
+    lines still there. A fully applied plan keeps the chrome card's check.
+    Dismiss is offered only where the row was found (it needs its ids); a
+    failure to dismiss is said under the card in the backend's words.
+  - **Item 3's checks**: a tile agent the workspace agent ended — xbind's
+    directory says only "ended" (endedBy exit), so the app's session card
+    said "finished"; it now takes "ended by your agent at 14:02" from the
+    agent's record (`agents[].endedBy/endedMs`, looked up once when the row
+    says ended). A start refused for the session limit (D320) after it was
+    approved is a failed request with xbind's words and Try again — the
+    app shows the words whole on the card, the sheet and the Needs you row
+    and retries as the web does (`POST …/retry`, the sheet's body); xbind
+    passes `cause: "limit"` to the agent only. D315's longer start-failure
+    words are drawn unclipped in the same three places. Nothing changed for
+    either.
+  - Not done: the web's "Waiting: <line>" rows for a decided plan's waiting
+    lines in Needs you (D243, older than v0.3.94); D322's summarised turns,
+    D316's commands and D319's loading fallback are the native view's and
+    the Agent tab's (other workstreams).

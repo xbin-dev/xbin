@@ -47,6 +47,8 @@ enum AgentTone {
         case "pause": return "pause"
         case "error": return "exclamationmark.octagon"
         case "warning": return "exclamationmark.triangle"
+        case "minus": return "minus.square"
+        case "lock": return "lock"
         default: return "square"
         }
     }
@@ -66,6 +68,8 @@ struct AgentRequestCard: View {
     var dockedBelow = false
     @Environment(SceneModel.self) private var scene
     @ScaledMetric private var buttonHeight: CGFloat = 32
+    @State private var dismissing = false
+    @State private var dismissProblem: String?
 
     var body: some View {
         let agent = workspace.agent
@@ -84,33 +88,40 @@ struct AgentRequestCard: View {
                 .accessibilityHint(Text("It is reviewed where the message box is."))
                 .accessibilityIdentifier("agent-request:\(id)")
             } else if let card = card(agent) {
-                AgentCardFrame(tone: card.tone) {
+                let plan = planCard(agent)
+                // a decided plan's failure mark, or its quiet record once dismissed: the page card's glyph and tone (D318)
+                let glyph = plan.map { $0.dismiss || !$0.dismissed.isEmpty ? $0.glyph : card.glyph } ?? card.glyph
+                let tone = plan.map { $0.dismiss || !$0.dismissed.isEmpty ? $0.tone : card.tone } ?? card.tone
+                AgentCardFrame(tone: tone) {
                     VStack(alignment: .leading, spacing: 6) {
                         Label {
                             Text(verbatim: card.head).font(.subheadline.weight(.semibold))
                         } icon: {
-                            Image(systemName: AgentTone.symbol(card.glyph)).foregroundStyle(AgentTone.color(card.tone))
+                            Image(systemName: AgentTone.symbol(glyph)).foregroundStyle(AgentTone.color(tone))
                         }
                         if !card.what.isEmpty { Text(verbatim: card.what).font(.callout) }
+                        if let title = planTitle(agent) {
+                            // the agent's words, quoted — never markup, each hidden character as its escape
+                            Text(AgentReveal.attributed("“\(title)”", font: .callout.italic()))
+                                .accessibilityLabel(Text(verbatim: "Your agent's words: \(DelegationWords.revealed(title))"))
+                        }
                         if !card.line.isEmpty {
                             Text(verbatim: card.line).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
                         }
-                        if !card.button.isEmpty {
-                            Button {
-                                AgentKeyboard.dismiss()
-                                scene.review(isChangeSet ? .changeset(id) : .request(id))
-                            } label: {
-                                Text(verbatim: card.button).frame(maxWidth: .infinity, minHeight: buttonHeight)
-                            }
-                            .xbinSecondary()
-                            .disabled(agent.unreachable)
-                            // what it reviews, said: "Review: Approve a change to Note"
-                            .accessibilityLabel(Text(verbatim: card.button.hasPrefix("Review") ? "Review: \(card.what.isEmpty ? card.head : card.what)" : "\(card.button): \(card.head)"))
-                            .accessibilityHint(agent.unreachable ? Text("Approvals need a connection.") : Text("Opens xbin's own sheet. Nothing is allowed by this."))
-                            .accessibilityIdentifier("agent-review:\(id)")
-                            if agent.unreachable {
-                                Text("Approvals need a connection.").font(.caption).foregroundStyle(XbinColor.muted)
-                            }
+                        if let outcome = outcome(agent) {
+                            // what came of an end (D321), in the agent's backend's words: which ended, which were kept, gone or working
+                            Text(AgentReveal.attributed(outcome, font: .callout))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("agent-request-outcome:\(id)")
+                        }
+                        if let plan { AgentPlanLines(card: plan, id: id) }
+                        if !card.button.isEmpty || plan?.dismiss == true || plan?.dismissed.isEmpty == false {
+                            buttons(card, plan: plan, agent: agent)
+                        }
+                        if let dismissProblem {
+                            Label { Text(verbatim: dismissProblem) } icon: { Image(systemName: "exclamationmark.octagon") }
+                                .font(.caption).foregroundStyle(XbinColor.danger)
+                                .accessibilityIdentifier("agent-dismiss-problem:\(id)")
                         }
                     }
                 }
@@ -127,11 +138,150 @@ struct AgentRequestCard: View {
         .task(id: id) {
             if isChangeSet { await agent.changeset(id) } else { await agent.request(id) }
         }
+        // the agent's own record of a decided plan or an end (D325): its Dismiss, what came of it — read once it is
+        // decided, and again as the request moves (an end's outcome is written after xbind used its ticket)
+        .task(id: pageKey(agent)) { await readPage(agent) }
+    }
+
+    /// The card's own buttons: Review… / Results (xbin's sheet), and a decided
+    /// plan's Dismiss while it keeps a failure mark — "Dismissed" and the time once dismissed.
+    @ViewBuilder private func buttons(_ card: DelegationWords.RequestCard, plan: PageWords.PlanCard?, agent: WorkspaceAgentModel) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !card.button.isEmpty { reviewButton(card, agent: agent) }
+            if let plan, plan.dismiss, let row = agent.pageCards[id] {
+                Button {
+                    dismissing = true
+                    dismissProblem = nil
+                    Task {
+                        dismissProblem = await agent.dismiss(row)
+                        dismissing = false
+                    }
+                } label: {
+                    Text(verbatim: PageWords.dismiss).frame(maxWidth: .infinity, minHeight: buttonHeight)
+                }
+                .xbinSecondary()
+                .disabled(dismissing || agent.unreachable)
+                .accessibilityLabel(Text(verbatim: "\(PageWords.dismiss): \(card.head)"))
+                .accessibilityHint(Text("The red mark goes; the card stays as the record, and your agent isn’t told."))
+                .accessibilityIdentifier("agent-dismiss:\(id)")
+            }
+            if let plan, !plan.dismissed.isEmpty {
+                HStack(spacing: 6) {
+                    Text(verbatim: plan.dismissed)
+                    if !plan.dismissedAt.isEmpty { Text(verbatim: plan.dismissedAt).monospacedDigit() }
+                }
+                .font(.caption).foregroundStyle(XbinColor.muted)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("agent-dismissed:\(id)")
+            }
+        }
+    }
+
+    @ViewBuilder private func reviewButton(_ card: DelegationWords.RequestCard, agent: WorkspaceAgentModel) -> some View {
+        Button {
+            AgentKeyboard.dismiss()
+            scene.review(isChangeSet ? .changeset(id) : .request(id))
+        } label: {
+            Text(verbatim: card.button).frame(maxWidth: .infinity, minHeight: buttonHeight)
+        }
+        .xbinSecondary()
+        .disabled(agent.unreachable)
+        // what it reviews, said: "Review: Approve a change to Note"
+        .accessibilityLabel(Text(verbatim: card.button.hasPrefix("Review") ? "Review: \(card.what.isEmpty ? card.head : card.what)" : "\(card.button): \(card.head)"))
+        .accessibilityHint(agent.unreachable ? Text("Approvals need a connection.") : Text("Opens xbin's own sheet. Nothing is allowed by this."))
+        .accessibilityIdentifier("agent-review:\(id)")
+        if agent.unreachable {
+            Text("Approvals need a connection.").font(.caption).foregroundStyle(XbinColor.muted)
+        }
     }
 
     private func card(_ agent: WorkspaceAgentModel) -> DelegationWords.RequestCard? {
         if isChangeSet { return agent.knownSets[id].map { DelegationWords.changeSetCard($0) } }
         return agent.known[id].map { DelegationWords.requestCard($0) }
+    }
+
+    /// A decided plan (applied, in part or whole): xbind's set as its lines,
+    /// with the agent's record of whether its person dismissed the failure
+    /// mark (D318) — nil for anything else.
+    private func decidedPlan(_ agent: WorkspaceAgentModel) -> AdminChangeSet? {
+        guard isChangeSet, let c = agent.knownSets[id], c.plan, c.state == .applied || c.state == .partial else { return nil }
+        return c
+    }
+
+    private func planCard(_ agent: WorkspaceAgentModel) -> PageWords.PlanCard? {
+        decidedPlan(agent).map { PageWords.planCard(lines: PageWords.lines(of: $0), dismissedMs: agent.pageCards[id]?.dismissedMs ?? 0) }
+    }
+
+    /// A decided plan's title — the agent's words.
+    private func planTitle(_ agent: WorkspaceAgentModel) -> String? {
+        guard let c = decidedPlan(agent), !c.title.isEmpty else { return nil }
+        return c.title
+    }
+
+    /// An end's request: allowed, and what came of it in the agent's record
+    /// (its `result`, D321) — nil until there is one.
+    private func outcome(_ agent: WorkspaceAgentModel) -> String? {
+        guard !isChangeSet, let r = agent.known[id], r.kind == .end, r.state == .approved || r.state == .used,
+              let result = agent.pageCards[id]?.result, !result.isEmpty else { return nil }
+        return result
+    }
+
+    /// When the agent's record is worth reading: a decided plan, an allowed end
+    /// — again with each move of the request ("" never).
+    private func pageKey(_ agent: WorkspaceAgentModel) -> String {
+        if let c = decidedPlan(agent) { return "plan:\(c.state.rawValue)" }
+        if !isChangeSet, let r = agent.known[id], r.kind == .end, r.state == .approved || r.state == .used { return "end:\(r.state.rawValue)" }
+        return ""
+    }
+
+    private func readPage(_ agent: WorkspaceAgentModel) async {
+        if let c = decidedPlan(agent) {
+            await agent.pageCard(ref: id, handle: c.session)
+            return
+        }
+        guard !isChangeSet, let r = agent.known[id], r.kind == .end, r.state == .approved || r.state == .used else { return }
+        // the agent writes what came of it once its call returned: read until it says, a little while
+        for attempt in 0..<10 {
+            if let c = await agent.pageCard(ref: id, handle: r.conversation, fresh: attempt > 0 || agent.pageCards[id] != nil), !c.result.isEmpty { return }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if Task.isCancelled { return }
+        }
+    }
+}
+
+/// A decided plan's lines on its card (the agent's page's, D318): each with
+/// its outcome — a glyph and a word in a tone, xbind's words for why it wasn't
+/// applied — and, while a line failed, went stale or was skipped and the
+/// person hasn't dismissed it, what to do next.
+struct AgentPlanLines: View {
+    let card: PageWords.PlanCard
+    let id: String
+
+    var body: some View {
+        if !card.lines.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(card.lines) { l in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(AgentReveal.attributed("\(l.n). \(l.text)", font: .callout)).fixedSize(horizontal: false, vertical: true)
+                        Label {
+                            Text(verbatim: l.word).font(.caption.weight(.semibold))
+                        } icon: {
+                            Image(systemName: AgentTone.symbol(l.glyph))
+                        }
+                        .foregroundStyle(l.tone.isEmpty ? XbinColor.muted : AgentTone.color(l.tone))
+                        if !l.picked.isEmpty { Text(verbatim: l.picked).font(.caption).foregroundStyle(XbinColor.muted) }
+                        if !l.note.isEmpty { Text(AgentReveal.attributed(l.note, font: .caption)).foregroundStyle(XbinColor.danger) }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("agent-plan-line:\(id):\(l.n)")
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        if !card.todo.isEmpty {
+            Text(verbatim: card.todo).font(.callout).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("agent-plan-todo:\(id)")
+        }
     }
 }
 
@@ -152,7 +302,14 @@ struct AgentSessionCard: View {
         let agent = workspace.agent
         let row = agent.sessionRows[id]
         let tilePath = row.map { $0.tile.isEmpty ? tileHint : $0.tile } ?? tileHint
-        let card = row.map { DelegationWords.sessionCard($0, tileName: agent.tileName(tilePath), harnessName: agent.harnessName($0.provider)) }
+        let card = row.map { r in
+            var c = DelegationWords.sessionCard(r, tileName: agent.tileName(tilePath), harnessName: agent.harnessName(r.provider))
+            // one the workspace agent ended itself (D321): the page's words, from its record — xbind's directory says only that it ended
+            if r.status == "ended" || r.status == "exited", r.endedBy != "restart", let a = agent.pageAgents[id], let w = PageWords.endedByAgent(a) {
+                (c.glyph, c.word, c.tone) = w
+            }
+            return c
+        }
         AgentCardFrame(tone: card?.tone ?? "") {
             let stacked = typeSize.isAccessibilitySize
             let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
@@ -198,5 +355,10 @@ struct AgentSessionCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agent-session:\(id)")
         .onAppear { agent.watchSession(id) }
+        // ended: was it the workspace agent's own doing? (its record says, D321)
+        .task(id: row.map { $0.status == "ended" || $0.status == "exited" ? "\($0.status):\($0.endedBy)" : "" } ?? "") {
+            guard let row, row.status == "ended" || row.status == "exited", row.endedBy != "restart" else { return }
+            await agent.pageAgent(session: id)
+        }
     }
 }

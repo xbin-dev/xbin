@@ -680,7 +680,13 @@ by the app**.
   [workspace-agent.md](/docs/workspace-agent.md) §In the xbin app); Open (Answer, when the session waits for the
   person) the app's own agent screen — which, for a session the agent
   started that waits for its person's sign-in, says so and offers their
-  saved sign-in (D267). **A tile's tree cannot describe a
+  saved sign-in (D267). A request of a kind the enum doesn't list — an end
+  of the person's sessions (D321) — is placed with `kind="call"`: the app
+  reads its kind from xbind and draws it as what it is. Beside xbind's
+  reading, the app reads the workspace agent's own record of the card (its
+  backend's `GET /ws/sessions/{id}/cards`, found by xbind's id; D325): what
+  came of an end, and whether its person dismissed a decided plan's failure
+  mark — **Dismiss** is the app's, on that card. **A tile's tree cannot describe a
   grant**: these two take no text, no state and no children, an id that
   isn't the person's draws nothing, and the app draws them only for the tile
   it shows as the person's workspace agent — anywhere else they are an inert

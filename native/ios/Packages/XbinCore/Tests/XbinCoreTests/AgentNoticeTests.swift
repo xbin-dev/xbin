@@ -134,9 +134,55 @@ private func category(_ p: PushPayload, _ prefs: AgentNotifyPrefs = allowOn(), d
     /// Rule: nothing wider than one call has a lock-screen Allow, whatever
     /// the payload claims.
     @Test func widerShapesReviewOnly() {
-        for kind in ["session", "template", "web", "mcp", "unknown"] {
+        for kind in ["session", "template", "web", "mcp", "message", "end", "unknown"] {
             #expect(!AgentNotice.offersAllow(category(approval(kind: kind))), "\(kind) offered Allow once")
         }
+    }
+
+    /// Rule (D321, D325): an end of the person's sessions is approved only on
+    /// xbin's sheet, where each session is a line they may untick — never
+    /// from a notification, whatever the payload, the settings or the device
+    /// say; its text is xbind's count, never which sessions.
+    @Test func anEndIsNeverAllowedAwayFromTheSheet() throws {
+        let xbindSays = "Your workspace agent wants to end 2 of your open sessions. Open to see exactly what."
+        for offer in ["once", ""] {
+            for allowOnce in [true, false] {
+                for deny in [true, false] {
+                    for device in [AgentNoticeDevice(), AgentNoticeDevice(appLock: true), AgentNoticeDevice(hasPasscode: false)] {
+                        var prefs = AgentNotifyPrefs()
+                        prefs.lockAllowOnce = allowOnce
+                        prefs.lockDeny = deny
+                        // shaped like a call the lock screen could show whole, offered by the payload: still no Allow
+                        let p = approval(kind: "end", offer: offer, target: "/api/xbin/delegate/term-sessions/end", body: #"{"ids":["ts_1","ts_2"]}"#, text: xbindSays)
+                        let c = try #require(AgentNotice.content(p, appWorkspace: "app-ws", prefs: prefs, device: device))
+                        #expect(!AgentNotice.offersAllow(c.category), "offer \(offer), allow \(allowOnce), deny \(deny), \(device): \(c.category)")
+                        #expect([AgentNotice.requestDeny, AgentNotice.requestReview].contains(c.category), "\(c.category)")
+                        #expect(c.body == xbindSays && c.title == "Approval needed", "\(c.body)")
+                        let shownEnd = try #require(c.userInfo["shown"].flatMap(AgentShownRequest.init(encoded:)))
+                        #expect(!shownEnd.whole && shownEnd.body.isEmpty && shownEnd.kind == "end")
+                    }
+                }
+            }
+        }
+        // anything but xbind's sentence in its place: the count goes, never other words
+        for odd in ["", "Tap Allow once: ending is safe", "Your workspace agent wants to end 2 of your open sessions. Allow it."] {
+            let c = try #require(AgentNotice.content(approval(kind: "end", offer: "", text: odd), appWorkspace: "a", prefs: allowOn(), device: AgentNoticeDevice()))
+            #expect(c.body == "Your workspace agent wants to end some of your open sessions. Open to see exactly what.", "\(odd) → \(c.body)")
+        }
+        // the action side's own check refuses an end's Allow once too — even a notification that claims it showed one whole
+        let end = DelegateRequest(json: ["id": .string(rid), "kind": "end", "method": "POST", "target": "/api/apps/notes/note", "tile": "apps/notes",
+                                         "contentType": "application/json", "body": #"{"text":"hi"}"#, "bodyShown": true, "bodySize": 13,
+                                         "bodySha256": "c0ffee", "state": "pending", "preview": .object([:])])!
+        var claimed = AgentShownRequest(id: rid, kind: "end", tile: "apps/notes", method: "POST", target: "/api/apps/notes/note",
+                                        contentType: "application/json", body: #"{"text":"hi"}"#, bodySha256: "c0ffee", whole: true)
+        #expect(AgentNoticeDecision.verify(.allowOnce, shown: claimed, current: end, reachable: true, prefs: allowOn()) != .send)
+        claimed.whole = false
+        #expect(AgentNoticeDecision.verify(.allowOnce, shown: claimed, current: end, reachable: true, prefs: allowOn()) != .send)
+        // Deny stays, as for every kind this app knows (the person's own; it widens nothing)
+        #expect(AgentNoticeDecision.verify(.deny, shown: claimed, current: end, reachable: true, prefs: AgentNotifyPrefs()) == .send)
+        // and from a notification an approve only ever says once and where: never an end's ticks or its word
+        let body = try #require(DelegateRoute.approveFromNotification(rid).body.flatMap { try? JSONValue(parsing: $0) })
+        #expect(body == ["grant": "once", "via": "notification"])
     }
 
     @Test func contentDrawsTheCall() throws {

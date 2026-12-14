@@ -5,9 +5,13 @@
 //
 //   node native/tools/delegation-words.mjs > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/delegation-words.json
 //   node native/tools/delegation-words.mjs --start-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/start-words.json
+//   node native/tools/delegation-words.mjs --end-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/end-words.json
 //
 // (the second: web/agent-start-words.js — the start the person picks, a
-// follow-up, a message, a Try again, the rows — for StartWords, D253)
+// follow-up, a message, a Try again, the rows — for StartWords, D253; the
+// third: an end of the person's sessions, web/agent-end-words.js, and the
+// agent's page's plan card and Dismiss, ws/words.js — EndWords, PageWords,
+// D325 — in a file of its own: the first is at the repository's 1 MiB cap)
 //
 // hack/delegation-words.test.mjs fails while the checked-in file differs.
 // Times are said in UTC here and in the Swift test.
@@ -19,6 +23,8 @@ const SW = await import(new URL('../../web/agent-start-words.js', import.meta.ur
 const { withSeenText } = SW; // how much of a start's brief was on screen (D252)
 const RW = await import(new URL('../../web/agent-row-words.js', import.meta.url).href); // what a row of Waiting for you decides (D266)
 const DW = await import(new URL('../../web/agent-decide-words.js', import.meta.url).href); // deny with words, several at once (D269)
+const { homeBody } = await import(new URL('../../web/agent-signins.js', import.meta.url).href); // a start's Home line (the sheet's Allow passes every body through it)
+const WS = await import(new URL('../../builtin-templates/agent/ws/words.js', import.meta.url).href); // the agent's page: a plan's lines, its Dismiss (D318; AgentPageCards.swift)
 
 export const NOW = Date.parse('2026-11-16T10:16:00Z');
 const t = (s) => `2026-11-16T${s}Z`;
@@ -58,6 +64,33 @@ const mcp = (o = {}) => ({ id: 'rq_mcp', user: 'ana', agent: 'xbin/wsagent', kin
   summary: 'You asked to clear the table.', state: 'pending', created: t('10:12:00'), expires: '2026-11-17T10:12:00Z',
   preview: { class: 'mcp', tile: 'apps/dice', server: 'apps/dice', serverName: 'Dice', tool: 'wipe', title: 'Wipe the table', description: 'Clears every die from the table.',
     readOnly: false, arguments: '{\n  "table": "main"\n}', standing: { tool: 'wipe on Dice — this tool again, with any arguments, without asking' } }, ...o });
+
+// an end of the person's sessions their agent asks for (D321, the app's since D325): xbind's preview names each session as
+// its listing does — a terminal says only when bytes last went through it, a coding agent whether it works or waits
+const endSess = {
+  t1: { id: 'ts_term1', tile: 'apps/note', kind: 'terminal', by: 'person', started: t('08:02:10'), lastIO: t('09:47:33') },
+  t2: { id: 'ts_term2', tile: 'apps/orders', kind: 'terminal', by: 'person', name: 'build watch', started: t('08:30:00'), lastIO: t('10:01:00') },
+  a1: { id: 'ts_cc1', tile: 'apps/orders', kind: 'agent', provider: 'claude', providerName: 'Claude Code', by: 'person', name: 'claude: export', started: t('09:00:00'), lastIO: t('09:58:12'), status: 'idle' },
+  a2: { id: 'ts_cx2', tile: 'apps/eui', kind: 'agent', provider: 'codex', providerName: 'Codex', by: 'another agent', started: t('09:10:00'), lastIO: t('10:15:59'), status: 'running', working: true },
+  a3: { id: 'ts_oc3', tile: 'apps/eui', kind: 'agent', provider: 'opencode', by: 'person', started: t('09:20:00'), status: 'waiting_permission', waits: true, pending: 1 },
+  a4: { id: 'ts_x4', tile: 'apps/x', kind: 'agent', by: 'person', started: '0001-01-01T00:00:00Z', lastIO: '' },
+  t5: { id: 'ts_term5', tile: 'apps/note', kind: 'terminal', by: 'person', name: 'build ‮watch​', started: t('07:00:00'), lastIO: t('07:01:00') },
+};
+const endBody = (ids, even) => JSON.stringify({ ids, ...(even ? { evenIfWorking: true } : {}) });
+const end = (sessions, o = {}, even = false) => ({ id: 'rq_end', user: 'ana', agent: 'xbin/wsagent', kind: 'end', method: 'POST', target: 'xbin/delegate/term-sessions/end',
+  tile: [...new Set(sessions.map((x) => x.tile))].length === 1 ? sessions[0].tile : '', contentType: 'application/json', body: endBody(sessions.map((x) => x.id), even), bodyShown: true,
+  bodySize: Buffer.byteLength(endBody(sessions.map((x) => x.id), even)), bodySha256: 'e1d0', summary: 'These have been idle all morning.', state: 'pending', session: 'h1',
+  created: t('10:11:00'), expires: '2026-11-17T10:11:00Z', preview: { class: 'act', end: { sessions, evenIfWorking: even, tiles: [...new Set(sessions.map((x) => x.tile))] } }, ...o });
+export const endRequests = [
+  end([endSess.t1, endSess.t2]),
+  end([endSess.t1], { id: 'rq_end_one' }),
+  end([endSess.a1], { id: 'rq_end_one_agent' }),
+  end([endSess.t2, endSess.a1, endSess.a2, endSess.a3, endSess.a4, endSess.t5], { id: 'rq_end_mixed', summary: 'Free a slot ‮for the start.' }, true),
+  end([endSess.t1, endSess.t2], { id: 'rq_end_approved', state: 'approved', grant: 'once', decided: t('10:14:00'), ticked: ['ts_term2'] }),
+  end([endSess.t1, endSess.t2], { id: 'rq_end_used', state: 'used', grant: 'once', decided: t('10:14:00'), ticked: ['ts_term2'] }),
+  end([endSess.t1, endSess.t2], { id: 'rq_end_denied', state: 'denied', decided: t('10:15:00') }),
+  { ...end([endSess.t1]), id: 'rq_end_bare', preview: { class: 'act' } },
+];
 
 export const requests = [
   call(),
@@ -752,9 +785,9 @@ for (const c of plans) {
     // after Apply: does the review close itself? — what was ticked, every line that can be, and a failure
     closes: [[ticks, 0], [every, 0], [every, every[0] || 0], [[], 0]].map(([chosen, failAt]) => { const json = decided(c, chosen, failAt); return { json, chosen, want: P.closesItself(json, chosen) }; }) });
 }
-for (const r of requests) {
+function requestVector(r) {
   const tl = W.tile(r);
-  out.requests.push({ json: r, tile: tl, level: W.levelWords(r.preview && r.preview.level), needTitle: W.needTitle(r), heading: W.heading(r), sends: W.sends(r), sendsAll: W.sends(r, true), undo: W.undoWords(r),
+  return { json: r, tile: tl, level: W.levelWords(r.preview && r.preview.level), needTitle: W.needTitle(r), heading: W.heading(r), sends: W.sends(r), sendsAll: W.sends(r, true), undo: W.undoWords(r),
     choices: W.grantChoices(r).map((c) => ({ id: c.id, label: c.label, text: c.text, wider: c.wider })),
     allow: ['once', 'call', 'tile'].map((c) => [W.allowLabel(r, c), W.allowSpoken(r, c)]),
     bodies: [W.approveBody(r, 'once'), W.approveBody(r, 'call'), W.approveBody(r, 'tile'), W.approveBody(r, 'call', 'hour'), W.approveBody(r, 'tile', 'always')],
@@ -764,8 +797,9 @@ for (const r of requests) {
     // the brief as the sheet draws it (D270): the box, clipped; xbin's standing lines under it; how much is on screen
     briefShown: r.kind === 'session' ? [false, true].map((all) => W.briefShown(W.sessionRows(r), all)) : null,
     net: r.kind === 'web' ? W.webRows(r) : r.kind === 'mcp' ? W.mcpRows(r) : null,
-    wider: W.widerWords(r), session: r.kind === 'session' ? { ...W.sessionRows(r), runs: W.sessionRows(r).signin?.offer ? offerWords(W.sessionRows(r).signin).runs : '', trustWhose: r.preview?.session?.signInTrust ? trustWords(r.preview.session.signInTrust, '', '', true).whose : '' } : null, settled: W.settled(r), asked: W.asked(r, NOW), card: W.requestCard(r, NOW) });
+    wider: W.widerWords(r), session: r.kind === 'session' ? { ...W.sessionRows(r), runs: W.sessionRows(r).signin?.offer ? offerWords(W.sessionRows(r).signin).runs : '', trustWhose: r.preview?.session?.signInTrust ? trustWords(r.preview.session.signInTrust, '', '', true).whose : '' } : null, settled: W.settled(r), asked: W.asked(r, NOW), card: W.requestCard(r, NOW) };
 }
+for (const r of requests) out.requests.push(requestVector(r));
 for (const c of changesets) {
   const ticks = W.initialTicks(c);
   out.changesets.push({ json: c, ticks, review: W.reviewWords(c, ticks), need: W.needChangeTitle(c), results: W.resultsWords(c), ended: W.endedWords(c), card: W.changeSetCard(c, NOW),
@@ -850,6 +884,62 @@ out.small = {
   ].map((state) => ({ state, prefs: W.netPrefs(state) })),
   standingNote: W.STANDING_NOTE, didNote: W.DID_NOTE, arm: W.CHOICES.armMs, duration: W.CHOICES.duration,
 };
+// ---- an end of the person's sessions (D321; web/agent-end-words.js — EndWords, the app's since D325) ----
+// Each end as the web's sheet draws it — its sessions, its title and heading, Allow's words for what is still ticked — and
+// what Allow sends for each state of the ticks, exactly as bx-agent-approve.js makes it (allowBase, end: the ids still
+// ticked, homeBody, sheetBody): every one ticked, the first unticked, only the last ticked, none (nothing to allow: no
+// body). A row of Waiting for you only denies it.
+const endSheetBody = (r, kept) => {
+  const ticked = W.endRows(r).filter((x) => !kept.includes(x.id)).map((x) => x.id);
+  if (!ticked.length) return null;
+  const base = { ...SW.allowBase(r, null, 'once', '', {}), end: ticked };
+  return SW.sheetBody(r, null, W.briefShown(W.sessionRows(r), false).text, homeBody(r, {}, base));
+};
+export const endWords = { now: new Date(NOW).toISOString() };
+// the end requests as every request of the corpus is checked (requestVector), and as rows of Needs you
+endWords.requests = endRequests.map(requestVector);
+endWords.needs = W.needs({ requests: endRequests, changesets: [] }, NOW).map((n) => ({ kind: n.kind, id: n.id, title: n.title, note: n.note }));
+endWords.end = {
+  knows: W.KNOWS_END, words: { ...W.END }, labels: [0, 1, 2, 5].map((n) => [n, W.endLabel(n)]),
+  cases: endRequests.map((r) => {
+    const ids = W.endRows(r).map((x) => x.id);
+    const states = [[], ids.slice(0, 1), ids.slice(0, -1), ids];
+    return { id: r.id, rows: W.endRows(r), title: W.endTitle(r), heading: W.heading(r),
+      ticks: states.map((kept) => { const ticked = ids.filter((x) => !kept.includes(x)); return { kept, ticked, label: W.endLabel(ticked.length), body: endSheetBody(r, kept) }; }),
+      rowAllow: RW.rowAllow(r), rowDeny: RW.rowDeny({ kind: 'request', review: true }, r) };
+  }),
+};
+
+// ---- the agent's page: a decided plan's lines and its Dismiss (D318; builtin-templates/agent/ws/words.js) ----
+// The backend's rows as GET /ws/sessions/{id}/cards answers them, and what requestCard makes of each: the lines with each
+// outcome, the failure mark (tone, glyph, todo) and Dismiss while a line failed, went stale or was skipped — until the
+// person dismissed it: then the quiet record with "Dismissed" and the time.
+const L = (n, result, o = {}) => ({ n, kind: 'tile.create', line: `Create the tile apps/p${n}`, ...(result ? { result } : {}), ...o });
+const plan = (id, lines, o = {}) => ({ id, kind: 'changeset', ref: `cs_${id}`, title: 'A plan', state: 'partial', lines, createdMs: NOW - 600000, decidedMs: NOW - 300000, ...o });
+const pageRows = [
+  plan(1, [L(1, 'applied'), L(2, 'applied')], { state: 'applied' }),
+  plan(2, [L(1, 'applied'), L(2, 'failed', { error: 'apps/p2 exists already' }), L(3, 'skipped')]),
+  plan(3, [L(1, 'applied'), L(2, 'failed', { error: 'apps/p2 exists already' }), L(3, 'skipped')], { dismissedMs: NOW - 60000 }),
+  plan(4, [L(1, 'stale', { error: 'it changed after you saw it' })]),
+  plan(5, [L(1, 'waiting', { waits: 'apps/dice to provide mcp' }), L(2, 'waiting'), L(3, 'asked'), L(4, 'lapsed', { error: 'it lapsed' }), L(5, 'cancelled', { error: 'cancelled by you' })], { state: 'applied' }),
+  plan(6, [L(1, '', { needsAdmin: true }), L(2, '', { blocked: true }), L(3, 'blocked'), L(4, 'rejected'), L(5, 'odd'), L(6, ''), { n: 7, kind: 'grant.add' }, L(8, 'applied', { picked: true })], { state: 'applied' }),
+  plan(7, [L(1, 'applied')], { dismissedMs: NOW - 60000, state: 'applied' }), // dismissed with nothing open: nothing to say
+  plan(8, [L(1, 'skipped')], { dismissedMs: 0 }),
+  plan(9, []),
+];
+endWords.page = {
+  words: { dismiss: WS.W.dismiss, dismissed: WS.W.dismissed, picked: WS.W.picked },
+  cases: pageRows.map((r) => { const c = WS.requestCard(r, NOW); return { json: r, lines: c.lines || [], glyph: c.glyph, tone: c.tone, todo: c.todo || '', dismiss: !!c.dismiss, dismissed: c.dismissed || '', dismissedAt: c.dismissedAt || '' }; }),
+  // a tile agent the workspace agent ended itself (session_end, D321): its card says so, with the time — the app's session
+  // card (drawn from xbind's directory, which says only that it ended) takes these words from the agent's record
+  agents: [
+    { id: 1, session: 'ts-a1', tile: 'apps/orders', harness: 'claude', status: 'ended', endedBy: 'agent', endedMs: NOW - 120000 },
+    { id: 2, session: 'ts-a2', tile: 'apps/orders', harness: 'claude', status: 'ended', endedBy: 'agent' },
+    { id: 3, session: 'ts-a3', tile: 'apps/orders', harness: 'claude', status: 'ended' },
+    { id: 4, session: 'ts-a4', tile: 'apps/orders', harness: 'claude', status: 'idle', endedBy: 'agent', endedMs: NOW - 120000 },
+  ].map((a) => { const c = WS.agentCard(a, NOW); return { json: a, glyph: c.glyph, word: c.word, tone: c.tone }; }),
+};
+
 // ---- the app's Debug demo (-XbinAgentDemo <state>, native/AGENTS.md): the same corpus, as xbind would answer it ----
 //
 //   node native/tools/delegation-words.mjs --demo-swift > native/ios/App/Model/AgentDemoData.swift
@@ -926,6 +1016,7 @@ export function demoSwift() {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  process.stdout.write(process.argv.includes('--demo-swift') ? demoSwift() : `${JSON.stringify(process.argv.includes('--start-words') ? startWords : out, null, 1)}\n`);
+  const which = process.argv.includes('--start-words') ? startWords : process.argv.includes('--end-words') ? endWords : out;
+  process.stdout.write(process.argv.includes('--demo-swift') ? demoSwift() : `${JSON.stringify(which, null, 1)}\n`);
 }
 export default out;

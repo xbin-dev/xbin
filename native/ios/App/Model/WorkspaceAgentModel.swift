@@ -556,6 +556,97 @@ final class WorkspaceAgentModel {
         }
     }
 
+    // MARK: The agent's own record of its cards (D325; XbinCore AgentPageCards.swift)
+
+    /// The agent's backend's row for a card, by xbind's id: what came of a
+    /// request (an end's which ended, which were kept) and when its person
+    /// dismissed a plan's failure mark — added to a card drawn from xbind's
+    /// own reading, never in its place.
+    private(set) var pageCards: [String: PageCard] = [:]
+    @ObservationIgnored private var pageSessions: [PageSession]?
+    @ObservationIgnored private var pageRead: Set<Int> = []
+    /// Ids looked for and not found: not looked for again until a fresh read.
+    @ObservationIgnored private var pageMissed: Set<String> = []
+
+    /// The agent's row for xbind's `ref`, filed by the conversation whose
+    /// handle xbind recorded (`handle`) — looked for there first, then in the
+    /// others (``PageCards/lookOrder``), once; `fresh`: read again (what came
+    /// of it may be newer, or it was filed since).
+    @discardableResult
+    func pageCard(ref: String, handle: String, fresh: Bool = false) async -> PageCard? {
+        let holder = holderPath
+        guard !holder.isEmpty, DelegateID.isRequest(ref) else { return nil }
+        if let c = pageCards[ref] {
+            if fresh { await readPageCards(holder, c.conversation) }
+            return pageCards[ref]
+        }
+        if !fresh, pageMissed.contains(ref) { return nil }
+        if pageSessions == nil || fresh {
+            guard let list = PageRoute.sessions(holder: holder), let j = await get(list) else { return nil }
+            pageSessions = PageCards.sessions(j)
+        }
+        for conv in PageCards.lookOrder(pageSessions ?? [], handle: handle) where fresh || !pageRead.contains(conv) {
+            await readPageCards(holder, conv)
+            if let c = pageCards[ref] { pageMissed.remove(ref); return c }
+        }
+        pageMissed.insert(ref)
+        return nil
+    }
+
+    private func readPageCards(_ holder: String, _ conversation: Int) async {
+        guard let req = PageRoute.cards(holder: holder, conversation: conversation), let j = await get(req) else { return }
+        pageRead.insert(conversation)
+        for c in PageCards.cards(j, conversation: conversation) where pageCards[c.ref] != c { pageCards[c.ref] = c }
+        for a in PageCards.agents(j) where pageAgents[a.session] != a { pageAgents[a.session] = a }
+    }
+
+    /// The agent's record of the tile agents it started, by xbind's session
+    /// id — read with its conversations' cards (D321: one it ended itself).
+    private(set) var pageAgents: [String: PageAgent] = [:]
+    @ObservationIgnored private var pageAgentMissed: Set<String> = []
+
+    /// The record of tile agent `session`, which xbind's directory says ended:
+    /// whether the workspace agent ended it — from the cards read already,
+    /// else looked for once in its conversations (no handle to go by).
+    @discardableResult
+    func pageAgent(session: String) async -> PageAgent? {
+        if let a = pageAgents[session], a.status == "ended" { return a }
+        let holder = holderPath
+        guard !holder.isEmpty, !pageAgentMissed.contains(session) else { return pageAgents[session] }
+        pageAgentMissed.insert(session)
+        if pageSessions == nil {
+            guard let list = PageRoute.sessions(holder: holder), let j = await get(list) else { return nil }
+            pageSessions = PageCards.sessions(j)
+        }
+        // (a conversation read already is read again: the end is newer than that read)
+        for conv in PageCards.lookOrder(pageSessions ?? [], handle: "") {
+            await readPageCards(holder, conv)
+            if let a = pageAgents[session], a.status == "ended" { return a }
+        }
+        return pageAgents[session]
+    }
+
+    /// The person's Dismiss of a decided card's failure mark (D318): kept by
+    /// the agent's backend, so the card is quiet on every device — the agent
+    /// isn't told, and xbind's records stay as they were. nil: done; else why
+    /// not, in the backend's words (the web page's fallback when it says none).
+    func dismiss(_ card: PageCard) async -> String? {
+        guard let req = PageRoute.dismiss(holder: holderPath, card) else { return "It could not be dismissed." }
+        do {
+            let r = try await send(req)
+            unreachable = false
+            let j = try? r.json()
+            guard r.isSuccess else { return j?["error"]?.stringValue ?? "It could not be dismissed." }
+            var c = card
+            c.dismissedMs = j?["dismissedMs"]?.intValue ?? Int64(Date().timeIntervalSince1970 * 1000)
+            pageCards[card.ref] = c
+            return nil
+        } catch {
+            unreachable = true
+            return "It could not be dismissed: xbin can't be reached."
+        }
+    }
+
     /// What the workspace agent's card shows of this workspace (D241,
     /// AgentLiveActivity's `picture`): an agent that may act, paused, what
     /// waits, the tile agents it started that are working — counts only.

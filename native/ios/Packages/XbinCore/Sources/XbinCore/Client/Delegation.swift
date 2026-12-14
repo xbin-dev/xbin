@@ -132,9 +132,12 @@ public enum DelegateTime {
 public struct DelegateRequest: Sendable, Equatable, Identifiable {
     /// `web` and `mcp`: a web page and an MCP tool (D239). `message`: a
     /// text to a tile agent that acts without asking (D250; shown and
-    /// decided here since D253). `unknown`: a kind this app doesn't know (a
-    /// newer xbind's) — never decided here, as a state it doesn't know isn't.
-    public enum Kind: String, Sendable { case call, session, template, web, mcp, message, unknown }
+    /// decided here since D253). `end`: ending sessions of the person's that
+    /// their agent didn't open (D321; the app's since D325) — each session a
+    /// line the person may untick (``EndWords``). `unknown`: a kind this app
+    /// doesn't know (a newer xbind's) — never decided here, as a state it
+    /// doesn't know isn't.
+    public enum Kind: String, Sendable { case call, session, template, web, mcp, message, end, unknown }
     /// `failed`: a start that was approved and didn't open (D250 review
     /// L3) — tried again from the sheet where `failureRetry` says so.
     /// `unknown`: a state this app doesn't know (a newer xbind's) — never
@@ -193,10 +196,15 @@ public struct DelegateRequest: Sendable, Equatable, Identifiable {
     /// handle; "" unknown): consecutive requests of one share a header in
     /// Needs you (D269) — never a turn, which xbind doesn't record.
     public var conversation: String
+    /// An end's sessions its person left ticked when they approved it
+    /// (xbind's `ticked`, D321): empty while it waits, and where they left
+    /// every one ticked.
+    public var ticked: [String]
 
     public init?(json: JSONValue?) {
         guard let json, let id = json["id"]?.stringValue, !id.isEmpty else { return nil }
         self.id = id
+        ticked = (json["ticked"]?.arrayValue ?? []).compactMap(\.stringValue)
         kind = Kind(rawValue: json["kind"]?.stringValue ?? "call") ?? .unknown // (a request from before kinds was a call)
         method = json["method"]?.stringValue ?? ""
         target = json["target"]?.stringValue ?? ""
@@ -448,10 +456,15 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
     public var note: String
     /// The agent that proposed it ("" for a set xbind made: an undo).
     public var agent: String
+    /// The agent's conversation that proposed it (xbind's `session`, its
+    /// handle; "" unknown): where the agent's own record of it is looked
+    /// for first (``PageCards/lookOrder(_:handle:)``).
+    public var session: String
 
     public init?(json: JSONValue?) {
         guard let json, let id = json["id"]?.stringValue, !id.isEmpty else { return nil }
         self.id = id
+        session = json["session"]?.stringValue ?? ""
         title = json["title"]?.stringValue ?? ""
         undoOf = json["undoOf"]?.stringValue ?? ""
         state = State(rawValue: json["state"]?.stringValue ?? "") ?? .unknown
@@ -755,6 +768,9 @@ public enum DelegateOutcome: Sendable, Equatable {
         if r.status == 409, j["reload"]?.boolValue == true || j["changed"]?.boolValue == true {
             return .changed(what: j["changed"]?.stringValue ?? "", message: j["error"]?.stringValue ?? "It changed since your sheet showed it")
         }
+        // it still waits, and needs a look where all of it is shown (409 {review: true}: a notification's action, an
+        // end decided by a client that can't draw its sessions) — xbind's words, never "no longer waits"
+        if r.status == 409, j["review"]?.boolValue == true { return .failed(msg) }
         if r.status == 409 || r.status == 404 { return .gone(msg) }
         return .failed(msg)
     }

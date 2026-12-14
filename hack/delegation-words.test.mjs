@@ -22,6 +22,13 @@ test('the start words vectors are what agent-start-words.js says now', async () 
     'run: node native/tools/delegation-words.mjs --start-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/start-words.json');
 });
 
+test('the end words vectors are what agent-end-words.js and the page\'s ws/words.js say now', async () => {
+  const { endWords } = await import('../native/tools/delegation-words.mjs');
+  const file = new URL('../native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/end-words.json', import.meta.url);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), JSON.parse(JSON.stringify(endWords)),
+    'run: node native/tools/delegation-words.mjs --end-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/end-words.json');
+});
+
 test("the app's Debug demo data is that corpus, as generated now", async () => {
   const { demoSwift } = await import('../native/tools/delegation-words.mjs');
   const file = new URL('../native/ios/App/Model/AgentDemoData.swift', import.meta.url);

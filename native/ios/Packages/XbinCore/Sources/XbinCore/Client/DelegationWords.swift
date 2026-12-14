@@ -207,6 +207,7 @@ public enum DelegationWords {
         case .template: return "Create a tile"
         case .call: return "Approve a change to \(t)"
         case .message: return "Send a message to \(messageAgent(r)) in \(messageTile(r))"
+        case .end: return EndWords.title(r)
         case .web, .mcp, .unknown: return netNeedTitle(r)
         }
     }
@@ -229,6 +230,7 @@ public enum DelegationWords {
         case .template: return ApprovalHeading(before: "Your agent wants to create a tile", strong: "", after: "")
         case .call: return ApprovalHeading(before: "Your agent wants to change something in ", strong: t, after: "")
         case .message: return ApprovalHeading(before: "Send this message to the \(messageAgent(r)) session in ", strong: messageTile(r), after: "?")
+        case .end: return EndWords.heading(r)
         case .web, .mcp, .unknown: return netHeading(r)
         }
     }
@@ -351,6 +353,7 @@ public enum DelegationWords {
         switch r.kind {
         case .session: return "Start" // whatever its mode: the mode is a fact the sheet states (D251)
         case .message: return "Send" // exactly that text, once (D250)
+        case .end: return EndWords.label(EndWords.rows(r).count) // (the sheet's follows its ticks: EndWords.label)
         case .template: return "Create the tile"
         case .web, .mcp, .unknown: return netAllowLabel(r, choice: choice)
         case .call:
@@ -401,6 +404,9 @@ public enum DelegationWords {
         }
         if r.kind == .session, let onScreen { o = StartWords.withSeenText(o, onScreen: onScreen) }
         let tool = r.kind == .mcp && choice == .tool // an MCP tool: always, this tool (D239)
+        // an end's (D321): the approve says its sheet showed each session it ends; the sheet adds the ones left ticked
+        // (EndWords.approveBody)
+        if r.kind == .end, !tool { return ["grant": "once", "knows": .array([.string(EndWords.knowsEnd)])] }
         if !tool, r.kind != .call || choice == .once {
             o["grant"] = "once"
             return .object(o)

@@ -1318,6 +1318,13 @@ messages short, long (Send once its end was in view) and clipped (Show all
 first) — the demo holds Send to all of the text as xbind does —, Send from a
 Needs you row, Try again; `test05Gallery` shoots each, light and dark
 (`followups-<light|dark>-NN-<what>.png`).
+`XbinWorkspaceAgentEndTests` (D325; `XBIN_E2E_WSAGENT=1`): two terminals
+opened on apps/note through `/ws/term`, the scripted model's `session_end`
+→ Needs you's row → the end's sheet (both ticked, one unticked, none) →
+"End 1 session" ends exactly that one (xbind's directory, its `ticked`) and
+the card says "1 ended, 1 not"; a plan whose second tile was made by hand
+first → its card's failure mark and Dismiss → "Dismissed" and the time,
+kept across a relaunch; light and dark (`wsend-…`, `wsdismiss-…`).
 `XbinAgentReviewTests` (D210) make apps/welcome a git repo (snapshot
 diffs need one), have the fake agent's `run:` write 31 files and 12 000
 lines, and review the turn on the Agent screen: the card folded, its first
@@ -1603,6 +1610,14 @@ plans/wsagent/ux.md):
   to it by `start-words.json` (`node native/tools/delegation-words.mjs
   --start-words > …/Resources/start-words.json`): each start of the corpus
   played step by step through the pickers, as the web's sheet plays it.
+  **`DelegationEndWords.swift`** (`EndWords`, D325) ports
+  `web/agent-end-words.js` and what the end's sheet sends;
+  **`AgentPageCards.swift`** (`PageCards`,
+  `PageRoute`, `PageWords`) reads the agent's own record of its cards —
+  an end's result, a plan's Dismiss, a tile agent it ended — and ports
+  ws/words.js's planLines and Dismiss — both held by `end-words.json`
+  (`node native/tools/delegation-words.mjs --end-words > …/Resources/end-words.json`;
+  a file of its own: delegation-words.json is at the repository's 1 MiB cap).
 - **`App/Model/WorkspaceAgentModel.swift`** (`workspace.agent`) — the state,
   the requests and change sets that wait, the standing approvals; read with
   the device's session, refreshed by the `delegate` events. Every grant
