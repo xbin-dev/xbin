@@ -260,16 +260,24 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
                 conversation.swipeDown(velocity: .slow)
                 _ = e.until(1) { false }
             }
-            if !(request.exists && request.isHittable && card.exists) {
+            if !(request.exists && request.isHittable) {
                 print("xbin-e2e: quiet cards not reached:\n\(e.app.debugDescription)")
                 shot("not-reached")
             }
             XCTAssertTrue(request.exists && request.isHittable, "the decided request of the summarised turn is on screen")
             XCTAssertFalse(e.app.buttons["agent-review:\(done)"].exists, "decided: nothing to review")
             shot("quiet-cards")
-            // …and down to the tile agent's card of the same summarised turn
-            for _ in 0..<6 where !(card.exists && card.isHittable) {
-                conversation.swipeUp(velocity: .slow)
+            // …and down to the tile agent's card of the same summarised turn, wholly above the message box
+            let box = e.wsComposer
+            let whole = { card.exists && card.isHittable && (!box.exists || card.frame.maxY <= box.frame.minY - 4) }
+            for _ in 0..<8 where !whole() {
+                if card.exists, !card.frame.isEmpty, box.exists, card.frame.maxY > box.frame.minY {
+                    // (just under the box: a short drag, not a flick past it)
+                    let from = conversation.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                    from.press(forDuration: 0.05, thenDragTo: conversation.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
+                } else {
+                    conversation.swipeUp(velocity: .slow)
+                }
                 _ = e.until(1) { false }
             }
             XCTAssertTrue(card.exists && card.isHittable, "the finished tile agent's card of the summarised turn is on screen")
