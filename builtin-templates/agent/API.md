@@ -1784,8 +1784,17 @@ read cut off by its asker (a page that closed) is not cached. The stages:
    `memory` model, and leave the window (`compacted`). The summarizer is shown
    the pinned task (not to restate it: requests appear in what it folds only as
    `[a request — pinned verbatim]`), the prior summary and the turns with their
-   tool calls. Each summary is kept (`summaries`, searched by `recall`);
-   `runs.summary` is the latest.
+   tool calls — then xbin's own lines of where things stand (D329): for each
+   request whose turns it folds (or that are still in the window), the reply
+   that ended the agent's turn on it, saying when that reply stays word for
+   word after the summary, or that the next request came first, or that
+   there is no reply yet; in workspace mode, each request to the person filed
+   by then, with what came of it as the conversation was told (or its
+   state). The summarizer folds only the oldest turns, so without them it
+   can't know what the kept ones resolved. The same lines are written under
+   its summary, after a line saying they outrank it where they differ. Each
+   summary is kept (`summaries`, searched by `recall`); `runs.summary` is
+   the latest.
 
 The journal's `compaction` step says what happened: `{messages?,
 summaryTokens?, masked?, savedTokens?, budget, budgetFrom, promptTokens,
