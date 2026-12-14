@@ -754,7 +754,9 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   reads. Its Stop, like this tab's, takes the messages held for the turn's
   end back into the box before it cancels. A start xbind refuses — a limit
   on open sessions says which, whose and what to do (D320) — and a start
-  that failed (D315) are shown whole and selectable, once; a session that
+  that failed (D315) are shown whole and selectable, once — with nobody
+  sending a message too, from the session's last status (`why`, D329: how
+  the coding agent's process ended and what it wrote); a session that
   ended (here, elsewhere, or by your workspace agent) leaves the tab in its
   ended state with why where the session said why.
 - **The agent note** (D301): while one of the viewer's own coding-agent
