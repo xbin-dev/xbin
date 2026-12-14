@@ -460,7 +460,12 @@ func (ag *Agent) wsDecide(ctx context.Context, s *wsSession, r *wsReq, xr wsRequ
 		case errors.As(err, &de) && errors.Is(err, xbin.ErrStartFailed):
 			// approved and made, and the session didn't open — not the agent's doing, never a lapse (D250). xbind's
 			// sentence says it was approved and didn't start: that is said once, then its why, then what to do (D329)
-			outcome = how + ", but the tile agent didn't start: " + wsStartFailSaid(wsRefusal(err)) + "."
+			why := wsStartFailSaid(wsRefusal(err))
+			outcome = how + ", but the tile agent didn't start: " + why + "."
+			// the card's own head says it was approved and didn't start (ws/words.js), so its result is the why alone
+			// — the page and the app said it twice, and 240 characters cut what the coding agent wrote before its
+			// cause (xbind's sentence quotes the agent's first line after some 200)
+			done.Result = clip(wsPlain(why), 480)
 			if de.Retry {
 				state = wsReqRetry
 			}

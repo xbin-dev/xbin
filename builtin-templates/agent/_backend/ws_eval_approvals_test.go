@@ -317,8 +317,10 @@ func TestWsEvalApprovalFailedStartTriedAgain(t *testing.T) {
 		!strings.Contains(up[0], "Read what the coding agent wrote last — it usually names the cause (a file, a sign-in, a setting); tell your person exactly that in a sentence, without guessing whose fault it is, and say it can be tried again from the card once that is fixed.") {
 		t.Fatalf("the failure's update says it once (%d), with what to do: %q", n, up[0])
 	}
-	if r, _ := fx.ag.db.wsReq(1); r.State != wsReqRetry {
-		t.Fatalf("the request's state: %s", r.State)
+	// the card's own head says "Approved, but the tile agent didn't start": its result is the why alone, or the
+	// page and the app say it twice (seen on the brief card, 2026-12-14)
+	if r, _ := fx.ag.db.wsReq(1); r.State != wsReqRetry || r.Result != "the tile's sandbox didn't start" {
+		t.Fatalf("the request: state %s, result %q — want %s and the why alone", r.State, r.Result, wsReqRetry)
 	}
 	fx.x.retry(req.ID)
 	fx.notify(t)
