@@ -28,10 +28,20 @@ tile tracks `$` per backend alongside token counts. `GET /metrics` renders the
 same counters in Prometheus text format — bind it into a prometheus-viewer tile
 via the `metrics` interface (service `prometheus`).
 
-**Reliability.** Transient upstream failures (`429`, `5xx`) are retried with
-jittered backoff (honoring `Retry-After`) while nothing has been sent to the
-caller yet, so a rate-limit blip doesn't surface as an error. Streaming is
-unaffected (retries happen before the first byte).
+**Reliability.** Transient upstream failures are retried while nothing has
+been sent to the caller yet, so a rate-limit blip doesn't surface as an
+error; streaming is unaffected (retries happen before the first byte). A
+short-term rate limit — a `429`, or a `503`/`529` with `Retry-After`, whose
+body doesn't say a used-up quota or balance — is held and the call made
+again for up to 180 s in all, by the rule xbind's LLM connector holds calls
+by (D333, [/docs/llm.md](/docs/llm.md)): after the wait the refusal states
+(`Retry-After`, `retry-after-ms`, `x-ratelimit-reset-*`), else 1, 2, 4, 8,
+15, then 30 s; a stated wait past the 180 s is not waited for — the refusal
+is answered at once, as it came. Other `5xx` and transport failures are
+retried three times, backing off from 0.4 s (or after their `Retry-After`).
+An answer that came after a retry carries `X-XBin-LLM-Held: <ms>;
+tries=<n>`: how long the call waited, and how many times the upstream was
+asked.
 
 ## Partitioned callers
 
