@@ -6230,9 +6230,12 @@ here: cut from the old end, never reword.
     it with `live` on `card` and `toolcard`; the view puts it where the
     page's `liveOf` does. The app's own cards wear it by one line each
     (a request that waits, a tile agent working or waiting, the docked
-    request, Home's agent row while something waits); their frames paint
-    the surface over the tint, so there the rule alone shows — a follow-up
-    for their owner is to read `xbinLiveMark` in `AgentCardFrame`.
+    request, Home's agent row while something waits). `AgentCardFrame`
+    pads itself 4 points above and below and paints the surface inside, so
+    on those cards the line sits 4 points above the card and the `needs`
+    tint shows as a band above and below it (seen on the simulator) — a
+    follow-up for their owner: the mark inside the padding, or the frame
+    reading `xbinLiveMark` for its fill.
   - **The bar's tile agents, Show in conversation.** A toolbar button
     ("1 needs you, 2 working": the strip's words, now `ws/words.js`
     `agentsSaid` for both — words without a glyph: a bar draws a button
@@ -6243,7 +6246,9 @@ here: cut from the old end, never reword.
     is keyed `agent-<id>` for that.
   - **Slash commands (D316).** The page's offer and handlers
     (`ws/commands.js`) with the kit's rules, through the composer's `slash`;
-    what a command came to is a notice at the conversation's end.
+    what a command came to is a notice at the conversation's end, and the
+    conversation goes there — the page draws /help by its composer; a reader
+    scrolled up in the app saw nothing (the UI test caught it).
   - **The "opened" signal (D317).** The app keeps the runtime while the
     agent's container is closed and sets its visibility; each hidden →
     visible sends `PUT /ws/prefs {lastSession}` (`store.opened()`), once an
