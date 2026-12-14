@@ -828,6 +828,8 @@ test('D324: slash commands in the composer — xbin\'s own, run by the view, nev
   assert.ok(slash.every((s) => s.description.startsWith('xbin: ')), 'each says it is xbin\'s (the primitive has no chip)');
   assert.ok(!slash.some((s) => s.description.includes('·')));
   const help = find(r.snapshots.help, { t: 'notice', p: { title: 'Commands here' } });
+  const jumps = (t) => Number(String(find(t, { t: 'transcript' }).p.scrollTo || '').split('#')[1] || 0);
+  assert.ok(jumps(r.snapshots.help) > jumps(r.snapshots.menu), 'the conversation goes to its end, where what a command said is');
   assert.ok(help && /\/clear \(or \/new\)/.test(help.p.text) && /sent as it is/.test(help.p.text), '/help drawn here, a line each, with how to send a line as it is');
   assert.equal(find(r.snapshots.help, { t: 'composer' }).p.value, '', 'the box is emptied');
   assert.equal(sent(r, 'POST', /\/runs\/1\/message$/).length, 0, 'nothing went to the model');

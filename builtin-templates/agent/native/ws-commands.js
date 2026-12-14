@@ -14,6 +14,7 @@
 import { html, nothing } from '/vendor/xb-native.js';
 import { offer, run } from '../ws/commands.js';
 import { loadKit } from '../model/commands.js';
+import { jump } from './win.js';
 
 let K = null;
 let st = null;
@@ -27,7 +28,8 @@ export function bind(store, repaint) {
 }
 
 // what the last command came to: {text, tone: '' | 'ok' | 'bad', help?: {title, lines}} — gone after a while, or at the
-// next send
+// next send. It is drawn at the conversation's end, and the conversation goes there (a reader scrolled up would not see
+// it: the page draws /help by the composer, where the person is)
 const said = { text: '', tone: '', help: null };
 let saidT = null;
 function say(text, tone = '', help = null) {
@@ -35,6 +37,7 @@ function say(text, tone = '', help = null) {
   clearTimeout(saidT);
   saidT = setTimeout(() => { Object.assign(said, { text: '', tone: '', help: null }); paint(); }, help ? 30000 : 8000);
   paint();
+  try { jump(); } catch { /* no conversation in view */ }
 }
 /** forget(): what a command said goes (a message was sent). */
 export function forget() { if (said.text || said.help) { Object.assign(said, { text: '', tone: '', help: null }); clearTimeout(saidT); } }
