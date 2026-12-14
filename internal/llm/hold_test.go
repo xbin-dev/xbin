@@ -727,3 +727,60 @@ func TestHoldSetting(t *testing.T) {
 	}
 	h.must(200, pOwner, "PUT", "/llm/config", map[string]any{"rateLimitHold": 45}) // sent back as it is
 }
+
+// panicWriter is a client whose answer can't be written: WriteHeader panics,
+// as a handler's writer may (net/http recovers a handler's panic per request).
+type panicWriter struct{ h http.Header }
+
+func (w *panicWriter) Header() http.Header       { return w.h }
+func (w *panicWriter) Write([]byte) (int, error) { panic("the client's writer broke") }
+func (w *panicWriter) WriteHeader(int)           { panic("the client's writer broke") }
+
+// covers D333 — a probe that never says what it met (its relay panicked)
+// does not leave the gate shut on it: its place passes to the next waiting
+// call. Without that every later call of the model waited out its whole
+// budget, for good.
+func TestHoldProbeThatNeverReports(t *testing.T) {
+	clock := &fakeHoldClock{t: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)}
+	var asked atomic.Int64
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if asked.Add(1) == 1 {
+			refuse429(w, "2")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"x","choices":[{"message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`))
+	}))
+	t.Cleanup(up.Close)
+	p := NewProxy(nil)
+	p.Clock, p.Jitter = clock, func() float64 { return 0 }
+	call := func(w http.ResponseWriter) Outcome {
+		return p.Relay(context.Background(), w, Call{Target: Target{Name: "main", BaseURL: up.URL}, Path: "/v1/chat/completions", Body: []byte(`{"model":"gpt-5"}`),
+			Sink: usageSink, Hold: &Hold{Budget: 180 * time.Second, Model: "gpt-5"}})
+	}
+	panicked := make(chan any, 1)
+	go func() { // the earliest call: refused, held, then the probe — whose answer can't be written
+		defer func() { panicked <- recover() }()
+		call(&panicWriter{h: http.Header{}})
+	}()
+	until(t, "the first call is held", func() bool { return clock.armed() == 1 })
+	second := make(chan Outcome, 1)
+	rec := httptest.NewRecorder()
+	go func() { second <- call(rec) }()
+	until(t, "the second call waits at the gate", func() bool { return clock.armed() == 2 })
+	clock.advance(2 * time.Second)
+	if r := <-panicked; r == nil {
+		t.Fatal("the probe's relay didn't panic: the test proves nothing")
+	}
+	select {
+	case out := <-second:
+		if out.Status != 200 || rec.Code != 200 || out.Held != 2*time.Second {
+			t.Fatalf("the next call after a probe that never reported: %+v (answer %d)", out, rec.Code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the gate stayed shut on a probe that never reported: %+v", p.Holds())
+	}
+	if h := p.Holds(); len(h) != 0 {
+		t.Fatalf("the gate after it: %+v", h)
+	}
+}

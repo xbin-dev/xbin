@@ -88,7 +88,16 @@ func (p *Proxy) jitter() float64 {
 func (p *Proxy) relayHeld(ctx context.Context, w http.ResponseWriter, c Call) Outcome {
 	clock := p.clock()
 	g, seq := p.gates.join(c.Target, c.Hold.Model, clock.Now())
-	defer func() { p.gates.leave(g, clock.Now()) }()
+	// probing: this call is the gate's probe and has not said yet what it met. A probe that never says — a panic
+	// below it, which net/http recovers per request — would leave the gate shut on it for good: every later call
+	// of the model would wait out its whole budget. Its place passes on instead.
+	probing := false
+	defer func() {
+		if probing {
+			p.gates.abandoned(g, clock.Now())
+		}
+		p.gates.leave(g, clock.Now())
+	}()
 	deadline := clock.Now().Add(max(c.Hold.Budget, 0))
 	held, tries := max(c.Hold.Held, 0), 0
 	call := c
@@ -121,6 +130,7 @@ func (p *Proxy) relayHeld(ctx context.Context, w http.ResponseWriter, c Call) Ou
 			return out
 		}
 		probe := pass == passProbe
+		probing = probe
 		tries++
 		say()
 		var throttled, refused bool // held on a refusal; refused, and the refusal answered
@@ -130,7 +140,9 @@ func (p *Proxy) relayHeld(ctx context.Context, w http.ResponseWriter, c Call) Ou
 			}
 			now := clock.Now()
 			stated, ok := sdkllm.RetryAfter(h, now)
-			if !p.gates.refusal(g, probe, stated, ok, p.jitter(), now, deadline) {
+			held := p.gates.refusal(g, probe, stated, ok, p.jitter(), now, deadline)
+			probing = false // (refusal took the probe's place back, held or not)
+			if !held {
 				refused = true
 				return false // not waited for: answered as it came (its Retry-After passed on)
 			}
@@ -142,6 +154,7 @@ func (p *Proxy) relayHeld(ctx context.Context, w http.ResponseWriter, c Call) Ou
 			continue // held: back to the gate
 		}
 		if probe && !refused { // (a refused probe's place has passed on: refusal)
+			probing = false
 			if out.Canceled && !out.Upstream {
 				p.gates.abandoned(g, clock.Now()) // it learnt nothing: the next waiting call goes in its place
 			} else {
