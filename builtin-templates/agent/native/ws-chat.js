@@ -32,7 +32,7 @@ import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ui, ctx, fail } from './ui.js';
 import { isOpen, setOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl } from './blocks.js';
 import { winOf, more, anchors, scrolled, edge, pillOf, jump } from './win.js';
-import { W, aboutOf, aboutLabel, agentCard, requestCard, briefCard, refusalCard, possessive, compactedLine, summarisedLine } from '../ws/words.js';
+import { W, aboutOf, aboutLabel, agentCard, requestCard, briefCard, refusalCard, possessive, summarisedLine, compactedFrom } from '../ws/words.js';
 import { UPDATES } from '../ws/place.js';
 import * as dock from '../ws/dock.js';
 import { reviewable } from '../ws/store.js';
@@ -349,20 +349,28 @@ function stepTpl(b) {
   return text ? html`<step glyph="•" tone="muted" text=${text}/>` : nothing;
 }
 
-// compactionTpl: where a compaction happened — after how long, when idleness did it (D317) — and, on a view that keeps
-// the summarised turns (D322, the app drawing `muted`), what that means for the reader, with the summary itself folded
-// under the line ("Show the summary": the view's `summaries`, by the step's id), as markdown, never as a message
+// compactionTpl: where a compaction happened and why (D332) — the budget, with what was in use of it and the budget
+// written into the line (the step draws text alone); a rest, after how long (D317) and where that time is set; a
+// person's request — and, on a view that keeps the summarised turns (D322, the app drawing `muted`), what that means
+// for the reader, with the summary itself folded under the line ("Show the summary": the view's `summaries`, by the
+// step's id), as markdown, never as a message; the budget's sentence (budgetFrom) in the same fold, or a fold of
+// its own. The web page's words (ws/words.js), so the two say the same
 function compactionTpl(b, d) {
-  if (!MUTED()) return html`<step glyph="≡" tone="muted" text=${compactedLine(d)}/>`;
+  const from = compactedFrom(d);
+  const k = b.id + ':summary';
+  const open = isOpen(k, false);
+  if (!MUTED()) {
+    const line = html`<step glyph="≡" tone="muted" text=${summarisedLine(d, { figures: true, note: false })}/>`;
+    return from ? html`${line}<toolcard title=${open ? W.hideBudget : W.showBudget} icon="info" family="notice" open=${open} @toggle=${setOpen(k)}><text>${from}</text></toolcard>` : line;
+  }
   const id = String(b.id || '').replace(/^s/, '');
   const v = st.session.views.get(st.S.sel);
   const sum = d.messages > 0 && v ? (v.summaries || []).find((x) => String(x.step) === id) : null;
-  const line = html`<step glyph="≡" tone="muted" text=${summarisedLine(d)}/>`;
-  if (!sum || !sum.text) return line;
-  const k = b.id + ':summary';
-  const open = isOpen(k, false);
-  return html`${line}<toolcard title=${open ? W.hideSummary : W.showSummary} icon="archive" family="notice" open=${open} @toggle=${setOpen(k)}>
-    <markdown source=${sum.text}/></toolcard>`;
+  const line = html`<step glyph="≡" tone="muted" text=${summarisedLine(d, { figures: true })}/>`;
+  const has = !!(sum && sum.text);
+  if (!has && !from) return line;
+  return html`${line}<toolcard title=${has ? (open ? W.hideSummary : W.showSummary) : (open ? W.hideBudget : W.showBudget)} icon=${has ? 'archive' : 'info'} family="notice" open=${open} @toggle=${setOpen(k)}>
+    ${from ? html`<text>${from}</text>` : nothing}${has ? html`<markdown source=${sum.text}/>` : nothing}</toolcard>`;
 }
 
 // rowTpl: a row of the fold, with what the conversation placed at it — in its place, or after it. A row of a turn a

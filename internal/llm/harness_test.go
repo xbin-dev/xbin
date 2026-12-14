@@ -42,6 +42,9 @@ type fakeUpstream struct {
 	fail     func(w http.ResponseWriter, r *http.Request) bool // answers instead, when it returns true
 	models   []map[string]any
 	modelsN  int
+	// modelsFail answers GET /v1/models instead, when it returns true (fail is
+	// a call's: it doesn't see the list)
+	modelsFail func(w http.ResponseWriter, r *http.Request) bool
 }
 
 func newUpstream(t *testing.T) *fakeUpstream {
@@ -52,8 +55,11 @@ func newUpstream(t *testing.T) *fakeUpstream {
 		f.note(r, nil)
 		f.mu.Lock()
 		f.modelsN++
-		models := f.models
+		models, fail := f.models, f.modelsFail
 		f.mu.Unlock()
+		if fail != nil && fail(w, r) {
+			return
+		}
 		writeJSON(w, 200, map[string]any{"object": "list", "data": models})
 	})
 	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) { f.call(w, r, true) })

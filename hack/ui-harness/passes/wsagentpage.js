@@ -402,13 +402,20 @@ async function drive(browser, { check, ctx, page, call, stamp }) {
   const conn = (await wsCall('GET', `/ws/sessions/${sid}/connection`)).data || {};
   const counts = (conn.connection || {}).counts || {};
   const chip = [await f.getAttribute('.wsp-chip', 'aria-label'), await text(f, '.wsp-chip')];
-  check(chip[0].startsWith(`Scope: ${counts.tiles} tiles in ${counts.orgs} orgs connected`) && chip[0].endsWith('Model fake-chat.') && chip[1].includes(`${counts.tiles} tiles · ${counts.orgs} orgs`) && chip[1].includes('fake-chat'),
+  check(chip[0].startsWith(`Scope: ${counts.tiles} tiles in ${counts.orgs} orgs connected`) && chip[0].includes('Model fake-chat.') && chip[1].includes(`${counts.tiles} tiles · ${counts.orgs} orgs`) && chip[1].includes('fake-chat'),
     `the scope chip: xbind's connection line and the model (${chip[0]})`);
+  // D332: beside the model, the context — in use of the budget — from the backend's numbers; the window and its source in the title
+  const b = conn.budget || {};
+  const ctxEl = await f.$eval('.wsp-chip [data-context]', (e) => [e.textContent.trim(), e.title]).catch(() => ['', '']);
+  check(b.windowFrom === 'listed' && b.window === 128000 && b.tokens === 76800 && b.inUse > 0 && /^\d+k of 77k$/.test(ctxEl[0]) && /This model’s window: 128,000 tokens, as its provider lists it\.$/.test(ctxEl[1]),
+    `the context beside the model: in use of the budget, the window as the connector lists it (${JSON.stringify(b)}; ${ctxEl.join(' / ')})`);
   await f.click('.wsp-chip');
   await f.waitForSelector('.wsp-scope .wsp-tree .wsp-org');
   const totals = await f.$$eval('.wsp-scope .wsp-total', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
   check(totals.join(' | ') === `${counts.tiles}connected | 0hidden by you | ${counts.blocked || 0}blocked | ${counts.noAccess || 0}no access`, `the panel's four totals (${totals.join(' | ')})`);
   check(/^Model fake-chat not private/.test(await text(f, '.wsp-scope .wsp-modelrow')), `…the model, and that it is not private (${await text(f, '.wsp-scope .wsp-modelrow')})`);
+  check((await text(f, '.wsp-scope [data-window]')) === 'Window 128,000 tokens, as its provider lists it' && /^Context \d+k in use of 77k budget$/.test(await text(f, '.wsp-scope [data-ctx]')),
+    `…the context and the window, each a row (${await text(f, '.wsp-scope [data-ctx]')} / ${await text(f, '.wsp-scope [data-window]')})`);
   const orgs = await f.$$eval('.wsp-scope .wsp-org', (els) => els.map((e) => e.dataset.org));
   check(JSON.stringify(orgs.slice().sort()) === JSON.stringify(((conn.connection || {}).orgs || []).map((o) => o.id).sort()) && orgs.includes('workspace'), `…the orgs, and the tiles in none (${orgs.join(', ')})`);
   check(await f.$eval('.wsp-scope .wsp-pop-f button.primary', (b) => b.disabled) && /not a permission/.test(await text(f, '.wsp-scope .wsp-pop-f p')), 'Apply waits for a change; "Scope is where this session looks. It is not a permission"');
@@ -759,7 +766,7 @@ async function earlierCards(browser, { check, stamp }) {
     const rows = await f.$$eval('.wsp-main .bxc-row', (rs) => [rs.length, rs.filter((r) => r.classList.contains('wsp-sum')).length]);
     check(dimmed === 'dim' && rows[1] > 0 && rows[1] < rows[0], `after the page's /compact the earlier turns are still on the page, dimmed — the first request among them; the newest not (${await firstAsk()}; ${rows[1]} of ${rows[0]} rows dimmed)`);
     const compLine = await text(f, '.wsp-compacted .wsp-cl > span').catch(() => '');
-    check(compLine === 'Earlier turns were summarised. Your agent now works from a summary of the dimmed turns above.', `…the line says what it means for the reader (${compLine})`);
+    check(compLine === 'Earlier turns were summarised because you asked. Your agent now works from a summary of the dimmed turns above.', `…the line says why (D332) and what it means for the reader (${compLine})`);
     if (await f.$('.wsp-compacted .wsp-sumb')) await f.click('.wsp-compacted .wsp-sumb');
     const sumText = await f.waitForSelector('.wsp-summary', { timeout: 10000 }).then(() => text(f, '.wsp-summary')).catch(() => '');
     check(/SUMMARY: \d+ transcript line/.test(sumText), `…and Show the summary shows what the agent works from (${sumText.slice(0, 120)})`);

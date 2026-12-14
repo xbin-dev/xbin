@@ -12,7 +12,7 @@
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import { ui, ctx, fmtN } from './ui.js';
 import { has, compact, ico, tone, starter, showCard } from './ws-chat.js';
-import { W, short, sessionRow, day, pageTag, pageClosed } from '../ws/words.js';
+import { W, short, sessionRow, day, pageTag, pageClosed, budgetWords, tok, windowWords } from '../ws/words.js';
 import { STATES, tree, staged } from '../ws/scope-model.js';
 import * as dock from '../ws/dock.js';
 
@@ -137,6 +137,7 @@ function treeScreen() {
     </section>
     <section title="Model">
       <row icon="cpu" title=${short(s && s.model) || 'none'} subtitle=${priv ? 'private' : S.full && S.full.model ? 'not private' : nothing} detail="Change…" nav @tap=${() => act.models()}/>
+      ${contextRowsTpl(st.budget())}
     </section>
     ${err ? html`<notice tone="danger" text=${err}/>` : nothing}
     ${S.full ? html`<section>
@@ -147,6 +148,18 @@ function treeScreen() {
     : err ? nothing : html`<progress label="Reading what this session is connected to…"/>`}
     <section><text style="footnote" tone="muted">${W.scopeFoot}</text></section>
   </screen>`;
+}
+
+// the context under the model (D246, D332): what is in use of the budget, the model's window and where xbin has it
+// from, each its own row, then the budget's sentence — the web panel's rows (ws/scope.js contextRows)
+function contextRowsTpl(b) {
+  if (!b) return nothing;
+  const win = windowWords(b);
+  const budget = b.known !== false && b.tokens > 0;
+  return html`${b.inUse != null ? html`<row icon="chart" title="In use" detail=${tok(b.inUse)}/>` : nothing}
+    ${budget ? html`<row title=${b.windowFrom === 'assumed' ? 'Assumed budget' : 'Budget'} detail=${tok(b.tokens)} tone=${b.windowFrom === 'assumed' ? 'warn' : nothing}/>` : nothing}
+    ${win ? html`<row title="Window" subtitle=${win} tone=${b.windowFrom === 'assumed' || b.windowFrom === 'unknown' ? 'warn' : nothing}/>` : nothing}
+    <text style="footnote" tone="muted">${budgetWords(b)}</text>`;
 }
 
 // an org: its own tick (all its allowed tiles, or none; a mixed box means some), its reason once, its tiles
@@ -175,6 +188,9 @@ function tileTpl(t) {
     ?disabled=${!t.tickable} @tap=${() => st.scope.tickTile(t.tile)}/>`;
 }
 
+// a model's window as its row says it (D332): "1.05M", "window not listed", "window not known yet" ('' unsaid)
+const winShort = (m) => (m.window > 0 ? tok(m.window) : m.windowFrom === 'assumed' ? 'window not listed' : m.windowFrom === 'unknown' ? 'window not known yet' : '');
+
 // the models, and what a switch would change before anything changes
 function modelsScreen() {
   const S = st.S, sc = S.scope, s = st.current(), act = st.scope;
@@ -187,7 +203,7 @@ function modelsScreen() {
       html`<button role="primary" ?disabled=${!w || !picked || sc.busy} ?busy=${sc.busy} @tap=${() => act.switchModel()}>${w && w.allowed ? w.button : 'Switch model'}</button>`)}
     <section title="Models">
       ${repeat(list, (m) => m.id, (m) => html`<row title=${m.name || short(m.id)} subtitle=${[m.where || m.upstream, m.private ? 'private' : ''].filter(Boolean).join(' · ') || nothing}
-        detail=${m.id === model ? 'current' : nothing} icon=${sc.pick === m.id ? 'check' : m.private ? 'lock' : nothing} ?selected=${sc.pick === m.id} @tap=${() => act.pick(m.id)}/>`)}
+        detail=${[m.id === model ? 'current' : '', winShort(m)].filter(Boolean).join(', ') || nothing} icon=${sc.pick === m.id ? 'check' : m.private ? 'lock' : nothing} ?selected=${sc.pick === m.id} @tap=${() => act.pick(m.id)}/>`)}
       ${list.length ? nothing : html`<text tone="muted">No other model is open to you.</text>`}
     </section>
     ${picked ? (w ? html`<section title=${`If you switch to ${short(w.model || sc.pick)}${w.private ? ' · private' : ''}`}>

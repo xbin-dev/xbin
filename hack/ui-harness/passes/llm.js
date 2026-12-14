@@ -13,7 +13,9 @@
 //   3. a provider: added through the form with a key — the key is nowhere
 //      in the page afterwards (text, attributes, field values) nor in any
 //      answer, the row reads its last four characters, and the editor
-//      opens with an empty key field; Test answers inline;
+//      opens with an empty key field; Test answers inline; its models…
+//      say each model's context window and where it comes from, and a
+//      window set in the editor's context windows wins over the provider's;
 //   4. the default model, the people switch, calls in flight (and a
 //      write's notices, served), the default quota, a per-person and a
 //      per-org override — each read back from the API; a changed address
@@ -197,6 +199,29 @@ async function llm(browser) {
     await row.locator('[data-test]').click();
     await ups.locator('[data-test-result=ok]').waitFor({ timeout: 20000 });
     check(/fake-chat answered in \d+ ms \(\d+ tokens?\)/.test(await ups.locator('[data-test-result]').innerText()), `Test answers inline (${await ups.locator('[data-test-result]').innerText()})`);
+    // its models…: each model's context window, the number and where it comes from apart; a window set in the editor wins
+    await row.locator('[data-reasoning]').click();
+    const win = (m) => ups.locator(`[data-reason="${UP}"] [data-window="${m}"]`);
+    await win(MODEL).waitFor({ timeout: 15000 });
+    const winSays = async (m) => [(await win(m).locator('.n').innerText()).trim(), (await win(m).locator('.meta').innerText()).trim(), await win(m).getAttribute('data-window-from')];
+    check(JSON.stringify(await winSays(MODEL)) === '["128,000","provider","upstream"]', `models…: the provider's window, and "provider" beside it (${JSON.stringify(await winSays(MODEL))})`);
+    await row.locator('[data-edit]').click();
+    await ed2.locator('[data-add-window]').click();
+    await ed2.locator('[data-w=model]').fill('gpt-5-fake');
+    await ed2.locator('[data-w=tokens]').fill('1M');
+    await shotEl(A.page, `bx-llm-upstreams [data-editor=${UP}]`, `llm-provider-windows-${THEME}`);
+    const putWin = A.page.waitForRequest((r) => r.url().endsWith(`/api/xbin/llm/upstreams/${UP}`) && r.method() === 'PUT');
+    await ed2.locator('[data-save]').click();
+    const sentWin = (await putWin).postDataJSON();
+    check(JSON.stringify(sentWin) === '{"windows":{"gpt-5-fake":1000000}}', `the editor sends the window alone, by model (${JSON.stringify(sentWin)})`);
+    await until(async () => (await win('gpt-5-fake').locator('.n').innerText()).trim() === '1,000,000', 'the open models… follow the save');
+    const listedWin = ((await api('GET', '/llm/v1/models')).body.data ?? []).find((m) => m.id === `${UP}/gpt-5-fake`) ?? {};
+    check(JSON.stringify(await winSays('gpt-5-fake')) === '["1,000,000","admin","admin"]' && listedWin.contextWindow === 1e6 && listedWin.contextWindowFrom === 'admin' && listedWin.context_length === 128000
+      && (await cfg()).upstreams.find((u) => u.name === UP)?.windows?.['gpt-5-fake'] === 1e6,
+    `the admin's window wins: models… say "admin", GET /v1/models contextWindow from admin, the provider's own member kept (${JSON.stringify(await winSays('gpt-5-fake'))} ${JSON.stringify(listedWin)})`);
+    check(/1 context window/.test(await row.locator('[data-windows-count]').innerText()), 'the row counts the provider\'s context windows');
+    await shotEl(A.page, `bx-llm-upstreams [data-reason="${UP}"]`, `llm-provider-models-${THEME}`);
+    await row.locator('[data-reasoning]').click();
 
     // ---- 4. the default model, the people switch, quotas ----
     await admin.locator('[data-model=default]').fill(`${UP}/${MODEL}`);

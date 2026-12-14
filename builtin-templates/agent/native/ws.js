@@ -42,7 +42,7 @@
 import { html, render, nothing, native } from '/vendor/xb-native.js';
 import { createStore } from '../ws/store.js';
 import * as dock from '../ws/dock.js';
-import { W, chipWords, short, agentsSaid } from '../ws/words.js';
+import { W, chipWords, short, agentsSaid, contextChip } from '../ws/words.js';
 import { ui, ctx, fail, nextFrame } from './ui.js';
 import { chatDrawn } from './win.js';
 import * as chat from './ws-chat.js';
@@ -157,11 +157,15 @@ function connWords(s) {
   return { ...w, summary: [w.summary || [w.conn, w.not].filter(Boolean).join(' · '), w.net].filter(Boolean).join(' · ') };
 }
 // the connection line: a tap opens the scope panel, its model part the models; the web and MCP tools, when on,
-// ride the connected part ("14 tiles · 3 orgs · web")
+// ride the connected part ("14 tiles · 3 orgs · web"); the context — tokens in use of the budget (D332) — leads the
+// model's part ("31k of 984k, flash": where the app runs out of room it is the model's name that is cut, as on the
+// web), and the label says it whole
 function connectionTpl(s) {
   const w = connWords(s);
-  return html`<connection connected=${[w.conn, w.net].filter(Boolean).join(' · ')} not=${w.not || nothing} model=${short(s.model) || nothing} ?private=${store.isPrivate()} label=${w.label}
-    @tap=${() => store.openScope({})} @model=${() => store.openScope({ models: true })}/>`;
+  const ctx = contextChip(store.budget());
+  const model = short(s.model);
+  return html`<connection connected=${[w.conn, w.net].filter(Boolean).join(' · ')} not=${w.not || nothing} model=${model ? (ctx ? `${ctx.text}, ${model}` : model) : nothing} ?private=${store.isPrivate()}
+    label=${ctx ? `${w.label} ${ctx.title}` : w.label} @tap=${() => store.openScope({})} @model=${() => store.openScope({ models: true })}/>`;
 }
 
 // what the app's own chrome says itself, in one place: paused is its bar under the composer, with Resume (a grant,

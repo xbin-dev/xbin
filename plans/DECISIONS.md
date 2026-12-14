@@ -4303,6 +4303,156 @@ here: cut from the old end, never reword.
     xbind). CI's ios.yml only builds the UI tests; they run through
     `mac-remote.sh e2e`.
 
+- **D332 — A model's window not read is never "no window"; an unlisted
+  window gets a budget the agent can work in; the line says why, and the
+  context is in view** (2026-12-14; the owner on a v0.3.95 run: "'Earlier
+  turns were summarised…' basically on every other message on a 1M
+  context model […] I don't see reason […] Not clear what context size
+  for the model we see"; his relay listed the model's 1 048 576-token
+  window and was answering 429s, a per-minute token limit).
+  - **Diagnosis (verified).** The plain line is the size path of
+    `compactRun`. The budget was 32 000: in v0.3.95 the template's catalog
+    kept a failed model list a minute as an empty one (llm_providers.go
+    fetchCatalog), the workspace agent's budget then read window 0
+    (compact.go:60) and `wsEffectiveBudget(set, 0)` is `min(setting,
+    32000)` (ws_budget.go:50). Round three of D329 fixed that half. The
+    connector's half was open on this branch (4bb207631): a failed refresh
+    replaced the cached upstream list with nothing (internal/llm/models.go
+    :288, `s.models.put` of the failed entry) and a configured list was
+    then answered by name alone, successfully (:248–259); the template
+    found the model with no window, "listed, not said" (llm_providers.go
+    :229), or, behind a pass-through upstream, didn't find it on an
+    answering provider (:222) — 32 000 either way (compact.go:81,
+    ws_budget.go:51). A rate-limiting relay fails its `/models` too, so
+    this lasted as long as the limit, and each compaction's summariser call
+    fed it. Why every other message: the workspace agent's fixed prompt
+    (instructions and tools) is ~31 000 tokens, so stage 2's keep, 50 % of
+    the budget less that and the summary's 1 500 (compact.go:199), is
+    −16 500: each compaction keeps only the newest six messages and the
+    next turn passes 32 000 again. The same holds for any provider whose
+    list never says a window (OpenAI's own list, Google's and Anthropic's
+    OpenAI-compatible ones). The line never said why, though the step's
+    detail had `budget`, `budgetFrom`, `promptTokens`.
+  - **The reproduction** (TestWsBudgetHisRun, _backend; the connector half
+    TestAKeptListSurvivesFailedRefreshes, internal/llm): workspace mode,
+    the window listed, then the upstream answering 429 for good — the
+    connector keeping its list, the template's backend started again,
+    then both started again (the connector never read the list:
+    `described: false`) —, twelve turns with tool calls, the provider's
+    prompt counts. Before (the base's backend, the same turns): one
+    compaction in the last three turns at budget 32 000, "…under big's
+    window, which its provider doesn't say", prompt 33 027 → 26 250 after
+    it; with the fixture's ~15 000-token fixed prompt it is one, with the
+    real ~31 000 it is one a turn or two. After: none; the last prompt
+    38 211 tokens.
+  - **A. The connector** (internal/llm/models.go, the `Upstream` struct;
+    docs/llm.md §Context windows, protocol/llm.md). (1) A read that fails
+    for want of an answer keeps the upstream's last good list, windows
+    and all, while its base URL and key are the same; asked again after
+    10 s; `upstream_errors` still names the failure. A change of other
+    settings (every admin write rebuilds the configuration) asks again and
+    keeps it — `modelCache.drop` makes entries stale instead of forgetting
+    them; a moved upstream is a new target. (2) An upstream never read
+    that way (no answer, timeout, 5xx, 408, 429, or a key it couldn't send)
+    marks its listed models — and an alias to one — `described: false`
+    (never true; absent when an admin's window applies), and the answer
+    names it in `upstreams_not_read`, for a pass-through upstream whose
+    models aren't listed at all. One whose own answer refuses a list (404,
+    401, no list) answered: plain names, as before. The classification
+    lives in models.go, reading plane.go's error strings (another agent's
+    file; typed errors there are the follow-up), pinned by
+    TestListFailureClassification. (3) `Upstream.Windows`, keyed like
+    prices (`lookupModel`), 1 024 to 100 000 000 tokens, at most 256: it
+    wins and is emitted as `contextWindow` with `contextWindowFrom:
+    "admin"`; a provider's own window is normalised to `contextWindow`,
+    `"upstream"`; aliases carry their target's. `PUT /llm/upstreams/<name>
+    {windows}` by model (null removes), `bx llm upstream set --window`,
+    the provider editor's *context windows* table, and *models…* (was
+    *reasoning…*) lists each model's window and source.
+  - **B. The template's budget** (compact.go `budget`, `contextNow`).
+    `described: false`, or an unlisted model under an upstream in
+    `upstreams_not_read`, is "not known yet": no budget, as D329. A window
+    that is listed or an admin's is a fact, never raised. A window not
+    listed gives an **assumed** budget: `max(32000, overhead + 24000)`,
+    overhead being the prompt's fixed part (system prompt and tools, the
+    part cutting messages can't shrink), under the workspace's setting —
+    an ordinary instance with a small prompt keeps 32 000 (compat); a
+    workspace agent gets ~55 000 and its stage 2, raised for its prompt,
+    keeps half the room above it (10 500) instead of a negative keep. A
+    known budget whose stage 2 would keep nothing still compacts and says
+    `tight: true`. The step says why and with what: `reason` (`budget`,
+    `idle`, `asked`), `window`, `windowFrom` (`listed`, `admin`,
+    `assumed`, `unknown`), `overheadTokens`, and `budgetFrom` is a
+    sentence in every case (`"config"` and `"default"` became one). The
+    connection's `budget` carries the same facts and `inUse`; `/ws/state`'s
+    models their window. xbind's `/xbin/system` card
+    (`delegation.EffectiveBudget`) doesn't know the agent's prompt and still
+    says 32 000 for an unlisted window: documented, not changed.
+  - **What the assumed budget costs a small local model** whose server
+    lists no window: before, a 32 000 budget on, say, a 32 768-token model
+    "worked" by summarising nearly every turn; now its workspace agent
+    assumes ~55 000 and the provider refuses a prompt between 32 768 and
+    that. The fix for such a model is its window, set by an admin — then
+    the budget is the window's and the line says `tight` honestly.
+    **Rejected now, the follow-up:** overflow-then-compact-then-retry (on a
+    provider's "context length exceeded", compact and resend once), which
+    would make a larger assumption safe; a larger assumption without it;
+    raising a known window.
+  - **C. The pages say it** (ws/words.js, shared by the web page and the
+    app's view; model/rules.js for the template's own page). The line: "…
+    when the conversation reached its context budget" with "985k in use"
+    and "budget 985k" as their own elements (the app writes them into the
+    line: a `step` draws text alone), the budget's sentence under **Show
+    the summary** (or **Show the budget** where nothing was folded); "…
+    after 9 hours without activity. Set when this happens in Preferences:
+    Summarise a conversation after it has rested" — words, not a control:
+    no shell message opens Preferences (docs/native.md: only views that
+    change nothing open for a message; `xbin:agent-open` takes needs,
+    approvals, activity); "…because you asked"; tight: "…this model's
+    window leaves no room beyond your agent's own instructions, so nearly
+    every turn is. Switch this session to a model with a larger window"
+    (with "or ask an admin to correct this model's window in the LLM
+    connector" for an admin's). A step without `reason` reads as before.
+    The scope chip shows the context after the model ("31k of 985k"; "40k
+    in use" while no budget), its title the window and where it is from;
+    the scope panel Context and Window rows; the model picker each model's
+    window. The page reads the connection again 1.5 s after a run event.
+    The app: the `connection` node's model text carries the context first
+    ("31k of 985k, flash": the app's first run cut "fake-chat, 5k of 7…" —
+    the figure is the part to keep) and its `label` the whole sentence — no new
+    prop, no vocabulary revision; the scope sheet has the rows; the picker
+    rows the window.
+  - **Verified.** The tests above; the full backend suite; `make js-test`
+    (the words of every reason, `tight`, an old step; the app's view saying
+    the web's sentences), `native-check` (733/733), `agent-ui-check` (47
+    scripts); harness `wsAgentPage@iso` (the context beside the model on a
+    real xbind — the fake provider's 128 000-token window, "N of 77k", "as
+    its provider lists it" — the panel's rows, the /compact line's "because
+    you asked"), `agentIdle` (the dock's Preferences: the choice there and
+    working), `llm` (the window column and an admin's window set in the
+    editor). A real model (deepseek/deepseek-v4.1-flash through ai.aur.lu,
+    the connector's configured list, `hack/ui-harness/passes/ctxreal.js`):
+    the connector listed the model's window as 1 048 576 from the upstream;
+    the strip read "19k of 985k", "20k of 985k", "21k of 985k", then "39k of
+    985k", its title "…This model's window: 1,048,576 tokens, as its
+    provider lists it."; the panel "Context 39k in use of 985k budget",
+    "Window 1,048,576 tokens, as its provider lists it"; no compaction
+    step; after the person's /compact the line read "Earlier turns were
+    summarised because you asked". Only four of the twelve messages ran:
+    the run's own cap (600 000 tokens a person a day in the connector, the
+    brief's ceiling) was reached in the fourth — 28 requests, 596 240 input
+    tokens (502 016 cached), most of them a research sub-agent's — and the
+    connector refused the rest (the shell's quota banner; the turns ended
+    in an error). So "twelve turns, no compaction" stands on the
+    deterministic reproduction, not on the real run.
+  - **Noticed, not changed.** A forced compaction whose summariser call
+    fails (here: the quota) still writes its masking as a step, and the
+    line says "summarised" though only old tool outputs were hidden — older
+    than this (a masking-only step always read "Earlier turns were
+    summarised"). The research sub-agent spends most of a short session's
+    tokens. The scope panel's budget sentence had no side padding (D246's
+    line; given the panel's padding now).
+
 - **D333 — The LLM connector holds a call that met a short-term rate limit
   and makes it again, instead of passing the refusal on** (2026-12-14).
   The owner, after a heavy demo: "The model's provider failed (llm-gw 429

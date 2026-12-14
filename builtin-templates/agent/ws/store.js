@@ -59,13 +59,14 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
   const timers = {};
   function soon(what, ms = 120) {
     clearTimeout(timers[what]);
-    timers[what] = setTimeout(() => (what === 'cards' ? loadCards() : what === 'sessions' ? loadSessions() : loadState()), ms);
+    timers[what] = setTimeout(() => (what === 'cards' ? loadCards() : what === 'sessions' ? loadSessions() : what === 'conn' ? loadBudget() : loadState()), ms);
   }
 
   const session = new Session(`/api/${globalThis.xbin?.self ?? ''}`, {
     change: () => connChanged(),
     runs: () => soon('sessions'),
-    event: (ev) => { if (ev.type === 'run') { if (ev.run === S.sel) soon('cards'); soon('sessions'); } },
+    // a run's change moves what its conversation holds: the strip's context (D332) is read again with the connection, once a burst is over
+    event: (ev) => { if (ev.type === 'run') { if (ev.run === S.sel) { soon('cards'); soon('conn', 1500); } soon('sessions'); } },
     reset: () => soon('cards'),
     ...(frame ? { frame } : {}),
   }, { deltas: true, page: 50, compacted: !!summarised });
@@ -106,6 +107,14 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     if (b.ok) S.conn = b.data;
     if (f && f.ok) { S.full = f.data; S.fullErr = ''; S.rev++; /* the cards say tiles by xbind's names */ } else S.fullErr = f ? errOf(f, 'xbin could not say which tiles are connected.') : '';
     paint();
+  }
+
+  // the backend's connection alone — its budget moves with every turn (D332); xbind's full view, the names, stays
+  async function loadBudget() {
+    const s = current();
+    if (!s) return;
+    const b = await ws.connection(s.id);
+    if (S.sel === s.id && b.ok) { S.conn = b.data; paint(); }
   }
 
   async function loadEmpty() {
@@ -496,7 +505,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     return { ...(conn.counts || {}), summary: (S.conn && S.conn.summary) || (s && s.summary) || '' };
   }
   const isPrivate = () => !!(S.full && S.full.model && S.full.model.private);
-  /** budget(): how much of this conversation its model is sent again with each call — {tokens, window, setting} (D246), or null. */
+  /** budget(): how much of this conversation its model is sent again with each call — {tokens, window, windowFrom, inUse, setting, known?, assumed?, from} (D246, D332), or null. */
   const budget = () => (S.conn && S.conn.budget) || null;
 
   // ---- sessions -----------------------------------------------------------------------------------

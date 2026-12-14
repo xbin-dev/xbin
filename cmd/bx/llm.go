@@ -26,6 +26,7 @@ const llmUsage = `  bx llm [status] [--json]              the LLM connector: ups
   bx llm upstream add <name> <base-url> [--key-file <f> | --key-stdin | --no-key]
                  [--models a,b] [--private] [--price <model>=<in>:<out>[:<cached-in>]]…
                  [--responses-via auto|upstream|chat] [--reasoning <model>=<preset>]…
+                 [--window <model>=<tokens>]…
                                         add a provider (the key goes to the vault; it is
                                         asked for when no --key… is given: Enter for none;
                                         never on the command line). --price '*=…' prices
@@ -33,11 +34,16 @@ const llmUsage = `  bx llm [status] [--json]              the LLM connector: ups
   bx llm upstream set <name> [--url <u>] [--key…|--no-key] [--models a,b|--any-model]
                  [--private|--public] [--price …] [--responses-via auto|upstream|chat]
                  [--reasoning <model>=openai|toggle|deepseek|none|maker|<levels>[/<default>]|-]…
+                 [--window <model>=<tokens>|<model>=]…
                                         --reasoning describes a model's reasoning effort (or a
                                         family: 'deepseek*=deepseek'): a preset, or the levels it
                                         takes ('none,medium,high,xhigh/high' — none: it can be
                                         turned off; /high: its default); maker: the levels xbin
-                                        knows of it on its maker's API; - forgets it
+                                        knows of it on its maker's API; - forgets it.
+                                        --window sets a model's (or a family's: 'gpt-5*=400000')
+                                        context window, for a provider whose list says none or
+                                        says it wrong (1048576, 256k; 1024 to 100M); <model>=
+                                        with nothing removes it
   bx llm upstream rm <name> | test <name> [<model>] | replay-reset <name> [<model>]
   bx llm models [--json]                the models offered (<upstream>/<model>, aliases),
                                         each with its reasoning effort when described
@@ -88,6 +94,8 @@ type llmUpstream struct {
 	// the reasoning a translated call sends back
 	Reasoning map[string]llmEffort    `json:"reasoning"`
 	ReplayOff map[string]llmReplayOff `json:"replayOff"`
+	// its models' context windows as set, keyed like prices
+	Windows map[string]int `json:"windows"`
 }
 
 type llmDefaults struct {
@@ -426,6 +434,9 @@ func printLLMConfig(v llmConfig) {
 			}
 			fmt.Printf("    price %s: in $%g, out $%g%s per million tokens\n", m, p.In, p.Out, cached)
 		}
+		for _, m := range llmKeys(u.Windows) {
+			fmt.Printf("    window %s: %d tokens\n", m, u.Windows[m])
+		}
 	}
 	if v.Defaults.Model != "" {
 		fmt.Printf("  default model: %s%s\n", v.Defaults.Model, lock("defaults.model"))
@@ -484,7 +495,7 @@ func llmUpstreamCmd(args []string) error {
 	if len(args) == 0 {
 		return llmStatusCmd(false)
 	}
-	pos, vals, on, err := llmFlags(args[1:], map[string]bool{"--key": true, "--key-file": true, "--url": true, "--models": true, "--price": true, "--responses-via": true, "--reasoning": true},
+	pos, vals, on, err := llmFlags(args[1:], map[string]bool{"--key": true, "--key-file": true, "--url": true, "--models": true, "--price": true, "--responses-via": true, "--reasoning": true, "--window": true},
 		map[string]bool{"--key-stdin": true, "--no-key": true, "--private": true, "--public": true, "--any-model": true})
 	if err != nil {
 		return err
@@ -584,6 +595,21 @@ func llmUpstreamCmd(args []string) error {
 			}
 			body["reasoning"] = reasoning
 		}
+		if len(vals["--window"]) > 0 { // by model: the rest of the upstream's table stays (the API merges)
+			windows := map[string]any{}
+			for _, spec := range vals["--window"] {
+				model, n, err := parseLLMWindow(spec)
+				if err != nil {
+					return err
+				}
+				if n == 0 {
+					windows[model] = nil
+				} else {
+					windows[model] = n
+				}
+			}
+			body["windows"] = windows
+		}
 		var v llmConfig
 		if err := llmCall("PUT", "/api/xbin/llm/upstreams/"+url.PathEscape(pos[0]), body, &v, nil); err != nil {
 			return err
@@ -658,6 +684,32 @@ func parseLLMPrice(spec string) (string, llmPrice, error) {
 	return model, p, nil
 }
 
+// parseLLMWindow reads <model>=<tokens> (1048576, 256k, 1M: thousands and
+// millions), or <model>= — 0: remove it. The bounds are xbind's to say.
+func parseLLMWindow(spec string) (string, int64, error) {
+	bad := fmt.Errorf("--window %q: want <model>=<tokens> (a context window: 1048576, 256k, 1M), or <model>= to remove it", spec)
+	model, rest, ok := strings.Cut(spec, "=")
+	if !ok || model == "" {
+		return "", 0, bad
+	}
+	t := strings.ToLower(strings.TrimSpace(rest))
+	if t == "" {
+		return model, 0, nil
+	}
+	mult := int64(1)
+	switch {
+	case strings.HasSuffix(t, "k"):
+		mult, t = 1000, strings.TrimSuffix(t, "k")
+	case strings.HasSuffix(t, "m"):
+		mult, t = 1000000, strings.TrimSuffix(t, "m")
+	}
+	n, err := strconv.ParseInt(t, 10, 64)
+	if err != nil || n <= 0 || n > 1<<40 {
+		return "", 0, bad
+	}
+	return model, n * mult, nil
+}
+
 func llmDefaultCmd(args []string) error {
 	usage := fmt.Errorf("usage:\n%s", llmUsage)
 	if len(args) == 0 {
@@ -695,87 +747,6 @@ func llmAliasCmd(args []string) error {
 		return llmPutConfig(map[string]any{"aliases": map[string]string{args[1]: ""}})
 	}
 	return fmt.Errorf("usage:\n%s", llmUsage)
-}
-
-type llmUsageRow struct {
-	Day             string  `json:"day"`
-	Month           string  `json:"month"`
-	User            string  `json:"user"`
-	Component       string  `json:"component"`
-	Model           string  `json:"model"`
-	Requests        int64   `json:"requests"`
-	Failed          int64   `json:"failed"`
-	InputTokens     int64   `json:"inputTokens"`
-	OutputTokens    int64   `json:"outputTokens"`
-	CachedTokens    int64   `json:"cachedTokens"`
-	ReasoningTokens int64   `json:"reasoningTokens"`
-	Cost            float64 `json:"cost"`
-	Unpriced        int64   `json:"unpriced"`
-}
-
-func llmUsageCmd(args []string, jsonOut bool) error {
-	pos, vals, on, err := llmFlags(args, map[string]bool{"--from": true, "--to": true, "--user": true, "--component": true, "--model": true}, map[string]bool{"--month": true})
-	if err != nil || len(pos) != 0 {
-		return fmt.Errorf("usage:\n%s", llmUsage)
-	}
-	q := url.Values{}
-	if on["--month"] {
-		q.Set("period", "month")
-	}
-	for flag, key := range map[string]string{"--from": "from", "--to": "to", "--user": "user", "--component": "component", "--model": "model"} {
-		if v := vals[flag]; len(v) > 0 {
-			q.Set(key, v[len(v)-1])
-		}
-	}
-	var out struct {
-		Period string        `json:"period"`
-		From   string        `json:"from"`
-		To     string        `json:"to"`
-		Scope  string        `json:"scope"`
-		Rows   []llmUsageRow `json:"rows"`
-		Totals llmUsageRow   `json:"totals"`
-	}
-	var raw []byte
-	path := "/api/xbin/llm/usage"
-	if len(q) > 0 {
-		path += "?" + q.Encode()
-	}
-	if err := llmCall("GET", path, nil, &out, &raw); err != nil {
-		return err
-	}
-	if jsonOut {
-		fmt.Println(strings.TrimSpace(string(raw)))
-		return nil
-	}
-	whose := "everyone's"
-	if out.Scope == "own" {
-		whose = "your"
-	}
-	fmt.Printf("%s LLM usage, %s to %s (UTC), per %s\n", whose, out.From, out.To, out.Period)
-	if len(out.Rows) == 0 {
-		fmt.Println("  nothing used")
-		return nil
-	}
-	fmt.Printf("  %-10s  %-14s  %-18s  %-26s  %6s  %10s  %10s  %9s\n", out.Period, "user", "component", "model", "calls", "in", "out", "cost")
-	line := func(when string, r llmUsageRow) {
-		cost := fmt.Sprintf("$%.4f", r.Cost)
-		if r.Unpriced > 0 {
-			cost += "+" // some calls on a model without a price
-		}
-		fmt.Printf("  %-10s  %-14s  %-18s  %-26s  %6d  %10d  %10d  %9s\n", when, orDash(r.User), orDash(r.Component), r.Model, r.Requests, r.InputTokens, r.OutputTokens, cost)
-	}
-	for _, r := range out.Rows {
-		when := r.Day
-		if when == "" {
-			when = r.Month
-		}
-		line(when, r)
-	}
-	line("total", llmUsageRow{Model: "", Requests: out.Totals.Requests, InputTokens: out.Totals.InputTokens, OutputTokens: out.Totals.OutputTokens, Cost: out.Totals.Cost, Unpriced: out.Totals.Unpriced})
-	if out.Totals.Unpriced > 0 {
-		fmt.Println("  +: some calls used a model without a price (bx llm upstream set <name> --price …)")
-	}
-	return nil
 }
 
 func printLLMLimits(indent string, limits []llmLimit) {

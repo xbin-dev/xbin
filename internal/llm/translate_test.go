@@ -491,12 +491,9 @@ func TestListedModelsCarryTheUpstreamsMetadata(t *testing.T) {
 	// an upstream whose own list fails still lists what the admin configured
 	up2 := newUpstream(t)
 	up2.mu.Lock()
-	up2.fail = func(w http.ResponseWriter, req *http.Request) bool {
-		if strings.HasSuffix(req.URL.Path, "/models") {
-			http.Error(w, "no", 500)
-			return true
-		}
-		return false
+	up2.modelsFail = func(w http.ResponseWriter, req *http.Request) bool {
+		http.Error(w, "no", 500)
+		return true
 	}
 	up2.mu.Unlock()
 	r.addUpstream("other", up2, map[string]any{"models": []string{"qwen"}})

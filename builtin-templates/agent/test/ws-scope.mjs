@@ -31,11 +31,11 @@ const calls = (page, method, re) => page.evaluate(([m, s]) => window.__calls.fil
 const text = (page, sel) => page.$eval(sel, (e) => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '');
 const until = async (f, ms = 4000) => { for (const t0 = Date.now(); Date.now() - t0 < ms;) { if (await f()) return true; await new Promise((r) => setTimeout(r, 40)); } return false; };
 
-const MODELS = [{ id: 'hosted/big', name: 'big' }, { id: 'hosted/small', name: 'small' }, { id: 'local/llama', name: 'local-llama' }, { id: 'hosted/fast', name: 'fast' }];
+const MODELS = [{ id: 'hosted/big', name: 'big', window: 262144, windowFrom: 'listed' }, { id: 'hosted/small', name: 'small', windowFrom: 'assumed' }, { id: 'local/llama', name: 'local-llama', window: 131072, windowFrom: 'admin' }, { id: 'hosted/fast', name: 'fast' }];
 const seed = () => ({
   state: { user: 'ana', mode: 'workspace', delegation: { workspace: true, paused: false }, models: { default: 'hosted/big', models: MODELS } },
   sessions: fresh(SESSIONS), full: fresh(FULL), empty: EMPTY, views: { 1: fresh(CONVERSATION) }, cards: { 1: fresh(CARDS) },
-  conn: { 1: { connection: { counts: FULL.counts }, summary: FULL.counts.summary, model: 'hosted/big', handle: 'h1', budget: { tokens: 198144, window: 262144, setting: 1000000 } } },
+  conn: { 1: { connection: { counts: FULL.counts }, summary: FULL.counts.summary, model: 'hosted/big', handle: 'h1', budget: { tokens: 198144, window: 262144, windowFrom: 'listed', setting: 1000000, inUse: 31234, overheadTokens: 30100, from: 'the workspace\'s setting (1000000), under big\'s 262144-token window less 64000' } } },
   whatIf: {
     'local/llama': { backend: { model: 'local/llama', connects: 2, disconnects: 0, allowed: true, counts: {}, summary: '5 tiles · 3 orgs connected · 1 not connected' },
       full: { model: { upstream: 'local', model: 'llama', private: true }, connect: [{ tile: 'finance/ledger', name: 'Ledger' }, { tile: 'apps/supplier', name: 'Supplier portal' }], disconnect: [] } },
@@ -53,8 +53,10 @@ const seed = () => ({
   const chip = await page.$eval('.wsp-chip', (b) => ({ t: [...b.querySelectorAll('.seg')].map((x) => x.textContent.trim()).join(' | '), label: b.getAttribute('aria-label'), exp: b.getAttribute('aria-expanded') }));
   // (the stub's web asks: D239. 432 px with the tile agents' control beside it in the strip: the chip's short words —
   // CHOICES.tight —, its label the whole sentence as ever)
-  ok('the chip: connected, not connected, the model', chip.t === '3 connected | 3 not | web | big' && /^Scope: 3 tiles in 2 orgs connected, 3 not connected\. Model big\./.test(chip.label), JSON.stringify(chip));
-  ok('…one element for a screen reader', chip.label === 'Scope: 3 tiles in 2 orgs connected, 3 not connected. Model big. Reads web pages you approve.' && chip.exp === 'false', JSON.stringify(chip));
+  ok('the chip: connected, not connected, the model, and beside it the context (D332)', chip.t === '3 connected | 3 not | web | big | 31k of 198k' && /^Scope: 3 tiles in 2 orgs connected, 3 not connected\. Model big\./.test(chip.label), JSON.stringify(chip));
+  ok('…the context\'s title: in use of the budget, the window and where xbin has it from', (await page.$eval('[data-context]', (e) => e.title)) === 'Context: 31,234 tokens in use of a 198,144-token budget. This model’s window: 262,144 tokens, as its provider lists it.', await page.$eval('[data-context]', (e) => e.title));
+  ok('…never cut short at a phone\'s width: the model\'s name gives way first', await page.$eval('.wsp-chip [data-context]', (e) => e.scrollWidth <= e.clientWidth + 1));
+  ok('…one element for a screen reader', chip.label === 'Scope: 3 tiles in 2 orgs connected, 3 not connected. Model big. Reads web pages you approve. Context: 31,234 tokens in use of a 198,144-token budget. This model’s window: 262,144 tokens, as its provider lists it.' && chip.exp === 'false', JSON.stringify(chip));
   await page.click('.wsp-chip');
   await until(async () => !!(await page.$('.wsp-tree')));
   ok('the panel is a dialog named for what it says', (await page.$eval('.wsp-scope', (d) => `${d.getAttribute('role')}:${d.getAttribute('aria-label')}`)) === 'dialog:What this session is connected to');
@@ -62,6 +64,7 @@ const seed = () => ({
   ok('totals first: connected, hidden by you, blocked, no access', totals.join('|') === '3 connected|1 hidden by you|2 blocked|0 no access', totals.join('|'));
   ok('the model on one row, with Change…', (await text(page, '.wsp-modelrow')).includes('big') && (await text(page, '.wsp-modelrow')).includes('not private') && (await text(page, '.wsp-modelrow')).includes('Change…'));
   ok('…and what the conversation keeps under it (D246): the backend\'s numbers, never a spend limit', (await text(page, '[data-budget]')) === 'Keeps up to 198,144 tokens of this conversation — the workspace\'s setting is 1,000,000, and this model\'s window is 262,144 tokens. Older parts are folded away past that.', await text(page, '[data-budget]'));
+  ok('…the context and the window, each its own row (D332)', (await text(page, '[data-ctx]')) === 'Context 31k in use of 198k budget' && (await text(page, '[data-window]')) === 'Window 262,144 tokens, as its provider lists it', `${await text(page, '[data-ctx]')} / ${await text(page, '[data-window]')}`);
   // a window not read yet (D329): no budget for now, said as such — never "its provider doesn't say"
   const notYet = await page.evaluate(async () => (await import('./ws/scope.js')).budgetWords({ tokens: 0, window: 0, setting: 1000000, known: false }));
   ok('…a window not known yet: nothing folded for size for now, and why', notYet === 'Keeps all of this conversation for now — this model\'s window isn\'t known yet (its provider\'s model list couldn\'t be read just now), so nothing is folded away for size until it is. The workspace\'s setting is 1,000,000.', notYet);
@@ -116,6 +119,8 @@ const seed = () => ({
   await page.click('.wsp-modelrow button');
   await until(async () => !!(await page.$('.wsp-models')));
   ok('Change…: the models the person may use, the current one marked', (await page.$$eval('.wsp-model', (m) => m.map((x) => x.dataset.model))).join() === MODELS.map((m) => m.id).join() && (await text(page, '.wsp-model[data-model="hosted/big"]')).includes('current'));
+  const wins = await page.$$eval('.wsp-model', (m) => m.map((x) => { const w = x.querySelector('.wsp-win'); return w ? `${w.textContent.trim()}:${w.title}` : ''; }));
+  ok('…each row says its window and where it is from (D332)', wins.join('|') === '262k:Window: 262,144 tokens, as its provider lists it|window not listed:Window: not listed by its provider; an admin can set this model’s window in the LLM connector|131k:Window: 131,072 tokens, set by an admin|', wins.join('|'));
   await page.click('.wsp-model[data-model="local/llama"] input');
   await until(async () => (await text(page, '.wsp-whatif')).includes('Connects 2 tiles'));
   const w = await text(page, '.wsp-whatif');

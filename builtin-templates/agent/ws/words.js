@@ -72,6 +72,13 @@ export const W = Object.freeze({
   summarisedNote: 'Your agent now works from a summary of the dimmed turns above.',
   showSummary: 'Show the summary',
   hideSummary: 'Hide the summary',
+  // a compaction's line says why (D332): where the time after which a rested conversation is summarised is set, and
+  // what to do when the model's window leaves no room; a line without a summary folds the budget's sentence alone
+  idleWhere: 'Set when this happens in Preferences: Summarise a conversation after it has rested',
+  tightWhat: 'Switch this session to a model with a larger window',
+  tightAdmin: 'or ask an admin to correct this model’s window in the LLM connector',
+  showBudget: 'Show the budget',
+  hideBudget: 'Hide the budget',
   staleQuestion: 'Not answered before these turns were summarised.',
   // the strip's tile agents at work (D313): its pop-over, or the app's sheet (D324)
   agentsTitle: 'Tile agents of this session',
@@ -119,20 +126,124 @@ export function inWords(ms) {
 }
 
 /**
- * compactedLine(detail): a compaction step's line — and after how long, for
- * the one a spell of idleness did (detail.reason "idle", detail.idleMs; D317):
- * "Earlier turns were summarised after 9 hours without activity".
+ * compactedLine(detail): a compaction step's line, saying why (detail.reason;
+ * D317, D332) — "Earlier turns were summarised after 9 hours without
+ * activity", "… when the conversation reached its context budget", "…
+ * because you asked", and, where the budget leaves no room beyond the agent's
+ * own instructions (detail.tight), that every turn or two will be. A step
+ * from before D332 has no reason: "Earlier turns were summarised" (an idle
+ * one still says after how long).
  */
-export const compactedLine = (d) => `Earlier turns were summarised${idleCompacted(d) ? ` after ${idleSpan(d.idleMs)} without activity` : ''}`;
+export function compactedLine(d) {
+  const lead = 'Earlier turns were summarised';
+  if (idleCompacted(d)) return `${lead} after ${idleSpan(d.idleMs)} without activity`;
+  if (!d) return lead;
+  if (d.tight) return `${lead}: this model’s window leaves no room beyond your agent’s own instructions, so nearly every turn is`;
+  if (d.reason === 'budget') return `${lead} when the conversation reached its context budget`;
+  if (d.reason === 'asked') return `${lead} because you asked`;
+  return lead;
+}
+
+/**
+ * compactedNext(detail): the sentence after the line, where there is one —
+ * where the rest's time is set (an idle compaction), what to do (a tight
+ * budget). '' else.
+ */
+export function compactedNext(d) {
+  if (idleCompacted(d)) return W.idleWhere;
+  if (d && d.tight) return d.windowFrom === 'admin' ? `${W.tightWhat}, ${W.tightAdmin}` : W.tightWhat;
+  return '';
+}
+
+/**
+ * compactedFigures(detail): what the budget's line shows of it, each its own
+ * element — ["33k in use", "budget 32k"] (the prompt's size the compaction
+ * saw, the budget) — for a compaction the budget did (reason "budget", or
+ * tight); [] for any other, and for a step without the numbers.
+ */
+export function compactedFigures(d) {
+  if (!d || !(d.reason === 'budget' || d.tight) || !(Number(d.budget) > 0)) return [];
+  return [Number(d.promptTokens) > 0 ? `${tok(d.promptTokens)} in use` : '', `budget ${tok(d.budget)}`].filter(Boolean);
+}
+
+/** compactedFrom(detail): where the budget came from, as the backend says it (budgetFrom), for the line's fold — '' when the step doesn't say. */
+export const compactedFrom = (d) => (d && (d.reason === 'budget' || d.tight) && d.budgetFrom ? `Budget: ${d.budgetFrom}.` : '');
 
 /**
  * summarisedLine(detail): the line on a page that keeps the summarised turns
- * (D322) — compactedLine's sentence, and, where the step folded messages
- * into a summary (detail.messages), what that means for the reader: "…
- * without activity. Your agent now works from a summary of the dimmed turns
- * above."
+ * (D322) — compactedLine's sentence and the one after it (compactedNext),
+ * and, where the step folded messages into a summary (detail.messages),
+ * what that means for the reader: "… without activity. Set when this
+ * happens in Preferences: … . Your agent now works from a summary of the
+ * dimmed turns above."
+ * figures: the budget's figures in the first sentence, for a view that
+ * draws text alone ("… context budget (33k in use, budget 32k)"); note
+ * false leaves the reader's sentence out (a view that keeps no summarised
+ * turns).
  */
-export const summarisedLine = (d) => (d && d.messages > 0 ? `${compactedLine(d)}. ${W.summarisedNote}` : compactedLine(d));
+export function summarisedLine(d, { figures = false, note = true } = {}) {
+  const figs = figures ? compactedFigures(d) : [];
+  const line = [compactedLine(d) + (figs.length ? ` (${figs.join(', ')})` : ''), compactedNext(d)].filter(Boolean).join('. ');
+  return note && d && d.messages > 0 ? `${line}. ${W.summarisedNote}` : line;
+}
+
+// ---- the context: what a conversation keeps, and the model's window (D246, D332) ---------------
+
+/** tok(n): a token count in short — "980", "31k", "985k", "1.05M". */
+export function tok(n) {
+  const v = Math.max(0, Math.round(Number(n) || 0));
+  if (v < 1000) return String(v);
+  if (v < 999500) return `${Math.round(v / 1000)}k`;
+  const m = v / 1e6;
+  return `${m >= 10 ? Math.round(m) : Math.round(m * 100) / 100}M`;
+}
+const num = (n) => Number(n || 0).toLocaleString('en-US');
+
+/**
+ * windowWords(w): where xbin has a model's window from — w the connection's
+ * budget, or a picker's model ({window, windowFrom}, and the budget's tokens
+ * where there is one): "1,048,576 tokens, as its provider lists it",
+ * "200,000 tokens, set by an admin", "not listed by its provider: xbin works
+ * within 55,000; an admin can set this model's window in the LLM connector",
+ * "not known yet". '' when nothing says (a backend before D332).
+ */
+export function windowWords(w) {
+  switch (w && w.windowFrom) {
+    case 'listed': return `${num(w.window)} tokens, as its provider lists it`;
+    case 'admin': return `${num(w.window)} tokens, set by an admin`;
+    case 'assumed': return `not listed by its provider${Number(w.tokens) > 0 ? `: xbin works within ${num(w.tokens)}` : ''}; an admin can set this model’s window in the LLM connector`;
+    case 'unknown': return 'not known yet';
+  }
+  return '';
+}
+
+/** budgetWords(b): what the conversation keeps, from the backend's {tokens, window, windowFrom?, setting?, known?, assumed?} (D246, D332) — never a spend limit. */
+export function budgetWords(b) {
+  const n = (x) => Number(x || 0).toLocaleString('en-US');
+  const set = b.setting ? ` The workspace's setting is ${n(b.setting)}.` : '';
+  // known: false — the model's window isn't learned yet (its provider's list couldn't be read): nothing is folded for size meanwhile (D329)
+  if (b.known === false) return `Keeps all of this conversation for now — this model's window isn't known yet (its provider's model list couldn't be read just now), so nothing is folded away for size until it is.${set}`;
+  // assumed (D332): the window isn't listed — the budget is xbin's assumption, at least the agent's own instructions and 24,000 tokens of conversation
+  if (b.windowFrom === 'assumed') return `Keeps up to ${n(b.tokens)} tokens of this conversation — an assumption: this model's provider doesn't list its window, so xbin keeps your agent's own instructions and room for the conversation. An admin can set the window in the LLM connector. Older parts are folded away past that.${set}`;
+  const win = b.window ? `this model's window is ${n(b.window)} tokens${b.windowFrom === 'admin' ? ', set by an admin' : ''}` : 'its provider doesn’t say this model’s window';
+  return `Keeps up to ${n(b.tokens)} tokens of this conversation — ${b.setting ? `the workspace's setting is ${n(b.setting)}, and ` : ''}${win}. Older parts are folded away past that.`;
+}
+
+/**
+ * contextChip(b): the strip's context element, from the connection's budget
+ * {tokens, inUse, window, windowFrom, known, …}: {text: "31k of 984k", title,
+ * tone} — tokens in use and the budget; the title says both in full and the
+ * model's window with where xbin has it from. null without one (no budget,
+ * or a backend before D332, which doesn't say what is in use).
+ */
+export function contextChip(b) {
+  if (!b || b.inUse == null) return null;
+  const win = windowWords(b);
+  const known = b.known !== false && Number(b.tokens) > 0;
+  const text = known ? `${tok(b.inUse)} of ${tok(b.tokens)}` : `${tok(b.inUse)} in use`;
+  const head = known ? `Context: ${num(b.inUse)} tokens in use of a ${num(b.tokens)}-token budget.` : `Context: ${num(b.inUse)} tokens in use; no budget until this model’s window is known, so nothing is folded away for size.`;
+  return { text, title: win ? `${head} This model’s window: ${win}.` : head, tone: b.windowFrom === 'assumed' ? 'assumed' : known ? '' : 'unknown' };
+}
 
 /** needsWords(n): how the strip says what waits for the person — "needs you", "need you" (D313). */
 export const needsWords = (n) => `${n === 1 ? 'needs' : 'need'} you`;

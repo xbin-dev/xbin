@@ -117,6 +117,7 @@ const PASSES = {
   journeyManual: { on: ['own'] },
   journeyAgent: { on: ['own'] },
   journeyReal: { all: false, why: 'a real model and a real coding agent (JOURNEY_REAL_*; hack/wsagent-real-run.sh): never scripted' },
+  ctxReal: { all: false, on: ['iso'], why: 'D332 against a real model (CTX_REAL_*; one session of twelve messages): never scripted' },
   journeyRealMore: { all: false, why: 'attaches to a journey against a real model that journeyReal holds up (JOURNEY_REAL_HOLD; hack/wsagent-real-run.sh --hold): never scripted' },
   firstRun: { on: ['own'], parts: { own: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'] } }, // its ten states (G–J a temporary demo, D304), each on xbinds of its own
   mcpTemplate: { on: ['iso'] },

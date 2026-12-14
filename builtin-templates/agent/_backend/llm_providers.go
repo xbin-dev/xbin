@@ -16,6 +16,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -126,6 +127,16 @@ type catalogModel struct {
 	// ContextWindow is the model's input limit in tokens when its provider
 	// says (0: unknown). It sizes the compaction budget (D133).
 	ContextWindow int `json:"contextWindow,omitempty"`
+	// WindowFrom is where the LLM connector has that window from (D332):
+	// "upstream" (the provider's own list) or "admin" (set in the connector,
+	// over the provider's) — "" when the list doesn't say (another provider,
+	// or an xbind before it).
+	WindowFrom string `json:"contextWindowFrom,omitempty"`
+	// Described false: the connector lists the model by name alone because
+	// its upstream's own list hasn't been read yet (no answer, a timeout, a
+	// 5xx or 429, and never an answer before) — its window isn't known yet,
+	// which is not "its provider doesn't say" (D332). nil: described.
+	Described *bool `json:"described,omitempty"`
 	// Private is the provider's mark that the model keeps prompts inside the
 	// organisation (nil: its list doesn't say).
 	Private *bool `json:"private,omitempty"`
@@ -147,9 +158,16 @@ func (m *catalogModel) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	m.ID, m.OwnedBy, m.AliasOf, m.ContextWindow = w.ID, w.OwnedBy, w.AliasOf, w.ContextWindow()
-	m.Provider, m.Ref = "", ""
+	m.Provider, m.Ref, m.WindowFrom, m.Described = "", "", "", nil
 	_ = json.Unmarshal(w.Extra["provider"], &m.Provider)
 	_ = json.Unmarshal(w.Extra["ref"], &m.Ref)
+	_ = json.Unmarshal(w.Extra["contextWindowFrom"], &m.WindowFrom)
+	if raw, ok := w.Extra["described"]; ok {
+		var b bool
+		if json.Unmarshal(raw, &b) == nil {
+			m.Described = &b
+		}
+	}
 	m.Effort = parseEffort(w.Extra["effort"])
 	m.Private = nil
 	if raw, ok := w.Extra["private"]; ok {
@@ -164,38 +182,62 @@ func (m *catalogModel) UnmarshalJSON(b []byte) error {
 // contextWindow is a model reference's context size as its provider lists it
 // (an alias: its target's), 0 when unknown (modelWindow says which unknown).
 func contextWindow(ctx context.Context, ref string) int {
-	w, _ := modelWindow(ctx, ref)
-	return w
+	return modelWindow(ctx, ref).Tokens
 }
+
+// windowFact is what the agent knows of a model's context window (D332):
+// its size and where that is from.
+type windowFact struct {
+	Tokens int    `json:"tokens,omitempty"`
+	From   string `json:"from"` // windowListed, windowAdmin, windowAssumed or windowUnknown
+}
+
+// Where a model's window is from.
+const (
+	windowListed  = "listed"  // its provider's model list says it
+	windowAdmin   = "admin"   // an admin set it in the LLM connector (over what the provider says)
+	windowAssumed = "assumed" // its provider answered and doesn't list one (or has no list for us): a budget is assumed
+	windowUnknown = "unknown" // not learned yet: the list it would be on couldn't be read
+)
+
+// known: the fact says whether there is a window — learned, or known unsaid.
+func (f windowFact) known() bool { return f.From != windowUnknown }
 
 // windowsSeen is each model reference's window as a provider's list last
 // said it in this process: a list that can't be read a moment later, or one
 // that names the model alone (the connector's, while its upstream's own
 // list fails), doesn't unlearn it.
-var windowsSeen sync.Map // ref → int
+var windowsSeen sync.Map // ref → windowFact
 
-// modelWindow is a model reference's context window and whether it is
-// known: learned from its provider's list (now, or earlier in this
-// process), or known to be unsaid — the provider answered, and lists the
-// model without one, doesn't list it, or has no list to read. (0, false):
-// not learned yet — the list it would be on couldn't be read just now (no
-// answer, a timeout, a 5xx or 429, or the read was cut off), which says
-// nothing of the model. Read from the cached catalog.
-func modelWindow(ctx context.Context, ref string) (int, bool) {
-	w, known := windowIn(modelCatalog(ctx), ref)
-	if w > 0 {
-		windowsSeen.Store(ref, w)
-		return w, true
-	}
-	if v, ok := windowsSeen.Load(ref); ok {
-		return v.(int), true
-	}
-	return 0, known
+// modelWindow is a model reference's context window and where it is from:
+// learned from its provider's list (now, or earlier in this process), or
+// known to be unsaid — the provider answered, and lists the model without
+// one, doesn't list it, or has no list to read. windowUnknown: not learned
+// yet — the list it would be on couldn't be read just now (no answer, a
+// timeout, a 5xx or 429, or the read was cut off), or the LLM connector
+// lists the model but couldn't read its upstream's own list yet
+// (described: false, upstreams_not_read; D332) — which says nothing of the
+// model. Read from the cached catalog.
+func modelWindow(ctx context.Context, ref string) windowFact {
+	return remembered(ref, windowIn(modelCatalog(ctx), ref))
 }
 
-// windowIn is ref's window in c and whether c can say it: the model found,
-// or not found where every provider it could be on answered.
-func windowIn(c *catalog, ref string) (int, bool) {
+// remembered is f, what a catalog says of ref's window, with what this
+// process learned of it before (windowsSeen).
+func remembered(ref string, f windowFact) windowFact {
+	if f.Tokens > 0 {
+		windowsSeen.Store(ref, f)
+		return f
+	}
+	if v, ok := windowsSeen.Load(ref); ok {
+		return v.(windowFact)
+	}
+	return f
+}
+
+// windowIn is ref's window in c and where it is from: the model found, or
+// not found where every provider it could be on answered for it.
+func windowIn(c *catalog, ref string) windowFact {
 	prov, id := splitModelRef(ref)
 	find := func(id string) *catalogModel {
 		for i := range c.Models {
@@ -206,6 +248,20 @@ func windowIn(c *catalog, ref string) (int, bool) {
 		}
 		return nil
 	}
+	// pending: the list that would name id couldn't be read — a provider's own (transient), or, behind the
+	// connector, the list of the upstream id is under (upstreams_not_read)
+	pending := func(id string) bool {
+		up, _, _ := strings.Cut(id, "/")
+		for _, p := range c.Providers {
+			if prov != "" && p.Path != prov {
+				continue
+			}
+			if p.transient || slices.Contains(p.notRead, up) {
+				return true
+			}
+		}
+		return false
+	}
 	m := find(id)
 	if m == nil {
 		// llm-gw takes "<backend>/<model>" but lists bare ids when it has one backend
@@ -214,19 +270,27 @@ func windowIn(c *catalog, ref string) (int, bool) {
 		}
 	}
 	if m == nil {
-		for _, p := range c.Providers {
-			if p.transient && (prov == "" || p.Path == prov) {
-				return 0, false // it may be on the list that couldn't be read
-			}
+		if pending(id) {
+			return windowFact{From: windowUnknown} // it may be on the list that couldn't be read
 		}
-		return 0, true
+		return windowFact{From: windowAssumed}
 	}
 	if m.ContextWindow == 0 && m.AliasOf != "" {
 		if t := find(m.AliasOf); t != nil {
-			return t.ContextWindow, true
+			m = t
+		} else if m.Described == nil && pending(m.AliasOf) {
+			return windowFact{From: windowUnknown}
 		}
 	}
-	return m.ContextWindow, true
+	switch {
+	case m.ContextWindow > 0 && m.WindowFrom == "admin":
+		return windowFact{Tokens: m.ContextWindow, From: windowAdmin}
+	case m.ContextWindow > 0:
+		return windowFact{Tokens: m.ContextWindow, From: windowListed}
+	case m.Described != nil && !*m.Described:
+		return windowFact{From: windowUnknown}
+	}
+	return windowFact{From: windowAssumed}
 }
 
 // catalogProvider is one provider's answer: its models, or why none.
@@ -240,6 +304,10 @@ type catalogProvider struct {
 	// Error without it is the provider's own answer (403, 404: no list for
 	// us).
 	transient bool
+	// notRead: the LLM connector's upstreams whose own lists it hasn't read
+	// yet (its upstreams_not_read, D332) — a model under one that isn't
+	// listed isn't known yet.
+	notRead []string
 }
 
 type catalog struct {
@@ -305,11 +373,11 @@ func fetchCatalog(ctx context.Context) *catalog {
 		go func() {
 			defer wg.Done()
 			a := answer{prov: catalogProvider{Path: p.Path, Legacy: p.Legacy}}
-			ids, err := listModels(ctx, p)
+			ids, notRead, err := listModels(ctx, p)
 			if err != nil {
 				a.prov.Error, a.prov.transient = err.Error(), listTransient(ctx, err)
 			} else {
-				a.prov.OK = true
+				a.prov.OK, a.prov.notRead = true, notRead
 				for _, m := range ids {
 					m.Provider, m.Ref = p.Path, modelRef(p.Path, m.ID, many)
 					a.models = append(a.models, m)
@@ -361,30 +429,34 @@ func dropCatalog() {
 	windowsSeen.Clear()
 }
 
-// listModels is one provider's GET /v1/models.
-func listModels(ctx context.Context, p llmProvider) ([]catalogModel, error) {
+// listModels is one provider's GET /v1/models, and — the LLM connector's —
+// the upstreams whose own lists it couldn't read yet (upstreams_not_read).
+func listModels(ctx context.Context, p llmProvider) ([]catalogModel, []string, error) {
 	ctx, cancel := context.WithTimeout(ctx, modelLookupTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.URL+llm.PathModels, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	resp, err := llmClient().Do(req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, &httpStatusError{code: resp.StatusCode}
+		return nil, nil, &httpStatusError{code: resp.StatusCode}
 	}
 	var out struct {
-		Data []catalogModel `json:"data"`
+		Data    []catalogModel  `json:"data"`
+		NotRead json.RawMessage `json:"upstreams_not_read"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	var notRead []string
+	_ = json.Unmarshal(out.NotRead, &notRead) // the connector's (D332); anything else costs only this member
 	sort.SliceStable(out.Data, func(i, j int) bool { return out.Data[i].ID < out.Data[j].ID })
-	return out.Data, nil
+	return out.Data, notRead, nil
 }
 
 type httpStatusError struct{ code int }

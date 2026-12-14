@@ -68,8 +68,9 @@ export function connector({ tile = '', fetch: f = null } = {}) {
 
 // ---- models -----------------------------------------------------------------------------
 
-// the members an OpenAI-compatible list may carry a model's context window in
-const WINDOW_KEYS = ['context_length', 'context_window', 'max_context_length', 'max_model_len', 'max_input_tokens'];
+// the members an OpenAI-compatible list may carry a model's context window in — the connector's own
+// first (contextWindow: an admin's window, which wins over the provider's, or the provider's under its name)
+const WINDOW_KEYS = ['contextWindow', 'context_length', 'context_window', 'max_context_length', 'max_model_len', 'max_input_tokens'];
 function windowOfEntry(m) {
   if (!m || typeof m !== 'object') return 0;
   for (const k of WINDOW_KEYS) if (Number(m[k]) > 0) return Number(m[k]);

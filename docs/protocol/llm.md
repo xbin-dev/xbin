@@ -190,14 +190,47 @@ POST   /llm/v1/responses           a caller. OpenAI's Responses request,
                                    raw body
 GET    /llm/v1/models              a caller. {object: "list", data: [{id,
                                    object, owned_by, alias_of?, effort?,
-                                   …}],
-                                   upstream_errors?}: each upstream's models
-                                   as <upstream>/<model> — its configured
-                                   list, or its own /models answer (cached a
-                                   minute) with the upstream's members kept
-                                   (context sizes pass through) — then the
-                                   aliases (owned_by "alias") and
-                                   xbin/default, xbin/<role> with alias_of.
+                                   contextWindow?, contextWindowFrom?,
+                                   described?, …}], upstream_errors?,
+                                   upstreams_not_read?}: each upstream's
+                                   models as <upstream>/<model> — its
+                                   configured list, or its own /models
+                                   answer (cached a minute, ten seconds
+                                   after a failure) with the upstream's
+                                   members kept (context sizes pass
+                                   through) — then the aliases (owned_by
+                                   "alias") and xbin/default, xbin/<role>
+                                   with alias_of. A read that fails for
+                                   want of an answer (no connection, a
+                                   timeout, 5xx, 408, 429) keeps the
+                                   upstream's last good list — models,
+                                   windows and all — while its baseURL and
+                                   key stay the same (a change of other
+                                   settings asks again and keeps it), and
+                                   upstream_errors still names the failure.
+                                   contextWindow: the model's context
+                                   window in tokens; contextWindowFrom:
+                                   "admin" (the upstream's windows table,
+                                   which wins) | "upstream" (the
+                                   upstream's own object, whichever member
+                                   said it — it stays as written); neither
+                                   member when nothing says one. described:
+                                   false — never true, absent in every
+                                   other case — on a model of an upstream
+                                   that has never answered a list for want
+                                   of an answer (for its current baseURL
+                                   and key; or couldn't be asked, its key
+                                   in a sealed vault), unless the windows
+                                   table gives it one: what the upstream
+                                   says of it isn't known yet, as opposed
+                                   to an upstream that answered it has no
+                                   list (its 404, 401, a body that is no
+                                   list: plain names). An alias carries
+                                   its target's contextWindow,
+                                   contextWindowFrom and described (a
+                                   target the upstream doesn't list: the
+                                   windows table's window, or described:
+                                   false on such an upstream).
                                    effort: what the connector knows of the
                                    model's reasoning (D249; an alias: its
                                    target's) — {supported_levels?: [ladder
@@ -221,7 +254,15 @@ GET    /llm/v1/models              a caller. {object: "list", data: [{id,
                                    for an admin to adopt.
                                    upstream_errors: {<upstream>: why} for a
                                    list that couldn't be read (detail for
-                                   admins only)
+                                   admins only; of an upstream with a
+                                   configured list, only a failure for
+                                   want of an answer). upstreams_not_read:
+                                   [<upstream>…], sorted — the upstreams
+                                   never read for want of an answer: a
+                                   model under one that isn't listed (an
+                                   upstream without a models list lists
+                                   nothing then) isn't known yet. Names
+                                   only, for every caller
 ```
 
 **The model** of a request, first match: absent, `xbin/default` or
@@ -379,7 +420,9 @@ GET    /llm/config                 admin. The configuration in force, the
                                    enabled, people, upstreams: [{name, kind,
                                    baseURL, key: {set, source?: vault|host,
                                    hint?}, models, private, prices?,
-                                   reasoning?, replayOff?: {<model>:
+                                   reasoning?, windows?: {<model>:
+                                   <tokens>} (as set; the host's for a
+                                   host's upstream), replayOff?: {<model>:
                                    {since, field, callers}}, holds?: [{model,
                                    waiting, until?, probing?}], source:
                                    admin|host, locked, reason?}], defaults:
@@ -452,6 +495,17 @@ PUT    /llm/upstreams/<name>       admin. Add or change an upstream: {baseURL?,
                                    "never"} — and carries no send patch —
                                    400 otherwise; llm.md §Reasoning
                                    effort),
+                                   windows?: {<model>: <tokens> | null}
+                                   (context windows, by model and keyed
+                                   like prices: the entries named are set,
+                                   null removes one, the rest stay; 1024
+                                   to 100000000 tokens, at most 256
+                                   entries — 400 with the rule otherwise;
+                                   for a provider whose list says no
+                                   window or says it wrong; GET /v1/models
+                                   answers it as contextWindow, from
+                                   "admin", over the provider's; llm.md
+                                   §Context windows),
                                    responsesVia?: "auto" | "upstream" |
                                    "chat" (how its Responses calls are
                                    served; the view adds translating: true

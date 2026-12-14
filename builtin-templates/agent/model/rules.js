@@ -110,15 +110,25 @@ export function askFrom(a) {
 }
 
 // compactionWords is a compaction step's line (D133): what was summarised,
-// what was hidden behind stubs — and, for the one a spell of idleness did
-// (detail.reason "idle", D317), after how long.
+// what was hidden behind stubs — and why (D332): for the one a spell of
+// idleness did (detail.reason "idle", D317), after how long and where that
+// is set; for the budget's, with what was in use of it and the budget (and,
+// where the budget leaves no room beyond the agent's own instructions —
+// detail.tight — that nearly every turn is, and what to do); for a person's,
+// that they asked. A step from before D332 has no reason: as it was.
 export function compactionWords(d) {
   d = d || {};
   const parts = [];
   if (d.messages) parts.push(`compacted ${d.messages} message(s) into the summary`);
   if (d.masked) parts.push(`hid ${d.masked} old tool output(s) — the agent can restore them`);
   const line = parts.join('; ') || `compacted ${d.messages || 0} message(s) into the summary`;
-  return idleCompacted(d) ? `${line}, after ${idleSpan(d.idleMs)} without activity` : line;
+  if (idleCompacted(d)) return `${line}, after ${idleSpan(d.idleMs)} without activity (set in Config: Summarise after it has rested)`;
+  const k = (n) => { const v = Math.round(Number(n) || 0); return v >= 1000 ? `${Math.round(v / 1000)}k` : String(v); };
+  const figs = Number(d.budget) > 0 ? ` (${Number(d.promptTokens) > 0 ? `${k(d.promptTokens)} in use, ` : ''}budget ${k(d.budget)})` : '';
+  if (d.tight) return `${line}: the model's window leaves no room beyond the agent's own instructions${figs}, so nearly every turn is — pick a model with a larger window`;
+  if (d.reason === 'budget') return `${line}, when the conversation reached its context budget${figs}`;
+  if (d.reason === 'asked') return `${line}, because you asked`;
+  return line;
 }
 
 // --- grants (D111) ----------------------------------------------------------------

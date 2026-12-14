@@ -33,8 +33,14 @@ const (
 	// legacyTokenBudget is the default every config stored before D133: it
 	// reads as unset, so those runs get the window-derived budget too.
 	legacyTokenBudget = 12000
-	budgetFloor       = 32000 // the budget when the window is unknown, and its floor
+	budgetFloor       = 32000 // the budget when the window isn't listed (raised to fit the agent's own prompt), and its floor
 	budgetShare       = 60    // % of the model's context window
+	// assumedRoom is what an assumed budget — the model's window isn't
+	// listed — leaves the conversation beyond the agent's own prompt (its
+	// instructions and tools): the budget is at least that much over it
+	// (D332). A workspace agent's own prompt is ~31 000 tokens: under the
+	// bare 32 000 every turn folded the one before.
+	assumedRoom = 24000
 
 	keepObsSteps     = 5    // the tool results of the newest steps are never masked
 	maskMinBytes     = 1200 // a smaller result costs about what its stub does
@@ -45,40 +51,100 @@ const (
 	foldMaxChars     = 120000
 )
 
+// budgetFacts is what a conversation's compaction is judged by (D332): the
+// budget in prompt tokens, where it comes from in a sentence, and the
+// model's window as the agent has it.
+type budgetFacts struct {
+	Budget int        // 0: none — the window isn't known yet, so nothing is compacted for size
+	From   string     // where the budget comes from, a sentence (the step's budgetFrom)
+	Window windowFact // the model's window (From "" where nothing was read: no provider here)
+	// Assumed: the window isn't listed, so the budget is an assumption —
+	// budgetFloor, raised to the agent's own prompt and assumedRoom.
+	Assumed bool
+}
+
 // tokenBudget is the compaction trigger in prompt tokens, and where it came
-// from. An explicit config value wins; otherwise 60% of the model's context
-// window as its provider lists it, at least 32000 (never more than 80% of
-// the window); 32000 when its provider doesn't say the window. 0 when the
-// window isn't known yet — the list it would be on couldn't be read, now
-// and when asked again at once (modelWindow): no compaction for size this
-// step. Taking "not learned yet" for "not said" compacted a 1 M-token
-// model's conversation at 32 000 tokens (D329, round three).
+// from, for a prompt whose fixed part — the system prompt and the tools,
+// what cutting messages can't shrink — is unknown (budget).
 func (e *Engine) tokenBudget(ctx context.Context, cfg Config) (int, string) {
-	if cfg.TokenBudget > 0 && cfg.TokenBudget != legacyTokenBudget {
-		return cfg.TokenBudget, "config"
-	}
-	if e.ag == nil || e.ag.noGateway {
-		return budgetFloor, "default"
-	}
-	model := modelFor(ctx, cfg, "general")
-	w, known := modelWindow(ctx, model)
-	if !known {
-		fetchCatalog(ctx) // asked again now, past the cache
-		w, known = modelWindow(ctx, model)
-	}
-	if set := wsBudgetSetting(); set > 0 { // a workspace agent: its workspace's setting, under the window (ws_budget.go, D246)
-		if !known {
-			return 0, wsBudgetFrom(set, -1, model)
+	b := e.budget(ctx, cfg, 0)
+	return b.Budget, b.From
+}
+
+// budget is the compaction trigger in prompt tokens, where it came from and
+// the model's window, for a prompt whose fixed part is overhead tokens. An
+// explicit config value wins; otherwise 60% of the model's context window as
+// its provider lists it or an admin set it in the LLM connector, at least
+// 32000 (never more than 80% of the window) — a workspace agent's own rule
+// over that (ws_budget.go). A window that is known is a fact: the budget is
+// never raised past it. A window its provider doesn't list gives an assumed
+// budget: 32000, or the fixed prompt and assumedRoom of conversation where
+// that is more (D332) — the bare 32000 was less than a workspace agent's own
+// prompt and folded a turn at every turn. No budget (0) while the window
+// isn't known yet — the list it would be on couldn't be read, now and when
+// asked again at once (modelWindow): taking "not learned yet" for "not said"
+// compacted a 1 M-token model's conversation at 32 000 tokens (D329, round
+// three).
+func (e *Engine) budget(ctx context.Context, cfg Config, overhead int) budgetFacts {
+	gateway := e.ag != nil && !e.ag.noGateway
+	var model string
+	var win windowFact
+	if gateway {
+		model = modelFor(ctx, cfg, "general")
+		if win = modelWindow(ctx, model); !win.known() {
+			fetchCatalog(ctx) // asked again now, past the cache
+			win = modelWindow(ctx, model)
 		}
-		return wsEffectiveBudget(set, w), wsBudgetFrom(set, w, model)
 	}
-	if w > 0 {
-		return budgetForWindow(w), fmt.Sprintf("%d%% of %s's %d-token window", budgetShare, bareModel(model), w)
+	if cfg.TokenBudget > 0 && cfg.TokenBudget != legacyTokenBudget {
+		return budgetFacts{Budget: cfg.TokenBudget, From: fmt.Sprintf("the agent's configured token budget (%d)", cfg.TokenBudget), Window: win}
 	}
-	if !known {
-		return 0, windowNotKnown(model)
+	set := wsBudgetSetting() // a workspace agent: its workspace's setting, under the window (ws_budget.go, D246)
+	switch {
+	case !gateway:
+		win = windowFact{From: windowAssumed}
+	case !win.known():
+		if set > 0 {
+			return budgetFacts{From: wsBudgetFrom(set, win, model), Window: win}
+		}
+		return budgetFacts{From: windowNotKnown(model), Window: win}
+	case win.Tokens > 0 && set > 0:
+		return budgetFacts{Budget: wsEffectiveBudget(set, win.Tokens), From: wsBudgetFrom(set, win, model), Window: win}
+	case win.Tokens > 0:
+		return budgetFacts{Budget: budgetForWindow(win.Tokens), From: fmt.Sprintf("%d%% of %s's %d-token window%s", budgetShare, bareModel(model), win.Tokens, windowWho(win)), Window: win}
 	}
-	return budgetFloor, "default"
+	b := budgetFacts{Budget: assumedBudget(overhead), Window: win, Assumed: true}
+	b.From = assumedFrom(model, b.Budget, overhead)
+	if set > 0 && set < b.Budget { // the workspace's setting is an admin's: never raised past either
+		b.Budget, b.From = set, fmt.Sprintf("the workspace's setting (%d), under %s", set, b.From)
+	}
+	return b
+}
+
+// assumedBudget is the budget for a model whose window isn't listed, for a
+// prompt whose fixed part is overhead tokens: budgetFloor, or that part and
+// assumedRoom where that is more.
+func assumedBudget(overhead int) int { return max(budgetFloor, overhead+assumedRoom) }
+
+// assumedFrom says where an assumed budget comes from.
+func assumedFrom(model string, budget, overhead int) string {
+	what, hint := "no model provider is read here", ""
+	if model != "" {
+		what, hint = fmt.Sprintf("%s's provider doesn't list its window", bareModel(model)), " (an admin can set the window in the LLM connector)"
+	}
+	if budget > budgetFloor {
+		return fmt.Sprintf("an assumed %d — %s, so it keeps the agent's own instructions and tools (%d tokens) and %d of conversation%s",
+			budget, what, overhead, assumedRoom, hint)
+	}
+	return fmt.Sprintf("an assumed %d — %s%s", budget, what, hint)
+}
+
+// windowWho is what a budget's words add for a window an admin set.
+func windowWho(w windowFact) string {
+	if w.From == windowAdmin {
+		return ", as an admin set it"
+	}
+	return ""
 }
 
 // windowNotKnown is a budget's words while model's window isn't known yet.
@@ -138,12 +204,11 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	}
 	jobs := e.db.jobsByCall(run.ID, live)
 	carry := e.carryFor(ctx, run, cfg)
-	total, sent := promptSize(cfg, run, live, jobs, carry)
-	budget, why := e.tokenBudget(ctx, cfg)
-	if !force && !idle && (budget <= 0 || total <= budget) { // 0: the window isn't known yet (tokenBudget)
+	total, overhead, facts := e.contextNow(ctx, run, cfg, live, jobs, carry)
+	budget := facts.Budget
+	if !force && !idle && (budget <= 0 || total <= budget) { // 0: the window isn't known yet (budget)
 		return compactDone{}
 	}
-	overhead := max(total-sent, 0) // the system prompt, the tools: what cutting messages can't shrink
 
 	// Stage 1: mask old tool outputs.
 	mask := maskCandidates(live, keepObsSteps)
@@ -152,15 +217,24 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 		saved += m.Tokens - estimateTokens(maskStub(m, jobs[m.ToolCallID]))
 		m.Masked = true
 	}
-	detail := map[string]any{"budget": budget, "budgetFrom": why, "promptTokens": total}
+	// why and with what (D332): what the page says on the line — the budget, the window and where it is from, the
+	// agent's own part of the prompt; an older step has none of reason, window, windowFrom, overheadTokens, tight
+	detail := map[string]any{"budget": budget, "budgetFrom": facts.From, "promptTokens": total, "reason": compactBudget,
+		"window": facts.Window.Tokens, "windowFrom": facts.Window.From, "overheadTokens": overhead}
+	if facts.Window.From == "" {
+		delete(detail, "windowFrom")
+	}
 	if len(mask) > 0 {
 		detail["masked"], detail["savedTokens"] = len(mask), saved
 	}
 	if n := len(live); n > 0 {
 		detail["seq"] = live[n-1].Seq // the newest message it saw: nothing was added since while it is still the newest (idle_compact.go)
 	}
-	if idle {
+	switch {
+	case idle:
 		detail["reason"], detail["idleMs"] = idleReason, how.idleMs
+	case force:
+		detail["reason"] = compactAsked
 	}
 	// write commits what this compaction did; the turn goes on with the run
 	// as it now is (its summary, the pending note).
@@ -197,6 +271,14 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	// newest idleKeepTokens and goes on only when what it folds is worth a
 	// call; until it has a summary it writes nothing, masks included.
 	keep := budget*keepAfterSummary/100 - overhead - summaryAllowance
+	if facts.Assumed && budget > budgetFloor { // raised to fit the agent's own prompt: half the conversation's room
+		keep = (budget-overhead)*keepAfterSummary/100 - summaryAllowance
+	}
+	if !force && !idle && keep <= 0 {
+		// the budget leaves no room beyond the agent's own prompt: every compaction folds all but the newest few
+		// messages, and the next comes within a turn or two — said, so the page can say why (D332)
+		detail["tight"] = true
+	}
 	if idle {
 		keep = idleKeepTokens
 	}
@@ -299,6 +381,22 @@ func foldCut(live []*Message, jobs map[string]int, force bool, keep int, carry r
 		return 0
 	}
 	return cut
+}
+
+// Why a compaction ran (its step's detail.reason; D332): the budget, a
+// person's request (/compact, the Compact button), or a rest (idleReason).
+const (
+	compactBudget = "budget"
+	compactAsked  = "asked"
+)
+
+// contextNow is a run's context as compaction weighs it: the prompt's size
+// (promptSize), its fixed part — the system prompt and the tools, what
+// cutting messages can't shrink — and the budget for it.
+func (e *Engine) contextNow(ctx context.Context, run *Run, cfg Config, live []*Message, jobs map[string]int, carry replayCarry) (total, overhead int, b budgetFacts) {
+	total, sent := promptSize(cfg, run, live, jobs, carry)
+	overhead = max(total-sent, 0)
+	return total, overhead, e.budget(ctx, cfg, overhead)
 }
 
 // promptSize is the run's prompt as compaction weighs it: the provider's

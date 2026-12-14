@@ -17,7 +17,7 @@ import (
 // connector.
 func TestBxLLMRequests(t *testing.T) {
 	const view = `{"configured":true,"enabled":true,"people":"admins","upstreams":[{"name":"main","kind":"openai","baseURL":"https://api.example/v1",
-		"key":{"set":true,"source":"vault","hint":"…cdef"},"models":["gpt-5"],"private":false,"prices":{"gpt-5":{"in":1.25,"out":10}},"source":"admin","locked":false,
+		"key":{"set":true,"source":"vault","hint":"…cdef"},"models":["gpt-5"],"private":false,"prices":{"gpt-5":{"in":1.25,"out":10}},"windows":{"gpt-5":1048576},"source":"admin","locked":false,
 		"reasoning":{"gpt-5*":{"supported_levels":["low","medium","high"],"default_level":"medium","can_disable":false,"source":"admin"}},
 		"replayOff":{"strict-thinker":{"since":"2026-11-20T10:00:00Z","field":"reasoning_content","callers":2}}},
 		{"name":"hosted","kind":"openai","baseURL":"https://host.example","key":{"set":true,"source":"host"},"models":[],"private":true,"source":"host","locked":true}],
@@ -85,6 +85,7 @@ func TestBxLLMRequests(t *testing.T) {
 		{"upstream", "set", "main", "--price", "*=2:4"},
 		{"upstream", "set", "main", "--reasoning", "deepseek*=deepseek", "--reasoning=plain=-", "--reasoning", "z-ai/glm-5.2=xhigh,none,medium,high/high"},
 		{"upstream", "set", "main", "--reasoning", "kimi-k3=maker"},
+		{"upstream", "set", "main", "--window", "gpt-5=1048576", "--window", "o3=128k", "--window=old*="},
 		{"off"},
 		{"usage", "--month", "--user", "bob", "--from", "2026-01-01"},
 		{"quota"},
@@ -125,6 +126,7 @@ func TestBxLLMRequests(t *testing.T) {
 		// the record /xbin/llm's "Use these" stores for that suggestion (hack/llm-kit.test.mjs, suggestRecord)
 		"GET /api/xbin/llm/v1/models",
 		`PUT /api/xbin/llm/upstreams/main {"reasoning":{"kimi-k3":{"aliases":{"medium":"high"},"can_disable":false,"default_level":"max","supported_levels":["low","high","max"]}}}`,
+		`PUT /api/xbin/llm/upstreams/main {"windows":{"gpt-5":1048576,"o3":128000,"old*":null}}`,
 		`PUT /api/xbin/llm/config {"enabled":false}`,
 		"GET /api/xbin/llm/usage?from=2026-01-01&period=month&user=bob",
 		"GET /api/xbin/llm/quotas",
@@ -143,6 +145,7 @@ func TestBxLLMRequests(t *testing.T) {
 		"upstream hosted  https://host.example  (key: the host's, private)  [set by your host]",
 		"models: any model (its own list)",
 		"price gpt-5: in $1.25, out $10 per million tokens",
+		"    window gpt-5: 1048576 tokens\n",
 		"main/deepseek-v4.1-flash  Reasoning: Low · High · Max (default High; can be off) · from the upstream",
 		"main/plain  Reasoning: none (an effort sent is dropped) · from the admin",
 		"main/odd\n",
@@ -194,7 +197,8 @@ func TestBxLLMRequests(t *testing.T) {
 		t.Errorf("--key= on the command line: %v", err)
 	}
 	for _, bad := range [][]string{{"upstream", "add", "x"}, {"quota", "set", "team:x", "tokens/day=5"}, {"quota", "set", "default", "tokens/day=lots"},
-		{"upstream", "add", "x", "http://y", "--no-key", "--price", "gpt-5=cheap"}, {"upstream", "set", "main", "--reasoning", "deepseek"}, {"upstream", "set", "main", "--reasoning", "m=low,turbo"}, {"usage", "--bogus"}, {"nonsense"}} {
+		{"upstream", "add", "x", "http://y", "--no-key", "--price", "gpt-5=cheap"}, {"upstream", "set", "main", "--reasoning", "deepseek"}, {"upstream", "set", "main", "--reasoning", "m=low,turbo"},
+		{"upstream", "set", "main", "--window", "gpt-5"}, {"upstream", "set", "main", "--window", "gpt-5=big"}, {"upstream", "set", "main", "--window", "=4096"}, {"usage", "--bogus"}, {"nonsense"}} {
 		before := len(got)
 		if err := cmdLLM(bad); err == nil {
 			t.Errorf("bx llm %v: no error", bad)
