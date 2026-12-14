@@ -28,6 +28,8 @@ import (
 	"unicode"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/xbin-dev/xbin/internal/agent"
 )
 
 // agentExit is how an agent session's process ended, for a start that
@@ -126,6 +128,41 @@ func (s *Session) startFailed(err error) error {
 		msg += "; what it wrote: " + tail
 	}
 	return &startError{msg: msg, err: err}
+}
+
+// endedAtStart is the end of a session whose coding agent was gone while its
+// start was still being judged (D329): the start is judged once the process
+// was waited for, and the person who opened the session reads why on its
+// last status (`why`) — logged before the directory's close, so a client
+// following the session gets it. Never on a session whose start was over
+// (a normal end): waited is false and the caller waits as ever.
+func (s *Session) endedAtStart(m *Manager) (waitErr error, waited bool) {
+	st := s.agent
+	if !st.starting() {
+		return nil, false
+	}
+	waitErr = s.killWait()
+	if why := st.startWhy(); why != "" {
+		s.logEvent(m, agent.New(agent.EvStatus, map[string]any{"status": agent.StatusExited, "why": why}))
+	}
+	return waitErr, true
+}
+
+// killWaitUnless is killWait, unless the session's process was waited for
+// already (endedAtStart): then that wait's answer.
+func (s *Session) killWaitUnless(waited bool, err error) error {
+	if waited {
+		return err
+	}
+	return s.killWait()
+}
+
+// killWait ends the session's process — the host and the agent go with the
+// session, whatever ended first — and waits for it; a failed start's words
+// are set first (waited).
+func (s *Session) killWait() error {
+	s.kill()
+	return s.waited(s.cmd.Wait())
 }
 
 // starting reports whether the session's start is still being judged: its

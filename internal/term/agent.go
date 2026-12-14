@@ -728,28 +728,14 @@ func (s *Session) agentPump(m *Manager, onExit func()) {
 		}
 	}
 ended:
-	s.noteOOM(m)                        // a process of it killed at the memory cap is said, never silent (sbx.go, D306)
-	s.stopDetached()                    // the agent's own turn ends with the session, unsaid (agentdetached.go)
-	s.dropQueue(m, "the session ended") // held messages go with it, said in the log (D197)
-	s.endReplay(m)                      // a replay the session never finished (agentpage.go)
-	// a coding agent gone before it answered: its start is judged once its process was waited for, and the
-	// person who opened it reads why on the session's last status (`why`, D329) — before the directory's close,
-	// so a client following the session gets it; never on a session whose start was over (a normal end)
-	var waitErr error
-	early := st.starting()
-	if early {
-		s.kill()
-		waitErr = s.waited(s.cmd.Wait()) // a failed start's words first (agentstart.go)
-		if why := st.startWhy(); why != "" {
-			s.logEvent(m, agent.New(agent.EvStatus, map[string]any{"status": agent.StatusExited, "why": why}))
-		}
-	}
-	s.publishStatus(m) // the last word before the directory's close
+	s.noteOOM(m)                         // a process of it killed at the memory cap is said, never silent (sbx.go, D306)
+	s.stopDetached()                     // the agent's own turn ends with the session, unsaid (agentdetached.go)
+	s.dropQueue(m, "the session ended")  // held messages go with it, said in the log (D197)
+	s.endReplay(m)                       // a replay the session never finished (agentpage.go)
+	waitErr, waited := s.endedAtStart(m) // a coding agent gone before it answered says why on its last status (agentstart.go, D329)
+	s.publishStatus(m)                   // the last word before the directory's close
 	s.hub.End(termwire.Exit{})
-	if !early {
-		s.kill()                         // the host and the agent go with the session, whatever ended first
-		waitErr = s.waited(s.cmd.Wait()) // a failed start's words first (agentstart.go)
-	}
+	waitErr = s.killWaitUnless(waited, waitErr)
 	if s.relay != nil {
 		s.relay.Close()
 	}
