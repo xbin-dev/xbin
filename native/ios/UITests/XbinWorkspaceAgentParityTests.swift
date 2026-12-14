@@ -255,6 +255,13 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             XCTAssertTrue(card.exists, "the tile agent's card of the summarised turn")
             XCTAssertFalse(e.app.buttons["agent-review:\(done)"].exists, "decided: nothing to review")
             shot("quiet-cards")
+            // …and down to the tile agent's card of the same summarised turn
+            for _ in 0..<6 where !(card.exists && card.isHittable) {
+                conversation.swipeUp(velocity: .slow)
+                _ = e.until(1) { false }
+            }
+            XCTAssertTrue(card.exists && card.isHittable, "the finished tile agent's card of the summarised turn is on screen")
+            shot("quiet-tile-agent")
             e.app.terminate()
         }
     }
