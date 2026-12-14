@@ -654,8 +654,9 @@ func wsMessageTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (s
 	if err != nil {
 		return "", err
 	}
-	ag.db.wsFailureVia(row.ID, "message", 0) // a failure it has: resolved by this message if the turn it begins ends well (D334)
-	wsReplaceRan(ctx)                        // delivered: what it was to replace is obsolete
+	// a failure it has: resolved by this message if the turn it begins ends well (D334)
+	ag.db.wsFailureVia(row.ID, "message", 0)
+	wsReplaceRan(ctx) // delivered: what it was to replace is obsolete
 	switch outcome {
 	case "steered":
 		return fmt.Sprintf("Delivered to tile agent #%d: it takes it at its next step.", row.ID), nil

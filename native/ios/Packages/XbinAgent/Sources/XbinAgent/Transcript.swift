@@ -408,11 +408,11 @@ private struct Reducer: Sendable, Hashable {
             if d.role == .user, d.parent.isEmpty, !d.steered { state.userPrompted(ts: e.ts) }
             delta(&items, e, parent: d.parent, text: d.text) { id in
                 .message(Message(id: id, role: d.role, messageId: d.messageId, text: d.text, parent: d.parent, ts: e.ts, open: true,
-                                 files: d.attachments, steered: d.steered))
+                                 files: d.attachments, steered: d.steered, from: d.from, preset: d.preset))
             } merge: { it in
-                // a steered message (D197) is a bubble of its own, as on the web
+                // a steered message (D197) is a bubble of its own, as on the web; so is one of xbin's preset words (D334)
                 if case .message(var m) = it, m.role == d.role, m.messageId == d.messageId, m.files.isEmpty, d.attachments.isEmpty,
-                   !m.steered, !d.steered {
+                   !m.steered, !d.steered, m.from == d.from, m.preset.isEmpty, d.preset.isEmpty {
                     it = Self.hole
                     m.text += d.text
                     it = .message(m)

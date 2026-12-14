@@ -27,6 +27,22 @@ import Testing
         #expect(plain.items.count == 1)
     }
 
+    /// D334: a prompt the person's workspace agent sent says so, and one of xbin's preset words its name — its own
+    /// bubble, never merged with the person's own words beside it; the words are the web's chat kit's.
+    @Test func aPromptTheWorkspaceAgentSentSaysSo() {
+        let evs = [
+            ev(1, "message.delta", j(#"{"role":"user","text":"Goal: an export","from":"agent"}"#)),
+            ev(2, "message.delta", j(#"{"role":"user","text":"Your last turn stopped with an error.","from":"agent","preset":"resume"}"#)),
+            ev(3, "message.delta", j(#"{"role":"user","text":"and mine"}"#)),
+        ]
+        let msgs = AgentTranscript(events: evs).items.compactMap { if case .message(let m) = $0 { return m }; return nil }
+        #expect(msgs.map(\.text) == ["Goal: an export", "Your last turn stopped with an error.", "and mine"])
+        #expect(msgs.map(\.from) == ["agent", "agent", ""])
+        #expect(msgs.map(\.preset) == ["", "resume", ""])
+        #expect(AgentFrom.words(preset: "resume") == "xbin’s resume words, sent by your workspace agent")
+        #expect(AgentFrom.words(preset: "") == "sent by your workspace agent")
+    }
+
     @Test func theQueueIsStateNotARow() {
         let evs = [
             ev(1, "thought.delta", j(#"{"text":"thinking"}"#)),

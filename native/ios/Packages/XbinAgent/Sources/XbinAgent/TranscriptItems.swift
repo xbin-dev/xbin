@@ -51,6 +51,10 @@ public struct Message: Sendable, Hashable, Identifiable {
     public var files: [MessageAttachment] = []
     /// Taken into the running turn mid-turn (D197): its own bubble, marked.
     public var steered = false
+    /// A prompt the person's workspace agent sent (`from: "agent"`, D334) —
+    /// and, when it was xbin's own preset words, their name (`preset`).
+    public var from = ""
+    public var preset = ""
 
     /// Text still streaming in: the open run of a session that runs a turn.
     public func isStreaming(status: SessionStatus, ended: Bool = false) -> Bool { open && !ended && status.isBusy }
