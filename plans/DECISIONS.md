@@ -6290,6 +6290,14 @@ here: cut from the old end, never reword.
     plate's edge was drawn over the rule and the moving line (a grey point
     down the rule's outside, the line read as one point under a grey
     edge); the edge is drawn first now, as on the renderer's cards.
+    Verified on the Mac (Xcode 27.2, iOS 27.2) against an isolated e2e
+    xbind with the workspace agent: XbinWorkspaceAgentParityTests test03
+    (a summarised turn holding an allowed note change and a finished tile
+    agent: both cards quiet, light and dark) on an iPhone 18 Pro, a closed
+    iPhone Duo and an iPad Pro 11-inch; the whole XbinUITests bundle on
+    the iPhone, the Duo's and the iPad's workspace-agent classes — the
+    batch's tests fixed for the small screen and the iPad's column on the
+    way (a sheet's minimized bar, lazy rows, drags beside the transcript).
 
 - **D325 — The app approves an end of the person's sessions as the web's
   sheet does, and a failed plan's card has Dismiss** (2026-12-14; the
