@@ -1318,7 +1318,10 @@ Duo" below) — a closed one runs every test with `XBIN_DUO=1`.
 compacted by the person's /compact — the summarised turns read again, the
 line's second sentence, Show the summary; the composer's "/" palette and
 /help drawn with nothing sent — and a tile agent at work: the bar's control,
-its sheet, Show in conversation (`parity-<light|dark>-NN-<what>.png`).
+its sheet, Show in conversation (`parity-<light|dark>-NN-<what>.png`); and
+a summarised turn holding an allowed note change and an allowed tile agent
+start — the app's own request and session cards drawn quiet there
+(`muted`, `parity-<light|dark>-22-quiet-cards.png`).
 `XbinWorkspaceAgentFollowupsTests` (D253, demo `followups`: the
 start-words corpus): a start's pickers (where each value came from, a pick
 of the person's own, another coding agent's defaults and sign-in line, a
@@ -1349,7 +1352,10 @@ after the fake's `commands review,init` and sent as text once it advertises
 it again; `/clear` puts a new fake session in the tab's place (checked on
 the server: the old one ended and in `/agent/history`), refused while
 `stall` runs, `/stop` stops it; a failed start (the fake's
-`~/.fakeacp/start-dies`, written by a `run:`) says xbind's sentence once;
+`~/.fakeacp/start-dies`, written by a `run:`) says xbind's sentence once,
+with nobody sending (the session's last status's `why`, D329:
+`cmd-*-09-failed-start-nobody-sent`) and with a message sent meanwhile (its
+refusal: `cmd-*-06-failed-start`);
 and with the e2e account's own session limit at 1 (`PUT /limits/sessions/
 people/e2e`, put back in a teardown) a terminal says "Not started: …" and a
 second agent's start the limit's words.

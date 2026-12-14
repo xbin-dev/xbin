@@ -144,7 +144,8 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             e.goHome()
             e.wsOpen()
             // the bar's control: what waits first, then what works
-            let control = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "needs you", "working")).firstMatch
+            // (by its whole words: the agent's own bar button says "Workspace agent, working · 1 tile agent" too)
+            let control = e.app.buttons.matching(NSPredicate(format: "label IN %@", ["1 needs you", "1 working"])).firstMatch
             e.expect(control, 90, "the bar's control for the session's tile agents")
             XCTAssertTrue(["1 needs you", "1 working"].contains(control.label), "it says what waits or works: \(control.label)")
             let card = e.app.descendants(matching: .any).matching(identifier: "agent-session:\(session)").firstMatch
@@ -197,6 +198,8 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             if session.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
         }
         XCTAssertFalse(session.isEmpty, "the tile agent runs on apps/note")
+        // its card stays in its turn once it no longer waits for the person (what waits keeps the tail, D329): ended
+        if !session.isEmpty { await server.end(session) }
         for _ in 0..<4 { try await server.wsSay(run, Self.ask) }
         try await Self.compact(server, run)
 
@@ -215,14 +218,19 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             e.expect(e.containing(Self.line), 90, "the compaction's line")
             let request = e.app.descendants(matching: .any).matching(identifier: "agent-request:\(done)").firstMatch
             let card = e.app.descendants(matching: .any).matching(identifier: "agent-session:\(session)").firstMatch
-            // read up to them, as test01 reads up to the first ask
-            let window = e.app.windows.firstMatch.frame
-            for _ in 0..<12 {
+            shot("opened")
+            // read up to them: flicks down on the conversation itself (the view loads the summarised pages as the
+            // reader nears its top) until both are on screen — never one more: at its top a pull lowers the sheet
+            let conversation = e.app.scrollViews.containing(NSPredicate(format: "label CONTAINS %@", Self.line)).firstMatch
+            for _ in 0..<16 {
                 if request.exists, request.isHittable, card.exists, card.isHittable { break }
-                guard let inView = e.app.staticTexts.allElementsBoundByIndex.first(where: {
-                    $0.isHittable && $0.frame.midY > window.height * 0.35 && $0.frame.midY < window.height * 0.7
-                }) else { break }
-                inView.swipeDown()
+                guard conversation.exists else { break }
+                conversation.swipeDown(velocity: .slow)
+                _ = e.until(1) { false }
+            }
+            if !(request.exists && request.isHittable && card.exists) {
+                print("xbin-e2e: quiet cards not reached:\n\(e.app.debugDescription)")
+                shot("not-reached")
             }
             XCTAssertTrue(request.exists && request.isHittable, "the decided request of the summarised turn is on screen")
             XCTAssertTrue(card.exists, "the tile agent's card of the summarised turn")
@@ -230,6 +238,5 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             shot("quiet-cards")
             e.app.terminate()
         }
-        if !session.isEmpty { await server.end(session) }
     }
 }
