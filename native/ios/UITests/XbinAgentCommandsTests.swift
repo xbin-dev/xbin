@@ -60,7 +60,7 @@ final class XbinAgentCommandsTests: XCTestCase {
             let escape = e.containing("A message that starts with // or a space is sent as it is.")
             for _ in 0..<4 where !escape.exists { e.app.swipeUp() }
             XCTAssertTrue(escape.waitForExistence(timeout: 5), "the line about //")
-            e.app.buttons["Done"].tap()
+            e.tapSheetDone()
             XCTAssertTrue(e.until(10) { !help.exists }, "Done closes it")
 
             send(e, input, "/etc/hosts is broken")

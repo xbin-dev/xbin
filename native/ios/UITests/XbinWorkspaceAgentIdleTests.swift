@@ -21,6 +21,9 @@ extension XbinWorkspaceAgentStatesTests {
             e.wsOpen()
             e.wsChromeMenu("Preferences")
             let picker = e.app.buttons.matching(identifier: "prefs-idle-compact").firstMatch
+            // (below the fold on a closed iPhone Duo's outer screen, and the form makes it only once scrolled to)
+            e.expect(e.app.buttons["Done"], 30, "Preferences")
+            for _ in 0..<6 where !picker.exists { e.app.swipeUp() }
             e.expect(picker, 30, "the choice")
             e.wsScrollTo(picker)
             let says = { "\(picker.label) \(picker.value as? String ?? "")" }
@@ -40,12 +43,14 @@ extension XbinWorkspaceAgentStatesTests {
             for _ in 0..<4 where !(line.exists && line.isHittable) { e.app.swipeUp() }
             XCTAssertTrue(e.until(5) { line.exists }, "what it does, under it")
             e.shot("wsagent2-\(mode)-idle-prefs-line")
-            e.app.buttons["Done"].tap()
+            e.tapSheetDone()
             e.wsChromeMenu("Preferences")
-            e.expect(picker, 30, "Preferences again")
+            e.expect(e.app.buttons["Done"], 30, "Preferences again")
+            for _ in 0..<6 where !picker.exists { e.app.swipeUp() }
+            e.expect(picker, 30, "the choice again")
             e.wsScrollTo(picker)
             XCTAssertTrue(e.until(10) { says().contains("1 day") }, "kept: \(says())")
-            e.app.buttons["Done"].tap()
+            e.tapSheetDone()
             e.app.terminate()
         }
     }
