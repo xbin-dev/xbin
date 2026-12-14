@@ -620,7 +620,7 @@ func (s *Session) llmHello(m *Manager, h acp.HelloParams) {
 			note = "This workspace's LLM connector (" + sdkacp.ConnectorName + ") is offered to the agent as its default model, metered to you. Its own or the project's configuration can still leave it out and use another provider."
 		}
 		s.logEvent(m, agent.New(EvNotice, llmNotice{Text: note, LLM: serves, Offered: offered}))
-		st.logf(note)
+		st.note(note)
 	case serves == sdkacp.ServeOwn && st.provider.Connector != nil && st.provider.Connector.Additive:
 		// declared next to the person's own providers: the key stays
 	default: // their own sign-in serves (or a host that settled nothing): the key is of no use
@@ -638,7 +638,7 @@ func (s *Session) llmEnd(m *Manager, why error) {
 	st.llm.end()
 	text := why.Error() + ". The session was ended."
 	s.logEvent(m, agent.New(EvNotice, noticeData{Text: text}))
-	st.logf(text)
+	st.note(text)
 	slog.Warn("agent session ended: not on the LLM connector, which alone may serve it", "id", s.ID, "tile", m.tileOf(s))
 	s.kill()
 }
@@ -717,7 +717,7 @@ func (s *Session) llmSay(m *Manager) {
 	}
 	say := func(text string) {
 		s.logEvent(m, agent.New(EvNotice, noticeData{Text: text}))
-		st.logf(text)
+		st.note(text)
 	}
 	st.llm.mu.Lock()
 	st.llm.say = say // …and what the connector refuses it later (refused)

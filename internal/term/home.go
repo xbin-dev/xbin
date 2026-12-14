@@ -556,7 +556,7 @@ func (s *Session) sayHome(m *Manager, o openOpts) {
 func (m *Manager) endForHome(s *Session, why string) {
 	if s.agent != nil {
 		s.logEvent(m, agent.New(EvNotice, noticeData{Text: why}))
-		s.agent.logf(why)
+		s.agent.note(why)
 	} else {
 		s.hub.Output([]byte("\r\n" + greyLine("[xbin] "+why)))
 	}

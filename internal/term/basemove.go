@@ -194,7 +194,7 @@ func (m *Manager) waitMoved() {
 func (s *Session) sayBaseMoved(m *Manager, key, layer string) {
 	note := baseMovedNote(layer)
 	s.logEvent(m, agent.New(EvNotice, noticeData{Text: note}))
-	s.agent.logf(note)
+	s.agent.note(note)
 	m.noteMove(key, layer)
 }
 

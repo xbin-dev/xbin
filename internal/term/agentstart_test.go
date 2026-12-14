@@ -124,6 +124,9 @@ func TestAgentLogTail(t *testing.T) {
 func TestAgentLogTailKeepsTheFirstLine(t *testing.T) {
 	st := &agentState{}
 	st.logf("[agent-host] opencode: /home/ada/.config/opencode: marked as having its packages, so opencode starts no install of its own")
+	// xbind's own note in the same log, before the agent wrote anything (the second real run: it was quoted as the
+	// "first line" OpenCode wrote, and OpenCode's own fell into the "…")
+	st.note("This workspace's LLM connector (LLM by xbin) is offered to the agent as its default model, metered to you. Its own or the project's configuration can still leave it out and use another provider.")
 	st.logf("\x1b[91m\x1b[1mError: \x1b[0mConfig file at /home/ada/.config/opencode/opencode.json is not valid JSON(C): ")
 	st.logf("--- JSONC Input ---")
 	st.logf("{")
@@ -144,11 +147,12 @@ func TestAgentLogTailKeepsTheFirstLine(t *testing.T) {
 	if !strings.HasPrefix(got, first+" | … | ") || !strings.HasSuffix(got, "CloseBraceExpected at line 33, column 17 | Line 33: \"model\": \"x\", | ^ | --- End ---") {
 		t.Errorf("the quote of a broken config:\n%s", got)
 	}
-	if strings.Contains(got, "option00") || strings.ContainsRune(got, '\x1b') || strings.Contains(got, "[agent-host]") || len(got) > tailBytes+10 {
+	if strings.Contains(got, "option00") || strings.ContainsRune(got, '\x1b') || strings.Contains(got, "[agent-host]") || strings.Contains(got, "LLM connector") || len(got) > tailBytes+10 {
 		t.Errorf("the dump cut, no escapes, no host note, within the cap (%d bytes):\n%s", len(got), got)
 	}
 	// the run's own output, short as OpenCode wrote it for a one-line config: quoted whole
 	short := &agentState{}
+	short.note("This workspace's LLM connector (LLM by xbin) is offered to the agent as its default model, metered to you.")
 	for _, l := range []string{"\x1b[91m\x1b[1mError: \x1b[0mConfig file at /home/ada/.config/opencode/opencode.json is not valid JSON(C): ",
 		"--- JSONC Input ---", `{ "model": "x", `, "--- Errors ---", "PropertyNameExpected at line 1, column 17", `   Line 1: { "model": "x", `, "                          ^",
 		"ValueExpected at line 1, column 17", `   Line 1: { "model": "x", `, "                          ^", "CloseBraceExpected at line 1, column 17", `   Line 1: { "model": "x", `,

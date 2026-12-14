@@ -228,24 +228,44 @@ func exitWords(err error) string {
 	return "ended (" + err.Error() + ")"
 }
 
+// note is a line of xbind's own in the session's text log (the connector
+// offered, a sign-in kept, a home's state, a base moved): logged as any line
+// is, and known as xbind's, so a start's quote of what the agent wrote never
+// takes it for the agent's (a real run, D329: the connector's notice was the
+// "first line" OpenCode wrote, and its own error fell out of the quote).
+func (st *agentState) note(line string) {
+	m := maskLLMKeys(line)
+	if st.redact != nil {
+		m = st.redact(m)
+	}
+	st.logf(line)
+	st.mu.Lock()
+	if st.own == nil {
+		st.own = map[string]bool{}
+	}
+	st.own[plainLine(m)] = true
+	st.mu.Unlock()
+}
+
 // logTail is what a start's error quotes of the session's text log, about
 // n bytes of it joined with " | ": the first line the coding agent wrote —
 // a CLI's first line usually names the error and the file it is about —
 // then its last lines, with "…" where lines between were left out. A first
 // line longer than half of n keeps its start; a last line that alone fills
 // what is left keeps its end. Whatever fits whole is quoted whole. The
-// host's notes on keeping OpenCode from installing packages are left out
-// (they precede any start, and are no reason it failed), and the first line
+// host's notes on keeping OpenCode from installing packages, and xbind's own
+// notes in the log (note), are left out (they are no reason it failed, nor
+// what it wrote), and the first line
 // is never one of the host's own ("[agent-host] …": a note of the host's is
 // quoted only among the last lines). Every line is plainLine's; the log's
 // lines were masked as they were written (logf).
 func (st *agentState) logTail(n int) string {
 	st.mu.Lock()
-	text := string(st.text)
+	text, own := string(st.text), st.own
 	st.mu.Unlock()
 	var lines []string
 	for _, l := range strings.Split(text, "\n") {
-		if l = plainLine(l); l != "" && !strings.HasPrefix(l, "[agent-host] opencode: ") {
+		if l = plainLine(l); l != "" && !strings.HasPrefix(l, "[agent-host] opencode: ") && !own[l] {
 			lines = append(lines, l)
 		}
 	}

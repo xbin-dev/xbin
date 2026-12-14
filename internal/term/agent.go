@@ -116,6 +116,7 @@ type agentState struct {
 	status    string
 	turn      uint64
 	text      []byte
+	own       map[string]bool     // the log's lines that are xbind's own notes (note, agentstart.go): never what the agent wrote
 	acpID     string              // the agent's own session id (after the handshake)
 	loadable  bool                // the agent can reopen acpID later (session/load) — resume
 	resumed   string              // the history entry this session reopened (superseded when this one is saved)
