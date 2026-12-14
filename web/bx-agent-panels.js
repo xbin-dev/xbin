@@ -28,7 +28,8 @@
  *   <bx-agent-prefs>      what a tile agent the agent starts gets — the coding
  *                         agent, each one's mode and model, what was
  *                         remembered for tiles (D250) —, whether it
- *                         reads the web and uses MCP tools, and — for
+ *                         reads the web and uses MCP tools, after how long
+ *                         at rest it summarises a conversation (D327), and — for
  *                         admins — the opt-in to proposing admin changes;
  *                         opened from the dock's own menu, never by the
  *                         agent's page, and every control that widens the
@@ -53,6 +54,7 @@ import '/vendor/bx-agent-permits.js';
 import { standingRow, STANDING_NOTE, didByDay, DID_FILTERS, DID_NOTE, clock, stateWords, setupSteps, SETUP_INTRO, dockState, sessionModes, notOffered, MODE_DEFAULT, netPrefs, CHOICES, stopWords } from '/vendor/agent-chrome-words.js';
 import { batch, batchTitle, rowText, rowSeen, withSeenText, SHEET, SIGNED_OUT } from '/vendor/agent-start-words.js';
 import { rows as needRows } from '/vendor/agent-row-words.js';
+import { IDLE, idleChoice, idlePatch } from '/vendor/agent-prefs.js';
 
 // an element that draws the store: it subscribes while it is in the page
 class StoreView extends LitElement {
@@ -486,6 +488,7 @@ export class BxAgentPrefs extends StoreView {
     label.row { display: flex; gap: 8px; align-items: flex-start; } label.row input { margin-top: 3px; } label.row.sub { padding-left: 24px; }
     label.mode { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } label.mode .nm { flex: 1 1 120px; min-width: 0; }
     label.mode select, label.mode input { flex: 1 1 160px; min-width: 0; max-width: 100%; } label.mode.sub { padding-left: 16px; }
+    .sec > select { align-self: flex-start; min-width: 200px; max-width: 100%; }
     ul.outside { margin: 0 0 0 24px; padding-left: 16px; overflow-wrap: anywhere; }`];
   // what widens the agent's reach — starting without asking, the internet, other tiles' APIs, the admin opt-in — answers
   // only a deliberate click, as Allow does (bx-agent-approve.js WidenGuard)
@@ -514,6 +517,23 @@ export class BxAgentPrefs extends StoreView {
     this._err = '';
     const r = await this.store.setNet({ [id]: e.target.checked });
     if (!r.ok) { this._err = r.error; e.target.checked = !e.target.checked; }
+  }
+
+  // when the agent summarises a conversation that has rested (D327): one choice, saved on change. A value the API set
+  // that is none of the choices is one more option, said as it is, and kept until another is picked (agent-prefs.js)
+  _idle() {
+    const c = idleChoice(this._prefs);
+    return html`<div class="sec" data-idle><h3 id="pidle">${IDLE.title}</h3>
+      <select data-idle-compact aria-labelledby="pidle" aria-describedby="pidle-line" @change=${(e) => this._pickIdle(e.target)}>
+        ${c.options.map((o) => html`<option value=${o.value} ?selected=${o.value === c.value} data-custom=${o.custom ? '' : nothing}>${o.name}</option>`)}</select>
+      <div class="small muted" id="pidle-line" data-idle-line>${IDLE.line}</div></div>`;
+  }
+
+  async _pickIdle(sel) {
+    const patch = idlePatch(this._prefs, sel.value);
+    if (!patch) return;
+    await this._save(patch, true);
+    if (this._err) sel.value = idleChoice(this._prefs).value; // not saved: the control says what holds
   }
 
   render() {
@@ -557,6 +577,7 @@ export class BxAgentPrefs extends StoreView {
             @click=${this._widen.click} @keydown=${this._widen.key} @change=${(e) => this._net(e, x.id)}>
           <span><b>${x.label}</b><div class="small muted">${x.allowed ? x.note : x.why}</div></span></label>
         ${x.allowed && x.servers && x.servers.length ? html`<ul class="small outside" data-mcp-servers aria-label="MCP servers outside this workspace">${x.servers.map((s) => html`<li><b>${s.name}</b> <span class="mono muted">${s.host}</span></li>`)}</ul>` : nothing}`)}</div>
+      ${this._idle()}
       ${st.canAdminChanges ? html`<div class="sec" data-admin><h3>Admin changes</h3>
         <label class="row"><input type="checkbox" data-admin-changes data-widen="on" .checked=${!!st.adminChanges} @click=${this._widen.click} @keydown=${this._widen.key}
           @change=${this._admin}><span><b>Let my agent propose admin changes</b>

@@ -6190,3 +6190,77 @@ here: cut from the old end, never reword.
   - Not done: the sandboxes listing's per-row sort (it orders the groups;
     the rows keep their nesting); a time series per org; history across
     xbind restarts.
+
+- **D327 — When the workspace agent summarises a conversation that has
+  rested is a choice in Preferences** (2026-12-14; the owner: "idle
+  compaction - must be in preferences", told that D317's six hours had no
+  control on the page and could be changed only through the backend's
+  `/ws/prefs`).
+  - **The control.** One choice, *Summarise a conversation after it has
+    rested*, in the dock's Preferences (`web/bx-agent-panels.js`) and the
+    app's (`AgentPanels.swift`): 1 hour, 6 hours (default), 1 day, 1 week,
+    Never — stored `"1h"`, `"6h"`, `"1d"`, `"7d"`, `"off"` — and one line
+    under it: the older turns are folded into a summary the agent works
+    from, they stay readable on the page, dimmed, and it happens when the
+    person next opens or messages the conversation. A value the API set
+    that is none of the choices is one more option, in its place by length
+    ("90 minutes — set through the API"), kept until another is picked; one
+    of the same length as a choice is that choice ("24h": 1 day). The words
+    and rules are `web/agent-prefs.js` (`IDLE`, `idleChoice`, `idlePatch`),
+    ported to XbinCore's `AgentIdleWords` and held to it by vectors
+    (`native/tools/idle-words.mjs`). Not armed: it gives the agent nothing.
+  - **One truth: xbind's agent preferences.** `idleCompact`, top-level in
+    `internal/agentprefs` beside `harnesses` and `agentSessions`: checked
+    by a port of the engine's `parseIdleAfter` (the two packages' tests
+    hold one table), kept as written (lower case; `"never"` and `"0"` as
+    `"off"`), anything else refused naming the choices; absent is six
+    hours. `GET`/`PUT /agent/prefs` stay PersonOnly, and the delegation
+    table keeps them `dNo`/`dNever`: only the person sets it (tested
+    through every credential the agent has).
+  - **How the backend learns it.** `GET /delegate/state` — which the
+    backend reads before every model call (a second's cache, ws_off.go)
+    and which carries the person's other switches it obeys (the pause, the
+    web, MCP) — carries `idleCompact` when set. The backend keeps what each
+    read said (`wsLearnState`) and asks for a read at most a second old
+    when it judges a session's rest (`wsIdleOfXbin`): the page's open,
+    before a turn from rest, when a run's actor goes quiet — moments a
+    model call follows anyway, so the cost is at most one state read a
+    second. Rejected: giving the agent `GET /agent/prefs` (it would read the
+    start rules too); a delegate route of its own (a surface for one
+    string); a holder notice (it wakes a stopped backend for nothing and
+    reconciles only open requests; the next use reads the state anyway);
+    polling.
+  - **Precedence.** xbind's when set; else the backend's own `/ws/prefs`
+    `idleCompact` (v0.3.95's only way: a value set there goes on holding);
+    else the config's `idleCompactAfter` (unset in workspace mode); else
+    six hours. **The two agree**: once xbind says a value, `/ws/prefs`
+    takes it, marked `idleCompactFrom: "xbin"` — so a downgraded backend,
+    which reads only `/ws/prefs`, holds the person's pick, and a preference
+    taken back (`null`) takes the copy back (a value set through the API,
+    unmarked, stays). A `PUT /ws/prefs {idleCompact}` that would say
+    otherwise than xbind is 409 `set-in-xbin` rather than a value accepted
+    and never used. xbind not answering: what it last said holds.
+    `GET /ws/state` says what the backend follows, `idleCompact: {after,
+    afterMs, from}` (`xbin`, `agent`, `config`, `default`).
+  - **The engine's rule (D317) is unchanged** — lazily at the next open or
+    message, the floors, the skips; only where the number comes from. An
+    `alwaysOn` process's idle timer keeps the mark it was armed with until
+    it fires and judges again; a workspace agent stops after three idle
+    minutes, so its next use decides.
+  - **Not done.** Preferences read xbind alone, so a value set through
+    `/ws/prefs` before shows as "6 hours (default)" until the person picks
+    a choice (rare: there was no control) — the backend follows it, and
+    `/ws/state` says so. No `bx` command: agent preferences have none, and
+    the route refuses a terminal's token. The normal template instance
+    keeps its ⚙ Config field; its label and help read like the preference
+    now ("Summarise after it has rested"; nothing of dimmed turns — the
+    template's own page doesn't keep them, D322).
+  - **Compat.** An upgraded workspace with nothing set behaves as v0.3.95
+    (six hours, or its `/ws/prefs` value). An older xbind reads the file and
+    ignores the field, and drops it at its next write — the backend's
+    agreed copy then holds it until the person picks again; the store now
+    keeps the top-level keys a newer xbind wrote across its own writes. The
+    web sheet ships with xbind; the app (no back-compat effort for a new app
+    on an old xbind, 2026-11-21) shows the control everywhere, and an older
+    xbind refuses the pick ("unknown key"), said as "That couldn't be
+    saved."

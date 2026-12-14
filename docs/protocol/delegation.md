@@ -1108,7 +1108,15 @@ GET    /delegate/state          the person, their agent's page, or their
                                  why not. contextBudget: how much of a
                                  conversation the agent keeps, tokens —
                                  the workspace's setting in force
-                                 (§The context budget). takes: what an
+                                 (§The context budget). idleCompact?:
+                                 the person's own choice of after how
+                                 long at rest their agent summarises a
+                                 conversation ("1h", "6h", "1d", "7d",
+                                 "off", or another duration; absent:
+                                 never set, six hours) — their agent
+                                 preference (D327; agents.md §Agent
+                                 preferences), which the agent reads
+                                 here and can't change. takes: what an
                                  approve and a Try again may carry beyond
                                  v0.3.84's — "seen-text" (seen.textLen),
                                  "seen-session" (a continue's seen.harness

@@ -77,6 +77,7 @@ function register(P) {
   P.codeAssist = require('./passes/codeassist').codeAssist; // D287: the Assistant wired into the tile window — beside the editor, a request's tool lines and its proposal as chunks, the list following accept/reject, a closed tab and New chat, Ctrl/Cmd+L, the real Ctrl/Cmd+K, the connector off, the tile admission for a non-admin and its refusal, a reader, a deployment's frame, a phone; light and dark
   P.bootIndicator = require('./passes/bootindicator').bootIndicator; // D298: the boot indicator — the shell's and an xbind page's module held: theme.css's bar and words at first paint, the second line after 2 s with how much arrived, a shell that never starts, gone when defined; tile documents never match
   P.cacheHints = require('./passes/cachehints').cacheHints; // D299: the shell loaded twice — the second fetches no shell or /vendor/ body (the bytes of both printed); one shell file changed on disk comes back alone (the fixture instance)
+  P.agentIdle = require('./passes/agentidle').agentIdle; // D327: "Summarise a conversation after it has rested" in the workspace agent's Preferences — six hours by default, a pick saved and read back, an API's own value as it is; [faked] 1280 and 430, dark and light; [real] a pick through a reload to xbind and the agent's backend (HARNESS_ISOLATE=1)
 }
 
 module.exports = { register };

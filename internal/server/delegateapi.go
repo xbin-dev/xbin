@@ -256,7 +256,7 @@ func (s *Server) delegateStateView(a delegateActor) map[string]any {
 			}
 		}
 	}
-	return out
+	return s.agentPrefsState(out, a.user) // what of the person's agent preferences their agent follows from here (agentprefsapi.go)
 }
 
 // apiDelegateState — GET /delegate/state: the person, their agent's page or

@@ -1,7 +1,9 @@
 // web/agent-prefs.js — a person's agent preferences, as the tile window's
 // launcher and the Agent tab use them (D229): the session kind and harness
 // they last started, and per harness the mode, model and settings a new
-// session starts with. They live on the server (GET/PUT
+// session starts with — and the words of the workspace agent's Preferences
+// for when it summarises a conversation that has rested (IDLE, D327). They
+// live on the server (GET/PUT
 // /api/xbin/agent/prefs, docs/protocol/agents.md), so every browser the
 // person signs into starts a session the same way.
 //
@@ -81,6 +83,91 @@ export function credentialsChoice(p, provider) {
 export function credentialsPatch(provider, value) {
   if (!provider?.id || !['', 'own', 'connector'].includes(value)) return null;
   return { harnesses: { [provider.id]: { credentials: value || null } } };
+}
+
+// ---- when the workspace agent summarises a conversation that has rested (D317, D327) ----
+// One preference, `idleCompact` of these: after how long at rest the
+// person's workspace agent folds a conversation's older turns into the
+// summary it works from (absent: six hours). Its words and choices are the
+// app's too — XbinCore's AgentIdleWords, held to these by vectors
+// (native/tools/idle-words.mjs; hack/agent-prefs.test.mjs fails while they
+// are stale).
+
+export const IDLE = {
+  title: 'Summarise a conversation after it has rested',
+  line: 'The older turns are folded into a summary your agent works from. They stay readable on the page, dimmed. It happens when you next open or message the conversation.',
+  // in this order, everywhere
+  choices: [
+    { value: '1h', name: '1 hour' },
+    { value: '6h', name: '6 hours (default)' },
+    { value: '1d', name: '1 day' },
+    { value: '7d', name: '1 week' },
+    { value: 'off', name: 'Never' },
+  ],
+  unset: '6h', // what an absent preference means
+  custom: (span) => `${span} — set through the API`,
+};
+
+const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+const UNITS = { ns: 1e-6, us: 1e-3, 'µs': 1e-3, ms: 1, s: 1000, m: MIN, h: HOUR };
+
+// idleMs(v) → what the engine reads v as (its parseIdleAfter: "6h", "90m",
+// "1h30m", "2d", "1.5d"; "off", "0" or "never" → 0), in milliseconds, or
+// null for what it wouldn't take (and for "": unset).
+export function idleMs(v) {
+  const s = String(v ?? '').trim().toLowerCase().replace(/^\+/, '');
+  if (s === 'off' || s === '0' || s === 'never') return 0;
+  let ms;
+  if (/^[0-9.]+d$/.test(s)) {
+    const n = Number(s.slice(0, -1));
+    if (!Number.isFinite(n)) return null;
+    ms = n * DAY;
+  } else {
+    const parts = s.match(/[0-9.]+(?:ns|us|µs|ms|s|m|h)/g);
+    if (!s || !parts || parts.join('') !== s) return null;
+    ms = 0;
+    for (const p of parts) {
+      const [, n, u] = /^([0-9.]+)(.*)$/.exec(p);
+      if (!/^(?:[0-9]+\.?[0-9]*|\.[0-9]+)$/.test(n)) return null;
+      ms += Number(n) * UNITS[u];
+    }
+  }
+  return ms >= MIN && ms <= 366 * DAY ? Math.round(ms) : null;
+}
+
+// idleSpan(ms) → a duration in words: whole days, else whole hours, else
+// minutes ("1 day", "36 hours", "90 minutes").
+export function idleSpan(ms) {
+  const say = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  if (ms % DAY === 0) return say(ms / DAY, 'day');
+  if (ms % HOUR === 0) return say(ms / HOUR, 'hour');
+  return say(Math.round(ms / MIN), 'minute');
+}
+
+// idleChoice(prefs) → the control: {value, options: [{value, name, custom?}],
+// custom}. An absent preference is "6 hours (default)"; a value of the same
+// length as a choice is that choice ("24h": 1 day); any other is one more
+// option, in its place by length — "90 minutes — set through the API" —
+// kept until the person picks another.
+export function idleChoice(p) {
+  const raw = String(p?.idleCompact ?? '').trim().toLowerCase();
+  const options = IDLE.choices.map((c) => ({ ...c }));
+  if (!raw) return { value: IDLE.unset, options, custom: false };
+  const ms = idleMs(raw);
+  const same = ms == null ? null : options.find((c) => idleMs(c.value) === ms);
+  if (same) return { value: same.value, options, custom: false };
+  const mine = { value: raw, name: IDLE.custom(ms == null ? raw : idleSpan(ms)), custom: true };
+  const at = ms == null ? options.length - 1 : options.findIndex((c) => c.value !== 'off' && idleMs(c.value) > ms);
+  options.splice(at < 0 ? options.length - 1 : at, 0, mine);
+  return { value: raw, options, custom: true };
+}
+
+// idlePatch(prefs, value) → the merge patch that saves a pick, or null when
+// it changes nothing (or isn't one of the control's options).
+export function idlePatch(p, value) {
+  const c = idleChoice(p);
+  if (value === c.value || !c.options.some((o) => o.value === value)) return null;
+  return { idleCompact: value };
 }
 
 // merge(target, patch): RFC 7386, as the server applies a PUT.

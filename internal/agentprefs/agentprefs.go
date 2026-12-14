@@ -102,13 +102,26 @@ type Prefs struct {
 	LastKind      string             `json:"lastKind"`
 	Harnesses     map[string]Harness `json:"harnesses"`
 	AgentSessions AgentSessions      `json:"agentSessions"`
+	// IdleCompact is after how long at rest their workspace agent
+	// summarises a conversation's older turns before it goes on (D317,
+	// D327; idle.go): a duration from a minute to a year ("1h", "6h",
+	// "1d", "7d", "90m") or "off"; "" — never set — is IdleDefault, or
+	// what the agent's own older setting says (its /ws/prefs idleCompact).
+	IdleCompact string `json:"idleCompact,omitempty"`
 }
 
-// file is Prefs on disk, with whose they are.
+// file is Prefs on disk, with whose they are — and what a newer xbind
+// wrote that this one doesn't know, kept as it was: a downgraded xbind's
+// write must not take a later setting away.
 type file struct {
 	Prefs
 	Person int64 `json:"person,omitempty"` // the account's creation stamp
+
+	extra map[string]json.RawMessage
 }
+
+// fileKeys are the top-level keys file knows; any other is extra.
+var fileKeys = map[string]bool{"harness": true, "lastKind": true, "harnesses": true, "agentSessions": true, "idleCompact": true, "person": true}
 
 func (p Prefs) filled() Prefs {
 	if p.Harnesses == nil {
@@ -171,7 +184,35 @@ func (s *Store) read(userID string) (file, error) {
 	if err := json.Unmarshal(b, &f); err != nil {
 		return file{}, fmt.Errorf("agent preferences of %s: %w", userID, err)
 	}
+	var all map[string]json.RawMessage
+	if json.Unmarshal(b, &all) == nil {
+		for k, v := range all {
+			if !fileKeys[k] {
+				if f.extra == nil {
+					f.extra = map[string]json.RawMessage{}
+				}
+				f.extra[k] = v
+			}
+		}
+	}
 	return f, nil
+}
+
+// write stores f as userID's: its preferences, whose they are, and the
+// keys a newer xbind wrote (f.extra), as they were.
+func (s *Store) write(userID string, f file) error {
+	b, _ := json.MarshalIndent(f, "", "  ")
+	if len(f.extra) > 0 {
+		var all map[string]json.RawMessage
+		_ = json.Unmarshal(b, &all)
+		for k, v := range f.extra {
+			if _, known := all[k]; !known {
+				all[k] = v
+			}
+		}
+		b, _ = json.MarshalIndent(all, "", "  ")
+	}
+	return fsutil.WriteFileAtomicIn(s.path(userID), b, 0o600)
 }
 
 // Get is userID's preferences, defaults filled in. What can't be read is
@@ -204,6 +245,11 @@ func (s *Store) own(userID string, f file) Prefs {
 // ignored, never an error — so it never blocks a later write of something
 // else (the Agent tab's launcher writes on every by-hand start).
 func (s *Store) sane(p Prefs) Prefs {
+	if v, err := IdleValue(p.IdleCompact); err != nil {
+		p.IdleCompact = "" // (a hand-edited file: the default, never a guess)
+	} else {
+		p.IdleCompact = v
+	}
 	a := &p.AgentSessions
 	if _, ok := s.lookup(a.Harness); a.Harness != "" && !ok {
 		a.Harness = ""
@@ -252,9 +298,9 @@ func (s *Store) Update(userID string, patch []byte) (Prefs, error) {
 	}
 	for k := range pm {
 		switch k {
-		case "harness", "lastKind", "harnesses", "agentSessions":
+		case "harness", "lastKind", "harnesses", "agentSessions", "idleCompact":
 		default:
-			return Prefs{}, fmt.Errorf("unknown key %q (harness, lastKind, harnesses, agentSessions)", k)
+			return Prefs{}, fmt.Errorf("unknown key %q (harness, lastKind, harnesses, agentSessions, idleCompact)", k)
 		}
 	}
 	s.mu.Lock()
@@ -277,12 +323,11 @@ func (s *Store) Update(userID string, patch []byte) (Prefs, error) {
 	if err := s.check(&next); err != nil {
 		return Prefs{}, err
 	}
-	out := file{Prefs: next}
+	out := file{Prefs: next, extra: f.extra}
 	if stamp := s.stamp(userID); stamp >= 0 {
 		out.Person = stamp
 	}
-	b, _ := json.MarshalIndent(out, "", "  ")
-	if err := fsutil.WriteFileAtomicIn(s.path(userID), b, 0o600); err != nil {
+	if err := s.write(userID, out); err != nil {
 		return Prefs{}, err
 	}
 	return s.own(userID, out), nil
@@ -455,6 +500,11 @@ func (s *Store) check(p *Prefs) error {
 	if a.Net != "" && !netRe.MatchString(a.Net) {
 		return fmt.Errorf("agentSessions.net: %q isn't a network choice", a.Net)
 	}
+	v, err := IdleValue(p.IdleCompact)
+	if err != nil {
+		return err
+	}
+	p.IdleCompact = v
 	return nil
 }
 
@@ -502,12 +552,11 @@ func (s *Store) RememberTile(userID, tile string, ts TileStart, now int64) error
 	if err := s.check(&next); err != nil {
 		return err
 	}
-	out := file{Prefs: next}
+	out := file{Prefs: next, extra: f.extra}
 	if stamp := s.stamp(userID); stamp >= 0 {
 		out.Person = stamp
 	}
-	b, _ := json.MarshalIndent(out, "", "  ")
-	return fsutil.WriteFileAtomicIn(s.path(userID), b, 0o600)
+	return s.write(userID, out)
 }
 
 // TileChoice is userID's remembered choice for tile, and their preferred

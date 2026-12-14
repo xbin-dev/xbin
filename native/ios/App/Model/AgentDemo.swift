@@ -82,6 +82,8 @@ final class AgentDemo {
     /// `followups`: the starts that failed and may be tried again.
     private var failed: [[String: JSONValue]] = []
     private var prefs: [String: JSONValue] = ["start": "ask"]
+    /// The preference "Summarise a conversation after it has rested" (D327): nil unset.
+    private var idleCompact: JSONValue?
     /// `offline`: set once the app has been to the background.
     private var cut = false
     private var observer: NSObjectProtocol?
@@ -240,10 +242,11 @@ final class AgentDemo {
             return name == "followups" ? ok(data["signins"] ?? .object([:])) : name.hasPrefix("rows") ? ok(data["rowsSignins"] ?? .object([:]))
                 : ["signin", "select", "plan-signin"].contains(name) ? ok(data["withSignins"] ?? .object([:])) : err(404, ["error": "not in the demo"])
         case ("GET", "/api/xbin/term/sessions"): return ok([])
-        case ("GET", "/api/xbin/agent/prefs"): return ok(["agentSessions": .object(prefs)])
+        case ("GET", "/api/xbin/agent/prefs"): return ok(.object(["agentSessions": .object(prefs)].merging(idleCompact.map { ["idleCompact": $0] } ?? [:]) { a, _ in a }))
         case ("PUT", "/api/xbin/agent/prefs"):
             for (k, v) in body["agentSessions"]?.objectValue ?? [:] { prefs[k] = v }
-            return ok(["agentSessions": .object(prefs)])
+            if let v = body["idleCompact"] { idleCompact = v.isNull ? nil : v } // (D327)
+            return ok(.object(["agentSessions": .object(prefs)].merging(idleCompact.map { ["idleCompact": $0] } ?? [:]) { a, _ in a }))
         case ("GET", d + "/requests"):
             // ?failed=1: the starts that failed and may be tried again come with them
             let withFailed = req.path.contains("failed=1") ? failed.filter { $0["state"] == "failed" } : []

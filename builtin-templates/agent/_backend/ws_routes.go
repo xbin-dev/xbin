@@ -155,6 +155,7 @@ func handleWsState(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"user": owner, "mode": wsModeValue}
 	if st, err := wsX.State(r.Context()); err == nil {
 		out["delegation"] = st // paused, the workspace's switch, the admin opt-in: read-only here
+		wsLearnState(st)
 	} else {
 		out["delegationError"] = wsRefusal(err)
 	}
@@ -175,6 +176,11 @@ func handleWsState(w http.ResponseWriter, r *http.Request) {
 	}
 	if q := wsQuotaNow(agent.db); q != nil {
 		out["quota"] = q // the stopping quota a model call met (ws_context.go)
+	}
+	if e := agent.eng; e != nil {
+		// when a session that has rested is compacted, and whose setting that is (D327, ws_idle.go)
+		after, said, from := e.idleSetting()
+		out["idleCompact"] = map[string]any{"after": said, "afterMs": after.Milliseconds(), "from": from}
 	}
 	xbin.WriteJSON(w, http.StatusOK, out)
 }
@@ -950,6 +956,10 @@ type wsPrefsData struct {
 	Harness     string `json:"harness"`     // kept for the page; a start's harness is xbind's to resolve, or the person's pick on the brief
 	LastSession int64  `json:"lastSession"` // the session the page last showed
 	IdleCompact string `json:"idleCompact"` // after how long idle a session is compacted ("": six hours; "off"; a duration — ws_idle.go)
+	// IdleFrom is "xbin" when IdleCompact is the person's preference in
+	// xbin, kept here as it agrees (D327, ws_idle.go); "" when it was set
+	// through PUT /ws/prefs.
+	IdleFrom string `json:"idleCompactFrom,omitempty"`
 }
 
 const wsPrefsKey = "ws_prefs"
@@ -981,6 +991,20 @@ func handleWsPrefsPut(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &body) {
 		return
 	}
+	idle := ""
+	if body.IdleCompact != nil {
+		if _, _, err := parseIdleAfter(*body.IdleCompact); err != nil {
+			xbin.WriteError(w, http.StatusBadRequest, "idleCompact: "+err.Error())
+			return
+		}
+		idle = strings.ToLower(strings.TrimSpace(*body.IdleCompact))
+		// the person's preference in xbin, where set, is what this follows (D327, ws_idle.go): another value is refused
+		if said, known := wsIdleOfXbin(); known && said != "" && idle != said {
+			xbin.WriteJSON(w, http.StatusConflict, map[string]any{"error": wsIdleSetInXbin(said), "code": "set-in-xbin", "idleCompact": said})
+			return
+		}
+	}
+	wsPrefsMu.Lock()
 	p := wsPrefs(agent.db)
 	if body.Model != nil {
 		p.Model = clip(strings.TrimSpace(*body.Model), 200)
@@ -988,12 +1012,8 @@ func handleWsPrefsPut(w http.ResponseWriter, r *http.Request) {
 	if body.Harness != nil {
 		p.Harness = clip(strings.TrimSpace(*body.Harness), 64)
 	}
-	if body.IdleCompact != nil {
-		if _, _, err := parseIdleAfter(*body.IdleCompact); err != nil {
-			xbin.WriteError(w, http.StatusBadRequest, "idleCompact: "+err.Error())
-			return
-		}
-		p.IdleCompact = strings.ToLower(strings.TrimSpace(*body.IdleCompact))
+	if body.IdleCompact != nil && (idle != p.IdleCompact || p.IdleFrom != wsIdleFromXbin) {
+		p.IdleCompact, p.IdleFrom = idle, "" // (the value xbind's preference says already stays xbind's)
 	}
 	opened := int64(0)
 	if body.LastSession != nil {
@@ -1001,7 +1021,9 @@ func handleWsPrefsPut(w http.ResponseWriter, r *http.Request) {
 			p.LastSession, opened = s.Run, s.Run
 		}
 	}
-	if err := agent.db.putSetting(wsPrefsKey, mustJSON(p)); err != nil {
+	err := agent.db.putSetting(wsPrefsKey, mustJSON(p))
+	wsPrefsMu.Unlock()
+	if err != nil {
 		xbin.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

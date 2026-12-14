@@ -12,6 +12,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-14
 
+- workspace agent: **when it summarises a conversation that has rested is
+  a choice in Preferences** (D327). *Summarise a conversation after it has
+  rested* — 1 hour, 6 hours (the default), 1 day, 1 week or Never — in the
+  dock's Preferences and the app's, with what it does said under it. It is
+  kept by xbind with the person's agent preferences, `idleCompact` of
+  `GET`/`PUT /api/xbin/agent/prefs` (those choices as `"1h"`, `"6h"`,
+  `"1d"`, `"7d"`, `"off"`, or any duration from a minute to a year, such
+  as `"90m"`, which Preferences show as it is; anything else is 400 naming
+  the choices; absent: six hours, as before), and only the person sets it.
+  `GET /api/xbin/delegate/state` carries it as `idleCompact`, where their
+  agent reads it: a change holds from the next conversation it judges,
+  with nothing restarted. The agent's own `PUT /ws/prefs {idleCompact}`
+  (v0.3.95) still holds where the preference was never set; once it is,
+  that field follows it (`idleCompactFrom: "xbin"`) and a `PUT` of another
+  value is 409. The agent's `GET /ws/state` says what it follows,
+  `idleCompact: {after, afterMs, from}`. The agent template's ⚙ Config
+  field is now labelled *Summarise after it has rested* (the same
+  `idleCompactAfter`, off unless set).
 - agent template: **what you type while a message is on its way stays in
   the box.** The page emptied the message box when the backend had taken
   a message — a moment after Send — of whatever it held by then, so a next

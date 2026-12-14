@@ -88,7 +88,8 @@ await page.waitForSelector('#cf-save');
 ok('config: the tiers offer the listed models', (await page.$$eval('#cf-general option', (os) => os.map((o) => o.textContent))).join('|') === "— the provider's default —|m-big|m-small");
 ok('config: the current tier is chosen', (await page.$eval('#cf-general', (s) => s.value)) === 'm-big');
 await shot('config');
-ok('config: compaction after idleness is off unless set (D317)', (await page.$eval('#cf-idle', (i) => [i.value, i.placeholder, i.labels[0]?.textContent].join('|'))) === '|off|Compact after idle');
+ok('config: summarising a conversation that has rested is off unless set (D317), in the words of the workspace agent\'s preference (D327)',
+  (await page.$eval('#cf-idle', (i) => [i.value, i.placeholder, i.labels[0]?.textContent].join('|'))) === '|never|Summarise after it has rested');
 await page.selectOption('#cf-code', 'm-small');
 await page.fill('#cf-system', 'be very brief');
 await page.fill('#cf-idle', ' 6h ');

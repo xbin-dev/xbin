@@ -807,7 +807,7 @@ async function tabConfig(bd) {
       <div class="field"><label title="the prompt size that starts compaction; 0 (or the old default 12000) = 60% of the model's context window, at least 32000">Token budget (0 = from the model)</label><input id="cf-budget" type="number" value="${num(c.tokenBudget)}"></div>
       <div class="field"><label>Max iters / drive</label><input id="cf-iters" type="number" value="${num(c.maxIters)}"></div>
       <div class="field"><label>Tool timeout (s)</label><input id="cf-timeout" type="number" value="${num(c.toolTimeout)}"></div>
-      <div class="field"><label for="cf-idle" title="a conversation idle this long has its older turns summarised before it goes on, so the next answer doesn't resend them all: 6h, 90m or 2d; empty or off = never">Compact after idle</label><input id="cf-idle" type="text" placeholder="off" value="${esc(c.idleCompactAfter || '')}"></div>
+      <div class="field"><label for="cf-idle" title="A conversation that has rested this long has its older turns folded into a summary the agent works from, so its next answer doesn't send them all again. It happens when the conversation is next opened or messaged. 1h, 6h, 1d, 7d or another duration such as 90m; empty or off: never">Summarise after it has rested</label><input id="cf-idle" type="text" placeholder="never" value="${esc(c.idleCompactAfter || '')}"></div>
     </div></div>
     <div class="sec"><h4>Subagents &amp; fairness</h4><div class="grid4">
       ${actions.WF_LIMITS.map(([k, label, def, tip]) => `<div class="field"><label title="${esc(tip)}">${esc(label)}</label>
