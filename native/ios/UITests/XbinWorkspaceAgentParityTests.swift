@@ -145,7 +145,7 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             e.wsOpen()
             // the bar's control: what waits first, then what works
             // (by its whole words: the agent's own bar button says "Workspace agent, working · 1 tile agent" too)
-            let control = e.app.buttons.matching(NSPredicate(format: "label IN %@", ["1 needs you", "1 working"])).firstMatch
+            let control = e.app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "1 needs you", "1 working")).firstMatch
             e.expect(control, 90, "the bar's control for the session's tile agents")
             XCTAssertTrue(["1 needs you", "1 working"].contains(control.label), "it says what waits or works: \(control.label)")
             let card = e.app.descendants(matching: .any).matching(identifier: "agent-session:\(session)").firstMatch
@@ -189,17 +189,30 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
         // the turns a compaction will fold: a note's change, allowed; a tile agent's start, allowed (the fake answers its brief)
         let done = try await server.wsFileNoteRequest(run, note: "Lunch moved to 12:30")
         try await server.wsApprove(done)
-        let start = try await server.wsFileSessionStart(run)
+        // a tile agent whose brief runs one command and ends its turn (a mode that doesn't ask: it never waits for
+        // the person — one that waits keeps the tail and is never quiet), allowed, finished
+        let goal = "fakeacp-steps: echo quiet"
+        try await server.wsSay(run, "Start a tile agent in apps/note to \(goal)")
+        let cards = try await server.wsCall("GET", "/ws/sessions/\(run)/cards")
+        let brief = try XCTUnwrap((cards["briefs"] as? [[String: Any]] ?? []).last?["id"] as? Int, "the brief's id")
+        _ = try await server.wsCall("PUT", "/ws/sessions/\(run)/briefs/\(brief)", json: ["harness": "fake", "goal": goal])
+        _ = try await server.wsCall("POST", "/ws/sessions/\(run)/briefs/\(brief)/start", json: [:])
+        let filed = try await server.wsCall("GET", "/ws/sessions/\(run)/cards")
+        let start = try XCTUnwrap((filed["requests"] as? [[String: Any]] ?? []).filter { ($0["kind"] as? String) == "session" && ($0["state"] as? String) == "pending" }
+            .compactMap { $0["ref"] as? String }.last, "the start's request")
         try await server.wsApprove(start)
         var session = ""
-        let deadline = Date().addingTimeInterval(60)
-        while Date() < deadline, session.isEmpty {
-            session = try await server.sessions(cwd: "apps/note").first { $0.kind == "agent" }?.id ?? ""
-            if session.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
+        var finished = false
+        let deadline = Date().addingTimeInterval(90)
+        while Date() < deadline, !finished {
+            let agents = try await server.wsCall("GET", "/ws/sessions/\(run)/cards")["agents"] as? [[String: Any]] ?? []
+            if let a = agents.last {
+                session = a["session"] as? String ?? session
+                finished = !session.isEmpty && (a["status"] as? String) == "idle" && (a["waits"] as? Bool) != true
+            }
+            if !finished { try await Task.sleep(for: .milliseconds(500)) }
         }
-        XCTAssertFalse(session.isEmpty, "the tile agent runs on apps/note")
-        // its card stays in its turn once it no longer waits for the person (what waits keeps the tail, D329): ended
-        if !session.isEmpty { await server.end(session) }
+        XCTAssertTrue(finished, "the tile agent ran its brief on apps/note and finished (\(session))")
         for _ in 0..<4 { try await server.wsSay(run, Self.ask) }
         try await Self.compact(server, run)
 
@@ -221,10 +234,16 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             shot("opened")
             // read up to them: flicks down on the conversation itself (the view loads the summarised pages as the
             // reader nears its top) until both are on screen — never one more: at its top a pull lowers the sheet
-            let conversation = e.app.scrollViews.containing(NSPredicate(format: "label CONTAINS %@", Self.line)).firstMatch
+            // (found once, by where the line is: a lazy list drops the line from the tree as it scrolls out)
+            let line = e.containing(Self.line).frame
+            let views = e.app.scrollViews.allElementsBoundByIndex
+            let at = views.lastIndex { $0.frame.contains(CGPoint(x: line.midX, y: line.midY)) } ?? 0
+            let conversation = e.app.scrollViews.element(boundBy: at)
+            let first = e.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Set the note in apps/note")).firstMatch
             for _ in 0..<16 {
                 if request.exists, request.isHittable, card.exists, card.isHittable { break }
-                guard conversation.exists else { break }
+                // its first message on screen: the top is reached, and a pull there lowers the sheet
+                if first.exists, first.isHittable, first.frame.minY > conversation.frame.minY { break }
                 conversation.swipeDown(velocity: .slow)
                 _ = e.until(1) { false }
             }

@@ -188,12 +188,14 @@ open class XCUIElement: XCUIElementTypeQueryProvider {
     open func swipeLeft() {}
     open func swipeUp(velocity: XCUIGestureVelocity) {}
     open func swipeDown() {}
+    open func swipeDown(velocity: XCUIGestureVelocity) {}
     open func pinch(withScale scale: CGFloat, velocity: CGFloat) {}
     open func coordinate(withNormalizedOffset normalizedOffset: CGVector) -> XCUICoordinate { XCUICoordinate() }
     open func screenshot() -> XCUIScreenshot { XCUIScreenshot() }
     open var buttons: XCUIElementQuery { XCUIElementQuery() }
     open var icons: XCUIElementQuery { XCUIElementQuery() }
     open var collectionViews: XCUIElementQuery { XCUIElementQuery() }
+    open var scrollViews: XCUIElementQuery { XCUIElementQuery() }
     open var staticTexts: XCUIElementQuery { XCUIElementQuery() }
     open var textFields: XCUIElementQuery { XCUIElementQuery() }
     open var secureTextFields: XCUIElementQuery { XCUIElementQuery() }
@@ -236,6 +238,7 @@ open class XCUIElementQuery: XCUIElementTypeQueryProvider {
     open var navigationBars: XCUIElementQuery { self }
     open var alerts: XCUIElementQuery { self }
     open var cells: XCUIElementQuery { self }
+    open var scrollViews: XCUIElementQuery { self }
     open var otherElements: XCUIElementQuery { self }
     open var switches: XCUIElementQuery { self }
     open var windows: XCUIElementQuery { self }
