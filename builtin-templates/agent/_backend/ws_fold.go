@@ -47,7 +47,7 @@ func wsFoldStatus(d *DB, run *Run, uptoCreated int64) []string {
 func wsFoldState(state, outcome string) string {
 	lines := strings.Split(strings.TrimSpace(outcome), "\n")
 	if last := strings.TrimSpace(lines[len(lines)-1]); last != "" {
-		return strings.TrimRight(wsPlain(flatClip(last, 240)), ".")
+		return strings.TrimRight(wsPlain(flatClip(last, 360)), ".") // (a failed start's cause comes after some 200 characters)
 	}
 	switch state {
 	case "pending", "proposed":

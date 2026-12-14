@@ -6670,3 +6670,46 @@ here: cut from the old end, never reword.
     default for later starts, and OpenCode lists its own hosted models
     beside the connector's. Not run: Claude Code and Gemini (sign-ins),
     the iOS app (it reads `why` from the same status), a second model.
+  - **Round three** (the three left open, same model, ~1.36 M tokens in).
+    *The 32 000-token budget*: the agent backend's model catalog kept a
+    failed read a minute, and a read cut off by its asker (a page that
+    closed while its model picker or scope panel asked) came back "context
+    canceled" — kept as the provider's failure, it made every model's
+    window unknown to every conversation's budget meanwhile, and the
+    budget took "not read yet" for "its provider doesn't say": 32 000 and
+    a summary. The connector kept its upstream's list, cut off the same
+    way, ten seconds (the configured models by name alone). Now neither is
+    kept; a list that fails for want of an answer (transport, timeout, 5xx,
+    429) is kept 5 s and the budget asks once more at once; a window once
+    read stays known to the process (`dropCatalog` forgets); and a window
+    still not known means no budget — nothing compacted for size, said in
+    `budgetFrom` and the scope panel (`known: false`). Rejected: falling
+    back to the setting while unknown (on a truly small window every call
+    would overflow), and reading the window before the first turn only
+    (the defect was a later transient, not the start). An ordinary
+    instance shares `tokenBudget`, fixed alike. Live: the main session's
+    prompts ran ~31 k tokens over the journey and ~42–45 k in scenarios 8
+    and 5 with no compaction at all. *The summary's "in progress"*: the
+    summarizer sees only the folded part, so no instruction could tell it
+    what the kept tail resolved; the backend now shows it, from its own
+    records, a line per request whose turns it folds (the reply or the
+    question back that ended its turn, and whether that message stays
+    after the summary) and each request to the person with what came of
+    it, and writes the same lines under the summary as stored. Round two's
+    second session folded before #56, five times: 0 of 5 summaries called
+    #42 open with the lines, 3 of 3 without. Rejected: another sentence in
+    the prompt (round two's didn't hold) and lines drawn live at prompt
+    assembly (they would break the provider's prompt cache at every
+    decision). *Scenario 8* (f8a1e7ae3 live): the refusal, the Agent tab's
+    `why` and the workspace agent's update all quote OpenCode's own "Error:
+    Config file at …/.config/opencode/opencode.json is not valid
+    JSON(C)"; the agent told its person the file and offered a fix-and-retry
+    or Codex — pass. *Scenario 5 (a)* skipped `small` again, for another
+    reason: after only the journey and scenario 8 the main session had
+    9 274 tokens to fold (the floor is 12 000); an idle compaction of round
+    two's whole main conversation (the backend's code, the real
+    summarizer) folded 109 messages into a summary that kept each decision
+    item by item. The rig's `firstStartCameUp` read the events of an
+    undefined session id; it now finds the first start by xbind's own
+    "agent session created" line and reads its statuses (History keeps
+    them): true.

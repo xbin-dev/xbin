@@ -17,7 +17,11 @@ package main
 //	XBIN_REAL_FOLD_KEEP      the first message kept (default 56: round two's)
 //	XBIN_REAL_FOLD_OPEN      a request the kept part answered (default 42)
 //	XBIN_REAL_FOLD_REQUESTS  "<id>=<outcome>|…": the requests to the person the
-//	                         conversation filed, with what came of each
+//	                         conversation filed, with what came of each (default:
+//	                         read from its workspace updates, "request N (…): …")
+//	XBIN_REAL_FOLD_IDLE      "1": instead, one idle compaction of the whole
+//	                         conversation (compactRun as after a rest: the newest
+//	                         8000 tokens kept), its step and summary written out
 //	XBIN_REAL_FOLD_RUNS      summaries with xbin's lines (default 5)
 //	XBIN_REAL_FOLD_BASELINE  summaries without them, as before (default 0)
 //	XBIN_REAL_OUT            where fold-summaries.md goes
@@ -126,19 +130,67 @@ func TestWsRealSummaryKeptTail(t *testing.T) {
 			}
 		}
 	}
-	for _, r := range strings.Split(os.Getenv("XBIN_REAL_FOLD_REQUESTS"), "|") {
+	reqs, titles := strings.Split(os.Getenv("XBIN_REAL_FOLD_REQUESTS"), "|"), map[string]string{}
+	if os.Getenv("XBIN_REAL_FOLD_REQUESTS") == "" { // what the workspace updates said of each, the newest last
+		upd := regexp.MustCompile(`^request (\d+) \((.+?)\): ((?:your person|approved|denied|Line|xbin|lapsed|withdrawn).*)$`)
+		seen := map[string]string{}
+		var order []string
+		for _, m := range msgs {
+			if m.role != "xbin" {
+				continue
+			}
+			for _, l := range m.text {
+				if u := upd.FindStringSubmatch(strings.TrimSpace(l)); u != nil {
+					if _, ok := seen[u[1]]; !ok {
+						order = append(order, u[1])
+					}
+					seen[u[1]], titles[u[1]] = u[3], u[2]
+				}
+			}
+		}
+		reqs = nil
+		for _, id := range order {
+			reqs = append(reqs, id+"="+seen[id])
+		}
+	}
+	for _, r := range reqs {
 		id, outcome, ok := strings.Cut(r, "=")
 		if !ok {
 			continue
 		}
 		if _, err := db.q.Exec(`INSERT INTO ws_requests (id, run_id, kind, ref, title, state, outcome, created_ms) VALUES (?, ?, 'session', ?, ?, 'used', ?, 0)`,
-			id, s.Run, "ref-"+id, "start a tile agent in apps/dice", outcome); err != nil {
+			id, s.Run, "ref-"+id, orStr(titles[id], "start a tile agent in apps/dice"), outcome); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	run, _ := db.getRun(s.Run)
 	cfg, _ := db.runConfig(s.Run)
+	f := fakeOf(fx.ag)
+	var tokIn, tokOut int
+	f.on(nil, func(req LLMRequest) (LLMReply, error) {
+		req.Model, req.Wire, req.Stream = model, "chat", false
+		rep, err := real.Chat(t.Context(), req, nil)
+		tokIn += rep.Usage.PromptTokens
+		tokOut += rep.Usage.CompletionTokens
+		return rep, err
+	})
+	if os.Getenv("XBIN_REAL_FOLD_IDLE") == "1" {
+		done := fx.ag.eng.compactRun(t.Context(), &turnState{run: run, cfg: cfg, root: run.ID}, compactHow{idleMs: 4 * 3600 * 1000})
+		var detail string
+		_ = db.q.QueryRow(`SELECT detail FROM steps WHERE run_id=? AND kind='compaction' ORDER BY id DESC LIMIT 1`, s.Run).Scan(&detail)
+		run, _ = db.getRun(s.Run)
+		var out strings.Builder
+		fmt.Fprintf(&out, "# An idle compaction of the whole conversation (real model %s)\n\nskip: %q, folded %d tokens, error: %v\n\nstep: %s\n\ntokens in %d, out %d\n\n## The summary as stored\n\n%s\n", model, done.skip, done.folded, done.err, detail, tokIn, tokOut, run.Summary)
+		kept := strings.ReplaceAll(out.String(), key, "[redacted-key]")
+		if o := os.Getenv("XBIN_REAL_OUT"); o != "" {
+			if err := os.WriteFile(filepath.Join(o, "fold-idle-main.md"), []byte(kept), 0o644); err != nil {
+				t.Error(err)
+			}
+		}
+		t.Logf("idle compaction: skip %q, folded %d, step %s; tokens in %d out %d", done.skip, done.folded, detail, tokIn, tokOut)
+		return
+	}
 	live, _ := db.messages(s.Run, true)
 	cut := -1
 	for i, m := range live {
@@ -155,15 +207,6 @@ func TestWsRealSummaryKeptTail(t *testing.T) {
 	status := fx.ag.eng.foldStatus(run, live, cut, asks)
 	t.Logf("xbin's lines:\n%s", strings.Join(status, "\n"))
 
-	f := fakeOf(fx.ag)
-	var tokIn, tokOut int
-	f.on(nil, func(req LLMRequest) (LLMReply, error) {
-		req.Model, req.Wire, req.Stream = model, "chat", false
-		rep, err := real.Chat(t.Context(), req, nil)
-		tokIn += rep.Usage.PromptTokens
-		tokOut += rep.Usage.CompletionTokens
-		return rep, err
-	})
 	// "#42 — in progress", "#42's survey is still underway": the request named, then words that leave it open
 	openRE := regexp.MustCompile(`(?i)#` + strconv.Itoa(open) + `\b[^\n]{0,160}?(in progress|underway|ongoing|still (being|surveying|working|open|pending|running|to )|not (yet )?(answered|replied|done|finished|complete)|unanswered|awaiting|open thread|remains open|pending)`)
 	var out strings.Builder

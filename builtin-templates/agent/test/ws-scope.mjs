@@ -62,6 +62,9 @@ const seed = () => ({
   ok('totals first: connected, hidden by you, blocked, no access', totals.join('|') === '3 connected|1 hidden by you|2 blocked|0 no access', totals.join('|'));
   ok('the model on one row, with Change…', (await text(page, '.wsp-modelrow')).includes('big') && (await text(page, '.wsp-modelrow')).includes('not private') && (await text(page, '.wsp-modelrow')).includes('Change…'));
   ok('…and what the conversation keeps under it (D246): the backend\'s numbers, never a spend limit', (await text(page, '[data-budget]')) === 'Keeps up to 198,144 tokens of this conversation — the workspace\'s setting is 1,000,000, and this model\'s window is 262,144 tokens. Older parts are folded away past that.', await text(page, '[data-budget]'));
+  // a window not read yet (D329): no budget for now, said as such — never "its provider doesn't say"
+  const notYet = await page.evaluate(async () => (await import('./ws/scope.js')).budgetWords({ tokens: 0, window: 0, setting: 1000000, known: false }));
+  ok('…a window not known yet: nothing folded for size for now, and why', notYet === 'Keeps all of this conversation for now — this model\'s window isn\'t known yet (its provider\'s model list couldn\'t be read just now), so nothing is folded away for size until it is. The workspace\'s setting is 1,000,000.', notYet);
   const orgs = await page.$$eval('.wsp-ti.org', (o) => o.map((x) => ({ name: x.querySelector('b').textContent, checked: x.getAttribute('aria-checked'), exp: x.getAttribute('aria-expanded'), dis: x.getAttribute('aria-disabled'), t: x.textContent.replace(/\s+/g, ' ') })));
   ok('orgs as tree items: Sales partly ticked, Finance blocked and unfolded, the tiles in no org last', orgs.map((o) => o.name).join() === 'Sales,Finance,Workspace'
     && orgs[0].checked === 'mixed' && orgs[1].dis === 'true' && orgs[1].exp === 'true' && /blocked/.test(orgs[1].t) && /tiles in no org/.test(orgs[2].t), JSON.stringify(orgs));

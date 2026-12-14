@@ -334,21 +334,28 @@ async function firstStart(X, call) {
   const homes = log.filter((l) => /home\.create/.test(l));
   const errs = log.filter((l) => /before it answered xbin|the agent did not start/.test(l));
   const out = { homeCreate: homes.slice(0, 3).map((l) => redact(l).slice(0, 300)), homeCreatedEncrypted: homes.some((l) => /encrypted=true/.test(l)), startErrorPath: errs.length > 0, startErrors: errs.slice(0, 3).map((l) => redact(l).slice(0, 400)) };
-  // the tile agent's session — open still, or (the agent ended it once it had reported: D321) in History
-  const ss = [].concat((await call('GET', '/term/sessions?origin=agent&compact=1')).data || []).filter((s) => s && s.kind !== 'shell');
-  const h = (await call('GET', '/agent/history')).data;
-  const hist = [].concat((h && (h.sessions || h.entries)) || h || []);
-  const s = ss[0] || hist[hist.length - 1];
-  if (s) {
-    out.provider = s.provider;
-    out.session = s.id;
-    const evs = ss[0] ? (((await call('GET', `/term/sessions/${encodeURIComponent(s.id)}/events?since=0`)).data || {}).events || [])
-      : (((await call('GET', `/agent/history/${encodeURIComponent(s.id)}/events`)).data || {}).events || []);
-    const ev = evs.filter((e) => (e.type || e.kind) === 'status').map((e) => (e.data || {}).status);
-    out.statuses = ev.slice(0, 12);
-    const iIdle = ev.indexOf('idle'), iBad = ev.findIndex((x) => x === 'error' || x === 'exited');
-    out.cameUp = iIdle >= 0 && (iBad < 0 || iIdle < iBad);
-  }
+  // the tile agent's FIRST session, by xbind's own line for it ("agent session created" id=… cwd=… provider=…) — open
+  // still, or (the agent ended it once it had reported: D321) in History. (Round two took the first row of the live
+  // list, or else a History entry, read neither's id and asked for the events of "undefined": no statuses, and
+  // firstStartCameUp read false though the agent had come up and built the tool.)
+  const made = log.map((l) => /msg="agent session created" id=([0-9a-f]+) cwd=(\S+) provider=(\S+)/.exec(l)).find(Boolean);
+  if (!made) return out;
+  const [, id, cwd, provider] = made;
+  Object.assign(out, { session: id, cwd, provider });
+  const live = await call('GET', `/term/sessions/${encodeURIComponent(id)}/events?since=0`);
+  const fromLive = live.status === 200;
+  const evs = fromLive ? ((live.data || {}).events || []) : (((await call('GET', `/agent/history/${encodeURIComponent(id)}/events`)).data || {}).events || []);
+  out.from = fromLive ? 'live' : 'history';
+  const types = evs.map((e) => e.type || e.kind);
+  const ev = evs.filter((e) => (e.type || e.kind) === 'status').map((e) => (e.data || {}).status);
+  out.statuses = ev.slice(0, 12);
+  out.turnsEnded = types.filter((t) => t === 'turn.end').length;
+  out.answered = types.some((t) => t === 'message.delta' || t === 'tool.call');
+  const iIdle = ev.indexOf('idle'), iBad = ev.findIndex((x) => x === 'error' || x === 'exited');
+  // came up: idle before any error or exit, by its statuses (History keeps them too) — or, should a transcript hold no
+  // status, a turn it answered and ended, with no start error said for it
+  const startErr = log.some((l) => l.includes(id) && /before it answered xbin|the agent did not start/.test(l));
+  out.cameUp = ev.length ? iIdle >= 0 && (iBad < 0 || iIdle < iBad) : out.answered && out.turnsEnded > 0 && !startErr;
   return out;
 }
 
