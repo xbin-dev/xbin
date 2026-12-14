@@ -654,8 +654,21 @@ What a person's agent sessions start with, kept by xbind per person
    "tiles": {"apps/eui":              //   per tile, what the person CHANGED on the approval with
      {"harness": "opencode",          //   "Remember for this tile" (D250): the coding agent, its
       "model": "", "mode": "",        //   model, its mode — any but a bypass one (D251); at most 200,
-      "at": 1795000000}}}}            //   the oldest go first
+      "at": 1795000000}}},            //   the oldest go first
+ "idleCompact": "1d"}                 // after how long at rest the workspace agent summarises a
+                                      //   conversation (D327); absent: six hours
 ```
+
+**`idleCompact`** (D327) is *Summarise a conversation after it has rested*
+in the workspace agent's Preferences: the dock's choices are `"1h"`,
+`"6h"`, `"1d"`, `"7d"` and `"off"` (never); a `PUT` may also say any
+duration the agent's engine takes, from a minute to a year (`"90m"`,
+`"12h"`, `"1.5d"`; `"never"` and `"0"` are kept as `"off"`), and the
+dock shows such a value as it is ("90 minutes — set through the API").
+Anything else is 400, naming the choices. Absent (never set, or `null` in
+a `PUT`) means six hours. The person's agent reads it as `idleCompact` of
+its `GET /delegate/state` ([delegation.md](/docs/protocol/delegation.md)
+§The switches), never these routes, and can't change it.
 
 **What a start opens with** (D250, [delegation.md](/docs/protocol/delegation.md)
 → "The person's pick"): per field, this tile's remembered choice

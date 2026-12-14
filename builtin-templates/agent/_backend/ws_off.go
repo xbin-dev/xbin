@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
@@ -47,9 +48,7 @@ func wsOffNow(ctx context.Context) wsOff {
 	case err != nil:
 		return wsOff{}
 	}
-	if st.ContextBudget > 0 { // the workspace's context budget, as xbind says it now (ws_budget.go)
-		wsBudgetSet.Store(int64(st.ContextBudget))
-	}
+	wsLearnState(st) // the workspace's context budget (ws_budget.go), the person's idle preference (ws_idle.go)
 	switch {
 	case st.Paused:
 		return wsOff{Code: "paused"}
@@ -67,13 +66,20 @@ var wsOffCache struct {
 	off wsOff
 }
 
+// wsOffSkew moves the cache's clock (tests: a second passes when they say;
+// atomic, as the engine's goroutines read it while a test moves it).
+var wsOffSkew atomic.Int64
+
+func wsOffClock() time.Time { return time.Now().Add(time.Duration(wsOffSkew.Load())) }
+
 func wsOffCached() wsOff {
 	wsOffCache.Lock()
 	defer wsOffCache.Unlock()
-	if time.Since(wsOffCache.at) < time.Second {
+	if now := wsOffClock(); now.Sub(wsOffCache.at) < time.Second && !now.Before(wsOffCache.at) {
 		return wsOffCache.off
 	}
-	wsOffCache.off, wsOffCache.at = wsOffNow(context.Background()), time.Now()
+	wsOffCache.off = wsOffNow(context.Background())
+	wsOffCache.at = wsOffClock()
 	return wsOffCache.off
 }
 
@@ -81,6 +87,7 @@ func wsOffForget() {
 	wsOffCache.Lock()
 	wsOffCache.at = time.Time{}
 	wsOffCache.Unlock()
+	wsIdleSaid.Store(nil) // (what it said of the person's idle preference is read again too)
 }
 
 // switchWords is the switch in the person's words: what is on, who can

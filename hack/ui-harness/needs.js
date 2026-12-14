@@ -149,6 +149,7 @@ const PASSES = {
   tileAgentNote: { on: ['plain', 'light'] }, // D301: the agent note and the loading bar (the scripted agent: unisolated)
   importMoved: { on: ['plain', 'light'] }, // D297: a repository that moved, real backend (gitremote.js rename/take)
   bootIndicator: {}, // D298: the boot indicator (dark and light inside the pass)
+  agentIdle: { on: ['plain', 'iso'], parts: { plain: ['faked'], iso: ['real'] } }, // D327: the preference faked unisolated; the real holder isolated
   // D299: the second load's bytes on plain; the change step needs the
   // workspace's own shell served (no --dev-overlay)
   cacheHints: { on: ['plain', 'fixture'], skips: { plain: [/the change step: the harness xbind serves the source tree's shell/] } },

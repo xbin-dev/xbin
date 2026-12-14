@@ -125,17 +125,30 @@ var errIdleAfter = errors.New(`a duration from a minute to a year, like "6h", "9
 // over it (ws_idle.go) —, unset off. A host's engine drives conversations
 // of a team: never there.
 func (e *Engine) idleAfter() time.Duration {
+	d, _, _ := e.idleSetting()
+	return d
+}
+
+// idleSetting is idleAfter, the value it was read from as written ("" none)
+// and where that is: "config", or "default" (off) — in workspace mode the
+// person's own rule's answer (ws_idle.go: "xbin", "agent", "config",
+// "default").
+func (e *Engine) idleSetting() (time.Duration, string, string) {
 	if e.scope != nil || e.db == nil {
-		return 0
+		return 0, "", wsIdleFromDefault
 	}
-	d, set, err := parseIdleAfter(parseConfig(e.db.getSetting("config")).IdleCompactAfter)
+	raw := parseConfig(e.db.getSetting("config")).IdleCompactAfter
+	d, set, err := parseIdleAfter(raw)
 	if err != nil {
 		d, set = 0, false // stored before it was checked: the mode's default
 	}
 	if wsMode() {
-		return wsIdleAfter(e.db, d, set)
+		return wsIdleResolve(e.db, raw, d, set)
 	}
-	return d
+	if !set {
+		return 0, "", wsIdleFromDefault
+	}
+	return d, raw, wsIdleFromConfig
 }
 
 // idleKind: run is a conversation the rule is about — top-level, the

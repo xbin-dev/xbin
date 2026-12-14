@@ -1,0 +1,1303 @@
+{
+ "title": "Summarise a conversation after it has rested",
+ "line": "The older turns are folded into a summary your agent works from. They stay readable on the page, dimmed. It happens when you next open or message the conversation.",
+ "unset": "6h",
+ "choices": [
+  {
+   "value": "1h",
+   "name": "1 hour"
+  },
+  {
+   "value": "6h",
+   "name": "6 hours (default)"
+  },
+  {
+   "value": "1d",
+   "name": "1 day"
+  },
+  {
+   "value": "7d",
+   "name": "1 week"
+  },
+  {
+   "value": "off",
+   "name": "Never"
+  }
+ ],
+ "customExample": "90 minutes — set through the API",
+ "values": [
+  {
+   "idleCompact": null,
+   "ms": null,
+   "choice": {
+    "value": "6h",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": "",
+   "ms": null,
+   "choice": {
+    "value": "6h",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": "1h",
+   "ms": 3600000,
+   "choice": {
+    "value": "1h",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": "6h",
+   "ms": 21600000,
+   "choice": {
+    "value": "6h",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": "1d",
+   "ms": 86400000,
+   "choice": {
+    "value": "1d",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": "7d",
+   "ms": 604800000,
+   "choice": {
+    "value": "7d",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": "off",
+   "ms": 0,
+   "choice": {
+    "value": "off",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": "never",
+   "ms": 0,
+   "choice": {
+    "value": "off",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": "0",
+   "ms": 0,
+   "choice": {
+    "value": "off",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": " 1D ",
+   "ms": 86400000,
+   "choice": {
+    "value": "1d",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": "24h",
+   "ms": 86400000,
+   "choice": {
+    "value": "1d",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": "60m",
+   "ms": 3600000,
+   "choice": {
+    "value": "1h",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": "168h",
+   "ms": 604800000,
+   "choice": {
+    "value": "7d",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": "360m",
+   "ms": 21600000,
+   "choice": {
+    "value": "6h",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": "0.25d",
+   "ms": 21600000,
+   "choice": {
+    "value": "6h",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": false
+   }
+  },
+  {
+   "idleCompact": "90m",
+   "ms": 5400000,
+   "choice": {
+    "value": "90m",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "90m",
+      "name": "90 minutes — set through the API",
+      "custom": true
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "1h30m",
+   "ms": 5400000,
+   "choice": {
+    "value": "1h30m",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "1h30m",
+      "name": "90 minutes — set through the API",
+      "custom": true
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "12h",
+   "ms": 43200000,
+   "choice": {
+    "value": "12h",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "12h",
+      "name": "12 hours — set through the API",
+      "custom": true
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "36h",
+   "ms": 129600000,
+   "choice": {
+    "value": "36h",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "36h",
+      "name": "36 hours — set through the API",
+      "custom": true
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "1.5d",
+   "ms": 129600000,
+   "choice": {
+    "value": "1.5d",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "1.5d",
+      "name": "36 hours — set through the API",
+      "custom": true
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "2d",
+   "ms": 172800000,
+   "choice": {
+    "value": "2d",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "2d",
+      "name": "2 days — set through the API",
+      "custom": true
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "14d",
+   "ms": 1209600000,
+   "choice": {
+    "value": "14d",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "14d",
+      "name": "14 days — set through the API",
+      "custom": true
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "45m",
+   "ms": 2700000,
+   "choice": {
+    "value": "45m",
+    "options": [
+     {
+      "value": "45m",
+      "name": "45 minutes — set through the API",
+      "custom": true
+     },
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "1m",
+   "ms": 60000,
+   "choice": {
+    "value": "1m",
+    "options": [
+     {
+      "value": "1m",
+      "name": "1 minute — set through the API",
+      "custom": true
+     },
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "366d",
+   "ms": 31622400000,
+   "choice": {
+    "value": "366d",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "366d",
+      "name": "366 days — set through the API",
+      "custom": true
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "61m",
+   "ms": 3660000,
+   "choice": {
+    "value": "61m",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "61m",
+      "name": "61 minutes — set through the API",
+      "custom": true
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "+2h",
+   "ms": 7200000,
+   "choice": {
+    "value": "+2h",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "+2h",
+      "name": "2 hours — set through the API",
+      "custom": true
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "30s",
+   "ms": null,
+   "choice": {
+    "value": "30s",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "30s",
+      "name": "30s — set through the API",
+      "custom": true
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "367d",
+   "ms": null,
+   "choice": {
+    "value": "367d",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "367d",
+      "name": "367d — set through the API",
+      "custom": true
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "1w",
+   "ms": null,
+   "choice": {
+    "value": "1w",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "1w",
+      "name": "1w — set through the API",
+      "custom": true
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "soon",
+   "ms": null,
+   "choice": {
+    "value": "soon",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "soon",
+      "name": "soon — set through the API",
+      "custom": true
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "-1h",
+   "ms": null,
+   "choice": {
+    "value": "-1h",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "-1h",
+      "name": "-1h — set through the API",
+      "custom": true
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "d",
+   "ms": null,
+   "choice": {
+    "value": "d",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "d",
+      "name": "d — set through the API",
+      "custom": true
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "1.5.5h",
+   "ms": null,
+   "choice": {
+    "value": "1.5.5h",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "1.5.5h",
+      "name": "1.5.5h — set through the API",
+      "custom": true
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  },
+  {
+   "idleCompact": "0s",
+   "ms": null,
+   "choice": {
+    "value": "0s",
+    "options": [
+     {
+      "value": "1h",
+      "name": "1 hour"
+     },
+     {
+      "value": "6h",
+      "name": "6 hours (default)"
+     },
+     {
+      "value": "1d",
+      "name": "1 day"
+     },
+     {
+      "value": "7d",
+      "name": "1 week"
+     },
+     {
+      "value": "0s",
+      "name": "0s — set through the API",
+      "custom": true
+     },
+     {
+      "value": "off",
+      "name": "Never"
+     }
+    ],
+    "custom": true
+   }
+  }
+ ],
+ "spans": [
+  {
+   "ms": 60000,
+   "span": "1 minute"
+  },
+  {
+   "ms": 5400000,
+   "span": "90 minutes"
+  },
+  {
+   "ms": 3600000,
+   "span": "1 hour"
+  },
+  {
+   "ms": 7200000,
+   "span": "2 hours"
+  },
+  {
+   "ms": 129600000,
+   "span": "36 hours"
+  },
+  {
+   "ms": 86400000,
+   "span": "1 day"
+  },
+  {
+   "ms": 172800000,
+   "span": "2 days"
+  },
+  {
+   "ms": 604800000,
+   "span": "7 days"
+  },
+  {
+   "ms": 3660000,
+   "span": "61 minutes"
+  },
+  {
+   "ms": 90500,
+   "span": "2 minutes"
+  }
+ ],
+ "patches": [
+  {
+   "prefs": {},
+   "value": "6h",
+   "patch": null
+  },
+  {
+   "prefs": {},
+   "value": "1d",
+   "patch": {
+    "idleCompact": "1d"
+   }
+  },
+  {
+   "prefs": {},
+   "value": "off",
+   "patch": {
+    "idleCompact": "off"
+   }
+  },
+  {
+   "prefs": {},
+   "value": "90m",
+   "patch": null
+  },
+  {
+   "prefs": {
+    "idleCompact": "1d"
+   },
+   "value": "1d",
+   "patch": null
+  },
+  {
+   "prefs": {
+    "idleCompact": "24h"
+   },
+   "value": "1d",
+   "patch": null
+  },
+  {
+   "prefs": {
+    "idleCompact": "24h"
+   },
+   "value": "6h",
+   "patch": {
+    "idleCompact": "6h"
+   }
+  },
+  {
+   "prefs": {
+    "idleCompact": "90m"
+   },
+   "value": "90m",
+   "patch": null
+  },
+  {
+   "prefs": {
+    "idleCompact": "90m"
+   },
+   "value": "1h",
+   "patch": {
+    "idleCompact": "1h"
+   }
+  },
+  {
+   "prefs": {
+    "idleCompact": "never"
+   },
+   "value": "off",
+   "patch": null
+  },
+  {
+   "prefs": {
+    "idleCompact": "off"
+   },
+   "value": "7d",
+   "patch": {
+    "idleCompact": "7d"
+   }
+  }
+ ]
+}

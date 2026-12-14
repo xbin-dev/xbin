@@ -68,3 +68,15 @@ func (s *Server) apiAgentPrefsPut(w http.ResponseWriter, r *http.Request) {
 	}
 	WriteJSON(w, http.StatusOK, out)
 }
+
+// agentPrefsState adds to a person's delegation state (GET /delegate/state)
+// the one preference of theirs their workspace agent follows from it: after
+// how long at rest it summarises a conversation (D327), when they set one —
+// absent: never set, six hours. The agent reads it there, at most a second
+// old, and never reads or writes /agent/prefs.
+func (s *Server) agentPrefsState(out map[string]any, user string) map[string]any {
+	if v := s.AgentPrefs.IdleCompact(user); v != "" {
+		out["idleCompact"] = v
+	}
+	return out
+}

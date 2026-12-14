@@ -181,3 +181,54 @@ test('nothing throws: storage off, the network down, a broken record', async () 
   await q.load();
   assert.equal(q.lastKind(), null);
 });
+
+// ---- when the workspace agent summarises a conversation that has rested (D327) ----
+
+test('idle: the choices, in their order, the default marked; an unset preference is six hours', async () => {
+  const { IDLE, idleChoice } = await import('../web/agent-prefs.js');
+  assert.equal(IDLE.title, 'Summarise a conversation after it has rested');
+  assert.deepEqual(IDLE.choices.map((c) => c.name), ['1 hour', '6 hours (default)', '1 day', '1 week', 'Never']);
+  assert.ok(!/·/.test(JSON.stringify(IDLE)) && !/!/.test(JSON.stringify(IDLE)), 'no middot, no exclamation');
+  for (const p of [null, {}, { idleCompact: '' }, empty()]) {
+    const c = idleChoice(p);
+    assert.equal(c.value, '6h');
+    assert.equal(c.custom, false);
+    assert.deepEqual(c.options.map((o) => o.value), ['1h', '6h', '1d', '7d', 'off']);
+  }
+});
+
+test('idle: what the engine accepts, in milliseconds — the same table as internal/agentprefs and the backend', async () => {
+  const { idleMs } = await import('../web/agent-prefs.js');
+  const H = 3600000;
+  for (const [v, ms] of [['1h', H], ['6h', 6 * H], ['1d', 24 * H], ['7d', 168 * H], ['off', 0], ['0', 0], ['never', 0], [' 90M ', 1.5 * H],
+    ['1h30m', 1.5 * H], ['1.5d', 36 * H], ['1m', 60000], ['366d', 366 * 24 * H], ['30s', null], ['367d', null], ['1w', null], ['soon', null],
+    ['-1h', null], ['d', null], ['', null]]) {
+    assert.equal(idleMs(v), ms, v);
+  }
+});
+
+test('idle: a value of the API is shown as it is, in its place by length, and kept until another is picked', async () => {
+  const { idleChoice, idlePatch, idleSpan } = await import('../web/agent-prefs.js');
+  const c = idleChoice({ idleCompact: '90m' });
+  assert.equal(c.value, '90m');
+  assert.equal(c.custom, true);
+  assert.deepEqual(c.options.map((o) => o.name), ['1 hour', '90 minutes — set through the API', '6 hours (default)', '1 day', '1 week', 'Never']);
+  assert.equal(idlePatch({ idleCompact: '90m' }, '90m'), null, 'the same pick saves nothing');
+  assert.deepEqual(idlePatch({ idleCompact: '90m' }, '1d'), { idleCompact: '1d' });
+  assert.equal(idleChoice({ idleCompact: '24h' }).value, '1d', 'the same length as a choice is that choice');
+  assert.equal(idleChoice({ idleCompact: 'never' }).value, 'off');
+  assert.equal(idlePatch({}, '6h'), null, 'the default as shown');
+  assert.deepEqual(idlePatch({}, 'off'), { idleCompact: 'off' });
+  assert.equal(idlePatch({}, '5h'), null, 'not an option of the control');
+  assert.deepEqual(['14d', '36h', '45m'].map((v) => idleChoice({ idleCompact: v }).options.find((o) => o.custom).name),
+    ['14 days — set through the API', '36 hours — set through the API', '45 minutes — set through the API']);
+  assert.equal(idleSpan(60000), '1 minute');
+});
+
+test('idle: the Swift port\'s vectors are what agent-prefs.js says now', async () => {
+  const fs = await import('node:fs');
+  const { idleWords } = await import('../native/tools/idle-words.mjs');
+  const file = new URL('../native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/idle-words.json', import.meta.url);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), JSON.parse(JSON.stringify(idleWords)),
+    'run: node native/tools/idle-words.mjs > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/idle-words.json');
+});

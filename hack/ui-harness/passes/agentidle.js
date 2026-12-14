@@ -1,0 +1,160 @@
+// hack/ui-harness/passes/agentidle.js — "Summarise a conversation after it
+// has rested" in the workspace agent's Preferences (D327; the dock's
+// <bx-agent-prefs>, web/bx-agent-panels.js; the words web/agent-prefs.js
+// IDLE). Two parts (HARNESS_PART; unset: both):
+//
+//   faked — on agentchrome.js's faked delegation, at 1280 and 430 px: six
+//     hours, the default, by default and marked so, what it does said under
+//     it; a pick is saved ({idleCompact} to /agent/prefs) and read back when
+//     the panel opens again; a value of the API's own ("90m") is shown as it
+//     is, in its place, and goes once another is picked; the control fits
+//     the dock. Screenshots out/agent-idle[-custom][-430]-{dark,light}.png
+//     ($IDLE_SHOTS: copied there too).
+//   real — the real xbind and the real holder xbin/wsagent (sandboxes:
+//     HARNESS_ISOLATE=1; SKIP without): a pick reaches xbind, holds through
+//     a reload of the page, and reaches the agent's backend — which says
+//     what it follows (GET /ws/state idleCompact {after, afterMs, from}) and
+//     makes its own /ws/prefs agree, and refuses its own API's other value;
+//     a value set through xbind's API is shown as such and followed. What it
+//     changes is put back as it found it.
+const fs = require('fs');
+const path = require('path');
+const { URL, OUT, login, shot, checker, log, sleep } = require('../lib');
+const { fakeDelegation } = require('./agentchrome');
+const R = require('./wsagentpage'); // the real holder's plumbing
+
+const DOCK = 'bx-agent-dock';
+const PREFS = `${DOCK} bx-agent-prefs`;
+const SEL = `${PREFS} select[data-idle-compact]`;
+const PART = process.env.HARNESS_PART || '';
+
+// the control as drawn: its value, its options' words (the selected one marked *), the options of the API's own
+const control = (page) => page.$eval(SEL, (s) => ({ value: s.value, options: [...s.options].map((o) => `${o.selected ? '*' : ''}${o.textContent.trim()}`),
+  custom: [...s.options].filter((o) => o.hasAttribute('data-custom')).map((o) => o.value) }));
+
+// openPrefs(page): Preferences from the dock's own menu, read anew (the panel reads the preferences each time it shows)
+async function openPrefs(page) {
+  await page.evaluate(() => document.querySelector('bx-agent-dock').show('activity'));
+  await page.waitForSelector(`${DOCK} bx-agent-activity`);
+  await page.click(`${DOCK} [data-menu]`);
+  await page.click(`${DOCK} .menu [data-view="prefs"]`);
+  await page.waitForSelector(SEL);
+}
+
+async function keepShots(page, name) {
+  await page.$eval(PREFS, (el) => el.shadowRoot.querySelector('[data-idle]').scrollIntoView({ block: 'center' }));
+  for (const scheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await sleep(200);
+    await shot(page, `${name}-${scheme}`, { fullPage: false });
+    if (process.env.IDLE_SHOTS) { fs.mkdirSync(process.env.IDLE_SHOTS, { recursive: true }); fs.copyFileSync(path.join(OUT, `${name}-${scheme}.png`), path.join(process.env.IDLE_SHOTS, `${name}-${scheme}.png`)); }
+  }
+  await page.emulateMedia({ colorScheme: null });
+}
+
+async function faked(browser, check, width) {
+  const tag = width < 640 ? '-430' : '';
+  const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width, height: 900 } });
+  const S = await fakeDelegation(ctx);
+  // the faked route keeps idleCompact too (null takes it back), then answers as before
+  await ctx.route('**/api/xbin/agent/prefs', (route) => {
+    if (route.request().method() === 'PUT') {
+      const p = route.request().postDataJSON() || {};
+      if ('idleCompact' in p) { if (p.idleCompact === null) delete S.prefs.idleCompact; else S.prefs.idleCompact = p.idleCompact; }
+    }
+    return route.fallback();
+  });
+  const sent = () => S.sent.filter((c) => c.m === 'PUT' && c.p === '/agent/prefs');
+  const text = (sel) => page.textContent(sel).then((t) => (t || '').replace(/\s+/g, ' ').trim());
+  await page.goto(`${URL}/xbin/agent`);
+  await page.waitForSelector(`${DOCK} header`);
+  await openPrefs(page);
+
+  const c0 = await control(page);
+  const words = await text(`${PREFS} [data-idle]`);
+  check(c0.value === '6h' && c0.options.join(' | ') === '1 hour | *6 hours (default) | 1 day | 1 week | Never' && !c0.custom.length
+    && /Summarise a conversation after it has rested/i.test(words) && /folded into a summary your agent works from\. They stay readable on the page, dimmed\. It happens when you next open or message the conversation\./.test(words),
+  `[${width}] Preferences: when a conversation that has rested is summarised — six hours, the default, marked so; what it does, said under it (${c0.options.join(' | ')})`);
+  const fits = await page.$eval(SEL, (sel) => { const d = document.querySelector('bx-agent-dock').getBoundingClientRect(), r = sel.getBoundingClientRect(); return r.right <= d.right + 1 && r.left >= d.left - 1 && r.width >= 180; });
+  check(fits && !/·/.test(words), `[${width}] …the control fits the dock, and no middot`);
+  await keepShots(page, `agent-idle${tag}`);
+
+  await page.selectOption(SEL, '1d');
+  for (let i = 0; i < 50 && S.prefs.idleCompact !== '1d'; i++) await page.waitForTimeout(40);
+  check(sent().length === 1 && JSON.stringify(sent()[0].body) === '{"idleCompact":"1d"}' && S.prefs.idleCompact === '1d',
+    `[${width}] …picking a day saves it: {idleCompact: "1d"} to /agent/prefs (${JSON.stringify(sent().map((c) => c.body))})`);
+  await openPrefs(page);
+  const c1 = await control(page);
+  check(c1.value === '1d' && c1.options.includes('*1 day'), `[${width}] …and it is what the panel shows when it opens again (${c1.options.join(' | ')})`);
+
+  // a value of the API's own: as it is, in its place, kept until another is picked
+  S.prefs.idleCompact = '90m';
+  await openPrefs(page);
+  const c2 = await control(page);
+  check(c2.value === '90m' && c2.options.join(' | ') === '1 hour | *90 minutes — set through the API | 6 hours (default) | 1 day | 1 week | Never' && c2.custom.join() === '90m',
+    `[${width}] …a duration set through the API is shown as it is (${c2.options.join(' | ')})`);
+  await keepShots(page, `agent-idle-custom${tag}`);
+  await page.selectOption(SEL, '1h');
+  for (let i = 0; i < 50 && S.prefs.idleCompact !== '1h'; i++) await page.waitForTimeout(40);
+  const c3 = await control(page);
+  check(S.prefs.idleCompact === '1h' && sent().length === 2 && c3.value === '1h' && !c3.custom.length, `[${width}] …and goes once another is picked (${c3.options.join(' | ')})`);
+  await ctx.close();
+}
+
+async function real(browser, check, skip) {
+  const why = R.noHolder();
+  if (why) { skip(`the real holder (${R.AGENT}): ${why} — only the faked part ran`); return; }
+  const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 900 } });
+  const call = R.caller(ctx);
+  if ((await R.shipped(call)) !== R.AGENT) { skip(`the real holder: this xbind ships no ${R.AGENT} — only the faked part ran`); await ctx.close(); return; }
+  const found = await R.snapshot(call);
+  const was = ((await call('GET', '/agent/prefs')).data || {}).idleCompact ?? null;
+  const backend = async () => ((await call('GET', `/api/${R.AGENT}/ws/state`)).data || {}).idleCompact || {};
+  try {
+    await R.connectModel(call);
+    await R.agentOn(call);
+    await call('PUT', '/agent/prefs', { idleCompact: null });
+    await page.goto(`${URL}/xbin/agent`);
+    await page.waitForSelector(`${DOCK} header`);
+    const t0 = Date.now();
+    await R.agentFrame(page); // (a --dev xbind compiles the backend on its first use)
+    log(`agentIdle: the holder's page was up after ${Math.round((Date.now() - t0) / 1000)} s`);
+    await openPrefs(page);
+    const c0 = await control(page);
+    const b0 = await R.until(async () => { const b = await backend(); return b.from === 'default' && b; }, 'the backend follows six hours, the default', 30000);
+    check(c0.value === '6h' && c0.options.includes('*6 hours (default)') && b0.after === '6h' && b0.afterMs === 6 * 3600000,
+      `[real] six hours by default — what the agent's backend follows too (GET /ws/state idleCompact ${JSON.stringify(b0)})`);
+    await page.selectOption(SEL, '1h');
+    await R.until(async () => ((await call('GET', '/agent/prefs')).data || {}).idleCompact === '1h', 'xbind keeps the pick', 10000);
+    await page.reload();
+    await page.waitForSelector(`${DOCK} header`);
+    await openPrefs(page);
+    const c1 = await control(page);
+    const b1 = await R.until(async () => { const b = await backend(); return b.from === 'xbin' && b.after === '1h' && b; }, 'the backend follows the pick', 30000);
+    const own = (await call('GET', `/api/${R.AGENT}/ws/prefs`)).data || {};
+    check(c1.value === '1h' && b1.afterMs === 3600000 && own.idleCompact === '1h' && own.idleCompactFrom === 'xbin',
+      `[real] a pick (1 hour) holds through a reload, reaches the agent's backend, which follows xbin's (${JSON.stringify(b1)}), and its own /ws/prefs agrees (${JSON.stringify({ idleCompact: own.idleCompact, from: own.idleCompactFrom })})`);
+    const refused = await call('PUT', `/api/${R.AGENT}/ws/prefs`, { idleCompact: '12h' });
+    check(refused.status === 409 && refused.data && refused.data.code === 'set-in-xbin', `[real] …and the backend's own API can't say otherwise (${refused.status} ${refused.text.slice(0, 160)})`);
+    await call('PUT', '/agent/prefs', { idleCompact: '90m' });
+    await openPrefs(page);
+    const c2 = await control(page);
+    const b2 = await R.until(async () => { const b = await backend(); return b.after === '90m' && b; }, "the backend follows the API's value", 30000);
+    check(c2.value === '90m' && c2.options.includes('*90 minutes — set through the API') && b2.from === 'xbin' && b2.afterMs === 90 * 60000,
+      `[real] a duration set through xbind's API is shown as such and followed (${c2.options.join(' | ')}; ${JSON.stringify(b2)})`);
+    await shot(page, 'agent-idle-real', { fullPage: false });
+  } finally {
+    await call('PUT', '/agent/prefs', { idleCompact: was });
+    await ctx.close();
+    if (found) await R.putBackChecked(browser, found, check);
+  }
+}
+
+async function agentIdle(browser) {
+  const { check, skip, done } = checker('agent-idle');
+  if (!PART || PART === 'faked') for (const width of [1280, 430]) await faked(browser, check, width);
+  if (!PART || PART === 'real') await real(browser, check, skip);
+  done();
+}
+
+module.exports = { agentIdle };

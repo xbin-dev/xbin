@@ -168,11 +168,14 @@ struct AgentActivityView: View {
 /// and says why. (The
 /// web's Preferences also set a started tile agent's network and whether it
 /// may call other tiles' APIs; the app has no such control. One added here
-/// is a widening control and gets the same gate.)
+/// is a widening control and gets the same gate.) "Summarise a conversation
+/// after it has rested" (D327) is the web's choice, in its words and order
+/// (AgentIdleWords): it gives the agent nothing, so it isn't held.
 struct AgentPrefsView: View {
     let workspace: WorkspaceModel
     @Environment(\.scenePhase) private var phase
     @State private var start = "ask"
+    @State private var prefs: JSONValue? // the preferences as xbind answered them (the idle choice reads them, D327)
     @State private var loaded = false
     @State private var problem: String?
     @State private var widen = AgentArming()
@@ -193,6 +196,7 @@ struct AgentPrefsView: View {
             } header: {
                 Text("The web and MCP tools")
             }
+            idleSection
             if agent.state?.canAdminChanges == true {
                 let on = agent.state?.adminChanges ?? false
                 Section {
@@ -223,6 +227,7 @@ struct AgentPrefsView: View {
             widen.arm(settle: 0.4) // the sheet's own slide comes first
             if let p = await agent.prefs() {
                 start = p["agentSessions"]?["start"]?.stringValue == "allow" ? "allow" : "ask"
+                prefs = p
                 loaded = true
             }
         }
@@ -281,6 +286,43 @@ struct AgentPrefsView: View {
         .accessibilityIdentifier("prefs-start-\(id)")
         // (outermost: the element made above is the one that is dimmed)
         .widens(armed: loaded && (!widening || widen.armed))
+    }
+
+    /// When the agent summarises a conversation that has rested (D327): one
+    /// choice, the web's words and options in the web's order
+    /// (AgentIdleWords); a value the API set that is none of them is one
+    /// more option, said as it is, kept until another is picked. It gives
+    /// the agent nothing more, so it isn't armed.
+    private var idleSection: some View {
+        let c = AgentIdleWords.choice(prefs)
+        return Section {
+            Picker(selection: Binding(get: { c.value }, set: { save(idle: $0) })) {
+                ForEach(c.options) { o in Text(verbatim: o.name).tag(o.value) }
+            } label: {
+                Text(verbatim: AgentIdleWords.title)
+            }
+            .disabled(!loaded)
+            .accessibilityIdentifier("prefs-idle-compact")
+        } footer: {
+            Text(verbatim: AgentIdleWords.line)
+        }
+    }
+
+    private func save(idle next: String) {
+        guard let patch = AgentIdleWords.patch(prefs, next) else { return }
+        let before = prefs
+        var shown = prefs?.objectValue ?? [:]
+        shown["idleCompact"] = .string(next)
+        prefs = .object(shown) // (shown at once; put back if xbind didn't take it)
+        Task {
+            if let now = await workspace.agent.setPrefs(patch) {
+                prefs = now
+                problem = nil
+            } else {
+                prefs = before
+                problem = "That couldn't be saved."
+            }
+        }
     }
 
     private func save(start next: String) {

@@ -213,13 +213,15 @@ func TestIdleCompactTimerAtTheMark(t *testing.T) {
 		t.Fatal(code)
 	}
 	id := idleRun(t, ag, 12, 3000)
+	// the timer the last turn's actor arms as it goes quiet — after it has left the engine's actors, so waitQuiet can
+	// return while the timer the turn before armed is still the one in place (a second earlier when the two turns' last
+	// messages fall in different seconds: 5 runs in 30 under -race). Wait for the one at the mark.
 	var it *idleTimer
-	waitFor(t, "the idle timer", func() bool { it = idleTimerOf(ag.eng, id); return it != nil })
-	run, _ := db.getRun(id)
-	m := db.idleMarkOf(run)
-	if it.at != m.last+int64((6*time.Hour)/time.Second) {
-		t.Fatalf("armed at %d, want the mark %d", it.at, m.last+6*3600)
+	mark := func() int64 {
+		run, _ := db.getRun(id)
+		return db.idleMarkOf(run).last + int64((6*time.Hour)/time.Second)
 	}
+	waitFor(t, "the idle timer at the mark", func() bool { it = idleTimerOf(ag.eng, id); return it != nil && it.at == mark() })
 	ag.eng.mu.Lock()
 	holds := len(ag.eng.timers)
 	ag.eng.mu.Unlock()

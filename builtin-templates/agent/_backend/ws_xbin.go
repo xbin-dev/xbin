@@ -407,6 +407,10 @@ type wsState struct {
 	// conversation the agent keeps (tokens; D246) — 0 from an xbind before
 	// it: the window-derived rule alone (compact.go).
 	ContextBudget int `json:"contextBudget,omitempty"`
+	// IdleCompact is the person's preference for when a session that has
+	// rested is compacted (D327; ws_idle.go) — "" unset, and from an xbind
+	// before it.
+	IdleCompact string `json:"idleCompact,omitempty"`
 }
 
 // wsMap is the compact map of what the person sees.
