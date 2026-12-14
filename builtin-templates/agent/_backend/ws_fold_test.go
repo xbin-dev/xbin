@@ -64,6 +64,11 @@ func TestSummaryKnowsWhatTheKeptTailAnswered(t *testing.T) {
 	if err := db.wsAddReq(waiting); err != nil {
 		t.Fatal(err)
 	}
+	// #q: a request the agent answered with a question back (ask_user), then the person's next message
+	q := ask("Rename the dice tile.")
+	askBack := tc("c-ask", "ask_user", `{"question":"Which name?","kind":"text"}`)
+	qa := add(&Message{Role: "assistant", Content: "Sure — to what?", ToolCalls: mustJSON([]toolCall{askBack})})
+	addToolResult(t, db, s.Run, askBack, "(asked the user; awaiting their reply)")
 	// #a1b, and at once #a2: a question — a survey of big tool results, then the reply that ended its turn: kept
 	// after the summary
 	a1b := ask("Is the dice tile healthy?")
@@ -93,6 +98,7 @@ func TestSummaryKnowsWhatTheKeptTailAnswered(t *testing.T) {
 	_, after, ok := strings.Cut(in, "Where things stand now, from xbin's records")
 	want := []string{
 		fmt.Sprintf("- #%d (human alice): the agent's reply at #%d ended its turn on it.", a1.Seq, r1.Seq),
+		fmt.Sprintf("- #%d (human alice): the agent's question to its person at #%d ended its turn on it; the next request is #%d.", q.Seq, qa.Seq, a1b.Seq),
 		fmt.Sprintf("- #%d (human alice): the next request, #%d, came before a reply ended a turn on it.", a1b.Seq, a2.Seq),
 		fmt.Sprintf("- #%d (human alice): the agent's reply at #%d ended its turn on it; that reply stays word for word after this summary.", a2.Seq, r2.Seq),
 		fmt.Sprintf("- request %d (start a tile agent in apps/dice): approved by your person — tile agent #3 started in apps/dice: OpenCode, acts without asking.", req.ID),

@@ -140,8 +140,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     first message kept verbatim after the summary, whatever its
     instruction said. It is now shown, from the backend's own records, a
     line per request whose turns it folds — the reply that ended the
-    agent's turn on it (and that the reply stays after the summary), or
-    that the next request came first, or no reply yet — and, in workspace
+    agent's turn on it, or the question it asked back (and that the
+    message stays after the summary), or that the next request came first,
+    or no reply yet — and, in workspace
     mode, each request to the person with what came of it; the same lines
     follow the summary as stored (`runs.summary`, `summaries`), under
     "Where things stood at this summary, from xbin's records (they outrank

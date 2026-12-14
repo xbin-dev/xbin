@@ -544,14 +544,14 @@ func (e *Engine) foldStatus(run *Run, live []*Message, cut int, asks []*Ask) []s
 		if i+1 < len(asks) {
 			next = asks[i+1].Seq
 		}
-		reply, seen := 0, a.Live
+		reply, how, seen := 0, "", a.Live
 		for _, m := range live {
 			if m.Seq <= a.Seq || m.Seq >= next {
 				continue
 			}
 			seen = true
-			if endsTurn(m) {
-				reply = m.Seq
+			if h := turnEnd(m); h != "" {
+				reply, how = m.Seq, h
 			}
 		}
 		if !seen {
@@ -559,6 +559,12 @@ func (e *Engine) foldStatus(run *Run, live []*Message, cut int, asks []*Ask) []s
 		}
 		who := fmt.Sprintf("- #%d (%s)", a.Seq, askWho(a))
 		switch {
+		case how == "asked" && next != math.MaxInt:
+			lines = append(lines, fmt.Sprintf("%s: the agent's question to its person at #%d ended its turn on it; the next request is #%d.", who, reply, next))
+		case how == "asked" && reply > upto:
+			lines = append(lines, fmt.Sprintf("%s: the agent asked its person a question at #%d, which stays word for word after this summary, and waits for their answer.", who, reply))
+		case how == "asked":
+			lines = append(lines, fmt.Sprintf("%s: the agent asked its person a question at #%d and waits for their answer.", who, reply))
 		case reply > upto:
 			lines = append(lines, fmt.Sprintf("%s: the agent's reply at #%d ended its turn on it; that reply stays word for word after this summary.", who, reply))
 		case reply > 0:
@@ -582,25 +588,36 @@ func (e *Engine) foldStatus(run *Run, live []*Message, cut int, asks []*Ask) []s
 	return lines
 }
 
-// endsTurn: m is a reply that ended the agent's turn — its text with no
-// further tool calls, or with `finish` alone.
-func endsTurn(m *Message) bool {
-	if m.Role != "assistant" || strings.TrimSpace(m.Content) == "" {
-		return false
+// turnEnd is how m ended the agent's turn: "reply" — its text (or a
+// finish) with no tool calls but turn-ending ones —, "asked" — a question
+// to its person (ask_user) —, or "" when it didn't end one.
+func turnEnd(m *Message) string {
+	if m.Role != "assistant" {
+		return ""
 	}
+	text := strings.TrimSpace(m.Content) != ""
 	if m.ToolCalls == "" {
-		return true
+		return map[bool]string{true: "reply"}[text]
 	}
 	var calls []toolCall
 	if json.Unmarshal([]byte(m.ToolCalls), &calls) != nil {
-		return false
+		return ""
 	}
+	how := map[bool]string{true: "reply"}[text]
 	for _, c := range calls {
-		if c.Function.Name != "finish" {
-			return false
+		switch c.Function.Name {
+		case "ask_user":
+			how = "asked"
+		case "finish":
+			if how == "" {
+				how = "reply"
+			}
+		case "yield":
+		default:
+			return ""
 		}
 	}
-	return true
+	return how
 }
 
 // summarizeErr is one model call under the gate (it competes for the same

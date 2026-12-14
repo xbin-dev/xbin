@@ -1786,9 +1786,10 @@ read cut off by its asker (a page that closed) is not cached. The stages:
    `[a request — pinned verbatim]`), the prior summary and the turns with their
    tool calls — then xbin's own lines of where things stand (D329): for each
    request whose turns it folds (or that are still in the window), the reply
-   that ended the agent's turn on it, saying when that reply stays word for
-   word after the summary, or that the next request came first, or that
-   there is no reply yet; in workspace mode, each request to the person filed
+   that ended the agent's turn on it (or the question it asked its person
+   back, `ask_user`), saying when that message stays word for word after
+   the summary, or that the next request came first, or that there is no
+   reply yet; in workspace mode, each request to the person filed
    by then, with what came of it as the conversation was told (or its
    state). The summarizer folds only the oldest turns, so without them it
    can't know what the kept ones resolved. The same lines are written under
