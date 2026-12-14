@@ -552,7 +552,13 @@ func joinPrompts(batch []queueItem) agent.Prompt {
 	if len(batch) == 1 {
 		return batch[0].p
 	}
-	var p agent.Prompt
+	// who sent them, where one sender sent them all (the transcript's echo says so): mixed, it says nothing
+	p := agent.Prompt{From: batch[0].p.From}
+	for _, it := range batch {
+		if it.p.From != p.From {
+			p.From = ""
+		}
+	}
 	for _, it := range batch {
 		if it.p.Text != "" {
 			if p.Text != "" {

@@ -655,8 +655,10 @@ What a person's agent sessions start with, kept by xbind per person
      {"harness": "opencode",          //   "Remember for this tile" (D250): the coding agent, its
       "model": "", "mode": "",        //   model, its mode — any but a bypass one (D251); at most 200,
       "at": 1795000000}}},            //   the oldest go first
- "idleCompact": "1d"}                 // after how long at rest the workspace agent summarises a
+ "idleCompact": "1d",                 // after how long at rest the workspace agent summarises a
                                       //   conversation (D327); absent: six hours
+ "nudge": false}                      // whether it may send its tile agents on with xbin's presets (D334);
+                                      //   absent: yes
 ```
 
 **`idleCompact`** (D327) is *Summarise a conversation after it has rested*
@@ -669,6 +671,16 @@ Anything else is 400, naming the choices. Absent (never set, or `null` in
 a `PUT`) means six hours. The person's agent reads it as `idleCompact` of
 its `GET /delegate/state` ([delegation.md](/docs/protocol/delegation.md)
 §The switches), never these routes, and can't change it.
+
+**`nudge`** (D334) is *Let my agent send its tile agents on after a
+failure* in the workspace agent's Preferences: whether the agent may send
+a tile agent it started xbin's own preset words — `resume` after a turn
+that stopped with an error, `report` to say where it stands — with no
+approval ([delegation.md](/docs/protocol/delegation.md) §Sending a tile
+agent on with xbin's words). Absent (never set, or `null` in a `PUT`) and
+`true` are yes; `false` is no: xbind refuses every preset (`403 {refusal:
+"nudge-off"}`) and says `nudge: false` in the agent's `GET /delegate/state`.
+Only the person sets it, as every key here.
 
 **What a start opens with** (D250, [delegation.md](/docs/protocol/delegation.md)
 → "The person's pick"): per field, this tile's remembered choice
@@ -810,7 +822,7 @@ them apart by `hasOlder`.
 
 | type | data |
 |---|---|
-| `message.delta` | `{role:"user"\|"agent", text, messageId?, parent?, attachments?, steered?}` — a prompt is logged as one `user` delta, so every client sees it (`steered: true` on a message the running turn took mid-turn — POST …/queue, D197), with `attachments:[{name, mime, size, inline?}]` when it carried files (their bytes are not logged; `inline` true when the model got it with the prompt — an image block, an embedded text — else it is a file the agent was pointed at); agent text arrives in runs (a burst of tokens is coalesced into a few events); `parent` is the subagent tool call (`tool.call` with `subagent`) the text came from |
+| `message.delta` | `{role:"user"\|"agent", text, messageId?, parent?, attachments?, steered?, from?, preset?}` — a prompt is logged as one `user` delta, so every client sees it (`steered: true` on a message the running turn took mid-turn — POST …/queue, D197; `from: "agent"` on one the person's workspace agent sent — its brief, a message, a follow-up — and `preset` (`"resume"`, `"report"`) where those were xbin's own preset words it sent, D334: xbind sets both from who called, never from a body), with `attachments:[{name, mime, size, inline?}]` when it carried files (their bytes are not logged; `inline` true when the model got it with the prompt — an image block, an embedded text — else it is a file the agent was pointed at); agent text arrives in runs (a burst of tokens is coalesced into a few events); `parent` is the subagent tool call (`tool.call` with `subagent`) the text came from |
 | `thought.delta` | `{text, parent?}` — the agent's reasoning, when it shares it |
 | `plan` | `{entries:[{content, priority, status}]}` — the whole list, replacing the last |
 | `tool.call` | `{id, title, kind, status, content?, locations?, rawInput?, rawOutput?, name?, label?, parent?, subagent?, planReview?, output?, outputDelta?, exitCode?}` — kind: read \| edit \| delete \| move \| search \| execute \| think \| fetch \| switch_mode \| other; content items are `{type:"content", content:{type:"text", text}}` (often markdown — the adapters fence command output), `{type:"diff", path, oldText, newText}` or `{type:"terminal", terminalId}`. The rest is lifted from the adapter's `_meta` so a client needs no per-agent code: `name` the tool's own name (`Bash`, `ExitPlanMode`, …); `label` a human headline for the call when the harness wrote one (Claude's description of a shell command — the `title` is the command); `parent` the subagent call this one runs under; `subagent` true on a subagent (Task/Agent) call itself; `planReview` true on Codex's plan approval; `outputDelta` a chunk of a shell command's output (append), `output` its whole output (replace), `exitCode` its exit status |

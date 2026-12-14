@@ -108,6 +108,11 @@ type Prefs struct {
 	// "1d", "7d", "90m") or "off"; "" — never set — is IdleDefault, or
 	// what the agent's own older setting says (its /ws/prefs idleCompact).
 	IdleCompact string `json:"idleCompact,omitempty"`
+	// Nudge is whether their workspace agent may send a tile agent it
+	// started on after a failure with xbind's own preset words, unasked
+	// (D334; nudge.go): nil — never set — and true are yes, the default;
+	// false is no, and xbind refuses the agent's every preset.
+	Nudge *bool `json:"nudge,omitempty"`
 }
 
 // file is Prefs on disk, with whose they are — and what a newer xbind
@@ -121,7 +126,7 @@ type file struct {
 }
 
 // fileKeys are the top-level keys file knows; any other is extra.
-var fileKeys = map[string]bool{"harness": true, "lastKind": true, "harnesses": true, "agentSessions": true, "idleCompact": true, "person": true}
+var fileKeys = map[string]bool{"harness": true, "lastKind": true, "harnesses": true, "agentSessions": true, "idleCompact": true, "nudge": true, "person": true}
 
 func (p Prefs) filled() Prefs {
 	if p.Harnesses == nil {
@@ -298,9 +303,9 @@ func (s *Store) Update(userID string, patch []byte) (Prefs, error) {
 	}
 	for k := range pm {
 		switch k {
-		case "harness", "lastKind", "harnesses", "agentSessions", "idleCompact":
+		case "harness", "lastKind", "harnesses", "agentSessions", "idleCompact", "nudge":
 		default:
-			return Prefs{}, fmt.Errorf("unknown key %q (harness, lastKind, harnesses, agentSessions, idleCompact)", k)
+			return Prefs{}, fmt.Errorf("unknown key %q (harness, lastKind, harnesses, agentSessions, idleCompact, nudge)", k)
 		}
 	}
 	s.mu.Lock()

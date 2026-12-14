@@ -728,23 +728,24 @@ var sealedRules = map[string]SealedRule{
 	// agent sessions (handles), the map and the connection view: a handle's
 	// scope narrows what its calls may reach, and every call is still judged
 	// when it runs (a sealed component is in no agent's reach)
-	"POST /delegate/sessions":                {Class: SealedNoTile},
-	"GET /delegate/sessions/{id}":            {Class: SealedNoTile},
-	"PATCH /delegate/sessions/{id}":          {Class: SealedNoTile},
-	"DELETE /delegate/sessions/{id}":         {Class: SealedNoTile},
-	"GET /delegate/sessions/{id}/connection": {Class: SealedNoTile},
-	"GET /delegate/map":                      {Class: SealedNoTile},
-	"POST /delegate/accounts/lookup":         {Class: SealedNoTile}, // accounts, not tiles
-	"POST /delegate/sessions/{id}/allows":    {Class: SealedNoTile}, // orgs
-	"POST /delegate/sessions/{id}/taint":     {Class: SealedNoTile}, // orgs
-	"POST /delegate/page/dismiss":            {Class: SealedNoTile}, // a person's own notice
-	"POST /delegate/web/fetch":               {Class: SealedNoTile}, // a URL, never a tile
-	"GET /delegate/term-sessions":            {Class: SealedNoTile}, // the person's sessions, on tiles (a sealed component has none: D321)
-	"POST /delegate/term-sessions/end":       {Class: SealedNoTile}, // session ids, each judged on its tile
-	"POST /delegate/mcp/call":                {Class: SealedRefused, Body: []string{"server"}, What: sealedNoAgentWhat},
-	"GET /delegate/mcp/servers":              {Class: SealedNoTile}, // outside servers, never a tile (D240)
-	"POST /delegate/mcp/tools":               {Class: SealedNoTile},
-	"POST /delegate/mcp/test":                {Class: SealedNoTile},
+	"POST /delegate/sessions":                 {Class: SealedNoTile},
+	"GET /delegate/sessions/{id}":             {Class: SealedNoTile},
+	"PATCH /delegate/sessions/{id}":           {Class: SealedNoTile},
+	"DELETE /delegate/sessions/{id}":          {Class: SealedNoTile},
+	"GET /delegate/sessions/{id}/connection":  {Class: SealedNoTile},
+	"GET /delegate/map":                       {Class: SealedNoTile},
+	"POST /delegate/accounts/lookup":          {Class: SealedNoTile}, // accounts, not tiles
+	"POST /delegate/sessions/{id}/allows":     {Class: SealedNoTile}, // orgs
+	"POST /delegate/sessions/{id}/taint":      {Class: SealedNoTile}, // orgs
+	"POST /delegate/page/dismiss":             {Class: SealedNoTile}, // a person's own notice
+	"POST /delegate/web/fetch":                {Class: SealedNoTile}, // a URL, never a tile
+	"GET /delegate/term-sessions":             {Class: SealedNoTile}, // the person's sessions, on tiles (a sealed component has none: D321)
+	"POST /delegate/term-sessions/end":        {Class: SealedNoTile}, // session ids, each judged on its tile
+	"POST /delegate/term-sessions/{id}/nudge": {Class: SealedNoTile}, // a session id, judged on its tile (D334)
+	"POST /delegate/mcp/call":                 {Class: SealedRefused, Body: []string{"server"}, What: sealedNoAgentWhat},
+	"GET /delegate/mcp/servers":               {Class: SealedNoTile}, // outside servers, never a tile (D240)
+	"POST /delegate/mcp/tools":                {Class: SealedNoTile},
+	"POST /delegate/mcp/test":                 {Class: SealedNoTile},
 	// what a tile agent started on ?tile= would open with: none starts on one
 	// (auth.CanTerminalTileVia, and the delegate gate's DelegateTile)
 	"GET /delegate/start-defaults": {Class: SealedRefused, Query: []string{"tile"}, What: "it has no terminal and no agent sessions"},

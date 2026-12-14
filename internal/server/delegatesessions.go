@@ -63,7 +63,8 @@ var delegateBootstrap = map[string]bool{
 }
 
 func (s *Server) registerDelegateSessionsAPI() {
-	s.registerDelegateTermAPI() // the person's open sessions, and ending them (delegateterm.go, D321)
+	s.registerDelegateTermAPI()  // the person's open sessions, and ending them (delegateterm.go, D321)
+	s.registerDelegateNudgeAPI() // xbin's presets to a tile agent the agent started, unasked (delegatenudge.go, D334)
 	s.RegisterAPI("POST /delegate/sessions", s.apiAgentSessionNew)
 	s.RegisterAPI("GET /delegate/sessions/{id}", s.apiAgentSessionGet)
 	s.RegisterAPI("PATCH /delegate/sessions/{id}", s.apiAgentSessionPatch)

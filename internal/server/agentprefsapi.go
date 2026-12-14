@@ -78,5 +78,10 @@ func (s *Server) agentPrefsState(out map[string]any, user string) map[string]any
 	if v := s.AgentPrefs.IdleCompact(user); v != "" {
 		out["idleCompact"] = v
 	}
+	// …and whether it may send its tile agents on with xbin's presets (D334): said only when they turned it off —
+	// absent is yes. The agent is told so before it tries; xbind refuses a preset anyway
+	if !s.AgentPrefs.NudgeAllowed(user) {
+		out["nudge"] = false
+	}
 	return out
 }

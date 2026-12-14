@@ -58,7 +58,61 @@ func (st *agentState) noteSaid(e agent.Event) {
 		st.mu.Lock()
 		st.said = append(st.said[:0], d.Detail...)
 		st.mu.Unlock()
+	case agent.EvTurnEnd:
+		// a turn that ended well — neither in an error nor cancelled: what a
+		// workspace agent's preset counts its resumes in a row against (D334)
+		var d struct {
+			StopReason string `json:"stopReason"`
+		}
+		if json.Unmarshal(e.Data, &d) != nil || d.StopReason == "error" || d.StopReason == "cancelled" {
+			return
+		}
+		st.mu.Lock()
+		st.okTurns++
+		st.mu.Unlock()
 	}
+}
+
+// FromAgent is a prompt's From (the transcript's "from") when the person's
+// workspace agent sent it: its brief, a message, a follow-up, a preset of
+// xbind's words it asked for (D334).
+const FromAgent = "agent"
+
+// AgentTurnsOK is how many of agent session id's turns ended well — neither
+// in an error nor cancelled — so far (ok false: no such agent session). A
+// workspace agent's preset (D334, server/delegatenudge.go) sends a session
+// on after a failure at most twice in a row: a turn that ended well in
+// between starts the count again.
+func (m *Manager) AgentTurnsOK(id string) (n uint64, ok bool) {
+	_, st, err := m.agentOf(id)
+	if err != nil {
+		return 0, false
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.okTurns, true
+}
+
+// AgentFailure is the error agent session id's last turn stopped with, as
+// xbind recorded it — the status's own detail, on one line, nothing a
+// reader can't see (plainLine), at most max runes — while the session is
+// at rest after it (status "error"); ok false otherwise. What a workspace
+// agent's resume preset quotes (D334): xbind's record, never the caller's.
+func (m *Manager) AgentFailure(id string, max int) (line string, ok bool) {
+	_, st, err := m.agentOf(id)
+	if err != nil {
+		return "", false
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.status != agent.StatusError {
+		return "", false
+	}
+	line = plainLine(string(st.said))
+	if r := []rune(line); max > 0 && len(r) > max {
+		line = string(r[:max-1]) + "…"
+	}
+	return line, true
 }
 
 // lastLine is the last line of text that isn't blank, at most lastLineMax

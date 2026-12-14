@@ -92,7 +92,7 @@ func (c *Client) Prompt(ctx context.Context, p Prompt) error {
 	out := make(chan struct{})
 	c.promptOut = out
 	c.mu.Unlock()
-	echo := map[string]any{"role": "user", "text": p.Text}
+	echo := echoOf(p)
 	if len(infos) > 0 { // the transcript names them; the bytes are not logged
 		echo["attachments"] = infos
 	}
