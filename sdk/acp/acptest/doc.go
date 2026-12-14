@@ -139,6 +139,14 @@
 // embeddedContext and loadSession: session/load replays one canned earlier
 // turn ("resumed <id>" and the agent's echo) before answering.
 //
+// A start that fails (Main only): when $HOME/.fakeacp/start-dies exists the
+// program removes it, waits FailStartAfter, writes its text to stderr and
+// exits 1 before it answers initialize — once, as a coding agent that dies
+// on its first start does (D315). A session's `run: <cmd>` can write it, so
+// a UI test makes the next start fail without touching the host (its
+// prompt must not hold a word that picks another script first: "fail",
+// "crash", "perm"…).
+//
 // The flags (Options; unknown flags are ignored) change only what they
 // name; without them every script above plays exactly as hack/fakeacp's did
 // (testdata/golden):

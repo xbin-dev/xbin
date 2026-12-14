@@ -166,7 +166,11 @@ runs the web's modules over a corpus and the captured sessions
 (`Tests/XbinAgentTests/Fixtures`, written by the gated Go test
 `internal/term/agent_capture_test.go` driving `hack/fakeacp`) and
 `ParityTests` requires the Swift port to match exactly — regenerate both
-together (the package README says how).
+together (the package README says how). xbin's own slash commands are held
+the same way (`CommandsParityTests`, `AgentTabParityTests`: the web's
+web/chat/commands.js and web/agent-commands.js over a corpus), and
+`hack/agent-parity.test.mjs` in `make js-test` fails while the committed
+js-parity.json isn't what the generator writes today.
 
 **XbinRenderer** follows the same split: it keeps everything that doesn't
 draw in its `XbinRendererModel` target (the tree as observable nodes,
@@ -1336,6 +1340,19 @@ lines, and review the turn on the Agent screen: the card folded, its first
 files, a file's diff, next/previous, the list behind Back, the last file
 (past the event's patch) from the full-diff route, "Show all", wrap; the
 swipes through the diff are timed (`xbin-e2e: swipe …`).
+`XbinAgentCommandsTests` (D326) drive xbin's own slash commands in the
+Agent tab with the fake agent, light and dark (`cmd-<light|dark>-NN-*.png`):
+`/` lists xbin's commands (`slash:xbin:<name>`, the tag in the label) with
+the agent's (`slash:agent:<name>`), `/help` is a sheet and nothing reaches
+the agent, `/etc/hosts is broken` is a message; `/compact` refused in words
+after the fake's `commands review,init` and sent as text once it advertises
+it again; `/clear` puts a new fake session in the tab's place (checked on
+the server: the old one ended and in `/agent/history`), refused while
+`stall` runs, `/stop` stops it; a failed start (the fake's
+`~/.fakeacp/start-dies`, written by a `run:`) says xbind's sentence once;
+and with the e2e account's own session limit at 1 (`PUT /limits/sessions/
+people/e2e`, put back in a teardown) a terminal says "Not started: …" and a
+second agent's start the limit's words.
 `XbinOnboardingTests` launch the app as a fresh install (Debug builds'
 `-XbinFreshStart YES`: no workspace, the saved list untouched): the
 Welcome's levels and the help, Install xbin, address → methods →

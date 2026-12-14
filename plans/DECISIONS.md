@@ -6191,6 +6191,287 @@ here: cut from the old end, never reword.
     the rows keep their nesting); a time series per org; history across
     xbind restarts.
 
+- **D324 — The workspace agent's native view level with its page of
+  v0.3.95** (2026-12-14; the owner: "iOS -> should have matching agent
+  functionality", on hearing what the app lacked: summarised turns left out,
+  no slash commands, no "opened" signal, the normal view on a slow start).
+  This entry is the native view (`builtin-templates/agent/native/ws*.js`)
+  and the vocabulary; the app's approval sheets, Dismiss and the Agent tab's
+  commands are other changes of the same day.
+  - **Summarised turns (D322) in the app.** The vocabulary had no quieter
+    row, so the view made its store without `summarised`. Now rev 2 of
+    `message`, `thinking`, `toolcard` and `card` carries `muted` (one bool:
+    the smallest shape that says what the web's `wsp-sum` class says — the
+    row as a whole, not a tone of each part). The app draws it with tokens
+    only: the text colour becomes the muted one and muted the subtle one
+    (`Quiet`, an environment value `xbinMuted` the text, markdown and step
+    views read inside a muted card or tool card), a bubble and a card lose
+    their fill and keep their edge, statuses and buttons stay. Measured:
+    subtle on the canvas 4.76:1 (Day) and 6.25:1 (Night), on the panels
+    held by VocabularyTests as before; the reference renderer's test
+    measures every muted text ≥ 4.5:1 in both themes. Rejected: opacity (it
+    drops below 4.5:1, as D322 found on the web), a `tone` on each node (a
+    muted message is not a tone of its text), muting `request` and `session`
+    (the app draws them from xbind; a decided one in a summarised turn stays
+    at full emphasis — the one visible difference from the web), `question`
+    and `plan` (a question in a summarised turn becomes a muted `card`: its
+    answer, or its choices as words and "Not answered before these turns
+    were summarised.", nothing to tap; a finished plan keeps its node).
+    The compaction's line is a `step` with the web's two sentences and,
+    under it, a `toolcard` "Show the summary" holding the summary as
+    markdown — the vocabulary's own fold, no new primitive.
+  - **Live marks (D313) in the app.** `LiveMark` (`work`, `agent`, `needs`)
+    and `.liveMark(_:)` in XbinRenderer: a 2-point line that keeps moving
+    along the top edge (the accent; the agents' colour), still at 60 %
+    under Reduce Motion and under the UI tests (a looping animation keeps
+    XCUITest waiting, as the tile strip's did); a 2-point warning rule down
+    the leading edge, the warning's tint behind — and as the fill of a view
+    that paints its own (`xbinLiveMark` in the environment: the renderer's
+    cards). Hidden from VoiceOver: the words say the state. A tile asks for
+    it with `live` on `card` and `toolcard`; the view puts it where the
+    page's `liveOf` does. The app's own cards wear it by one line each
+    (a request that waits, a tile agent working or waiting, the docked
+    request, Home's agent row while something waits). `AgentCardFrame`
+    pads itself 4 points above and below and paints the surface inside, so
+    on those cards the line sits 4 points above the card and the `needs`
+    tint shows as a band above and below it (seen on the simulator) — a
+    follow-up for their owner: the mark inside the padding, or the frame
+    reading `xbinLiveMark` for its fill.
+  - **The bar's tile agents, Show in conversation.** A toolbar button
+    ("1 needs you, 2 working": the strip's words, now `ws/words.js`
+    `agentsSaid` for both — words without a glyph: a bar draws a button
+    with an icon as the icon alone) and a sheet of cards, each with its
+    mark. Show in conversation reads
+    earlier pages until the card's line is held (as the page), moves the
+    window to it and `scrollTo`s the card's key — the session or card node
+    is keyed `agent-<id>` for that.
+  - **Slash commands (D316).** The page's offer and handlers
+    (`ws/commands.js`) with the kit's rules, through the composer's `slash`;
+    what a command came to is a notice at the conversation's end, and the
+    conversation goes there — the page draws /help by its composer; a reader
+    scrolled up in the app saw nothing (the UI test caught it).
+  - **The "opened" signal (D317).** The app keeps the runtime while the
+    agent's container is closed and sets its visibility; each hidden →
+    visible sends `PUT /ws/prefs {lastSession}` (`store.opened()`), once an
+    opening — the first is the boot's pick. Not the `xbin:agent-context`
+    message: it is sent only on some openings.
+  - **Starting (D319).** On a sealed path `native.js` draws
+    `native/ws-start.js` and asks `pageMode({patient: true})` in the
+    background (a top-level await on it would also stall the node runner's
+    virtual clock; the normal path keeps its blocking import, so a module
+    that fails still falls back to the web page). The starting screen and
+    the view draw through one `shell()`, so the composer keeps its key
+    (`…main.7.1`) and the take-over is one patch, not a mount: the app
+    keeps the same node and text view, the keyboard up (the node test
+    checks the patch and the key; not seen on a device). Its words are the
+    page's (`ws/loading-words.js`, split out of `ws/loading.js`).
+  - Found on the way: a tile agent the agent ended (D321) read "finished"
+    in the app, whose `session` card comes from xbind's directory; the view
+    draws its own card for one ("ended by your agent at 14:02", Open).
+  - Not done: the decided `request` and `session` of a summarised turn are
+    not muted; `AgentCardFrame` paints over the `needs` tint; the agent
+    pane's "Needs you" menu item can't wear a mark (a menu item), so Home's
+    row does.
+
+- **D325 — The app approves an end of the person's sessions as the web's
+  sheet does, and a failed plan's card has Dismiss** (2026-12-14; the
+  owner, told the app "does not show Dismiss" and "cannot approve a request
+  to end sessions (it says to decide it on the web)": "iOS -> should have
+  matching agent functionality"). D321's and D318's "not done" for the app.
+  - **The end (kind `end`) is its own kind** in XbinCore
+    (`DelegateRequest.Kind.end`; an older app reads it `unknown` and says
+    to decide it on the web, as before — that rule stays for kinds still
+    unknown). `EndWords` (DelegationEndWords.swift) ports
+    web/agent-end-words.js — the rows, the title, the heading, "End N
+    sessions", the sheet's words — and how bx-agent-approve.js sends it:
+    `{grant: "once", knows: ["end"], end: [the ids still ticked]}`, in the
+    request's order, never an id it doesn't name, and no body at all with
+    none ticked (Allow is unarmed then and the sheet says the web's "Tick at
+    least one session, or deny the request."). The sheet draws one line per
+    session of xbind's preview, every one ticked; each tick re-arms Allow
+    (the web's toggle does) — re-ticking is not itself held (the web's
+    checkboxes aren't WidenGuard's either). The words and bodies are held
+    by vectors (end-words.json, `--end-words`: every state of the ticks,
+    all, the first unticked, only the last, none), and the end requests are
+    checked by the same per-request checks as the words' corpus (needTitle,
+    the card, Needs you's rows, the generic approve body) — in a file of
+    their own because delegation-words.json is at the repository's 1 MiB
+    cap (hack/check-large-files.sh), and an exception there was not worth it.
+  - **Away from the sheet, nothing allows an end**: a row of Needs you
+    denies it and opens the sheet (RowWords: in `decides`, not in
+    `rowKinds`); a notification is Review… and Deny only — `eligible`
+    takes a tile call alone, `verify` refuses Allow once for anything but
+    one — and its text is xbind's sentence with the count, only that
+    sentence (`AgentNotice.endWords`): the payload has no count field, and
+    anything else in its place gives way to the same words without one.
+    `AgentNoticeTests.anEndIsNeverAllowedAwayFromTheSheet` walks every
+    setting, offer and device. xbind's `409 {review: true}` (an approve
+    that needs a sheet) is now read as xbind's words, not "no longer
+    waits".
+  - **What came of it, and Dismiss, are the agent's record**, not xbind's:
+    the backend keeps an end's `result` ("1 ended, 1 not" — what the web
+    page's card shows; the per-session words go to the model and the
+    conversation's update) and a plan's `dismissedMs`; Dismiss is the
+    backend's `POST /ws/sessions/{id}/requests/{rid}/dismiss`. The view
+    names a card by xbind's id alone (the vocabulary's rule for `request`),
+    so the app finds the row by that id (`ref`) in `GET
+    /ws/sessions/{id}/cards`, read with the device's session like its
+    other holder calls: first the conversation whose current handle is the
+    one xbind recorded on the request (`session`; a session owns one handle,
+    made again after a day unused), then the open ones, then the archived,
+    at most 24 reads, each conversation's cards indexed at once, a miss not
+    looked for again until a fresh read (AgentPageCards.swift,
+    `WorkspaceAgentModel.pageCard`). Rejected: new props on `request` (the
+    renderer and the view are another workstream's, and a tile naming the
+    backend's row would be a vocabulary change for a card xbind's id
+    already names); asking the view which conversation is in front (the
+    bridge is view → app only).
+  - **The plan's card** (the app's AgentRequestCard over xbind's change
+    set) now lists each line's outcome in the page card's words
+    (`PageWords`, a port of ws/words.js planLines and requestCard's
+    Dismiss, held by vectors), from xbind's items mapped as the backend
+    maps them (ws_tools_plan.go wsPlanLines). With a line failed, stale or
+    skipped: the red rule (tone bad), the paragraph and Dismiss beside
+    Results; dismissed: the quiet record, "Dismissed" and the time, the
+    lines still there. A fully applied plan keeps the chrome card's check.
+    Dismiss is offered only where the row was found (it needs its ids); a
+    failure to dismiss is said under the card in the backend's words.
+  - **Item 3's checks**: a tile agent the workspace agent ended — xbind's
+    directory says only "ended" (endedBy exit), so the app's session card
+    said "finished"; it now takes "ended by your agent at 14:02" from the
+    agent's record (`agents[].endedBy/endedMs`, looked up once when the row
+    says ended). A start refused for the session limit (D320) after it was
+    approved is a failed request with xbind's words and Try again — the
+    app shows the words whole on the card, the sheet and the Needs you row
+    and retries as the web does (`POST …/retry`, the sheet's body); xbind
+    passes `cause: "limit"` to the agent only. D315's longer start-failure
+    words are drawn unclipped in the same three places. Nothing changed for
+    either.
+  - Not done: the web's "Waiting: <line>" rows for a decided plan's waiting
+    lines in Needs you (D243, older than v0.3.94); D322's summarised turns,
+    D316's commands and D319's loading fallback are the native view's and
+    the Agent tab's (other workstreams).
+  - Verified (2026-12-14): `make swift-test` (XbinCore 430), `make
+    swift-stubcheck`, uitest-stubcheck, `make app-check`, `make
+    native-check`, `make js-test`, `make js-check`; on the Mac mini
+    (iPhone 18 Pro, iOS 27.2, Xcode 27.2) against an isolated e2e xbind
+    with the workspace agent: XbinWorkspaceAgentEndTests and every existing
+    approval suite (XbinWorkspaceAgentTests, …RowsTests, …DockTests,
+    …NotifyTests, …PlanTests, …FollowupsTests, six of …StatesTests) — 37
+    run, 0 failed, 2 skipped by design (the push relay's, the iPad's);
+    States test01/test07 on an iPhone Duo: passed. Not run: a real device,
+    the push relay's Allow once path (XBIN_E2E_PUSH), an iPad.
+
+- **D326 — The iOS app's Agent tab runs xbin's own slash commands by the
+  web's rules, a port held to the web's output** (2026-12-14; the owner,
+  told the app "has no slash commands in its Agent tab": "iOS -> should
+  have matching agent functionality").
+  - **One table, two languages, one output.** The table, the parse, the
+    clash rule (`over`), the menu, `pickName`, `/help` and the words stay
+    `web/chat/commands.js`'s; the Agent tab's offer and handlers
+    `web/agent-commands.js`'s. XbinAgent ports both — `Commands.swift`
+    (`XbinCommands`: table, `Say`, `menu`, `parse` = commandOf, `runner`,
+    `typed`, `slashMenu` = the composer's 12-row menu, `pick`, `help`,
+    `helpText`, and `step`, the composer's `_command`) and
+    `AgentTabCommands.swift` (`offer` = xbinOffer, `picker` = pickerOf,
+    `decide` = runXbin's choices as an `Outcome` the screen carries out).
+    `native/tools/agent-parity.mjs` writes two new sections of
+    js-parity.json from the web's own modules: `commands` (17 offer×agent
+    pairs over 60 drafts — every "not a command" case of
+    hack/chat-commands.test.mjs, Unicode blanks, U+2028, 80/81-unit and
+    emoji arguments —, runners, menus, the typed line, the menu while
+    typing, picks, help rows and text, the words) and `agentTab`
+    (xbinOffer and runXbin over stand-ins of `<bx-agent>` in eleven states:
+    what is said in which tone, which picker opens, the confirmation's
+    words, what is set, the `bx-new-agent` event, Stop). The generator loads
+    agent-commands.js with a `/vendor/` resolver and a stand-in for its
+    lit-using queue module. `CommandsParityTests` and `AgentTabParityTests`
+    hold the Swift side to every case; `hack/agent-parity.test.mjs` (make
+    js-test) fails when the committed file is not what the generator writes
+    today, so a change to the web's table can't land without the fixture
+    (and the port) following. The existing `SlashCompletion` and its
+    fixture section are unchanged.
+  - **The app's own parts, not the renderer's.** The renderer's
+    `ComposerView` (another package's) draws a 6-row prefix menu with no
+    tag and no disabled rows; the Agent screen now passes it no `slash`
+    and draws its own menu over the composer (App/Agent/AgentCommands.swift):
+    the kit's 12-row match, xbin's rows with a square "xbin" tag (the app's
+    tag idiom, accent), a row that can't run now with "Not now: why"; a tap
+    puts `/name ` in the box (the web's Enter on a row) and Send runs it;
+    once a whole command is typed the line under says what Send will do.
+    `/help` is a sheet (the list can be long: Claude Code advertises dozens;
+    the screen's sheets are its idiom for a list over the transcript);
+    `/model`, `/mode`, `/effort` open a picker sheet — SwiftUI can't open the
+    toolbar's Menu by code — whose rows are the session's own picker values;
+    a name that picks no one choice opens it with the words as its header.
+    What a command came to is a line over the box with the tone's glyph,
+    announced to VoiceOver (`AccessibilityNotification.Announcement`), until
+    the person types again (only a real change of the text clears it: the
+    text view echoing the emptied box doesn't).
+  - **/clear in this one's place.** The web's window starts the new tab and
+    closes the old one, ending its session. The app ends the old session
+    first, then starts the same agent as its launcher does, on the same kind
+    of sandbox (the old session's `vm`), with the old session's model and
+    mode when the mode asks (never a bypass mode: D229's rule for defaults)
+    — the app keeps no agent preferences of its own (D229's store isn't
+    read by the app). Ending first is so a person at their limit can start
+    over (D320); the old session still counts until xbind has let it go
+    (its sandbox comes down after the DELETE answers), so a start refused
+    with `refusal: "limit"` waits — up to 6 s, polling the session list —
+    for the old one to leave, then goes once more (measured on the e2e
+    xbind: the start right after the DELETE was admitted; the wait is for a
+    slower teardown). The screen attaches the new session and tells the
+    window (`restarted`) and the sessions screen's tab (`SessionTabLink.
+    shows`, which a sign-in restart now does too: the tab used to keep the
+    old id and the directory then added a second tab). A start that fails
+    leaves the old transcript, ended, and says why.
+  - **Stop takes back what waits first** (D197's rule, the web's
+    agent-queue.js `stop`): the app's Stop only cancelled, so held messages
+    went in behind the person's back after a Stop; Stop and `/stop` now
+    `DELETE …/queue` (XbinAgent `AgentSessionFeed.unqueueAll`) and put the
+    texts before what is typed (the single × now does the same, as the web).
+  - **D315, D320, D321 in the app.** `AgentAPIError` keeps `refusal` and
+    `cap`. The launcher's and the sessions launcher's refusal (a limit's
+    words) and the screen's error are wrapped whole and selectable; once the
+    session ended, the error moves into the ended line — shown once, the
+    error, else the session's last status detail (the web's `_error ||
+    _statusDetail()`). The terminal, refused on a new session's handshake
+    (400, unreadable to a WebSocket), asks `GET /api/xbin/limits/sessions/
+    mine?tile=` (XbinTerm `SessionLimitWords`, the web's sesslimits-kit
+    `refusalPath`/`refusalOf`) and says "Not started: <words>" in a banner
+    that wraps, where it said "Refused (400)". A session ended under the
+    screen — by the person elsewhere or by their workspace agent's end
+    (D321) — answers the feed with a 404 or a final status; the screen kept
+    its composer enabled on a 404 (`AgentRows.apply` was never told the
+    feed ended): it is now in its ended state either way. xbind records no
+    "who ended it" (`term.Manager.Kill`, the `term` close event and the
+    exit status say nothing of the delegate), so the ended line is the
+    plain one.
+  - **The fake's failed start.** acptest's `Main` fails its next start once
+    when `$HOME/.fakeacp/start-dies` exists — after `FailStartAfter` (10 s,
+    so a message sent meanwhile meets xbind's sentence) it writes the
+    file's line and exits 1 before `initialize` — so a UI test makes a real
+    D315 failure through a session's `run:` without touching the host. Not
+    named after "fail": the fake's scripts match words anywhere in a prompt
+    ("fail" signs it out).
+  - Found: xbind's D315 sentence is the answer of a message sent while the
+    start is judged (`…/queue`, `…/prompt` wait for it); a start that fails
+    with nobody sending leaves only the session's last status, whose detail
+    is the driver's own ("initialize: io: read/write on closed pipe") — on
+    the web's tab and in the app alike. Putting the sentence in that final
+    status is xbind's (internal/term/agent.go's start goroutine), not done
+    here.
+  - Not done: the app's launcher doesn't start a session with the person's
+    saved picks (D229, `GET /agent/prefs`) and a pick made in the app isn't
+    remembered; the app asks no home question (D255); a hardware keyboard's
+    arrows and Enter don't walk the menu; the workspace agent's native view
+    (`native/ws-chat.js`) still has no commands (another's part). Open: the
+    UI tests log SwiftUI's runtime issue "Modifying state during view
+    update" in the command flows (the menu shown, /help, /clear) and once
+    in test05AgentSession right after the terminal test; seven plain sends
+    on this build and the base commit's test05 logged none, the issue's
+    stack is unsymbolicated, and no test fails — not attributed yet.
+
 - **D327 — When the workspace agent summarises a conversation that has
   rested is a choice in Preferences** (2026-12-14; the owner: "idle
   compaction - must be in preferences", told that D317's six hours had no
@@ -6264,6 +6545,7 @@ here: cut from the old end, never reword.
     on an old xbind, 2026-11-21) shows the control everywhere, and an older
     xbind refuses the pick ("unknown key"), said as "That couldn't be
     saved."
+
 - **D328 — The welcome tile shows one thing at a time: the showcase alone
   and stopped on a first visit, played at the person's pace, then the
   working parts; the mental model is a drawing in a note; a note has a real
@@ -6401,175 +6683,7 @@ here: cut from the old end, never reword.
     the heading of both views.
   - Not done: a persistent "seen steps" record; resuming a showcase left
     mid-way; the other browsers and the iOS app's web view (not run here).
-- **D325 — The app approves an end of the person's sessions as the web's
-  sheet does, and a failed plan's card has Dismiss** (2026-12-14; the
-  owner, told the app "does not show Dismiss" and "cannot approve a request
-  to end sessions (it says to decide it on the web)": "iOS -> should have
-  matching agent functionality"). D321's and D318's "not done" for the app.
-  - **The end (kind `end`) is its own kind** in XbinCore
-    (`DelegateRequest.Kind.end`; an older app reads it `unknown` and says
-    to decide it on the web, as before — that rule stays for kinds still
-    unknown). `EndWords` (DelegationEndWords.swift) ports
-    web/agent-end-words.js — the rows, the title, the heading, "End N
-    sessions", the sheet's words — and how bx-agent-approve.js sends it:
-    `{grant: "once", knows: ["end"], end: [the ids still ticked]}`, in the
-    request's order, never an id it doesn't name, and no body at all with
-    none ticked (Allow is unarmed then and the sheet says the web's "Tick at
-    least one session, or deny the request."). The sheet draws one line per
-    session of xbind's preview, every one ticked; each tick re-arms Allow
-    (the web's toggle does) — re-ticking is not itself held (the web's
-    checkboxes aren't WidenGuard's either). The words and bodies are held
-    by vectors (end-words.json, `--end-words`: every state of the ticks,
-    all, the first unticked, only the last, none), and the end requests are
-    checked by the same per-request checks as the words' corpus (needTitle,
-    the card, Needs you's rows, the generic approve body) — in a file of
-    their own because delegation-words.json is at the repository's 1 MiB
-    cap (hack/check-large-files.sh), and an exception there was not worth it.
-  - **Away from the sheet, nothing allows an end**: a row of Needs you
-    denies it and opens the sheet (RowWords: in `decides`, not in
-    `rowKinds`); a notification is Review… and Deny only — `eligible`
-    takes a tile call alone, `verify` refuses Allow once for anything but
-    one — and its text is xbind's sentence with the count, only that
-    sentence (`AgentNotice.endWords`): the payload has no count field, and
-    anything else in its place gives way to the same words without one.
-    `AgentNoticeTests.anEndIsNeverAllowedAwayFromTheSheet` walks every
-    setting, offer and device. xbind's `409 {review: true}` (an approve
-    that needs a sheet) is now read as xbind's words, not "no longer
-    waits".
-  - **What came of it, and Dismiss, are the agent's record**, not xbind's:
-    the backend keeps an end's `result` ("1 ended, 1 not" — what the web
-    page's card shows; the per-session words go to the model and the
-    conversation's update) and a plan's `dismissedMs`; Dismiss is the
-    backend's `POST /ws/sessions/{id}/requests/{rid}/dismiss`. The view
-    names a card by xbind's id alone (the vocabulary's rule for `request`),
-    so the app finds the row by that id (`ref`) in `GET
-    /ws/sessions/{id}/cards`, read with the device's session like its
-    other holder calls: first the conversation whose current handle is the
-    one xbind recorded on the request (`session`; a session owns one handle,
-    made again after a day unused), then the open ones, then the archived,
-    at most 24 reads, each conversation's cards indexed at once, a miss not
-    looked for again until a fresh read (AgentPageCards.swift,
-    `WorkspaceAgentModel.pageCard`). Rejected: new props on `request` (the
-    renderer and the view are another workstream's, and a tile naming the
-    backend's row would be a vocabulary change for a card xbind's id
-    already names); asking the view which conversation is in front (the
-    bridge is view → app only).
-  - **The plan's card** (the app's AgentRequestCard over xbind's change
-    set) now lists each line's outcome in the page card's words
-    (`PageWords`, a port of ws/words.js planLines and requestCard's
-    Dismiss, held by vectors), from xbind's items mapped as the backend
-    maps them (ws_tools_plan.go wsPlanLines). With a line failed, stale or
-    skipped: the red rule (tone bad), the paragraph and Dismiss beside
-    Results; dismissed: the quiet record, "Dismissed" and the time, the
-    lines still there. A fully applied plan keeps the chrome card's check.
-    Dismiss is offered only where the row was found (it needs its ids); a
-    failure to dismiss is said under the card in the backend's words.
-  - **Item 3's checks**: a tile agent the workspace agent ended — xbind's
-    directory says only "ended" (endedBy exit), so the app's session card
-    said "finished"; it now takes "ended by your agent at 14:02" from the
-    agent's record (`agents[].endedBy/endedMs`, looked up once when the row
-    says ended). A start refused for the session limit (D320) after it was
-    approved is a failed request with xbind's words and Try again — the
-    app shows the words whole on the card, the sheet and the Needs you row
-    and retries as the web does (`POST …/retry`, the sheet's body); xbind
-    passes `cause: "limit"` to the agent only. D315's longer start-failure
-    words are drawn unclipped in the same three places. Nothing changed for
-    either.
-  - Not done: the web's "Waiting: <line>" rows for a decided plan's waiting
-    lines in Needs you (D243, older than v0.3.94); D322's summarised turns,
-    D316's commands and D319's loading fallback are the native view's and
-    the Agent tab's (other workstreams).
-  - Verified (2026-12-14): `make swift-test` (XbinCore 430), `make
-    swift-stubcheck`, uitest-stubcheck, `make app-check`, `make
-    native-check`, `make js-test`, `make js-check`; on the Mac mini
-    (iPhone 18 Pro, iOS 27.2, Xcode 27.2) against an isolated e2e xbind
-    with the workspace agent: XbinWorkspaceAgentEndTests and every existing
-    approval suite (XbinWorkspaceAgentTests, …RowsTests, …DockTests,
-    …NotifyTests, …PlanTests, …FollowupsTests, six of …StatesTests) — 37
-    run, 0 failed, 2 skipped by design (the push relay's, the iPad's);
-    States test01/test07 on an iPhone Duo: passed. Not run: a real device,
-    the push relay's Allow once path (XBIN_E2E_PUSH), an iPad.
-- **D324 — The workspace agent's native view level with its page of
-  v0.3.95** (2026-12-14; the owner: "iOS -> should have matching agent
-  functionality", on hearing what the app lacked: summarised turns left out,
-  no slash commands, no "opened" signal, the normal view on a slow start).
-  This entry is the native view (`builtin-templates/agent/native/ws*.js`)
-  and the vocabulary; the app's approval sheets, Dismiss and the Agent tab's
-  commands are other changes of the same day.
-  - **Summarised turns (D322) in the app.** The vocabulary had no quieter
-    row, so the view made its store without `summarised`. Now rev 2 of
-    `message`, `thinking`, `toolcard` and `card` carries `muted` (one bool:
-    the smallest shape that says what the web's `wsp-sum` class says — the
-    row as a whole, not a tone of each part). The app draws it with tokens
-    only: the text colour becomes the muted one and muted the subtle one
-    (`Quiet`, an environment value `xbinMuted` the text, markdown and step
-    views read inside a muted card or tool card), a bubble and a card lose
-    their fill and keep their edge, statuses and buttons stay. Measured:
-    subtle on the canvas 4.76:1 (Day) and 6.25:1 (Night), on the panels
-    held by VocabularyTests as before; the reference renderer's test
-    measures every muted text ≥ 4.5:1 in both themes. Rejected: opacity (it
-    drops below 4.5:1, as D322 found on the web), a `tone` on each node (a
-    muted message is not a tone of its text), muting `request` and `session`
-    (the app draws them from xbind; a decided one in a summarised turn stays
-    at full emphasis — the one visible difference from the web), `question`
-    and `plan` (a question in a summarised turn becomes a muted `card`: its
-    answer, or its choices as words and "Not answered before these turns
-    were summarised.", nothing to tap; a finished plan keeps its node).
-    The compaction's line is a `step` with the web's two sentences and,
-    under it, a `toolcard` "Show the summary" holding the summary as
-    markdown — the vocabulary's own fold, no new primitive.
-  - **Live marks (D313) in the app.** `LiveMark` (`work`, `agent`, `needs`)
-    and `.liveMark(_:)` in XbinRenderer: a 2-point line that keeps moving
-    along the top edge (the accent; the agents' colour), still at 60 %
-    under Reduce Motion and under the UI tests (a looping animation keeps
-    XCUITest waiting, as the tile strip's did); a 2-point warning rule down
-    the leading edge, the warning's tint behind — and as the fill of a view
-    that paints its own (`xbinLiveMark` in the environment: the renderer's
-    cards). Hidden from VoiceOver: the words say the state. A tile asks for
-    it with `live` on `card` and `toolcard`; the view puts it where the
-    page's `liveOf` does. The app's own cards wear it by one line each
-    (a request that waits, a tile agent working or waiting, the docked
-    request, Home's agent row while something waits). `AgentCardFrame`
-    pads itself 4 points above and below and paints the surface inside, so
-    on those cards the line sits 4 points above the card and the `needs`
-    tint shows as a band above and below it (seen on the simulator) — a
-    follow-up for their owner: the mark inside the padding, or the frame
-    reading `xbinLiveMark` for its fill.
-  - **The bar's tile agents, Show in conversation.** A toolbar button
-    ("1 needs you, 2 working": the strip's words, now `ws/words.js`
-    `agentsSaid` for both — words without a glyph: a bar draws a button
-    with an icon as the icon alone) and a sheet of cards, each with its
-    mark. Show in conversation reads
-    earlier pages until the card's line is held (as the page), moves the
-    window to it and `scrollTo`s the card's key — the session or card node
-    is keyed `agent-<id>` for that.
-  - **Slash commands (D316).** The page's offer and handlers
-    (`ws/commands.js`) with the kit's rules, through the composer's `slash`;
-    what a command came to is a notice at the conversation's end, and the
-    conversation goes there — the page draws /help by its composer; a reader
-    scrolled up in the app saw nothing (the UI test caught it).
-  - **The "opened" signal (D317).** The app keeps the runtime while the
-    agent's container is closed and sets its visibility; each hidden →
-    visible sends `PUT /ws/prefs {lastSession}` (`store.opened()`), once an
-    opening — the first is the boot's pick. Not the `xbin:agent-context`
-    message: it is sent only on some openings.
-  - **Starting (D319).** On a sealed path `native.js` draws
-    `native/ws-start.js` and asks `pageMode({patient: true})` in the
-    background (a top-level await on it would also stall the node runner's
-    virtual clock; the normal path keeps its blocking import, so a module
-    that fails still falls back to the web page). The starting screen and
-    the view draw through one `shell()`, so the composer keeps its key
-    (`…main.7.1`) and the take-over is one patch, not a mount: the app
-    keeps the same node and text view, the keyboard up (the node test
-    checks the patch and the key; not seen on a device). Its words are the
-    page's (`ws/loading-words.js`, split out of `ws/loading.js`).
-  - Found on the way: a tile agent the agent ended (D321) read "finished"
-    in the app, whose `session` card comes from xbind's directory; the view
-    draws its own card for one ("ended by your agent at 14:02", Open).
-  - Not done: the decided `request` and `session` of a summarised turn are
-    not muted; `AgentCardFrame` paints over the `needs` tint; the agent
-    pane's "Needs you" menu item can't wear a mark (a menu item), so Home's
-    row does.
+
 - **D329 — What a real model showed of v0.3.95's agent mechanics, and what
   was changed for it** (2026-12-14; the owner: "Test all new harness
   mechanics with real model"). Two runs on deepseek/deepseek-v4.1-flash

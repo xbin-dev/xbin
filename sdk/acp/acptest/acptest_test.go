@@ -634,3 +634,31 @@ func TestSteps(t *testing.T) {
 	}
 	d.finish()
 }
+
+// TestFailStart: $HOME/.fakeacp/start-dies makes the next start fail once
+// (the package doc): its line is read and the file removed; none, nothing.
+func TestFailStart(t *testing.T) {
+	home := t.TempDir()
+	if _, ok := failStart(home); ok {
+		t.Fatal("no file: a start that fails")
+	}
+	if err := os.MkdirAll(home+"/.fakeacp", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(home+"/.fakeacp/start-dies", []byte("cannot open the log\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	line, ok := failStart(home)
+	if !ok || line != "cannot open the log" {
+		t.Fatalf("failStart = %q, %v", line, ok)
+	}
+	if _, err := os.Stat(home + "/.fakeacp/start-dies"); !os.IsNotExist(err) {
+		t.Fatalf("the file stays: %v", err)
+	}
+	if _, ok := failStart(home); ok {
+		t.Fatal("a second start fails too: once only")
+	}
+	if _, ok := failStart(""); ok {
+		t.Fatal("no HOME: a start that fails")
+	}
+}

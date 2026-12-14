@@ -64,6 +64,10 @@ public protocol AgentTransport: Sendable {
 public struct AgentAPIError: Error, Sendable, Hashable, CustomStringConvertible {
     public var status: Int
     public var message: String
+    /// The refusal's code when xbind gives one (`limit`: a limit on open
+    /// sessions, D320 — `cap` says which: person, org or total).
+    public var refusal: String = ""
+    public var cap: String = ""
 
     public init(status: Int, message: String) {
         self.status = status
@@ -72,9 +76,15 @@ public struct AgentAPIError: Error, Sendable, Hashable, CustomStringConvertible 
 
     public init(_ r: HTTPResponse) {
         status = r.status
-        let fromJSON = (try? JSONValue.parse(r.body))?["error"]?.string
-        message = fromJSON ?? String(decoding: r.body.prefix(512), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = try? JSONValue.parse(r.body)
+        message = body?["error"]?.string ?? String(decoding: r.body.prefix(512), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        refusal = body?["refusal"]?.string ?? ""
+        cap = body?["cap"]?.string ?? ""
     }
+
+    /// Refused at a limit on open sessions (D320): `message` names the
+    /// limit, whose it is and what to do.
+    public var isLimit: Bool { refusal == "limit" }
 
     public var description: String { message.isEmpty ? "HTTP \(status)" : message }
     /// 404: the session (or request) is gone — a permission already answered, a session ended.

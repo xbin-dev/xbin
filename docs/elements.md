@@ -743,7 +743,20 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   runs: `/etc/hosts is broken`, a second line, or a line that starts with
   `//` or a space is a message. What a command came to is said over the box
   (a live region); Enter on the menu puts the command in the box, the next
-  Enter runs it.
+  Enter runs it. **The iOS app's Agent tab** (a coding-agent session on the
+  app's agent screen, D326) has the same commands by the same rules — the
+  table, the parse and the clash rule are a port held to this module's own
+  output — with the app's own parts: the menu over the message box (xbin's
+  rows wear a small "xbin" tag; a tap puts the command in the box, Send runs
+  it), `/help` in a sheet, `/model`, `/mode` and `/effort` open a picker
+  sheet (a mode that stops the agent asking is confirmed first, in these
+  words), and what a command came to is a line over the box that VoiceOver
+  reads. Its Stop, like this tab's, takes the messages held for the turn's
+  end back into the box before it cancels. A start xbind refuses — a limit
+  on open sessions says which, whose and what to do (D320) — and a start
+  that failed (D315) are shown whole and selectable, once; a session that
+  ended (here, elsewhere, or by your workspace agent) leaves the tab in its
+  ended state with why where the session said why.
 - **The agent note** (D301): while one of the viewer's own coding-agent
   sessions on the tile works, waits for them or has just finished, a slim
   strip of xbin's chrome along the frame's bottom edge says so — inside the

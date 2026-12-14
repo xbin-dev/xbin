@@ -179,6 +179,11 @@ func Main() {
 	if len(args) > 0 && args[0] == "login" {
 		os.Exit(Login(os.Stdin, os.Stdout, os.Getenv("HOME")))
 	}
+	if line, ok := failStart(os.Getenv("HOME")); ok { // a start that fails, once (the package doc)
+		time.Sleep(FailStartAfter)
+		fmt.Fprintln(os.Stderr, line)
+		os.Exit(1)
+	}
 	o := ParseArgs(args)
 	o.Self = self
 	fmt.Fprintln(os.Stderr, "fakeacp: up")
@@ -192,6 +197,30 @@ func Main() {
 		os.Exit(1)
 	}
 	os.Exit(0)
+}
+
+// FailStartAfter is how long a start that fails waits before it exits: a
+// prompt sent meanwhile meets the failure (xbind holds it until the start
+// is judged).
+var FailStartAfter = 10 * time.Second
+
+// failStart reads and removes $HOME/.fakeacp/start-dies: the line a start
+// that fails writes (its own words when the file is empty).
+func failStart(home string) (string, bool) {
+	if home == "" {
+		return "", false
+	}
+	p := home + "/.fakeacp/start-dies"
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return "", false
+	}
+	_ = os.Remove(p)
+	line := strings.TrimSpace(string(b))
+	if line == "" {
+		line = "fakeacp: a start that fails (" + p + ")"
+	}
+	return line, true
 }
 
 // MainIfAdapter runs Main (which exits) when this test binary was started

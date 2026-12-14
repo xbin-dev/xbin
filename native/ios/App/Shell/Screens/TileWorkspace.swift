@@ -645,8 +645,12 @@ private struct SessionLauncherView: View {
                     Text(verbatim: note).font(.caption).foregroundStyle(.secondary)
                 }
                 if let p = model.problem {
-                    Label { Text(verbatim: p) } icon: { Image(systemName: XbinGlyphs.symbol("error")) }
-                        .font(.footnote).foregroundStyle(XbinColor.danger)
+                    // a start xbind refused, in its words (a limit says which, whose and what to do, D320): whole, selectable
+                    Label { Text(verbatim: p).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) } icon: {
+                        Image(systemName: XbinGlyphs.symbol("error"))
+                    }
+                    .font(.footnote).foregroundStyle(XbinColor.danger)
+                    .accessibilityIdentifier("launcher-problem")
                 }
                 if !model.running.isEmpty {
                     section("Running here") {

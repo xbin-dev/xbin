@@ -23,6 +23,8 @@ cd native/ios/Packages/XbinAgent && swift build && swift test
 | `Permissions.swift` | D77 permission-card rules: `PermissionRules` (order, scope, heading, plan card, settlement) |
 | `Elicitation.swift` | question forms: `FormField.fields/content/missingRequired` |
 | `Slash.swift` | slash completion: `SlashCompletion.query/matches/menu/hint` |
+| `Commands.swift` | xbin's own slash commands (D316, D326), the port of web/chat/commands.js: `XbinCommands.table`, `Say`, `menu`, `parse` (commandOf), `runner`, `typed`, `slashMenu`, `pick`, `help`, `helpText`, `step` (the composer's part) |
+| `AgentTabCommands.swift` | the Agent tab's offer and handlers (web/agent-commands.js): `AgentTabCommands.offer`, `picker`, `decide` → an `Outcome` the screen carries out |
 | `ANSI.swift` | shell output: `ANSIText.parse` (styled spans), `OutputView` (tail + full), `stripANSI` (the web's) |
 | `Diff.swift` | `LineDiff` (the web's LCS, hunks with context, unified text, stats), `GitPatch.parse` |
 | `Client.swift` | `AgentClient` over an injected `AgentTransport`; `NDJSONLines`; `AgentAPIError`; `PromptAttachment` (a prompt's files: xbind's limits, the byte-built body, image sniffing and `imagePlan` for photos) |
@@ -55,9 +57,12 @@ for await w in await feed.updates() { rows.apply(w) }             // AgentWindow
   Regenerate:
   `XBIN_AGENT_CAPTURE=$PWD/native/ios/Packages/XbinAgent/Tests/XbinAgentTests/Fixtures go test ./internal/term -run TestAgentCaptureFixtures -count=1`
 - `Fixtures/js-parity.json` is **the web's own output** (web/agent-tools.js,
-  web/agent-slash.js, and bx-agent.js `_blocks()` over every captured
-  session) — `ParityTests` holds the port to it. Regenerate after the
-  fixtures or those modules change:
+  web/agent-slash.js, bx-agent.js `_blocks()` over every captured
+  session, and xbin's own slash commands: web/chat/commands.js and
+  web/agent-commands.js) — `ParityTests`, `CommandsParityTests` and
+  `AgentTabParityTests` hold the port to it, and `hack/agent-parity.test.mjs`
+  (`make js-test`) fails while it isn't what the generator writes. Regenerate
+  after the fixtures or those modules change:
   `node native/tools/agent-parity.mjs . native/ios/Packages/XbinAgent/Tests/XbinAgentTests/Fixtures`
 
 ## Where it differs from the web (on purpose)

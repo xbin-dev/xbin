@@ -524,6 +524,9 @@ diagnostic (§Checking it) — the render goes on.
 ### The chat family
 
 The app draws these with the same components as its own agent screen.
+(xbin's own slash commands — `/clear`, `/stop`, `/help`… — are that
+screen's, D316/D326: a tile's `composer` lists only its own `slash`, as
+given.)
 
 - **`transcript`**: `follow` sticks to the bottom as content grows; `older`
   shows a loader at the top that fires `@more`; `@scrolled {atBottom}`
