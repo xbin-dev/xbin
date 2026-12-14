@@ -211,3 +211,29 @@ func TestAgentStartFailureSaysWhyOnTheEndedState(t *testing.T) {
 		return edata(e.Event)["status"] == agent.StatusExited
 	})
 }
+
+// covers a workspace agent's approved start whose coding agent ended before
+// it answered (OpenAgentPrompted, D329): the error is xbind's sentence for
+// how it ended and what it wrote, once — not wrapped in "the session started
+// but its first prompt couldn't be handed over … the agent did not start: …"
+// with the driver's closed pipe after it, which a real run's update quoted —
+// and errors.Is still finds the pipe.
+func TestPromptedStartFailureSaysItOnce(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "agent")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho 'Error: Config file at /h/.config/opencode/opencode.json is not valid JSON(C):' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(agent.FakeEnv, script)
+	r := newAgentRig(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	_, _, code, err := r.m.OpenAgentPrompted(ctx, auth.Principal{Owner: true, Via: "token"}, AgentOpen{Cwd: "apps/x", Provider: "fake"}, "Goal: x.")
+	if err == nil || code != 502 {
+		t.Fatalf("a start whose agent exits: %d %v", code, err)
+	}
+	msg := err.Error()
+	if !strings.HasPrefix(msg, "the coding agent's process exited with status 1 before it answered xbin; what it wrote: Error: Config file at") ||
+		strings.Contains(msg, "did not start") || strings.Contains(msg, "handed over") || strings.Contains(msg, "closed pipe") || !errors.Is(err, io.ErrClosedPipe) {
+		t.Errorf("the start's error: %q (closed pipe under it: %v)", msg, errors.Is(err, io.ErrClosedPipe))
+	}
+}

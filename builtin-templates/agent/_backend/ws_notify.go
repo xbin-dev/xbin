@@ -402,6 +402,24 @@ func (ag *Agent) wsDecideByID(id int64) {
 	}
 }
 
+// wsStartFailedNext is what a start the person approved and that didn't open
+// asks of the agent (D329): a real model told its person their own broken
+// config file was "an admin or xbin matter" — what the coding agent wrote
+// named the file.
+const wsStartFailedNext = "Read what the coding agent wrote last — it usually names the cause (a file, a sign-in, a setting); tell your person exactly that in a sentence, without guessing whose fault it is, and say it can be tried again from the card once that is fixed. Don't file it again: you are told when it starts."
+
+// wsStartFailSaid is the why of xbind's sentence for an approved start that
+// didn't open ("approved by the person, but the tile agent didn't start:
+// <why> — it is not the agent's doing: …"): its words before and after are
+// the update's own, said once (D329).
+func wsStartFailSaid(msg string) string {
+	msg = strings.TrimPrefix(strings.TrimSpace(msg), "approved by the person, but the tile agent didn't start: ")
+	if i := strings.Index(msg, " — it is not the agent's doing"); i > 0 {
+		msg = msg[:i]
+	}
+	return strings.TrimRight(msg, ". ")
+}
+
 // wsDecide makes the call an approved request allows — once — and records
 // what came of it.
 func (ag *Agent) wsDecide(ctx context.Context, s *wsSession, r *wsReq, xr wsRequest) {
@@ -440,15 +458,20 @@ func (ag *Agent) wsDecide(ctx context.Context, s *wsSession, r *wsReq, xr wsRequ
 		var de *xbin.DelegateError
 		switch {
 		case errors.As(err, &de) && errors.Is(err, xbin.ErrStartFailed):
-			// approved and made, and the session didn't open — not the agent's doing, never a lapse (D250)
-			outcome = how + ", but the tile agent didn't start: " + wsRefusal(err) + "."
+			// approved and made, and the session didn't open — not the agent's doing, never a lapse (D250). xbind's
+			// sentence says it was approved and didn't start: that is said once, then its why, then what to do (D329)
+			outcome = how + ", but the tile agent didn't start: " + wsStartFailSaid(wsRefusal(err)) + "."
 			if de.Retry {
 				state = wsReqRetry
-				outcome = how + ", but the tile agent didn't start. xbin says: " + wsRefusal(err) + ". This is not your doing and not a refusal: your person can try it again from the card, under the same approval — don't file it again; you are told when it starts."
 			}
-			if de.Cause == "limit" {
+			switch {
+			case de.Cause == "limit":
 				// the person's sessions are at the limit (D321): what frees a slot is the agent's to do first
 				outcome += " It met your person's session limit: " + wsLimitWords + " — then tell them it can be tried again from the card."
+			case de.Retry:
+				outcome += " " + wsStartFailedNext
+			default:
+				outcome += " It is not your doing; file it again only if your person asks."
 			}
 		case wsLimitRefused(err, nil): // a start their preference let through, refused at the limit (D321)
 			outcome = how + ", but the tile agent didn't start: " + wsLimitWords + "."

@@ -163,6 +163,16 @@ type startError struct {
 func (e *startError) Error() string { return e.msg + " (" + e.err.Error() + ")" }
 func (e *startError) Unwrap() error { return e.err }
 
+// saidError is an error in xbind's words alone, the cause kept under it for
+// errors.Is — a failed start said once, without the driver's closed pipe.
+type saidError struct {
+	msg string
+	err error
+}
+
+func (e *saidError) Error() string { return e.msg }
+func (e *saidError) Unwrap() error { return e.err }
+
 // exitWords says how a process ended, from its wait.
 func exitWords(err error) string {
 	var ee *exec.ExitError

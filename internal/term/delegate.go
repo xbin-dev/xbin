@@ -360,6 +360,10 @@ func (m *Manager) OpenAgentPrompted(ctx context.Context, p auth.Principal, a Age
 		if sdkacp.IsAuthRequired(err) || sdkacp.IsAuthRefused(err) { // it wouldn't open its session signed out (codex, gemini)
 			return SessionInfo{}, QueueResult{}, 502, fmt.Errorf("the session started signed out, and only its person can sign it in — ask them to sign in to it first (on the start's approval, or in the tile's Agent tab), then start it again; the session was ended: %w", err)
 		}
+		var se *startError
+		if errors.As(err, &se) { // its coding agent was gone before it answered: how, and what it wrote — not the pipe that closed (D329)
+			return SessionInfo{}, QueueResult{}, 502, &saidError{msg: se.msg, err: err}
+		}
 		return SessionInfo{}, QueueResult{}, 502, fmt.Errorf("the session started but its first prompt couldn't be handed over, so it was ended: %w", err)
 	}
 	return info, res, code, nil
