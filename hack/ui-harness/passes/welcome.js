@@ -478,6 +478,10 @@ async function welcome(browser) {
       await walk(f, 0, N - 1, check, theme, async (i) => {
         if (i < N - 1) { const x = await tour(f); if (!(x.breathes > 0)) check(false, `${theme}: scene ${i + 1} waits with Next breathing (${JSON.stringify(x)})`); }
       });
+      // the walk ends as the document says the last scene waits — a frame before the watcher's next tick records it
+      // (seenAt). Read then, the watch has no end for that scene and it has no measured length: "12:?/6690", once,
+      // with 32 instances on the machine. The watch is read once the watcher has it.
+      await seenAt(f, 'waiting', N - 1);
       w = await watched(f);
       check(w.winLow.length === 0, `the tile agent's window never shows while under 90 % of the page is in place (${JSON.stringify(w.winLow.slice(0, 5))})`);
       check(w.cfg.length > 0 && w.cfg.every((r) => r > 0 && r < 1), `the Configure tab shows while the page is part built, neither empty nor whole (${w.cfg.length} frames, ${Math.min(...w.cfg)}–${Math.max(...w.cfg)})`);
