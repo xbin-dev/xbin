@@ -6450,7 +6450,13 @@ here: cut from the old end, never reword.
     window (`restarted`) and the sessions screen's tab (`SessionTabLink.
     shows`, which a sign-in restart now does too: the tab used to keep the
     old id and the directory then added a second tab). A start that fails
-    leaves the old transcript, ended, and says why.
+    leaves the old transcript, ended, and says why. A new session whose
+    coding agent dies starting (D315) takes /clear's "Starting a new …
+    session" line with it when it is seen ended — the line is bound to the
+    session it announced (XbinAgent `AgentTabCommands.Said`) — so the ended
+    line with xbind's why is the news, not an ok line above it (the follow-
+    up of 2026-12-14; the web has no such line to drop: its old tab
+    closes); a refused start's words are bound to none and stay.
   - **Stop takes back what waits first** (D197's rule, the web's
     agent-queue.js `stop`): the app's Stop only cancelled, so held messages
     went in behind the person's back after a Stop; Stop and `/stop` now

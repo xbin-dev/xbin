@@ -12,12 +12,10 @@ import XbinRenderer
 // handlers' choices are XbinAgent's (XbinCommands, AgentTabCommands), held
 // to the web's own output by its parity tests.
 
-/// What a command came to: a line over the composer.
-struct AgentSaid: Equatable {
-    enum Tone { case info, ok, bad }
-    var text: String
-    var tone: Tone
-}
+/// What a command came to: a line over the composer, bound to the session
+/// whose start it announces (/clear's) — it goes when that one ends
+/// (AgentTabCommands.Said).
+typealias AgentSaid = AgentTabCommands.Said
 
 /// The picker a command opened: a session option (the model, the effort)
 /// or its modes, with the value it has now.
@@ -99,7 +97,12 @@ extension AgentScreenModel {
         switch AgentTabCommands.decide(name, args: args, facts: commandFacts) {
         case .clear(let provider, let words):
             say(words, .ok)
-            await clear(provider: provider)
+            // the line holds while the session it announces lives: a start that dies goes with it
+            if let started = await clear(provider: provider) {
+                let bound = AgentSaid.started(said, started, clearing: words)
+                if bound != said { said = bound }
+                if ended, sessionID == started { saidSeen(ended: started) }
+            }
         case .stop(let words):
             say(words)
             await stopTurn()
@@ -163,9 +166,10 @@ extension AgentScreenModel {
     /// empty session), where a coding agent that can reopen it continues it. This one
     /// ends first, so a person at their session limit can still start over
     /// (D320): while xbind lets the old one go it still counts, so a start
-    /// refused at the limit waits for that and goes once more.
-    func clear(provider: String) async {
-        guard let old = sessionID, let cwd, !clearing else { return }
+    /// refused at the limit waits for that and goes once more. The new
+    /// session's id, nil when none started (the refusal is said).
+    func clear(provider: String) async -> String? {
+        guard let old = sessionID, let cwd, !clearing else { return nil }
         clearing = true
         defer { clearing = false }
         let st = rows.state
@@ -187,10 +191,19 @@ extension AgentScreenModel {
             attach(info.id)
             replaced(old, by: info.id)
             await workspace.refreshSessions()
+            return info.id
         } catch {
             attach(old) // the old one as it is now: ended, its transcript readable
-            say(describe(error), .bad)
+            say(describe(error), .bad) // bound to no session: it stays on the old one, ended
+            return nil
         }
+    }
+
+    /// Session `id` is seen ended: what a command said of its start goes —
+    /// the ended line, with xbind's why, is the news (AgentSaid.after).
+    func saidSeen(ended id: String) {
+        let next = AgentSaid.after(said, ended: id)
+        if next != said { said = next }
     }
 
     private func startInPlace(of old: String, cwd: String, _ req: CreateAgentSession) async throws -> SessionInfo {

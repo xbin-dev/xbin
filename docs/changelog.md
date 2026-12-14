@@ -192,7 +192,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   own (xbin's with an "xbin" tag, one that can't run now with why); the
   agent's `/compact` and `/clear` win and go to it as text; `/clear` starts
   a new session of the same agent in this one's place and ends this one
-  (refused while a turn runs); `/model`, `/mode` and `/effort` open a
+  (refused while a turn runs) — its "Starting a new … session" line goes
+  when that new session ends before it answered (its coding agent died
+  starting: the ended line with xbind's why is the news), while a start
+  xbind refused stays said, in the warning tone, over the old session's
+  ended line; `/model`, `/mode` and `/effort` open a
   picker or pick the choice you name; `/help` is a sheet. Only an exact
   command runs — `/etc/hosts is broken`, a second line, `//…` or a leading
   space are messages. Stop now takes the messages held for the turn's end

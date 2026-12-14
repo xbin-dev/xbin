@@ -161,4 +161,43 @@ public enum AgentTabCommands {
             return .nothing
         }
     }
+
+    /// What a command came to — a line over the composer, in a tone — and
+    /// the session whose start it announces (/clear's line, once that
+    /// session exists). The line must not contradict the screen: /clear's
+    /// "Starting a new … session" is news only while the session it
+    /// started lives. When that one ends — its coding agent died before it
+    /// answered (D315) — the ended line, with xbind's why, is the news and
+    /// this line goes. A /clear whose start was refused says so in the bad
+    /// tone, bound to no session: that stays on the old session, ended.
+    /// (The web has no such line to drop: its window closes the old tab and
+    /// the new one is the answer.)
+    public struct Said: Sendable, Hashable {
+        public enum Tone: Sendable, Hashable { case info, ok, bad }
+        public var text: String
+        public var tone: Tone
+        /// The session whose start this line announces (/clear's).
+        public var starts: String?
+
+        public init(text: String, tone: Tone, starts: String? = nil) {
+            self.text = text
+            self.tone = tone
+            self.starts = starts
+        }
+
+        /// The line once /clear's new session `id` exists: bound to it while
+        /// it is still /clear's own line (`words`, ok) — one the person
+        /// dismissed, or another command's said since, is left as it is.
+        public static func started(_ said: Said?, _ id: String, clearing words: String) -> Said? {
+            guard var s = said, s.text == words, s.tone == .ok, s.starts == nil else { return said }
+            s.starts = id
+            return s
+        }
+
+        /// The line once session `id` is seen ended: gone when it announced
+        /// that session's start; any other line stays.
+        public static func after(_ said: Said?, ended id: String) -> Said? {
+            said?.starts == id ? nil : said
+        }
+    }
 }

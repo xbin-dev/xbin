@@ -207,6 +207,7 @@ final class AgentScreenModel {
             for await w in await f.updates() {
                 guard let self else { return }
                 self.rows.apply(w, ended: self.feedEnded) // touches only the rows (and facts) that changed
+                if self.rows.ended { self.saidSeen(ended: id) } // /clear's "Starting…" goes with a start that died
                 let login = w.state.signIn(provider: self.provider, lastError: nil)
                 if self.signInCommand != login { self.signInCommand = login }
             }
@@ -223,6 +224,7 @@ final class AgentScreenModel {
                     self.streamProblem = nil
                     self.feedEnded = true
                     self.rows.apply(self.rows.window, ended: true)
+                    self.saidSeen(ended: id)
                 case .connecting: break
                 }
             }
