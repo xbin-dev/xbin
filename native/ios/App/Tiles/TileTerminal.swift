@@ -297,7 +297,10 @@ final class TileTerminalController: NSObject {
 }
 
 extension TileTerminalController: TermEmulator {
-    func write(_ bytes: [UInt8]) { terminalView.feed(byteArray: bytes[...]) }
+    func write(_ bytes: [UInt8]) {
+        terminalView.feed(byteArray: bytes[...])
+        terminalView.syncToBuffer() // `clear` erased the scrollback: the view back on the screen (D331)
+    }
     func afterParsed(_ body: @escaping @MainActor () -> Void) { body() }
     func reset() { terminalView.getTerminal().resetToInitialState() }
     /// No predictive echo on a tile's pty (no acks): no framebuffer.

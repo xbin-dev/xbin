@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-14
 
+- iOS app: **`clear` in a terminal leaves its prompt in view** (D331). In
+  a terminal with output above the screen, `clear` (or anything that
+  erases the scrollback, `ESC [ 3 J`) left the app's terminal scrolled
+  below the new screen: a blank terminal, or the last lines of what came
+  next at its top, until output filled the screen. The terminal now
+  follows the erase as it follows a scroll — in the shell's terminals and
+  in a native tile's `terminal` element.
 - agent template: **a new assistant no longer says HALTED when nobody
   halted it** (D330). In a person's own space of a partitioned agent the
   halt switch reads as on until that space has read the shared settings —

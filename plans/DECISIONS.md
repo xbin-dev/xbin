@@ -6904,3 +6904,45 @@ here: cut from the old end, never reword.
     switch" case (pending, pending for good, a halt, a burst of events,
     the person's own switch).
 
+- **D331 — The app's terminal follows an erase of the scrollback as it
+  follows a scroll** (2026-12-14). Found by `XbinThemeGalleryTests` in the
+  isolated e2e configuration, where a new terminal opens under the home
+  notes (D245, D255) and the test's `clear` meets scrollback: the gallery
+  printed after it was out of view, the prompt at the top of an otherwise
+  blank terminal. A real defect, not the test's: SwiftTerm's iOS view (1.20,
+  pinned; its main of 2026-12 the same) sizes its content by the buffer's
+  lines and draws the rows its `contentOffset` points at, and it relearns
+  both only from a scroll, a resize or a buffer switch (`updateScroller`).
+  ED 3 (`CSI 3 J`, which `clear` sends after `CSI H CSI 2 J` where terminfo
+  has E3, as xterm-256color does) trims the lines above the screen and
+  moves `yDisp` and `yBase` (`Terminal.cmdEraseInDisplay`) and tells no
+  delegate, so the view kept the old content size and an offset rows below
+  the new screen until output filled it and scrolled. A person who typed
+  `clear` after any output longer than the screen got a blank terminal
+  (with the keyboard up until it went down — a resize resyncs; with a
+  hardware keyboard until the screen filled). SwiftTerm fixed the same gap
+  for a full reset (RIS calls `bufferActivated`), not for ED 3.
+  - **After each feed the view is checked against the buffer and put back
+    on it** (`TerminalView.syncToBuffer`, App/Terminal/TerminalViewSync.
+    swift; the shell's terminal and a tile's `terminal` element): the rows
+    its content height holds (at the cell height `getOptimalFrameSize`
+    gives) against the buffer's rows, probed in two lookups
+    (`getScrollInvariantLine` from `totalLinesTrimmed`: the line count isn't
+    public) — XbinTerm `TermViewSync`. When they differ, `scrollTo(row:
+    yDisp)` makes SwiftTerm size the content and set the offset as a scroll
+    would; the shell's terminal then refreshes the prediction overlay
+    (`screenMoved`). In step, the check is two lookups and a division per
+    feed. Rejected: watching the byte stream for `CSI 3 J` (split across
+    frames, parameters, other paths that shorten the buffer) and patching
+    SwiftTerm (pinned exactly, reviewed per bump; worth an upstream report).
+  - Tests: XbinTerm `TermViewSyncTests` (a model of the buffer and of what
+    the view hears); app-check `SwiftTermClearTests` (the real emulator:
+    `clear` after scrollback leaves a view sized before it behind, the
+    probe sees it, a trimmed full scrollback counts right);
+    `XbinThemeGalleryTests` types `seq 80` before its `clear`, so the
+    gallery's check (the bright-black blocks on screen) holds the fix end
+    to end in every configuration (before: 1170 pixels, the prompt's grey
+    path alone, on master c224bb004 and the batch's branch alike; after:
+    passed, light and dark, iPhone 18 Pro, iOS 27.2, the isolated e2e
+    xbind). CI's ios.yml only builds the UI tests; they run through
+    `mac-remote.sh e2e`.
