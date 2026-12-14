@@ -27,7 +27,7 @@ import { ChatWindow } from '../chat-window.js';
 import { copyAnswer } from '../chat-copy.js';
 import { md } from '../chat-md.js';
 import * as dock from './dock.js';
-import { W, CHOICES, aboutOf, blankAt, summarisedLine } from './words.js';
+import { W, CHOICES, aboutOf, blankAt, summarisedLine, compactedFigures, compactedFrom } from './words.js';
 import { UPDATES } from './place.js';
 import { hostCard } from './cards.js';
 import { chipView, panelView } from './scope.js';
@@ -163,20 +163,27 @@ function plainOther(kb) {
   }
   return null;
 }
-// where a compaction happened: after how long, when idleness did it (D317) — and, where it folded turns into a summary,
+// where a compaction happened and why (D332): the budget, with what was in use of it and the budget as figures; a rest,
+// after how long (D317) and where that time is set; a person's request — and, where it folded turns into a summary,
 // that the agent works from that summary now, with the summary itself folded behind the line (D322: the view's
-// `summaries`, by the step's id), rendered as markdown, never as a message
+// `summaries`, by the step's id), rendered as markdown, never as a message; the budget's sentence (budgetFrom) in
+// the same fold. A step from before D332 says what it said
 function compactionLine(kb, d, say) {
   const id = String((kb.$src && kb.$src.id) || '').replace(/^s/, '');
   const v = session.views.get(S.sel);
   const sum = d.messages > 0 && v ? (v.summaries || []).find((x) => String(x.step) === id) : null;
   const text = summarisedLine(d);
-  if (!sum || !sum.text) return say('compact', text);
+  const figs = compactedFigures(d), from = compactedFrom(d);
+  const has = !!(sum && sum.text);
+  if (!has && !from && !figs.length) return say('compact', text);
   const open = ctx.isOpen(kb, 'summary', false);
-  return html`<div class="bxc-notice bxc-line wsp-compacted" data-compaction=${id}><bx-icon class="bxc-ng" name="compact"></bx-icon>
-    <div class="wsp-cl"><span>${text}</span> <button class="quiet wsp-sumb" aria-expanded=${open ? 'true' : 'false'} aria-controls=${'wsp-sum-' + id}
-      @click=${() => ctx.setOpen(kb, 'summary', !open, false)}>${open ? W.hideSummary : W.showSummary}</button>
-      ${open ? html`<div class="wsp-summary bxc-md" id=${'wsp-sum-' + id} role="region" aria-label="the summary your agent works from" .innerHTML=${md(sum.text)}></div>` : nothing}</div></div>`;
+  const fold = has || from;
+  return html`<div class="bxc-notice bxc-line wsp-compacted" data-compaction=${id} data-reason=${d.reason || nothing}><bx-icon class="bxc-ng" name="compact"></bx-icon>
+    <div class="wsp-cl"><span>${text}</span>${figs.map((f) => html` <span class="wsp-fig" data-fig>${f}</span>`)}
+      ${fold ? html` <button class="quiet wsp-sumb" aria-expanded=${open ? 'true' : 'false'} aria-controls=${'wsp-sum-' + id}
+        @click=${() => ctx.setOpen(kb, 'summary', !open, false)}>${has ? (open ? W.hideSummary : W.showSummary) : (open ? W.hideBudget : W.showBudget)}</button>` : nothing}
+      ${open && fold ? html`<div class="wsp-summary" id=${'wsp-sum-' + id} role="region" aria-label=${has ? 'the summary your agent works from' : 'the budget'}>
+        ${from ? html`<p class="wsp-from" data-from>${from}</p>` : nothing}${has ? html`<div class="bxc-md" .innerHTML=${md(sum.text)}></div>` : nothing}</div>` : nothing}</div></div>`;
 }
 // the context the backend answers back on the person's message (`context`; API.md §Workspace mode, "In fields")
 function contextOf(kb) {
@@ -354,7 +361,7 @@ function pageTpl() {
       <button class="wsp-sess" aria-haspopup="dialog" aria-expanded=${S.pop === 'sessions' ? 'true' : 'false'} title="sessions" @click=${(e) => openPop('sessions', e)}>
         <span class="nm">${s ? s.name || (s.main ? 'Main' : 'New session') : '…'}</span>${icon('chevron-down')}</button>
       ${agentsChip({ needs: ag.needs, working: ag.working, open: S.pop === 'agents', narrow: S.narrow }, agentsAct)}
-      ${s ? chipView({ counts, model: s.model, private: store.isPrivate(), narrow: S.narrow || (S.tight && ag.needs + ag.working > 0), open: S.pop === 'scope', reach: s.reach }, { toggle: () => scopeAct.toggle() }) : nothing}
+      ${s ? chipView({ counts, model: s.model, private: store.isPrivate(), narrow: S.narrow || (S.tight && ag.needs + ag.working > 0), open: S.pop === 'scope', reach: s.reach, budget: store.budget() }, { toggle: () => scopeAct.toggle() }) : nothing}
       <button class="wsp-menu-b" aria-label="more" aria-haspopup="menu" aria-expanded=${S.pop === 'menu' ? 'true' : 'false'} @click=${(e) => openPop('menu', e)}>${icon('ellipsis')}</button>
       ${S.pop === 'agents' ? agentsView({ list: ag.list.map((x) => ({ ...x, at: cardAt(x.a.id) != null })) }, agentsAct) : nothing}
       ${S.pop === 'sessions' ? sessionsView({ list: S.sessions, current: S.sel, renaming: S.ses.renaming, err: S.ses.err }, sessAct) : nothing}

@@ -798,6 +798,68 @@ test('a compaction\'s line: after how long idle, rounded to hours or days; else 
   assert.ok(!W.compactedLine({ reason: 'idle', idleMs: 9 * 3600e3 }).includes('·'));
 });
 
+// D332: the line says why — the budget (with what was in use of it and the budget, each its own element), a budget
+// that leaves no room, a person's request, a rest and where its time is set; a step from before D332 reads as it did
+test('a compaction\'s line says why, with the numbers; an old step reads as it did', async () => {
+  const { installHooks } = await import('./xbn/hooks.mjs');
+  installHooks(); // model/rules.js reaches the kit through /vendor/ (xbind's path for web/)
+  const R = await import(new URL('model/rules.js', T));
+  const budget = { reason: 'budget', budget: 984576, promptTokens: 985210, budgetFrom: 'the workspace\'s setting (1000000), under flash\'s 1048576-token window less 64000', messages: 30, window: 1048576, windowFrom: 'listed', overheadTokens: 31000 };
+  assert.equal(W.compactedLine(budget), 'Earlier turns were summarised when the conversation reached its context budget');
+  assert.deepEqual(W.compactedFigures(budget), ['985k in use', 'budget 985k']);
+  assert.equal(W.compactedFrom(budget), 'Budget: the workspace\'s setting (1000000), under flash\'s 1048576-token window less 64000.');
+  assert.equal(W.summarisedLine(budget), 'Earlier turns were summarised when the conversation reached its context budget. Your agent now works from a summary of the dimmed turns above.');
+  assert.equal(W.summarisedLine(budget, { figures: true }), 'Earlier turns were summarised when the conversation reached its context budget (985k in use, budget 985k). Your agent now works from a summary of the dimmed turns above.');
+  assert.equal(W.summarisedLine(budget, { figures: true, note: false }), 'Earlier turns were summarised when the conversation reached its context budget (985k in use, budget 985k)');
+  const tight = { ...budget, tight: true, budget: 26214, promptTokens: 33027, window: 32768 };
+  assert.equal(W.summarisedLine(tight), 'Earlier turns were summarised: this model’s window leaves no room beyond your agent’s own instructions, so nearly every turn is. Switch this session to a model with a larger window. Your agent now works from a summary of the dimmed turns above.');
+  assert.match(W.summarisedLine({ ...tight, windowFrom: 'admin' }), /larger window, or ask an admin to correct this model’s window in the LLM connector\./);
+  assert.deepEqual(W.compactedFigures(tight), ['33k in use', 'budget 26k']);
+  const asked = { reason: 'asked', budget: 0, messages: 12 };
+  assert.equal(W.summarisedLine(asked), 'Earlier turns were summarised because you asked. Your agent now works from a summary of the dimmed turns above.');
+  assert.deepEqual(W.compactedFigures(asked), [], 'a person\'s request shows no budget');
+  assert.equal(W.compactedFrom(asked), '');
+  const idle = { reason: 'idle', idleMs: 9 * 3600e3, messages: 40, budget: 32000, budgetFrom: 'x' };
+  assert.equal(W.summarisedLine(idle), 'Earlier turns were summarised after 9 hours without activity. Set when this happens in Preferences: Summarise a conversation after it has rested. Your agent now works from a summary of the dimmed turns above.');
+  assert.deepEqual(W.compactedFigures(idle), []);
+  // a step from before D332: no reason, no window — the words it had
+  const old = { messages: 40, budget: 32000, budgetFrom: 'default', promptTokens: 40000 };
+  assert.equal(W.summarisedLine(old), 'Earlier turns were summarised. Your agent now works from a summary of the dimmed turns above.');
+  assert.equal(W.summarisedLine(old, { figures: true }), W.summarisedLine(old));
+  assert.deepEqual(W.compactedFigures(old), []);
+  assert.equal(W.compactedFrom(old), '');
+  assert.equal(W.summarisedLine({ masked: 3 }), 'Earlier turns were summarised', 'a masking-only step: no reader\'s sentence');
+  for (const d of [budget, tight, asked, idle, old]) assert.ok(!W.summarisedLine(d, { figures: true }).includes('·'), 'no middot in the new words');
+  // the template's own page (and its native view): the same reasons, in its line
+  assert.equal(R.compactionWords(budget), 'compacted 30 message(s) into the summary, when the conversation reached its context budget (985k in use, budget 985k)');
+  assert.equal(R.compactionWords(tight), 'compacted 30 message(s) into the summary: the model\'s window leaves no room beyond the agent\'s own instructions (33k in use, budget 26k), so nearly every turn is — pick a model with a larger window');
+  assert.equal(R.compactionWords(asked), 'compacted 12 message(s) into the summary, because you asked');
+  assert.equal(R.compactionWords(idle), 'compacted 40 message(s) into the summary, after 9 hours without activity (⚙ Config: Summarise after it has rested)');
+  assert.equal(R.compactionWords(old), 'compacted 40 message(s) into the summary', 'an old step: as it was');
+});
+
+// D332: the context beside the model — in use of the budget — and the model's window with where xbin has it from
+test('the strip\'s context and the window\'s words', () => {
+  assert.deepEqual(['980', '31k', '985k', '1.05M', '2M', '12M'], [980, 31234, 984576, 1048576, 2000000, 12e6].map(W.tok));
+  const listed = { tokens: 984576, inUse: 31234, window: 1048576, windowFrom: 'listed', setting: 1000000 };
+  assert.equal(W.windowWords(listed), '1,048,576 tokens, as its provider lists it');
+  assert.equal(W.windowWords({ window: 200000, windowFrom: 'admin' }), '200,000 tokens, set by an admin');
+  assert.equal(W.windowWords({ tokens: 55000, windowFrom: 'assumed' }), 'not listed by its provider: xbin works within 55,000; an admin can set this model’s window in the LLM connector');
+  assert.equal(W.windowWords({ windowFrom: 'unknown' }), 'not known yet');
+  assert.equal(W.windowWords({ window: 1048576 }), '', 'a backend before D332 says no source: nothing');
+  const c = W.contextChip(listed);
+  assert.equal(c.text, '31k of 985k');
+  assert.equal(c.title, 'Context: 31,234 tokens in use of a 984,576-token budget. This model’s window: 1,048,576 tokens, as its provider lists it.');
+  assert.equal(W.contextChip({ tokens: 0, inUse: 40100, known: false, windowFrom: 'unknown' }).text, '40k in use');
+  assert.equal(W.contextChip({ tokens: 0, inUse: 40100, known: false, windowFrom: 'unknown' }).tone, 'unknown');
+  assert.equal(W.contextChip({ tokens: 55000, inUse: 31000, windowFrom: 'assumed', assumed: true }).tone, 'assumed');
+  assert.equal(W.contextChip({ tokens: 198144, window: 262144, setting: 1000000 }), null, 'a backend before D332 (no inUse): no element');
+  assert.equal(W.contextChip(null), null);
+  assert.match(W.budgetWords({ tokens: 55000, windowFrom: 'assumed', assumed: true, setting: 1000000 }), /^Keeps up to 55,000 tokens of this conversation — an assumption: this model's provider doesn't list its window/);
+  assert.equal(W.budgetWords({ tokens: 198144, window: 262144, setting: 1000000 }), 'Keeps up to 198,144 tokens of this conversation — the workspace\'s setting is 1,000,000, and this model\'s window is 262,144 tokens. Older parts are folded away past that.', 'as before D332');
+  assert.match(W.budgetWords({ tokens: 120000, window: 200000, windowFrom: 'admin' }), /this model's window is 200,000 tokens, set by an admin\./);
+});
+
 // D239: the web and MCP tools in the connection line, and the cards of what xbin didn't read or run
 test('the chip says when the web and MCP tools are on; a web refusal has its card', () => {
   const on = W.chipWords({ tiles: 3, orgs: 1 }, 'h/big', false, false, { web: { state: 'asks' }, mcp: { state: 'off', why: 'off' } });

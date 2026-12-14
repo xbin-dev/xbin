@@ -19,6 +19,9 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-chip .seg { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wsp-chip .seg + .seg { border-left: 1px solid var(--bx-border); }
 .wsp-chip .seg.model { color: var(--bx-muted); }
+/* the context beside the model (D332): tokens in use of the budget, in figures */
+.wsp-chip .seg.ctx { color: var(--bx-muted); font-variant-numeric: tabular-nums; }
+.wsp-chip .seg.ctx.unknown, .wsp-chip .seg.ctx.assumed { color: var(--bx-warn); }
 .wsp-chip.on { background: var(--bx-selection); color: var(--bx-selection-text); box-shadow: inset 0 -2px 0 var(--bx-accent); }
 .bx .wsp-menu-b { border-color: transparent; background: transparent; padding: 4px 6px; }
 /* the session's tile agents at work or waiting for the person, whatever the scroll (D313): one control, a segment a
@@ -77,6 +80,10 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-model { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 6px 8px; cursor: pointer; }
 .wsp-model.on { border-color: var(--bx-accent); background: var(--bx-selection); color: var(--bx-selection-text); }
 .wsp-where { display: block; }
+.wsp-model > span:first-of-type { flex: 1; min-width: 0; }
+.wsp-win { margin-left: auto; white-space: nowrap; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); font-variant-numeric: tabular-nums; }
+.wsp-win.assumed, .wsp-win.unknown { color: var(--bx-warn); }
+.wsp-ctxrow b { font-variant-numeric: tabular-nums; }
 .wsp-tag { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 0 6px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta);
   color: var(--bx-muted); white-space: nowrap; }
 .wsp-tag.ok { color: var(--bx-ok); } .wsp-tag.warn { color: var(--bx-warn); }
@@ -145,6 +152,10 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-compacted .wsp-cl { flex: 1; min-width: 0; white-space: normal; }
 .wsp-compacted > .bxc-ng { align-self: flex-start; margin-top: 2px; }
 .bx .wsp-compacted .wsp-sumb { padding: 0 2px; min-height: 0; border: 0; font: inherit; letter-spacing: inherit; color: var(--bx-accent); }
+/* the budget's figures (D332), each its own element */
+.wsp-fig { display: inline-block; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 0 6px; white-space: nowrap;
+  font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); font-variant-numeric: tabular-nums; }
+.wsp-from { margin: 0 0 4px; color: var(--bx-muted); }
 .wsp-summary { white-space: normal; color: var(--bx-text); font: var(--bx-font-ui); letter-spacing: var(--bx-tracking-ui);
   border-left: 2px solid var(--bx-border); padding: 2px 0 2px 12px; margin: 4px 0 0; }
 

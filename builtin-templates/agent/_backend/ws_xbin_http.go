@@ -200,6 +200,9 @@ func (wsHTTP) Models(ctx context.Context) (wsModels, error) {
 	}
 	for _, m := range cat.Models {
 		wm := wsModel{ID: m.Ref, Name: m.ID}
+		if w := remembered(m.Ref, windowIn(cat, m.Ref)); w.From != "" { // the picker's rows say each model's window (D332)
+			wm.Window, wm.WindowFrom = w.Tokens, w.From
+		}
 		if up, _, ok := strings.Cut(m.ID, "/"); ok { // the connector's "<upstream>/<model>"
 			wm.Upstream = up
 		}

@@ -378,6 +378,12 @@ type wsModel struct {
 	Upstream string `json:"upstream,omitempty"`
 	Private  *bool  `json:"private,omitempty"`
 	Where    string `json:"where,omitempty"`
+	// Window is its context window in tokens as xbin has it, and WindowFrom
+	// where from: listed (its provider's list), admin (set in the LLM
+	// connector), assumed (not listed: a budget is assumed), unknown (its
+	// provider's list couldn't be read yet) — D332.
+	Window     int    `json:"window,omitempty"`
+	WindowFrom string `json:"windowFrom,omitempty"`
 }
 
 // wsWhere is where a model runs, in the page's words.

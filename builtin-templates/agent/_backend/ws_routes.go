@@ -9,7 +9,7 @@
 //	PATCH  /ws/sessions/{id}                 {name?, archived?, scope?, model?}; 409 model_taint with the offer
 //	DELETE /ws/sessions/{id}                 not Main
 //	GET    /ws/sessions/{id}/connection      ?whatIf=<model>: what a model change would connect, as counts;
-//	                                         budget {tokens, window, setting}: what the conversation keeps (D246)
+//	                                         budget {tokens, window, windowFrom, inUse, …}: what the conversation keeps (D246, D332)
 //	GET    /ws/sessions/{id}/cards           requests, tile agents, briefs, the plan
 //	POST   /ws/sessions/{id}/requests/{rid}/dismiss   a decided request's card goes quiet (dismissedMs)
 //	PUT    /ws/sessions/{id}/briefs/{bid}    the person's edit of a brief
@@ -28,6 +28,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -367,12 +368,7 @@ func handleWsConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{"connection": c, "summary": wsConnLine(c), "model": s.Model, "handle": s.Handle}
-	if set := wsBudgetSetting(); set > 0 { // how much of this conversation its model is sent again with each call (ws_budget.go, D246)
-		win, known := modelWindow(r.Context(), s.Model)
-		b := map[string]any{"tokens": wsEffectiveBudget(set, win), "window": win, "setting": set}
-		if !known { // not learned yet: nothing is folded for size until it is (compact.go's tokenBudget)
-			b["tokens"], b["known"] = 0, false
-		}
+	if b := agent.wsBudgetView(r.Context(), s); b != nil {
 		out["budget"] = b
 	}
 	if what != nil {
@@ -383,6 +379,47 @@ func handleWsConnection(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	xbin.WriteJSON(w, http.StatusOK, out)
+}
+
+// wsBudgetView is how much of a session's conversation its model is sent
+// again with each call (ws_budget.go, D246), as the page shows it beside the
+// model (D332): the budget (tokens; 0 while the window isn't known yet, and
+// known false — nothing is folded for size until it is), where it comes from
+// (from, the compaction step's budgetFrom), the model's window and where xbin
+// has it from (windowFrom: listed, admin, assumed, unknown), the prompt's
+// size now (inUse: the provider's count of the latest call, else the
+// estimate) and its fixed part (overheadTokens), and the workspace's setting
+// when xbind says one. The numbers compaction is judged by (compact.go's
+// contextNow), read the same way. nil when the session's run can't be read.
+func (ag *Agent) wsBudgetView(ctx context.Context, s *wsSession) map[string]any {
+	if ag.eng == nil {
+		return nil
+	}
+	run, err := ag.db.getRun(s.Run)
+	if err != nil {
+		return nil
+	}
+	cfg, err := ag.db.runConfig(s.Run)
+	if err != nil {
+		return nil
+	}
+	live, err := ag.db.messages(run.ID, true)
+	if err != nil {
+		return nil
+	}
+	total, overhead, f := ag.eng.contextNow(ctx, run, cfg, live, ag.db.jobsByCall(run.ID, live), ag.eng.carryFor(ctx, run, cfg))
+	b := map[string]any{"tokens": f.Budget, "from": f.From, "window": f.Window.Tokens, "windowFrom": f.Window.From,
+		"inUse": total, "overheadTokens": overhead}
+	if set := wsBudgetSetting(); set > 0 {
+		b["setting"] = set
+	}
+	if !f.Window.known() {
+		b["known"] = false
+	}
+	if f.Assumed {
+		b["assumed"] = true
+	}
+	return b
 }
 
 // --- cards ---------------------------------------------------------------------------

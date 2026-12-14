@@ -1126,9 +1126,10 @@ interface bound (`bx bind <this component> net=internet`); unbound, they return
   "system": "…",
   "tokenBudget": 0,            // compaction trigger in prompt tokens (the provider's count when
                                //   known); 0 — and 12000, the old default — = 60% of the model's
-                               //   context window as its provider lists it, at least 32000
-                               //   (32000 when its provider doesn't say; none while its list
-                               //   can't be read yet). See **The task and compaction**
+                               //   context window as its provider lists it (or an admin set it in
+                               //   the LLM connector), at least 32000 (when its provider doesn't
+                               //   say: 32000, or the fixed prompt + 24000 where that is more; none
+                               //   while its window isn't known yet). See **The task and compaction**
   "idleCompactAfter": "",      // compact a conversation idle this long before it goes on: "6h",
                                //   "90m", "2d" (a minute to a year), "off"; "" = off (a workspace
                                //   agent: its person's choice, six hours unless set). Read live; a
@@ -1762,15 +1763,24 @@ short stubs (message_get restores one) and older turns are summarized. Re-read
 
 **Compaction** runs when the last call's prompt (as the provider counted it)
 passed the budget — `tokenBudget` when set, else 60% of the model's context
-window (read from the providers' model lists: `context_length`,
-`max_input_tokens`, `context_window`, `max_model_len`, … — llm-gw passes them
-through), at least 32000; 32000 when the provider lists the model without
-one — or when asked (`POST /runs/{id}/compact` runs both stages). While the
+window (read from the providers' model lists: the LLM connector's
+`contextWindow`, `context_length`, `max_input_tokens`, `context_window`,
+`max_model_len`, … — llm-gw passes them through; a window an admin set in the
+connector, `contextWindowFrom: "admin"`, alike), at least 32000 — or when
+asked (`POST /runs/{id}/compact` runs both stages). A known window, or a
+`tokenBudget`, is a fact and never raised. When the provider lists the model
+without one the budget is **assumed** (D332): 32000, or the prompt's fixed
+part — the system prompt and the tools, what cutting messages can't shrink —
+and 24000 tokens of conversation where that is more (a workspace agent's own
+prompt is ~31000 tokens: under a bare 32000 each turn folded the one
+before); stage 2 then keeps half the room above the fixed part. While the
 window isn't known yet — its provider's list couldn't be read (no answer, a
-timeout, a 5xx or 429), now and when asked again at once — there is no
-budget and nothing is compacted for size (D329): "not read yet" is never
-taken for "not said". A window once read stays known to the process, and a
-read cut off by its asker (a page that closed) is not cached. The stages:
+timeout, a 5xx or 429), now and when asked again at once, or the connector
+lists the model `described: false` (its upstream's own list not read yet) or
+names its upstream in `upstreams_not_read` — there is no budget and nothing
+is compacted for size (D329, D332): "not read yet" is never taken for "not
+said". A window once read stays known to the process, and a read cut off by
+its asker (a page that closed) is not cached. The stages:
 
 1. **Masking.** Tool results older than the newest 5 steps (and over 1200
    bytes) are shown to the model as a stub — `[bash output, 41.3 KB — hidden
@@ -1797,10 +1807,24 @@ read cut off by its asker (a page that closed) is not cached. The stages:
    summary is kept (`summaries`, searched by `recall`); `runs.summary` is
    the latest.
 
-The journal's `compaction` step says what happened: `{messages?,
-summaryTokens?, masked?, savedTokens?, budget, budgetFrom, promptTokens,
-seq, reason?, idleMs?}` — `seq` the newest message it saw; `reason: "idle"`
-and `idleMs` (how long the conversation had been idle) on the one below.
+The journal's `compaction` step says what happened, why and with what
+(D332): `{messages?, summaryTokens?, masked?, savedTokens?, budget,
+budgetFrom, promptTokens, seq, reason, window, windowFrom?, overheadTokens,
+tight?, idleMs?}` — `seq` the newest message it saw; `reason` `"budget"`
+(the prompt passed the budget), `"asked"` (a person's `/compact` or the
+Compact button: `POST /runs/{id}/compact`) or `"idle"` (with `idleMs`, how
+long the conversation had been idle: below); `budget` 0 while the window
+isn't known yet; `budgetFrom` a sentence saying where the budget comes from;
+`window` the model's window in tokens (0: none known) and `windowFrom` where
+from — `"listed"` (its provider's list), `"admin"` (set in the LLM
+connector), `"assumed"` (not listed: the budget is assumed), `"unknown"`
+(not known yet; absent where no provider is read); `overheadTokens` the
+prompt's fixed part; `tight: true` when the budget leaves no room beyond it
+(stage 2 would keep nothing: every compaction folds all but the newest few
+messages, and the next comes within a turn or two) — the page says why and
+what to do. A step written before D332 has no `reason`, `window`,
+`windowFrom`, `overheadTokens` or `tight` (an idle one has `reason` and
+`idleMs`): readers do without.
 
 **After a pause** (D317). A provider keeps its prompt cache for minutes, so
 the first call after a long pause sends the whole context again, at full
@@ -3861,12 +3885,12 @@ orgs, reason, offer: {newSession: {model}}}`.
 
 | Route | |
 |---|---|
-| `GET /ws/state` | `{user, mode, delegation: {workspace, paused, pausedAt?, adminChanges, canAdminChanges, idleCompact?} \| delegationError, models: {default, models: [{id, name, upstream?, private?, where?}]}, quota?, idleCompact: {after, afterMs, from}}` — read-only: pausing is xbind's (`pausedAt`: RFC 3339, while paused). `idleCompact` is when a session that has rested is compacted, as this backend follows it (D327): `after` the value as written (`"6h"`, `"90m"`, `"off"`), `afterMs` it in milliseconds (0: never), `from` whose it is — `xbin` (the person's preference in xbin: their `idleCompact` of xbind's `/api/xbin/agent/prefs`, which xbind says in its state, `delegation.idleCompact`, read before every model call and before a session's rest is judged, at most a second old), `agent` (this backend's own `/ws/prefs idleCompact`, set through that route before the preference was), `config`, or `default` (six hours). A model's `private` and `where` ("hosted" \| "your organisation's own server") are there only when xbind says: the connector's list for that model, or the connection view of a session of theirs that is on it. `quota` is the stopping quota a model call last met (below) |
+| `GET /ws/state` | `{user, mode, delegation: {workspace, paused, pausedAt?, adminChanges, canAdminChanges, idleCompact?} \| delegationError, models: {default, models: [{id, name, upstream?, private?, where?, window?, windowFrom?}]}, quota?, idleCompact: {after, afterMs, from}}` — read-only: pausing is xbind's (`pausedAt`: RFC 3339, while paused). `idleCompact` is when a session that has rested is compacted, as this backend follows it (D327): `after` the value as written (`"6h"`, `"90m"`, `"off"`), `afterMs` it in milliseconds (0: never), `from` whose it is — `xbin` (the person's preference in xbin: their `idleCompact` of xbind's `/api/xbin/agent/prefs`, which xbind says in its state, `delegation.idleCompact`, read before every model call and before a session's rest is judged, at most a second old), `agent` (this backend's own `/ws/prefs idleCompact`, set through that route before the preference was), `config`, or `default` (six hours). A model's `private` and `where` ("hosted" \| "your organisation's own server") are there only when xbind says: the connector's list for that model, or the connection view of a session of theirs that is on it. A model's `window` (tokens) and `windowFrom` — `listed`, `admin`, `assumed` (its provider doesn't list one), `unknown` (its provider's list not read yet) — are what the model picker shows on each row (D332). `quota` is the stopping quota a model call last met (below) |
 | `GET /ws/sessions` | `{sessions: [{id, name, main, model, scope, handle, connection, summary, tainted, web, reach, status, waiting?, ask?, held?, archivedAt, agents, requests}]}`, Main first. `web`: the conversation has read the web; `reach`: `{web, search, mcp}`, each `{state: on \| asks \| off, why?, code?, orgs?}` — xbind's answer for the session's handle (§The web, below). `connection.model` is the session's model as xbind names it: `{upstream, model, private}`. `ask` is the question it waits on, in fields (below). `tainted` is the conversation's own record of the orgs whose data it holds. `held` — `{code, model, orgs, reason, atMs, offer: {model?, newSession: {model}}}` — says the session can't go on on its model; `offer.model` is the model it was on, where its model is a name (the agent role's) that now resolves to another. `id` is the conversation: its transcript is `GET /runs/{id}/view` and `/stream` |
 | `POST /ws/sessions` | `{main: true}`, or `{name?, scope?, model?, from?}` (`from`: copy that session's scope and model; no name: named from its first request) → `{session}` |
 | `PATCH /ws/sessions/{id}` | `{name?, archived?, scope? ({orgs, tiles} or null: everything allowed), model?}` → `{session}`; `409` for Main's archive, a model change while it works, and `model_taint` (with `held: true` and the held fields when the session is held and the call needed its handle) |
 | `DELETE /ws/sessions/{id}` | not Main. Closes the handle and withdraws its pending requests; tile agents it started keep running, as their person's |
-| `GET /ws/sessions/{id}/connection?whatIf=<model>` | `{connection: {counts, orgs: [{id, name, kind, state, reason?, tiles, connected}]}, summary, model, handle, budget?}`; `budget` `{tokens, window, setting, known?}`: how much of the conversation its model is sent again with each call — the workspace's context budget (`contextBudget` of xbind's `GET /delegate/state`) under the model's window (D246; absent from an xbind before it), which the scope panel says under the model; `known: false` (and `tokens` 0) while the model's window isn't known yet — its provider's list couldn't be read — when nothing is folded for size (D329); with `whatIf` also `whatIf: {model, connects, disconnects, counts, summary, allowed, taintedOrgs}` and, when not allowed, `offer: {newSession: {model}}`. Totals and org-level reasons only: the page reads the tiles' names from xbind itself (`GET /api/xbin/agents/connection?session=<handle>`) |
+| `GET /ws/sessions/{id}/connection?whatIf=<model>` | `{connection: {counts, orgs: [{id, name, kind, state, reason?, tiles, connected}]}, summary, model, handle, budget?}`; `budget` `{tokens, from, window, windowFrom, inUse, overheadTokens, setting?, known?, assumed?}`: how much of the conversation its model is sent again with each call — the workspace's context budget (`contextBudget` of xbind's `GET /delegate/state`, `setting`, absent from an xbind before it) under the model's window (D246), the numbers compaction is judged by (D332): `tokens` the budget, `from` where it comes from (the compaction step's `budgetFrom`), `window` and `windowFrom` (`listed`, `admin`, `assumed`, `unknown`, as on the step), `inUse` the prompt's size now (the provider's count of the latest call, else the estimate), `overheadTokens` its fixed part; `assumed: true` when the window isn't listed and the budget is assumed; `known: false` (and `tokens` 0) while the model's window isn't known yet — its provider's list couldn't be read — when nothing is folded for size (D329). The strip shows `inUse` of `tokens` beside the model and the scope panel says all of it; the page reads it again after a run changes; with `whatIf` also `whatIf: {model, connects, disconnects, counts, summary, allowed, taintedOrgs}` and, when not allowed, `offer: {newSession: {model}}`. Totals and org-level reasons only: the page reads the tiles' names from xbind itself (`GET /api/xbin/agents/connection?session=<handle>`) |
 | `GET /ws/sessions/{id}/cards` | `{requests: [{id, kind: call\|session\|template\|changeset\|web\|mcp\|message\|end, ref, callId?, tile, title, method, path, brief, state, outcome, createdMs, decidedMs, expiresMs?, grant?, grantUntilMs?, by?, via?, resultStatus?, result?, replaces?, replacedBy?, dismissedMs?}], agents: [{id, session, tile, harness, mode, asks, brief?, request?, callId?, status, waits, waiting, last, turn, held, startedMs, updatedMs, endedBy?, endedMs?}], briefs: [{id, callId?, tile, goal, doneWhen, leaveAlone, checkBy, state, edited}], plan: [{text, kind: reads\|asks, state}], refusals: [{id, callId, tool, kind, reason, tile, createdMs}], ask?}` — the fields are described under "In fields" below. `ref` is xbind's request id: what its approval chrome is opened with. `session` is xbind's session id: what `open({session})` takes. A run event for the session says the cards changed |
 | `POST /ws/sessions/{id}/requests/{rid}/dismiss` | the person's **Dismiss** on a decided request's card that kept a failure mark (a plan with a line not applied) → `{id, dismissedMs}`: its `dismissedMs` from then on, on every device. Once — a second dismiss keeps the first time. `409` with words for a request that still waits for the person (`pending`, `proposed`, `retry`: it is denied, or withdrawn by the agent, not dismissed) or is still carried out (`approved`, `running`, `applying`); `404` for another session's or no such request. The time is this backend's alone: the model is told nothing, and xbind's request and change set stay as they were. A run event for the session says the cards changed |
 | `PUT /ws/sessions/{id}/briefs/{bid}` | `{goal?, doneWhen?, leaveAlone?, checkBy?, harness?}`: the person's edit of the brief's text. A request already filed for the old brief is filed again as its replacement (xbind's `replaces`, D265: the old one withdrawn in the same step, never both waiting), on the same row. `harness` (a coding agent among what the tile allows; 409 otherwise, `""` xbind's default again) is kept for an older page: the page no longer offers it — the person picks the coding agent, model and mode on xbin's approval (D250), and a pick is never an edit (`edited` is the text's alone) |

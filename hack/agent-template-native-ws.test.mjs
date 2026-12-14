@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
 import { fullCaps } from '../web/xb/vocab.js';
 import { SESSIONS, FULL, EMPTY, CONVERSATION, CARDS, msg, call, fresh, now as NOW } from '../builtin-templates/agent/test/ws-stub.mjs';
-import { W, refusalCard } from '../builtin-templates/agent/ws/words.js';
+import { W, refusalCard, summarisedLine, compactedFrom } from '../builtin-templates/agent/ws/words.js';
 import { VIEWS, openView } from '../builtin-templates/agent/ws/dock.js';
 import { PAGE_VIEWS } from '../web/agent-chrome-words.js';
 
@@ -633,7 +633,7 @@ test('what waits docks above the composer: the oldest by xbind\'s id, how many m
 // a session compacted for idleness (the page's own D322 seed, test/ws-page.mjs): the first turns summarised (a plan, a
 // tile agent's start and its agent, a call that still waits, a question answered), ~60 messages kept, the compaction's
 // line and the person's return
-function compactedSeed({ unanswered = false } = {}) {
+function compactedSeed({ unanswered = false, detail = null } = {}) {
   const sec0 = Math.floor(NOW / 1000) - 40000;
   const m = (id, role, content, extra = {}) => ({ id, runId: 1, seq: id, role, content, created: sec0 + id * 10, ...extra });
   const ms = (id) => (sec0 + id * 10) * 1000 + 500;
@@ -659,7 +659,7 @@ function compactedSeed({ unanswered = false } = {}) {
   kept.push(m(76, 'assistant', 'It is built, and its page looks right.'));
   const back = Math.floor(NOW / 1000) - 60;
   const newest = [m(78, 'user', 'where were we?', { created: back }), m(79, 'assistant', 'On the bookkeeping tile: it is built; the company name waits for your approval.', { created: back + 5 })];
-  const step = { id: 5, runId: 1, seq: 4, kind: 'compaction', detail: JSON.stringify({ messages: 14, reason: 'idle', idleMs: 9 * 3600e3 + 20 * 60e3, seq: 76 }), created: back - 2 };
+  const step = { id: 5, runId: 1, seq: 4, kind: 'compaction', detail: JSON.stringify(detail || { messages: 14, reason: 'idle', idleMs: 9 * 3600e3 + 20 * 60e3, seq: 76 }), created: back - 2 };
   const summary = { step: 5, id: 1, uptoSeq: 14, messages: 14, at: back - 2, text: '**What was asked.** A bookkeeping tile, and its company name set (#1).\n\n- The plan was shown and the person said go ahead (#4).' };
   const cards = { refusals: [], briefs: [],
     plan: [{ text: 'Create the bookkeeping tile', kind: 'asks', state: 'done' }, { text: 'Set the company name', kind: 'asks', state: 'done' }],
@@ -670,7 +670,7 @@ function compactedSeed({ unanswered = false } = {}) {
   return seedOf({ sessions: fresh(SESSIONS).slice(0, 1).map((s) => ({ ...s, status: 'idle', agents: 0, requests: 1 })),
     views: { 1: { messages: [...summarised, ...kept, ...newest], steps: [step], summaries: [summary] } }, cards: { 1: cards } });
 }
-const LINE = 'Earlier turns were summarised after 9 hours without activity. Your agent now works from a summary of the dimmed turns above.';
+const LINE = 'Earlier turns were summarised after 9 hours without activity. Set when this happens in Preferences: Summarise a conversation after it has rested. Your agent now works from a summary of the dimmed turns above.';
 // the transcript's loader, fired until the person's first message is held (as a reader scrolling up)
 const upTo = (text, n = 6) => Array.from({ length: n }, () => [{ event: { k: { t: 'transcript' }, type: 'more', payload: {} } }, { wait: 200 }]).flat();
 
@@ -754,6 +754,31 @@ test('D324: an app that draws muted rows but not its own cards quiet (request re
   assert.ok(all(t.root, { t: 'request' }).every((n) => !('muted' in n.p)), 'no request carries muted: its tree validates');
 });
 
+// D332: the line says why, in the web's words (ws/words.js) — the budget with its figures written into the line (the
+// step draws text alone), the budget's sentence folded with the summary; a budget that leaves no room; a person's
+// request; and an app that draws no muted row says the same first sentences, the budget behind a fold of its own
+test('D332: the compaction\'s line says why, as the web says it', async () => {
+  const budget = { messages: 14, reason: 'budget', budget: 26214, promptTokens: 33027, budgetFrom: 'the workspace\'s setting (1000000), under flash\'s 32768-token window less 64000', window: 32768, windowFrom: 'listed', overheadTokens: 31000, tight: true, seq: 76 };
+  const r = await run(compactedSeed({ detail: budget }), [{ snapshot: 'opened' }, { event: { k: { t: 'toolcard', p: { title: W.showSummary } }, type: 'toggle', payload: { open: true } } }, { snapshot: 'summary' }]);
+  const line = summarisedLine(budget, { figures: true });
+  assert.equal(line, 'Earlier turns were summarised: this model’s window leaves no room beyond your agent’s own instructions, so nearly every turn is (33k in use, budget 26k). Switch this session to a model with a larger window. Your agent now works from a summary of the dimmed turns above.');
+  assert.ok(find(r.snapshots.opened, { t: 'step', p: { text: line } }), 'the line: why, the figures, what to do, what it means for the reader');
+  const open = json(find(r.snapshots.summary, { t: 'toolcard', p: { title: W.hideSummary } }));
+  assert.ok(open.includes(compactedFrom(budget)) && open.includes('What was asked'), 'the fold: the budget\'s sentence, then the summary');
+  const asked = { messages: 14, reason: 'asked', budget: 0, seq: 76 };
+  const r2 = await run(compactedSeed({ detail: asked }), [{ snapshot: 'opened' }]);
+  assert.ok(find(r2.snapshots.opened, { t: 'step', p: { text: 'Earlier turns were summarised because you asked. Your agent now works from a summary of the dimmed turns above.' } }), 'a person\'s request');
+  const old = app();
+  Object.assign(old.prims, { message: 1, thinking: 1, toolcard: 1, card: 1 });
+  const r3 = await run(compactedSeed({ detail: { ...budget, tight: false } }), upTo('Make me'), { caps: old });
+  assert.ok(find(r3.tree, { t: 'step', p: { text: 'Earlier turns were summarised when the conversation reached its context budget (33k in use, budget 26k)' } }), 'an older app: why and the figures');
+  assert.ok(find(r3.tree, { t: 'toolcard', p: { title: W.showBudget } }), '…and the budget\'s sentence behind a fold of its own');
+  const pre = { messages: 14, budget: 32000, budgetFrom: 'default', promptTokens: 40000, seq: 76 }; // a step from before D332
+  const r4 = await run(compactedSeed({ detail: pre }), [{ snapshot: 'opened' }]);
+  assert.ok(find(r4.snapshots.opened, { t: 'step', p: { text: 'Earlier turns were summarised. Your agent now works from a summary of the dimmed turns above.' } }), 'an old step: the words it had');
+  assert.equal(find(r4.snapshots.opened, { t: 'toolcard', p: { title: W.showBudget } }), null, '…and no fold of a budget it never said');
+});
+
 test('D324: an app that draws no muted row gets today\'s view — the summarised turns not kept, the line as before', async () => {
   const old = app();
   Object.assign(old.prims, { message: 1, thinking: 1, toolcard: 1, card: 1 });
@@ -761,7 +786,7 @@ test('D324: an app that draws no muted row gets today\'s view — the summarised
   assert.ok(sent(r, 'GET', /\/runs\/1\/view/).every((c) => !/compacted=1/.test(c.url)), 'not asked for');
   assert.ok(!json(r.tree).includes('"muted":'), 'no muted prop anywhere: its tree validates');
   assert.ok(!json(r.tree).includes('"live":"'), 'no live mark either');
-  assert.ok(find(r.tree, { t: 'step', p: { text: 'Earlier turns were summarised after 9 hours without activity' } }), 'the line as it was');
+  assert.ok(find(r.tree, { t: 'step', p: { text: 'Earlier turns were summarised after 9 hours without activity. Set when this happens in Preferences: Summarise a conversation after it has rested' } }), 'the line as it was, and where its time is set (D332)');
   assert.equal(find(r.tree, { t: 'toolcard', p: { title: W.showSummary } }), null);
   assert.ok(!all(r.tree.root, { t: 'message' }).some((n) => /bookkeeping tile, and set/.test(n.p.text || '')), 'the summarised turns are not shown, as before');
 });

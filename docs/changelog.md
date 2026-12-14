@@ -12,6 +12,40 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-14
 
+- workspace agent, LLM connector: **a conversation on a large model is no
+  longer summarised every other message, and the agent says why it
+  summarises and what context it has** (D332). On a 1 048 576-token model
+  behind a relay that rate-limited its model list, the agent took "the
+  list couldn't be read" for "no window", fell back to 32 000 tokens —
+  less than its own ~31 000-token prompt — and folded a turn at every
+  turn. Now: the connector keeps an upstream's last good model list while
+  its refreshes fail (`upstream_errors` still says so), marks a model it
+  never read `described: false` and names such upstreams in
+  `upstreams_not_read` (`GET /api/xbin/llm/v1/models`), says every model's
+  window as `contextWindow` with `contextWindowFrom: "upstream" | "admin"`,
+  and takes an admin's window per upstream (`windows`, keyed like prices:
+  `PUT /api/xbin/llm/upstreams/<name> {windows: {<model>: <tokens> |
+  null}}`, `bx llm upstream set --window`, the provider's editor on
+  `/xbin/llm`, whose *models…* — formerly *reasoning…* — shows each
+  model's window and its source) — [llm.md](/docs/llm.md) §Context
+  windows. The agent folds nothing for size while a window isn't known
+  yet, and for a window its provider doesn't list assumes 32 000 tokens or
+  its own prompt plus 24 000 of conversation, whichever is more (a known
+  window is never raised; a small local model whose server lists no window
+  may now overflow where it used to summarise every turn — set its window).
+  The compaction line says why — the context budget (with what was in use
+  and the budget as figures), a rest (and that Preferences sets when),
+  "because you asked", or a window that leaves no room beyond the agent's
+  own instructions — with the budget's sentence under **Show the summary**;
+  the scope chip shows the context beside the model ("31k of 985k"), the
+  scope panel the window and where it is from, the model picker each
+  model's window; the app the same. The template's `compaction` step gains
+  `reason` (`budget` | `idle` | `asked`), `window`, `windowFrom`,
+  `overheadTokens`, `tight`; `GET /ws/sessions/{id}/connection`'s `budget`
+  gains `from`, `windowFrom`, `inUse`, `overheadTokens`, `assumed`, and
+  `GET /ws/state`'s models `window`, `windowFrom` (the template's
+  `API.md`). Older steps keep their words.
+
 - iOS app: **`clear` in a terminal leaves its prompt in view** (D331). In
   a terminal with output above the screen, `clear` (or anything that
   erases the scrollback, `ESC [ 3 J`) left the app's terminal scrolled

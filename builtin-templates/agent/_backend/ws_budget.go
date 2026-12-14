@@ -5,8 +5,11 @@
 // min(setting, what the model's window allows) — the larger of the rule
 // before the setting (compact.go's budgetForWindow: 60 % of the window, at
 // least 32 000, never above 80 % of it) and the window less a margin of
-// 64 000 tokens; 32 000 for a window its provider doesn't say, as before —
-// and none while it isn't known yet (compact.go's tokenBudget). The margin:
+// 64 000 tokens, a window an admin set in the LLM connector alike; for a
+// window its provider doesn't list, the assumed budget under the setting
+// (compact.go's budget: 32 000, or the agent's own prompt and 24 000 of
+// conversation where that is more; D332) — and none while the window isn't
+// known yet. The margin:
 // compaction is judged before each model call from the size the provider
 // reported for the previous one, so the next call carries one step's
 // growth — the reply and its tools' results, each capped at a few thousand
@@ -45,7 +48,8 @@ func wsBudgetSetting() int {
 }
 
 // wsEffectiveBudget is what a conversation keeps under setting on a model
-// whose window is window tokens (0: unknown).
+// whose window is window tokens (0: not listed — before the assumed budget
+// is raised to fit the agent's own prompt, compact.go's budget).
 func wsEffectiveBudget(setting, window int) int {
 	if window <= 0 {
 		return min(setting, budgetFloor)
@@ -54,13 +58,11 @@ func wsEffectiveBudget(setting, window int) int {
 }
 
 // wsBudgetFrom says where a workspace agent's budget came from, for the
-// compaction's journal (window -1: not known yet — none, for now).
-func wsBudgetFrom(setting, window int, model string) string {
-	if window < 0 {
+// compaction's journal, on a window that is known or not known yet (an
+// assumed budget's words are compact.go's assumedFrom).
+func wsBudgetFrom(setting int, w windowFact, model string) string {
+	if !w.known() {
 		return fmt.Sprintf("the workspace's setting (%d), under %s's window, which isn't known yet — its provider's model list couldn't be read just now — so nothing is compacted for size until it is", setting, bareModel(model))
 	}
-	if window == 0 {
-		return fmt.Sprintf("the workspace's setting (%d), under %s's window, which its provider doesn't say", setting, bareModel(model))
-	}
-	return fmt.Sprintf("the workspace's setting (%d), under %s's %d-token window less %d", setting, bareModel(model), window, wsBudgetMargin)
+	return fmt.Sprintf("the workspace's setting (%d), under %s's %d-token window%s less %d", setting, bareModel(model), w.Tokens, windowWho(w), wsBudgetMargin)
 }

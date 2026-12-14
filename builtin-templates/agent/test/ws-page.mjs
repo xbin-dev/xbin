@@ -550,19 +550,25 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
       steps: [{ id: 1, runId: 1, seq: 0, kind: 'compaction', detail: JSON.stringify({ messages: 40, reason: 'idle', idleMs: 9 * 3600e3 + 20 * 60e3, seq: 41 }), created: sec - 40 }] },
     2: { messages: [msg(1, 'user', 'close the month', { runId: 2, created: sec - 30 }), msg(2, 'assistant', 'Done.', { runId: 2, created: sec - 20 })],
       steps: [{ id: 2, runId: 2, seq: 0, kind: 'compaction', detail: JSON.stringify({ messages: 12, budget: 32000 }), created: sec - 40 },
-        { id: 3, runId: 2, seq: 1, kind: 'idle', detail: JSON.stringify({ reason: 'small', seq: 3, idleMs: 7 * 3600e3 }), created: sec - 10 }] },
+        { id: 3, runId: 2, seq: 1, kind: 'idle', detail: JSON.stringify({ reason: 'small', seq: 3, idleMs: 7 * 3600e3 }), created: sec - 10 },
+        // D332: the budget's, saying why with its figures, the budget's sentence folded behind the line
+        { id: 4, runId: 2, seq: 2, kind: 'compaction', detail: JSON.stringify({ masked: 3, reason: 'budget', budget: 55000, promptTokens: 56210, window: 0, windowFrom: 'assumed', overheadTokens: 31000,
+          budgetFrom: 'an assumed 55000 — flash\'s provider doesn\'t list its window, so it keeps the agent\'s own instructions and tools (31000 tokens) and 24000 of conversation (an admin can set the window in the LLM connector)' }), created: sec - 5 }] },
   };
   const { ctx, page, errors } = await openWs(browser, { sessions: fresh(SESSIONS), full: FULL, empty: EMPTY, views, cards: {} });
   const opened = async () => (await calls(page, 'PUT', /\/ws\/prefs$/)).map((c) => JSON.parse(c.body)).filter((b) => 'lastSession' in b).map((b) => b.lastSession);
   const lines = () => page.$$eval('.wsp-main .bxc-row', (rows) => rows.map((r) => r.innerText.replace(/\s+/g, ' ').trim()).filter((t) => /summarised|small/i.test(t)));
-  ok('an idle compaction says after how long, rounded to hours, and what it means for the reader (D322)', (await lines()).join('|') === 'Earlier turns were summarised after 9 hours without activity. Your agent now works from a summary of the dimmed turns above.', JSON.stringify(await lines()));
+  ok('an idle compaction says after how long, rounded to hours, and what it means for the reader (D322)', (await lines()).join('|') === 'Earlier turns were summarised after 9 hours without activity. Set when this happens in Preferences: Summarise a conversation after it has rested. Your agent now works from a summary of the dimmed turns above.', JSON.stringify(await lines()));
   ok('…and the session the page opened is said once (PUT /ws/prefs {lastSession})', JSON.stringify(await opened()) === '[1]', JSON.stringify(await opened()));
   await page.click('.wsp-sess');
   await page.click('.wsp-srow[data-session="2"] button');
   await until(async () => (await page.evaluate(() => window.wsAgentPage.testApi().sel)) === 2);
   await until(async () => (await opened()).length === 2);
   ok('picking another session says it once more', JSON.stringify(await opened()) === '[1,2]', JSON.stringify(await opened()));
-  ok('a compaction of the budget\'s says today\'s line, and the journal\'s idle skip draws nothing', await until(async () => (await lines()).join('|') === 'Earlier turns were summarised. Your agent now works from a summary of the dimmed turns above.'), JSON.stringify(await lines()));
+  ok('a compaction of the budget\'s from before D332 says today\'s line, one of D332 says why, and the journal\'s idle skip draws nothing', await until(async () => (await lines()).join('|') === 'Earlier turns were summarised. Your agent now works from a summary of the dimmed turns above.|Earlier turns were summarised when the conversation reached its context budget 56k in use budget 55k Show the budget'), JSON.stringify(await lines()));
+  ok('…its figures each their own element (D332)', (await page.$$eval('[data-compaction="4"] [data-fig]', (f) => f.map((x) => x.textContent))).join('|') === '56k in use|budget 55k');
+  await page.click('[data-compaction="4"] .wsp-sumb');
+  ok('…and the budget\'s sentence one disclosure away', await until(async () => /^Budget: an assumed 55000 — flash's provider doesn't list its window/.test(await text(page, '[data-compaction="4"] [data-from]'))), await text(page, '[data-compaction="4"] [data-from]'));
   ok('no page errors (idle compaction)', errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
@@ -626,7 +632,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const reads = await calls(page, 'GET', /\/runs\/1\/view/);
   ok('the page asks for the summarised turns too (compacted=1), a page at a time', reads.length >= 1 && reads.every((c) => /[?&]limit=50/.test(c.url) && /[?&]compacted=1/.test(c.url)), JSON.stringify(reads.map((c) => c.url)));
   const line = await page.$eval('.wsp-compacted', (e) => ({ t: e.querySelector('.wsp-cl > span').textContent, btn: e.querySelector('.wsp-sumb').textContent.trim(), exp: e.querySelector('.wsp-sumb').getAttribute('aria-expanded'), dim: !!e.closest('.wsp-sum') }));
-  ok('opened: the line says after how long, and that the agent works from a summary of what is dimmed above', line.t === 'Earlier turns were summarised after 9 hours without activity. Your agent now works from a summary of the dimmed turns above.' && !line.dim, JSON.stringify(line));
+  ok('opened: the line says after how long, and that the agent works from a summary of what is dimmed above', line.t === 'Earlier turns were summarised after 9 hours without activity. Set when this happens in Preferences: Summarise a conversation after it has rested. Your agent now works from a summary of the dimmed turns above.' && !line.dim, JSON.stringify(line));
   ok('…with "Show the summary" beside it, folded', line.btn === 'Show the summary' && line.exp === 'false' && !(await page.$('.wsp-summary')), JSON.stringify(line));
   const atEnd = await page.evaluate(() => { const m = document.querySelector('.wsp-main'); return m.scrollHeight - m.scrollTop - m.clientHeight < 4; });
   ok('…at the bottom, the newest turn after the line; "load earlier" offered; nothing dimmed yet', atEnd && !!(await page.$('.wsp-earlier button')) && !(await page.$('.wsp-sum'))

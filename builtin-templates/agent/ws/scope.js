@@ -7,23 +7,28 @@
 // (the backend's counts, xbind's full view for the names); the model is in
 // ws/scope-model.js.
 import { html, nothing } from '/vendor/lit-all.min.js';
-import { chipWords, short, W } from './words.js';
+import { budgetWords, chipWords, contextChip, short, tok, windowWords, W } from './words.js';
+
+export { budgetWords }; // (its words are words.js's, shared with the app's view: D332)
 import { STATES, tree, staged } from './scope-model.js';
 
 const icon = (name) => (name ? html`<bx-icon name=${name} aria-hidden="true"></bx-icon>` : nothing);
 
 /**
- * chipView(c, act): the chip — {counts, model, private, narrow, open} —
- * one button: "Scope: 14 tiles in 3 orgs connected, 6 not connected.
- * Model big."
+ * chipView(c, act): the chip — {counts, model, private, narrow, open,
+ * budget} — one button: "Scope: 14 tiles in 3 orgs connected, 6 not
+ * connected. Model big." — and, beside the model, the context: tokens in use
+ * of the budget ("31k of 984k"; D332), its title the whole of it.
  */
 export function chipView(c, act) {
   const w = chipWords(c.counts, c.model, c.narrow, c.private, c.reach);
-  return html`<button class="wsp-chip ${c.open ? 'on' : ''}" aria-label=${w.label} aria-haspopup="dialog" aria-expanded=${c.open ? 'true' : 'false'}
+  const ctx = contextChip(c.budget);
+  return html`<button class="wsp-chip ${c.open ? 'on' : ''}" aria-label=${ctx ? `${w.label} ${ctx.title}` : w.label} aria-haspopup="dialog" aria-expanded=${c.open ? 'true' : 'false'}
       title=${[w.summary || w.label, w.netTitle].filter(Boolean).join(' ')} @click=${() => act.toggle()}>
     <span class="seg">${icon('plug')}${w.conn}</span>${w.not ? html`<span class="seg">${icon('lock')}${w.not}</span>` : nothing}
     ${w.net ? html`<span class="seg net" data-net>${icon('globe')}${w.net}</span>` : nothing}
-    <span class="seg model">${w.model || 'no model'}${icon('chevron-down')}</span></button>`;
+    <span class="seg model">${w.model || 'no model'}${ctx ? nothing : icon('chevron-down')}</span>
+    ${ctx ? html`<span class="seg ctx ${ctx.tone}" data-context title=${ctx.title}>${ctx.text}${icon('chevron-down')}</span>` : nothing}</button>`;
 }
 
 /**
@@ -44,7 +49,7 @@ export function panelView(s, act) {
       html`<div class="wsp-total"><b>${n || 0}</b><span>${icon(g)}${w}</span></div>`)}</div>
     <div class="wsp-modelrow"><span class="wsc-muted">Model</span> <b>${short(s.model) || 'none'}</b> <span class="wsc-muted">${s.private ? 'private' : s.full && s.full.model ? 'not private' : ''}</span>
       <span class="grow"></span><button @click=${() => act.models()}>Change…</button></div>
-    ${s.budget ? html`<div class="wsc-muted wsp-budget" data-budget>${budgetWords(s.budget)}</div>` : nothing}
+    ${s.budget ? contextRows(s.budget) : nothing}
     ${s.err ? html`<div class="wsc-err" role="alert">${s.err}</div>` : nothing}
     ${s.full ? html`
       <div class="wsp-filter" role="group" aria-label="show">
@@ -98,13 +103,16 @@ function tileRow(t, act) {
   </div>`;
 }
 
-/** budgetWords(b): what the conversation keeps, from the backend's {tokens, window, setting, known?} (D246) — never a spend limit. */
-export function budgetWords(b) {
-  const n = (x) => Number(x || 0).toLocaleString('en-US');
-  // known: false — the model's window isn't learned yet (its provider's list couldn't be read): nothing is folded for size meanwhile (D329)
-  if (b.known === false) return `Keeps all of this conversation for now — this model's window isn't known yet (its provider's model list couldn't be read just now), so nothing is folded away for size until it is. The workspace's setting is ${n(b.setting)}.`;
-  const win = b.window ? `this model's window is ${n(b.window)} tokens` : 'its provider doesn’t say this model’s window';
-  return `Keeps up to ${n(b.tokens)} tokens of this conversation — the workspace's setting is ${n(b.setting)}, and ${win}. Older parts are folded away past that.`;
+/**
+ * contextRows(b): the panel's context, under the model (D246, D332): what is in use of the budget, the model's window
+ * and where xbin has it from — each its own row of separate elements — then the budget's sentence.
+ */
+function contextRows(b) {
+  const win = windowWords(b);
+  return html`${b.inUse != null ? html`<div class="wsp-modelrow wsp-ctxrow" data-ctx><span class="wsc-muted">Context</span> <b>${tok(b.inUse)}</b> <span class="wsc-muted">in use</span>
+      ${b.known !== false && b.tokens > 0 ? html`<span class="wsc-muted">of</span> <b>${tok(b.tokens)}</b> <span class="wsc-muted">${b.windowFrom === 'assumed' ? 'assumed budget' : 'budget'}</span>` : nothing}</div>` : nothing}
+    ${win ? html`<div class="wsp-modelrow wsp-ctxrow" data-window><span class="wsc-muted">Window</span> <span>${win}</span></div>` : nothing}
+    <div class="wsc-muted wsp-budget" data-budget>${budgetWords(b)}</div>`;
 }
 
 // ---- the model -----------------------------------------------------------------------------
@@ -118,7 +126,8 @@ function modelsView(s, act) {
       <input type="radio" name="wsp-model" .checked=${s.pick === m.id} @change=${() => act.pick(m.id)}>
       <span><b>${m.name || short(m.id)}</b>${m.id === s.model ? html` <span class="wsc-muted">current</span>` : nothing}
         ${m.private ? html` <span class="wsp-tag ok">${icon('lock')}private</span>` : nothing}
-        ${m.where || m.upstream ? html`<span class="wsc-muted wsp-where">${m.where || m.upstream}</span>` : nothing}</span></label>`)}
+        ${m.where || m.upstream ? html`<span class="wsc-muted wsp-where">${m.where || m.upstream}</span>` : nothing}</span>
+      ${m.windowFrom ? html`<span class="wsp-win ${m.windowFrom}" data-window=${m.windowFrom} title=${`Window: ${windowWords(m)}`}>${m.window > 0 ? tok(m.window) : m.windowFrom === 'unknown' ? 'window not known yet' : 'window not listed'}</span>` : nothing}</label>`)}
       ${list.length ? nothing : html`<div class="wsc-muted wsp-pad">No other model is open to you.</div>`}</div>
     ${s.pick && s.pick !== s.model ? (w ? html`<div class="wsp-whatif" role="status">
         <div class="wsp-wh">${icon('plug')}If you switch to ${short(w.model || s.pick)}${w.private ? html` <span class="wsp-tag ok">${icon('lock')}private</span>` : nothing}</div>

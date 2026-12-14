@@ -40,7 +40,7 @@ func TestWsContextBudget(t *testing.T) {
 	t.Cleanup(func() { wsBudgetSet.Store(0) })
 	wsBudgetSet.Store(0)
 	e := &Engine{ag: &Agent{noGateway: true}}
-	if got, why := e.tokenBudget(context.Background(), Config{}); got != budgetFloor || why != "default" {
+	if got, why := e.tokenBudget(context.Background(), Config{}); got != budgetFloor || why != assumedFrom("", budgetFloor, 0) {
 		t.Fatalf("no setting from xbind (an older one): %d %q", got, why)
 	}
 	fx.x.mu.Lock()
@@ -56,12 +56,16 @@ func TestWsContextBudget(t *testing.T) {
 	}
 	var conn struct {
 		Budget struct {
-			Tokens, Window, Setting int
-			Known                   *bool
+			Tokens, Window, Setting, InUse, OverheadTokens int
+			WindowFrom, From                               string
+			Known                                          *bool
 		} `json:"budget"`
 	}
+	fx.ag.noGateway = false // the view reads the provider's list (nothing else here calls out)
+	t.Cleanup(func() { fx.ag.noGateway = true })
 	fx.json(t, fx.call(t, wsAlice, "GET", fmt.Sprintf("/ws/sessions/%d/connection", s.Run), nil), 200, &conn)
-	if conn.Budget.Setting != 150_000 || conn.Budget.Tokens != 78_643 || conn.Budget.Window != 131_072 || conn.Budget.Known != nil {
+	if b := conn.Budget; b.Setting != 150_000 || b.Tokens != 78_643 || b.Window != 131_072 || b.Known != nil || b.WindowFrom != windowListed ||
+		b.InUse <= 0 || !strings.Contains(b.From, "131072-token window less 64000") {
 		t.Errorf("the scope panel's line: %+v", conn.Budget)
 	}
 	// a window not learned yet (its provider's list fails, and nothing was learned before): no budget — and the
@@ -70,7 +74,7 @@ func TestWsContextBudget(t *testing.T) {
 	prov.mode.Store(windowFails)
 	conn.Budget.Known = nil
 	fx.json(t, fx.call(t, wsAlice, "GET", fmt.Sprintf("/ws/sessions/%d/connection", s.Run), nil), 200, &conn)
-	if conn.Budget.Tokens != 0 || conn.Budget.Known == nil || *conn.Budget.Known {
+	if conn.Budget.Tokens != 0 || conn.Budget.Known == nil || *conn.Budget.Known || conn.Budget.WindowFrom != windowUnknown {
 		t.Errorf("the scope panel's line while the window isn't known: %+v", conn.Budget)
 	}
 	if got, why := (&Engine{ag: &Agent{}}).tokenBudget(context.Background(), Config{Model: s.Model}); got != 0 || !strings.Contains(why, "isn't known yet") || strings.Contains(why, "doesn't say") {
@@ -129,16 +133,16 @@ func TestBudgetWindowNotLearnedYet(t *testing.T) {
 		}
 	}
 
-	// a provider that answers and doesn't say: today's rule, as before
+	// a provider that answers and doesn't say: today's rule for a small prompt, as before (D332: an assumed budget)
 	dropCatalog()
 	prov.mode.Store(windowBare)
-	if got, why := e.tokenBudget(context.Background(), cfg); got != budgetFloor || why != "default" {
+	if got, why := e.tokenBudget(context.Background(), cfg); got != budgetFloor || why != assumedFrom(model, budgetFloor, 0) {
 		t.Fatalf("a provider that doesn't say the window: %d %q", got, why)
 	}
 	// …and one with no list for us at all (its own answer, a 404): the same
 	dropCatalog()
 	prov.mode.Store(windowNoList)
-	if got, why := e.tokenBudget(context.Background(), cfg); got != budgetFloor || why != "default" {
+	if got, why := e.tokenBudget(context.Background(), cfg); got != budgetFloor || why != assumedFrom(model, budgetFloor, 0) {
 		t.Fatalf("a provider with no model list: %d %q", got, why)
 	}
 
