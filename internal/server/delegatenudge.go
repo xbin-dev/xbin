@@ -58,7 +58,7 @@ const (
 	// nudgeResumes: at most this many resumes in a row, without a turn that
 	// ended well in between
 	nudgeResumes = 2
-	// nudgeErrMax bounds the error a resume quotes (runes)
+	// nudgeErrMax bounds the error a refusal quotes to the calling agent (runes); a preset quotes none
 	nudgeErrMax = 300
 )
 
@@ -67,27 +67,23 @@ func (s *Server) registerDelegateNudgeAPI() {
 }
 
 // nudgePreset is one preset: whether it is only for a session whose last
-// turn stopped with an error (and so carries that error), and its words.
+// turn stopped with an error, and its words — fixed: no part of them comes
+// from the caller, the session or its error.
 type nudgePreset struct {
 	afterError bool
-	words      func(errLine string) string
+	words      string
 }
 
 // nudgePresets is xbind's table of presets — the only words a preset sends.
 // A new one is a new row here, with its docs.
 var nudgePresets = map[string]nudgePreset{
-	// a turn that stopped with an error, at rest now: on from where it stopped
-	"resume": {afterError: true, words: func(e string) string {
-		said := "Your last turn stopped with an error."
-		if e != "" {
-			said = "Your last turn stopped with an error: «" + e + "»."
-		}
-		return said + " Its cause may be gone now. Continue the task from where you stopped. If the same error comes back, stop and say so."
-	}},
+	// a turn that stopped with an error, at rest now: on from where it stopped. The error is NOT quoted: an
+	// error's text can echo what somebody chose (a model's name, a path, a page a tool read), and a preset goes
+	// unasked only because nobody's words but xbin's are in it. The coding agent sees the error again if it comes
+	// back; its person and the workspace agent read it on the card.
+	"resume": {afterError: true, words: "Your last turn stopped with an error. Its cause may be gone now. Continue the task from where you stopped. If the same error comes back, stop and say so."},
 	// at rest (idle, or after an error): where it stands, changing nothing
-	"report": {words: func(string) string {
-		return "In a few lines, say what is done, what is left, and what stopped you, if anything. Change nothing for this."
-	}},
+	"report": {words: "In a few lines, say what is done, what is left, and what stopped you, if anything. Change nothing for this."},
 }
 
 // nudgePresetNames are the presets, in the order the docs name them.
@@ -184,12 +180,8 @@ func (s *Server) nudgeJudge(p auth.Principal, id string, b nudgeBody) (nudgeTarg
 	if why := s.sendRefusal(p, s.liveTarget(id, t.info)); why != "" { // what a message is held to beyond its approval (delegatesend.go)
 		return refuse(http.StatusForbidden, "taint", "nothing was sent: "+why)
 	}
-	errLine := ""
-	if preset.afterError {
-		errLine, _ = s.Term.AgentFailure(id, nudgeErrMax)
-	}
 	ok2, _ := s.Term.AgentTurnsOK(id)
-	return nudgeTarget{endTarget: t, preset: b.Preset, text: preset.words(errLine), okTurns: ok2}, nil
+	return nudgeTarget{endTarget: t, preset: b.Preset, text: preset.words, okTurns: ok2}, nil
 }
 
 func orWords(s, def string) string {

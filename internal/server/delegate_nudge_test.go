@@ -96,7 +96,7 @@ func TestDelegateNudgeResume(t *testing.T) {
 	if code, ref, _ := nudgeRefusalOf(t, w.do(w.full, "POST", "/api/xbin/term/sessions/"+id+"/prompt", `{"text":"carry on"}`, c)); code != 403 || ref != "mode" {
 		t.Fatalf("the agent's own message to a session that acts without asking: %d %s", code, ref)
 	}
-	want := "Your last turn stopped with an error: «rpc -32603: Internal error: this demo's request budget (300) is used up». Its cause may be gone now. " +
+	want := "Your last turn stopped with an error. Its cause may be gone now. " +
 		"Continue the task from where you stopped. If the same error comes back, stop and say so."
 	dry := w.nudge(c, id, `{"preset":"resume","dryRun":true}`)
 	var d struct {

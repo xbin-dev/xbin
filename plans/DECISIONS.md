@@ -4329,10 +4329,14 @@ here: cut from the old end, never reword.
     goes unasked. The body names the preset and nothing else
     (StrictDecode: any other key, a key in another case, a second preset
     are 400 `nudge-body`); the words are xbind's table's: `resume` ("Your
-    last turn stopped with an error: «<xbind's record: the error status's
-    detail, one line, plainLine, ≤ 300 runes>». Its cause may be gone now.
-    Continue the task from where you stopped. If the same error comes
-    back, stop and say so.") only after a turn that stopped with an error;
+    last turn stopped with an error. Its cause may be gone now. Continue
+    the task from where you stopped. If the same error comes back, stop
+    and say so.") only after a turn that stopped with an error — the
+    error is not quoted (review, 2026-12-14: the first build quoted
+    xbind's record of it, ≤ 300 runes; an error's text can echo what
+    somebody chose — a model's name the agent suggested at the start, a
+    path, a page a tool read — and the one reason a preset goes unasked is
+    that nobody's words but xbind's are in it);
     `report` ("In a few lines, say what is done, what is left, and what
     stopped you, if anything. Change nothing for this.") at rest. A new
     preset is a row of the table and its docs.

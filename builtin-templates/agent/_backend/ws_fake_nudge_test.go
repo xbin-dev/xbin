@@ -19,7 +19,8 @@ type fakeNudge struct {
 // fakeNudgeWords are xbind's presets, word for word.
 func fakeNudgeWords(preset, errLine string) string {
 	if preset == "resume" {
-		return "Your last turn stopped with an error: «" + errLine + "». Its cause may be gone now. Continue the task from where you stopped. If the same error comes back, stop and say so."
+		_ = errLine // (xbind quotes no error in a preset: its words are fixed)
+		return "Your last turn stopped with an error. Its cause may be gone now. Continue the task from where you stopped. If the same error comes back, stop and say so."
 	}
 	return "In a few lines, say what is done, what is left, and what stopped you, if anything. Change nothing for this."
 }

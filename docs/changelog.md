@@ -17,8 +17,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   the conversation says when a failure was resolved** (D334). `POST
   /api/xbin/delegate/term-sessions/<id>/nudge {preset: "resume" |
   "report"}` sends a tile agent the person's agent started one of xbind's
-  presets — "resume" only after a turn that stopped with an error, quoting
-  xbind's record of it; "report" asks where it stands — with no approval:
+  presets — "resume" only after a turn that stopped with an error (fixed
+  words: the error is not quoted); "report" asks where it stands — with no approval:
   nothing of the agent's goes ([protocol/delegation.md](/docs/protocol/delegation.md)
   §Sending a tile agent on with xbin's words). Refused while the session
   waits for its person, works, ended, isn't the agent's, or the person

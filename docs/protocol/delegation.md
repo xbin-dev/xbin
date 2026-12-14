@@ -680,11 +680,11 @@ POST /delegate/term-sessions/<id>/nudge  {preset: "resume" | "report",
   "nudge-body"}`, read one way only like every described body (D252). The
   words are xbind's own:
   - `resume` — only after a turn that stopped with an error: "Your last
-    turn stopped with an error: «*xbind's record of it*». Its cause may be
-    gone now. Continue the task from where you stopped. If the same error
-    comes back, stop and say so." The error is the one xbind recorded for
-    that turn (the session's status detail), on one line, nothing a reader
-    can't see, at most 300 characters.
+    turn stopped with an error. Its cause may be gone now. Continue the
+    task from where you stopped. If the same error comes back, stop and
+    say so." The error itself is not quoted: its text can echo what
+    somebody chose (a model's name, a path, a page a tool read), and a
+    preset goes unasked only because nobody's words but xbind's are in it.
   - `report` — at rest, idle or after an error: "In a few lines, say what
     is done, what is left, and what stopped you, if anything. Change
     nothing for this."
