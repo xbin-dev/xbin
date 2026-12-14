@@ -145,6 +145,7 @@ bx llm upstream add <name> <base-url> [--key-file <f> | --key-stdin | --no-key]
           | set <name> [--url <u>] [--models a,b | --any-model] [--private | --public] [--key… | --no-key] [--price …]
             [--responses-via …]  (chat: Responses calls are translated for an upstream that has only chat completions, D244)
             [--reasoning <model>=openai|toggle|deepseek|none|maker|<levels>[/<default>]|-]…  (a model's reasoning effort, D249)
+            [--window <model>=<tokens> | <model>=]…  (a model's context window, over what its provider's list says)
           | rm <name> | test <name> [<model>] | replay-reset <name> [<model>]
                                        its providers (admin): the key goes to
                                        the vault; test makes a one-line call
@@ -914,7 +915,13 @@ off) · from the upstream" — or, for a model xbin's table knows on an
 upstream that is not its maker's API, "not described — xbin knows the
 maker's levels: …" with the `--reasoning '<model>=maker'` that adopts them
 (the record `/xbin/llm`'s *Use these* stores: the maker's levels, default
-and aliases). `bx llm`
+and aliases). `--window gpt-5=1048576` (or `256k`, `1M`: thousands and
+millions; `'gpt-5*=…'` a family) sets a model's context window for a
+provider whose model list says none, or says it wrong — it wins over the
+provider's, and the workspace agent sizes its conversations by it — and
+`--window <model>=` removes it; the others stay (1 024 to 100 000 000
+tokens; [llm.md](/docs/llm.md) §Context windows). `bx llm`
+lists an upstream's windows ("window gpt-5: 1048576 tokens"); it
 also says which models a translated call no longer sends their reasoning
 back to (their upstream refused it); `upstream replay-reset <name>
 [<model>]` sends it again. `upstream test <name> [<model>]` makes the smallest call through it —

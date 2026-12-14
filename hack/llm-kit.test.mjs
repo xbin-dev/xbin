@@ -448,3 +448,35 @@ test('reasoning effort: the Describe form ↔ the record it saves (D249)', async
   assert.deepEqual(effortRecord({ levels: {}, off: true, def: '' }), { supported_levels: [], can_disable: false });
   assert.equal(effortLine({ reasons: true, source: 'upstream' }), 'Reasoning: yes, its levels not described — no control is offered · from the upstream');
 });
+
+test('context windows: the editor\'s rows ↔ the PUT body by model, and a model\'s window in words', async () => {
+  const { windowRows, windowsBody, parseWindow, windowOf, fmtWindow } = await import('../web/llm-kit.js');
+  assert.deepEqual(windowRows({ 'gpt-5*': 400000, a: 1048576 }), [{ model: 'a', tokens: '1048576' }, { model: 'gpt-5*', tokens: '400000' }]);
+  assert.deepEqual(parseWindow('1,048,576'), { value: 1048576 });
+  assert.deepEqual(parseWindow('256k'), { value: 256000 });
+  assert.deepEqual(parseWindow('1M'), { value: 1000000 });
+  for (const bad of ['', '0', '1023', '100000001', 'big', '-5', '1.5x']) assert.match(parseWindow(bad).error, /from 1,024 to 100,000,000/, bad);
+  const cur = { 'gpt-5': 1048576, 'old*': 65536 };
+  // by model: only what changed — one changed, one added, one removed (null); an empty row dropped
+  assert.deepEqual(windowsBody([{ model: 'gpt-5', tokens: '400000' }, { model: 'o3', tokens: '128k' }, { model: '', tokens: '' }], cur),
+    { windows: { 'gpt-5': 400000, o3: 128000, 'old*': null } });
+  assert.deepEqual(windowsBody(windowRows(cur), cur), { windows: {} }, 'nothing changed: nothing sent');
+  assert.match(windowsBody([{ model: 'two words', tokens: '4096' }], {}).error, /without spaces/);
+  assert.match(windowsBody([{ model: 'm', tokens: '4096' }, { model: 'm', tokens: '8192' }], {}).error, /twice/);
+  assert.match(windowsBody([{ model: 'm', tokens: '12' }], {}).error, /^context windows: m: a context window/);
+  // through the upstream's form
+  const u = { name: 'openai', baseURL: 'https://api.openai.com/v1', key: { set: false }, models: [], private: false, windows: { 'gpt-5': 1048576 } };
+  const d = upstreamDraft(u);
+  assert.deepEqual(d.windows, [{ model: 'gpt-5', tokens: '1048576' }]);
+  assert.deepEqual(upstreamBody(d, u).body, {}, 'the form as it opened sends nothing');
+  assert.deepEqual(upstreamBody({ ...d, windows: [] }, u).body, { windows: { 'gpt-5': null } });
+  // a model's window as GET /v1/models says it: the number and where it comes from, apart
+  assert.deepEqual(windowOf({ contextWindow: 1048576, contextWindowFrom: 'upstream' }).text, '1,048,576');
+  assert.equal(windowOf({ contextWindow: 1048576, contextWindowFrom: 'upstream' }).tag, 'provider');
+  assert.equal(windowOf({ contextWindow: 200000, contextWindowFrom: 'admin' }).tag, 'admin');
+  assert.equal(windowOf({ contextWindow: 200000, contextWindowFrom: 'admin' }, true).tag, 'host');
+  assert.deepEqual([windowOf({ id: 'x' }).text, windowOf({ id: 'x' }).tag], ['—', 'not listed']);
+  assert.equal(windowOf({ id: 'x', described: false }).tag, 'not read yet');
+  assert.equal(windowOf(undefined).tag, 'not listed');
+  assert.equal(fmtWindow(0), '');
+});

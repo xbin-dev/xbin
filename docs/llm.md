@@ -103,9 +103,12 @@ optionally:
   A listed model's entry in `GET /v1/models` carries what the upstream's
   own list says of it (its context window, which the agent template sizes
   its context by) when the upstream has such a list; its name alone when
-  it has none or doesn't answer. (A list the upstream was still being asked
-  for when the caller of `GET /v1/models` went away is not kept: the next
-  listing asks again, D329.)
+  it answers that it has none (its `404`). While its list can't be read —
+  no answer, a timeout, its `5xx` or `429` — the last list it answered is
+  kept (§Context windows); one it never answered marks the models
+  `described: false`, not known yet. (A list the upstream was still being
+  asked for when the caller of `GET /v1/models` went away is not kept: the
+  next listing asks again, D329.)
 - `private` — marks an upstream that keeps prompts inside your
   organisation. Nothing filters on it yet; org constraints will.
 - `responsesVia` — how a Responses call for its models is served: `auto`
@@ -116,6 +119,9 @@ optionally:
   when no price is set.
 - `reasoning` — `{<model>: {preset} | record}`: how its models' reasoning
   effort works, keyed like `prices` (§Reasoning effort).
+- `windows` — `{<model>: <tokens>}`: its models' context windows, keyed
+  like `prices`, for a provider whose model list says none or says it
+  wrong (§Context windows).
 
 Upstream URLs come only from this configuration, never from a request, and
 a provider's redirect is never followed. A key is only ever sent to the
@@ -296,7 +302,7 @@ reasoning at all. What the connector knows of an upstream's model is its
 1. **the host's file or the admin's entry** — the upstream's `reasoning`,
    keyed like `prices` (an exact id, the id after its last `/`, the longest
    `prefix*`): an entry is the whole truth for its models. An admin
-   describes a model on `/xbin/llm` (*reasoning…* on a provider, then
+   describes a model on `/xbin/llm` (*models…* on a provider, then
    *describe…*): the levels it takes, ticked; whether it can be turned off;
    its default — a preset pre-ticks them: OpenAI-style (low · medium ·
    high, default medium), on / off, DeepSeek-style (low · high · max,
@@ -398,6 +404,61 @@ toward a conversation's context and its compaction, and is billed as input
 by the provider. A record may say `"replay": "never"` for a model whose
 endpoint refuses the field — the escape hatch for an endpoint that 400s on
 it.
+
+### Context windows
+
+A model's **context window** — how many tokens of input it takes — is what
+the workspace agent sizes a conversation by: it keeps at most what the
+window allows (64 000 tokens below it) and summarises the oldest turns past
+that; for a model whose provider doesn't say a window it assumes a budget —
+32 000 tokens, or its own instructions and tools and 24 000 tokens of
+conversation where that is more (about 55 000 for the workspace agent) —
+and while a window isn't known yet (`described: false`, below) it folds
+nothing for size ([protocol/delegation.md](/docs/protocol/delegation.md)).
+The agent's page shows the window and where xbin has it from beside the
+model. The
+tile window's assistant and a coding agent session's model list read it
+too. Each model in `GET /api/xbin/llm/v1/models` says it as
+**`contextWindow`** (tokens) with **`contextWindowFrom`**:
+
+- `"admin"` — an upstream's **`windows`** table, set on `/xbin/llm` (the
+  provider's editor: *context windows*, model or family and tokens), with
+  `bx llm upstream set <name> --window <model>=<tokens>` or the host's
+  file. It wins over the provider's list;
+- `"upstream"` — the provider's own model list, whichever of its members
+  said it (`context_length`, `max_input_tokens`, …: they stay on the
+  object as the provider wrote them);
+- neither member — nothing says one.
+
+Set one for a provider whose list has no windows (OpenAI's own list, many
+gateways, a local server), or one that says a smaller window than the model
+takes: the workspace agent then keeps a conversation as long as the model
+allows instead of an assumed budget. `"gpt-5*"` sets a family; an entry for an
+exact name wins over a family's. A window is 1 024 to 100 000 000 tokens,
+at most 256 entries an upstream. An alias and `xbin/<role>` carry their
+target's window. *models…* on a provider's row lists each of its models
+with its window and where it comes from: `provider`, `admin` (`host` for
+the host's file), `not listed` (the provider's list says none), `not read
+yet`.
+
+**A list that can't be read is kept.** The connector asks a provider for
+its list at most once a minute, and ten seconds after a failure. When a
+read fails for want of an answer — no connection, a timeout, the provider's
+`5xx`, `408` or `429` (a relay rate-limiting its `/models`) — the last list
+it answered stays in force, windows included, for as long as the
+upstream's address and key are the same; `upstream_errors` still names
+the failure, so an admin sees the list is stale. A provider that has
+**never** answered a list that way (since xbind started, or since its
+address or key changed — a change of other settings keeps the list) is
+*not read yet*: its
+listed models carry **`described: false`** (unless `windows` gives the
+model one), and so does an alias to one; the answer's
+**`upstreams_not_read`** names it — a model under it that isn't listed (a
+provider without a `models` list lists nothing then) isn't known yet. The
+workspace agent folds nothing for size while a window isn't known yet,
+rather than taking it for one the provider doesn't say. A provider whose
+own answer refuses a list (`404`, `401`, a body that is no list) answered:
+its listed models are plain names.
 
 ### Who may call
 
@@ -923,7 +984,8 @@ bring its own models and hold quotas the workspace's admins can't lift.
       "keyFile": "llm.key",              // relative to this file; one line
       "models": ["gpt-5", "gpt-5-mini"],
       "private": true,
-      "prices": { "gpt-5": { "in": 1.25, "out": 10, "cachedIn": 0.125 } }
+      "prices": { "gpt-5": { "in": 1.25, "out": 10, "cachedIn": 0.125 } },
+      "windows": { "gpt-5*": 400000 }    // context windows its list doesn't say (§Context windows)
     }
   },
   "defaults": { "model": "house/gpt-5", "roles": { "harness": "house/gpt-5-mini" } },

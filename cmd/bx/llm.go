@@ -26,6 +26,7 @@ const llmUsage = `  bx llm [status] [--json]              the LLM connector: ups
   bx llm upstream add <name> <base-url> [--key-file <f> | --key-stdin | --no-key]
                  [--models a,b] [--private] [--price <model>=<in>:<out>[:<cached-in>]]…
                  [--responses-via auto|upstream|chat] [--reasoning <model>=<preset>]…
+                 [--window <model>=<tokens>]…
                                         add a provider (the key goes to the vault; it is
                                         asked for when no --key… is given: Enter for none;
                                         never on the command line). --price '*=…' prices
@@ -33,11 +34,16 @@ const llmUsage = `  bx llm [status] [--json]              the LLM connector: ups
   bx llm upstream set <name> [--url <u>] [--key…|--no-key] [--models a,b|--any-model]
                  [--private|--public] [--price …] [--responses-via auto|upstream|chat]
                  [--reasoning <model>=openai|toggle|deepseek|none|maker|<levels>[/<default>]|-]…
+                 [--window <model>=<tokens>|<model>=]…
                                         --reasoning describes a model's reasoning effort (or a
                                         family: 'deepseek*=deepseek'): a preset, or the levels it
                                         takes ('none,medium,high,xhigh/high' — none: it can be
                                         turned off; /high: its default); maker: the levels xbin
-                                        knows of it on its maker's API; - forgets it
+                                        knows of it on its maker's API; - forgets it.
+                                        --window sets a model's (or a family's: 'gpt-5*=400000')
+                                        context window, for a provider whose list says none or
+                                        says it wrong (1048576, 256k; 1024 to 100M); <model>=
+                                        with nothing removes it
   bx llm upstream rm <name> | test <name> [<model>] | replay-reset <name> [<model>]
   bx llm models [--json]                the models offered (<upstream>/<model>, aliases),
                                         each with its reasoning effort when described
@@ -85,6 +91,8 @@ type llmUpstream struct {
 	// the reasoning a translated call sends back
 	Reasoning map[string]llmEffort    `json:"reasoning"`
 	ReplayOff map[string]llmReplayOff `json:"replayOff"`
+	// its models' context windows as set, keyed like prices
+	Windows map[string]int `json:"windows"`
 }
 
 type llmDefaults struct {
@@ -398,6 +406,9 @@ func printLLMConfig(v llmConfig) {
 			}
 			fmt.Printf("    price %s: in $%g, out $%g%s per million tokens\n", m, p.In, p.Out, cached)
 		}
+		for _, m := range llmKeys(u.Windows) {
+			fmt.Printf("    window %s: %d tokens\n", m, u.Windows[m])
+		}
 	}
 	if v.Defaults.Model != "" {
 		fmt.Printf("  default model: %s%s\n", v.Defaults.Model, lock("defaults.model"))
@@ -456,7 +467,7 @@ func llmUpstreamCmd(args []string) error {
 	if len(args) == 0 {
 		return llmStatusCmd(false)
 	}
-	pos, vals, on, err := llmFlags(args[1:], map[string]bool{"--key": true, "--key-file": true, "--url": true, "--models": true, "--price": true, "--responses-via": true, "--reasoning": true},
+	pos, vals, on, err := llmFlags(args[1:], map[string]bool{"--key": true, "--key-file": true, "--url": true, "--models": true, "--price": true, "--responses-via": true, "--reasoning": true, "--window": true},
 		map[string]bool{"--key-stdin": true, "--no-key": true, "--private": true, "--public": true, "--any-model": true})
 	if err != nil {
 		return err
@@ -556,6 +567,21 @@ func llmUpstreamCmd(args []string) error {
 			}
 			body["reasoning"] = reasoning
 		}
+		if len(vals["--window"]) > 0 { // by model: the rest of the upstream's table stays (the API merges)
+			windows := map[string]any{}
+			for _, spec := range vals["--window"] {
+				model, n, err := parseLLMWindow(spec)
+				if err != nil {
+					return err
+				}
+				if n == 0 {
+					windows[model] = nil
+				} else {
+					windows[model] = n
+				}
+			}
+			body["windows"] = windows
+		}
 		var v llmConfig
 		if err := llmCall("PUT", "/api/xbin/llm/upstreams/"+url.PathEscape(pos[0]), body, &v, nil); err != nil {
 			return err
@@ -628,6 +654,32 @@ func parseLLMPrice(spec string) (string, llmPrice, error) {
 		p.CachedIn = &nums[2]
 	}
 	return model, p, nil
+}
+
+// parseLLMWindow reads <model>=<tokens> (1048576, 256k, 1M: thousands and
+// millions), or <model>= — 0: remove it. The bounds are xbind's to say.
+func parseLLMWindow(spec string) (string, int64, error) {
+	bad := fmt.Errorf("--window %q: want <model>=<tokens> (a context window: 1048576, 256k, 1M), or <model>= to remove it", spec)
+	model, rest, ok := strings.Cut(spec, "=")
+	if !ok || model == "" {
+		return "", 0, bad
+	}
+	t := strings.ToLower(strings.TrimSpace(rest))
+	if t == "" {
+		return model, 0, nil
+	}
+	mult := int64(1)
+	switch {
+	case strings.HasSuffix(t, "k"):
+		mult, t = 1000, strings.TrimSuffix(t, "k")
+	case strings.HasSuffix(t, "m"):
+		mult, t = 1000000, strings.TrimSuffix(t, "m")
+	}
+	n, err := strconv.ParseInt(t, 10, 64)
+	if err != nil || n <= 0 || n > 1<<40 {
+		return "", 0, bad
+	}
+	return model, n * mult, nil
 }
 
 func llmDefaultCmd(args []string) error {

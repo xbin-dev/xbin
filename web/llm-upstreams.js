@@ -14,12 +14,16 @@
  * or port drops its stored key (xbind's rule): the form says so and asks
  * for the key again, or for "remove the key".
  *
- * "reasoning…" opens a provider's models with what is known of their
+ * "models…" opens a provider's models with each one's context window and
+ * where it comes from (the number, then a quiet "provider", "admin",
+ * "host", "not listed" or "not read yet") and what is known of its
  * reasoning effort (D249: "Reasoning: Low · High · Max (default High) ·
  * from the upstream", or "not described") and, unless the host holds the
  * provider, "describe…" per model: the levels it takes ticked, whether it
  * can be turned off, its default — a preset pre-ticks them — or "forget"
- * the description. No JSON, no request patches.
+ * the description. No JSON, no request patches. The editor's "context
+ * windows" table (model or family, tokens) is the provider's windows: for
+ * a provider whose list says no window, or says it wrong.
  */
 import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
@@ -27,7 +31,7 @@ import { limitsCss } from '/vendor/bx-limits.js';
 import { llmCss, lockTpl, errTpl } from '/vendor/llm-css.js';
 import { lockOf, fullyLocked, keyWords, modelsWords, testWords, upstreamBody, upstreamDraft, addressChanged, vaultShut, vaultWords, plural,
   effortLine, upstreamModels, REASONING_PRESETS, EFFORT_LEVELS, effortDraft, effortRecord, effortDraftWords,
-  suggestLine, suggestRecord, replayLine } from '/vendor/llm-kit.js';
+  suggestLine, suggestRecord, replayLine, windowOf } from '/vendor/llm-kit.js';
 
 const NEW = '+';
 
@@ -51,8 +55,12 @@ export class BxLlmUpstreams extends LitElement {
     td.url, td[data-key], td .model { white-space: nowrap; }
     @media (max-width: 720px) { td.url { white-space: normal; overflow-wrap: anywhere; } }
     .prices { display: grid; grid-template-columns: minmax(8em, 1.6fr) repeat(3, minmax(5em, 1fr)) max-content; gap: 4px 8px; align-items: center; }
+    .windows { display: grid; grid-template-columns: minmax(8em, 1.6fr) minmax(7em, 1fr) max-content; gap: 4px 8px; align-items: center; max-width: 30em; }
     .result { display: flex; gap: 6px; align-items: baseline; }
-    .reason { display: grid; grid-template-columns: minmax(8em, max-content) 1fr max-content; gap: 4px 12px; align-items: center; }
+    .reason { display: grid; grid-template-columns: minmax(8em, max-content) max-content 1fr max-content; gap: 4px 12px; align-items: center; }
+    /* a model's window: the number, right-aligned in its column, and where it comes from beside it */
+    .win { display: grid; grid-template-columns: minmax(6.5em, max-content) max-content; gap: 6px; align-items: baseline; white-space: nowrap; }
+    .win .n { text-align: right; font-variant-numeric: tabular-nums; }
     .describe { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 6px 0 10px; }
     .describe .levels { display: flex; flex-wrap: wrap; gap: 4px 10px; }
     .describe select { max-width: 100%; }
@@ -66,6 +74,7 @@ export class BxLlmUpstreams extends LitElement {
   }
   _set(patch) { this._d = { ...this._d, ...patch }; }
   _price(i, patch) { this._set({ prices: this._d.prices.map((r, j) => (j === i ? { ...r, ...patch } : r)) }); }
+  _window(i, patch) { this._set({ windows: this._d.windows.map((r, j) => (j === i ? { ...r, ...patch } : r)) }); }
 
   _done(r, what) {
     this._busy = false;
@@ -81,7 +90,10 @@ export class BxLlmUpstreams extends LitElement {
     if (!cur && (this.cfg?.upstreams ?? []).some((x) => x.name === name)) { this._err = `name: a provider named ${name} exists — edit it instead`; return; }
     if (cur && !Object.keys(body).length) { this._edit = null; return; }
     this._busy = true;
-    this._done(await this.client.putUpstream(name, body), name);
+    if (this._done(await this.client.putUpstream(name, body), name) && this._reason === name) { // its models are open: they say what changed (a window)
+      const m = await this.client.models();
+      if (m.ok) this._models = m.data;
+    }
   }
   async _remove(name) {
     this._busy = true;
@@ -150,13 +162,20 @@ export class BxLlmUpstreams extends LitElement {
           @click=${() => this._replayReset(u, model)}>Reset</button>` : nothing}</span>
       ${this._desc?.model === model ? this._describeTpl(u, model) : nothing}`;
     const line = (m) => (!m.effort && suggestLine(m.suggest)) || effortLine(m.effort);
-    const rows = models.map((m) => html`<span class="mono">${m.id}</span><span data-reason-line=${m.id}>${line(m)}</span>
+    const listed = new Map((this._models.data ?? []).map((m) => [m.id, m]));
+    const win = (id) => {
+      const w = windowOf(listed.get(`${u.name}/${id}`), u.source === 'host');
+      return html`<span class="win" data-window=${id} data-window-from=${w.from} title=${w.title}><span class="n mono">${w.text}</span><span class="meta">${w.tag}</span></span>`;
+    };
+    const rows = models.map((m) => html`<span class="mono">${m.id}</span>${win(m.id)}<span data-reason-line=${m.id}>${line(m)}</span>
       ${acts(m.id, own[m.id] ?? m.effort, m.effort ? null : m.suggest)}`);
-    const families = [...new Set([...Object.keys(own), ...Object.keys(off)])].filter((k) => !models.some((m) => m.id === k)).sort().map((k) => html`<span class="mono">${k}</span>
+    const families = [...new Set([...Object.keys(own), ...Object.keys(off)])].filter((k) => !models.some((m) => m.id === k)).sort().map((k) => html`<span class="mono">${k}</span><span></span>
       <span data-reason-line=${k}>${own[k] ? effortLine(own[k]) : 'Reasoning: not described — no control is offered'}</span>${acts(k, own[k])}`);
+    const unread = (this._models.upstreams_not_read ?? []).includes(u.name);
     return html`<div class="wide">
-      <div class="meta">What the connector knows of each model's reasoning effort: what you describe here, else the provider's own list, else — on the model's maker's own API only — xbin's table. A model nothing describes gets no effort control, and the efforts callers send pass to it untouched; where xbin knows its maker's levels, "Use these" describes it with them.${this._models.error ? ` (The model list could not be read: ${this._models.error}.)` : ''}</div>
-      ${rows.length || families.length ? html`<div class="reason" data-reason=${u.name}>${rows}${families}</div>` : html`<div class="meta">The provider lists no models.</div>`}
+      <div class="meta">Each model's context window — what the workspace agent sizes a conversation by: the provider's own list, or yours (edit… → context windows), which wins. Then what the connector knows of its reasoning effort: what you describe here, else the provider's own list, else — on the model's maker's own API only — xbin's table. A model nothing describes gets no effort control, and the efforts callers send pass to it untouched; where xbin knows its maker's levels, "Use these" describes it with them.${unread ? ' The provider has not answered its model list yet: what it says of its models is not known yet.' : ''}${this._models.error ? ` (The model list could not be read: ${this._models.error}.)` : ''}</div>
+      ${rows.length || families.length ? html`<div class="reason" data-reason=${u.name}>
+        <span class="k">model</span><span class="k">context window</span><span class="k">reasoning</span><span></span>${rows}${families}</div>` : html`<div class="meta">The provider lists no models.</div>`}
       ${errTpl(this._err)}</div>`;
   }
   async _test(u) {
@@ -211,6 +230,20 @@ export class BxLlmUpstreams extends LitElement {
           <div class="line"><button type="button" class="small" data-add-price
             @click=${() => this._set({ prices: [...d.prices, { model: '', in: '', out: '', cachedIn: '' }] })}>+ price</button></div>
         </div>
+        <div class="wide">
+          <div class="k">context windows — tokens</div>
+          <div class="meta">For a provider whose model list says no window, or says it wrong; it wins over the provider’s. <code>gpt-5*</code> sets a family.</div>
+          ${d.windows.length ? html`<div class="windows" data-windows>
+            <span class="k">model</span><span class="k">tokens</span><span></span>
+            ${d.windows.map((w, i) => html`
+              <input aria-label="model" data-w="model" .value=${w.model} placeholder="gpt-5" spellcheck="false" @input=${(e) => this._window(i, { model: e.target.value })}>
+              <input aria-label="context window in tokens" data-w="tokens" inputmode="numeric" .value=${w.tokens} placeholder="1048576" @input=${(e) => this._window(i, { tokens: e.target.value })}>
+              <button type="button" class="quiet small" title="remove this window" aria-label="remove this window"
+                @click=${() => this._set({ windows: d.windows.filter((_, j) => j !== i) })}><bx-icon name="xmark"></bx-icon></button>`)}
+          </div>` : nothing}
+          <div class="line"><button type="button" class="small" data-add-window
+            @click=${() => this._set({ windows: [...d.windows, { model: '', tokens: '' }] })}>+ window</button></div>
+        </div>
         <div class="wide">${errTpl(this._err)}</div>
         <div class="line wide">
           <button class="primary" type="submit" data-save ?disabled=${this._busy}>${cur ? 'Save' : 'Add provider'}</button>
@@ -240,13 +273,13 @@ export class BxLlmUpstreams extends LitElement {
         <td class="name"><span class="mono">${u.name}</span></td>
         <td class="url mono" data-l="base URL">${u.baseURL}</td>
         <td data-l="key" data-key>${keyWords(u.key)}</td>
-        <td data-l="models">${(u.models ?? []).length ? u.models.map((m, i) => html`${i ? ', ' : ''}<span class="model">${m}</span>`) : modelsWords(u.models)}${Object.keys(u.prices ?? {}).length ? html`<div class="meta">${plural(Object.keys(u.prices).length, 'price')}</div>` : nothing}</td>
+        <td data-l="models">${(u.models ?? []).length ? u.models.map((m, i) => html`${i ? ', ' : ''}<span class="model">${m}</span>`) : modelsWords(u.models)}${Object.keys(u.prices ?? {}).length ? html`<div class="meta">${plural(Object.keys(u.prices).length, 'price')}</div>` : nothing}${Object.keys(u.windows ?? {}).length ? html`<div class="meta" data-windows-count>${plural(Object.keys(u.windows).length, 'context window')}</div>` : nothing}</td>
         <td>${u.private ? html`<span class="badge">private</span> ` : nothing}${this._responses(u, lock, busy)}${lockTpl(lock)}</td>
         <td class="acts">
           <button class="small" data-test ?disabled=${t?.running} title="a one-line call through this provider (metered to you)" @click=${() => this._test(u)}>Test</button>
           <button class="small" data-edit ?disabled=${lock.locked || busy} title=${why} @click=${() => this._open(u.name)}>edit…</button>
-          <button class="small quiet" data-reasoning aria-expanded=${this._reason === u.name ? 'true' : 'false'} title="each model's reasoning effort, and how you describe it"
-            @click=${() => this._openReason(u.name)}>reasoning…</button>
+          <button class="small quiet" data-reasoning aria-expanded=${this._reason === u.name ? 'true' : 'false'} title="each model's context window and reasoning effort, and how you describe it"
+            @click=${() => this._openReason(u.name)}>models…</button>
           <button class="small quiet" data-remove ?disabled=${lock.locked || busy} title=${why} @click=${() => { this._rm = u.name; this._edit = null; }}>remove</button>
         </td>
       </tr>

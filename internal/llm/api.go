@@ -3,6 +3,7 @@ package llm
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -167,8 +168,11 @@ func (s *Service) apiModels(w http.ResponseWriter, r *http.Request) {
 		ref.write(w)
 		return
 	}
-	list, errs := s.listModels(r.Context(), snap, c)
+	list, errs, notRead := s.listModels(r.Context(), snap, c)
 	out := map[string]any{"object": list.Object, "data": list.Data}
+	if len(notRead) > 0 { // names only, like the models': what isn't known yet is everyone's to know
+		out["upstreams_not_read"] = notRead
+	}
 	if len(errs) > 0 {
 		if !c.Admin { // an upstream's address and its failure are an admin's to read
 			for name := range errs {
@@ -364,9 +368,10 @@ func validKey(k string) error {
 }
 
 // apiPutUpstream — PUT /llm/upstreams/{name} {baseURL?, key?, models?,
-// private?, prices?, kind?}: add an upstream (baseURL needed) or change
-// one; what isn't named stays. key goes to the vault ("" removes it) and is
-// never answered back.
+// private?, prices?, responsesVia?, reasoning?, windows?, kind?}: add an
+// upstream (baseURL needed) or change one; what isn't named stays (the
+// reasoning and windows tables by model). key goes to the vault ("" removes
+// it) and is never answered back.
 func (s *Service) apiPutUpstream(w http.ResponseWriter, r *http.Request) {
 	if !s.admin(w, r) {
 		return
@@ -384,10 +389,33 @@ func (s *Service) apiPutUpstream(w http.ResponseWriter, r *http.Request) {
 		Via     *string            `json:"responsesVia"`
 		// reasoning: entries to set ({preset} or a record) or, null, to remove — by model (D249)
 		Reasoning map[string]json.RawMessage `json:"reasoning"`
+		// windows: context windows to set (tokens) or, null, to remove — by model
+		Windows map[string]json.RawMessage `json:"windows"`
 	}
 	if err := decode(r, &body); err != nil {
-		server.WriteError(w, http.StatusBadRequest, "need {baseURL?, key?, models?: [<model>], private?, prices?: {<model>: {in, out, cachedIn?}}, responsesVia?: auto | upstream | chat, reasoning?: {<model>: {preset: "+strings.Join(EffortPresetNames, "|")+"} | null}, kind?: openai}", docs)
+		server.WriteError(w, http.StatusBadRequest, "need {baseURL?, key?, models?: [<model>], private?, prices?: {<model>: {in, out, cachedIn?}}, responsesVia?: auto | upstream | chat, reasoning?: {<model>: {preset: "+strings.Join(EffortPresetNames, "|")+"} | null}, windows?: {<model>: <tokens> | null}, kind?: openai}", docs)
 		return
+	}
+	windows := map[string]*int{}
+	for _, m := range slices.Sorted(maps.Keys(body.Windows)) {
+		raw := strings.TrimSpace(string(body.Windows[m]))
+		if raw == "null" {
+			windows[m] = nil
+			continue
+		}
+		var n int
+		err := validModelName("windows", m)
+		if err == nil && json.Unmarshal([]byte(raw), &n) != nil {
+			err = fmt.Errorf("windows %s: a context window is a whole number of tokens from %d to %d (null removes it)", m, MinWindow, MaxWindow)
+		}
+		if err == nil {
+			err = validWindow("windows "+m, n)
+		}
+		if err != nil {
+			server.WriteError(w, http.StatusBadRequest, err.Error(), docs)
+			return
+		}
+		windows[m] = &n
 	}
 	reasoning := map[string]*EffortRecord{}
 	for m, raw := range body.Reasoning {
@@ -455,6 +483,19 @@ func (s *Service) apiPutUpstream(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(u.Reasoning) == 0 {
 			u.Reasoning = nil
+		}
+		for m, n := range windows { // by model: the rest of the table stays
+			if n == nil {
+				delete(u.Windows, m)
+				continue
+			}
+			if u.Windows == nil {
+				u.Windows = map[string]int{}
+			}
+			u.Windows[m] = *n
+		}
+		if len(u.Windows) == 0 {
+			u.Windows = nil
 		}
 		if body.Via != nil {
 			if u.ResponsesVia = *body.Via; u.ResponsesVia == ViaAuto {

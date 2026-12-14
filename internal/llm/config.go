@@ -80,10 +80,30 @@ type Upstream struct {
 	// like Prices ("deepseek*" a family): an entry here is the whole truth
 	// for its models, over what the upstream's own list and xbind's table say.
 	Reasoning map[string]EffortRecord `json:"reasoning,omitempty"`
+	// Windows are its models' context windows in tokens, keyed like Prices
+	// ("gpt-5*" a family): for a provider whose model list says no window,
+	// or says it wrong. An entry wins over the provider's list; GET
+	// /v1/models answers it as contextWindow with contextWindowFrom "admin".
+	Windows map[string]int `json:"windows,omitempty"`
 }
 
 // maxReasoningEntries bounds an upstream's reasoning table.
 const maxReasoningEntries = 256
+
+// The bounds of an upstream's windows table: its entries, and a window.
+const (
+	maxWindowEntries = 256
+	MinWindow        = 1024
+	MaxWindow        = 100_000_000
+)
+
+// validWindow checks one entry of a windows table.
+func validWindow(what string, n int) error {
+	if n < MinWindow || n > MaxWindow {
+		return fmt.Errorf("%s: a context window is a whole number of tokens from %d to %d, not %d", what, MinWindow, MaxWindow, n)
+	}
+	return nil
+}
 
 // The people switch.
 const (
@@ -158,6 +178,17 @@ func validUpstream(name string, u Upstream) error {
 			return err
 		}
 		if err := validEntry("upstream "+name+" reasoning "+m, u.Reasoning[m], false); err != nil {
+			return err
+		}
+	}
+	if len(u.Windows) > maxWindowEntries {
+		return fmt.Errorf("upstream %s: windows: at most %d entries", name, maxWindowEntries)
+	}
+	for _, m := range slices.Sorted(maps.Keys(u.Windows)) {
+		if err := validModelName("upstream "+name+" windows", m); err != nil {
+			return err
+		}
+		if err := validWindow("upstream "+name+" windows "+m, u.Windows[m]); err != nil {
 			return err
 		}
 	}
@@ -301,6 +332,7 @@ func (s Settings) clone() Settings {
 	for k, u := range s.Upstreams {
 		u.Models = slices.Clone(u.Models)
 		u.Prices = cloneMap(u.Prices)
+		u.Windows = cloneMap(u.Windows)
 		if u.Reasoning != nil {
 			r := make(map[string]EffortRecord, len(u.Reasoning))
 			for m, rec := range u.Reasoning {

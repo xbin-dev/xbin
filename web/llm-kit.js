@@ -234,6 +234,70 @@ export function pricesBody(rows) {
   return { prices };
 }
 
+// The bounds of a context window an admin sets (internal/llm MinWindow,
+// MaxWindow).
+export const MIN_WINDOW = 1024;
+export const MAX_WINDOW = 100_000_000;
+
+// windowRows(windows) → [{model, tokens}] as text fields, sorted.
+export const windowRows = (windows) => Object.keys(windows ?? {}).sort().map((model) => ({ model, tokens: String(windows[model]) }));
+
+// parseWindow(text) → {value} or {error}: a context window as an admin types
+// it — 1048576, 1,048,576, 256k, 1M (thousands, millions).
+export function parseWindow(text) {
+  const t = String(text ?? '').trim().toLowerCase().replace(/[,_\s]/g, '');
+  const x = /^(\d+(?:\.\d+)?)([km]?)$/.exec(t);
+  const value = x ? Math.round(+x[1] * { '': 1, k: 1e3, m: 1e6 }[x[2]]) : 0;
+  if (!x || value < MIN_WINDOW || value > MAX_WINDOW) return { error: `a context window is a number of tokens from ${MIN_WINDOW.toLocaleString('en-US')} to ${MAX_WINDOW.toLocaleString('en-US')}, like 1048576 or 256k` };
+  return { value };
+}
+
+// windowsBody(rows, current) → {windows} or {error}: PUT
+// /llm/upstreams/<name>'s windows — by model, so only what changed: an entry
+// set or changed, null for one the rows no longer have. {} when nothing
+// changed. A row without a model is dropped.
+export function windowsBody(rows, current) {
+  const next = {};
+  for (const r of rows ?? []) {
+    const model = String(r?.model ?? '').trim();
+    if (!model) continue;
+    if (/\s/.test(model) || model.length > 200) return { error: `context windows: ${model}: a model name (or family, gpt-5*) without spaces` };
+    if (model in next) return { error: `context windows: ${model} is listed twice` };
+    const w = parseWindow(r.tokens);
+    if (w.error) return { error: `context windows: ${model}: ${w.error}` };
+    next[model] = w.value;
+  }
+  const windows = {};
+  for (const [m, n] of Object.entries(next)) if (current?.[m] !== n) windows[m] = n;
+  for (const m of Object.keys(current ?? {})) if (!(m in next)) windows[m] = null;
+  return { windows };
+}
+
+// fmtWindow(n) → "1,048,576": a window to read, whole.
+export const fmtWindow = (n) => (Number(n) > 0 ? Math.round(Number(n)).toLocaleString('en-US') : '');
+
+const WINDOW_TAGS = {
+  admin: { tag: 'admin', title: 'set under edit… → context windows; it wins over the provider’s list' },
+  host: { tag: 'host', title: 'set by your host’s deployment file; it wins over the provider’s list' },
+  upstream: { tag: 'provider', title: 'from the provider’s own model list' },
+  unread: { tag: 'not read yet', title: 'the provider’s model list could not be read yet (no answer, or rate-limited): its window is not known yet' },
+  none: { tag: 'not listed', title: 'the provider’s model list says no window for it: the workspace agent keeps 32,000 tokens of a conversation — set one under edit… → context windows' },
+};
+
+// windowOf(m, host) → {n, text, tag, title, from}: a model's window as GET
+// /v1/models says it (contextWindow, contextWindowFrom, described) — the
+// number and where it comes from, apart. host: the upstream is the host's
+// (an "admin" window is then its file's).
+export function windowOf(m, host = false) {
+  const n = Number(m?.contextWindow);
+  if (n > 0) {
+    const from = m.contextWindowFrom === 'admin' ? (host ? 'host' : 'admin') : 'upstream';
+    return { n, text: fmtWindow(n), from, ...WINDOW_TAGS[from] };
+  }
+  const from = m?.described === false ? 'unread' : 'none';
+  return { n: 0, text: '—', from, ...WINDOW_TAGS[from] };
+}
+
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // addressChanged(was, now) → true when two base URLs differ in scheme, host
@@ -275,13 +339,16 @@ export function upstreamBody(draft, current) {
   const p = pricesBody(draft?.prices);
   if (p.error) return { error: p.error };
   if (!same(p.prices, current?.prices ?? {})) body.prices = p.prices;
+  const w = windowsBody(draft?.windows, current?.windows);
+  if (w.error) return { error: w.error };
+  if (Object.keys(w.windows).length) body.windows = w.windows;
   return { name, body };
 }
 
 // upstreamDraft(u) → the form's fields for an upstream (or a new one).
 export const upstreamDraft = (u) => ({
   name: u?.name ?? '', baseURL: u?.baseURL ?? '', key: '', removeKey: false, models: (u?.models ?? []).join(', '),
-  private: !!u?.private, prices: priceRows(u?.prices),
+  private: !!u?.private, prices: priceRows(u?.prices), windows: windowRows(u?.windows),
 });
 
 // modelChoices(list, cfg) → the model names a default may take: GET

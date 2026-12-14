@@ -8,7 +8,7 @@
 // with a tool call finishes only when the agent sends its reasoning back.
 // "fake-chat" an admin describes (OpenAI-style: low · medium · high);
 // "gpt-5-fake" nobody does.
-//   0. /xbin/llm: the provider's "reasoning…" — the line per model, and
+//   0. /xbin/llm: the provider's "models…" — the line per model, and
 //      "describe…" ticking the levels gpt-5-fake takes (then forgotten);
 //   1. the composer's chip beside the model: "Default · High" for fake-think;
 //   2. a level picked at home (Max) goes with the new chat — and only it:
@@ -55,7 +55,7 @@ async function agentEffort(browser) {
     check(effortOf(THINK)?.source === 'upstream' && effortOf(CHAT)?.source === 'admin' && !effortOf(UNDESCRIBED),
       `the model list: fake-think from its upstream, fake-chat from the admin, gpt-5-fake none (${JSON.stringify([effortOf(THINK), effortOf(CHAT), effortOf(UNDESCRIBED)])})`);
 
-    // 0. /xbin/llm: the provider's reasoning… — a line per model, and describe… (tick the levels a model takes)
+    // 0. /xbin/llm: the provider's models… — a line per model, and describe… (tick the levels a model takes)
     await page.goto(`${URL}/xbin/llm`);
     const row = `bx-llm-upstreams tr[data-upstream="${UP}"]`;
     await page.waitForSelector(`${row} button[data-reasoning]`, { timeout: 30000 });

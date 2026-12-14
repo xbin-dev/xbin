@@ -142,7 +142,7 @@ func (s *Service) Offer(ctx context.Context, user, component string, models bool
 	}
 	ctx, cancel := context.WithTimeout(ctx, offerModelsWait)
 	defer cancel()
-	list, _ := s.listModels(ctx, snap, c)
+	list, _, _ := s.listModels(ctx, snap, c)
 	if !sessionModel(o.Model) {
 		o.Model = "" // a name no CLI's configuration can carry: not a session's default
 	}
@@ -154,7 +154,7 @@ func (s *Service) Offer(ctx context.Context, user, component string, models bool
 			continue // an upstream's list is data: an id that isn't a plain model name is not offered to a CLI
 		}
 		o.Models = append(o.Models, OfferModel{ID: m.ID,
-			Context: extraInt(m, "context_length", "context_window", "max_context_length", "max_model_len"),
+			Context: extraInt(m, memberWindow, "context_length", "context_window", "max_context_length", "max_model_len"), // the connector's own first: an admin's window wins
 			Output:  extraInt(m, "max_output_tokens", "max_completion_tokens")})
 	}
 	if o.Model == "" && len(o.Models) > 0 {

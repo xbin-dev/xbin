@@ -47,6 +47,12 @@ type UpstreamView struct {
 	// model's record is — this, the upstream's own list, xbind's table — is
 	// on each model of GET /v1/models (effort).
 	Reasoning map[string]EffortRecord `json:"reasoning,omitempty"`
+	// Windows are its models' context windows as set
+	// (upstreams.<name>.windows; the host's for a host's upstream), keyed
+	// like prices. What a listed model's window is — this, else the
+	// upstream's own list — is on each model of GET /v1/models
+	// (contextWindow, contextWindowFrom).
+	Windows map[string]int `json:"windows,omitempty"`
 	// ReplayOff: its models found to refuse the reasoning a translated call
 	// sends back (in memory until reset — POST …/replay-reset — or a restart).
 	ReplayOff map[string]ReplayOff `json:"replayOff,omitempty"`
@@ -128,7 +134,7 @@ func locksView(snap *snapshot) map[string]Lock {
 
 func (s *Service) upstreamView(snap *snapshot, u effUpstream) UpstreamView {
 	v := UpstreamView{Name: u.Name, Kind: KindOpenAI, BaseURL: u.BaseURL, Models: slices.Clone(u.Models), Private: u.Private,
-		Prices: u.Prices, Source: "admin", ResponsesVia: u.ResponsesVia}
+		Prices: u.Prices, Windows: maps.Clone(u.Windows), Source: "admin", ResponsesVia: u.ResponsesVia}
 	for m, rec := range u.Reasoning {
 		if v.Reasoning == nil {
 			v.Reasoning = map[string]EffortRecord{}
