@@ -368,8 +368,11 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
     /// The grant sheets as VoiceOver reads them: every control says what it
     /// does, and the order is the one a person decides in.
     @MainActor
-    func test07DemoSpokenLabelsAndOrder() throws {
+    func test07DemoSpokenLabelsAndOrder() async throws {
         let e = try E2E(self)
+        // Home's row counts xbind's live tile agents in a demo state too ("idle · 1 tile agent · 5 need you"):
+        // none of an earlier test's is left for the words read here
+        try await e.server.wsEndTileAgents()
         e.wsDemo("grants")
         e.app.launchArguments += ["-XbinAgentGate", "allow"]
         e.launch()

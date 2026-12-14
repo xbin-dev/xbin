@@ -82,6 +82,7 @@ final class XbinWorkspaceAgentNudgeTests: XCTestCase {
         let server = try XCTUnwrap(E2EServer.fromEnvironment(), "XBIN_E2E_URL / _USER / _PASSWORD unset: no xbind to test against (native/AGENTS.md → Mac mini)")
         try XCTSkipIf(ProcessInfo.processInfo.environment["XBIN_E2E_WSAGENT"] != "1", "XBIN_E2E_WSAGENT unset: the e2e xbind has no workspace agent (e2e-xbind.sh)")
         let run = try await server.wsPrepare("E2E tile agent failure")
+        addTeardownBlock { try await server.wsEndTileAgents() } // its tile agent goes with the test, passed or not
         // a brief whose coding agent's turn fails as a provider's would: the scripted agent's rpcerr
         try await server.wsSay(run, "Start a tile agent in apps/note to rpcerr")
         let cards = try await server.wsCall("GET", "/ws/sessions/\(run)/cards")
@@ -140,6 +141,5 @@ final class XbinWorkspaceAgentNudgeTests: XCTestCase {
             e.shot("nudge-\(mode)-02-resolved")
             e.app.terminate()
         }
-        if !session.isEmpty { await server.end(session) }
     }
 }

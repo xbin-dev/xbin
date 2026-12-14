@@ -126,6 +126,7 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
     func test02TileAgentsControl() async throws {
         let server = try XCTUnwrap(E2EServer.fromEnvironment())
         let run = try await server.wsPrepare("E2E tile agents")
+        addTeardownBlock { try await server.wsEndTileAgents() } // its tile agent goes with the test, passed or not
         // a brief whose coding agent sleeps through its one step: it works (or, in a mode that asks, waits for its person)
         try await server.wsSay(run, "Start a tile agent in apps/note to fakeacp-steps: sleep 300")
         let cards = try await server.wsCall("GET", "/ws/sessions/\(run)/cards")
@@ -178,7 +179,6 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             shot("shown-in-conversation")
             e.app.terminate()
         }
-        if !session.isEmpty { await server.end(session) }
     }
 
     /// The conversation's scroll view: the one holding `element` (found
@@ -210,6 +210,9 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
     func test03SummarisedCardsAreQuiet() async throws {
         let server = try XCTUnwrap(E2EServer.fromEnvironment())
         let run = try await server.wsPrepare("E2E quiet cards")
+        // its tile agent finishes its brief and stays, idle: ended with the test, passed or not (left alive, it was
+        // "1 tile agent" in the Home row of a later class's test)
+        addTeardownBlock { try await server.wsEndTileAgents() }
         // the turns a compaction will fold: a note's change, allowed; a tile agent's start, allowed (the fake answers its brief)
         let done = try await server.wsFileNoteRequest(run, note: "Lunch moved to 12:30")
         try await server.wsApprove(done)

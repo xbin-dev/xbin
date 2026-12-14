@@ -418,9 +418,13 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         for word in ["Connected", "Blocked", "No access", "Model"] {
             XCTAssertTrue(e.containing(word).exists, "the panel's \(word)")
         }
-        e.expect(e.containing("It is not a permission"), 30, "the sentence that scope is focus, not permission")
         XCTAssertTrue(e.app.buttons["Apply"].exists && !e.app.buttons["Apply"].isEnabled, "Apply waits for a staged change")
         e.shot("wsagent-16-scope-panel")
+        // the foot is the list's last row, under the model's context rows (D332) and every tile: a list draws its
+        // rows as they come near, so it is read down to — it is not there to find from the top
+        let foot = e.containing("It is not a permission")
+        for _ in 0..<12 where !foot.exists { e.app.swipeUp() }
+        e.expect(foot, 10, "the sentence that scope is focus, not permission")
         e.app.buttons["Cancel"].tap()
         XCTAssertTrue(e.until(10) { !e.containing("Hidden by you").exists }, "Cancel closes it")
     }
@@ -731,13 +735,22 @@ extension E2EServer {
         let pending = (try await wsJSON("GET", "/api/xbin/delegate/requests") as? [String: Any])?["requests"] as? [[String: Any]] ?? []
         for r in pending { if let id = r["id"] as? String { _ = try? await send("POST", "/api/xbin/delegate/requests/\(id)/deny", json: [:]) } }
         for a in try await wsApprovals() { _ = try? await send("DELETE", "/api/xbin/delegate/approvals/\(a.id)") }
-        let live = (try await wsJSON("GET", "/api/xbin/term/sessions") as? [[String: Any]]) ?? []
-        for s in live where (s["origin"] as? String) == "agent" { if let id = s["id"] as? String { await end(id) } }
+        try await wsEndTileAgents()
         let sessions = try await wsCall("GET", "/ws/sessions")["sessions"] as? [[String: Any]] ?? []
         for s in sessions where (s["main"] as? Bool) != true && ((s["name"] as? String) ?? "").hasPrefix("E2E") {
             if let id = s["id"] as? Int { _ = try? await wsCall("DELETE", "/ws/sessions/\(id)") }
         }
         return try await wsNewSession(name)
+    }
+
+    /// Ends every live session the workspace agent started. A test that
+    /// starts a tile agent registers this as its teardown, so the session is
+    /// gone whether the test passed or not; one that reads words counting
+    /// them (Home's row: "idle · 1 tile agent") calls it before it launches —
+    /// the row counts xbind's live sessions in a demo state too.
+    func wsEndTileAgents() async throws {
+        let live = (try await wsJSON("GET", "/api/xbin/term/sessions") as? [[String: Any]]) ?? []
+        for s in live where (s["origin"] as? String) == "agent" { if let id = s["id"] as? String { await end(id) } }
     }
 
     /// A new session, shown when the agent opens next (its `lastSession`).
