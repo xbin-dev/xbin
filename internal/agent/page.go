@@ -380,6 +380,15 @@ func stateBefore(evs []Event) PageState {
 				continue
 			}
 			last = d
+			// a detail says something of the status it came with (a failed turn's error, how a session ended): a
+			// status that moves on without one ends it, the same status again without one leaves it — as the fold
+			var now, was, det string
+			_ = json.Unmarshal(d["status"], &now)
+			_ = json.Unmarshal(digest["status"], &was)
+			_ = json.Unmarshal(d["detail"], &det)
+			if now != "" && now != was && det == "" {
+				delete(digest, "detail")
+			}
 			for _, k := range []string{"status", "detail", "currentMode", "why"} { // a non-empty string sticks
 				var s string
 				if json.Unmarshal(d[k], &s) == nil && s != "" {

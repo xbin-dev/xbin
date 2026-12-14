@@ -29217,6 +29217,148 @@
     "why": "the coding agent's process exited with status 1 before it answered xbin; what it wrote: Error: Config file at /home/agent/.config/opencode/opencode.json is not valid JSON(C): … | Unexpected token } at line 4",
     "currentMode": ""
    }
+  },
+  {
+   "name": "a failed turn, then a turn that runs",
+   "events": [
+    {
+     "seq": 1,
+     "ts": 100,
+     "type": "status",
+     "data": {
+      "status": "idle"
+     }
+    },
+    {
+     "seq": 2,
+     "ts": 200,
+     "type": "status",
+     "data": {
+      "status": "running"
+     }
+    },
+    {
+     "seq": 3,
+     "ts": 300,
+     "type": "status",
+     "data": {
+      "status": "error",
+      "detail": "rpc -32603: Internal error: this demo's request budget (300) is used up"
+     }
+    },
+    {
+     "seq": 4,
+     "ts": 400,
+     "type": "status",
+     "data": {
+      "status": "running"
+     }
+    }
+   ],
+   "out": {
+    "status": "running",
+    "detail": "",
+    "why": "",
+    "currentMode": ""
+   }
+  },
+  {
+   "name": "a failed turn, a partial update of the same status",
+   "events": [
+    {
+     "seq": 1,
+     "ts": 100,
+     "type": "status",
+     "data": {
+      "status": "error",
+      "detail": "rpc -32603: Internal error"
+     }
+    },
+    {
+     "seq": 2,
+     "ts": 200,
+     "type": "status",
+     "data": {
+      "status": "error",
+      "commands": []
+     }
+    }
+   ],
+   "out": {
+    "status": "error",
+    "detail": "rpc -32603: Internal error",
+    "why": "",
+    "currentMode": ""
+   }
+  },
+  {
+   "name": "a failed turn, the next one, then the end",
+   "events": [
+    {
+     "seq": 1,
+     "ts": 100,
+     "type": "status",
+     "data": {
+      "status": "error",
+      "detail": "rpc -32603: Internal error"
+     }
+    },
+    {
+     "seq": 2,
+     "ts": 200,
+     "type": "status",
+     "data": {
+      "status": "running"
+     }
+    },
+    {
+     "seq": 3,
+     "ts": 300,
+     "type": "status",
+     "data": {
+      "status": "idle"
+     }
+    },
+    {
+     "seq": 4,
+     "ts": 400,
+     "type": "status",
+     "data": {
+      "status": "exited"
+     }
+    }
+   ],
+   "out": {
+    "status": "exited",
+    "detail": "",
+    "why": "",
+    "currentMode": ""
+   }
+  },
+  {
+   "name": "a failed turn seeded by the page, then running",
+   "seed": {
+    "status": {
+     "status": "error",
+     "detail": "rpc -32603: Internal error"
+    }
+   },
+   "events": [
+    {
+     "seq": 7,
+     "ts": 700,
+     "type": "status",
+     "data": {
+      "status": "running"
+     }
+    }
+   ],
+   "out": {
+    "status": "running",
+    "detail": "",
+    "why": "",
+    "currentMode": ""
+   }
   }
  ],
  "transcripts": {

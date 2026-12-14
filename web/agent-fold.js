@@ -219,10 +219,11 @@ export const llmLabel = (st) => (st?.llm !== 'connector' ? null : st.llmOffered
   ? { text: 'offered: workspace connector', title: "this workspace's LLM connector is offered to the agent as its default model, metered to you — its own or the project's configuration can still pick another provider" }
   : { text: 'on the workspace connector', title: "model calls go through this workspace's LLM connector, metered to you" });
 
-// the status digest: status/detail/currentMode/why/options/modes/commands each
-// from the last status that carried it (why: xbind's words for a session whose
-// coding agent ended before it answered — D329), last = the last status's data (its
-// login), usage = the last turn.end's
+// the status digest: status/currentMode/why/options/modes/commands each from
+// the last status that carried it (why: xbind's words for a session whose
+// coding agent ended before it answered — D329); detail from the last status
+// that carried one, for as long as the status it came with stands (foldStatus);
+// last = the last status's data (its login), usage = the last turn.end's
 export const newStatus = () => ({ status: '', detail: '', currentMode: '', why: '', options: null, modes: null, commands: null, last: null, usage: null, queue: [] });
 
 // foldStatus(st, e): apply one event to a status digest (status, turn.end,
@@ -238,6 +239,10 @@ export function foldStatus(st, e) {
     return st;
   }
   if (e.type !== 'status') return st;
+  // a detail says something of the status it came with — a failed turn's error, how a session ended — so a status
+  // that moves on without one ends it: the error of the turn that failed is not the running turn's. The same status
+  // again without one (a partial update: commands, usage, a mode) leaves it.
+  if (d.status && d.status !== st.status && !d.detail) st.detail = '';
   if (d.status) st.status = d.status;
   if (d.detail) st.detail = d.detail;
   if (d.why) st.why = d.why;

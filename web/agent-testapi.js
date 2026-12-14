@@ -14,6 +14,8 @@ const composerOf = (a) => a.renderRoot?.querySelector('bx-chat-composer') || nul
 export function agentTestApi(a) {
   return {
     get status() { return a._status(); },
+    // what the status line's error span says: the component's own failed request, else the status's detail
+    get statusError() { return a._error || a._statusDetail() || ''; },
     get sessionId() { return a.session || null; },
     get provider() { return a._provider; },
     get blocks() {

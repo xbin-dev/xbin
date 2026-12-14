@@ -12,6 +12,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-14
 
+- Agent tab, iOS app: **a failed turn's error no longer stays on the status
+  line once the agent works again.** A turn that ended with an error
+  ("rpc -32603: Internal error: …") left its text beside "running" for
+  every later turn: a status's `detail` was kept until another detail
+  replaced it. It goes with the status it came with now — in the tab, in a
+  page's `state.status` (`GET …/events?before=`), and in the app's ended
+  line, which could show an old turn's error for a session ended later
+  ([protocol/agents.md](/docs/protocol/agents.md) → the `status` event). The
+  failed turn keeps its error in the transcript. `sdk/acp/acptest`: the
+  prompt `rpcerr` fails a turn that way.
 - iOS app: **`clear` in a terminal leaves its prompt in view** (D331). In
   a terminal with output above the screen, `clear` (or anything that
   erases the scrollback, `ESC [ 3 J`) left the app's terminal scrolled

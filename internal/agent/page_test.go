@@ -256,6 +256,45 @@ func TestPageState(t *testing.T) {
 	}
 }
 
+// A detail goes with the status it came with: the state before a page must
+// not carry a failed turn's error into the turn that runs after it (the
+// Agent tab showed "running … rpc -32603: …"), while the same status again
+// without one — a partial update — leaves it. As web/agent-fold.js folds.
+func TestPageStateDetailGoesWithItsStatus(t *testing.T) {
+	const fail = "rpc -32603: Internal error: this demo's request budget (300) is used up"
+	evs := logOf(
+		ev(EvStatus, map[string]any{"status": "idle"}),
+		ev(EvStatus, map[string]any{"status": "running"}),
+		ev(EvStatus, map[string]any{"status": "error", "detail": fail}),
+		ev(EvStatus, map[string]any{"status": "error", "commands": []any{}}), // a partial update
+		ev(EvStatus, map[string]any{"status": "running"}),                    // the next prompt
+		ev(EvStatus, map[string]any{"status": "idle"}),
+		ev(EvMessageDelta, map[string]any{"role": "user", "text": "more"}),
+	)
+	// asOf(n): the state header of the page that starts right after event n
+	asOf := func(n uint64) map[string]any {
+		t.Helper()
+		p := PageOf(evs, nil, n+2, 1, Open{})
+		if len(p.Events) != 1 || p.Events[0].Seq != n+1 {
+			t.Fatalf("the page after event %d: %+v", n, p.Events)
+		}
+		var st map[string]any
+		if err := json.Unmarshal(p.State.Status, &st); err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	if st := asOf(4); st["status"] != "error" || st["detail"] != fail { // the partial update left it
+		t.Fatalf("the failed turn's state: %v", st)
+	}
+	if st := asOf(5); st["status"] != "running" || st["detail"] != nil { // the next prompt's status
+		t.Fatalf("the next turn carries the failed one's error: %v", st)
+	}
+	if st := asOf(6); st["status"] != "idle" || st["detail"] != nil {
+		t.Fatalf("after the next turn: %v", st)
+	}
+}
+
 // The ring's pages: the metas kept beside the ring stay aligned as it trims,
 // and a ring that dropped its oldest events says so on its oldest page.
 func TestLogPage(t *testing.T) {

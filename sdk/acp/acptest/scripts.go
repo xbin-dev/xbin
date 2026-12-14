@@ -69,6 +69,16 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 		if !f.steered(t) {
 			return
 		}
+	case strings.Contains(text, "rpcerr"):
+		// a turn that fails with the agent's internal error and nothing else (no
+		// sign-out): the session is idle-able again, its next prompt runs
+		f.mu.Lock()
+		id := f.prompt
+		f.prompt = nil
+		f.cur = nil
+		f.mu.Unlock()
+		_ = f.conn.Reply(id, nil, &acp.Error{Code: -32603, Message: "Internal error: this demo's request budget (300) is used up"})
+		return
 	case strings.Contains(text, "fail"):
 		f.mu.Lock()
 		id := f.prompt

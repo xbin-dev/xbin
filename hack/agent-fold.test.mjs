@@ -203,6 +203,7 @@ test('the status digest matches a scan of the log', () => {
       const d = e.data || {};
       if (e.type === 'queue') queue = d.items || [];
       if (e.type === 'status') {
+        if (d.status && d.status !== status && !d.detail) detail = ''; // a detail goes with the status it came with
         if (d.status) status = d.status;
         detail = d.detail || detail;
         why = d.why || why;
@@ -358,3 +359,28 @@ test('the status digest keeps why a session ended at its start', () => {
   assert.equal(st.why, why);
   assert.equal(st.detail, 'the agent process ended');
 });
+
+// A failed turn's error stayed on the Agent tab's status line while the next turn ran ("running … rpc -32603:
+// Internal error: this demo's request budget (300) is used up"): a detail goes with the status it came with.
+test('the status digest drops a detail when the status moves on without one', () => {
+  const st = newStatus();
+  const err = "rpc -32603: Internal error: this demo's request budget (300) is used up";
+  foldStatus(st, { type: 'status', data: { status: 'idle' } });
+  foldStatus(st, { type: 'status', data: { status: 'running' } });
+  foldStatus(st, { type: 'status', data: { status: 'error', detail: err } });
+  assert.equal(st.detail, err);
+  foldStatus(st, { type: 'status', data: { status: 'error', commands: [] } }); // a partial update: the same status again
+  assert.equal(st.detail, err, 'the same status without a detail leaves it');
+  foldStatus(st, { type: 'status', data: { status: 'running' } }); // the person fixed it and sent the next message
+  assert.equal(st.detail, '', 'a new turn runs: the failed one\'s error is not its');
+  foldStatus(st, { type: 'status', data: { status: 'idle' } });
+  assert.equal(st.detail, '');
+  foldStatus(st, { type: 'status', data: { status: 'exited', detail: 'the agent process ended' } });
+  assert.equal(st.detail, 'the agent process ended', 'a status that brings its own detail has it');
+  // a page's state header seeds the digest the same way
+  const seeded = new Fold().seed({ status: { status: 'error', detail: err } });
+  assert.equal(seeded.st.detail, err);
+  seeded.push({ seq: 9, ts: 1, type: 'status', data: { status: 'running' } });
+  assert.equal(seeded.st.detail, '');
+});
+

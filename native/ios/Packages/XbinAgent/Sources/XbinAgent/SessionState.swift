@@ -46,6 +46,9 @@ public struct AgentSessionState: Sendable, Hashable {
 
     mutating func apply(_ s: StatusUpdate, ts: Int64) {
         if let v = s.status {
+            // a detail says something of the status it came with (a failed turn's error, how a session ended): a
+            // status that moves on without one ends it; the same status again without one leaves it (the web's fold)
+            if v != status, (s.detail ?? "").isEmpty { detail = "" }
             if v.isBusy, turnStartedAt == nil, ts != 0 { turnStartedAt = ts }
             if !v.isBusy { turnStartedAt = nil }
             status = v

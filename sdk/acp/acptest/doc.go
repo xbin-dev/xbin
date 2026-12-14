@@ -48,6 +48,9 @@
 //	            pictures"
 //	steer…      (a prefix) a slow turn (ten ticks 200 ms apart) that reports
 //	            each steer it received, then "steers: ‹a› | ‹b›" (or "none")
+//	rpcerr      the prompt fails with -32603 "Internal error: this demo's
+//	            request budget (300) is used up" and nothing else: the next
+//	            prompt runs (a turn's error must not outlive it on a page)
 //	fail        pushes _auth/status_update{kind:none}, then the prompt fails
 //	            with -32000 (auth required) — a signed-out agent, as Claude does
 //	crash       exits 3 mid-turn (Serve returns an *ExitError)

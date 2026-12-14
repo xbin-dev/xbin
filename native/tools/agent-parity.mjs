@@ -329,6 +329,11 @@ const statusCases = [
   { name: 'a normal end says no why', events: [st({ status: 'idle', currentMode: 'plan' }, 1), st({ status: 'running' }, 2), st({ status: 'idle' }, 3), st({ status: 'exited' }, 4)] },
   { name: 'the page state carries it', seed: { status: { status: 'exited', why: WHY, detail: 'initialize: io: read/write on closed pipe' }, turn: 0 }, events: [] },
   { name: 'the page state, then the log', seed: { status: { status: 'starting' } }, events: [st({ status: 'exited', why: WHY }, 5)] },
+  // a detail goes with the status it came with: a failed turn's error is not the next turn's
+  { name: 'a failed turn, then a turn that runs', events: [st({ status: 'idle' }, 1), st({ status: 'running' }, 2), st({ status: 'error', detail: "rpc -32603: Internal error: this demo's request budget (300) is used up" }, 3), st({ status: 'running' }, 4)] },
+  { name: 'a failed turn, a partial update of the same status', events: [st({ status: 'error', detail: 'rpc -32603: Internal error' }, 1), st({ status: 'error', commands: [] }, 2)] },
+  { name: 'a failed turn, the next one, then the end', events: [st({ status: 'error', detail: 'rpc -32603: Internal error' }, 1), st({ status: 'running' }, 2), st({ status: 'idle' }, 3), st({ status: 'exited' }, 4)] },
+  { name: 'a failed turn seeded by the page, then running', seed: { status: { status: 'error', detail: 'rpc -32603: Internal error' } }, events: [st({ status: 'running' }, 7)] },
 ];
 const statuses = statusCases.map((c) => {
   const f = new Fold();

@@ -114,6 +114,23 @@ async function agentTab(browser) {
   const cancelled = (await blocks(A.page)).filter((b) => b.kind === 'turn').pop();
   check(cancelled?.stopReason === 'cancelled', `the cancelled turn is recorded as cancelled (${cancelled?.stopReason})`);
 
+  // ---- a turn that fails says so on the status line, and only until the next one runs: its error is not the
+  // running turn's ("running … rpc -32603: Internal error: this demo's request budget (300) is used up" stayed) ----
+  await fr(A.page, TILE, (f) => f.agent().send('rpcerr now'));
+  await waitFor(A.page, (t) => /-32603|request budget/.test(t.frameFor('apps/crawler')?.testApi().agent()?.statusError || ''), null, { timeout: 15000, label: 'the failed turn\'s error on the status line' });
+  const failedLine = await fr(A.page, TILE, (f) => ({ status: f.agent().status, err: f.agent().statusError }));
+  check(failedLine.status === 'error' && /request budget \(300\) is used up/.test(failedLine.err), `a failed turn: the status line says its error (${JSON.stringify(failedLine)})`);
+  await fr(A.page, TILE, (f) => f.agent().send('slow after the error'));
+  await waitFor(A.page, (t) => t.frameFor('apps/crawler')?.testApi().agent()?.status === 'running', null, { timeout: 15000, label: 'the next turn is running' });
+  const runningLine = await fr(A.page, TILE, (f) => ({ status: f.agent().status, err: f.agent().statusError }));
+  check(runningLine.err === '', `the next turn runs: the failed one's error is gone from the status line (${JSON.stringify(runningLine)})`);
+  const shown = await A.page.locator(`bx-frame[src="${TILE}"]`).evaluate((frame) => { const out = []; const walk = (root) => { for (const el of root.querySelectorAll('*')) { if (el.matches('.status .err')) out.push(el.textContent.trim()); if (el.shadowRoot) walk(el.shadowRoot); } }; walk(frame.shadowRoot || frame); return out; });
+  check(shown.length === 0, `…and no error span is drawn (${JSON.stringify(shown)})`);
+  await fr(A.page, TILE, (f) => f.agent().cancel());
+  await waitFor(A.page, (t) => { const s = t.frameFor('apps/crawler')?.testApi().agent()?.status; return s === 'idle' || s === 'error'; }, null, { timeout: 15000, label: 'the turn after the error ended' });
+  const reB = await fr(B.page, TILE, (f) => ({ status: f.agent().status, err: f.agent().statusError }));
+  check(reB.err === '', `the second browser, which followed the same log, shows none either (${JSON.stringify(reB)})`);
+
   // ---- messages while a turn runs (D197; the harness's fake takes none
   // mid-turn, so they are held): Send stays beside Stop, held messages are
   // chips both browsers see, × takes one back, the turn's end sends the
