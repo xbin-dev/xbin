@@ -323,6 +323,8 @@ public enum AgentNotice {
             let whole = eligible(r)
             if whole {
                 body = callText(method: r.method, target: r.target, body: r.body)
+            } else if r.kind == "end" {
+                body = endWords(xbind: p.body) // (D321) how many — the count is only in xbind's sentence; never which
             } else {
                 body = words(kind: r.kind, tile: name)
             }
@@ -358,8 +360,21 @@ public enum AgentNotice {
         case "template": return "Your workspace agent wants to create a tile. Open to see exactly what."
         case "web": return "Your workspace agent wants to read a web page. Open to see the address."
         case "mcp": return "Your workspace agent wants to use a tool of the tile \(tile). Open to see exactly what."
+        case "end": return endWords(xbind: "")
         default: return "Your workspace agent wants to change something in the tile \(tile). Open to see exactly what."
         }
+    }
+
+    /// An end of the person's sessions (D321): xbind's sentence as it writes
+    /// it — how many, never which (the names are the sheet's) — and only that
+    /// sentence; anything else in its place gives way to the same words
+    /// without the count. Never with Allow: the lock screen offers it for a
+    /// tile call alone (``eligible(_:)``), and xbind refuses an end's approve
+    /// that didn't show each session (`knows: ["end"]`).
+    public static func endWords(xbind body: String) -> String {
+        if body.range(of: #"^Your workspace agent wants to end [0-9]{1,3} of your open sessions\. Open to see exactly what\.$"#,
+                      options: .regularExpression) != nil { return body }
+        return "Your workspace agent wants to end some of your open sessions. Open to see exactly what."
     }
 
     /// A name someone else chose — a tile's title — as a notification shows

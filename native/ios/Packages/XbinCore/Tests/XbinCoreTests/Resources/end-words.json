@@ -1,0 +1,2782 @@
+{
+ "now": "2026-11-16T10:16:00.000Z",
+ "requests": [
+  {
+   "json": {
+    "id": "rq_end",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "end",
+    "method": "POST",
+    "target": "xbin/delegate/term-sessions/end",
+    "tile": "",
+    "contentType": "application/json",
+    "body": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
+    "bodyShown": true,
+    "bodySize": 31,
+    "bodySha256": "e1d0",
+    "summary": "These have been idle all morning.",
+    "state": "pending",
+    "session": "h1",
+    "created": "2026-11-16T10:11:00Z",
+    "expires": "2026-11-17T10:11:00Z",
+    "preview": {
+     "class": "act",
+     "end": {
+      "sessions": [
+       {
+        "id": "ts_term1",
+        "tile": "apps/note",
+        "kind": "terminal",
+        "by": "person",
+        "started": "2026-11-16T08:02:10Z",
+        "lastIO": "2026-11-16T09:47:33Z"
+       },
+       {
+        "id": "ts_term2",
+        "tile": "apps/orders",
+        "kind": "terminal",
+        "by": "person",
+        "name": "build watch",
+        "started": "2026-11-16T08:30:00Z",
+        "lastIO": "2026-11-16T10:01:00Z"
+       }
+      ],
+      "evenIfWorking": false,
+      "tiles": [
+       "apps/note",
+       "apps/orders"
+      ]
+     }
+    }
+   },
+   "tile": {
+    "name": "",
+    "path": "",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "End 2 of your sessions",
+   "heading": {
+    "before": "Your agent wants to end ",
+    "strong": "2 of your sessions",
+    "after": ""
+   },
+   "sends": {
+    "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
+    "binary": false,
+    "clipped": false,
+    "note": "31 bytes · shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
+    "binary": false,
+    "clipped": false,
+    "note": "31 bytes · shown in full"
+   },
+   "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
+   "choices": [],
+   "allow": [
+    [
+     "End 2 sessions",
+     "End 2 sessions"
+    ],
+    [
+     "End 2 sessions",
+     "End 2 sessions"
+    ],
+    [
+     "End 2 sessions",
+     "End 2 sessions"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "tool": [
+    "End 2 sessions",
+    "End 2 sessions",
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "seenBodies": null,
+   "briefShown": null,
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to this tile?",
+    "means": "From now on your agent can create, change and delete anything in this tile that you can, without asking.",
+    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": null,
+   "settled": "Waiting for your approval",
+   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "card": {
+    "head": "Waiting for your approval",
+    "what": "End 2 of your sessions",
+    "line": "asked 10:11 · expires in 23 h 55 min",
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   }
+  },
+  {
+   "json": {
+    "id": "rq_end_one",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "end",
+    "method": "POST",
+    "target": "xbin/delegate/term-sessions/end",
+    "tile": "apps/note",
+    "contentType": "application/json",
+    "body": "{\"ids\":[\"ts_term1\"]}",
+    "bodyShown": true,
+    "bodySize": 20,
+    "bodySha256": "e1d0",
+    "summary": "These have been idle all morning.",
+    "state": "pending",
+    "session": "h1",
+    "created": "2026-11-16T10:11:00Z",
+    "expires": "2026-11-17T10:11:00Z",
+    "preview": {
+     "class": "act",
+     "end": {
+      "sessions": [
+       {
+        "id": "ts_term1",
+        "tile": "apps/note",
+        "kind": "terminal",
+        "by": "person",
+        "started": "2026-11-16T08:02:10Z",
+        "lastIO": "2026-11-16T09:47:33Z"
+       }
+      ],
+      "evenIfWorking": false,
+      "tiles": [
+       "apps/note"
+      ]
+     }
+    }
+   },
+   "tile": {
+    "name": "Note",
+    "path": "apps/note",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "End your terminal in Note",
+   "heading": {
+    "before": "Your agent wants to end ",
+    "strong": "one of your sessions",
+    "after": ""
+   },
+   "sends": {
+    "text": "{\"ids\":[\"ts_term1\"]}",
+    "binary": false,
+    "clipped": false,
+    "note": "20 bytes · shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"ids\":[\"ts_term1\"]}",
+    "binary": false,
+    "clipped": false,
+    "note": "20 bytes · shown in full"
+   },
+   "undo": "xbin can't undo this. Whether Note can is up to Note.",
+   "choices": [],
+   "allow": [
+    [
+     "End 1 session",
+     "End 1 session"
+    ],
+    [
+     "End 1 session",
+     "End 1 session"
+    ],
+    [
+     "End 1 session",
+     "End 1 session"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "tool": [
+    "End 1 session",
+    "End 1 session",
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "seenBodies": null,
+   "briefShown": null,
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to Note?",
+    "means": "From now on your agent can create, change and delete anything in Note that you can, without asking.",
+    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": null,
+   "settled": "Waiting for your approval",
+   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "card": {
+    "head": "Waiting for your approval",
+    "what": "End your terminal in Note",
+    "line": "asked 10:11 · expires in 23 h 55 min",
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   }
+  },
+  {
+   "json": {
+    "id": "rq_end_one_agent",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "end",
+    "method": "POST",
+    "target": "xbin/delegate/term-sessions/end",
+    "tile": "apps/orders",
+    "contentType": "application/json",
+    "body": "{\"ids\":[\"ts_cc1\"]}",
+    "bodyShown": true,
+    "bodySize": 18,
+    "bodySha256": "e1d0",
+    "summary": "These have been idle all morning.",
+    "state": "pending",
+    "session": "h1",
+    "created": "2026-11-16T10:11:00Z",
+    "expires": "2026-11-17T10:11:00Z",
+    "preview": {
+     "class": "act",
+     "end": {
+      "sessions": [
+       {
+        "id": "ts_cc1",
+        "tile": "apps/orders",
+        "kind": "agent",
+        "provider": "claude",
+        "providerName": "Claude Code",
+        "by": "person",
+        "name": "claude: export",
+        "started": "2026-11-16T09:00:00Z",
+        "lastIO": "2026-11-16T09:58:12Z",
+        "status": "idle"
+       }
+      ],
+      "evenIfWorking": false,
+      "tiles": [
+       "apps/orders"
+      ]
+     }
+    }
+   },
+   "tile": {
+    "name": "Orders",
+    "path": "apps/orders",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "End your Claude Code session in Orders",
+   "heading": {
+    "before": "Your agent wants to end ",
+    "strong": "one of your sessions",
+    "after": ""
+   },
+   "sends": {
+    "text": "{\"ids\":[\"ts_cc1\"]}",
+    "binary": false,
+    "clipped": false,
+    "note": "18 bytes · shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"ids\":[\"ts_cc1\"]}",
+    "binary": false,
+    "clipped": false,
+    "note": "18 bytes · shown in full"
+   },
+   "undo": "xbin can't undo this. Whether Orders can is up to Orders.",
+   "choices": [],
+   "allow": [
+    [
+     "End 1 session",
+     "End 1 session"
+    ],
+    [
+     "End 1 session",
+     "End 1 session"
+    ],
+    [
+     "End 1 session",
+     "End 1 session"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "tool": [
+    "End 1 session",
+    "End 1 session",
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "seenBodies": null,
+   "briefShown": null,
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to Orders?",
+    "means": "From now on your agent can create, change and delete anything in Orders that you can, without asking.",
+    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": null,
+   "settled": "Waiting for your approval",
+   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "card": {
+    "head": "Waiting for your approval",
+    "what": "End your Claude Code session in Orders",
+    "line": "asked 10:11 · expires in 23 h 55 min",
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   }
+  },
+  {
+   "json": {
+    "id": "rq_end_mixed",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "end",
+    "method": "POST",
+    "target": "xbin/delegate/term-sessions/end",
+    "tile": "",
+    "contentType": "application/json",
+    "body": "{\"ids\":[\"ts_term2\",\"ts_cc1\",\"ts_cx2\",\"ts_oc3\",\"ts_x4\",\"ts_term5\"],\"evenIfWorking\":true}",
+    "bodyShown": true,
+    "bodySize": 87,
+    "bodySha256": "e1d0",
+    "summary": "Free a slot ‮for the start.",
+    "state": "pending",
+    "session": "h1",
+    "created": "2026-11-16T10:11:00Z",
+    "expires": "2026-11-17T10:11:00Z",
+    "preview": {
+     "class": "act",
+     "end": {
+      "sessions": [
+       {
+        "id": "ts_term2",
+        "tile": "apps/orders",
+        "kind": "terminal",
+        "by": "person",
+        "name": "build watch",
+        "started": "2026-11-16T08:30:00Z",
+        "lastIO": "2026-11-16T10:01:00Z"
+       },
+       {
+        "id": "ts_cc1",
+        "tile": "apps/orders",
+        "kind": "agent",
+        "provider": "claude",
+        "providerName": "Claude Code",
+        "by": "person",
+        "name": "claude: export",
+        "started": "2026-11-16T09:00:00Z",
+        "lastIO": "2026-11-16T09:58:12Z",
+        "status": "idle"
+       },
+       {
+        "id": "ts_cx2",
+        "tile": "apps/eui",
+        "kind": "agent",
+        "provider": "codex",
+        "providerName": "Codex",
+        "by": "another agent",
+        "started": "2026-11-16T09:10:00Z",
+        "lastIO": "2026-11-16T10:15:59Z",
+        "status": "running",
+        "working": true
+       },
+       {
+        "id": "ts_oc3",
+        "tile": "apps/eui",
+        "kind": "agent",
+        "provider": "opencode",
+        "by": "person",
+        "started": "2026-11-16T09:20:00Z",
+        "status": "waiting_permission",
+        "waits": true,
+        "pending": 1
+       },
+       {
+        "id": "ts_x4",
+        "tile": "apps/x",
+        "kind": "agent",
+        "by": "person",
+        "started": "0001-01-01T00:00:00Z",
+        "lastIO": ""
+       },
+       {
+        "id": "ts_term5",
+        "tile": "apps/note",
+        "kind": "terminal",
+        "by": "person",
+        "name": "build ‮watch​",
+        "started": "2026-11-16T07:00:00Z",
+        "lastIO": "2026-11-16T07:01:00Z"
+       }
+      ],
+      "evenIfWorking": true,
+      "tiles": [
+       "apps/orders",
+       "apps/eui",
+       "apps/x",
+       "apps/note"
+      ]
+     }
+    }
+   },
+   "tile": {
+    "name": "",
+    "path": "",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "End 6 of your sessions",
+   "heading": {
+    "before": "Your agent wants to end ",
+    "strong": "6 of your sessions",
+    "after": ""
+   },
+   "sends": {
+    "text": "{\"ids\":[\"ts_term2\",\"ts_cc1\",\"ts_cx2\",\"ts_oc3\",\"ts_x4\",\"ts_term5\"],\"evenIfWorking\":true}",
+    "binary": false,
+    "clipped": false,
+    "note": "87 bytes · shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"ids\":[\"ts_term2\",\"ts_cc1\",\"ts_cx2\",\"ts_oc3\",\"ts_x4\",\"ts_term5\"],\"evenIfWorking\":true}",
+    "binary": false,
+    "clipped": false,
+    "note": "87 bytes · shown in full"
+   },
+   "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
+   "choices": [],
+   "allow": [
+    [
+     "End 6 sessions",
+     "End 6 sessions"
+    ],
+    [
+     "End 6 sessions",
+     "End 6 sessions"
+    ],
+    [
+     "End 6 sessions",
+     "End 6 sessions"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "tool": [
+    "End 6 sessions",
+    "End 6 sessions",
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "seenBodies": null,
+   "briefShown": null,
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to this tile?",
+    "means": "From now on your agent can create, change and delete anything in this tile that you can, without asking.",
+    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": null,
+   "settled": "Waiting for your approval",
+   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "card": {
+    "head": "Waiting for your approval",
+    "what": "End 6 of your sessions",
+    "line": "asked 10:11 · expires in 23 h 55 min",
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   }
+  },
+  {
+   "json": {
+    "id": "rq_end_approved",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "end",
+    "method": "POST",
+    "target": "xbin/delegate/term-sessions/end",
+    "tile": "",
+    "contentType": "application/json",
+    "body": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
+    "bodyShown": true,
+    "bodySize": 31,
+    "bodySha256": "e1d0",
+    "summary": "These have been idle all morning.",
+    "state": "approved",
+    "session": "h1",
+    "created": "2026-11-16T10:11:00Z",
+    "expires": "2026-11-17T10:11:00Z",
+    "preview": {
+     "class": "act",
+     "end": {
+      "sessions": [
+       {
+        "id": "ts_term1",
+        "tile": "apps/note",
+        "kind": "terminal",
+        "by": "person",
+        "started": "2026-11-16T08:02:10Z",
+        "lastIO": "2026-11-16T09:47:33Z"
+       },
+       {
+        "id": "ts_term2",
+        "tile": "apps/orders",
+        "kind": "terminal",
+        "by": "person",
+        "name": "build watch",
+        "started": "2026-11-16T08:30:00Z",
+        "lastIO": "2026-11-16T10:01:00Z"
+       }
+      ],
+      "evenIfWorking": false,
+      "tiles": [
+       "apps/note",
+       "apps/orders"
+      ]
+     }
+    },
+    "grant": "once",
+    "decided": "2026-11-16T10:14:00Z",
+    "ticked": [
+     "ts_term2"
+    ]
+   },
+   "tile": {
+    "name": "",
+    "path": "",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "End 2 of your sessions",
+   "heading": {
+    "before": "Your agent wants to end ",
+    "strong": "2 of your sessions",
+    "after": ""
+   },
+   "sends": {
+    "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
+    "binary": false,
+    "clipped": false,
+    "note": "31 bytes · shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
+    "binary": false,
+    "clipped": false,
+    "note": "31 bytes · shown in full"
+   },
+   "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
+   "choices": [],
+   "allow": [
+    [
+     "End 2 sessions",
+     "End 2 sessions"
+    ],
+    [
+     "End 2 sessions",
+     "End 2 sessions"
+    ],
+    [
+     "End 2 sessions",
+     "End 2 sessions"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "tool": [
+    "End 2 sessions",
+    "End 2 sessions",
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "seenBodies": null,
+   "briefShown": null,
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to this tile?",
+    "means": "From now on your agent can create, change and delete anything in this tile that you can, without asking.",
+    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": null,
+   "settled": "Allowed once by you · 10:14",
+   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "card": {
+    "head": "Allowed once by you · 10:14",
+    "what": "End 2 of your sessions",
+    "line": "running now…",
+    "glyph": "clock",
+    "tone": "",
+    "waits": false,
+    "button": ""
+   }
+  },
+  {
+   "json": {
+    "id": "rq_end_used",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "end",
+    "method": "POST",
+    "target": "xbin/delegate/term-sessions/end",
+    "tile": "",
+    "contentType": "application/json",
+    "body": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
+    "bodyShown": true,
+    "bodySize": 31,
+    "bodySha256": "e1d0",
+    "summary": "These have been idle all morning.",
+    "state": "used",
+    "session": "h1",
+    "created": "2026-11-16T10:11:00Z",
+    "expires": "2026-11-17T10:11:00Z",
+    "preview": {
+     "class": "act",
+     "end": {
+      "sessions": [
+       {
+        "id": "ts_term1",
+        "tile": "apps/note",
+        "kind": "terminal",
+        "by": "person",
+        "started": "2026-11-16T08:02:10Z",
+        "lastIO": "2026-11-16T09:47:33Z"
+       },
+       {
+        "id": "ts_term2",
+        "tile": "apps/orders",
+        "kind": "terminal",
+        "by": "person",
+        "name": "build watch",
+        "started": "2026-11-16T08:30:00Z",
+        "lastIO": "2026-11-16T10:01:00Z"
+       }
+      ],
+      "evenIfWorking": false,
+      "tiles": [
+       "apps/note",
+       "apps/orders"
+      ]
+     }
+    },
+    "grant": "once",
+    "decided": "2026-11-16T10:14:00Z",
+    "ticked": [
+     "ts_term2"
+    ]
+   },
+   "tile": {
+    "name": "",
+    "path": "",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "End 2 of your sessions",
+   "heading": {
+    "before": "Your agent wants to end ",
+    "strong": "2 of your sessions",
+    "after": ""
+   },
+   "sends": {
+    "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
+    "binary": false,
+    "clipped": false,
+    "note": "31 bytes · shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
+    "binary": false,
+    "clipped": false,
+    "note": "31 bytes · shown in full"
+   },
+   "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
+   "choices": [],
+   "allow": [
+    [
+     "End 2 sessions",
+     "End 2 sessions"
+    ],
+    [
+     "End 2 sessions",
+     "End 2 sessions"
+    ],
+    [
+     "End 2 sessions",
+     "End 2 sessions"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "tool": [
+    "End 2 sessions",
+    "End 2 sessions",
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "seenBodies": null,
+   "briefShown": null,
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to this tile?",
+    "means": "From now on your agent can create, change and delete anything in this tile that you can, without asking.",
+    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": null,
+   "settled": "Allowed by you, and used · 10:14",
+   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "card": {
+    "head": "Allowed by you, and used · 10:14",
+    "what": "End 2 of your sessions",
+    "line": "",
+    "glyph": "check",
+    "tone": "ok",
+    "waits": false,
+    "button": ""
+   }
+  },
+  {
+   "json": {
+    "id": "rq_end_denied",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "end",
+    "method": "POST",
+    "target": "xbin/delegate/term-sessions/end",
+    "tile": "",
+    "contentType": "application/json",
+    "body": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
+    "bodyShown": true,
+    "bodySize": 31,
+    "bodySha256": "e1d0",
+    "summary": "These have been idle all morning.",
+    "state": "denied",
+    "session": "h1",
+    "created": "2026-11-16T10:11:00Z",
+    "expires": "2026-11-17T10:11:00Z",
+    "preview": {
+     "class": "act",
+     "end": {
+      "sessions": [
+       {
+        "id": "ts_term1",
+        "tile": "apps/note",
+        "kind": "terminal",
+        "by": "person",
+        "started": "2026-11-16T08:02:10Z",
+        "lastIO": "2026-11-16T09:47:33Z"
+       },
+       {
+        "id": "ts_term2",
+        "tile": "apps/orders",
+        "kind": "terminal",
+        "by": "person",
+        "name": "build watch",
+        "started": "2026-11-16T08:30:00Z",
+        "lastIO": "2026-11-16T10:01:00Z"
+       }
+      ],
+      "evenIfWorking": false,
+      "tiles": [
+       "apps/note",
+       "apps/orders"
+      ]
+     }
+    },
+    "decided": "2026-11-16T10:15:00Z"
+   },
+   "tile": {
+    "name": "",
+    "path": "",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "End 2 of your sessions",
+   "heading": {
+    "before": "Your agent wants to end ",
+    "strong": "2 of your sessions",
+    "after": ""
+   },
+   "sends": {
+    "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
+    "binary": false,
+    "clipped": false,
+    "note": "31 bytes · shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
+    "binary": false,
+    "clipped": false,
+    "note": "31 bytes · shown in full"
+   },
+   "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
+   "choices": [],
+   "allow": [
+    [
+     "End 2 sessions",
+     "End 2 sessions"
+    ],
+    [
+     "End 2 sessions",
+     "End 2 sessions"
+    ],
+    [
+     "End 2 sessions",
+     "End 2 sessions"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "tool": [
+    "End 2 sessions",
+    "End 2 sessions",
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "seenBodies": null,
+   "briefShown": null,
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to this tile?",
+    "means": "From now on your agent can create, change and delete anything in this tile that you can, without asking.",
+    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": null,
+   "settled": "Denied by you · 10:15",
+   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "card": {
+    "head": "Denied by you · 10:15",
+    "what": "End 2 of your sessions",
+    "line": "",
+    "glyph": "xmark",
+    "tone": "",
+    "waits": false,
+    "button": ""
+   }
+  },
+  {
+   "json": {
+    "id": "rq_end_bare",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "end",
+    "method": "POST",
+    "target": "xbin/delegate/term-sessions/end",
+    "tile": "apps/note",
+    "contentType": "application/json",
+    "body": "{\"ids\":[\"ts_term1\"]}",
+    "bodyShown": true,
+    "bodySize": 20,
+    "bodySha256": "e1d0",
+    "summary": "These have been idle all morning.",
+    "state": "pending",
+    "session": "h1",
+    "created": "2026-11-16T10:11:00Z",
+    "expires": "2026-11-17T10:11:00Z",
+    "preview": {
+     "class": "act"
+    }
+   },
+   "tile": {
+    "name": "Note",
+    "path": "apps/note",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "End 0 of your sessions",
+   "heading": {
+    "before": "Your agent wants to end ",
+    "strong": "0 of your sessions",
+    "after": ""
+   },
+   "sends": {
+    "text": "{\"ids\":[\"ts_term1\"]}",
+    "binary": false,
+    "clipped": false,
+    "note": "20 bytes · shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"ids\":[\"ts_term1\"]}",
+    "binary": false,
+    "clipped": false,
+    "note": "20 bytes · shown in full"
+   },
+   "undo": "xbin can't undo this. Whether Note can is up to Note.",
+   "choices": [],
+   "allow": [
+    [
+     "End 0 sessions",
+     "End 0 sessions"
+    ],
+    [
+     "End 0 sessions",
+     "End 0 sessions"
+    ],
+    [
+     "End 0 sessions",
+     "End 0 sessions"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "tool": [
+    "End 0 sessions",
+    "End 0 sessions",
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "end"
+     ]
+    }
+   ],
+   "seenBodies": null,
+   "briefShown": null,
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to Note?",
+    "means": "From now on your agent can create, change and delete anything in Note that you can, without asking.",
+    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": null,
+   "settled": "Waiting for your approval",
+   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "card": {
+    "head": "Waiting for your approval",
+    "what": "End 0 of your sessions",
+    "line": "asked 10:11 · expires in 23 h 55 min",
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   }
+  }
+ ],
+ "needs": [
+  {
+   "kind": "request",
+   "id": "rq_end",
+   "title": "End 2 of your sessions",
+   "note": "asked 10:11 · expires in 23 h 55 min"
+  },
+  {
+   "kind": "request",
+   "id": "rq_end_one",
+   "title": "End your terminal in Note",
+   "note": "asked 10:11 · expires in 23 h 55 min"
+  },
+  {
+   "kind": "request",
+   "id": "rq_end_one_agent",
+   "title": "End your Claude Code session in Orders",
+   "note": "asked 10:11 · expires in 23 h 55 min"
+  },
+  {
+   "kind": "request",
+   "id": "rq_end_mixed",
+   "title": "End 6 of your sessions",
+   "note": "asked 10:11 · expires in 23 h 55 min"
+  },
+  {
+   "kind": "request",
+   "id": "rq_end_bare",
+   "title": "End 0 of your sessions",
+   "note": "asked 10:11 · expires in 23 h 55 min"
+  }
+ ],
+ "end": {
+  "knows": "end",
+  "words": {
+   "group": "Sessions to end",
+   "fact": "Ended sessions stop for good, and their process with them. A coding agent’s transcript stays in your History. Untick any you want to keep.",
+   "none": "Tick at least one session, or deny the request."
+  },
+  "labels": [
+   [
+    0,
+    "End 0 sessions"
+   ],
+   [
+    1,
+    "End 1 session"
+   ],
+   [
+    2,
+    "End 2 sessions"
+   ],
+   [
+    5,
+    "End 5 sessions"
+   ]
+  ],
+  "cases": [
+   {
+    "id": "rq_end",
+    "rows": [
+     {
+      "id": "ts_term1",
+      "tile": "apps/note",
+      "name": "",
+      "parts": [
+       "started 08:02",
+       "last input or output 09:47"
+      ],
+      "kind": "Terminal",
+      "by": ""
+     },
+     {
+      "id": "ts_term2",
+      "tile": "apps/orders",
+      "name": "build watch",
+      "parts": [
+       "started 08:30",
+       "last input or output 10:01"
+      ],
+      "kind": "Terminal",
+      "by": ""
+     }
+    ],
+    "title": "End 2 of your sessions",
+    "heading": {
+     "before": "Your agent wants to end ",
+     "strong": "2 of your sessions",
+     "after": ""
+    },
+    "ticks": [
+     {
+      "kept": [],
+      "ticked": [
+       "ts_term1",
+       "ts_term2"
+      ],
+      "label": "End 2 sessions",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term1",
+        "ts_term2"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term1"
+      ],
+      "ticked": [
+       "ts_term2"
+      ],
+      "label": "End 1 session",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term2"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term1"
+      ],
+      "ticked": [
+       "ts_term2"
+      ],
+      "label": "End 1 session",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term2"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term1",
+       "ts_term2"
+      ],
+      "ticked": [],
+      "label": "End 0 sessions",
+      "body": null
+     }
+    ],
+    "rowAllow": null,
+    "rowDeny": "Deny"
+   },
+   {
+    "id": "rq_end_one",
+    "rows": [
+     {
+      "id": "ts_term1",
+      "tile": "apps/note",
+      "name": "",
+      "parts": [
+       "started 08:02",
+       "last input or output 09:47"
+      ],
+      "kind": "Terminal",
+      "by": ""
+     }
+    ],
+    "title": "End your terminal in Note",
+    "heading": {
+     "before": "Your agent wants to end ",
+     "strong": "one of your sessions",
+     "after": ""
+    },
+    "ticks": [
+     {
+      "kept": [],
+      "ticked": [
+       "ts_term1"
+      ],
+      "label": "End 1 session",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term1"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term1"
+      ],
+      "ticked": [],
+      "label": "End 0 sessions",
+      "body": null
+     },
+     {
+      "kept": [],
+      "ticked": [
+       "ts_term1"
+      ],
+      "label": "End 1 session",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term1"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term1"
+      ],
+      "ticked": [],
+      "label": "End 0 sessions",
+      "body": null
+     }
+    ],
+    "rowAllow": null,
+    "rowDeny": "Deny"
+   },
+   {
+    "id": "rq_end_one_agent",
+    "rows": [
+     {
+      "id": "ts_cc1",
+      "tile": "apps/orders",
+      "name": "claude: export",
+      "parts": [
+       "started 09:00",
+       "last active 09:58",
+       "idle"
+      ],
+      "kind": "Claude Code session",
+      "by": ""
+     }
+    ],
+    "title": "End your Claude Code session in Orders",
+    "heading": {
+     "before": "Your agent wants to end ",
+     "strong": "one of your sessions",
+     "after": ""
+    },
+    "ticks": [
+     {
+      "kept": [],
+      "ticked": [
+       "ts_cc1"
+      ],
+      "label": "End 1 session",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_cc1"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_cc1"
+      ],
+      "ticked": [],
+      "label": "End 0 sessions",
+      "body": null
+     },
+     {
+      "kept": [],
+      "ticked": [
+       "ts_cc1"
+      ],
+      "label": "End 1 session",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_cc1"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_cc1"
+      ],
+      "ticked": [],
+      "label": "End 0 sessions",
+      "body": null
+     }
+    ],
+    "rowAllow": null,
+    "rowDeny": "Deny"
+   },
+   {
+    "id": "rq_end_mixed",
+    "rows": [
+     {
+      "id": "ts_term2",
+      "tile": "apps/orders",
+      "name": "build watch",
+      "parts": [
+       "started 08:30",
+       "last input or output 10:01"
+      ],
+      "kind": "Terminal",
+      "by": ""
+     },
+     {
+      "id": "ts_cc1",
+      "tile": "apps/orders",
+      "name": "claude: export",
+      "parts": [
+       "started 09:00",
+       "last active 09:58",
+       "idle"
+      ],
+      "kind": "Claude Code session",
+      "by": ""
+     },
+     {
+      "id": "ts_cx2",
+      "tile": "apps/eui",
+      "name": "",
+      "parts": [
+       "started 09:10",
+       "last active 10:15",
+       "working"
+      ],
+      "kind": "Codex session",
+      "by": "opened by another agent"
+     },
+     {
+      "id": "ts_oc3",
+      "tile": "apps/eui",
+      "name": "",
+      "parts": [
+       "started 09:20",
+       "waits for you"
+      ],
+      "kind": "opencode session",
+      "by": ""
+     },
+     {
+      "id": "ts_x4",
+      "tile": "apps/x",
+      "name": "",
+      "parts": [
+       "idle"
+      ],
+      "kind": "Coding agent session",
+      "by": ""
+     },
+     {
+      "id": "ts_term5",
+      "tile": "apps/note",
+      "name": "build ‮watch​",
+      "parts": [
+       "started 07:00",
+       "last input or output 07:01"
+      ],
+      "kind": "Terminal",
+      "by": ""
+     }
+    ],
+    "title": "End 6 of your sessions",
+    "heading": {
+     "before": "Your agent wants to end ",
+     "strong": "6 of your sessions",
+     "after": ""
+    },
+    "ticks": [
+     {
+      "kept": [],
+      "ticked": [
+       "ts_term2",
+       "ts_cc1",
+       "ts_cx2",
+       "ts_oc3",
+       "ts_x4",
+       "ts_term5"
+      ],
+      "label": "End 6 sessions",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term2",
+        "ts_cc1",
+        "ts_cx2",
+        "ts_oc3",
+        "ts_x4",
+        "ts_term5"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term2"
+      ],
+      "ticked": [
+       "ts_cc1",
+       "ts_cx2",
+       "ts_oc3",
+       "ts_x4",
+       "ts_term5"
+      ],
+      "label": "End 5 sessions",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_cc1",
+        "ts_cx2",
+        "ts_oc3",
+        "ts_x4",
+        "ts_term5"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term2",
+       "ts_cc1",
+       "ts_cx2",
+       "ts_oc3",
+       "ts_x4"
+      ],
+      "ticked": [
+       "ts_term5"
+      ],
+      "label": "End 1 session",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term5"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term2",
+       "ts_cc1",
+       "ts_cx2",
+       "ts_oc3",
+       "ts_x4",
+       "ts_term5"
+      ],
+      "ticked": [],
+      "label": "End 0 sessions",
+      "body": null
+     }
+    ],
+    "rowAllow": null,
+    "rowDeny": "Deny"
+   },
+   {
+    "id": "rq_end_approved",
+    "rows": [
+     {
+      "id": "ts_term1",
+      "tile": "apps/note",
+      "name": "",
+      "parts": [
+       "started 08:02",
+       "last input or output 09:47"
+      ],
+      "kind": "Terminal",
+      "by": ""
+     },
+     {
+      "id": "ts_term2",
+      "tile": "apps/orders",
+      "name": "build watch",
+      "parts": [
+       "started 08:30",
+       "last input or output 10:01"
+      ],
+      "kind": "Terminal",
+      "by": ""
+     }
+    ],
+    "title": "End 2 of your sessions",
+    "heading": {
+     "before": "Your agent wants to end ",
+     "strong": "2 of your sessions",
+     "after": ""
+    },
+    "ticks": [
+     {
+      "kept": [],
+      "ticked": [
+       "ts_term1",
+       "ts_term2"
+      ],
+      "label": "End 2 sessions",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term1",
+        "ts_term2"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term1"
+      ],
+      "ticked": [
+       "ts_term2"
+      ],
+      "label": "End 1 session",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term2"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term1"
+      ],
+      "ticked": [
+       "ts_term2"
+      ],
+      "label": "End 1 session",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term2"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term1",
+       "ts_term2"
+      ],
+      "ticked": [],
+      "label": "End 0 sessions",
+      "body": null
+     }
+    ],
+    "rowAllow": null,
+    "rowDeny": "Deny"
+   },
+   {
+    "id": "rq_end_used",
+    "rows": [
+     {
+      "id": "ts_term1",
+      "tile": "apps/note",
+      "name": "",
+      "parts": [
+       "started 08:02",
+       "last input or output 09:47"
+      ],
+      "kind": "Terminal",
+      "by": ""
+     },
+     {
+      "id": "ts_term2",
+      "tile": "apps/orders",
+      "name": "build watch",
+      "parts": [
+       "started 08:30",
+       "last input or output 10:01"
+      ],
+      "kind": "Terminal",
+      "by": ""
+     }
+    ],
+    "title": "End 2 of your sessions",
+    "heading": {
+     "before": "Your agent wants to end ",
+     "strong": "2 of your sessions",
+     "after": ""
+    },
+    "ticks": [
+     {
+      "kept": [],
+      "ticked": [
+       "ts_term1",
+       "ts_term2"
+      ],
+      "label": "End 2 sessions",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term1",
+        "ts_term2"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term1"
+      ],
+      "ticked": [
+       "ts_term2"
+      ],
+      "label": "End 1 session",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term2"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term1"
+      ],
+      "ticked": [
+       "ts_term2"
+      ],
+      "label": "End 1 session",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term2"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term1",
+       "ts_term2"
+      ],
+      "ticked": [],
+      "label": "End 0 sessions",
+      "body": null
+     }
+    ],
+    "rowAllow": null,
+    "rowDeny": "Deny"
+   },
+   {
+    "id": "rq_end_denied",
+    "rows": [
+     {
+      "id": "ts_term1",
+      "tile": "apps/note",
+      "name": "",
+      "parts": [
+       "started 08:02",
+       "last input or output 09:47"
+      ],
+      "kind": "Terminal",
+      "by": ""
+     },
+     {
+      "id": "ts_term2",
+      "tile": "apps/orders",
+      "name": "build watch",
+      "parts": [
+       "started 08:30",
+       "last input or output 10:01"
+      ],
+      "kind": "Terminal",
+      "by": ""
+     }
+    ],
+    "title": "End 2 of your sessions",
+    "heading": {
+     "before": "Your agent wants to end ",
+     "strong": "2 of your sessions",
+     "after": ""
+    },
+    "ticks": [
+     {
+      "kept": [],
+      "ticked": [
+       "ts_term1",
+       "ts_term2"
+      ],
+      "label": "End 2 sessions",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term1",
+        "ts_term2"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term1"
+      ],
+      "ticked": [
+       "ts_term2"
+      ],
+      "label": "End 1 session",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term2"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term1"
+      ],
+      "ticked": [
+       "ts_term2"
+      ],
+      "label": "End 1 session",
+      "body": {
+       "grant": "once",
+       "knows": [
+        "end"
+       ],
+       "end": [
+        "ts_term2"
+       ]
+      }
+     },
+     {
+      "kept": [
+       "ts_term1",
+       "ts_term2"
+      ],
+      "ticked": [],
+      "label": "End 0 sessions",
+      "body": null
+     }
+    ],
+    "rowAllow": null,
+    "rowDeny": "Deny"
+   },
+   {
+    "id": "rq_end_bare",
+    "rows": [],
+    "title": "End 0 of your sessions",
+    "heading": {
+     "before": "Your agent wants to end ",
+     "strong": "0 of your sessions",
+     "after": ""
+    },
+    "ticks": [
+     {
+      "kept": [],
+      "ticked": [],
+      "label": "End 0 sessions",
+      "body": null
+     },
+     {
+      "kept": [],
+      "ticked": [],
+      "label": "End 0 sessions",
+      "body": null
+     },
+     {
+      "kept": [],
+      "ticked": [],
+      "label": "End 0 sessions",
+      "body": null
+     },
+     {
+      "kept": [],
+      "ticked": [],
+      "label": "End 0 sessions",
+      "body": null
+     }
+    ],
+    "rowAllow": null,
+    "rowDeny": "Deny"
+   }
+  ]
+ },
+ "page": {
+  "words": {
+   "dismiss": "Dismiss",
+   "dismissed": "Dismissed",
+   "picked": "changed by your person"
+  },
+  "cases": [
+   {
+    "json": {
+     "id": 1,
+     "kind": "changeset",
+     "ref": "cs_1",
+     "title": "A plan",
+     "state": "applied",
+     "lines": [
+      {
+       "n": 1,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p1",
+       "result": "applied"
+      },
+      {
+       "n": 2,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p2",
+       "result": "applied"
+      }
+     ],
+     "createdMs": 1794823560000,
+     "decidedMs": 1794823860000
+    },
+    "lines": [
+     {
+      "n": 1,
+      "text": "Create the tile apps/p1",
+      "result": "applied",
+      "glyph": "check",
+      "tone": "ok",
+      "word": "applied",
+      "picked": "",
+      "note": "",
+      "open": false
+     },
+     {
+      "n": 2,
+      "text": "Create the tile apps/p2",
+      "result": "applied",
+      "glyph": "check",
+      "tone": "ok",
+      "word": "applied",
+      "picked": "",
+      "note": "",
+      "open": false
+     }
+    ],
+    "glyph": "shield",
+    "tone": "",
+    "todo": "",
+    "dismiss": false,
+    "dismissed": "",
+    "dismissedAt": ""
+   },
+   {
+    "json": {
+     "id": 2,
+     "kind": "changeset",
+     "ref": "cs_2",
+     "title": "A plan",
+     "state": "partial",
+     "lines": [
+      {
+       "n": 1,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p1",
+       "result": "applied"
+      },
+      {
+       "n": 2,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p2",
+       "result": "failed",
+       "error": "apps/p2 exists already"
+      },
+      {
+       "n": 3,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p3",
+       "result": "skipped"
+      }
+     ],
+     "createdMs": 1794823560000,
+     "decidedMs": 1794823860000
+    },
+    "lines": [
+     {
+      "n": 1,
+      "text": "Create the tile apps/p1",
+      "result": "applied",
+      "glyph": "check",
+      "tone": "ok",
+      "word": "applied",
+      "picked": "",
+      "note": "",
+      "open": false
+     },
+     {
+      "n": 2,
+      "text": "Create the tile apps/p2",
+      "result": "failed",
+      "glyph": "error",
+      "tone": "bad",
+      "word": "failed",
+      "picked": "",
+      "note": "apps/p2 exists already",
+      "open": true
+     },
+     {
+      "n": 3,
+      "text": "Create the tile apps/p3",
+      "result": "skipped",
+      "glyph": "xmark",
+      "tone": "warn",
+      "word": "skipped",
+      "picked": "",
+      "note": "",
+      "open": true
+     }
+    ],
+    "glyph": "error",
+    "tone": "bad",
+    "todo": "A line was not applied, so the lines after it were skipped; the earlier ones stay. Open it to read why in xbin’s words, then ask your agent for what is left.",
+    "dismiss": true,
+    "dismissed": "",
+    "dismissedAt": ""
+   },
+   {
+    "json": {
+     "id": 3,
+     "kind": "changeset",
+     "ref": "cs_3",
+     "title": "A plan",
+     "state": "partial",
+     "lines": [
+      {
+       "n": 1,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p1",
+       "result": "applied"
+      },
+      {
+       "n": 2,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p2",
+       "result": "failed",
+       "error": "apps/p2 exists already"
+      },
+      {
+       "n": 3,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p3",
+       "result": "skipped"
+      }
+     ],
+     "createdMs": 1794823560000,
+     "decidedMs": 1794823860000,
+     "dismissedMs": 1794824100000
+    },
+    "lines": [
+     {
+      "n": 1,
+      "text": "Create the tile apps/p1",
+      "result": "applied",
+      "glyph": "check",
+      "tone": "ok",
+      "word": "applied",
+      "picked": "",
+      "note": "",
+      "open": false
+     },
+     {
+      "n": 2,
+      "text": "Create the tile apps/p2",
+      "result": "failed",
+      "glyph": "error",
+      "tone": "bad",
+      "word": "failed",
+      "picked": "",
+      "note": "apps/p2 exists already",
+      "open": true
+     },
+     {
+      "n": 3,
+      "text": "Create the tile apps/p3",
+      "result": "skipped",
+      "glyph": "xmark",
+      "tone": "warn",
+      "word": "skipped",
+      "picked": "",
+      "note": "",
+      "open": true
+     }
+    ],
+    "glyph": "shield",
+    "tone": "",
+    "todo": "",
+    "dismiss": false,
+    "dismissed": "Dismissed",
+    "dismissedAt": "10:15"
+   },
+   {
+    "json": {
+     "id": 4,
+     "kind": "changeset",
+     "ref": "cs_4",
+     "title": "A plan",
+     "state": "partial",
+     "lines": [
+      {
+       "n": 1,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p1",
+       "result": "stale",
+       "error": "it changed after you saw it"
+      }
+     ],
+     "createdMs": 1794823560000,
+     "decidedMs": 1794823860000
+    },
+    "lines": [
+     {
+      "n": 1,
+      "text": "Create the tile apps/p1",
+      "result": "stale",
+      "glyph": "error",
+      "tone": "bad",
+      "word": "not applied — it changed after you saw it",
+      "picked": "",
+      "note": "it changed after you saw it",
+      "open": true
+     }
+    ],
+    "glyph": "error",
+    "tone": "bad",
+    "todo": "A line was not applied, so the lines after it were skipped; the earlier ones stay. Open it to read why in xbin’s words, then ask your agent for what is left.",
+    "dismiss": true,
+    "dismissed": "",
+    "dismissedAt": ""
+   },
+   {
+    "json": {
+     "id": 5,
+     "kind": "changeset",
+     "ref": "cs_5",
+     "title": "A plan",
+     "state": "applied",
+     "lines": [
+      {
+       "n": 1,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p1",
+       "result": "waiting",
+       "waits": "apps/dice to provide mcp"
+      },
+      {
+       "n": 2,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p2",
+       "result": "waiting"
+      },
+      {
+       "n": 3,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p3",
+       "result": "asked"
+      },
+      {
+       "n": 4,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p4",
+       "result": "lapsed",
+       "error": "it lapsed"
+      },
+      {
+       "n": 5,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p5",
+       "result": "cancelled",
+       "error": "cancelled by you"
+      }
+     ],
+     "createdMs": 1794823560000,
+     "decidedMs": 1794823860000
+    },
+    "lines": [
+     {
+      "n": 1,
+      "text": "Create the tile apps/p1",
+      "result": "waiting",
+      "glyph": "clock",
+      "tone": "warn",
+      "word": "waits for apps/dice to provide mcp",
+      "picked": "",
+      "note": "",
+      "open": false
+     },
+     {
+      "n": 2,
+      "text": "Create the tile apps/p2",
+      "result": "waiting",
+      "glyph": "clock",
+      "tone": "warn",
+      "word": "waits for its tile",
+      "picked": "",
+      "note": "",
+      "open": false
+     },
+     {
+      "n": 3,
+      "text": "Create the tile apps/p3",
+      "result": "asked",
+      "glyph": "clock",
+      "tone": "",
+      "word": "sent to an admin",
+      "picked": "",
+      "note": "",
+      "open": false
+     },
+     {
+      "n": 4,
+      "text": "Create the tile apps/p4",
+      "result": "lapsed",
+      "glyph": "clock",
+      "tone": "",
+      "word": "lapsed — never applied",
+      "picked": "",
+      "note": "it lapsed",
+      "open": false
+     },
+     {
+      "n": 5,
+      "text": "Create the tile apps/p5",
+      "result": "cancelled",
+      "glyph": "xmark",
+      "tone": "",
+      "word": "cancelled — never applied",
+      "picked": "",
+      "note": "cancelled by you",
+      "open": false
+     }
+    ],
+    "glyph": "shield",
+    "tone": "",
+    "todo": "",
+    "dismiss": false,
+    "dismissed": "",
+    "dismissedAt": ""
+   },
+   {
+    "json": {
+     "id": 6,
+     "kind": "changeset",
+     "ref": "cs_6",
+     "title": "A plan",
+     "state": "applied",
+     "lines": [
+      {
+       "n": 1,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p1",
+       "needsAdmin": true
+      },
+      {
+       "n": 2,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p2",
+       "blocked": true
+      },
+      {
+       "n": 3,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p3",
+       "result": "blocked"
+      },
+      {
+       "n": 4,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p4",
+       "result": "rejected"
+      },
+      {
+       "n": 5,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p5",
+       "result": "odd"
+      },
+      {
+       "n": 6,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p6"
+      },
+      {
+       "n": 7,
+       "kind": "grant.add"
+      },
+      {
+       "n": 8,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p8",
+       "result": "applied",
+       "picked": true
+      }
+     ],
+     "createdMs": 1794823560000,
+     "decidedMs": 1794823860000
+    },
+    "lines": [
+     {
+      "n": 1,
+      "text": "Create the tile apps/p1",
+      "result": "",
+      "glyph": "lock",
+      "tone": "warn",
+      "word": "needs an admin",
+      "picked": "",
+      "note": "",
+      "open": false
+     },
+     {
+      "n": 2,
+      "text": "Create the tile apps/p2",
+      "result": "",
+      "glyph": "lock",
+      "tone": "warn",
+      "word": "can’t be applied",
+      "picked": "",
+      "note": "",
+      "open": false
+     },
+     {
+      "n": 3,
+      "text": "Create the tile apps/p3",
+      "result": "blocked",
+      "glyph": "lock",
+      "tone": "warn",
+      "word": "can’t be applied",
+      "picked": "",
+      "note": "",
+      "open": false
+     },
+     {
+      "n": 4,
+      "text": "Create the tile apps/p4",
+      "result": "rejected",
+      "glyph": "xmark",
+      "tone": "",
+      "word": "left out",
+      "picked": "",
+      "note": "",
+      "open": false
+     },
+     {
+      "n": 5,
+      "text": "Create the tile apps/p5",
+      "result": "odd",
+      "glyph": "xmark",
+      "tone": "",
+      "word": "odd",
+      "picked": "",
+      "note": "",
+      "open": false
+     },
+     {
+      "n": 6,
+      "text": "Create the tile apps/p6",
+      "result": "",
+      "glyph": "xmark",
+      "tone": "",
+      "word": "not applied",
+      "picked": "",
+      "note": "",
+      "open": false
+     },
+     {
+      "n": 7,
+      "text": "grant.add",
+      "result": "",
+      "glyph": "xmark",
+      "tone": "",
+      "word": "not applied",
+      "picked": "",
+      "note": "",
+      "open": false
+     },
+     {
+      "n": 8,
+      "text": "Create the tile apps/p8",
+      "result": "applied",
+      "glyph": "check",
+      "tone": "ok",
+      "word": "applied",
+      "picked": "changed by your person",
+      "note": "",
+      "open": false
+     }
+    ],
+    "glyph": "shield",
+    "tone": "",
+    "todo": "",
+    "dismiss": false,
+    "dismissed": "",
+    "dismissedAt": ""
+   },
+   {
+    "json": {
+     "id": 7,
+     "kind": "changeset",
+     "ref": "cs_7",
+     "title": "A plan",
+     "state": "applied",
+     "lines": [
+      {
+       "n": 1,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p1",
+       "result": "applied"
+      }
+     ],
+     "createdMs": 1794823560000,
+     "decidedMs": 1794823860000,
+     "dismissedMs": 1794824100000
+    },
+    "lines": [
+     {
+      "n": 1,
+      "text": "Create the tile apps/p1",
+      "result": "applied",
+      "glyph": "check",
+      "tone": "ok",
+      "word": "applied",
+      "picked": "",
+      "note": "",
+      "open": false
+     }
+    ],
+    "glyph": "shield",
+    "tone": "",
+    "todo": "",
+    "dismiss": false,
+    "dismissed": "",
+    "dismissedAt": ""
+   },
+   {
+    "json": {
+     "id": 8,
+     "kind": "changeset",
+     "ref": "cs_8",
+     "title": "A plan",
+     "state": "partial",
+     "lines": [
+      {
+       "n": 1,
+       "kind": "tile.create",
+       "line": "Create the tile apps/p1",
+       "result": "skipped"
+      }
+     ],
+     "createdMs": 1794823560000,
+     "decidedMs": 1794823860000,
+     "dismissedMs": 0
+    },
+    "lines": [
+     {
+      "n": 1,
+      "text": "Create the tile apps/p1",
+      "result": "skipped",
+      "glyph": "xmark",
+      "tone": "warn",
+      "word": "skipped",
+      "picked": "",
+      "note": "",
+      "open": true
+     }
+    ],
+    "glyph": "error",
+    "tone": "bad",
+    "todo": "A line was not applied, so the lines after it were skipped; the earlier ones stay. Open it to read why in xbin’s words, then ask your agent for what is left.",
+    "dismiss": true,
+    "dismissed": "",
+    "dismissedAt": ""
+   },
+   {
+    "json": {
+     "id": 9,
+     "kind": "changeset",
+     "ref": "cs_9",
+     "title": "A plan",
+     "state": "partial",
+     "lines": [],
+     "createdMs": 1794823560000,
+     "decidedMs": 1794823860000
+    },
+    "lines": [],
+    "glyph": "shield",
+    "tone": "",
+    "todo": "",
+    "dismiss": false,
+    "dismissed": "",
+    "dismissedAt": ""
+   }
+  ],
+  "agents": [
+   {
+    "json": {
+     "id": 1,
+     "session": "ts-a1",
+     "tile": "apps/orders",
+     "harness": "claude",
+     "status": "ended",
+     "endedBy": "agent",
+     "endedMs": 1794824040000
+    },
+    "glyph": "minus",
+    "word": "ended by your agent at 10:14",
+    "tone": ""
+   },
+   {
+    "json": {
+     "id": 2,
+     "session": "ts-a2",
+     "tile": "apps/orders",
+     "harness": "claude",
+     "status": "ended",
+     "endedBy": "agent"
+    },
+    "glyph": "minus",
+    "word": "ended by your agent",
+    "tone": ""
+   },
+   {
+    "json": {
+     "id": 3,
+     "session": "ts-a3",
+     "tile": "apps/orders",
+     "harness": "claude",
+     "status": "ended"
+    },
+    "glyph": "check",
+    "word": "finished",
+    "tone": "ok"
+   },
+   {
+    "json": {
+     "id": 4,
+     "session": "ts-a4",
+     "tile": "apps/orders",
+     "harness": "claude",
+     "status": "idle",
+     "endedBy": "agent",
+     "endedMs": 1794824040000
+    },
+    "glyph": "check",
+    "word": "finished",
+    "tone": "ok"
+   }
+  ]
+ }
+}

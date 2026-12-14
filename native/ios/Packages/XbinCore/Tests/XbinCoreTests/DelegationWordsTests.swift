@@ -21,7 +21,13 @@ import Testing
     @Test func requests() throws {
         let cases = try #require(v["requests"]?.arrayValue)
         #expect(cases.count >= 17)
-        for c in cases {
+        for c in cases { try checkRequest(c) }
+    }
+
+    /// One request of a corpus against the web's words for it (the end
+    /// requests, in end-words.json, are checked by this too).
+    func checkRequest(_ c: JSONValue) throws {
+        do {
             let r = try #require(DelegateRequest(json: c["json"]))
             let id = r.id
             let t = DelegationWords.tile(r)
@@ -348,6 +354,15 @@ import Testing
     /// The cards the app draws for the agent's `request` and `session`
     /// nodes, and Home's status line: the web words' requestCard,
     /// changeSetCard, sessionCard and homeStatus over the corpus.
+    /// A request's card (the app's for a `request` node) against the web's.
+    func checkCard(_ c: JSONValue) throws {
+        let r = try #require(DelegateRequest(json: c["json"]))
+        let card = DelegationWords.requestCard(r, now: now, zone: utc), w = c["card"], id = r.id
+        #expect(card.head == s(w, "head") && card.what == s(w, "what") && card.line == s(w, "line"), "\(id): \(card)")
+        if card.button == "Review…" { #expect(!card.facts.isEmpty && card.facts.joined(separator: " · ") == card.line, "\(id): \(card.facts)") }
+        #expect(card.glyph == s(w, "glyph") && card.tone == s(w, "tone") && card.waits == w?["waits"]?.boolValue && card.button == s(w, "button"), "\(id): \(card)")
+    }
+
     @Test func cards() throws {
         func same(_ card: DelegationWords.RequestCard, _ w: JSONValue?, _ id: String) {
             #expect(card.head == s(w, "head") && card.what == s(w, "what") && card.line == s(w, "line"), "\(id): \(card)")
@@ -356,10 +371,7 @@ import Testing
             #expect(card.glyph == s(w, "glyph") && card.tone == s(w, "tone") && card.waits == w?["waits"]?.boolValue && card.button == s(w, "button"), "\(id): \(card)")
         }
         let requests = try #require(v["requests"]?.arrayValue)
-        for c in requests {
-            let r = try #require(DelegateRequest(json: c["json"]))
-            same(DelegationWords.requestCard(r, now: now, zone: utc), c["card"], r.id)
-        }
+        for c in requests { try checkCard(c) }
         for c in try #require(v["changesets"]?.arrayValue) {
             let cs = try #require(AdminChangeSet(json: c["json"]))
             same(DelegationWords.changeSetCard(cs, now: now), c["card"], cs.id)

@@ -54,6 +54,21 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   parts**, at the top left (and Escape). A new workspace has all of it; an
   existing one keeps its own welcome tile until `bx builtin update
   scaffold:apps/welcome`.
+- iOS app: **an end of your sessions is approved in the app, and a failed
+  plan's card has Dismiss** (D325). A request of your workspace agent to end
+  terminals or coding-agent sessions you opened (D321) was one to "decide on
+  the web"; now its sheet draws each session as xbind lists it — what it
+  is, its name, the tile, when it started and was last active, whether it
+  works or waits for you — every one ticked, and **End 2 sessions** follows
+  your ticks, never with none; it sends exactly the ones still ticked
+  (`end`, `knows: ["end"]`). Its row in Needs you denies it and opens the
+  sheet; its notification says how many and offers no Allow. A decided
+  plan's card in the conversation lists each line's outcome, and where one
+  failed, went stale or was skipped, the failure mark's paragraph and
+  **Dismiss** — kept by your agent, so the card is quiet on every device
+  (D318). An end's card says what came of it ("1 ended, 1 not") and a tile
+  agent your agent ended says "ended by your agent". An older app shows an
+  end as one to decide on the web, as before.
 - agent template: **what you type while a message is on its way stays in
   the box.** The page emptied the message box when the backend had taken
   a message — a moment after Send — of whatever it held by then, so a next

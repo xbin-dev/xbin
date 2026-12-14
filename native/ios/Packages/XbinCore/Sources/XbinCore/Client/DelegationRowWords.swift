@@ -81,7 +81,7 @@ public enum RowWords {
     public static let rowKinds: Set<DelegateRequest.Kind> = [.call, .template, .web, .mcp, .session]
     /// The request kinds this chrome knows, so a row may deny them (a kind
     /// it doesn't know is never decided here).
-    public static let decides: Set<DelegateRequest.Kind> = [.call, .session, .template, .message, .web, .mcp]
+    public static let decides: Set<DelegateRequest.Kind> = [.call, .session, .template, .message, .web, .mcp, .end]
 
     // what each kind's preview holds as xbind writes it (delegateapi.go, delegateweb.go, delegatemcp.go): anything else it
     // says — an outside server, a host, a sign-in, a warning, a shape that came later — is the sheet's
