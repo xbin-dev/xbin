@@ -201,7 +201,7 @@ func TestASlotThatCantWait(t *testing.T) {
 		{"a provider with no http provide", "bob", plan("apps/plain"),
 			"apps/plain provides no http interface: a slot that is still to be declared can be bound ahead only to a tile that provides one. Propose it again once apps/plain does", true},
 		{"both ends unbuilt", "bob", plan("apps/dice", `{"kind":"tile.create","args":{"template":"blank","path":"apps/dice"}}`, `{"kind":"agent.start","args":{"tile":"apps/dice","brief":"b","harness":"claude"}}`),
-			"apps/bot has not declared crm and apps/dice provides nothing yet: a line waits for one tile, not two. Propose it again, in a plan of its own, once one of them is built", true},
+			`apps/bot has not declared crm and apps/dice provides nothing yet. To wait for both, say on this line what apps/dice is to provide: "provides": {"service": <a name, such as crm>, "role": <reader if left out>}. Or propose it again, in a plan of its own, once one of them is built`, true},
 		{"several http provides", "bob", plan("apps/multi"),
 			"apps/multi provides several http services (crm, metrics): a slot that is still to be declared can be bound ahead only to a tile that provides one. Propose it again, in a plan of its own, once apps/bot declares crm", true},
 		{"a provider by instance", "bob", plan("apps/inst"),

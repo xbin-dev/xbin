@@ -132,11 +132,18 @@ public enum PlanWords {
         return chosen.allSatisfy { ["applied", "waiting"].contains(result(c, $0)) }
     }
 
-    /// The results' line about lines that wait for xbin ("" none).
+    /// The results' line about lines that wait for xbin ("" none) — "once
+    /// the tile declares", or where a line waits for both its ends (D336)
+    /// "once both its tiles declare" / "once their tiles declare".
     public static func waitingWords(_ c: AdminChangeSet) -> String {
-        let n = c.items.filter { $0.result == "waiting" }.count
+        let waiting = c.items.filter { $0.result == "waiting" }, n = waiting.count
         guard n > 0 else { return "" }
-        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") by itself once the tile declares what you approved. Rejecting the plan from here cancels \(n == 1 ? "it" : "them")."
+        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") by itself once \(tilesDeclare(waiting)) what you approved. Rejecting the plan from here cancels \(n == 1 ? "it" : "them")."
+    }
+
+    private static func tilesDeclare(_ waiting: [AdminChangeSet.Item]) -> String {
+        guard waiting.contains(where: { $0.waitOn == "both" }) else { return "the tile declares" }
+        return waiting.count == 1 ? "both its tiles declare" : "their tiles declare"
     }
 
     /// The same line as the app's sheet says it. The app shows what waits
@@ -144,9 +151,9 @@ public enum PlanWords {
     /// on): the web's "Rejecting the plan from here cancels it" names a
     /// control this sheet doesn't have.
     public static func waitingWordsInApp(_ c: AdminChangeSet) -> String {
-        let n = c.items.filter { $0.result == "waiting" }.count
+        let waiting = c.items.filter { $0.result == "waiting" }, n = waiting.count
         guard n > 0 else { return "" }
-        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") by itself once the tile declares what you approved. To cancel \(n == 1 ? "it" : "them"), open this review on the web."
+        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") by itself once \(tilesDeclare(waiting)) what you approved. To cancel \(n == 1 ? "it" : "them"), open this review on the web."
     }
 
     /// What the review says under a line, beside xbind's own words.

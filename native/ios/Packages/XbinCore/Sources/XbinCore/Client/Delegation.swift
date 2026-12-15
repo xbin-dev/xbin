@@ -362,7 +362,10 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
         /// `waitService`; with result "waiting", `waitHeld` is xbind's
         /// words for why it is not bound though the tile provides something.
         /// A slot wait (D279, `waitOn` "slot"): `waitComponent` is still to
-        /// declare its slot `waitSlot`, to be bound to `waitTile`.
+        /// declare its slot `waitSlot`, to be bound to `waitTile`. A
+        /// both-ends wait (D336, `waitOn` "both"): both are still to —
+        /// `waitComponent` its slot, `waitTile` the provide of
+        /// `waitService`. Any other `waitOn` reads as a provide wait.
         public var waitTile: String
         public var waitService: String
         public var waitHeld: String

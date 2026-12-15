@@ -3709,5 +3709,410 @@
     "tone": "ok"
    }
   ]
- }
+ },
+ "waits": [
+  {
+   "json": {
+    "id": "pl_both",
+    "user": "bob",
+    "agent": "apps/q",
+    "title": "A bot and what it reads",
+    "state": "applied",
+    "plan": true,
+    "items": [
+     {
+      "n": 1,
+      "kind": "binding.set",
+      "line": "Bind apps/bot's s1 to apps/p1",
+      "deferred": true,
+      "result": "waiting",
+      "wait": {
+       "on": "both",
+       "component": "apps/bot",
+       "slot": "s1",
+       "tile": "apps/p1",
+       "kind": "http",
+       "service": "svc1",
+       "role": "reader",
+       "until": "2026-11-16T09:00:00Z"
+      }
+     },
+     {
+      "n": 2,
+      "kind": "binding.set",
+      "line": "Bind apps/bot's s2 to apps/p2",
+      "deferred": true,
+      "result": "waiting",
+      "wait": {
+       "on": "both",
+       "component": "apps/bot",
+       "slot": "s2",
+       "tile": "apps/p2",
+       "kind": "http",
+       "service": "svc2",
+       "role": "reader",
+       "until": "2026-11-16T09:00:00Z",
+       "held": "apps/p2 declares another provide than you approved (it grants the role \"writer\"): what you approved is one http interface of the service svc2, for the role reader — nothing is bound"
+      }
+     },
+     {
+      "n": 3,
+      "kind": "binding.set",
+      "line": "Bind apps/bot's s3 to apps/p3",
+      "deferred": true,
+      "result": "waiting",
+      "wait": {
+       "on": "slot",
+       "component": "apps/bot",
+       "slot": "s3",
+       "tile": "apps/p3",
+       "kind": "http",
+       "service": "svc3",
+       "role": "reader",
+       "until": "2026-11-16T09:00:00Z"
+      }
+     },
+     {
+      "n": 4,
+      "kind": "binding.set",
+      "line": "Bind apps/bot's s4 to apps/p4",
+      "deferred": true,
+      "result": "waiting",
+      "wait": {
+       "component": "apps/bot",
+       "slot": "s4",
+       "tile": "apps/p4",
+       "kind": "http",
+       "service": "svc4",
+       "role": "reader",
+       "until": "2026-11-16T09:00:00Z"
+      }
+     },
+     {
+      "n": 5,
+      "kind": "binding.set",
+      "line": "Bind apps/bot's s5 to apps/p5",
+      "deferred": true,
+      "result": "waiting",
+      "wait": {
+       "on": "later",
+       "component": "apps/bot",
+       "slot": "s5",
+       "tile": "apps/p5",
+       "kind": "http",
+       "service": "svc5",
+       "role": "reader",
+       "until": "2026-11-16T09:00:00Z"
+      }
+     },
+     {
+      "n": 6,
+      "kind": "binding.set",
+      "line": "Bind apps/bot's s6 to apps/p6",
+      "deferred": true,
+      "result": "applied",
+      "wait": {
+       "on": "both",
+       "component": "apps/bot",
+       "slot": "s6",
+       "tile": "apps/p6",
+       "kind": "http",
+       "service": "svc6",
+       "role": "reader"
+      }
+     },
+     {
+      "n": 7,
+      "kind": "binding.set",
+      "line": "Bind apps/bot's s7 to apps/p7",
+      "deferred": true,
+      "result": "lapsed",
+      "error": "apps/bot did not declare the slot s7, or apps/p7 did not provide svc7, within 24 hours of the plan being applied: nothing was bound",
+      "wait": {
+       "on": "both",
+       "component": "apps/bot",
+       "slot": "s7",
+       "tile": "apps/p7",
+       "kind": "http",
+       "service": "svc7",
+       "role": "reader"
+      }
+     }
+    ]
+   },
+   "waitingWords": "5 lines wait: xbin applies them by itself once their tiles declare what you approved. Rejecting the plan from here cancels them.",
+   "ticks": [],
+   "items": [
+    {
+     "n": 1,
+     "waitWhat": "apps/bot declares the slot s1 and apps/p1 provides svc1",
+     "result": {
+      "word": "waiting",
+      "icon": "clock",
+      "tone": "warn",
+      "text": "xbin applies it by itself once apps/bot declares the slot s1 and apps/p1 provides svc1; nothing is bound until then."
+     }
+    },
+    {
+     "n": 2,
+     "waitWhat": "apps/bot declares the slot s2 and apps/p2 provides svc2",
+     "result": {
+      "word": "waiting",
+      "icon": "clock",
+      "tone": "warn",
+      "text": "Not bound — apps/p2 declares another provide than you approved (it grants the role \"writer\"): what you approved is one http interface of the service svc2, for the role reader — nothing is bound. xbin applies it once apps/bot declares the slot s2 and apps/p2 provides svc2 as you approved it."
+     }
+    },
+    {
+     "n": 3,
+     "waitWhat": "apps/bot declares the slot s3",
+     "result": {
+      "word": "waiting",
+      "icon": "clock",
+      "tone": "warn",
+      "text": "xbin applies it by itself once apps/bot declares the slot s3; nothing is bound until then."
+     }
+    },
+    {
+     "n": 4,
+     "waitWhat": "apps/p4 provides svc4",
+     "result": {
+      "word": "waiting",
+      "icon": "clock",
+      "tone": "warn",
+      "text": "xbin applies it by itself once apps/p4 provides svc4; nothing is bound until then."
+     }
+    },
+    {
+     "n": 5,
+     "waitWhat": "apps/p5 provides svc5",
+     "result": {
+      "word": "waiting",
+      "icon": "clock",
+      "tone": "warn",
+      "text": "xbin applies it by itself once apps/p5 provides svc5; nothing is bound until then."
+     }
+    },
+    {
+     "n": 6,
+     "waitWhat": "apps/bot declares the slot s6 and apps/p6 provides svc6",
+     "result": {
+      "word": "applied",
+      "icon": "ok",
+      "tone": "ok",
+      "text": ""
+     }
+    },
+    {
+     "n": 7,
+     "waitWhat": "apps/bot declares the slot s7 and apps/p7 provides svc7",
+     "result": {
+      "word": "lapsed — never applied",
+      "icon": "clock",
+      "tone": "",
+      "text": "apps/bot did not declare the slot s7, or apps/p7 did not provide svc7, within 24 hours of the plan being applied: nothing was bound"
+     }
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "pl_both_one",
+    "user": "bob",
+    "agent": "apps/q",
+    "title": "A bot and what it reads",
+    "state": "applied",
+    "plan": true,
+    "items": [
+     {
+      "n": 1,
+      "kind": "tile.create",
+      "line": "Create the tile apps/bot",
+      "result": "applied"
+     },
+     {
+      "n": 2,
+      "kind": "binding.set",
+      "line": "Bind apps/bot's s2 to apps/p2",
+      "deferred": true,
+      "result": "waiting",
+      "wait": {
+       "on": "both",
+       "component": "apps/bot",
+       "slot": "s2",
+       "tile": "apps/p2",
+       "kind": "http",
+       "service": "svc2",
+       "role": "reader",
+       "until": "2026-11-16T09:00:00Z"
+      }
+     }
+    ]
+   },
+   "waitingWords": "1 line waits: xbin applies it by itself once both its tiles declare what you approved. Rejecting the plan from here cancels it.",
+   "ticks": [],
+   "items": [
+    {
+     "n": 1,
+     "waitWhat": "",
+     "result": {
+      "word": "applied",
+      "icon": "ok",
+      "tone": "ok",
+      "text": ""
+     }
+    },
+    {
+     "n": 2,
+     "waitWhat": "apps/bot declares the slot s2 and apps/p2 provides svc2",
+     "result": {
+      "word": "waiting",
+      "icon": "clock",
+      "tone": "warn",
+      "text": "xbin applies it by itself once apps/bot declares the slot s2 and apps/p2 provides svc2; nothing is bound until then."
+     }
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "pl_both_review",
+    "user": "bob",
+    "agent": "apps/q",
+    "title": "A bot and what it reads",
+    "state": "proposed",
+    "plan": true,
+    "items": [
+     {
+      "n": 1,
+      "kind": "tile.create",
+      "line": "Create the tile apps/bot"
+     },
+     {
+      "n": 2,
+      "kind": "tile.create",
+      "line": "Create the tile apps/p3"
+     },
+     {
+      "n": 3,
+      "kind": "binding.set",
+      "line": "Bind apps/bot's s3 to apps/p3",
+      "deferred": true,
+      "needs": [
+       1,
+       2
+      ],
+      "wait": {
+       "on": "both",
+       "component": "apps/bot",
+       "slot": "s3",
+       "tile": "apps/p3",
+       "kind": "http",
+       "service": "svc3",
+       "role": "reader"
+      }
+     },
+     {
+      "n": 4,
+      "kind": "binding.set",
+      "line": "Bind apps/bot's s4 to apps/p4",
+      "deferred": true,
+      "needs": [
+       1
+      ],
+      "admin": true,
+      "wait": {
+       "on": "both",
+       "component": "apps/bot",
+       "slot": "s4",
+       "tile": "apps/p4",
+       "kind": "http",
+       "service": "svc4",
+       "role": "reader"
+      }
+     },
+     {
+      "n": 5,
+      "kind": "binding.set",
+      "line": "Bind apps/bot's s5 to apps/p5",
+      "deferred": true,
+      "needs": [
+       2
+      ],
+      "warnings": [
+       "apps/p5 holds xbin: whatever its API does with that, apps/bot can now ask it to do"
+      ],
+      "wait": {
+       "on": "both",
+       "component": "apps/bot",
+       "slot": "s5",
+       "tile": "apps/p5",
+       "kind": "http",
+       "service": "svc5",
+       "role": "reader"
+      }
+     }
+    ]
+   },
+   "waitingWords": "",
+   "ticks": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "items": [
+    {
+     "n": 1,
+     "waitWhat": "",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    },
+    {
+     "n": 2,
+     "waitWhat": "",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    },
+    {
+     "n": 3,
+     "waitWhat": "apps/bot declares the slot s3 and apps/p3 provides svc3",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    },
+    {
+     "n": 4,
+     "waitWhat": "apps/bot declares the slot s4 and apps/p4 provides svc4",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    },
+    {
+     "n": 5,
+     "waitWhat": "apps/bot declares the slot s5 and apps/p5 provides svc5",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    }
+   ]
+  }
+ ]
 }

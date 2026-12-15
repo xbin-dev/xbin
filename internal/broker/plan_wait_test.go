@@ -528,7 +528,8 @@ func TestAnAdminsLineWaitsOnlyForWhoCanApplyIt(t *testing.T) {
 }
 
 // Nothing but a binding to a tile an earlier line starts a tile agent in —
-// or of a slot of a tile an earlier line starts one in (D279) — can wait:
+// or of a slot of a tile an earlier line starts one in (D279), or both
+// (D336) — can wait:
 // over every kind, with a start before it in every tile it could name, on
 // tiles that exist and tiles the plan makes. A line that waits is one its
 // person applies themselves: personal, or an admin's line of an admin.
@@ -570,6 +571,7 @@ func TestOnlyABindingWaits(t *testing.T) {
 				op(ChangeBindingSet, map[string]any{"component": a, "slot": slot, "provider": b})
 				op(ChangeBindingSet, map[string]any{"component": a, "slot": slot, "providers": []string{b, "apps/tool"}})
 				op(ChangeBindingSet, map[string]any{"component": a, "slot": slot, "provider": b, "add": true})
+				op(ChangeBindingSet, map[string]any{"component": a, "slot": slot, "provider": b, "provides": map[string]string{"service": "mcp"}}) // D336
 				op(ChangeBindingRemove, map[string]any{"component": a, "slot": slot, "provider": b})
 			}
 			op(ChangeGrantAdd, map[string]any{"from": a, "target": b, "role": "reader"})
@@ -581,7 +583,7 @@ func TestOnlyABindingWaits(t *testing.T) {
 		op(ChangeTileCreate, map[string]any{"template": "blank", "path": a + "/in"})
 		op(ChangeTileCreate, map[string]any{"template": "tool", "path": a})
 	}
-	slotWaits, provideWaits, adminWaits := 0, 0, 0
+	slotWaits, provideWaits, adminWaits, bothWaits := 0, 0, 0, 0
 	for _, user := range []string{"bob", "alice"} { // an admin; a person who is none
 		p := personP(t, w.partWS, user)
 		planned := plannedFor(user)
@@ -611,6 +613,19 @@ func TestOnlyABindingWaits(t *testing.T) {
 			if pv.Admin {
 				adminWaits++
 			}
+			if wt.BothWait() {
+				// both ends a tile agent's of the plan, each still to declare its end or declaring exactly
+				// what the line pins — the provide the line said (D336)
+				bothWaits++
+				c, pc := component(wt.Component), component(wt.Tile)
+				if state, _ := provideSide(pc, wt); !slotSideOpen(c, wt.Slot, wt.Service) || state == delegation.WaitHeld {
+					t.Errorf("%s: %s waits for both ends, one of which declares something else (%+v)", user, o.Args, wt)
+				}
+				if _, _, both := bothStarts(starts, wt.Component, wt.Tile); !both || wt.Service != "mcp" || wt.Role != "reader" || !strings.Contains(string(o.Args), `"provides"`) {
+					t.Errorf("%s: %s waits for both ends without a start in each, or pinned to another provide than it said (%+v)", user, o.Args, wt)
+				}
+				continue
+			}
 			if wt.SlotWait() {
 				slotWaits++
 				c, pc := component(wt.Component), component(wt.Tile)
@@ -638,8 +653,8 @@ func TestOnlyABindingWaits(t *testing.T) {
 			}
 		}
 	}
-	if slotWaits == 0 || provideWaits == 0 || adminWaits == 0 {
-		t.Fatalf("slot waits %d, provide waits %d, an admin's %d: the property is checked on too little", slotWaits, provideWaits, adminWaits)
+	if slotWaits == 0 || provideWaits == 0 || adminWaits == 0 || bothWaits == 0 {
+		t.Fatalf("slot waits %d, provide waits %d, both-ends waits %d, an admin's %d: the property is checked on too little", slotWaits, provideWaits, bothWaits, adminWaits)
 	}
 }
 

@@ -62,6 +62,33 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   opened again withdraw nothing. The xbin app has the same control beside
   its docked approval's Not now ([workspace-agent.md](/docs/workspace-agent.md)).
   Additive: an older page ignores the field, an older app never sends it.
+- delegation, workspace agent: **a plan binds two tiles it is still to
+  build, one calling the other, in its one review** (D336). A plan's
+  `binding.set` may say what its provider is to provide — `provides:
+  {service, role?}` (`role` reader when left out) — and when both of its
+  tiles are ones the plan's own tile agents build (an earlier
+  `agent.start` in each), neither declaring its end yet, the line waits
+  for both: `wait: {on: "both", component, slot, tile, kind: "http",
+  service, role}`, pinned to exactly that. xbind binds it by itself, as
+  the person, once the consumer declares the slot (an http slot of no
+  service or of `service`) **and** the provider declares that provide,
+  for that role, as its one http interface — never otherwise: anything
+  else either declares holds it, said to the person; it lapses after 24
+  hours, and every rule of a waiting line holds. Every line of a plan
+  that waits on such a tile must pin it alike (several consumers of one
+  provider all wait); one that says otherwise than an earlier line is
+  blocked, naming it. `provides` widens
+  nothing else: on a slot wait it must equal what the provider provides,
+  a slot declared already takes none, and a plan from an agent template
+  that never sends it is described as before. Without it, a binding
+  whose two ends are unbuilt is still not applied, and xbind's words now
+  say how to make it wait. The agent template's `plan_propose` takes it,
+  and the provider's start gets the provide to declare in its brief
+  beside the consumer's slot (docs/workspace-agent.md). Client words read
+  `on: "both"` (web, iOS); an `on` a client doesn't know reads as what
+  the line waits for, never as applied
+  ([protocol/delegation.md](/docs/protocol/delegation.md) §Lines that
+  wait).
 
 ## 2026-12-14
 

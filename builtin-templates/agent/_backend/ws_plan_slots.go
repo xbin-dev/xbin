@@ -8,6 +8,12 @@
 // tile, before xbin's standing lines (D270): which slots, declared how. It
 // names no provider and no service, so it stays true whatever the person
 // ticks on the review; what each slot is for is the agent's own text.
+//
+// A both-ends wait (D336: the line says what its provider is to provide,
+// and neither tile has declared its end) gets that paragraph in the
+// consumer's start and its mirror in the provider's: the provide to add,
+// exactly as the line pins it — its service and role. That one names
+// both, because they are what the person approves: the line takes no pick.
 package main
 
 import (
@@ -33,6 +39,29 @@ func wsSlotParagraph(slots []string) string {
 		"xbin binds each one they approved by itself once the manifest declares it exactly so; until a slot is bound, calls through it fail: show that on the page instead of crashing."
 }
 
+// wsProvideParagraph is the paragraph a start's brief gains for what a
+// plan's both-ends waits (D336) bind its tile to, as each line pins it:
+// the http provide to add, exactly so — each provide once, however many
+// lines name it (several consumers of one provider: xbind blocks lines of
+// one plan that pin it otherwise), and every tile bound to it.
+func wsProvideParagraph(waits []xbin.ChangeSetWait) string {
+	var entries, to []string
+	for _, w := range waits {
+		if e := fmt.Sprintf("%q: {\"kind\": \"http\", \"service\": %q, \"role\": %q}", w.Service, w.Service, w.Role); !slices.Contains(entries, e) {
+			entries = append(entries, e)
+		}
+		if !slices.Contains(to, w.Component) {
+			to = append(to, w.Component)
+		}
+	}
+	tiles := strings.Join(to, " and ")
+	if len(to) > 2 {
+		tiles = strings.Join(to[:len(to)-1], ", ") + " and " + to[len(to)-1]
+	}
+	return "Add to \"provides\" in this tile's xbin.json, exactly so and keeping what is there: " + strings.Join(entries, ", ") + " — this tile's one http interface, which your person's plan binds " + tiles + " to. " +
+		"xbin binds it by itself once both tiles declare their ends exactly so: serve that interface from this tile's backend; another service or role, or a second http interface, is not what was approved, and nothing is bound."
+}
+
 // wsWithSlots is brief with the slot paragraph before xbin's standing
 // lines, which stay its end (D270: xbind recognises them only there).
 func wsWithSlots(brief, para string) string {
@@ -54,7 +83,7 @@ func wsSlotWaits(cs wsChangeSet, starts map[int]string) map[int][]string {
 	}
 	sort.Ints(lines)
 	for _, it := range cs.Items {
-		if it.Kind != "binding.set" || it.Blocked != "" || it.Wait == nil || it.Wait.On != "slot" || it.Wait.Slot == "" {
+		if it.Kind != "binding.set" || it.Blocked != "" || it.Wait == nil || it.Wait.On != "slot" && it.Wait.On != "both" || it.Wait.Slot == "" {
 			continue
 		}
 		for _, n := range lines {
@@ -69,6 +98,31 @@ func wsSlotWaits(cs wsChangeSet, starts map[int]string) map[int][]string {
 	return out
 }
 
+// wsProvideWaits are the provides each agent.start line of a described plan
+// (cs) is to declare: for every line xbind marks as a both-ends wait (D336),
+// the start line in its provider that comes before it — the first, as for
+// a slot. (wsProvideParagraph says each provide once.)
+func wsProvideWaits(cs wsChangeSet, starts map[int]string) map[int][]xbin.ChangeSetWait {
+	out := map[int][]xbin.ChangeSetWait{}
+	lines := make([]int, 0, len(starts))
+	for n := range starts {
+		lines = append(lines, n)
+	}
+	sort.Ints(lines)
+	for _, it := range cs.Items {
+		if it.Kind != "binding.set" || it.Blocked != "" || it.Wait == nil || it.Wait.On != "both" || it.Wait.Service == "" {
+			continue
+		}
+		for _, n := range lines {
+			if n < it.N && starts[n] == it.Wait.Tile {
+				out[n] = append(out[n], *it.Wait)
+				break
+			}
+		}
+	}
+	return out
+}
+
 // wsPlanBlocked: a line of the described plan xbind can't apply.
 func wsPlanBlocked(cs wsChangeSet) bool {
 	return slices.ContainsFunc(cs.Items, func(it xbin.ChangeSetItem) bool { return it.Blocked != "" })
@@ -76,9 +130,10 @@ func wsPlanBlocked(cs wsChangeSet) bool {
 
 // wsPlanSlots describes the plan with xbind's dry run before it is filed
 // and amends, in items, the brief of each start whose tile a line binds a
-// slot of ahead. It answers the dry run (the plan as xbind would describe
-// it, for an answer when a line of it is blocked — then nothing is filed)
-// and the lines whose brief it amended, with the paragraph. An xbind with
+// slot of ahead — or, for a both-ends wait (D336), binds to ahead. It
+// answers the dry run (the plan as xbind would describe it, for an answer
+// when a line of it is blocked — then nothing is filed) and the lines
+// whose brief it amended, with the paragraph. An xbind with
 // no dry run describes nothing: the plan is filed as it is (it binds
 // nothing ahead).
 func (ag *Agent) wsPlanSlots(ctx context.Context, s *wsSession, title string, items []xbin.Change, starts map[int]string) (*wsChangeSet, map[int]string, error) {
@@ -92,8 +147,15 @@ func (ag *Agent) wsPlanSlots(ctx context.Context, s *wsSession, title string, it
 	if wsPlanBlocked(cs) {
 		return &cs, nil, nil
 	}
-	amended := map[int]string{}
+	paras := map[int][]string{} // a start's paragraphs: the slots its tile is to declare, then what it is to provide (D336)
 	for n, slots := range wsSlotWaits(cs, starts) {
+		paras[n] = append(paras[n], wsSlotParagraph(slots))
+	}
+	for n, waits := range wsProvideWaits(cs, starts) {
+		paras[n] = append(paras[n], wsProvideParagraph(waits))
+	}
+	amended := map[int]string{}
+	for n, ps := range paras {
 		if n < 1 || n > len(items) {
 			continue
 		}
@@ -102,7 +164,7 @@ func (ag *Agent) wsPlanSlots(ctx context.Context, s *wsSession, title string, it
 		if !ok || !isText { // xbind's own brief (an update's): not this backend's to write in
 			continue
 		}
-		para := wsSlotParagraph(slots)
+		para := strings.Join(ps, "\n\n")
 		args["brief"] = wsWithSlots(brief, para)
 		amended[n] = para
 	}

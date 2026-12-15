@@ -927,10 +927,16 @@ public enum DelegationWords {
     }
 
     /// What a waiting line waits for, from xbind's fields: "apps/dice
-    /// provides mcp", or for a slot wait (D279) "apps/bot declares the
-    /// slot crm".
+    /// provides mcp", for a slot wait (D279) "apps/bot declares the slot
+    /// crm", for a both-ends wait (D336) "apps/bot declares the slot crm
+    /// and apps/crm provides crm". An `on` this app doesn't know reads as a
+    /// provide wait: what the line waits for, never that it applied.
     public static func waitWhat(_ item: AdminChangeSet.Item) -> String {
-        item.waitOn == "slot" ? "\(item.waitComponent) declares the slot \(item.waitSlot)" : "\(item.waitTile) provides \(item.waitService)"
+        switch item.waitOn {
+        case "slot": return "\(item.waitComponent) declares the slot \(item.waitSlot)"
+        case "both": return "\(item.waitComponent) declares the slot \(item.waitSlot) and \(item.waitTile) provides \(item.waitService)"
+        default: return "\(item.waitTile) provides \(item.waitService)"
+        }
     }
 
     /// Where a waiting line stands, from xbind's fields ("" for a line

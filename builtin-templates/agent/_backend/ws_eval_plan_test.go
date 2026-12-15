@@ -381,7 +381,7 @@ func TestWsPlanLineThatMayNotWait(t *testing.T) {
 	it := cs.Items[2]
 	it.Later = "apps/dice provides no mcp yet, and this binding takes an admin's rights"
 	notes := wsPlanNotes(wsChangeSet{Items: []xbin.ChangeSetItem{it}})
-	for _, want := range []string{"Line 3 can't be part of this plan — xbin says: apps/dice provides no mcp yet", "propose that one line as a plan of its own"} {
+	for _, want := range []string{"Line 3 can't be part of this plan as it stands — xbin says: apps/dice provides no mcp yet", "propose that one line as a plan of its own"} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("the tool's note lacks %q: %s", want, notes)
 		}

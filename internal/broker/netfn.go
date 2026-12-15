@@ -677,6 +677,10 @@ type bindingBody struct {
 	// an exposed endpoint takes many routes (D79). A DELETE naming a
 	// provider and/or host|zone|listen removes just the matching ones.
 	Add bool `json:"add"`
+	// provides is a plan's binding.set line's own (D336, plan_bothwait.go):
+	// what its provider is to provide. Unexported: no request to /bindings
+	// decodes it, and no call a line makes carries it.
+	provides *aheadProvide
 }
 
 // bindingPlan is what a /bindings request would do: cur, the slot's
@@ -793,6 +797,9 @@ func (b *Broker) apiBindingSet(w http.ResponseWriter, r *http.Request) {
 			if state, why := waitStateIn(component, wait); state != delegation.WaitReady {
 				if wait.SlotWait() { // (pending, under the lock: the slot went)
 					return &waitChanged{cmp.Or(why, wait.Component+" no longer declares "+wait.Slot+" as it was approved")}
+				}
+				if wait.BothWait() { // (pending, under the lock: the slot or the provide went — D336)
+					return &waitChanged{cmp.Or(why, wait.Component+" no longer declares "+wait.Slot+", or "+wait.Tile+" no longer provides "+wait.Service+", as it was approved")}
 				}
 				return &waitChanged{cmp.Or(why, wait.Tile+" no longer provides "+wait.Service+" as it was approved")}
 			}

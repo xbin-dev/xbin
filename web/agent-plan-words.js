@@ -185,11 +185,15 @@ export function closesItself(cs, chosen) {
   return chosen.every((n) => ['applied', 'waiting'].includes((all[n - 1] || {}).result));
 }
 
-/** waitingWords(cs): the results' line about lines that wait for xbin ('' none). */
+/**
+ * waitingWords(cs): the results' line about lines that wait for xbin ('' none) — "once the tile declares", or where a
+ * line waits for both its ends (wait.on 'both', D336) "once both its tiles declare" / "once their tiles declare".
+ */
 export function waitingWords(cs) {
-  const n = items(cs).filter((it) => it.result === 'waiting').length;
-  return n ? `${plural(n, 'line')} ${n === 1 ? 'waits' : 'wait'}: xbin applies ${n === 1 ? 'it' : 'them'} by itself once the tile declares what you approved. Rejecting the plan from here cancels ${n === 1 ? 'it' : 'them'}.` : '';
+  const waiting = items(cs).filter((it) => it.result === 'waiting'), n = waiting.length;
+  return n ? `${plural(n, 'line')} ${n === 1 ? 'waits' : 'wait'}: xbin applies ${n === 1 ? 'it' : 'them'} by itself once ${tilesDeclare(waiting)} what you approved. Rejecting the plan from here cancels ${n === 1 ? 'it' : 'them'}.` : '';
 }
+const tilesDeclare = (waiting) => (!waiting.some((it) => it.wait && it.wait.on === 'both') ? 'the tile declares' : waiting.length === 1 ? 'both its tiles declare' : 'their tiles declare');
 
 /** closingWords: what the results say while they close themselves. */
 export const closingWords = 'Applied. This closes by itself — each line’s outcome stays in the conversation.';

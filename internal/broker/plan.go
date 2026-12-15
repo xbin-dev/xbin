@@ -372,6 +372,20 @@ func (b *Broker) previewPlannedBinding(p auth.Principal, pv delegation.ChangePre
 		return pv, nil
 	}
 	def, ok := c.Manifest.Interfaces[body.Slot]
+	if body.provides != nil {
+		// the line says what its provider is to provide (D336,
+		// plan_bothwait.go): a both-ends wait when both its tiles are a tile
+		// agent's of this plan; otherwise a slot wait held to exactly that
+		// provide (previewSlotWait), or blocked below
+		if len(refs) != 1 {
+			pv, _ = block("a line that says what its provider is to provide binds that one provider: put the others on a line of their own")
+			pv.Later = pv.Blocked
+			return pv, nil
+		}
+		if st, pst, both := bothStarts(starts, body.Component, refs[0]); both && slotSideOpen(c, body.Slot, body.provides.Service) {
+			return b.previewBothWait(p, pv, body, refs[0], comp, compPlanned, planned, st, pst)
+		}
+	}
 	if _, exposed := c.Manifest.Exposes[body.Slot]; !ok && !exposed && len(refs) == 1 {
 		if st, built := startIn(starts, body.Component); built && b.slotWaitProvider(planned, refs[0]) {
 			// the slot is still to be declared, by the tile agent an earlier
@@ -386,6 +400,13 @@ func (b *Broker) previewPlannedBinding(p auth.Principal, pv delegation.ChangePre
 		return block("%s's %s is a %s slot%s", body.Component, body.Slot, def.Kind, later)
 	case len(refs) > 1 && !def.Multi:
 		return block("slot %q takes a single binding (multi-input needs {kind:http, multi:true})", body.Slot)
+	case body.provides != nil:
+		// a slot declared already is bound to what its provider provides, as
+		// ever: "provides" is for a line that waits for that provider
+		// (D336) — the agent reads why, and mends the line
+		pv, _ = block("%s declares %s already: \"provides\" is for a slot still to be declared, bound ahead to a provider a tile agent of this plan is still to build — leave it out, and the slot is bound to what %s provides", body.Component, body.Slot, refs[0])
+		pv.Later = pv.Blocked
+		return pv, nil
 	}
 	// personal: the tile is (will be) the person's own, and so is every
 	// provider — what selfMayBind lets a personal tile's owner wire (D88)
@@ -578,7 +599,8 @@ func providesNone(c *registry.Component, service string) bool {
 // the plan starts a tile agent in and that provides nothing of what the
 // slot wants yet — or (a slot wait, D279) it binds a slot the existing
 // tile declares nothing by, to one tile, and an earlier line of the plan
-// starts a tile agent in that tile, which may declare it.
+// starts a tile agent in that tile, which may declare it — or (D336) it
+// says what its provider is to provide.
 func (b *Broker) waitsOn(body bindingBody, starts []delegation.PlannedStart) bool {
 	if len(starts) == 0 || body.Provider == "" && len(body.Providers) != 1 {
 		return false
@@ -586,6 +608,13 @@ func (b *Broker) waitsOn(body bindingBody, starts []delegation.PlannedStart) boo
 	c, ok := b.Reg.Component(body.Component)
 	if !ok {
 		return false
+	}
+	if body.provides != nil {
+		// a line that says what its provider is to provide (D336) is judged
+		// as a line that waits, whatever either tile declares already: a
+		// both-ends wait one of whose tiles declared before Apply reached it
+		// reads as approved
+		return true
 	}
 	def, ok := c.Manifest.Interfaces[body.Slot]
 	if _, exposed := c.Manifest.Exposes[body.Slot]; !ok && !exposed {
@@ -652,7 +681,10 @@ func (b *Broker) PreviewWait(p auth.Principal, op delegation.ChangeOp, w delegat
 	if state != delegation.WaitReady {
 		return delegation.ChangePreview{}, state, why, nil
 	}
-	pv, err := b.preview(p, op, nil, nil, true)
+	// what the line said its provider is to provide (D336) is in w, judged
+	// just now and again under the bind's lock: the binding itself is the
+	// handler's to judge, as any binding of what stands
+	pv, err := b.preview(p, withoutProvides(op), nil, nil, true)
 	return pv, delegation.WaitReady, "", err
 }
 
@@ -688,10 +720,14 @@ func (e *waitChanged) Error() string { return e.why }
 
 // waitStateIn is waitState over component — the registry's lookup, or the
 // one MutateWorkspaceWhen hands a write. A slot wait is judged by
-// slotWaitStateIn (D279); below, a provide wait.
+// slotWaitStateIn (D279), a both-ends wait by bothWaitStateIn (D336);
+// below, a provide wait.
 func waitStateIn(component func(string) (*registry.Component, bool), w delegation.PlanWait) (delegation.WaitState, string) {
-	if w.SlotWait() {
+	switch {
+	case w.SlotWait():
 		return slotWaitStateIn(component, w)
+	case w.BothWait():
+		return bothWaitStateIn(component, w)
 	}
 	if _, ok := component(w.Component); !ok {
 		return delegation.WaitGone, w.Component + " no longer exists"

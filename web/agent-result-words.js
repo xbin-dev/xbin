@@ -16,11 +16,15 @@ const RESULT = {
   waiting: { word: 'waiting', icon: 'clock', tone: 'warn' }, lapsed: { word: 'lapsed — never applied', icon: 'clock', tone: '' }, cancelled: { word: 'cancelled — never applied', icon: 'minus', tone: '' },
 };
 /**
- * waitWhat(wait): what a waiting line waits for, from xbind's fields — "apps/dice provides mcp", or for a slot wait
- * (wait.on 'slot', D279) "apps/bot declares the slot crm".
+ * waitWhat(wait): what a waiting line waits for, from xbind's fields — "apps/dice provides mcp", for a slot wait
+ * (wait.on 'slot', D279) "apps/bot declares the slot crm", for a both-ends wait (wait.on 'both', D336) "apps/bot
+ * declares the slot crm and apps/crm provides crm". An `on` this page doesn't know reads as a provide wait: what the
+ * line waits for, never that it applied.
  */
 export function waitWhat(w) {
-  return w && w.on === 'slot' ? `${w.component} declares the slot ${w.slot}` : `${w && w.tile} provides ${w && w.service}`;
+  if (w && w.on === 'slot') return `${w.component} declares the slot ${w.slot}`;
+  if (w && w.on === 'both') return `${w.component} declares the slot ${w.slot} and ${w.tile} provides ${w.service}`;
+  return `${w && w.tile} provides ${w && w.service}`;
 }
 /** waitText(item): where a waiting line stands, from xbind's fields — what it waits for, or why it is held ('' for a line that doesn't wait). */
 export function waitText(item) {

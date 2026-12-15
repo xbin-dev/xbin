@@ -59,21 +59,25 @@ const MaxWait = 24 * time.Hour
 const WaitRole = "reader"
 
 // PlanWait is what a waiting binding waits for, and is pinned to — one of
-// two kinds (On):
+// three kinds (On):
 //
 //   - a provide wait (On ""; D243): Tile declaring a provide of Service, of
 //     Kind, granting Role — to be bound to Component's Slot, which
 //     Component declares already;
 //   - a slot wait (On "slot"; D279): Component declaring Slot as an http
 //     slot (of no service, or of Service), to be bound to Tile — which
-//     provides Service already, as its one http provide, granting Role.
+//     provides Service already, as its one http provide, granting Role;
+//   - a both-ends wait (On "both"; D336): both at once — Component
+//     declaring Slot as a slot wait's tile does, and Tile declaring Service,
+//     granting Role, as its one http provide: what the plan's line said the
+//     provider is to provide (its "provides").
 //
 // Anything else either tile declares is not what was approved.
 type PlanWait struct {
 	// On: "" a provide wait (the provider is still to provide), WaitOnSlot
-	// a slot wait (the consumer is still to declare its slot). Absent on a
-	// provide wait: on disk and on the wire it is as it was before slot
-	// waits.
+	// a slot wait (the consumer is still to declare its slot), WaitOnBoth
+	// a both-ends wait (both are still to). Absent on a provide wait: on
+	// disk and on the wire it is as it was before slot waits.
 	On        string `json:"on,omitempty"`
 	Component string `json:"component"`
 	Slot      string `json:"slot"`
@@ -87,14 +91,27 @@ type PlanWait struct {
 // still to declare that slot (D279).
 const WaitOnSlot = "slot"
 
+// WaitOnBoth is PlanWait.On of a both-ends wait: the tile whose slot it
+// binds is still to declare that slot, and the provider is still to
+// provide what the plan's line said it is to (D336).
+const WaitOnBoth = "both"
+
 // SlotWait reports a slot wait (PlanWait.On).
 func (w PlanWait) SlotWait() bool { return w.On == WaitOnSlot }
 
+// BothWait reports a both-ends wait (PlanWait.On).
+func (w PlanWait) BothWait() bool { return w.On == WaitOnBoth }
+
 // Awaited is what w waits for, in xbind's words: "apps/dice provides mcp"
-// (a provide wait), "apps/bot declares the slot crm" (a slot wait).
+// (a provide wait), "apps/bot declares the slot crm" (a slot wait),
+// "apps/bot declares the slot crm and apps/crm provides crm" (a both-ends
+// wait).
 func (w PlanWait) Awaited() string {
-	if w.SlotWait() {
+	switch {
+	case w.SlotWait():
 		return w.Component + " declares the slot " + w.Slot
+	case w.BothWait():
+		return w.Component + " declares the slot " + w.Slot + " and " + w.Tile + " provides " + w.Service
 	}
 	return w.Tile + " provides " + w.Service
 }
@@ -436,8 +453,11 @@ func lapsed(cs *ChangeSet, now time.Time) bool {
 		}
 		cs.Items[i].Result = ItemLapsed
 		cs.Items[i].Error = fmt.Sprintf("%s did not provide %s within %d hours of the plan being applied: nothing was bound", it.Wait.Tile, it.Wait.Service, int(MaxWait/time.Hour))
-		if it.Wait.SlotWait() {
+		switch {
+		case it.Wait.SlotWait():
 			cs.Items[i].Error = fmt.Sprintf("%s did not declare the slot %s within %d hours of the plan being applied: nothing was bound", it.Wait.Component, it.Wait.Slot, int(MaxWait/time.Hour))
+		case it.Wait.BothWait():
+			cs.Items[i].Error = fmt.Sprintf("%s did not declare the slot %s, or %s did not provide %s, within %d hours of the plan being applied: nothing was bound", it.Wait.Component, it.Wait.Slot, it.Wait.Tile, it.Wait.Service, int(MaxWait/time.Hour))
 		}
 	}
 	return changed
