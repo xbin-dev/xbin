@@ -116,6 +116,14 @@ public struct AgentClient: Sendable {
         try await get("/agent/providers").list(AgentProvider.self) ?? []
     }
 
+    /// `GET /agent/prefs` — what the person's new sessions start with; nil
+    /// where xbind answers none (an older xbind, a credential the route
+    /// refuses, no connection): sessions then start as the provider's.
+    public func prefs() async -> AgentStartPrefs? {
+        guard let v = try? await get("/agent/prefs"), v.object != nil else { return nil }
+        return AgentStartPrefs(json: v)
+    }
+
     /// `GET /term/sessions[?cwd=]` — the caller's sessions (shells too; see `SessionInfo.isAgent`).
     public func sessions(cwd: String? = nil) async throws -> [SessionInfo] {
         try await get("/term/sessions", query: cwd.map { [("cwd", $0)] } ?? []).list(SessionInfo.self) ?? []

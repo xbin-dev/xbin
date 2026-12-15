@@ -27,8 +27,12 @@ public struct SavedSignIn: Sendable, Equatable, Identifiable {
     public var refusedAt: Date?
     /// The coding agent's words for that, masked by xbind.
     public var refused: String
+    /// When it was saved and last used by a session (nil: unknown, never).
+    public var createdAt: Date?
+    public var lastUsedAt: Date?
 
-    public init(id: String, harness: String, name: String, kind: String = "", isDefault: Bool = false, expiresAt: Date? = nil, refusedAt: Date? = nil, refused: String = "") {
+    public init(id: String, harness: String, name: String, kind: String = "", isDefault: Bool = false, expiresAt: Date? = nil, refusedAt: Date? = nil, refused: String = "",
+                createdAt: Date? = nil, lastUsedAt: Date? = nil) {
         self.id = id
         self.harness = harness
         self.name = name
@@ -37,6 +41,19 @@ public struct SavedSignIn: Sendable, Equatable, Identifiable {
         self.expiresAt = expiresAt
         self.refusedAt = refusedAt
         self.refused = refused
+        self.createdAt = createdAt
+        self.lastUsedAt = lastUsedAt
+    }
+
+    /// One `signin` object of xbind's (a list's row, or the answer of a save,
+    /// rename or make-default); nil without an id. `harness`: its list's,
+    /// where the row says none.
+    public init?(json sg: JSONValue?, harness: String = "") {
+        guard let id = sg?["id"]?.stringValue, !id.isEmpty else { return nil }
+        self.init(id: id, harness: sg?["harness"]?.stringValue ?? harness, name: sg?["name"]?.stringValue ?? "",
+                  kind: sg?["kind"]?.stringValue ?? "", isDefault: sg?["default"]?.boolValue == true,
+                  expiresAt: SavedSignIns.ms(sg?["expiresAt"]), refusedAt: SavedSignIns.ms(sg?["refusedAt"]), refused: sg?["refused"]?.stringValue ?? "",
+                  createdAt: SavedSignIns.ms(sg?["createdAt"]), lastUsedAt: SavedSignIns.ms(sg?["lastUsedAt"]))
     }
 
     public func expired(now: Date = Date()) -> Bool { expiresAt.map { $0 < now } ?? false }
@@ -59,10 +76,7 @@ public enum SavedSignIns {
         for h in json?["harnesses"]?.arrayValue ?? [] {
             let harness = h["id"]?.stringValue ?? ""
             for sg in h["signins"]?.arrayValue ?? [] {
-                guard let id = sg["id"]?.stringValue, !id.isEmpty else { continue }
-                out.append(SavedSignIn(id: id, harness: sg["harness"]?.stringValue ?? harness, name: sg["name"]?.stringValue ?? "",
-                                       kind: sg["kind"]?.stringValue ?? "", isDefault: sg["default"]?.boolValue == true,
-                                       expiresAt: ms(sg["expiresAt"]), refusedAt: ms(sg["refusedAt"]), refused: sg["refused"]?.stringValue ?? ""))
+                if let one = SavedSignIn(json: sg, harness: harness) { out.append(one) }
             }
         }
         return out
