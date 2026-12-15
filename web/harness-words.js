@@ -112,11 +112,10 @@ export function inUse(h, now = Date.now()) {
   return { ver, chip: 'Built in', managed: false, title: ver ? 'The base image\'s own version' : 'The base image doesn\'t say its versions (an image from before its version list): every newer version reads as an update' };
 }
 
-/** latestOf(h): the Latest column — {ver, text}: the version, or why there is none. */
+/** latestOf(h): the Latest column — {ver, text}: the version, or "unknown" (the state beside it says why). */
 export function latestOf(h) {
   const l = h.latest || {}, ver = verOf(l.packages);
-  if (ver) return { ver, text: '' };
-  return { ver: '', text: l.error ? 'couldn\'t check' : 'not checked' };
+  return ver ? { ver, text: '' } : { ver: '', text: 'unknown' };
 }
 
 /**

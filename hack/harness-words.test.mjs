@@ -80,8 +80,8 @@ test('inUse, latestOf: the CLI\'s version and its chip; why there is no latest',
   const o = ex('older-images');
   assert.deepEqual([inUse(H(o, 'claude')).ver, inUse(H(o, 'claude')).chip], ['2.1.350', 'Built in'], 'In use is what a new session on this image runs');
   assert.deepEqual(latestOf(H(m, 'codex')), { ver: '0.177.4', text: '' });
-  assert.deepEqual(latestOf({ latest: { packages: [], error: 'x' } }), { ver: '', text: 'couldn\'t check' });
-  assert.deepEqual(latestOf({ latest: { packages: [] } }), { ver: '', text: 'not checked' });
+  assert.deepEqual(latestOf({ latest: { packages: [], error: 'x' } }), { ver: '', text: 'unknown' }, 'the state beside it says why');
+  assert.deepEqual(latestOf({ latest: { packages: [] } }), { ver: '', text: 'unknown' });
 });
 
 test('notesOf: a failure\'s reason, an unreadable registry, an update for older images only', () => {

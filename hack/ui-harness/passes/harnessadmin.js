@@ -140,7 +140,7 @@ async function states(browser, check) {
     // ---- 2. never checked; checking ----
     await S.set(page, 'never');
     check((await page.locator(`${EL} [data-checked]`).innerText()) === 'Never checked'
-      && (await rowText(page, 'claude')).includes('not checked') && (await rowText(page, 'claude')).includes('Not checked yet'), `never checked: said in the first row and on each line (${await rowText(page, 'claude')})`);
+      && / 2\.1\.280 Built in unknown Not checked yet$/.test(await rowText(page, 'claude')), `never checked: said in the first row and on each line (${await rowText(page, 'claude')})`);
     await S.set(page, 'checking');
     const work = await page.locator(`${EL} tbody .sw.work.bx-working[role=status]`).allInnerTexts();
     check(work.length === 4 && work.every((t) => t.trim() === 'Checking for updates') && await page.locator(`${EL} [data-check]`).isDisabled()

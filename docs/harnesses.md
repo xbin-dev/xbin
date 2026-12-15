@@ -62,7 +62,7 @@ console's workspace → **coding agents** tab — the same element:
   | Shown | the workspace's bound: off, nobody is offered it and its sessions are refused. The row dims and says "Not shown", and stays updatable. Switching the last one off is allowed, and the section says what it means |
   | Coding agent | its name |
   | In use | what a new session on the current image runs: the CLI's version, and **Built in** or **Updated** with the day |
-  | Latest | the last check's version, or why there is none ("not checked", "couldn't check") |
+  | Latest | the last check's version, or "unknown" (the state says why: **Not checked yet**, **Couldn't check**) |
   | State | one of: **Update**; **Up to date**; the working mark with **Installing 2.1.350**, **Checking 2.1.350** (its check in a sandbox with no network) or **Checking for updates**; **Failed** and **Try again**; **Up to date here** and **Update N older images**, when this image already runs the latest and only sandboxes still on older images would get it |
 
   Under a row, a line where a sentence is needed: why an install failed,
