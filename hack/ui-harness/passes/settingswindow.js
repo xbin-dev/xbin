@@ -193,8 +193,11 @@ async function desktop(browser, check) {
     const filter = (q) => page.locator(`${WIN} header .find input`).fill(q).then(() => settle(page)).then(() => settle(page));
     await filter('density');
     let hits = await until(async () => { const h = await tw(page, (w) => w.hits); return h && h.appearance ? h : null; }, 'hits').catch(() => null);
-    const dims = (await sections(page)).filter((s) => s.dim).map((s) => s.id);
+    const dims = await page.locator(`${WIN} nav button.item.dim[data-dim="true"]`).evaluateAll((bs) => bs.map((b) => b.dataset.id));
+    const dimColor = await page.locator(`${WIN} nav button.item.dim`).first().evaluate((b) => getComputedStyle(b).color).catch(() => '');
+    const litColor = await page.locator(ITEM('appearance')).evaluate((b) => getComputedStyle(b).color);
     const rows = await page.locator(`${WIN} .sec[data-sec="appearance"] .bxs-row:not([data-bxs-hide])`).evaluateAll((rs) => rs.map((r) => r.dataset.setting));
+    check(dimColor && dimColor !== litColor, `a dimmed section is drawn dimmer (${dimColor} vs ${litColor})`);
     check(hits && hits.appearance === 1 && JSON.stringify(dims) === JSON.stringify(YOU.filter((x) => x !== 'appearance').concat('admin-console'))
       && JSON.stringify(rows) === '["density"]' && await page.locator(`${WIN} .sec[data-sec="account"]`).isHidden(),
     `"density": Appearance's Density row alone, every other section dimmed and hidden (${JSON.stringify(hits)}; dimmed ${dims}; rows ${rows})`);
@@ -225,7 +228,9 @@ async function desktop(browser, check) {
     await page.locator(`${WIN} input[name=cur]`).fill('half typed');
     await page.locator(`${WIN} input[name=cur]`).press('Escape');
     await settle(page);
-    check(await page.locator(`${WIN} input[name=cur]`).inputValue() === '' && await page.locator(`${WIN} .win`).count() === 1, 'Esc in a password field with text takes the text back first; the window stays');
+    const kept = await page.locator(`${WIN} .win`).count() === 1;
+    check(kept && await page.locator(`${WIN} input[name=cur]`).inputValue() === '', `Esc in a password field with text takes the text back first; the window stays (${kept})`);
+    if (!kept) await open(page, 'account');
     await page.keyboard.press('Escape');
     await settle(page);
     check(await page.locator(`${WIN} .win`).count() === 0, '…a second Esc closes it');
@@ -362,7 +367,9 @@ async function fallback(browser, check) {
     await openShell(A.page);
     await A.page.locator(CHIP).click();
     const menu = 'bx-shell .wsmenu[data-settings-menu]';
-    await A.page.locator(menu).waitFor({ timeout: 10000 });
+    const shown = await A.page.locator(menu).waitFor({ timeout: 10000 }).then(() => true, () => false);
+    check(shown, 'the chip opens the small menu');
+    if (!shown) return;
     const kind = await sh(A.page, (t) => t.settingsKind);
     const hds = await A.page.locator(`${menu} .hd`).allInnerTexts();
     check(kind === 'menu' && await A.page.locator(WIN).count() === 0 && JSON.stringify(hds.map((h) => h.toLowerCase())) === JSON.stringify(['settings', 'appearance', 'account', 'devices', 'notifications', 'this screen']),
