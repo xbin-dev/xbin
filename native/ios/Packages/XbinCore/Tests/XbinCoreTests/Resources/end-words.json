@@ -2723,6 +2723,937 @@
     "dismissedAt": ""
    }
   ],
+  "rows": {
+   "lines": [
+    {
+     "n": 1,
+     "kind": "tile.create",
+     "line": "Create the tile apps/pit from the template Starter (starter) — yours",
+     "result": "applied",
+     "args": {
+      "template": "starter",
+      "path": "apps/pit"
+     },
+     "templateName": "Starter"
+    },
+    {
+     "n": 2,
+     "kind": "tile.create",
+     "line": "Create the tile sales/crm from the template crm (crm) — owned by the org sales",
+     "result": "applied",
+     "args": {
+      "template": "crm",
+      "path": "sales/crm",
+      "owner": "org:sales"
+     }
+    },
+    {
+     "n": 3,
+     "kind": "tile.create",
+     "line": "Create the tile apps/me from the template Starter (starter) — yours",
+     "result": "failed",
+     "args": {
+      "template": "starter",
+      "path": "apps/me",
+      "owner": "user:u1"
+     },
+     "templateName": "Starter",
+     "error": "a tile is at apps/me already"
+    },
+    {
+     "n": 4,
+     "kind": "tile.create",
+     "line": "Create the tile apps/x — someone else",
+     "result": "applied",
+     "args": {
+      "template": "starter",
+      "path": "apps/x",
+      "owner": "team:x"
+     }
+    },
+    {
+     "n": 5,
+     "kind": "agent.start",
+     "line": "Start a tile agent in apps/pit — OpenCode, in its own default mode, which acts without asking",
+     "result": "applied",
+     "args": {
+      "tile": "apps/pit"
+     },
+     "start": {
+      "provider": "opencode",
+      "providerName": "OpenCode",
+      "asks": false
+     }
+    },
+    {
+     "n": 6,
+     "kind": "agent.start",
+     "line": "Start a tile agent in apps/pit — Codex, in its mode \"read-only\", which asks before it edits or runs anything",
+     "result": "skipped",
+     "args": {
+      "tile": "apps/pit",
+      "harness": "codex"
+     },
+     "start": {
+      "provider": "codex",
+      "providerName": "Codex",
+      "mode": "read-only",
+      "asks": true,
+      "model": "gpt-5.5"
+     }
+    },
+    {
+     "n": 7,
+     "kind": "agent.start",
+     "line": "Start a tile agent in apps/gone",
+     "result": "",
+     "args": {
+      "tile": "apps/gone"
+     },
+     "blocked": true
+    },
+    {
+     "n": 8,
+     "kind": "agent.start",
+     "line": "Start a tile agent in apps/pit — claude",
+     "result": "applied",
+     "args": {
+      "tile": "apps/pit"
+     },
+     "start": {
+      "provider": "claude"
+     }
+    },
+    {
+     "n": 9,
+     "kind": "binding.set",
+     "line": "Bind apps/bot's crm to sales/crm",
+     "result": "waiting",
+     "args": {
+      "component": "apps/bot",
+      "slot": "crm",
+      "provider": "sales/crm"
+     },
+     "waits": "apps/bot to declare its crm slot",
+     "role": "reader"
+    },
+    {
+     "n": 10,
+     "kind": "binding.set",
+     "line": "Bind apps/a's dice to apps/dice",
+     "result": "waiting",
+     "args": {
+      "component": "apps/a",
+      "slot": "dice",
+      "provider": "apps/dice"
+     },
+     "waits": "apps/dice to provide mcp",
+     "role": "reader",
+     "held": "apps/dice declares something else."
+    },
+    {
+     "n": 11,
+     "kind": "binding.set",
+     "line": "Bind apps/bot's llm to xbin:llm",
+     "result": "applied",
+     "args": {
+      "component": "apps/bot",
+      "slot": "llm",
+      "provider": "xbin:llm"
+     },
+     "picked": true
+    },
+    {
+     "n": 12,
+     "kind": "binding.set",
+     "line": "Bind apps/bot's web to apps/a, apps/b",
+     "result": "lapsed",
+     "args": {
+      "component": "apps/bot",
+      "slot": "web",
+      "providers": [
+       "apps/a",
+       "apps/b"
+      ]
+     },
+     "error": "it lapsed",
+     "role": "reader"
+    },
+    {
+     "n": 13,
+     "kind": "binding.remove",
+     "line": "Unbind apps/bot's old from apps/legacy",
+     "result": "cancelled",
+     "args": {
+      "component": "apps/bot",
+      "slot": "old",
+      "provider": "apps/legacy"
+     },
+     "error": "cancelled by you"
+    },
+    {
+     "n": 14,
+     "kind": "binding.remove",
+     "line": "Unbind apps/bot's old",
+     "result": "rejected",
+     "args": {
+      "component": "apps/bot",
+      "slot": "old"
+     }
+    },
+    {
+     "n": 15,
+     "kind": "binding.set",
+     "line": "Bind apps/bot's web to apps/site, at the public hostname shop.example.com",
+     "result": "stale",
+     "args": {
+      "component": "apps/bot",
+      "slot": "web",
+      "provider": "apps/site",
+      "host": "shop.example.com"
+     },
+     "error": "it changed after you saw it"
+    },
+    {
+     "n": 16,
+     "kind": "binding.set",
+     "line": "Also bind apps/bot's web to apps/b",
+     "result": "applied",
+     "args": {
+      "component": "apps/bot",
+      "slot": "web",
+      "provider": "apps/b",
+      "add": true
+     }
+    },
+    {
+     "n": 17,
+     "kind": "binding.set",
+     "line": "Bind apps/bot's nothing",
+     "result": "applied",
+     "args": {
+      "component": "apps/bot",
+      "slot": "nothing"
+     }
+    },
+    {
+     "n": 18,
+     "kind": "grant.add",
+     "line": "Let apps/bot use finance/ledger as reader",
+     "result": "",
+     "args": {
+      "from": "apps/bot"
+     },
+     "needsAdmin": true
+    },
+    {
+     "n": 19,
+     "kind": "tile.create",
+     "line": "Create the tile apps/old from the template Starter (starter) — yours",
+     "result": "applied"
+    },
+    {
+     "n": 20,
+     "kind": "mystery.kind",
+     "line": "Do something this page has no row for",
+     "result": "asked"
+    },
+    {
+     "n": 21,
+     "kind": "tile.import",
+     "line": "Create the tile apps/calendar from github.com/acme/tiles/calendar — yours",
+     "result": "applied",
+     "args": {
+      "source": "github.com/acme/tiles/calendar"
+     }
+    },
+    {
+     "n": 22,
+     "kind": "limits.set",
+     "line": "Raise apps/bot's memory limit to 2 GiB",
+     "result": "odd",
+     "args": {
+      "tile": "apps/bot"
+     }
+    },
+    {
+     "n": 23,
+     "kind": "grant.add"
+    }
+   ],
+   "rows": [
+    {
+     "n": 1,
+     "kind": "tile.create",
+     "result": "applied",
+     "shape": "parts",
+     "act": {
+      "glyph": "plus",
+      "label": "create a tile"
+     },
+     "tile": "apps/pit",
+     "els": [
+      {
+       "t": "tpl",
+       "text": "Starter",
+       "of": "starter"
+      },
+      {
+       "t": "chip",
+       "part": "owner",
+       "text": "yours"
+      }
+     ],
+     "text": "",
+     "status": {
+      "glyph": "check",
+      "tone": "ok",
+      "word": "Applied"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 2,
+     "kind": "tile.create",
+     "result": "applied",
+     "shape": "parts",
+     "act": {
+      "glyph": "plus",
+      "label": "create a tile"
+     },
+     "tile": "sales/crm",
+     "els": [
+      {
+       "t": "tpl",
+       "text": "crm",
+       "of": "crm"
+      },
+      {
+       "t": "chip",
+       "part": "owner",
+       "text": "org sales"
+      }
+     ],
+     "text": "",
+     "status": {
+      "glyph": "check",
+      "tone": "ok",
+      "word": "Applied"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 3,
+     "kind": "tile.create",
+     "result": "failed",
+     "shape": "parts",
+     "act": {
+      "glyph": "plus",
+      "label": "create a tile"
+     },
+     "tile": "apps/me",
+     "els": [
+      {
+       "t": "tpl",
+       "text": "Starter",
+       "of": "starter"
+      },
+      {
+       "t": "chip",
+       "part": "owner",
+       "text": "yours"
+      }
+     ],
+     "text": "",
+     "status": {
+      "glyph": "error",
+      "tone": "bad",
+      "word": "Failed"
+     },
+     "subs": [
+      {
+       "text": "a tile is at apps/me already",
+       "tone": "bad"
+      }
+     ],
+     "open": true
+    },
+    {
+     "n": 4,
+     "kind": "tile.create",
+     "result": "applied",
+     "shape": "sentence",
+     "act": {
+      "glyph": "plus",
+      "label": "create a tile"
+     },
+     "tile": "",
+     "els": [],
+     "text": "Create the tile apps/x — someone else",
+     "status": {
+      "glyph": "check",
+      "tone": "ok",
+      "word": "Applied"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 5,
+     "kind": "agent.start",
+     "result": "applied",
+     "shape": "parts",
+     "act": {
+      "glyph": "grid",
+      "label": "start a tile agent"
+     },
+     "tile": "apps/pit",
+     "els": [
+      {
+       "t": "chip",
+       "part": "harness",
+       "text": "OpenCode"
+      },
+      {
+       "t": "chip",
+       "part": "asks",
+       "text": "acts without asking"
+      }
+     ],
+     "text": "",
+     "status": {
+      "glyph": "check",
+      "tone": "ok",
+      "word": "Applied"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 6,
+     "kind": "agent.start",
+     "result": "skipped",
+     "shape": "parts",
+     "act": {
+      "glyph": "grid",
+      "label": "start a tile agent"
+     },
+     "tile": "apps/pit",
+     "els": [
+      {
+       "t": "chip",
+       "part": "harness",
+       "text": "Codex"
+      },
+      {
+       "t": "chip",
+       "part": "model",
+       "text": "model gpt-5.5"
+      },
+      {
+       "t": "chip",
+       "part": "mode",
+       "text": "mode read-only"
+      },
+      {
+       "t": "chip",
+       "part": "asks",
+       "text": "asks before acting"
+      }
+     ],
+     "text": "",
+     "status": {
+      "glyph": "xmark",
+      "tone": "warn",
+      "word": "Skipped"
+     },
+     "subs": [],
+     "open": true
+    },
+    {
+     "n": 7,
+     "kind": "agent.start",
+     "result": "",
+     "shape": "parts",
+     "act": {
+      "glyph": "grid",
+      "label": "start a tile agent"
+     },
+     "tile": "apps/gone",
+     "els": [],
+     "text": "",
+     "status": {
+      "glyph": "lock",
+      "tone": "warn",
+      "word": "Can’t be applied"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 8,
+     "kind": "agent.start",
+     "result": "applied",
+     "shape": "parts",
+     "act": {
+      "glyph": "grid",
+      "label": "start a tile agent"
+     },
+     "tile": "apps/pit",
+     "els": [
+      {
+       "t": "chip",
+       "part": "harness",
+       "text": "claude"
+      }
+     ],
+     "text": "",
+     "status": {
+      "glyph": "check",
+      "tone": "ok",
+      "word": "Applied"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 9,
+     "kind": "binding.set",
+     "result": "waiting",
+     "shape": "parts",
+     "act": {
+      "glyph": "link",
+      "label": "bind a slot"
+     },
+     "tile": "apps/bot",
+     "els": [
+      {
+       "t": "slot",
+       "text": "crm"
+      },
+      {
+       "t": "arrow"
+      },
+      {
+       "t": "prov",
+       "text": "sales/crm"
+      },
+      {
+       "t": "chip",
+       "part": "role",
+       "text": "reader"
+      }
+     ],
+     "text": "",
+     "status": {
+      "glyph": "clock",
+      "tone": "warn",
+      "word": "Waiting"
+     },
+     "subs": [
+      {
+       "text": "waits for apps/bot to declare its crm slot",
+       "tone": ""
+      }
+     ],
+     "open": false
+    },
+    {
+     "n": 10,
+     "kind": "binding.set",
+     "result": "waiting",
+     "shape": "parts",
+     "act": {
+      "glyph": "link",
+      "label": "bind a slot"
+     },
+     "tile": "apps/a",
+     "els": [
+      {
+       "t": "slot",
+       "text": "dice"
+      },
+      {
+       "t": "arrow"
+      },
+      {
+       "t": "prov",
+       "text": "apps/dice"
+      },
+      {
+       "t": "chip",
+       "part": "role",
+       "text": "reader"
+      }
+     ],
+     "text": "",
+     "status": {
+      "glyph": "clock",
+      "tone": "warn",
+      "word": "Waiting"
+     },
+     "subs": [
+      {
+       "text": "waits for apps/dice to provide mcp",
+       "tone": ""
+      },
+      {
+       "text": "apps/dice declares something else.",
+       "tone": "warn"
+      }
+     ],
+     "open": false
+    },
+    {
+     "n": 11,
+     "kind": "binding.set",
+     "result": "applied",
+     "shape": "parts",
+     "act": {
+      "glyph": "link",
+      "label": "bind a slot"
+     },
+     "tile": "apps/bot",
+     "els": [
+      {
+       "t": "slot",
+       "text": "llm"
+      },
+      {
+       "t": "arrow"
+      },
+      {
+       "t": "prov",
+       "text": "xbin:llm"
+      }
+     ],
+     "text": "",
+     "status": {
+      "glyph": "check",
+      "tone": "ok",
+      "word": "Applied"
+     },
+     "subs": [
+      {
+       "text": "changed by your person",
+       "tone": ""
+      }
+     ],
+     "open": false
+    },
+    {
+     "n": 12,
+     "kind": "binding.set",
+     "result": "lapsed",
+     "shape": "parts",
+     "act": {
+      "glyph": "link",
+      "label": "bind a slot"
+     },
+     "tile": "apps/bot",
+     "els": [
+      {
+       "t": "slot",
+       "text": "web"
+      },
+      {
+       "t": "arrow"
+      },
+      {
+       "t": "prov",
+       "text": "apps/a"
+      },
+      {
+       "t": "prov",
+       "text": "apps/b"
+      },
+      {
+       "t": "chip",
+       "part": "role",
+       "text": "reader"
+      }
+     ],
+     "text": "",
+     "status": {
+      "glyph": "clock",
+      "tone": "",
+      "word": "Lapsed"
+     },
+     "subs": [
+      {
+       "text": "never applied",
+       "tone": ""
+      },
+      {
+       "text": "it lapsed",
+       "tone": ""
+      }
+     ],
+     "open": false
+    },
+    {
+     "n": 13,
+     "kind": "binding.remove",
+     "result": "cancelled",
+     "shape": "parts",
+     "act": {
+      "glyph": "link",
+      "label": "unbind a slot"
+     },
+     "tile": "apps/bot",
+     "els": [
+      {
+       "t": "slot",
+       "text": "old"
+      },
+      {
+       "t": "chip",
+       "part": "unbind",
+       "text": "unbind"
+      },
+      {
+       "t": "prov",
+       "text": "apps/legacy"
+      }
+     ],
+     "text": "",
+     "status": {
+      "glyph": "xmark",
+      "tone": "",
+      "word": "Cancelled"
+     },
+     "subs": [
+      {
+       "text": "never applied",
+       "tone": ""
+      },
+      {
+       "text": "cancelled by you",
+       "tone": ""
+      }
+     ],
+     "open": false
+    },
+    {
+     "n": 14,
+     "kind": "binding.remove",
+     "result": "rejected",
+     "shape": "parts",
+     "act": {
+      "glyph": "link",
+      "label": "unbind a slot"
+     },
+     "tile": "apps/bot",
+     "els": [
+      {
+       "t": "slot",
+       "text": "old"
+      },
+      {
+       "t": "chip",
+       "part": "unbind",
+       "text": "unbind"
+      }
+     ],
+     "text": "",
+     "status": {
+      "glyph": "xmark",
+      "tone": "",
+      "word": "Left out"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 15,
+     "kind": "binding.set",
+     "result": "stale",
+     "shape": "sentence",
+     "act": {
+      "glyph": "link",
+      "label": "bind a slot"
+     },
+     "tile": "",
+     "els": [],
+     "text": "Bind apps/bot's web to apps/site, at the public hostname shop.example.com",
+     "status": {
+      "glyph": "error",
+      "tone": "bad",
+      "word": "Not applied"
+     },
+     "subs": [
+      {
+       "text": "it changed after you saw it",
+       "tone": ""
+      }
+     ],
+     "open": true
+    },
+    {
+     "n": 16,
+     "kind": "binding.set",
+     "result": "applied",
+     "shape": "sentence",
+     "act": {
+      "glyph": "link",
+      "label": "bind a slot"
+     },
+     "tile": "",
+     "els": [],
+     "text": "Also bind apps/bot's web to apps/b",
+     "status": {
+      "glyph": "check",
+      "tone": "ok",
+      "word": "Applied"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 17,
+     "kind": "binding.set",
+     "result": "applied",
+     "shape": "sentence",
+     "act": {
+      "glyph": "link",
+      "label": "bind a slot"
+     },
+     "tile": "",
+     "els": [],
+     "text": "Bind apps/bot's nothing",
+     "status": {
+      "glyph": "check",
+      "tone": "ok",
+      "word": "Applied"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 18,
+     "kind": "grant.add",
+     "result": "",
+     "shape": "sentence",
+     "act": {
+      "glyph": "key",
+      "label": "let a tile use another"
+     },
+     "tile": "",
+     "els": [],
+     "text": "Let apps/bot use finance/ledger as reader",
+     "status": {
+      "glyph": "lock",
+      "tone": "warn",
+      "word": "Needs an admin"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 19,
+     "kind": "tile.create",
+     "result": "applied",
+     "shape": "sentence",
+     "act": {
+      "glyph": "plus",
+      "label": "create a tile"
+     },
+     "tile": "",
+     "els": [],
+     "text": "Create the tile apps/old from the template Starter (starter) — yours",
+     "status": {
+      "glyph": "check",
+      "tone": "ok",
+      "word": "Applied"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 20,
+     "kind": "mystery.kind",
+     "result": "asked",
+     "shape": "sentence",
+     "act": {
+      "glyph": "",
+      "label": "mystery.kind"
+     },
+     "tile": "",
+     "els": [],
+     "text": "Do something this page has no row for",
+     "status": {
+      "glyph": "clock",
+      "tone": "",
+      "word": "Sent to an admin"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 21,
+     "kind": "tile.import",
+     "result": "applied",
+     "shape": "sentence",
+     "act": {
+      "glyph": "download",
+      "label": "import a tile"
+     },
+     "tile": "",
+     "els": [],
+     "text": "Create the tile apps/calendar from github.com/acme/tiles/calendar — yours",
+     "status": {
+      "glyph": "check",
+      "tone": "ok",
+      "word": "Applied"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 22,
+     "kind": "limits.set",
+     "result": "odd",
+     "shape": "sentence",
+     "act": {
+      "glyph": "cpu",
+      "label": "raise a limit"
+     },
+     "tile": "",
+     "els": [],
+     "text": "Raise apps/bot's memory limit to 2 GiB",
+     "status": {
+      "glyph": "xmark",
+      "tone": "",
+      "word": "Odd"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 23,
+     "kind": "grant.add",
+     "result": "",
+     "shape": "sentence",
+     "act": {
+      "glyph": "key",
+      "label": "let a tile use another"
+     },
+     "tile": "",
+     "els": [],
+     "text": "grant.add",
+     "status": {
+      "glyph": "xmark",
+      "tone": "",
+      "word": "Not applied"
+     },
+     "subs": [],
+     "open": false
+    }
+   ],
+   "templateGlyph": "copy"
+  },
   "agents": [
    {
     "json": {

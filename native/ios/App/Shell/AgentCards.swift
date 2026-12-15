@@ -231,7 +231,8 @@ struct AgentRequestCard: View {
     }
 
     private func planCard(_ agent: WorkspaceAgentModel) -> PageWords.PlanCard? {
-        decidedPlan(agent).map { PageWords.planCard(lines: PageWords.lines(of: $0), dismissedMs: agent.pageCards[id]?.dismissedMs ?? 0) }
+        // (a template's title is the agent's record's, D337: without it the row names the template by its id)
+        decidedPlan(agent).map { PageWords.planCard(lines: PageWords.lines(of: $0, templates: agent.pageCards[id]?.templates ?? [:]), dismissedMs: agent.pageCards[id]?.dismissedMs ?? 0) }
     }
 
     /// A decided plan's title — the agent's words.
@@ -271,41 +272,179 @@ struct AgentRequestCard: View {
     }
 }
 
-/// A decided plan's lines on its card (the agent's page's, D318): each with
-/// its outcome — a glyph and a word in a tone, xbind's words for why it wasn't
-/// applied — and, while a line failed, went stale or was skipped and the
-/// person hasn't dismissed it, what to do next.
+/// A decided plan's lines on its card (the agent's page's, D318) as one
+/// table (D337): a row a line — its number, the action's glyph, the tile it
+/// is about with its details each an element (a template, a coding agent and
+/// its mode, a slot and what it binds to), its status as a glyph and a word in
+/// a tone in a column of its own — and under the details what the status
+/// means beyond its word (what it waits for, xbind's reason). A line whose
+/// parts aren't in xbind's record shows xbind's sentence there. While a line
+/// failed, went stale or was skipped and the person hasn't dismissed it,
+/// what to do next follows.
 struct AgentPlanLines: View {
     let card: PageWords.PlanCard
     let id: String
     /// Its card is quiet (a summarised turn, D324): the words in ``Quiet``'s colours, a status's colour kept.
     var quiet = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        if !card.lines.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(card.lines) { l in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(AgentReveal.attributed("\(l.n). \(l.text)", font: .callout)).foregroundStyle(Quiet.text(quiet))
-                            .fixedSize(horizontal: false, vertical: true)
-                        Label {
-                            Text(verbatim: l.word).font(.caption.weight(.semibold))
-                        } icon: {
-                            Image(systemName: AgentTone.symbol(l.glyph))
+        if !card.rows.isEmpty {
+            if typeSize.isAccessibilitySize {
+                // (at the largest sizes the status goes under the row's details: four columns would leave the words none)
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(card.rows) { r in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            number(r)
+                            VStack(alignment: .leading, spacing: 2) { what(r); status(r) }.accessibilityHidden(true)
                         }
-                        .foregroundStyle(l.tone.isEmpty ? Quiet.secondary(quiet) : AgentTone.color(l.tone))
-                        if !l.picked.isEmpty { Text(verbatim: l.picked).font(.caption).foregroundStyle(Quiet.secondary(quiet)) }
-                        if !l.note.isEmpty { Text(AgentReveal.attributed(l.note, font: .caption)).foregroundStyle(XbinColor.danger) }
                     }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("agent-plan-line:\(id):\(l.n)")
                 }
+                .padding(.vertical, 2)
+            } else {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 6) {
+                    // (no modifier on a GridRow — it would no longer be one: the row's accessibility element is its number's)
+                    ForEach(card.rows) { r in
+                        GridRow {
+                            number(r).gridColumnAlignment(.trailing)
+                            act(r).accessibilityHidden(true)
+                            what(r).frame(maxWidth: .infinity, alignment: .leading).accessibilityHidden(true)
+                            status(r).gridColumnAlignment(.leading).accessibilityHidden(true)
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
             }
-            .padding(.vertical, 2)
         }
         if !card.todo.isEmpty {
             Text(verbatim: card.todo).font(.callout).foregroundStyle(Quiet.text(quiet)).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("agent-plan-todo:\(id)")
+        }
+    }
+
+    /// The line as the card listed it before the table: xbind's sentence and today's word — what VoiceOver reads.
+    private func line(_ r: PageWords.Row) -> PageWords.Line? { card.lines.first { $0.n == r.n } }
+
+    /// The row's number — and its accessibility element: the whole line read as one (``PlanRowA11y``).
+    private func number(_ r: PageWords.Row) -> some View {
+        Text(verbatim: "\(r.n)").font(.caption.monospacedDigit()).foregroundStyle(Quiet.secondary(quiet))
+            .modifier(PlanRowA11y(row: r, line: line(r), card: id))
+    }
+
+    @ViewBuilder private func act(_ r: PageWords.Row) -> some View {
+        if r.actGlyph.isEmpty { Text(verbatim: " ").font(.caption) } else { // (a cell with a baseline: the row aligns on it)
+            Image(systemName: PlanGlyph.symbol(r.actGlyph)).font(.caption).foregroundStyle(Quiet.secondary(quiet))
+        }
+    }
+
+    /// The tile and its details — each an element, wrapping inside their column — or xbind's sentence; under them what
+    /// the status means beyond its word.
+    @ViewBuilder private func what(_ r: PageWords.Row) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if r.shape == "parts" {
+                PlanFlow(spacing: 5) {
+                    Text(verbatim: r.tile).font(.callout.weight(.semibold)).foregroundStyle(Quiet.text(quiet)).lineLimit(2).truncationMode(.middle)
+                    ForEach(Array(r.els.enumerated()), id: \.offset) { _, e in element(e) }
+                }
+            } else {
+                Text(AgentReveal.attributed(r.text, font: .callout)).foregroundStyle(Quiet.text(quiet)).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(Array(r.subs.enumerated()), id: \.offset) { _, s in
+                Text(AgentReveal.attributed(s.text, font: .caption)).foregroundStyle(s.tone.isEmpty ? Quiet.secondary(quiet) : AgentTone.color(s.tone))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private func element(_ e: PageWords.RowElement) -> some View {
+        switch e.t {
+        case "tpl":
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Image(systemName: PlanGlyph.symbol(PageWords.templateGlyph)).font(.caption)
+                Text(verbatim: e.text).font(.callout)
+            }
+            .foregroundStyle(Quiet.text(quiet))
+        case "chip": AgentTag(text: e.text)
+        case "slot": Text(verbatim: e.text).font(.callout.monospaced()).foregroundStyle(Quiet.text(quiet))
+        case "arrow": Image(systemName: "arrow.right").font(.caption).foregroundStyle(Quiet.secondary(quiet)).accessibilityLabel(Text("to"))
+        default: Text(verbatim: e.text).font(.callout).foregroundStyle(Quiet.text(quiet)).lineLimit(2).truncationMode(.middle)
+        }
+    }
+
+    private func status(_ r: PageWords.Row) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Image(systemName: AgentTone.symbol(r.statusGlyph)).font(.caption)
+            Text(verbatim: r.statusWord).font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(r.statusTone.isEmpty ? Quiet.secondary(quiet) : AgentTone.color(r.statusTone))
+        .fixedSize() // a status never wraps under the text
+    }
+}
+
+/// A wrapping row of a plan row's elements (the renderer's line breaking,
+/// FlowLayoutMath, as ``AgentChipFlow``) that offers each element the row's
+/// width, so a long path wraps inside its column rather than past it.
+private struct PlanFlow: Layout {
+    var spacing: CGFloat
+
+    private func place(_ width: CGFloat?, _ subviews: Subviews) -> ([CGSize], FlowLayoutMath.Placement) {
+        let w = width.flatMap { $0.isFinite ? $0 : nil }
+        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: w, height: nil)) }
+        return (sizes, FlowLayoutMath.place(sizes.map { (Double($0.width), Double($0.height)) }, maxWidth: w.map(Double.init), spacing: Double(spacing), lineSpacing: 2))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let (_, p) = place(proposal.width, subviews)
+        return CGSize(width: proposal.width.flatMap { $0.isFinite ? min($0, CGFloat(p.width)) : nil } ?? CGFloat(p.width), height: CGFloat(p.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (sizes, p) = place(bounds.width, subviews)
+        for (i, s) in subviews.enumerated() {
+            let o = p.origins[i]
+            s.place(at: CGPoint(x: bounds.minX + CGFloat(o.x), y: bounds.minY + CGFloat(o.y)), anchor: .topLeading, proposal: ProposedViewSize(sizes[i]))
+        }
+    }
+
+    /// Its first text baseline is its first element's (the tile's): what the row's number and status sit on.
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        guard guide == .firstTextBaseline, let first = subviews.first else { return nil }
+        let (sizes, p) = place(bounds.width, subviews)
+        return bounds.minY + CGFloat(p.origins[0].y) + first.dimensions(in: ProposedViewSize(sizes[0]))[.firstTextBaseline]
+    }
+}
+
+/// A plan row's one accessibility element: xbind's sentence and the outcome's word, as the card said them before the
+/// table (D318's identifiers kept), with what is under it.
+private struct PlanRowA11y: ViewModifier {
+    let row: PageWords.Row
+    let line: PageWords.Line?
+    let card: String
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityLabel(Text(verbatim: ([("\(row.n). \(line?.text ?? row.text) — \(line?.word ?? row.statusWord)")] + row.subs.map(\.text)).joined(separator: ". ")))
+            .accessibilityIdentifier("agent-plan-line:\(card):\(row.n)")
+    }
+}
+
+/// The web's glyph names of a plan's rows (ws/plan-rows.js) as SF Symbols; a tile agent's is the app's own.
+enum PlanGlyph {
+    static func symbol(_ name: String) -> String {
+        switch name {
+        case "plus": return "plus"
+        case "grid": return XbinGlyphs.symbol("agent")
+        case "link": return "link"
+        case "copy": return "doc.on.doc"
+        case "download": return "arrow.down.to.line"
+        case "refresh": return "arrow.clockwise"
+        case "settings": return "slider.horizontal.3"
+        case "branch": return "arrow.triangle.branch"
+        case "key": return "key"
+        case "org": return "building.2"
+        case "cpu": return "cpu"
+        case "person": return "person"
+        default: return "square"
         }
     }
 }

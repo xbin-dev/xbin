@@ -303,3 +303,18 @@ public struct _AccessibilityAnnouncement: AccessibilityNotification {
 extension AccessibilityNotification where Self == _AccessibilityAnnouncement {
     public typealias Announcement = _AccessibilityAnnouncement
 }
+
+// A decided plan's table on the agent's card (D337, App/Shell/AgentCards.swift): a grid aligned on the first text
+// baseline, and a Layout's own first baseline from its first subview's dimensions.
+extension Alignment {
+    public static let leadingFirstTextBaseline = Alignment()
+}
+public struct ViewDimensions {
+    public var width: CGFloat { 0 }
+    public var height: CGFloat { 0 }
+    public subscript(guide: VerticalAlignment) -> CGFloat { 0 }
+    public subscript(guide: HorizontalAlignment) -> CGFloat { 0 }
+}
+extension LayoutSubview {
+    public func dimensions(in proposal: ProposedViewSize) -> ViewDimensions { ViewDimensions() }
+}

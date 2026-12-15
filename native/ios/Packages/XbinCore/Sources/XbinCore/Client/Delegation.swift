@@ -369,6 +369,11 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
         public var waitOn: String
         public var waitComponent: String
         public var waitSlot: String
+        /// The role a waiting line binds (the wait's `role`, "" none).
+        public var waitRole: String = ""
+        /// The line's arguments as xbind keeps them (an object; nil none) —
+        /// what a decided plan's row on the agent's card is drawn from (D337).
+        public var args: JSONValue?
         /// What an applied builtin.update line made (D248): xbind's out.
         public struct BuiltinOut: Sendable, Equatable {
             /// updated | installed | proposed
@@ -417,6 +422,8 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
             waitOn = json["wait"]?["on"]?.stringValue ?? ""
             waitComponent = json["wait"]?["component"]?.stringValue ?? ""
             waitSlot = json["wait"]?["slot"]?.stringValue ?? ""
+            waitRole = json["wait"]?["role"]?.stringValue ?? ""
+            args = json["args"].flatMap { $0.objectValue != nil ? $0 : nil }
             pickable = json["pickable"]?.boolValue ?? false
             picked = json["picked"]?.boolValue ?? false
             let p = json["proposed"]
