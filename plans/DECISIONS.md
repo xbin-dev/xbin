@@ -5182,6 +5182,50 @@ here: cut from the old end, never reword.
   - **Without isolation** the store is unavailable with its reason, and no
     session, PATH or bind changes; with isolation and an empty store the
     only change is the empty read-only bind.
+  - **Choices the design left open** (2026-12-15, the implementation): a
+    fifth route, `POST /agent/harnesses/alert/dismiss`, for the alert; the
+    alert raised by auto-update's failures only (an admin's own Update
+    shows its failure in the section); `releases[].active` and `.previous`
+    in the view; release ids `r<unix seconds>`, the next free second when
+    taken; built-in versions `""` when the base doesn't say; retirement
+    only when the base's version differs from the one `state.json` saw (an
+    admin's "use" of an older release isn't undone at every start); a tile
+    sandbox's commands take the PATH active when each starts, the sandbox
+    holding what was active at its start; the check's adapter must be a
+    program of the release; the probe is given the PATH its programs run
+    with (`--path`) and the install scripts export it themselves — a
+    confined run's environment begins with confine's own PATH, which has
+    no node, and npm programs are `#!/usr/bin/env node` scripts (found by
+    the live run: the first check of claude failed on it); OpenCode's
+    tarball always from github.com, a GitHub API mirror or not.
+  - **Verified** (2026-12-15): unit tests of every piece — the version
+    rule and the base's manifest, the index against hostile registries
+    (oversized, shell and path in a version, redirects to another host,
+    bad digests), the state's round trip and validation, the service with
+    a fake sandbox and clock (activation, failed installs and checks, the
+    alert, crash points incl. an unwritable state after the rename,
+    retirement after an upgrade, GC with holds and the 72 h rule, the loop
+    with auto-update off and on), the probe, the routes' audiences, the
+    providers rows, bx harness; real sandboxes with no network
+    (`TestSandboxedInstallAndCheck`: a node-script fixture release
+    installed, checked, read-only to root in a sandbox;
+    `TestTermHarnessStore`: a restricted and an admin's terminal and an
+    agent session run the release, nine write and mount attempts as root
+    fail, the store is unchanged; no provider is told it may reach it);
+    end to end on a fixture-built xbind (`TestHarnessStoreLive`: install,
+    the agent session's adapter, a non-admin's terminal and a tile
+    sandbox, use built-in, a failed auto-update's alert and dismissal, a
+    non-admin refused); the real registries once, gated by
+    `XBIN_HARNESS_LIVE=1`, on a base with Claude Code 2.1.280: an update
+    found for all four, claude updated to claude-agent-acp 0.117.1 and
+    Claude Code 2.1.347 in 4 s, a new agent session's adapter reported
+    0.117.1, a terminal ran `claude` 2.1.347 from the release. `make check`
+    green; `make integration` 1869 passed, 23 skipped (the 21 known, the
+    live run and the example writer), the one failure an end-to-end golden
+    of GET /workspace-settings, fixed. Not verified: an install of codex,
+    gemini or opencode (their checks found updates; none was installed),
+    the npm fallback without bun, VM sandboxes (no VM assets here), the
+    image's manifest step (the image was not rebuilt), the UI.
   - **Rejected.** Installing into each tile's layer (the rootfs upper):
     per-tile, lost on a base move or a reset, written where a session can
     change it after the check. Bind-mounting single releases per session
