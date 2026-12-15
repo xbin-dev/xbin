@@ -65,6 +65,9 @@ import Testing
                 ["n": 3, "kind": "binding.set", "line": "Bind apps/c", "result": "skipped", "picked": true],
                 ["n": 4, "kind": "binding.set", "line": "Bind apps/d", "result": "waiting", "wait": ["tile": "apps/dice", "service": "mcp"]],
                 ["n": 5, "kind": "slot.bind", "line": "Bind the slot", "result": "waiting", "wait": ["on": "slot", "component": "apps/bot", "slot": "crm"]],
+                ["n": 8, "kind": "binding.set", "line": "Bind apps/bot's leads to apps/leads", "result": "waiting",
+                 "wait": ["on": "both", "component": "apps/bot", "slot": "leads", "tile": "apps/leads", "service": "leads"]],
+                ["n": 9, "kind": "binding.set", "line": "Bind apps/bot's x to apps/x", "result": "waiting", "wait": ["on": "later", "tile": "apps/x", "service": "x"]],
                 ["n": 6, "kind": "grant.add", "line": "Give X read", "blocked": "above the ceiling"],
                 ["n": 7, "kind": "grant.add", "line": "", "needsAdmin": true],
             ],
@@ -73,11 +76,14 @@ import Testing
         let lines = PageWords.lines(of: cs)
         #expect(lines[1] == ["n": 2, "kind": "tile.create", "line": "Create the tile apps/b", "result": "failed", "error": "apps/b exists already"])
         #expect(lines[2]["picked"] == true && lines[3]["waits"]?.stringValue == "apps/dice to provide mcp" && lines[4]["waits"]?.stringValue == "apps/bot to declare its crm slot")
-        #expect(lines[5]["blocked"] == true && lines[6]["needsAdmin"] == true)
+        // a both-ends wait (D336) in the backend's words (wsWaitsFor); an `on` this app doesn't know, as what it waits for
+        #expect(lines[5]["waits"]?.stringValue == "apps/bot to declare its leads slot and apps/leads to provide leads" && lines[6]["waits"]?.stringValue == "apps/x to provide x")
+        #expect(lines[7]["blocked"] == true && lines[8]["needsAdmin"] == true)
         let card = PageWords.planCard(lines: lines, dismissedMs: 0, zone: utc)
         #expect(card.dismiss && card.tone == "bad" && card.glyph == "error" && card.todo == PageWords.todo)
-        #expect(card.lines.map(\.word) == ["applied", "failed", "skipped", "waits for apps/dice to provide mcp", "waits for apps/bot to declare its crm slot", "can’t be applied", "needs an admin"])
-        #expect(card.lines[1].note == "apps/b exists already" && card.lines[2].picked == PageWords.picked && card.lines[6].text == "grant.add")
+        #expect(card.lines.map(\.word) == ["applied", "failed", "skipped", "waits for apps/dice to provide mcp", "waits for apps/bot to declare its crm slot",
+                                            "waits for apps/bot to declare its leads slot and apps/leads to provide leads", "waits for apps/x to provide x", "can’t be applied", "needs an admin"])
+        #expect(card.lines[1].note == "apps/b exists already" && card.lines[2].picked == PageWords.picked && card.lines[8].text == "grant.add")
         // dismissed: the record stays, the mark goes
         let quiet = PageWords.planCard(lines: lines, dismissedMs: 1_763_288_100_000, zone: utc)
         #expect(!quiet.dismiss && quiet.todo.isEmpty && quiet.tone.isEmpty && quiet.dismissed == "Dismissed" && quiet.dismissedAt == "10:15" && quiet.lines == card.lines)

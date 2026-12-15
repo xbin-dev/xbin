@@ -262,7 +262,12 @@ public enum PageWords {
             if !it.blocked.isEmpty { o["blocked"] = true }
             if it.picked { o["picked"] = true }
             if !it.waitOn.isEmpty || !it.waitTile.isEmpty {
-                o["waits"] = .string(it.waitOn == "slot" ? "\(it.waitComponent) to declare its \(it.waitSlot) slot" : "\(it.waitTile) to provide \(it.waitService)")
+                // (as the backend's wsWaitsFor says it: a slot wait, D279; a both-ends wait, D336)
+                switch it.waitOn {
+                case "slot": o["waits"] = .string("\(it.waitComponent) to declare its \(it.waitSlot) slot")
+                case "both": o["waits"] = .string("\(it.waitComponent) to declare its \(it.waitSlot) slot and \(it.waitTile) to provide \(it.waitService)")
+                default: o["waits"] = .string("\(it.waitTile) to provide \(it.waitService)")
+                }
             }
             return .object(o)
         }

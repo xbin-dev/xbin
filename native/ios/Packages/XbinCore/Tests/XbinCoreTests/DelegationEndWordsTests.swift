@@ -14,6 +14,30 @@ import Testing
     init() throws { v = try Resources.json("end-words.json") }
 
     private func s(_ j: JSONValue?, _ k: String) -> String { j?[k]?.stringValue ?? "" }
+    private func ints(_ j: JSONValue?) -> [Int] { (j?.arrayValue ?? []).compactMap { $0.intValue.map { Int($0) } } }
+
+    /// Lines that wait for both their ends (D336): what each waits for, its
+    /// result's words, the results' line about what waits, and the lines a
+    /// review starts ticked — the web's. An `on` this app doesn't know reads
+    /// as what the line waits for, never as applied.
+    @Test func linesThatWaitForBothEnds() throws {
+        let cases = try #require(v["waits"]?.arrayValue)
+        #expect(cases.count >= 3)
+        for c in cases {
+            let cs = try #require(AdminChangeSet(json: c["json"]))
+            #expect(PlanWords.waitingWords(cs) == s(c, "waitingWords"), "\(cs.id): what waits for xbin")
+            #expect(PlanWords.planTicks(cs) == ints(c["ticks"]), "\(cs.id): ticks")
+            let want = c["items"]?.arrayValue ?? []
+            #expect(cs.items.count == want.count && !want.isEmpty, "\(cs.id)")
+            for (it, w) in zip(cs.items, want) {
+                if !it.waitTile.isEmpty { #expect(DelegationWords.waitWhat(it) == s(w, "waitWhat"), "\(cs.id) \(it.n): what it waits for") }
+                let r = DelegationWords.resultOf(it)
+                #expect(r.word == s(w["result"], "word") && r.text == s(w["result"], "text"), "\(cs.id) \(it.n): \(r)")
+            }
+        }
+        let one = try #require(cases.compactMap { AdminChangeSet(json: $0["json"]) }.first { $0.id == "pl_both_one" })
+        #expect(PlanWords.waitingWordsInApp(one) == "1 line waits: xbin applies it by itself once both its tiles declare what you approved. To cancel it, open this review on the web.")
+    }
 
     private func request(_ id: String) throws -> DelegateRequest {
         let all = try #require(v["requests"]?.arrayValue)

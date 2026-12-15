@@ -940,6 +940,28 @@ endWords.page = {
   ].map((a) => { const c = WS.agentCard(a, NOW); return { json: a, glyph: c.glyph, word: c.word, tone: c.tone }; }),
 };
 
+// ---- lines that wait for both their ends (D336; web/agent-result-words.js waitWhat, web/agent-plan-words.js waitingWords, planTicks) ----
+// A both-ends wait waiting, held and applied, beside a slot wait, a provide wait and an `on` this page doesn't know (read as
+// what it waits for, never as applied) — in a plan's results; and a review whose both-ends lines start ticked like any
+// binding (an admin's too, D279). Here and not in delegation-words.json, which is at the repository's 1 MiB cap.
+const BW = (n, on, o = {}) => ({ n, kind: 'binding.set', line: `Bind apps/bot's s${n} to apps/p${n}`, deferred: true, ...o,
+  wait: { ...(on ? { on } : {}), component: 'apps/bot', slot: `s${n}`, tile: `apps/p${n}`, kind: 'http', service: `svc${n}`, role: 'reader', ...(o.wait || {}) } });
+const until = { until: t('09:00:00') };
+const waitSets = [
+  { id: 'pl_both', user: 'bob', agent: 'apps/q', title: 'A bot and what it reads', state: 'applied', plan: true, items: [
+    BW(1, 'both', { result: 'waiting', wait: until }),
+    BW(2, 'both', { result: 'waiting', wait: { ...until, held: 'apps/p2 declares another provide than you approved (it grants the role "writer"): what you approved is one http interface of the service svc2, for the role reader — nothing is bound' } }),
+    BW(3, 'slot', { result: 'waiting', wait: until }), BW(4, '', { result: 'waiting', wait: until }), BW(5, 'later', { result: 'waiting', wait: until }),
+    BW(6, 'both', { result: 'applied' }), BW(7, 'both', { result: 'lapsed', error: 'apps/bot did not declare the slot s7, or apps/p7 did not provide svc7, within 24 hours of the plan being applied: nothing was bound' })] },
+  { id: 'pl_both_one', user: 'bob', agent: 'apps/q', title: 'A bot and what it reads', state: 'applied', plan: true, items: [
+    { n: 1, kind: 'tile.create', line: 'Create the tile apps/bot', result: 'applied' }, BW(2, 'both', { result: 'waiting', wait: until })] },
+  { id: 'pl_both_review', user: 'bob', agent: 'apps/q', title: 'A bot and what it reads', state: 'proposed', plan: true, items: [
+    { n: 1, kind: 'tile.create', line: 'Create the tile apps/bot' }, { n: 2, kind: 'tile.create', line: 'Create the tile apps/p3' },
+    BW(3, 'both', { needs: [1, 2] }), BW(4, 'both', { needs: [1], admin: true }), BW(5, 'both', { needs: [2], warnings: ['apps/p5 holds xbin: whatever its API does with that, apps/bot can now ask it to do'] })] },
+];
+endWords.waits = waitSets.map((c) => ({ json: c, waitingWords: P.waitingWords(c), ticks: P.planTicks(c),
+  items: c.items.map((it) => ({ n: it.n, waitWhat: it.wait ? W.waitWhat(it.wait) : '', result: W.resultOf(it) })) }));
+
 // ---- the app's Debug demo (-XbinAgentDemo <state>, native/AGENTS.md): the same corpus, as xbind would answer it ----
 //
 //   node native/tools/delegation-words.mjs --demo-swift > native/ios/App/Model/AgentDemoData.swift
