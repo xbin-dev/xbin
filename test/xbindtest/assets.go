@@ -202,6 +202,38 @@ func (a *Assets) withSealed(t testing.TB, tags string) *Assets {
 	return &b
 }
 
+// WithHarnessFixture is a copy of the assets whose xbind is built with
+// -tags harnessfixture: its coding agents' store knows a fifth harness,
+// "fake" (internal/harness/fixture.go), whose one package an install
+// copies from the directory XBIN_HARNESS_FIXTURE names in the daemon's
+// environment — no registry, no network. bx and the guest agent are the
+// plain build's. The directory is removed when the test ends.
+func (a *Assets) WithHarnessFixture(t testing.TB) *Assets {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "xbindtest-harness-bin-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	cmd := exec.Command("go", "build", "-tags", "harnessfixture", "-o", filepath.Join(dir, "xbind"), "./cmd/xbind")
+	cmd.Dir, cmd.Env = a.Repo, append(os.Environ(), "CGO_ENABLED=0")
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("building xbind with -tags harnessfixture: %v\n%s", err, b)
+	}
+	for _, name := range []string{"bx", "xbin-vmagent"} {
+		raw, err := os.ReadFile(filepath.Join(a.Bin, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := *a
+	b.Bin = dir
+	return &b
+}
+
 // Example is the path of examples/<name> in the repo.
 func (a *Assets) Example(name string) string { return filepath.Join(a.Repo, "examples", name) }
 
