@@ -20,6 +20,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   it, and again once they are back at its end. A finished thought a person
   opens still starts at its top. `sdk/acp/acptest`: a `think long…` script
   (a thought of many paragraphs, 100 ms apart; cancel ends it).
+- shell: **the workspace agent's dock starts wider and resizes further.**
+  For a person who never set its width it starts at about a third of the
+  window, no narrower than 480 px and no wider than 720 (it was 480
+  everywhere); it resizes from 432 up to 1200 px (720 before), always
+  leaving the canvas 240 px. A width a person set is kept as it is
+  (`/prefs/agent-dock`). `/vendor/agent-chrome-words.js`: `dockStart`,
+  `CHOICES.dockWide`, `dockShare`; `dockMax` is 1200.
 
 ## 2026-12-14
 

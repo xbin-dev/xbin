@@ -503,7 +503,7 @@ async function agentChrome(browser) {
     await page.waitForSelector('bx-shell bx-agent-dock[open] header');
     const after = await page.$eval('bx-shell main', (m) => m.getBoundingClientRect().width);
     const dockW = await page.$eval('bx-shell bx-agent-dock', (d) => d.getBoundingClientRect().width);
-    check(dockW >= 360 && dockW <= 720 && Math.abs(before - after - dockW) < 12, `the dock pushes the canvas (${Math.round(before)} → ${Math.round(after)}, dock ${Math.round(dockW)})`);
+    check(Math.abs(dockW - 504) < 2 /* (its border) */ && Math.abs(before - after - dockW) < 12, `the dock starts at about a third of a 1400 px window (dockStart) and pushes the canvas (${Math.round(before)} → ${Math.round(after)}, dock ${Math.round(dockW)})`);
     await shot(page, 'agent-chrome-shell', { fullPage: false });
     await page.click('bx-shell bx-agent-dock [data-close]');
     await page.waitForFunction(() => !document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock').open);
