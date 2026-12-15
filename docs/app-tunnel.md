@@ -39,7 +39,7 @@ the tunnel they were made on.
 3. **Test** checks that a throwaway endpoint reaches this one through the
    relay (`bx app tunnel test`).
 
-Add a device as before (settings → **add a device**): with the tunnel on,
+Add a device as before (settings → **Devices** → **Add a device**): with the tunnel on,
 the QR code is larger — it also carries how to reach the tunnel. Scan it
 with the app, then **compare the codes**: the phone shows six digits, and
 your computer shows the same six and the phone's name. Press **Codes match**

@@ -12,6 +12,28 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-15
 
+- shell, core elements: **settings are one window** (D341). The top bar's
+  **settings** chip opens `<bx-settings>` (`/vendor/bx-settings.js`,
+  xbind's own): a window of 1120 × 780 px at most, the whole page on a
+  phone, with a filter that narrows every section's rows, a navigation —
+  **You**: Appearance (theme, this device, density, font size, grid
+  scale), Account (password, partitions), Devices (the app's devices in a
+  table, **Add a device** and its code in place), Sign-ins (the saved
+  coding-agent sign-ins), Workspace agent (its preferences, also still in
+  the dock), Notifications (what you dismissed), This screen (admins and
+  org admins); **Workspace** (workspace admins): Admin console — and each
+  section's settings as rows of one aligned grid. The last section is
+  remembered per browser. `GET /xbin/settings` shows the window's own
+  sections as a page for any shell, `#sign-ins` one of them. A section of
+  xbind's is one line in `web/settings-registry.js`; a host hands its own
+  as elements (`hostSections`); the rows, switch, segmented control and
+  table are `/vendor/settings-css.js` `settingsCssText`
+  ([elements.md](/docs/elements.md) §The settings window). New scaffold
+  file `shell/shell-settings.js`; a shell from before keeps its menu, and
+  this shell on an older xbind falls back to it
+  ([compat.md](/docs/compat.md) §The settings window).
+  `<bx-agent-signin view="manage">` takes `bare` (no heading of its own)
+  and `<bx-agent-prefs>` `layout="settings"`.
 - chat kit: **a thought that streams stays at its end.** A thought's text
   sits in a box of capped height; while it streamed, the box stayed where
   it was and the new words arrived out of view. It now follows them — in

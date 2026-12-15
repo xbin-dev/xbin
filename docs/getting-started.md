@@ -115,7 +115,7 @@ without shipping each save: [tile-deployments.md](/docs/tile-deployments.md)).
 The layout around everything is itself a component (`shell/`) with the
 theme in `/vendor/theme.css` — edit either (from its own card's terminal) and
 watch the whole workspace restyle. The workspace follows your system's light
-or dark setting (Settings → Theme overrides it for you, and Density makes it
+or dark setting (Settings → Appearance → Theme overrides it for you, and Density makes it
 roomier); a tile follows too once its page opts in with
 `<html data-bx-theme="auto">` ([frontend-kit.md](/docs/frontend-kit.md)
 §Theme). Drag any card by its title bar to rearrange

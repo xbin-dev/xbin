@@ -763,6 +763,34 @@ person kept):
   existing routes; "page 2 is owed" is a mark in the browser
   (`localStorage`), never a gate of xbind's.
 
+## The settings window (D341)
+
+- **Old shells** (rule 4) keep their small settings menu, as it was, on
+  this xbind: nothing of it changes and nothing new is asked of it. What
+  the window adds that such a menu doesn't have — the saved sign-ins, the
+  workspace agent's preferences, the admin console's row — is on
+  `/xbin/settings`, xbind's own page, which needs no scaffold (the
+  sign-ins and the agent's preferences were already reachable from the
+  Agent tab and the agent's dock). An old shell's settings code meets
+  nothing it doesn't know: no route, prefs key or alert changed.
+- **The scaffold's new file is a sibling**: `shell/shell-settings.js`,
+  imported relatively by `bx-shell.js`, which keeps its name. The window
+  is xbind's (`/vendor/bx-settings.js` and what it loads), imported on
+  the chip's first press. The shell's siblings keep their exports
+  (`appearanceRows`, `accountMenu`, `dismissedRow`, `openDevices`), now
+  drawing the window's rows.
+- **A current shell on an older xbind** (a downgrade) finds no
+  `/vendor/bx-settings.js`: the import fails and the chip opens the small
+  menu, built from the same sections (Appearance, Account, Devices — its
+  two buttons and the devices panel as a modal — Notifications, This
+  screen), without xbind's sections.
+- **Additive wire.** New: the page `GET /xbin/settings` (rule 2), and the
+  modules under `/vendor/` (rule 3). The person's settings are where they
+  were — the prefs keys `theme`, `density`, `settings` (the font size) and
+  `dismissed`, this browser's grid scale and device theme — and one new
+  browser key, `localStorage['xbin-settings-section']`, the last section
+  shown.
+
 ## A terminal's mounts and kernel surface (D307)
 
 - **On upgrade:** nothing on disk changes. From the upgrade on, a tile

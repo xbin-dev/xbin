@@ -962,9 +962,9 @@ that hides it for the viewer — on all their devices, and nowhere else:
 the request stays pending, the tile is unchanged, and other admins, the
 organisations tile and the admin console still show it. With nothing
 left that the viewer hasn't dismissed, the element renders nothing — no
-count, no restore line; the shell's settings menu has **Show dismissed
-(N)**, which brings back everything dismissed (requests, rows and warning
-banners).
+count, no restore line; the shell's settings window, under
+**Notifications**, has **Show dismissed (N)**, which brings back everything
+dismissed (requests, rows and warning banners).
 The dismissals are the viewer's pref `dismissed` in the bucket the page's
 `xbin.fetch` reaches (the shell's, in the workspace root page;
 [protocol/workspace.md](/docs/protocol/workspace.md) `/prefs`):
@@ -1231,6 +1231,111 @@ sheet from the same data spec (attributed to the tile, one at a time) and
 `xbin.window` pushes a screen framing the same sub-path or component, with the
 same traversal stripping and caps. Nothing changes in tile code; a tile page
 without the app keeps the in-frame fallbacks above.
+
+## The settings window (shell chrome, D341)
+
+A person's settings are one window, `<bx-settings>`: xbind's own chrome,
+served at `/vendor/bx-settings.js`, so every workspace gets it with xbind.
+A shell hooks it — the scaffold's `shell/shell-settings.js` opens it from
+the top bar's **settings** chip and hands it the shell's own sections —
+and `/xbin/settings` shows it as a page, with xbind's sections alone, for
+any shell ([protocol/core.md](/docs/protocol/core.md); `#<section>` opens
+one: `/xbin/settings#sign-ins`). It is shell-only: it works where the
+person's own session is (the shell, an `/xbin/…` page), never in a tile's
+frame. What older shells and older xbinds see: [compat.md](/docs/compat.md)
+§The settings window.
+
+The frame is a centred window over a scrim, `min(1120px, 100vw − 48px)` by
+`min(780px, 100vh − 48px)` (under 720 px wide the whole page: the sections
+first, then one with **Back**): a header with **Settings**, a filter and
+Close; the navigation, two groups — **You** and, for a workspace admin,
+**Workspace** — whose items may carry a count chip and the needs-you mark
+(`.bx-needs-you`); and the section shown: its title, one line of what it
+is, and its element. The filter narrows every section's **rows** — a row is
+an element with class `bxs-row` (or the attribute `data-bxs-row`), in the
+section's light DOM or its open shadow roots — to those whose words hold
+every word typed; a section none of whose rows does is shown whole when its
+own title, line or `terms` do, and otherwise hidden and dimmed in the
+navigation. Esc closes the window, after it has taken back what was typed
+and not yet saved (the filter's text, a field's); the arrow keys, Home and
+End move in the navigation; Tab stays inside; focus goes back to what had
+it. The last section shown is remembered per browser
+(`localStorage['xbin-settings-section']`).
+
+```js
+import '/vendor/bx-settings.js';
+html`<bx-settings ?open=${open} .me=${whoami} .hostSections=${mine}
+  @bx-settings-close=${() => { open = false; }}></bx-settings>`;
+el.show('devices');            // that section, the filter cleared
+```
+
+| | |
+|---|---|
+| `open` | shown (Close, Esc and the scrim clear it and fire `bx-settings-close`) |
+| `page` | the page variant: always shown, no scrim, no Close; a link back to the workspace |
+| `section` | the section shown (the person's own choice once the window is up) |
+| `hostSections` | the host's own sections, below |
+| `me` | `GET /api/xbin/whoami`, when the host has it (read otherwise): `admin` lists the Workspace group |
+| `show(id)`, `close()`, `testApi()` | methods; events `bx-settings-close`, `bx-settings-section {id}` (bubbling, composed) |
+
+A host that zooms the subtree the window is in sets `--bxs-zoom` (the
+shell does, for its font size) so the window still fits the viewport.
+
+**Adding a section.** xbind's own sections are one line each in
+`web/settings-registry.js` (`SECTIONS`), each loaded only when first shown:
+
+```js
+{ id: 'coding-agents', group: 'you', order: 40, title: 'Coding agents',
+  about: 'Which coding agents you are offered, and how each starts.',
+  load: () => import('/vendor/harness-prefs.js').then(() => document.createElement('bx-harness-prefs')) },
+```
+
+| Field | |
+|---|---|
+| `id` | the section's id: the remembered section, the page's fragment, `openSettings(id)` |
+| `group` | `you` (the person's own) or `workspace` (listed for workspace admins only) |
+| `order` | its place in its group, in one list with the host's (the shell's: appearance 10, account 20, devices 30, notifications 70, this screen 80; xbind's: sign-ins 50, workspace agent 60, admin console 90) |
+| `title`, `about` | the navigation's name; the one line under the section's title, what is in it |
+| `admin` | `true`: workspace admins only |
+| `terms` | more words the filter shows the section by, for rows it can't see |
+| `when(ctx)` | listed at all (a boolean, or a promise of one); `ctx` is `{me, page}` |
+| `badge(ctx)` | `{count, needs, note}` or `null` (or a promise): the item's count chip, `needs` its needs-you mark, `note` the chip's words |
+| `load(ctx)` | a promise of the section's element, created once a window; import its module here, never at the top |
+
+A **host section** is `{id, group, order, title, about, el, count?, needs?,
+note?}` in `hostSections`: an element the host built and keeps current
+(the shell draws each with lit into a `<div>` of its own, again on every
+render while the window is open). A host section and one of xbind's with
+the same id: the host's is shown.
+
+**What a section element gets.** It is put under the section's title,
+inside the window's shadow root, so markup in its **light DOM** wears the
+window's classes as it is; an element with a **shadow root** of its own
+puts `settingsCssText` (`/vendor/settings-css.js`, plain text:
+`unsafeCSS(settingsCssText)`) in its styles. Its `settings` property is set
+to `{me, page, close(), show(id)}` — the window, for a row that closes it
+or opens another section. A row the filter hides gets `data-bxs-hide`,
+which the classes hide (`[data-bxs-hide] { display: none !important }`; a
+shadow root that doesn't take `settingsCssText` carries that rule itself).
+The classes, [design.md](/docs/design.md) §Settings rows:
+
+| Class | |
+|---|---|
+| `bxs-rows` | the section's grid: two columns, the controls' starting at one edge for every row (at least 360 px, wider only for a wider control) |
+| `bxs-row` (`bxs-start`: aligned at the top, for a tall control) | one setting: `bxs-label` (`bxs-name` and `bxs-about`, the line saying what it does) then `bxs-ctl` (`col`: its controls in a column) |
+| `bxs-block` | something that needs both columns: a table, a long form |
+| `bxs-group`, `bxs-note`, `bxs-msg ok\|bad` | a sub-heading; a muted line; a result's line with its glyph |
+| `bxs-seg` | a segmented control: buttons, the chosen one `aria-pressed="true"` |
+| `bxs-switch` | a switch: `<label class="bxs-switch"><input type="checkbox" role="switch"><span class="bxs-track"></span>Name</label>` — a real checkbox, square |
+| `bxs-check`, `bxs-field`, `bxs-step`, `bxs-value`, `bxs-chip`, `bxs-btn` | a checkbox with its words; a 280 px field; a stepper's square button; a number beside it; a small bordered chip; a link drawn as a button |
+| `bxs-table` | a table with aligned columns: the header's 2 px rule, hairlines between rows, `td.act` for a row's actions |
+
+xbind's own sections today: **Sign-ins** (`<bx-agent-signin view="manage"
+bare>`), **Workspace agent** (`<bx-agent-prefs layout="settings">`, for a
+person who has one — the dock keeps its own Preferences) and, for admins,
+**Admin console** (one row that opens `tiles/admin` on the person's screen
+through the shell's `bx-open-tile`, or its link `/?tile=tiles/admin`
+anywhere else).
 
 ## Status & notifications
 

@@ -5090,3 +5090,90 @@ here: cut from the old end, never reword.
     unchanged.
   - **Not changed.** The card's head (count, time, the plan's title) and
     Open; xbin's review of a pending plan (web/bx-agent-changes.js).
+- **D341 — Settings are one window: xbind's `<bx-settings>`, the shell's
+  sections in it** (2026-12-15; the owner: "refactor the settings pane to
+  be a bigger proper really nice settings pop-up, current one are a bit too
+  small for the task"; the design: ~/buxon-keep/2026-12-15/harness/design.md
+  §C1).
+  - **What it was.** A 300 px drop-down off the top bar's chip
+    (shell/bx-shell.js): add a device, theme, this device, density, font
+    size, grid scale, show dismissed, this screen, my account (password,
+    devices…, your partitions) — stacked, a word each, the devices behind
+    one more modal; the saved sign-ins and the agent's preferences were not
+    in it at all.
+  - **What it is.** xbind's own chrome, `/vendor/bx-settings.js`: a window
+    of min(1120 px, 100vw − 48) by min(780 px, 100vh − 48) over a scrim,
+    the whole page under 720 px (the sections first, then one with Back);
+    a header (Settings, a filter, Close); a navigation of two groups —
+    You, and Workspace for workspace admins — whose items carry a count
+    chip and the needs-you mark; each section its title, one line, and
+    rows of one aligned grid (the name and a line saying what it does,
+    the control at one x), lists as tables. Sections: You — Appearance,
+    Account, Devices, Sign-ins, Workspace agent, Notifications, This
+    screen; Workspace — Admin console. `/xbin/settings` is the window as a
+    page with xbind's sections alone, `#<section>` one of them.
+  - **Who owns what.** The window owns the frame, the navigation, the
+    filter and xbind's sections (a registry, `web/settings-registry.js`:
+    one line a section — id, group, order, title, about, admin, terms,
+    when, badge, a lazy loader — so the next section is a line and a
+    module). The shell owns its sections (`shell/shell-settings.js`: divs
+    it draws with lit and hands over as `hostSections`, kept current on
+    every render while open) — so a workspace's shell still decides what
+    its own settings are, and xbind's sections reach every workspace with
+    xbind. The shared look is `settingsCssText`
+    (`/vendor/settings-css.js`), in the window's shadow root for light-DOM
+    sections and imported by a section with a shadow root of its own.
+  - **Choices the design left open, made here.**
+    - *The filter* narrows rows (`.bxs-row` / `[data-bxs-row]`, found in
+      light DOM and open shadow roots), matching a row's whole text — its
+      name, its line and its controls' words (so "comfortable" finds
+      Density). While it holds text the content shows every section with a
+      match, stacked, each with its matching rows only; a section none of
+      whose rows matches is shown whole when its own title, line or
+      `terms` do (rows first: "password" gives the password row, not the
+      Account section whole, though Account's line says password), and is
+      otherwise hidden and dimmed in the navigation; a click there scrolls
+      to it. It follows the sections' DOM (a MutationObserver), so a
+      section that loads late is matched when it arrives.
+    - *Esc* closes, except: in the filter with text it clears it; in a
+      text field with what was typed since it took focus (and not yet
+      committed by a change event) it puts the field back. Focus moves
+      inside one shadow root never reach its host, so the window listens
+      on each shadow root focus has entered.
+    - *Focus*: the filter on opening (a familiar person types the setting's
+      name), the section list on a phone; Tab wraps inside the window by
+      two sentinels; focus goes back to what had it, and the shell gives
+      it to the chip.
+    - *Devices inline*, as a table (Device, Platform, Added, Last sign-in,
+      Notifications, Remove), Add a device above it and its code in place
+      — the owner's "aligned table" over a second modal. The same element
+      is still the modal the small menu and `openDevices()` open, which
+      keeps its list; only the code's line lost its "·".
+    - *Admin console* is a section with one row (the design's "a row"),
+      not a navigation item that acts: the Workspace group gains Coding
+      agents beside it next (the coding agents' own piece), and a navigation item that navigates
+      away would be the one item of its kind.
+    - *Workspace agent* is listed where the dock would show the agent (its
+      states but hidden and setup): a person without one isn't offered
+      preferences for it. Sign-ins for a signed-in person.
+    - *Badges now*: Notifications counts what was dismissed; Sign-ins
+      counts saved sign-ins refused or expired, with the needs-you mark.
+    - *Width of the control column*: at least 360 px (45 % of a narrow
+      pane), wider only for a wider control — one x for the controls of a
+      section, and about the same x across sections.
+    - *z-index* 3700: over the phone's drawer (3600), under dialogs and
+      toasts (4000).
+    - *Font size* zooms the shell and the window with it; the shell says
+      the zoom in `--bxs-zoom` so the window's viewport sizes still fit.
+  - **Compat.** An old shell keeps its menu, untouched; `/xbin/settings`
+    has what it lacks. A current shell on an older xbind (no
+    `/vendor/bx-settings.js`) opens the small menu, built from the same
+    section elements. The siblings keep their exports. No route, pref key
+    or alert changed; one browser key (`xbin-settings-section`).
+  - **Verified.** The settingsWindow UI-harness pass (59 checks, dark and
+    light; three of them checked by breaking the code once), the passes
+    that opened the menu (gridScale, layoutSync, grantDismiss, deviceTheme,
+    partitionsEntry, devices, appHelp, pairing, firstRun, screens,
+    oldScaffold), TestSettingsPage, the route inventory. Screenshots for
+    review: ~/buxon-keep/2026-12-15/settingsw/. Not verified: Safari and
+    Firefox (Chromium only), a real phone, a screen reader.

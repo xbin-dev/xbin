@@ -1517,9 +1517,9 @@ with Face ID / Touch ID, one per workspace. It never leaves the device; the
 server keeps only its public key, on your user row. Device login needs a user
 account — the bootstrap owner token has none.
 
-- **Adding a device.** The shell's top bar → **settings** → **add a
-  device** (the menu's first item; the same panel is also *my account* →
-  **devices…**) shows a QR code and the raw
+- **Adding a device.** The shell's top bar → **settings** → **Devices** →
+  **Add a device** (the settings window, D341; a shell on an xbind from
+  before it: the small menu's **add a device**) shows a QR code and the raw
   `xbin://enroll?u=<address>&c=<code>` link: a one-time code, valid 5
   minutes, that enrolls one device *for you*. Scan it with the app (*Log
   in* → *Scan QR code*), or open the link on the phone — on a phone's
