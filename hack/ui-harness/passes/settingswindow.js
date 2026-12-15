@@ -388,9 +388,34 @@ async function fallback(browser, check) {
   }
 }
 
+// the review set's world: two app devices of the admin's (a scripted app's key) and three dismissals
+async function stage(browser) {
+  const A = await login(browser, 'admin', 'admin');
+  const api = (m, p, data) => A.ctx.request.fetch(`${URL}/api/xbin${p}`, { method: m, ...(data === undefined ? {} : { data }) });
+  await api('PATCH', '/users/admin', { maxDevices: 3 });
+  const ids = [];
+  for (const [name, platform] of [["Ana's iPhone", 'ios'], ['Studio iPad', 'ipados']]) {
+    const { code } = await (await api('POST', '/devices/enroll-code')).json();
+    const { publicKey } = require('crypto').generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const r = await fetch(`${URL}/api/xbin/devices/enroll`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, name, platform, publicKey: publicKey.export({ type: 'spki', format: 'der' }).toString('base64url') }) });
+    const d = await r.json().catch(() => ({}));
+    if (d.deviceId) ids.push(d.deviceId);
+  }
+  const at = new Date().toISOString();
+  await api('PUT', '/prefs/dismissed', { alerts: { 'review|one': at, 'review|two': at }, grants: { 'apps/x|apps/y|reader': at } });
+  return async () => {
+    for (const id of ids) await api('DELETE', `/devices/${id}`).catch(() => {});
+    await api('DELETE', '/prefs/dismissed').catch(() => {});
+    await api('PATCH', '/users/admin', { maxDevices: null }).catch(() => {});
+    await closeCtx(A.ctx, A.page);
+  };
+}
+
 // ---- SETTINGS_SHOTS=<dir>: the review set ----
 async function reviewShots(browser, dir) {
   fs.mkdirSync(dir, { recursive: true });
+  const unstage = await stage(browser);
   const ALL = ['appearance', 'account', 'devices', 'sign-ins', 'workspace-agent', 'notifications', 'screen', 'admin-console'];
   const one = async ({ w, h, scheme, density, tag, list = ALL, filter = '', fb = false, mobile = false }) => {
     const A = await login(browser, 'admin', 'admin', { viewport: { width: w, height: h }, colorScheme: scheme, ...(mobile ? { hasTouch: true, isMobile: true } : {}) });
@@ -419,6 +444,7 @@ async function reviewShots(browser, dir) {
     await one({ w: 1440, h: 900, scheme, tag: 'w1440', list: ['appearance'], filter: 'density' });
     await one({ w: 1440, h: 900, scheme, tag: 'w1440', list: [''], fb: true });
   }
+  await unstage();
   log(`settingsWindow: the review set in ${dir}`);
 }
 

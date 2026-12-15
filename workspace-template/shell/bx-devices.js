@@ -211,7 +211,7 @@ export class BxDevices extends LitElement {
     table.devs td .sub { display: block; }
     table.devs td.name { font-weight: 600; overflow-wrap: anywhere; }
     table.devs td.name .tag { margin-left: 8px; font-weight: 400; }
-    table.devs td.push button { margin-top: 4px; min-height: 24px; padding: 0 8px; font-weight: 400; }
+    table.devs td.notif button { margin-top: 4px; min-height: 24px; padding: 0 8px; font-weight: 400; }
     table.devs .warn { display: inline-flex; align-items: center; gap: 4px; color: var(--bx-warn, #F2994A); }
     table.devs .muted { color: var(--bx-muted, #A3A6B6); }
     .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; box-sizing: border-box; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px);
@@ -509,7 +509,7 @@ export class BxDevices extends LitElement {
       <td>${platformWords(d.platform) || 'device'}</td>
       <td class="added">${ago(d.created)}</td>
       <td class="seen">${d.lastUsed ? html`${ago(d.lastUsed)}${d.lastIP ? html`<span class="sub muted mono">${d.lastIP}</span>` : nothing}` : html`<span class="muted">not yet</span>`}</td>
-      ${this._push ? html`<td class="push">${this._pushCell(reg)}</td>` : nothing}
+      ${this._push ? html`<td class="notif">${this._pushCell(reg)}</td>` : nothing}
       <td class="act">${this._confirm === d.id ? html`<button class="rm" @click=${() => this._remove(d)}>Remove</button><button @click=${() => { this._confirm = null; }}>Keep</button>`
         : html`<button class="rm" title="sign the app out on this device and forget its key" @click=${() => { this._confirm = d.id; }}>Remove…</button>`}</td>
     </tr>`;
@@ -535,7 +535,7 @@ export class BxDevices extends LitElement {
       ${other.length ? html`<h4>Other notification registrations</h4><div class="scroll-x"><table class="devs">
         <thead><tr><th>Registration</th><th>Registered</th><th>Notifications</th></tr></thead>
         <tbody>${other.map((r) => html`<tr data-push-other=${r.deviceId}><td class="mono" title="a sign-in without a device key: it ends with that sign-in">${r.deviceId}</td>
-          <td>${ago(r.created)}</td><td class="push">${this._pushCell(r)}</td></tr>`)}</tbody></table></div>` : nothing}
+          <td>${ago(r.created)}</td><td class="notif">${this._pushCell(r)}</td></tr>`)}</tbody></table></div>` : nothing}
       ${p && p.enabled === false && (p.devices ?? []).length ? html`<div class="note" data-push-off>Push notifications are off on this workspace: an admin turns them on, and registrations wait until then.</div>` : nothing}
       ${this._err ? html`<div class="err" role="alert"><bx-icon name="error" label="Error"></bx-icon><span>${this._err}</span></div>` : nothing}
     </div>`;

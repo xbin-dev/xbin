@@ -274,6 +274,8 @@ async function devices(browser) {
   check(cells.some((c) => /agent, tile/.test(c[4]) && /none sent yet/.test(c[4]) && /Live Activities: xbind may start one/.test(c[4])) && cells.some((c) => /^none/.test(c[4])),
     `…the phone's notifications in their column, the iPad's none (${JSON.stringify(cells.map((c) => c[4]))})`);
   check(!cells.flat().some((c) => c.includes('·')), 'no "·" anywhere in the table');
+  const tops = await page.locator(`${WIN} bx-devices tr[data-device]`).evaluateAll((rs) => rs.map((r) => [...r.cells].map((c) => Math.round(c.getBoundingClientRect().top))));
+  check(tops.length === 2 && tops.every((t) => t.every((y) => y === t[0])), `every cell of a row starts at the row's top: the columns line up (${JSON.stringify(tops)})`);
   await settle(page);
   await shotEl(page, `${WIN} .win`, 'devices-window-list');
   await sh(page, (t) => t.closeSettings());
