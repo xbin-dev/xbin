@@ -145,6 +145,7 @@ final class CodingAgentsModel {
         case .done:
             Haptics.settle()
             await reloadSignIns()
+            workspace.codingAgentsChanged += 1 // (a signed-out session's card reads what it may offer again)
         case .failed(let why):
             problems[key] = why
             Haptics.failed()

@@ -626,19 +626,20 @@ public struct LoginNeeded: Sendable, Hashable {
 /// What the app says about signing a coding agent in (D230). xbind keeps a
 /// person's saved sign-ins and puts one into a session itself, so a saved
 /// sign-in works here with nothing to do — the session's own notice says
-/// "Using your saved sign-in …". The app has no guided sign-in of its own:
-/// its Sign in button runs the CLI's login in a terminal on the tile, and
-/// saving one for every tile is done on the web. The words say exactly that.
+/// "Using your saved sign-in …". A session's Sign in button runs the CLI's
+/// login in a terminal on the tile; a sign-in saved for every tile is made
+/// in Settings → Sign-ins (D340: xbind's guided sign-in or a pasted key) or
+/// on the web. The words say exactly that.
 public enum AgentSignInWords {
     /// Under the signed-out banner's Sign in button.
-    public static let tileOnly = "Signs in on this tile, in a terminal. To save a sign-in that works on your other tiles too, set it up on the web."
+    public static let tileOnly = "Signs in on this tile, in a terminal. To save a sign-in that works on your other tiles too: Settings → Sign-ins."
     /// Above it, on a session on the tile's fresh home (D255): where the
     /// login goes — the web's words (agent-signins.js homeLoginNote).
     public static let freshHome = "This session has this tile's fresh home: signing in here stores the login in it, where this tile's code can read it."
     /// A card whose coding agent would start signed out (the workspace
     /// agent's brief or plan): the truth, and where to go.
     public static func needed(_ agent: String) -> String {
-        agent.isEmpty ? "Needs your sign-in to the coding agent — set it up on the web." : "Needs your \(agent) sign-in — set it up on the web."
+        agent.isEmpty ? "Needs your sign-in to the coding agent — set it up in Settings → Sign-ins." : "Needs your \(agent) sign-in — set it up in Settings → Sign-ins."
     }
 }
 

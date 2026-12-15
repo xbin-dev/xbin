@@ -10,12 +10,12 @@ import Testing
         #expect(ps.contains { $0.id == "fake" })
     }
 
-    /// D230: the app has no guided sign-in, and says so — its button signs
-    /// in on the tile, and a card that needs a sign-in points at the web.
+    /// D230, D340: a session's button signs in on the tile, and says so; a
+    /// sign-in for every tile is saved in the app's Settings → Sign-ins.
     @Test func signInWordsSayTheTruth() {
-        #expect(AgentSignInWords.tileOnly.contains("on this tile") && AgentSignInWords.tileOnly.contains("on the web"))
-        #expect(AgentSignInWords.needed("Claude Code") == "Needs your Claude Code sign-in — set it up on the web.")
-        #expect(AgentSignInWords.needed("") == "Needs your sign-in to the coding agent — set it up on the web.")
+        #expect(AgentSignInWords.tileOnly.contains("on this tile") && AgentSignInWords.tileOnly.contains("Settings → Sign-ins"))
+        #expect(AgentSignInWords.needed("Claude Code") == "Needs your Claude Code sign-in — set it up in Settings → Sign-ins.")
+        #expect(AgentSignInWords.needed("") == "Needs your sign-in to the coding agent — set it up in Settings → Sign-ins.")
         // D255: on the tile's fresh home the banner says where a login goes (the web's homeLoginNote, word for word)
         #expect(AgentSignInWords.freshHome == "This session has this tile's fresh home: signing in here stores the login in it, where this tile's code can read it.")
     }

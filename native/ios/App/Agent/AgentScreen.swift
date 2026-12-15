@@ -744,11 +744,13 @@ struct AgentSigninWait: View {
     let signInHere: () -> Void
     @State private var arming = AgentArming()
     @Environment(\.scenePhase) private var phase
+    @Environment(SceneModel.self) private var scene: SceneModel?
 
     /// The web's words on the card of a session the agent started.
     static let held = "Your workspace agent started this session and reads what it prints: a sign-in goes into it only when you choose it here. A brief you approved for it that it couldn't take signed out is sent once it is signed in."
-    /// The app's: where a sign-in is made when none is saved.
-    static let onWeb = "To sign it in with a saved sign-in, open this session on the web: a sign-in made on its card there goes into it."
+    /// The app's: where a sign-in is made when none is saved (D340: in
+    /// Settings → Sign-ins — once saved it is offered here).
+    static let onWeb = "Save a sign-in in Settings → Sign-ins and it is offered here, or open this session on the web: a sign-in made on its card there goes into it."
     static let trustOnWeb = "Whether you trust this tile's source is answered on the web, on this session's card."
 
     var body: some View {
@@ -791,6 +793,12 @@ struct AgentSigninWait: View {
                 }
                 Text(verbatim: Self.onWeb).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("agent-signin-on-web")
+                // straight to this coding agent's sign-ins (D340); the card reads them again once one is saved
+                if let p = m.providerID, !p.isEmpty {
+                    Button("Save a sign-in in Settings") { scene?.openSettings(.signIns(p)) }
+                        .xbinSecondary()
+                        .accessibilityIdentifier("agent-signin-settings")
+                }
                 if m.signInCommand != nil {
                     Button("Sign in on this tile", action: signInHere).xbinSecondary()
                     Text(AgentSignInWords.tileOnly).font(.footnote).foregroundStyle(.secondary)
@@ -808,6 +816,8 @@ struct AgentSigninWait: View {
         .background(XbinColor.warnBackground)
         .onChange(of: phase) { _, p in if p == .active { arming.arm() } else { arming.disarm() } }
         .onChange(of: m.usableSignIn?.id) { _, _ in arming.arm() }
+        // a sign-in saved or changed in Settings (D340): what this card offers, read again
+        .onChange(of: m.workspace.codingAgentsChanged) { _, _ in Task { await m.loadSignIns() } }
         .task(id: m.sessionID) { if m.usableSignIn == nil, m.signInHere == nil { await m.loadSignIns() } }
     }
 }
