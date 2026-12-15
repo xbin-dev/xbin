@@ -462,9 +462,26 @@ async function reviewShots(browser, dir) {
   for (const scheme of ['dark', 'light']) {
     for (const density of ['compact', 'comfortable']) await one({ w: 2560, h: 1440, scheme, density, tag: 'w2560' });
     await one({ w: 1440, h: 900, scheme, tag: 'w1440' });
-    await one({ w: 390, h: 844, scheme, tag: 'w390', mobile: true, list: ['appearance', 'devices', 'sign-ins'] });
+    await one({ w: 390, h: 844, scheme, tag: 'w390', mobile: true });
     await one({ w: 1440, h: 900, scheme, tag: 'w1440', list: ['appearance'], filter: 'density' });
     await one({ w: 1440, h: 900, scheme, tag: 'w1440', list: [''], fb: true });
+    // the phone's section list, and the page
+    const P = await login(browser, 'admin', 'admin', { viewport: { width: 390, height: 844 }, colorScheme: scheme, hasTouch: true, isMobile: true });
+    try {
+      await fakeDelegation(P.ctx);
+      await openShell(P.page);
+      await P.page.locator(CHIP).tap();
+      await P.page.locator(`${WIN} nav`).waitFor();
+      await sleep(500);
+      await P.page.screenshot({ path: path.join(dir, `w390-list-${scheme}-390x844.png`) });
+    } finally { await closeCtx(P.ctx, P.page); }
+    const G = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+    try {
+      await G.page.goto(`${URL}/xbin/settings#sign-ins`);
+      await G.page.locator('bx-settings[page] .win').waitFor();
+      await sleep(700);
+      await G.page.screenshot({ path: path.join(dir, `w1440-page-sign-ins-${scheme}-1440x900.png`) });
+    } finally { await closeCtx(G.ctx, G.page); }
   }
   await unstage();
   log(`settingsWindow: the review set in ${dir}`);
