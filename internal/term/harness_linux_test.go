@@ -191,8 +191,12 @@ func TestTermHarnessPerBase(t *testing.T) {
 		if err := os.WriteFile(p, []byte(ver+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
+		// the image under test may carry a manifest of its own (every image
+		// since D339 does): the older one here is an image from before it
+		mp := filepath.Join(dir, harness.ManifestPath)
+		_ = os.Remove(mp) // (a hard link too)
 		if manifest != "" {
-			if err := os.WriteFile(filepath.Join(dir, harness.ManifestPath), []byte(manifest), 0o644); err != nil {
+			if err := os.WriteFile(mp, []byte(manifest), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}
