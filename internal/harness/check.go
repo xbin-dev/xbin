@@ -7,8 +7,9 @@ package harness
 // __harness-probe` asks every program the release holds for its --version
 // and the harness's adapter for ACP initialize (internal/harness/probe).
 // Its one line of output is bounded (64 KiB) and is all xbind reads of the
-// release: a program passes when what it said holds the version xbind
-// asked for as a word, the adapter when it answered protocol version 1.
+// release: a program passes when a line of what it said (its first eight:
+// codex warns before its version) holds the version xbind asked for as a
+// word, the adapter when it answered protocol version 1.
 
 import (
 	"bytes"
@@ -102,8 +103,8 @@ func judge(j job, name, adapter string, out []byte) error {
 			return fmt.Errorf("%s was not checked", b)
 		case got.Said == "" && got.Error != "":
 			return fmt.Errorf("%s --version failed: %s", b, printable(got.Error))
-		case !saysVersion(got.Said, want[b]):
-			return fmt.Errorf("%s --version said %s, not %s", b, quoteShort(got.Said), want[b])
+		case !anySaysVersion(got, want[b]):
+			return fmt.Errorf("%s --version said %s, not %s", b, quoteN(strings.Join(linesOf(got), " / "), 240), want[b])
 		}
 	}
 	switch {
@@ -113,6 +114,24 @@ func judge(j job, name, adapter string, out []byte) error {
 		return fmt.Errorf("%s answered ACP protocol version %d, not %d", adapter, r.Protocol, acp.ProtocolVersion)
 	}
 	return nil
+}
+
+// linesOf is what a program said: its lines (a probe before them: its first).
+func linesOf(b probe.Bin) []string {
+	if len(b.Lines) > 0 {
+		return b.Lines
+	}
+	return []string{b.Said}
+}
+
+// anySaysVersion reports a line of b's answer holding v as a word.
+func anySaysVersion(b probe.Bin, v string) bool {
+	for _, l := range linesOf(b) {
+		if saysVersion(l, v) {
+			return true
+		}
+	}
+	return false
 }
 
 // saysVersion reports said holding v as a word (or v with a leading v).
