@@ -1202,6 +1202,7 @@ UNIT
 WorkingDirectory=$PREFIX
 Environment=PATH=$PREFIX/bin:$GO_PREFIX/go/bin:$PREFIX/rootfs/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=XBIN_ROOTFS=$PREFIX/rootfs
+Environment=XBIN_HARNESS_DIR=$PREFIX/harnesses
 Environment=XBIN_FUSE_OVERLAYFS=$PREFIX/bin/fuse-overlayfs
 Environment=XBIN_GOCRYPTFS=$PREFIX/bin/gocryptfs
 Environment=XBIN_SDK_PATH=$PREFIX/sdk

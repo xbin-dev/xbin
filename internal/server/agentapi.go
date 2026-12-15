@@ -82,7 +82,7 @@ func (s *Server) apiAgentProviders(w http.ResponseWriter, r *http.Request) {
 		for i, pr := range provs {
 			rows[i] = providerRow{Provider: pr}
 		}
-		WriteJSON(w, http.StatusOK, s.withAgentLLM(r, "", rows))
+		WriteJSON(w, http.StatusOK, s.withHarnessFacts(r, s.withAgentLLM(r, "", rows)))
 		return
 	}
 	all := r.URL.Query().Get("all") == "1"
@@ -96,7 +96,7 @@ func (s *Server) apiAgentProviders(w http.ResponseWriter, r *http.Request) {
 			out = append(out, providerRow{Provider: pr, Unavailable: err.Error()})
 		}
 	}
-	WriteJSON(w, http.StatusOK, s.withAgentLLM(r, cwd, out))
+	WriteJSON(w, http.StatusOK, s.withHarnessFacts(r, s.withAgentLLM(r, cwd, out)))
 }
 
 // agentCreateBody is POST /term/sessions' body — a person's own, and,

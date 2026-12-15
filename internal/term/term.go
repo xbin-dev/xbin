@@ -31,6 +31,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/gpu"
+	"github.com/xbin-dev/xbin/internal/harness"
 	"github.com/xbin-dev/xbin/internal/homestore"
 	"github.com/xbin-dev/xbin/internal/layers"
 	"github.com/xbin-dev/xbin/internal/pty"
@@ -108,6 +109,7 @@ type Manager struct {
 	Isolate    bool
 	Rootfs     string
 	ExtraBinds []sandbox.Bind
+	Harness    func(base string) harness.Mount // the coding agents' store: a session's bind and PATH on that base, held until its Release (D339, harness.go); nil ⇒ none
 	// BaseAutoUpdate is the workspace's base auto-update setting (D175,
 	// base.go): a tile's layer built on an older base moves to the current
 	// one at its next session start. nil ⇒ off: a layer stays pinned to its
@@ -611,11 +613,13 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 	if o.kind == KindAgent { // the daemon's own bx, read-only, is the entry (agent.go)
 		binds = append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true}) // bind-ok: the daemon's own bx, located at boot beside xbind
 	}
+	var hm harness.Mount // the coding agents' store, once the base is known (harness.go): held while it runs
 	dropView := func() {
 		releaseHome() // (every failure below runs this; the session's end does too)
 		if viewDir != "" {
 			m.dropView(viewDir)
 		}
+		hm.Release()
 	}
 	env := m.sessionEnv(o.onTile(rel), !o.netHost && o.net != NetNone, homeDir, token, o) // XBIN_COMPONENT: the tile
 	// Owner-plane GPU access for the dev sandbox (?gpu=all|<index>).
@@ -702,6 +706,8 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 	} else {
 		envKey = "" // someone else holds it → ephemeral, no persistence this session
 	}
+
+	env = m.withHarness(spec, env, &hm) // the store read-only, the releases this base doesn't carry first on PATH (harness.go)
 
 	// resolveNet already turned the scope into host / offline / a relay rule
 	// list (net:internet, the org's union, or one named set — D54/D65).

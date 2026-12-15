@@ -122,6 +122,7 @@ What it leaves on disk in system mode:
 /opt/xbin/bin/{xbind,bx,fuse-overlayfs,gocryptfs}   # owned by the xbin user
 /opt/xbin/rootfs/                          # the unpacked base rootfs
 /opt/xbin/sdk/                             # Go SDK source (go.work + terminal builds)
+/opt/xbin/harnesses/                       # coding agents' versions installed later (docs/harnesses.md); empty at first
 /opt/xbin/workspace/                       # your data (initialised on first boot)
 /etc/systemd/system/xbin.service           # rendered from deploy/xbin.service
 /etc/xbin/xbin.env                         # optional vault passphrase, mode 0600

@@ -13,6 +13,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -130,6 +131,24 @@ func (m *Manager) execOf(d *Def, c command) (proto.Exec, error) {
 	}
 	return proto.Exec{Argv: argv, Env: sessionEnv(d, base, c.Env, uid), Cwd: cwd, CwdStrict: true,
 		UID: uid, GID: gid, NoSync: true}, nil
+}
+
+// harnessEnv is env as r runs it: the default PATH with the coding agents'
+// managed releases that r's base doesn't carry first (D339), taken from
+// r's hold (which keeps them while r runs); a PATH the definition or the
+// command set stays theirs.
+func (r *run) harnessEnv(env []string) []string {
+	prefix := r.hold.Prefix() // (nil-safe: no store, no prefix)
+	if prefix == "" {
+		return env
+	}
+	i := slices.Index(env, "PATH="+defaultPATH)
+	if i < 0 {
+		return env
+	}
+	env = slices.Clone(env)
+	env[i] = "PATH=" + prefix + ":" + defaultPATH
+	return env
 }
 
 // playwrightBrowsers is where the base rootfs keeps Playwright's browsers

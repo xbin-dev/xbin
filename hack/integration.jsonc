@@ -82,6 +82,11 @@
     // confined checkpoint builds and the broker's confined runs. Skip
     // without .rootfs/userns
     { "name": "confine", "pkg": "./internal/confine/", "overhead": 3 },
+    // the coding agents' releases (D339): a fixture release installed and
+    // checked in real sandboxes (the bx probe, the scripted agent), no
+    // network, the install in a capped cgroup leaf in the delegated scope;
+    // skip without .rootfs/userns
+    { "name": "harness", "pkg": "./internal/harness/", "delegated": true, "overhead": 3, "inputs": ["./cmd/bx", "./hack/fakeacp"] },
     // previews (D234, docs/protocol/preview.md): Chromium in a confined
     // sandbox with an empty netns (internal/preview), and the route end to
     // end on isolated xbinds with auth — the three asset modes, an https
@@ -151,7 +156,8 @@
     // encrypted home in live sessions — leases, cycles, its server killed,
     // the seal, a plaintext home replaced by a new one (D254, D262:
     // TestEncHome*; skip without xbin's gocryptfs/FUSE)
-    { "name": "term", "pkg": "./internal/term/", "run": "^(TestConfined|TestTermMountPoints|TestPartitionLayer|TestFreshHome|TestSessionDirSw|TestAgentDiffStays|TestReadableTileSwap|TestTermHome|TestRefusedStart|TestEncHome)", "overhead": 3,
+    // …and the coding agents' store in live sessions (D339: TestTermHarness*)
+    { "name": "term", "pkg": "./internal/term/", "run": "^(TestConfined|TestTermMountPoints|TestPartitionLayer|TestFreshHome|TestSessionDirSw|TestAgentDiffStays|TestReadableTileSwap|TestTermHome|TestRefusedStart|TestEncHome|TestTermHarness)", "overhead": 3,
       "inputs": ["./cmd/bx", "./cmd/xbin-vmagent", "./hack/fakeacp"] },
 
     // add's newBranch — xbind's one git write into a tile's repository —

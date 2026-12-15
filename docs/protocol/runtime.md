@@ -541,7 +541,12 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    llm, llm-quota and llm-setup (D226,
                                    protocol/llm.md): the LLM connector's,
                                    to admins and to the shell an admin
-                                   drives.
+                                   drives. Kind harness-update (D339,
+                                   warn, protocol/harnesses.md): an
+                                   automatic update of a coding agent
+                                   failed — each one and its reason —, to
+                                   admins and the shell an admin drives;
+                                   dismiss /agent/harnesses/alert/dismiss.
                                    An alert about a deployment's data beyond
                                    the primary's main carries deployment (the
                                    data's deployment; tile is then the data's

@@ -28,6 +28,44 @@ type providerRow struct {
 	// Savable: xbind keeps sign-ins for this harness and the caller is a
 	// person who may save one (GET /agent/signins has the rest).
 	Savable bool `json:"savable,omitempty"`
+	// Version is what a new session of the harness runs, as people read
+	// it — its CLI's version (D339): the workspace's managed release, else
+	// the base image's. Absent when unknown (no managed versions here, or
+	// a base that doesn't say).
+	Version string `json:"version,omitempty"`
+	// Hidden: the caller — a person, in their own session — doesn't want
+	// it offered to them (agent/prefs harnesses.<id>.hidden, D340).
+	// Presentation only: a start that names it still works.
+	Hidden bool `json:"hidden,omitempty"`
+}
+
+// withHarnessFacts is rows with each one's version and, for a person in
+// their own session, hidden; rows as they are where there are neither.
+func (s *Server) withHarnessFacts(r *http.Request, rows []providerRow) []providerRow {
+	p := auth.PrincipalOf(r)
+	var hidden map[string]bool
+	if s.AgentPrefs != nil && prefsReader(p) {
+		for id, h := range s.AgentPrefs.Get(p.UserID).Harnesses {
+			if h.Hidden {
+				if hidden == nil {
+					hidden = map[string]bool{}
+				}
+				hidden[id] = true
+			}
+		}
+	}
+	for i := range rows {
+		rows[i].Version = s.Harnesses.Version(rows[i].ID)
+		rows[i].Hidden = hidden[rows[i].ID]
+	}
+	return rows
+}
+
+// prefsReader: p is a person in their own session — whom GET /agent/prefs
+// answers (agentPrefsPerson).
+func prefsReader(p auth.Principal) bool {
+	return p.UserID != "" && p.Component == "" && !p.ReadOnly() && p.Agent == "" &&
+		p.Via != "terminal" && p.Via != "instance" && p.Via != "frame"
 }
 
 // providerSaved is a provider row's `saved`: the person's default saved

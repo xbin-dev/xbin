@@ -352,6 +352,7 @@ func (m *Manager) launchExec(k Key, d *Def, b *box, e *execRec, ex proto.Exec, t
 		return refuse(RefNotFound, "sandbox %q was deleted", d.Name)
 	}
 	c := r.client()
+	ex.Env = r.harnessEnv(ex.Env) // the coding agents' releases its base doesn't carry, first on PATH (D339)
 	sess, streams, err := c.Exec(ex)
 	if err != nil {
 		hold()

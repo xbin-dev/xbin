@@ -81,6 +81,11 @@ func TestStepsOrder(t *testing.T) {
 		{"always-on", "go-build-versions"}, // and the boot's own builds go first
 		{"server", "imported-tiles"},       // the update service's first pass may install: the runner, the routes and the push plane are there
 		{"broker", "imported-tiles"},
+		{"terminals", "harnesses"},      // the coding agents' store reads the bx and the settings,
+		{"broker", "harnesses"},         // the workspace's bound on harnesses,
+		{"isolation", "harnesses"},      // the rootfs,
+		{"harnesses", "tile-sandboxes"}, // and is there before the first sandbox binds it
+		{"harnesses", "server"},         // and before its routes serve
 	} {
 		if idx(e[0]) >= idx(e[1]) {
 			t.Errorf("step %q must run before %q", e[0], e[1])

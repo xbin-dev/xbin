@@ -15,13 +15,15 @@ import (
 // /api/xbin/workspace-settings, grouped by topic — terminals (base
 // auto-update) and partitioned tiles (partition-consent,
 // credential-reset-confirm; PD-55). Read: any credential (the partitioned
-// tiles' switches: a person or an admin); set: admin. Against an xbind
+// tiles' switches: a person or an admin), coding agents (harness-auto-update,
+// D339); set: admin. Against an xbind
 // before D180 the partitioned tiles' switches come from, and go to, v0.3.66's
 // /workspace-policies; `bx policies` is an alias of this command.
 
 const settingsUsage = `  bx settings [ls] [--json] | set <name> on|off… | set --<name>[=true|false]…
                                         workspace settings (set: admin): base-auto-update,
-                                        partition-consent, credential-reset-confirm
+                                        partition-consent, credential-reset-confirm,
+                                        harness-auto-update
 `
 
 // wsSetting is one setting as bx shows it.
@@ -40,6 +42,9 @@ var wsSettingsList = []wsSetting{
 	{"credential-reset-confirm", "credentialResetConfirm", "Partitioned tiles",
 		"a sign-in link, password or SSO email an admin sets for someone who holds partitions waits for them (or 24 h after they're told)",
 		"credential resets work at once"},
+	{"harness-auto-update", "harnessAutoUpdate", "Coding agents",
+		"xbind checks the coding agents' latest versions daily, and installs and switches to a new one by itself once it passed its check",
+		"new versions are installed only when an admin updates one (bx harness); nothing is looked up on xbind's own schedule"},
 }
 
 const policiesRoute = "/api/xbin/workspace-policies"

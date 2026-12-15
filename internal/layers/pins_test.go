@@ -297,3 +297,107 @@ func TestPersonLayerPinsItsBase(t *testing.T) {
 		t.Fatalf("the base outlived its last person layer: %s", got)
 	}
 }
+
+// Kept lists the preserved bases beside the rootfs — stamped
+// `<rootfs>-<version>` siblings, never the current one, nothing else of the
+// directory — which GC then releases by the same list.
+func TestKept(t *testing.T) {
+	dir := t.TempDir()
+	rootfs := filepath.Join(dir, "rootfs")
+	mk := func(p, ver string) {
+		if err := os.MkdirAll(filepath.Join(p, "etc"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if ver != "" {
+			if err := os.WriteFile(filepath.Join(p, VersionFile), []byte(ver+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	mk(rootfs, "v3")
+	mk(rootfs+"-v1", "v1")
+	mk(rootfs+"-v2", "v2")
+	mk(rootfs+"-v3", "v3")                   // the current version's name: never a kept older one
+	mk(rootfs+"-junk", "")                   // no stamp: not a base
+	mk(filepath.Join(dir, "other-v1"), "v1") // not a sibling of this rootfs
+	got := Kept(rootfs)
+	if len(got) != 2 || got[0] != (KeptBase{"v1", rootfs + "-v1"}) || got[1] != (KeptBase{"v2", rootfs + "-v2"}) {
+		t.Fatalf("kept: %+v", got)
+	}
+	if Kept("") != nil {
+		t.Fatal("no rootfs")
+	}
+	if gone := GC(rootfs, map[string]bool{"v2": true}); len(gone) != 1 || gone[0] != rootfs+"-v1" {
+		t.Fatalf("GC: %v", gone)
+	}
+	if got := Kept(rootfs); len(got) != 1 || got[0].Version != "v2" {
+		t.Fatalf("after GC: %+v", got)
+	}
+}
+
+// A released image is removed whole: the directories its owner can't write
+// (an image's Go module cache) used to stop os.RemoveAll after the version
+// stamp was gone, and the rest was never listed again. What an earlier
+// removal left goes at the next GC — a `.released` one a stop cut short,
+// and a stampless `<rootfs>-<version>` from before — and nothing else does.
+func TestGCRemovesReadOnlyImagesAndLeftovers(t *testing.T) {
+	dir := t.TempDir()
+	rootfs := filepath.Join(dir, "rootfs")
+	mk := func(p, ver string) {
+		t.Helper()
+		ro := filepath.Join(p, "root/go/pkg/mod/example.com/m@v1.0.0")
+		must(t, os.MkdirAll(ro, 0o755))
+		must(t, os.WriteFile(filepath.Join(ro, "m.go"), []byte("package m\n"), 0o444))
+		must(t, os.MkdirAll(filepath.Join(p, "etc"), 0o755))
+		if ver != "" {
+			must(t, os.WriteFile(filepath.Join(p, VersionFile), []byte(ver+"\n"), 0o644))
+		}
+		for d := ro; d != p; d = filepath.Dir(d) { // read-only all the way up, as a module cache is
+			must(t, os.Chmod(d, 0o555))
+		}
+	}
+	t.Cleanup(func() { // whatever the test left, so TempDir can go
+		_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+			if err == nil && d.IsDir() {
+				_ = os.Chmod(p, 0o700)
+			}
+			return nil
+		})
+	})
+	const cur, old, pinned, before, cut = "aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc", "dddddddddddd", "eeeeeeeeeeee"
+	mk(rootfs, cur)
+	mk(rootfs+"-"+old, old)                     // released: goes whole
+	mk(rootfs+"-"+pinned, pinned)               // pinned: stays
+	mk(rootfs+"-"+before, "")                   // what the old GC left: no stamp
+	mk(rootfs+"-"+cut+releasedSuffix, cut)      // a removal a stop cut short
+	mk(rootfs+"-backup", "")                    // an operator's own: not a version's name
+	mk(rootfs+"-"+"ffffffffffff", "")           // stampless, but pinned by a layer: stays (its base is missing, not ours to take)
+	must(t, os.MkdirAll(rootfs+"-"+cur, 0o755)) // the current version's name
+	gone := GC(rootfs, map[string]bool{pinned: true, "ffffffffffff": true})
+	if len(gone) != 1 || gone[0] != rootfs+"-"+old {
+		t.Fatalf("released: %v", gone)
+	}
+	ents, err := os.ReadDir(dir)
+	must(t, err)
+	var left []string
+	for _, e := range ents {
+		left = append(left, e.Name())
+	}
+	want := []string{"rootfs", "rootfs-" + cur, "rootfs-backup", "rootfs-" + pinned, "rootfs-ffffffffffff"}
+	sort.Strings(want)
+	sort.Strings(left)
+	if strings.Join(left, ",") != strings.Join(want, ",") {
+		t.Fatalf("beside the base:\n got %v\nwant %v", left, want)
+	}
+	if got := Kept(rootfs); len(got) != 1 || got[0].Version != pinned {
+		t.Fatalf("kept: %+v", got)
+	}
+	// unknown pins: nothing goes, a leftover included
+	mk(rootfs+"-"+before, "")
+	if gone := GC(rootfs, nil); gone != nil {
+		t.Fatalf("with unknown pins: %v", gone)
+	}
+	if _, err := os.Stat(rootfs + "-" + before); err != nil {
+		t.Fatalf("a leftover went with unknown pins: %v", err)
+	}
+}

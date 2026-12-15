@@ -129,7 +129,8 @@ func TestApplyKeepsUnknownKeys(t *testing.T) {
 }
 
 // A file that isn't an object is every setting unreadable: base
-// auto-update reads off (nothing discarded on a guess), each partitioned
+// auto-update reads off (nothing discarded on a guess), the coding agents'
+// auto-update off (nothing installed on a guess), each partitioned
 // tiles' switch on (no value read yet: fail closed); Apply leaves the file
 // alone. A bad value is that setting's problem alone.
 func TestUnreadableFile(t *testing.T) {
@@ -137,11 +138,11 @@ func TestUnreadableFile(t *testing.T) {
 		s, p, _ := newStore(t)
 		put(t, p, doc)
 		st, probs := s.Load()
-		if len(probs) != 4 || st != failSafe(sw(false, true, true)) || probs.Of(KeyImports) == nil || !strings.Contains(probs.Of().Error(), "data/workspace-settings.json isn't a JSON object") {
+		if len(probs) != 5 || st != failSafe(sw(false, true, true)) || probs.Of(KeyImports) == nil || !strings.Contains(probs.Of().Error(), "data/workspace-settings.json isn't a JSON object") {
 			t.Fatalf("%q: %+v %v", doc, st, probs)
 		}
-		if s.BaseAutoUpdate() {
-			t.Fatalf("%q: the hook says on for an unreadable file", doc)
+		if s.BaseAutoUpdate() || s.HarnessAutoUpdate() {
+			t.Fatalf("%q: a hook says on for an unreadable file", doc)
 		}
 		if _, _, err := s.Apply(Patch{BaseAutoUpdate: ptr(false)}); err == nil || !strings.Contains(err.Error(), "not overwritten") {
 			t.Fatalf("%q: Apply rewrote an unreadable file (%v)", doc, err)

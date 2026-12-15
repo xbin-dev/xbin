@@ -77,6 +77,55 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   asks again at once); `invalid` and `fail` keep the older versions'
   words. `sdk/acp`: `Signin.InvalidMore`, `FailMore`,
   `SigninState.Again`.
+- base images: **a released base image is removed whole.** Once nothing
+  is pinned to an older base image (`<rootfs>-<version>`, kept after an
+  upgrade for the terminals and tile sandboxes still on it) xbind removes
+  it at start. The removal stopped at the directories an image keeps
+  read-only (its Go module cache) after it had already removed the image's
+  version stamp, so the rest — a few hundred MiB per upgrade — was never
+  listed again and stayed on disk. The image is now moved aside as
+  `<rootfs>-<version>.released`, made writable and removed; what an earlier
+  removal left (a `.released` directory a stop cut short, or a
+  `<rootfs>-<12 hex digits>` with no stamp from before this fix, unless a
+  layer still pins that version) goes at the next start. Nothing an
+  operator named otherwise is touched.
+- coding agents: **their versions are managed here** (D339,
+  [harnesses.md](harnesses.md), [protocol/harnesses.md](protocol/harnesses.md)).
+  A workspace admin sees, per coding agent, the version built into the base
+  image, what new sessions run and the latest; "Update" installs the latest
+  in a sandbox, checks it in one with no network and only then switches new
+  sessions to it (running ones keep theirs); "Use built-in" and "Use
+  previous" switch back with no download. New routes `GET
+  /api/xbin/agent/harnesses`, `POST …/check`, `POST …/<id>/update`, `POST
+  …/<id>/use`, `POST …/alert/dismiss` (workspace admins in their own
+  session), the `harnesses` event and the alert kind `harness-update`. The
+  workspace setting `harnessAutoUpdate` (default off; `bx settings set
+  harness-auto-update on`, `bx harness auto on`) checks daily and installs
+  by itself (the coding agents the workspace shows); off, nothing is
+  looked up on xbind's own schedule. Every terminal, agent session, guided
+  sign-in and tile sandbox sees the store read-only at `/opt/xbin/harness`;
+  each runs, per coding agent, the newer of its own image's version and
+  the active release — the release first on its `PATH` unless its image
+  carries it (a tile sandbox definition's own `PATH` still wins) — so a
+  sandbox still on an older image after an upgrade keeps the release. Each
+  harness of the view says `olderImages` and `updateScope` ("" | "all" |
+  "olderImages"); `active` describes the current image. `bx harness
+  list | check | update <id> | use <id> <release> | auto on|off`. Config:
+  `XBIN_HARNESS_DIR` (`--harness-dir`; the installer sets
+  `$PREFIX/harnesses`), `XBIN_HARNESS_NPM_REGISTRY`,
+  `XBIN_HARNESS_GITHUB_API` for mirrors. The base image carries
+  `/etc/xbin-harness-versions`. Without `--isolate` it reads unavailable
+  and nothing changes.
+- agents: **`GET /agent/providers` says each coding agent's version, and
+  what a person hid** (D339, D340): a row gains `version` (what a new
+  session runs, as people read it: its CLI's version; absent when unknown)
+  and, for a person in their own session, `hidden`. A person's
+  `agent/prefs` takes `harnesses.<id>.hidden: true` — the harness isn't
+  offered to them; a start that names it still works, and the default
+  harness is never a hidden one (hiding it clears the default). Keys inside
+  a harness's entry that this xbind doesn't know are kept when it writes the
+  file.
+
 - chat kit: **a thought that streams stays at its end.** A thought's text
   sits in a box of capped height; while it streamed, the box stayed where
   it was and the new words arrived out of view. It now follows them — in

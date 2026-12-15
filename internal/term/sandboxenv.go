@@ -101,7 +101,9 @@ func (m *Manager) sandboxEnv(rel string, relayNet bool, homeDir, termTok string)
 	return env
 }
 
-// sessionEnv is a sandboxed session's env: sandboxEnv, then the person's
+// sessionEnv is a sandboxed session's env: sandboxEnv (its PATH set again
+// once its base is known, with the coding agents' managed releases that
+// base doesn't carry first: harness.go, D339), then the person's
 // fallback EMAIL (gitIdentityEnv), with the session's XBIN_DEPLOYMENT right
 // after XBIN_COMPONENT when its target isn't the primary at session start
 // (11-contract §5), then XBIN_PARTITION on a partitioned tile

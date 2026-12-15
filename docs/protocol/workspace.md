@@ -183,8 +183,16 @@ GET    /workspace-settings        authenticated; the partitioned tiles'
                                    drive) or admin — other tile principals
                                    get the rest. {baseAutoUpdate,
                                    partitionConsent?, credentialResetConfirm?,
-                                   imports, errors?, error?} — the workspace
-                                   settings (D175, D180, D289), by topic.
+                                   harnessAutoUpdate, imports, errors?,
+                                   error?} — the workspace settings (D175,
+                                   D180, D289, D339), by topic. Coding
+                                   agents: harnessAutoUpdate (default
+                                   false): xbind checks the coding agents'
+                                   latest versions daily and installs and
+                                   switches to a new one by itself once its
+                                   check passed (protocol/harnesses.md);
+                                   false: nothing is looked up on xbind's
+                                   own schedule. Unreadable, it reads false.
                                    Terminals: baseAutoUpdate (default true):
                                    a tile's terminal layer built on an older
                                    base image moves to the current base at
@@ -263,7 +271,8 @@ PUT    /workspace-settings        admin; imports.allowHosts and
                                    writing either is 403 with a sentence (the
                                    review of 2026-12-07; privateHosts since
                                    2026-12-08). {baseAutoUpdate?, partitionConsent?,
-                                   credentialResetConfirm?: bool, imports?:
+                                   credentialResetConfirm?, harnessAutoUpdate?:
+                                   bool, imports?:
                                    {mode?, wait?, every?, privateHosts?:
                                    bool, allowHosts?: [host]}}: each present key
                                    replaces its setting (imports: each field
@@ -283,7 +292,8 @@ PUT    /workspace-settings        admin; imports.allowHosts and
                                    read doesn't stop a write: one that sets
                                    imports drops its unreadable fields).
                                    Publishes `workspace-settings`
-                                   {baseAutoUpdate, changed: [keys]} (open
+                                   {baseAutoUpdate, harnessAutoUpdate,
+                                   changed: [keys]} (open
                                    terminal windows re-read GET /ws/term/env
                                    on it; a console re-reads GET) and, when
                                    a partitioned tiles' switch is set,

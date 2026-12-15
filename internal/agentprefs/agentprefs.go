@@ -48,7 +48,15 @@ type Harness struct {
 	// Credentials: "own" (my own sign-in) or "connector" (the workspace's
 	// LLM connector) for this harness; "" follows the workspace's default.
 	Credentials string `json:"credentials,omitempty"`
+	// Hidden: the person doesn't want this harness offered to them (D340):
+	// launchers leave it out (GET /agent/providers marks it), a start that
+	// names it still works. The default harness is never a hidden one.
+	Hidden bool `json:"hidden,omitempty"`
 }
+
+// harnessKeys are the keys Harness knows; any other in a harness's entry is
+// one a newer xbind wrote (file.hextra).
+var harnessKeys = map[string]bool{"mode": true, "model": true, "options": true, "credentials": true, "hidden": true}
 
 // TileStart is a remembered choice for one tile's agent-started sessions.
 type TileStart struct {
@@ -123,6 +131,9 @@ type file struct {
 	Person int64 `json:"person,omitempty"` // the account's creation stamp
 
 	extra map[string]json.RawMessage
+	// hextra is the same within each harness's entry: harness id → the
+	// keys of its entry Harness doesn't know, as they were.
+	hextra map[string]map[string]json.RawMessage
 }
 
 // fileKeys are the top-level keys file knows; any other is extra.
@@ -199,21 +210,57 @@ func (s *Store) read(userID string) (file, error) {
 				f.extra[k] = v
 			}
 		}
+		var hs map[string]map[string]json.RawMessage
+		if json.Unmarshal(all["harnesses"], &hs) == nil {
+			for id, entry := range hs {
+				for k, v := range entry {
+					if harnessKeys[k] {
+						continue
+					}
+					if f.hextra == nil {
+						f.hextra = map[string]map[string]json.RawMessage{}
+					}
+					if f.hextra[id] == nil {
+						f.hextra[id] = map[string]json.RawMessage{}
+					}
+					f.hextra[id][k] = v
+				}
+			}
+		}
 	}
 	return f, nil
 }
 
 // write stores f as userID's: its preferences, whose they are, and the
-// keys a newer xbind wrote (f.extra), as they were.
+// keys a newer xbind wrote (f.extra, and f.hextra within each harness's
+// entry — kept with the entry even when this write emptied it), as they
+// were.
 func (s *Store) write(userID string, f file) error {
 	b, _ := json.MarshalIndent(f, "", "  ")
-	if len(f.extra) > 0 {
+	if len(f.extra) > 0 || len(f.hextra) > 0 {
 		var all map[string]json.RawMessage
 		_ = json.Unmarshal(b, &all)
 		for k, v := range f.extra {
 			if _, known := all[k]; !known {
 				all[k] = v
 			}
+		}
+		if len(f.hextra) > 0 {
+			hs := map[string]map[string]json.RawMessage{}
+			_ = json.Unmarshal(all["harnesses"], &hs)
+			for id, keys := range f.hextra {
+				entry := hs[id]
+				if entry == nil {
+					entry = map[string]json.RawMessage{}
+				}
+				for k, v := range keys {
+					if _, known := entry[k]; !known {
+						entry[k] = v
+					}
+				}
+				hs[id] = entry
+			}
+			all["harnesses"], _ = json.Marshal(hs)
 		}
 		b, _ = json.MarshalIndent(all, "", "  ")
 	}
@@ -254,6 +301,9 @@ func (s *Store) sane(p Prefs) Prefs {
 		p.IdleCompact = "" // (a hand-edited file: the default, never a guess)
 	} else {
 		p.IdleCompact = v
+	}
+	if p.Harness != "" && p.Harnesses[p.Harness].Hidden {
+		p.Harness = "" // the default is never a hidden one (D340): a file written by hand, or by another rule
 	}
 	a := &p.AgentSessions
 	if _, ok := s.lookup(a.Harness); a.Harness != "" && !ok {
@@ -328,7 +378,7 @@ func (s *Store) Update(userID string, patch []byte) (Prefs, error) {
 	if err := s.check(&next); err != nil {
 		return Prefs{}, err
 	}
-	out := file{Prefs: next, extra: f.extra}
+	out := file{Prefs: next, extra: f.extra, hextra: f.hextra}
 	if stamp := s.stamp(userID); stamp >= 0 {
 		out.Person = stamp
 	}
@@ -434,11 +484,14 @@ func (s *Store) check(p *Prefs) error {
 		if len(h.Options) == 0 {
 			h.Options = nil
 		}
-		if h.Mode == "" && h.Model == "" && h.Options == nil && h.Credentials == "" {
+		if h.Mode == "" && h.Model == "" && h.Options == nil && h.Credentials == "" && !h.Hidden {
 			delete(p.Harnesses, id)
 		} else {
 			p.Harnesses[id] = h
 		}
+	}
+	if p.Harness != "" && p.Harnesses[p.Harness].Hidden {
+		p.Harness = "" // hiding the default clears it (D340): a default is one the person is offered
 	}
 	a := &p.AgentSessions
 	switch a.Start {
@@ -557,7 +610,7 @@ func (s *Store) RememberTile(userID, tile string, ts TileStart, now int64) error
 	if err := s.check(&next); err != nil {
 		return err
 	}
-	out := file{Prefs: next, extra: f.extra}
+	out := file{Prefs: next, extra: f.extra, hextra: f.hextra}
 	if stamp := s.stamp(userID); stamp >= 0 {
 		out.Person = stamp
 	}
