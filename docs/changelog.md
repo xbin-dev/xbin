@@ -27,6 +27,21 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   leaving the canvas 240 px. A width a person set is kept as it is
   (`/prefs/agent-dock`). `/vendor/agent-chrome-words.js`: `dockStart`,
   `CHOICES.dockWide`, `dockShare`; `dockMax` is 1200.
+- workspace agent: **a decided plan's card lists its lines as one aligned
+  table of elements** (D337), on the agent's page and in the app: a row a
+  line — its number, the action's glyph, the tile, the details as elements
+  of their own (a template's glyph and name and whose the tile is; the
+  coding agent, its model and mode and whether it asks; a slot, an arrow,
+  the provider and the role), and the status as a glyph and a short word
+  ("Applied", "Failed", "Waiting", …) in a column of its own, what it means
+  beyond that (what it waits for, xbind's reason) on a line under the
+  details. A line the card has no parts for — a grant, a limit, an import,
+  a binding with a route, a record from before this — shows xbind's
+  sentence there; none is dropped. The cards route's plan lines gain
+  `args` (the arguments a row draws, never a brief), `start`,
+  `templateName`, `role` and `held`, all from xbind's record
+  (builtin-templates/agent API.md §Workspace mode). SDK:
+  `ChangeSetItem` gains `Start`, xbind's `start` of an `agent.start` line.
 
 ## 2026-12-14
 

@@ -4150,11 +4150,27 @@ When xbind says it was decided, each applied `agent.start` line's session
 single `tile_create` or `tile_agent_start` for one of its steps files
 nothing and says so. `GET /ws/needs` lists a plan as any change set. A
 plan's row in `cards.requests[]` carries `plan: true` and, once decided,
-`lines: [{n, kind, line, result?, error?, needsAdmin?, blocked?}]` —
-xbind's sentence and each line's outcome, which the card lists (xbin's
-review closes itself after an Apply in which nothing failed); a card with
-a failed, stale or skipped line stays marked, and **Open** shows xbin's
-results. Of a line that takes an admin's rights the agent is told only
+`lines: [{n, kind, line, result?, error?, needsAdmin?, blocked?, args?,
+start?, templateName?, role?, held?}]` — xbind's sentence and each line's
+outcome, which the card lists (xbin's review closes itself after an Apply
+in which nothing failed); a card with a failed, stale or skipped line stays
+marked, and **Open** shows xbin's results. The card draws the lines as one
+table (D337): a row a line — its number, the action's glyph, the tile,
+the details as elements of their own, the status in a column of its own —
+from these parts of xbind's record, never from the sentence: `args`, the
+line's arguments as xbind keeps them, only those a row draws (`template`,
+`path`, `owner`, `tile`, `harness`, `mode`, `component`, `slot`,
+`provider`, `providers`, `host`, `zone`, `listen`, `add`; a string over
+200 bytes, or a list of more than 32, is left out — never a brief);
+`start`, of an `agent.start` line, `{provider, providerName, mode?, asks,
+model?}` as xbind resolved it (absent where xbind sent none: a blocked or
+older line); `templateName`, of a `tile.create` line, its template's title
+as xbind listed it when the plan was proposed; `role` and `held`, of a
+line that waits, the role it binds and xbind's sentence while what the
+tile declares is not what was approved. A line without its parts — a
+record from before them, a kind with no row (a grant, a limit, access, an
+import, a builtin's update), a binding with a route — is drawn as its
+`line`. Of a line that takes an admin's rights the agent is told only
 whether it was applied, unless its person lets it read admin state.
 A **line that waits** (xbind's `wait`: a binding to a tile that provides
 nothing, or of a slot a tile has not declared (`wait.on: "slot"`, D279),

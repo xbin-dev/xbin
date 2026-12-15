@@ -66,6 +66,10 @@ type wsPlanMeta struct {
 	Starts  map[int]string `json:"starts,omitempty"`  // line → tile
 	Creates []string       `json:"creates,omitempty"` // the tiles it creates
 	Lines   []wsPlanLine   `json:"lines,omitempty"`   // each line's outcome, once the plan is decided
+	// Templates: the templates its tile.create lines name, by id, with
+	// their titles as xbind listed them when it was proposed (the card's
+	// row names a template by its title, D337).
+	Templates map[string]string `json:"templates,omitempty"`
 }
 
 // wsPlanLine is one line of a decided plan as the conversation's card
@@ -89,6 +93,86 @@ type wsPlanLine struct {
 	// Picked: the person changed the line's provider on xbin's review
 	// (D280) — Line is the binding as applied; the card says so.
 	Picked bool `json:"picked,omitempty"`
+	// The parts the card draws the line's row from (D337), each of xbind's
+	// record and never read out of its sentence. Args: the line's arguments
+	// as xbind keeps them, only the names a row draws (wsLineArgKeys) — never
+	// a brief. Start: what an agent.start line started on, as xbind resolved
+	// it. TemplateName: a tile.create line's template as xbind listed it
+	// when the plan was proposed. Role and Held: a line that waits — the role
+	// it binds, and xbind's sentence while what the tile declares isn't what
+	// was approved. A line without them (an older record, a kind the card
+	// draws no row for) is drawn as its sentence.
+	Args         map[string]any   `json:"args,omitempty"`
+	Start        *wsPlanLineStart `json:"start,omitempty"`
+	TemplateName string           `json:"templateName,omitempty"`
+	Role         string           `json:"role,omitempty"`
+	Held         string           `json:"held,omitempty"`
+}
+
+// wsPlanLineStart is what an agent.start line starts on, from xbind's
+// `start`: the coding agent (its id and name), the mode ("" — its own
+// default), whether that mode asks before acting, the model.
+type wsPlanLineStart struct {
+	Provider     string `json:"provider,omitempty"`
+	ProviderName string `json:"providerName,omitempty"`
+	Mode         string `json:"mode,omitempty"`
+	Asks         *bool  `json:"asks,omitempty"`
+	Model        string `json:"model,omitempty"`
+}
+
+// wsLineArgKeys are the arguments of a line a card's row draws: a
+// creation's template, path and owner; a start's tile and what it named; a
+// binding's component, slot, providers and route.
+var wsLineArgKeys = []string{"template", "path", "owner", "tile", "harness", "mode", "component", "slot", "provider", "providers", "host", "zone", "listen", "add"}
+
+// wsLineArgs is the part of xbind's args for a line that its row draws: a
+// string up to 200 bytes, a flag, a list of up to 32 such strings — a
+// longer one is left out, never cut (the row then shows the sentence).
+func wsLineArgs(raw json.RawMessage) map[string]any {
+	var in map[string]any
+	if json.Unmarshal(raw, &in) != nil {
+		return nil
+	}
+	out := map[string]any{}
+	short := func(v any) (string, bool) { s, ok := v.(string); return s, ok && len(s) <= 200 }
+	for _, k := range wsLineArgKeys {
+		switch v := in[k].(type) {
+		case string:
+			if s, ok := short(v); ok {
+				out[k] = s
+			}
+		case bool:
+			out[k] = v
+		case []any:
+			if len(v) > 32 {
+				continue
+			}
+			list := make([]string, 0, len(v))
+			for _, x := range v {
+				if s, ok := short(x); ok {
+					list = append(list, s)
+				}
+			}
+			if len(list) == len(v) {
+				out[k] = list
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// wsLineStart is an agent.start line's xbind `start`, as its row draws it
+// (nil: xbind sent none — the line is an admin's, blocked, or older).
+func wsLineStart(raw json.RawMessage) *wsPlanLineStart {
+	var s wsPlanLineStart
+	if len(raw) == 0 || json.Unmarshal(raw, &s) != nil || s.Provider == "" && s.ProviderName == "" {
+		return nil
+	}
+	s.Provider, s.ProviderName, s.Mode, s.Model = clip(s.Provider, 100), clip(s.ProviderName, 100), clip(s.Mode, 100), clip(s.Model, 200)
+	return &s
 }
 
 // wsPlanHasWaiting: a line of the decided plan still waits for xbind.
@@ -139,12 +223,19 @@ func (ag *Agent) wsPlanLines(r *wsReq, cs wsChangeSet) {
 	meta.Lines = meta.Lines[:0]
 	for _, it := range cs.Items {
 		l := wsPlanLine{N: it.N, Kind: it.Kind, Line: clip(it.Line, 300), Result: it.Result, Error: clip(it.Error, 300),
-			NeedsAdmin: it.NeedsAdmin, Blocked: it.Blocked != "", Picked: it.Picked}
+			NeedsAdmin: it.NeedsAdmin, Blocked: it.Blocked != "", Picked: it.Picked, Args: wsLineArgs(it.Args)}
+		if it.Kind == "agent.start" {
+			l.Start = wsLineStart(it.Start)
+		}
+		if id, _ := l.Args["template"].(string); it.Kind == "tile.create" && id != "" {
+			l.TemplateName = clip(meta.Templates[id], 100)
+		}
 		if it.Wait != nil {
 			l.Waits = clip(wsWaitsFor(*it.Wait), 200)
 			if !it.Wait.Until.IsZero() {
 				l.UntilMs = it.Wait.Until.UnixMilli()
 			}
+			l.Role, l.Held = clip(it.Wait.Role, 40), clip(it.Wait.Held, 300)
 		}
 		meta.Lines = append(meta.Lines, l)
 	}
@@ -331,7 +422,15 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 			known := false
 			var list []string
 			for _, t := range tpls {
-				known = known || t.ID == id
+				if t.ID == id {
+					known = true
+					if t.Name != "" { // its title as xbind lists it: the card's row names it so (D337)
+						if meta.Templates == nil {
+							meta.Templates = map[string]string{}
+						}
+						meta.Templates[id] = clip(t.Name, 100)
+					}
+				}
 				list = append(list, t.ID)
 			}
 			switch {

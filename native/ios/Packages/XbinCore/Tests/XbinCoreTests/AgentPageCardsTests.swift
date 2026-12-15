@@ -37,6 +37,60 @@ import Testing
         }
     }
 
+    /// A decided plan's lines as its table's rows (D337): the web page's
+    /// planRows, row by row — each kind's elements, the sentence where a line
+    /// has no parts, the status's short word and what it means under it.
+    @Test func theWebPagesRows() throws {
+        let page = try #require(v["page"]?["rows"])
+        #expect(PageWords.templateGlyph == s(page, "templateGlyph"))
+        let lines = try #require(page["lines"]?.arrayValue)
+        let want = try #require(page["rows"]?.arrayValue)
+        let got = PageWords.rows(lines)
+        #expect(got.count == want.count && want.count >= 20)
+        for (a, b) in zip(got, want) {
+            #expect(Int64(a.n) == b["n"]?.intValue && a.kind == s(b, "kind") && a.result == s(b, "result") && a.shape == s(b, "shape") && a.open == b["open"]?.boolValue, "\(a.n): \(a)")
+            #expect(a.actGlyph == s(b["act"], "glyph") && a.actLabel == s(b["act"], "label") && a.tile == s(b, "tile") && a.text == s(b, "text"), "\(a.n): \(a)")
+            #expect(a.statusGlyph == s(b["status"], "glyph") && a.statusTone == s(b["status"], "tone") && a.statusWord == s(b["status"], "word"), "\(a.n): \(a)")
+            let els = (b["els"]?.arrayValue ?? []).map { PageWords.RowElement(t: s($0, "t"), text: s($0, "text"), part: s($0, "part"), of: s($0, "of")) }
+            #expect(a.els == els, "\(a.n): \(a.els) vs \(els)")
+            let subs = (b["subs"]?.arrayValue ?? []).map { PageWords.Sub(text: s($0, "text"), tone: s($0, "tone")) }
+            #expect(a.subs == subs, "\(a.n): \(a.subs) vs \(subs)")
+        }
+    }
+
+    /// xbind's items carry what the rows are drawn from (args, start, the
+    /// wait's role and held sentence); a template's title is the agent's
+    /// record's — the row names the template by its id without it.
+    @Test func xbindsItemsAsRows() throws {
+        let cs = try #require(AdminChangeSet(json: [
+            "id": "cs_r", "state": "applied", "plan": true, "title": "Two tiles",
+            "items": [
+                ["n": 1, "kind": "tile.create", "line": "Create the tile apps/pit from the template Starter (starter) — yours", "result": "applied",
+                 "args": ["template": "starter", "path": "apps/pit"]],
+                ["n": 2, "kind": "agent.start", "line": "Start a tile agent in apps/pit", "result": "applied", "args": ["tile": "apps/pit", "brief": "Goal: x"],
+                 "start": ["tile": "apps/pit", "provider": "opencode", "providerName": "OpenCode", "mode": "", "asks": false, "prompt": "Goal: x"]],
+                ["n": 3, "kind": "binding.set", "line": "Bind apps/bot's crm to apps/pit", "result": "waiting",
+                 "args": ["component": "apps/bot", "slot": "crm", "provider": "apps/pit"], "wait": ["on": "slot", "component": "apps/bot", "slot": "crm", "tile": "apps/pit", "role": "reader", "held": "held."]],
+            ],
+        ]))
+        let named = PageWords.lines(of: cs, templates: ["starter": "Starter"])
+        #expect(named[0]["templateName"]?.stringValue == "Starter" && named[1]["args"]?["brief"] == nil && named[1]["start"]?["prompt"] == nil)
+        #expect(named[1]["start"]?["asks"] == false && named[1]["start"]?["providerName"]?.stringValue == "OpenCode" && named[1]["start"]?["mode"] == nil)
+        #expect(named[2]["role"]?.stringValue == "reader" && named[2]["held"]?.stringValue == "held.")
+        let rows = PageWords.rows(named)
+        #expect(rows.map(\.tile) == ["apps/pit", "apps/pit", "apps/bot"] && rows.map(\.statusWord) == ["Applied", "Applied", "Waiting"])
+        #expect(rows[0].els == [PageWords.RowElement(t: "tpl", text: "Starter", of: "starter"), PageWords.RowElement(t: "chip", text: "yours", part: "owner")])
+        #expect(rows[1].els.map(\.text) == ["OpenCode", "acts without asking"] && rows[2].els.map(\.t) == ["slot", "arrow", "prov", "chip"])
+        #expect(rows[2].subs.map(\.text) == ["waits for apps/bot to declare its crm slot", "held."])
+        // without the agent's record: the template by its id
+        #expect(PageWords.rows(PageWords.lines(of: cs))[0].els.first?.text == "starter")
+        #expect(PageWords.planCard(lines: named, dismissedMs: 0).rows == rows)
+        // the agent's record names its templates
+        let cards = PageCards.cards(["requests": [["id": 7, "kind": "changeset", "ref": "cs_r", "state": "applied",
+                                                    "lines": [["n": 1, "kind": "tile.create", "args": ["template": "starter"], "templateName": "Starter"], ["n": 2, "kind": "agent.start"]]]]], conversation: 1)
+        #expect(cards.first?.templates == ["starter": "Starter"])
+    }
+
     /// A tile agent the workspace agent ended: the page card's words (its
     /// `agentCard`), where xbind's directory says only that it ended.
     @Test func endedByTheAgent() throws {

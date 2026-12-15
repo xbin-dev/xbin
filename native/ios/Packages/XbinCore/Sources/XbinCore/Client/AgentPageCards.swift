@@ -51,8 +51,13 @@ public struct PageCard: Sendable, Equatable {
     public var result: String
     /// When its person dismissed the card (ms; 0: never).
     public var dismissedMs: Int64
+    /// A plan's templates as xbind listed them when it was proposed —
+    /// template id → its title (its lines' `templateName`, D337): what the
+    /// rows name a template by. Words only; nothing is decided by them.
+    public var templates: [String: String]
 
-    public init(id: Int, conversation: Int, kind: String = "", ref: String = "", state: String = "", result: String = "", dismissedMs: Int64 = 0) {
+    public init(id: Int, conversation: Int, kind: String = "", ref: String = "", state: String = "", result: String = "", dismissedMs: Int64 = 0,
+                templates: [String: String] = [:]) {
         self.id = id
         self.conversation = conversation
         self.kind = kind
@@ -60,6 +65,7 @@ public struct PageCard: Sendable, Equatable {
         self.state = state
         self.result = result
         self.dismissedMs = dismissedMs
+        self.templates = templates
     }
 }
 
@@ -139,9 +145,13 @@ public enum PageCards {
     public static func cards(_ json: JSONValue?, conversation: Int) -> [PageCard] {
         (json?["requests"]?.arrayValue ?? []).compactMap { q in
             guard let id = q["id"]?.intValue, id > 0, let ref = q["ref"]?.stringValue, !ref.isEmpty else { return nil }
+            var templates: [String: String] = [:]
+            for l in q["lines"]?.arrayValue ?? [] {
+                if let id = l["args"]?["template"]?.stringValue, let name = l["templateName"]?.stringValue, !id.isEmpty, !name.isEmpty { templates[id] = name }
+            }
             return PageCard(id: Int(id), conversation: conversation, kind: q["kind"]?.stringValue ?? "", ref: ref,
                             state: q["state"]?.stringValue ?? "", result: q["result"]?.stringValue ?? "",
-                            dismissedMs: q["dismissedMs"]?.intValue ?? 0)
+                            dismissedMs: q["dismissedMs"]?.intValue ?? 0, templates: templates)
         }
     }
 
@@ -252,8 +262,11 @@ public enum PageWords {
 
     /// A change set's items in the backend's shape, as it keeps a decided
     /// plan's lines (ws_tools_plan.go wsPlanLines): the card is drawn from
-    /// xbind's own reading of the set, in the same words.
-    public static func lines(of c: AdminChangeSet) -> [JSONValue] {
+    /// xbind's own reading of the set, in the same words — with the parts a
+    /// row is drawn from (D337): the args a row draws, a start's coding agent
+    /// and mode, a waiting line's role and held sentence, and a template's
+    /// title from `templates` (the agent's record, ``PageCard/templates``).
+    public static func lines(of c: AdminChangeSet, templates: [String: String] = [:]) -> [JSONValue] {
         c.items.map { it in
             var o: [String: JSONValue] = ["n": .int(Int64(it.n)), "kind": .string(it.kind), "line": .string(it.line)]
             if !it.result.isEmpty { o["result"] = .string(it.result) }
@@ -263,9 +276,43 @@ public enum PageWords {
             if it.picked { o["picked"] = true }
             if !it.waitOn.isEmpty || !it.waitTile.isEmpty {
                 o["waits"] = .string(it.waitOn == "slot" ? "\(it.waitComponent) to declare its \(it.waitSlot) slot" : "\(it.waitTile) to provide \(it.waitService)")
+                if !it.waitRole.isEmpty { o["role"] = .string(it.waitRole) }
+                if !it.waitHeld.isEmpty { o["held"] = .string(it.waitHeld) }
+            }
+            if let a = rowArgs(it.args) {
+                o["args"] = a
+                if it.kind == "tile.create", let id = a["template"]?.stringValue, let name = templates[id], !name.isEmpty { o["templateName"] = .string(name) }
+            }
+            if it.kind == "agent.start", let st = it.start, !(st["provider"]?.stringValue ?? "").isEmpty || !(st["providerName"]?.stringValue ?? "").isEmpty {
+                var s: [String: JSONValue] = [:]
+                for k in ["provider", "providerName", "mode", "model"] { if let v = st[k]?.stringValue, !v.isEmpty { s[k] = .string(v) } }
+                if let asks = st["asks"]?.boolValue { s["asks"] = .bool(asks) }
+                o["start"] = .object(s)
             }
             return .object(o)
         }
+    }
+
+    /// The arguments of a line its row draws (the backend's wsLineArgKeys):
+    /// a string up to 200 bytes, a flag, a list of up to 32 such strings — a
+    /// longer one left out, never cut. nil: none of them.
+    static let rowArgKeys = ["template", "path", "owner", "tile", "harness", "mode", "component", "slot", "provider", "providers", "host", "zone", "listen", "add"]
+    static func rowArgs(_ args: JSONValue?) -> JSONValue? {
+        guard let a = args?.objectValue else { return nil }
+        var out: [String: JSONValue] = [:]
+        let short: (JSONValue) -> String? = { v in v.stringValue.flatMap { $0.utf8.count <= 200 ? $0 : nil } }
+        for k in rowArgKeys {
+            guard let v = a[k] else { continue }
+            if let s = short(v) {
+                out[k] = .string(s)
+            } else if let b = v.boolValue {
+                out[k] = .bool(b)
+            } else if let list = v.arrayValue, list.count <= 32 {
+                let ok = list.compactMap(short)
+                if ok.count == list.count { out[k] = .array(ok.map { .string($0) }) }
+            }
+        }
+        return out.isEmpty ? nil : .object(out)
     }
 
     /// A decided plan's card: its lines; with a line failed, stale or
@@ -274,6 +321,8 @@ public enum PageWords {
     /// quiet record, every line's outcome still there, "Dismissed" and the time.
     public struct PlanCard: Sendable, Equatable {
         public var lines: [Line]
+        /// The same lines as the rows of its table (D337).
+        public var rows: [Row] = []
         public var glyph: String
         public var tone: String
         public var todo: String
@@ -293,12 +342,13 @@ public enum PageWords {
 
     public static func planCard(lines raw: [JSONValue], dismissedMs: Int64, zone: TimeZone = .current) -> PlanCard {
         let lines = planLines(raw)
+        let rows = rows(raw)
         let open = lines.contains(where: \.open)
         if open, dismissedMs > 0 {
             let at = DelegationWords.clock(Date(timeIntervalSince1970: Double(dismissedMs) / 1000), zone: zone)
-            return PlanCard(lines: lines, glyph: "shield", tone: "", todo: "", dismiss: false, dismissed: dismissed, dismissedAt: at)
+            return PlanCard(lines: lines, rows: rows, glyph: "shield", tone: "", todo: "", dismiss: false, dismissed: dismissed, dismissedAt: at)
         }
-        if open { return PlanCard(lines: lines, glyph: "error", tone: "bad", todo: todo, dismiss: true, dismissed: "", dismissedAt: "") }
-        return PlanCard(lines: lines, glyph: "shield", tone: "", todo: "", dismiss: false, dismissed: "", dismissedAt: "")
+        if open { return PlanCard(lines: lines, rows: rows, glyph: "error", tone: "bad", todo: todo, dismiss: true, dismissed: "", dismissedAt: "") }
+        return PlanCard(lines: lines, rows: rows, glyph: "shield", tone: "", todo: "", dismiss: false, dismissed: "", dismissedAt: "")
     }
 }

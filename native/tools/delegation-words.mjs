@@ -25,6 +25,7 @@ const RW = await import(new URL('../../web/agent-row-words.js', import.meta.url)
 const DW = await import(new URL('../../web/agent-decide-words.js', import.meta.url).href); // deny with words, several at once (D269)
 const { homeBody } = await import(new URL('../../web/agent-signins.js', import.meta.url).href); // a start's Home line (the sheet's Allow passes every body through it)
 const WS = await import(new URL('../../builtin-templates/agent/ws/words.js', import.meta.url).href); // the agent's page: a plan's lines, its Dismiss (D318; AgentPageCards.swift)
+const PR = await import(new URL('../../builtin-templates/agent/ws/plan-rows.js', import.meta.url).href); // …and its lines as a table's rows (D337; AgentPlanRows.swift)
 
 export const NOW = Date.parse('2026-11-16T10:16:00Z');
 const t = (s) => `2026-11-16T${s}Z`;
@@ -927,9 +928,40 @@ const pageRows = [
   plan(8, [L(1, 'skipped')], { dismissedMs: 0 }),
   plan(9, []),
 ];
+// …and each line as a row of its table (D337; ws/plan-rows.js planRows — AgentPlanRows.swift): the parts the backend keeps
+// of xbind's record (args, start, templateName, role, held) for every kind with a row, and the lines drawn as xbind's
+// sentence — an older record, a route, an added provider, an unknown kind, an import, an owner the row doesn't know
+const R = (n, kind, line, o = {}) => ({ n, kind, line, result: 'applied', ...o });
+const rowLines = [
+  R(1, 'tile.create', 'Create the tile apps/pit from the template Starter (starter) — yours', { args: { template: 'starter', path: 'apps/pit' }, templateName: 'Starter' }),
+  R(2, 'tile.create', 'Create the tile sales/crm from the template crm (crm) — owned by the org sales', { args: { template: 'crm', path: 'sales/crm', owner: 'org:sales' } }),
+  R(3, 'tile.create', 'Create the tile apps/me from the template Starter (starter) — yours', { args: { template: 'starter', path: 'apps/me', owner: 'user:u1' }, templateName: 'Starter', result: 'failed', error: 'a tile is at apps/me already' }),
+  R(4, 'tile.create', 'Create the tile apps/x — someone else', { args: { template: 'starter', path: 'apps/x', owner: 'team:x' } }),
+  R(5, 'agent.start', 'Start a tile agent in apps/pit — OpenCode, in its own default mode, which acts without asking', { args: { tile: 'apps/pit' }, start: { provider: 'opencode', providerName: 'OpenCode', asks: false } }),
+  R(6, 'agent.start', 'Start a tile agent in apps/pit — Codex, in its mode "read-only", which asks before it edits or runs anything', { args: { tile: 'apps/pit', harness: 'codex' },
+    start: { provider: 'codex', providerName: 'Codex', mode: 'read-only', asks: true, model: 'gpt-5.5' }, result: 'skipped' }),
+  R(7, 'agent.start', 'Start a tile agent in apps/gone', { args: { tile: 'apps/gone' }, blocked: true, result: '' }),
+  R(8, 'agent.start', 'Start a tile agent in apps/pit — claude', { args: { tile: 'apps/pit' }, start: { provider: 'claude' } }),
+  R(9, 'binding.set', 'Bind apps/bot\'s crm to sales/crm', { args: { component: 'apps/bot', slot: 'crm', provider: 'sales/crm' }, result: 'waiting', waits: 'apps/bot to declare its crm slot', role: 'reader' }),
+  R(10, 'binding.set', 'Bind apps/a\'s dice to apps/dice', { args: { component: 'apps/a', slot: 'dice', provider: 'apps/dice' }, result: 'waiting', waits: 'apps/dice to provide mcp', role: 'reader', held: 'apps/dice declares something else.' }),
+  R(11, 'binding.set', 'Bind apps/bot\'s llm to xbin:llm', { args: { component: 'apps/bot', slot: 'llm', provider: 'xbin:llm' }, picked: true }),
+  R(12, 'binding.set', 'Bind apps/bot\'s web to apps/a, apps/b', { args: { component: 'apps/bot', slot: 'web', providers: ['apps/a', 'apps/b'] }, result: 'lapsed', error: 'it lapsed', role: 'reader' }),
+  R(13, 'binding.remove', 'Unbind apps/bot\'s old from apps/legacy', { args: { component: 'apps/bot', slot: 'old', provider: 'apps/legacy' }, result: 'cancelled', error: 'cancelled by you' }),
+  R(14, 'binding.remove', 'Unbind apps/bot\'s old', { args: { component: 'apps/bot', slot: 'old' }, result: 'rejected' }),
+  R(15, 'binding.set', 'Bind apps/bot\'s web to apps/site, at the public hostname shop.example.com', { args: { component: 'apps/bot', slot: 'web', provider: 'apps/site', host: 'shop.example.com' }, result: 'stale', error: 'it changed after you saw it' }),
+  R(16, 'binding.set', 'Also bind apps/bot\'s web to apps/b', { args: { component: 'apps/bot', slot: 'web', provider: 'apps/b', add: true } }),
+  R(17, 'binding.set', 'Bind apps/bot\'s nothing', { args: { component: 'apps/bot', slot: 'nothing' } }),
+  R(18, 'grant.add', 'Let apps/bot use finance/ledger as reader', { args: { from: 'apps/bot' }, needsAdmin: true, result: '' }),
+  R(19, 'tile.create', 'Create the tile apps/old from the template Starter (starter) — yours'), // an older record: no parts
+  R(20, 'mystery.kind', 'Do something this page has no row for', { result: 'asked' }),
+  R(21, 'tile.import', 'Create the tile apps/calendar from github.com/acme/tiles/calendar — yours', { args: { source: 'github.com/acme/tiles/calendar' } }),
+  R(22, 'limits.set', 'Raise apps/bot\'s memory limit to 2 GiB', { args: { tile: 'apps/bot' }, result: 'odd' }),
+  { n: 23, kind: 'grant.add' },
+];
 endWords.page = {
   words: { dismiss: WS.W.dismiss, dismissed: WS.W.dismissed, picked: WS.W.picked },
   cases: pageRows.map((r) => { const c = WS.requestCard(r, NOW); return { json: r, lines: c.lines || [], glyph: c.glyph, tone: c.tone, todo: c.todo || '', dismiss: !!c.dismiss, dismissed: c.dismissed || '', dismissedAt: c.dismissedAt || '' }; }),
+  rows: { lines: rowLines, rows: PR.planRows({ lines: rowLines }), templateGlyph: PR.TEMPLATE_GLYPH },
   // a tile agent the workspace agent ended itself (session_end, D321): its card says so, with the time — the app's session
   // card (drawn from xbind's directory, which says only that it ended) takes these words from the agent's record
   agents: [

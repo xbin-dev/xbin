@@ -143,6 +143,20 @@ func TestWsEvalDicePlan(t *testing.T) {
 	if l := meta.Lines[4]; l.Result != "waiting" || l.Waits != "apps/dice to provide mcp" || l.UntilMs == 0 {
 		t.Fatalf("the card's waiting line: %+v", l)
 	}
+	// each line's parts for its row on the card (D337), from xbind's record: the args a row draws — never a brief —,
+	// what a start started on, the template as xbind lists it, a waiting line's role
+	if l := meta.Lines[0]; l.Args["path"] != "apps/dice" || l.Args["template"] != "starter" || l.TemplateName != "Starter" || l.Start != nil {
+		t.Errorf("the creation's parts: %+v", l)
+	}
+	if l := meta.Lines[1]; l.Args["tile"] != "apps/dice" || l.Args["brief"] != nil || l.Start == nil || l.Start.ProviderName != "Claude Code" || l.Start.Mode != "default" || l.Start.Asks == nil || !*l.Start.Asks {
+		t.Errorf("the start's parts: %+v %+v", l, l.Start)
+	}
+	if l := meta.Lines[4]; l.Args["component"] != "apps/assistant" || l.Args["slot"] != "mcp" || l.Args["provider"] != "apps/dice" || l.Role != "reader" || l.TemplateName != "" {
+		t.Errorf("the waiting binding's parts: %+v", l)
+	}
+	if raw, _ := json.Marshal(meta.Lines[1]); strings.Contains(string(raw), "Goal:") || strings.Contains(string(raw), "prompt") {
+		t.Errorf("a start line's row keeps its brief: %s", raw)
+	}
 
 	// the tile agent reports; the model reads the report — the binding still waits, so it isn't done
 	fx.x.mu.Lock()

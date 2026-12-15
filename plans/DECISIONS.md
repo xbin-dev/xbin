@@ -4749,3 +4749,62 @@ here: cut from the old end, never reword.
     `make check` green once D334's lines were split out of two files past
     the size cap (internal/term/agentdelta.go; the Preferences mode words
     moved to web/agent-prefs.js, re-exported).
+
+- **D337 — A decided plan's card lists its lines as one aligned table of
+  elements** (2026-12-15; the owner, on the card in his screenshots: "The X
+  of X changes applied element - Change the sentence rendering to actual ui
+  elements, like + apps/pit [template-icon] Starter [yours]; Applied;
+  Rendered in some coherently aligned table").
+  - **What it was.** Ten numbered sentences of xbind's ("Create the tile
+    apps/faktury from the template Starter (starter) — yours ✓ applied"),
+    the outcome trailing each wherever the sentence ended — two lines a
+    line at 443 px, the status at a different x on every one.
+  - **What it is.** One grid for the whole list (each line a subgrid row):
+    its number, the action's glyph (plus: a tile; the page's tile agent
+    glyph: a start; link: a binding), the tile, the details as elements of
+    their own, the status — a glyph and a short word in its tone
+    ("Applied", "Failed", "Not applied", "Skipped", "Left out", "Sent to an
+    admin", "Lapsed", "Cancelled", "Waiting", "Needs an admin", "Can’t be
+    applied": the card's words before, cut at their " — ") — in a column
+    of its own, at one x. What a status means beyond its word (what it
+    waits for, "never applied", xbind's sentence for a wait held, its
+    reason, "changed by your person") is a line under the details.
+    tile.create: the path, the template's glyph and its title, a chip for
+    whose ("yours", "org <id>"); agent.start: the path, the coding agent
+    as the tile agent cards under it show it, "model …", "mode …" when
+    named, "acts without asking" / "asks before acting"; binding.set /
+    .remove: the component, the slot, an arrow (an "unbind" chip), the
+    provider(s), the role when xbind's wait names one. Any other kind, a
+    binding with a route or an added provider, an owner the row doesn't
+    know, a record from before: xbind's sentence across the tile's and the
+    details' columns — never a guessed part, never a line dropped.
+  - **Where the parts come from.** xbind's own record of each line, kept by
+    the backend at the decision (ws_tools_plan.go wsPlanLines; additive on
+    the cards route, API.md): `args` (only the names a row draws, each at
+    most 200 bytes, a list at most 32 — never a brief), `start` (xbind's
+    resolution of an agent.start: provider, providerName, mode, asks,
+    model), `role` and `held` of a wait, and `templateName` — the template's
+    title from xbind's template list, read when the plan is proposed (the
+    list is read then anyway): xbind's item says the title only inside its
+    sentence, and adding it to xbind's `after` would move every pending
+    tile.create line's basis (stale across an upgrade). A plan proposed
+    before this and decided after names its template by its id. The SDK's
+    `ChangeSetItem` gains `Start`.
+  - **Widths.** The table is a container: from 520 px of it (the 666 px
+    dock) the tile is a column of its own (at most 30 % of the table), so
+    a template's name and a coding agent start at one x; narrower (the dock
+    at 432–443 px) the tile and its details flow in one cell and the status
+    keeps its column. A long path breaks inside its column with its full
+    text in a title; nothing scrolls sideways; a status never wraps.
+  - **The app.** A decided plan in the app is the app's own `request` card
+    (drawn from xbind's change set, D233/D318), not the template's native
+    view: AgentCards.swift draws the same rows in a SwiftUI Grid (number,
+    glyph, the tile and its elements flowing as chips, the status at one
+    x; at the accessibility sizes the status goes under the details), each
+    row one accessibility element reading xbind's sentence and the
+    outcome. XbinCore ports the rows (AgentPlanRows.swift), held to the
+    page's planRows by the end-words vectors; the template's title comes
+    from the agent's record (PageCard.templates). The native vocabulary is
+    unchanged.
+  - **Not changed.** The card's head (count, time, the plan's title) and
+    Open; xbin's review of a pending plan (web/bx-agent-changes.js).
