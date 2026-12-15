@@ -689,6 +689,11 @@ async function earlierCards(browser, { check, stamp }) {
     }, 'the plans are decided on their cards', 60000);
     const lines = (q) => q.lines.map((l) => l.result).join(' ');
     check(lines(decided.a) === 'applied' && /^applied (failed|stale)$/.test(lines(decided.b)), `decided: ${one.ref} in full (${decided.a.state}: ${lines(decided.a)}), ${two.ref} in part (${decided.b.state}: ${lines(decided.b)})`);
+    // each line's parts for its row (D337), from this xbind's own record: the path and template it was made from, the
+    // template's title as xbind lists it
+    const l0 = decided.a.lines[0] || {};
+    check((l0.args || {}).path === A && (l0.args || {}).template === 'starter' && typeof l0.templateName === 'string' && l0.templateName.length > 0 && !('brief' in (l0.args || {})),
+      `a decided line keeps its row's parts from xbind's record (${JSON.stringify({ args: l0.args, templateName: l0.templateName })})`);
     // xbin's word of the decision is a turn of its own: let it end
     await f.waitForFunction(() => /Updates from xbin and your tile agents/.test(document.querySelector('.wsp-main').textContent), null, { timeout: 60000 });
     await f.waitForFunction(() => !document.querySelector('bx-chat-composer[busy]'), null, { timeout: 60000 });
@@ -725,6 +730,12 @@ async function earlierCards(browser, { check, stamp }) {
       return rs.map((ref) => { const c = document.querySelector(`.wsc-req[data-ref="${ref}"]`); return { ref, inRow: !!(c && c.closest('.bxc-row')), afterAsk: fol(asked, c), beforeNext: fol(c, next), tail: !!(c && c.closest('.wsp-tail, .wsp-head')) }; });
     }, refs);
     check(placed.every((c) => c.inRow && c.afterAsk && c.beforeNext && !c.tail), `load earlier: each plan's card in the turn that filed it — after the person's request, before their next message (${JSON.stringify(placed)})`);
+    // …its lines a table of elements (D337): the tile, the template's name, the status at one x
+    const prow = await f.evaluate((ref) => [...document.querySelectorAll(`.wsc-req[data-ref="${ref}"] [data-lines] li[data-n]`)].map((li) => ({ shape: li.dataset.shape,
+      tile: li.querySelector('.wsc-ptile')?.textContent.trim(), tpl: li.querySelector('.wsc-ptpl')?.textContent.trim(), st: li.querySelector('.wsc-pst')?.textContent.trim(),
+      x: Math.round(li.querySelector('.wsc-pst')?.getBoundingClientRect().left || -1) })), two.ref);
+    check(prow.length === 2 && prow.every((r) => r.shape === 'parts' && r.tpl) && prow[0].tile === B && prow[1].tile === C && prow[0].st === 'Applied' && /^(Failed|Not applied)$/.test(prow[1].st) && prow[0].x === prow[1].x,
+      `the decided plan's lines as rows: the tile, the template, the status at one x (${JSON.stringify(prow)})`);
 
     // Dismiss: one click; the failure mark goes, the record stays — on the backend, so another reload keeps it
     const before = (await cardsAt(f, [two.ref]))[0];

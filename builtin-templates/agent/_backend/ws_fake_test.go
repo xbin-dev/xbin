@@ -1052,7 +1052,7 @@ func (f *fakeXbin) plan(ctx context.Context, sid, title string, items []xbin.Cha
 		raw, _ := json.Marshal(it.Args)
 		var args map[string]any
 		_ = json.Unmarshal(raw, &args)
-		item := xbin.ChangeSetItem{N: i + 1, Kind: it.Kind, Line: "xbin's line for " + it.Kind}
+		item := xbin.ChangeSetItem{N: i + 1, Kind: it.Kind, Line: "xbin's line for " + it.Kind, Args: raw} // (args as xbind keeps them, D337's rows)
 		for _, k := range []string{"component", "provider", "tile"} {
 			if n, ok := made[str(args[k])]; ok && !hasInt(item.Needs, n) {
 				item.Needs = append(item.Needs, n)
@@ -1086,6 +1086,8 @@ func (f *fakeXbin) plan(ctx context.Context, sid, title string, items []xbin.Cha
 			item.Line = "Start a tile agent in " + str(args["tile"]) + " — Claude Code, in its mode \"default\""
 			if f.tiles[str(args["tile"])] == nil && made[str(args["tile"])] == 0 {
 				item.Blocked = "no such tile"
+			} else { // what it starts, as xbind resolved it (a blocked line has none)
+				item.Start, _ = json.Marshal(map[string]any{"tile": str(args["tile"]), "provider": "claude", "providerName": "Claude Code", "mode": "default", "asks": true, "prompt": str(args["brief"])})
 			}
 		case "binding.set":
 			item.Line = "Bind " + str(args["component"]) + "'s " + str(args["slot"]) + " to " + str(args["provider"])

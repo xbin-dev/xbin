@@ -222,9 +222,38 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsc-mark.wsc-ok > b, .wsc-mark.wsc-ok > bx-icon { color: var(--bx-ok); } .wsc-mark.wsc-bad > b, .wsc-mark.wsc-bad > bx-icon { color: var(--bx-danger); }
 .wsp-upd > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; white-space: normal; } .wsp-upd > summary .wsc-mark { margin-left: 8px; }
 .wsp-uline { white-space: pre-wrap; overflow-wrap: anywhere; } .wsp-uline .wsc-mark { margin-left: 8px; }
-.wsc-lines { margin: 2px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 2px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
-.wsc-lines .wsc-ltext { overflow-wrap: anywhere; }
-.wsc-lines .wsc-picked { color: var(--bx-muted); font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); }
+/* a decided plan's lines (D337): one grid for the list — number, action, tile, details, status — each line a row of it
+   (a subgrid), so the details and every status sit at one x however a row wraps; xbind's sentence, for a line without
+   parts, across the tile's and the details' columns; what a status means beyond its word, a line under them */
+.wsc-ptabw { container: wsc-ptab / inline-size; margin-top: 2px; }
+.wsc-ptab { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
+  column-gap: 8px; row-gap: 4px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+.wsc-ptab > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; row-gap: 2px; min-width: 0; }
+.wsc-pn { color: var(--bx-muted); font-variant-numeric: tabular-nums; text-align: right; }
+.wsc-pact { display: inline-flex; color: var(--bx-muted); }
+/* narrow (the dock): the tile and its details flow in one cell; wide: each in a column of its own, the tile's at most
+   30 % of the table */
+.wsc-pmain { grid-column: 3 / -2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; }
+.wsc-pwhat { display: contents; }
+@container wsc-ptab (min-width: 520px) {
+  .wsc-ptab { grid-template-columns: max-content max-content max-content minmax(0, 1fr) max-content; }
+  .wsc-pmain { display: contents; }
+  .wsc-pwhat { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; }
+  .wsc-ptile { max-width: 30cqw; }
+}
+.wsc-ptile { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.wsc-ptpl { display: inline-flex; align-items: baseline; gap: 4px; }
+.wsc-ptpl > bx-icon, .wsc-pst > bx-icon, .wsc-parrow > bx-icon { align-self: center; color: var(--bx-muted); }
+.wsc-pslot { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); overflow-wrap: anywhere; min-width: 0; }
+.wsc-parrow { display: inline-flex; }
+.wsc-pprov { overflow-wrap: anywhere; min-width: 0; }
+.wsc-ptext { grid-column: 3 / -2; overflow-wrap: anywhere; min-width: 0; }
+.wsc-ptab .wsc-chip { min-height: 0; padding: 0 5px; white-space: normal; overflow-wrap: anywhere; }
+.wsc-pst { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; color: var(--bx-muted); font-weight: 600; }
+.wsc-pst.wsc-ok, .wsc-pst.wsc-ok > bx-icon { color: var(--bx-ok); } .wsc-pst.wsc-warn, .wsc-pst.wsc-warn > bx-icon { color: var(--bx-warn); }
+.wsc-pst.wsc-bad, .wsc-pst.wsc-bad > bx-icon { color: var(--bx-danger); }
+.wsc-psub { grid-column: 3 / -2; color: var(--bx-muted); overflow-wrap: anywhere; min-width: 0; }
+.wsc-psub.wsc-bad { color: var(--bx-danger); } .wsc-psub.wsc-warn { color: var(--bx-warn); }
 .bxc-host:has(.wsc-open-fail) { box-shadow: inset 2px 0 0 var(--bx-danger); }
 .wsc-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
 .bx .wsc-open { display: inline-flex; gap: 4px; align-items: center; }

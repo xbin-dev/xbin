@@ -492,6 +492,11 @@ type ChangeSetItem struct {
 	Args     json.RawMessage `json:"args,omitempty"`
 	Picked   bool            `json:"picked,omitempty"`
 	Proposed json.RawMessage `json:"proposed,omitempty"`
+	// Start: what an agent.start line starts, as xbind resolved it — {tile,
+	// provider, providerName, mode, asks, model, …}, a start request's
+	// preview.session (docs/protocol/delegation.md §Plans). Absent where the
+	// agent reads only a line's flags (an admin's or a blocked line).
+	Start json.RawMessage `json:"start,omitempty"`
 }
 
 // ChangeSetWait is what a plan's waiting line waits for: Tile to provide

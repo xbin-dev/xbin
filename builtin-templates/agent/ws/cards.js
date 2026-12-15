@@ -20,6 +20,7 @@
 // asking (the backend decides) is it "Start".
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { agentCard, requestCard, briefCard, refusalCard, possessive, failureLines, W } from './words.js';
+import { planTable } from './plan-table.js';
 
 const icon = (name, label) => (name ? html`<bx-icon name=${name} aria-hidden=${label ? nothing : 'true'} label=${label || nothing}></bx-icon>` : nothing);
 
@@ -115,10 +116,7 @@ function requestView(q, act, k = 'ws:req:' + q.id) {
     <div class="wsc-row"><span class="wsc-name">${icon(w.waits ? 'shield' : w.glyph)}<b>${head}</b></span>${w.line ? html`<span class="wsc-muted">${w.line}</span>` : nothing}</div>
     <div class="wsc-what"><span class="wsc-quote" title="the agent’s words">${w.what}</span>${w.tile && !w.what.includes(w.tile) ? html` — <b>${w.tile}</b>` : nothing}</div>
     ${w.result ? html`<div class="wsc-line">${w.result}</div>` : nothing}
-    ${w.lines && w.lines.length ? html`<ol class="wsc-lines" data-lines>${w.lines.map((l) => html`<li data-n=${l.n} data-result=${l.result}>
-      <span class="wsc-ltext">${l.text}</span> <span class="wsc-st ${l.tone ? 'wsc-' + l.tone : ''}">${icon(l.glyph)}${l.word}</span>
-      ${l.picked ? html`<div class="wsc-picked" data-picked>${l.picked}</div>` : nothing}
-      ${l.note ? html`<div class="wsc-err">${l.note}</div>` : nothing}</li>`)}</ol>` : nothing}
+    ${w.lines && w.lines.length ? planTable(q) : nothing}
     ${w.todo ? html`<div class="wsc-line wsc-wrap" data-todo>${w.todo}</div>` : nothing}
     ${local ? html`<div class="wsc-line">Start it from the brief.</div>` : nothing}
     ${btn === W.retryMarker ? html`<div class="wsc-btns">${marker(act, btn, () => act.openNeeds(), act.offline, 'retry')}</div>`
