@@ -21,6 +21,9 @@ final class AgentScreenModel {
     /// The loaded window of the transcript, row by row, and the session's facts.
     let rows = AgentRows()
     var providers: [AgentProvider] = []
+    /// What the person's new sessions start with (`GET /agent/prefs`; nil:
+    /// none read — a session starts as its provider's).
+    var startPrefs: AgentStartPrefs?
     var history: [HistoryEntry] = []
     var error: String?
     /// The session's live events can't be followed (their stream won't
@@ -118,12 +121,19 @@ final class AgentScreenModel {
         review = ReviewRequest(set: set, index: index)
     }
     var provider: AgentProvider? { providers.first { $0.id == providerID } }
+    /// What the launcher offers (D340): the coding agents the person didn't
+    /// hide, their default first. A session already running, or a past one
+    /// resumed, is unaffected.
+    var offered: [AgentProvider] { AgentOffer.offered(providers, defaultID: startPrefs?.harness ?? "") }
+    var hiddenNames: [String] { AgentOffer.hiddenNames(providers) }
     var state: AgentSessionState? { rows.loaded ? rows.state : nil }
     var ended: Bool { rows.ended }
 
     func load() async {
         do {
+            async let prefs = client.prefs()
             providers = try await client.providers()
+            startPrefs = await prefs
             if let id = sessionID {
                 let snap = try await client.session(id)
                 cwd = snap.session.cwd
@@ -137,8 +147,9 @@ final class AgentScreenModel {
                 // Eager: the session exists before the first prompt, so the
                 // pickers and slash commands load while the user types (§13)
                 // — never for a launcher the workspace agent's view opened.
-                if AgentLaunch.startsAtOnce(providers: providers.count, openedByAgentView: openedByAgentView) {
-                    await create(provider: providers[0].id)
+                let offer = offered
+                if AgentLaunch.startsAtOnce(providers: offer.count, openedByAgentView: openedByAgentView) {
+                    await create(provider: offer[0].id)
                 }
             }
         } catch {
@@ -146,12 +157,23 @@ final class AgentScreenModel {
         }
     }
 
+    /// The launcher's offer again (a change in Settings → Coding agents, D340).
+    func reloadOffer() async {
+        async let p: [AgentProvider]? = try? await client.providers()
+        async let sp: AgentStartPrefs? = client.prefs()
+        if let list = await p { providers = list }
+        startPrefs = await sp
+    }
+
     func create(provider: String, resume: String? = nil) async {
         guard let cwd, !starting else { return }
         starting = true
         defer { starting = false }
         do {
-            let info = try await client.create(CreateAgentSession(cwd: cwd, provider: provider, resume: resume))
+            // the person's saved mode, model and settings for it (D229; never on a resume, never a bypass mode)
+            let req = providers.first { $0.id == provider }.map { AgentOffer.create(cwd: cwd, provider: $0, prefs: startPrefs, resume: resume) }
+                ?? CreateAgentSession(cwd: cwd, provider: provider, resume: resume)
+            let info = try await client.create(req)
             providerID = provider
             homeIsFresh = info.homeIsFresh
             // What the workspace agent's view suggested goes with the person
@@ -1013,14 +1035,17 @@ struct AgentLauncher: View {
                 Section { AgentSuggestedDraft(model: model, showsText: true).listRowInsets(EdgeInsets()) }
             }
             Section("Start") {
-                ForEach(model.providers) { p in
+                ForEach(model.offered) { p in
                     Button {
                         Task { await model.create(provider: p.id) }
                     } label: {
                         Label { Text(verbatim: p.name) } icon: { Image(systemName: XbinGlyphs.symbol("agent")) }
                     }
                     .disabled(model.starting || model.cwd == nil)
+                    .accessibilityIdentifier("agent-start:\(p.id)")
                 }
+                // the ones the person hid (D340): named, and the way to the setting
+                HiddenAgentsLine(names: model.hiddenNames, allHidden: model.offered.isEmpty)
             }
             if !model.history.isEmpty {
                 Section("Resume") {
@@ -1055,6 +1080,7 @@ struct AgentLauncher: View {
             }
         }
         .overlay { if model.starting { ProgressView() } }
+        .onChange(of: model.workspace.codingAgentsChanged) { _, _ in Task { await model.reloadOffer() } }
     }
 }
 

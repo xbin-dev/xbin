@@ -178,6 +178,7 @@ public enum SignInOutcome: Sendable, Equatable {
 
 public struct SignInFailure: Error, Sendable, Equatable {
     public var words: String
+    public init(words: String) { self.words = words }
 }
 
 /// The Sign-ins screen's words — the web's (web/agent-signin-list.js,

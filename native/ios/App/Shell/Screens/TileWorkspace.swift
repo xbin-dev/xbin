@@ -66,6 +66,8 @@ final class TileWorkspaceModel: SessionTabHost {
     /// Each view's own title (a shell's OSC title, an agent's), by tab.
     private(set) var titles: [String: String] = [:]
     private(set) var providers: [AgentProvider] = []
+    /// What the person's new sessions start with (`GET /agent/prefs`).
+    private(set) var startPrefs: AgentStartPrefs?
     private(set) var history: [HistoryEntry] = []
     private(set) var env: TermEnvState?
     private(set) var vmPref = false
@@ -118,7 +120,18 @@ final class TileWorkspaceModel: SessionTabHost {
         async let v: Bool = loadVMPref()
         async let d: Void = deploy.load()
         async let r: Void = prs.load()
+        async let sp: AgentStartPrefs? = workspace.agents.prefs()
         (providers, history, env, vmPref, _, _) = await (p, h, e, v, d, r)
+        startPrefs = await sp
+    }
+
+    /// The offer again (a change in Settings → Coding agents, D340): the
+    /// providers, with what the person hid, and their preferences.
+    func reloadOffer() async {
+        async let p: [AgentProvider]? = try? await workspace.agents.providers()
+        async let sp: AgentStartPrefs? = workspace.agents.prefs()
+        if let list = await p { providers = list }
+        startPrefs = await sp
     }
 
     private func loadEnv() async -> TermEnvState? {
@@ -254,8 +267,13 @@ final class TileWorkspaceModel: SessionTabHost {
 
     var wantVM: Bool { TileLauncher.wantVM(pref: vmPref, status: env?.vm) }
 
+    /// The coding agents the person hid (D340): left out of the launcher's
+    /// boxes, named on its line to Settings.
+    var hiddenNames: [String] { AgentOffer.hiddenNames(providers) }
+
     var launcher: TileLauncher {
-        TileLauncher(tile: tile, providers: providers.map { ($0.id, $0.name) },
+        // what the launcher offers: the ones the person didn't hide, their default first
+        TileLauncher(tile: tile, providers: AgentOffer.offered(providers, defaultID: startPrefs?.harness ?? "").map { ($0.id, $0.name) },
                      history: history.filter { $0.cwd.isEmpty || $0.cwd == tile }.map {
                          TileLauncher.Past(id: $0.id, provider: $0.provider, name: $0.name, preview: $0.preview, turns: $0.turns,
                                            ended: $0.ended, loadable: $0.loadable)
@@ -278,8 +296,10 @@ final class TileWorkspaceModel: SessionTabHost {
         problem = nil
         defer { starting = false }
         do {
-            let info = try await workspace.agents.create(CreateAgentSession(cwd: tile, provider: provider, vm: wantVM ? true : nil,
-                                                                            resume: resume))
+            // the person's saved mode, model and settings for it (D229; never on a resume, never a bypass mode)
+            let req = providers.first { $0.id == provider }.map { AgentOffer.create(cwd: tile, provider: $0, prefs: startPrefs, vm: wantVM ? true : nil, resume: resume) }
+                ?? CreateAgentSession(cwd: tile, provider: provider, vm: wantVM ? true : nil, resume: resume)
+            let info = try await workspace.agents.create(req)
             select(tabs.open(session: info.id, kind: .agent, provider: provider))
             Task { await workspace.refreshSessions() }
         } catch let e as AgentAPIError {
@@ -638,9 +658,11 @@ private struct SessionLauncherView: View {
                         .accessibilityIdentifier("launch:\(box.id)")
                     }
                 }
-                if l.loadingAgents {
+                if l.loadingAgents, model.hiddenNames.isEmpty {
                     Text("loading agents…").font(.caption).foregroundStyle(.secondary)
                 }
+                // the coding agents the person hid (D340): named, and the way to the setting
+                HiddenAgentsLine(names: model.hiddenNames, allHidden: l.loadingAgents)
                 if let note = model.deploy.launcherInfo?.note {
                     Text(verbatim: note).font(.caption).foregroundStyle(.secondary)
                 }
@@ -685,6 +707,7 @@ private struct SessionLauncherView: View {
             .frame(maxWidth: .infinity)
         }
         .overlay { if model.starting { ProgressView().controlSize(.large) } }
+        .onChange(of: model.workspace.codingAgentsChanged) { _, _ in Task { await model.reloadOffer() } }
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder content: () -> C) -> some View {

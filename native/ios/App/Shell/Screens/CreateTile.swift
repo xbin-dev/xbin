@@ -128,6 +128,9 @@ struct BuildChooser: View {
     @Environment(WorkspaceNav.self) private var nav
     @State private var prompt = ""
     @State private var providers: [AgentProvider] = []
+    /// What the person's new sessions start with (D229/D340): the default
+    /// preselected, its saved mode, model and settings applied.
+    @State private var startPrefs: AgentStartPrefs?
     @State private var provider: String?
     @State private var loaded = false
     @State private var error: String?
@@ -145,14 +148,15 @@ struct BuildChooser: View {
                 Text("An agent builds it in \(tile) — you can watch and steer it as it works.")
             }
             Section("Agent") {
-                if providers.isEmpty {
+                let offer = AgentOffer.offered(providers, defaultID: startPrefs?.harness ?? "")
+                if offer.isEmpty, providers.isEmpty {
                     if loaded {
                         Text("No agents are set up in this workspace.").foregroundStyle(.secondary)
                     } else {
                         ProgressView()
                     }
                 }
-                ForEach(providers) { p in
+                ForEach(offer) { p in
                     Button { provider = p.id } label: {
                         HStack {
                             Text(verbatim: p.name).foregroundStyle(.primary)
@@ -162,7 +166,10 @@ struct BuildChooser: View {
                     }
                     .tint(.primary) // a choice, not an action
                     .accessibilityAddTraits(provider == p.id ? .isSelected : [])
+                    .accessibilityIdentifier("build-agent:\(p.id)")
                 }
+                // the ones the person hid (D340): named, and the way to the setting
+                HiddenAgentsLine(names: AgentOffer.hiddenNames(providers), allHidden: offer.isEmpty)
             }
             if let error {
                 Section { Label { Text(verbatim: error) } icon: { Image(systemName: XbinGlyphs.symbol("error")) }.foregroundStyle(XbinColor.danger) }
@@ -189,11 +196,25 @@ struct BuildChooser: View {
         }
         .keyboardHideButton()
         .navigationTitle(Text(verbatim: workspace.tile(tile)?.title ?? TileInfo.humanize(tile)))
+        // a change in Settings → Coding agents (D340): the offer again, the pick kept while it is offered
+        .onChange(of: workspace.codingAgentsChanged) { _, _ in
+            Task {
+                async let p: [AgentProvider]? = try? await workspace.agents.providers()
+                async let sp: AgentStartPrefs? = workspace.agents.prefs()
+                if let list = await p { providers = list }
+                startPrefs = await sp
+                let offer = AgentOffer.offered(providers, defaultID: startPrefs?.harness ?? "")
+                if !offer.contains(where: { $0.id == provider }) { provider = offer.first?.id }
+            }
+        }
         .task {
             guard !loaded else { return }
             do {
+                async let prefs = workspace.agents.prefs()
                 providers = try await workspace.agents.providers()
-                provider = provider ?? providers.first?.id
+                startPrefs = await prefs
+                // preselected: the person's default, else the first offered
+                provider = provider ?? AgentOffer.offered(providers, defaultID: startPrefs?.harness ?? "").first?.id
             } catch {
                 self.error = workspace.describe(error)
             }
@@ -209,7 +230,9 @@ struct BuildChooser: View {
         starting = true
         defer { starting = false }
         do {
-            let info = try await workspace.agents.create(CreateAgentSession(cwd: tile, provider: provider))
+            let req = providers.first { $0.id == provider }.map { AgentOffer.create(cwd: tile, provider: $0, prefs: startPrefs) }
+                ?? CreateAgentSession(cwd: tile, provider: provider)
+            let info = try await workspace.agents.create(req)
             workspace.setPendingPrompt(text, session: info.id)
             nav.replace(with: .agent(cwd: tile, session: info.id))
         } catch {

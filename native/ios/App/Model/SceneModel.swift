@@ -14,6 +14,9 @@ final class SceneModel: Identifiable {
     var addRequest: AddRequest?
     var showInbox = false
     var showSettings = false
+    /// The page Settings opens on (a launcher's "Hidden by you" line opens
+    /// Settings → Coding agents, D340); Settings takes it and clears it.
+    var settingsPage: SettingsPage?
     /// The inbox asked for from the agent's own chrome (its shield menu):
     /// presented where that chrome presents — over the agent's sheet when
     /// that is up, where the window's own inbox could not show.
@@ -55,6 +58,12 @@ final class SceneModel: Identifiable {
     }
 
     func nav(for w: WorkspaceModel) -> WorkspaceNav { nav(forID: w.id) }
+
+    /// Opens Settings, on `page` where one is named.
+    func openSettings(_ page: SettingsPage? = nil) {
+        settingsPage = page
+        showSettings = true
+    }
 
     func nav(forID id: String) -> WorkspaceNav {
         if let n = navs[id] { return n }
