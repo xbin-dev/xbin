@@ -35,16 +35,32 @@ import { permView, askView, signinView } from '/vendor/chat/asks.js';
  * top-level block at a time (md.js mdInto) — for text that streams: only
  * the last paragraph re-parses and the rest keep their DOM (a selection
  * survives). The parsed parts are memoized on the block ($memo).
+ *
+ * With `end`, the element is a box of capped height whose text arrives at
+ * its end (a live thought): it is kept at its end as the text grows — as a
+ * transcript is — unless its reader has left the end (awayByWheel,
+ * awayByScroll below, which the element's template listens with).
  */
 class MdLive extends Directive {
   render() { return noChange; }
-  update(part, [text, b]) {
+  update(part, [text, b, end]) {
+    const el = part.element;
     const memo = b ? ((b.$memo ||= Object.create(null)).mdparts ||= {}) : null;
-    mdInto(part.element, text, memo);
+    mdInto(el, text, memo);
+    if (end && !el.bxcAway) el.scrollTop = el.scrollHeight;
     return noChange;
   }
 }
 export const mdLive = directive(MdLive);
+
+// How a capped box that follows its end (mdLive's `end`) learns that its reader left it. The word is the element's
+// own (bxcAway): a new element starts at its end. A wheel up, where there is somewhere to go, lets go at once —
+// before the scroll it causes, so text that arrives in between doesn't take the box back; a scroll by any other
+// means (the bar, a touch, a selection dragged past the edge) lets go when it leaves the end, and one that comes
+// back to the end takes hold again. Our own scroll to the end reads as at the end.
+const END_SLACK = 4; // px short of the end that still count as at it (a fractional line height, a zoomed page)
+const awayByWheel = { passive: true, handleEvent(e) { const el = e.currentTarget; if (e.deltaY < 0 && el.scrollTop > 0) el.bxcAway = true; } };
+const awayByScroll = (e) => { const el = e.currentTarget; el.bxcAway = el.scrollHeight - el.scrollTop - el.clientHeight > END_SLACK; };
 
 const fmtN = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
@@ -119,7 +135,9 @@ export const thoughtTokens = (n) => !(n > 0) ? '' : n < 1000 ? ` · ${n} tokens`
 
 /**
  * thoughtView(b, ctx): the agent thinking — open while it streams (the block
- * is live and a turn runs), then folded to how long it took.
+ * is live and a turn runs), then folded to how long it took. Its text sits
+ * in a box of capped height (css.js): while it streams the box stays at its
+ * end, where the new words are, unless the reader scrolled up in it.
  */
 export function thoughtView(b, ctx) {
   const live = !!b.live && !!ctx.running && !ctx.ended;
@@ -128,7 +146,7 @@ export function thoughtView(b, ctx) {
   const toggle = (e) => { if (e.target.open !== ctx.isOpen(b, 'body', live)) ctx.setOpen(b, 'body', e.target.open, live); };
   return html`<div class="bxc-msg"><details class="bxc-thought" ?open=${open} @toggle=${toggle}>
     <summary><bx-icon class="bxc-cr" name="caret-right"></bx-icon><bx-icon class="bxc-cd" name="caret-down"></bx-icon>${live ? html`<span class="bxc-live">Thinking…</span>` : `${timed ? `Thought for ${took(b.ms || 0)}` : 'Thought'}${thoughtTokens(b.tokens)}`}</summary>
-    ${open ? html`<div class="bxc-md" ${mdLive(b.text, b)}></div>` : nothing}</details></div>`;
+    ${open ? html`<div class="bxc-md" @wheel=${awayByWheel} @scroll=${awayByScroll} ${mdLive(b.text, b, live)}></div>` : nothing}</details></div>`;
 }
 
 /**

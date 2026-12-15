@@ -216,6 +216,18 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 		f.update(map[string]any{"sessionUpdate": acp.UpToolCallUpdate, "toolCallId": "task1", "status": "completed",
 			"content": []map[string]any{{"type": "content", "content": acp.ContentBlock{Type: "text", Text: "`main` is in **main.go**."}}}})
 		f.say("the subagent found it")
+	case strings.HasPrefix(text, "think long"):
+		// a thought of many paragraphs, a line or two each: longer than a client's box for it, and long enough
+		// in time (20 s) for a test to watch it grow — one that has seen enough cancels the turn
+		for i := 0; i < 200; i++ {
+			if cancelled(cancel) {
+				return
+			}
+			f.update(map[string]any{"sessionUpdate": acp.UpThoughtChunk, "content": acp.ContentBlock{Type: "text",
+				Text: fmt.Sprintf("Step %d: weighing what this changes, and what would have to be true for it to hold.\n\n", i)}})
+			f.sleep(100 * time.Millisecond)
+		}
+		f.say("thought long about it")
 	case strings.HasPrefix(text, "think"):
 		for i := 0; i < 6; i++ {
 			if cancelled(cancel) {

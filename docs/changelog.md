@@ -10,6 +10,17 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-15
+
+- chat kit: **a thought that streams stays at its end.** A thought's text
+  sits in a box of capped height; while it streamed, the box stayed where
+  it was and the new words arrived out of view. It now follows them — in
+  the Agent tab, the agent template's chat and the workspace agent's page
+  (`/vendor/chat/views.js` `thoughtView`) — until its reader scrolls up in
+  it, and again once they are back at its end. A finished thought a person
+  opens still starts at its top. `sdk/acp/acptest`: a `think long…` script
+  (a thought of many paragraphs, 100 ms apart; cancel ends it).
+
 ## 2026-12-14
 
 - delegation, workspace agent: **a tile agent whose turn failed on
