@@ -139,6 +139,8 @@ export function testApi(f) {
     get handoff() { return f._handoff ? { draft: f._handoff.draft } : null; }, // a new session's launcher asked for: open({session: "new", draft})
     get notOffered() { return notOffered(f.src).map((p) => ({ id: p.id, why: p.unavailable })); }, // the harnesses the tile's rules keep out, and why (D229)
     launcherItems() { return launcherItems(f).map((it) => it.label || it.kind || (it.kind === 'sep' ? '—' : '')); },
+    // the + menu's "Hidden by you" submenu (D340): its items' words, or null
+    hiddenItems() { const h = launcherItems(f).find((it) => it.items && it.icon === 'eye-slash'); return h ? h.items.map((it) => it.label || it.kind) : null; },
     closeTab(i) { f._closeTerm(i | 0); },
     get dialog() { return f._dialog?.spec ?? null; },
     // the window's open menu (a panel's More, a chip's): its items' words, or null; closeMenu() shuts it

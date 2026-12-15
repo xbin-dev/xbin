@@ -62,6 +62,8 @@ import { queueURL, stop, takeBack } from '/vendor/agent-queue.js';
 import { agentPrefs } from '/vendor/agent-prefs.js';
 import '/vendor/agent-signin.js';
 import { signinChip, savedHint, homeLoginNote } from '/vendor/agent-signins.js';
+import { splitHidden, onPrefsChanged } from '/vendor/harness-hidden.js';
+import { hiddenLine } from '/vendor/harness-hidden-line.js';
 
 // localStorage: the trust question a person answered "Start without my sign-in" on a tile — kept so the card
 // doesn't ask at every start; a question that changed (another owner, someone new) is asked again
@@ -151,6 +153,7 @@ export class BxAgent extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this._off = onEvent((e) => this._live(e));
+    this._offPrefs = onPrefsChanged(() => this.requestUpdate()); // the person changed what they are offered (D340)
     document.addEventListener('visibilitychange', this._onVisible);
     // a hidden tab folds but does not render (shouldUpdate); shown, it catches up
     this._hostRO = new ResizeObserver(() => { if (this._stale && !this._hidden()) this.requestUpdate(); });
@@ -163,7 +166,7 @@ export class BxAgent extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._off?.();
+    this._off?.(); this._offPrefs?.();
     document.removeEventListener('visibilitychange', this._onVisible);
     clearInterval(this._poll); this._poll = null;
     this._win.detach();
@@ -260,7 +263,8 @@ export class BxAgent extends LitElement {
       if (!ps.length || this._provider || this.session) return;
       await agentPrefs().load();
       if (this._provider || this.session) return; // chosen meanwhile
-      const p = ps.find((x) => x.id === agentPrefs().harness) || ps[0];
+      const shown = splitHidden(ps).shown; // never a coding agent the person hid (D340), while another is offered
+      const p = shown.find((x) => x.id === agentPrefs().harness) || shown[0] || ps[0];
       this._provider = p.id; this._mode = p.defaultMode || '';
     } catch { /* offline; the composer still shows */ }
   }
@@ -828,6 +832,7 @@ export class BxAgent extends LitElement {
             @bx-signins-changed=${() => { this._providersP = this._loadProviders(); }}></bx-agent-signin>` : nothing}
         </div>
         ${this._trustNeed() ? this._trustCard(this._trustNeed()) : lg ? this._signin(lg) : this._signedNote ? html`<div class="status signed"><bx-icon name="ok"></bx-icon>${this._signedNote}</div>` : nothing}
+        ${this.session || this.provider || this.history || this.restarting ? nothing : hiddenLine(splitHidden(this._providers || [], this._provider).hidden, (p) => this._picked('provider', p.id))}
         <bx-chat-composer .draft=${this._draft} .fit=${this} .commands=${this._commands()} .queue=${queue}
           .xbinCommands=${xbinOffer(this)} noun="session" agentName=${this._provName()} @bx-chat-command=${(e) => runXbin(this, e.detail)}
           .pickers=${this._pickers()} .unavailable=${this.session || this.provider || this.restarting ? [] : this._notOffered.map((p) => ({ id: p.id, name: p.name, reason: p.unavailable }))}
@@ -856,7 +861,7 @@ export class BxAgent extends LitElement {
       const ps = this._providers || [];
       const prov = ps.find((p) => p.id === this._provider);
       return [
-        { id: 'provider', title: 'provider', value: this._provider, options: ps.length ? ps.map((p) => ({ value: p.id, name: p.name })) : [{ value: '', name: 'loading…' }] },
+        { id: 'provider', title: 'provider', value: this._provider, options: ps.length ? splitHidden(ps, this._provider).shown.map((p) => ({ value: p.id, name: p.name })) : [{ value: '', name: 'loading…' }] },
         prov?.modes?.length ? { id: 'start-mode', title: 'mode', value: this._curMode(), options: prov.modes.map((m) => ({ value: m.id, name: `${m.name}${m.explicit ? ' (caution)' : ''}` })) } : null,
         // what its model calls would run on (D226; GET /agent/providers' llm) —
         // and, where both the person's own sign-in and the workspace's LLM

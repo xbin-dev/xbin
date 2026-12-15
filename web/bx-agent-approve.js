@@ -62,6 +62,8 @@ import { agentStore } from '/vendor/agent-chrome-store.js';
 import '/vendor/agent-signin.js';
 import { uncovered, onUnsettled } from '/vendor/agent-armed.js';
 import { trustWords, offerWords } from '/vendor/agent-signins.js';
+import { agentPrefs } from '/vendor/agent-prefs.js';
+import { isHidden, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
 import { homeRow, homeBody, homeQuestion } from '/vendor/agent-home-line.js';
 import { NOTE, noteOf } from '/vendor/agent-decide-words.js';
 import { pickOf, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT, allowBase, signinWith } from '/vendor/agent-start-words.js';
@@ -163,6 +165,14 @@ export const signinRow = (r, ticks = null) => {
  * guard, set, rearm} — rearm: what Start sends changed under it, so it
  * waits again. null draws it read-only (a decided plan's results).
  */
+// a picker's options; the coding-agent picker's agents the person hid (D340) under "Hidden by you" — the one picked stays where it is
+const pickOptions = (pk) => {
+  const opt = (o) => html`<option value=${o.value} ?selected=${o.value === pk.value}>${o.label}</option>`;
+  if (pk.id !== 'harness') return pk.options.map(opt);
+  const hid = pk.options.filter((o) => o.value !== pk.value && isHidden({ id: o.value }));
+  return html`${pk.options.filter((o) => !hid.includes(o)).map(opt)}${hid.length ? html`<optgroup label=${HIDDEN.fold} data-hidden-by-you>${hid.map(opt)}</optgroup>` : nothing}`;
+};
+
 const signinWithRow = (r, ticks) => {
   const o = offerWords(r.signin), t = ticks || {};
   const w = r.signin.trust && !t.without ? trustWords(r.signin.trust, r.signin.name, '', !!t.all) : null;
@@ -321,8 +331,11 @@ export class BxAgentApprove extends LitElement {
     super.connectedCallback();
     this._unsub = this.store.subscribe(() => this.requestUpdate()); // the switches, as they turn
     this._offSettle = onUnsettled(() => this._arm()); // back in front of the person (their attention, the dock opening): Allow waits again
+    // the coding agents the person hid (D340) go under "Hidden by you" in the start's picker: their preferences, read once a page
+    agentPrefs().load().then(() => this.requestUpdate());
+    this._offPrefs = onPrefsChanged(() => this.requestUpdate());
   }
-  disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this._timer); if (this._unsub) this._unsub(); this._offSettle?.(); this._offSettle = null; }
+  disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this._timer); if (this._unsub) this._unsub(); this._offSettle?.(); this._offSettle = null; this._offPrefs?.(); }
 
   /** stopped: why nothing can be allowed now ('' when it can) — xbind's 409, else the state. */
   get stopped() { return this._stopped || stopRefusal(this.store.state); }
@@ -512,7 +525,7 @@ export class BxAgentApprove extends LitElement {
         ${v && v.pickers.length ? v.pickers.map((pk) => html`<dt><label for=${`pick-${pk.id}`}>${pk.label}</label></dt><dd class="pick" data-pick=${pk.id}>
             ${/* a new select for new options: one whose options are swapped under it keeps the old (dirty) selection, and
                  showed a blank mode after the coding agent changed (the approvalsUx pass) */ ''}${keyed(`${pk.id}:${pk.options.map((o) => o.value).join('\n')}`, html`<select id=${`pick-${pk.id}`} data-select=${pk.id} .value=${pk.value} @change=${(e) => set(pk.id, e.target.value)}>
-              ${pk.options.map((o) => html`<option value=${o.value} ?selected=${o.value === pk.value}>${o.label}</option>`)}</select>`)}
+              ${pickOptions(pk)}</select>`)}
             ${pk.from ? html`<span class="small from" data-from=${pk.id}>${pk.from}</span>` : nothing}
             ${pk.id === 'mode' ? html`<span class="chips"><span class="chip" data-mode-chip>${v.modeChip}</span></span>${v.fact ? html`<span class="small" data-mode-fact>${v.fact}</span>` : nothing}` : nothing}
             ${pk.note ? html`<span class="small muted">${pk.note}</span>` : nothing}

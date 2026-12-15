@@ -112,6 +112,10 @@ export function agentTestApi(a) {
     get usage() { const u = usageBadge(a._tx.st.usage); return u ? { text: a.renderRoot?.querySelector('.bxc-usage')?.textContent.trim() || '', pct: u.pct, tone: u.tone, title: u.title } : null; },
     // the harnesses the tile's rules keep out of the chooser, each with why (D229), as the chooser lists them
     get notOffered() { return [...(a.renderRoot?.querySelectorAll('.bxc-unavailable li') || [])].map((li) => ({ id: li.dataset.unavailable, text: li.textContent.replace(/\s+/g, ' ').trim() })); },
+    // the coding agents the person hid (D340): the chooser's own (its provider picker's values) and its "Hidden by you" line's
+    get providerChoices() { return [...(a.renderRoot?.querySelectorAll('[data-picker="provider"] select option') || [])].map((o) => o.value); },
+    get hiddenByYou() { return [...(a.renderRoot?.querySelectorAll('.bx-hidden-line button[data-provider]') || [])].map((b) => b.dataset.provider); },
+    get provider() { return a._provider || a.provider || ''; },
     // files staged in the message box for the next message, and how to stage some (name, text, mime)
     get staged() { return composerOf(a)?.files || []; },
     attach(files) { composerOf(a)?.addFiles(files.map((f) => new File([f.text ?? ''], f.name, { type: f.mime || 'text/plain' }))); },

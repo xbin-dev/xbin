@@ -17,7 +17,9 @@
  * the small menu it always had, built from the same section elements.
  *
  *   followSettings(shell)  start: the font size from the prefs, the grid
- *                          scale's zoom hint, Esc for the small menu → stop
+ *                          scale's zoom hint, Esc for the small menu, the
+ *                          window event bx-open-settings {section} (xbind's
+ *                          chrome asking for a section: taken, cancelled) → stop
  *   settingsChip(shell)    the chip
  *   settingsLayer(shell)   the window (or the small menu), in the top bar
  *   openSettings(shell, section?)  open it, on a section when one is named;
@@ -129,10 +131,16 @@ export function followSettings(shell) {
     if (e.key === 'Escape' && !e.defaultPrevented && shell._settingsOpen && shell._settingsWin === false) { e.preventDefault(); closeSettings(shell); }
   };
   const onWheel = (e) => { if (e.ctrlKey) zoomTip(shell); };
+  // xbind's chrome asks for a section (a launcher's "Coding agents settings", D340): the window, on it
+  const onAsk = (e) => { const id = e.detail && e.detail.section; if (typeof id !== 'string' || !id) return; e.preventDefault(); openSettings(shell, id); };
   window.addEventListener('resize', onResize);
   window.addEventListener('keydown', onKey);
   window.addEventListener('wheel', onWheel, { passive: true });
-  return () => { window.removeEventListener('resize', onResize); window.removeEventListener('keydown', onKey); window.removeEventListener('wheel', onWheel); };
+  window.addEventListener('bx-open-settings', onAsk);
+  return () => {
+    window.removeEventListener('resize', onResize); window.removeEventListener('keydown', onKey); window.removeEventListener('wheel', onWheel);
+    window.removeEventListener('bx-open-settings', onAsk);
+  };
 }
 
 // ---- the window's module: imported once; false — an older xbind, the small menu ----

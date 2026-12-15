@@ -12,7 +12,10 @@
  * sessions on the tile start in one — a per-user, per-tile choice
  * (wantVM) that the title bar's ⧉ VM toggle updates too. The tile-wide live
  * reload state (frame-deploy.js) loads with the rest of the tile state, and
- * the chooser leads with its banner while live reload is paused.
+ * the chooser leads with its banner while live reload is paused. A coding
+ * agent the person hid (Shown to me off, D340: harness-hidden.js) is left
+ * out of the cards and the menu, under one "Hidden by you" fold — which
+ * still starts it, and leads to the setting.
  */
 import { html, css, nothing } from 'lit';
 import { uid, makeStore } from '/vendor/term-sessions.js';
@@ -21,8 +24,11 @@ import { agentPrefs } from '/vendor/agent-prefs.js';
 import { loadDeployIfShown, launchBanner, launchTarget, targetQuery, targetRefused } from '/vendor/frame-deploy.js';
 import { mountedFrames } from '/vendor/events-socket.js';
 import { plainDraft, DRAFT_FROM } from '/vendor/agent-chrome-words.js';
+import { splitHidden, openHarnessSettings, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
 
 const prefs = makeStore();
+// the person changed what they are offered (the settings window's Coding agents): every launcher draws again
+onPrefsChanged(() => { for (const f of mountedFrames) f.requestUpdate?.(); });
 
 // The agent providers offered in a tile's launcher (id,name,login,modes,…):
 // the harnesses the tile's orgs and the workspace allow there (?cwd=, D229;
@@ -180,16 +186,19 @@ export function handoff(f) {
   const h = f._handoff;
   if (!h) return nothing;
   const provs = f._providers || [];
+  const { shown, hidden } = splitHidden(provs);
   const pick = (p) => { f._handoff = null; f._startKind('agent', p.id, { draft: h.draft }); };
+  const cardOf = (p) => html`<button class="lcard" data-provider=${p.id} @click=${() => pick(p)}><span class="lname"><bx-icon name="agent"></bx-icon>${p.name}</span><span class="lsub">coding agent${llmHint(p) ? ` · ${llmHint(p)}` : ''}</span></button>`;
   return html`<div class="launcher lhandoff" role="dialog" aria-label=${`A new session of ${f.src}'s own agent`} data-handoff>
     <div class="lhead">A new session of ${f.src}’s own agent</div>
     ${h.draft ? html`<div class="ldraft"><div class="lsub" data-draft-from><b>${DRAFT_FROM.label}.</b> ${DRAFT_FROM.text}</div>
       <div class="ltext" data-draft>${h.draft}</div></div>` : html`<div class="lsub">Pick a coding agent: its session starts, and waits for your first message.</div>`}
     <div class="lcards">
       ${!f._providers ? html`<span class="lsub">loading agents…</span>` : provs.length
-        ? provs.map((p) => html`<button class="lcard" data-provider=${p.id} @click=${() => pick(p)}><span class="lname"><bx-icon name="agent"></bx-icon>${p.name}</span><span class="lsub">coding agent${llmHint(p) ? ` · ${llmHint(p)}` : ''}</span></button>`)
+        ? shown.map(cardOf)
         : html`<span class="lsub">No coding agent is offered on this tile.</span>`}
     </div>
+    ${hiddenFold(hidden, cardOf)}
     <button class="lresume" data-handoff-cancel @click=${() => { f._handoff = null; }}>Not now</button>
   </div>`;
 }
@@ -258,13 +267,18 @@ export function launcherItems(f) {
   const label = (k) => (k.kind === 'shell' ? 'Bash' : (provs.find((p) => p.id === k.provider)?.name || k.provider || 'Agent'));
   const start = (k) => (k.kind === 'shell' ? f._startKind('shell') : f._startKind('agent', k.provider));
   const items = [];
+  const { shown, hidden } = splitHidden(provs);
   const last = lastKind();
-  if (last && (last.kind === 'shell' || provs.some((p) => p.id === last.provider))) {
+  if (last && (last.kind === 'shell' || shown.some((p) => p.id === last.provider))) {
     items.push({ label: `${label(last)}  ·  last`, icon: 'refresh', action: () => start(last) });
     items.push({ kind: 'sep' });
   }
   items.push({ label: 'Bash', icon: 'terminal', action: () => f._startKind('shell') });
-  for (const p of provs) items.push({ label: p.name, icon: 'agent', action: () => f._startKind('agent', p.id) });
+  for (const p of shown) items.push({ label: p.name, icon: 'agent', action: () => f._startKind('agent', p.id) });
+  if (hidden.length) {
+    items.push({ label: HIDDEN.fold, icon: 'eye-slash', hint: `${hidden.length}`, items: [...hidden.map((p) => ({ label: p.name, icon: 'agent', action: () => f._startKind('agent', p.id) })),
+      { kind: 'sep' }, { label: HIDDEN.settings, icon: 'settings', action: () => openHarnessSettings() }] });
+  }
   const recent = (f._history || []).slice(0, 8);
   if (recent.length) {
     items.push({ kind: 'sep' });
@@ -278,11 +292,13 @@ export function launcherItems(f) {
 // where VMs can run, the switch for starting them in a VM sandbox.
 export function launcher(f) {
   const provs = f._providers || [];
+  const { shown, hidden } = splitHidden(provs);
   const vm = wantVM(f);
-  const card = (label, sub, onClick, icon) => html`<button class="lcard" @click=${onClick}>
+  const card = (label, sub, onClick, icon, id) => html`<button class="lcard" data-provider=${id || nothing} @click=${onClick}>
     <span class="lname">${icon ? html`<bx-icon name=${icon}></bx-icon>` : nothing}${label}</span>${sub ? html`<span class="lsub">${sub}</span>` : nothing}</button>`;
   const recent = (f._history || []).slice(0, 8);
   const target = launchTarget(f) ? ` ${launchTarget(f)}` : ''; // what a new session calls (10-ux §2.7); '' in the zero state
+  const agentCard = (p) => card(p.name, (vm ? 'coding agent, in a VM' : 'coding agent') + target + (llmHint(p) ? ` · ${llmHint(p)}` : ''), () => f._startKind('agent', p.id), 'agent', p.id);
   return html`<div class="launcher">
     <div class="lhead">Start a session in ${f.src}</div>
     ${f._envOld && f._envAuto ? html`<div class="lbase auto">
@@ -298,9 +314,10 @@ export function launcher(f) {
     <div class="lcards">
       ${card('Bash', (vm ? 'a shell in a VM sandbox' : 'a shell in the sandbox') + target, () => f._startKind('shell'), 'terminal')}
       ${provs.length
-        ? provs.map((p) => card(p.name, (vm ? 'coding agent, in a VM' : 'coding agent') + target + (llmHint(p) ? ` · ${llmHint(p)}` : ''), () => f._startKind('agent', p.id), 'agent'))
+        ? shown.map((p) => agentCard(p))
         : html`<span class="lsub">loading agents…</span>`}
     </div>
+    ${hiddenFold(hidden, agentCard)}
     ${notOffered(f.src).length ? html`<div class="lnot" role="note">
       ${notOffered(f.src).map((p) => html`<div><b>${p.name}</b> isn’t offered here: ${p.unavailable}</div>`)}
     </div>` : nothing}
@@ -318,6 +335,15 @@ export function launcher(f) {
       </div>`)}
     </div>` : nothing}
   </div>`;
+}
+
+// hiddenFold(hidden, cardOf): the coding agents the person hid (D340), folded under "Hidden by you": each
+// still starts from its card, and the fold leads to the setting
+function hiddenFold(hidden, cardOf) {
+  if (!hidden.length) return nothing;
+  return html`<details class="lhidden" data-hidden-by-you><summary title=${HIDDEN.title}><bx-icon name="eye-slash"></bx-icon>${HIDDEN.fold}<span class="lcount">${hidden.length}</span></summary>
+    <div class="lcards">${hidden.map(cardOf)}</div>
+    <button class="lresume" data-hidden-settings @click=${() => openHarnessSettings()}><bx-icon name="settings"></bx-icon>${HIDDEN.settings}</button></details>`;
 }
 
 // vmSwitch: the launcher's VM sandbox choice for the tile — offered only
@@ -380,5 +406,14 @@ export const launcherCss = css`
   .launcher .ldraft { display: flex; flex-direction: column; gap: 6px; width: min(460px, 100%); }
   .launcher .ltext { max-height: 160px; overflow: auto; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere;
     border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); color: var(--bx-text, #E9EAF0); }
+  /* the coding agents the person hid (D340): one fold, its cards under it, and the way to the setting */
+  .launcher .lhidden { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(460px, 100%); }
+  .launcher .lhidden > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--bx-muted, #A3A6B6);
+    font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); list-style: none; }
+  .launcher .lhidden > summary::-webkit-details-marker { display: none; }
+  .launcher .lhidden > summary:hover { color: var(--bx-text, #E9EAF0); }
+  .launcher .lhidden .lcount { box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); font-variant-numeric: tabular-nums; }
+  .launcher .lhidden .lresume { display: inline-flex; align-items: center; gap: 6px; }
   .launcher .lvm.on { border-color: var(--bx-accent, #8C9BFF); background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); }
 `;

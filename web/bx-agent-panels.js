@@ -482,6 +482,14 @@ export class BxAgentActivity extends StoreView {
   }
 }
 
+// the coding agents of the start picker: those the person hid (D340) under "Hidden by you", the one picked where it is
+function harnessOptions(provs, prefs, cur) {
+  const opt = (p) => html`<option value=${p.id} ?selected=${p.id === cur}>${p.name || p.id}</option>`;
+  const hidden = (p) => p.id !== cur && !!(prefs && prefs.harnesses && prefs.harnesses[p.id] && prefs.harnesses[p.id].hidden);
+  const all = provs || [], hid = all.filter(hidden);
+  return html`${all.filter((p) => !hidden(p)).map(opt)}${hid.length ? html`<optgroup label="Hidden by you" data-hidden-by-you>${hid.map(opt)}</optgroup>` : nothing}`;
+}
+
 export class BxAgentPrefs extends StoreView {
   // layout="settings": the settings window's section (D341) — no head of its own (the window's title says it), each part a
   // row of the window's grid: its name left, its controls and their lines right; the filter hides a part ([data-bxs-hide])
@@ -579,7 +587,7 @@ export class BxAgentPrefs extends StoreView {
         <label class="mode"><span class="nm">Coding agent</span>
           <select data-pref-harness aria-label="The coding agent sessions my agent starts run on" @change=${(e) => this._save({ harness: e.target.value || null })}>
             <option value="" ?selected=${!a.harness}>The workspace's default</option>
-            ${(this._provs || []).map((p) => html`<option value=${p.id} ?selected=${p.id === a.harness}>${p.name || p.id}</option>`)}</select></label>
+            ${harnessOptions(this._provs, this._prefs, a.harness)}</select></label>
         ${sessionModes(this._provs, a.modes).map((r) => html`<div class="small muted">${r.name}</div>
           <label class="mode sub"><span class="nm">Mode</span>
           <select data-mode=${r.id} aria-label=${`Mode for ${r.name}`} @change=${(e) => this._save({ modes: { [r.id]: e.target.value || null } })}>
