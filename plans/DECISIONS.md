@@ -5327,3 +5327,33 @@ here: cut from the old end, never reword.
     an admin to undo. A list of shown harnesses instead of a flag per
     harness (a harness added by a later xbind would be hidden from
     everyone who saved a list).
+  - **The app's half (iOS).** Settings gains Coding agents and Sign-ins, on
+    a value-pushed path (`SettingsPage`) so a launcher's line opens
+    Settings right on Coding agents. A row per agent in aligned columns:
+    Default (a radio, one tap — a hidden one is shown again in the same
+    write rather than refused), the name and version, its sign-in state as
+    an element of its own (only what the routes report: a saved one by
+    name; the workspace's model, own login or needs your sign-in from
+    `llm`; refused or expired wears the "needs you" mark), Shown to me. An
+    agent's page edits what `agent/prefs` keeps — mode as radio rows
+    (never a bypass one), the model and settings as values with Clear (the
+    catalog lists no models, so the app can't offer others), credentials
+    where the web's `credentialsChoice` shows — and lists its sign-ins.
+    The manager is the web's list (Make default, Rename, Remove behind a
+    confirmation in the web's words, Add) with xbind's guided sign-in
+    started at once (the page opens in the browser, https only) or a
+    pasted key; a save where the default can't serve becomes the default,
+    for a paste too (the docs' rule; the web's paste form sends none).
+    What the PUT answers is the state: an xbind that didn't keep `hidden`
+    puts the switch back and says it is older. The app's launchers (a
+    tile's, the Agent tab's, the build chooser) leave the hidden out with
+    one line naming them that opens the setting, put the default first,
+    and — new in the app — start sessions with the saved mode, model and
+    settings (the web's `startWith`), so a setting made here means the same
+    in both clients; a change reaches an open launcher at once
+    (`codingAgentsChanged`). Left as it was: the workspace agent's start
+    sheet, which is drawn from xbind's start-defaults and decides a start
+    the agent asked for (hiding is what a person is offered to start
+    themselves); trusting a tile, which stays on the web. Words the web
+    has are ported and checked against its functions; the new ones (the
+    states, the line) have no web twin yet to hold them to.

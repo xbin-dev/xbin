@@ -8,6 +8,10 @@ import UniformTypeIdentifiers
 extension Environment where Value: AnyObject & Observable {
     public init(_ objectType: Value.Type) {}
 }
+// …and one that may be missing (iOS 17's `init<T>(_:) where Value == T?`): nil there
+extension Environment {
+    public init<T: AnyObject & Observable>(_ objectType: T.Type) where Value == T? {}
+}
 extension View {
     public func environment<T: AnyObject & Observable>(_ object: T?) -> some View { _V(self) }
 }
@@ -165,6 +169,23 @@ public struct TextEditor: _Leaf {
 // The panels, Home and the screens (Shell/PanelStack.swift, Shell/Screens).
 extension TextField where Label == Text {
     public init(_ titleKey: LocalizedStringKey, text: Binding<String>, prompt: Text?) {}
+}
+// String titles — the SDK's StringProtocol overloads (Settings → Coding agents and Sign-ins, D340)
+extension TextField where Label == Text {
+    @_disfavoredOverload public init<S: StringProtocol>(_ title: S, text: Binding<String>) {}
+}
+extension SecureField where Label == Text {
+    @_disfavoredOverload public init<S: StringProtocol>(_ title: S, text: Binding<String>) {}
+}
+extension LabeledContent where Label == Text, Content: View {
+    @_disfavoredOverload public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) {}
+}
+extension LabeledContent {
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {}
+}
+// a value-pushing link (Settings' own pages, D340)
+extension NavigationLink where Destination == Never {
+    public init<P: Hashable>(value: P?, @ViewBuilder label: () -> Label) {}
 }
 extension Text {
     public enum Case: Sendable { case uppercase, lowercase }

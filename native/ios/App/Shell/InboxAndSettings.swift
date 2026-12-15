@@ -633,9 +633,13 @@ struct SettingsView: View {
     @State private var haptics = AppSettings.haptics
     @State private var handoff = AppSettings.handoff
     @State private var liveActivities = LiveActivities.enabled
+    /// Settings' own pages (Coding agents, Sign-ins: D340), by value.
+    @State private var router = SettingsRouter()
+    /// The workspace's coding agents, for those pages (read once they open).
+    @State private var agents: CodingAgentsModel?
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $router.path) {
             Form {
                 if let w = scene.selected {
                     Section {
@@ -665,6 +669,30 @@ struct SettingsView: View {
                             .accessibilityHint("Your own data in each partitioned tile, the consents and personal binds you gave, sign-ins waiting for you and the switches you decide")
                         }
                     } header: { Text(verbatim: w.title) }
+
+                    // the person's own coding agents and their saved sign-ins (D340)
+                    Section {
+                        NavigationLink(value: SettingsPage.codingAgents) {
+                            Label(CodingAgents.Words.title, systemImage: "cpu")
+                        }
+                        .accessibilityIdentifier("settings-coding-agents")
+                        NavigationLink(value: SettingsPage.signIns(nil)) {
+                            HStack {
+                                Label(CodingAgents.Words.signinsTitle, systemImage: "person.badge.key")
+                                Spacer(minLength: 8)
+                                let n = (agents?.signins?.all ?? []).filter { SignInWords.needsYou($0) }.count
+                                if n > 0 {
+                                    Text(verbatim: "\(n)").font(.caption.weight(.bold)).monospacedDigit()
+                                        .padding(.horizontal, 6).padding(.vertical, 2)
+                                        .liveMark(.needs)
+                                        .accessibilityLabel(Text(verbatim: "\(n) need you"))
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("settings-signins")
+                    } footer: {
+                        Text("The one a new session starts with, the ones you are offered, and your saved sign-ins.")
+                    }
 
                     Section {
                         ForEach(devices) { d in
@@ -773,10 +801,22 @@ struct SettingsView: View {
             .concreteBackground()
             .navigationTitle("Settings")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .navigationDestination(for: SettingsPage.self) { page in
+                if let m = agentsModel { SettingsPageView(page: page, model: m) }
+            }
             .task {
+                // (the pages' model first: a page asked for — a launcher's line — opens on it at once)
+                if let w = scene.selected, agentsModel == nil { agents = CodingAgentsModel(workspace: w) }
+                if let p = scene.settingsPage {
+                    scene.settingsPage = nil
+                    router.path = [p]
+                }
                 if let w = scene.selected {
-                    await loadDevices(w)
-                    await w.probePartitionsPage()
+                    let m = agents
+                    async let d: Void = loadDevices(w)
+                    async let p: Void = w.probePartitionsPage()
+                    await m?.load()
+                    _ = await (d, p)
                 }
             }
             .sheet(isPresented: $addingDevice, onDismiss: { if let w = scene.selected { Task { await loadDevices(w) } } }) {
@@ -793,6 +833,14 @@ struct SettingsView: View {
                 Text("Its key, session and web data are deleted from this device.")
             }
         }
+        .environment(router)
+    }
+
+    /// The coding agents' model of the workspace this window shows (a new
+    /// one when the window shows another).
+    private var agentsModel: CodingAgentsModel? {
+        guard let w = scene.selected else { return nil }
+        return agents?.workspace === w ? agents : nil
     }
 
     private func loadDevices(_ w: WorkspaceModel) async {

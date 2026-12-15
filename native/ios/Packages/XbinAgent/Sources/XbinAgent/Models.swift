@@ -16,6 +16,15 @@ public struct AgentProvider: JSONBacked, Sendable, Hashable, Identifiable {
     public let defaultMode: String
     /// The shell command that signs the CLI in (run in a terminal sharing the agent's $HOME).
     public let login: String
+    /// What a new session of it runs, as people read it (D339; "" unknown,
+    /// or an xbind before it).
+    public let version: String
+    /// The person doesn't want it offered (D340: `agent/prefs`
+    /// `harnesses.<id>.hidden`) — a launcher leaves it out; a start that
+    /// names it still works. An xbind before D340 never says so.
+    public let hidden: Bool
+    /// Why it can't start on the tile asked about (`?cwd=&all=1`; "" none).
+    public let unavailable: String
 
     public init?(json: JSONValue) {
         guard let id = json["id"]?.string, !id.isEmpty else { return nil }
@@ -25,6 +34,87 @@ public struct AgentProvider: JSONBacked, Sendable, Hashable, Identifiable {
         modes = json["modes"]?.list(SessionMode.self) ?? []
         defaultMode = json["defaultMode"]?.string ?? ""
         login = json["login"]?.string ?? ""
+        version = json["version"]?.string ?? ""
+        hidden = json["hidden"]?.bool ?? false
+        unavailable = json["unavailable"]?.string ?? ""
+    }
+}
+
+/// What a person's agent preferences say a new session starts with
+/// (`GET /agent/prefs`, docs/protocol/agents.md §Agent preferences): the
+/// coding agent they made the default, and per agent its mode, model and
+/// settings. A client applies these itself when it opens a session
+/// (`POST /term/sessions {mode, model, options}`); xbind never does.
+public struct AgentStartPrefs: Sendable, Hashable {
+    public struct Harness: Sendable, Hashable {
+        public var mode: String
+        public var model: String
+        public var options: [String: String]
+        public var hidden: Bool
+
+        public init(mode: String = "", model: String = "", options: [String: String] = [:], hidden: Bool = false) {
+            self.mode = mode
+            self.model = model
+            self.options = options
+            self.hidden = hidden
+        }
+    }
+
+    /// The default coding agent ("" none).
+    public var harness: String
+    public var harnesses: [String: Harness]
+
+    public init(harness: String = "", harnesses: [String: Harness] = [:]) {
+        self.harness = harness
+        self.harnesses = harnesses
+    }
+
+    /// The preferences as xbind answered them; anything else reads as none.
+    public init(json: JSONValue?) {
+        harness = json?["harness"]?.string ?? ""
+        var hs: [String: Harness] = [:]
+        for (id, h) in json?["harnesses"]?.object ?? JSONObject() {
+            var opts: [String: String] = [:]
+            for (k, v) in h["options"]?.object ?? JSONObject() { if let s = v.string, !s.isEmpty { opts[k] = s } }
+            hs[id] = Harness(mode: h["mode"]?.string ?? "", model: h["model"]?.string ?? "", options: opts, hidden: h["hidden"]?.bool ?? false)
+        }
+        harnesses = hs
+    }
+
+    /// What a new session of `provider` starts with (web/agent-prefs.js
+    /// `startWith`): the saved mode only while the provider still lists it
+    /// and it isn't an explicit (bypass) one — never a default — the saved
+    /// model, the saved settings.
+    public func startWith(_ provider: AgentProvider) -> (mode: String?, model: String?, options: [String: String]) {
+        guard let h = harnesses[provider.id] else { return (nil, nil, [:]) }
+        var mode: String?
+        if !h.mode.isEmpty, provider.modes.isEmpty || provider.modes.contains(where: { $0.id == h.mode && !$0.explicit }) { mode = h.mode }
+        return (mode, h.model.isEmpty ? nil : h.model, h.options)
+    }
+}
+
+/// What a launcher offers (D340): the coding agents the person hasn't
+/// hidden, their default first; the hidden ones are named on a line of
+/// their own that leads to Settings → Coding agents, so none is
+/// unreachable. A running session, or a past one resumed, is unaffected.
+public enum AgentOffer {
+    public static func offered(_ providers: [AgentProvider], defaultID: String = "") -> [AgentProvider] {
+        let shown = providers.filter { !$0.hidden }
+        guard !defaultID.isEmpty, let i = shown.firstIndex(where: { $0.id == defaultID }), i > 0 else { return shown }
+        var out = shown
+        out.insert(out.remove(at: i), at: 0)
+        return out
+    }
+
+    /// The names of the ones the person hid, in the catalog's order.
+    public static func hiddenNames(_ providers: [AgentProvider]) -> [String] { providers.filter(\.hidden).map(\.name) }
+
+    /// The request that starts a session of `provider` on `cwd` as the
+    /// person's preferences say (a resumed session keeps its own: none of
+    /// them applies).
+    public static func create(cwd: String, provider: AgentProvider, prefs: AgentStartPrefs?, vm: Bool? = nil, resume: String? = nil) -> CreateAgentSession {
+        guard resume == nil, let s = prefs?.startWith(provider) else { return CreateAgentSession(cwd: cwd, provider: provider.id, vm: vm, resume: resume) }
+        return CreateAgentSession(cwd: cwd, provider: provider.id, mode: s.mode, model: s.model, options: s.options, vm: vm)
     }
 }
 

@@ -125,6 +125,19 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   harness is never a hidden one (hiding it clears the default). Keys inside
   a harness's entry that this xbind doesn't know are kept when it writes the
   file.
+- iOS app: **Settings → Coding agents and Sign-ins** (D340). Per coding
+  agent the workspace offers you: its version, what it signs in with (your
+  saved sign-in by name, the workspace's model, your own login, or that it
+  needs your sign-in; a refused or expired one marked as waiting for you),
+  the Default (one tap) and Shown to me. An agent's page sets the mode, the
+  model and the settings a new session starts with (`agent/prefs`; never a
+  bypass mode; each clearable back to the agent's own) and lists its saved
+  sign-ins. Sign-ins lists every saved sign-in with Make default, Rename,
+  Remove and Add — xbind's guided sign-in or a pasted key; trusting a
+  tile's source stays on the web. The app's launchers (a tile's, the Agent
+  tab's, the build chooser) leave out what you hid, with a line naming it
+  that opens the setting, put your default first, and start a session with
+  your saved mode, model and settings, as the web does.
 
 - chat kit: **a thought that streams stays at its end.** A thought's text
   sits in a box of capped height; while it streamed, the box stayed where

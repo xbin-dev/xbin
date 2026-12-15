@@ -57,6 +57,10 @@ final class WorkspaceModel: Identifiable {
     /// /agent/providers`), for a tile's agent note (D301): the well-known
     /// ones until it answered.
     private(set) var codingAgentNames: [String: String] = StartWords.providerNames
+    /// Counts the person's changes to their coding-agent preferences made in
+    /// this app (Settings → Coding agents, D340): an open launcher reads
+    /// what it offers again when it moves.
+    var codingAgentsChanged = 0
     var loading = false
     var lastError: String?
     /// Signing in failed in a way the user must act on (re-enroll, SSO, …).
