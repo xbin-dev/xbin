@@ -203,7 +203,7 @@ export class BxDevices extends LitElement {
     .inline .enroll { margin: 0 0 12px; }
     table.devs { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
     table.devs th { text-align: left; font-weight: 600; white-space: nowrap; padding: 0 16px 6px 0; border-bottom: 2px solid var(--bx-text, #E9EAF0); }
-    table.devs td { padding: 6px 16px 6px 0; border-top: 1px solid var(--bx-border, #33353F); vertical-align: top; }
+    table.devs td { padding: 6px 16px 6px 0; border-top: 1px solid var(--bx-border, #33353F); vertical-align: baseline; }
     table.devs tr:first-child td { border-top: 0; }
     table.devs th:last-child, table.devs td:last-child { padding-right: 0; }
     table.devs td.act { width: 1%; white-space: nowrap; text-align: right; }
