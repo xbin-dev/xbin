@@ -132,6 +132,7 @@ const PASSES = {
   approvalDock: { on: ['plain', 'iso'], parts: { plain: ['fake'], iso: ['real'] } },
   approvalUnseen: {},
   agentSigninWait: { on: ['own'] },
+  settingsWindow: { on: ['plain', 'light'] }, // D341: the settings window, in both themes
   welcome: {}, // D278, D328: the welcome tile's showcase — stopped on a first visit, self-paced, then the working parts — notes and xbin:open-agent; every word of its plans the product's (D279, D280)
   welcomeClicks: {}, // D328: the showcase's click labels clear of the typed text, the caret and the control, every click, both drawings at three widths
   welcomeNotes: {}, // D328: the working parts — the mental model as a note and its drawing, start here, the way back from a note

@@ -22,7 +22,7 @@
 const path = require('path');
 const { URL, fs, log, login, closeCtx, openShell, usePersonalScreen, openTile, tileFrame, waitFor, shot, checker } = require('../lib');
 
-const ROOTS = ['bx-shell', 'bx-agent-dock', 'bx-llm-page', 'bx-system-page', 'bx-limits-page', 'bx-partitions-page', 'bx-devices-page'];
+const ROOTS = ['bx-shell', 'bx-agent-dock', 'bx-llm-page', 'bx-system-page', 'bx-limits-page', 'bx-partitions-page', 'bx-devices-page', 'bx-settings'];
 
 // keep: a still copied where a batch collects them ($B8_SHOTS), when set
 function keep(name) {

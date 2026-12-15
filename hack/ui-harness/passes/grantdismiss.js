@@ -6,20 +6,20 @@
 //   1. gd-y's window shows the request and the row, each with a quiet
 //      Dismiss, and no "grants active" line (shot: grantdismiss-strip-<theme>);
 //   2. Dismiss hides both and leaves no restore line (the popover goes when
-//      nothing else waits); the settings menu says "Show
+//      nothing else waits); the settings window says "Show
 //      dismissed (2)" (shot: grantdismiss-restore-<theme>), the organisations
 //      badge drops by two, and the shell's `dismissed` pref holds the keys
 //      (from|target|role, component|slot|kind);
 //   3. a reload, and a second context (another device), keep them hidden;
 //   4. dev1, another admin of org:devs, still sees both;
-//   5. "Show dismissed" in the second context's settings menu brings them
+//   5. "Show dismissed" in the second context's settings window brings them
 //      back, and the first follows live (the prefs event), badge included;
 //   6. a request whose key changes (another role) shows again, and the old
 //      key's dismissal is pruned;
 //   7. a warning banner (a served /alerts answer with no dismiss route, as
 //      the partition trust warnings are): one line above the top bar, never
 //      over it; Dismiss hides it for the person (the pref's `alerts`), the
-//      settings menu counts it, and "Show dismissed" brings it back;
+//      settings window counts it, and "Show dismissed" brings it back;
 //   8. (#11) five Dismiss clicks at once on apps/gd-z's five slots all stay
 //      stored (they used to undo each other); a second page whose list
 //      can't be read (a stale page) doesn't prune a dismissal another page
@@ -85,16 +85,15 @@ const strip = (page) => page.evaluate((y) => {
   };
 }, Y);
 
-// the settings menu's "Show dismissed (N)": its text ('' when absent); click
-// it when asked. The menu is opened and closed again.
+// the settings window's Notifications, "Show dismissed (N)" (D341): its
+// text ('' when absent); click it when asked. The window is opened on that
+// section and closed again.
 async function menuRestore(page, click = false) {
-  const shell = page.locator('bx-shell');
-  await shell.locator('button', { hasText: /^settings$/ }).first().click();
-  const row = shell.locator('[data-restore-all]');
+  await sh(page, (t) => t.openSettings('notifications'));
+  const row = page.locator('bx-shell bx-settings [data-restore-all]');
   const text = (await row.count()) ? (await row.innerText()).trim() : '';
   if (click && text) await row.click();
-  else await page.keyboard.press('Escape').catch(() => {});
-  if (await shell.locator('.wsmenu').count()) await shell.locator('.ctx-backdrop').dispatchEvent('pointerdown').catch(() => {});
+  await sh(page, (t) => t.closeSettings());
   return text;
 }
 
@@ -134,11 +133,13 @@ async function grantDismiss(browser) {
     check(s.badge === badge0 - 2, `the badge drops by two (${badge0} → ${s.badge})`);
     const d = await until(async () => { const v = await stored(); return v?.grants?.[GKEY('reader')] && v?.bindings?.[BKEY] ? v : null; }, 'the pref saved').catch(() => null);
     check(!!d, `the shell's "dismissed" pref holds ${GKEY('reader')} and ${BKEY} (${JSON.stringify(await stored())})`);
-    await A.page.locator('bx-shell').locator('button', { hasText: /^settings$/ }).first().click();
-    const row = await until(async () => { const r = A.page.locator('bx-shell [data-restore-all]'); return (await r.count()) ? (await r.innerText()).trim() : null; }, 'the menu row');
-    check(row === 'Show dismissed (2)', `the settings menu says "Show dismissed (2)" (${row})`);
-    await shotEl(A.page, 'bx-shell .wsmenu', `grantdismiss-restore-${THEME}`);
-    await A.page.locator('bx-shell .ctx-backdrop').dispatchEvent('pointerdown').catch(() => {});
+    await sh(A.page, (t) => t.openSettings('notifications'));
+    const row = await until(async () => { const r = A.page.locator('bx-shell bx-settings [data-restore-all]'); return (await r.count()) ? (await r.innerText()).trim() : null; }, 'the settings row');
+    check(row === 'Show dismissed (2)', `the settings window's Notifications says "Show dismissed (2)" (${row})`);
+    const nav = await A.page.locator('bx-shell bx-settings nav button.item[data-id="notifications"] .cnt').textContent().catch(() => '');
+    check(nav === '2', `…and its navigation item counts them (${nav})`);
+    await shotEl(A.page, 'bx-shell bx-settings .win', `grantdismiss-restore-${THEME}`);
+    await sh(A.page, (t) => t.closeSettings());
 
     // 3. a reload, another device
     await A.page.reload();

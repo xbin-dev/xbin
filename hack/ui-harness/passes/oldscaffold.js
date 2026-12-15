@@ -31,7 +31,7 @@
 //     shell, which sends no xbin:appearance, leaves it so;
 //   - this shell on the old root page alone (the shell updated, the root
 //     not: `bx builtin update scaffold:shell` only, or a root of the
-//     workspace's own): the page stays Night, and the settings menu's Theme
+//     workspace's own): the page stays Night, and the settings window's Theme
 //     and Density show the choice disabled, saying what updates the root —
 //     a click changes neither the page nor the saved choice;
 //   - no page error anywhere.
@@ -368,7 +368,7 @@ async function oldScaffold(browser) {
     check(states.every(([, , , title]) => /scaffold:root/.test(title)), 'each says what updates the root page in its tooltip');
     const hint = await B.page.locator('bx-shell [data-appearance-old]').innerText().catch(() => '');
     check(/bx builtin update scaffold:root/.test(hint), `the menu says it: "${hint.replace(/\s+/g, ' ')}"`);
-    await shotEl(B.page, 'bx-shell .wsmenu', 'old-scaffold-root-settings');
+    await shotEl(B.page, 'bx-shell bx-settings .win', 'old-scaffold-root-settings'); // this shell's settings: the window (D341)
     // a click that reaches the button anyway changes neither the page nor the choice
     await B.page.locator('bx-shell [data-appearance="theme:dark"]').dispatchEvent('click');
     await sleep(400);

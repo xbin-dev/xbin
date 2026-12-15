@@ -538,9 +538,10 @@ async function stateF(browser, check) {
     await page.screenshot({ path: path.join(SHOTS, 'f-first-screen-phone-dark.png') });
     const fs1 = await firstScreen(page);
     check(fs1.screens[0].mode === 'tiled' && fs1.screens[0].tiles.join(' ') === 'apps/welcome', 'F: the phone\'s first screen: the welcome tile');
-    // on to the app, from this phone: settings → add a device — its code is for this phone, so a tap opens the app with it
+    // on to the app, from this phone: settings → Devices → Add a device — its code is for this phone, so a tap opens the app with it
     await page.locator('bx-shell .top button.chip.settings').tap();
-    await page.locator('bx-shell .wsmenu [data-add-device]').tap();
+    await page.locator('bx-shell bx-settings nav button.item[data-id="devices"]').tap(); // the window is the whole page here: its sections first (D341)
+    await page.locator('bx-shell bx-settings [data-add-device]').tap();
     const app = page.locator('bx-devices a[data-open-app]').first();
     await app.waitFor({ state: 'visible', timeout: 20000 }).catch(() => {});
     const href = (await app.getAttribute('href').catch(() => '')) || '';

@@ -1,7 +1,7 @@
 // hack/ui-harness/passes/gridscale.js — the per-browser grid scale (D68):
 // the layout stays logical (multiples of 48) while the render multiplies by
 // the scale; drags and pushes work in logical units; the scale lives in
-// localStorage; the settings menu shows the slider; a browser-zoom shortcut
+// localStorage; the settings window shows the slider; a browser-zoom shortcut
 // earns the one-time tip.
 const { login, closeCtx, settle, sh, openShell, usePersonalScreen, openTile, shot, checker } = require('../lib');
 
@@ -54,14 +54,15 @@ async function gridScale(browser) {
   check(ghost === 288, `the push ghost rendered at logical × 0.5 (${ghost})`);
   check(!!b && Math.abs(b.top - 96) <= 1, `the card renders at 96 px (${JSON.stringify(b)})`);
 
-  // the settings menu: slider + label
-  await sh(page, (t) => t.openSettings());
+  // the settings window's Appearance (D341): slider + label
+  await sh(page, (t) => t.openSettings('appearance'));
   await settle(page);
-  const label = await sh(page, (t) => t.query('.wsmenu b.gs')?.textContent ?? '');
-  check(/0\.50× · 24 px/.test(label), `the settings menu shows the scale (${label})`);
-  check(await sh(page, (t) => !!t.query('.wsmenu input[type=range]')), 'the settings menu has the slider');
+  const row = 'bx-shell bx-settings [data-setting="grid-scale"]';
+  const label = `${await page.locator(`${row} [data-grid-scale]`).textContent().catch(() => '')} ${await page.locator(`${row} .bxs-note`).textContent().catch(() => '')}`;
+  check(label === '0.50× 24 px cells', `the settings window shows the scale (${label})`);
+  check(await page.locator(`${row} input[type=range]`).count() === 1, 'the settings window has the slider');
   await shot(page, 'grid-scale-menu', { fullPage: false });
-  await page.locator('bx-shell .ctx-backdrop').first().dispatchEvent('pointerdown');
+  await sh(page, (t) => t.closeSettings());
   await settle(page);
 
   await sh(page, (t) => t.setGridScale(1));

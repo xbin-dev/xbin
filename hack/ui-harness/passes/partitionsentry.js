@@ -1,26 +1,26 @@
 // hack/ui-harness/passes/partitionsentry.js — covers 90 §I13 and §I3 (SH):
-// the shell's settings menu links the partitions page for a person who sees
+// the shell's settings (the window's Account section, D341) link the partitions page for a person who sees
 // a partitioned tile, and the partition chip's `yours` on a tile with a
 // global instance says where what the tile shares comes from:
 //   1. pentry (a new person: no orgs, one tile of their own, apps/pentry,
 //      unpartitioned) — nothing partitioned in their /components: the
-//      settings menu's my-account block has no "your partitions";
+//      settings window's Account section has no "your partitions";
 //   2. apps/pentry's code asks for user + global (it holds nothing: recorded
-//      at once) — with the menu open, the entry appears live, after
-//      devices…: the marker's shape in its teal, "your partitions", a link
+//      at once) — with the window open, the entry appears live, in its
+//      Partitions row: the marker's shape in its teal, "your partitions", a link
 //      to /xbin/partitions in a new tab (target _blank, rel noopener) with
 //      its tooltip; the tile's window says `yours`, its tooltip naming the
 //      global instance as where what the tile shares comes from;
 //   3. the entry opens the page: a new top-level tab on /xbin/partitions,
 //      xbind's page rendering for pentry (not the framed refusal), and the
-//      menu closes;
+//      window closes;
 //   4. the admin (a person who sees it) has the entry; an admin viewing the
 //      workspace as pentry doesn't (the page shows view-as none of their
 //      partitions);
 //   5. the code drops partition: the entry goes, live.
 // The tile and pentry are removed at the end (a rerun starts over).
 const path = require('path');
-const { URL, OUT, fs, login, closeCtx, openShell, usePersonalScreen, openTile, closeTile, settle, sleep, shotEl, checker } = require('../lib');
+const { URL, OUT, fs, login, closeCtx, openShell, usePersonalScreen, openTile, closeTile, settle, sleep, sh, shotEl, checker } = require('../lib');
 
 const WS = process.env.WS || '';
 const TILE = 'apps/pentry', WHO = 'pentry', PASS = 'pentrypass123';
@@ -35,8 +35,7 @@ const tealOf = (page) => page.evaluate(() => {
   s.remove();
   return c;
 });
-const SETTINGS = 'bx-shell .top button.chip.settings';
-const MENU = 'bx-shell .wsmenu', ENTRY = 'bx-shell .wsmenu a[data-partitions]';
+const MENU = 'bx-shell bx-settings .win', ENTRY = 'bx-shell bx-settings a[data-partitions]';
 
 async function until(fn, label, timeout = 15000) {
   const deadline = Date.now() + timeout;
@@ -55,23 +54,23 @@ function writeTile(partition) {
   fs.writeFileSync(path.join(dir, 'xbin.json'), JSON.stringify({ title: TILE, ...(partition ? { partition } : {}) }));
 }
 
-// openMenu(page) → the settings menu, open (a click on the chip toggles it)
+// openMenu(page) → the settings window, open on its Account section
 async function openMenu(page) {
-  if (!await page.locator(MENU).count()) await page.locator(SETTINGS).click();
+  await sh(page, (t) => t.openSettings('account'));
   await page.locator(MENU).waitFor({ timeout: 10000 });
   await settle(page);
 }
-// closeMenu(page): the menu's backdrop takes the press, as a click beside the menu would
+// closeMenu(page): the scrim takes the click, as a click beside the window would
 async function closeMenu(page) {
-  if (await page.locator(MENU).count()) await page.locator('bx-shell .ctx-backdrop').dispatchEvent('pointerdown');
+  if (await page.locator(MENU).count()) await page.locator('bx-shell bx-settings .scrim').click({ position: { x: 4, y: 4 } });
   await page.locator(MENU).waitFor({ state: 'detached', timeout: 5000 });
 }
 const entryFacts = (page) => page.locator(ENTRY).first().evaluate((a) => {
   const pm = a.querySelector('.pm'), cs = getComputedStyle(a);
   return { text: [...a.children].map((c) => c.textContent.trim()).filter(Boolean).join(' '), ext: a.querySelector('bx-icon.ext')?.getAttribute('name') || '',
     href: a.getAttribute('href'), target: a.target, rel: a.rel, title: a.title,
-    mark: !!pm?.querySelector('svg'), color: pm ? getComputedStyle(pm).color : '', prev: a.previousElementSibling?.textContent.trim() || '',
-    underline: cs.textDecorationLine, w: Math.round(a.getBoundingClientRect().width), menuW: Math.round(a.closest('.wsmenu').getBoundingClientRect().width) };
+    mark: !!pm?.querySelector('svg'), color: pm ? getComputedStyle(pm).color : '', row: a.closest('.bxs-row')?.querySelector('.bxs-name')?.textContent.trim() || '',
+    underline: cs.textDecorationLine, h: Math.round(a.getBoundingClientRect().height), btn: a.classList.contains('bxs-btn') };
 }).catch(() => null);
 
 async function partitionsEntry(browser) {
@@ -97,8 +96,8 @@ async function partitionsEntry(browser) {
     await openShell(P.page);
     await usePersonalScreen(P.page);
     await openMenu(P.page);
-    const hd = await P.page.locator(`${MENU} .hd`, { hasText: 'my account' }).count();
-    check(hd === 1 && await P.page.locator(ENTRY).count() === 0, `the settings menu's my-account block has no "your partitions" (account block ${hd})`);
+    const hd = await P.page.locator(`${MENU} [data-setting="password"]`).count();
+    check(hd === 1 && await P.page.locator(ENTRY).count() === 0, `the settings window's Account section has no "your partitions" (its password row ${hd})`);
     await shotEl(P.page, MENU, 'partitions-entry-absent');
 
     // ---- 2. the tile asks for user + global: the entry appears, live ----
@@ -107,14 +106,14 @@ async function partitionsEntry(browser) {
     check(p.partition.user && p.partition.global && !p.partition.request, `${TILE} holds nothing: user + global recorded at once (${JSON.stringify(p.partition)})`);
     await openMenu(P.page);
     const live = await P.page.locator(ENTRY).waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
-    check(live, 'with the menu open, "your partitions" appears once the listing holds a partitioned tile');
+    check(live, 'with the window open, "your partitions" appears once the listing holds a partitioned tile');
     const e = await entryFacts(P.page);
     check(e && e.text === 'your partitions' && e.ext === 'popout' && e.href === '/xbin/partitions' && e.target === '_blank' && /noopener/.test(e.rel),
       `a link to the partitions page, in a new tab: its words and the pop-out glyph (${JSON.stringify(e)})`);
     const teal = await tealOf(P.page);
     check(e && /^Your partitions page: /.test(e.title) && e.mark && TEALS.includes(teal) && e.color === teal,
       `its tooltip, and the marker's shape in the marker's teal (${e?.title}; ${e?.color} = ${teal})`);
-    check(e && e.prev === 'devices…' && e.underline === 'none' && e.w >= e.menuW - 28, `in the account block after devices…, a button like it (${e?.prev}; ${e?.w}/${e?.menuW})`);
+    check(e && e.row === 'Partitions' && e.underline === 'none' && e.btn && e.h >= 28, `in the Account section's Partitions row, a button (${e?.row}; ${e?.h} px)`);
     await shotEl(P.page, MENU, 'partitions-entry');
     // the window of a tile with a global instance: `yours`, its tooltip naming the global instance
     await closeMenu(P.page);
@@ -138,7 +137,7 @@ async function partitionsEntry(browser) {
       `the entry opens xbind's page for ${WHO} in a new top-level tab (${tab.url()}; "${h1}"; ${JSON.stringify(top)})`);
     check(top.opener, 'the new tab keeps no handle on the shell (noopener)');
     await settle(P.page);
-    check(await P.page.locator(MENU).count() === 0, 'the menu closes behind it');
+    check(await P.page.locator(MENU).count() === 0, 'the window closes behind it');
     await tab.screenshot({ path: `${OUT}/partitions-entry-page.png` });
     await tab.close();
 
@@ -153,8 +152,8 @@ async function partitionsEntry(browser) {
       await V.page.goto(tk.url.startsWith('http') ? tk.url : `${URL}${tk.url}`);
       await openShell(V.page);
       await openMenu(V.page);
-      check(await V.page.locator(`${MENU} .hd`, { hasText: 'my account' }).count() === 1 && await V.page.locator(ENTRY).count() === 0,
-        `viewing the workspace as ${WHO}: the account block, without "your partitions"`);
+      check(await V.page.locator(`${MENU} [data-setting="password"]`).count() === 1 && await V.page.locator(ENTRY).count() === 0,
+        `viewing the workspace as ${WHO}: the Account section, without "your partitions"`);
       await V.ctx.request.post(`${URL}/api/xbin/impersonate/stop`).catch(() => {});
     } else {
       check(false, `a view-as ticket for ${WHO} (${JSON.stringify(tk)})`);

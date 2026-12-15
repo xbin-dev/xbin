@@ -157,9 +157,11 @@ async function scan(page, scope, name, check, label, env) {
   return ph;
 }
 
+// the shell's devices panel on its add flow: the modal (openDevices — the small settings menu's
+// "add a device", where xbind has no settings window); the settings window's Devices section draws
+// the same element inline (settingsWindow covers that face)
 async function addDevice(page) {
-  await page.locator('bx-shell .top button.chip.settings').click();
-  await page.locator('bx-shell .wsmenu [data-add-device]').click();
+  await page.evaluate(() => import('/c/shell/bx-devices.js').then((m) => m.openDevices({ add: true })));
   await waitSel(page, `${P} [data-qr] svg`);
 }
 

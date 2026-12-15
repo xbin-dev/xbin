@@ -15,7 +15,7 @@
 //      prefs write) leaves this browser on D, the Theme row following;
 //   5. "Follow my setting" brings the person's theme back to the shell and
 //      the open tile, clears the stored value and sets the cookie to it.
-// Shot: devicetheme-row (the settings menu). The admin's theme and this
+// Shot: devicetheme-row (the settings window). The admin's theme and this
 // browser's override are cleared at the end.
 const path = require('path');
 const { URL, fs, sleep, login, closeCtx, openShell, usePersonalScreen, openTile, closeTile, sh, settle, shotEl, checker, THEME } = require('../lib');
@@ -86,23 +86,23 @@ async function deviceTheme(browser) {
     await until(async () => (await nowScheme(probe)) === S, `the probe is ${S}`);
 
     // 1. pick This device: D
-    await sh(C.page, (t) => t.openSettings());
+    await sh(C.page, (t) => t.openSettings('appearance'));
     await settle(C.page);
-    const pressed = () => C.page.evaluate(() => [...document.querySelector('bx-shell').shadowRoot.querySelectorAll('.wsmenu [aria-pressed="true"]')]
-      .map((b) => b.dataset.appearance || `device:${b.dataset.deviceTheme}`));
-    check(JSON.stringify(await pressed()) === JSON.stringify([`theme:${S}`, 'device:person', 'density:compact']), `the menu: Theme ${S}, This device: Follow my setting (${JSON.stringify(await pressed())})`);
-    await C.page.locator(`bx-shell .wsmenu [data-device-theme="${D}"]`).click();
+    const pressed = () => C.page.locator('bx-shell bx-settings .bxs-seg [aria-pressed="true"]')
+      .evaluateAll((bs) => bs.map((b) => b.dataset.appearance || `device:${b.dataset.deviceTheme}`));
+    check(JSON.stringify(await pressed()) === JSON.stringify([`theme:${S}`, 'device:person', 'density:compact']), `the window: Theme ${S}, This device: Follow my setting (${JSON.stringify(await pressed())})`);
+    await C.page.locator(`bx-shell bx-settings [data-device-theme="${D}"]`).click();
     await settle(C.page);
     check(await nowScheme(C.page.mainFrame()) === D, `This device: ${D} restyles the shell at once`);
     check(JSON.stringify(await pressed()) === JSON.stringify([`theme:${S}`, `device:${D}`, 'density:compact']), `…Theme still shows the person's ${S}, This device ${D} (${JSON.stringify(await pressed())})`);
-    await shotEl(C.page, 'bx-shell .wsmenu', `devicetheme-row-${THEME}`);
+    await shotEl(C.page, 'bx-shell bx-settings .win', `devicetheme-row-${THEME}`);
     check(await C.page.evaluate(() => localStorage.getItem('xbin-theme-device')) === D, `localStorage xbin-theme-device = ${D}`);
     const cookie = async (ctx) => (await ctx.cookies(URL)).find((c) => c.name === 'xbin_theme')?.value ?? '';
     check(await cookie(C.ctx) === D, `the hint cookie is the device's (${await cookie(C.ctx)})`);
     const live = await until(async () => (await nowScheme(probe)) === D, 'the open tile follows').catch(() => false);
     check(!!live, `an open tile follows live (${await nowScheme(probe)})`);
     check((await (await api('GET', '/prefs/theme')).json()) === S, "the person's synced theme is unchanged on the server");
-    await C.page.locator('bx-shell .ctx-backdrop').first().dispatchEvent('pointerdown');
+    await sh(C.page, (t) => t.closeSettings());
 
     // 2. a reload: the first frames (the layout with the probe saved first)
     await sh(C.page, (t) => t.flushSave());
@@ -138,14 +138,14 @@ async function deviceTheme(browser) {
     check(await nowScheme(C.page.mainFrame()) === D && await nowScheme(await shown(C.page, PROBE)) === D, `the person's theme changing elsewhere leaves this browser on ${D}`);
 
     // 5. Follow my setting
-    await sh(C.page, (t) => t.openSettings());
+    await sh(C.page, (t) => t.openSettings('appearance'));
     await settle(C.page);
-    await C.page.locator('bx-shell .wsmenu [data-device-theme="person"]').click();
+    await C.page.locator('bx-shell bx-settings [data-device-theme="person"]').click();
     await settle(C.page);
     const back = await until(async () => (await nowScheme(await shown(C.page, PROBE))) === S, 'the tile back to the person').catch(() => false);
     check(await nowScheme(C.page.mainFrame()) === S && !!back, `Follow my setting: the shell and the open tile show the person's ${S} again`);
     check(await C.page.evaluate(() => localStorage.getItem('xbin-theme-device')) === null && await cookie(C.ctx) === S, `…the stored value is gone, the cookie is ${S} (${await cookie(C.ctx)})`);
-    await C.page.locator('bx-shell .ctx-backdrop').first().dispatchEvent('pointerdown');
+    await sh(C.page, (t) => t.closeSettings());
     for (const t of [PROBE, LATER]) await closeTile(C.page, t);
   } finally {
     await C.page.evaluate(() => localStorage.removeItem('xbin-theme-device')).catch(() => {});
