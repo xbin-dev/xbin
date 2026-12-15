@@ -1294,7 +1294,7 @@ shell does, for its font size) so the window still fits the viewport.
 |---|---|
 | `id` | the section's id: the remembered section, the page's fragment, `openSettings(id)` |
 | `group` | `you` (the person's own) or `workspace` (listed for workspace admins only) |
-| `order` | its place in its group, in one list with the host's (the shell's: appearance 10, account 20, devices 30, notifications 70, this screen 80; xbind's: sign-ins 50, workspace agent 60, admin console 90) |
+| `order` | its place in its group, in one list with the host's (the shell's: appearance 10, account 20, devices 30, notifications 70, this screen 80; xbind's: coding agents 40, sign-ins 50, workspace agent 60; in Workspace, coding agents 50, admin console 90) |
 | `title`, `about` | the navigation's name; the one line under the section's title, what is in it |
 | `admin` | `true`: workspace admins only |
 | `terms` | more words the filter shows the section by, for rows it can't see |
