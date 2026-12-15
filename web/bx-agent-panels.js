@@ -483,8 +483,19 @@ export class BxAgentActivity extends StoreView {
 }
 
 export class BxAgentPrefs extends StoreView {
-  static properties = { _prefs: { state: true }, _provs: { state: true }, _err: { state: true } };
+  // layout="settings": the settings window's section (D341) — no head of its own (the window's title says it), each part a
+  // row of the window's grid: its name left, its controls and their lines right; the filter hides a part ([data-bxs-hide])
+  static properties = { layout: { type: String, reflect: true }, _prefs: { state: true }, _provs: { state: true }, _err: { state: true } };
   static styles = [chromeCss, css`:host { display: flex; flex-direction: column; min-height: 0; flex: 1; } .sec { padding: 12px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--bx-border, #33353F); }
+    [data-bxs-hide] { display: none !important; }
+    :host([layout="settings"]) { display: block; flex: none; } :host([layout="settings"]) .panel > .ph { display: none; } :host([layout="settings"]) .panel > .pb { overflow: visible; }
+    :host([layout="settings"]) .sec { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); column-gap: 32px; row-gap: 8px; align-items: start; padding: 12px 0; }
+    :host([layout="settings"]) .sec:first-child { padding-top: 4px; }
+    :host([layout="settings"]) .sec > h3 { grid-column: 1; grid-row: 1; font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
+      font-weight: 600; text-transform: none; color: var(--bx-text, #E9EAF0); }
+    :host([layout="settings"]) .sec > :not(h3) { grid-column: 2; justify-self: stretch; }
+    :host([layout="settings"]) .sec > select { justify-self: start; }
+    @container (max-width: 560px) { :host([layout="settings"]) .sec { grid-template-columns: minmax(0, 1fr); } :host([layout="settings"]) .sec > h3, :host([layout="settings"]) .sec > :not(h3) { grid-column: 1; grid-row: auto; } }
     label.row { display: flex; gap: 8px; align-items: flex-start; } label.row input { margin-top: 3px; } label.row.sub { padding-left: 24px; }
     label.mode { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } label.mode .nm { flex: 1 1 120px; min-width: 0; }
     label.mode select, label.mode input { flex: 1 1 160px; min-width: 0; max-width: 100%; } label.mode.sub { padding-left: 16px; }
@@ -523,7 +534,7 @@ export class BxAgentPrefs extends StoreView {
   // that is none of the choices is one more option, said as it is, and kept until another is picked (agent-prefs.js)
   _idle() {
     const c = idleChoice(this._prefs);
-    return html`<div class="sec" data-idle><h3 id="pidle">${IDLE.title}</h3>
+    return html`<div class="sec" data-bxs-row data-idle><h3 id="pidle">${IDLE.title}</h3>
       <select data-idle-compact aria-labelledby="pidle" aria-describedby="pidle-line" @change=${(e) => this._pickIdle(e.target)}>
         ${c.options.map((o) => html`<option value=${o.value} ?selected=${o.value === c.value} data-custom=${o.custom ? '' : nothing}>${o.name}</option>`)}</select>
       <div class="small muted" id="pidle-line" data-idle-line>${IDLE.line}</div></div>`;
@@ -532,7 +543,7 @@ export class BxAgentPrefs extends StoreView {
   // whether it may send its tile agents on after a failure with xbin's own words (D334): on widens what it does
   // unasked, so turning it on answers only a deliberate click, as Allow does; off is saved at once
   _nudge() {
-    return html`<div class="sec" data-nudge><h3 id="pnudge">${NUDGE.title}</h3>
+    return html`<div class="sec" data-bxs-row data-nudge><h3 id="pnudge">${NUDGE.title}</h3>
       <label class="row"><input type="checkbox" data-nudge-pref data-widen="on" aria-describedby="pnudge-line" .checked=${nudgeOn(this._prefs)}
         @click=${this._widen.click} @keydown=${this._widen.key} @change=${(e) => this._pickNudge(e.target)}>
         <span><b>${NUDGE.label}</b><div class="small muted" id="pnudge-line" data-nudge-line>${NUDGE.line}</div></span></label></div>`;
@@ -558,12 +569,12 @@ export class BxAgentPrefs extends StoreView {
     const start = a.start === 'allow' ? 'allow' : 'ask';
     return html`<div class="panel">${this.head('Preferences')}<div class="pb">
       ${this._prefs == null ? html`<div class="empty">Reading…</div>` : html`
-      <div class="sec" role="radiogroup" aria-labelledby="ps"><h3 id="ps">When my agent wants to start a tile agent</h3>
+      <div class="sec" data-bxs-row role="radiogroup" aria-labelledby="ps"><h3 id="ps">When my agent wants to start a tile agent</h3>
         <label class="row"><input type="radio" name="start" data-start="ask" .checked=${start === 'ask'} @change=${() => this._save({ start: 'ask' })}><span>Ask me each time</span></label>
         <label class="row"><input type="radio" name="start" data-start="allow" data-widen="on" .checked=${start === 'allow'} @click=${this._widen.click} @keydown=${this._widen.key}
           @change=${() => this._save({ start: 'allow' })}>
           <span>Start without asking<div class="small muted">Only where the mode below asks before acting, with the network below; in any other mode each start still comes to you. You are told in the chat.</div></span></label></div>
-      <div class="sec" data-modes><h3>Sessions my workspace agent starts</h3>
+      <div class="sec" data-bxs-row data-modes><h3>Sessions my workspace agent starts</h3>
         <div class="small muted">What its approval preselects, and what a start without asking runs. On the approval you can always pick another; a choice you remember for a tile comes first there.</div>
         <label class="mode"><span class="nm">Coding agent</span>
           <select data-pref-harness aria-label="The coding agent sessions my agent starts run on" @change=${(e) => this._save({ harness: e.target.value || null })}>
@@ -583,19 +594,19 @@ export class BxAgentPrefs extends StoreView {
           @change=${(e) => this._save({ net: e.target.checked ? 'none' : null })}><span>Its model only. No internet.</span></label>
         <label class="row"><input type="checkbox" data-api data-widen="on" .checked=${a.api !== false} @click=${this._widen.click} @keydown=${this._widen.key}
           @change=${(e) => this._save({ api: e.target.checked })}><span>Other tiles: it may call the tile APIs its tile is granted</span></label></div>
-      ${Object.keys(a.tiles || {}).length ? html`<div class="sec" data-remembered><h3>Remembered for tiles</h3>
+      ${Object.keys(a.tiles || {}).length ? html`<div class="sec" data-bxs-row data-remembered><h3>Remembered for tiles</h3>
         <div class="small muted">What you asked an approval to remember for a tile. It comes first on that tile's approvals.</div>
         <ul class="list">${Object.entries(a.tiles).sort(([x], [y]) => x.localeCompare(y)).map(([tile, c]) => html`<li data-tile=${tile}>
           <span class="tx"><b class="mono">${tile}</b><span class="chips">${[c.harness, c.model ? `model ${c.model}` : '', c.mode ? `mode ${c.mode}` : ''].filter(Boolean).map((x) => html`<span class="chip">${x}</span>`)}</span></span>
           <button data-forget=${tile} @click=${() => this._save({ tiles: { [tile]: null } })}>Forget</button></li>`)}</ul></div>` : nothing}
-      <div class="sec" data-net-tools><h3>The web and MCP tools</h3>
+      <div class="sec" data-bxs-row data-net-tools><h3>The web and MCP tools</h3>
         ${netPrefs(st).map((x) => html`<label class="row ${x.sub ? 'sub' : ''}"><input type="checkbox" data-net-pref=${x.id} data-widen="on" .checked=${x.on} ?disabled=${!x.allowed}
             @click=${this._widen.click} @keydown=${this._widen.key} @change=${(e) => this._net(e, x.id)}>
           <span><b>${x.label}</b><div class="small muted">${x.allowed ? x.note : x.why}</div></span></label>
         ${x.allowed && x.servers && x.servers.length ? html`<ul class="small outside" data-mcp-servers aria-label="MCP servers outside this workspace">${x.servers.map((s) => html`<li><b>${s.name}</b> <span class="mono muted">${s.host}</span></li>`)}</ul>` : nothing}`)}</div>
       ${this._nudge()}
       ${this._idle()}
-      ${st.canAdminChanges ? html`<div class="sec" data-admin><h3>Admin changes</h3>
+      ${st.canAdminChanges ? html`<div class="sec" data-bxs-row data-admin><h3>Admin changes</h3>
         <label class="row"><input type="checkbox" data-admin-changes data-widen="on" .checked=${!!st.adminChanges} @click=${this._widen.click} @keydown=${this._widen.key}
           @change=${this._admin}><span><b>Let my agent propose admin changes</b>
           <div class="small muted">It can read grants, bindings, org shares and limits, and propose changes in a batch. Nothing is applied until you approve the batch here.</div></span></label></div>` : nothing}`}
