@@ -64,7 +64,7 @@ func (s *Server) withHarnessFacts(r *http.Request, rows []providerRow) []provide
 // prefsReader: p is a person in their own session — whom GET /agent/prefs
 // answers (agentPrefsPerson).
 func prefsReader(p auth.Principal) bool {
-	return p.UserID != "" && p.Component == "" && p.Impersonator == "" && p.Agent == "" &&
+	return p.UserID != "" && p.Component == "" && !p.ReadOnly() && p.Agent == "" &&
 		p.Via != "terminal" && p.Via != "instance" && p.Via != "frame"
 }
 
