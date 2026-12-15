@@ -292,11 +292,13 @@ struct CodingAgentDetailView: View {
 
     @ViewBuilder private func head(_ r: CodingAgentRow) -> some View {
         Section {
-            LabeledContent(CodingAgents.Words.version) {
-                Text(verbatim: r.agent.version.isEmpty ? CodingAgents.Words.versionUnknown : r.agent.version)
-                    .font(r.agent.version.isEmpty ? .body : XbinFont.code)
+            // (an xbind without managed versions, or before D339, says none: nothing is shown)
+            if !r.agent.version.isEmpty {
+                LabeledContent(CodingAgents.Words.version) {
+                    Text(verbatim: r.agent.version).font(XbinFont.code)
+                        .accessibilityIdentifier("agent-detail-version")
+                }
             }
-            .accessibilityIdentifier("agent-detail-version")
             if r.signIn.kind != .unknown {
                 LabeledContent("Signs in with") { CodingAgentSignInLabel(state: r.signIn) }
             }
@@ -348,7 +350,6 @@ struct CodingAgentDetailView: View {
                     }
                 }
             }
-            .accessibilityIdentifier("agent-detail-model")
             ForEach(r.prefs.optionList, id: \.id) { o in
                 LabeledContent {
                     HStack(spacing: 8) {
@@ -387,10 +388,11 @@ struct CodingAgentDetailView: View {
         Button {
             if !on { Task { await model.setMode(r.id, mode) } }
         } label: {
-            HStack(spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: on ? "smallcircle.filled.circle" : "circle").foregroundStyle(on ? XbinColor.accent : XbinColor.muted)
                 Text(verbatim: label).foregroundStyle(XbinColor.text)
-                Spacer(minLength: 0)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(minHeight: 34)
             .contentShape(Rectangle())
@@ -555,6 +557,7 @@ struct SignInRow: View {
                     .accessibilityIdentifier("signin-rename:\(sg.id)")
                 Button(SignInWords.remove, role: .destructive) { removing = true }
                     .xbinSecondary().controlSize(.small)
+                    .tint(XbinColor.danger)
                     .disabled(busy)
                     .accessibilityIdentifier("signin-remove:\(sg.id)")
             }

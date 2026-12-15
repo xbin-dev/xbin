@@ -393,7 +393,6 @@ public enum CodingAgents {
         public static let unavailable = "Can't run for you here"
         public static let unsaved = "No saved sign-in"
         public static let version = "Version"
-        public static let versionUnknown = "not reported"
         public static let startsTitle = "A new session starts with"
         public static let mode = "Mode"
         public static let agentsOwn = "The agent's own default"

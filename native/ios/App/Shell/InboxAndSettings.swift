@@ -690,8 +690,6 @@ struct SettingsView: View {
                             }
                         }
                         .accessibilityIdentifier("settings-signins")
-                    } header: {
-                        Text(verbatim: CodingAgents.Words.title)
                     } footer: {
                         Text("The one a new session starts with, the ones you are offered, and your saved sign-ins.")
                     }

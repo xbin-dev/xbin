@@ -190,7 +190,10 @@ final class XbinCodingAgentSettingsTests: XCTestCase {
         XCTAssertTrue(plan.waitForExistence(timeout: 20), "claude's modes")
         XCTAssertTrue(button(e, "agent-detail-mode:default").isSelected, "the agent's own default to begin with")
         XCTAssertFalse(button(e, "agent-detail-mode:bypassPermissions").exists, "a bypass mode is never a default")
-        XCTAssertTrue(e.element("agent-detail-version").exists)
+        // its version where xbind reports one (D339), and nothing where it doesn't
+        let version = try await e.server.providerVersion("claude")
+        XCTAssertEqual(e.element("agent-detail-version").exists, !version.isEmpty, "the version row as xbind reports it (\(version))")
+        if !version.isEmpty { XCTAssertEqual(e.element("agent-detail-version").label, version) }
         e.shot("agents-05-detail")
         plan.tap()
         await e.eventually("claude starts in plan", timeout: 15) { try await e.server.claudePrefs()["mode"] as? String == "plan" }
@@ -361,6 +364,12 @@ extension E2EServer {
 
     func putAgentPrefs(_ patch: [String: Any]) async throws {
         _ = try await send("PUT", "/api/xbin/agent/prefs", json: patch)
+    }
+
+    /// A coding agent's `version` in GET /api/xbin/agent/providers ("" none).
+    func providerVersion(_ id: String) async throws -> String {
+        let rows = try JSONSerialization.jsonObject(with: await send("GET", "/api/xbin/agent/providers")) as? [[String: Any]] ?? []
+        return rows.first { $0["id"] as? String == id }?["version"] as? String ?? ""
     }
 
     /// What claude's new sessions start with (agent/prefs harnesses.claude).
