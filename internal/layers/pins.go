@@ -250,14 +250,19 @@ func Pinned(ws string, extra func() ([]string, error)) (map[string]bool, error) 
 	return pins, err
 }
 
-// GC removes preserved base images (`<rootfs>-<version>` siblings) that
-// pinned doesn't hold — the release side of keeping old bases, so they don't
-// accumulate once every layer has moved on. Conservative: the current base
-// stays, and only dirs that carry a base-version stamp are touched.
-// pinned == nil means the pins are unknown (Pinned failed): nothing goes.
-// Returns the dirs it removed.
-func GC(rootfs string, pinned map[string]bool) []string {
-	if rootfs == "" || pinned == nil {
+// KeptBase is a preserved base image beside the current one.
+type KeptBase struct {
+	Version string // its base-version stamp's name part: <rootfs>-<Version>
+	Path    string
+}
+
+// Kept is the preserved base images beside rootfs: the `<rootfs>-<version>`
+// siblings that carry a base-version stamp — the older images a layer or a
+// tile sandbox may still run on, which GC releases once nothing pins them
+// (after a boot's GC, exactly the pinned ones). The current base is not
+// among them. Only rootfs's own directory is read, never walked.
+func Kept(rootfs string) []KeptBase {
+	if rootfs == "" {
 		return nil
 	}
 	cur := BaseVersion(rootfs)
@@ -266,25 +271,45 @@ func GC(rootfs string, pinned map[string]bool) []string {
 	if err != nil {
 		return nil
 	}
-	var out []string
+	var out []KeptBase
 	for _, e := range ents {
 		if !e.IsDir() || !strings.HasPrefix(e.Name(), prefix) {
 			continue
 		}
 		ver := strings.TrimPrefix(e.Name(), prefix)
-		if ver == cur || pinned[ver] {
+		if ver == cur {
 			continue
 		}
 		p := filepath.Join(parent, e.Name())
 		if _, err := os.Stat(filepath.Join(p, VersionFile)); err != nil {
 			continue // not a base image — leave it alone
 		}
-		slog.Info("releasing unreferenced base image", "path", p, "version", ver)
-		if err := os.RemoveAll(p); err != nil {
-			slog.Warn("release a base image", "path", p, "err", err)
+		out = append(out, KeptBase{Version: ver, Path: p})
+	}
+	return out
+}
+
+// GC removes preserved base images (`<rootfs>-<version>` siblings, Kept)
+// that pinned doesn't hold — the release side of keeping old bases, so they
+// don't accumulate once every layer has moved on. Conservative: the current
+// base stays, and only dirs that carry a base-version stamp are touched.
+// pinned == nil means the pins are unknown (Pinned failed): nothing goes.
+// Returns the dirs it removed.
+func GC(rootfs string, pinned map[string]bool) []string {
+	if rootfs == "" || pinned == nil {
+		return nil
+	}
+	var out []string
+	for _, k := range Kept(rootfs) {
+		if pinned[k.Version] {
 			continue
 		}
-		out = append(out, p)
+		slog.Info("releasing unreferenced base image", "path", k.Path, "version", k.Version)
+		if err := os.RemoveAll(k.Path); err != nil {
+			slog.Warn("release a base image", "path", k.Path, "err", err)
+			continue
+		}
+		out = append(out, k.Path)
 	}
 	return out
 }

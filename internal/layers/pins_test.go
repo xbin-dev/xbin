@@ -297,3 +297,40 @@ func TestPersonLayerPinsItsBase(t *testing.T) {
 		t.Fatalf("the base outlived its last person layer: %s", got)
 	}
 }
+
+// Kept lists the preserved bases beside the rootfs — stamped
+// `<rootfs>-<version>` siblings, never the current one, nothing else of the
+// directory — which GC then releases by the same list.
+func TestKept(t *testing.T) {
+	dir := t.TempDir()
+	rootfs := filepath.Join(dir, "rootfs")
+	mk := func(p, ver string) {
+		if err := os.MkdirAll(filepath.Join(p, "etc"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if ver != "" {
+			if err := os.WriteFile(filepath.Join(p, VersionFile), []byte(ver+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	mk(rootfs, "v3")
+	mk(rootfs+"-v1", "v1")
+	mk(rootfs+"-v2", "v2")
+	mk(rootfs+"-v3", "v3")                   // the current version's name: never a kept older one
+	mk(rootfs+"-junk", "")                   // no stamp: not a base
+	mk(filepath.Join(dir, "other-v1"), "v1") // not a sibling of this rootfs
+	got := Kept(rootfs)
+	if len(got) != 2 || got[0] != (KeptBase{"v1", rootfs + "-v1"}) || got[1] != (KeptBase{"v2", rootfs + "-v2"}) {
+		t.Fatalf("kept: %+v", got)
+	}
+	if Kept("") != nil {
+		t.Fatal("no rootfs")
+	}
+	if gone := GC(rootfs, map[string]bool{"v2": true}); len(gone) != 1 || gone[0] != rootfs+"-v1" {
+		t.Fatalf("GC: %v", gone)
+	}
+	if got := Kept(rootfs); len(got) != 1 || got[0].Version != "v2" {
+		t.Fatalf("after GC: %+v", got)
+	}
+}

@@ -159,7 +159,7 @@ func TestSandboxedInstallAndCheck(t *testing.T) {
 
 	// a launch: the release on PATH, the store read-only — as root in the
 	// sandbox too (a confined run here; the terminals' own test is term's)
-	m := s.Mount()
+	m := s.Mount("")
 	defer m.Release()
 	script := `command -v fakeacp; fakeacp --version
 for t in "touch /opt/xbin/harness/x" "rm -f /opt/xbin/harness/fake/` + rel + `/bin/fakeacp" "chmod 777 /opt/xbin/harness/fake" "mkdir /opt/xbin/harness/fake/r1"; do

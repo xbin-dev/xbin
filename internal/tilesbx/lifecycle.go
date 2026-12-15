@@ -445,9 +445,10 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 		return err
 	}
 	// the coding agents' managed releases (D339): the store, read-only — after
-	// the definition's mounts (resMounts counts those by index) — and the
-	// releases active now, held until its teardown
-	hold := m.harness.NewHold()
+	// the definition's mounts (resMounts counts those by index) — and, for
+	// its commands, the releases its pinned base doesn't carry, held until
+	// its teardown
+	hold := m.harness.NewHold(lower)
 	if hb, ok := hold.Bind(); ok {
 		binds = append(binds, hb)
 		hold.Prefix()
