@@ -27,7 +27,8 @@ variable already in the environment wins). Nothing else is set by hand:
 - **What runs where** is `needs.js`, one table: each pass names the kinds of
   instance it runs on (`plain` — the default harness; `iso` — `--isolate`;
   `isopart` — and a partitioned agent; `fixture` — no `--dev-overlay`, the
-  sealedfixture build; `isoscaffold`; `tokens` / `origins` — strict tile
+  sealedfixture build; `isoscaffold`; `isoharness` — `--isolate` on the
+  harnessfixture build (the coding agents' fixture harness); `tokens` / `origins` — strict tile
   asset gating; `light` — a light system; `own` — no harness xbind, the
   pass boots its own), what it needs (`bin/sealed`, zbarimg, ssh, room for
   a disk grant), and the `SKIP` lines each of its runs may print — a part

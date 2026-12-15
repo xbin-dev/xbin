@@ -854,6 +854,30 @@ read-only bind.
   `state.json` stay untouched for an upgrade back. An older xbind keeps
   `harnessAutoUpdate` in the settings file (it keeps every key it doesn't
   know) and never reads it.
+- **The settings window's two sections** (D340) are xbind's
+  (`/vendor/harness-admin.js`, `/vendor/harness-prefs.js` and what they
+  load, rule 3): a shell with the window gets them with xbind. **Old shells
+  and old admin consoles** (rule 4) show neither and keep working: an old
+  shell's small menu has no sections of xbind's, and an old console has no
+  coding agents tab; the person's own section is on `/xbin/settings`
+  (`#coding-agents`), the workspace's too for an admin
+  (`#workspace-coding-agents`), and `bx harness` does it from a shell.
+- **A current admin console on an older xbind** finds no
+  `/vendor/harness-admin.js`: its workspace → coding agents tab says, in
+  one line, that this xbind is older than the coding agents' versions;
+  every other tab is as it was (the module is imported when the tab is
+  first shown, never with the console).
+- **Launchers** honour `hidden` as soon as this xbind serves them: the
+  coding agents a person hid are folded under "Hidden by you", one step
+  away. On an xbind before D340 nothing is hidden. The way to the setting
+  asks the shell through a window event (`bx-open-settings`); a shell
+  from before it doesn't take the event, and the setting opens as
+  `/xbin/settings#coding-agents` in a new tab. The new scaffold code is
+  in `shell/shell-settings.js` (the window's sibling, D341) and the admin
+  console's new sibling `tabs/harnesses.js`, imported relatively from
+  `plain-tabs.js`; no file is renamed.
+- **Additive wire:** `GET /agent/harnesses?peek=1` (the same answer,
+  without counting as an admin opening the section).
 
 ## What this does *not* promise
 

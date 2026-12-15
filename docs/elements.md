@@ -1330,12 +1330,50 @@ The classes, [design.md](/docs/design.md) §Settings rows:
 | `bxs-check`, `bxs-field`, `bxs-step`, `bxs-value`, `bxs-chip`, `bxs-btn` | a checkbox with its words; a 280 px field; a stepper's square button; a number beside it; a small bordered chip; a link drawn as a button |
 | `bxs-table` | a table with aligned columns: the header's 2 px rule, hairlines between rows, `td.act` for a row's actions |
 
-xbind's own sections today: **Sign-ins** (`<bx-agent-signin view="manage"
+xbind's own sections today: **Coding agents** (`<bx-harness-prefs>`,
+below), **Sign-ins** (`<bx-agent-signin view="manage"
 bare>`), **Workspace agent** (`<bx-agent-prefs layout="settings">`, for a
 person who has one — the dock keeps its own Preferences) and, for admins,
+**Coding agents** of the workspace (`<bx-harness-admin>`, below) and
 **Admin console** (one row that opens `tiles/admin` on the person's screen
 through the shell's `bx-open-tile`, or its link `/?tile=tiles/admin`
 anywhere else).
+
+**Asking for a section.** xbind's chrome that leads to a setting (a
+launcher's "Coding agents settings") dispatches the cancelable window
+event `bx-open-settings` `{section}`; a shell takes it — it cancels the
+event and opens the window on that section (the scaffold's
+`shell/shell-settings.js` does) — and when nothing takes it the chrome opens
+`/xbin/settings#<section>` in a new tab.
+
+### The Coding agents sections (D340)
+
+Both are xbind's, in the window's shadow root, and draw a table a section
+(each coding agent a line at desktop widths, a `<tbody data-bxs-row>` of
+its own, which the filter shows or hides whole; under 640 px of the
+section each line becomes a small labelled block). What needs a sentence
+— a failure's reason, a registry that couldn't be read, a refusal — is a
+line under its row.
+
+```js
+html`<bx-harness-admin></bx-harness-admin>`        // in xbin's own documents: the page's fetch and /ws/events
+html`<bx-harness-admin .fetcher=${(u, o) => xbin.fetch(u, o)}
+  .events=${(cb) => xbin.events.on(cb)} poll="2000"></bx-harness-admin>`   // a tile (the admin console's tab)
+html`<bx-harness-prefs></bx-harness-prefs>`         // xbin's own documents only
+```
+
+| `<bx-harness-admin>` | Workspace → Coding agents (workspace admins; [harnesses.md](/docs/harnesses.md)) |
+|---|---|
+| `fetcher` | `(url, init) → Response`; default the page's `fetch` with its cookie |
+| `events` | `(cb) → off`, the event stream; default `/vendor/events-socket.js`. It reads the view again on `harnesses`, `workspace-settings` and `agents` |
+| `poll` | ms: read again this often while an install or a check runs, for a page whose socket doesn't get the `harnesses` event (a tile's); 0 (default) never. It never polls while nothing runs |
+| `testApi()` | `view`, `error`, `message`, `rows()` (each coding agent's `state`, `inUse`, `latest`, `notes`), `open(id)`, `reload()` |
+
+| `<bx-harness-prefs>` | You → Coding agents (a person in their own session) |
+|---|---|
+| reads | `GET /api/xbin/agent/providers`, `/agent/prefs`, `/agent/signins`, `/agents/policy` |
+| writes | `PUT /agent/prefs` (`harness`, `harnesses.<id>.{hidden, mode, model, credentials, options}`), the sign-in routes; after each write it refreshes the page's preferences store (`/vendor/agent-prefs.js`) and fires the window event `bx-agent-prefs` `{prefs}`, on which the page's launchers draw again |
+| `testApi()` | `rows()` (each coding agent's `hidden`, `isDefault`, `off`, `version`, `signin`), `prefs`, `message`, `open(id)`, `reload()` |
 
 ## Status & notifications
 

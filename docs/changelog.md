@@ -12,6 +12,34 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-15
 
+- settings, coding agents: **Coding agents in the settings window**
+  (D340, [harnesses.md](harnesses.md)). **Workspace → Coding agents**
+  (workspace admins; also the admin console's workspace → **coding
+  agents** tab): auto-update, Check now and when it was checked, then a
+  table, a coding agent a line — Shown (the workspace's bound on
+  harnesses), In use (Built in or Updated <day>), Latest, and its state:
+  Update, Up to date, Installing / Checking with the working mark, Failed
+  with its reason and Try again, "Update N older images" where only
+  sandboxes on older images lack the latest. A row opens to its releases,
+  with Use built-in and Use previous. The navigation counts the updates.
+  **You → Coding agents**: a coding agent a line — its version, how it
+  signs in, Default, **Shown to me** — opening to what a new session of it
+  starts with (mode, model, what it runs on, settings kept from sessions)
+  and its saved sign-ins. Elements `<bx-harness-admin>`
+  (`/vendor/harness-admin.js`) and `<bx-harness-prefs>`
+  (`/vendor/harness-prefs.js`), [elements.md](/docs/elements.md) §The
+  settings window. `GET /api/xbin/agent/harnesses?peek=1` reads the view
+  without counting as opening the section (no check).
+- tile window, Agent tab, workspace agent: **a coding agent you hid is
+  folded under "Hidden by you"** (D340): the launcher's cards and its +
+  menu, the Agent tab's picker (a line under it names them, each still a
+  button), the workspace agent's Preferences and an approval's picker (an
+  optgroup) leave it out of the offer and keep it one step away, with the
+  way to the setting. Starting it still works; a session running on it
+  goes on. xbind's chrome asks the shell for a settings section with the
+  window event `bx-open-settings {section}` (the scaffold's shell takes it;
+  elsewhere `/xbin/settings#<section>` opens).
+
 - shell, core elements: **settings are one window** (D341). The top bar's
   **settings** chip opens `<bx-settings>` (`/vendor/bx-settings.js`,
   xbind's own): a window of 1120 × 780 px at most, the whole page on a

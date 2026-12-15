@@ -5298,8 +5298,8 @@ here: cut from the old end, never reword.
 - **D340 — A person can hide a coding agent from what they are offered**
   (2026-12-15; the owner: "For individual users in user settings give users
   the ablity to configure their hernesses"). This entry is the backend
-  rule; the settings window's per-person section is the UI's (C2 of the
-  programme) and its entry is written with it.
+  rule; the settings window's sections and the launchers are the UI's
+  (C2 of the programme), below.
   - **What.** `agent/prefs` gains `harnesses.<id>.hidden: true`: the person
     doesn't want that harness offered to them. Presentation only — a
     launcher leaves it out (`GET /agent/providers` marks the row `hidden`
@@ -5327,6 +5327,92 @@ here: cut from the old end, never reword.
     an admin to undo. A list of shown harnesses instead of a flag per
     harness (a harness added by a later xbind would be hidden from
     everyone who saved a list).
+  - **The UI (2026-12-15, the programme's C2; the owner: "build some update
+    mechanism which can be managed from the admin panel, including
+    enabling auto-update, enabling/disabling which harnesses are shown
+    workspace-wide. For individual users in user settings give users the
+    ablity to configure their hernesses, also to manage sign-ins").**
+    Two sections of the settings window (D341), xbind's own, and the
+    launchers.
+    - *Workspace → Coding agents* (`<bx-harness-admin>`,
+      `web/harness-admin.js`; also the admin console's workspace → coding
+      agents tab, which only hosts it): one first row — the auto-update
+      switch, a line saying what it does and that, off, xbin asks the
+      registries only when an admin opens the section or presses Check
+      now, Check now, when it was checked — then ONE table, a coding agent
+      a line: Shown (a switch over the workspace's bound, `PUT
+      /agents/policy {harnesses}` with only that key, as `<bx-org-agents>`
+      sends only what changed), the coding agent, In use (the CLI's
+      version and a chip, Built in or Updated <day>), Latest, and the
+      state as one element — Update, Up to date, the live mark with
+      Installing 2.1.350 / Checking 2.1.350 / Checking for updates,
+      Failed and Try again, and for `updateScope: "olderImages"` "Up to
+      date here" beside "Update N older images". A row opens to one table
+      of its versions: the image's own, each kept release, the latest,
+      the packages as columns (the CLI first), with Use built-in, Use
+      previous and Use; a release in force for older images while this
+      image runs its own is marked "Older images" and said in a sentence,
+      never left to look like two things in use.
+    - *You → Coding agents* (`<bx-harness-prefs>`, `web/harness-prefs.js`):
+      one table, a coding agent a line — its version (the column only when
+      some row has one), its sign-in as a chip from what `GET
+      /agent/providers` (`llm`, `saved`) and `GET /agent/signins` already
+      say (Saved: <name>, Sign in again, LLM connector, Needs a sign-in,
+      No saved sign-in, Signs in on each tile — no state of our own),
+      Default (one radio group, `harness`), Shown to me (`hidden`); a row
+      opens to Mode, Model, Runs on and the settings kept from sessions
+      (each cleared back to the agent's own default in one step) and that
+      coding agent's saved sign-ins, a table with Make default, Rename,
+      Remove and the sign-in card's own add flow. The workspace's
+      switched-off ones last, dimmed, with why, nothing to change.
+    - *Choices the design left open.* What needs a sentence — a failure's
+      reason, a registry that couldn't be read, a refusal (409), whom
+      Update changes — is a line under its row, so each coding agent stays
+      one line at desktop widths; the line goes when its row changes. Each
+      harness is a `<tbody>` of its own, which the window's filter shows or
+      hides whole. The badge (the number of coding agents with an update,
+      needs-you when one failed) reads `GET /agent/harnesses?peek=1`: a
+      read that doesn't count as opening the section, so showing the
+      window never starts a check (`internal/server/harnessapi.go`, the one
+      Go change of this half). No polling while idle: the sections follow
+      the `harnesses`, `workspace-settings` and `agents` events; the admin
+      console's tab re-reads every 2 s while an install or a check runs,
+      because the `harnesses` event reaches people's own sockets, not a
+      tile's. "Last shown one off" is allowed and says what it means (from
+      the bound, not the view: another harness of the catalog may still be
+      offered). A bypass mode is never a default (the launcher's rule,
+      `agent-prefs.js` `startWith`): it is named, not offered. Unavailable
+      (no isolation) shows the reason and the Shown switches alone.
+    - *Hidden in the launchers.* The tile window's cards fold a hidden
+      coding agent under "Hidden by you" (its card still starts it) with
+      "Coding agents settings"; the + menu has it as a submenu; the Agent
+      tab's picker leaves it out and names it on a line whose button still
+      picks it; the workspace agent's Preferences and an approval's picker
+      put it under an optgroup of that name. The one already picked never
+      moves, a running session is untouched, the tab never preselects a
+      hidden one. They read `hidden` from the page's preferences store
+      (`agent-prefs.js`, which each of them loads anyway), the provider
+      row's `hidden` while it hasn't: the section refreshes the store and
+      announces the change (`bx-agent-prefs`), so a launcher follows at once
+      rather than at its next provider fetch. The way to the setting is a
+      window event the shell takes (`bx-open-settings {section}`,
+      `shell/shell-settings.js`); a page or an older shell without it opens
+      `/xbin/settings#coding-agents`.
+    - *Rejected.* A card per harness (the owner: lists of one shape are an
+      aligned table). A second line per row for the reason or the scope
+      (a line under the row does it without breaking the columns). A
+      confirmation before switching the last shown one off (least manual
+      interaction: allowed at once, said, one click back).
+    - *Verified*: `hack/harness-words.test.mjs` over the backend's example
+      answers; the UI harness's `harnessAdmin` (every state on those
+      answers, the console's tab and its line on an older xbind, a
+      non-admin's 403), `harnessPrefs` (the person's section, the
+      launchers, a mode and model reaching a new session, saved sign-ins)
+      and `harnessReal` (an isolated xbind built with `-tags
+      harnessfixture`: check, Update through Installing and Checking to
+      Updated, the person's version, Use built-in, a failing release's
+      Failed with its reason). Screenshots for review:
+      ~/buxon-keep/2026-12-15/cagents/.
 - **D341 — Settings are one window: xbind's `<bx-settings>`, the shell's
   sections in it** (2026-12-15; the owner: "refactor the settings pane to
   be a bigger proper really nice settings pop-up, current one are a bit too

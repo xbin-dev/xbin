@@ -1578,6 +1578,31 @@ widths); the passes that opened the old menu (`gridScale`, `layoutSync`,
 `grantDismiss`, `deviceTheme`, `partitionsEntry`, `devices`, `appHelp`,
 `firstRun`, `screens`) go through the window, and `pairing` and most of
 `devices` through the devices panel as a modal (`openDevices`).
+`harnessAdmin` (D340) drives Workspace → Coding agents through every
+state on the backend's own example answers of `GET /agent/harnesses`
+(`hack/ui-harness/fixtures/harnesses/*.json`, written by
+`internal/harness` `TestWriteExamples` — copy them again when the view
+changes), served by route interception: unavailable, never checked,
+checking, updates, installing (one at a time), a 409, failed, a registry
+that couldn't be reached, an update only older images need, managed with
+the previous release kept; the last shown one switched off on the real
+bound, the filter, the keyboard, the admin console's tab and its one line
+when `/vendor/harness-admin.js` answers 404, and a person who isn't an
+admin. `harnessPrefs` drives You → Coding agents on the real API with the
+scripted agent: Default, hiding (the launchers' "Hidden by you" in the
+cards, the + menu and the Agent tab, and the way to the setting), Mode and
+Model reaching a new session, saved sign-ins. Both run in both themes;
+`HARNESS_SHOTS=<dir>` writes their review set (every state at 2560 × 1440
+compact and comfortable, 1440 × 900, 390 × 844). `harnessReal` runs on the
+`isoharness` profile: `--isolate` on an xbind built with `-tags
+harnessfixture`, whose store knows a fifth harness, "fake", installed from
+`$HARNESS_DIR/harness-fixture` (the pass writes it, with a static build of
+the scripted agent as its program: `bin/harness/harnessfixture/fakeacp`)
+— opening the section checks, Update goes through Installing and the
+release's check to Updated, the person's section shows the version, Use
+built-in, and a release whose check fails shows Failed with its reason.
+Every harness xbind is given a closed local port as its npm and GitHub
+mirrors (`run.sh`), so no pass ever asks a real registry.
 `deployments` drives the terminal window's Deployments panel on the static,
 org-owned `deployy` (so it needs no `--isolate`): a manager, a terminal-level
 user and a reader add `dev` with live reload attached, see the rows, the
