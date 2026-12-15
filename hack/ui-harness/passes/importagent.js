@@ -201,7 +201,7 @@ async function drive({ check, page, call, folder, source, base }) {
     const res = c ? [...c.querySelectorAll('li[data-n]')].map((l) => `${l.dataset.n}:${l.dataset.result}`).join(' ') : '';
     return res === '1:applied 2:rejected' ? c.innerText.replace(/\s+/g, ' ') : null;
   }, null, { timeout: 120000, polling: 250 }).then((h) => h.jsonValue(), () => '');
-  check(/left out/.test(card || ''), `the agent is told: its plan's card says line 2 was left out by its person (${(card || '').slice(0, 200)})`);
+  check(/\bLeft out\b/.test(card || ''), `the agent is told: its plan's card says line 2 was left out by its person (${(card || '').slice(-200)})`);
   check((await call('GET', `/imports?tile=${encodeURIComponent(two)}`)).status === 200 && (await call('GET', `/imports?tile=${encodeURIComponent(three)}`)).status === 404,
     `${two} imported, ${three} not (nothing fetched for a line left out)`);
   await shot(page, 'import-agent-left-out', { fullPage: false });

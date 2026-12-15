@@ -238,12 +238,24 @@ async function say(f, message, timeout = 90000) {
 
 /**
  * aside(f): where xbin's chrome shows an approval in the composer's place (D302: the dock's foot), the person sets it
- * aside to write — "Or tell your agent what to do instead…" — and the caret is back in the page's own box. Nothing is
- * decided. Nothing when the box is there.
+ * aside to decide later — its "Close — decide later", what Esc does — one after the other until the page's own box is
+ * back. Nothing is decided and what waits keeps waiting. Not "Or tell your agent what to do instead…": a message sent
+ * after that withdraws what waited (D335; approvalDock drives it). Nothing when the box is there.
  */
 async function aside(f) {
-  if (!(await f.$('.wsp-compose[hidden]'))) return;
-  await f.page().click('bx-agent-dock bx-agent-foot [data-foot-tell]');
+  const page = f.page();
+  // the id the foot shows in the input's place ('' none), through whatever shadow roots hold the dock
+  const shown = () => page.evaluate(() => {
+    const deep = (root) => { const hit = root.querySelector('bx-agent-foot'); if (hit) return hit; for (const el of root.querySelectorAll('*')) if (el.shadowRoot) { const x = deep(el.shadowRoot); if (x) return x; } return null; };
+    const ft = deep(document);
+    return ft && ft.getAttribute('state') === 'expanded' && ft.item ? String(ft.item.id) : '';
+  });
+  for (let i = 0; i < 16 && await f.$('.wsp-compose[hidden]'); i++) {
+    const id = await shown();
+    if (!id) break; // (nothing in the input's place any more: the box is on its way back)
+    await page.click('bx-agent-dock bx-agent-foot [data-close]');
+    for (let j = 0; j < 200 && await shown() === id; j++) await page.waitForTimeout(50);
+  }
   await f.waitForSelector('.wsp-compose:not([hidden])', { timeout: 10000 });
 }
 

@@ -84,8 +84,7 @@ async function ctxReal(browser) {
     const aside = async () => {
       if (!(await f.$('.wsp-compose[hidden]'))) return;
       say('an approval waited where the input is: set aside (nothing decided)');
-      await page.click(`${DOCK} bx-agent-foot [data-foot-tell]`).catch(() => {});
-      await f.waitForSelector('.wsp-compose:not([hidden])', { timeout: 10000 }).catch(() => {});
+      await require('./wsagentpage').aside(f).catch(() => {}); // (decide later — not "tell your agent what to do instead", which withdraws what waits: D335)
     };
     for (let i = 0; i < ASKS.length; i++) {
       await aside();

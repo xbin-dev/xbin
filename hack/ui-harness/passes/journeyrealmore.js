@@ -523,8 +523,7 @@ async function J0Shot(C, f, sel, name) {
 }
 async function aside(C, f) {
   if (!(await f.$('.wsp-compose[hidden]'))) return;
-  await C.page.click(`${DOCK} bx-agent-foot [data-foot-tell]`).catch(() => {});
-  await f.waitForSelector('.wsp-compose:not([hidden])', { timeout: 10000 }).catch(() => {});
+  await require('./wsagentpage').aside(f).catch(() => {}); // (decide later — not "tell your agent what to do instead", which withdraws what waits: D335)
 }
 async function command(f, text) {
   await f.fill(TA, text);
