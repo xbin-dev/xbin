@@ -33,12 +33,25 @@ final class SettingsRouter {
     func open(_ page: SettingsPage) { path.append(page) }
 }
 
-/// The page a Settings page names, over one workspace's model.
+/// The page a Settings page names, over one workspace's model — with
+/// Settings' own Done, which closes the sheet from any page (a launcher's
+/// line opens Settings right here: one tap back, not two).
 struct SettingsPageView: View {
     let page: SettingsPage
     let model: CodingAgentsModel
+    @Environment(SceneModel.self) private var scene: SceneModel?
 
     var body: some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { scene?.showSettings = false }
+                        .accessibilityIdentifier("settings-done")
+                }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
         switch page {
         case .codingAgents: CodingAgentsView(model: model)
         case .agent(let id): CodingAgentDetailView(model: model, id: id)

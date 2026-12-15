@@ -807,12 +807,13 @@ struct SettingsView: View {
                 if let m = agentsModel { SettingsPageView(page: page, model: m) }
             }
             .task {
+                // (the pages' model first: a page asked for — a launcher's line — opens on it at once)
+                if let w = scene.selected, agentsModel == nil { agents = CodingAgentsModel(workspace: w) }
                 if let p = scene.settingsPage {
                     scene.settingsPage = nil
                     router.path = [p]
                 }
                 if let w = scene.selected {
-                    if agentsModel == nil { agents = CodingAgentsModel(workspace: w) }
                     let m = agents
                     async let d: Void = loadDevices(w)
                     async let p: Void = w.probePartitionsPage()
