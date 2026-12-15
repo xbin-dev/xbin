@@ -54,6 +54,9 @@ if [ -z "$TAG" ]; then
 fi
 case "$TAG" in v[0-9]*) ;; *) die "tag must look like vX.Y.Z (got: $TAG)";; esac
 
+# GitHub refuses a release file of 2 GiB or more ("size must be less than 2147483648").
+MAX_ASSET=2147483648
+
 ENGINE="${DOCKER:-}"
 [ -n "$ENGINE" ] || { command -v podman >/dev/null && ENGINE=podman || ENGINE=docker; }
 command -v "$ENGINE" >/dev/null || die "no container engine ($ENGINE) — install podman or docker"
@@ -146,9 +149,17 @@ build_arch() {
 
   out="$OUTDIR/xbin-$TAG-linux-$arch.tar.zst"
   info "[$arch] packing $out"
-  tar -C "$stage" -cf - bin rootfs sdk | zstd -T0 -6 -q -f -o "$out"
+  # Level 19 with a 128 MiB window (--long=27): a GitHub release file must be
+  # under 2 GiB, and at the old level 6 the amd64 bundle of v0.3.98 came to
+  # 2.15 GiB (1.74 GiB like this, from the same 6 GiB of files). 2^27 is the
+  # largest window a plain `zstd -d` reads without flags — what install.sh
+  # runs; a larger one would need --long there too.
+  tar -C "$stage" -cf - bin rootfs sdk | zstd -T0 -19 --long=27 -q -f -o "$out"
   sha=$(sha256sum "$out" | cut -d' ' -f1)
   size=$(stat -c %s "$out" 2>/dev/null || wc -c <"$out")
+  # Said here, before anything is uploaded: the release would otherwise be
+  # created and its manifest published, with this bundle refused (v0.3.98).
+  [ "$size" -lt "$MAX_ASSET" ] || die "[$arch] $(basename "$out") is $((size/1024/1024)) MiB: a GitHub release file must be under $((MAX_ASSET/1024/1024)) MiB — the base image has to lose weight (docker/rootfs.Dockerfile) before this release can be published"
   VARIANTS_TSV="${VARIANTS_TSV}${arch}	$(basename "$out")	${sha}	${size}
 "
   # Best-effort cleanup: the staged rootfs carries a read-only Go module cache
@@ -182,8 +193,12 @@ if [ "$UPLOAD" = 1 ]; then
   gh auth status >/dev/null 2>&1 || die "gh is not authenticated (gh auth login) — or pass --no-upload"
   gh release view "$TAG" >/dev/null 2>&1 \
     || gh release create "$TAG" --title "$TAG" --notes "xbin $TAG — prebuilt install bundles (see release-manifest.json)."
+  # The bundles first and the manifest last: the manifest is what an
+  # installer or an updater reads, and it must never name a file that is
+  # not there yet.
   # shellcheck disable=SC2046
-  gh release upload "$TAG" "$MANIFEST" $(ls "$OUTDIR"/xbin-"$TAG"-linux-*.tar.zst) --clobber
+  gh release upload "$TAG" $(ls "$OUTDIR"/xbin-"$TAG"-linux-*.tar.zst) --clobber
+  gh release upload "$TAG" "$MANIFEST" --clobber
   info "uploaded manifest + $(echo "$ARCHES" | tr ',' ' ') bundle(s) to release $TAG"
 else
   info "artifacts in $OUTDIR (not uploaded; --no-upload)"

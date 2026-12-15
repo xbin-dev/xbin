@@ -470,6 +470,17 @@ tags' bundles. `--no-check`, `--arch`, `--no-watch`, `--keep N`,
 `--allow-branch` exist for the unusual day; the release notes and the
 changelog entry are still yours to write.
 
+**A bundle must stay under 2 GiB**: GitHub refuses a larger release file.
+`deploy/publish-release.sh` packs at zstd level 19 with a 128 MiB window
+(`--long=27`, the largest a plain `zstd -d` — what `install.sh` runs — reads
+without flags) and stops before it uploads anything when a bundle is over
+the limit; it uploads the bundles first and the manifest last, so a
+manifest never names a file that is not there. The tag is pushed by then:
+the cure is a lighter base image and the next tag. v0.3.98 met the limit
+(2.15 GiB at the old level 6, after the coding agents' versions moved; 1.74
+GiB as packed now), and its bundles were packed again by hand from the same
+files.
+
 **The vulnerability gate** (`make vulncheck`, `hack/vulncheck`) runs
 govulncheck, in source mode, over the Go a release builds from this
 checkout. It scans these targets:
