@@ -1,0 +1,200 @@
+//go:build linux && integration
+
+// Run with: go test -tags=integration -run '^TestSandboxed' ./internal/harness/
+// Needs user namespaces and an unpacked rootfs (XBIN_TEST_ROOTFS, or the
+// repo's .rootfs); skips otherwise. No network: the release comes from a
+// local directory (the fixture harness), through the same confined
+// install run as a registry's.
+package harness
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/xbin-dev/xbin/internal/agent"
+	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/sandbox"
+)
+
+// The test binary doubles as the sandbox's re-exec init.
+func init() {
+	if len(os.Args) > 2 && os.Args[1] == sandbox.InitArg {
+		sandbox.RunInit(os.Args[2])
+	}
+}
+
+func sandboxRootfs(t *testing.T) string {
+	t.Helper()
+	fs := os.Getenv("XBIN_TEST_ROOTFS")
+	if fs == "" {
+		fs, _ = filepath.Abs("../../.rootfs")
+	}
+	for _, tool := range []string{"bin/sh", "usr/bin/cp", "usr/bin/du", "usr/bin/find"} {
+		if _, err := os.Stat(filepath.Join(fs, tool)); err != nil || !sandbox.Available() {
+			t.Skip("no rootfs with sh, cp, du and find, or no user namespaces")
+		}
+	}
+	return fs
+}
+
+var built struct {
+	once        sync.Once
+	bx, fakeacp string
+	err         error
+}
+
+// buildBins builds bx and the scripted ACP agent, static, once.
+func buildBins(t *testing.T) (bx, fakeacp string) {
+	t.Helper()
+	built.once.Do(func() {
+		dir, err := os.MkdirTemp("", "harness-bins-*")
+		if err != nil {
+			built.err = err
+			return
+		}
+		repo, _ := filepath.Abs("../..")
+		built.bx, built.fakeacp = filepath.Join(dir, "bx"), filepath.Join(dir, "fakeacp")
+		for _, b := range [][2]string{{built.bx, "./cmd/bx"}, {built.fakeacp, "./hack/fakeacp"}} {
+			c := exec.Command("go", "build", "-o", b[0], b[1])
+			c.Dir, c.Env = repo, append(os.Environ(), "CGO_ENABLED=0")
+			if out, err := c.CombinedOutput(); err != nil {
+				built.err = &buildErr{b[1], string(out)}
+				return
+			}
+		}
+	})
+	if built.err != nil {
+		t.Fatal(built.err)
+	}
+	return built.bx, built.fakeacp
+}
+
+type buildErr struct{ what, out string }
+
+func (e *buildErr) Error() string { return "build " + e.what + ": " + e.out }
+
+// fixtureRelease writes the fixture's release: bin/fakeacp says version v
+// for --version and otherwise runs the real scripted agent beside it.
+func fixtureRelease(t *testing.T, dir, v, fakeacp string) {
+	t.Helper()
+	for _, d := range []string{"release/bin", "release/libexec"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wrapper := "#!/bin/sh\nif [ \"$1\" = --version ]; then echo \"fakeacp " + v + "\"; exit 0; fi\n" +
+		"exec \"$(dirname \"$0\")/../libexec/fakeacp\" \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "release/bin/fakeacp"), []byte(wrapper), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(fakeacp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "release/libexec/fakeacp"), b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// covers D339 — a release made and checked in real sandboxes: the install
+// run mounts the staging directory where sandboxes will see the release,
+// the check runs the release's program and the real bx probe with no
+// network, the release is then active, read-only in every launch and first
+// on PATH; a release whose check fails is removed and never active.
+func TestSandboxedInstallAndCheck(t *testing.T) {
+	rootfs := sandboxRootfs(t)
+	bx, fakeacp := buildBins(t)
+	confine.Configure(rootfs)
+	t.Cleanup(func() { confine.Configure("") })
+	fixture, store := t.TempDir(), filepath.Join(t.TempDir(), "harness")
+	fixtureRelease(t, fixture, "1.2.3", fakeacp)
+	if err := os.WriteFile(filepath.Join(fixture, "version"), []byte("1.2.3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := New(Config{Dir: store, Rootfs: rootfs, Bx: bx, Isolated: true, cat: []Harness{fixtureAt(fixture)},
+		Provider: func(id string) (agent.Provider, bool) {
+			return agent.Provider{ID: "fake", Name: "Fake agent", Argv: []string{"fakeacp", "--steer"}}, id == "fake"
+		}})
+	t.Cleanup(s.Close)
+	if !s.Available() {
+		t.Fatal(s.View().Reason)
+	}
+	wait := func() HarnessView {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Minute)
+		for time.Now().Before(deadline) {
+			v := s.View()
+			if v.Busy == "" {
+				return v.Harnesses[0]
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatal("the install never ended")
+		return HarnessView{}
+	}
+	if err := s.Update("fake"); err != nil {
+		t.Fatal(err)
+	}
+	h := wait()
+	if h.Active.Source != "managed" || h.State != "idle" {
+		t.Fatalf("not activated: %+v", h)
+	}
+	rel := h.Active.Release
+	if _, err := os.Stat(filepath.Join(store, "store", "fake", rel, "libexec", "fakeacp")); err != nil {
+		t.Fatalf("the release: %v", err)
+	}
+	if ents, _ := os.ReadDir(filepath.Join(store, "staging")); len(ents) != 0 {
+		t.Fatalf("staging left: %v", ents)
+	}
+
+	// a launch: the release on PATH, the store read-only — as root in the
+	// sandbox too (a confined run here; the terminals' own test is term's)
+	m := s.Mount()
+	defer m.Release()
+	script := `command -v fakeacp; fakeacp --version
+for t in "touch /opt/xbin/harness/x" "rm -f /opt/xbin/harness/fake/` + rel + `/bin/fakeacp" "chmod 777 /opt/xbin/harness/fake" "mkdir /opt/xbin/harness/fake/r1"; do
+  if sh -c "$t" 2>/dev/null; then echo "WROTE: $t"; else echo "refused: $t"; fi
+done; id -u`
+	res, err := confine.Run(context.Background(), confine.Cmd{Argv: []string{"sh", "-c", script}, Binds: []sandbox.Bind{m.Bind},
+		Env: []string{"PATH=" + m.PATH()}, FSCaps: true})
+	out := string(res.Stdout)
+	if err != nil || !strings.Contains(out, MountPoint+"/fake/"+rel+"/bin/fakeacp") || !strings.Contains(out, "fakeacp 1.2.3") ||
+		strings.Contains(out, "WROTE") || strings.Count(out, "refused:") != 4 {
+		t.Fatalf("in a launch (%v):\n%s%s", err, out, res.Stderr)
+	}
+	if _, err := os.Stat(filepath.Join(store, "store", "fake", rel, "bin", "fakeacp")); err != nil {
+		t.Fatal("the release's program went")
+	}
+
+	// a release whose check fails: its program says another version
+	if err := os.WriteFile(filepath.Join(fixture, "version"), []byte("1.2.4\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Update("fake"); err != nil {
+		t.Fatal(err)
+	}
+	h = wait()
+	if h.Active.Release != rel || h.State != "failed" || !strings.Contains(h.Error, `fakeacp --version said "fakeacp 1.2.3", not 1.2.4`) {
+		t.Fatalf("a failed check: %+v", h)
+	}
+	if ents, _ := os.ReadDir(filepath.Join(store, "store", "fake")); len(ents) != 1 {
+		t.Fatalf("store: %v", ents)
+	}
+	// …and one whose adapter doesn't answer initialize
+	fixtureRelease(t, fixture, "1.2.4", "/bin/true")
+	if err := s.Update("fake"); err != nil {
+		t.Fatal(err)
+	}
+	if h = wait(); h.Active.Release != rel || h.State != "failed" || !strings.Contains(h.Error, "Fake agent didn't start") {
+		t.Fatalf("a mute adapter: %+v", h)
+	}
+	if ents, _ := os.ReadDir(filepath.Join(store, "staging")); len(ents) != 0 {
+		t.Fatalf("staging left: %v", ents)
+	}
+}
