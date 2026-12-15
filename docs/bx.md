@@ -241,7 +241,17 @@ bx settings [ls] [--json] | set <name> on|off… | set --<name>[=true|false]…
                                        the workspace settings (D175, D180), by
                                        topic: terminals (base-auto-update),
                                        partitioned tiles (partition-consent,
-                                       credential-reset-confirm); set: admin
+                                       credential-reset-confirm), coding agents
+                                       (harness-auto-update, D339); set: admin
+bx harness [list] [--json] | check | update <id> [--no-wait] | use <id> builtin|<release> | auto on|off
+                                       the coding agents' versions (D339,
+                                       docs/harnesses.md): what runs — built
+                                       in, or a release installed here —, the
+                                       latest, update (follows the install to
+                                       its end; --no-wait returns at once),
+                                       switch back, auto-update; a workspace
+                                       admin signed in as them (not a tile
+                                       terminal's token)
 bx permset ls|set|rm <name> [--allow a,b] [--term-net]  permission sets (D28)
 bx access <tile> [set|rm user:…|org:…=level | request [level] | approve <user> [level]]
                                        per-tile access entries — exact entries

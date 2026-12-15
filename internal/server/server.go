@@ -24,6 +24,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/branding"
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/harness"
 	"github.com/xbin-dev/xbin/internal/httpgz"
 	"github.com/xbin-dev/xbin/internal/mcpclient"
 	"github.com/xbin-dev/xbin/internal/preview"
@@ -137,6 +138,8 @@ type Server struct {
 	Signins      *signins.Store
 	SigninFlows  *signins.Flows
 	SigninsAvail func() SigninsAvailability
+	Harnesses    *harness.Service          // the coding agents' managed versions (D339, harnessapi.go); nil-safe: unavailable
+	AdminShell   func(auth.Principal) bool // the broker's: the shell an admin drives, which posts an alert's dismissal with its own token
 	// SigninSourcePlanned is the broker's: where the code of a tile a plan
 	// is about to create at path for owner comes from, for user (D230).
 	SigninSourcePlanned func(user, path, owner string) signins.Source

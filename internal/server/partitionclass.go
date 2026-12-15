@@ -500,6 +500,11 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /llm/quotas":                        GlobalOnlyRefused,
 	"PUT /llm/quotas":                        GlobalOnlyRefused,
 	"POST /llm/setup/dismiss":                GlobalOnlyRefused,
+	"GET /agent/harnesses":                   GlobalOnlyRefused, // the coding agents' managed versions (D339): a workspace admin's
+	"POST /agent/harnesses/check":            GlobalOnlyRefused,
+	"POST /agent/harnesses/{id}/update":      GlobalOnlyRefused,
+	"POST /agent/harnesses/{id}/use":         GlobalOnlyRefused,
+	"POST /agent/harnesses/alert/dismiss":    GlobalOnlyRefused,
 	"DELETE /push/config":                    GlobalOnlyRefused,
 	"GET /push/devices":                      GlobalOnlyRefused,
 	"DELETE /push/devices/{user}":            GlobalOnlyRefused,

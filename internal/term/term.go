@@ -31,6 +31,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/gpu"
+	"github.com/xbin-dev/xbin/internal/harness"
 	"github.com/xbin-dev/xbin/internal/homestore"
 	"github.com/xbin-dev/xbin/internal/layers"
 	"github.com/xbin-dev/xbin/internal/pty"
@@ -108,6 +109,7 @@ type Manager struct {
 	Isolate    bool
 	Rootfs     string
 	ExtraBinds []sandbox.Bind
+	Harness    func() harness.Mount // the coding agents' store: one session's bind and PATH, held until its Release (D339, harness.go); nil ⇒ none
 	// BaseAutoUpdate is the workspace's base auto-update setting (D175,
 	// base.go): a tile's layer built on an older base moves to the current
 	// one at its next session start. nil ⇒ off: a layer stays pinned to its
@@ -404,6 +406,7 @@ type openOpts struct {
 	homeAsk    bool              // the client asks which home first: no answer ⇒ NeedsHomeError, nothing started (D255)
 	origin     string            // "" or the sealed component opening it for its person (delegate.go)
 	byToken    string            // the TermRef of the session token opening it ("" = a person's own credential; sessiontoken.go)
+	hpath      string            // its PATH with the coding agents' managed releases first ("" none: the rootfs's; harness.go)
 	llmOpts                      // its hold on the LLM connector, when it gets one (llmhook.go)
 }
 
@@ -611,11 +614,17 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 	if o.kind == KindAgent { // the daemon's own bx, read-only, is the entry (agent.go)
 		binds = append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true}) // bind-ok: the daemon's own bx, located at boot beside xbind
 	}
+	hm := m.harnessMount() // the coding agents' store read-only, its releases first on PATH, held while it runs (D339, harness.go)
+	if hm.Has() {
+		binds = append(binds, hm.Bind)
+		o.hpath = hm.PATH()
+	}
 	dropView := func() {
 		releaseHome() // (every failure below runs this; the session's end does too)
 		if viewDir != "" {
 			m.dropView(viewDir)
 		}
+		hm.Release()
 	}
 	env := m.sessionEnv(o.onTile(rel), !o.netHost && o.net != NetNone, homeDir, token, o) // XBIN_COMPONENT: the tile
 	// Owner-plane GPU access for the dev sandbox (?gpu=all|<index>).
@@ -657,6 +666,7 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 		for _, b := range m.ExtraBinds {
 			allow = append(allow, b.Dst)
 		}
+		allow = append(allow, hm.Readable()...) // the store's bind: read, never written
 		spec.ReadGuard = &sandbox.ReadGuardSpec{
 			Root:       m.Root,
 			SecretDirs: []string{".xbin", "data", "homes"},

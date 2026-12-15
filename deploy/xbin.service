@@ -30,6 +30,9 @@ Environment=HOME=/opt/xbin
 # bundled static fuse-overlayfs.
 Environment=PATH=/opt/xbin/bin:/usr/local/go/bin:/opt/xbin/rootfs/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=XBIN_ROOTFS=/opt/xbin/rootfs
+# The coding agents' managed versions (docs/harnesses.md): beside the base
+# image, off the workspace's filesystem.
+Environment=XBIN_HARNESS_DIR=/opt/xbin/harnesses
 Environment=XBIN_FUSE_OVERLAYFS=/opt/xbin/bin/fuse-overlayfs
 Environment=XBIN_GOCRYPTFS=/opt/xbin/bin/gocryptfs
 # The SDK source shipped by the installer: go.work resolves the sdk module

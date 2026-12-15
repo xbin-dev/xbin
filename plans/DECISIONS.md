@@ -5090,6 +5090,186 @@ here: cut from the old end, never reword.
     unchanged.
   - **Not changed.** The card's head (count, time, the plan's title) and
     Open; xbin's review of a pending plan (web/bx-agent-changes.js).
+- **D339 — The coding agents' versions are managed at runtime: a store of
+  releases, bound read-only into every sandbox, installed and checked in
+  sandboxes, switched with one click** (2026-12-15; the owner: "For builtin
+  acp harnesses like claude code -> 1. update current to latest, 2. build
+  some update mechanism which can be managed from the admin panel,
+  including enabling auto-update, enabling/disabling which harnesses are
+  shown workspace-wide").
+  - **Problem.** The four coding agents (sdk/acp ids `claude`, `codex`,
+    `gemini`, `opencode`) are programs the base image carries
+    (docker/rootfs.Dockerfile). A new upstream version waited for an xbin
+    release, and a sandbox whose layer is pinned to an older base
+    (internal/layers) kept that base's programs after an upgrade.
+  - **Shape.** A *release* is one install of a harness's packages in a
+    directory of its own, made at runtime and never changed afterwards
+    (internal/harness). The store — `XBIN_HARNESS_DIR`, which
+    deploy/install.sh sets to `$PREFIX/harnesses` beside the base image
+    (not a `rootfs-…` name: layers.GC removes unpinned ones); else
+    `<workspace>/.xbin/harness` — holds `state.json` (xbind's, 0600, atomic
+    rename), `store/<id>/<release>/` and `staging/`. One helper (Mount /
+    Hold) gives each launch the bind of `store/` read-only at
+    `/opt/xbin/harness` — always, even empty, so a long-lived sandbox sees
+    a release installed after it started — and the active releases'
+    `bin/` before `sandbox.RootfsPATH`; the launch holds those releases
+    until it ends. Its callers: terminals and agent sessions (the
+    sandbox's env, which is the agent host's too — the adapter is resolved
+    on it —, and the read guard's AllowUnder), the guided sign-in's CLI,
+    tile sandboxes (namespace and VM: the launch's binds, the command
+    env's PATH default, under a definition's or a command's own). The
+    image's programs stay where they are: "built in" is always there.
+  - **Nothing runs as xbind on what a sandbox wrote.** Every file under
+    `store/` and `staging/` was written by the install sandbox: xbind never
+    executes, parses or follows a link in it; it measures (`confine.
+    DiskUsage`) and removes (`confine.RemoveAll`) it confined, and lists
+    only the store's own directories (names, never followed) to clean at
+    boot. `state.json` is never derived from the store: a release's
+    versions are the ones xbind asked for, verified by the check's bounded
+    one-line output, compared as strings. Names and versions reach a
+    command line only from xbind's catalog (`internal/harness/catalog.go`
+    — install knowledge is xbind's, not the SDK's) and from versions that
+    matched `^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$` (≤ 64 bytes); the
+    two shell scripts (bun/npm, the GitHub tarball) are constants, the
+    packages travel as arguments and everything else as environment
+    variables.
+  - **Lifecycle.** Check: xbind's own HTTPS GETs (1 MiB, 20 s, no
+    redirect off the base's host) to the npm registry and GitHub's release
+    API, or mirrors (`XBIN_HARNESS_NPM_REGISTRY`, `XBIN_HARNESS_GITHUB_API`);
+    when an admin opens the section and the last check is over 6 h old, on
+    "Check now", daily while the workspace setting `harnessAutoUpdate`
+    (default off) is on — with it off xbind sends nothing on its own
+    schedule. Install (one at a time): `confine.Run` with `NetInternet`,
+    the current base as the root, the staging directory mounted where the
+    release will be in sandboxes (`DirFrom` →
+    `/opt/xbin/harness/<id>/<release>`), npm packages by the base's `bun
+    add -g --ignore-scripts` (`npm install -g --prefix --ignore-scripts`
+    without a working bun), OpenCode's tarball checked against the API's
+    sha256 digest when it gives one; 15 min, 256 KiB of output, a 3 GiB
+    tmpfs for the caches (which stay out of the release), 2 GiB for the
+    release, measured after. Check the release: a sandbox with **no
+    network**, the staging directory read-only, the daemon's bx bound
+    read-only: `bx __harness-probe` (internal/harness/probe, on sdk/acp)
+    asks every program `--version` and the adapter ACP `initialize`;
+    each must say the version asked for as a word, the adapter protocol
+    version 1. Only then is the directory renamed into `store/` and the
+    state written: a crash leaves the old state (and a staging directory
+    or an unnamed release, both removed at the next boot) or the new one,
+    never a half-made active release. A release that fails is removed, its
+    versions remembered as failed (auto-update doesn't try them again;
+    "Update" does), the reason kept; with auto-update on a failure raises
+    one admin alert (`harness-update`, dismissable). Roll back: "use
+    built-in" or any kept release, no download. After an xbin upgrade
+    (the base version differs from the one the state saw) a release the
+    base carries versions at least as new as retires by itself. GC keeps
+    the active release and the one before it; others go once retired for
+    72 h and held by no live sandbox this xbind started.
+  - **API and settings.** `GET /agent/harnesses`, `POST
+    /agent/harnesses/check`, `POST /agent/harnesses/{id}/update` (202; 409
+    while an install runs), `POST /agent/harnesses/{id}/use`, `POST
+    /agent/harnesses/alert/dismiss` — a workspace admin's in their own
+    session (personAdmin); the dismissal also the shell an admin drives
+    (AdminShell, as the LLM connector's setup alert, D226). The `harnesses`
+    event, admins' sockets, no data. `GET /agent/providers` rows gain
+    `version` (the CLI's, managed or built in; absent when unknown). "Shown
+    workspace-wide" is the existing bound (`GET/PUT /agents/policy`,
+    `harnesses`), edited by the admin section. `bx harness list | check |
+    update <id> | use <id> <release> | auto on|off`; `bx settings` knows
+    `harness-auto-update`. Built-in versions come from
+    `/etc/xbin-harness-versions` (the Dockerfile writes it from its ARGs);
+    a base without it has unknown versions: every newer one is an update,
+    nothing retires.
+  - **Without isolation** the store is unavailable with its reason, and no
+    session, PATH or bind changes; with isolation and an empty store the
+    only change is the empty read-only bind.
+  - **Choices the design left open** (2026-12-15, the implementation): a
+    fifth route, `POST /agent/harnesses/alert/dismiss`, for the alert; the
+    alert raised by auto-update's failures only (an admin's own Update
+    shows its failure in the section); `releases[].active` and `.previous`
+    in the view; release ids `r<unix seconds>`, the next free second when
+    taken; built-in versions `""` when the base doesn't say; retirement
+    only when the base's version differs from the one `state.json` saw (an
+    admin's "use" of an older release isn't undone at every start); a tile
+    sandbox's commands take the PATH active when each starts, the sandbox
+    holding what was active at its start; the check's adapter must be a
+    program of the release; the probe is given the PATH its programs run
+    with (`--path`) and the install scripts export it themselves — a
+    confined run's environment begins with confine's own PATH, which has
+    no node, and npm programs are `#!/usr/bin/env node` scripts (found by
+    the live run: the first check of claude failed on it); OpenCode's
+    tarball always from github.com, a GitHub API mirror or not.
+  - **Verified** (2026-12-15): unit tests of every piece — the version
+    rule and the base's manifest, the index against hostile registries
+    (oversized, shell and path in a version, redirects to another host,
+    bad digests), the state's round trip and validation, the service with
+    a fake sandbox and clock (activation, failed installs and checks, the
+    alert, crash points incl. an unwritable state after the rename,
+    retirement after an upgrade, GC with holds and the 72 h rule, the loop
+    with auto-update off and on), the probe, the routes' audiences, the
+    providers rows, bx harness; real sandboxes with no network
+    (`TestSandboxedInstallAndCheck`: a node-script fixture release
+    installed, checked, read-only to root in a sandbox;
+    `TestTermHarnessStore`: a restricted and an admin's terminal and an
+    agent session run the release, nine write and mount attempts as root
+    fail, the store is unchanged; no provider is told it may reach it);
+    end to end on a fixture-built xbind (`TestHarnessStoreLive`: install,
+    the agent session's adapter, a non-admin's terminal and a tile
+    sandbox, use built-in, a failed auto-update's alert and dismissal, a
+    non-admin refused); the real registries once, gated by
+    `XBIN_HARNESS_LIVE=1`, on a base with Claude Code 2.1.280: an update
+    found for all four, claude updated to claude-agent-acp 0.117.1 and
+    Claude Code 2.1.347 in 4 s, a new agent session's adapter reported
+    0.117.1, a terminal ran `claude` 2.1.347 from the release. `make check`
+    green; `make integration` 1869 passed, 23 skipped (the 21 known, the
+    live run and the example writer), the one failure an end-to-end golden
+    of GET /workspace-settings, fixed. Not verified: an install of codex,
+    gemini or opencode (their checks found updates; none was installed),
+    the npm fallback without bun, VM sandboxes (no VM assets here), the
+    image's manifest step (the image was not rebuilt), the UI.
+  - **Rejected.** Installing into each tile's layer (the rootfs upper):
+    per-tile, lost on a base move or a reset, written where a session can
+    change it after the check. Bind-mounting single releases per session
+    (a session would not see a release installed after it started).
+    Letting the store be a reach directory for the harness (it is the
+    harness's own program; nothing there is for it to write). xbind
+    downloading the tarball itself (a second network path outside the
+    relay, and xbind holding untrusted bytes). Following the API's
+    `browser_download_url` (whatever the answer names; the URL is built
+    from xbind's strings). Retrying failed versions on xbind's own
+    schedule (a broken release would be fetched daily). A setting per
+    harness for auto-update (one switch is what was asked).
+- **D340 — A person can hide a coding agent from what they are offered**
+  (2026-12-15; the owner: "For individual users in user settings give users
+  the ablity to configure their hernesses"). This entry is the backend
+  rule; the settings window's per-person section is the UI's (C2 of the
+  programme) and its entry is written with it.
+  - **What.** `agent/prefs` gains `harnesses.<id>.hidden: true`: the person
+    doesn't want that harness offered to them. Presentation only — a
+    launcher leaves it out (`GET /agent/providers` marks the row `hidden`
+    for the person in their own session: a cookie, a device, never a
+    tile's credentials, a terminal, view-as or their workspace agent,
+    whom `GET /agent/prefs` doesn't answer either), and a start that names
+    it still works. The workspace's bound (`GET/PUT /agents/policy`) stays
+    what keeps a harness from people; hiding is a person's view of what is
+    left.
+  - **The default is never a hidden one.** Hiding the default clears it
+    (`harness` becomes ""), in a write and in a file read from disk; a
+    write that names a hidden harness as the default leaves no default,
+    without an error — the launcher writes the last pick on every by-hand
+    start, which must never fail for this.
+  - **Files of other versions.** A harness's entry that holds only
+    `hidden` is kept (it used to be dropped as empty). Keys inside a
+    harness's entry that this xbind doesn't know are kept as they were
+    (`file.hextra`, as `file.extra` keeps the unknown top-level keys), so
+    a newer xbind's setting survives this one's write. An older xbind
+    ignores `hidden` and, on a write of its own, drops it (its rule for
+    keys inside an entry) — the person's harness is then offered again,
+    which is the safe side.
+  - **Rejected.** Hiding as an access rule (refusing a start): the
+    workspace's bound is that rule, and a person's own wish must not need
+    an admin to undo. A list of shown harnesses instead of a flag per
+    harness (a harness added by a later xbind would be hidden from
+    everyone who saved a list).
 - **D341 — Settings are one window: xbind's `<bx-settings>`, the shell's
   sections in it** (2026-12-15; the owner: "refactor the settings pane to
   be a bigger proper really nice settings pop-up, current one are a bit too

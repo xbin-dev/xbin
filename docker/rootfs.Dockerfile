@@ -182,6 +182,21 @@ RUN case "$(dpkg --print-architecture)" in amd64) oa=x64-baseline ;; arm64) oa=a
        | tar -xz -C /usr/local/bin opencode \
     && chmod 755 /usr/local/bin/opencode || true
 
+# The coding agents' package versions this image carries, one "<package>
+# <version>" line each (D339): xbind reads them as each harness's built-in
+# versions (internal/harness, /etc/xbin-harness-versions) — what an update
+# is newer than, and what retires an installed release after an upgrade.
+# From the ARGs above; a step of its own, so bumping a pin touches only its
+# ARG line.
+RUN printf '%s %s\n' \
+      @anthropic-ai/claude-code "${CLAUDE_CODE_VERSION}" \
+      @openai/codex "${CODEX_VERSION}" \
+      @agentclientprotocol/claude-agent-acp "${CLAUDE_ACP_VERSION}" \
+      @agentclientprotocol/codex-acp "${CODEX_ACP_VERSION}" \
+      @google/gemini-cli "${GEMINI_CLI_VERSION}" \
+      anomalyco/opencode "${OPENCODE_VERSION}" \
+    > /etc/xbin-harness-versions
+
 # Go dev tools every Go agent installs, into a system GOBIN on PATH (each
 # terminal has its own GOPATH, so a plain `go install` wouldn't be shared).
 RUN GOBIN=/usr/local/bin GOFLAGS=-mod=mod go install golang.org/x/tools/gopls@latest || true \

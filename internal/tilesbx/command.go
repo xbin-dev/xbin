@@ -121,6 +121,13 @@ func (m *Manager) execOf(d *Def, c command) (proto.Exec, error) {
 		gid = d.Defaults.GID
 	}
 	base := m.rootfsEnv()
+	if prefix := m.harness.PATHPrefix(); prefix != "" { // the coding agents' managed releases first (D339): under defaults.env and env
+		base = maps.Clone(base)
+		if base == nil {
+			base = map[string]string{}
+		}
+		base["PATH"] = prefix + ":" + defaultPATH
+	}
 	if c.TTY {
 		base = maps.Clone(base)
 		if base == nil {
@@ -153,7 +160,8 @@ func (m *Manager) rootfsEnv() map[string]string {
 // sessionEnv is a command's environment (§8.3): IN_SANDBOX=1 always,
 // SANDBOX_ID and SANDBOX_NAME (the sandbox's name), HOME (/root for root,
 // / for any other user) and a PATH (the rootfs toolchains first), what the
-// base rootfs adds (rootfsEnv; a terminal's ttyEnv too), then the
+// base rootfs adds (rootfsEnv; a terminal's ttyEnv too; the coding agents'
+// managed releases before the PATH, D339), then the
 // definition's defaults.env and the command's env over them — never an
 // XBIN_* variable (validate.go refuses them; this drops one that got past).
 func sessionEnv(d *Def, rootfs, env map[string]string, uid *uint32) []string {

@@ -140,6 +140,7 @@ var bindWrappers = wrapperSet(
 	"preview.run",
 	"sandbox.bindNode",
 	"(*vm.Manager).image",
+	"(*harness.Service).remove",
 )
 
 // rootTakers are the functions whose own bind-ok vouches for a parameter
