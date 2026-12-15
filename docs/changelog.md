@@ -27,6 +27,19 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   effect while it answers `session/set_mode` stays the session's mode
   (Claude Code's `auto` on a model without it runs as `acceptEdits`, and
   now says so); a `Strict` start fails when that mode isn't `Safe`.
+- agent sign-ins: **the guided Claude sign-ins read Claude Code
+  2.1.347.** It refuses what isn't a whole code in new words ("That
+  doesn't look like the full code…", and its own for a pasted web
+  address, the sign-in's local address or a verification code), keeps its
+  prompt — `setup-token` no longer waits for Enter after one — and says a
+  failed `auth login` as "Couldn't log in: …". A malformed code then left
+  the Agent tab's sign-in checking for ever and a saved sign-in's code
+  waiting until it timed out; a refusal read as no answer. `GET
+  /agent/providers`' `signin` gains `invalidMore` and `failMore` (more
+  wordings of `invalid` and `fail`; after an `invalidMore` line the CLI
+  asks again at once); `invalid` and `fail` keep the older versions'
+  words. `sdk/acp`: `Signin.InvalidMore`, `FailMore`,
+  `SigninState.Again`.
 - chat kit: **a thought that streams stays at its end.** A thought's text
   sits in a box of capped height; while it streamed, the box stayed where
   it was and the new words arrived out of view. It now follows them — in

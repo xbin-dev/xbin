@@ -5,7 +5,8 @@
 // hack/signin-scan.test.mjs under `make js-test`). Pure: no DOM, no fetch.
 //
 // `spec` is a provider's `signin` from GET /api/xbin/agent/providers
-// (docs/protocol.md): {command, url, hosts, code, invalid?, done, fail, …}.
+// (docs/protocol.md): {command, url, hosts, code, invalid?, invalidMore?,
+// done, fail, failMore?, …}.
 
 // allowedURL(spec, u): may u be offered as the sign-in page — https, no
 // user part, on one of spec.hosts exactly (a subdomain doesn't count),
@@ -108,19 +109,26 @@ function textURL(spec, lines) {
 // OSC 8 link's target first — link says it was one, whole as printed;
 // text may still be arriving), whether it asks for the code, how many codes
 // it refused as malformed, whether it signed in, the line that said it
-// failed, and the last line of text.
+// failed, and the last line of text. invalidMore and failMore are more
+// wordings of invalid and fail (another version of the CLI's).
 export function scanSignin(spec, text) {
   const { lines, links } = screenText(text);
   const st = { url: '', link: false, code: false, invalid: 0, done: false, failed: '', last: '' };
   for (let i = links.length - 1; i >= 0 && !st.url; i--) if (allowedURL(spec, links[i])) { st.url = links[i]; st.link = true; }
   if (!st.url) st.url = textURL(spec, lines);
+  const count = (l, m) => (m ? l.split(m).length - 1 : 0);
+  const fails = [spec.fail, ...(spec.failMore || [])].filter(Boolean);
   for (const l of lines) {
     if (spec.code && l.includes(spec.code)) st.code = true;
-    const bad = spec.invalid ? l.split(spec.invalid).length - 1 : 0;
+    const bad = [spec.invalid, ...(spec.invalidMore || [])].reduce((n, m) => n + count(l, m), 0);
     st.invalid += bad;
     if (spec.done && l.includes(spec.done)) st.done = true;
     // a line that says a code was malformed is not the line that gave up
-    if (spec.fail && !st.failed && !bad) { const at = l.indexOf(spec.fail); if (at >= 0) st.failed = l.slice(at).trim(); }
+    for (const f of fails) {
+      if (st.failed || bad) break;
+      const at = l.indexOf(f);
+      if (at >= 0) st.failed = l.slice(at).trim();
+    }
     if (l.trim()) st.last = l.trim();
   }
   return st;

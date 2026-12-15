@@ -57,6 +57,17 @@ type Signin struct {
 	Retry   string `json:"retry,omitempty"`
 	Done    string `json:"done"`
 	Fail    string `json:"fail"`
+	// InvalidMore and FailMore are more wordings of Invalid and Fail, as
+	// another version of the CLI says them: a line that holds one is an
+	// Invalid (a Fail) line too. After an InvalidMore line the CLI takes
+	// the next code at once, Retry or not. Claude Code 2.1.347 refuses a
+	// malformed code — and a web address or a verification code pasted in
+	// its place — in words of its own and keeps its prompt, and says a
+	// failed `auth login` as "Couldn't log in: …"; Invalid and Fail are the
+	// words of the versions before it. A client that reads Invalid and Fail
+	// alone reads those versions right.
+	InvalidMore []string `json:"invalidMore,omitempty"`
+	FailMore    []string `json:"failMore,omitempty"`
 	// Token is a regular expression (RE2) a credential the CLI prints
 	// matches — a sign-in that mints one (Provider.Mint) ends when it
 	// appears. "" for one that keeps its login in $HOME. The credential is
@@ -72,6 +83,7 @@ type SigninState struct {
 	Code    bool   // the CLI asked for the code
 	Prompts int    // lines that asked for it (a retry asks again)
 	Invalid int    // codes it refused as malformed
+	Again   int    // of those, the ones refused in InvalidMore's words: it takes the next code at once
 	Retry   int    // lines that said it waits for Enter to ask again
 	Done    bool   // it said it signed in
 	Failed  string // the line that said it failed ("" while none did)
@@ -92,11 +104,24 @@ var claudeSignin = &Signin{
 	Command: "claude auth login --claudeai", Argv: []string{"claude", "auth", "login", "--claudeai"},
 	Fallback: "claude /exit",
 	// the page Claude Code 2.1.280 opens (sdk/acp/testdata/signin), and
-	// claude.ai's own: exact hosts, the path pinned (the D178 review)
+	// claude.ai's own — 2.1.347's, with an opaque query
+	// (testdata/signin/2.1.347): exact hosts, the path pinned (the D178
+	// review)
 	URL:   `https://(?:claude\.com/cai|claude\.ai)/oauth/authorize\?\S+`,
 	Hosts: []string{"claude.com", "claude.ai"},
 	Code:  "Paste code here if prompted", Invalid: "Invalid code", Done: "Login successful", Fail: "Login failed",
+	// 2.1.347's words (captured live: testdata/signin/2.1.347); its Done is
+	// still "Login successful" (read from the binary: a sign-in that works
+	// needs a real account)
+	InvalidMore: claudeInvalidMore, FailMore: []string{"Couldn't log in"},
 }
+
+// claudeInvalidMore is how Claude Code 2.1.347 refuses what isn't a whole
+// code, at `auth login` and `setup-token` alike, each time keeping its
+// prompt: a code cut short, a web address, the sign-in's local callback
+// address, a verification code (the shorter code the browser asks for).
+var claudeInvalidMore = []string{"doesn't look like the full code", "That's a web address, not the code",
+	"That address only works in a browser on this machine", "That looks like a verification code"}
 
 // claudeSetupToken is Claude Code's long-lived token (`claude setup-token`,
 // D179): the same sign-in page and code prompt as `auth login`, on a
@@ -108,7 +133,8 @@ var claudeSetupToken = &Signin{
 	Command: "claude setup-token", Argv: []string{"claude", "setup-token"}, TTY: true,
 	URL: claudeSignin.URL, Hosts: claudeSignin.Hosts,
 	Code: claudeSignin.Code, Invalid: claudeSignin.Invalid, Retry: "to retry", Fail: "OAuth error",
-	Token: `sk-ant-oat01-[A-Za-z0-9_-]{20,}`,
+	InvalidMore: claudeInvalidMore, // 2.1.347: and no Enter to press after one (testdata/signin/2.1.347)
+	Token:       `sk-ant-oat01-[A-Za-z0-9_-]{20,}`,
 }
 
 // Typed is what types code into the sign-in and submits it: the writes to
@@ -199,19 +225,28 @@ func (s Signin) Scan(out []byte) SigninState {
 			st.Code = true
 			st.Prompts++
 		}
-		bad := 0
+		bad, again := 0, 0
 		if s.Invalid != "" {
 			bad = strings.Count(l, s.Invalid)
-			st.Invalid += bad
 		}
+		for _, m := range s.InvalidMore {
+			if m != "" {
+				again += strings.Count(l, m)
+			}
+		}
+		st.Invalid += bad + again
+		st.Again += again
 		if s.Retry != "" && strings.Contains(l, s.Retry) {
 			st.Retry++
 		}
 		if s.Done != "" && strings.Contains(l, s.Done) {
 			st.Done = true
 		}
-		if s.Fail != "" && st.Failed == "" && bad == 0 {
-			if i := strings.Index(l, s.Fail); i >= 0 {
+		for _, f := range append([]string{s.Fail}, s.FailMore...) {
+			if f == "" || st.Failed != "" || bad+again != 0 {
+				continue
+			}
+			if i := strings.Index(l, f); i >= 0 {
 				st.Failed = strings.TrimSpace(l[i:])
 			}
 		}

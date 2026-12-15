@@ -32,8 +32,9 @@ func claudeSpec(t *testing.T) Signin {
 
 // Claude Code 2.1.280's own output — `auth login` on a terminal and over
 // pipes, the Ink flows that hard-wrap the URL (with and without OSC 8) —
-// reads as the sign-in it was: the whole URL, the code prompt, a malformed
-// code, a refusal.
+// and 2.1.347's (testdata/signin/2.1.347, captured offline: its new words
+// for what isn't a whole code, "Couldn't log in") read as the sign-in it
+// was: the whole URL, the code prompt, a malformed code, a refusal.
 func TestSigninScanCaptures(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("testdata", "signin", "cases.json"))
 	if err != nil {
@@ -173,7 +174,7 @@ func TestSigninCatalog(t *testing.T) {
 }
 
 // claude's Mint is `claude setup-token` on a terminal: the same page and
-// prompt as its sign-in (the 2.1.280 capture reads as one), then the token
+// prompt as its sign-in (the 2.1.280 and 2.1.347 captures read as one), then the token
 // it prints — the newest one, whole, out of Ink's drawing — and nothing
 // before it does. Only claude mints; every provider's Keys route a pasted
 // value (KeyFor).
