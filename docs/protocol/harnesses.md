@@ -7,9 +7,16 @@ A workspace admin can install newer versions at runtime, and switch back
 (D339; what an admin does and what leaves the host:
 [harnesses.md](../harnesses.md)). A *release* is one install of a coding
 agent's packages, made by a sandbox, checked by another and never changed
-afterwards; new sessions run the active release, sessions already running
-keep what they started with. "Built in" — the image's own — is always
-there to go back to.
+afterwards. "Built in" — the image's own — is always there to go back to.
+
+**Each sandbox runs, per coding agent, the newer of its own image's
+version and the active release.** A tile sandbox stays on the base image
+it was built on, and a terminal does while base auto-update is off, so
+after an xbin upgrade the images in use differ: the release goes on a
+sandbox's `PATH` unless that sandbox's image carries every package of it
+at least as new (an image from before the version manifest carries
+nothing). New sessions take the release active when they start; sessions
+already running keep what they started with.
 
 Every route here is a **workspace admin's, in their own session**: a
 cookie, a device, the root token, or the admin console's frame driven by
@@ -36,25 +43,33 @@ POST   /agent/harnesses/alert/dismiss   admin, or the shell an admin drives. end
   autoUpdate,           // the workspace setting harnessAutoUpdate
   checkedAt,            // the last check of every coding agent (RFC 3339; "" never)
   busy,                 // the coding agent being installed ("" none): one install at a time
-  harnesses: [{
+  harnesses: [{        // what a NEW session on the CURRENT image runs, and what an install would change
     id, name,           // claude, "Claude Code"
     shown,              // the workspace's bound allows it (GET/PUT /agents/policy, harnesses):
                         //  a harness left out is not offered and its sessions are refused
     builtin: { packages: [{ name, version }] },
                         // the base image's versions ("" where the base doesn't say:
                         //  an image from before the manifest — every newer version is an update)
-    active:  { source,  // builtin | managed — what a new session runs
+    active:  { source,  // builtin | managed — what a new session on the current image runs:
+                        //  builtin also while a release is kept active for older images
+                        //  this image carries it for (releases[].active says which)
                release, installedAt,          // a managed release's id and time ("" built in)
                packages: [{ name, version }] },
     latest:  { packages: [{ name, version }], checkedAt,
                error }, // why the last check couldn't read it (packages: the last known)
-    update,             // latest holds a newer version than what runs
+    update,             // updateScope != "": an install would bring an image in use up to date
     state,              // idle | checking | installing | verifying | failed
     error,              // state failed: the install's reason, in words
     releases: [{ id, packages, installedAt,
                  retiredAt,                   // when it stopped being active ("" while active)
-                 active?,                     // what runs now
-                 previous? }] }] }            // the one "use previous" means (newest first)
+                 active?,                     // the active release (sessions on images that
+                                              //  don't carry it run it)
+                 previous? }],                // the one "use previous" means (newest first)
+    olderImages,        // kept older images (sandboxes still on an earlier xbin's image)
+                        //  that don't carry what the current image's sessions run; 0 none
+    updateScope }] }    // "" | "all": latest is newer than what the current image runs |
+                        //  "olderImages": the current image runs it already, kept older
+                        //  images get it neither built in nor from the active release
 ```
 
 The packages of each coding agent, in order (an adapter, then its CLI —
@@ -79,8 +94,10 @@ is over 6 hours old. Release ids are `r<unix seconds>`; times are RFC 3339.
   redirect to another host is refused). A version that isn't
   `x.y.z[-pre]` (`^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`) is refused:
   that harness's `latest.error` says so. With auto-update on, what it finds
-  is then installed, one at a time — except versions that failed before.
-  → the view; 503 unavailable.
+  is then installed, one at a time, wherever `update` is true (the
+  older-images case included) — for the coding agents the workspace shows
+  (`shown`), and except versions that failed before. → the view; 503
+  unavailable.
 - **`POST …/<id>/update`** — 202 and the view; the rest happens in the
   background, announced by the `harnesses` event at each step: the
   packages looked up again, installed (state `installing`) by a sandbox
@@ -88,24 +105,32 @@ is over 6 hours old. Release ids are `r<unix seconds>`; times are RFC 3339.
   packages by the base's `bun` with dependency install scripts off
   (`npm install --prefix --ignore-scripts` without a working bun),
   OpenCode's tarball checked against GitHub's sha256 digest when it gives
-  one; 15 minutes and 2 GiB at most — then checked (state `verifying`) by
-  a sandbox with **no network**: every program answers `--version` with
-  the version asked for and the adapter answers ACP `initialize` with
-  protocol version 1. Only then is it the active release. A release that
+  one; the package managers' caches on disk inside the release, removed
+  before it ends; 15 minutes and 2 GiB at most, and 1 GiB of memory where
+  xbind's cgroup is delegated — then checked (state `verifying`) by a
+  sandbox with **no network**: one of the first lines every program
+  answers to `--version` holds the version asked for as a word, and the
+  adapter answers ACP `initialize` with protocol version 1. Only then is
+  it the active release. A release that
   fails is removed: state `failed`, its reason in `error`; its versions
   are not tried again by auto-update, while an admin's update tries them
-  again. Updating to what already runs installs nothing. 404 no such coding
-  agent; 409 an install runs; 503 unavailable.
+  again. Updating to what every image in use already runs installs
+  nothing. 404 no such coding agent; 409 an install runs; 503 unavailable.
 - **`POST …/<id>/use`** `{"release": "builtin" | "<id>"}` — "use built-in"
   or "use previous" (or any kept release): no download, new sessions from
   now. → the view; 400 no release named; 404 no such coding agent or
   release; 409 that coding agent is being installed; 503 unavailable.
-- **After an xbin upgrade** a release the new base image carries versions
-  at least as new as (every package) goes back to built in by itself: an
-  instance never stays on an older coding agent than its image has.
+- **After an xbin upgrade** the active release stays active while a kept
+  older image (one a tile sandbox or a terminal layer still pins) doesn't
+  carry it; the view then says built in for the current image. Once the
+  current image and every kept one carry it at least as new — the boot
+  after the last sandbox on an older image moved or went releases that
+  image — it goes back to built in by itself (kept as the previous one).
 - **Kept**: each coding agent's active release and the one before it;
   another is removed once it has been retired for 72 hours and no live
-  sandbox this xbind started holds it.
+  sandbox this xbind started holds it. Holds live in memory: after a
+  restart the 72 hours alone protect a release a long-lived sandbox still
+  runs.
 
 ## The alert and the event
 
@@ -123,8 +148,10 @@ The `harnesses` event (`/ws/events`, workspace admins' own sockets, data
 
 Every terminal, agent session, guided sign-in and tile sandbox gets the
 store read-only at `/opt/xbin/harness` — always, even empty — and its
-`PATH` with each active release's `bin/` before the base's
-(`/opt/xbin/harness/<id>/<release>/bin`); a tile sandbox definition's or
-command's own `PATH` still wins. Nothing in a sandbox can write the store,
+`PATH` with the `bin/` of each active release its own image doesn't carry
+before the base's (`/opt/xbin/harness/<id>/<release>/bin`); a tile sandbox
+definition's or command's own `PATH` still wins. A tile sandbox's commands
+take that `PATH` as each starts; a guided sign-in runs on the current
+image. Nothing in a sandbox can write the store,
 and it is not among the directories a coding agent is told it may reach.
 Without isolation there is no store: sessions are exactly as before.

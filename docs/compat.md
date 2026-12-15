@@ -799,8 +799,9 @@ read-only bind.
   terminal, agent session, guided sign-in and tile sandbox gets it
   read-only at `/opt/xbin/harness` (a path tile sandbox definitions could
   never mount: `/opt/xbin` is xbind's) and, once a release is active, that
-  release's `bin/` before the base's `PATH`; a tile sandbox definition's
-  or a command's own `PATH` still wins. Without `--isolate` nothing
+  release's `bin/` before the base's `PATH` — unless the sandbox's own
+  image carries it at least as new; a tile sandbox definition's or a
+  command's own `PATH` still wins. Without `--isolate` nothing
   changes at all. Auto-update (`harnessAutoUpdate`) starts off: nothing is
   looked up on xbind's own schedule until an admin switches it on.
 - **Additive wire.** New routes (`/api/xbin/agent/harnesses…`), a new
@@ -808,7 +809,8 @@ read-only bind.
   its event; old admin consoles and `bx settings` list the settings they
   know and ignore it), a new event type (`harnesses`), a new alert kind
   (`harness-update`: an old shell shows its words and its dismiss), new
-  optional fields on a provider row (`version`, and `hidden` for a person —
+  fields of the view as it grows (`olderImages`, `updateScope`: additive),
+  new optional fields on a provider row (`version`, and `hidden` for a person —
   a row with neither is byte for byte what it was) and on a person's
   agent preferences (`harnesses.<id>.hidden`), and `bx harness` (rule 6).
 - **The base image** gains `/etc/xbin-harness-versions`; a base without it

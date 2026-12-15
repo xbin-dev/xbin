@@ -170,4 +170,58 @@ func TestWriteExamples(t *testing.T) {
 	if h := s.View().Harnesses[0]; h.Active.Source != "managed" || len(h.Releases) != 2 {
 		t.Fatalf("claude: %+v", h)
 	}
+
+	// 6. after an xbin upgrade: the current image carries every latest
+	// version, an older image (still pinned by a sandbox) carries the old
+	// pins — every coding agent has an update for the older image; claude
+	// has been updated for it (built in for new sessions, the release kept
+	// active for the older image)
+	up := filepath.Join(t.TempDir(), "rootfs")
+	upManifest := "@anthropic-ai/claude-code 2.1.350\n@openai/codex 0.177.4\n@agentclientprotocol/claude-agent-acp 0.117.1\n" +
+		"@agentclientprotocol/codex-acp 2.15.0\n@google/gemini-cli 0.73.0\nanomalyco/opencode 2.5.1\n"
+	for dir, m := range map[string]string{up: upManifest, up + "-v0.3.97": manifest} {
+		if err := os.MkdirAll(filepath.Join(dir, "etc"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ManifestPath), []byte(m), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		ver := "v0.3.98"
+		if dir != up {
+			ver = "v0.3.97"
+		}
+		if err := os.WriteFile(filepath.Join(dir, "etc", "xbin-base-version"), []byte(ver+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s = New(Config{Dir: filepath.Join(t.TempDir(), "harness"), Rootfs: up, Bx: "/opt/xbin/bin/bx", Isolated: true,
+		Index: Index{NPM: reg.URL, GitHub: reg.URL, Client: reg.Client()}, Now: clock,
+		AutoUpdate: func() bool { return false }, Shown: func(id string) bool { return id != "opencode" }})
+	defer s.Close()
+	s.runner = func(ctx context.Context, c confine.Cmd) (confine.Result, error) {
+		if len(c.Argv) > 1 && c.Argv[1] == "__harness-probe" {
+			spec, _ := probe.ParseArgs(c.Argv[2:])
+			r := probe.Result{Protocol: 1}
+			for _, b := range spec.Bins {
+				r.Bins = append(r.Bins, probe.Bin{Name: b, Said: latest[bins[b]]})
+			}
+			o, _ := json.Marshal(r)
+			return confine.Result{Stdout: o}, nil
+		}
+		return confine.Result{}, os.MkdirAll(filepath.Join(c.DirFrom, "bin"), 0o755)
+	}
+	if err := s.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	advance(time.Hour)
+	if err := s.Update("claude"); err != nil {
+		t.Fatal(err)
+	}
+	wait()
+	write("older-images.json")
+	v := s.View()
+	if c, g := v.Harnesses[0], v.Harnesses[2]; c.Active.Source != "builtin" || len(c.Releases) != 1 || !c.Releases[0].Active || c.UpdateScope != "" ||
+		g.UpdateScope != ScopeOlder || g.OlderImages != 1 || !g.Update {
+		t.Fatalf("older images: claude %+v, gemini %+v", c, g)
+	}
 }

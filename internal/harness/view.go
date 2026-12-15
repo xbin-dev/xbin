@@ -27,10 +27,19 @@ type HarnessView struct {
 	Builtin  PackagesView  `json:"builtin"`
 	Active   ActiveView    `json:"active"`
 	Latest   LatestView    `json:"latest"`
-	Update   bool          `json:"update"`   // latest holds a newer version than what runs
+	Update   bool          `json:"update"`   // updateScope != "": an install would bring an image in use up to date
 	State    string        `json:"state"`    // idle | checking | installing | verifying | failed
 	Error    string        `json:"error"`    // the failed install's reason (state failed)
 	Releases []ReleaseView `json:"releases"` // kept releases, newest first
+	// OlderImages is how many kept older images (sandboxes still on the
+	// image of an earlier xbin) don't carry what the current image's
+	// sessions run: what an install would bring up to date; 0 none.
+	OlderImages int `json:"olderImages"`
+	// UpdateScope is what an install of latest would bring up to date: ""
+	// nothing, "all" (latest is newer than what the current image's
+	// sessions run), "olderImages" (the current image already runs it; kept
+	// older images get it neither built in nor from the active release).
+	UpdateScope string `json:"updateScope"`
 }
 
 // PackagesView is a list of packages at versions ("" unknown: a base
@@ -39,7 +48,9 @@ type PackagesView struct {
 	Packages []PkgVer `json:"packages"`
 }
 
-// ActiveView is what a new session runs.
+// ActiveView is what a new session on the CURRENT image runs: builtin when
+// the image carries the active release at least as new (the release is
+// then still kept for older images, and still active in state).
 type ActiveView struct {
 	Source      string   `json:"source"`      // builtin | managed
 	Release     string   `json:"release"`     // the release's id ("" built in)
@@ -84,29 +95,33 @@ func (s *Service) View() View {
 	if st == nil {
 		st = newState()
 	}
+	var older []string
 	if v.Available {
 		v.CheckedAt, v.Busy = stamp(st.CheckedAt), s.busy
+		older = s.olderBases()
 	}
 	for _, h := range s.cat {
 		hs := st.get(h.ID)
 		hv := HarnessView{ID: h.ID, Name: h.ID, Shown: s.shown == nil || s.shown(h.ID), State: "idle",
-			Builtin: PackagesView{Packages: s.builtinOf(h)}, Releases: []ReleaseView{},
+			Builtin: PackagesView{Packages: s.builtinOf(h, "")}, Releases: []ReleaseView{},
 			Latest: LatestView{Packages: []PkgVer{}}}
 		if p, ok := s.provider(h.ID); ok && p.Name != "" {
 			hv.Name = p.Name
 		}
-		hv.Active = ActiveView{Source: "builtin", Packages: s.builtinOf(h)}
+		hv.Active = ActiveView{Source: "builtin", Packages: s.builtinOf(h, "")}
 		if !v.Available {
 			v.Harnesses = append(v.Harnesses, hv)
 			continue
 		}
-		if r := hs.Releases[hs.Active]; hs.Active != "" && r != nil {
+		if r := activeRelease(hs); r != nil && !s.covers(s.rootfs, r.Packages) {
 			hv.Active = ActiveView{Source: "managed", Release: hs.Active, InstalledAt: stamp(r.InstalledAt), Packages: r.Packages}
 		}
 		if l := hs.Latest; l != nil {
 			hv.Latest = LatestView{Packages: nonNil(l.Packages), CheckedAt: stamp(l.CheckedAt), Error: l.Error}
-			hv.Update = len(l.Packages) == len(h.Packages) && s.newer(h, hs, l.Packages)
+			hv.UpdateScope = s.updateScope(h, hs, l.Packages, older)
+			hv.Update = hv.UpdateScope != ScopeNone
 		}
+		hv.OlderImages = s.olderBehind(h, hs, older)
 		switch {
 		case s.busy == h.ID:
 			hv.State = s.phase
@@ -144,15 +159,6 @@ func releaseSec(id string) int64 {
 		n = n*10 + int64(c-'0')
 	}
 	return n
-}
-
-// builtinOf is h's packages at the base's versions ("" unknown).
-func (s *Service) builtinOf(h Harness) []PkgVer {
-	out := make([]PkgVer, len(h.Packages))
-	for i, p := range h.Packages {
-		out[i] = PkgVer{Name: p.Name, Version: s.builtin[p.Name]}
-	}
-	return out
 }
 
 // AlertKind is the admins' alert of a failed auto-update.

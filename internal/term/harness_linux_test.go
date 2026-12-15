@@ -6,6 +6,7 @@ package term
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -158,5 +159,69 @@ func TestTermHarnessStore(t *testing.T) {
 		if strings.Contains(all, harness.MountPoint) {
 			t.Fatalf("%s is told it may reach the store: %+v", p.ID, r)
 		}
+	}
+}
+
+// covers D339 (amended) — two sessions on two images get different PATHs:
+// a layer pinned to an older image (base auto-update off) runs the release
+// that image doesn't carry; a session on the current image, which carries
+// it at least as new, runs the image's own — and holds nothing.
+func TestTermHarnessPerBase(t *testing.T) {
+	h := newHomeLive(t)
+	fake, bx, _ := homeBins(t)
+	// two images: rootfs-hsA, a copy of the rootfs without a manifest (an
+	// image from before it), and rootfs, hard links of it stamped hsB that
+	// say they carry the release's versions
+	root, err := os.MkdirTemp(os.Getenv("XBIN_ITEST_DIR"), "harness-bases-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	older, current := filepath.Join(root, "rootfs-hsA"), filepath.Join(root, "rootfs")
+	if out, err := exec.Command("cp", "-a", "--reflink=auto", h.m.Rootfs, older).CombinedOutput(); err != nil {
+		t.Fatalf("copy the rootfs: %v %s", err, out)
+	}
+	if out, err := exec.Command("cp", "-al", older, current).CombinedOutput(); err != nil {
+		t.Fatalf("link the rootfs: %v %s", err, out)
+	}
+	stampBase := func(dir, ver, manifest string) {
+		t.Helper()
+		p := filepath.Join(dir, "etc", "xbin-base-version")
+		_ = os.Remove(p) // (a hard link: never written through)
+		if err := os.WriteFile(p, []byte(ver+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if manifest != "" {
+			if err := os.WriteFile(filepath.Join(dir, harness.ManifestPath), []byte(manifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	stampBase(older, "hsA", "")
+	stampBase(current, "hsB", "@agentclientprotocol/claude-agent-acp 9.9.9\n@anthropic-ai/claude-code 9.9.9\n")
+
+	// alice's layer on apps/alice is made on the older image
+	h.m.Rootfs = older
+	if out := h.once(t, "alice", "apps/alice", "echo ON-A"); !strings.Contains(out, "ON-A") {
+		t.Fatalf("a terminal on the older image:\n%s", out)
+	}
+	// the upgrade: the current image is hsB; base auto-update off (no hook)
+	h.m.Rootfs = current
+	dir := harnessStore(t, fake)
+	svc := harness.New(harness.Config{Dir: dir, Rootfs: current, Bx: bx, Isolated: true})
+	t.Cleanup(svc.Close)
+	h.m.Harness = svc.Mount
+	prefix := harness.MountPoint + "/claude/" + harnessRel + "/bin"
+	if out := h.once(t, "alice", "apps/alice", `cat /etc/xbin-base-version; echo "PATH=$PATH"; command -v fakeacp || echo NONE-ON-PATH`); !strings.Contains(out, "hsA") ||
+		!strings.Contains(out, "PATH="+prefix+":") || !strings.Contains(out, prefix+"/fakeacp") {
+		t.Fatalf("the session on the older image doesn't run the release:\n%s", out)
+	}
+	if out := h.once(t, "carol", "apps/ws", `cat /etc/xbin-base-version; echo "PATH=$PATH"; ls /opt/xbin/harness/claude; command -v fakeacp || echo NONE-ON-PATH`); !strings.Contains(out, "hsB") ||
+		strings.Contains(out, prefix) || !strings.Contains(out, "NONE-ON-PATH") || !strings.Contains(out, harnessRel) {
+		t.Fatalf("the session on the current image runs the release it carries (or doesn't see the store):\n%s", out)
+	}
+	v := svc.View()
+	if v.Harnesses[0].Active.Source != "builtin" || v.Harnesses[0].Active.Packages[1].Version != "9.9.9" || v.Harnesses[0].OlderImages != 0 {
+		t.Fatalf("the view of the current image: %+v", v.Harnesses[0])
 	}
 }

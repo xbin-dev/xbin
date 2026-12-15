@@ -1,10 +1,13 @@
 package harness
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/xbin-dev/xbin/internal/harness/probe"
 )
 
 func TestValidVersion(t *testing.T) {
@@ -111,5 +114,25 @@ func TestCatalog(t *testing.T) {
 	oc, _ := lookup(cat, "opencode")
 	if u := assetURL(oc.Packages[0], "1.18.32"); !strings.HasPrefix(u, "https://github.com/anomalyco/opencode/releases/download/v1.18.32/opencode-linux-") {
 		t.Fatalf("asset URL %s", u)
+	}
+}
+
+// judge: a program's version may come after a warning; the version is a
+// word of some line, never part of a longer one.
+func TestJudgeFindsTheVersionLine(t *testing.T) {
+	j := job{h: fixtureAt("/x"), found: []Found{{PkgVer: PkgVer{Name: "fakeacp", Version: "0.177.4"}}}}
+	out := func(lines ...string) []byte {
+		b, _ := json.Marshal(probe.Result{Protocol: 1, Bins: []probe.Bin{{Name: "fakeacp", Said: lines[0], Lines: lines}}})
+		return b
+	}
+	if err := judge(j, "Fake", "fakeacp", out("WARNING: proceeding, even though we could not update PATH", "codex-cli 0.177.4")); err != nil {
+		t.Fatalf("a warning first: %v", err)
+	}
+	if err := judge(j, "Fake", "fakeacp", out("WARNING: x", "codex-cli 0.177.40")); err == nil || !strings.Contains(err.Error(), `said "WARNING: x / codex-cli 0.177.40", not 0.177.4`) {
+		t.Fatalf("a longer version: %v", err)
+	}
+	old, _ := json.Marshal(probe.Result{Protocol: 1, Bins: []probe.Bin{{Name: "fakeacp", Said: "fakeacp 0.177.4"}}}) // a probe without lines
+	if err := judge(j, "Fake", "fakeacp", old); err != nil {
+		t.Fatalf("said alone: %v", err)
 	}
 }

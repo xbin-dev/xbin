@@ -13,6 +13,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -121,13 +122,6 @@ func (m *Manager) execOf(d *Def, c command) (proto.Exec, error) {
 		gid = d.Defaults.GID
 	}
 	base := m.rootfsEnv()
-	if prefix := m.harness.PATHPrefix(); prefix != "" { // the coding agents' managed releases first (D339): under defaults.env and env
-		base = maps.Clone(base)
-		if base == nil {
-			base = map[string]string{}
-		}
-		base["PATH"] = prefix + ":" + defaultPATH
-	}
 	if c.TTY {
 		base = maps.Clone(base)
 		if base == nil {
@@ -137,6 +131,24 @@ func (m *Manager) execOf(d *Def, c command) (proto.Exec, error) {
 	}
 	return proto.Exec{Argv: argv, Env: sessionEnv(d, base, c.Env, uid), Cwd: cwd, CwdStrict: true,
 		UID: uid, GID: gid, NoSync: true}, nil
+}
+
+// harnessEnv is env as r runs it: the default PATH with the coding agents'
+// managed releases that r's base doesn't carry first (D339), taken from
+// r's hold (which keeps them while r runs); a PATH the definition or the
+// command set stays theirs.
+func (r *run) harnessEnv(env []string) []string {
+	prefix := r.hold.Prefix() // (nil-safe: no store, no prefix)
+	if prefix == "" {
+		return env
+	}
+	i := slices.Index(env, "PATH="+defaultPATH)
+	if i < 0 {
+		return env
+	}
+	env = slices.Clone(env)
+	env[i] = "PATH=" + prefix + ":" + defaultPATH
+	return env
 }
 
 // playwrightBrowsers is where the base rootfs keeps Playwright's browsers
@@ -160,8 +172,7 @@ func (m *Manager) rootfsEnv() map[string]string {
 // sessionEnv is a command's environment (§8.3): IN_SANDBOX=1 always,
 // SANDBOX_ID and SANDBOX_NAME (the sandbox's name), HOME (/root for root,
 // / for any other user) and a PATH (the rootfs toolchains first), what the
-// base rootfs adds (rootfsEnv; a terminal's ttyEnv too; the coding agents'
-// managed releases before the PATH, D339), then the
+// base rootfs adds (rootfsEnv; a terminal's ttyEnv too), then the
 // definition's defaults.env and the command's env over them — never an
 // XBIN_* variable (validate.go refuses them; this drops one that got past).
 func sessionEnv(d *Def, rootfs, env map[string]string, uid *uint32) []string {

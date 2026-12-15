@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 )
@@ -18,7 +19,7 @@ import (
 func TestUpdateActivates(t *testing.T) {
 	r := newRig(t)
 	r.start()
-	if m := r.s.Mount(); !m.Has() || m.Prefix != "" || m.PATH() != sandbox.RootfsPATH || m.Bind.Dst != MountPoint || !m.Bind.RO ||
+	if m := r.s.Mount(""); !m.Has() || m.Prefix != "" || m.PATH() != sandbox.RootfsPATH || m.Bind.Dst != MountPoint || !m.Bind.RO ||
 		m.Bind.Src != filepath.Join(r.dir, "store") {
 		t.Fatalf("an empty store: %+v", m)
 	} else {
@@ -49,7 +50,7 @@ func TestUpdateActivates(t *testing.T) {
 	if fi, err := os.Stat(filepath.Join(r.dir, "state.json")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("state.json: %v %v", fi, err)
 	}
-	m := r.s.Mount()
+	m := r.s.Mount("")
 	if m.Prefix != MountPoint+"/fake/"+rel+"/bin" || m.PATH() != m.Prefix+":"+sandbox.RootfsPATH {
 		t.Fatalf("mount: %+v", m)
 	}
@@ -127,7 +128,7 @@ func TestCheckFailureDoesNotActivate(t *testing.T) {
 			if a := r.s.Alerts(); len(a) != 0 {
 				t.Fatalf("an admin's update raised an alert: %+v", a)
 			}
-			if m := r.s.Mount(); m.Prefix != "" {
+			if m := r.s.Mount(""); m.Prefix != "" {
 				t.Fatalf("PATH: %+v", m)
 			}
 		})
@@ -280,7 +281,7 @@ func TestUnreadableState(t *testing.T) {
 		}
 		r.open()
 		v := r.s.View()
-		if v.Available || !strings.Contains(v.Reason, "fix or remove it") || r.s.Mount().Has() || r.s.Update("fake") == nil {
+		if v.Available || !strings.Contains(v.Reason, "fix or remove it") || r.s.Mount("").Has() || r.s.Update("fake") == nil {
 			t.Fatalf("%q: %+v", body, v)
 		}
 		if b, _ := os.ReadFile(filepath.Join(r.dir, "state.json")); string(b) != body {
@@ -297,10 +298,10 @@ func TestUnavailableWithoutIsolation(t *testing.T) {
 	if v.Available || !strings.Contains(v.Reason, "need isolation") || len(v.Harnesses) != 4 || v.Harnesses[0].Active.Source != "builtin" {
 		t.Fatalf("%+v", v)
 	}
-	if m := s.Mount(); m.Has() || m.PATH() != sandbox.RootfsPATH {
+	if m := s.Mount(""); m.Has() || m.PATH() != sandbox.RootfsPATH {
 		t.Fatalf("mount %+v", m)
 	}
-	if s.NewHold() != nil || s.PATHPrefix() != "" || s.Version("claude") != "" || s.Alerts() != nil {
+	if s.NewHold("") != nil || s.Version("claude") != "" || s.Alerts() != nil {
 		t.Fatal("not zero")
 	}
 	if err := s.Update("claude"); !errors.Is(err, ErrUnavailable) {
@@ -315,7 +316,7 @@ func TestUnavailableWithoutIsolation(t *testing.T) {
 	s.Start()
 	s.Close()
 	var nilSvc *Service
-	if nilSvc.Mount().Has() || nilSvc.View().Available || nilSvc.Version("claude") != "" {
+	if nilSvc.Mount("").Has() || nilSvc.View().Available || nilSvc.Version("claude") != "" {
 		t.Fatal("nil service")
 	}
 	if s := New(Config{Dir: dir, Rootfs: "/r", Isolated: true}); s.Available() || !strings.Contains(s.View().Reason, "bx") {
@@ -343,7 +344,7 @@ func TestUse(t *testing.T) {
 	if err := r.s.Use("fake", "builtin"); err != nil {
 		t.Fatal(err)
 	}
-	if h := r.harness("fake"); h.Active.Source != "builtin" || h.Active.Packages[0].Version != "" || r.s.Mount().Prefix != "" {
+	if h := r.harness("fake"); h.Active.Source != "builtin" || h.Active.Packages[0].Version != "" || r.s.Mount("").Prefix != "" {
 		t.Fatalf("builtin: %+v", h)
 	}
 	if err := r.s.Use("fake", r1); err != nil {
@@ -384,45 +385,6 @@ func TestUse(t *testing.T) {
 	r.idle()
 }
 
-// After an xbin upgrade: a release the new base caught up with retires by
-// itself; one the base doesn't cover, or with the base unchanged, stays.
-func TestRetireAfterUpgrade(t *testing.T) {
-	for _, c := range []struct {
-		name, base, manifest string
-		retired              bool
-	}{
-		{"base caught up", "b2", "fakeacp 1.2.3\n", true},
-		{"base newer", "b2", "fakeacp 1.3.0\n", true},
-		{"base older", "b2", "fakeacp 1.2.2\n", false},
-		{"base unknown", "b2", "", false},
-		{"same base", "b1", "fakeacp 9.0.0\n", false},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			r := newRig(t)
-			r.start()
-			r.update("fake")
-			rel := r.harness("fake").Active.Release
-			r.setBase(c.base, c.manifest)
-			r.restart()
-			r.waitFor("the boot's work", func() bool {
-				r.s.mu.Lock()
-				defer r.s.mu.Unlock()
-				return r.s.st.Base == c.base
-			})
-			h := r.harness("fake")
-			if c.retired {
-				if h.Active.Source != "builtin" || len(h.Releases) != 1 || !h.Releases[0].Previous || h.Releases[0].RetiredAt == "" {
-					t.Fatalf("not retired: %+v", h)
-				}
-				return
-			}
-			if h.Active.Release != rel {
-				t.Fatalf("retired: %+v", h)
-			}
-		})
-	}
-}
-
 // GC: the active release and the one before it stay; another goes once
 // retired for 72 hours and held by no live sandbox.
 func TestGC(t *testing.T) {
@@ -430,8 +392,8 @@ func TestGC(t *testing.T) {
 	r.start()
 	r.update("fake")
 	r1 := r.harness("fake").Active.Release
-	held := r.s.Mount() // a session started on r1
-	hold := r.s.NewHold()
+	held := r.s.Mount("") // a session started on r1
+	hold := r.s.NewHold("")
 	_ = hold.Prefix() // a tile sandbox started on r1
 	for _, v := range []string{"1.2.4", "1.2.5"} {
 		r.advance(time.Second)
@@ -548,5 +510,53 @@ func TestCheckNeedsTheReleasesAdapter(t *testing.T) {
 	r.update("fake")
 	if h := r.harness("fake"); h.State != "failed" || !strings.Contains(h.Error, "runs /abs/fakeacp, which this release doesn't hold") {
 		t.Fatalf("%+v", h)
+	}
+}
+
+// fakeCgroup is a delegated cgroup that records its leaves.
+type fakeCgroup struct {
+	dir              string
+	prepared, killed []string
+	removed          []string
+	limits           []cgroup.Limits
+	oom              int64
+}
+
+func (f *fakeCgroup) Prepare(name string, l cgroup.Limits) (*os.File, string, error) {
+	f.prepared, f.limits = append(f.prepared, name), append(f.limits, l)
+	d, err := os.Open(f.dir)
+	return d, name, err
+}
+func (f *fakeCgroup) Kill(name string) error     { f.killed = append(f.killed, name); return nil }
+func (f *fakeCgroup) Remove(name string)         { f.removed = append(f.removed, name) }
+func (f *fakeCgroup) OOMKills(name string) int64 { return f.oom }
+
+// An install runs in a capped leaf of its own where xbind's cgroup is
+// delegated (memory.max, no memory.high), the leaf gone after; one the
+// kernel ended at the cap says so.
+func TestInstallMemoryCap(t *testing.T) {
+	r := newRig(t)
+	cg := &fakeCgroup{dir: t.TempDir()}
+	r.s.SetCgroup(cg)
+	r.start()
+	r.update("fake")
+	rel := r.harness("fake").Active.Release
+	inst := r.runsWith(dirScript)
+	if len(cg.prepared) != 1 || cg.prepared[0] != "harness-fake-"+rel || cg.limits[0].MemMax != installMem || cg.limits[0].MemHigh != -1 ||
+		cg.limits[0].PidsMax != installPids || len(inst) != 1 || inst[0].Cgroup == nil {
+		t.Fatalf("the cap: %+v %+v (cmd cgroup %v)", cg.prepared, cg.limits, len(inst) == 1 && inst[0].Cgroup != nil)
+	}
+	if len(cg.killed) != 1 || len(cg.removed) != 1 {
+		t.Fatalf("the leaf after: killed %v removed %v", cg.killed, cg.removed)
+	}
+	if c := r.runsWith("__harness-probe"); len(c) != 1 || c[0].Cgroup != nil {
+		t.Fatal("the check ran in the install's leaf")
+	}
+	cg.oom = 1
+	r.installErr = &confine.ExitError{Code: 137}
+	r.setVersion("1.2.4")
+	r.update("fake")
+	if h := r.harness("fake"); h.State != "failed" || !strings.Contains(h.Error, "it needed more than its 1.0 GiB of memory") {
+		t.Fatalf("an install ended at the cap: %+v", h)
 	}
 }

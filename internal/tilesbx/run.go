@@ -183,6 +183,7 @@ func (m *Manager) runCommand(ctx context.Context, k Key, d *Def, req *RunRequest
 		return nil, refuse(RefNotFound, "sandbox %q was deleted", d.Name)
 	}
 	c := r.client()
+	ex.Env = r.harnessEnv(ex.Env) // the coding agents' releases its base doesn't carry, first on PATH (D339)
 	sess, streams, err := c.Exec(ex)
 	if err != nil {
 		return nil, err

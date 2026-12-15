@@ -62,9 +62,9 @@ func (h *holds) held(key string) bool {
 // Mount is what one sandbox launch adds for the store: the bind of the
 // store's store/ directory, read-only at MountPoint — always, even empty,
 // so a long-lived sandbox sees a release installed after it started — and
-// the PATH entries of the active releases, before sandbox.RootfsPATH. Its
-// releases are held until Release. The zero Mount (no store: isolation
-// off, or no service) adds nothing.
+// the PATH entries of the active releases its base doesn't carry (bases.go),
+// before sandbox.RootfsPATH. Its releases are held until Release. The zero
+// Mount (no store: isolation off, or no service) adds nothing.
 type Mount struct {
 	Bind   sandbox.Bind
 	Prefix string // "" none: the PATH is sandbox.RootfsPATH, as without a store
@@ -96,22 +96,25 @@ func withPrefix(prefix string) string {
 	return prefix + ":" + sandbox.RootfsPATH
 }
 
-// Hold is a long-lived sandbox's claim on the releases it was shown (a tile
-// sandbox: each command it runs takes the PATH of its start, Prefix): the
-// ones on every PATH it handed out stay until Release.
+// Hold is a long-lived sandbox's claim on the releases it was shown, for
+// the base it runs on (a tile sandbox: each command it runs takes the PATH
+// of its start, Prefix): the ones on every PATH it handed out stay until
+// Release.
 type Hold struct {
 	s    *Service
+	base string
 	mu   sync.Mutex
 	keys []string
 	done bool
 }
 
-// NewHold is a hold with nothing in it yet; nil on a nil service.
-func (s *Service) NewHold() *Hold {
+// NewHold is a hold for a sandbox on the base at path ("" the current
+// one) with nothing in it yet; nil on a nil or unavailable service.
+func (s *Service) NewHold(base string) *Hold {
 	if s == nil || !s.Available() {
 		return nil
 	}
-	return &Hold{s: s}
+	return &Hold{s: s, base: base}
 }
 
 // Bind is the store's bind; false on a nil hold.
@@ -123,13 +126,14 @@ func (h *Hold) Bind() (sandbox.Bind, bool) {
 	return b, ok
 }
 
-// Prefix is the PATH entries of the releases active now, which the hold
-// keeps from here on ("" none, or a nil hold).
+// Prefix is the PATH entries of the releases active now that the hold's
+// base doesn't carry, which the hold keeps from here on ("" none, or a nil
+// hold).
 func (h *Hold) Prefix() string {
 	if h == nil {
 		return ""
 	}
-	prefix, keys := h.s.active()
+	prefix, keys := h.s.activeFor(h.base)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.done {
@@ -171,10 +175,11 @@ func contains(xs []string, x string) bool {
 	return false
 }
 
-// Mount is a launch's store bind and PATH, held until its Release; the zero
-// Mount on a nil or unavailable service.
-func (s *Service) Mount() Mount {
-	h := s.NewHold()
+// Mount is the store bind and PATH of a launch on the base at path (""
+// the current one: what a guided sign-in runs on), held until its Release;
+// the zero Mount on a nil or unavailable service.
+func (s *Service) Mount(base string) Mount {
+	h := s.NewHold(base)
 	b, ok := h.Bind()
 	if !ok {
 		return Mount{}
@@ -192,9 +197,9 @@ func (s *Service) bind() (sandbox.Bind, bool) {
 	return sandbox.Bind{Src: s.storeDir(), Dst: MountPoint, RO: true}, true
 }
 
-// active is the PATH entries of the active releases, in catalog order, and
-// their hold keys.
-func (s *Service) active() (string, []string) {
+// activeFor is the PATH entries of the active releases the base at path
+// doesn't carry (bases.go), in catalog order, and their hold keys.
+func (s *Service) activeFor(base string) (string, []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.st == nil {
@@ -203,7 +208,8 @@ func (s *Service) active() (string, []string) {
 	var dirs, keys []string
 	for _, h := range s.cat {
 		hs := s.st.Harnesses[h.ID]
-		if hs == nil || hs.Active == "" {
+		r := activeRelease(hs)
+		if r == nil || s.covers(base, r.Packages) {
 			continue
 		}
 		dirs = append(dirs, inSandbox(h.ID, hs.Active)+"/bin")
@@ -264,8 +270,10 @@ func (s *Service) remove(ctx context.Context, dir, why string) {
 // collect removes the releases GC may take now: neither active nor the one
 // before it, retired for 72 hours, held by no live sandbox. Their records
 // go from the state first (a crash then leaves an unnamed directory, which
-// the next boot removes).
+// the next boot removes). A release no image needs any more retires first
+// (retire).
 func (s *Service) collect(ctx context.Context) {
+	s.retire()
 	now := s.now().Unix()
 	type gone struct{ id, rel string }
 	var take []gone
@@ -296,17 +304,4 @@ func (s *Service) collect(ctx context.Context) {
 	for _, g := range take {
 		s.remove(ctx, s.releaseDir(g.id, g.rel), "retired for 72 h and held by no sandbox") // bind-ok: a release directory, renamed in by xbind
 	}
-}
-
-// PATHPrefix is the active releases' PATH entries now, unheld ("" none, or
-// a nil or unavailable service): a tile sandbox's command takes it at its
-// start, within a sandbox whose Hold keeps what was active when it started
-// (a release activated later is kept while it is active or the one before
-// it, and for 72 hours after).
-func (s *Service) PATHPrefix() string {
-	if !s.Available() {
-		return ""
-	}
-	prefix, _ := s.active()
-	return prefix
 }

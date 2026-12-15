@@ -56,6 +56,9 @@ type Config struct {
 	// and the adapter a release's check starts.
 	Provider func(id string) (agent.Provider, bool)
 	Now      func() time.Time
+	// Cgroup is xbind's delegated cgroup (nil: none): each install runs in
+	// a leaf of its own, capped (install.go).
+	Cgroup Cgroup
 
 	// cat replaces the catalog: this package's tests only (never a setting).
 	cat []Harness
@@ -70,9 +73,14 @@ type Service struct {
 	provider        func(id string) (agent.Provider, bool)
 	autoUpdate      func() bool
 	shown           func(id string) bool
+	cg              Cgroup
 	changedHook     func()
 	unavailable     string // "" available
-	builtin         map[string]string
+
+	mmu       sync.Mutex
+	manifests map[string]map[string]string // each base's own versions, by its path (bases.go)
+	// kept is layers.Kept: the kept older images (a test stands in).
+	kept func(rootfs string) []layers.KeptBase
 
 	// runner is confine.Run (a test stands in for the sandbox).
 	runner func(context.Context, confine.Cmd) (confine.Result, error)
@@ -101,8 +109,8 @@ type Service struct {
 // New is the service cfg describes; Start begins its work.
 func New(cfg Config) *Service {
 	s := &Service{dir: filepath.Clean(cfg.Dir), bx: cfg.Bx, rootfs: cfg.Rootfs, cat: Catalog(), index: cfg.Index,
-		now: cfg.Now, provider: cfg.Provider, autoUpdate: cfg.AutoUpdate, shown: cfg.Shown, changedHook: cfg.Changed,
-		runner: confine.Run, kick: make(chan struct{}, 1), booted: make(chan struct{})}
+		now: cfg.Now, provider: cfg.Provider, autoUpdate: cfg.AutoUpdate, shown: cfg.Shown, changedHook: cfg.Changed, cg: cfg.Cgroup,
+		runner: confine.Run, kick: make(chan struct{}, 1), booted: make(chan struct{}), kept: layers.Kept}
 	if cfg.cat != nil {
 		s.cat = cfg.cat
 	}
@@ -136,7 +144,6 @@ func New(cfg Config) *Service {
 	if s.unavailable != "" {
 		return s
 	}
-	s.builtin = readBuiltin(s.rootfs)
 	s.st, s.stErr = loadState(s.statePath(), s.cat)
 	if s.stErr != nil {
 		s.unavailable = fmt.Sprintf("%v — fix or remove it (%s); until then every coding agent runs its built-in version.", s.stErr, s.statePath())
@@ -163,7 +170,7 @@ func (s *Service) Start() {
 	go func() {
 		defer s.wg.Done()
 		s.bootClean(s.ctx)
-		s.retireAfterUpgrade()
+		s.retire()
 		s.collect(s.ctx)
 		close(s.booted)
 		s.loop()
@@ -230,51 +237,41 @@ func (s *Service) changeLocked(fn func(*stateFile) bool) error {
 	return nil
 }
 
-// retireAfterUpgrade: once the base's version differs from the one the
-// state last saw, a harness whose base carries versions at least as new
-// as every package of its active release goes back to built in — an
-// instance never stays on an older harness than its image has.
-func (s *Service) retireAfterUpgrade() {
+// retire puts back to built in each harness whose active release no
+// image in use needs any more — the current base and every kept older one
+// carry it at least as new (bases.go) — so an instance never stays on an
+// older harness than its images have. The release is kept as the previous
+// one. At start (after the boot's base GC released the images nothing
+// pins) and with each GC pass. The base version is recorded too.
+func (s *Service) retire() {
 	base := layers.BaseVersion(s.rootfs)
+	older := s.olderBases()
 	now := s.now().Unix()
 	var retired []string
 	err := s.change(func(st *stateFile) bool {
-		if st.Base == base {
-			return false
-		}
+		changed := st.Base != base
+		st.Base = base
 		for _, h := range s.cat {
 			hs := st.Harnesses[h.ID]
 			if hs == nil || hs.Active == "" {
 				continue
 			}
-			if r := hs.Releases[hs.Active]; r != nil && s.builtinCovers(r.Packages) {
+			if s.retirable(activeRelease(hs), older) {
 				retired = append(retired, h.ID+" "+hs.Active)
 				hs.activate("", now)
+				changed = true
 			}
 		}
-		st.Base = base
-		return true
+		return changed
 	})
 	if err != nil {
-		slog.Warn("harness store: can't record the base version", "err", err)
+		slog.Warn("harness store: can't record what the images carry", "err", err)
 		return
 	}
 	if len(retired) > 0 {
-		slog.Info("harness store: the new base carries these coding agents at least as new: back to built in", "retired", retired, "base", base)
+		slog.Info("harness store: every image in use carries these coding agents at least as new: back to built in", "retired", retired, "base", base, "older images", len(older))
 		s.changed()
 	}
-}
-
-// builtinCovers reports the base carrying every package of pkgs at least
-// as new (an unknown built-in version covers nothing).
-func (s *Service) builtinCovers(pkgs []PkgVer) bool {
-	for _, p := range pkgs {
-		b, ok := s.builtin[p.Name]
-		if !ok || compareVersions(b, p.Version) < 0 {
-			return false
-		}
-	}
-	return len(pkgs) > 0
 }
 
 // loop checks daily while auto-update is on, and installs what it found;
@@ -428,17 +425,21 @@ func (s *Service) autoInstall(ctx context.Context) {
 	}
 }
 
-// autoJob is h's install when auto-update should make one: an update
-// that hasn't failed before.
+// autoJob is h's install when auto-update should make one: a harness the
+// workspace shows, with an update (for the current image or kept older
+// ones) that hasn't failed before.
 func (s *Service) autoJob(h Harness) (job, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.st == nil {
 		return job{}, false
 	}
+	if s.shown != nil && !s.shown(h.ID) {
+		return job{}, false // switched off workspace-wide: checked, never installed by itself (an admin's Update still is)
+	}
 	hs := s.st.get(h.ID)
 	l := hs.Latest
-	if l == nil || l.Error != "" || len(l.Packages) != len(h.Packages) || !s.newer(h, hs, l.Packages) {
+	if l == nil || l.Error != "" || s.updateScope(h, hs, l.Packages, s.olderBases()) == ScopeNone {
 		return job{}, false
 	}
 	if hs.Failed != nil && samePackages(hs.Failed.Packages, l.Packages) {
@@ -535,11 +536,12 @@ func (s *Service) Update(id string) error {
 			st.of(id).Latest = &Latest{CheckedAt: now, Packages: job{found: found}.packages()}
 			return true
 		})
+		older := s.olderBases()
 		s.mu.Lock()
-		cur := s.activePackages(h, s.st.get(id))
+		scope := s.updateScope(h, s.st.get(id), job{found: found}.packages(), older)
 		s.mu.Unlock()
-		if samePackages(cur, job{found: found}.packages()) {
-			s.release() // already what runs
+		if scope == ScopeNone {
+			s.release() // every image in use already runs it
 			return
 		}
 		s.mu.Lock()
@@ -741,9 +743,9 @@ func (s *Service) DismissAlert() bool {
 	return had
 }
 
-// Version is what a new session of id runs, as people read it — its CLI's
-// version: the active release's, else the base's; "" when unknown or
-// unavailable.
+// Version is what a new session of id on the current image runs, as people
+// read it — its CLI's version: the active release's unless the image
+// carries it, else the image's; "" when unknown or unavailable.
 func (s *Service) Version(id string) string {
 	if !s.Available() {
 		return ""
@@ -758,42 +760,12 @@ func (s *Service) Version(id string) string {
 		return ""
 	}
 	cli := h.cli().Name
-	for _, p := range s.activePackages(h, s.st.get(id)) {
+	for _, p := range s.runOn(h, s.st.get(id), s.rootfs) {
 		if p.Name == cli {
 			return p.Version
 		}
 	}
 	return ""
-}
-
-// activePackages is what h runs now: its active release's packages, or the
-// base's versions ("" unknown).
-func (s *Service) activePackages(h Harness, hs *hstate) []PkgVer {
-	if hs != nil && hs.Active != "" {
-		if r := hs.Releases[hs.Active]; r != nil {
-			return r.Packages
-		}
-	}
-	out := make([]PkgVer, len(h.Packages))
-	for i, p := range h.Packages {
-		out[i] = PkgVer{Name: p.Name, Version: s.builtin[p.Name]}
-	}
-	return out
-}
-
-// newer reports latest holding a package newer than what h runs (or
-// whose running version is unknown).
-func (s *Service) newer(h Harness, hs *hstate, latest []PkgVer) bool {
-	cur := s.activePackages(h, hs)
-	for i, l := range latest {
-		if i >= len(cur) || cur[i].Name != l.Name {
-			return true
-		}
-		if cur[i].Version == "" || compareVersions(l.Version, cur[i].Version) > 0 {
-			return true
-		}
-	}
-	return false
 }
 
 // syncDir makes a rename in dir durable.
@@ -832,4 +804,12 @@ func (s *Service) SetChanged(f func()) {
 	s.mu.Lock()
 	s.changedHook = f
 	s.mu.Unlock()
+}
+
+// SetCgroup gives the installs their memory cap (boot: xbind's delegated
+// cgroup, when it is enabled). Before Start.
+func (s *Service) SetCgroup(cg Cgroup) {
+	if s != nil {
+		s.cg = cg
+	}
 }

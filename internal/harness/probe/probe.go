@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -32,8 +33,9 @@ var (
 )
 
 const (
-	maxSaid = 200      // what is reported of an answer
-	maxRead = 16 << 10 // what is read of a --version's output
+	maxSaid  = 200      // what is reported of a line
+	maxLines = 8        // …of how many lines
+	maxRead  = 16 << 10 // what is read of a --version's output
 )
 
 // Spec is what to probe.
@@ -46,9 +48,13 @@ type Spec struct {
 
 // Bin is one program's answer.
 type Bin struct {
-	Name  string `json:"name"`
-	Said  string `json:"said"`            // its output's first line (at most 200 bytes)
-	Error string `json:"error,omitempty"` // why it said nothing usable
+	Name string `json:"name"`
+	Said string `json:"said"` // its output's first line (at most 200 bytes)
+	// Lines is its output's first non-empty lines (at most 8, each at most
+	// 200 bytes): a program may warn before it says its version (codex
+	// 0.177 does).
+	Lines []string `json:"lines,omitempty"`
+	Error string   `json:"error,omitempty"` // why it said nothing usable
 }
 
 // Agent is what the adapter's initialize said it is.
@@ -120,7 +126,10 @@ func version(ctx context.Context, spec Spec, name string) Bin {
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 2 * time.Second
 	err = cmd.Run()
-	b.Said = firstLine(out.b.Bytes())
+	b.Lines = firstLines(out.b.Bytes(), maxLines)
+	if len(b.Lines) > 0 {
+		b.Said = b.Lines[0]
+	}
 	switch {
 	case ctx.Err() != nil:
 		b.Error = fmt.Sprintf("no answer within %s", VersionWait)
@@ -180,18 +189,29 @@ func initialize(ctx context.Context, spec Spec, argv []string) (int, *Agent, str
 	return res.ProtocolVersion, a, ""
 }
 
-// firstLine is b's first non-empty line, printable, at most maxSaid bytes.
-func firstLine(b []byte) string {
+// firstLines is b's first n non-empty lines, printable, each at most
+// maxSaid bytes.
+func firstLines(b []byte, n int) []string {
+	var out []string
 	for _, l := range bytes.Split(b, []byte("\n")) {
 		if s := clean(string(l)); s != "" {
-			return s
+			out = append(out, s)
+			if len(out) == n {
+				break
+			}
 		}
 	}
-	return ""
+	return out
 }
 
-// clean keeps the printable runes of s, trimmed, at most maxSaid bytes.
+// csi is a terminal's control sequence (colours): a program may print its
+// version in colour (opencode does, on a terminal).
+var csi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+
+// clean keeps the printable runes of s, colours dropped, trimmed, at most
+// maxSaid bytes.
 func clean(s string) string {
+	s = csi.ReplaceAllString(s, "")
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsPrint(r) {
 			return r
