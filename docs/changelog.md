@@ -12,6 +12,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-15
 
+- **Base image: agent harnesses updated** — claude-code 2.1.347, codex
+  0.177.4, claude-agent-acp 0.117.1, codex-acp 2.15.0, gemini-cli 0.73.0,
+  opencode 2.5.1, node 22.24.0. Terminals and agent sessions pick them up
+  on the next install/upgrade.
 - chat kit: **a thought that streams stays at its end.** A thought's text
   sits in a box of capped height; while it streamed, the box stayed where
   it was and the new words arrived out of view. It now follows them — in
