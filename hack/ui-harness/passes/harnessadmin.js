@@ -30,7 +30,7 @@
 //      line; 13. dev1 (no workspace admin): no Workspace group, 403 from
 //      the route.
 // Screenshots: harness-admin-<state>-<theme>-<w>.png in OUT; with
-// HARNESS_SHOTS=<dir>, the review set there (each state at 2560 × 1440
+// CODING_AGENTS_SHOTS=<dir>, the review set there (each state at 2560 × 1440
 // compact and comfortable, 1440 × 900, 390 × 844).
 const fs = require('fs');
 const path = require('path');
@@ -316,7 +316,7 @@ async function notAdmin(browser, check) {
   } finally { await closeCtx(D.ctx, D.page); }
 }
 
-// ---- HARNESS_SHOTS=<dir>: the review set ----
+// ---- CODING_AGENTS_SHOTS=<dir>: the review set ----
 async function review(browser, dir) {
   fs.mkdirSync(dir, { recursive: true });
   const sizes = [{ w: 2560, h: 1440, density: 'compact' }, { w: 2560, h: 1440, density: 'comfortable' }, { w: 1440, h: 900 }, { w: 390, h: 844, mobile: true }];
@@ -333,7 +333,7 @@ async function review(browser, dir) {
       await openSection(A.page);
       for (const name of Object.keys(STATES)) {
         await S.set(A.page, name);
-        for (const id of open[name] || []) await api(A.page, (t, i) => t.open(i), id);
+        await api(A.page, (t, ids) => t.setOpen(ids), open[name] || []);
         await sleep(250);
         await A.page.screenshot({ path: path.join(dir, `admin-${name}-${THEME}-${sz.w}x${sz.h}${sz.density ? `-${sz.density}` : ''}.png`) });
       }
@@ -360,7 +360,7 @@ async function harnessAdmin(browser) {
   await states(browser, check);
   await adminTab(browser, check);
   await notAdmin(browser, check);
-  if (process.env.HARNESS_SHOTS) await review(browser, process.env.HARNESS_SHOTS);
+  if (process.env.CODING_AGENTS_SHOTS) await review(browser, process.env.CODING_AGENTS_SHOTS);
   log(`harnessAdmin: screenshots in ${OUT}`);
   done();
 }

@@ -23,7 +23,7 @@
 //   6. saved sign-ins of one coding agent in its row: a pasted key added
 //      through the sign-in card (the row's chip names it), a second one,
 //      Make default, Rename, Remove with its confirmation.
-// Screenshots: harness-prefs-*.png; HARNESS_SHOTS=<dir>: the review set.
+// Screenshots: harness-prefs-*.png; CODING_AGENTS_SHOTS=<dir>: the review set.
 const fs = require('fs');
 const path = require('path');
 const { URL, OUT, THEME, login, closeCtx, openShell, usePersonalScreen, openTile, settle, sleep, sh, fr, waitFor, shot, checker, log } = require('../lib');
@@ -66,7 +66,8 @@ async function harnessPrefs(browser) {
   const endSessions = async () => { for (const s of (await get(`/term/sessions?cwd=${enc(TILE)}`)) || []) await ctx.request.delete(`${API}/term/sessions/${enc(s.id)}`); };
   const pol0 = await get('/agents/policy');
   const tidy = async () => {
-    await put('/agent/prefs', { harness: '', lastKind: '', harnesses: { fake: null } });
+    // (every coding agent's entry: this pass and its review set write them; an earlier run's must not hide one here)
+    await put('/agent/prefs', { harness: '', lastKind: '', harnesses: Object.fromEntries(['claude', 'codex', 'gemini', 'opencode', 'fake'].map((id) => [id, null])) });
     await put('/agents/policy', { harnesses: null });
     await wipeSignins();
     await endSessions();
@@ -238,7 +239,7 @@ async function harnessPrefs(browser) {
     const all = await page.evaluate(() => document.querySelector('bx-shell').shadowRoot.querySelector('bx-settings').shadowRoot.querySelector('bx-harness-prefs').shadowRoot.textContent);
     check(!all.includes(PASTED) && !all.includes('·'), 'no secret and no "·" in the section');
     check(!errs.length, `no page errors (${errs.join(' | ')})`);
-    if (process.env.HARNESS_SHOTS) await review(browser, process.env.HARNESS_SHOTS, ctx);
+    if (process.env.CODING_AGENTS_SHOTS) await review(browser, process.env.CODING_AGENTS_SHOTS, ctx);
   } finally {
     await tidy().catch(() => {});
     await put('/agents/policy', { harnesses: pol0 && Array.isArray(pol0.harnesses) ? pol0.harnesses : null }).catch(() => {});
@@ -248,7 +249,7 @@ async function harnessPrefs(browser) {
   done();
 }
 
-// ---- HARNESS_SHOTS=<dir>: the review set — the section (a row open, one hidden, a sign-in saved) and a launcher with a hidden one ----
+// ---- CODING_AGENTS_SHOTS=<dir>: the review set — the section (a row open, one hidden, a sign-in saved) and a launcher with a hidden one ----
 async function review(browser, dir, adminCtx) {
   fs.mkdirSync(dir, { recursive: true });
   await adminCtx.request.put(`${API}/agent/prefs`, { data: { harness: 'claude', harnesses: { gemini: { hidden: true }, fake: { mode: 'auto', model: 'fake-fast', options: { effort: 'high' } } } } });

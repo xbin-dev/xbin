@@ -19,7 +19,7 @@
 //   5. a version whose check fails (1.2.4, whose program still says
 //      1.2.3): Check now finds it, Update, Failed with the reason under the
 //      row and Try again; the state put back (built in).
-// Screenshots: harness-real-*.png; HARNESS_SHOTS=<dir> copies them there.
+// Screenshots: harness-real-*.png; CODING_AGENTS_SHOTS=<dir> copies them there.
 const fs = require('fs');
 const path = require('path');
 const { URL, OUT, THEME, login, closeCtx, openShell, usePersonalScreen, settle, sleep, sh, shot, checker, log } = require('../lib');
@@ -152,9 +152,9 @@ async function harnessReal(browser) {
     await ctx.request.post(`${URL}/api/xbin/agent/harnesses/fake/use`, { data: { release: 'builtin' } }).catch(() => {});
     await closeCtx(ctx, page);
   }
-  if (process.env.HARNESS_SHOTS) {
-    fs.mkdirSync(process.env.HARNESS_SHOTS, { recursive: true });
-    for (const n of shots) fs.copyFileSync(path.join(OUT, `${n}.png`), path.join(process.env.HARNESS_SHOTS, `${n}.png`));
+  if (process.env.CODING_AGENTS_SHOTS) {
+    fs.mkdirSync(process.env.CODING_AGENTS_SHOTS, { recursive: true });
+    for (const n of shots) fs.copyFileSync(path.join(OUT, `${n}.png`), path.join(process.env.CODING_AGENTS_SHOTS, `${n}.png`));
   }
   done();
 }

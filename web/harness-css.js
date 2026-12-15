@@ -20,7 +20,8 @@ const F = {
 };
 
 export const harnessCssText = `
-:host { display: block; container-type: inline-size; }
+/* (a page wider than the settings window, the admin console's: the columns stay near each other) */
+:host { display: block; container-type: inline-size; max-width: 1040px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: ${F.muted}; }
 .ht { table-layout: auto; }
@@ -40,7 +41,7 @@ export const harnessCssText = `
 .ht tr.h .bxs-chip { vertical-align: middle; }
 .ht th .nm-chip { margin-left: 8px; font-weight: 450; }
 button.x { width: var(--bx-control-h, 28px); min-width: var(--bx-control-h, 28px); padding: 0; color: ${F.muted}; }
-button.x bx-icon { transition: transform var(--bx-dur-ui, 120ms) var(--bx-ease-out, ease-out); }
+button.x bx-icon { transition: transform var(--bx-dur-ui, 120ms) var(--bx-ease-out, cubic-bezier(0.16, 1, 0.3, 1)); }
 button.x[aria-expanded="true"] bx-icon { transform: rotate(180deg); }
 button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 /* the one element of a row's state: a button, or a glyph and its words */
@@ -105,7 +106,7 @@ tbody.off tr.h .bxs-chip { color: ${F.subtle}; }
   .ht tr.h > .c-sw { grid-column: 1; grid-row: 1; }
   .ht tr.h > th[scope=row] { grid-column: 2 / 4; grid-row: 1; padding: 0; overflow-wrap: anywhere; }
   .ht tr.h > .c-x { grid-column: 4; grid-row: 1; }
-  .ht tr.h > [data-label]::before { content: attr(data-label); display: inline-block; min-width: 64px; margin-right: 8px; ${F.meta} color: ${F.muted}; font-family: inherit; }
+  .ht tr.h > [data-label]::before { content: attr(data-label); display: inline-block; min-width: 64px; margin-right: 8px; ${F.meta} color: ${F.muted}; }
   .ht tr.h > .c-in { grid-column: 2; }
   .ht tr.h > .c-in2 { grid-column: 3 / 5; justify-self: start; }
   .ht tr.h > .c-wide { grid-column: 2 / 5; }

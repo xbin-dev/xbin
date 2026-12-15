@@ -1592,7 +1592,7 @@ admin. `harnessPrefs` drives You → Coding agents on the real API with the
 scripted agent: Default, hiding (the launchers' "Hidden by you" in the
 cards, the + menu and the Agent tab, and the way to the setting), Mode and
 Model reaching a new session, saved sign-ins. Both run in both themes;
-`HARNESS_SHOTS=<dir>` writes their review set (every state at 2560 × 1440
+`CODING_AGENTS_SHOTS=<dir>` writes their review set (every state at 2560 × 1440
 compact and comfortable, 1440 × 900, 390 × 844). `harnessReal` runs on the
 `isoharness` profile: `--isolate` on an xbind built with `-tags
 harnessfixture`, whose store knows a fifth harness, "fake", installed from

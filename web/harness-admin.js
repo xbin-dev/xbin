@@ -299,6 +299,7 @@ export class BxHarnessAdmin extends LitElement {
       get message() { return s._msg; },
       rows: () => (s._v ? (s._v.harnesses || []).map((h) => ({ id: h.id, shown: !!h.shown, state: stateOf(h, s._v), inUse: inUse(h), latest: latestOf(h), notes: notesOf(h, s._v) })) : []),
       open: (id) => { if (!s._open.has(id)) s._toggle(id); return s.updateComplete; },
+      setOpen: (ids) => { s._open = new Set(ids || []); return s.updateComplete; }, // exactly these rows open
       reload: () => s._load(true),
       whenIdle: () => s.updateComplete,
     };

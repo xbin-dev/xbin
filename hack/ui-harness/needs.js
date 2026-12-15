@@ -146,7 +146,7 @@ const PASSES = {
   // the real store end to end on the fixture harness (isolated)
   harnessAdmin: { on: ['plain', 'light'] },
   harnessPrefs: { on: ['plain', 'light'] },
-  harnessReal: { on: ['isoharness'] },
+  harnessReal: { on: ['isoharness', 'isoharnesslight'] },
   welcome: {}, // D278, D328: the welcome tile's showcase — stopped on a first visit, self-paced, then the working parts — notes and xbin:open-agent; every word of its plans the product's (D279, D280)
   welcomeClicks: {}, // D328: the showcase's click labels clear of the typed text, the caret and the control, every click, both drawings at three widths
   welcomeNotes: {}, // D328: the working parts — the mental model as a note and its drawing, start here, the way back from a note
@@ -186,5 +186,6 @@ const PASSES = {
 // `light` is the plain instance with the browser's system light
 PROFILES.light = { ...PROFILES.plain, passEnv: { HARNESS_THEME: 'light' } };
 PROFILES.gitcalight = { ...PROFILES.gitca, passEnv: { HARNESS_THEME: 'light' } };
+PROFILES.isoharnesslight = { ...PROFILES.isoharness, passEnv: { HARNESS_THEME: 'light' } };
 
 module.exports = { PROFILES, PASSES, ISO_ONLY };
