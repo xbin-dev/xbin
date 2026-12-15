@@ -312,3 +312,75 @@ func TestAReleasedFileNeverBlocksAWrite(t *testing.T) {
 		t.Fatalf("after Remember: %+v", got)
 	}
 }
+
+// covers D340 — a person hides a harness: kept on its own, never the
+// default (hiding the default clears it; naming a hidden one as the
+// default leaves none, without an error), and a file written by hand with
+// a hidden default reads without one.
+func TestHiddenHarness(t *testing.T) {
+	s, _ := testStore(t)
+	if _, err := s.Update("ana", []byte(`{"harness":"claude","harnesses":{"gemini":{"hidden":true}}}`)); err != nil {
+		t.Fatal(err)
+	}
+	p := s.Get("ana")
+	if p.Harness != "claude" || !p.Harnesses["gemini"].Hidden || len(p.Harnesses) != 1 {
+		t.Fatalf("a hidden-only entry: %+v", p)
+	}
+	if p, err := s.Update("ana", []byte(`{"harnesses":{"claude":{"hidden":true,"model":"opus"}}}`)); err != nil || p.Harness != "" || !p.Harnesses["claude"].Hidden || p.Harnesses["claude"].Model != "opus" {
+		t.Fatalf("hiding the default: %+v %v", p, err)
+	}
+	if p, err := s.Update("ana", []byte(`{"harness":"gemini","lastKind":"agent"}`)); err != nil || p.Harness != "" || p.LastKind != "agent" {
+		t.Fatalf("naming a hidden default: %+v %v", p, err)
+	}
+	if p, err := s.Update("ana", []byte(`{"harnesses":{"gemini":{"hidden":false}},"harness":"gemini"}`)); err != nil || p.Harness != "gemini" || len(p.Harnesses) != 1 {
+		t.Fatalf("shown again: %+v %v", p, err)
+	}
+	if err := os.WriteFile(s.path("ana"), []byte(`{"harness":"codex","harnesses":{"codex":{"hidden":true}},"person":100}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p := s.Get("ana"); p.Harness != "" || !p.Harnesses["codex"].Hidden {
+		t.Fatalf("a hidden default on disk: %+v", p)
+	}
+	if _, err := s.Update("ana", []byte(`{"harnesses":{"claude":{"hidden":"yes"}}}`)); err == nil {
+		t.Fatal("hidden as a string")
+	}
+}
+
+// Keys inside a harness's entry that this xbind doesn't know (a newer
+// xbind's) are kept by its writes — with the entry, even when the write
+// empties it — as unknown top-level keys always were; an older file loads.
+func TestUnknownHarnessKeysKept(t *testing.T) {
+	s, _ := testStore(t)
+	raw := `{"harness":"claude","harnesses":{"claude":{"mode":"plan","pinned":"2.1.400","later":{"x":1}},"codex":{"fromTheFuture":true}},"futureTop":7,"person":100}`
+	if err := os.MkdirAll(filepath.Dir(s.path("ana")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.path("ana"), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p := s.Get("ana"); p.Harnesses["claude"].Mode != "plan" {
+		t.Fatalf("read: %+v", p)
+	}
+	if _, err := s.Update("ana", []byte(`{"harnesses":{"claude":{"mode":null,"hidden":true},"codex":null},"lastKind":"shell"}`)); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(s.path("ana"))
+	for _, want := range []string{`"pinned": "2.1.400"`, `"later": {`, `"fromTheFuture": true`, `"futureTop": 7`, `"hidden": true`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("the write lost %s:\n%s", want, b)
+		}
+	}
+	if strings.Contains(string(b), `"mode": "plan"`) {
+		t.Errorf("the write kept what it removed:\n%s", b)
+	}
+	if err := s.RememberTile("ana", "apps/x", TileStart{Harness: "claude"}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(s.path("ana")); !strings.Contains(string(b), `"pinned": "2.1.400"`) {
+		t.Errorf("Remember lost a newer key:\n%s", b)
+	}
+	// what this xbind answers never carries them
+	if p := fmt.Sprint(s.Get("ana")); strings.Contains(p, "2.1.400") || strings.Contains(p, "fromTheFuture") {
+		t.Fatalf("answered a newer key: %s", p)
+	}
+}
