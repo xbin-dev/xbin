@@ -113,7 +113,7 @@ async function harnessPrefs(browser) {
 
     // ---- 3. hiding the default ----
     await page.locator(`${ROW('fake')} input[data-mine] + .bxs-track`).click();
-    const p2 = await until(async () => { const p = await prefs(); return p && p.harnesses?.fake?.hidden ? p : null; }, 'hidden saved').catch(() => null);
+    const p2 = await until(async () => { const p = await prefs(); return p && p.harnesses?.fake?.hidden && await page.locator(`${ROW('fake')} .nm-chip`).count() ? p : null; }, 'hidden saved, and shown here').catch(() => null);
     await settle(page);
     const msg = await page.locator(`${ROW('fake')} tr.note`).innerText().catch(() => '');
     check(!!p2 && !p2.harness && !(await page.locator(`${ROW('fake')} input[data-default-radio]`).isChecked()) && await page.locator(`${ROW('fake')} input[data-default-radio]`).isDisabled()
@@ -187,19 +187,23 @@ async function harnessPrefs(browser) {
     await shot(page, `harness-prefs-defaults-${THEME}-1440`, { fullPage: false });
     await sh(page, (t) => t.closeSettings());
     const before = (await get(`/term/sessions?cwd=${enc(TILE)}`)).map((s) => s.id);
-    await page.locator(`${FRAME} .launcher .lcard[data-provider="fake"]`).first().click().catch(async () => fr(page, TILE, (f) => f.startKind('agent', 'fake')));
+    await fr(page, TILE, (f) => f.open('term')); // (closing the window's last tab closed it)
+    await page.locator(`${FRAME} .launcher .lcard[data-provider="fake"]`).first().click({ timeout: 15000 });
     const sess = await until(async () => {
       const s = ((await get(`/term/sessions?cwd=${enc(TILE)}`)) || []).find((x) => x.kind === 'agent' && !before.includes(x.id));
       return s && s.model ? s : null;
     }, 'the new session', 30000).catch(() => null);
+    const rows = sess ? [] : ((await get(`/term/sessions?cwd=${enc(TILE)}`)) || []).map((x) => ({ id: x.id, provider: x.provider, mode: x.mode, model: x.model, status: x.status }));
     check(!!sess && sess.provider === 'fake' && sess.mode === 'auto' && sess.model === 'fake-fast',
-      `a new session from the launcher runs in that mode, on that model (${JSON.stringify(sess && { provider: sess.provider, mode: sess.mode, model: sess.model })})`);
+      `a new session from the launcher runs in that mode, on that model (${JSON.stringify(sess ? { provider: sess.provider, mode: sess.mode, model: sess.model } : { before, rows, tabs: await fr(page, TILE, (f) => f.tabs) })})`);
     await endSessions();
     await sh(page, (t, id) => t.openSettings(id), SEC);
     await api(page, (t) => t.open('fake'));
     await page.locator(`${ROW('fake')} button[data-clear="model"]`).click();
-    const p4 = await until(async () => { const p = await prefs(); return p && !p.harnesses?.fake?.model ? p : null; }, 'model cleared').catch(() => null);
-    check(!!p4 && await page.locator(`${ROW('fake')} input[data-model]`).inputValue() === '', 'Clear: back to the agent\'s own model');
+    // (the server has it before this page has read its answer: wait for both)
+    const p4 = await until(async () => { const p = await prefs(); return p && !p.harnesses?.fake?.model && await page.locator(`${ROW('fake')} input[data-model]`).inputValue() === '' ? p : null; }, 'model cleared').catch(() => null);
+    const iv = await page.locator(`${ROW('fake')} input[data-model]`).inputValue();
+    check(!!p4 && iv === '', `Clear: back to the agent's own model (${JSON.stringify((await prefs())?.harnesses?.fake)}; the field: "${iv}")`);
 
     // ---- 6. saved sign-ins ----
     const add = async (name) => {

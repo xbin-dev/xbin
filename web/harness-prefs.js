@@ -49,7 +49,7 @@ export class BxHarnessPrefs extends LitElement {
     this._provs = null; this._prefs = undefined; this._sig = null; this._pol = null;
     this._err = ''; this._open = new Set(); this._msg = null; this._busy = ''; this._sm = {};
     this.api = signinsApi();
-    this._run = 0;
+    this._run = 0; this._writes = 0;
   }
 
   connectedCallback() {
@@ -64,20 +64,20 @@ export class BxHarnessPrefs extends LitElement {
   disconnectedCallback() { super.disconnectedCallback(); this._off?.(); }
 
   async _load() {
-    const run = ++this._run;
+    const run = ++this._run, wrote = this._writes;
     const [pv, pf, sg, pol] = await Promise.all([get('/agent/providers'), get('/agent/prefs'), get('/agent/signins'), get('/agents/policy')]);
     if (run !== this._run) return;
     if (!pv.ok) { this._err = pv.status ? `The coding agents could not be read (${pv.status}).` : 'xbind could not be reached. Check the connection and try again.'; return; }
     this._err = '';
     this._provs = Array.isArray(pv.body) ? pv.body : [];
-    this._prefs = pf.ok ? pf.body : null; // null: this session keeps none (view-as, a preview)
+    if (wrote === this._writes) this._prefs = pf.ok ? pf.body : null; // null: this session keeps none (view-as, a preview); a write since answered newer
     this._sig = sg.ok ? sg.body : null;
     this._pol = pol.ok ? pol.body : null;
   }
 
   // one write of the preferences (a merge patch); the table shows what xbind answered, and the page's launchers follow
   async _put(key, patch, id = '') {
-    this._busy = key; this._msg = null;
+    this._busy = key; this._msg = null; this._writes++;
     try {
       const r = await fetch(`${API}/agent/prefs`, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
       const b = await r.json().catch(() => null);

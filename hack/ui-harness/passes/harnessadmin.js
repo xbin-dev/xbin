@@ -13,8 +13,11 @@
 //      other Update held with why — pressed, it says so and sends nothing;
 //   5. a 409 from xbind said under the row it came from; 6. failed: Failed
 //      and Try again, the reason under the row, the badge's needs-you mark;
-//   7. a registry that couldn't be reached, said under the row; 8. an
-//      update that only older images need (updateScope, the coming wire);
+//   7. a registry that couldn't be reached, said under the row; 8. this
+//      image runs the latest, sandboxes on an older image don't
+//      (updateScope "olderImages"): "Up to date here" and "Update 1 older
+//      image", the line under it; a release in force for older images
+//      under a built-in In use, said in words;
 //   9. managed with the previous release kept: Updated, the details'
 //      releases, Use built-in sends {"release":"builtin"} and says so;
 //  10. a coding agent switched off workspace-wide: dimmed, named so, still
@@ -60,7 +63,7 @@ const STATES = {
   installing: () => fixture('installing'),
   failed: () => fixture('failed'),
   unreached: () => { const v = fixture('failed'); H(v, 'codex').latest.error = 'registry.npmjs.org: dial tcp 104.16.0.35:443: connect: connection refused'; return v; },
-  older: () => { const v = fixture('builtin-updates-available'); Object.assign(H(v, 'claude'), { updateScope: 'olderImages', olderImages: 2 }); return v; },
+  older: () => fixture('older-images'),
   managed: () => fixture('managed-previous-kept'),
 };
 
@@ -78,7 +81,13 @@ function server(ctx) {
   const s = { view: null, posts: [], post: null };
   const ready = ctx.route('**/api/xbin/agent/harnesses**', async (r) => {
     const req = r.request();
-    if (req.method() === 'GET' && s.view) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(s.view) });
+    if (req.method() === 'GET' && s.view) {
+      if (s.live) { // `shown` as xbind derives it: from the real bound (GET /agents/policy)
+        const p = await (await ctx.request.get(`${URL}/api/xbin/agents/policy`)).json().catch(() => null);
+        for (const h of s.view.harnesses) h.shown = !p || !Array.isArray(p.harnesses) || p.harnesses.includes(h.id);
+      }
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(s.view) });
+    }
     if (req.method() === 'POST' && s.post) {
       s.posts.push({ url: req.url(), body: req.postData() });
       const a = s.post(req);
@@ -186,12 +195,21 @@ async function states(browser, check) {
       && await page.locator(`${ROW('codex')} [data-note="warn"]`).count() === 1, `a registry that couldn't be reached: said under the row (${await noteOf(page, 'codex')})`);
     await shot(page, `harness-admin-unreached-${THEME}-1440`, { fullPage: false });
 
-    // ---- 8. an update older images alone need ----
+    // ---- 8. this image runs the latest; sandboxes on older images don't (updateScope "olderImages") ----
     await S.set(page, 'older');
-    check((await page.locator(`${ROW('claude')} button[data-update]`).innerText()) === 'Update older images'
-      && /^The current base image already runs 2\.1\.347\. Update installs it for the sandboxes still on 2 older images, which run their own image's version until then\.$/.test(await noteOf(page, 'claude')),
-    `updateScope "olderImages": the button and the line say whom it changes (${await noteOf(page, 'claude')})`);
+    check(/Up to date here Update 1 older image$/.test(await rowText(page, 'codex'))
+      && /^This image already runs 0\.177\.4, so new sessions here have it\. Update installs it for the sandboxes still on an older image \(tile sandboxes, terminals not yet moved\), which run that image's own version until then\.$/.test(await noteOf(page, 'codex')),
+    `updateScope "olderImages": the state says this image is up to date and whom Update is for; the line under it says it whole (${await rowText(page, 'codex')} / ${await noteOf(page, 'codex')})`);
+    // a release in force for older images while this image runs its own: said, not a contradiction
+    await api(page, (t) => t.open('claude'));
+    await settle(page);
+    const od = await page.locator(`${ROW('claude')} tr.more tbody tr`).evaluateAll((trs) => trs.map((tr) => [tr.dataset.source, tr.classList.contains('cur'), !!tr.querySelector('[data-for-older]')]));
+    const kept = await page.locator(`${ROW('claude')} [data-kept]`).innerText();
+    check(/^Claude Code 2\.1\.350 Built in 2\.1\.350 Up to date$/.test(await rowText(page, 'claude')) && JSON.stringify(od) === JSON.stringify([['builtin', true, false], ['r1797444300', false, true], ['latest', false, false]])
+      && /^This image carries 2\.1\.350 itself, so its new sessions run the built-in one; the active release stays in force for sandboxes on older images/.test(kept),
+    `a release kept in force for older images: In use Built in, the release marked "Older images", said in words (${JSON.stringify(od)}; ${kept.slice(0, 120)})`);
     await shot(page, `harness-admin-older-${THEME}-1440`, { fullPage: false });
+    await page.locator(`${ROW('claude')} button.x`).click(); // closed again
 
     // ---- 9. managed, the previous release kept: the details, Use built-in ----
     await S.set(page, 'managed');
@@ -222,10 +240,10 @@ async function states(browser, check) {
       `a coding agent switched off workspace-wide: dimmed, "Not shown", still updatable (${off})`);
 
     // the real bound: Claude alone shown, then switched off — allowed, and what it means said
-    await S.set(page, (() => { const v = STATES.updates(); for (const h of v.harnesses) h.shown = h.id === 'claude'; return v; })());
     const was = await (await ctx.request.get(`${URL}/api/xbin/agents/policy`)).json();
     await ctx.request.put(`${URL}/api/xbin/agents/policy`, { data: { harnesses: ['claude'] } });
-    await api(page, (t) => t.reload());
+    S.live = true;
+    await S.set(page, 'updates');
     try {
       await page.locator(`${ROW('claude')} input[data-shown] + .bxs-track`).click();
       const pol = await until(async () => { const p = await (await ctx.request.get(`${URL}/api/xbin/agents/policy`)).json(); return Array.isArray(p.harnesses) && !p.harnesses.length ? p : null; }, 'the bound empty').catch(() => null);
@@ -236,8 +254,10 @@ async function states(browser, check) {
       // and on again: the bound back to every one of them? Claude alone — the rest stay off
       await page.locator(`${ROW('claude')} input[data-shown] + .bxs-track`).click();
       const back = await until(async () => { const p = await (await ctx.request.get(`${URL}/api/xbin/agents/policy`)).json(); return JSON.stringify(p.harnesses) === '["claude"]' ? p : null; }, 'claude back').catch(() => null);
-      check(!!back && await page.locator(`${EL} [data-none-shown]`).count() === 0, `…switched on again: Claude alone in the bound, the line gone (${JSON.stringify(back && back.harnesses)})`);
+      const gone = await until(async () => (await page.locator(`${EL} [data-none-shown]`).count()) === 0, 'the line gone').catch(() => false);
+      check(!!back && gone, `…switched on again: Claude alone in the bound, the line gone (${JSON.stringify(back && back.harnesses)})`);
     } finally {
+      S.live = false;
       await ctx.request.put(`${URL}/api/xbin/agents/policy`, { data: { harnesses: was.harnesses === 'any' || was.harnesses == null ? null : was.harnesses } });
     }
 
@@ -300,7 +320,7 @@ async function notAdmin(browser, check) {
 async function review(browser, dir) {
   fs.mkdirSync(dir, { recursive: true });
   const sizes = [{ w: 2560, h: 1440, density: 'compact' }, { w: 2560, h: 1440, density: 'comfortable' }, { w: 1440, h: 900 }, { w: 390, h: 844, mobile: true }];
-  const open = { managed: ['claude'], failed: ['gemini'] };
+  const open = { managed: ['claude'], failed: ['gemini'], older: ['claude'] };
   for (const sz of sizes) {
     const A = await login(browser, 'admin', 'admin', { viewport: { width: sz.w, height: sz.h }, ...(sz.mobile ? { hasTouch: true, isMobile: true } : {}) });
     const S = server(A.ctx);

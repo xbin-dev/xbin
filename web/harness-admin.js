@@ -31,7 +31,7 @@ import { liveCssText } from '/vendor/bx-live.js';
 import { settingsCssText } from '/vendor/settings-css.js';
 import { harnessCssText } from '/vendor/harness-css.js';
 import {
-  AUTO, NONE_SHOWN, checkedWords, stateOf, working, inUse, latestOf, notesOf, busyWords, sources, pkgCols, shownValue, full,
+  AUTO, NONE_SHOWN, checkedWords, stateOf, working, inUse, latestOf, notesOf, busyWords, sources, pkgCols, keptWords, shownValue, full,
 } from '/vendor/harness-words.js';
 
 const API = '/api/xbin';
@@ -203,6 +203,8 @@ export class BxHarnessAdmin extends LitElement {
     const busy = busyWords(v, h);
     switch (s.kind) {
       case 'update': return html`<button data-update aria-disabled=${busy || this._act ? 'true' : 'false'} title=${busy || nothing} @click=${() => this._update(h)}>${act ? 'Starting' : s.action}</button>`;
+      case 'older': return html`<span class="st-cell"><span class="sw ok"><bx-icon name="ok"></bx-icon><span>${s.text}</span></span>
+        <button data-update aria-disabled=${busy || this._act ? 'true' : 'false'} title=${busy || nothing} @click=${() => this._update(h)}>${act ? 'Starting' : s.action}</button></span>`;
       case 'working': return html`<span class="sw work bx-working" role="status" title=${s.title || nothing}><bx-icon name="clock"></bx-icon>${s.text}</span>`;
       case 'failed': return html`<span class="st-cell"><span class="sw bad"><bx-icon name="error"></bx-icon><span>${s.text}</span></span>
         <button data-retry aria-disabled=${busy || this._act ? 'true' : 'false'} title=${busy || nothing} @click=${() => this._update(h)}>${act ? 'Starting' : s.action}</button></span>`;
@@ -227,13 +229,14 @@ export class BxHarnessAdmin extends LitElement {
       <div class="scroll-x"><table class="bxs-table srcs" aria-label=${`${h.name}: its versions`}>
         <thead><tr><th>Release</th>${cols.map((c) => html`<th title=${c.name}>${c.role}<span class="sub">${c.name.split('/').pop()}</span></th>`)}<th>Installed</th><th>Stopped</th><th class="act"><span class="vh">Use</span></th></tr></thead>
         <tbody>${rows.map((r) => html`<tr class=${r.active ? 'cur' : ''} data-source=${r.key}>
-          <th scope="row">${r.mono ? html`<span class="mono">${r.label}</span>` : r.label}${r.active ? html` <span class="bxs-chip ok">In use</span>` : nothing}</th>
+          <th scope="row">${r.mono ? html`<span class="mono">${r.label}</span>` : r.label}${r.active ? html` <span class="bxs-chip ok">In use</span>` : nothing}${
+            r.forOlder ? html` <span class="bxs-chip" data-for-older title="In force for sandboxes on older images">Older images</span>` : nothing}</th>
           ${cols.map((c) => (r.pkgs[c.name] ? html`<td class="mono">${r.pkgs[c.name]}</td>` : html`<td class="unk">unknown</td>`))}
           <td title=${r.installedTitle || nothing}>${r.installed}</td><td title=${r.retiredTitle || nothing}>${r.retired}</td>
           <td class="act">${r.act ? html`<button data-use=${r.act.release} aria-disabled=${locked ? 'true' : 'false'} title=${working(h) ? `${h.name} is being installed: switch when it is done` : nothing}
             @click=${() => { if (!locked) this._use(h, r.act.release, r.act.label); }}>${r.act.label}</button>` : nothing}</td></tr>`)}</tbody>
       </table></div>
-      <p class="bxs-note">New sessions run the version in use; sessions already running keep theirs. xbind keeps the release in use and the one before it, so going back is one click; others are removed 72 hours after they stopped being used.</p>
+      <p class="bxs-note" data-kept>${keptWords(h)}</p>
     </div>`;
   }
 

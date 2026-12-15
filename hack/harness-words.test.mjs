@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  cliOf, verOf, when, day, checkedWords, stateOf, inUse, latestOf, notesOf, busyWords, sources, pkgCols, badgeOf,
+  cliOf, verOf, when, day, checkedWords, stateOf, inUse, latestOf, notesOf, busyWords, sources, keptWords, pkgCols, badgeOf,
   shownValue, isShown, signinChip, personRows, modeChoice, neverWords, working,
 } from '../web/harness-words.js';
 
@@ -60,8 +60,11 @@ test('stateOf: one element a row — update, working, failed, up to date, not ch
   assert.equal(stateOf({ ...H(b, 'claude'), state: 'verifying' }, b).text, 'Checking 2.1.347');
   assert.equal(stateOf({ ...H(b, 'claude'), state: 'checking' }, b).text, 'Checking for updates');
   assert.ok(working({ state: 'verifying' }) && !working({ state: 'failed' }));
-  // the coming wire: whom Update changes
-  assert.deepEqual(stateOf({ ...H(b, 'claude'), updateScope: 'olderImages', olderImages: 2 }, b), { kind: 'update', action: 'Update older images' });
+  // this image runs the latest: Update is for the sandboxes on older images (updateScope, olderImages)
+  const o = ex('older-images');
+  assert.deepEqual(stateOf(H(o, 'codex'), o), { kind: 'older', text: 'Up to date here', action: 'Update 1 older image' });
+  assert.deepEqual(stateOf({ ...H(o, 'codex'), olderImages: 3 }, o).action, 'Update 3 older images');
+  assert.deepEqual(stateOf(H(o, 'claude'), o), { kind: 'ok', text: 'Up to date' }, 'a release in force for older images, nothing to update');
 });
 
 test('inUse, latestOf: the CLI\'s version and its chip; why there is no latest', () => {
@@ -73,8 +76,9 @@ test('inUse, latestOf: the CLI\'s version and its chip; why there is no latest',
   assert.equal(c.chip, 'Updated today');
   assert.equal(inUse(H(m, 'claude'), at + 3 * 86400000).chip, `Updated ${local.toLocaleString('en-US', { month: 'short' })} ${local.getDate()}`);
   assert.deepEqual([inUse(H(m, 'codex')).ver, inUse(H(m, 'codex')).chip], ['0.156.1', 'Built in']);
-  const u = ex('unavailable');
-  assert.equal(inUse(H(u, 'claude')).ver, '', 'a base that doesn\'t say: unknown');
+  assert.equal(inUse({ active: { source: 'builtin', packages: [{ name: 'x', version: '' }] } }).ver, '', 'a base that doesn\'t say: unknown');
+  const o = ex('older-images');
+  assert.deepEqual([inUse(H(o, 'claude')).ver, inUse(H(o, 'claude')).chip], ['2.1.350', 'Built in'], 'In use is what a new session on this image runs');
   assert.deepEqual(latestOf(H(m, 'codex')), { ver: '0.177.4', text: '' });
   assert.deepEqual(latestOf({ latest: { packages: [], error: 'x' } }), { ver: '', text: 'couldn\'t check' });
   assert.deepEqual(latestOf({ latest: { packages: [] } }), { ver: '', text: 'not checked' });
@@ -89,10 +93,12 @@ test('notesOf: a failure\'s reason, an unreadable registry, an update for older 
   assert.deepEqual(notesOf(H(f, 'claude'), f), []);
   const e = { ...H(f, 'codex'), latest: { ...H(f, 'codex').latest, error: 'registry.npmjs.org answered 503' } };
   assert.match(notesOf(e, f)[0].text, /couldn't read the latest version \(the last known is 0\.177\.4\)\. registry\.npmjs\.org answered 503\./);
-  const o = notesOf({ ...H(f, 'codex'), updateScope: 'olderImages', olderImages: 3 }, f);
+  const ov = ex('older-images');
+  const o = notesOf(H(ov, 'codex'), ov);
   assert.equal(o[0].tone, 'info');
-  assert.match(o[0].text, /current base image already runs 0\.177\.4\. Update installs it for the sandboxes still on 3 older images/);
-  assert.match(notesOf({ ...H(f, 'codex'), updateScope: 'olderImages', olderImages: 1 }, f)[0].text, /still on an older image/);
+  assert.match(o[0].text, /^This image already runs 0\.177\.4, so new sessions here have it\. Update installs it for the sandboxes still on an older image /);
+  assert.match(notesOf({ ...H(ov, 'codex'), olderImages: 3 }, ov)[0].text, /still on 3 older images/);
+  assert.deepEqual(notesOf(H(ov, 'claude'), ov), []);
   assert.deepEqual(notesOf(H(ex('unavailable'), 'claude'), ex('unavailable')), []);
 });
 
@@ -100,6 +106,15 @@ test('busyWords: one install at a time, named', () => {
   const i = ex('installing');
   assert.equal(busyWords(i, H(i, 'codex')), 'One install runs at a time: Claude Code is being installed.');
   assert.equal(busyWords(i, H(i, 'claude')), '');
+});
+
+test('sources, keptWords: a release in force for older images under a built-in In use is said, not a contradiction', () => {
+  const o = ex('older-images');
+  const rows = sources(H(o, 'claude'));
+  assert.deepEqual(rows.map((r) => [r.key, r.active, !!r.forOlder, r.act && r.act.label]), [['builtin', true, false, null], ['r1797444300', false, true, null], ['latest', false, false, null]]);
+  assert.match(keptWords(H(o, 'claude')), /^This image carries 2\.1\.350 itself, so its new sessions run the built-in one; the active release stays in force for sandboxes on older images/);
+  assert.match(keptWords(H(o, 'claude')), /A release of Claude Code takes about 1\.3 GiB on disk\.$/);
+  assert.match(keptWords(H(ex('managed-previous-kept'), 'claude')), /^New sessions run the version in use/);
 });
 
 test('sources, pkgCols: built in, each kept release, the latest; the CLI first', () => {

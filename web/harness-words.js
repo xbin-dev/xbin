@@ -62,7 +62,7 @@ export function checkedWords(v, now = Date.now()) {
 /** AUTO: the first row's words. */
 export const AUTO = {
   name: 'Updates',
-  about: 'Auto-update installs each new version once a day, after its check in a sandbox. Off, xbin asks the registries only when an admin opens this section (6 hours after the last check) or presses Check now.',
+  about: 'Auto-update installs each new version of the coding agents shown here once a day, after its check in a sandbox. Off, xbin asks the registries only when an admin opens this section (6 hours after the last check) or presses Check now.',
   label: 'Auto-update',
   check: 'Check now',
   checking: 'Checking',
@@ -70,7 +70,9 @@ export const AUTO = {
 
 /**
  * stateOf(h, view): a row's state, as ONE element —
- *   {kind: 'update', action}           a button: Update (or "Update older images")
+ *   {kind: 'update', action}           a button: Update
+ *   {kind: 'older', text, action}      this image runs the latest: "Up to date here", and a button
+ *                                      for the sandboxes on older images ("Update 2 older images")
  *   {kind: 'ok', text}                 Up to date
  *   {kind: 'working', text}            the working mark: Installing 2.1.350, Checking 2.1.350, Checking for updates
  *   {kind: 'failed', text, action}     Failed, Try again (its reason is a note under the row)
@@ -87,7 +89,11 @@ export function stateOf(h, v) {
     case 'failed': return { kind: 'failed', text: 'Failed', action: 'Try again' };
     default:
   }
-  if (h.update) return { kind: 'update', action: h.updateScope === 'olderImages' ? 'Update older images' : 'Update' };
+  if (h.updateScope === 'olderImages') {
+    const n = Number(h.olderImages) || 0;
+    return { kind: 'older', text: 'Up to date here', action: n ? `Update ${n} older ${n === 1 ? 'image' : 'images'}` : 'Update older images' };
+  }
+  if (h.update) return { kind: 'update', action: 'Update' };
   if (!latest.length) return { kind: 'idle', text: h.latest && h.latest.error ? 'Couldn\'t check' : 'Not checked yet' };
   return { kind: 'ok', text: 'Up to date' };
 }
@@ -126,9 +132,9 @@ export function notesOf(h, v) {
   const kept = cur ? `${name} ${cur}` : h.active && h.active.source === 'managed' ? 'the release they run' : 'the built-in version';
   if (h.state === 'failed' && h.error) out.push({ tone: 'bad', text: `The update failed, so new sessions keep ${kept}. ${sentence(h.error)}` });
   if (h.latest && h.latest.error) out.push({ tone: 'warn', text: `The last check couldn't read the latest version${latest ? ` (the last known is ${latest})` : ''}. ${sentence(h.latest.error)}` });
-  if (h.update && h.updateScope === 'olderImages' && !working(h)) {
+  if (h.updateScope === 'olderImages' && !working(h)) {
     const n = Number(h.olderImages) || 0;
-    out.push({ tone: 'info', text: `The current base image already runs ${latest || 'the latest'}. Update installs it for the sandboxes still on ${n === 1 ? 'an older image' : `${n || 'the'} older images`}, which run their own image's version until then.` });
+    out.push({ tone: 'info', text: `This image already runs ${latest || 'the latest'}, so new sessions here have it. Update installs it for the sandboxes still on ${n === 1 ? 'an older image' : `${n || 'the'} older images`} (tile sandboxes, terminals not yet moved), which run that image's own version until then.` });
   }
   return out;
 }
@@ -152,14 +158,34 @@ export function sources(h, now = Date.now()) {
   const builtinActive = !h.active || h.active.source !== 'managed';
   const rows = [{ key: 'builtin', label: 'Built in', mono: false, pkgs: of(h.builtin && h.builtin.packages), installed: 'with the image', retired: '',
     active: builtinActive, act: builtinActive ? null : { release: 'builtin', label: 'Use built-in' } }];
+  // (a release active while this image runs its own: kept for sandboxes on older images — forOlder, said in words)
   for (const r of h.releases || []) {
+    // active while this image runs its own: the release stays in force for sandboxes on older images (D339)
+    const forOlder = !!r.active && builtinActive;
     rows.push({ key: r.id, label: r.id, mono: true, pkgs: of(r.packages), installed: when(r.installedAt, now), installedTitle: full(r.installedAt),
-      retired: r.active ? '' : when(r.retiredAt, now), retiredTitle: full(r.retiredAt), active: !!r.active,
+      retired: r.active ? '' : when(r.retiredAt, now), retiredTitle: full(r.retiredAt), active: !!r.active && !forOlder, forOlder,
       act: r.active ? null : { release: r.id, label: r.previous ? 'Use previous' : 'Use' } });
   }
   const l = h.latest || {};
   if ((l.packages || []).length) rows.push({ key: 'latest', label: 'Latest', mono: false, pkgs: of(l.packages), installed: l.checkedAt ? `checked ${when(l.checkedAt, now)}` : '', retired: '', active: false, act: null, latest: true });
   return rows;
+}
+
+/** SIZE: what one release takes on disk, measured 2026-12-15 (docs/harnesses.md): the details say it. */
+export const SIZE = { claude: '1.3 GiB', codex: '0.4 GiB', gemini: '0.1 GiB', opencode: '0.26 GiB' };
+
+/**
+ * keptWords(h): the details' line under the releases — what runs where, and
+ * what is kept. A release in force for older images while this image runs
+ * its own version is said so, never left to look like a contradiction.
+ */
+export function keptWords(h) {
+  const older = (h.releases || []).find((r) => r.active) && (!h.active || h.active.source !== 'managed');
+  const size = SIZE[h.id] ? ` A release of ${h.name || h.id} takes about ${SIZE[h.id]} on disk.` : '';
+  const head = older
+    ? `This image carries ${verOf(h.active && h.active.packages) || 'the version in use'} itself, so its new sessions run the built-in one; the active release stays in force for sandboxes on older images, until none needs it.`
+    : 'New sessions run the version in use; sessions already running keep theirs.';
+  return `${head} xbind keeps the release in use and the one before it, so going back is one click; others are removed 72 hours after they stopped being used.${size}`;
 }
 
 /** pkgCols(h): the details' package columns, the CLI first — [{name, role}]. */

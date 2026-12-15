@@ -86,7 +86,9 @@
           "retiredAt": "2026-12-16T17:05:00Z",
           "previous": true
         }
-      ]
+      ],
+      "olderImages": 0,
+      "updateScope": ""
     },
     {
       "id": "codex",
@@ -136,7 +138,9 @@
       "update": true,
       "state": "idle",
       "error": "",
-      "releases": []
+      "releases": [],
+      "olderImages": 0,
+      "updateScope": "all"
     },
     {
       "id": "gemini",
@@ -174,7 +178,9 @@
       "update": true,
       "state": "failed",
       "error": "@google/gemini-cli 0.73.0: gemini --version said \"0.72.0\", not 0.73.0",
-      "releases": []
+      "releases": [],
+      "olderImages": 0,
+      "updateScope": "all"
     },
     {
       "id": "opencode",
@@ -212,7 +218,9 @@
       "update": true,
       "state": "idle",
       "error": "",
-      "releases": []
+      "releases": [],
+      "olderImages": 0,
+      "updateScope": "all"
     }
   ]
 }
