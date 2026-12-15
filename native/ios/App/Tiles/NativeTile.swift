@@ -418,6 +418,7 @@ final class NativeTileRuntime: NSObject {
         // reading of the id — and only in the agent's own container.
         if isAgent, let host = agentHost {
             s.trustedNode = host.node
+            s.composerFocus = host.composerFocus // (the caret in its message box, when the app asks: D335)
             // the composer's mic and whose quick replies they are (D241): the
             // person's agent's view only — no tile gets a microphone
             AgentDictation.shared.refreshAvailable()

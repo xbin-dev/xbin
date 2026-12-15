@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as W from '../web/agent-chrome-words.js';
 import { FOOT, footItems, footState } from '../web/agent-foot-words.js';
+import { readFileSync } from 'node:fs';
 
 const A = '0123456789abcdef01234567', B = '89abcdef0123456789abcdef', C = 'aaaaaaaaaaaaaaaaaaaaaaaa';
 const req = (id, x = {}) => ({ id, kind: 'call', method: 'PUT', target: '/api/apps/note/note', tile: 'apps/note', body: '"x"', bodySize: 3, bodyShown: 3,
@@ -75,4 +76,9 @@ test('the foot\'s words: no "·", no arrow pointing anywhere', () => {
   for (const w of [FOOT.label, FOOT.review, FOOT.tell, FOOT.loading, FOOT.of(1, 2)]) assert.doesNotMatch(w, /[·↑↓]/, w);
   assert.equal(FOOT.tell, 'Or tell your agent what to do instead…');
   assert.equal(FOOT.of(1, 3), '1 of 3');
+});
+
+test('the app\'s control beside its docked approval says the foot\'s words (D335: AgentBridge.insteadLabel)', () => {
+  const swift = readFileSync(new URL('../native/ios/Packages/XbinCore/Sources/XbinCore/Client/AgentBridge.swift', import.meta.url), 'utf8');
+  assert.ok(swift.includes(`public static let insteadLabel = "${FOOT.tell}"`), 'the Swift label is FOOT.tell, character for character');
 });

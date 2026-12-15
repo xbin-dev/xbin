@@ -193,8 +193,18 @@ function switchBanner() {
 
 // --- what the app says, and where it opens the view ------------------------------------
 
-// the app's chrome: what the view was opened about (xbin:agent-context), read as the web page reads it
-try { native.on('agent', (m) => { const c = dock.contextOf(m); if (c) store.onContext(c); }); } catch { /* a runtime from before the agent bridge */ }
+// the app's chrome: what the view was opened about (xbin:agent-context), read as the web page reads it — and, beside
+// its docked approval, the person's "Or tell your agent what to do instead…" (xbin:agent-docked {instead}, D335: the
+// next message takes the place of what waits; the app put the caret in the message box) or that it showed the approval
+// again (any other xbin:agent-docked: disarmed)
+try {
+  native.on('agent', (m) => {
+    const c = dock.contextOf(m);
+    if (c) { store.onContext(c); return; }
+    const d = dock.dockedOf(m);
+    if (d) store.onInstead(d);
+  });
+} catch { /* a runtime from before the agent bridge */ }
 try { native.on('width', () => paint()); } catch { /* a runtime from before width */ }
 
 // The "opened" signal (D317): the app keeps this view's runtime while its container is closed, and shows it again when
@@ -248,6 +258,6 @@ store.boot()
 globalThis.addEventListener?.('hashchange', () => { link(globalThis.location.hash).catch(fail); });
 
 /** testApi: what the tests read (never private state they would have to know). */
-export const testApi = () => ({ held, sel: store.S.sel, pop: store.S.pop, away, agents: store.activeAgents().list.map((x) => x.a.id) });
+export const testApi = () => ({ held, sel: store.S.sel, pop: store.S.pop, away, agents: store.activeAgents().list.map((x) => x.a.id), instead: store.insteadIds() });
 
 export { store as app };

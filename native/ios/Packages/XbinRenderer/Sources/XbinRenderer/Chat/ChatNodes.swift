@@ -184,7 +184,8 @@ struct ComposerNodeView: View {
         let extras = ComposerExtras(onContext: cx?.action(node, "context", byID),
                                     onRemoveContext: cx?.action(node, "remove-context", byID),
                                     onReply: cx?.action(node, "reply", byID),
-                                    dictation: cx?.services.dictation, repliesLabel: cx?.services.suggestionsLabel)
+                                    dictation: cx?.services.dictation, repliesLabel: cx?.services.suggestionsLabel,
+                                    focus: cx?.services.composerFocus)
         if node.children.isEmpty {
             ComposerView(composer: composer, text: text, onSend: send, onStop: stop, onAttach: attachAction(p),
                          onRemoveAttachment: remove, extras: extras)

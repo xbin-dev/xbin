@@ -13,6 +13,8 @@ struct AgentHost {
     var ask: (AgentBridge.Action) -> Bool
     /// A `request` or `session` node, drawn from xbind's own reading.
     var node: @MainActor (XbinTrustedNode) -> AnyView
+    /// The caret in the view's message box, when the app asks (D335).
+    var composerFocus: XbinComposerFocus?
 }
 
 /// The agent's runtime while its container shows: opened when the
@@ -25,6 +27,9 @@ final class AgentRuntimeBox {
     private(set) var runtime: NativeTileRuntime?
     /// Why the native view can't be shown (the runtime fell back).
     private(set) var failed: String?
+    /// The caret in the conversation's message box, asked by the docked
+    /// approval's "Or tell your agent what to do instead…" (D335).
+    let composerFocus = XbinComposerFocus()
     @ObservationIgnored private var claim: UUID?
     @ObservationIgnored private weak var workspace: WorkspaceModel?
     @ObservationIgnored private var tile = ""
@@ -161,7 +166,7 @@ struct AgentTileView: View {
     }
 
     private var host: AgentHost {
-        let workspace = workspace, scene = scene, nav = nav, opened = opened
+        let workspace = workspace, scene = scene, nav = nav, opened = opened, box = box
         let ask: (AgentBridge.Action) -> Bool = { action in
             switch action {
             case .openRequest(let id):
@@ -208,14 +213,21 @@ struct AgentTileView: View {
                 return AnyView(AgentRequestCard(workspace: workspace, id: id, isChangeSet: kind == "changeset", dockedBelow: true)
                     .environment(scene))
             case .dockedRequest(let id, let kind, let more, let busy):
-                // where the input is (D302): Review… opens the same sheet; nothing approves here
-                return AnyView(AgentRequestDock(workspace: workspace, id: id, isChangeSet: kind == "changeset", more: more, busy: busy)
+                // where the input is (D302): Review… opens the same sheet; nothing approves here. "Or tell your agent
+                // what to do instead…" sets it aside, puts the caret in the message box and tells the view: the
+                // message the person sends next takes the place of what waits (D335); Review… again disarms that
+                let tell: @MainActor (Bool) -> Void = { instead in
+                    box.runtime?.tellAgent(instead ? AgentBridge.docked(expanded: false, focus: true, instead: true) : AgentBridge.docked(expanded: true))
+                    if instead { box.composerFocus.request() }
+                }
+                return AnyView(AgentRequestDock(workspace: workspace, id: id, isChangeSet: kind == "changeset", more: more, busy: busy,
+                                                onInstead: { tell(true) }, onReview: { tell(false) })
                     .environment(scene))
             case .session(let id, let tile, let muted):
                 return AnyView(AgentSessionCard(workspace: workspace, id: id, tileHint: tile, muted: muted, opened: opened)
                     .environment(scene).environment(nav))
             }
         }
-        return AgentHost(ask: ask, node: node)
+        return AgentHost(ask: ask, node: node, composerFocus: box.composerFocus)
     }
 }

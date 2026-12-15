@@ -9,7 +9,8 @@ import XCTest
 /// no Review… of its own; Review… opens the app's own sheet, and closing
 /// it decides nothing; Not now sets it aside — its quiet line, still with
 /// Review… — and the request still waits at xbind. Light and dark
-/// screenshots (wsagent-dock-*).
+/// screenshots (wsagent-dock-*). "Or tell your agent what to do instead…"
+/// then a message: the request withdrawn (D335).
 final class XbinWorkspaceAgentDockTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -71,5 +72,60 @@ final class XbinWorkspaceAgentDockTests: XCTestCase {
             e.shot("wsagent-dock-quiet-\(mode)")
             e.app.terminate()
         }
+    }
+
+    /// "Or tell your agent what to do instead…" (D335, the web foot's words):
+    /// beside Not now on the docked approval; it sets the approval aside,
+    /// the caret is in the message box and the box says what sending does;
+    /// the message the person then sends takes the request's place — xbind
+    /// says withdrawn, the dock is gone, and the conversation's card says
+    /// why in plain words. Screenshots wsagent-dock-instead-*.
+    @MainActor
+    func testTellInsteadWithdrawsWhatWaitsOnSend() async throws {
+        let e = try E2E(self)
+        let run = try await e.server.wsPrepare("E2E dock instead")
+        let ref = try await e.server.wsFileNoteRequest(run, note: "docked instead")
+        e.launch()
+        e.ensureWorkspace()
+        e.goHome()
+        e.wsOpen()
+
+        let dock = e.app.descendants(matching: .any).matching(identifier: "agent-request-dock:\(ref)").firstMatch
+        e.expect(dock, 90, "the approval docked where the input is")
+        let instead = e.app.buttons.matching(identifier: "agent-dock-instead:\(ref)").firstMatch
+        e.expect(instead, 20, "expanded: Or tell your agent what to do instead…")
+        XCTAssertEqual(instead.label, "Or tell your agent what to do instead…", "the web foot's words")
+        XCTAssertTrue(e.app.buttons.matching(identifier: "agent-dock-later:\(ref)").firstMatch.exists, "…beside Not now")
+        instead.tap()
+
+        // set aside, the caret in the message box, the box saying what sending does — nothing declined yet
+        let armed = "Say what to do instead — sending withdraws what waits"
+        let composer = e.app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == %@ OR label == %@", armed, armed)).firstMatch
+        e.expect(composer, 20, "the box says what sending does")
+        XCTAssertTrue(e.app.keyboards.firstMatch.waitForExistence(timeout: 10), "the caret is in the message box: the keyboard is up")
+        XCTAssertTrue(instead.waitForNonExistence(timeout: 10), "set aside: the dock's quiet line")
+        let before = try await e.server.wsRequestState(ref)
+        XCTAssertEqual(before, "pending", "choosing to write declined nothing")
+        e.shot("wsagent-dock-instead-armed")
+
+        composer.typeText("Leave the note as it is.") // (no tap first: the caret is there already)
+        e.tapAfterTyping(e.app.buttons["Send"])
+
+        // the message took the request's place: withdrawn at xbind, the dock gone, the card says why
+        var state = ""
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline {
+            state = try await e.server.wsRequestState(ref)
+            if state == "withdrawn" { break }
+            try await Task.sleep(for: .milliseconds(400))
+        }
+        XCTAssertEqual(state, "withdrawn", "the message sent instead withdrew it")
+        XCTAssertTrue(dock.waitForNonExistence(timeout: 30), "nothing docked any more")
+        let card = e.app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Withdrawn: you told your agent what to do instead")).firstMatch
+        e.expect(card, 30, "the card in the conversation says why")
+        XCTAssertFalse(e.app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Withdrawn by the agent")).firstMatch.exists,
+                       "not the agent's own withdrawal's words")
+        e.shot("wsagent-dock-instead-withdrawn")
+        e.app.terminate()
     }
 }

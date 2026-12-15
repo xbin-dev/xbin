@@ -129,6 +129,11 @@ function requestTpl(q, o = {}) {
     return cardTpl({ icon: local ? 'shield' : w.glyph, tone: local ? nothing : tone(w.tone), title: local ? W.readyToStart : w.head, subtitle: w.what,
       parts: [w.result ? { text: w.result } : null, w.line && !local ? { text: w.line, style: 'footnote', tone: 'muted' } : null], note: local ? W.startFromBrief : '', ...o });
   }
+  // withdrawn because its person wrote instead of deciding it (D335): this view's own card — xbind's reading, which the
+  // app draws a `request` from, says the agent withdrew it and not why (as a session the agent ended, D321)
+  if (q.state === 'withdrawn' && q.by === 'person' && CARD()) {
+    return cardTpl({ icon: w.glyph, title: w.head, subtitle: w.what, ...o });
+  }
   const again = w.button === W.askAgain ? cardTpl({ buttons: [{ label: W.askAgain, tap: () => st.send(`Please ask again: ${q.title || w.what}`) }] }) : nothing;
   // the one docked above the composer (D302) is a quiet line here: the dock is where it is reviewed
   // (in a summarised turn: quiet, as the rows around it — what still waits is never placed there, and the app draws one in full anyway)
