@@ -27,6 +27,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   effect while it answers `session/set_mode` stays the session's mode
   (Claude Code's `auto` on a model without it runs as `acceptEdits`, and
   now says so); a `Strict` start fails when that mode isn't `Safe`.
+- llm: **an OpenCode session only the LLM connector may serve is ended
+  when it opens on another model** — security. OpenCode 2.5.1 ranks
+  `enabled_providers` / `disabled_providers` in a config file (the
+  person's global `opencode.json`, a tile's) above the inline
+  configuration xbind gives it, so a tile's `opencode.json` could leave a
+  session under a "private models only" rule on another provider's model
+  (seen live: OpenCode's own hosted free model). xbind now checks the
+  model the session opened on and ends it, naming that model, before any
+  prompt; without such a file nothing changes.
 - agent sessions: **Codex's `workspace-write` mode.** codex-acp 2.15.0
   has four modes: `read-only` is now Codex's read-only sandbox (an edit
   asks), the new `workspace-write` ("Workspace access") is what

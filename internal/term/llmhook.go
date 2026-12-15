@@ -644,19 +644,54 @@ func (s *Session) llmEnd(m *Manager, why error) {
 }
 
 // llmHeld checks, once the agent's handshake is done, that a session only
-// the connector may serve is on it — the host said so (llmHello) — and ends
-// it otherwise: a host that answered nothing settles nothing.
+// the connector may serve is on it — the host said so (llmHello), and the
+// model it opened on is the connector's (llmModelOff) — and ends it
+// otherwise: a host that answered nothing settles nothing.
 func (s *Session) llmHeld(m *Manager) error {
 	st := s.agent
 	if st == nil || st.llm == nil || !st.llm.forced {
 		return nil
 	}
-	if st.llmServes() == sdkacp.ServeConnector {
-		return nil
+	if st.llmServes() != sdkacp.ServeConnector {
+		err := st.llm.errOnly("its agent did not start on it")
+		s.llmEnd(m, err)
+		return err
 	}
-	err := st.llm.errOnly("its agent did not start on it")
-	s.llmEnd(m, err)
-	return err
+	if v, off := st.llmModelOff(); off {
+		err := st.llm.errOnly(fmt.Sprintf("its agent started on %q, which is not one of its models", v))
+		s.llmEnd(m, err)
+		return err
+	}
+	return nil
+}
+
+// llmModelOff reports the model a session the connector alone may serve
+// opened on, when that is not one of the connector's — for a CLI that keeps
+// other providers beside the connector's (Additive) and names its models
+// with a prefix (opencode's xbin/…). Its environment declares the
+// connector alone, but OpenCode 2.5.1 ranks enabled_providers and
+// disabled_providers in a config file — the person's global one, a tile's
+// opencode.json — above that inline config (1.18.32 didn't): such a file
+// can leave the session on another provider's model, an address of its
+// own included. So the model the agent reports is checked once it opened.
+func (st *agentState) llmModelOff() (string, bool) {
+	k := st.provider.Connector
+	if k == nil || !k.Additive || k.ModelPrefix == "" {
+		return "", false // the variables replace what else it could use (checked per harness in test/llm)
+	}
+	sv, ok := st.drv.(interface{ State() sdkacp.SessionState })
+	if !ok {
+		return "", false
+	}
+	for _, o := range sv.State().Options {
+		if o.ID == k.ModelOption || o.Category == "model" {
+			if !k.AllowsOption(o.ID, "model", o.CurrentValue, st.llm.offer.Models) {
+				return o.CurrentValue, true
+			}
+			return "", false
+		}
+	}
+	return "(none: it offers no model option)", true
 }
 
 // llmOption checks a config option a client sets on a session — at its

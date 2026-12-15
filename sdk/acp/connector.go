@@ -332,13 +332,20 @@ func (p Provider) HasOwnLogin(env []string, exists func(shellWord string) bool) 
 // provider, its key read from the environment. Its "model" member is what
 // makes the connector the session's default — without it opencode keeps the
 // person's model, or with no sign-in at all its vendor's free models. Where
-// the connector alone may serve (Only), "enabled_providers" names it alone:
-// the inline config is merged last, so it wins over the person's and the
-// project's own lists, and opencode then knows no other provider — its
-// model list holds the connector's models and nothing else can be set
-// (checked against opencode 1.18.32 with a sign-in in auth.json, a custom
-// provider in the global config and a project config naming others).
-// OPENCODE_AUTH_CONTENT would replace the person's own sign-ins; a key in
+// the connector alone may serve (Only), "enabled_providers" names it alone,
+// and opencode then knows no other provider — its model list holds the
+// connector's models and nothing else can be set — as long as no config
+// file names enabled_providers or disabled_providers of its own: opencode
+// 2.5.1 ranks those lists in a file (the person's global config, a
+// project's opencode.json) above the inline config's, which 1.18.32 merged
+// last. Checked against 2.5.1 with a scripted endpoint and in xbind (test/
+// llm TestConnectorOnlyLive): the inline config is read, {env:…}
+// substituted, its model wins over a project's model and small_model takes
+// the title calls — but a project's enabled_providers left the session on
+// another provider's model. So the environment alone doesn't hold Only for
+// opencode: a host checks the model the session opened on (xbind: term's
+// llmModelOff ends one that isn't the connector's). OPENCODE_AUTH_CONTENT
+// (gone in 2.5.1) would replace the person's own sign-ins; a key in
 // OPENAI_API_KEY would go to OpenAI's own address.
 var opencodeConnector = &Connector{Wire: WireChat, Additive: true, ModelOption: "model", ModelPrefix: ConnectorID + "/",
 	Never: []string{"OPENCODE_AUTH_CONTENT", "OPENAI_API_KEY"},
@@ -400,7 +407,10 @@ const codexGatewayID = "custom-gateway"
 // names it (model_provider, and MODEL_PROVIDER, which the adapter passes
 // with every thread it starts). Checked against codex-acp 1.13.1 with no
 // config, a personal config.toml and a project's, each naming another
-// provider: the turn went to the connector every time.
+// provider: the turn went to the connector every time — and again against
+// codex-acp 2.15.0 (test/llm TestConnectorOnlyLive, a personal config.toml
+// naming another provider; and whole turns through xbind's connector,
+// TestHarnessReal).
 //
 // The CLI speaks Responses only. While these are set the person's own
 // `codex login` is not used, so they are set only when the connector
