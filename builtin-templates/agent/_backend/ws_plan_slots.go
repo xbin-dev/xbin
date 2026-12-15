@@ -124,9 +124,10 @@ func wsPlanBlocked(cs wsChangeSet) bool {
 
 // wsPlanSlots describes the plan with xbind's dry run before it is filed
 // and amends, in items, the brief of each start whose tile a line binds a
-// slot of ahead — or, for a both-ends wait (D336), binds to ahead. It answers the dry run (the plan as xbind would describe
-// it, for an answer when a line of it is blocked — then nothing is filed)
-// and the lines whose brief it amended, with the paragraph. An xbind with
+// slot of ahead — or, for a both-ends wait (D336), binds to ahead. It
+// answers the dry run (the plan as xbind would describe it, for an answer
+// when a line of it is blocked — then nothing is filed) and the lines
+// whose brief it amended, with the paragraph. An xbind with
 // no dry run describes nothing: the plan is filed as it is (it binds
 // nothing ahead).
 func (ag *Agent) wsPlanSlots(ctx context.Context, s *wsSession, title string, items []xbin.Change, starts map[int]string) (*wsChangeSet, map[int]string, error) {

@@ -96,6 +96,9 @@ if [[ $run_scenarios == 1 ]]; then
   # "slots": a tile that uses two of its person's tiles is one plan, its slots bound ahead (D279; the fake marks
   # the slot waits as xbind does — ws_eval_slotplan_test.go)
   [[ -z "$scenarios" || ",$scenarios," == *,slots,* ]] && pages+=(TestWsRealSlotPlan)
+  # "both": two new tiles where one calls the other are one plan, the binding waiting for both ends (D336; the
+  # fake marks it as xbind does — ws_eval_bothplan_test.go)
+  [[ -z "$scenarios" || ",$scenarios," == *,both,* ]] && pages+=(TestWsRealBothPlan)
   if (( ${#pages[@]} )); then
     XBIN_REAL_LLM_BASE=$base XBIN_REAL_LLM_MODEL=$model XBIN_REAL_LLM_KEYFILE=$keyfile XBIN_REAL_OUT=$out \
       TILE_TEST_FLAGS="-run ^($(IFS='|'; echo "${pages[*]}"))\$ -count=1 -v" ./hack/tile-check.sh agent > "$out/scenario-pages.log" 2>&1 || rc=$?

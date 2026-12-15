@@ -1065,7 +1065,8 @@ func (f *fakeXbin) plan(ctx context.Context, sid, title string, items []xbin.Cha
 				item.Blocked = "a tile is there already"
 			}
 			made[str(args["path"])] = item.N
-			blank[str(args["path"])] = str(args["template"]) == "starter"
+			// an empty tile provides nothing yet — the static starter, and the one with a page and a backend this fake lists
+			blank[str(args["path"])] = str(args["template"]) == "starter" || str(args["template"]) == "builtin:starter"
 			if str(args["template"]) == "agent" {
 				planSlots[str(args["path"])] = []string{"llm", "mcp"}
 			}
@@ -1104,6 +1105,12 @@ func (f *fakeXbin) plan(ctx context.Context, sid, title string, items []xbin.Cha
 						item.Needs = append(item.Needs, n)
 					}
 				}
+				break
+			} else if pr == nil && started[comp] > 0 && started[prov] > 0 && !declared && blank[prov] {
+				// …and without it, blocked with xbind's words, which say how to make it wait (D336)
+				item.Admin, item.Blocked = true, comp+" has not declared "+slot+" and "+prov+" provides nothing yet. To wait for both, say on this line what "+prov+
+					" is to provide: \"provides\": {\"service\": <a name, such as "+slot+">, \"role\": <reader if left out>}. Or propose it again, in a plan of its own, once one of them is built"
+				item.Later = item.Blocked
 				break
 			}
 			if n := started[comp]; n > 0 && !declared && (made[comp] > 0 || f.tiles[comp] != nil) && f.tiles[prov] != nil && f.provides[prov] != "" && f.provides[prov] != "*" && !item.Admin {
