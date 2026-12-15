@@ -4834,5 +4834,26 @@ here: cut from the old end, never reword.
     know when the message is sent — the backend sees the message and its
     turn in one place). An xbind field for "withdrawn because the person
     wrote" (the backend's record already says it; xbind's API unchanged).
-  - **Verified**: see the commit messages of the branch
-    `ws/write-instead-dismisses`.
+  - **Verified** (2026-12-15): the template's Go tests (ws_instead_test.go:
+    both kinds withdrawn before the turn, the model's line, one decided
+    meanwhile, a brief set aside, another conversation's id untouched;
+    negative: the wiring off fails all three) and the whole suite
+    (`hack/tile-check.sh agent`); node: agent-foot, agent-template-ws-page,
+    agent-template-native-ws (negative: the view not reading the app's
+    message fails it); `make agent-ui-check` (48 scripts; ws-page's new
+    checks — negative: without the field, two fail); the UI harness
+    `approvalDock` — [fake] at 560/380, [real] against the real holder and
+    the scripted model: xbind says `withdrawn`, the foot is gone, the card's
+    words, the model's line echoed back by the scripted model; negative
+    (the dock not saying `instead`): [real] fails with "xbind says pending",
+    the owner's report — and `wsAgentPage`; `make check`; `make swift-test
+    app-check swift-stubcheck`, the UITests stubcheck; on the Mac mini
+    (iPhone simulator, an isolated e2e xbind with the workspace agent):
+    XbinWorkspaceAgentDockTests, both tests (the new
+    testTellInsteadWithdrawsWhatWaitsOnSend: the control, the caret and
+    the keyboard, the placeholder, xbind `withdrawn` after the send, the
+    dock gone, the card's words). Not run: a real model (the line is
+    xbin's, deterministic; what a real model does with it is not seen),
+    the iPad, a real device, journeyRealMore (its `aside()` + message now
+    withdraws what waited, by design). Screenshots:
+    ~/buxon-keep/2026-12-15/instead/.
