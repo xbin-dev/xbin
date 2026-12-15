@@ -310,10 +310,13 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .toast b { font-family: var(--bx-mono, ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-weight: 600; }
     @keyframes bx-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
-    /* ---- the settings menu: a popover off the settings chip ---- */
+    /* ---- the small settings menu: a popover off the settings chip, where
+       xbind has no settings window (D341) — the window's sections stacked,
+       each a heading and its rows (.bxs-*: shell-settings.js), compact:
+       the rows' explanations are the window's ---- */
     .wsmenu {
       position: fixed; top: calc(var(--bx-topbar-h, 40px) + 4px); right: 12px; z-index: 3001; box-sizing: border-box;
-      min-width: 300px; max-width: calc(100vw - 24px); max-height: calc(100vh - 56px); overflow-y: auto; padding: 4px 12px 12px;
+      width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 56px); overflow-y: auto; padding: 4px 12px 12px;
       font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
       background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E);
       border-radius: var(--bx-radius, 2px); box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6));
@@ -323,49 +326,49 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
       font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
       color: var(--bx-muted, #A3A6B6);
     }
-    .wsmenu .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--bx-row, 28px); margin: 2px 0; }
-    .wsmenu .fs { display: flex; align-items: center; gap: 4px; }
-    .wsmenu .fs b { min-width: 28px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
-    .wsmenu .fs input[type=range] { width: 104px; margin: 0 4px; accent-color: var(--bx-accent, #8C9BFF); background: transparent; }
-    .wsmenu .fs b.gs { min-width: 92px; text-align: left; }
-    .wsmenu .gshint { margin: 0 0 4px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
-    .wsmenu .gshint code { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-variant-ligatures: none; }
-    .wsmenu .step {
-      display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 28px; height: 28px; padding: 0 6px; cursor: pointer;
+    .wsmenu .bxs-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; min-height: var(--bx-row, 28px); margin: 2px 0; }
+    .wsmenu .bxs-row.bxs-start { align-items: flex-start; }
+    .wsmenu .bxs-about { display: none; }
+    .wsmenu .bxs-ctl { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+    .wsmenu .bxs-ctl.col { flex-direction: column; align-items: stretch; width: 100%; }
+    .wsmenu .bxs-ctl form { display: contents; }
+    .wsmenu .bxs-value { min-width: 28px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .wsmenu .bxs-ctl input[type=range] { width: 104px; margin: 0 4px; accent-color: var(--bx-accent, #8C9BFF); background: transparent; }
+    .wsmenu .bxs-note, .wsmenu .bxs-chip, .wsmenu label.bxs-check { font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
+    .wsmenu .bxs-note code { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-variant-ligatures: none; }
+    .wsmenu .bxs-block { margin: 0 0 4px; }
+    .wsmenu label.bxs-check { display: flex; align-items: center; gap: 6px; min-height: 24px; }
+    .wsmenu .bxs-chip { padding: 0 4px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); }
+    .wsmenu .mono { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); font-size: var(--bx-mono-size, 13px); letter-spacing: var(--bx-tracking-code, -0.025em); }
+    .wsmenu .bxs-ctl > button, .wsmenu .bxs-ctl > span > button, .wsmenu .bxs-seg button {
+      display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 28px; min-height: var(--bx-control-h, 28px); padding: 0 8px; cursor: pointer;
       color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     }
-    .wsmenu .step:hover { background: var(--bx-hover, #2A2B34); }
+    .wsmenu .bxs-ctl > button:hover:not(:disabled), .wsmenu .bxs-ctl > span > button:hover, .wsmenu .bxs-seg button:hover { background: var(--bx-hover, #2A2B34); }
+    .wsmenu .bxs-ctl > button:disabled { cursor: default; opacity: 0.5; }
     /* Theme and Density: square segmented controls, the pressed one the
        selection (product-ui 6) */
-    .wsmenu .seg { display: inline-flex; }
-    .wsmenu .seg button {
-      position: relative; box-sizing: border-box; height: var(--bx-control-h, 28px); padding: 0 10px; margin-left: -1px; cursor: pointer;
-      color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028);
-      border: 1px solid var(--bx-border-strong, #666A7E); border-radius: 0;
-    }
-    .wsmenu .seg button:first-child { margin-left: 0; border-radius: var(--bx-radius, 2px) 0 0 var(--bx-radius, 2px); }
-    .wsmenu .seg button:last-child { border-radius: 0 var(--bx-radius, 2px) var(--bx-radius, 2px) 0; }
-    .wsmenu .seg button:hover { background: var(--bx-hover, #2A2B34); }
-    .wsmenu .seg button[aria-pressed="true"] {
+    .wsmenu .bxs-seg { display: inline-flex; }
+    .wsmenu .bxs-seg button { position: relative; margin-left: -1px; border-radius: 0; padding: 0 10px; }
+    .wsmenu .bxs-seg button:first-child { margin-left: 0; border-radius: var(--bx-radius, 2px) 0 0 var(--bx-radius, 2px); }
+    .wsmenu .bxs-seg button:last-child { border-radius: 0 var(--bx-radius, 2px) var(--bx-radius, 2px) 0; }
+    .wsmenu .bxs-seg button[aria-pressed="true"] {
       z-index: 1; font-weight: 600; color: var(--bx-selection-text, #E9EAF0);
       background: var(--bx-selection, #262C5C); border-color: var(--bx-accent, #8C9BFF);
     }
-    .wsmenu .seg button:focus-visible { z-index: 2; }
-    .wsmenu .seg button:disabled { cursor: default; opacity: 0.5; }
+    .wsmenu .bxs-seg button:focus-visible { z-index: 2; }
+    .wsmenu .bxs-seg button:disabled { cursor: default; opacity: 0.5; }
     .wsmenu input:not([type=checkbox]):not([type=range]), .wsmenu select {
-      box-sizing: border-box; height: var(--bx-control-h, 28px); padding: 0 8px;
+      box-sizing: border-box; height: var(--bx-control-h, 28px); padding: 0 8px; min-width: 0; max-width: 100%;
       color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     }
-    .wsmenu select { padding: 0 4px; max-width: 100%; }
+    .wsmenu select { padding: 0 4px; }
     .wsmenu input[type=checkbox] { margin: 0; accent-color: var(--bx-accent, #8C9BFF); }
-    .wsmenu form.pw { display: flex; flex-direction: column; gap: 4px; }
-    .wsmenu label.rmdev { display: flex; align-items: center; gap: 6px; min-height: 24px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
-    .wsmenu .share { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-    .wsmenu .menu-msg { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
-    .wsmenu .menu-msg.ok { color: var(--bx-ok, #A3CF5E); }
-    .wsmenu .menu-msg.bad { color: var(--bx-danger, #FF7A7A); }
+    .wsmenu .bxs-msg { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+    .wsmenu .bxs-msg.ok { color: var(--bx-ok, #A3CF5E); }
+    .wsmenu .bxs-msg.bad { color: var(--bx-danger, #FF7A7A); }
     .wsmenu button.act, .wsmenu a.act {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box;
       min-height: var(--bx-control-h, 28px); padding: 0 10px; cursor: pointer; text-decoration: none; font-weight: 600;
@@ -373,19 +376,9 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     }
     .wsmenu button.act:hover, .wsmenu a.act:hover { background: var(--bx-hover, #2A2B34); }
-    .wsmenu .wide { width: 100%; margin-top: 6px; }
-    /* "add a device": the settings menu's first item — where the phone's QR code is */
-    .wsmenu button.add-device {
-      display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; justify-content: stretch;
-      width: 100%; margin: 6px 0 4px; padding: 6px 10px; text-align: left;
-    }
-    .wsmenu button.add-device bx-icon { grid-row: span 2; color: var(--bx-muted, #A3A6B6); }
-    .wsmenu button.add-device b { font-weight: 600; }
-    .wsmenu button.add-device span { font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-weight: 400; color: var(--bx-muted, #A3A6B6); }
     /* "your partitions" (owner ruling I13, shell-account.js): the account
-       block's link to the partitions page — a button like devices…, with the
-       partitioned marker's shape (partCss .pm) */
-    .wsmenu a.parts { width: 100%; margin-top: 6px; }
+       block's link to the partitions page, with the partitioned marker's
+       shape (partCss .pm) */
     .wsmenu a.parts .ext { display: inline-flex; color: var(--bx-muted, #A3A6B6); }
     .wsmenu a.parts .pm { cursor: inherit; }
 

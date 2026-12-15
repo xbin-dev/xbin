@@ -15,11 +15,15 @@
  * server's origin by default, or one the user types ("address your phone
  * uses" — for a browser that reaches xbin through a tunnel or a proxy the
  * phone can't use), remembered per browser; the device still signs the
- * origin its enrollment answer names (docs/auth.md §Device login). Opened
- * from the shell's settings menu — "add a device" (openDevices({add: true}),
- * straight to the code) or my account → devices…; a modal over the
- * workspace that removes itself on close. The shell is chrome: these calls
- * ride the session cookie.
+ * origin its enrollment answer names (docs/auth.md §Device login). Two
+ * faces: `inline` — the settings window's Devices section (D341): the
+ * devices as a table with aligned columns (device, platform, added, last
+ * sign-in, notifications, remove), Add a device above it and its code
+ * under that, no frame of its own; and the modal over the workspace, which
+ * removes itself on close — openDevices(), the small settings menu's
+ * "add a device" (openDevices({add: true}), straight to the code) and
+ * devices…, where a shell has no settings window. The shell is chrome:
+ * these calls ride the session cookie.
  *
  * App tunnels (D204, /docs/app-tunnel.md): the code is asked for with
  * {tunnel: true}; when the answer carries `tunnel` (iroh tunneling is on),
@@ -106,6 +110,7 @@ async function qrPath(text) {
 
 export class BxDevices extends LitElement {
   static properties = {
+    inline: { type: Boolean, reflect: true }, // the settings window's section: in the page's flow, the list a table
     _devices: { state: true }, // null = loading
     _push: { state: true },    // GET /devices/push {enabled, devices:[{deviceId, kinds, lastSent, needsNewHandle, pushToStart, activities}]}; null = unavailable
     _enroll: { state: true },  // {code, url, base, origin, addr, expires, qr, known:Set, added} — url/qr carry addr; pair: <bx-pair> draws it (a tunnel code)
@@ -189,13 +194,39 @@ export class BxDevices extends LitElement {
     .foot .count { margin-right: auto; align-self: center; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); font-variant-numeric: tabular-nums; }
     .foot .count.at { color: var(--bx-warn, #F2994A); }
     .foot { flex-wrap: wrap; }
+    /* inline (D341): in the settings window's flow, no frame; the add bar, then its code, then the table */
+    :host([inline]) { position: static; inset: auto; z-index: auto; }
+    .box.inline { position: static; transform: none; width: auto; max-height: none; overflow: visible; padding: 0; background: none; border: 0; box-shadow: none; }
+    .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .bar .count { font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); font-variant-numeric: tabular-nums; }
+    .bar .count.at { color: var(--bx-warn, #F2994A); }
+    .inline .enroll { margin: 0 0 12px; }
+    table.devs { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    table.devs th { text-align: left; font-weight: 600; white-space: nowrap; padding: 0 16px 6px 0; border-bottom: 2px solid var(--bx-text, #E9EAF0); }
+    table.devs td { padding: 6px 16px 6px 0; border-top: 1px solid var(--bx-border, #33353F); vertical-align: top; }
+    table.devs tr:first-child td { border-top: 0; }
+    table.devs th:last-child, table.devs td:last-child { padding-right: 0; }
+    table.devs td.act { width: 1%; white-space: nowrap; text-align: right; }
+    table.devs td.act button + button { margin-left: 8px; }
+    table.devs td .sub { display: block; }
+    table.devs td.name { font-weight: 600; overflow-wrap: anywhere; }
+    table.devs td.name .tag { margin-left: 8px; font-weight: 400; }
+    table.devs td.push button { margin-top: 4px; min-height: 24px; padding: 0 8px; font-weight: 400; }
+    table.devs .warn { display: inline-flex; align-items: center; gap: 4px; color: var(--bx-warn, #F2994A); }
+    table.devs .muted { color: var(--bx-muted, #A3A6B6); }
+    .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; box-sizing: border-box; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px);
+      font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
+    .inline h4 { margin: 20px 0 6px; }
+    .scroll-x { overflow-x: auto; }
+    .mono { font-family: var(--bx-mono, ui-monospace, monospace); font-size: var(--bx-mono-size, 13px); letter-spacing: var(--bx-tracking-code, -0.025em); }
   `];
 
   #onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.close(); } };
 
   connectedCallback() {
     super.connectedCallback();
-    document.addEventListener('keydown', this.#onKey, true);
+    this.inline ||= this.hasAttribute('inline');
+    if (!this.inline) document.addEventListener('keydown', this.#onKey, true); // the modal's Esc; inline, the window's
     this._devices = null;
     // the list first: the add flow tells a new device from the ones known
     Promise.all([this._load(), this._loadTunnel()]).then(() => { if (this.startAdd) this.addDevice(); });
@@ -211,8 +242,10 @@ export class BxDevices extends LitElement {
     super.disconnectedCallback();
     document.removeEventListener('keydown', this.#onKey, true);
     clearInterval(this._tick);
+    // inline, the settings window closed: the next showing starts on the list (a code left behind would have run out)
+    if (this.inline) { this._enroll = null; this._stepUp = null; this._confirm = null; this._pairEnd = null; this._err = null; }
   }
-  close() { this.remove(); }
+  close() { if (!this.inline) this.remove(); }
 
   async _load() {
     const push = this._loadPush();
@@ -407,7 +440,7 @@ export class BxDevices extends LitElement {
         <div class="or">No camera? Open this link on the phone:</div>
         <div class="link"><input readonly data-link .value=${en.url} @focus=${(e) => e.target.select()}>
           <button @click=${() => navigator.clipboard?.writeText(en.url)}>copy</button></div>
-        <div class="timer">${left ? `works once, for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} more · for your account only`
+        <div class="timer">${left ? `works once, for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} more, and for your account only`
           : html`expired — <a href="#" @click=${(e) => { e.preventDefault(); this._add(); }}>make a new code</a>`}</div>
       </div>
     </div>`;
@@ -454,7 +487,62 @@ export class BxDevices extends LitElement {
       ${p.enabled === false && (p.devices ?? []).length ? html`<div class="note" data-push-off>Push notifications are off on this workspace — an admin turns them on; registrations wait until then.</div>` : nothing}`;
   }
 
+  // ---- inline (the settings window's Devices section, D341): a table, no frame ----
+
+  // one registration's cell: what it gets, when it was last sent one, its Live Activities, a new handle wanted, and Stop
+  _pushCell(reg) {
+    if (!reg) return html`<span class="muted">none</span>`;
+    const n = reg.activities?.length ?? 0;
+    return html`<span data-push=${reg.deviceId}>${reg.kinds?.length ? reg.kinds.join(', ') : 'all'}
+      <span class="sub muted">${reg.lastSent ? `last sent ${ago(reg.lastSent)}` : 'none sent yet'}</span>
+      ${reg.pushToStart || n ? html`<span class="sub muted" data-live title="agent turns on the lock screen and in the Dynamic Island (removing the registration ends them)">Live Activities: ${
+        [reg.pushToStart ? 'xbind may start one' : '', n ? `${n} following` : ''].filter(Boolean).join(', ')}</span>` : nothing}
+      ${reg.needsNewHandle ? html`<span class="sub warn" title=${reg.relayError ?? ''}><bx-icon name="warning" label="Warning"></bx-icon>needs a new handle: the app renews it when next opened</span>` : nothing}
+      <button title="stop notifications to this device until its app is next opened: it registers again then (to stop them for good, turn the app's notifications off in the device's Settings, or remove the device)"
+        @click=${() => this._removePush(reg.deviceId)}>Stop</button></span>`;
+  }
+
+  _tableRow(d) {
+    const reg = this._push ? this._push.devices?.find((r) => r.deviceId === d.id) : undefined;
+    return html`<tr data-device=${d.id}>
+      <td class="name" title=${d.name}>${d.name}${d.tunnel ? html`<span class="tag" data-tunnel title="pairs over an iroh tunnel (D204)">iroh tunnel</span>` : nothing}</td>
+      <td>${platformWords(d.platform) || 'device'}</td>
+      <td class="added">${ago(d.created)}</td>
+      <td class="seen">${d.lastUsed ? html`${ago(d.lastUsed)}${d.lastIP ? html`<span class="sub muted mono">${d.lastIP}</span>` : nothing}` : html`<span class="muted">not yet</span>`}</td>
+      ${this._push ? html`<td class="push">${this._pushCell(reg)}</td>` : nothing}
+      <td class="act">${this._confirm === d.id ? html`<button class="rm" @click=${() => this._remove(d)}>Remove</button><button @click=${() => { this._confirm = null; }}>Keep</button>`
+        : html`<button class="rm" title="sign the app out on this device and forget its key" @click=${() => { this._confirm = d.id; }}>Remove…</button>`}</td>
+    </tr>`;
+  }
+
+  _inline() {
+    const list = this._devices, l = this._lim, en = this._enroll;
+    const busy = (en && !en.added && !this._pairEnd) || this._stepUp;
+    const at = l && l.count >= l.limit, replace = at && this._tunnelOn && l.limit > 0;
+    const p = this._push, known = new Set((list ?? []).map((d) => d.id));
+    const other = p && list ? (p.devices ?? []).filter((r) => !known.has(r.deviceId)) : [];
+    return html`<div class="box inline">
+      <div class="bar">
+        ${busy || (at && !replace) ? nothing : html`<button class="primary" data-add data-add-device @click=${() => this._add()}>${replace ? 'Replace a device…' : 'Add a device'}</button>`}
+        ${l ? html`<span class="count ${at ? 'at' : ''}" data-limit title=${at ? 'the most devices this workspace allows you: an admin can raise it' : ''}>${l.count} of ${l.limit} device${l.limit === 1 ? '' : 's'}${at
+          ? (l.limit === 0 ? ': this account may not add app devices' : replace ? ': a new phone replaces one' : ': remove one to add another') : ''}</span>` : nothing}
+      </div>
+      ${this._stepUpBox()}
+      ${this._enrollBox()}
+      ${list == null ? html`<div class="empty">Loading…</div>` : !list.length ? html`<div class="empty">No devices yet.</div>` : html`<div class="scroll-x"><table class="devs">
+        <thead><tr><th>Device</th><th>Platform</th><th>Added</th><th>Last sign-in</th>${p ? html`<th>Notifications</th>` : nothing}<th><span hidden>Remove</span></th></tr></thead>
+        <tbody>${list.map((d) => this._tableRow(d))}</tbody></table></div>`}
+      ${other.length ? html`<h4>Other notification registrations</h4><div class="scroll-x"><table class="devs">
+        <thead><tr><th>Registration</th><th>Registered</th><th>Notifications</th></tr></thead>
+        <tbody>${other.map((r) => html`<tr data-push-other=${r.deviceId}><td class="mono" title="a sign-in without a device key: it ends with that sign-in">${r.deviceId}</td>
+          <td>${ago(r.created)}</td><td class="push">${this._pushCell(r)}</td></tr>`)}</tbody></table></div>` : nothing}
+      ${p && p.enabled === false && (p.devices ?? []).length ? html`<div class="note" data-push-off>Push notifications are off on this workspace: an admin turns them on, and registrations wait until then.</div>` : nothing}
+      ${this._err ? html`<div class="err" role="alert"><bx-icon name="error" label="Error"></bx-icon><span>${this._err}</span></div>` : nothing}
+    </div>`;
+  }
+
   render() {
+    if (this.inline) return this._inline();
     const list = this._devices;
     return html`
       <div class="backdrop" @click=${() => this.close()}></div>

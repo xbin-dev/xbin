@@ -7,9 +7,11 @@
 //     carries one (a workspace-wide acknowledgement), else the person's
 //     dismissal — hidden for them on all their devices, shown again when
 //     its words change (alertKey), still listed in the admin console;
-//   - the settings menu's "Show dismissed (N)" brings back everything the
-//     person dismissed: banners, grant requests and interfaces to bind
-//     (the strip itself has no restore line, so it can vanish entirely);
+//   - the settings' Notifications section (shell-settings.js, D341):
+//     what the person dismissed, a count of each kind, and "Show dismissed
+//     (N)", which brings back everything: banners, grant requests,
+//     interfaces to bind and limit prompts (the strip itself has no restore
+//     line, so it can vanish entirely);
 //   - a banner about a cap (D203: out of memory, at the disk quota, a
 //     sandbox refused) carries `action`, decorated for this person by
 //     xbind: its +25 / +50 / +100 % raises — the ones they may approve and
@@ -121,12 +123,26 @@ export function dismissedCount(s) {
   return d ? KINDS.reduce((n, k) => n + Object.keys(d[k] || {}).length, 0) : 0;
 }
 
-// dismissedRow(shell): the settings menu's way back — nothing when there is
-// nothing dismissed.
+// dismissedRow(shell): the way back — nothing when there is nothing dismissed.
 export function dismissedRow(s) {
   const n = dismissedCount(s);
   if (!n) return nothing;
   return html`<button type="button" class="restore-all" data-restore-all
     title="show the warnings, grant requests, interfaces to bind and limit prompts you dismissed again"
     @click=${() => dismissalStore().change((d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, KINDS.includes(k) ? {} : v])))}>Show dismissed (${n})</button>`;
+}
+
+// the kinds a person dismisses, as the count chips say them
+const KIND_WORDS = { alerts: ['warning', 'warnings'], grants: ['grant request', 'grant requests'], bindings: ['interface to bind', 'interfaces to bind'], limits: ['limit prompt', 'limit prompts'] };
+
+// notificationsRows(shell): the settings' Notifications section — a row:
+// what dismissing does, a chip for each kind's count, the way back.
+export function notificationsRows(s) {
+  const d = s._dismissed || {}, n = dismissedCount(s);
+  const chips = KINDS.map((k) => [k, Object.keys(d[k] || {}).length]).filter(([, c]) => c);
+  return html`<div class="bxs-row" data-setting="dismissed">
+    <div class="bxs-label"><span class="bxs-name" id="nt-dis">Dismissed</span>
+      <span class="bxs-about">What you dismiss stays hidden on all your devices, and shows again if its words change. This brings all of it back.</span></div>
+    <div class="bxs-ctl" role="group" aria-labelledby="nt-dis">${n ? html`${chips.map(([k, c]) => html`<span class="bxs-chip" data-kind=${k}>${c} ${(KIND_WORDS[k] || [k, k])[c === 1 ? 0 : 1]}</span>`)}${dismissedRow(s)}`
+      : html`<span class="bxs-note" data-none>Nothing dismissed</span>`}</div></div>`;
 }

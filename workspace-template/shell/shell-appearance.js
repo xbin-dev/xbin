@@ -22,9 +22,11 @@
  * this browser follows a change of it (the `storage` event). A root page
  * from before D188 (no /vendor/theme-boot.js) gets the override here, when
  * the shell loads, instead of at its first paint.
- * Extracted from bx-shell, which is at its size budget: bx-shell renders
- * appearanceRows(this) in its settings menu, calls followAppearance(this, e)
- * on a `prefs` event, and keeps the state (_look, _who, _writer).
+ * Extracted from bx-shell, which is at its size budget: the settings'
+ * Appearance section (shell-settings.js, D341) renders appearanceRows(this)
+ * — rows of the settings window's grid (.bxs-row: the name and what it
+ * does, then the control) — bx-shell calls followAppearance(this, e) on a
+ * `prefs` event and keeps the state (_look, _who, _writer).
  */
 import { html, nothing } from 'lit';
 import { follows, personAppearance, setPersonAppearance, deviceTheme, setDeviceTheme, syncDeviceTheme, DEVICE_KEY, THEMES, DENSITIES } from '/vendor/bx-theme.js';
@@ -79,24 +81,29 @@ export function pickDevice(shell, v) {
 // updates it: docs/changelog.md, D184).
 const OLD_ROOT = "this workspace's root page is older than its shell: an admin brings it up to date with bx builtin update scaffold:root";
 
-// appearanceRows(shell): the settings menu's Theme and Density, square
-// segmented controls, the pressed one the person's choice (aria-pressed),
-// and This device, the pressed one this browser's override.
+// appearanceRows(shell): the settings' Theme, This device and Density —
+// rows of the window's grid, each a square segmented control, the pressed
+// one the person's choice (aria-pressed) — This device's the browser's
+// override.
 export function appearanceRows(shell) {
   const look = { ...personAppearance(), device: deviceTheme() }, ro = !!shell._who?.readOnly, old = !follows();
-  const seg = (key, label, opts, mine = false) => html`<div class="row"><span id=${`ap-${key}`}>${label}</span>
-    <span class="seg" role="group" aria-labelledby=${`ap-${key}`}>${opts.map(([v, word, tip]) => html`<button
+  const seg = (key, label, about, opts, mine = false) => html`<div class="bxs-row" data-setting=${key}>
+    <div class="bxs-label"><span class="bxs-name" id=${`ap-${key}`}>${label}</span><span class="bxs-about">${about}</span></div>
+    <div class="bxs-ctl"><span class="bxs-seg" role="group" aria-labelledby=${`ap-${key}`}>${opts.map(([v, word, tip]) => html`<button
       aria-pressed=${look[key] === v ? 'true' : 'false'} ?disabled=${(ro && !mine) || old}
       data-appearance=${mine ? nothing : `${key}:${v}`} data-device-theme=${mine ? v || 'person' : nothing}
       title=${ro && !mine ? 'read-only while you view the workspace as someone: this is their choice' : old ? OLD_ROOT : tip}
-      @click=${() => (mine ? pickDevice(shell, v) : pickAppearance(shell, key, v))}>${word}</button>`)}</span></div>`;
+      @click=${() => (mine ? pickDevice(shell, v) : pickAppearance(shell, key, v))}>${word}</button>`)}</span></div></div>`;
   return html`
-    ${seg('theme', 'Theme', [['system', 'System', "follow this device's light or dark setting"],
+    ${seg('theme', 'Theme', 'Light or dark on every device you use. System follows each device\'s own light or dark setting.', [
+      ['system', 'System', "follow this device's light or dark setting"],
       ['light', 'Light', 'Concrete Day, whatever the device says'], ['dark', 'Dark', 'Concrete Night, whatever the device says']])}
-    ${seg('device', 'This device', [['', 'Follow my setting', 'this browser shows your Theme, as your other devices do'],
+    ${seg('device', 'This device', 'Light or dark in this browser alone, whatever Theme says. Your other devices keep Theme.', [
+      ['', 'Follow my setting', 'this browser shows your Theme, as your other devices do'],
       ['light', 'Light', 'this browser shows Concrete Day, whatever your Theme says; your other devices are unchanged'],
       ['dark', 'Dark', 'this browser shows Concrete Night, whatever your Theme says; your other devices are unchanged']], true)}
-    ${seg('density', 'Density', [['compact', 'Compact', '28 px rows, 13 px text'], ['comfortable', 'Comfortable', '32 px rows, 14 px text']])}
-    ${old ? html`<div class="gshint" data-appearance-old>Theme and density need this workspace's root page from this xbind — an admin runs
+    ${seg('density', 'Density', 'Compact fits more on the screen: 28 px rows, 14.5 px text. Comfortable: 32 px rows, 15.5 px text. On every device.', [
+      ['compact', 'Compact', '28 px rows, 14.5 px text'], ['comfortable', 'Comfortable', '32 px rows, 15.5 px text']])}
+    ${old ? html`<div class="bxs-block bxs-note" data-appearance-old>Theme and density need this workspace's root page from this xbind: an admin runs
       <code>bx builtin update scaffold:root</code></div>` : nothing}`;
 }

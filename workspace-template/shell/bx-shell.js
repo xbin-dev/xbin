@@ -34,8 +34,10 @@
  * asks whether to reload theirs or overwrite). Members may hide, reorder and
  * copy them; org admins rename them from the tab.
  * **Appearance** (D184): the person's theme and density, the `theme` /
- * `density` keys of this bucket, picked in the settings menu and followed
- * across their tabs and devices: shell-appearance.js.
+ * `density` keys of this bucket, picked in the settings window and followed
+ * across their tabs and devices: shell-appearance.js. **Settings** (D341):
+ * the top bar's chip opens xbind's settings window with the shell's own
+ * sections in it (the small menu on an older xbind): shell-settings.js.
  */
 import { LitElement, html, nothing, repeat } from 'lit';
 import { appearance } from '/vendor/bx-theme.js';
@@ -46,19 +48,8 @@ import { titleOf } from '/vendor/tile-meta.js'; // what a tile calls itself (D19
 import '/vendor/bx-dialog.js';
 import '/vendor/bx-menu.js';
 import { loadBrand, applyFavicon, brandLogo } from './shell-brand.js';
-import { openDevices } from './bx-devices.js';
-import { accountMenu } from './shell-account.js'; // my account: password, devices…, your partitions
 
 const LAYOUT_PREF = 'layout';
-const SETTINGS_PREF = 'settings'; // per-user workspace settings (font size, …)
-// The grid scale (D68) is per BROWSER, not per user: one shared layout, and
-// each device picks how many pixels a grid unit renders as. localStorage.
-const GRID_SCALE_KEY = 'xbin-grid-scale';
-const ZOOM_TIP_KEY = 'xbin-zoom-tip';
-const clampScale = (v) => Math.min(1.5, Math.max(0.5, Math.round((Number(v) || 1) * 20) / 20));
-function loadGridScale() {
-  try { const v = localStorage.getItem(GRID_SCALE_KEY); return v ? clampScale(v) : 1; } catch { return 1; }
-}
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -76,8 +67,9 @@ import { ago, newDraft, withDraft, withoutDraft, publish, conflictDialog } from 
 import { nextZ, frontWindow, onWindowFront, activeWindow } from './zorder.js';
 import { follow as followLayout, editing as layoutEditing } from './layout-sync.js';
 import { framedTile } from './partition-mode.js';
-import { appearanceRows, followAppearance } from './shell-appearance.js';
-import { alertsTpl, loadDismissals, dismissedRow } from './shell-alerts.js'; // banners, dismissals (D188)
+import { followAppearance } from './shell-appearance.js';
+import { alertsTpl, loadDismissals } from './shell-alerts.js'; // banners, dismissals (D188)
+import { followSettings, settingsChip, settingsLayer, shareToOrg, settingsTestApi } from './shell-settings.js'; // the settings window (xbind's) and the shell's sections in it (D341)
 import { tabStrip, revealActiveTab, addScreen, hideOrgTab, screenMode, setScreenMode, layoutItems, orgMeta } from './shell-tabs.js'; // the screen tabs, in the top bar (D187)
 import { writeRich } from '/vendor/copy-rich.js'; // a tile's selection copied with its HTML (D199)
 import { layoutFields } from './modes.js'; // a screen's mode and arrange travel with its copies (D193)
@@ -134,9 +126,9 @@ export class BxShell extends LitElement {
     _adminPop: { state: true },   // the ⚙ admin popover {path, section, x, y, w, h} (null = closed)
     _create: { state: true },     // new-tile dialog spec (null = closed)
     _folderEdit: { state: true }, // folder name/icon dialog (null = closed)
-    _settings: { state: true },     // per-user workspace settings {fontSize}
+    _settings: { state: true },     // per-user workspace settings {fontSize} (shell-settings.js)
     _gridScale: { state: true },    // per-browser grid scale (D68): px per logical px, 0.5–1.5
-    _settingsOpen: { state: true }, // the top bar's settings menu
+    _settingsOpen: { state: true }, // the settings window (or, on an older xbind, the small menu) is open
     _showHidden: { state: true },   // sidebar: reveal hidden (state=hidden) tiles (D42)
     _alerts: { state: true },       // workspace health banners (/api/xbin/alerts)
     _status: { state: true },       // per-component status {path: {level,message,ts}} (/api/xbin/tile-report)
@@ -146,15 +138,15 @@ export class BxShell extends LitElement {
     _drawer: { state: true },       // mobile: sidebar drawer open
     _who: { state: true },        // whoami (id/name/role — my-account + owner sections)
     _orgScreens: { state: true }, // shared org screens (D37): [{id,org,name,edit,tiles,rev,updatedBy,updatedAt,canEdit}]
-    _menuMsg: { state: true },    // settings-menu feedback line {ok, text}
+    _menuMsg: { state: true },    // a settings section's feedback line {ok, text, at}
     _orgDrafts: { state: true },  // org-screen drafts (D55): {id: {tiles, baseRev, dirty, name}} — edit mode == a draft exists
     _folderDrafts: { state: true }, // shared-folder drafts (D55): {scope: {folders, baseRev, dirty}}
     _sharedFolders: { state: true }, // shared folder sets from /screens: {scope: {folders,rev,updatedBy,updatedAt,canEdit}}
     _conflict: { state: true },   // stale-save dialog {kind, id, spec} (null = closed)
     _tabOrder: { state: true },   // tab order across personal + org screens (ids)
     _hiddenOrg: { state: true },  // org screens hidden from the tab bar {id: true}
-    _shareOrg: { state: true },   // settings menu: org chosen for "share screen to org"
-    _look: { state: true },       // the page's appearance {theme, density} (/vendor/bx-theme.js), for the settings menu
+    _shareOrg: { state: true },   // settings: org chosen for "share to an organisation"
+    _look: { state: true },       // the page's appearance {theme, density} (/vendor/bx-theme.js), for the settings
     _front: { state: true },      // the active window's key (zorder.js): 'spawn:<id>' is a spawned window of ours
     _routeMsg: { state: true },   // what a link named but this person can't be shown (shell-route.js)
   };
@@ -181,7 +173,7 @@ export class BxShell extends LitElement {
     this._create = null;
     this._folderEdit = null;
     this._settings = { fontSize: 13 };
-    this._gridScale = loadGridScale();
+    this._gridScale = 1; // this browser's, read in followSettings
     this._alerts = [];
     this._status = {};
     this._prs = {};
@@ -223,7 +215,7 @@ export class BxShell extends LitElement {
     super.connectedCallback();
     this._load();
     this._loadLayout();
-    this._loadSettings();
+    this._offSettings = followSettings(this); // the font size, the grid scale's zoom hint (shell-settings.js)
     loadBrand().then((b) => this._setBrand(b));
     this._off = window.xbin?.events.on((e) => {
       if (e.type === 'reload' || e.type === 'grants') this._load();
@@ -279,36 +271,8 @@ export class BxShell extends LitElement {
     // A shrinking browser window pulls every floating window back inside it
     // (spawned windows, the admin popover, float tiles via their render;
     // bx-frame pop-ups listen on their own).
-    this._onResize = () => {
-      this._fitWindows(false);
-      // a browser zoom changes the pixel ratio with the screen unchanged
-      if (window.devicePixelRatio !== this._dpr) { this._dpr = window.devicePixelRatio; this._zoomTip(); }
-    };
+    this._onResize = () => this._fitWindows(false);
     window.addEventListener('resize', this._onResize);
-    // Browser zoom (ctrl/cmd +/−/0, ctrl-wheel, pinch) shrinks text along with
-    // the layout; the grid scale is the knob for the layout alone — say so
-    // once per browser (D68).
-    this._dpr = window.devicePixelRatio;
-    this._onZoomKey = (e) => { if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', '0'].includes(e.key)) this._zoomTip(); };
-    this._onZoomWheel = (e) => { if (e.ctrlKey) this._zoomTip(); };
-    window.addEventListener('keydown', this._onZoomKey);
-    window.addEventListener('wheel', this._onZoomWheel, { passive: true });
-  }
-
-  // ---- the grid scale (D68) ----
-  _setGridScale(v) {
-    const k = clampScale(v);
-    this._gridScale = k;
-    try { if (k === 1) localStorage.removeItem(GRID_SCALE_KEY); else localStorage.setItem(GRID_SCALE_KEY, String(k)); } catch { /* storage off: this session only */ }
-  }
-  _zoomTip() {
-    if (this._gridScale !== 1 || this._zoomTipped) return;
-    try { if (localStorage.getItem(ZOOM_TIP_KEY)) return; localStorage.setItem(ZOOM_TIP_KEY, '1'); } catch { /* storage off: once per load */ }
-    this._zoomTipped = true;
-    this._pushToast('grid scale', {
-      level: 'info', action: () => { this._settingsOpen = true; },
-      message: 'zooming the page? the workspace has its own grid scale in settings (top bar): it resizes the layout and keeps text sharp',
-    }, 12000);
   }
 
   disconnectedCallback() {
@@ -322,10 +286,8 @@ export class BxShell extends LitElement {
     clearInterval(this._alertTimer);
     window.removeEventListener('blur', this._onBlur);
     window.removeEventListener('focusin', this._onBlur);
-    this._offFront?.(); this._offRoute?.(); this._offAgent?.();
+    this._offFront?.(); this._offRoute?.(); this._offAgent?.(); this._offSettings?.();
     window.removeEventListener('keydown', this._onKey);
-    window.removeEventListener('keydown', this._onZoomKey);
-    window.removeEventListener('wheel', this._onZoomWheel);
     this._mq?.removeEventListener('change', this._onMq);
     clearTimeout(this._staleTimer);
   }
@@ -443,7 +405,7 @@ export class BxShell extends LitElement {
       await this._loadShared();
       this._dropFolderDraft(c.id);
     } else if (c.kind === 'replace') {
-      if (button === 'force') { this._shareToOrg(c.org, c.id, true); return; }
+      if (button === 'force') { shareToOrg(this, c.org, c.id, true); return; }
       await this._loadShared();
     }
   }
@@ -1086,52 +1048,6 @@ export class BxShell extends LitElement {
   // ---- sidebar: folders (view-only grouping), collapse, resize ----
   _saveSide(patch) { this._side = { ...this._side, ...patch }; this._save(); }
 
-  // ---- per-user workspace settings (font size, …) ----
-  async _loadSettings() {
-    try {
-      const r = await window.xbin?.fetch(`/api/xbin/prefs/${SETTINGS_PREF}`);
-      if (r?.ok) {
-        const s = await r.json();
-        if (s && typeof s === 'object') this._settings = { fontSize: 13, ...s };
-      }
-    } catch { /* defaults */ }
-    this._applySettings();
-  }
-
-  _saveSettings(patch) {
-    this._settings = { ...this._settings, ...patch };
-    this._applySettings();
-    if (this._who?.readOnly) return; // applied here, saved nowhere (view-as, a preview)
-    try {
-      window.xbin?.fetch(`/api/xbin/prefs/${SETTINGS_PREF}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(this._settings),
-      });
-    } catch { /* transient */ }
-  }
-
-  // The whole workspace scales via zoom (13px = 100%). Height/width are
-  // compensated so the zoomed shell still fits the viewport exactly.
-  //
-  // Terminals are the exception: xterm measures its cell size on a canvas
-  // (which ignores an ancestor's CSS zoom) but reads pointer coords that DO
-  // honor it, so any ambient zoom drifts selection/right-click by that factor,
-  // worse the further from the terminal's top-left. bx-terminal detects the
-  // ambient zoom itself and counters it (re-scaling through its own font size),
-  // so it needs no cooperation here — this event just lets it react instantly
-  // instead of waiting for its ResizeObserver to notice the reflow.
-  _applySettings() {
-    const fs = Math.max(9, Math.min(20, this._settings?.fontSize || 13));
-    const z = fs / 13;
-    if (Math.abs(z - 1) < 0.01) {
-      this.style.zoom = ''; this.style.height = ''; this.style.width = '';
-    } else {
-      this.style.zoom = String(z);
-      this.style.height = `calc(100vh / ${z})`;
-      this.style.width = `calc(100vw / ${z})`;
-    }
-    window.dispatchEvent(new CustomEvent('bx-ambient-zoom', { detail: { zoom: z } }));
-  }
 
   // Every folder operation takes a context (see _folderCtx): the user's own
   // top-level folders, or a shared set being curated through a draft.
@@ -1451,65 +1367,6 @@ export class BxShell extends LitElement {
     return owner.startsWith('org:') && !!this._adminOrgs?.has(owner.slice(4));
   }
 
-  // Screen sharing (D37): a ws-admin pins the CURRENT personal screen as the
-  // workspace default (what new users seed from); an org admin shares it to
-  // an org they administer (members get it as a tab).
-  _screenShareMenu() {
-    if (this._activeOrgScreen || !this._screen) return nothing;
-    const orgs = [...(this._adminOrgs ?? [])];
-    if (!this._isAdmin && !orgs.length) return nothing;
-    const org = orgs.includes(this._shareOrg) ? this._shareOrg : orgs[0];
-    const targets = (this._orgScreens ?? []).filter((s) => s.org === org);
-    return html`
-      <div class="hd">this screen</div>
-      ${this._isAdmin ? html`<div class="row">
-        <span title="new users' first screen seeds from this layout (D37)">workspace default</span>
-        <button class="act" @click=${() => this._saveWsDefault()}>save current</button>
-      </div>` : nothing}
-      ${orgs.length ? html`<div class="row share">
-        <select id="share-org" aria-label="organisation" .value=${org} @change=${(e) => { this._shareOrg = e.target.value; }}>
-          ${orgs.map((o) => html`<option value=${o} ?selected=${o === org}>${o}</option>`)}</select>
-        <select id="share-target" aria-label="as a new screen, or replacing one" title="create a new org screen, or replace an existing one with this layout (D55)">
-          <option value="">as a new org screen</option>
-          ${targets.map((s) => html`<option value=${s.id}>replace "${s.name}" (rev ${s.rev ?? 1})</option>`)}
-        </select>
-        <button class="act" title="members of the org see it as a shared tab (read-only unless you widen its edit setting in the organisations tile)"
-          @click=${() => this._shareToOrg(org, this.renderRoot.getElementById('share-target')?.value || '')}>share screen to org</button>
-      </div>` : nothing}`;
-  }
-
-  async _saveWsDefault() {
-    const res = await publish('/api/xbin/screens/default', { tiles: this._tiles, blocks: this._screen?.blocks ?? [], ...layoutFields(this._screen) });
-    this._menuMsg = res.status === 'ok' ? { ok: true, text: 'saved — new users seed from this screen' } : { ok: false, text: res.message };
-    setTimeout(() => { this._menuMsg = null; }, 4000);
-  }
-
-  // Share the current personal screen: as a new org screen, or replacing an
-  // existing one in place (revisioned — a stale replace goes through the same
-  // conflict dialog as a draft save).
-  async _shareToOrg(org, targetId = '', force = false) {
-    if (!org) return;
-    const target = targetId ? (this._orgScreens ?? []).find((s) => s.id === targetId && s.org === org) : null;
-    // the layout goes with it (D193): its arrange always, its mode where this person may set one (org admins)
-    const sc = this._screen, lay = { tiles: this._tiles, blocks: sc?.blocks ?? [], arrange: sc?.arrange ?? {} }, mode = screenMode(sc);
-    const body = target
-      ? { id: target.id, org, ...lay, ...(orgMeta(this, target) ? { mode } : {}), rev: target.rev ?? 1, force }
-      : { org, name: sc?.name || org, ...lay, mode };
-    const res = await publish('/api/xbin/screens/org', body);
-    const d = res.body ?? {};
-    if (res.status === 'conflict' && target) {
-      this._settingsOpen = false;
-      this._conflict = { kind: 'replace', id: target.id, org, spec: conflictDialog({ what: `"${target.name}"`, rev: d.rev,
-        by: this._whoLabel(d.screen?.updatedBy), at: d.screen?.updatedAt, baseRev: target.rev ?? 1, replace: true }) };
-      return;
-    }
-    this._menuMsg = res.status === 'ok'
-      ? { ok: true, text: target ? `replaced "${target.name}" — now rev ${d.rev}` : `shared to ${org} — appears as a tab for its members` }
-      : { ok: false, text: res.message };
-    if (res.status === 'ok') this._loadShared();
-    setTimeout(() => { this._menuMsg = null; }, 4000);
-  }
-
   _sideResizeStart(e) {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -1637,8 +1494,6 @@ export class BxShell extends LitElement {
     return {
       get screens() { return s._screens; },
       get activeScreen() { return s._active; },
-      get gridScale() { return s._gridScale; },
-      setGridScale: (k) => s._setGridScale(k),
       setScreen(id) { s._active = id; s._save(); },
       // the layout save is debounced (400 ms): await this before closing a
       // browser context, or the last change never reaches the server
@@ -1671,7 +1526,6 @@ export class BxShell extends LitElement {
       get menuOpen() { return !!s._menu; },
       closeMenu() { s._menu = null; },
       get layoutBusy() { return layoutEditing(s); }, // a prefs event now would wait
-      openSettings() { s._settingsOpen = true; },
       setDrawer(v) { s._drawer = !!v; },
       get toasts() { return s._toasts ?? []; },
       selectedText: () => s._selectedText(),
@@ -1694,6 +1548,7 @@ export class BxShell extends LitElement {
       get anchor() { return s._canvas?.anchorState ?? null; }, // the focused tile's hold (D191, shell-anchor.js)
       ...blockTestApi(s), // blocks(), addBlock(kind, at), editBlock(id), blockMenuItems(id) (D192)
       ...tiledTestApi(s), // tiling(): the Tiled screen's tree as drawn (D193)
+      ...settingsTestApi(s), // openSettings(section?), closeSettings(), settingsKind, settingsWindow(), gridScale, setGridScale (D341)
     };
   }
 
@@ -1719,40 +1574,7 @@ export class BxShell extends LitElement {
         ${brandLogo(this)}
         ${this._mobile ? html`<span class="spacer"></span>` : tabStrip(this)}
         ${agentChip(this)}
-        <button class="chip settings ${this._settingsOpen ? 'on' : ''}" title="workspace settings (per user)" aria-haspopup="true" aria-expanded=${this._settingsOpen ? 'true' : 'false'}
-                @click=${() => { this._settingsOpen = !this._settingsOpen; if (this._settingsOpen) this._look = appearance(); }}>settings</button>
-        ${this._settingsOpen ? html`
-          <div class="ctx-backdrop" @pointerdown=${() => { this._settingsOpen = false; }}></div>
-          <div class="wsmenu" role="dialog" aria-label="settings">
-            <div class="hd">settings</div>
-            ${this._who?.kind === 'user' ? html`<button class="act add-device" data-add-device title="the xbin app on a phone or tablet: a QR code to scan"
-              @click=${() => { this._settingsOpen = false; openDevices({ add: true }); }}><bx-icon name="device" size="20"></bx-icon><b>add a device</b><span>the xbin app on your phone · QR code</span></button>` : nothing}
-            ${appearanceRows(this)}
-            <div class="row"><span>Font size</span>
-              <span class="fs">
-                <button class="step" title="smaller" aria-label="smaller text" @click=${() => this._saveSettings({ fontSize: (this._settings.fontSize || 13) - 1 })}><bx-icon name="minus"></bx-icon></button>
-                <b>${this._settings.fontSize || 13}</b>
-                <button class="step" title="larger" aria-label="larger text" @click=${() => this._saveSettings({ fontSize: (this._settings.fontSize || 13) + 1 })}><bx-icon name="plus"></bx-icon></button>
-                ${(this._settings.fontSize || 13) !== 13 ? html`
-                  <button class="step" title="reset"
-                          @click=${() => this._saveSettings({ fontSize: 13 })}>reset</button>` : nothing}
-              </span></div>
-            <div class="row"><span>Grid scale</span>
-              <span class="fs">
-                <input type="range" min="0.5" max="1.5" step="0.05" .value=${String(this._gridScale)} aria-label="grid scale"
-                       title="how large the tile layout renders in this browser; the layout itself is unchanged"
-                       @input=${(e) => this._setGridScale(e.target.value)}>
-                <b class="gs">${this._gridScale.toFixed(2)}× · ${Math.round(GRID * this._gridScale)} px</b>
-                ${this._gridScale !== 1 ? html`
-                  <button class="step" title="reset"
-                          @click=${() => this._setGridScale(1)}>reset</button>` : nothing}
-              </span></div>
-            <div class="gshint">per browser: the layout stays the same for everyone</div>
-            ${dismissedRow(this)}
-            ${this._screenShareMenu()}
-            ${accountMenu(this)}
-            ${this._menuMsg ? html`<div class="menu-msg ${this._menuMsg.ok ? 'ok' : 'bad'}" role="status"><bx-icon name=${this._menuMsg.ok ? 'ok' : 'error'}></bx-icon><span>${this._menuMsg.text}</span></div>` : nothing}
-          </div>` : nothing}
+        ${settingsChip(this)}${settingsLayer(this)}
         <a class="chip" href="/docs/" target="_blank">docs</a>
         <a class="chip" href="/logout" @click=${(e) => { e.preventDefault(); fetch('/logout', { method: 'POST' }).then(() => location.reload()); }}>sign out</a>
       </div>
