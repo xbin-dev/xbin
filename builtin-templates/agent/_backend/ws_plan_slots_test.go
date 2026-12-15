@@ -180,3 +180,94 @@ func TestWsPlanWithADeadLineIsNotFiled(t *testing.T) {
 		t.Fatalf("the brief, filed where xbind describes nothing: %s", brief)
 	}
 }
+
+// The mirror paragraph a provider's start gains for a both-ends wait
+// (D336): the provide to add, exactly as the line pins it.
+func TestWsProvideParagraph(t *testing.T) {
+	one := wsProvideParagraph([]xbin.ChangeSetWait{{On: "both", Component: "apps/bot", Slot: "leads", Tile: "apps/leads", Service: "leads", Role: "reader"}})
+	if one != `Add to "provides" in this tile's xbin.json, exactly so and keeping what is there: "leads": {"kind": "http", "service": "leads", "role": "reader"} — this tile's one http interface, which your person's plan binds apps/bot to. xbin binds it by itself once both tiles declare their ends exactly so: serve that interface from this tile's backend; another service or role, or a second http interface, is not what was approved, and nothing is bound.` {
+		t.Fatalf("one provide: %s", one)
+	}
+	two := wsProvideParagraph([]xbin.ChangeSetWait{{Component: "apps/bot", Service: "leads", Role: "reader"}, {Component: "apps/report", Service: "leads", Role: "reader"}})
+	if !strings.Contains(two, "which your person's plan binds apps/bot and apps/report to") {
+		t.Fatalf("two consumers: %s", two)
+	}
+}
+
+const wsBothPlan = `{"title":"A leads tile and a bot that reads it","changes":[
+	{"kind":"tile.create","args":{"template":"starter","name":"Bot"},"why":"the bot lives in a tile of its own"},
+	{"kind":"agent.start","args":{"tile":"Bot","goal":"Post each new lead to the team. Its leads slot reads apps/leads.","done_when":"a new lead is posted within a minute"},"why":"a coding agent builds it"},
+	{"kind":"tile.create","args":{"template":"starter","name":"Leads"},"why":"the leads live in a tile of their own"},
+	{"kind":"agent.start","args":{"tile":"Leads","goal":"Keep the team's leads, with an API that lists the new ones.","done_when":"GET /api/leads lists them"},"why":"a coding agent builds it"},
+	{"kind":"binding.set","args":{"component":"Bot","slot":"leads","provider":"Leads","provides":{"service":"leads"}},"why":"the bot reads the leads"}]}`
+
+// Two new tiles where one calls the other, as ONE plan (D336): the binding
+// says what the provider is to provide, xbind's dry run says it waits for
+// both ends, and each start's brief gains its paragraph — the slot in the
+// consumer's, the provide in the provider's — before xbin's standing lines;
+// the decision and xbind's own apply later are told in the words for both.
+func TestWsEvalPlanBindsBothEndsAhead(t *testing.T) {
+	fx := newWsFix(t)
+	s := fx.main(t)
+	f := fakeOf(fx.ag)
+	f.on(forRun(s.Run, lastUser("reads it")), callTools(tc("p1", "plan_propose", wsBothPlan))).once()
+	f.on(forRun(s.Run, lastTool("plan_propose")), say("One plan of five changes waits for you.")).once()
+	fx.say(t, s, "Make a leads tile and a bot that reads it.")
+	fx.idle(t, s)
+	got := fx.toolResult(t, s, "plan_propose")
+	for _, o := range f.callsFor(s.Run)[0].Tools {
+		if o.Function.Name == "plan_propose" && (!strings.Contains(o.Function.Description, "both ends unbuilt: give it provides, after both starts") ||
+			!strings.Contains(fmt.Sprint(o.Function.Parameters), "provides {service, role?} only when the provider is a tile this plan's own tile agent is still to build too")) {
+			t.Errorf("plan_propose as offered doesn't teach provides: %s", o.Function.Description)
+		}
+	}
+	slot := wsSlotParagraph([]string{"leads"})
+	provide := wsProvideParagraph([]xbin.ChangeSetWait{{On: "both", Component: "apps/bot", Slot: "leads", Tile: "apps/leads", Kind: "http", Service: "leads", Role: "reader"}})
+	for _, want := range []string{
+		"5. [binding.set] Bind apps/bot's leads to apps/leads",
+		"Line 2's brief, with the slots this plan binds ahead", slot,
+		"Line 4's brief, with the slots this plan binds ahead", provide,
+		"Line 5 waits by design: your person approves it on the review, and xbin applies it by itself once apps/bot declares its leads slot and apps/leads provides leads for the role reader",
+		"Proposed as one plan; nothing is applied.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the plan's result lacks %q:\n%s", want, got)
+		}
+	}
+	cs := planOf(t, fx)
+	bot, leads := str(fx.x.planArgs[cs.ID+"/2"]["brief"]), str(fx.x.planArgs[cs.ID+"/4"]["brief"])
+	if !strings.HasSuffix(bot, "\n\n"+slot+"\n\n"+xbin.BriefStanding) || strings.Contains(bot, provide) {
+		t.Fatalf("the consumer's filed brief:\n%s", bot)
+	}
+	if !strings.HasSuffix(leads, "\n\n"+provide+"\n\n"+xbin.BriefStanding) || strings.Contains(leads, slot) || !strings.Contains(leads, "Keep the team's leads") {
+		t.Fatalf("the provider's filed brief:\n%s", leads)
+	}
+	if args := fx.x.planArgs[cs.ID+"/5"]; fmt.Sprint(args["provides"]) != "map[service:leads]" {
+		t.Fatalf("the binding as filed: %v", args)
+	}
+	// applied: the line waits for both, and the update says so
+	f.on(forRun(s.Run, lastUser("Line 2 started tile agent #1")), say("Applied. Both tiles are being built; the binding waits for both.")).once()
+	fx.x.applyPlan(cs.ID, []int{1, 2, 3, 4, 5}, 0)
+	fx.notify(t)
+	waitFor(t, "the decision's update", func() bool { return strings.HasPrefix(fx.lastAssistant(t, s), "Applied.") })
+	fx.idle(t, s)
+	up := fx.updates(t, s)
+	if !strings.Contains(up[0], "Line 5 is approved and waits: xbin applies it by itself, as your person, once apps/bot declares its leads slot and apps/leads provides leads for the role reader") ||
+		!strings.Contains(up[0], "Once bound, apps/bot can call apps/leads as reader") {
+		t.Fatalf("the decision's update:\n%s", up[0])
+	}
+	var meta wsPlanMeta
+	_ = json.Unmarshal(fx.ag.db.wsReqs(`WHERE run_id=?`, s.Run)[0].Body, &meta)
+	if l := meta.Lines[4]; l.Result != "waiting" || l.Waits != "apps/bot to declare its leads slot and apps/leads to provide leads" {
+		t.Fatalf("the card's waiting line: %+v", l)
+	}
+	f.on(forRun(s.Run, lastUser("was applied by xbin now")), say("The bot reads the leads now.")).once()
+	fx.x.waited(cs.ID, 5, "applied", "")
+	fx.notify(t)
+	waitFor(t, "the waited line's update", func() bool { return strings.HasPrefix(fx.lastAssistant(t, s), "The bot reads") })
+	fx.idle(t, s)
+	last := fx.updates(t, s)
+	if l := last[len(last)-1]; !strings.Contains(l, "Line 5 of the plan, which waited for apps/bot to declare its leads slot and apps/leads to provide leads, was applied by xbin now: Bind apps/bot's leads to apps/leads.") {
+		t.Fatalf("the waited line's update:\n%s", l)
+	}
+}
