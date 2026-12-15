@@ -56,6 +56,7 @@ GET /access-matrix	never
 GET /access-requests	never
 GET /access/{user}	refused
 GET /agent-levels	refused
+GET /agent/harnesses	refused
 GET /agent/history	read
 GET /agent/history/{id}/events	read	tile:byHistory
 GET /agent/prefs	refused
@@ -222,6 +223,10 @@ PATCH /users/{id}	never
 POST /access-requests	never
 POST /access-requests/approve	never
 POST /account/password	never
+POST /agent/harnesses/alert/dismiss	never
+POST /agent/harnesses/check	never
+POST /agent/harnesses/{id}/update	never
+POST /agent/harnesses/{id}/use	never
 POST /agent/signins	never
 POST /agent/signins/guided	never
 POST /agent/signins/guided/{flow}	never

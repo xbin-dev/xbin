@@ -121,7 +121,18 @@ PATCH  /term/sessions/<id>        creator or admin (on a partitioned tile
 GET    /agent/providers?cwd=<tile>
                                    authenticated. cwd is optional. the coding agents this daemon
                                    runs: [{id,name,modes:[{id,name,explicit?}],
-                                   defaultMode,login,signin?,llm?}] — with
+                                   defaultMode,login,signin?,llm?,version?,
+                                   hidden?}] — version (D339): what a new
+                                   session of it runs, as people read it (its
+                                   CLI's version: the workspace's managed
+                                   release, else the base image's —
+                                   protocol/harnesses.md), absent when
+                                   unknown; hidden (D340): the caller, a
+                                   person in their own session, doesn't want
+                                   it offered (agent/prefs
+                                   harnesses.<id>.hidden) — a launcher leaves
+                                   it out, a start that names it still works;
+                                   a row with neither is as before. With
                                    ?cwd=<tile> (one the caller can read),
                                    only the harnesses that tile's orgs and
                                    the workspace allow (D229,
@@ -641,7 +652,8 @@ What a person's agent sessions start with, kept by xbind per person
    "claude": {"mode": "acceptEdits",  //   a mode of the harness, never an explicit (bypass) one
               "model": "opus",        //   the model option's value
               "options": {"effort": "high"},   // the agent's other settings, by option id
-              "credentials": "own"}}, //   "own" | "connector"; absent: the workspace's default
+              "credentials": "own"},  //   "own" | "connector"; absent: the workspace's default
+   "gemini": {"hidden": true}},       //   not offered to me (D340): launchers leave it out
  "agentSessions": {                   // sessions your workspace agent starts on tiles
    "start": "ask",                    //   "ask" (default): it asks you first | "allow"
    "harness": "codex",                //   the coding agent they start on where the tile allows it;
@@ -660,6 +672,19 @@ What a person's agent sessions start with, kept by xbind per person
  "nudge": false}                      // whether it may send its tile agents on with xbin's presets (D334);
                                       //   absent: yes
 ```
+
+**`hidden`** (D340) is *Shown to me* off in the person's coding agents
+settings: the harness isn't offered to them — `GET /agent/providers`
+marks its row `hidden` for them, and their launchers leave it out. It is
+presentation only: a start that names it still works, and the workspace's
+bound (`GET/PUT /agents/policy`) is what keeps a harness from people. The
+default harness is never a hidden one: hiding the default clears
+`harness`, and a write that names a hidden harness as the default leaves
+none (no error: the launcher writes its last pick on every start). An
+entry that holds only `hidden` is kept; keys inside an entry that this
+xbind doesn't know (a newer xbind's) are kept as they are, as unknown
+top-level keys always were. An xbind before D340 ignores `hidden`, and
+drops it when it writes the file: the harness is offered again.
 
 **`idleCompact`** (D327) is *Summarise a conversation after it has rested*
 in the workspace agent's Preferences: the dock's choices are `"1h"`,

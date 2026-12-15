@@ -37,6 +37,7 @@ func (st *State) stepTileSandboxes() error {
 		UIDRange: st.uidRange,
 		Rootfs:   st.rootfs,
 		BxPath:   bx,
+		Harness:  st.harness, // the coding agents' managed releases in every sandbox (D339)
 		Deps:     st.tileSandboxDeps(),
 		MemTotal: hostMachine.memTotal, // nil (outside boot's tests): the host's
 		Statfs:   hostMachine.statfs,

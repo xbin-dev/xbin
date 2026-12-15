@@ -25,6 +25,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/gitauth"
 	"github.com/xbin-dev/xbin/internal/gitsrc"
+	"github.com/xbin-dev/xbin/internal/harness"
 	"github.com/xbin-dev/xbin/internal/homestore"
 	"github.com/xbin-dev/xbin/internal/imports"
 	ingressPkg "github.com/xbin-dev/xbin/internal/ingress"
@@ -137,6 +138,11 @@ type State struct {
 	// importSignIns are the sign-ins imports use (imports.go): a rescan
 	// that finds a tile deleted drops its sign-in (SweepTiles).
 	importSignIns *gitauth.Store
+	// harness is the coding agents' managed versions (harness.go, D339):
+	// built by stepHarnesses, wired into the server by stepServer, stopped
+	// at shutdown (stopHarnessKick ends its settings follower).
+	harness         *harness.Service
+	stopHarnessKick func()
 }
 
 // Step is one named stage of a boot. Steps run in list order; the order is
@@ -170,6 +176,10 @@ type Step struct {
 //     background once everything else runs; its routes are mounted.
 //   - imported-tiles last: the update service's first pass may install a
 //     version (the runner, the server and the push plane must be there).
+//   - harnesses after terminals, broker and isolation (the bx, the settings,
+//     the workspace's harness bound, the rootfs) and before tile-sandboxes
+//     and server: every sandbox the runtime starts binds the store, and the
+//     server serves its routes (D339).
 var Steps = []Step{
 	{"workspace", (*State).stepWorkspace},
 	{"privileges", (*State).stepPrivileges},
@@ -186,6 +196,7 @@ var Steps = []Step{
 	{"cgroup", (*State).stepCgroup},
 	{"limit-alerts", (*State).stepLimitAlerts},
 	{"isolation", (*State).stepIsolation},
+	{"harnesses", (*State).stepHarnesses},
 	{"vm", (*State).stepVM},
 	{"tile-sandboxes", (*State).stepTileSandboxes},
 	{"encrypted-homes", (*State).stepEncHomes},
@@ -930,6 +941,7 @@ func (st *State) stepServer() error {
 		return err
 	}
 	st.setupSignins(srv)    // people's saved coding-agent sign-ins (signins.go, D230)
+	st.setupHarness(srv)    // the coding agents' managed versions: routes, event, alert (harness.go, D339)
 	st.wireSealedDefaults() // a sealed component's slot may default to the connector (sealeddefaults.go)
 	st.Server = srv
 	return nil

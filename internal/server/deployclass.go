@@ -398,6 +398,11 @@ var routeClasses = map[string]RouteClass{
 	"GET /llm/quotas":                          PrimaryOnly,
 	"PUT /llm/quotas":                          PrimaryOnly,
 	"POST /llm/setup/dismiss":                  PrimaryOnly,
+	"GET /agent/harnesses":                     PrimaryOnly, // the coding agents' managed versions (D339)
+	"POST /agent/harnesses/check":              PrimaryOnly,
+	"POST /agent/harnesses/{id}/update":        PrimaryOnly,
+	"POST /agent/harnesses/{id}/use":           PrimaryOnly,
+	"POST /agent/harnesses/alert/dismiss":      PrimaryOnly,
 	"DELETE /push/config":                      PrimaryOnly,
 	"GET /push/devices":                        PrimaryOnly,
 	"DELETE /push/devices/{user}":              PrimaryOnly,

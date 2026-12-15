@@ -756,6 +756,11 @@ var delegateClasses = map[string]delegateRow{
 	"POST /llm/upstreams/{name}/test":          dNever(neverAdmin),
 	"POST /llm/upstreams/{name}/replay-reset":  dNever(neverAdmin),
 	"POST /llm/setup/dismiss":                  dNo(noLLM),
+	"GET /agent/harnesses":                     dNo(noNotYet), // the coding agents' managed versions (D339): a workspace admin's, in their own session
+	"POST /agent/harnesses/check":              dNever(neverAdmin),
+	"POST /agent/harnesses/{id}/update":        dNever(neverAdmin),
+	"POST /agent/harnesses/{id}/use":           dNever(neverAdmin),
+	"POST /agent/harnesses/alert/dismiss":      dNever(neverAdmin),
 	"GET /llm/v1/models":                       dNo(noLLM),
 	"POST /llm/v1/chat/completions":            dNo(noLLM),
 	"POST /llm/v1/responses":                   dNo(noLLM),

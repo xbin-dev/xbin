@@ -183,6 +183,7 @@ func (st *State) serve(ctx context.Context) error {
 		st.Term.FlushAgents()
 	}
 	st.stopImports() // imported tiles' checks and fetches end, before anything an install uses stops (imports.go)
+	st.stopHarness() // the coding agents' installs end too: what one left is cleaned at the next boot (harness.go)
 	st.stopWatch()   // then: a save's batch would otherwise rebuild what StopAll stops, or write after it
 
 	run.GoVersions.Stop()   // the D166 check's lists end with xbind; a first pass resumes on the next boot

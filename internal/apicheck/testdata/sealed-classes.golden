@@ -55,6 +55,7 @@ GET /access-matrix	handled
 GET /access-requests	no-tile
 GET /access/{user}	no-tile
 GET /agent-levels	handled
+GET /agent/harnesses	no-tile
 GET /agent/history	handled
 GET /agent/history/{id}/events	no-tile
 GET /agent/prefs	no-tile
@@ -221,6 +222,10 @@ PATCH /users/{id}	handled
 POST /access-requests	handled
 POST /access-requests/approve	handled
 POST /account/password	no-tile
+POST /agent/harnesses/alert/dismiss	no-tile
+POST /agent/harnesses/check	no-tile
+POST /agent/harnesses/{id}/update	no-tile
+POST /agent/harnesses/{id}/use	no-tile
 POST /agent/signins	no-tile
 POST /agent/signins/guided	no-tile
 POST /agent/signins/guided/{flow}	no-tile
