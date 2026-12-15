@@ -370,6 +370,9 @@ func runHarness(t *testing.T, e *csEnv, fake []byte, mode string, slow time.Dura
 				t.Logf("adapter %s through the agent: %s", h.id, r)
 			}
 		}
+		if only == "" || slices.Contains(strings.Split(only, ","), "claude") {
+			t.Run("claude/modes", func(t *testing.T) { testHarnessClaudeModes(t, e, box, turn) })
+		}
 	})
 
 	t.Run("fake", func(t *testing.T) { testHarnessFake(t, e, box, stdio, slow) })
@@ -502,6 +505,39 @@ func testHarnessAdapter(t *testing.T, e *csEnv, box agSandbox, id string, stdio 
 		t.Errorf("%s: no sign-in park and no answer: %s", id, b.String())
 	}
 	return b.String()
+}
+
+// testHarnessClaudeModes: the mode a claude conversation's adapter is in
+// once it settles (signed out: on its sign-in), for no mode named and for
+// each mode named — the agent's pick when none is (alice has no setting:
+// the hands-off auto, D312), else exactly the one named. claude-agent-acp
+// 0.117.1 opens a session in auto by itself, so a mode that is set as
+// asked is the proof; none may land in bypassPermissions unless named.
+func testHarnessClaudeModes(t *testing.T, e *csEnv, box agSandbox, turn time.Duration) {
+	for _, m := range []string{"", "default", "acceptEdits", "plan", "auto", "bypassPermissions"} {
+		want := m
+		if m == "" {
+			want = "auto"
+		}
+		h := map[string]string{"provider": "claude"}
+		if m != "" {
+			h["mode"] = m
+		}
+		var run struct{ ID int64 }
+		e.ag(t, "alice", "POST", "/ask", map[string]any{"text": "Reply with the single word: pong", "harness": h,
+			"sandbox": map[string]string{"ref": box.Ref}}, 200, &run)
+		v := e.waitView(t, "alice", run.ID, "claude in mode "+m+" settles", 3*turn, func(v hView) bool {
+			s := v.summary()
+			return s.State == "login" || s.State == "failed" || s.State == "lost" ||
+				v.Run.Status != "running" && s.State != "starting" && s.State != "working"
+		})
+		s := v.summary()
+		t.Logf("adapter claude through the agent, mode %q named: in %q (state %s)", m, s.Mode.Current, s.State)
+		if s.Mode.Current != want {
+			t.Errorf("claude with mode %q named is in %q, want %q", m, s.Mode.Current, want)
+		}
+		e.ag(t, "alice", "DELETE", fmt.Sprintf("/runs/%d", run.ID), nil, 200, nil)
+	}
 }
 
 // loginScreen opens run id's sign-in terminal (GET /runs/{id}/harness/
