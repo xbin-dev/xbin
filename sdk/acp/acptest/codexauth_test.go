@@ -7,7 +7,10 @@ import (
 	"testing"
 )
 
-// --codex-auth signs in as codex 0.156 does: no session signed out, an API
+// --codex-auth signs in as codex does (0.156, and 0.177.4 under codex-acp
+// 2.15.0 — checked: CODEX_API_KEY and OPENAI_API_KEY in its environment
+// open no session, the file removed after authenticate leaves it signed
+// in): no session signed out, an API
 // key through authenticate lands in auth.json AND in memory — removing the
 // file leaves the running agent signed in, and a fresh start reads the file.
 // The environment's CODEX_API_KEY is never read.

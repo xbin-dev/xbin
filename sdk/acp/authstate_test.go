@@ -28,7 +28,7 @@ func TestIsAuthRequired(t *testing.T) {
 
 // The vendor's refusal of a credential, as claude-agent-acp 0.81.1 answers
 // it (measured with a bogus token, 2026-11-29): -32603 with errorKind
-// authentication_failed.
+// authentication_failed. (0.117.1 answers it -32000: IsAuthRequired.)
 func TestIsAuthRefused(t *testing.T) {
 	refused := &Error{Code: CodeInternal, Message: "Internal error: Failed to authenticate. API Error: 401 OAuth access token is invalid.",
 		Data: []byte(`{"errorKind":"authentication_failed"}`)}

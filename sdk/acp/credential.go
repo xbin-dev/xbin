@@ -7,13 +7,15 @@ package acp
 //
 //   - the adapter's status probe is not believed: claude-agent-acp 0.81
 //     reports an environment token's sign-in as "none" though every turn
-//     works, so only the agent's own refusal (-32000 to a session or a
-//     prompt) marks such a session signed out (AuthState);
+//     works (0.117.1 names it, kind "account"), so only the agent's own
+//     refusal (-32000 to a session or a prompt) marks such a session
+//     signed out (AuthState);
 //   - an adapter that reads no key from its environment at start (codex's
-//     app-server; gemini with another sign-in selected) refuses its session
-//     signed out: the client then hands it the key once, through the
-//     adapter's own API-key authenticate method, and opens the session
-//     again;
+//     app-server — codex-acp 2.15.0 still answers session/new -32000
+//     signed out, and opens it once authenticate took the key; gemini
+//     with another sign-in selected) refuses its session signed out: the
+//     client then hands it the key once, through the adapter's own
+//     API-key authenticate method, and opens the session again;
 //   - the host is told of a refusal (OnRefused), to mark the credential.
 //
 // The key rides one authenticate frame's _meta and is never logged.

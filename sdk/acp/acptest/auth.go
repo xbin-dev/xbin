@@ -175,7 +175,8 @@ func (f *fake) requireLogin() *acp.Error {
 		// a token the vendor's API refuses, answered as claude-agent-acp 0.81.1
 		// answers it (measured 2026-11-29 against api.anthropic.com with a
 		// bogus token): not -32000 — the API's 401 as an internal error, with
-		// the adapter's errorKind
+		// the adapter's errorKind (0.117.1 answers -32000 instead, which
+		// "refused" plays)
 		_ = f.conn.Notify(acp.MAuthStatus, map[string]any{"authStatus": map[string]any{"kind": "none"}})
 		return &acp.Error{Code: acp.CodeInternal, Message: "Internal error: Failed to authenticate. API Error: 401 OAuth access token is invalid.",
 			Data: json.RawMessage(`{"errorKind":"authentication_failed"}`)}
@@ -226,7 +227,9 @@ func (f *fake) envToken() string {
 // probeStatus is what claude-agent-acp 0.81's `claude auth status` probe
 // pushes once a session opens while an OAuth token in the environment signs
 // Claude Code in: loggedIn but no subscription it can name, which it maps
-// to kind "none" — though every turn works (--require-login only).
+// to kind "none" — though every turn works (--require-login only). 0.117.1
+// pushes kind "account" ("Claude subscription", "OAuth token") instead; the
+// fake keeps the older adapter's word, the one a consumer must not believe.
 func (f *fake) probeStatus() {
 	if f.o.RequireLogin && f.getenv("CLAUDE_CODE_OAUTH_TOKEN") != "" {
 		_ = f.conn.Notify(acp.MAuthStatus, map[string]any{"authStatus": map[string]any{"kind": "none"}})
@@ -254,7 +257,7 @@ func (f *fake) account() string {
 	return "none"
 }
 
-// --- --codex-auth: codex 0.156's sign-in --------------------------------------
+// --- --codex-auth: codex's sign-in (0.156; 0.177.4 the same) -------------------
 
 // codexFile is codex's auth.json.
 func (f *fake) codexFile() string {

@@ -3323,10 +3323,13 @@ loop answers they are **409** `not a coding-agent conversation`.
   sign-in refused: sign in again`; the next start leaves it out until it
   is replaced (a Remember of the same name, or a new secret). A status
   update alone refuses nothing (claude-agent-acp 0.81's `claude auth
-  status` probe reports an env token's sign-in as kind `none`). A saved
+  status` probe reports an env token's sign-in as kind `none`; 0.117.1's
+  names it, kind `account`). A saved
   API key an adapter reads only through its own `authenticate` (codex-acp
-  — codex 0.156's app-server reads no key from its environment at start
-  and has no setting that keeps it out of its file store; Gemini CLI with
+  — codex's app-server reads no key from its environment at start
+  (0.156, and 0.177.4 under codex-acp 2.15.0: `CODEX_API_KEY` and
+  `OPENAI_API_KEY` open no session) and has no setting that keeps it out
+  of its file store; Gemini CLI with
   another sign-in selected) is handed to that method once when the
   adapter refuses its session signed out. **Codex writes it to its
   `${CODEX_HOME:-~/.codex}/auth.json`** (sdk/acp `Provider.AuthFile`):
@@ -3377,8 +3380,10 @@ loop answers they are **409** `not a coding-agent conversation`.
   writes into the sandbox's files isn't. Claude Code 2.1.280's
   `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` isn't used: it needs bubblewrap (the
   rootfs has none; it fails without it) and writes stub dotfiles into
-  `HOME`. Codex's own shell tool leaves out variables named `*KEY*`,
-  `*TOKEN*` and `*SECRET*` by default.
+  `HOME` — and 2.1.347's (read from its binary) also forces the
+  permission mode to `default` while it is set. Codex's own shell tool
+  leaves out variables named `*KEY*`, `*TOKEN*` and `*SECRET*` by default
+  (still the default excludes in 0.177.4's binary).
 
   **Residual risk.** A process running as the same user in the person's
   own private sandbox — anything they, or a coding agent working for

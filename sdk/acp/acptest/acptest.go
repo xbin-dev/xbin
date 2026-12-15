@@ -20,8 +20,8 @@ type Options struct {
 	Steer        bool // --steer: serve _session/steering
 	AutoMode     bool // --auto-mode: an "auto" mode that skips an edit's permission
 	RequireLogin bool // --require-login: signed in only with $HOME/.fakeacp/credentials
-	// CodexAuth (--codex-auth, with --require-login) signs in as codex 0.156
-	// does instead: signed in when ${CODEX_HOME:-$HOME/.codex}/auth.json
+	// CodexAuth (--codex-auth, with --require-login) signs in as codex does
+	// instead (0.156; 0.177.4 under codex-acp 2.15.0 the same, checked): signed in when ${CODEX_HOME:-$HOME/.codex}/auth.json
 	// held a key at start, or once authenticate gave one — written to that
 	// file and kept in memory, so deleting the file later doesn't sign the
 	// running agent out; no key read from the environment; session/new and

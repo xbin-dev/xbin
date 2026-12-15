@@ -35,6 +35,9 @@ func IsAuthRequired(err error) bool {
 // ("Failed to authenticate. API Error: 401 OAuth access token is
 // invalid."). For a host it is a sign-out like IsAuthRequired's — and,
 // while the agent holds the host's credential, that credential refused.
+// (0.117.1 answers the same refusal with -32000, IsAuthRequired, after a
+// message with the API's words — checked against a scripted Messages API
+// answering 401; this stays for a base image a tile still pins.)
 func IsAuthRefused(err error) bool {
 	var re *Error
 	if !errors.As(err, &re) || len(re.Data) == 0 {
@@ -71,7 +74,9 @@ type AuthState struct {
 // it says so — and, while a credential of the host's is in its
 // environment, the agent itself refused (a status update alone doesn't
 // count then: claude-agent-acp 0.81 reports an environment token's
-// sign-in as "none").
+// sign-in as "none"; 0.117.1 reports it as {"kind": "account", "label":
+// "Claude subscription"}, checked with CLAUDE_CODE_OAUTH_TOKEN set —
+// the rule stays for an older adapter).
 func (a AuthState) SignedOut() bool { return a.Needed && (!a.Injected || a.Refused) }
 
 // SignInHint is the one sentence that tells a person the agent is signed
