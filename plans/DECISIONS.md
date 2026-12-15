@@ -5187,11 +5187,9 @@ here: cut from the old end, never reword.
     alert raised by auto-update's failures only (an admin's own Update
     shows its failure in the section); `releases[].active` and `.previous`
     in the view; release ids `r<unix seconds>`, the next free second when
-    taken; built-in versions `""` when the base doesn't say; retirement
-    only when the base's version differs from the one `state.json` saw (an
-    admin's "use" of an older release isn't undone at every start); a tile
-    sandbox's commands take the PATH active when each starts, the sandbox
-    holding what was active at its start; the check's adapter must be a
+    taken; built-in versions `""` when the base doesn't say; (retirement:
+    see the amendment below); a tile sandbox's commands take the PATH
+    active when each starts, held by the sandbox's hold; the check's adapter must be a
     program of the release; the probe is given the PATH its programs run
     with (`--path`) and the install scripts export it themselves — a
     confined run's environment begins with confine's own PATH, which has
@@ -5226,6 +5224,65 @@ here: cut from the old end, never reword.
     gemini or opencode (their checks found updates; none was installed),
     the npm fallback without bun, VM sandboxes (no VM assets here), the
     image's manifest step (the image was not rebuilt), the UI.
+  - **Amended the same day, on review: each image runs the newer of its
+    own version and the release.** The first cut put the active releases
+    on every PATH and retired a release as soon as the current base
+    carried it. But a tile sandbox stays on the base it was built on
+    (tilesbx pinLayer; only reset or rebase moves it) and a terminal does
+    while base auto-update is off: after an upgrade every sandbox still on
+    an older image fell back to that image's old programs, and with
+    auto-update on nothing was installed for them when latest equalled the
+    new image's version. Now (internal/harness bases.go): a launch's
+    Mount/Hold is for the base it runs on — term: the base its layer
+    resolved to (spec.Lower, so the store is added once the layer is
+    claimed); tilesbx: the pinned lower, each command's PATH set when the
+    command is sent to the run; signins: the current base — and a release
+    goes on that PATH unless that base's manifest carries every package at
+    least as new (a base without one carries nothing; manifests read once
+    per path). A release retires only when the current base and every kept
+    older image carry it (layers.Kept: the stamped `<rootfs>-<version>`
+    siblings layers.GC keeps for what pins them — GC lists through it now);
+    at start and with each GC pass. The view describes the current image —
+    `active.source` is builtin when it carries the active release, which
+    stays active in state for the older images — and each harness gains
+    `olderImages` (kept older images behind what the current image runs)
+    and `updateScope` (`""` | `"all"` | `"olderImages"`, the current image
+    already running latest while an older one gets it neither built in nor
+    from the release); `update` is `updateScope != ""`, and auto-update,
+    Update and its "already what runs" shortcut agree with it. Rejected: a
+    PATH per base that keeps the global release (an older image then runs
+    an older release over a newer built-in, or a newer image an older
+    release); retiring on the current base alone (the bug).
+  - **Also on review.** Auto-update installs only the coding agents the
+    workspace shows (one switched off is checked, never installed by
+    itself; an admin's Update still installs it). Installs keep the
+    package managers' caches on disk inside the release, removed by the
+    constant script, instead of in a 3 GiB tmpfs — measured: claude's
+    cache put 1.21 GiB into RAM beside its processes' 283 MiB; now the
+    tmpfs peaks at 4 KiB for all four, the processes at 267, 251, 74 and
+    26 MiB — and, where xbind's cgroup is delegated, run in a leaf of their
+    own with memory.max 1 GiB and no memory.high (D306), as the preview's
+    cap (D234); all four installed under it. curl may not be redirected
+    off https (`--proto-redir '=https'`). The check finds the version in
+    any of a program's first eight lines with colours dropped: codex 0.177
+    warns before its version (found by the live run of all four).
+  - **Verified on review** (2026-12-15): the per-base rule (carries,
+    older, pre-release, no manifest, the cache), retirement kept back by an
+    older image and done once it is gone, the three scopes, auto-update for
+    the older image only and never for a hidden harness, the install's cap
+    (fake and real cgroup); `TestTermHarnessPerBase` (two real images: a
+    layer pinned to the older one runs the release, a session on the
+    current one runs the image's own) and `TestHarnessStorePinnedSandbox`
+    (a tile sandbox pinned across an upgrade whose image carries the
+    release keeps it; a new sandbox on the new image doesn't get it; the
+    release retires once the old image is released); the gated live run of
+    all four on the old base — install, check, switch in 2.8, 2.3, 3.0 and
+    3.2 s, 1.3 GiB, 418 MiB, 100 MiB and 262 MiB on disk, a terminal
+    running each new CLI from its release, claude's and OpenCode's adapters
+    reporting their new versions in a session (codex and gemini ask for a
+    sign-in at session/new). Found, not changed: layers.GC's os.RemoveAll
+    leaves the read-only part of a released image (383 MiB of its Go module
+    cache) after removing its stamp.
   - **Rejected.** Installing into each tile's layer (the rootfs upper):
     per-tile, lost on a base move or a reset, written where a session can
     change it after the check. Bind-mounting single releases per session
