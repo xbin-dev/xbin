@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/harness"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/sdk/acp"
 )
@@ -33,6 +34,12 @@ type Runner interface {
 
 // Confined is the Runner xbind serves with.
 type Confined struct {
+	// Harness is the coding agents' managed versions (D339): with
+	// isolation, the sign-in's CLI is looked up with the active releases
+	// first — the store bound read-only, as in every session — so it signs
+	// in with the version sessions run. nil: the image's own.
+	Harness *harness.Service
+
 	// tests: a directory bound read-only into the sandbox and put first on
 	// the CLI's lookup path (a scripted CLI). "" in service: the sandbox
 	// binds nothing at all.
@@ -103,11 +110,20 @@ func (c Confined) Start(spec acp.Signin, life time.Duration) (acp.GuidedExec, er
 			cmd.Binds = []sandbox.Bind{confine.RO(c.testBin)} // bind-ok: a test's own directory of CLI stand-ins (never set by xbind)
 		}
 	}
+	var hm harness.Mount // (the zero Mount: nothing to bind, nothing held)
+	if c.testBin == "" && confine.Isolated() {
+		if hm = c.Harness.Mount(); hm.Has() {
+			cmd.Binds = append(cmd.Binds, hm.Bind)
+			path = hm.PATH()
+		}
+	}
 	cmd.Argv = acp.MintCommand(spec, path)
 	p, err := confine.StartTTY(cmd, flowCols, flowRows)
 	if err != nil {
+		hm.Release()
 		return nil, err
 	}
+	go func() { <-p.Done(); hm.Release() }() // its releases are held while it runs
 	return newProcExec(p), nil
 }
 

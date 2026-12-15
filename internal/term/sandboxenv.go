@@ -101,7 +101,9 @@ func (m *Manager) sandboxEnv(rel string, relayNet bool, homeDir, termTok string)
 	return env
 }
 
-// sessionEnv is a sandboxed session's env: sandboxEnv, then the person's
+// sessionEnv is a sandboxed session's env: sandboxEnv (its PATH with the
+// coding agents' managed releases first while the store has active ones,
+// D339), then the person's
 // fallback EMAIL (gitIdentityEnv), with the session's XBIN_DEPLOYMENT right
 // after XBIN_COMPONENT when its target isn't the primary at session start
 // (11-contract §5), then XBIN_PARTITION on a partitioned tile
@@ -109,6 +111,11 @@ func (m *Manager) sandboxEnv(rel string, relayNet bool, homeDir, termTok string)
 // workspace has an LLM connector.
 func (m *Manager) sessionEnv(rel string, relayNet bool, homeDir, termTok string, o openOpts) []string {
 	env := m.sandboxEnv(rel, relayNet, homeDir, termTok)
+	if o.hpath != "" { // the coding agents' managed releases first (D339, harness.go): the agent host resolves the adapter on it too
+		if i := slices.Index(env, "PATH="+sandbox.RootfsPATH); i >= 0 {
+			env[i] = "PATH=" + o.hpath
+		}
+	}
 	env = append(env, gitIdentityEnv(o.homeKey, env)...) // git commits work in a sandbox: the person's fallback address
 	env = append(env, o.llmShellEnv(env)...)             // a terminal's XBIN_LLM_* with a connector configured (llmhook.go)
 	dep := append(o.deploymentEnv(), o.partitionEnv()...)

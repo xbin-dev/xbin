@@ -32,6 +32,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/fsutil"
+	"github.com/xbin-dev/xbin/internal/harness"
 	"github.com/xbin-dev/xbin/internal/layers"
 	"github.com/xbin-dev/xbin/internal/limits"
 	"github.com/xbin-dev/xbin/internal/sandbox"
@@ -180,8 +181,13 @@ type Options struct {
 	// namespace sandbox's agent.
 	Rootfs string
 	BxPath string
-	Deps   Deps
-	Now    func() time.Time // tests
+	// Harness is the coding agents' managed versions (D339,
+	// internal/harness): every sandbox gets the store read-only at
+	// /opt/xbin/harness and each command's PATH the active releases first
+	// — a definition's or a command's own PATH still wins. nil: neither.
+	Harness *harness.Service
+	Deps    Deps
+	Now     func() time.Time // tests
 	// DiskUsage measures a sandbox's state dir (nil: confine.DiskUsage, a
 	// confined du); Statfs is the workspace partition's free and total
 	// bytes (nil: statfs(2)). Tests stand in for both.
@@ -204,6 +210,7 @@ type Manager struct {
 	rootfs      string
 	baseVersion string // the rootfs's base version: a sandbox pinned to another is outdated (rebase, reset)
 	bxPath      string
+	harness     *harness.Service // the coding agents' managed versions (nil: none)
 	launcher    Launcher
 	modes       map[string]*modeOps // how each mode starts and stops (VM: WP-16)
 	net         *netState           // the relays' shared flow budget and host Deny
@@ -267,7 +274,7 @@ type Manager struct {
 // see nothing and writes are refused, so the file is never clobbered.
 func New(o Options) *Manager {
 	m := &Manager{root: o.Root, isolated: o.Isolated, uidRange: o.UIDRange, deps: o.Deps, now: o.Now,
-		rootfs: o.Rootfs, bxPath: o.BxPath, launcher: o.Deps.Launcher,
+		rootfs: o.Rootfs, bxPath: o.BxPath, harness: o.Harness, launcher: o.Deps.Launcher,
 		modes: map[string]*modeOps{ModeNamespace: nsOps, ModeVM: vmOps},
 		net:   &netState{budget: relay.NewBudget(flowBudgetSize()), listen: o.Deps.Listen},
 		live:  map[Key]map[string]*box{}, rings: map[string]*ringBudget{}, memTotal: o.MemTotal}

@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/harness"
 	"github.com/xbin-dev/xbin/internal/limits"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sandbox/agentcore"
@@ -49,10 +50,11 @@ type run struct {
 	class    EgressClass
 	pol      sandbox.EgressPolicy
 	ops      *modeOps
-	mounts   []runMount // its res mounts as bound: re-checked when the tile's hold on them changes (§5)
-	release  func()     // the book (reserve)
-	modeUndo func()     // what the mode's spec took (a VM reservation)
-	unlist   func()     // the registry row
+	mounts   []runMount    // its res mounts as bound: re-checked when the tile's hold on them changes (§5)
+	release  func()        // the book (reserve)
+	modeUndo func()        // what the mode's spec took (a VM reservation)
+	hold     *harness.Hold // the coding agents' releases it was shown at its start (D339; nil: none)
+	unlist   func()        // the registry row
 	log      *logRing
 	logMark  int64 // where its own output starts in log
 	started  time.Time
@@ -202,6 +204,7 @@ func (m *Manager) teardown(r *run) {
 			r.modeUndo()
 		}
 		r.proc.Cleanup()
+		r.hold.Release() // (nil-safe) its releases may go once nothing else holds them
 
 		r.mu.Lock()
 		asked, why, ready := r.asked, r.why, r.ready
@@ -441,6 +444,15 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 	if err != nil {
 		return err
 	}
+	// the coding agents' managed releases (D339): the store, read-only — after
+	// the definition's mounts (resMounts counts those by index) — and the
+	// releases active now, held until its teardown
+	hold := m.harness.NewHold()
+	if hb, ok := hold.Bind(); ok {
+		binds = append(binds, hb)
+		hold.Prefix()
+	}
+	undo = append(undo, hold.Release)
 	class, pol, err := m.egress(k, d.Net.Egress)
 	if err != nil {
 		return err
@@ -479,7 +491,7 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 	undo = nil // the run owns it all from here: its teardown undoes it
 	proc.Started()
 	r := &run{k: k, def: d, b: b, proc: proc, fac: fac, tunFD: -1, leaf: leaf, accel: accel, class: class, pol: pol, ops: ops, mounts: resMounts(d, binds),
-		release: release, modeUndo: modeUndo, log: b.log, logMark: logMark, started: m.now(), exited: make(chan struct{}), done: make(chan struct{})}
+		release: release, modeUndo: modeUndo, hold: hold, log: b.log, logMark: logMark, started: m.now(), exited: make(chan struct{}), done: make(chan struct{})}
 	m.mu.Lock()
 	b.run = r
 	ask := b.stopAsk // a stop over a set picked it before it had a process
