@@ -12,6 +12,10 @@
 //     holds partitions waits for them. Both off by default.
 //   - imported tiles (D289): imports — {mode, wait, every}, the update
 //     policy of every imported tile that doesn't set its own (imports.go).
+//   - coding agents: harnessAutoUpdate (D339) — xbind checks the coding
+//     agents' latest versions daily and installs a new one by itself
+//     (internal/harness). Off by default: with it off nothing is sent
+//     anywhere on xbind's own schedule.
 //
 // Each setting has a default for when its key is absent, so a missing (or
 // empty) file is every default. A write replaces only the keys it sets and
@@ -71,6 +75,10 @@ const (
 	// holding partitions takes effect only after they confirm, or 24 h
 	// after they were notified (PD-55; 06 §9).
 	KeyCredentialResetConfirm = "credentialResetConfirm"
+	// KeyHarnessAutoUpdate: xbind checks the coding agents' latest
+	// versions daily and installs and activates a new one by itself
+	// (D339, internal/harness).
+	KeyHarnessAutoUpdate = "harnessAutoUpdate"
 	// keyPoliciesSum: the SHA-256 (hex) of the data/workspace-policies.json
 	// this file holds the switches of — as last imported or written (D180).
 	keyPoliciesSum = "policiesFileSha256"
@@ -80,6 +88,7 @@ const (
 const (
 	GroupTerminals  = "terminals"
 	GroupPartitions = "partitions"
+	GroupAgents     = "agents" // coding agents (D339)
 )
 
 // PoliciesFile is the partitioned tiles' switches' file before D180, beside
@@ -94,6 +103,7 @@ type Settings struct {
 	BaseAutoUpdate         bool           `json:"baseAutoUpdate"`
 	PartitionConsent       bool           `json:"partitionConsent"`
 	CredentialResetConfirm bool           `json:"credentialResetConfirm"`
+	HarnessAutoUpdate      bool           `json:"harnessAutoUpdate"`
 	Imports                ImportDefaults `json:"imports"`
 }
 
@@ -107,6 +117,7 @@ type Patch struct {
 	BaseAutoUpdate         *bool           `json:"baseAutoUpdate"`
 	PartitionConsent       *bool           `json:"partitionConsent"`
 	CredentialResetConfirm *bool           `json:"credentialResetConfirm"`
+	HarnessAutoUpdate      *bool           `json:"harnessAutoUpdate"`
 	Imports                *ImportDefaults `json:"imports"`
 }
 
@@ -114,7 +125,7 @@ type Patch struct {
 type Setting struct {
 	Key     string // the file's and the wire's key
 	Name    string // bx's name
-	Group   string // GroupTerminals, GroupPartitions
+	Group   string // GroupTerminals, GroupPartitions, GroupAgents
 	Default bool
 	// Protection: a value that can't be read keeps the last value read, or
 	// is on (never quietly off); otherwise it reads off.
@@ -136,6 +147,8 @@ var all = []Setting{
 		val: func(s *Settings) *bool { return &s.PartitionConsent }, set: func(p *Patch) **bool { return &p.PartitionConsent }},
 	{Key: KeyCredentialResetConfirm, Name: "credential-reset-confirm", Group: GroupPartitions, Protection: true,
 		val: func(s *Settings) *bool { return &s.CredentialResetConfirm }, set: func(p *Patch) **bool { return &p.CredentialResetConfirm }},
+	{Key: KeyHarnessAutoUpdate, Name: "harness-auto-update", Group: GroupAgents,
+		val: func(s *Settings) *bool { return &s.HarnessAutoUpdate }, set: func(p *Patch) **bool { return &p.HarnessAutoUpdate }},
 }
 
 // All is every setting, in the order the console and bx show them.
@@ -260,7 +273,7 @@ func (s *Store) Load() (Settings, Problems) {
 	}
 	cur := s.resolveLocked(d)
 	if msg := fmt.Sprint(d.probs); len(d.probs) > 0 && msg != s.logged {
-		slog.Warn("workspace settings: a setting can't be read; it takes its fail-safe value (base auto-update off, a partitioned tiles' switch its last value or on, imported tiles' updates wait for a person)",
+		slog.Warn("workspace settings: a setting can't be read; it takes its fail-safe value (base auto-update off, coding agents' auto-update off, a partitioned tiles' switch its last value or on, imported tiles' updates wait for a person)",
 			"file", s.path, "problems", msg, KeyBaseAutoUpdate, cur.BaseAutoUpdate,
 			KeyPartitionConsent, cur.PartitionConsent, KeyCredentialResetConfirm, cur.CredentialResetConfirm,
 			KeyImports, cur.Imports.Mode)
@@ -272,6 +285,14 @@ func (s *Store) Load() (Settings, Problems) {
 	s.loaded = serr == nil && lerr == nil && saved && !d.imported
 	s.stamp, s.legacyStamp, s.cur, s.probs = st, lst, cur, d.probs
 	return cur, d.probs
+}
+
+// HarnessAutoUpdate is the coding agents' auto-update setting as the
+// harness store's loop reads it (D339): off while it can't be read —
+// nothing is installed, nor anything sent, on a guess.
+func (s *Store) HarnessAutoUpdate() bool {
+	st, _ := s.Load()
+	return st.HarnessAutoUpdate
 }
 
 // BaseAutoUpdate is the base auto-update setting as a session's start
