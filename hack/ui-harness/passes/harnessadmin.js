@@ -351,6 +351,10 @@ async function review(browser, dir) {
     await C.page.locator('bx-admin-harnesses bx-harness-admin tbody[data-harness]').first().waitFor({ timeout: 20000 });
     await sleep(300);
     await C.page.screenshot({ path: path.join(dir, `admin-console-tab-${THEME}-1440x900.png`) });
+    await C.ctx.route('**/vendor/harness-admin.js', (r) => r.fulfill({ status: 404, body: '' }));
+    await C.page.reload();
+    await C.page.locator('bx-admin-harnesses [data-no-harnesses]').waitFor({ timeout: 15000 }).catch(() => {});
+    await C.page.screenshot({ path: path.join(dir, `admin-console-tab-older-xbind-${THEME}-1440x900.png`) });
   } finally { await closeCtx(C.ctx, C.page); }
   log(`harnessAdmin: the review set in ${dir}`);
 }
