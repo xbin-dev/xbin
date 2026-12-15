@@ -137,15 +137,15 @@ struct AgentRequestDock: View {
                 }
             }
             if let onInstead {
-                // looks like the message box, as the web foot's: what the person does instead of deciding now (D335)
+                // what the person does instead of deciding now (D335), the web foot's words — drawn as a quiet line of
+                // text, not as a box: here the message box stays under the dock (D302), and a second field-like box
+                // above it would read as two places to type
                 Button {
                     workspace.agent.setAside(id)
                     onInstead()
                 } label: {
-                    Text(verbatim: AgentBridge.insteadLabel).font(.subheadline).foregroundStyle(XbinColor.muted)
+                    Text(verbatim: AgentBridge.insteadLabel).font(.subheadline).foregroundStyle(XbinColor.accent)
                         .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
