@@ -161,9 +161,14 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext();
+// A request that left for evil.example is recorded, then answered 204 — not
+// aborted: opened top-level the hostile page navigates ITSELF (its own tab,
+// nothing of the workspace), and an aborted navigation commits an error page
+// over it, which races its report (the fetch is dropped when it loses). A
+// 204 leaves the document where it is, so the report always arrives.
 await ctx.route('**/*', (route) => {
   const url = route.request().url();
-  if (url.includes('evil.example')) { escaped.push(url); return route.abort(); }
+  if (url.includes('evil.example')) { escaped.push(url); return route.fulfill({ status: 204 }); }
   return route.continue();
 });
 const page = await ctx.newPage();
