@@ -309,6 +309,36 @@ async function agentTab(browser) {
   check(th && th.done && th.ms >= 1000 && !(await lastThought.evaluate((el) => el.open)) && /Thought for \d+s/.test(summary),
     `the finished thought folds to its duration (${summary}, ${th && th.ms} ms)`);
 
+  // ---- a long thought: its capped box stays at its end while it streams, and where its reader put it ----
+  await fr(A.page, TILE, (f) => f.agent().send('think long and hard'));
+  const box = A.page.locator(`${agentSel} details.bxc-thought[open] .bxc-md`).last();
+  const boxAt = () => box.evaluate((el) => ({ top: Math.round(el.scrollTop), gap: Math.round(el.scrollHeight - el.scrollTop - el.clientHeight), over: Math.round(el.scrollHeight - el.clientHeight), h: el.scrollHeight }));
+  const boxWhen = async (ok, label) => {
+    for (let i = 0, at; i < 300; i++) {
+      at = await boxAt().catch(() => null); // (gone: the thought folded — the turn ended before this was seen)
+      if (!at) break;
+      if (ok(at)) return at;
+      await A.page.waitForTimeout(50);
+    }
+    throw new Error(`the long thought: ${label} never seen`);
+  };
+  await box.waitFor({ timeout: 15000 });
+  const full = await boxWhen((at) => at.over > 60, 'longer than its box');
+  const later = await boxWhen((at) => at.h > full.h + 40, 'more of it');
+  check(full.gap <= 4 && later.gap <= 4, `a streaming thought's box stays at its end as the text arrives (${JSON.stringify(full)} then ${JSON.stringify(later)})`);
+  // its reader scrolls up in it: it stays where they put it while more arrives
+  await box.hover();
+  await A.page.mouse.wheel(0, -150);
+  const left = await boxWhen((at) => at.gap > 40, 'scrolled up by the wheel');
+  const grown = await boxWhen((at) => at.h > left.h + 40, 'more of it after the wheel');
+  check(Math.abs(grown.top - left.top) <= 2 && grown.gap > left.gap, `scrolled up by its reader, it stays there while more arrives (${JSON.stringify(left)} then ${JSON.stringify(grown)})`);
+  // …and back at its end, it follows again
+  await box.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const back = await boxWhen((at) => at.h > grown.h + 40, 'more of it after the reader came back');
+  check(back.gap <= 4, `back at its end, it follows again (${JSON.stringify(back)})`);
+  await fr(A.page, TILE, (f) => f.agent().cancel()); // (seen enough: the scripted thought would go on for 20 s)
+  await waitFor(A.page, (t) => t.frameFor('apps/crawler')?.testApi().agent()?.status === 'idle', null, { timeout: 15000, label: 'idle after the long thought' });
+
   // ---- a shell write: a readable headline, the output, the real diff ----
   await fr(A.page, TILE, (f, t, stamp) => f.agent().send(`run: echo hello-${stamp} | tee made-by-agent.txt`), Date.now());
   await waitFor(A.page, (t) => (t.frameFor('apps/crawler')?.testApi().agent()?.blocks || []).some((b) => b.kind === 'changes' && b.files.includes('made-by-agent.txt')), null, { timeout: 20000, label: "the turn's changed files" });

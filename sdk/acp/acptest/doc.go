@@ -82,6 +82,9 @@
 //	            call and its text; then the Task completes with its answer
 //	think…      (a prefix) six agent_thought_chunks 300 ms apart, then a chunk
 //	            "thought it through"
+//	think long… (a prefix) a long thought: 200 agent_thought_chunks, a paragraph
+//	            each, 100 ms apart (cancel ends it), then a chunk "thought
+//	            long about it"
 //	plan…       (a prefix) Claude's plan approval: an ExitPlanMode tool_call
 //	            (kind switch_mode, the plan as text content + rawInput.plan) and
 //	            a request_permission with its mode options (two allow_always)
