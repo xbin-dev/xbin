@@ -43,8 +43,9 @@ const { fakeDelegation } = require('./agentchrome');
 const WIN = 'bx-shell bx-settings';
 const CHIP = 'bx-shell .top button.chip.settings';
 const ITEM = (id) => `${WIN} nav button.item[data-id="${id}"]`;
-const OWN = ['sign-ins', 'admin-console']; // xbind's own sections here (no workspace agent in the seed)
-const YOU = ['appearance', 'account', 'devices', 'sign-ins', 'notifications', 'screen'];
+const OWN = ['coding-agents', 'sign-ins', 'workspace-coding-agents', 'admin-console']; // xbind's own sections here (no workspace agent in the seed)
+const YOU = ['appearance', 'account', 'devices', 'coding-agents', 'sign-ins', 'notifications', 'screen'];
+const WORKSPACE = ['workspace-coding-agents', 'admin-console'];
 
 const tw = (page, fn, arg) => sh(page, (t, a) => new Function('w', 'arg', `return (${a.f})(w, arg)`)(t.settingsWindow(), a.arg), { f: fn.toString(), arg: arg ?? null });
 const sections = (page) => tw(page, (w) => w.sections());
@@ -100,9 +101,9 @@ async function desktop(browser, check) {
     check(f0.inWindow && f0.type === 'search', `the filter has the keyboard (${f0.path})`);
     const secs = await sections(page);
     check(JSON.stringify(secs.filter((s) => s.group === 'you').map((s) => s.id)) === JSON.stringify(YOU)
-      && JSON.stringify(secs.filter((s) => s.group === 'workspace').map((s) => s.id)) === JSON.stringify(['admin-console'])
+      && JSON.stringify(secs.filter((s) => s.group === 'workspace').map((s) => s.id)) === JSON.stringify(WORKSPACE)
       && secs.filter((s) => s.own).map((s) => s.id).join() === OWN.join(),
-    `You: ${YOU.join(', ')}; Workspace: admin-console; xbind's own: ${OWN.join(', ')} (${JSON.stringify(secs.map((s) => `${s.group}:${s.id}`))})`);
+    `You: ${YOU.join(', ')}; Workspace: ${WORKSPACE.join(', ')}; xbind's own: ${OWN.join(', ')} (${JSON.stringify(secs.map((s) => `${s.group}:${s.id}`))})`);
     const groups = await page.locator(`${WIN} nav h2`).allInnerTexts();
     check(JSON.stringify(groups.map((g) => g.trim().toLowerCase())) === '["you","workspace"]', `the navigation's groups (${JSON.stringify(groups)})`);
     check(await current(page) === 'appearance' && await page.locator(ITEM('appearance')).getAttribute('aria-current') === 'page', 'a first opening shows the first section');
@@ -206,7 +207,7 @@ async function desktop(browser, check) {
     const litColor = await page.locator(ITEM('appearance')).evaluate((b) => getComputedStyle(b).color);
     const rows = await page.locator(`${WIN} .sec[data-sec="appearance"] .bxs-row:not([data-bxs-hide])`).evaluateAll((rs) => rs.map((r) => r.dataset.setting));
     check(dimColor && dimColor !== litColor, `a dimmed section is drawn dimmer (${dimColor} vs ${litColor})`);
-    check(hits && hits.appearance === 1 && JSON.stringify(dims) === JSON.stringify(YOU.filter((x) => x !== 'appearance').concat('admin-console'))
+    check(hits && hits.appearance === 1 && JSON.stringify(dims) === JSON.stringify(YOU.filter((x) => x !== 'appearance').concat(WORKSPACE))
       && JSON.stringify(rows) === '["density"]' && await page.locator(`${WIN} .sec[data-sec="account"]`).isHidden(),
     `"density": Appearance's Density row alone, every other section dimmed and hidden (${JSON.stringify(hits)}; dimmed ${dims}; rows ${rows})`);
     await shot(page, 'settings-window-filter', { fullPage: false });
@@ -438,7 +439,7 @@ async function stage(browser) {
 async function reviewShots(browser, dir) {
   fs.mkdirSync(dir, { recursive: true });
   const unstage = await stage(browser);
-  const ALL = ['appearance', 'account', 'devices', 'sign-ins', 'workspace-agent', 'notifications', 'screen', 'admin-console'];
+  const ALL = ['appearance', 'account', 'devices', 'coding-agents', 'sign-ins', 'workspace-agent', 'notifications', 'screen', 'workspace-coding-agents', 'admin-console'];
   const one = async ({ w, h, scheme, density, tag, list = ALL, filter = '', fb = false, mobile = false }) => {
     const A = await login(browser, 'admin', 'admin', { viewport: { width: w, height: h }, colorScheme: scheme, ...(mobile ? { hasTouch: true, isMobile: true } : {}) });
     try {
