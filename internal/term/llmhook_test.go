@@ -967,14 +967,25 @@ func TestLLMModelOff(t *testing.T) {
 	if v, off := st(oc, model("xbin/up/m1")).llmModelOff(); off {
 		t.Errorf("on the connector's model: off %q", v)
 	}
-	if v, off := st(oc, model("other/m1")).llmModelOff(); !off || v != "other/m1" {
+	if v, off := st(oc, model("other/m1")).llmModelOff(); !off || v != `"other/m1"` {
 		t.Errorf("on another provider's model: %q %v", v, off)
 	}
-	if v, off := st(oc, model("up/m1")).llmModelOff(); !off || v != "up/m1" {
+	if v, off := st(oc, model("up/m1")).llmModelOff(); !off || v != `"up/m1"` {
 		t.Errorf("a model of the same id under another provider: %q %v", v, off)
 	}
 	if _, off := st(oc).llmModelOff(); !off {
 		t.Error("no model option at all: not judged off (fail closed)")
+	}
+	// on the connector's model, but another provider's is offered beside it:
+	// that provider is enabled, and a mode or subagent of the tile's can name it
+	offers := model("xbin/up/m1")
+	offers.Options = []sdkacp.ConfigValue{{Value: "xbin/up/m1"}, {Value: "xbin/up/m2"}}
+	if v, off := st(oc, offers).llmModelOff(); off {
+		t.Errorf("only the connector's models offered: off %q", v)
+	}
+	offers.Options = append(offers.Options, sdkacp.ConfigValue{Value: "opencode/big-pickle"})
+	if v, off := st(oc, offers).llmModelOff(); !off || !strings.HasPrefix(v, `"opencode/big-pickle" `) {
+		t.Errorf("another provider's model offered beside the connector's: %q %v", v, off)
 	}
 	if v, off := st(codex, model("gpt-x")).llmModelOff(); off {
 		t.Errorf("codex (its variables replace its providers): off %q", v)

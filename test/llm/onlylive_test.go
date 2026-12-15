@@ -263,7 +263,7 @@ func TestConnectorOnlyLive(t *testing.T) {
 			for _, e := range f.Events() {
 				var d struct{ Text, Status string }
 				_ = json.Unmarshal(e.Data, &d)
-				if e.Type == "notice" && strings.Contains(d.Text, "which is not one of its models") {
+				if e.Type == "notice" && strings.Contains(d.Text, "a model that is not one of its models") {
 					said = d.Text
 				}
 				if e.Type == "status" && (d.Status == "idle" || d.Status == "exited" || d.Status == "error") {

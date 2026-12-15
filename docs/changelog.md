@@ -34,8 +34,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   configuration xbind gives it, so a tile's `opencode.json` could leave a
   session under a "private models only" rule on another provider's model
   (seen live: OpenCode's own hosted free model). xbind now checks the
-  model the session opened on and ends it, naming that model, before any
-  prompt; without such a file nothing changes.
+  model the session opened on, and every model it offers beside it —
+  another provider's model in that list means another provider is
+  enabled, which an agent of the tile's own could name — and ends the
+  session, naming that model, before any prompt; without such a file
+  nothing changes.
 - agent sessions: **OpenCode 2.5.1.** It starts no package install of
   its own (the agent host's marking from D306 stays for older base
   images; 2.5.1 leaves it alone). It reads and writes outside the tile

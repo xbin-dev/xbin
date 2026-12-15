@@ -708,9 +708,11 @@ offered, and the one it starts on, are the allowed ones.
   `disabled_providers` itself: OpenCode 2.5.1 ranks a file's lists (the
   person's global `opencode.json`, a tile's) above the inline one
   (1.18.32 didn't), and could then open the session on another provider's
-  model. So the model an OpenCode session opens on is checked too: one
-  that isn't the connector's ends the session, with the model named in
-  its transcript, before any prompt. Codex's session config names the
+  model. So the model an OpenCode session opens on is checked too, with
+  every model it offers beside it (another provider's model in that list
+  means another provider is enabled, and an agent defined in the tile
+  could name it): one that isn't the connector's ends the session, with
+  the model named in its transcript, before any prompt. Codex's session config names the
   connector as its model provider, over whatever `~/.codex/config.toml`
   or a project's names (this holds whenever the connector serves Codex,
   rule or not; checked again with codex-acp 2.15.0);

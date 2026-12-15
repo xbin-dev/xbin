@@ -47,6 +47,7 @@ import (
 	"log/slog"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -658,7 +659,7 @@ func (s *Session) llmHeld(m *Manager) error {
 		return err
 	}
 	if v, off := st.llmModelOff(); off {
-		err := st.llm.errOnly(fmt.Sprintf("its agent started on %q, which is not one of its models", v))
+		err := st.llm.errOnly("its agent started with a model that is not one of its models: " + v)
 		s.llmEnd(m, err)
 		return err
 	}
@@ -673,7 +674,10 @@ func (s *Session) llmHeld(m *Manager) error {
 // disabled_providers in a config file — the person's global one, a tile's
 // opencode.json — above that inline config (1.18.32 didn't): such a file
 // can leave the session on another provider's model, an address of its
-// own included. So the model the agent reports is checked once it opened.
+// own included. So the model the agent reports is checked once it opened —
+// and every model it OFFERS with it: another provider's model in that list
+// means another provider is enabled, and an agent of the tile's own (a
+// mode, a subagent) can name its model without the session's ever changing.
 func (st *agentState) llmModelOff() (string, bool) {
 	k := st.provider.Connector
 	if k == nil || !k.Additive || k.ModelPrefix == "" {
@@ -686,7 +690,12 @@ func (st *agentState) llmModelOff() (string, bool) {
 	for _, o := range sv.State().Options {
 		if o.ID == k.ModelOption || o.Category == "model" {
 			if !k.AllowsOption(o.ID, "model", o.CurrentValue, st.llm.offer.Models) {
-				return o.CurrentValue, true
+				return strconv.Quote(o.CurrentValue), true
+			}
+			for _, v := range o.Options { // (by the prefix: the connector's are named with it, nothing else is)
+				if !strings.HasPrefix(v.Value, k.ModelPrefix) {
+					return strconv.Quote(v.Value) + " (offered beside its own)", true
+				}
 			}
 			return "", false
 		}
