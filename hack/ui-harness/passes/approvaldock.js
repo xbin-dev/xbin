@@ -20,7 +20,8 @@
 // expands goes to the foot's heading, and Enter and Space through the
 // arming window and after allow nothing (S4); a draft keeps it a strip
 // (S5); "Or tell your agent what to do instead…" sets it aside with the
-// caret in the page's composer, and declines nothing (S7); deciding one
+// caret in the page's composer, and declines nothing (S7) — the page hears
+// `instead` (D335), a decision that hands the caret back is no such word; deciding one
 // expands the next; a plan applies with one armed click from the foot and
 // its created tile is handed to the shell (D281), through the same
 // component's calls (S6); the page's "show it" (xbin:agent-open-request)
@@ -36,7 +37,11 @@
 // its card at the tail; at the turn's end the foot expands, the page's
 // composer is gone, the card sits after the agent's last words; Enter and
 // Space allow nothing; Allow answers after the window and the tile is
-// written; a second request set aside, a message sent: it still waits.
+// written; a second request: "Or tell your agent what to do instead…", the
+// box says what sending does, a message sent — the request is withdrawn at
+// xbind before the turn, the foot is gone, and the card says the person
+// told their agent what to do instead (D335, amending S7). Screenshots of
+// the armed box and the card after, both themes.
 const path = require('path');
 const { URL, OUT, fs, sleep, login, shot, checker, log } = require('../lib');
 const { fakeDelegation } = require('./agentchrome');
@@ -188,6 +193,8 @@ async function fake(browser, check, width) {
     await waitState(page, 'strip');
     await f.waitForFunction(() => window.got.some((m) => m.expanded === false && m.focus === true) && document.activeElement && document.activeElement.id === 'ta', null, { timeout: 5000 }).catch(() => {});
     check(await f.evaluate(() => document.activeElement && document.activeElement.id === 'ta') && await composeShown(), `${tag} "Or tell your agent what to do instead…": a strip again, the page's composer back with the caret in it`);
+    const told = (await got()).filter((m) => m.focus).pop();
+    check(!!told && told.instead === true && told.expanded === false, `${tag} …and the page hears that the person chose to write instead (xbin:agent-docked {focus, instead}, D335): its next message takes what waits' place (${JSON.stringify(told)})`);
     check(sent(/deny$|approve$|reject$/).length === 0 && state(A) === 'pending', `${tag} S7: setting it aside decides nothing — it still waits (${JSON.stringify(S.sent.map((c) => c.p))})`);
 
     // ---- S4: focus in the page's composer when the turn ends: it goes to the foot's heading; Enter and Space allow nothing ----
@@ -240,6 +247,9 @@ async function fake(browser, check, width) {
       `${tag} one armed click applies the plan from the foot (its ticked line), and the tile it created is handed on (D281: bx-agent-created ${JSON.stringify(created)}; sent ${JSON.stringify(sent(new RegExp(`${P}/approve$`)).map((c) => c.body.items))})`);
     await waitState(page, 'strip');
     check(await inShadow(page, FOOT, (el) => el.item && el.item.id) === A, `${tag} …then the one set aside earlier, a strip: it still waits`);
+    await f.waitForFunction((n) => window.got.length > n, (await got()).length - 1, { timeout: 3000 }).catch(() => {});
+    const handed = (await got()).filter((m) => m.focus).pop();
+    check(!!handed && handed !== told && !handed.instead, `${tag} …a decision that hands the caret back to the composer says no "instead": only the person's choice does (D335; ${JSON.stringify((await got()).slice(-3))})`);
 
     // ---- a draft keeps it a strip (S5) ----
     await say({ ids: [A, C], busy: false, draft: true });
@@ -357,11 +367,24 @@ async function real(browser, check, skip) {
     await f.waitForFunction(() => { const c = document.querySelector('.wsp-compose'); return c && !c.hidden && document.activeElement && document.activeElement.closest('bx-chat-composer'); }, null, { timeout: 8000 });
     check(await footState(page) === 'strip', `[real] "Or tell your agent what to do instead…": the caret in the page's composer, the approval a strip`);
     const said = await f.$$eval('.wsp-main .bxc-row[data-kind="assistant"]', (els) => els.length);
+    const armed = { ph: await f.$eval(R.TA, (t) => t.placeholder).catch(() => ''), ids: await f.evaluate(() => globalThis.wsAgentPage.testApi().instead).catch(() => null) };
+    check(armed.ph === 'Say what to do instead — sending withdraws what waits' && JSON.stringify(armed.ids) === JSON.stringify([req2 && req2.id]),
+      `[real] …the page is armed with what waits here, and its box says what sending does (D335: ${JSON.stringify(armed)})`);
+    await keep(page, 'approval-dock-real-instead');
     await f.fill(R.TA, 'Never mind that one for now.');
     await f.press(R.TA, 'Enter');
     await f.waitForFunction((n) => document.querySelectorAll('.wsp-main .bxc-row[data-kind="assistant"]').length > n && !document.querySelector('bx-chat-composer[busy]'), said, { timeout: 60000 });
-    await sleep(800);
-    check(req2 && (await pending()).some((r) => r.id === req2.id) && await footState(page) === 'strip', `[real] S7: a message sent decides nothing — the request still waits, a strip`);
+    // D335 (amends S7): the message written instead of deciding takes the request's place — withdrawn at xbind before the turn
+    const gone = await R.until(async () => !(await pending()).some((r) => r.id === req2.id), 'the request is withdrawn', 15000).then(() => true, () => false);
+    const xr = ((await call('GET', `/delegate/requests/${req2.id}`)).data || {});
+    await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'), null, { timeout: 15000 }).catch(() => {});
+    check(gone && xr.state === 'withdrawn' && await footState(page) === null, `[real] D335: the message sent after "tell your agent what to do instead" withdraws what waited — xbind says ${xr.state}, the foot is gone (${await footState(page)})`);
+    const card = await f.waitForFunction((id) => { const c = document.querySelector(`.wsc-req[data-ref="${id}"]`); return c && /Withdrawn: you told your agent what to do instead/.test(c.textContent) ? c.textContent.replace(/\s+/g, ' ').trim() : false; }, req2.id, { timeout: 15000 })
+      .then((h) => h.jsonValue(), () => f.$eval(`.wsc-req[data-ref="${req2.id}"]`, (c) => c.textContent.replace(/\s+/g, ' ').trim()).catch(() => '(no card)'));
+    check(/Withdrawn: you told your agent what to do instead/.test(card) && !/Withdrawn by the agent/.test(card), `[real] …its card in the conversation says why, in plain words (${card})`);
+    const after2 = { ids: await f.evaluate(() => globalThis.wsAgentPage.testApi().instead).catch(() => null), ph: await f.$eval(R.TA, (t) => t.placeholder).catch(() => '') };
+    check(Array.isArray(after2.ids) && after2.ids.length === 0 && after2.ph !== armed.ph, `[real] …and the page is disarmed: the next message takes nothing's place (${JSON.stringify(after2)})`);
+    await keep(page, 'approval-dock-real-withdrawn');
   } finally {
     await R.nothingWaits(call).catch(() => {});
     await ctx.close();

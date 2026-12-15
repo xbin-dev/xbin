@@ -34,6 +34,11 @@ test('xbin:agent-waits: ids, and two booleans — all of it well-formed or none 
   assert.deepEqual(W.dockedMessage(true), { type: 'xbin:agent-docked', expanded: true });
   assert.deepEqual(W.dockedMessage(false, true), { type: 'xbin:agent-docked', expanded: false, focus: true });
   assert.deepEqual(W.dockedMessage('yes'), { type: 'xbin:agent-docked', expanded: true });
+  // "Or tell your agent what to do instead…" (D335): the caret, and that the next message takes what waits' place —
+  // said only with the caret's hand-over, never over an expanded approval
+  assert.deepEqual(W.dockedMessage(false, true, true), { type: 'xbin:agent-docked', expanded: false, focus: true, instead: true });
+  assert.deepEqual(W.dockedMessage(false, false, true), { type: 'xbin:agent-docked', expanded: false });
+  assert.deepEqual(W.dockedMessage(true, true, true), { type: 'xbin:agent-docked', expanded: true, focus: true });
 });
 
 test('the foot shows only what xbind lists as waiting for the person, as xbind names it, in the page\'s order (S2)', () => {

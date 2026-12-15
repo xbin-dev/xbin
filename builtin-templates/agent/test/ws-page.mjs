@@ -133,10 +133,11 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   ok('…said once to a screen reader', /Rebuild the order links.*Allowed once by you/.test(await page.evaluate(() => window.wsAgentPage.testApi().said)), await page.evaluate(() => window.wsAgentPage.testApi().said));
   await page.evaluate(() => { Object.assign(window.__seed.cards[1].requests.find((x) => x.id === 12), { grant: 'tile', grantUntilMs: 0 }); window.__push({ type: 'run', run: 1, data: { id: 1 } }); });
   ok('a standing approval says how wide: every change to the tile', await until(async () => (await text(page, '.wsc-req[data-req="12"]')).includes('Allowed every change to Invoices, by you')));
-  // denied, expired, withdrawn
-  for (const [state, words] of [['denied', 'Denied by you'], ['expired', 'Expired — not approved within 24 hours.'], ['withdrawn', 'Withdrawn by the agent']]) {
-    await page.evaluate((st) => { window.__seed.cards[1].requests.find((x) => x.id === 12).state = st; window.__push({ type: 'run', run: 1, data: { id: 1 } }); }, state);
-    ok(`settled ${state}: "${words}"`, await until(async () => (await text(page, '.wsc-req[data-req="12"]')).includes(words)));
+  // denied, expired, withdrawn — by the agent, or because its person wrote instead of deciding it (D335)
+  for (const [state, by, words] of [['denied', 'person', 'Denied by you'], ['expired', 'xbin', 'Expired — not approved within 24 hours.'], ['withdrawn', 'agent', 'Withdrawn by the agent'],
+    ['withdrawn', 'person', 'Withdrawn: you told your agent what to do instead']]) {
+    await page.evaluate(([st, who]) => { Object.assign(window.__seed.cards[1].requests.find((x) => x.id === 12), { state: st, by: who }); window.__push({ type: 'run', run: 1, data: { id: 1 } }); }, [state, by]);
+    ok(`settled ${state} (by ${by}): "${words}"`, await until(async () => (await text(page, '.wsc-req[data-req="12"]')).includes(words)));
   }
   ok('NO GRANT on the page, after it all', (await grants(page)).length === 0);
   ok('no page errors (conversation)', errors.length === 0, errors.join(' | '));
@@ -180,6 +181,18 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   await asChrome({ type: 'xbin:agent-docked', expanded: false, focus: true });
   ok('set aside to write: the composer is back, the caret in it', await until(async () => !(await page.$('.wsp-compose[hidden]')) && await page.evaluate(() => !!document.activeElement && !!document.activeElement.closest('bx-chat-composer'))));
   ok('…its placeholder offers the other way forward while something waits', (await page.$eval('bx-chat-composer textarea', (t) => t.placeholder)) === 'Or ask for something else…');
+  ok('…not armed by it: only "tell your agent what to do instead" makes a message take what waits\' place (D335)', (await page.evaluate(() => window.wsAgentPage.testApi().instead)).length === 0);
+  // D335: "Or tell your agent what to do instead…" — armed with what waits here; the placeholder says what sending does
+  const armed = () => page.evaluate(() => window.wsAgentPage.testApi().instead.join());
+  const ph = () => page.$eval('bx-chat-composer textarea', (t) => t.placeholder);
+  await asChrome({ type: 'xbin:agent-docked', expanded: false, focus: true, instead: true });
+  ok('"tell your agent what to do instead" (D335): armed with what waits here, oldest first', await until(async () => (await armed()) === [REF, PLAN].join()), await armed());
+  ok('…the placeholder says what sending does', (await ph()) === 'Say what to do instead — sending withdraws what waits', await ph());
+  ok('…the caret in the box', await page.evaluate(() => !!document.activeElement && !!document.activeElement.closest('bx-chat-composer')));
+  await asChrome({ type: 'xbin:agent-docked', expanded: true });
+  ok('the chrome shows an approval again: disarmed', await until(async () => (await armed()) === '') && (await page.evaluate(() => window.wsAgentPage.testApi().docked)));
+  await asChrome({ type: 'xbin:agent-docked', expanded: false, focus: true, instead: true });
+  ok('…and armed again by the person\'s choice', await until(async () => (await armed()) === [REF, PLAN].join()));
   // what the chrome says is taken from the framing window alone, and strictly
   await page.evaluate(() => new Promise((r) => { const f = document.createElement('iframe'); f.srcdoc = '<script>parent.postMessage({type:"xbin:agent-docked",expanded:true},"*")<\/script>'; f.onload = () => setTimeout(r, 100); document.body.append(f); }));
   await asChrome({ type: 'xbin:agent-docked', expanded: 'yes' });
@@ -194,6 +207,10 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   await page.fill('bx-chat-composer textarea', 'Do the other thing first.');
   await page.press('bx-chat-composer textarea', 'Enter');
   ok('a message sent: the turn is said running at once (busy), the draft gone', await until(async () => { const m = await last(); return m && m.busy === true && m.draft === false; }), JSON.stringify(await last()));
+  const sent = await calls(page, 'POST', /\/message$/);
+  const sentBody = sent.length ? JSON.parse(sent[sent.length - 1].body) : {};
+  ok('…it carries what it takes the place of: xbind\'s ids, as `instead` (D335)', sentBody.text === 'Do the other thing first.' && JSON.stringify(sentBody.instead) === JSON.stringify([REF, PLAN]), JSON.stringify(sentBody));
+  ok('…and disarms: the next message takes nothing\'s place', (await armed()) === '' && (await ph()) !== 'Say what to do instead — sending withdraws what waits');
   ok('…and nothing of it ever says more than ids and two booleans', (await waits()).every((m) => JSON.stringify(Object.keys(m).sort()) === '["busy","draft","ids","type"]'));
   ok('NO GRANT on the page (D302)', (await grants(page)).length === 0, (await grants(page)).join(', '));
   ok('no page errors (D302)', errors.length === 0, errors.join(' | '));

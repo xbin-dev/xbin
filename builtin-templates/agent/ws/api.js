@@ -51,7 +51,9 @@ export const ws = {
   putPrefs: (body) => call('/ws/prefs', { method: 'PUT', body }),
   // the conversation (the template's run routes, open in workspace mode)
   // context: what the person attached ({tile} | {screen}); the backend resolves it and answers it back on the message
-  send: (run, text, clientId, context) => call(`/runs/${run}/message`, { method: 'POST', body: { text, ...(clientId ? { clientId } : {}), ...(context ? { context } : {}) } }),
+  // instead: xbind's ids of what waited when the person chose to write instead of deciding (D335)
+  send: (run, text, clientId, context, instead) => call(`/runs/${run}/message`, { method: 'POST',
+    body: { text, ...(clientId ? { clientId } : {}), ...(context ? { context } : {}), ...(instead && instead.length ? { instead } : {}) } }),
   stop: (run) => call(`/runs/${run}/interrupt`, { method: 'POST', body: {} }),
   // /compact (D316): earlier turns summarised now — 202 {queued} while a turn runs (it waits for the turn's end)
   compact: (run) => call(`/runs/${run}/compact`, { method: 'POST', body: {} }),

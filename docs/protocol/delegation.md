@@ -3282,8 +3282,13 @@ chrome's card — no data: the page reads `GET /delegate/start-defaults`
 again —, `{type: "xbin:agent-docked", expanded}` once the frame has
 loaded and whenever its foot starts or stops showing an approval in the
 composer's place (the page hides its composer meanwhile and says what
-waits again; `focus: true` when the person set it aside to write: the
-composer takes the caret), and `{type: "xbin:agent-context", tile}`
+waits again; `focus: true` when the composer takes the caret — after a
+decision with nothing next, or when the person set it aside to write; and
+`instead: true` with it in that last case only, "Or tell your agent what
+to do instead…" (D335): the page sends its next message with the ids that
+waited then, and the agent withdraws them before that turn — any other
+`xbin:agent-docked` disarms that; an older page ignores the field), and
+`{type: "xbin:agent-context", tile}`
 or `{…, screen}` when the dock was opened about a tile or a screen — once
 the frame has loaded, and when it changes. A shell opens it about a tile
 from the chip (the window in front) and from a tile's menu, **Ask my agent
