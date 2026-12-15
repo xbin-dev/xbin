@@ -2902,10 +2902,10 @@ binding its person can apply themselves waits (below).
   "apps/bot declares crm already: "provides" is for a slot still to be
   declared, bound ahead to a provider a tile agent of this plan is still
   to build — leave it out, and the slot is bound to what apps/crm
-  provides" — nor does any other binding (""provides" says what a tile
+  provides" — nor does any other binding (`"provides" says what a tile
   this plan's tile agent builds is to provide: it goes on a binding that
   waits for that tile — after the agent.start lines in both of its tiles.
-  Leave it out to bind what stands"); `binding.remove` and a `provides`
+  Leave it out to bind what stands`); `binding.remove` and a `provides`
   of no `service`, of another shape, or whose names aren't names are 400.
   An agent template from before `provides` never sends it: its lines are
   described as they were.
