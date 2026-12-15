@@ -182,21 +182,6 @@ RUN case "$(dpkg --print-architecture)" in amd64) oa=x64-baseline ;; arm64) oa=a
        | tar -xz -C /usr/local/bin opencode \
     && chmod 755 /usr/local/bin/opencode || true
 
-# The coding agents' package versions this image carries, one "<package>
-# <version>" line each (D339): xbind reads them as each harness's built-in
-# versions (internal/harness, /etc/xbin-harness-versions) — what an update
-# is newer than, and what retires an installed release after an upgrade.
-# From the ARGs above; a step of its own, so bumping a pin touches only its
-# ARG line.
-RUN printf '%s %s\n' \
-      @anthropic-ai/claude-code "${CLAUDE_CODE_VERSION}" \
-      @openai/codex "${CODEX_VERSION}" \
-      @agentclientprotocol/claude-agent-acp "${CLAUDE_ACP_VERSION}" \
-      @agentclientprotocol/codex-acp "${CODEX_ACP_VERSION}" \
-      @google/gemini-cli "${GEMINI_CLI_VERSION}" \
-      anomalyco/opencode "${OPENCODE_VERSION}" \
-    > /etc/xbin-harness-versions
-
 # Go dev tools every Go agent installs, into a system GOBIN on PATH (each
 # terminal has its own GOPATH, so a plain `go install` wouldn't be shared).
 RUN GOBIN=/usr/local/bin GOFLAGS=-mod=mod go install golang.org/x/tools/gopls@latest || true \
@@ -277,6 +262,29 @@ RUN set -- node bun go claude codex opencode claude-agent-acp codex-acp gemini p
       fi; \
     done; \
     [ $ok = 1 ] && echo ">> rootfs tool inventory complete: $*" || echo ">> rootfs built WITH MISSING TOOLS (see above)"
+
+# The coding agents' package versions this image carries, one "<package>
+# <version>" line each (D339): xbind reads them as each harness's built-in
+# versions (internal/harness, /etc/xbin-harness-versions) — what an update
+# is newer than, and what an installed release is compared with on every
+# image a sandbox still runs on. From the ARGs above (still in scope: the
+# same stage), a line only for a package whose program is on PATH: the
+# install steps are best-effort, and a program that didn't land has no
+# built-in version — xbind then offers the latest as an update, which
+# mends it. Down here, beside the inventory, so that bumping a pin rebuilds
+# from its own step on and this one costs nothing.
+RUN : > /etc/xbin-harness-versions; \
+    set -- claude "@anthropic-ai/claude-code" "${CLAUDE_CODE_VERSION}" \
+           codex "@openai/codex" "${CODEX_VERSION}" \
+           claude-agent-acp "@agentclientprotocol/claude-agent-acp" "${CLAUDE_ACP_VERSION}" \
+           codex-acp "@agentclientprotocol/codex-acp" "${CODEX_ACP_VERSION}" \
+           gemini "@google/gemini-cli" "${GEMINI_CLI_VERSION}" \
+           opencode "anomalyco/opencode" "${OPENCODE_VERSION}"; \
+    while [ $# -ge 3 ]; do \
+      if command -v "$1" >/dev/null 2>&1; then printf '%s %s\n' "$2" "$3" >> /etc/xbin-harness-versions; fi; \
+      shift 3; \
+    done; \
+    echo ">> coding agents carried:"; cat /etc/xbin-harness-versions
 
 # The special modes this image sets (setuid, setgid, sticky) for VM sandboxes
 # (D182). An unprivileged unpack of the image (hack/build-rootfs.sh,
