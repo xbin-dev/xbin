@@ -4749,3 +4749,126 @@ here: cut from the old end, never reword.
     `make check` green once D334's lines were split out of two files past
     the size cap (internal/term/agentdelta.go; the Preferences mode words
     moved to web/agent-prefs.js, re-exported).
+- **D336 — A plan's binding between two tiles it is still to build waits
+  for both, pinned to what the line says the provider is to provide
+  (2026-12-15; the owner, on a limitation his workspace agent reported —
+  "xbin won't allow the interface bindings in the same plan as the tiles
+  that are yet to declare them — the bindings have to come after the
+  tiles are built. I'll propose the five tiles and their agents now, then
+  wire the links in a follow-up plan once the tile agents have reported."
+  — "maybe somehow allow to pre-declare that?"; D279's own source: "let's
+  allow plans to pre-approve actions like future binding, such that the
+  user only needs to review one plan").** internal/broker plan_bothwait.go
+  (previewBothWait, provideSide, bothWaitStateIn, bindingLineArgs),
+  plan.go (the dispatch, waitsOn, PreviewWait, waitStateIn),
+  plan_slotwait.go (slotSideState, the words), plan_pick.go, netfn.go,
+  changeset.go; internal/delegation (WaitOnBoth, BothWait, Awaited, the
+  lapse); web/agent-result-words.js (waitWhat), agent-plan-words.js
+  (waitingWords) and their Swift ports (DelegationWords,
+  DelegationPlanWords, AgentPageCards), vectors in end-words.json; the
+  agent template's ws_plan_slots.go (wsProvideParagraph,
+  wsProvideWaits), ws_tools_plan.go; docs/protocol/delegation.md §Lines
+  that wait, docs/workspace-agent.md, the template's API.md.
+  - **Amends D279's "Why a two-ended wait doesn't wait".** Its reason —
+    "a slot not declared bound to a tile that provides nothing yet would
+    pin nothing on either side: the approval would be for whatever two
+    coding agents write" — holds for a line that says nothing of the
+    provider. The owner's answer is to let the plan say it: the line
+    carries `provides: {service, role?}`, what the provider is to
+    declare, and the approval is pinned to that. Then both sides are
+    pinned — the slot by its name (an http slot of no service or of that
+    service, as a slot wait accepts), the provider by that one http
+    provide of that service granting that role — and nothing but exactly
+    that binding can come of the approval.
+  - **The rule.** `binding.set {component, slot, provider, provides}` is
+    a **both-ends wait** (`wait.on: "both"`) when: one provider, no route,
+    not a remove; the consumer is a tile an earlier line creates or one
+    that exists, an earlier line starts a tile agent in it, and its slot
+    is still to be declared; the provider is a tile (existing or planned)
+    — not the consumer, not by instance, not one of xbind's services — an
+    earlier line starts a tile agent in it too, and it provides no http
+    interface yet; and its person can apply it themselves (personal, or
+    `mayApplyAdmin`), as for a slot wait. Pinned
+    (`PlanWait{On: both, Component, Slot, Tile, Kind: http, Service,
+    Role}` hashed into `pin`); its role is the binding's limit
+    (`cappedRole`, `BindingCaps`). State (`bothWaitStateIn`): gone with
+    either tile; the slot judged exactly as a slot wait judges it
+    (`slotSideState`, factored out of `slotWaitStateIn`, words
+    unchanged); the provider pending while it provides no http interface,
+    held when it provides several, another service (one of no service
+    included), another role, or by instance; ready only when both are.
+    Every other rule of a waiting line is the one code path it was: the
+    stop and pause rules, both tiles' identities and owners, `Was`, the
+    agent refusals, warnings the person did not see, at most once,
+    `MaxWait`, cancel and lapse, the bind re-read under the registry's
+    lock (`waitStateIn` dispatches), the person's rights read again
+    (`PreviewWait`'s ordinary preview), an early declaration judged at
+    once; only `binding.set` waits (`TestOnlyABindingWaits` now also
+    proposes every binding with `provides`).
+  - **Either end may already stand (a change to the design as given).**
+    The design asked for a provider with no http provide and a slot not
+    declared. But Apply describes each line again against the registry
+    as it stands (`previewLine` with the applied starts) and holds a
+    deferred line to its `pin` (`lineStale`): a tile agent acting
+    without asking (D251) that writes its end before Apply reaches the
+    binding — five tiles and five agents make that likely — would turn
+    the approved line `stale` (provider first: it read as a slot wait, a
+    different pin) or `failed` (slot first: a declared slot of no service
+    bound to a tile that provides nothing). So a line that carries
+    `provides`, between two tiles a start of the plan builds, is the
+    both-ends wait whenever each end is still to come **or already stands
+    exactly as pinned**: the same pin, words and needs whichever end came
+    first. It widens nothing — the pin is the same; a provider already
+    providing exactly that, with a start in it, is described as the
+    both-ends wait (provider side ready) where the design said slot wait;
+    and an end that declared otherwise before Apply fails the line, as a
+    slot wait whose slot came early otherwise does (it is not held).
+    Once approved, `PreviewWait` drops `provides` from the op for the
+    ordinary preview of the binding (the pin was judged just before, and
+    is judged again under the bind's lock).
+  - **`provides` widens nothing else.** On a slot wait (the provider has
+    no start in the plan and provides one http service) it must equal
+    that provide's service and role, else blocked with what the tile
+    provides; on a slot that is already declared it is **refused** — the
+    stricter of the two readings the design left open (a declared slot is
+    bound to what its provider provides; "provides" is for a slot still
+    to be declared); on any other binding (no starts) refused; on
+    `binding.remove` 400. A line with `provides` takes no pick (D280):
+    its provider is pinned to what it says. Without `provides`, both ends
+    unbuilt stays blocked, `later`, and xbind's words now teach the way:
+    "To wait for both, say on this line what apps/dice is to provide:
+    "provides": {"service": <a name, such as crm>, "role": <reader if
+    left out>}. Or propose it again …" — `later` so the agent reads them
+    (a blocked line's words reach it only so) and the line is never
+    offered to Ask an admin. The template's note on a `later` line now
+    says "Do what xbin says: mend that line, or leave it out now …".
+  - **The words.** On the review: "applies once apps/bot declares the
+    slot crm and apps/crm provides crm for the role reader; nothing is
+    bound until then", "xbin applies it by itself, as you, when apps/bot's
+    manifest declares crm as an http slot and apps/crm's declares crm, for
+    the role reader, as its one http interface — and only that: if either
+    declares anything else it is not bound, and you are told", the 24
+    hours, "once bound: … can call apps/crm as reader"; `afterText`
+    "apps/crm, once apps/bot declares crm and apps/crm provides crm".
+    Clients: "… declares the slot crm and apps/crm provides crm";
+    "waits: … once both its tiles declare what you approved"; an unknown
+    `on` reads as what the line waits for (web and iOS alike).
+  - **The workspace agent.** `plan_propose`'s description gains "— both
+    ends unbuilt: give it provides, after both starts" and its `kind`
+    parameter the rule; the system prompt is untouched (at its budget).
+    Filing, the backend appends to the consumer's start the slot
+    paragraph (unchanged) and to the provider's its mirror: `Add to
+    "provides" in this tile's xbin.json, exactly so and keeping what is
+    there: "crm": {"kind": "http", "service": "crm", "role": "reader"} —
+    this tile's one http interface, which your person's plan binds
+    apps/bot to. xbin binds it by itself once both tiles declare their
+    ends exactly so: serve that interface from this tile's backend;
+    another service or role, or a second http interface, is not what was
+    approved, and nothing is bound.` Unlike the slot paragraph it names
+    the service and role: they are what the person approves, and the
+    line takes no pick.
+  - **Left out:** kinds other than http; several providers or a route; a
+    provider that already provides several http services; pre-declaring
+    on a tile no line of this plan starts an agent in; two both-ends
+    lines that pin different services on one provider (each would hold
+    the other: xbind describes each line alone).

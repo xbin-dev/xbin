@@ -405,12 +405,12 @@ func refsOf(bd registry.Binding) []map[string]string {
 }
 
 func (b *Broker) previewBinding(p auth.Principal, op delegation.ChangeOp, planned []delegation.PlannedTile, starts []delegation.PlannedStart) (delegation.ChangePreview, error) {
-	var body bindingBody
-	if err := strictArgs(op.Args, &body); err != nil {
+	body, err := bindingLineArgs(op.Args) // (with a plan's "provides", D336)
+	if err != nil {
 		return delegation.ChangePreview{}, err
 	}
 	remove := op.Kind == ChangeBindingRemove
-	if remove && (len(body.Providers) > 0 || body.Add) {
+	if remove && (len(body.Providers) > 0 || body.Add || body.provides != nil) {
 		return delegation.ChangePreview{}, errors.New("binding.remove names a slot, and optionally one provider or route")
 	}
 	if !remove && body.Provider == "" && len(body.Providers) == 0 {
@@ -483,6 +483,14 @@ func (b *Broker) previewBinding(p auth.Principal, op delegation.ChangeOp, planne
 	pv.Tiles = b.bindingTiles(body)
 	cur := b.Reg.Workspace().Bindings[body.Component][body.Slot]
 	pv.Before, pv.BeforeText = mustJSON(map[string]any{"binding": refsOf(cur)}), bindingWords(cur)
+	if body.provides != nil {
+		// what a provider is to provide is said on a line that waits for it
+		// (D336, previewPlannedBinding): a binding of what stands binds what
+		// stands — the agent reads why (later), and mends the line
+		pv.Blocked, pv.After, pv.AfterText, pv.Admin = providesNoWait, pv.Before, pv.BeforeText, true
+		pv.Later = pv.Blocked
+		return pv, nil
+	}
 	plan, why := b.bindingCheck(p, body, remove)
 	pv.Admin = why != nil || !b.bindPersonal(p, body, plan)
 	if why != nil {

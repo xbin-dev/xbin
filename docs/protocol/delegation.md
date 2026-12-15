@@ -2772,7 +2772,8 @@ and its items carry, beside a change set's:
 One kind of line can be approved before it can be applied: a
 `binding.set` of one slot to one tile whose one end is **not built yet**,
 because an earlier line of the same plan starts a tile agent that is
-still to write that end's manifest. Two ends, two kinds — `wait.on`:
+still to write that end's manifest — or whose two ends both are. Three
+kinds — `wait.on`:
 
 - **A provide wait** (`on` absent; D243): one http slot the tile
   declares, bound to a tile that **provides nothing of what the slot
@@ -2785,6 +2786,12 @@ still to write that end's manifest. Two ends, two kinds — `wait.on`:
   new bot's `crm` slot to the CRM tile" before the bot's coding agent wrote
   its manifest). So "make a tile that reads tile A and posts through tile
   B" is one review: the creation, its tile agent, and the two bindings.
+- **A both-ends wait** (`on: "both"`; D336): a slot the tile has not
+  declared yet, bound to a tile that **provides nothing yet** either,
+  where earlier lines start a tile agent in each — and the line **says
+  what the provider is to provide** (`provides`), which the approval is
+  pinned to. So "make two new tiles where one calls the other" is one
+  review: both creations, both tile agents, and the binding between them.
 
 Without such a start before it, the line is `blocked` as ever. Only a
 binding its person can apply themselves waits (below).
@@ -2827,9 +2834,12 @@ binding its person can apply themselves waits (below).
   provider with no http provide — "apps/plain provides no http interface:
   a slot that is still to be declared can be bound ahead only to a tile
   that provides one. Propose it again once apps/plain does"; both ends
-  unbuilt (a start in the provider too) — "apps/bot has not declared crm
-  and apps/dice provides nothing yet: a line waits for one tile, not two.
-  Propose it again, in a plan of its own, once one of them is built"; a
+  unbuilt (a start in the provider too) and the line says nothing of what
+  the provider is to provide — "apps/bot has not declared crm and
+  apps/dice provides nothing yet. To wait for both, say on this line what
+  apps/dice is to provide: "provides": {"service": <a name, such as crm>,
+  "role": <reader if left out>}. Or propose it again, in a plan of its
+  own, once one of them is built" (a both-ends wait, below); a
   provider of several http services — "apps/multi provides several http
   services (crm, metrics): a slot that is still to be declared can be
   bound ahead only to a tile that provides one. Propose it again, in a
@@ -2838,6 +2848,67 @@ binding its person can apply themselves waits (below).
   declared crm yet, and a binding of the workspace's LLM connector never
   waits for a tile to be built. Propose it again, in a plan of its own,
   once apps/bot declares crm".
+- **A both-ends wait** is a `binding.set {component, slot, provider,
+  provides: {service, role?}}` — `provides` is what the provider is to
+  declare: an http provide of `service` (a name, as a line's names are),
+  granting `role` (`reader` when left out, as for a provide that names
+  none) — with one provider, no route, whose `component` is a tile an
+  earlier line creates or one that exists, in which an earlier line starts
+  a tile agent, and whose manifest declares no interface slot and no
+  `exposes` entry of that name; whose provider is a tile — one that exists
+  or one the plan creates — that is not the `component`, not named by
+  instance, not one of xbind's own services, in which an earlier line
+  starts a tile agent too, and that provides **no http interface** yet;
+  and whose person can apply it themselves (below). Either end may
+  already stand as the line pins it — the slot declared as an http slot
+  of no service or of `service`, the provider's one http provide exactly
+  `provides` — and the line is still this wait: a tile agent that acts
+  without asking (D251) may write its end before Apply reaches the line,
+  and the line then reads as it was approved. Its item carries `wait:
+  {on: "both", component, slot, tile, kind: "http", service, role}` —
+  pinned (`pin`) to exactly that; another `service` or `role` is another
+  line. `deferred`, `needs` (the creations and **both** starts),
+  `beforeText` "not bound", `afterText` "apps/crm, once apps/bot declares
+  crm and apps/crm provides crm", and in `effects`, in order: "applies
+  once apps/bot declares the slot crm and apps/crm provides crm for the
+  role reader; nothing is bound until then", "xbin applies it by itself,
+  as you, when apps/bot's manifest declares crm as an http slot and
+  apps/crm's declares crm, for the role reader, as its one http interface
+  — and only that: if either declares anything else it is not bound, and
+  you are told", "it waits at most 24 hours after you apply this plan,
+  then lapses", "once bound: apps/bot's backend restarts, and its code,
+  and everyone who can change it, can call apps/crm as reader". It takes
+  no pick of another provider (§The person's pick of a provider).
+- **Not a both-ends wait**, and `blocked` with `later` (the agent reads
+  xbind's words, which say how to mend the line or to propose it again;
+  never offered to Ask an admin): a provider that provides something
+  already that is not what the line says — "apps/other provides something
+  else already (it provides the service "crm2"), not what this line says
+  it is to provide (crm for the role reader): leave "provides" out, or say
+  what apps/other provides" (another role, by instance: the same, naming
+  it); a provider of several http services — as for a slot wait; several
+  providers — "a line that says what its provider is to provide binds that
+  one provider: put the others on a line of their own"; a binding that
+  would take someone else's rights — "this binding waits for apps/bot and
+  apps/crm to be built, and it takes an admin's rights — only a binding
+  you can apply yourself may wait for a tile to be built. Propose it
+  again, in a plan of its own, once both are built". Blocked as for a slot
+  wait (no `later`): its own provider, an instance named. **`provides`
+  never widens a line that is not this wait**: on a slot wait (no start
+  in the provider, which provides one http service) it must equal that
+  provide — "apps/crm provides crm for the role reader, not what this line
+  says it is to provide (crm2 for the role reader): leave "provides" out,
+  or say what apps/crm provides"; a slot declared already takes none —
+  "apps/bot declares crm already: "provides" is for a slot still to be
+  declared, bound ahead to a provider a tile agent of this plan is still
+  to build — leave it out, and the slot is bound to what apps/crm
+  provides" — nor does any other binding (""provides" says what a tile
+  this plan's tile agent builds is to provide: it goes on a binding that
+  waits for that tile — after the agent.start lines in both of its tiles.
+  Leave it out to bind what stands"); `binding.remove` and a `provides`
+  of no `service`, of another shape, or whose names aren't names are 400.
+  An agent template from before `provides` never sends it: its lines are
+  described as they were.
 - **Who it waits for.** A line waits when its person can apply it
   themselves: a **personal** binding (between their own tiles), or one
   that takes an **admin's rights** for a person who has them — a
@@ -2879,7 +2950,8 @@ binding its person can apply themselves waits (below).
   tile's manifest once more under the lock the binding is written under,
   and records the role with it (`bindingCaps` in the workspace's
   `xbin.json`): `reader` for a provide wait, the provider's role as it was
-  pinned for a slot wait. A tile that declares a wider role afterwards
+  pinned for a slot wait, the role the line said for a both-ends wait. A
+  tile that declares a wider role afterwards
   gets no more than that through that binding; one that declares a role
   outside reader / writer / admin gets nothing through it. Binding the
   slot again — by hand, or in a new review — is a new decision, to what
@@ -2895,7 +2967,14 @@ binding its person can apply themselves waits (below).
   what was approved — and a provider that no longer has exactly one http
   provide, or whose provide's service, role or `instances` moved ("apps/crm
   no longer provides what it did when you approved this (it grants the
-  role "writer" now, not reader): nothing is bound"). The line
+  role "writer" now, not reader): nothing is bound"). For a both-ends
+  wait: the slot as for a slot wait, and a provider that declares any
+  other http provide than the one approved — several, another service
+  (one of no service included), another role, by instance ("apps/crm
+  declares another provide than you approved (it grants the role
+  "writer"): what you approved is one http interface of the service crm,
+  for the role reader — nothing is bound"); while one end is declared as
+  approved and the other declares nothing yet, it waits, unheld. The line
   stays `waiting`, and `wait.held` says why in xbind's words — to the
   person's own session: the whole mismatch, shown on the review's card
   and in Needs you. Their agent reads that the line waits and, as `held`,
@@ -2905,7 +2984,9 @@ binding its person can apply themselves waits (below).
   later declares what was approved.
 - **It ends, never applied:** `lapsed` when `until` passes ("apps/dice did
   not provide mcp within 24 hours …"; a slot wait: "apps/bot did not
-  declare the slot crm within 24 hours …"); `cancelled`
+  declare the slot crm within 24 hours …"; a both-ends wait: "apps/bot did
+  not declare the slot crm, or apps/crm did not provide crm, within 24
+  hours …"); `cancelled`
   (`error` says why) when the person takes the plan back — `POST …/reject`
   on a decided set with a waiting line cancels it, as does `…/undo` — or
   their agent does (`DELETE`), when their agent stops for good
@@ -2924,10 +3005,12 @@ binding its person can apply themselves waits (below).
   was refused or ended (409, `refused` why).
 - A `delegate` event (`op: "changeset"`) follows each change. Nothing but
   such a binding waits.
-- `wait.on` is additive (D279): a client from before it reads a slot wait
-  as a provide wait and words it with the old sentence ("once apps/crm
-  provides crm"); xbin's own pages say "once apps/bot declares the slot
-  crm", and a "Waiting: …" row the same.
+- `wait.on` is additive (D279, D336): a client from before it reads a slot
+  wait or a both-ends wait as a provide wait and words it with the old
+  sentence ("once apps/crm provides crm"); xbin's own pages say "once
+  apps/bot declares the slot crm" ("… and apps/crm provides crm" for
+  both), and a "Waiting: …" row the same. A value a client doesn't know
+  reads as what the line waits for, never as applied.
 
 #### The person's pick of a provider
 
@@ -2941,8 +3024,9 @@ the person's, made in their own session and sent with Apply; until then
 nothing is stored and nothing reaches the agent. No line of a request to
 the admins (`from`), the LLM connector, a named network set, a route
 (`host`, `zone`, `listen`, `add`), several providers, a provider by
-instance or `binding.remove` takes a pick (`400`, "line n takes no pick:
-…").
+instance, a line that says what its provider is to provide (`provides`,
+D336: the approval is pinned to that) or `binding.remove` takes a pick
+(`400`, "line n takes no pick: …").
 
 - **`GET …/choices?n=<n>`** → `{n, proposed, choices: [{provider, line,
   admin?, needsAdmin?, waits?, blocked?}], more?}`: the proposed provider

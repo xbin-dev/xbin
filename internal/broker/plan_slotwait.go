@@ -18,7 +18,10 @@ package broker
 //     interface slot and no exposes entry of that name;
 //   - the provider is a tile (one that exists, or one an earlier line
 //     creates) with exactly one http provide, not by instance — the binding
-//     is pinned to that provide as it stands: its service and its role;
+//     is pinned to that provide as it stands: its service and its role (a
+//     line that says what its provider is to provide, D336, must say
+//     exactly that: plan_bothwait.go has the line whose provider is still
+//     to provide it);
 //   - its person can apply it themselves: it is personal (they own both
 //     tiles), or it takes an admin's rights and they are an admin who can
 //     use them (mayApplyAdmin; the line is then admin, applied with a
@@ -118,9 +121,10 @@ func (b *Broker) previewSlotWait(p auth.Principal, pv delegation.ChangePreview, 
 	https := httpProvides(pc)
 	switch {
 	case len(https) == 0:
-		if _, built := startIn(starts, prov); built { // both ends unbuilt
-			return block(true, "%s has not declared %s and %s provides nothing yet: a line waits for one tile, not two. Propose it again, in a plan of its own, once one of them is built",
-				body.Component, body.Slot, prov)
+		if _, built := startIn(starts, prov); built { // both ends unbuilt, and the line doesn't say what the provider is to provide
+			// (a line that says it waits for both: D336, plan_bothwait.go — the agent reads how)
+			return block(true, "%s has not declared %s and %s provides nothing yet. To wait for both, say on this line what %s is to provide: \"provides\": {\"service\": <a name, such as %s>, \"role\": <reader if left out>}. Or propose it again, in a plan of its own, once one of them is built",
+				body.Component, body.Slot, prov, prov, body.Slot)
 		}
 		return block(true, "%s provides no http interface: a slot that is still to be declared can be bound ahead only to a tile that provides one. Propose it again once %s does", prov, prov)
 	case len(https) > 1:
@@ -135,6 +139,13 @@ func (b *Broker) previewSlotWait(p auth.Principal, pv delegation.ChangePreview, 
 	pd := pc.Manifest.Provides[https[0]]
 	if pd.Instances {
 		return block(false, "%s is bound by instance (%s#<instance>)%s", prov, prov, byInstance)
+	}
+	if a := body.provides; a != nil && (pd.Service != a.Service || provideRole(pd) != a.Role) {
+		// the line says what its provider is to provide (D336), and it
+		// provides something else: a slot wait is pinned to what stands, so
+		// what the line says is never a way past that — the agent reads why
+		return block(true, "%s provides %s for the role %s, not what this line says it is to provide (%s for the role %s): leave \"provides\" out, or say what %s provides",
+			prov, cmp.Or(pd.Service, "an http interface of no service"), provideRole(pd), a.Service, a.Role, prov)
 	}
 	owns := b.planOwns(p, planned)
 	personal := owns(body.Component) && owns(prov)
@@ -182,11 +193,10 @@ func slotWaitWords(w delegation.PlanWait, admin bool) []string {
 	}, admin), fmt.Sprintf("once bound: %s's backend restarts, and its code, and everyone who can change it, can call %s as %s", w.Component, w.Tile, w.Role))
 }
 
-// slotWaitStateIn is waitStateIn for a slot wait: pending while the tile
-// declares nothing by the slot's name; held, with why, when it declares it
-// as anything but an http slot of no service or of the pinned one, or when
-// the provider no longer provides what it was pinned to; gone when either
-// tile is no more; ready otherwise.
+// slotWaitStateIn is waitStateIn for a slot wait: the tile's slot as
+// slotSideState judges it; held, with why, when the provider no longer
+// provides what it was pinned to; gone when either tile is no more; ready
+// otherwise.
 func slotWaitStateIn(component func(string) (*registry.Component, bool), w delegation.PlanWait) (delegation.WaitState, string) {
 	c, ok := component(w.Component)
 	if !ok {
@@ -196,19 +206,8 @@ func slotWaitStateIn(component func(string) (*registry.Component, bool), w deleg
 	if !ok {
 		return delegation.WaitGone, w.Tile + " no longer exists"
 	}
-	def, declared := c.Manifest.Interfaces[w.Slot]
-	_, exposed := c.Manifest.Exposes[w.Slot]
-	switch {
-	case !declared && !exposed:
-		return delegation.WaitPending, ""
-	case exposed:
-		return delegation.WaitHeld, fmt.Sprintf("%s declares %s as an endpoint for the outside: what you approved is an http slot bound to %s", w.Component, w.Slot, w.Tile)
-	case def.Kind == "":
-		return delegation.WaitHeld, fmt.Sprintf("%s declares %s as a slot of no kind: what you approved is an http slot bound to %s", w.Component, w.Slot, w.Tile)
-	case def.Kind != "http":
-		return delegation.WaitHeld, fmt.Sprintf("%s declares %s as %s slot: what you approved is an http slot bound to %s", w.Component, w.Slot, article(def.Kind), w.Tile)
-	case def.Service != "" && def.Service != w.Service:
-		return delegation.WaitHeld, fmt.Sprintf("%s declares %s for the service %q: what you approved is a slot bound to %s, which provides %s", w.Component, w.Slot, def.Service, w.Tile, cmp.Or(w.Service, "an http interface"))
+	if state, why := slotSideState(c, w); state != delegation.WaitReady {
+		return state, why
 	}
 	// the provider, as the line was pinned to it
 	differs := ""
@@ -230,6 +229,29 @@ func slotWaitStateIn(component func(string) (*registry.Component, bool), w deleg
 	}
 	if differs != "" {
 		return delegation.WaitHeld, fmt.Sprintf("%s no longer provides what it did when you approved this (%s): nothing is bound", w.Tile, differs)
+	}
+	return delegation.WaitReady, ""
+}
+
+// slotSideState judges the tile whose slot a slot wait — or a both-ends
+// wait (D336) — binds (c, w.Component): pending while it declares nothing
+// by the slot's name; held, with why, when it declares it as anything but
+// an http slot of no service or of the pinned one (multi is fine); ready
+// otherwise.
+func slotSideState(c *registry.Component, w delegation.PlanWait) (delegation.WaitState, string) {
+	def, declared := c.Manifest.Interfaces[w.Slot]
+	_, exposed := c.Manifest.Exposes[w.Slot]
+	switch {
+	case !declared && !exposed:
+		return delegation.WaitPending, ""
+	case exposed:
+		return delegation.WaitHeld, fmt.Sprintf("%s declares %s as an endpoint for the outside: what you approved is an http slot bound to %s", w.Component, w.Slot, w.Tile)
+	case def.Kind == "":
+		return delegation.WaitHeld, fmt.Sprintf("%s declares %s as a slot of no kind: what you approved is an http slot bound to %s", w.Component, w.Slot, w.Tile)
+	case def.Kind != "http":
+		return delegation.WaitHeld, fmt.Sprintf("%s declares %s as %s slot: what you approved is an http slot bound to %s", w.Component, w.Slot, article(def.Kind), w.Tile)
+	case def.Service != "" && def.Service != w.Service:
+		return delegation.WaitHeld, fmt.Sprintf("%s declares %s for the service %q: what you approved is a slot bound to %s, which provides %s", w.Component, w.Slot, def.Service, w.Tile, cmp.Or(w.Service, "an http interface"))
 	}
 	return delegation.WaitReady, ""
 }

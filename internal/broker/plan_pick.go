@@ -26,14 +26,18 @@ import (
 // wait, D279 — service ""). planned: the tiles earlier lines create (a
 // consumer the plan makes is read from its template's manifest). why: the
 // line takes no pick — the LLM connector, a named network set, a route,
-// several providers, a provider by instance, a slot of another kind.
+// several providers, a provider by instance, a slot of another kind, a
+// line that says what its provider is to provide (D336).
 func (b *Broker) PickSlot(op delegation.ChangeOp, planned []delegation.PlannedTile, slotWait bool) (service, why string) {
 	if op.Kind != ChangeBindingSet {
 		return "", "only a binding's provider is picked on the review"
 	}
-	var body bindingBody
-	if err := strictArgs(op.Args, &body); err != nil {
+	body, err := bindingLineArgs(op.Args)
+	if err != nil {
 		return "", err.Error()
+	}
+	if body.provides != nil { // (D336) its provider is pinned to what the line says it is to provide
+		return "", "a line that says what its provider is to provide takes no pick"
 	}
 	ref := body.Provider
 	if ref == "" && len(body.Providers) == 1 {
