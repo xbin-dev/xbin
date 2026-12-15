@@ -568,6 +568,16 @@ func (s *Service) newJob(h Harness, found []Found, auto bool) job {
 // claimed for j's harness; runJob gives it back.
 func (s *Service) runJob(ctx context.Context, j job) {
 	defer s.release()
+	s.mu.Lock()
+	started := s.started
+	s.mu.Unlock()
+	if started { // the boot's clean of staging/ ends first: it never takes this job's directory
+		select {
+		case <-s.booted:
+		case <-ctx.Done():
+			return
+		}
+	}
 	if j.auto && j.h.hasGitHub() { // the recorded latest carries no GitHub digest: look the harness up again
 		found, err := s.index.latest(ctx, j.h)
 		if err != nil { // (not a failure of these versions: the next check tries again)
@@ -644,8 +654,10 @@ func (s *Service) runJob(ctx context.Context, j job) {
 // failed records j's failure (and, for auto-update's, raises the admins'
 // alert), removing its staging directory when one was made.
 func (s *Service) failed(ctx context.Context, j job, reason string, made bool) {
-	if made {
-		s.remove(context.WithoutCancel(ctx), s.stagingDir(j.h.ID, j.rel), "an install that failed") // bind-ok: the staging directory, xbind's own entry
+	if made { // (at a stop too, for at most 30 s: what is left goes at the next start)
+		rmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		s.remove(rmCtx, s.stagingDir(j.h.ID, j.rel), "an install that failed") // bind-ok: the staging directory, xbind's own entry
+		cancel()
 	}
 	if ctx.Err() != nil { // a stop, not these versions' fault: nothing is remembered as failed
 		slog.Info("harness store: install stopped with xbind", "harness", j.h.ID, "release", j.rel)
