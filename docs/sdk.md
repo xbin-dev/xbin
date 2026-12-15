@@ -298,8 +298,15 @@ err = c.Prompt(ctx, acp.Prompt{Text: "fix the build"}) // acp.ErrBusy while a tu
   asks for.
 - **Settings.** `c.SetOption(ctx, id, value)` (a config option the agent
   advertised — model, effort — or `"mode"`; `ctx` bounds the agent's
-  answer); `Config.Mode` / `Options` request them at start (a mode an
-  agent speaks only as its config option of category `mode` — opencode —
+  answer); `Config.Mode` / `Options` request them at start (an empty
+  `Mode` is the provider's `DefaultMode`, set like any other — an
+  adapter's own pick need not be it: claude-agent-acp 0.117.1 opens a
+  new session in `auto` — and only a provider with no `DefaultMode` opens
+  as the adapter opens itself; a mode the agent reports in effect after
+  `session/set_mode`, which need not be the one asked for — Claude Code's
+  `auto` on a model without it runs as `acceptEdits` — is the session's
+  mode, and a `Strict` start fails when that one isn't `p.Safe`; a mode
+  an agent speaks only as its config option of category `mode` — opencode —
   goes as `session/set_mode`, and that option then says it;
   `Config.SkipModeOptions` keeps `Options` from ever setting that option:
   the mode is `Mode`'s alone); `Config.ResumeID` reopens an earlier

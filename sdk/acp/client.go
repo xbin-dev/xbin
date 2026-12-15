@@ -29,6 +29,7 @@ type Client struct {
 	mu          sync.Mutex
 	sessionID   string
 	modes       *SessionModes
+	modeFrames  uint64         // current_mode_update frames applied: one that came during a set_mode call is the mode in effect (handshake.go)
 	options     []ConfigOption // the agent's session settings (model, effort, …)
 	commands    []Command      // its slash commands (commands.go)
 	elicits     elicits        // questions awaiting an answer (elicit.go)

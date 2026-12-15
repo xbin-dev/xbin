@@ -151,6 +151,7 @@ func (c *Client) onUpdate(w *Wire, raw json.RawMessage) {
 				c.modes = &SessionModes{}
 			}
 			c.modes.CurrentModeID = u.CurrentModeID
+			c.modeFrames++
 			c.mu.Unlock()
 			c.emitW(w, c.partialStatus(map[string]any{"currentMode": u.CurrentModeID}))
 		}

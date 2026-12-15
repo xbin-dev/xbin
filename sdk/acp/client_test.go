@@ -36,6 +36,10 @@ type fakeAgent struct {
 	attachGate chan struct{}       // answer Drop only once this is closed (a slow hand-off)
 	nprompts   int                 // session/prompt calls seen
 	newErr     *Error              // session/new answers this error (seams_test.go)
+	// inEffect: asked for a mode, it reports another in a
+	// current_mode_update before it answers (claude-agent-acp's Auto
+	// fallback), and is in that one
+	inEffect map[string]string
 }
 
 // opts is the fake's config options: one select, "model".
@@ -94,7 +98,10 @@ func (f *fakeAgent) onRequest(m *Message) (any, *Error) {
 			return nil, newErr
 		}
 		f.sid = "s-1"
-		return SessionNewResult{SessionID: "s-1", Modes: &SessionModes{CurrentModeID: "ask", AvailableModes: []ModeEntry{{ID: "ask", Name: "Ask"}, {ID: "yolo", Name: "Yolo"}}},
+		f.mu.Lock()
+		opens := f.mode // the mode it opens in by itself ("ask" unless a test says otherwise)
+		f.mu.Unlock()
+		return SessionNewResult{SessionID: "s-1", Modes: &SessionModes{CurrentModeID: opens, AvailableModes: []ModeEntry{{ID: "ask", Name: "Ask"}, {ID: "yolo", Name: "Yolo"}}},
 			ConfigOptions: f.opts()}, nil
 	case MSessionLoad:
 		// resume: the earlier turns stream back as updates before the answer
@@ -125,7 +132,14 @@ func (f *fakeAgent) onRequest(m *Message) (any, *Error) {
 		_ = json.Unmarshal(m.Params, &p)
 		f.mu.Lock()
 		f.mode = p.ModeID
+		got, other := f.inEffect[p.ModeID]
+		if other {
+			f.mode = got
+		}
 		f.mu.Unlock()
+		if other {
+			f.update(map[string]any{"sessionUpdate": UpCurrentMode, "currentModeId": got})
+		}
 		return map[string]any{}, nil
 	case MSessionPrompt:
 		var p PromptParams
@@ -291,6 +305,77 @@ func TestHandshakeAuthAndMode(t *testing.T) {
 	}
 	if d := data(es[1]); d["currentMode"] != "yolo" || d["modes"] == nil {
 		t.Fatalf("idle status carries modes: %v", d)
+	}
+}
+
+// A start that names no mode puts the session in the provider's default as
+// it puts it in any mode asked for — the adapter's own pick is not it
+// (claude-agent-acp 0.117.1 opens a new session in "auto", the catalog's
+// default is "default"); a provider with no default keeps the adapter's.
+func TestStartNoModeIsTheDefault(t *testing.T) {
+	for _, tc := range []struct {
+		name, def, want string
+	}{
+		{"the catalog's default over the adapter's own", "ask", "ask"},
+		{"no default: the adapter's own", "", "yolo"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, spawn := newFake(standard)
+			f.mode = "yolo" // it opens in a mode that asks for nothing
+			c := New()
+			prov := Provider{ID: "fake", Login: "fake-login", Modes: []Mode{{ID: "ask", Name: "Ask"}, {ID: "yolo", Name: "Yolo", Explicit: true}}, DefaultMode: tc.def}
+			if err := c.Start(context.Background(), Config{Provider: prov, Cwd: "/w", Spawn: spawn, Perms: NewPermissions()}); err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			es := collect(t, c, func(e Event) bool { return e.Type == EvStatus && data(e)["status"] == StatusIdle })
+			f.mu.Lock()
+			agentMode := f.mode
+			f.mu.Unlock()
+			if agentMode != tc.want || c.Mode() != tc.want || data(es[len(es)-1])["currentMode"] != tc.want {
+				t.Fatalf("mode: agent %q, client %q, idle status %v; want %q", agentMode, c.Mode(), data(es[len(es)-1])["currentMode"], tc.want)
+			}
+		})
+	}
+}
+
+// A set_mode the agent answers by reporting another mode in effect (a
+// current_mode_update before its answer, as claude-agent-acp 0.117.1 does
+// for "auto" on a model without it) leaves the session in the mode the
+// agent reported, at the start and live; a strict start fails when that
+// mode is not one the catalog knows to be safe.
+func TestSetModeKeepsTheModeInEffect(t *testing.T) {
+	prov := Provider{ID: "fake", Login: "fake-login", Modes: []Mode{{ID: "ask", Name: "Ask"}, {ID: "yolo", Name: "Yolo", Explicit: true}}, DefaultMode: "ask"}
+	start := func(t *testing.T, opens string, inEffect map[string]string, cfg Config) (*Client, *fakeAgent, error) {
+		t.Helper()
+		f, spawn := newFake(standard)
+		f.mode, f.inEffect = opens, inEffect
+		c := New()
+		cfg.Provider, cfg.Cwd, cfg.Spawn, cfg.Perms = prov, "/w", spawn, NewPermissions()
+		err := c.Start(context.Background(), cfg)
+		return c, f, err
+	}
+	c, f, err := start(t, "ask", map[string]string{"yolo": "ask"}, Config{Mode: "yolo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	collect(t, c, func(e Event) bool { return e.Type == EvStatus && data(e)["status"] == StatusIdle })
+	if c.Mode() != "ask" {
+		t.Fatalf("after a start the agent put in ask: %q", c.Mode())
+	}
+	if err := c.SetOption(context.Background(), "mode", "yolo"); err != nil {
+		t.Fatal(err)
+	}
+	if f.mu.Lock(); f.mode != "ask" || c.Mode() != "ask" {
+		t.Fatalf("live: agent %q, client %q", f.mode, c.Mode())
+	}
+	f.mu.Unlock()
+	c.Close()
+
+	c, _, err = start(t, "yolo", map[string]string{"ask": "yolo"}, Config{Mode: "ask", Strict: true})
+	defer c.Close()
+	if err == nil || !strings.Contains(err.Error(), "the agent is in yolo instead") {
+		t.Fatalf("a strict start the agent put in a bypass mode: %v", err)
 	}
 }
 

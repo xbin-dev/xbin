@@ -26,7 +26,7 @@ var (
 // Config is one session's setup: which agent, where, and how it is started.
 type Config struct {
 	Provider Provider
-	Mode     string            // requested mode ("" = the provider's default)
+	Mode     string            // requested mode ("" = Provider.DefaultMode, set like any other; "" there too = the agent's own)
 	Options  map[string]string // requested config options at start (model, effort, …), applied after session/new
 	ResumeID string            // the agent's own earlier session id to reopen (session/load) instead of starting fresh
 	Cwd      string            // the agent's working directory (as the agent sees it)

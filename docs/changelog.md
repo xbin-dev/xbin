@@ -16,6 +16,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   0.177.4, claude-agent-acp 0.117.1, codex-acp 2.15.0, gemini-cli 0.73.0,
   opencode 2.5.1, node 22.24.0. Terminals and agent sessions pick them up
   on the next install/upgrade.
+- sdk/acp: **a start that names no mode is put in the provider's default
+  mode.** `acp.Config.Mode` empty now sends `session/set_mode` with
+  `Provider.DefaultMode`, as the field always said; it left the session in
+  the adapter's own pick, and claude-agent-acp 0.117.1 opens a new session
+  in `auto` (a model decides its asks) where Claude Code's catalog default
+  is `default` (asks before acting). A provider with no default (opencode,
+  gemini) still opens as its adapter does. xbind's agent sessions and the
+  agent template already named a mode. And a mode the adapter reports in
+  effect while it answers `session/set_mode` stays the session's mode
+  (Claude Code's `auto` on a model without it runs as `acceptEdits`, and
+  now says so); a `Strict` start fails when that mode isn't `Safe`.
 - chat kit: **a thought that streams stays at its end.** A thought's text
   sits in a box of capped height; while it streamed, the box stayed where
   it was and the new words arrived out of view. It now follows them — in
