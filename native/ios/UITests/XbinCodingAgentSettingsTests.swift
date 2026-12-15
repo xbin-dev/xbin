@@ -81,6 +81,16 @@ final class XbinCodingAgentSettingsTests: XCTestCase {
         XCTAssertTrue(element.exists && e.hittableInWindow(element), "\(element) in reach", file: file, line: line)
     }
 
+    /// Back from the Settings page titled `title`: its own bar's first
+    /// button — never `navigationBars.buttons` alone, which on an iPad (the
+    /// sheet a card over the window) found the window's bar behind it first.
+    @MainActor private func back(_ e: E2E, from title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let b = e.app.navigationBars[title].buttons.firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: 10) && b.isHittable, "\(title)'s Back", file: file, line: line)
+        b.tap()
+        XCTAssertTrue(e.until(10) { !e.app.navigationBars[title].exists }, "left \(title)", file: file, line: line)
+    }
+
     /// Turns a switch to `on`: a tap on it, and once more at its knob's end
     /// where the first landed on its label's place.
     @MainActor private func set(_ e: E2E, _ sw: XCUIElement, _ on: Bool, file: StaticString = #filePath, line: UInt = #line) {
@@ -324,7 +334,7 @@ final class XbinCodingAgentSettingsTests: XCTestCase {
             button(e, "coding-agent:claude").tap()
             XCTAssertTrue(button(e, "agent-detail-mode:plan").waitForExistence(timeout: 20))
             shot(e, "detail-claude")
-            e.app.navigationBars.buttons.element(boundBy: 0).tap()
+            back(e, from: "Claude Code")
             let fake = button(e, "coding-agent:fake")
             reveal(e, fake)
             fake.tap()
@@ -335,7 +345,7 @@ final class XbinCodingAgentSettingsTests: XCTestCase {
             XCTAssertTrue(e.app.secureTextFields.matching(identifier: "signin-secret").firstMatch.waitForExistence(timeout: 15))
             shot(e, "paste-sheet")
             button(e, "signin-add-close").tap()
-            e.app.navigationBars.buttons.element(boundBy: 0).tap()
+            back(e, from: "Fake agent (tests)")
             let signins = button(e, "coding-agents-signins")
             reveal(e, signins)
             signins.tap()
