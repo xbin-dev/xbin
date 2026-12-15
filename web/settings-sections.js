@@ -11,6 +11,8 @@
  *                     store (agent-chrome-store.js), for a person who has a
  *                     workspace agent (the dock's own states: not before
  *                     setup, not for someone without one)
+ *   Coding agents     the badge of Workspace → Coding agents (its element is
+ *                     harness-admin.js's; You → Coding agents harness-prefs.js's)
  *   Admin console     <bx-settings-admin>: one row that opens the admin
  *                     console tile — in a shell, on the person's screen
  *                     (bx-open-tile, as a link names a tile); anywhere
@@ -35,6 +37,16 @@ export async function signinsBadge() {
   const now = Date.now();
   const n = ((d && d.harnesses) || []).flatMap((h) => h.signins || []).filter((s) => s.refusedAt || (s.expiresAt && s.expiresAt <= now)).length;
   return n ? { count: n, needs: true } : null;
+}
+
+/**
+ * harnessBadge() → {count, needs, note}: the coding agents with an update
+ * (needs: one failed). ?peek=1 — reading it here is no visit to the
+ * section, so it starts no check (docs/protocol/harnesses.md).
+ */
+export async function harnessBadge() {
+  const [v, w] = await Promise.all([get('/agent/harnesses?peek=1'), import('/vendor/harness-words.js')]);
+  return v ? w.badgeOf(v) : null;
 }
 
 /** agentShown(ctx): the person has a workspace agent to set (the dock's states but hidden and setup). */
