@@ -787,6 +787,44 @@ person kept):
   without it.
 - **Downgrading** gives a terminal its mounts back, and the hole with them.
 
+## The coding agents' versions (D339, D340)
+
+With nothing installed, every session is what it was — but for one
+read-only bind.
+
+- **On upgrade:** nothing on disk changes, nothing is downloaded. The store
+  (`XBIN_HARNESS_DIR`, `deploy/install.sh` → `$PREFIX/harnesses`; else
+  `<workspace>/.xbin/harness`) is made empty at the first start, outside
+  the workspace's files when the installer set it. With `--isolate` every
+  terminal, agent session, guided sign-in and tile sandbox gets it
+  read-only at `/opt/xbin/harness` (a path tile sandbox definitions could
+  never mount: `/opt/xbin` is xbind's) and, once a release is active, that
+  release's `bin/` before the base's `PATH`; a tile sandbox definition's
+  or a command's own `PATH` still wins. Without `--isolate` nothing
+  changes at all. Auto-update (`harnessAutoUpdate`) starts off: nothing is
+  looked up on xbind's own schedule until an admin switches it on.
+- **Additive wire.** New routes (`/api/xbin/agent/harnesses…`), a new
+  workspace setting (`harnessAutoUpdate` in `GET /workspace-settings` and
+  its event; old admin consoles and `bx settings` list the settings they
+  know and ignore it), a new event type (`harnesses`), a new alert kind
+  (`harness-update`: an old shell shows its words and its dismiss), new
+  optional fields on a provider row (`version`, and `hidden` for a person —
+  a row with neither is byte for byte what it was) and on a person's
+  agent preferences (`harnesses.<id>.hidden`), and `bx harness` (rule 6).
+- **The base image** gains `/etc/xbin-harness-versions`; a base without it
+  reads "unknown" built-in versions (every newer one is an update, nothing
+  retires by itself).
+- **Preferences files** of any version keep loading: an entry that holds
+  only `hidden` is kept, and keys inside a harness's entry that this xbind
+  doesn't know are kept as they were (as unknown top-level keys always
+  were). An xbind before D340 ignores `hidden` and drops it when it writes
+  the file: the harness is offered to that person again.
+- **Downgrading** an xbind ignores the store: every session runs the
+  image's own coding agents again, and the store's directory and
+  `state.json` stay untouched for an upgrade back. An older xbind keeps
+  `harnessAutoUpdate` in the settings file (it keeps every key it doesn't
+  know) and never reads it.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

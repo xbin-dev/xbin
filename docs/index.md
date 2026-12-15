@@ -81,6 +81,10 @@ overview is the map that puts them in context.
   and keys, binding a tile's `llm` slot to `xbin:llm`, model names and
   aliases, usage per person, quotas, and the host's lockable configuration
   file; its routes are in [protocol/llm.md](/docs/protocol/llm.md)
+- [harnesses.md](/docs/harnesses.md) — the coding agents' versions (D339):
+  what runs (built in, or a release installed here), checking and updating
+  to the latest, switching back, auto-update, and what leaves the host;
+  its routes are in [protocol/harnesses.md](/docs/protocol/harnesses.md)
 - [agent-signins.md](/docs/agent-signins.md) — coding-agent sign-ins held
   by xbind (D230): sign in to Claude Code once (or paste a key for Codex,
   Gemini, OpenCode), which sessions use it, the rule for shared tiles, who
