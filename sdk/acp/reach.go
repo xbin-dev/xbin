@@ -37,30 +37,40 @@ import (
 //     allows lands in the session's own layers). Its own rules stay: the
 //     .env asks are the read permission's, and the plan agent's edit deny
 //     is its own.
-//   - Claude Code 2.1.280 (claude-agent-acp 0.81.1) asks before it reads a
-//     path outside its working directories (in auto mode its classifier
-//     decides). The adapter takes ACP's additionalDirectories as Claude
-//     Code's own (--add-dir): reads there never ask; an edit there asks as
-//     the mode says (acceptEdits takes it, default asks). In a confined
-//     sandbox its session also gets the allow rule Read(//**)
-//     (_meta.claudeCode.options.allowedTools, the CLI's --allowedTools),
-//     which Claude Code applies to its Read tool, to Glob and Grep where
-//     it offers them (2.1.280 offers neither in an adapter's session: it
-//     searches through Bash) and to a read-only command's paths (cat, ls,
-//     grep, rg, find, …) — and to no write. A person's own deny and ask
-//     rules still win over it.
-//   - Codex 0.156.1 (codex-acp 1.13.1) reads the whole filesystem in both
-//     of its modes and writes its directory and /tmp; anywhere else is an
-//     escalation it asks for. The adapter takes additionalDirectories as
-//     writable roots — so it is given $HOME alone, and never a read-only
-//     bind it would try to write.
+//   - Claude Code (claude-agent-acp 0.117.1, which runs the 2.1.341 its
+//     agent SDK bundles) asks before it reads a path outside its working
+//     directories (in auto mode its classifier decides). The adapter takes
+//     ACP's additionalDirectories as Claude Code's own (--add-dir): reads
+//     there never ask; an edit there asks as the mode says (acceptEdits
+//     takes it, default asks). In a confined sandbox its session also gets
+//     the allow rule Read(//**) (_meta.claudeCode.options.allowedTools,
+//     the CLI's --allowedTools), which Claude Code applies to its Read
+//     tool, to Glob and Grep where it offers them (it offers neither in an
+//     adapter's session: it searches through Bash) and to a read-only
+//     command's paths (cat, ls, grep, rg, find, …) — and to no write. A
+//     person's own deny and ask rules still win over it. (Seen with a
+//     scripted model, as before with 2.1.280 and 0.81.1: /etc read asked,
+//     and with Read(//**) went through, cat /etc/hostname too; a /tmp in
+//     additionalDirectories read unasked, a write there asked in default
+//     and went through in acceptEdits; the session offered no Glob or
+//     Grep.)
+//   - Codex 0.177.4 (codex-acp 2.15.0) reads the whole filesystem in each
+//     of its modes; in workspace-write and agent it writes its directory
+//     and /tmp, in read-only nothing; anywhere else is an escalation it
+//     asks for (its mode table). The adapter merges additionalDirectories
+//     into its sandbox's writable roots (sandbox_workspace_write
+//     .writable_roots, read from 2.15.0) — so it is given $HOME alone, and
+//     never a read-only bind it would try to write.
 //   - Gemini CLI 0.60.0 refuses (does not ask) a read, listing or write
 //     outside its workspace directories, and asks before it reads a
 //     prompt's attachment outside them (xbind drops those in /tmp). Its
 //     --include-directories adds workspace directories — which its
 //     unqualified search walks and its first message lists — so it is given
 //     the read-only binds and /tmp, never the workspace root or $HOME, which
-//     can be large. One that doesn't exist fails its initialize.
+//     can be large. One that doesn't exist fails its initialize (0.73.0
+//     too: "Directory does not exist" to initialize and session/new; its
+//     tools still answer "Path not in workspace" — read from its bundle,
+//     not run: it takes no connector to script a turn with).
 //
 // Checked against those binaries offline (a scripted endpoint, no model):
 // each read above that asked or was refused went through with its setting

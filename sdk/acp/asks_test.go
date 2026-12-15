@@ -7,10 +7,11 @@ import "testing"
 // ask before every edit and command.
 func TestAsksIsTheAskAndPlanModesOnly(t *testing.T) {
 	// OpenCode: none — its plan agent runs commands and fetches unasked, and a tile's own config and plugins
-	// load into the session (opencode 1.18.32, D250 review M2). Codex: none either — read-only edits and runs in
-	// its directory unasked where its own sandbox works (codex-acp 1.13.1, checked offline; D312)
+	// load into the session (opencode 1.18.32, D250 review M2). Codex: none either where its own sandbox works —
+	// read-only runs a command that only reads unasked, workspace-write and agent edit and run in its directory
+	// (codex-acp 2.15.0's mode table, D312)
 	asks := map[string][]string{"claude": {"default", "plan"}, "codex": {}, "gemini": {"default", "plan"}, "opencode": {}}
-	acts := map[string][]string{"claude": {"acceptEdits", "auto", "bypassPermissions"}, "codex": {"read-only", "agent", "agent-full-access"},
+	acts := map[string][]string{"claude": {"acceptEdits", "auto", "bypassPermissions"}, "codex": {"read-only", "workspace-write", "agent", "agent-full-access"},
 		"gemini": {"autoEdit", "yolo"}, "opencode": {"build", "plan"}}
 	for _, p := range Providers() {
 		if _, known := asks[p.ID]; !known {

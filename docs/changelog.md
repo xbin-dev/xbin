@@ -27,6 +27,19 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   effect while it answers `session/set_mode` stays the session's mode
   (Claude Code's `auto` on a model without it runs as `acceptEdits`, and
   now says so); a `Strict` start fails when that mode isn't `Safe`.
+- agent sessions: **Codex's `workspace-write` mode.** codex-acp 2.15.0
+  has four modes: `read-only` is now Codex's read-only sandbox (an edit
+  asks), the new `workspace-write` ("Workspace access") is what
+  `read-only` was (edits and commands in its directory go ahead where its
+  own sandbox works), `agent` ("Auto review") and `agent-full-access` are
+  as before. `workspace-write` is in the catalog (`GET /agent/providers`,
+  `acp.Lookup("codex")`) as an ordinary mode — a person may start in it
+  or switch to it; it was a mode the catalog didn't know (default-deny).
+  The adapter opens a session in `agent` by itself; xbind and the SDK
+  still put it in the catalog's default (`read-only`, or full access in
+  a confined sandbox, D312). Inside xbind's sandbox, where Codex's own
+  sandbox can't start, `read-only` and `workspace-write` ask before every
+  edit and command, `agent` hands each to its guardian (checked live).
 - agent sign-ins: **the guided Claude sign-ins read Claude Code
   2.1.347.** It refuses what isn't a whole code in new words ("That
   doesn't look like the full code…", and its own for a pasted web

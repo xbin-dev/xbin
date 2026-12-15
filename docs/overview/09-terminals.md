@@ -713,13 +713,14 @@ What the agent gets:
   (`bypassPermissions`, `yolo`) exist but must be asked for by name —
   never a default, never chosen for you. **Codex starts in its full
   access** (`agent-full-access`) where xbind runs with isolation (D312):
-  its own sandbox can't start inside xbind's, so in `read-only` every
-  command and edit asks you and in `agent` each goes to its guardian
-  model; full access lifts only Codex's own sandbox and asks, never
-  xbind's — the tile's sandbox is the boundary — and there it is an
-  ordinary mode, a tile agent's default too. No mode of Codex asks before
-  every edit and command (`read-only` edits and runs in its directory
-  unasked wherever its own sandbox works), so xbin never says one does.
+  its own sandbox can't start inside xbind's, so in `read-only` and
+  `workspace-write` every command and edit asks you and in `agent` each
+  goes to its guardian model; full access lifts only Codex's own sandbox
+  and asks, never xbind's — the tile's sandbox is the boundary — and
+  there it is an ordinary mode, a tile agent's default too. No mode of
+  Codex asks before every edit and command wherever its own sandbox works
+  (`read-only` runs a command that only reads unasked, `workspace-write`
+  and `agent` edit and run in its directory), so xbin never says one does.
   With isolation off Codex starts in `read-only` and its full access is a
   bypass mode, asked for by name.
 - **what its sandbox already bounds, without asking you.** Everything

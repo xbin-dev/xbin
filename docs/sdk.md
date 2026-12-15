@@ -439,10 +439,11 @@ err = c.Prompt(ctx, acp.Prompt{Text: "fix the build"}) // acp.ErrBusy while a tu
   does with isolation on). Codex's: it starts and works in
   `agent-full-access`, which lifts only its own sandbox (one that can't
   start inside xbind's), and that mode is Safe there; every other
-  provider's is its own. Codex (codex-acp 1.13.1) has no mode that asks
-  before every edit and command — `read-only` and `agent` edit and run in
-  its directory unasked where its own sandbox works — so its
-  `ApproveMode`, `PlanMode` and `AskingMode()` are `""`.
+  provider's is its own. Codex (codex-acp 2.15.0) has no mode that asks
+  before every edit and command where its own sandbox works — `read-only`
+  runs a command that only reads unasked, `workspace-write` and `agent`
+  edit and run in its directory — so its `ApproveMode`, `PlanMode` and
+  `AskingMode()` are `""`.
 - **Prompts with files.** `acp.PrepareAttachments` checks and normalises
   them (limits: `acp.Max*`). Each file is first dropped where the agent
   runs — `ClientOptions.Drop` returns the path — then an image goes inline

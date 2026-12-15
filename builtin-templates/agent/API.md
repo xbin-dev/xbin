@@ -3161,7 +3161,7 @@ loop answers they are **409** `not a coding-agent conversation`.
   modes are default-deny**: a mode is anyone's (who may talk in the
   conversation) only when the SDK catalog knows it never takes the coding
   agent past its own asks (`acp.Provider.Safe`: claude's `default`,
-  `acceptEdits`, `plan`, `auto`; codex's `read-only`, `agent`; gemini's
+  `acceptEdits`, `plan`, `auto`; codex's `read-only`, `workspace-write`, `agent`; gemini's
   `default`, `autoEdit`, `plan`; opencode's `build`, `plan`), or it is the
   mode the coding agent opened its first session in by itself; every other
   — bypass and full access, a mode a newer version of it adds, any other
