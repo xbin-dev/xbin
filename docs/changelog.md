@@ -12,6 +12,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-15
 
+- base images: **a released base image is removed whole.** Once nothing
+  is pinned to an older base image (`<rootfs>-<version>`, kept after an
+  upgrade for the terminals and tile sandboxes still on it) xbind removes
+  it at start. The removal stopped at the directories an image keeps
+  read-only (its Go module cache) after it had already removed the image's
+  version stamp, so the rest — a few hundred MiB per upgrade — was never
+  listed again and stayed on disk. The image is now moved aside as
+  `<rootfs>-<version>.released`, made writable and removed; what an earlier
+  removal left (a `.released` directory a stop cut short, or a
+  `<rootfs>-<12 hex digits>` with no stamp from before this fix, unless a
+  layer still pins that version) goes at the next start. Nothing an
+  operator named otherwise is touched.
 - coding agents: **their versions are managed here** (D339,
   [harnesses.md](harnesses.md), [protocol/harnesses.md](protocol/harnesses.md)).
   A workspace admin sees, per coding agent, the version built into the base

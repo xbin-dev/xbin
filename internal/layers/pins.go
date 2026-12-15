@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -277,8 +278,8 @@ func Kept(rootfs string) []KeptBase {
 			continue
 		}
 		ver := strings.TrimPrefix(e.Name(), prefix)
-		if ver == cur {
-			continue
+		if ver == cur || strings.HasSuffix(ver, releasedSuffix) {
+			continue // (a released image on its way out is no base any more: removeBase)
 		}
 		p := filepath.Join(parent, e.Name())
 		if _, err := os.Stat(filepath.Join(p, VersionFile)); err != nil {
@@ -289,23 +290,112 @@ func Kept(rootfs string) []KeptBase {
 	return out
 }
 
+// releasedSuffix names a released base image while it is removed:
+// `<rootfs>-<version>.released` (removeBase).
+const releasedSuffix = ".released"
+
+// versionName is the shape of a base version as hack/build-rootfs.sh stamps
+// one — 12 hex digits — and so of the `<rootfs>-<version>` names the
+// installer makes.
+var versionName = regexp.MustCompile(`^[0-9a-f]{12}$`)
+
+// removeBase removes a released base image whole. An image holds
+// directories their owner can't write (its Go module cache is read-only),
+// and os.RemoveAll stops at those — after it has removed the version
+// stamp, so what it left was never listed as a base again and stayed for
+// good: a few hundred MiB per upgrade. So the image is first moved aside
+// under a name that says what it is, its directories are made writable
+// where the first pass stopped, and it is removed; what a stop or a failure
+// leaves carries that name and goes at the next GC (leftovers).
+func removeBase(p string) error {
+	tomb := p + releasedSuffix
+	if err := removeTree(tomb); err != nil { // an earlier removal's rest, under the same name
+		return err
+	}
+	if err := os.Rename(p, tomb); err != nil {
+		return err
+	}
+	return removeTree(tomb)
+}
+
+// removeTree removes dir and everything in it, the directories its owner
+// can't write included (nil when there is none). The tree is a base
+// image's — xbind's own install, never a sandbox's writing — and is walked
+// only when a plain removal stopped.
+func removeTree(dir string) error {
+	err := os.RemoveAll(dir)
+	if err == nil {
+		return nil
+	}
+	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, werr error) error {
+		if werr == nil && d.IsDir() {
+			_ = os.Chmod(p, 0o700)
+		}
+		return nil // (what can't be read is left for RemoveAll to name)
+	})
+	return os.RemoveAll(dir)
+}
+
+// leftovers is what earlier removals of released images left beside
+// rootfs: a `<rootfs>-<version>.released` a stop or a failure cut short,
+// and — from before removeBase — a `<rootfs>-<version>` with no stamp left
+// in it (version: the 12 hex digits of one, so nothing an operator named is
+// taken; never the current base's, never a pinned one). Only rootfs's own
+// directory is read.
+func leftovers(rootfs string, pinned map[string]bool) []string {
+	cur := BaseVersion(rootfs)
+	parent, prefix := filepath.Dir(rootfs), filepath.Base(rootfs)+"-"
+	ents, err := os.ReadDir(parent)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range ents {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), prefix) {
+			continue
+		}
+		name := strings.TrimPrefix(e.Name(), prefix)
+		p := filepath.Join(parent, e.Name())
+		if ver, ok := strings.CutSuffix(name, releasedSuffix); ok {
+			if versionName.MatchString(ver) || ver == Legacy {
+				out = append(out, p)
+			}
+			continue
+		}
+		if !versionName.MatchString(name) || name == cur || pinned[name] {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(p, VersionFile)); errors.Is(err, os.ErrNotExist) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // GC removes preserved base images (`<rootfs>-<version>` siblings, Kept)
 // that pinned doesn't hold — the release side of keeping old bases, so they
 // don't accumulate once every layer has moved on. Conservative: the current
 // base stays, and only dirs that carry a base-version stamp are touched.
 // pinned == nil means the pins are unknown (Pinned failed): nothing goes.
+// What an earlier removal left of a released image goes too (leftovers).
 // Returns the dirs it removed.
 func GC(rootfs string, pinned map[string]bool) []string {
 	if rootfs == "" || pinned == nil {
 		return nil
 	}
 	var out []string
+	for _, p := range leftovers(rootfs, pinned) {
+		slog.Info("removing what is left of a released base image", "path", p)
+		if err := removeTree(p); err != nil {
+			slog.Warn("remove a released base image's rest", "path", p, "err", err)
+		}
+	}
 	for _, k := range Kept(rootfs) {
 		if pinned[k.Version] {
 			continue
 		}
 		slog.Info("releasing unreferenced base image", "path", k.Path, "version", k.Version)
-		if err := os.RemoveAll(k.Path); err != nil {
+		if err := removeBase(k.Path); err != nil {
 			slog.Warn("release a base image", "path", k.Path, "err", err)
 			continue
 		}
