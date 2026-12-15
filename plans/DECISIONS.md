@@ -4872,3 +4872,39 @@ here: cut from the old end, never reword.
     on a tile no line of this plan starts an agent in; two both-ends
     lines that pin different services on one provider (each would hold
     the other: xbind describes each line alone).
+  - **A real model** (2026-12-15, deepseek/deepseek-v4.1-flash,
+    `hack/wsagent-real-run.sh --scenarios both`, the template-level
+    `TestWsRealBothPlan` against xbind's fake; keep folder
+    ~/buxon-keep/2026-12-15/bothwait/). Asked "Make two new tiles: Leads,
+    which keeps our sales leads and has an API that lists the new ones,
+    and Digest, which reads the new leads from Leads every morning and
+    shows a short summary of them" — nothing said of plans or of
+    `provides` —, it put `"provides": {"service": "leads", "role":
+    "reader"}` on the binding by itself, in one plan with both creations
+    and a start in each, both times it reached `plan_propose` (runs 2 and
+    3), and wrote into the provider's brief that it declares "service
+    leads, role reader". No run passed the rig's grade, for reasons that
+    are not D336's: run 1's grader deadlocked on the fake's lock after the
+    turn (fixed); run 2 filed the plan, but the fake took only the static
+    starter for an empty tile and the model chose `builtin:starter`, so
+    the line was not marked as a both-ends wait and no brief was amended
+    (the fake fixed); run 3's first `plan_propose` left a line without
+    "why" (the template refused it, as in run 2), and its retry came as
+    DeepSeek's raw tool-call text, not a call: no plan was filed. 8 and 6
+    model calls, 180 k and 123 k tokens in. Not run again.
+  - **Verified**: the broker's preview table (every way a line with
+    `provides` is described, each blocked variant with its words), the
+    state function, and through the server the apply / hold / cancel /
+    lapse / pause paths, ends declared before Apply (either, both, one
+    otherwise), the bind re-read under the lock, and `TestOnlyABindingWaits`
+    over every binding with `provides` (plan_bothwait_test.go;
+    `taskset -c 0,1 go test -cpu 1,2 -count=20`, 535 s, green); the
+    template's paragraphs and evals (`hack/tile-check.sh agent`); the
+    words' vectors (end-words.json) on web and iOS (`make swift-test
+    app-check swift-stubcheck` on Linux; no Mac run: words only); one
+    integration test end to end with the scripted coding agents writing
+    the manifests (TestWorkspaceAgentBindsTwoNewTiles: slot first —
+    waiting, unheld —, a provide of another role — held, said once, not
+    bound —, then as approved — bound once); `make check`, `make
+    integration` (1843 passed, 21 skipped), `make agent-ui-check` (48).
+    Not run: the UI harness; a real coding agent writing either manifest.
