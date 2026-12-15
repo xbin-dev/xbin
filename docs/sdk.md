@@ -418,8 +418,10 @@ err = c.Prompt(ctx, acp.Prompt{Text: "fix the build"}) // acp.ErrBusy while a tu
   in; a fresh map). Set `Confined` only when the whole filesystem the CLI
   sees is your sandbox's own — read-only binds, masks and a root layer of
   the session's, nothing of the host's it could write to — as in xbind's
-  sandboxes. opencode: `OPENCODE_PERMISSION` (beside the connector's
-  `OPENCODE_CONFIG_CONTENT`, never in it) allowing its
+  sandboxes. opencode: every directory as `Dirs` (2.5.1 takes them as
+  the session's own `external_directory` allows, above a config file's
+  asks) and, for OpenCode 1.x, `OPENCODE_PERMISSION` (beside the
+  connector's `OPENCODE_CONFIG_CONTENT`, never in it) allowing its
   `external_directory` under each directory, or everywhere when
   `Confined` (it covers writes too); claude: every directory as `Dirs`,
   and when `Confined` the read rule `Read(//**)` in

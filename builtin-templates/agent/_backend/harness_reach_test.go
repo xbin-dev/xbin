@@ -21,8 +21,8 @@ func TestHarnessReach(t *testing.T) {
 	other := &sbxSandbox{Isolation: "other", Home: "/home/dev", Confined: true}
 
 	oc := harnessReach(confined, look("opencode"))
-	if oc.Env["OPENCODE_PERMISSION"] != `{"external_directory":{"*":"allow"}}` {
-		t.Errorf("opencode, confined: %#v", oc)
+	if oc.Env["OPENCODE_PERMISSION"] != `{"external_directory":{"*":"allow"}}` || !slices.Equal(oc.Dirs, []string{"/tmp", "/home/dev"}) {
+		t.Errorf("opencode, confined: %#v", oc) // 1.x's permission, 2.x's additional directories
 	}
 	if oc := harnessReach(open, look("opencode")); oc.Env["OPENCODE_PERMISSION"] != `{"external_directory":{"/home/dev/*":"allow","/tmp/*":"allow"}}` {
 		t.Errorf("opencode, a box not said confined: %#v", oc)

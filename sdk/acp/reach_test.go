@@ -17,7 +17,8 @@ func TestReachSetupGolden(t *testing.T) {
 		"codex":  {Dirs: []string{"/opt/xbin/workspace/homes/alice"}},
 		"gemini": {Args: []string{"--include-directories", "/opt/xbin/sdk,/tmp"}},
 		"opencode": {Env: map[string]string{"OPENCODE_PERMISSION": `{"external_directory":{"/opt/xbin/sdk/*":"allow","/opt/xbin/workspace/*":"allow",` +
-			`"/opt/xbin/workspace/homes/alice/*":"allow","/tmp/*":"allow"}}`}},
+			`"/opt/xbin/workspace/homes/alice/*":"allow","/tmp/*":"allow"}}`},
+			Dirs: []string{"/opt/xbin/workspace", "/opt/xbin/sdk", "/tmp", "/opt/xbin/workspace/homes/alice"}},
 	}
 	for _, p := range Providers() {
 		if got := p.ReachSetup(d); !reflect.DeepEqual(got, want[p.ID]) {
@@ -67,8 +68,8 @@ func TestReachSetupConfined(t *testing.T) {
 				string(meta) != `{"claudeCode":{"options":{"allowedTools":["Read(//**)"],"thinking":{"display":"summarized","type":"adaptive"}}}}` {
 				t.Errorf("claude: %#v %s", got, meta)
 			}
-		case "opencode":
-			if !reflect.DeepEqual(got, ReachSetup{Env: map[string]string{"OPENCODE_PERMISSION": `{"external_directory":{"*":"allow"}}`}}) {
+		case "opencode": // the directories, not "/"; 1.x's permission anywhere
+			if !reflect.DeepEqual(got, ReachSetup{Env: map[string]string{"OPENCODE_PERMISSION": `{"external_directory":{"*":"allow"}}`}, Dirs: open["opencode"].Dirs}) {
 				t.Errorf("opencode: %#v", got)
 			}
 		default:
@@ -138,6 +139,9 @@ func TestReachSetupCleans(t *testing.T) {
 	}
 	if want := map[string]string{"/ws/*": "allow", "/opt/a,b/*": "allow", "/opt/sdk/*": "allow", "/tmp/*": "allow"}; !reflect.DeepEqual(perm["external_directory"], want) || len(perm) != 1 {
 		t.Fatalf("opencode (a wildcard would widen its pattern): %v", perm)
+	}
+	if got := opencode.ReachSetup(d).Dirs; slices.ContainsFunc(got, func(p string) bool { return strings.ContainsAny(p, "*?") }) {
+		t.Fatalf("opencode's additional directories (2.5.1 makes each a pattern): %q", got)
 	}
 }
 

@@ -78,9 +78,9 @@ func TestPlanStartRunsTheReviewedLine(t *testing.T) {
 }
 
 // OpenCode has no mode xbin can vouch asks before it acts (D250 review M2;
-// read from opencode 1.18.32: its plan agent denies edits but allows every
-// command and fetch, and a tile's own .opencode config and plugins can
-// loosen any agent) — so every mode of it is "acts without asking": none is
+// read from opencode 1.18.32, and again from 2.5.1: its plan agent denies
+// edits but allows every command and fetch, and a tile's own .opencode
+// config and plugins can loosen any agent) — so every mode of it is "acts without asking": none is
 // a default that asks, a suggestion of it is never preselected, start-
 // defaults never lets it start unasked, and the agent's messages to a
 // session of it are each the person's to approve, whatever mode it opened in.

@@ -226,25 +226,34 @@ var catalog = []Provider{
 		ApproveMode: "default", PlanMode: "plan", Reach: geminiReach},
 	{ID: "opencode", Name: "OpenCode", Driver: "acp", Argv: []string{"opencode", "acp"}, Login: "opencode auth login",
 		LoginCmd: "opencode auth login", Bins: []string{"opencode"},
+		// opencode 1.x's login file; 2.5.1 imports it once and keeps a
+		// sign-in as a row of opencode.db beside its sessions, with no file
+		// of its own — so a 2.5.1 login is neither seen (HasOwnLogin) nor
+		// removed from a copied home (read from 2.5.1, its auth login run)
 		LoginFiles: []string{`${XDG_DATA_HOME:-$HOME/.local/share}/opencode/auth.json`}, Connector: opencodeConnector, Reach: opencodeReach,
-		// the provider keys opencode reads from its environment
+		// the provider keys opencode reads from its environment (2.5.1:
+		// each, set alone, adds its provider to the model option)
 		Keys: []Key{{Env: "ANTHROPIC_API_KEY", Label: "Anthropic API key", Kind: "api-key", Prefix: "sk-ant-"},
 			{Env: "OPENROUTER_API_KEY", Label: "OpenRouter API key", Kind: "api-key", Prefix: "sk-or-"},
 			{Env: "OPENAI_API_KEY", Label: "OpenAI API key", Kind: "api-key", Prefix: "sk-"},
 			{Env: "GOOGLE_GENERATIVE_AI_API_KEY", Label: "Google AI API key", Kind: "api-key", Prefix: "AIza"},
 			{Env: "GROQ_API_KEY", Label: "Groq API key", Kind: "api-key", Prefix: "gsk_"},
 			{Env: "XAI_API_KEY", Label: "xAI API key", Kind: "api-key", Prefix: "xai-"}},
-		// its build and plan agents, as its config option of category mode
-		// (opencode 1.18): neither asks before every edit and command. As
-		// read from opencode 1.18.32's own agent table: every agent starts
-		// from {"*": "allow"} (asking only for paths outside the project and
-		// for .env files); build adds nothing that asks; plan denies edits
-		// (but its own plan files) and still runs every command and fetches
-		// every page unasked. And a tile's own opencode.json, .opencode/
-		// config, agents and plugins load into the session — a writer to the
-		// tile can loosen any agent — so no mode of it is one xbin can vouch
-		// for: no AskModes (D250 review M2). Both are Safe: neither is a bypass
-		// the catalog keeps from people.
+		// its build and plan agents, as its config option of category mode:
+		// neither asks before every edit and command. As read from opencode
+		// 2.5.1's own agent table (and seen with a scripted model): every
+		// agent starts from {"*": "allow"}, asking only before a .env file is
+		// read (1.18.32 also asked for paths outside the project); build adds
+		// nothing that asks (its write went ahead); plan denies edits but its
+		// own plan files, now in $HOME/.opencode/plan (a write in the project
+		// was refused), and still runs every command and fetches every page
+		// unasked. And a tile's own opencode.json, .opencode/ config, agents
+		// and plugins load into the session (a project permission and
+		// enabled_providers took effect) — a writer to the tile can loosen any
+		// agent — so no mode of it is one xbin can vouch for: no AskModes
+		// (D250 review M2). Both are Safe: neither is a bypass the catalog
+		// keeps from people. 2.5.1 takes session/set_mode for them (answers
+		// {} with no current_mode_update: the client marks its option).
 		SafeModes: []string{"build", "plan"}},
 }
 

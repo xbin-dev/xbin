@@ -2890,7 +2890,8 @@ again at each (re)start for the sandbox the coding agent runs in (below).
 whose manager isolates it in one of the contract's words (`vm`,
 `container`, `namespace`, `cloud-vm` — not `other`), the coding agent is
 told, in its own setting, that `/tmp` and the sandbox's home are the
-sandbox's: opencode's `external_directory` (`OPENCODE_PERMISSION`),
+sandbox's: opencode's `external_directory` (ACP `additionalDirectories`
+for OpenCode 2.x, `OPENCODE_PERMISSION` for 1.x),
 Claude Code's working directories (ACP `additionalDirectories`), Codex's
 writable roots, Gemini CLI's include directories (`/tmp` only). Where the
 manager says the sandbox is **confined** (the contract's optional

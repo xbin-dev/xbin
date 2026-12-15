@@ -36,6 +36,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   (seen live: OpenCode's own hosted free model). xbind now checks the
   model the session opened on and ends it, naming that model, before any
   prompt; without such a file nothing changes.
+- agent sessions: **OpenCode 2.5.1.** It starts no package install of
+  its own (the agent host's marking from D306 stays for older base
+  images; 2.5.1 leaves it alone). It reads and writes outside the tile
+  without asking unless your or the tile's `opencode.json` asks, and no
+  longer reads `OPENCODE_PERMISSION`: xbind now also passes the sandbox's
+  directories as the session's additional directories, which 2.5.1 takes
+  as allows above those files (`sdk/acp` `ReachSetup.Dirs` for opencode;
+  `OPENCODE_PERMISSION` stays for older OpenCode). It keeps sign-ins in
+  `~/.local/share/opencode/opencode.db` (an `auth.json` is imported
+  once), so a 2.5.1 sign-in isn't seen as the person's own when the LLM
+  connector's own-first rule decides, and plan files in
+  `~/.opencode/plan`. A session is two processes, about 570 MB together.
 - agent sessions: **Codex's `workspace-write` mode.** codex-acp 2.15.0
   has four modes: `read-only` is now Codex's read-only sandbox (an edit
   asks), the new `workspace-write` ("Workspace access") is what
