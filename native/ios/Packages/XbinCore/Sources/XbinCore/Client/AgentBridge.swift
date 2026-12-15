@@ -79,6 +79,13 @@ public enum AgentBridge {
     public static let openSessionType = "xbin:open-session"
     public static let openViewType = "xbin:agent-open"
     public static let contextType = "xbin:agent-context"
+    public static let dockedType = "xbin:agent-docked"
+
+    /// The words of the control beside a docked approval's Not now that
+    /// sets it aside and puts the caret in the message box — the web
+    /// chrome's own (web/agent-foot-words.js `FOOT.tell`, D302): the
+    /// message the person then sends takes the place of what waits (D335).
+    public static let insteadLabel = "Or tell your agent what to do instead…"
 
     /// The most of a person's words a new session's draft carries, in
     /// characters (UTF-16 units, as the web counts them).
@@ -137,6 +144,22 @@ public enum AgentBridge {
             return ["type": .string(contextType), "screen": .string(s)]
         }
         return ["type": .string(contextType)]
+    }
+
+    /// What the chrome tells the agent's view of its docked approval, as
+    /// the web dock says it (web/agent-page-words.js `dockedMessage`):
+    /// `{type: "xbin:agent-docked", expanded}`, with `focus` when the
+    /// message box takes the caret and `instead` — only with `focus`, never
+    /// over an expanded approval — when the person chose
+    /// ``insteadLabel``: the view sends its next message with the ids of
+    /// what waits then, and the agent withdraws them before that turn
+    /// (D335). Any other such message disarms it (the app sends
+    /// `expanded: true` when the person opens the review again).
+    public static func docked(expanded: Bool, focus: Bool = false, instead: Bool = false) -> JSONValue {
+        var o: [String: JSONValue] = ["type": .string(dockedType), "expanded": .bool(expanded)]
+        if focus { o["focus"] = .bool(true) }
+        if focus && instead && !expanded { o["instead"] = .bool(true) }
+        return .object(o)
     }
 
     // MARK: The shapes (web/agent-chrome-words.js: ID, SESSION, tilePath, plainDraft)

@@ -11,8 +11,12 @@ import XbinRenderer
 /// action, **Review…**, the app's own sheet with its guards (armed Allow,
 /// Face ID for what widens). Nothing here approves. **Not now** sets it
 /// aside for the conversation (it shrinks to its quiet line; nothing is
-/// declined) — the composer under it is usable either way. Quiet too while
-/// the agent's turn runs. Gone once it no longer waits.
+/// declined) — the composer under it is usable either way. **Or tell your
+/// agent what to do instead…** (the web foot's words, D335) sets it aside
+/// too, puts the caret in the message box and tells the agent's view: the
+/// message the person sends next takes the place of what waits — the agent
+/// withdraws it before that turn. Review… again undoes that. Quiet too
+/// while the agent's turn runs. Gone once it no longer waits.
 struct AgentRequestDock: View {
     let workspace: WorkspaceModel
     let id: String
@@ -21,6 +25,11 @@ struct AgentRequestDock: View {
     let more: Int
     /// The agent's turn runs: the quiet line.
     let busy: Bool
+    /// "Or tell your agent what to do instead…" (D335): the caret in the
+    /// message box, the view told; nil: no such control (no view to tell).
+    var onInstead: (@MainActor () -> Void)?
+    /// Review… was tapped: the view hears the approval is shown again.
+    var onReview: (@MainActor () -> Void)?
     @Environment(SceneModel.self) private var scene
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -79,7 +88,8 @@ struct AgentRequestDock: View {
     }
 
     /// The approval in the input's place: what waits, when it was asked,
-    /// Review… — and Not now, which sets it aside.
+    /// Review… — and Not now, which sets it aside; under them, "Or tell your
+    /// agent what to do instead…" (D335).
     private func expanded(_ card: DelegationWords.RequestCard, others: Int) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -126,6 +136,22 @@ struct AgentRequestDock: View {
                     buttons
                 }
             }
+            if let onInstead {
+                // what the person does instead of deciding now (D335), the web foot's words — drawn as a quiet line of
+                // text, not as a box: here the message box stays under the dock (D302), and a second field-like box
+                // above it would read as two places to type
+                Button {
+                    workspace.agent.setAside(id)
+                    onInstead()
+                } label: {
+                    Text(verbatim: AgentBridge.insteadLabel).font(.subheadline).foregroundStyle(XbinColor.accent)
+                        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text("Nothing is declined now. The message you send next takes its place: your agent withdraws it."))
+                .accessibilityIdentifier("agent-dock-instead:\(id)")
+            }
         }
     }
 
@@ -149,6 +175,7 @@ struct AgentRequestDock: View {
     @ViewBuilder private func reviewButton(_ card: DelegationWords.RequestCard, prominent: Bool) -> some View {
         let button = Button {
             AgentKeyboard.dismiss()
+            onReview?() // (shown again: a message written meanwhile no longer takes its place, D335)
             scene.review(isChangeSet ? .changeset(id) : .request(id))
         } label: {
             Text(verbatim: card.button).font(.subheadline.weight(.semibold)).frame(minHeight: prominent ? 36 : 30)

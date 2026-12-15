@@ -27,6 +27,11 @@ export const W = Object.freeze({
   placeholderQuestion: 'Or type your answer…',
   placeholderBrief: 'Or say what to change…',
   placeholderWaits: 'Or ask for something else…',
+  // the person chose "Or tell your agent what to do instead…" on what waits (D335): sending withdraws it
+  placeholderInstead: 'Say what to do instead — sending withdraws what waits',
+  // a request that waited, withdrawn because its person wrote instead of deciding it (D335)
+  insteadWithdrawn: 'Withdrawn: you told your agent what to do instead',
+  insteadNotStarted: 'Not started: you told your agent what to do instead',
   hint: 'Say what you want and how you’ll know it’s done. The agent works out the steps.',
   paused: 'Resume to send a message',
   reconnecting: 'Reconnecting…',
@@ -407,7 +412,8 @@ export function requestCard(r, now = Date.now(), tileName = (p) => p) {
       return { ...out, head: `${grantWords(r, tile)} — it failed`, glyph: 'error', tone: 'bad', line: [when(r.decidedMs), call, r.resultStatus ? String(r.resultStatus) : ''].filter(Boolean).join(' · '), result: r.result || '' };
     case 'denied': return { ...out, head: r.by === 'agent' ? 'Withdrawn by the agent' : 'Denied by you', glyph: 'xmark', line: when(r.decidedMs) };
     case 'expired': return { ...out, head: 'Expired — not approved within 24 hours.', glyph: 'clock', button: 'Ask again' };
-    case 'withdrawn': return { ...out, head: r.replacedBy ? 'Replaced by the agent with a newer request' : 'Withdrawn by the agent', glyph: 'xmark' }; // (D265)
+    // (D265; withdrawn because its person wrote instead of deciding it: D335)
+    case 'withdrawn': return { ...out, head: r.by === 'person' ? W.insteadWithdrawn : r.replacedBy ? 'Replaced by the agent with a newer request' : 'Withdrawn by the agent', glyph: 'xmark' };
   }
   // a change set's end (applied, partial, rejected, …): its result line, else xbin's word. A plan's card keeps
   // each line's outcome (xbin's review closes itself after an Apply in which nothing failed), stays open on a
@@ -479,7 +485,7 @@ export const BRIEF_FIELDS = Object.freeze([['goal', 'Goal'], ['doneWhen', 'Done 
 export function briefCard(b, tileName = (p) => p, sd = null) {
   const tile = tileName(b.tile) || b.tile;
   const st = b.state || 'draft';
-  const words = { draft: '', asked: 'Waiting for your approval', started: 'Started', denied: 'Denied by you', replaced: 'Replaced by a newer brief' };
+  const words = { draft: '', asked: 'Waiting for your approval', started: 'Started', denied: 'Denied by you', replaced: 'Replaced by a newer brief', aside: W.insteadNotStarted };
   // xbind says which run on the workspace's model with no sign-in (noSignIn): the picker says so
   const harnesses = (sd && sd.defaults && Array.isArray(sd.defaults.harnesses) ? sd.defaults.harnesses : [])
     .map((h) => ({ id: h.id, name: `${h.name || harness(h.id)}${h.signIn === 'saved' ? ' — your saved sign-in' : h.signIn === 'needed' ? ' — needs your sign-in' : h.noSignIn ? ' — no sign-in' : ''}`, noSignIn: !!h.noSignIn, signIn: h.signIn || '' }));
@@ -698,14 +704,17 @@ export function quotaOf(state) {
  * composerState(o): what the composer says and whether it sends —
  * {placeholder, disabled, note}, from the page's state: paused, a quota,
  * the connection, and the conversation (empty, a question, an approval the
- * chrome docks — `waits` —, a brief).
+ * chrome docks — `waits` —, a brief) — and `instead`: the person chose
+ * to tell their agent what to do instead of deciding what waits (D335).
  */
-export function composerState({ paused = false, quota = null, conn = 'live', updating = false, offline = false, off = false, empty = true, asking = false, brief = false, waits = false } = {}) {
+export function composerState({ paused = false, quota = null, conn = 'live', updating = false, offline = false, off = false, empty = true, asking = false, brief = false, waits = false, instead = false } = {}) {
   if (off) return { placeholder: 'Workspace agents are turned off', disabled: true, note: '' };
   if (paused && !CHOICES.typeWhilePaused) return { placeholder: W.paused, disabled: true, note: '' };
   if (quota) return { placeholder: quota.until, disabled: true, note: '' };
   if (updating) return { placeholder: W.reconnecting, disabled: true, note: '' };
   if (offline || conn !== 'live') return { placeholder: empty ? W.placeholder : W.placeholderLater, disabled: false, hold: true, note: offline ? W.keptOffline : '' };
+  // the person chose to write instead of deciding what waits (D335): the box says what sending does
+  if (instead) return { placeholder: W.placeholderInstead, disabled: false, note: '' };
   if (asking) return { placeholder: W.placeholderQuestion, disabled: false, note: '' };
   // an approval waits, docked by xbin's chrome where this box is (D302): writing instead is the other way forward
   if (waits) return { placeholder: W.placeholderWaits, disabled: false, note: '' };

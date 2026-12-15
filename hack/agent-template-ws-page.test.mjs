@@ -52,8 +52,13 @@ test('dock: what waits here is told as xbind\'s ids and two booleans; what the c
   assert.equal(dock.waitsMessage({ ids: Array.from({ length: 20 }, (_, i) => i.toString(16).padStart(24, '0')) }).ids.length, dock.WAITS_MAX);
   assert.deepEqual(dock.waitsMessage(), { type: 'xbin:agent-waits', ids: [], busy: false, draft: false });
   assert.deepEqual(Object.keys(dock.waitsMessage({ ids: [A], busy: true, draft: true, title: 'x', html: '<b>' })).sort(), ['busy', 'draft', 'ids', 'type'], 'nothing else rides on it');
-  assert.deepEqual(dock.dockedOf({ type: 'xbin:agent-docked', expanded: true }), { expanded: true, focus: false });
-  assert.deepEqual(dock.dockedOf({ type: 'xbin:agent-docked', expanded: false, focus: true, text: 'x' }), { expanded: false, focus: true });
+  assert.deepEqual(dock.dockedOf({ type: 'xbin:agent-docked', expanded: true }), { expanded: true, focus: false, instead: false });
+  assert.deepEqual(dock.dockedOf({ type: 'xbin:agent-docked', expanded: false, focus: true, text: 'x' }), { expanded: false, focus: true, instead: false });
+  // D335: "tell your agent what to do instead" — only with the caret's hand-over, never over an expanded approval
+  assert.deepEqual(dock.dockedOf({ type: 'xbin:agent-docked', expanded: false, focus: true, instead: true }), { expanded: false, focus: true, instead: true });
+  assert.deepEqual(dock.dockedOf({ type: 'xbin:agent-docked', expanded: false, instead: true }), { expanded: false, focus: false, instead: false });
+  assert.deepEqual(dock.dockedOf({ type: 'xbin:agent-docked', expanded: true, focus: true, instead: true }), { expanded: true, focus: true, instead: false });
+  assert.deepEqual(dock.dockedOf({ type: 'xbin:agent-docked', expanded: false, focus: true, instead: 'true' }), { expanded: false, focus: true, instead: false });
   for (const bad of [null, 'x', { type: 'xbin:agent-docked' }, { type: 'xbin:agent-docked', expanded: 'true' }, { type: 'xbin:agent-waits', expanded: true }]) assert.equal(dock.dockedOf(bad), null, JSON.stringify(bad));
   // listen: the chrome's word, only from the framing window
   const handlers = [], parent = {}, got = [];
@@ -61,7 +66,7 @@ test('dock: what waits here is told as xbind\'s ids and two booleans; what the c
   dock.listen(() => got.push('context'), win, null, (d) => got.push(d));
   handlers[0]({ source: {}, data: { type: 'xbin:agent-docked', expanded: true } });
   handlers[0]({ source: parent, data: { type: 'xbin:agent-docked', expanded: true } });
-  assert.deepEqual(got, [{ expanded: true, focus: false }], 'from the chrome that frames the page alone, and not read as a context');
+  assert.deepEqual(got, [{ expanded: true, focus: false, instead: false }], 'from the chrome that frames the page alone, and not read as a context');
 });
 
 test('dock: a context message read strictly — a tile path or a screen, nothing else', () => {
@@ -648,6 +653,22 @@ test('composer: while xbin\'s chrome docks an approval, the box asks for somethi
   assert.equal(W.composerState({ empty: false, waits: true, asking: true }).placeholder, W.W.placeholderQuestion, 'the agent\'s question is answered here first');
   assert.equal(W.composerState({ empty: false, waits: true, paused: true }).placeholder, W.W.paused);
   assert.equal(W.composerState({ empty: false }).placeholder, W.W.placeholderLater);
+});
+
+test('written instead of deciding (D335): the box says what sending does; the cards say what became of it', () => {
+  assert.equal(W.composerState({ empty: false, waits: true, instead: true }).placeholder, 'Say what to do instead — sending withdraws what waits');
+  assert.equal(W.composerState({ empty: false, waits: true, instead: true, asking: true }).placeholder, W.W.placeholderInstead, 'the person chose to write: that, over the question');
+  assert.equal(W.composerState({ empty: false, instead: true, paused: true }).placeholder, W.W.paused, 'paused: nothing sends');
+  assert.ok(!/·/.test(W.W.placeholderInstead + W.W.insteadWithdrawn + W.W.insteadNotStarted), 'no middot in new UI words');
+  const r = (q) => W.requestCard({ id: 1, kind: 'call', ref: 'rq-1', title: 'Set the note', createdMs: 1, ...q }, 2);
+  assert.equal(r({ state: 'withdrawn', by: 'person' }).head, 'Withdrawn: you told your agent what to do instead');
+  assert.equal(r({ state: 'withdrawn', by: 'person' }).waits, false);
+  assert.equal(r({ state: 'withdrawn', by: 'agent' }).head, 'Withdrawn by the agent', 'the agent\'s own withdrawal as before (D265)');
+  assert.equal(W.requestCard({ id: 2, kind: 'changeset', ref: 'cs-1', plan: true, state: 'withdrawn', by: 'person', title: 'A plan' }, 2).head, W.W.insteadWithdrawn, 'a plan the same');
+  const b = { id: 1, tile: 'sales/orders', goal: 'g', state: 'aside' };
+  const w = W.briefCard(b, () => 'Orders', null);
+  assert.deepEqual([w.status, w.editable, w.button], ['Not started: you told your agent what to do instead', false, '']);
+  assert.equal(host('brief', 'k', b).live, undefined, 'a brief set aside no longer waits for the person');
 });
 
 test('a question: choices with something else, answered by the next message', () => {

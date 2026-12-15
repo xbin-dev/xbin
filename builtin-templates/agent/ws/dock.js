@@ -66,14 +66,18 @@
 //                                                   a screen — offered as
 //                                                   the composer's context
 //                                                   chip
-//     xbin:agent-docked         {expanded, focus?} whether the chrome shows
-//                                                   an approval in the
+//     xbin:agent-docked         {expanded, focus?, whether the chrome shows
+//                                instead?}          an approval in the
 //                                                   input's place now: the
 //                                                   page hides its composer
 //                                                   meanwhile (D302); focus:
-//                                                   the person set it aside
-//                                                   to write — the composer
-//                                                   takes the caret
+//                                                   the composer takes the
+//                                                   caret; instead: the
+//                                                   person chose to tell
+//                                                   their agent what to do
+//                                                   instead — their next
+//                                                   message takes the place
+//                                                   of what waits (D335)
 //
 // A message in is taken only from the window that frames this page, read
 // strictly (a path, a short name), and decides nothing: a context chip is
@@ -105,10 +109,11 @@ export function waitsMessage({ ids = [], busy = false, draft = false } = {}) {
   const list = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && XBIND_ID.test(x));
   return { type: MSG.waits, ids: [...new Set(list)].slice(0, WAITS_MAX), busy: busy === true, draft: draft === true };
 }
-/** dockedOf(data): the chrome's xbin:agent-docked, read strictly — {expanded, focus} — or null. */
+/** dockedOf(data): the chrome's xbin:agent-docked, read strictly — {expanded, focus, instead} — or null. */
 export function dockedOf(data) {
   if (!data || typeof data !== 'object' || data.type !== MSG.docked || typeof data.expanded !== 'boolean') return null;
-  return { expanded: data.expanded, focus: data.focus === true };
+  const focus = data.focus === true;
+  return { expanded: data.expanded, focus, instead: focus && !data.expanded && data.instead === true };
 }
 
 // what an id may look like (the chrome reads the same shapes)

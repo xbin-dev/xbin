@@ -55,6 +55,11 @@ public struct XbinServices {
     /// suggestions they are ("Suggested by your agent — tap to edit, then
     /// send"); nil: none.
     public var suggestionsLabel: String?
+    /// The app's way to put the caret in a composer of the tile's tree
+    /// (the workspace agent's message box, when the person chose "Or tell
+    /// your agent what to do instead…" on its docked approval, D335); nil:
+    /// only the person's tap does.
+    public var composerFocus: XbinComposerFocus?
 
     @MainActor
     public init(
@@ -76,6 +81,20 @@ public struct XbinServices {
         self.attach = attach
         self.trustedNode = trustedNode
     }
+}
+
+/// Asks the composer of a tile's tree for the caret (``XbinServices/
+/// composerFocus``): each ``request()`` puts it in the message box and
+/// brings the keyboard up, once.
+@MainActor
+@Observable
+public final class XbinComposerFocus {
+    /// How many times the caret was asked for; the composer acts on a change.
+    public private(set) var asked = 0
+
+    public init() {}
+
+    public func request() { asked &+= 1 }
 }
 
 /// A `terminal` element to draw.

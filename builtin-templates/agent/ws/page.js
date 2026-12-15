@@ -442,6 +442,8 @@ function chatTpl(v) {
 export function testApi() {
   return { sel: held ? null : S.sel, view: S.view, pop: S.pop, context: S.context, sessions: S.sessions.map((s) => s.id), offline: !!offline(), updating: S.updating, said: S.said,
     docked: S.docked, waits: store.waits().map((w) => w.id), loading: held,
+    // what the next message takes the place of: the person chose to write instead of deciding (D335)
+    instead: store.insteadIds(),
     // the strip's tile agents (D313): how many wait for the person, how many work, and their ids (those that wait first)
     agents: (({ needs, working, list }) => ({ needs, working, ids: list.map((x) => x.a.id) }))(store.activeAgents()) };
 }

@@ -187,6 +187,8 @@ public struct ComposerView<Chips: View>: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.bar)
+        // the app asked for the caret here (D335: "Or tell your agent what to do instead…")
+        .onChange(of: extras.focus?.asked ?? 0) { _, _ in input.takeFocus() }
     }
 }
 
@@ -220,14 +222,18 @@ public struct ComposerExtras {
     public var dictation: XbinDictationModel?
     /// Whose suggestions the quick replies are (``XbinServices/suggestionsLabel``).
     public var repliesLabel: String?
+    /// The app's way to put the caret in the box (``XbinServices/composerFocus``).
+    public var focus: XbinComposerFocus?
 
     public init(onContext: (@MainActor (String) -> Void)? = nil, onRemoveContext: (@MainActor (String) -> Void)? = nil,
-                onReply: (@MainActor (String) -> Void)? = nil, dictation: XbinDictationModel? = nil, repliesLabel: String? = nil) {
+                onReply: (@MainActor (String) -> Void)? = nil, dictation: XbinDictationModel? = nil, repliesLabel: String? = nil,
+                focus: XbinComposerFocus? = nil) {
         self.onContext = onContext
         self.onRemoveContext = onRemoveContext
         self.onReply = onReply
         self.dictation = dictation
         self.repliesLabel = repliesLabel
+        self.focus = focus
     }
 }
 

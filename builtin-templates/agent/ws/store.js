@@ -51,6 +51,9 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     bags: new Map(), rev: 0, narrow: false, tight: false, said: '',
     // xbin's chrome docks what waits where the input is (D302): it said it can (dockAware), and whether it shows one now
     dockAware: false, docked: false, awaitTurn: false,
+    // the person chose "Or tell your agent what to do instead…" on what waited (D335): {sel, ids} — xbind's ids of what
+    // waited then, in the session in view; the message they send next takes its place (sent with it as `instead`)
+    instead: null,
   };
   const hook = (name, ...a) => (typeof hooks[name] === 'function' ? hooks[name](...a) : undefined);
   let layout = { at: new Map(), head: [], tail: [], live: {}, plan: null, waits: [] };
@@ -131,6 +134,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     // first shown session's
     if (S.drafts.has(null)) { if (!S.drafts.get(id)) S.drafts.set(id, S.drafts.get(null)); S.drafts.delete(null); }
     S.cards = null; S.conn = null; S.full = null; S.empty = null; S.sd.clear(); S.pop = ''; S.view = 'chat'; S.whatCan = false;
+    S.instead = null; // (another conversation: what waited in the last one is no business of a message here)
     hook('reset');
     paint();
     try { await session.select(id); } catch (e) { S.err = String(e.message || e); }
@@ -226,8 +230,9 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     const cs = composerNow();
     if (cs.disabled || cs.hold) return false;
     const c = S.context && !S.context.none ? (S.context.tile ? { tile: S.context.tile } : { screen: S.context.screen }) : null;
+    const instead = insteadIds(); // (written instead of deciding what waited: it goes with the message, D335)
     S.sending = true; S.sendErr = ''; paint();
-    const r = await ws.send(S.sel, text, Math.random().toString(36).slice(2), c);
+    const r = await ws.send(S.sel, text, Math.random().toString(36).slice(2), c, instead);
     S.sending = false;
     if (r.status === 409 && r.data && r.data.code === 'agent-off') {
       // the agent's switch is off (xbind said which): the transcript has the line, the words stay here, unsent
@@ -238,6 +243,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     }
     if (!r.ok) { S.sendErr = errOf(r, 'The message was not sent.'); paint(); return false; }
     S.context = null;
+    if (instead.length) S.instead = null;
     if ((S.drafts.get(S.sel) || '').trim() === text) S.drafts.set(S.sel, '');
     S.whatCan = false;
     // the turn this message starts counts as running from here, before the run says so: an approval that waits is not
@@ -260,7 +266,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
       paused: paused(), off: delegation().workspace === false,
       quota: quotaOf(S.state), conn: session.conn, updating: S.updating, offline: offline(),
       empty: !blocks.some((b) => b.k === 'user'), asking: !!(layout.live && layout.live.ask), brief: !!(layout.live && layout.live.brief),
-      waits: S.dockAware && waits().length > 0,
+      waits: S.dockAware && waits().length > 0, instead: insteadIds().length > 0,
     });
   }
 
@@ -288,11 +294,34 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     const last = blocks[blocks.length - 1];
     return blocks.filter((b) => b.k === 'user').length > users && !!last && last.k !== 'user';
   }
-  /** onDocked({expanded}): the chrome shows (or no longer shows) an approval in the input's place — the composer hides meanwhile. */
+  /** onDocked({expanded, instead}): the chrome shows (or no longer shows) an approval in the input's place — the composer hides meanwhile. */
   function onDocked(d) {
     S.dockAware = true;
     S.docked = !!d.expanded;
+    insteadFrom(d);
     paint();
+  }
+
+  // ---- written instead of deciding (D335) ------------------------------------------------------------
+  // The person chose "Or tell your agent what to do instead…" on what waits (the chrome's xbin:agent-docked {instead}:
+  // the web's dock; the app's own control, native/ws.js): the message they send next in this conversation takes the
+  // place of what waited THEN — its ids go with it, and the agent withdraws them before that turn. Anything else the
+  // chrome says (an approval shown again, the caret handed over after a decision) disarms; so does another conversation
+  // (select), the message itself (send), and nothing of those ids waiting any more (insteadIds).
+
+  /** insteadFrom(d): armed with what waits now — by the chrome's `instead`; else disarmed. */
+  function insteadFrom(d) {
+    const ids = d && d.instead ? waits().map((w) => w.id) : [];
+    S.instead = ids.length ? { sel: S.sel, ids } : null;
+  }
+  /** onInstead(d): insteadFrom, drawn (the native view: the app says it beside its docked approval). */
+  function onInstead(d) { insteadFrom(d); paint(); }
+  /** insteadIds(): the ids the next message takes the place of — those armed in this conversation that still wait here. */
+  function insteadIds() {
+    const a = S.instead;
+    if (!a || a.sel !== S.sel) return [];
+    const now = new Set(((S.sel != null && layout.waits) || []).map((w) => w.id));
+    return a.ids.filter((id) => now.has(id));
   }
 
   /** hint(): the standing line under the composer — a state's note, else the nudge until the first message ('' after). */
@@ -654,7 +683,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
   return {
     S, session, bag, soon, get layout() { return layout; }, place,
     loadState, loadSessions, loadCards, loadConnection, loadEmpty, current, select, boot, opened, announce,
-    offline, paused, delegation, fill, send, stop, takeBack, composerNow, hint, hasUserMessage, replies, reply, waits, dockWaits, onDocked,
+    offline, paused, delegation, fill, send, stop, takeBack, composerNow, hint, hasUserMessage, replies, reply, waits, dockWaits, onDocked, onInstead, insteadIds,
     tileName, onContext, dropContext, contextNow, review, dismiss, openNeeds, chrome: (msg) => post(msg), startDefaults, signIn, signinsChanged, briefSave, briefStart,
     openScope, models, scope, counts, isPrivate, budget, sessions, openNotebook, notebook, showWhatCan,
     banners, needs, working, activeAgents, wire, busy: () => { const v = session.current(); return !!(v && busy(v.run.status)); },

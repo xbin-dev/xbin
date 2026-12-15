@@ -104,12 +104,16 @@ export function pageMessage(data) {
 export const WAITS_MAX = 16;
 
 /**
- * dockedMessage(expanded, focus): what the dock tells the page of its foot
- * (D302) — xbin:agent-docked {expanded}: an approval is shown in the
- * input's place now (the page hides its composer meanwhile); focus: the
- * person set it aside to write, the composer takes the caret.
+ * dockedMessage(expanded, focus, instead): what the dock tells the page of
+ * its foot (D302) — xbin:agent-docked {expanded}: an approval is shown in
+ * the input's place now (the page hides its composer meanwhile); focus: the
+ * composer takes the caret; instead (with focus, D335): the person chose
+ * "Or tell your agent what to do instead…" — the message they send next
+ * takes the place of what waits there (the page sends its ids with it, and
+ * the agent withdraws them before that turn).
  */
-export const dockedMessage = (expanded, focus = false) => ({ type: 'xbin:agent-docked', expanded: !!expanded, ...(focus ? { focus: true } : {}) });
+export const dockedMessage = (expanded, focus = false, instead = false) => ({ type: 'xbin:agent-docked', expanded: !!expanded,
+  ...(focus ? { focus: true } : {}), ...(focus && instead && !expanded ? { instead: true } : {}) });
 
 // a coding agent's id, as the catalog spells them
 const HARNESS = /^[a-z][a-z0-9-]{0,31}$/;

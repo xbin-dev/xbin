@@ -90,8 +90,12 @@ func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]w
 			content = contentValue(m.Content)
 			if s, ok := content.(string); ok {
 				if line := wsAboutLine(m); line != "" { // what the person attached to it (ws_context.go)
-					content = line + "\n" + s
+					s = line + "\n" + s
 				}
+				if line := wsInsteadLine(m); line != "" { // what it took the place of (ws_instead.go, D335)
+					s = line + "\n" + s
+				}
+				content = s
 			}
 			if s, ok := content.(string); ok && shared {
 				if who := senderOf(m); who != "" {

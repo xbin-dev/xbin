@@ -28,13 +28,17 @@ struct TextInputStyle {
 
 /// Lets the SwiftUI side act on a text control: commit the composition in
 /// progress (the composer does before sending, so the marked text isn't
-/// left behind).
+/// left behind), and take the caret (``XbinComposerFocus``).
 @MainActor
 final class TextInputHandle {
     fileprivate var commit: (@MainActor () -> Void)?
+    fileprivate var becomeFirst: (@MainActor () -> Void)?
 
     /// Commits any marked text; the control reports the result as usual.
     func commitComposition() { commit?() }
+
+    /// The caret in the control, the keyboard up.
+    func takeFocus() { becomeFirst?() }
 }
 
 /// The font, colours and traits both controls share.
@@ -249,6 +253,7 @@ struct XbinTextArea: UIViewRepresentable {
         c.parent = self
         c.view = v
         handle?.commit = { [weak c] in c?.commitComposition() }
+        handle?.becomeFirst = { [weak v] in _ = v?.becomeFirstResponder() }
         TextInputLook.apply(style, enabled: context.environment.isEnabled, size: context.environment.dynamicTypeSize, to: v)
         c.tile(text, in: v)
     }

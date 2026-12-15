@@ -42,6 +42,26 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `templateName`, `role` and `held`, all from xbind's record
   (builtin-templates/agent API.md §Workspace mode). SDK:
   `ChangeSetItem` gains `Start`, xbind's `start` of an `agent.start` line.
+- workspace agent, delegation: **a message written instead of deciding
+  withdraws what waited** (D335, amending D302's S7; the owner: "when I
+  provide feedback to a Plan it doesn't get dismissed"). Under a docked
+  approval, request, plan or brief alike, "Or tell your agent what to do
+  instead…" now arms the page: the dock says `xbin:agent-docked {expanded:
+  false, focus: true, instead: true}`
+  ([protocol/delegation.md](/docs/protocol/delegation.md) §The chrome), the
+  message box says "Say what to do instead — sending withdraws what
+  waits", and the next message carries xbind's ids of what waited then
+  (`POST /runs/{id}/message {text, instead}`, the template's `API.md`
+  §Workspace mode). Before that message's turn the agent's backend
+  withdraws each one its conversation filed and still holds as waiting:
+  off every list, its card "Withdrawn: you told your agent what to do
+  instead" (`by: person`; a brief whose start it was is `aside`), and the
+  model reads xbin's own line before the person's words saying so, or the
+  truth about one decided meanwhile. Esc, Not now, closing the dock, a
+  draft thrown away, a message queued before, or one after the review was
+  opened again withdraw nothing. The xbin app has the same control beside
+  its docked approval's Not now ([workspace-agent.md](/docs/workspace-agent.md)).
+  Additive: an older page ignores the field, an older app never sends it.
 
 ## 2026-12-14
 

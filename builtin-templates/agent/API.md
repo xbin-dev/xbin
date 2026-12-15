@@ -746,7 +746,7 @@ background tab doesn't keep a partition running.
 | `GET /runs/{id}/view` | — | the run as the chat draws it, plus a stream cursor — see **The live view**. `?limit=&before=` pages it, newest first, and `&compacted=1` puts the compacted messages in the pages too — see **Paging the view** |
 | `GET /stream?run=&since=` · `GET /runs/{id}/stream?since=` | — | SSE: run-list changes plus the whole tree of `run` — see **The live view**. `&deltas=1`: draft text and tool-call arguments as appended pieces |
 | `DELETE /runs/{id}` | — | delete a run, its history, and every subagent run below it. A conversation's sandbox jobs still running are killed in the background (§The coding tools); its sandboxes stay |
-| `POST /runs/{id}/message` | `{text, files?, clientId?}` | send a user message → `{inboxId, queued}`. An idle, finished or failed run starts a new turn; a working run gets it at its next step (`queued:true`). A retried post with the same `clientId` is stored once. `files` names session files (normally just uploaded) the message carries — each must exist, or **400** and nothing is written. `text` may be empty when `files` is not. A workspace agent's session also takes `context` (§Workspace mode); anywhere else it is ignored |
+| `POST /runs/{id}/message` | `{text, files?, clientId?}` | send a user message → `{inboxId, queued}`. An idle, finished or failed run starts a new turn; a working run gets it at its next step (`queued:true`). A retried post with the same `clientId` is stored once. `files` names session files (normally just uploaded) the message carries — each must exist, or **400** and nothing is written. `text` may be empty when `files` is not. A workspace agent's session also takes `context` and `instead` (§Workspace mode); anywhere else they are ignored |
 | `DELETE /runs/{id}/inbox/{iid}` | — | take back a queued message; **409** once the agent has it |
 | `POST /runs/{id}/answer` | `{text}` | answer an `ask_user` (alias of message) |
 | `POST /runs/{id}/approve` | `{approve, grant?, park?}` | approve/deny a parked tool turn (approval mode). A turn parked on a **grant** (`pendingState.grant`, see **Threads, schedules and grants**) is allowed only by the conversation's owner — **403** for anyone else, who may still deny — with `grant: "once"` (the default) or `"hour"`; **400** for anything else. Every park has an id, `pendingState.park`; `park` names the one the verdict answers — **409** when that ask is no longer pending (the agent moved on; the web card and the xbin app say so beside the card, and the run event redraws it) — and without it the verdict answers the one pending now. A verdict applies to its own park only: one queued for an ask that is gone is dropped, never spent on the next ask, and an allow of a grant counts only from the owner (checked again when it is applied) |
@@ -4063,6 +4063,33 @@ old one is withdrawn first (`DELETE /delegate/requests/<id>`, or
 another start of this conversation on the tile still waits says so, with
 how to take that one back.
 
+**What waits is withdrawn when the person writes instead of deciding**
+(D335). xbin's chrome docks what waits where the input is, with "Or tell
+your agent what to do instead…" under it; a person who chooses that and
+then sends a message has answered — not by deciding, by saying what they
+want instead. The page sends that message with `instead`: xbind's ids of
+what waited in the conversation when they chose it (`POST
+/runs/{id}/message {text, instead: ["<ref>", …]}`, at most 16). Before the
+message is queued — so before the turn it begins — the backend withdraws
+each one this conversation filed and still holds as `pending` or
+`proposed` (`DELETE /delegate/requests/<id>`, `…/changesets/<id>?open=1`);
+an id of another conversation's, or of one no longer waiting, is no part
+of it. A withdrawn row is `withdrawn`, `by` `person` (its card: "Withdrawn:
+you told your agent what to do instead"), its outcome the sentence the
+model reads wherever it reads what became of one; the brief whose start it
+was is `aside` (not started, and no longer waiting for the person: "Not
+started: you told your agent what to do instead" — `tile_agent_start
+{brief}` can still start it). No update is owed for it: the model reads,
+in that message's turn and every later one, xbin's own line before the
+person's words — `[xbin: your person wrote this message instead of
+deciding what waited for them, so xbin withdrew request 4 (a plan of 2
+change(s): …). It no longer waits for them, and replaces: can't name it.
+File a new one only if it is still wanted after what they say.]` — and
+the truth about one xbind would not withdraw: decided meanwhile (what
+became of it, as `request_withdraw` says it), or xbind couldn't be asked
+(it still waits). The message goes either way. It is kept in the message's
+`meta.instead` (`[{id, kind, title, withdrawn?, said?}]`).
+
 **A start is the person's pick; a follow-up goes to the session there**
 (D250, D251; xbind's /docs/protocol/delegation.md §The person's pick).
 Tile agents act without asking by default — each coding agent's ordinary
@@ -4305,8 +4332,9 @@ beside them are the model's, and neither is parsed out of the other.
   sent message's "About …" chip from. A malformed context is dropped;
   outside a workspace agent's session the field is ignored.
 - **A request's outcome** (`cards.requests[]`): `expiresMs` (when xbind
-  lets it lapse); once decided, `by` (`person` \| `xbin` — it expired — \|
-  `agent` — it withdrew it) and `via` (what the person decided it on:
+  lets it lapse); once decided, `by` (`person` — on a `withdrawn` one: they
+  wrote to the agent instead of deciding it (D335) — \| `xbin` — it expired
+  — \| `agent` — it withdrew it) and `via` (what the person decided it on:
   `session` \| `app` \| `device`, or `page` for a brief's Start); approved,
   `grant` — `once`, or a standing approval's scope `call` \| `tile` with
   `grantUntilMs` (0: until they take it back) —, `resultStatus` (the tile's
@@ -4667,9 +4695,23 @@ page alone also posts `xbin:agent-waits {ids, busy, draft}` — xbind's ids
 of the requests and plans that wait in the conversation in view, oldest
 first (`compose()`'s `waits`, the store's `waits()`), whether the turn runs,
 whether the composer holds a draft — and hides its composer while the dock
-says `xbin:agent-docked {expanded: true}` (D302); the native view sends
+says `xbin:agent-docked {expanded: true}` (D302) — with `{expanded: false,
+focus: true}` the caret goes to its composer, and with `instead: true` too
+(the person chose "Or tell your agent what to do instead…", D335) the page
+is armed: its placeholder says "Say what to do instead — sending withdraws
+what waits", and the next message carries the ids that waited then as
+`instead` (above, §What waits is withdrawn…); any other
+`xbin:agent-docked`, another session, the message itself and nothing of
+those ids waiting any more disarm it (`testApi().instead`: the ids it
+would send). The app says the same message to the native view through
+`xbin.native.on('agent', …)` from its own control beside its docked
+approval's Not now, and `{expanded: true}` when the person opens the
+review again; the native view sends
 neither: it places the first of the same ids as a docked `request` node
-(the table above), and the app docks it. The app tells the view what it was opened
+(the table above), and the app docks it. A request withdrawn because its
+person wrote instead of deciding it (`by` `person`, D335) is the view's own
+`card` — xbind's reading, which the app draws a `request` from, says only
+that the agent withdrew it. The app tells the view what it was opened
 about with `xbin:agent-context {tile}` | `{screen}` (`xbin.native.on('agent',
 …)`), read as strictly as the page reads it. An app that doesn't list the
 `agent` feature for the tile has no chrome to ask: the view says so in a

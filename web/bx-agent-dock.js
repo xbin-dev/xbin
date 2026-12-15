@@ -317,7 +317,8 @@ export class BxAgentDock extends LitElement {
   // once the turn ended, with no draft, not set aside, under no overlay (footState); a strip otherwise. Each
   // expand draws a new approval, armed from that moment; it never takes focus by appearing, and the dock moves
   // focus only to its heading (never onto Allow / Apply). Setting it aside, sending a message, closing the
-  // dock: none of them decides anything.
+  // dock: none of them decides anything here — but a message the person sends after "Or tell your agent what to do
+  // instead…" takes the place of what waited: the page sends its ids with it, and the agent withdraws them (D335).
 
   /** the page is framed and shown: only then has the conversation on screen a foot */
   _framing() {
@@ -406,13 +407,14 @@ export class BxAgentDock extends LitElement {
     this._footFocus = next ? 'heading' : 'composer';
   }
 
-  // "Or tell your agent what to do instead…": what waits here is set aside — a strip; nothing declined — and the caret is
-  // in the page's composer (the next that waits doesn't take its place: the person chose to write)
+  // "Or tell your agent what to do instead…": what waits here is set aside — a strip; nothing declined yet — and the caret
+  // is in the page's composer (the next that waits doesn't take its place: the person chose to write). The page hears
+  // `instead`: the message they send next takes what waits' place, and the agent withdraws it before that turn (D335)
   _footAside(e) {
     const id = e.detail && e.detail.id;
     if (!id) return;
     for (const x of this._items()) this._aside.add(x.id);
-    this._aside.add(id); this._asked = ''; this._footFocus = 'composer';
+    this._aside.add(id); this._asked = ''; this._footFocus = 'instead';
     this.requestUpdate();
   }
 
@@ -423,11 +425,11 @@ export class BxAgentDock extends LitElement {
     if (this._now && this._now.state === 'expanded' && this._now.item.id === f.id) this._asked = f.id;
   }
 
-  _sayDocked(expanded, focus = false) {
+  _sayDocked(expanded, focus = false, instead = false) {
     const frame = this.renderRoot.querySelector('iframe');
     if (!frame || !frame.contentWindow) return;
     this._told = expanded;
-    frame.contentWindow.postMessage(dockedMessage(expanded, focus), '*');
+    frame.contentWindow.postMessage(dockedMessage(expanded, focus, instead), '*');
   }
 
   // after a draw: a new approval is armed from its appearance (a new element: keyed by the epoch); the page hears
@@ -447,9 +449,9 @@ export class BxAgentDock extends LitElement {
     // (set aside with Esc: the strip's Review — or, where the next that waits took its place, that one's heading)
     if (expanded && el && (want === 'heading' || want === 'review' || (fresh && fromComposer))) { this._footFocus = ''; el.focusHeading(); } else if (!expanded && want === 'review') { this._footFocus = ''; el?.focusReview(); }
     if (now.state === 'none' && want === 'heading') this._footFocus = ''; // (nothing came to be shown)
-    const toComposer = !expanded && want === 'composer';
+    const toComposer = !expanded && (want === 'composer' || want === 'instead');
     if (toComposer) { this._footFocus = ''; this.renderRoot.querySelector('iframe')?.focus(); }
-    if (this._frameLoaded && (expanded !== this._told || toComposer)) this._sayDocked(expanded, toComposer);
+    if (this._frameLoaded && (expanded !== this._told || toComposer)) this._sayDocked(expanded, toComposer, toComposer && want === 'instead');
   }
 
   _footView() {

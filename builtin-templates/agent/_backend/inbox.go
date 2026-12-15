@@ -46,7 +46,12 @@ type inboxBody struct {
 	// Context is what the person attached to the message — the tile or the
 	// screen it is about (a workspace agent's session only; ws_context.go).
 	Context *msgAbout `json:"context,omitempty"`
-	Approve bool      `json:"approve,omitempty"`
+	// Instead is what waited for the person that this message took the
+	// place of: they chose to tell their agent what to do instead of
+	// deciding, and xbin withdrew it before the message was queued (a
+	// workspace agent's session only; ws_instead.go, D335).
+	Instead []wsInstead `json:"instead,omitempty"`
+	Approve bool        `json:"approve,omitempty"`
 	// Park is the park a verdict answers (pendingState.Park): applied to
 	// that park only, and dropped once it is gone.
 	Park string `json:"park,omitempty"`
@@ -243,6 +248,12 @@ func handleMessage(w http.ResponseWriter, r *http.Request) {
 		// the person's page: {tile} or {screen}. Taken in a workspace agent's
 		// session only (ws_context.go); ignored anywhere else.
 		Context *msgAbout `json:"context"`
+		// Instead is xbind's ids of what waited for the person when they
+		// chose to tell their agent what to do instead of deciding (xbin's
+		// docked approval, D335): each this workspace session filed and
+		// still holds as waiting is withdrawn before the message is queued.
+		// Ignored anywhere else (ws_instead.go).
+		Instead []string `json:"instead"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	body.Text = strings.TrimSpace(body.Text)
@@ -269,8 +280,9 @@ func handleMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	sender := callerOf(r).user
 	kind, in := inboxUser, inboxBody{Text: body.Text, Files: body.Files, Source: "human", Sender: sender}
-	in.Context = wsAboutOf(r.Context(), run, body.Context) // nil outside a workspace agent's session
-	if run.Engine == engineHarness {                       // a coding agent's prompt (harness_pass.go)
+	in.Context = wsAboutOf(r.Context(), run, body.Context)   // nil outside a workspace agent's session
+	in.Instead = wsInsteadOf(r.Context(), run, body.Instead) // (the same; withdrawn here, before the turn it begins)
+	if run.Engine == engineHarness {                         // a coding agent's prompt (harness_pass.go)
 		kind, in.Jump = inboxHPrompt, body.Interrupt
 		if body.Interrupt {
 			agent.interruptHarness(run)

@@ -4750,6 +4750,113 @@ here: cut from the old end, never reword.
     the size cap (internal/term/agentdelta.go; the Preferences mode words
     moved to web/agent-prefs.js, re-exported).
 
+- **D335 — A message the person writes instead of deciding takes the place
+  of what waited: the agent withdraws it before that turn** (2026-12-15;
+  amends D302's S7; builder page `docs/workspace-agent.md`, wire
+  `docs/protocol/delegation.md` §The chrome, the template's `API.md`
+  §Workspace mode, "What waits is withdrawn when the person writes instead
+  of deciding").
+  - **The owner's words.** "Workspace agent -> when I provide feedback to a
+    Plan it doesn't get dismissed (should be after a feedback message is
+    sent imo)". And when the docked approvals were designed (D302,
+    2026-12-08): "…ideally would take over input, such that approval must
+    be dealt with right there - I guess keeping input as 'dismiss and do
+    something else'".
+  - **The bug.** D302's S7 said "setting aside, sending a message, closing
+    the dock decide nothing". So a person who chose "Or tell your agent
+    what to do instead…" under a docked plan and wrote their feedback left
+    the plan waiting — still "needs you", still a strip, still pending at
+    xbind — beside the agent's next proposal. The plan review's own "Ask
+    for changes…" (D269) rejects; the foot's way did not.
+  - **The rule.** The trigger is the person's choice of "Or tell your agent
+    what to do instead…" on what waits AND then a message sent in that
+    conversation. Nothing else: Esc, Not now, closing the dock, a draft
+    thrown away, a message queued before the item existed, a message sent
+    after they opened the review again — S7 stays true for each. The
+    effect: everything that waited for the person in that conversation when
+    they chose it (the ids the page holds in `waits()`) is withdrawn by the
+    agent's backend BEFORE that message's turn — at xbind, and in its own
+    record as the person's doing (`by: person`; a brief whose start it was
+    becomes `aside`) — so the card says "Withdrawn: you told your agent
+    what to do instead" (a brief: "Not started: …"), never "Withdrawn by
+    the agent", and nothing of it counts as needing the person anywhere
+    (xbind's lists drive the strip, tray, counts and Home row). Requests,
+    plans and briefs alike.
+  - **The model is told by xbin, deterministically**, not by prompt text
+    (the system prompt is at its 16 KiB budget): the message's
+    `meta.instead` is read at assembly as one line before the person's
+    words, like the context chip's — `[xbin: your person wrote this message
+    instead of deciding what waited for them, so xbin withdrew request 1
+    (…). It no longer waits for them, and replaces: can't name it. File a
+    new one only if it is still wanted after what they say.]` (plural: "…
+    request 1 (…) and request 2 (…). They no longer wait…"). One xbind
+    wouldn't withdraw — decided meanwhile — is "Not withdrawn: Request 3
+    (…) no longer waits for your person — <what became of it>", or "still
+    waits for their decision: xbin couldn't be asked…". The message goes
+    either way. No update is owed for what was withdrawn so.
+  - **Wire (additive).** The page sends the ids with the message: `POST
+    /runs/{id}/message {text, instead: [ids]}`; the backend intersects them
+    with its own `pending`/`proposed` rows of that session (at most 16; an
+    id of another conversation's, a local `brief:` ref or a made-up one is
+    no part of it). The chrome arms the page with `xbin:agent-docked
+    {expanded: false, focus: true, instead: true}` — a field of its own,
+    not `{expanded: false, focus: true}` alone as first planned: the dock
+    says that too after a decision with nothing next (`_footDone` hands the
+    caret back to the composer), and the page's `waits()` still holds the
+    decided id until xbind's event arrives — arming on it would have sent
+    a decided id as "instead" and told the model a false thing. Disarmed by
+    any other `xbin:agent-docked` (an approval shown again), another
+    session, the message itself, and nothing of those ids waiting any more.
+    While armed the placeholder says "Say what to do instead — sending
+    withdraws what waits". An older page ignores the field; an older app
+    never sends it.
+  - **iOS** (the owner's standing rule: an agent feature ships with iOS
+    matching). The app's docked approval has the same control under Review…
+    and Not now, the web foot's words (`AgentBridge.insteadLabel`, pinned to
+    `FOOT.tell` by hack/agent-foot.test.mjs): it sets the item aside, puts
+    the caret in the native view's message box (a renderer service,
+    `XbinServices.composerFocus`: no vocabulary change) and tells the view
+    the same `xbin:agent-docked {…, instead: true}` through `xbn.agent` (the
+    channel `xbin:agent-context` already rides); Review… from the dock tells
+    it `{expanded: true}` — disarmed. The view shares the store, so it
+    arms, says the placeholder and sends `instead` as the web page does. A
+    request withdrawn so is the view's own card, as a session the agent
+    ended is (D321): the app draws a `request` from xbind's reading, which
+    says only that the agent withdrew it. No vocabulary revision: the
+    workspace agent is sealed (xbind's own), so a new app meets an older
+    view only against an older xbind, which the owner ruled out of scope
+    for the app (2026-11-21); an older app never shows the control.
+  - **Rejected.** Withdrawing when the person merely chooses to write (the
+    choice is not an answer until something is sent; Esc and Not now stay
+    free). A prompt instruction ("if the person writes instead, withdraw")
+    — nondeterministic, and no budget. Withdrawing from the page or the
+    chrome at xbind directly (the page holds no session; the chrome doesn't
+    know when the message is sent — the backend sees the message and its
+    turn in one place). An xbind field for "withdrawn because the person
+    wrote" (the backend's record already says it; xbind's API unchanged).
+  - **Verified** (2026-12-15): the template's Go tests (ws_instead_test.go:
+    both kinds withdrawn before the turn, the model's line, one decided
+    meanwhile, a brief set aside, another conversation's id untouched;
+    negative: the wiring off fails all three) and the whole suite
+    (`hack/tile-check.sh agent`); node: agent-foot, agent-template-ws-page,
+    agent-template-native-ws (negative: the view not reading the app's
+    message fails it); `make agent-ui-check` (48 scripts; ws-page's new
+    checks — negative: without the field, two fail); the UI harness
+    `approvalDock` — [fake] at 560/380, [real] against the real holder and
+    the scripted model: xbind says `withdrawn`, the foot is gone, the card's
+    words, the model's line echoed back by the scripted model; negative
+    (the dock not saying `instead`): [real] fails with "xbind says pending",
+    the owner's report — and `wsAgentPage`; `make check`; `make swift-test
+    app-check swift-stubcheck`, the UITests stubcheck; on the Mac mini
+    (iPhone simulator, an isolated e2e xbind with the workspace agent):
+    XbinWorkspaceAgentDockTests, both tests (the new
+    testTellInsteadWithdrawsWhatWaitsOnSend: the control, the caret and
+    the keyboard, the placeholder, xbind `withdrawn` after the send, the
+    dock gone, the card's words). Not run: a real model (the line is
+    xbin's, deterministic; what a real model does with it is not seen),
+    the iPad, a real device, journeyRealMore (its `aside()` + message now
+    withdraws what waited, by design). Screenshots:
+    ~/buxon-keep/2026-12-15/instead/.
 - **D337 — A decided plan's card lists its lines as one aligned table of
   elements** (2026-12-15; the owner, on the card in his screenshots: "The X
   of X changes applied element - Change the sentence rendering to actual ui

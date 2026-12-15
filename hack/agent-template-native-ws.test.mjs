@@ -628,6 +628,36 @@ test('what waits docks above the composer: the oldest by xbind\'s id, how many m
   assert.notEqual(find(r1.tree, { t: 'composer' }).p.placeholder, W.placeholderWaits, 'nor the docked placeholder');
 });
 
+// ---- D335: written instead of deciding — the app's control beside its docked approval says it, the view sends the ids -----
+
+test('"tell your agent what to do instead" from the app: the box says what sending does, the next message takes what waits\' place', async () => {
+  const views = { 1: { ...fresh(CONVERSATION), messages: fresh(CONVERSATION).messages.slice(0, 8), steps: [] } };
+  const cards = { ...fresh(CARDS), ask: null };
+  cards.requests = [...cards.requests, { id: 13, kind: 'template', ref: 'rq-13', tile: 'sales/leads', title: 'create sales/leads', state: 'pending', createdMs: NOW - 60e3, expiresMs: NOW + 86400e3 }];
+  const instead = { type: 'xbin:agent-docked', expanded: false, focus: true, instead: true };
+  const send = { event: { k: { t: 'composer' }, type: 'send', payload: { value: 'Leave the leads alone.' } } };
+  const r = await run(talking({ views, cards: { 1: cards } }), [{ call: ['agent', instead] }, { snapshot: 'armed' }, send, { wait: 100 }]);
+  assert.equal(find(r.snapshots.armed, { t: 'composer' }).p.placeholder, W.placeholderInstead, 'the box says what sending does');
+  const body = JSON.parse(sent(r, 'POST', /\/runs\/1\/message$/)[0].body);
+  assert.deepEqual([body.text, body.instead], ['Leave the leads alone.', ['rq-12', 'rq-13']], 'what waited then, oldest first, with the words');
+  assert.notEqual(find(r.tree, { t: 'composer' }).p.placeholder, W.placeholderInstead, 'sent: disarmed');
+  // the review opened again (the app says expanded), a plain hand-over of the caret, or nothing said: the message goes alone
+  for (const steps of [[{ call: ['agent', instead] }, { call: ['agent', { type: 'xbin:agent-docked', expanded: true }] }],
+    [{ call: ['agent', { type: 'xbin:agent-docked', expanded: false, focus: true }] }], []]) {
+    const x = await run(talking({ views, cards: { 1: cards } }), [...steps, send, { wait: 100 }]);
+    assert.equal(JSON.parse(sent(x, 'POST', /\/runs\/1\/message$/)[0].body).instead, undefined, JSON.stringify(steps));
+  }
+  // what came of it: a request withdrawn because its person wrote instead is the view's own card — xbind's reading, which
+  // the app draws a `request` from, says only that the agent withdrew it
+  const gone = { ...cards, requests: cards.requests.map((q) => (q.ref === 'rq-12' ? { ...q, state: 'withdrawn', by: 'person', decidedMs: NOW - 5e3 } : q)) };
+  const after = await run(talking({ views, cards: { 1: gone } }));
+  assert.ok(find(after.tree, { t: 'card', p: { title: W.insteadWithdrawn } }), 'its card says why');
+  assert.ok(!all(after.tree.root, { t: 'request' }).some((n) => n.p.id === 'rq-12'), 'no app-drawn node for it');
+  // the agent's own withdrawal stays the app's to draw (D265)
+  const own = { ...cards, requests: cards.requests.map((q) => (q.ref === 'rq-12' ? { ...q, state: 'withdrawn', by: 'agent', decidedMs: NOW - 5e3 } : q)) };
+  assert.ok(all((await run(talking({ views, cards: { 1: own } }))).tree.root, { t: 'request' }).some((n) => n.p.id === 'rq-12'));
+});
+
 // ---- D324: the native view level with the page of v0.3.95 ------------------------------------------------------------
 
 // a session compacted for idleness (the page's own D322 seed, test/ws-page.mjs): the first turns summarised (a plan, a

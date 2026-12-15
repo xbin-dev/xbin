@@ -16,7 +16,8 @@ import { batch } from './agent-start-words.js';
 export const FOOT = Object.freeze({
   label: 'Waiting for your approval in this conversation',
   review: 'Review',
-  // looks like the message box: what the person does instead of deciding now — it decides nothing (D302)
+  // looks like the message box: what the person does instead of deciding now — it decides nothing by itself (D302);
+  // the message they then send takes the place of what waited: the agent withdraws it before that turn (D335)
   tell: 'Or tell your agent what to do instead…',
   of: (i, n) => `${i} of ${n}`,
   loading: 'Reading it from xbin…',

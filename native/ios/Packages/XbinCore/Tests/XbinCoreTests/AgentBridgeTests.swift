@@ -129,6 +129,23 @@ import Testing
         #expect(refused(decide(.null)))
     }
 
+    // MARK: Written instead of deciding (D335)
+
+    /// The app's control beside its docked approval says what the web
+    /// dock says (web/agent-page-words.js `dockedMessage`, and its tests in
+    /// hack/agent-foot.test.mjs): the same shape, field for field.
+    @Test func theDockedMessageIsTheWebDocksOwn() {
+        #expect(AgentBridge.docked(expanded: true) == ["type": "xbin:agent-docked", "expanded": true])
+        #expect(AgentBridge.docked(expanded: false, focus: true) == ["type": "xbin:agent-docked", "expanded": false, "focus": true])
+        #expect(AgentBridge.docked(expanded: false, focus: true, instead: true) == ["type": "xbin:agent-docked", "expanded": false, "focus": true, "instead": true])
+        // `instead` rides only with the caret's hand-over, never over an expanded approval
+        #expect(AgentBridge.docked(expanded: false, instead: true) == ["type": "xbin:agent-docked", "expanded": false])
+        #expect(AgentBridge.docked(expanded: true, focus: true, instead: true) == ["type": "xbin:agent-docked", "expanded": true, "focus": true])
+        // the control's words are the web foot's (FOOT.tell), and no "·" (new UI)
+        #expect(AgentBridge.insteadLabel == "Or tell your agent what to do instead…")
+        #expect(!AgentBridge.insteadLabel.contains("·"))
+    }
+
     // MARK: Whose view
 
     @Test func onlyThePersonsAgentMayAsk() {
