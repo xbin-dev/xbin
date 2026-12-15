@@ -63,6 +63,7 @@ tbody.off tr.h .bxs-chip { color: ${F.subtle}; }
 .why.warn bx-icon { color: ${F.warn}; }
 .why.info bx-icon { color: ${F.info}; }
 .why.ok bx-icon { color: ${F.ok}; }
+.why.older { max-width: none; margin: 0 0 8px; }
 /* a row opened: its details under it, on the inset surface */
 .ht tr.more > td { padding: 0 0 12px; white-space: normal; border-top: 0; }
 /* contain: its tables' widths never widen the table it is in: what doesn't fit scrolls inside it */

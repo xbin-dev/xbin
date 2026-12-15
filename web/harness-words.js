@@ -119,10 +119,10 @@ export function latestOf(h) {
 }
 
 /**
- * notesOf(h, view, name): the lines under a row — [{tone: 'bad' | 'warn' |
- * 'info', text}]: a failed install's reason, a check that couldn't read
- * the registry, whom Update changes when the current image already runs
- * the latest.
+ * notesOf(h, view): the lines under a row — [{tone: 'bad' | 'warn', text}]:
+ * what is that row's alone, a failed install's reason and a check that
+ * couldn't read the registry. (An update for older images is the table's
+ * one line: olderWords.)
  */
 export function notesOf(h, v) {
   const out = [];
@@ -131,11 +131,21 @@ export function notesOf(h, v) {
   const kept = cur ? `${name} ${cur}` : h.active && h.active.source === 'managed' ? 'the release they run' : 'the built-in version';
   if (h.state === 'failed' && h.error) out.push({ tone: 'bad', text: `The update failed, so new sessions keep ${kept}. ${sentence(h.error)}` });
   if (h.latest && h.latest.error) out.push({ tone: 'warn', text: `The last check couldn't read the latest version${latest ? ` (the last known is ${latest})` : ''}. ${sentence(h.latest.error)}` });
-  if (h.updateScope === 'olderImages' && !working(h)) {
-    const n = Number(h.olderImages) || 0;
-    out.push({ tone: 'info', text: `This image already runs ${latest || 'the latest'}, so new sessions here have it. Update installs it for the sandboxes still on ${n === 1 ? 'an older image' : `${n || 'the'} older images`} (tile sandboxes, terminals not yet moved), which run that image's own version until then.` });
-  }
   return out;
+}
+
+/**
+ * olderWords(view): the table's one line while any row's update is for
+ * older images alone (updateScope "olderImages") — what an older image is
+ * and what Update does for it, said once for every such row, with the
+ * count when they share one; '' when no row is.
+ */
+export function olderWords(v) {
+  const rows = (v && v.available && v.harnesses || []).filter((h) => h.updateScope === 'olderImages');
+  if (!rows.length) return '';
+  const ns = [...new Set(rows.map((h) => Number(h.olderImages) || 0))];
+  const on = ns.length === 1 && ns[0] ? (ns[0] === 1 ? 'an older image' : `${ns[0]} older images`) : 'older images';
+  return `Up to date here: the current base image already runs the latest. Sandboxes still on ${on} (tile sandboxes and terminals not yet moved to the current one) run ${ns.length === 1 && ns[0] === 1 ? 'that image\'s' : 'their image\'s'} own version; Update installs the latest for them.`;
 }
 
 const sentence = (s) => { const t = String(s || '').trim(); return !t ? '' : /[.!?]$/.test(t) ? t : `${t}.`; };

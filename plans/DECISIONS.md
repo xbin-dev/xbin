@@ -5365,10 +5365,13 @@ here: cut from the old end, never reword.
       coding agent's saved sign-ins, a table with Make default, Rename,
       Remove and the sign-in card's own add flow. The workspace's
       switched-off ones last, dimmed, with why, nothing to change.
-    - *Choices the design left open.* What needs a sentence — a failure's
-      reason, a registry that couldn't be read, a refusal (409), whom
-      Update changes — is a line under its row, so each coding agent stays
-      one line at desktop widths; the line goes when its row changes. Each
+    - *Choices the design left open.* What needs a sentence for one row —
+      a failure's reason, a registry that couldn't be read, a refusal
+      (409) — is a line under it, so each coding agent stays one line at
+      desktop widths; the line goes when its row changes. What "Up to date
+      here" and "Update N older images" mean is said once over the table
+      (right after an upgrade every row can be that case: one sentence,
+      not one a row). Each
       harness is a `<tbody>` of its own, which the window's filter shows or
       hides whole. The badge (the number of coding agents with an update,
       needs-you when one failed) reads `GET /agent/harnesses?peek=1`: a

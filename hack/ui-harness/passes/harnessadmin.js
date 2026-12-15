@@ -15,8 +15,9 @@
 //      and Try again, the reason under the row, the badge's needs-you mark;
 //   7. a registry that couldn't be reached, said under the row; 8. this
 //      image runs the latest, sandboxes on an older image don't
-//      (updateScope "olderImages"): "Up to date here" and "Update 1 older
-//      image", the line under it; a release in force for older images
+//      (updateScope "olderImages", three rows): "Up to date here" and "Update
+//      1 older image" on each line, what that means said once for the
+//      table; a release in force for older images
 //      under a built-in In use, said in words;
 //   9. managed with the previous release kept: Updated, the details'
 //      releases, Use built-in sends {"release":"builtin"} and says so;
@@ -197,9 +198,12 @@ async function states(browser, check) {
 
     // ---- 8. this image runs the latest; sandboxes on older images don't (updateScope "olderImages") ----
     await S.set(page, 'older');
-    check(/Up to date here Update 1 older image$/.test(await rowText(page, 'codex'))
-      && /^This image already runs 0\.177\.4, so new sessions here have it\. Update installs it for the sandboxes still on an older image \(tile sandboxes, terminals not yet moved\), which run that image's own version until then\.$/.test(await noteOf(page, 'codex')),
-    `updateScope "olderImages": the state says this image is up to date and whom Update is for; the line under it says it whole (${await rowText(page, 'codex')} / ${await noteOf(page, 'codex')})`);
+    const olderRows = await page.locator(`${EL} tbody[data-harness]`).evaluateAll((ts) => ts.filter((t) => /Update 1 older image/.test(t.textContent)).map((t) => t.dataset.harness));
+    const olderLines = await page.locator(`${EL} [data-older-images]`).allInnerTexts();
+    const rowNotes = (await Promise.all(olderRows.map((id) => noteOf(page, id)))).filter(Boolean);
+    check(JSON.stringify(olderRows) === '["codex","gemini","opencode"]' && /Up to date here Update 1 older image$/.test(await rowText(page, 'codex')) && !rowNotes.length
+      && olderLines.length === 1 && /^Up to date here: the current base image already runs the latest\. Sandboxes still on an older image \(tile sandboxes and terminals not yet moved to the current one\) run that image's own version; Update installs the latest for them\.$/.test(olderLines[0].replace(/\s+/g, ' ').trim()),
+    `updateScope "olderImages" on three rows: each says "Up to date here" and "Update 1 older image" on its line alone; what an older image is, said once for the table (${olderRows}; ${olderLines.length} line(s): ${olderLines.join(' | ').slice(0, 160)}; row lines: ${rowNotes.length})`);
     // a release in force for older images while this image runs its own: said, not a contradiction
     await api(page, (t) => t.open('claude'));
     await settle(page);

@@ -65,10 +65,13 @@ console's workspace → **coding agents** tab — the same element:
   | Latest | the last check's version, or "unknown" (the state says why: **Not checked yet**, **Couldn't check**) |
   | State | one of: **Update**; **Up to date**; the working mark with **Installing 2.1.350**, **Checking 2.1.350** (its check in a sandbox with no network) or **Checking for updates**; **Failed** and **Try again**; **Up to date here** and **Update N older images**, when this image already runs the latest and only sandboxes still on older images would get it |
 
-  Under a row, a line where a sentence is needed: why an install failed,
-  why the last check couldn't read the registry, xbind's refusal (one
-  install at a time: the other Update buttons say who is being installed),
-  whom an update for older images is for.
+  Under a row, a line where a sentence is needed for that row alone: why
+  an install failed, why the last check couldn't read the registry,
+  xbind's refusal (one install at a time: the other Update buttons say who
+  is being installed). What **Up to date here** means — the current image
+  runs the latest, and Update installs it for the sandboxes still on older
+  images — is said once, over the table, however many rows it is true of
+  (with the number of older images when they share one).
 - **A row opens** (its chevron, Enter) to its versions in one table: the
   image's own, each kept release and the latest, a column per package (the
   CLI, then its ACP adapter), when each was installed and stopped being

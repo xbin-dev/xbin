@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  cliOf, verOf, when, day, checkedWords, stateOf, inUse, latestOf, notesOf, busyWords, sources, keptWords, pkgCols, badgeOf,
+  cliOf, verOf, when, day, checkedWords, stateOf, inUse, latestOf, notesOf, olderWords, busyWords, sources, keptWords, pkgCols, badgeOf,
   shownValue, isShown, signinChip, personRows, modeChoice, neverWords, working,
 } from '../web/harness-words.js';
 
@@ -93,13 +93,22 @@ test('notesOf: a failure\'s reason, an unreadable registry, an update for older 
   assert.deepEqual(notesOf(H(f, 'claude'), f), []);
   const e = { ...H(f, 'codex'), latest: { ...H(f, 'codex').latest, error: 'registry.npmjs.org answered 503' } };
   assert.match(notesOf(e, f)[0].text, /couldn't read the latest version \(the last known is 0\.177\.4\)\. registry\.npmjs\.org answered 503\./);
+  // an update for older images is the table's one line, not a row's
   const ov = ex('older-images');
-  const o = notesOf(H(ov, 'codex'), ov);
-  assert.equal(o[0].tone, 'info');
-  assert.match(o[0].text, /^This image already runs 0\.177\.4, so new sessions here have it\. Update installs it for the sandboxes still on an older image /);
-  assert.match(notesOf({ ...H(ov, 'codex'), olderImages: 3 }, ov)[0].text, /still on 3 older images/);
-  assert.deepEqual(notesOf(H(ov, 'claude'), ov), []);
+  assert.deepEqual(ov.harnesses.map((h) => notesOf(h, ov)), [[], [], [], []]);
   assert.deepEqual(notesOf(H(ex('unavailable'), 'claude'), ex('unavailable')), []);
+});
+
+test('olderWords: one line for the table, however many rows update older images alone', () => {
+  const ov = ex('older-images');
+  assert.equal(ov.harnesses.filter((h) => h.updateScope === 'olderImages').length, 3);
+  assert.equal(olderWords(ov), 'Up to date here: the current base image already runs the latest. Sandboxes still on an older image (tile sandboxes and terminals not yet moved to the current one) run that image\'s own version; Update installs the latest for them.');
+  const three = { ...ov, harnesses: ov.harnesses.map((h) => (h.updateScope === 'olderImages' ? { ...h, olderImages: 3 } : h)) };
+  assert.match(olderWords(three), /still on 3 older images .* run their image's own version/);
+  const mixed = { ...ov, harnesses: ov.harnesses.map((h, i) => (h.updateScope === 'olderImages' ? { ...h, olderImages: i } : h)) };
+  assert.match(olderWords(mixed), /Sandboxes still on older images \(/, 'counts that differ: no number');
+  assert.equal(olderWords(ex('builtin-updates-available')), '');
+  assert.equal(olderWords(ex('unavailable')), '');
 });
 
 test('busyWords: one install at a time, named', () => {

@@ -31,7 +31,7 @@ import { liveCssText } from '/vendor/bx-live.js';
 import { settingsCssText } from '/vendor/settings-css.js';
 import { harnessCssText } from '/vendor/harness-css.js';
 import {
-  AUTO, NONE_SHOWN, checkedWords, stateOf, working, inUse, latestOf, notesOf, busyWords, sources, pkgCols, keptWords, shownValue, full,
+  AUTO, NONE_SHOWN, checkedWords, stateOf, working, inUse, latestOf, notesOf, olderWords, busyWords, sources, pkgCols, keptWords, shownValue, full,
 } from '/vendor/harness-words.js';
 
 const API = '/api/xbin';
@@ -267,8 +267,10 @@ export class BxHarnessAdmin extends LitElement {
     // none shown: the bound lists none (another coding agent of the catalog, outside the store's, may still be)
     const pol = this._pol, none = pol && Array.isArray(pol.harnesses) ? pol.harnesses.length === 0 : hs.length > 0 && hs.every((h) => !h.shown);
     const top = this._msg && !this._msg.id ? this._msg : null;
+    const older = olderWords(v); // said once for the table, however many rows it is true of
     return html`<div class="bxs-block" data-setting="harness-table">
       ${none ? html`<div class="banner warn" role="status" data-none-shown><bx-icon name="warning"></bx-icon><span>${NONE_SHOWN}</span></div>` : nothing}
+      ${older ? html`<div class="why info older" data-older-images><bx-icon name="info"></bx-icon><span>${older}</span></div>` : nothing}
       ${top ? html`<div class="banner ${top.tone}" role="status"><bx-icon name=${ICON[top.tone] || 'info'}></bx-icon><span>${top.text}</span></div>` : nothing}
       <table class="bxs-table ht" aria-label="Coding agents">
         <thead><tr><th class="c-sw">Shown</th><th>Coding agent</th>${v.available
