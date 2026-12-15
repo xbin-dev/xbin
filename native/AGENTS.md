@@ -1363,6 +1363,22 @@ second agent's start the limit's words; with a terminal open beside the
 agent (`openTerminal`) and the limit at 1, a /clear's start is refused and
 its words stay over the old session's ended line
 (`cmd-*-10-clear-start-refused`).
+`XbinCodingAgentSettingsTests` (D340) drive Settings → Coding agents and
+Sign-ins against the e2e xbind's catalog (xbin's four coding agents and the
+fake, which keeps saved sign-ins as Claude Code does): another agent made
+the default with one tap and kept across a relaunch; one hidden — the
+tile's launcher leaves it out and names it on a line (`agents-hidden-line`)
+that opens Settings right on Coding agents, where it is shown again and
+the open launcher offers it once more; hiding the default clears it; an
+agent's page — its mode (`agent-detail-mode:<id>`; no bypass mode offered),
+a model and a setting cleared back to the agent's own; the fake's saved
+sign-ins — a pasted key, a second, Make default, Rename, Remove through its
+confirmation — each checked on the server through `agent/prefs` and
+`agent/signins`; `test05Gallery` (`agents-<light|dark>-NN-<screen>.png`).
+Each test puts the account's agent preferences back and removes the
+sign-ins it saved. Not covered there: the guided sign-in (the e2e xbind
+has no sandbox to run the CLI in), a refused or expired sign-in's mark
+(XbinCore's tests hold those states).
 `XbinThemeGalleryTests` shoot the app's own surfaces light and dark
 (`theme-<light|dark>-NN-*.png`); its terminal step types `seq 80; clear; …`
 and counts the bright-black blocks printed after the `clear` on screen —
@@ -1742,6 +1758,36 @@ plans/wsagent/ux.md):
   native/ios/App/Model/AgentDemoData.swift`; `make js-test` fails while it
   is stale); `-XbinAgentDebugAsk prefs|approvals|needs|draft` sends an ask
   as the view would. A Release build has none of them.
+
+### Coding agents and sign-ins in Settings (D340)
+
+The app's half of the web's You → Coding agents and You → Sign-ins:
+
+- **XbinCore `Client/CodingAgents.swift`** — `GET /agent/providers`
+  (version, hidden, `llm`, `saved`, `savable`), `GET/PUT /agent/prefs`
+  and the saved sign-ins as Settings' rows; each row's sign-in state (only
+  what the routes report; a refused or expired default `needsYou`); the
+  merge patches; what a PUT answered is the state (hiding the default
+  leaves none; an xbind that didn't keep `hidden` says so).
+  **`Client/SignInsManager.swift`** — `GET /agent/signins` as the manager
+  reads it, `whyNot`, the row's facts, the routes (paste, rename, make
+  default, remove, the guided sign-in) and what each answer comes to.
+  Words are the web's (agent-signins.js, agent-signin-list.js), checked
+  against its functions; none has a "·". Read leniently: an xbind before
+  D339/D340 sends no version and no hidden.
+- **XbinAgent `AgentOffer`, `AgentStartPrefs`** — what a launcher offers
+  (the hidden left out, named for the line to Settings; the default
+  first) and the web's `startWith` (a new session's saved mode, model and
+  settings; never a bypass mode, never on a resume).
+- **`App/Model/CodingAgentsModel.swift`** reads and writes with the
+  device's session; a change bumps `WorkspaceModel.codingAgentsChanged`,
+  which an open launcher and a signed-out session's card follow.
+  **`App/Shell/CodingAgentSettings.swift`** — the pages (`SettingsPage`,
+  pushed by value on Settings' path so a launcher's line can open Settings
+  on Coding agents), the rows in aligned columns, an agent's page, the
+  sign-ins sections and the add sheet, `HiddenAgentsLine`.
+- The workspace agent's start sheet is drawn from xbind's start-defaults
+  as before: hiding is for what a person is offered to start themselves.
 
 ### The workspace agent away from the app (D241)
 

@@ -626,8 +626,16 @@ One element, `<bx-agent-signin>`, in xbin's own chrome:
   doesn't take D268's rule yet, and its approval means what it always
   did: the sign-in only where ticked — and a
   session your workspace agent started that came up signed out offers
-  "Use my … sign-in in this session" on its screen (D267). Saving one and
-  trusting a tile are done on the web.
+  "Use my … sign-in in this session" on its screen (D267). **Settings →
+  Sign-ins** is the list (D340): per coding agent each sign-in's name,
+  kind, when it was saved and last used, its expiry, and a refused or
+  expired one marked as waiting for you; Make default, Rename, Remove
+  (which says what it does first), and Add — the guided sign-in (the
+  vendor's page opens in your browser, you paste back the code it shows,
+  Finish) or a pasted key, which becomes the default where the default
+  was refused or expired. **Settings → Coding agents** says what each
+  coding agent signs in with, and an agent's page lists its own. Trusting
+  a tile, and your homes on tiles you haven't trusted, are on the web.
 
 ## When a session comes up signed out
 
