@@ -77,8 +77,8 @@ which lives at the global instance: the chip still says `yours` (the
 partition your window's calls reach), and its tooltip says that what the
 tile shares comes from the global instance. A theme may set the
 marker's colour with the `--bx-part` token. Once you see a partitioned
-tile, the shell's settings menu links your partitions page under *my
-account* (**your partitions**, [below](#your-partitions-page)). The shell
+tile, the shell's settings window links your partitions page in its
+*Account* section (**your partitions**, [below](#your-partitions-page)). The shell
 is workspace scaffold, so a workspace gets the marker, the chip, the
 consent prompts
 ([§Calls between partitioned tiles](#calls-between-partitioned-tiles)) and
@@ -1578,7 +1578,7 @@ person. It ships with xbind — no `bx builtin update` needed. The pushes
 that ask someone to decide or consent link it, the refusals for want of a
 consent or a log share and the shell's switch banner name it, and the
 shell's card of a paused tile and its answer to an allowed consent link it
-(**details…**, **open it**), as does its settings menu, under *my account*
+(**details…**, **open it**), as do its settings, in the *Account* section
 (**your partitions**, in a new tab), for a signed-in person who sees a
 partitioned tile. It opens only on its own, top-level (never inside a tile or
 another page), with your own sign-in — signed out, you sign in and land

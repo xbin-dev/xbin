@@ -45,7 +45,7 @@ import { codeGet, watchCode } from '/vendor/code-tree.js';
 import { fileDiffs, relTime, commitOf } from '/vendor/code-shared.js';
 import { buffersFor } from '/vendor/code-buffers.js';
 import { readonlyParts, WORDS as IW } from '/vendor/import-model.js';
-import { importRow, watchImport } from '/vendor/import-store.js';
+import { importRow, watchImport, codeLivesUpstream } from '/vendor/import-store.js';
 import '/vendor/bx-icons.js';
 
 const viewCss = css`
@@ -208,6 +208,10 @@ export class BxCodeView extends LitElement {
     if (gen !== this._gen) return;
     this._view = buf.attachView(this._host, this.renderRoot);
     this._key = this._bufKey();
+    // a buffer read before an imported tile's folder was filled (D292): the fill is announced once, to the views
+    // holding the buffer then (_roLine's watch) — one opened again meanwhile (_release → _open) held none, and
+    // would show it read-only for good. Ask now whether the folder is filled; if so, read it again whole
+    if (buf.readonly === 'imported') codeLivesUpstream(c).then((up) => { if (!up && this._buf === buf && buf.readonly === 'imported') buf.recheck?.(); }, () => {});
   }
   _bufKey() {
     const b = this._buf;

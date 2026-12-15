@@ -1,7 +1,7 @@
 // hack/ui-harness/passes/apphelp.js — the iOS app's help screenshots ("where
-// do I find the QR code?"): the shell's top bar with the settings menu open
-// and "add a device" ringed, and the add-device panel with its QR code and
-// the address field. Phone-friendly crops (about 1100 px wide at 2×) in the
+// do I find the QR code?"): the settings window (the top bar's settings
+// chip, D341) with Devices and "Add a device" ringed, and the add flow's
+// QR code and address field in it. Phone-friendly crops (about 1200 px wide at 2×) in the
 // shell's dark theme, as dev1 of the seeded workspace; the enrollment answer
 // is stubbed to a fixed code at https://xbin.example.com, so no harness
 // address shows and the PNGs change only when the shell does.
@@ -14,7 +14,7 @@ const { OUT, login, closeCtx, settle, sh, waitSel, openShell, usePersonalScreen,
 const ORIGIN = 'https://xbin.example.com';
 const CODE = 'XBINHELPSCREENSHOTXBINHELP'; // 26 × [A-Z2-7], like a real code
 const LINK = `xbin://enroll?u=${encodeURIComponent(ORIGIN)}&c=${CODE}`;
-const W = 1280, H = 800, CROP = 560; // CSS px; the crop is the top bar's right end
+const W = 1280, H = 800, CROP = 600; // CSS px; the crop is the window's left part: its navigation and the section
 
 // ring: numbered accent rings around page rects (help-screen callouts),
 // drawn over the page for the screenshot and removed after — in the
@@ -49,28 +49,30 @@ async function appHelp(browser) {
   await sh(page, (t) => { t.setGeom(() => []); return t.flushSave(); });
   await settle(page);
 
-  // 1. the settings chip → the menu, "add a device" first
+  // 1. the settings chip → the window; Devices, "Add a device"
   const chip = page.locator('bx-shell .top button.chip.settings');
   check((await chip.textContent()).trim() === 'settings', 'the top bar has the settings chip');
   await chip.click();
-  await waitSel(page, 'bx-shell .wsmenu [data-add-device]');
+  await waitSel(page, 'bx-shell bx-settings nav button.item[data-id="devices"]');
+  await page.locator('bx-shell bx-settings nav button.item[data-id="devices"]').click();
+  await waitSel(page, 'bx-shell bx-settings [data-add-device]');
   const rect = (sel) => page.locator(sel).first().boundingBox();
-  const [c, a, m] = [await rect('bx-shell .top button.chip.settings'), await rect('bx-shell .wsmenu [data-add-device]'), await rect('bx-shell .wsmenu')];
-  await ring(page, [c, a]);
+  const [n, a, m] = [await rect('bx-shell bx-settings nav button.item[data-id="devices"]'), await rect('bx-shell bx-settings [data-add-device]'), await rect('bx-shell bx-settings .win')];
+  await ring(page, [n, a]);
   await settle(page);
-  const x = W - CROP;
-  check(c.x - 36 >= x && a.x - 36 >= x - 40 && m.y + m.height + 14 <= H, `the callouts fit the crop (${JSON.stringify({ c, a, m })})`);
-  await page.screenshot({ path: `${OUT}/app-help-1-settings.png`, clip: { x, y: 0, width: CROP, height: Math.ceil(m.y + m.height + 14) } });
+  const x = Math.max(0, m.x - 44), y = Math.max(0, m.y - 8);
+  check(n.x - 36 >= x && a.x + a.width + 8 <= x + CROP, `the callouts fit the crop (${JSON.stringify({ n, a, m })})`);
+  await page.screenshot({ path: `${OUT}/app-help-1-settings.png`, clip: { x, y, width: CROP, height: Math.ceil(Math.min(H - y, 300)) } });
   log('wrote app-help-1-settings.png');
   await page.evaluate(() => document.querySelectorAll('.help-ring').forEach((e) => e.remove()));
 
-  // 2. "add a device" opens the panel on the add flow (stubbed code)
+  // 2. "Add a device" shows the add flow in the section (stubbed code)
   await page.route('**/api/xbin/devices/enroll-code', (route) => route.fulfill({ status: 200, contentType: 'application/json',
     body: JSON.stringify({ code: CODE, origin: ORIGIN, url: LINK, expires: Math.floor(Date.now() / 1000) + 300 }) }));
-  await page.locator('bx-shell .wsmenu [data-add-device]').click();
+  await page.locator('bx-shell bx-settings [data-add-device]').click();
   await waitSel(page, 'bx-devices [data-enroll] svg');
   check(await page.locator('bx-devices [data-addr]').inputValue() === ORIGIN, 'the address field shows the workspace address');
-  const box = await rect('bx-devices .box');
+  const box = await rect('bx-devices [data-enroll]');
   const pad = 10;
   await page.screenshot({ path: `${OUT}/app-help-2-add-device.png`,
     clip: { x: box.x - pad, y: box.y - pad, width: box.width + 2 * pad, height: box.height + 2 * pad } });
@@ -80,6 +82,7 @@ async function appHelp(browser) {
     check(got === LINK, `the help QR code decodes to the example link (${got})`);
   } catch (e) { log('appHelp: zbarimg unavailable or failed — QR decode not checked:', e.message.split('\n')[0]); }
   await page.unroute('**/api/xbin/devices/enroll-code');
+  await sh(page, (t) => t.closeSettings());
   await sh(page, (t, tiles) => { t.setGeom(() => tiles); return t.flushSave(); }, saved);
   await closeCtx(ctx, page);
   done();

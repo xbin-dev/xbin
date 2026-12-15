@@ -1,0 +1,210 @@
+{
+  "available": true,
+  "reason": "",
+  "autoUpdate": false,
+  "checkedAt": "2026-12-16T17:05:00Z",
+  "busy": "",
+  "harnesses": [
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "shown": true,
+      "builtin": {
+        "packages": [
+          {
+            "name": "@agentclientprotocol/claude-agent-acp",
+            "version": "0.117.1"
+          },
+          {
+            "name": "@anthropic-ai/claude-code",
+            "version": "2.1.350"
+          }
+        ]
+      },
+      "active": {
+        "source": "builtin",
+        "release": "",
+        "installedAt": "",
+        "packages": [
+          {
+            "name": "@agentclientprotocol/claude-agent-acp",
+            "version": "0.117.1"
+          },
+          {
+            "name": "@anthropic-ai/claude-code",
+            "version": "2.1.350"
+          }
+        ]
+      },
+      "latest": {
+        "packages": [
+          {
+            "name": "@agentclientprotocol/claude-agent-acp",
+            "version": "0.117.1"
+          },
+          {
+            "name": "@anthropic-ai/claude-code",
+            "version": "2.1.350"
+          }
+        ],
+        "checkedAt": "2026-12-16T18:05:00Z",
+        "error": ""
+      },
+      "update": false,
+      "state": "idle",
+      "error": "",
+      "releases": [
+        {
+          "id": "r1797444300",
+          "packages": [
+            {
+              "name": "@agentclientprotocol/claude-agent-acp",
+              "version": "0.117.1"
+            },
+            {
+              "name": "@anthropic-ai/claude-code",
+              "version": "2.1.350"
+            }
+          ],
+          "installedAt": "2026-12-16T18:05:00Z",
+          "retiredAt": "",
+          "active": true
+        }
+      ],
+      "olderImages": 0,
+      "updateScope": ""
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "shown": true,
+      "builtin": {
+        "packages": [
+          {
+            "name": "@agentclientprotocol/codex-acp",
+            "version": "2.15.0"
+          },
+          {
+            "name": "@openai/codex",
+            "version": "0.177.4"
+          }
+        ]
+      },
+      "active": {
+        "source": "builtin",
+        "release": "",
+        "installedAt": "",
+        "packages": [
+          {
+            "name": "@agentclientprotocol/codex-acp",
+            "version": "2.15.0"
+          },
+          {
+            "name": "@openai/codex",
+            "version": "0.177.4"
+          }
+        ]
+      },
+      "latest": {
+        "packages": [
+          {
+            "name": "@agentclientprotocol/codex-acp",
+            "version": "2.15.0"
+          },
+          {
+            "name": "@openai/codex",
+            "version": "0.177.4"
+          }
+        ],
+        "checkedAt": "2026-12-16T17:05:00Z",
+        "error": ""
+      },
+      "update": true,
+      "state": "idle",
+      "error": "",
+      "releases": [],
+      "olderImages": 1,
+      "updateScope": "olderImages"
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini CLI",
+      "shown": true,
+      "builtin": {
+        "packages": [
+          {
+            "name": "@google/gemini-cli",
+            "version": "0.73.0"
+          }
+        ]
+      },
+      "active": {
+        "source": "builtin",
+        "release": "",
+        "installedAt": "",
+        "packages": [
+          {
+            "name": "@google/gemini-cli",
+            "version": "0.73.0"
+          }
+        ]
+      },
+      "latest": {
+        "packages": [
+          {
+            "name": "@google/gemini-cli",
+            "version": "0.73.0"
+          }
+        ],
+        "checkedAt": "2026-12-16T17:05:00Z",
+        "error": ""
+      },
+      "update": true,
+      "state": "idle",
+      "error": "",
+      "releases": [],
+      "olderImages": 1,
+      "updateScope": "olderImages"
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "shown": false,
+      "builtin": {
+        "packages": [
+          {
+            "name": "anomalyco/opencode",
+            "version": "2.5.1"
+          }
+        ]
+      },
+      "active": {
+        "source": "builtin",
+        "release": "",
+        "installedAt": "",
+        "packages": [
+          {
+            "name": "anomalyco/opencode",
+            "version": "2.5.1"
+          }
+        ]
+      },
+      "latest": {
+        "packages": [
+          {
+            "name": "anomalyco/opencode",
+            "version": "2.5.1"
+          }
+        ],
+        "checkedAt": "2026-12-16T17:05:00Z",
+        "error": ""
+      },
+      "update": true,
+      "state": "idle",
+      "error": "",
+      "releases": [],
+      "olderImages": 1,
+      "updateScope": "olderImages"
+    }
+  ]
+}

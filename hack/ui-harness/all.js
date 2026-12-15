@@ -168,6 +168,7 @@ const NEEDS = {
   sealed: (b) => b.sealed ? '' : `bin/sealed: ${b.sealedErr || 'not built (--no-build)'}`,
   'xbind-sealedfixture': (b) => b.fixture ? '' : `the sealedfixture xbind: ${b.fixtureErr || 'not built (--no-build)'}`,
   'xbind-gitca': (b) => b.gitca ? '' : `the xbin_harness_gitca xbind: ${b.gitcaErr || 'not built (--no-build)'}`,
+  'xbind-harnessfixture': (b) => b.hfix ? '' : `the harnessfixture xbind: ${b.hfixErr || 'not built (--no-build)'}`,
   openssl: () => have('openssl') ? '' : 'no openssl: the https git server\'s certificate is made with it',
   zbarimg: () => have('zbarimg') ? '' : 'no zbarimg (zbar): the QR codes would go undecoded',
   ssh: () => have('ssh') && have('ssh-keygen') ? '' : 'no ssh / ssh-keygen (OpenSSH client)',
@@ -299,16 +300,18 @@ const SCRATCH_FULL = /no space left on device|disk quota exceeded|ENOSPC|EDQUOT/
 
 // ------------------------------------------------------------- the builds
 async function builds(runs, o, runDir) {
-  const b = { sealed: false, fixture: false, gitca: false };
+  const b = { sealed: false, fixture: false, gitca: false, hfix: false };
   const any = (pred) => runs.some(pred);
   const iso = any((r) => r.P.env.HARNESS_ISOLATE);
   const fixture = any((r) => r.needs.includes('xbind-sealedfixture'));
   const gitca = any((r) => r.needs.includes('xbind-gitca'));
+  const hfix = any((r) => r.needs.includes('xbind-harnessfixture'));
   const sealed = any((r) => r.needs.includes('sealed'));
   if (!o.build) {
     b.sealed = fs.existsSync(path.join(REPO, 'bin/sealed/sealed.json'));
     b.fixture = fs.existsSync(path.join(REPO, 'bin/harness/sealedfixture/xbind'));
     b.gitca = fs.existsSync(path.join(REPO, 'bin/harness/xbin_harness_gitca/xbind'));
+    b.hfix = fs.existsSync(path.join(REPO, 'bin/harness/harnessfixture/xbind')) && fs.existsSync(path.join(REPO, 'bin/harness/harnessfixture/fakeacp'));
     return b;
   }
   const cg0 = { CGO_ENABLED: '0' };
@@ -323,6 +326,9 @@ async function builds(runs, o, runDir) {
   if (iso) list.push(['xbin-vmagent', ['build', '-o', 'bin/xbin-vmagent', './cmd/xbin-vmagent'], cg0]);
   if (fixture) list.push(['xbind-sealedfixture', ['build', '-tags', 'sealedfixture', '-o', 'bin/harness/sealedfixture/xbind', './cmd/xbind']]);
   if (gitca) list.push(['xbind-gitca', ['build', '-tags', 'xbin_harness_gitca', '-o', 'bin/harness/xbin_harness_gitca/xbind', './cmd/xbind']]);
+  // the coding agents' fixture harness (D339): its xbind, and the scripted agent its release holds — static, it runs in the sandboxes' root
+  if (hfix) list.push(['xbind-harnessfixture', ['build', '-tags', 'harnessfixture', '-o', 'bin/harness/harnessfixture/xbind', './cmd/xbind']],
+    ['harnessfixture-fakeacp', ['build', '-o', 'bin/harness/harnessfixture/fakeacp', './hack/fakeacp'], cg0]);
   if (sealed) list.push(['sealed', ['run', './cmd/xbind', 'sealed-build', '--out', 'bin/sealed', '--sdk', 'sdk', '--os', '', '--arch', ''], cg0]);
   // one build at a time per checkout: a second run beside this one waits
   // here rather than writing bin/ under this one's feet
@@ -347,7 +353,9 @@ async function builds(runs, o, runDir) {
   b.fixtureErr = fixture && !b.fixture ? 'its build failed (above)' : '';
   b.gitca = gitca && !failed.some((f) => f.name === 'xbind-gitca');
   b.gitcaErr = gitca && !b.gitca ? 'its build failed (above)' : '';
-  if (failed.some((f) => !['sealed', 'xbind-sealedfixture', 'xbind-gitca'].includes(f.name))) throw new Error('a harness binary did not build (above)');
+  b.hfix = hfix && !failed.some((f) => f.name === 'xbind-harnessfixture' || f.name === 'harnessfixture-fakeacp');
+  b.hfixErr = hfix && !b.hfix ? 'its build failed (above)' : '';
+  if (failed.some((f) => !['sealed', 'xbind-sealedfixture', 'xbind-gitca', 'xbind-harnessfixture', 'harnessfixture-fakeacp'].includes(f.name))) throw new Error('a harness binary did not build (above)');
   say(`built ${list.map((l) => l[0]).join(', ')} in ${secs(Date.now() - t)}s`);
   return b;
 }

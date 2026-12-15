@@ -1,10 +1,12 @@
 // hack/ui-harness/passes/devices.js — device login (docs/auth.md §Device
 // login): the top bar's settings chip (a chip like docs / sign out, words
-// alone) opens the settings menu, whose first item "add a device" opens the
-// panel straight on a code; its "address your phone uses" rebuilds the link
+// alone) opens the settings window, whose Devices section (D341) lists the
+// devices in a table and draws "Add a device"'s code in place; the panel
+// (openDevices, the small settings menu's — the same element as a modal)
+// starts on a code; its "address your phone uses" rebuilds the link
 // and the QR code, is checked, remembered per browser and reset — and the
 // enrollment still answers the server's origin, the one a device signs.
-// my account → devices… opens the same panel, which mints an enrollment
+// The panel mints an enrollment
 // code and draws it as a QR code; a scripted "app" (node crypto standing in
 // for the Secure Enclave) enrolls with it and signs in; the panel notices
 // the new device; the admin console's Users tab lists the user's devices
@@ -20,7 +22,7 @@
 // TestEnrollCodeStepUp). Sign out everywhere asks the admin about devices.
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
-const { URL, OUT, login, closeCtx, settle, waitSel, openShell, gotoTab, shot, shotEl, checker, log } = require('../lib');
+const { URL, OUT, login, closeCtx, settle, waitSel, openShell, gotoTab, shot, shotEl, checker, log, sh } = require('../lib');
 
 // A stand-in for the app: a P-256 key, enrollment, challenge login.
 function appKey() {
@@ -67,9 +69,12 @@ function qrText(name) {
   }
 }
 
-// The settings chip, the menu's top-level "add a device", and the phone
-// address: custom → link + QR, refused when not an http(s) origin,
-// remembered, the enrollment's origin unchanged, reset.
+const WIN = 'bx-shell bx-settings';
+const panel = (page, add = false) => page.evaluate((a) => import('/c/shell/bx-devices.js').then((m) => m.openDevices({ add: a })), add);
+
+// The settings chip, the window's Devices and its "Add a device", and the
+// phone address in the panel: custom → link + QR, refused when not an
+// http(s) origin, remembered, the enrollment's origin unchanged, reset.
 async function addDeviceFlow(page, ctx, check) {
   const chip = await page.locator(SETTINGS).evaluate((b) => {
     const docs = b.parentNode.querySelector('a.chip');
@@ -80,15 +85,22 @@ async function addDeviceFlow(page, ctx, check) {
   check(chip.text === 'settings' && chip.dots === 0, `the settings chip reads "settings", and no chip carries a coloured dot (${JSON.stringify(chip)})`);
   check(chip.me === chip.docs, `the settings chip is styled like the docs chip (${chip.me} vs ${chip.docs})`);
   await page.locator(SETTINGS).click();
-  await waitSel(page, 'bx-shell .wsmenu');
-  const menu = await page.locator('bx-shell .wsmenu').evaluate((m) => ({ hd: m.children[0]?.textContent.trim(), first: m.children[1]?.matches('[data-add-device]') }));
-  check(menu.hd === 'settings' && menu.first, `the menu is "settings", "add a device" first (${JSON.stringify(menu)})`);
-  await page.locator('bx-shell .wsmenu [data-add-device]').click();
+  await page.locator(`${WIN} nav button.item[data-id="devices"]`).click();
+  await waitSel(page, `${WIN} bx-devices[inline] [data-add-device]`);
+  await page.locator(`${WIN} [data-add-device]`).click();
+  await waitSel(page, `${WIN} bx-devices [data-enroll] svg`);
+  const inl = await page.locator(`${WIN} bx-devices [data-enroll] input[data-link]`).inputValue();
+  check(new globalThis.URL(inl).searchParams.get('u') === URL && await page.locator(`${WIN} bx-devices [data-addr]`).inputValue() === URL,
+    `settings, Devices, "Add a device": the code in the section, at the server's address (${inl})`);
+  await settle(page);
+  await shotEl(page, `${WIN} .win`, 'devices-window-add');
+  await sh(page, (t) => t.closeSettings());
+  await panel(page, true);
   await waitSel(page, 'bx-devices [data-enroll] svg');
   const def = await linkOf(page);
   const code = new globalThis.URL(def).searchParams.get('c');
   check(new globalThis.URL(def).searchParams.get('u') === URL && await page.locator('bx-devices [data-addr]').inputValue() === URL,
-    `"add a device" opens the panel on a code, at the server's address (${def})`);
+    `openDevices({add: true}) opens the panel on a code, at the server's address (${def})`);
   // a custom address: normalized, into the link and the QR code, remembered
   const custom = 'https://phone.example.test:8443';
   await page.locator('bx-devices [data-addr]').fill(' HTTPS://Phone.Example.test:8443/ ');
@@ -110,8 +122,7 @@ async function addDeviceFlow(page, ctx, check) {
   await page.locator('bx-devices .foot button', { hasText: 'close' }).click();
   // reopened: the remembered address; the enrollment still answers the
   // server's origin (what the device signs), not the address in the link
-  await page.locator(SETTINGS).click();
-  await page.locator('bx-shell .wsmenu [data-add-device]').click();
+  await panel(page, true);
   await waitSel(page, 'bx-devices [data-enroll] svg');
   const again = new globalThis.URL(await linkOf(page));
   check(again.searchParams.get('u') === custom && await page.locator('bx-devices [data-addr]').inputValue() === custom,
@@ -139,14 +150,14 @@ async function devices(browser) {
   const lim = await ctx.request.patch(`${URL}/api/xbin/users/admin`, { data: { maxDevices: 3 } });
   check(lim.status() === 200, `the admin's own device limit for this pass (${lim.status()})`);
 
-  // ---- the shell: settings → add a device; settings → my account → devices… ----
+  // ---- the shell: settings → Devices → Add a device; the panel ----
   await openShell(page);
   await addDeviceFlow(page, ctx, check);
-  await page.locator(SETTINGS).click();
-  await waitSel(page, '.wsmenu');
-  await shotEl(page, '.wsmenu', 'devices-menu');
-  check(await page.locator('.wsmenu form input[name=rmdev]').count() === 1, 'the password form offers removing app devices');
-  await page.locator('.wsmenu button', { hasText: 'devices…' }).click();
+  await sh(page, (t) => t.openSettings('account'));
+  await shotEl(page, `${WIN} .win`, 'devices-menu');
+  check(await page.locator(`${WIN} [data-setting="password"] form input[name=rmdev]`).count() === 1, 'the password form offers removing app devices');
+  await sh(page, (t) => t.closeSettings());
+  await panel(page);
   await waitSel(page, 'bx-devices .box');
   await waitSel(page, 'bx-devices .empty');
   check((await page.locator('bx-devices .empty').textContent()).includes('No devices'), 'the panel opens on an empty list');
@@ -248,10 +259,29 @@ async function devices(browser) {
   const regW = await registerPush('harness-browser', [], { request: ctx.request });
   check(regW.status === 200, `a browser session registers push (${regW.status} ${JSON.stringify(regW.body)})`);
 
-  // Reopen the panel: both devices, last sign-in stamped.
+  // the window's Devices: a table, a row a device — platform, added, last
+  // sign-in and its notifications in columns of their own
   await page.locator('bx-devices button', { hasText: 'close' }).last().click();
-  await page.locator(SETTINGS).click();
-  await page.locator('.wsmenu button', { hasText: 'devices…' }).click();
+  await sh(page, (t) => t.openSettings('devices'));
+  await page.waitForFunction(() => {
+    const d = document.querySelector('bx-shell')?.shadowRoot?.querySelector('bx-settings')?.shadowRoot?.querySelector('bx-devices');
+    return d?.shadowRoot?.querySelectorAll('tr[data-device]').length === 2;
+  }, null, { timeout: 10000 }).catch(() => {});
+  const cells = await page.locator(`${WIN} bx-devices tr[data-device]`).evaluateAll((rs) => rs.map((r) => [...r.cells].map((c) => c.innerText.replace(/\s+/g, ' ').trim())));
+  const heads = await page.locator(`${WIN} bx-devices table.devs th`).allInnerTexts();
+  check(cells.length === 2 && cells.every((c) => c[1] === 'iOS' && c[3].startsWith('just now')) && JSON.stringify(heads.slice(0, 5)) === JSON.stringify(['Device', 'Platform', 'Added', 'Last sign-in', 'Notifications']),
+    `the window's Devices: a table with aligned columns (${JSON.stringify(heads)} ${JSON.stringify(cells)})`);
+  check(cells.some((c) => /agent, tile/.test(c[4]) && /none sent yet/.test(c[4]) && /Live Activities: xbind may start one/.test(c[4])) && cells.some((c) => /^none/.test(c[4])),
+    `…the phone's notifications in their column, the iPad's none (${JSON.stringify(cells.map((c) => c[4]))})`);
+  check(!cells.flat().some((c) => c.includes('·')), 'no "·" anywhere in the table');
+  const tops = await page.locator(`${WIN} bx-devices tr[data-device]`).evaluateAll((rs) => rs.map((r) => [...r.cells].map((c) => Math.round(c.getBoundingClientRect().top))));
+  check(tops.length === 2 && tops.every((t) => t.every((y) => y === t[0])), `every cell of a row starts at the row's top: the columns line up (${JSON.stringify(tops)})`);
+  await settle(page);
+  await shotEl(page, `${WIN} .win`, 'devices-window-list');
+  await sh(page, (t) => t.closeSettings());
+
+  // Reopen the panel: both devices, last sign-in stamped.
+  await panel(page);
   await waitSel(page, 'bx-devices li[data-device]');
   await page.waitForFunction(() => document.querySelector('bx-devices')?.shadowRoot?.querySelectorAll('li[data-device]').length === 2, null, { timeout: 10000 });
   const subs = await page.locator('bx-devices li[data-device] .sub').allTextContents();
@@ -328,8 +358,7 @@ async function devices(browser) {
 
   // ---- remove the phone from the shell panel ----
   await page.locator('bx-devices button', { hasText: 'close' }).last().click();
-  await page.locator(SETTINGS).click();
-  await page.locator('.wsmenu button', { hasText: 'devices…' }).click();
+  await panel(page);
   await waitSel(page, `bx-devices li[data-device="${devA.body.deviceId}"]`);
   await page.locator(`bx-devices li[data-device="${devA.body.deviceId}"] button`, { hasText: 'remove…' }).click();
   await settle(page);

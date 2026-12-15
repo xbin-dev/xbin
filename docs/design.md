@@ -41,7 +41,7 @@ screen:
 `data-bx-theme="auto"` makes the page follow the person's light or dark
 choice; `body.bx` gives it the panel, the text colour, the UI type and the
 workspace's controls. Then style with the tokens, and look at the tile in
-both themes (Settings → Theme: Light, then Dark) before you call it done.
+both themes (Settings → Appearance → Theme: Light, then Dark) before you call it done.
 
 ## The rules
 
@@ -195,6 +195,38 @@ td { height: var(--bx-row); padding: 0 8px 0 0; border-top: 1px solid var(--bx-b
 td.mono { font-family: var(--bx-mono); font-size: var(--bx-mono-size); letter-spacing: var(--bx-tracking-code); }
 ```
 
+**Settings rows** (the settings window's, D341; a tile's own settings page
+reads the same way): a setting is a row of one aligned grid — its name, and
+under it one line saying what it *does* ("Scales the whole workspace, text
+and layout alike", not "The font size setting"), on the left; its control
+on the right, every row's control starting at the same edge; hairlines
+between rows. A list of things of one shape (devices, sign-ins) is a table,
+not a stack of cards; never join facts with "·" — give each its own column
+or chip. On a narrow page a row stacks, the name over its control.
+
+```html
+<div class="bxs-rows">
+  <div class="bxs-row">
+    <div class="bxs-label"><span class="bxs-name" id="s-den">Density</span>
+      <span class="bxs-about">Compact fits more on the screen: 28 px rows, 14.5 px text.</span></div>
+    <div class="bxs-ctl"><span class="bxs-seg" role="group" aria-labelledby="s-den">
+      <button aria-pressed="true">Compact</button><button aria-pressed="false">Comfortable</button></span></div>
+  </div>
+</div>
+```
+
+```css
+.bxs-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(min(360px, 45%), max-content); column-gap: 32px; }
+.bxs-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center;
+  padding: 8px 0; border-top: 1px solid var(--bx-border); }
+```
+
+**Switches** are for a setting that is on or off and takes effect at once:
+a real checkbox (`role="switch"`, its name in its label) drawn square — a
+32 × 18 track with a 12px block that moves right and turns the accent ink
+on the accent when on — never a pill. A choice between named values is a
+segmented control; an action is a button.
+
 **Badges** are square, 20px tall, caps, with a 1px border; a status badge
 carries its glyph.
 
@@ -299,7 +331,7 @@ and a cobalt accent. **Concrete Night** is dark concrete panels on an ink
 canvas with near-white text and a periwinkle accent. Night is not Day
 inverted: surfaces get lighter as they come forward (canvas, then panel,
 then inset), and shadows get deeper. Both follow the person's choice in
-Settings → Theme, or their system's when they chose System.
+Settings → Appearance → Theme, or their system's when they chose System.
 
 What keeps a tile right in both:
 

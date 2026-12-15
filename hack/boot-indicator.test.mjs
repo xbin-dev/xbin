@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { ROOTS, rootSelector, arrived, sizeText } from '../web/bx-boot.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-const PAGES = ['agent', 'llm', 'system', 'limits', 'partitions', 'devices'];
+const PAGES = ['agent', 'llm', 'system', 'limits', 'partitions', 'devices', 'settings'];
 
 test('theme.css draws the indicator on bx-boot.js\'s elements, and only those', () => {
   const css = read('web/theme.css');

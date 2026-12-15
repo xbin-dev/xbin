@@ -131,6 +131,17 @@ fi
 export HARNESS_IROH
 # the LLM connector's deployment file the harness xbind runs with (start)
 export LLM_HOST_FILE="$HARNESS_DIR/llm-host.jsonc"
+# the coding agents' versions (D339): a harness xbind never asks the real
+# registries — a check (an admin opening the section) gets "connection
+# refused" from a closed port on this machine, which the harnessAdmin pass
+# shows as a registry that couldn't be reached. An xbind built with
+# -tags harnessfixture (the isoharness profile) also has the fixture
+# harness "fake", whose release comes from $HARNESS_DIR/harness-fixture
+# (the harnessReal pass writes it; internal/harness/fixture.go)
+export XBIN_HARNESS_NPM_REGISTRY=${XBIN_HARNESS_NPM_REGISTRY:-http://127.0.0.1:9} XBIN_HARNESS_GITHUB_API=${XBIN_HARNESS_GITHUB_API:-http://127.0.0.1:9}
+if [[ " ${HARNESS_GO_TAGS:-} " == *" harnessfixture "* || "${HARNESS_GO_TAGS:-}" == harnessfixture* ]]; then
+  export XBIN_HARNESS_FIXTURE="$HARNESS_DIR/harness-fixture"
+fi
 mkdir -p "$OUT"
 mode="${1:-}"
 [[ $# -gt 0 ]] && shift
@@ -145,7 +156,10 @@ seed_sh="$H/seed.sh" fake_args=()
 # codex, gemini and opencode that only fail: no pass can start a real
 # coding-agent CLI this machine happens to have) — never on the demo set,
 # where a terminal's "+" launcher or a pick of Claude Code is filmed
-fake_env=(PATH="$H/fakebin:$PATH" XBIN_AGENT_FAKE="$REPO/bin/fakeacp"
+# (HARNESS_AGENT_FAKE: another command for it — the isoharness profile's
+# bare `fakeacp`, which only the coding agents' fixture release puts on a
+# sandbox's PATH)
+fake_env=(PATH="$H/fakebin:$PATH" XBIN_AGENT_FAKE="${HARNESS_AGENT_FAKE:-$REPO/bin/fakeacp}"
   FSB_HARNESS_FAKE="$REPO/bin/fakeacp --steer --auto-mode --require-login --persist")
 if [[ "$HARNESS_SEED" == demo ]]; then
   seed_sh="$REPO/hack/demo/seed.sh" fake_env=()
@@ -291,6 +305,8 @@ build() {
   # VMs need the in-guest agent beside xbind (the demo set's coding
   # sandboxes are VMs; without it they stay empty)
   if [[ -n "$HARNESS_ISOLATE" ]]; then (cd "$REPO" && CGO_ENABLED=0 go build -o bin/xbin-vmagent ./cmd/xbin-vmagent); fi
+  # the fixture harness's program runs in the sandboxes' own root: a static build of the scripted agent
+  if [[ -n "${XBIN_HARNESS_FIXTURE:-}" ]]; then (cd "$REPO" && CGO_ENABLED=0 go build -o bin/harness/harnessfixture/fakeacp ./hack/fakeacp); fi
 }
 # The seeded agent tiles keep their data in encrypted resources: without a
 # gocryptfs binary xbind HOLDS them (every call a 502). Look for one the way

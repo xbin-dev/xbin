@@ -1451,6 +1451,18 @@ siblings relatively (compat rule 4). The harness passes `windows`, `screens`,
 `menus`, `mobile`, `reloadFocus` and `contextCopy` are the gate for every
 slice.
 
+The settings are `shell-settings.js` (D341): the chip, the font size and
+the grid scale (with its zoom hint), the screen's share and default, and
+the shell's own sections of xbind's settings window — each a `<div>` the
+hook draws with lit (`hostSections`) on every render while the window is
+open, from the siblings' row templates (`appearanceRows`, `accountMenu`,
+`notificationsRows`) and its own. The window is `/vendor/bx-settings.js`,
+imported on the chip's first press; where it won't load, the same
+sections go in the small menu (`.wsmenu`, styled in `shell-css.js` for the
+`.bxs-*` classes). A class a section row uses must not collide with one of
+the shell's own in the small menu (the shell's shadow root): a row's
+modifiers are `bxs-` names. The gate is `settingsWindow`.
+
 ## UI harness (`hack/ui-harness`)
 
 The frontend has no unit-test runner; browser behaviour is pinned by
@@ -1549,6 +1561,48 @@ reader (`infra1`, read on the tile) and a phone; it reads the editor
 through `testApi().code` (`editor(path)`, `stageProposal`,
 `proposalResult`, `open`, `active`), never the elements' members. Run it
 in both themes; it puts the admin's `editor` pref back.
+`settingsWindow` (D341) drives the settings window through the shell's
+`testApi()` (`openSettings(section?)`, which settles once the window shows,
+`closeSettings()`, `settingsKind`, `settingsWindow()` — the window's own
+`testApi()`: `sections()`, `section`, `hits`, `list`, `whenReady()`,
+`setFilter(q)`, `show(id)`) and Playwright's piercing locators
+(`bx-shell bx-settings …`): its size at 2560 × 1440, the groups, every
+section's controls, a change in each taking effect, the filter, the
+keyboard, Esc and the scrim with the focus back on the chip, the
+remembered section, who sees This screen and Workspace, the workspace
+agent's Preferences on `agentchrome.js`'s faked delegation,
+`/xbin/settings#sign-ins`, a phone, and the small menu with
+`/vendor/bx-settings.js` routed to a 404. `SETTINGS_SHOTS=<dir>` also
+writes the review set (every section, both themes, both densities, three
+widths); the passes that opened the old menu (`gridScale`, `layoutSync`,
+`grantDismiss`, `deviceTheme`, `partitionsEntry`, `devices`, `appHelp`,
+`firstRun`, `screens`) go through the window, and `pairing` and most of
+`devices` through the devices panel as a modal (`openDevices`).
+`harnessAdmin` (D340) drives Workspace → Coding agents through every
+state on the backend's own example answers of `GET /agent/harnesses`
+(`hack/ui-harness/fixtures/harnesses/*.json`, written by
+`internal/harness` `TestWriteExamples` — copy them again when the view
+changes), served by route interception: unavailable, never checked,
+checking, updates, installing (one at a time), a 409, failed, a registry
+that couldn't be reached, an update only older images need, managed with
+the previous release kept; the last shown one switched off on the real
+bound, the filter, the keyboard, the admin console's tab and its one line
+when `/vendor/harness-admin.js` answers 404, and a person who isn't an
+admin. `harnessPrefs` drives You → Coding agents on the real API with the
+scripted agent: Default, hiding (the launchers' "Hidden by you" in the
+cards, the + menu and the Agent tab, and the way to the setting), Mode and
+Model reaching a new session, saved sign-ins. Both run in both themes;
+`CODING_AGENTS_SHOTS=<dir>` writes their review set (every state at 2560 × 1440
+compact and comfortable, 1440 × 900, 390 × 844). `harnessReal` runs on the
+`isoharness` profile: `--isolate` on an xbind built with `-tags
+harnessfixture`, whose store knows a fifth harness, "fake", installed from
+`$HARNESS_DIR/harness-fixture` (the pass writes it, with a static build of
+the scripted agent as its program: `bin/harness/harnessfixture/fakeacp`)
+— opening the section checks, Update goes through Installing and the
+release's check to Updated, the person's section shows the version, Use
+built-in, and a release whose check fails shows Failed with its reason.
+Every harness xbind is given a closed local port as its npm and GitHub
+mirrors (`run.sh`), so no pass ever asks a real registry.
 `deployments` drives the terminal window's Deployments panel on the static,
 org-owned `deployy` (so it needs no `--isolate`): a manager, a terminal-level
 user and a reader add `dev` with live reload attached, see the rows, the

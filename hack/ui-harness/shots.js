@@ -189,10 +189,10 @@ async function screens(browser) {
   await page.locator('bx-shell .item.screen.org').first().click();
   await waitFor(page, (t, id) => t.activeScreen === id, orgId, { label: 'org screen reopened' });
   // share menu (replace target) as dev1 on a personal screen
-  await sh(page, (t) => { t.setScreen(t.screens[0].id); t.openSettings(); });
-  await waitSel(page, 'bx-shell .wsmenu');
+  await sh(page, (t) => { t.setScreen(t.screens[0].id); return t.openSettings('screen'); });
+  await waitSel(page, 'bx-shell bx-settings [data-setting="share"] select');
   await shot(page, 'share-menu', { fullPage: false });
-  await dumpSelects(page, 'share-menu-selects', 'bx-shell .wsmenu select');
+  await dumpSelects(page, 'share-menu-selects', 'bx-shell bx-settings [data-setting="share"] select');
   await closeCtx(ctx, page);
   await closeCtx(admin.ctx, admin.page);
 }

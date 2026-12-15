@@ -49,6 +49,11 @@ const PROFILES = {
   // $HARNESS_DIR/gitca.pem: internal/gitsrc/harness_gitca.go, tag
   // xbin_harness_gitca — never a release's): a token sign-in over https
   gitca: { env: { HARNESS_GO_TAGS: 'xbin_harness_gitca' }, needs: ['xbind-gitca', 'openssl'] },
+  // --isolate on an xbind built with -tags harnessfixture: the coding
+  // agents' store knows a fifth harness, "fake", whose release an install
+  // copies from $HARNESS_DIR/harness-fixture (no registry, no network), and
+  // the scripted agent is that release's program by its bare name
+  isoharness: { env: { HARNESS_ISOLATE: '1', HARNESS_GO_TAGS: 'harnessfixture', HARNESS_AGENT_FAKE: 'fakeacp' }, needs: ['rootfs', 'userns', 'xbind-harnessfixture'] },
   // no harness xbind: the pass boots its own, as an install runs one
   // (--isolate, no --dev, the release's build of the workspace agent)
   own: { env: { HARNESS_ISOLATE: '1' }, boot: false, needs: ['rootfs', 'userns', 'sealed'] },
@@ -132,6 +137,16 @@ const PASSES = {
   approvalDock: { on: ['plain', 'iso'], parts: { plain: ['fake'], iso: ['real'] } },
   approvalUnseen: {},
   agentSigninWait: { on: ['own'] },
+  settingsWindow: { on: ['plain', 'light'] }, // D341: the settings window, in both themes
+  // D340: the coding agents in the settings window — the workspace's section
+  // through every state on the backend's example answers (route
+  // interception), the admin console's tab, a person who isn't an admin;
+  // a person's own section, the launchers' "Hidden by you", the defaults a
+  // new session starts with, saved sign-ins (the scripted agent, unisolated);
+  // the real store end to end on the fixture harness (isolated)
+  harnessAdmin: { on: ['plain', 'light'] },
+  harnessPrefs: { on: ['plain', 'light'] },
+  harnessReal: { on: ['isoharness', 'isoharnesslight'] },
   welcome: {}, // D278, D328: the welcome tile's showcase — stopped on a first visit, self-paced, then the working parts — notes and xbin:open-agent; every word of its plans the product's (D279, D280)
   welcomeClicks: {}, // D328: the showcase's click labels clear of the typed text, the caret and the control, every click, both drawings at three widths
   welcomeNotes: {}, // D328: the working parts — the mental model as a note and its drawing, start here, the way back from a note
@@ -171,5 +186,6 @@ const PASSES = {
 // `light` is the plain instance with the browser's system light
 PROFILES.light = { ...PROFILES.plain, passEnv: { HARNESS_THEME: 'light' } };
 PROFILES.gitcalight = { ...PROFILES.gitca, passEnv: { HARNESS_THEME: 'light' } };
+PROFILES.isoharnesslight = { ...PROFILES.isoharness, passEnv: { HARNESS_THEME: 'light' } };
 
 module.exports = { PROFILES, PASSES, ISO_ONLY };

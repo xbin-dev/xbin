@@ -681,7 +681,8 @@ What a person's agent sessions start with, kept by xbind per person
 
 **`hidden`** (D340) is *Shown to me* off in the person's coding agents
 settings: the harness isn't offered to them — `GET /agent/providers`
-marks its row `hidden` for them, and their launchers leave it out. It is
+marks its row `hidden` for them, and their launchers leave it out (folded
+under "Hidden by you", one step away: [harnesses.md](/docs/harnesses.md#your-coding-agents)). It is
 presentation only: a start that names it still works, and the workspace's
 bound (`GET/PUT /agents/policy`) is what keeps a harness from people. The
 default harness is never a hidden one: hiding the default clears

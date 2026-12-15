@@ -603,6 +603,13 @@ One element, `<bx-agent-signin>`, in xbin's own chrome:
   signs in with ("your saved sign-in: Personal", "this tile's own login",
   "saved sign-in waits for your trust", "saved sign-in not used" with the
   reason), and **Sign-ins…** opens the list.
+- **Settings → You → Coding agents** (D340): each coding agent's line
+  says how it signs in for you (your saved sign-in by name, one to sign in
+  again, the workspace's LLM connector, none saved); opened, it lists that
+  coding agent's saved sign-ins in a table — kind, saved, last used,
+  status — with Make default, Rename, Remove and Add a sign-in (the card
+  below), beside the defaults its new sessions start with
+  ([harnesses.md](harnesses.md#your-coding-agents)).
 - **The list**: per coding agent, each sign-in's name, kind, when it was
   saved and last used, and when it expires; Make default, Rename, Remove
   (which says what it does first), Add; **Tiles you trust** (Stop

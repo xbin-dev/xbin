@@ -61,12 +61,16 @@ func (s *Server) harnessErr(w http.ResponseWriter, err error) {
 }
 
 // apiHarnesses: the store; an admin opening it checks again when the last
-// check is over 6 hours old (in the background).
+// check is over 6 hours old (in the background) — but not a peek
+// (?peek=1: the settings window's navigation badge, which is no visit to
+// the section, D340).
 func (s *Server) apiHarnesses(w http.ResponseWriter, r *http.Request) {
 	if !s.harnessAdmin(w, r) {
 		return
 	}
-	s.Harnesses.Opened()
+	if r.URL.Query().Get("peek") != "1" {
+		s.Harnesses.Opened()
+	}
 	WriteJSON(w, http.StatusOK, s.Harnesses.View())
 }
 

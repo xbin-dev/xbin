@@ -83,7 +83,10 @@ The packages of each coding agent, in order (an adapter, then its CLI —
 | opencode | GitHub release `anomalyco/opencode` (`opencode-linux-x64-baseline.tar.gz`, `opencode-linux-arm64.tar.gz`) | `opencode` |
 
 Opening it — a GET — checks again in the background when the last check
-is over 6 hours old. Release ids are `r<unix seconds>`; times are RFC 3339.
+is over 6 hours old; `?peek=1` reads the same answer without counting as
+opening it, so it starts no check (the settings window's navigation badge
+reads it so: showing the window is no visit to the section, D340). Release
+ids are `r<unix seconds>`; times are RFC 3339.
 
 ## Checking, updating, switching
 

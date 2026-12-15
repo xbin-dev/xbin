@@ -21,6 +21,13 @@ export const signinCss = css`
   :host { display: block; margin-bottom: 8px; font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-text, #E9EAF0); }
   :host([view="button"]), :host([view="name"]) { display: inline; margin: 0; }
   :host([view="manage"]) { margin: 0; }
+  /* bare: the list in the settings window (D341), whose section title and line say what it is; the filter hides a part */
+  :host([bare]) .list { padding: 0; }
+  :host([bare]) section:is([data-harness], .trusted, .homes) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 32px; row-gap: 6px; align-items: start; }
+  :host([bare]) section:is([data-harness], .trusted, .homes) > .row:first-child { grid-column: 1; grid-row: 1; }
+  :host([bare]) section:is([data-harness], .trusted, .homes) > :not(.row:first-child) { grid-column: 2; }
+  @container (max-width: 560px) { :host([bare]) section:is([data-harness], .trusted, .homes) { grid-template-columns: minmax(0, 1fr); } :host([bare]) section > * { grid-column: 1 !important; grid-row: auto !important; } }
+  [data-bxs-hide] { display: none !important; }
   .box { border: 1px solid var(--bx-warn, #F2994A); border-radius: var(--bx-radius, 2px); background: var(--bx-warn-bg, #382F2C); padding: 8px 12px;
     display: flex; flex-direction: column; gap: 8px; }
   .box.trust { border-color: var(--bx-warn, #F2994A); }
@@ -148,7 +155,7 @@ function harnessSection(el, h, now, canChange) {
   const none = h.guided
     ? `None saved. Sign in once and xbind uses it for your ${h.name} sessions.`
     : `None saved. ${h.name} takes a pasted key (${h.keys.map((k) => k.label).join(', or ')}); its own subscription login stays on the tile — ${h.login}.`;
-  return html`<section data-harness=${h.id}>
+  return html`<section data-bxs-row data-harness=${h.id}>
     <div class="row"><h4>${h.name}</h4></div>
     ${n ? h.signins.map((sg) => item(el, h, sg, now, canChange)) : html`<p class="lead">${none}</p>`}
     ${m.adding === h.id
@@ -169,7 +176,7 @@ async function loadUses(el) {
 // One that no longer holds says what changed: xbin asks again there.
 function trustedSection(el, d, now) {
   const rows = d.trusted || [];
-  return html`<section class="trusted">
+  return html`<section data-bxs-row class="trusted">
     <div class="row"><h4>Tiles you trust</h4></div>
     <p class="lead">Your sign-in is used on your own tiles that nobody else can change, and your sessions there have your real home. On any other tile xbin asks first whether you trust its source — once per tile, and again when someone new can change it or it has another owner. Trusting a tile means two things: your sign-in is used there, and that tile's code can read and change your home. Stop trusting, and your sessions there get a fresh home of their own.</p>
     ${!rows.length ? html`<p class="lead">You have trusted no tile.</p>` : html`<div class="items">${rows.map((t) => html`<div class="item" data-trust=${t.id} data-holds=${t.holds ? 'true' : 'false'}>
@@ -192,7 +199,7 @@ function trustedSection(el, d, now) {
 function keptSection(el, d, now) {
   const rows = d.kept || [];
   if (!d.admin || !rows.length) return nothing;
-  return html`<section class="homes kept">
+  return html`<section data-bxs-row class="homes kept">
     <div class="row"><h4>Kept from deleted accounts</h4></div>
     <p class="lead">The homes kept on tiles for an account that was deleted. xbin removes none of them on its own.</p>
     <div class="items">${rows.map((c) => { const key = `kept:${c.user}:${c.id}`; return html`<div class="item" data-kept-copy=${c.id} data-kept-user=${c.user}>
@@ -210,7 +217,7 @@ function keptSection(el, d, now) {
 function homesSection(el, d, now) {
   const rows = d.homes || [];
   if (!rows.length) return nothing;
-  return html`<section class="homes">
+  return html`<section data-bxs-row class="homes">
     <div class="row"><h4>Your homes on tiles you haven't trusted</h4></div>
     <p class="lead">On a tile that isn't only yours and that you haven't trusted, your sessions have a fresh home of their own: nothing from your home is visible to that tile, and what you set up there stays there. Trusting a tile copies nothing either way. <a href=${HOME_DOCS} target="_blank" rel="noopener">How this works</a></p>
     <div class="items">${rows.map((c) => { const w = homeCopyWords(c); return html`<div class="item" data-home-copy=${c.id} data-unused=${c.unused ? 'true' : 'false'} data-kept-before=${c.before ? 'true' : 'false'} data-kept=${c.kept ? 'true' : 'false'}>
@@ -228,7 +235,7 @@ function homesSection(el, d, now) {
 
 function usesSection(el, now) {
   const uses = el._m.uses;
-  return html`<section class="uses">
+  return html`<section data-bxs-row class="uses">
     <div class="row"><button class="link show-uses" @click=${() => loadUses(el)}>${uses ? 'Hide where they were used' : 'Where they were used…'}</button></div>
     ${!uses ? nothing : !uses.length ? html`<p class="lead">No session has used a saved sign-in yet.</p>` : html`<div class="scroll-x"><table>
       <tr><th>When</th><th>Sign-in</th><th>Tile</th><th>Started by</th></tr>
@@ -246,7 +253,7 @@ function adminSection(el, d, now) {
   if (m.people === null && !m.peopleErr) loadPeople(el);
   const rows = (m.people?.people || []).flatMap((p) => p.signins.map((sg, i) => ({ p, sg, first: i === 0 })));
   const toggle = (e) => { const on = e.target.checked; act(el, 'policy', () => el.api.setPolicy(on)).then(() => loadPeople(el)); };
-  return html`<section class="admin">
+  return html`<section data-bxs-row class="admin">
     <div class="row"><h4>For this workspace</h4><span class="badge">admins</span></div>
     <label class="switch"><input type="checkbox" class="policy" .checked=${!!pol.enabled} ?disabled=${!!pol.locked || m.busy === 'policy'} @change=${toggle}>
       <span>People may save coding-agent sign-ins${pol.locked ? html` <span class="muted">— ${pol.reason || 'set by your host'}</span>` : nothing}</span></label>
@@ -275,7 +282,7 @@ function adminSection(el, d, now) {
  */
 export function manageView(el, onClose) {
   const d = el._data, m = el._m, now = Date.now();
-  const head = html`<div class="row"><h3>Coding-agent sign-ins</h3>${onClose ? html`<button class="close" @click=${onClose}>Close</button>` : nothing}</div>`;
+  const head = el.bare ? nothing : html`<div class="row"><h3>Coding-agent sign-ins</h3>${onClose ? html`<button class="close" @click=${onClose}>Close</button>` : nothing}</div>`;
   if (d === null) return html`<div class="list">${head}<p class="lead">Loading…</p></div>`;
   if (d === false) return html`<div class="list">${head}<div class="banner bad"><span>The saved sign-ins could not be read. Reload, or sign in to this workspace again.</span><button @click=${() => el.reload()}>Try again</button></div></div>`;
   const not = whyNot(d), canChange = !not;

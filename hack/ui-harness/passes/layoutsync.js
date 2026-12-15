@@ -59,7 +59,7 @@ async function layoutSync(browser) {
 }
 
 // The appearance (D184): the theme and density keys of the same bucket. The
-// settings menu's Theme and Density are segmented controls (aria-pressed);
+// settings window's Theme and Density are segmented controls (aria-pressed);
 // a pick restyles the page at once and reaches the server (PUT, or DELETE
 // for the default); another client's write reaches the open shell through
 // its `prefs` event.
@@ -72,16 +72,16 @@ async function appearance(ctx, page, check) {
       density: document.head.querySelector('meta[name="xbin-density"]')?.content || 'compact',
       scheme: cs.getPropertyValue('--bx-scheme').trim(), row: cs.getPropertyValue('--bx-row').trim() };
   });
-  const pressed = () => sh(page, (t) => [...t.query('.wsmenu')?.querySelectorAll('[data-appearance][aria-pressed="true"]') ?? []].map((b) => b.dataset.appearance));
+  const pressed = () => page.locator('bx-shell bx-settings [data-appearance][aria-pressed="true"]').evaluateAll((bs) => bs.map((b) => b.dataset.appearance));
   for (const key of ['theme', 'density']) await ctx.request.delete(at(key));
-  await sh(page, (t) => t.openSettings());
+  await sh(page, (t) => t.openSettings('appearance'));
   await settle(page);
   const sys = await look();
   check(JSON.stringify(await pressed()) === JSON.stringify(['theme:system', 'density:compact']) && sys.theme === 'system' && sys.row === '28px',
-    `the settings menu shows Theme: System and Density: Compact, pressed (${JSON.stringify(await pressed())}; ${JSON.stringify(sys)})`);
+    `the settings window shows Theme: System and Density: Compact, pressed (${JSON.stringify(await pressed())}; ${JSON.stringify(sys)})`);
   const want = sys.scheme === 'light' ? 'dark' : 'light'; // the one this browser's system isn't
-  await page.locator(`bx-shell .wsmenu [data-appearance="theme:${want}"]`).click();
-  await page.locator('bx-shell .wsmenu [data-appearance="density:comfortable"]').click();
+  await page.locator(`bx-shell bx-settings [data-appearance="theme:${want}"]`).click();
+  await page.locator('bx-shell bx-settings [data-appearance="density:comfortable"]').click();
   await settle(page);
   let l = await look();
   check(l.theme === want && l.scheme === want && l.density === 'comfortable' && l.row === '32px', `a pick restyles the page at once (${JSON.stringify(l)})`);
@@ -89,12 +89,12 @@ async function appearance(ctx, page, check) {
   for (let i = 0; i < 30 && s !== want; i++) { s = await stored('theme'); if (s !== want) await sleep(100); }
   check(s === want && await stored('density') === 'comfortable', `… and reaches the server: theme ${JSON.stringify(s)}, density ${JSON.stringify(await stored('density'))}`);
   check(JSON.stringify(await pressed()) === JSON.stringify([`theme:${want}`, 'density:comfortable']), `the pressed segments follow (${JSON.stringify(await pressed())})`);
-  await page.locator('bx-shell .wsmenu [data-appearance="theme:system"]').click();
-  await page.locator('bx-shell .wsmenu [data-appearance="density:compact"]').click();
+  await page.locator('bx-shell bx-settings [data-appearance="theme:system"]').click();
+  await page.locator('bx-shell bx-settings [data-appearance="density:compact"]').click();
   await settle(page);
   for (let i = 0; i < 30 && (s = await stored('theme')) !== null; i++) await sleep(100);
   check(s === null && await stored('density') === null && (await look()).scheme === sys.scheme, 'System and Compact delete the keys: the page follows the system again');
-  await page.locator('bx-shell .ctx-backdrop').first().dispatchEvent('pointerdown');
+  await sh(page, (t) => t.closeSettings());
   // another client (the app, another tab) writes the theme: the open shell follows
   const other = await ctx.request.put(at('theme'), { data: JSON.stringify(want), headers: { 'Content-Type': 'application/json', 'X-Prefs-Writer': 'phone-app' } });
   let followed = true;

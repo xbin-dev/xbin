@@ -789,7 +789,7 @@ async function welcome(browser) {
       await fp.tap('#tour [data-next]');
       x = await tour(fp);
       const app = await fp.evaluate(() => { const b = document.getElementById('onphone'); const a = b.querySelector('a'); return { shown: !b.hidden && b.getBoundingClientRect().height > 0, href: a.getAttribute('href'), target: a.target, words: b.textContent.replace(/\s+/g, ' ') }; });
-      check(x.view === 'parts' && app.shown && app.href === '/xbin/devices?add=1' && app.target === '_blank' && /add a device/.test(app.words) && /Open the xbin app on this phone/.test(app.words),
+      check(x.view === 'parts' && app.shown && app.href === '/xbin/devices?add=1' && app.target === '_blank' && /Add a device/.test(app.words) && /Open the xbin app on this phone/.test(app.words),
         `${theme}: a phone's browser in the shell is shown the way to the app with the working parts (${JSON.stringify(app).slice(0, 160)})`);
       check((await sideways(fp)) <= 0, `${theme}: no sideways scroll at 390 in the shell, the working parts`);
       await sh(p.page, (t) => t.flushSave());

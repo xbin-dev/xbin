@@ -1,0 +1,165 @@
+{
+  "available": false,
+  "reason": "Managed coding-agent versions need isolation (xbind --isolate): without it terminals and coding agents run on the host, with the host's own programs.",
+  "autoUpdate": false,
+  "checkedAt": "",
+  "busy": "",
+  "harnesses": [
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "shown": true,
+      "builtin": {
+        "packages": [
+          {
+            "name": "@agentclientprotocol/claude-agent-acp",
+            "version": "0.81.1"
+          },
+          {
+            "name": "@anthropic-ai/claude-code",
+            "version": "2.1.280"
+          }
+        ]
+      },
+      "active": {
+        "source": "builtin",
+        "release": "",
+        "installedAt": "",
+        "packages": [
+          {
+            "name": "@agentclientprotocol/claude-agent-acp",
+            "version": "0.81.1"
+          },
+          {
+            "name": "@anthropic-ai/claude-code",
+            "version": "2.1.280"
+          }
+        ]
+      },
+      "latest": {
+        "packages": [],
+        "checkedAt": "",
+        "error": ""
+      },
+      "update": false,
+      "state": "idle",
+      "error": "",
+      "releases": [],
+      "olderImages": 0,
+      "updateScope": ""
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "shown": true,
+      "builtin": {
+        "packages": [
+          {
+            "name": "@agentclientprotocol/codex-acp",
+            "version": "1.13.1"
+          },
+          {
+            "name": "@openai/codex",
+            "version": "0.156.1"
+          }
+        ]
+      },
+      "active": {
+        "source": "builtin",
+        "release": "",
+        "installedAt": "",
+        "packages": [
+          {
+            "name": "@agentclientprotocol/codex-acp",
+            "version": "1.13.1"
+          },
+          {
+            "name": "@openai/codex",
+            "version": "0.156.1"
+          }
+        ]
+      },
+      "latest": {
+        "packages": [],
+        "checkedAt": "",
+        "error": ""
+      },
+      "update": false,
+      "state": "idle",
+      "error": "",
+      "releases": [],
+      "olderImages": 0,
+      "updateScope": ""
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini CLI",
+      "shown": true,
+      "builtin": {
+        "packages": [
+          {
+            "name": "@google/gemini-cli",
+            "version": "0.60.0"
+          }
+        ]
+      },
+      "active": {
+        "source": "builtin",
+        "release": "",
+        "installedAt": "",
+        "packages": [
+          {
+            "name": "@google/gemini-cli",
+            "version": "0.60.0"
+          }
+        ]
+      },
+      "latest": {
+        "packages": [],
+        "checkedAt": "",
+        "error": ""
+      },
+      "update": false,
+      "state": "idle",
+      "error": "",
+      "releases": [],
+      "olderImages": 0,
+      "updateScope": ""
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "shown": true,
+      "builtin": {
+        "packages": [
+          {
+            "name": "anomalyco/opencode",
+            "version": "1.18.32"
+          }
+        ]
+      },
+      "active": {
+        "source": "builtin",
+        "release": "",
+        "installedAt": "",
+        "packages": [
+          {
+            "name": "anomalyco/opencode",
+            "version": "1.18.32"
+          }
+        ]
+      },
+      "latest": {
+        "packages": [],
+        "checkedAt": "",
+        "error": ""
+      },
+      "update": false,
+      "state": "idle",
+      "error": "",
+      "releases": [],
+      "olderImages": 0,
+      "updateScope": ""
+    }
+  ]
+}

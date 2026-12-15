@@ -13,7 +13,8 @@
  *     also what the card does where nothing can be saved.
  *   the list (view="manage") — your saved sign-ins per coding agent: what
  *     each is, when it was used, rename, make default, remove, add one;
- *     for workspace admins the switch and who has sign-ins.
+ *     for workspace admins the switch and who has sign-ins. With `bare`,
+ *     without its own heading: the settings window's Sign-ins (D341).
  *   a button (view="button") — "Sign-ins…", which opens the list.
  *   a name (view="name", sid) — one saved sign-in's label, inline: how
  *     the chrome names the sign-in on an approval, from your own list.
@@ -62,6 +63,7 @@ export class BxAgentSignin extends LitElement {
     harness: { type: String },
     component: { type: String },
     view: { type: String, reflect: true }, // '' (the card) | manage | button | name (one sign-in's label, by sid) | trust ("I trust this tile's source")
+    bare: { type: Boolean, reflect: true }, // the list without its own heading: a section of the settings window (D341)
     homeNote: { type: String, attribute: 'home-note' }, // said before a sign-in on this tile that writes to the session's home (homeLoginNote, D255)
     session: { type: String }, // the agent session this card signs in for: the tile's own sign-in takes its home (/ws/term?for=)
     byAgent: { type: Boolean, attribute: 'by-agent' }, // its person's workspace agent started that session (D267)

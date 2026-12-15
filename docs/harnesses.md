@@ -44,7 +44,67 @@ device login — not in a tile terminal, whose token is the tile's).
 
 Each person can also hide a coding agent from what they are offered
 (their own settings, `agent/prefs`): that changes what their launchers
-show, nothing else.
+show, nothing else ([below](#your-coding-agents)).
+
+## The section, as an admin uses it
+
+Settings → Workspace → **Coding agents** (the navigation counts the coding
+agents with an update, and marks it when one failed), or the admin
+console's workspace → **coding agents** tab — the same element:
+
+- **The first row**: the **Auto-update** switch, what it does (and that,
+  off, xbin asks the registries only when an admin opens this section or
+  presses Check now), **Check now**, and when everything was last checked.
+- **One table, a coding agent a line**:
+
+  | Column | |
+  |---|---|
+  | Shown | the workspace's bound: off, nobody is offered it and its sessions are refused. The row dims and says "Not shown", and stays updatable. Switching the last one off is allowed, and the section says what it means |
+  | Coding agent | its name |
+  | In use | what a new session on the current image runs: the CLI's version, and **Built in** or **Updated** with the day |
+  | Latest | the last check's version, or "unknown" (the state says why: **Not checked yet**, **Couldn't check**) |
+  | State | one of: **Update**; **Up to date**; the working mark with **Installing 2.1.350**, **Checking 2.1.350** (its check in a sandbox with no network) or **Checking for updates**; **Failed** and **Try again**; **Up to date here** and **Update N older images**, when this image already runs the latest and only sandboxes still on older images would get it |
+
+  Under a row, a line where a sentence is needed for that row alone: why
+  an install failed, why the last check couldn't read the registry,
+  xbind's refusal (one install at a time: the other Update buttons say who
+  is being installed). What **Up to date here** means — the current image
+  runs the latest, and Update installs it for the sandboxes still on older
+  images — is said once, over the table, however many rows it is true of
+  (with the number of older images when they share one).
+- **A row opens** (its chevron, Enter) to its versions in one table: the
+  image's own, each kept release and the latest, a column per package (the
+  CLI, then its ACP adapter), when each was installed and stopped being
+  used, with **Use built-in**, **Use previous** and **Use** — no download.
+  A release still in force for sandboxes on older images while the
+  current image runs its own version is marked **Older images**, and the
+  line under the table says so. It also says what a release takes on disk
+  (the table below).
+- **Unavailable** (no isolation, no `bx`, an unreadable `state.json`, a
+  mirror variable that isn't a URL): the reason, and the Shown switches
+  alone — they are the workspace's bound, which holds either way.
+
+## Your coding agents
+
+Settings → You → **Coding agents**, for every person: one table, a coding
+agent the workspace shows a line —
+
+| Column | |
+|---|---|
+| Coding agent | its name; **Hidden from you** when you switched it off |
+| Version | what a new session of it runs (shown where xbind knows it) |
+| Sign-in | how it signs in for you: **Saved:** your default saved sign-in, **Sign in again** (refused or expired), **LLM connector** (the workspace's serves it), **Needs a sign-in**, **No saved sign-in**, or **Signs in on each tile** (xbind keeps none for it) |
+| Default | the one a new agent session starts with (one radio group; the launcher's last pick also sets it) |
+| Shown to me | off: your launchers leave it out — the tile window's cards and **+** menu fold it under **Hidden by you**, the Agent tab names it on a line under its picker, the workspace agent's Preferences and approvals list it under **Hidden by you** — and it can't be your default (hiding the default clears it). Starting it still works; a session running on it goes on |
+
+A row opens to what a new session of it starts with — **Mode** (its
+modes; a mode that skips every check is never a default, you pick it in a
+session), **Model**, **Runs on** (where both your sign-in and the
+workspace's LLM connector can serve it), and the settings kept from your
+sessions (effort, reasoning…), each back to the agent's own default in one
+step — and its **saved sign-ins**: Make default, Rename, Remove, Add a
+sign-in ([agent-signins.md](agent-signins.md)). The coding agents the
+workspace switched off are listed last, dimmed, with why.
 
 ## Older images after an xbin upgrade
 
