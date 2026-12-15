@@ -5,6 +5,7 @@
 package term
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -172,11 +173,15 @@ func TestTermHarnessPerBase(t *testing.T) {
 	// two images: rootfs-hsA, a copy of the rootfs without a manifest (an
 	// image from before it), and rootfs, hard links of it stamped hsB that
 	// say they carry the release's versions
+	// (it copies the image: never where the "image" is this machine's own root)
+	if filepath.Clean(h.m.Rootfs) == "/" {
+		t.Skip("the rootfs is this machine's own root: this test copies its image")
+	}
 	root, err := os.MkdirTemp(os.Getenv("XBIN_ITEST_DIR"), "harness-bases-*")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	t.Cleanup(func() { removeImages(t, root) })
 	older, current := filepath.Join(root, "rootfs-hsA"), filepath.Join(root, "rootfs")
 	if out, err := exec.Command("cp", "-a", "--reflink=auto", h.m.Rootfs, older).CombinedOutput(); err != nil {
 		t.Fatalf("copy the rootfs: %v %s", err, out)
@@ -227,5 +232,21 @@ func TestTermHarnessPerBase(t *testing.T) {
 	v := svc.View()
 	if v.Harnesses[0].Active.Source != "builtin" || v.Harnesses[0].Active.Packages[1].Version != "9.9.9" || v.Harnesses[0].OlderImages != 0 {
 		t.Fatalf("the view of the current image: %+v", v.Harnesses[0])
+	}
+}
+
+// removeImages removes the copies of an image a test made. An image holds
+// read-only folders (its Go module cache), which a plain RemoveAll leaves
+// behind — 56,000 files in the temp directory per run, until 2026-12-15.
+func removeImages(t *testing.T, dir string) {
+	t.Helper()
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			_ = os.Chmod(p, 0o700)
+		}
+		return nil
+	})
+	if err := os.RemoveAll(dir); err != nil {
+		t.Errorf("the test's images are left behind in %s: %v", dir, err)
 	}
 }
