@@ -251,7 +251,12 @@ async function desktop(browser, check) {
     check(await current(page) === 'notifications' && await page.evaluate(() => localStorage.getItem('xbin-settings-section')) === 'notifications', 'the last section is remembered by this browser, over a reload');
     await open(page, 'devices');
     check(await current(page) === 'devices', "openSettings('devices') opens on Devices");
-    await sh(page, (t) => t.closeSettings());
+    // the admin console's row: the tile on the person's screen, in front (the page's URL names it), the window closed
+    await open(page, 'admin-console');
+    await page.locator(`${WIN} a[data-open-admin]`).click();
+    const landed = await until(async () => new globalThis.URL(page.url()).searchParams.get('tile') === 'tiles/admin' && await sh(page, (t) => t.isOpen('tiles/admin')), 'the admin console').catch(() => false);
+    check(!!landed && await page.locator(`${WIN} .win`).count() === 0 && new globalThis.URL(page.url()).pathname !== '/xbin/settings',
+      `Open the admin console: tiles/admin in front on the screen, the window closed (${page.url()})`);
     check(errs.length === 0, `no page error (${errs.join(' | ')})`);
   } finally {
     for (const k of ['theme', 'density', 'settings', 'dismissed']) await ctx.request.delete(`${URL}/api/xbin/prefs/${k}`).catch(() => {});

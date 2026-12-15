@@ -340,13 +340,13 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .wsmenu label.bxs-check { display: flex; align-items: center; gap: 6px; min-height: 24px; }
     .wsmenu .bxs-chip { padding: 0 4px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); }
     .wsmenu .mono { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); font-size: var(--bx-mono-size, 13px); letter-spacing: var(--bx-tracking-code, -0.025em); }
-    .wsmenu .bxs-ctl > button, .wsmenu .bxs-ctl > span > button, .wsmenu .bxs-seg button {
+    .wsmenu .bxs-ctl button {
       display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 28px; min-height: var(--bx-control-h, 28px); padding: 0 8px; cursor: pointer;
       color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     }
-    .wsmenu .bxs-ctl > button:hover:not(:disabled), .wsmenu .bxs-ctl > span > button:hover, .wsmenu .bxs-seg button:hover { background: var(--bx-hover, #2A2B34); }
-    .wsmenu .bxs-ctl > button:disabled { cursor: default; opacity: 0.5; }
+    .wsmenu .bxs-ctl button:hover:not(:disabled) { background: var(--bx-hover, #2A2B34); }
+    .wsmenu .bxs-ctl button:disabled { cursor: default; opacity: 0.5; }
     /* Theme and Density: square segmented controls, the pressed one the
        selection (product-ui 6) */
     .wsmenu .bxs-seg { display: inline-flex; }

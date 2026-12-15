@@ -195,7 +195,7 @@ export class BxDevices extends LitElement {
     .foot .count.at { color: var(--bx-warn, #F2994A); }
     .foot { flex-wrap: wrap; }
     /* inline (D341): in the settings window's flow, no frame; the add bar, then its code, then the table */
-    :host([inline]) { position: static; inset: auto; z-index: auto; }
+    :host([inline]) { position: static; inset: auto; z-index: auto; container-type: inline-size; }
     .box.inline { position: static; transform: none; width: auto; max-height: none; overflow: visible; padding: 0; background: none; border: 0; box-shadow: none; }
     .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
     .bar .count { font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); font-variant-numeric: tabular-nums; }
@@ -218,6 +218,9 @@ export class BxDevices extends LitElement {
       font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
     .inline h4 { margin: 20px 0 6px; }
     .scroll-x { overflow-x: auto; }
+    table.devs td.when { white-space: nowrap; }
+    /* a phone: the device, its last sign-in and its Remove (the rest is the computer's) */
+    @container (max-width: 560px) { table.devs .wide { display: none; } }
     .mono { font-family: var(--bx-mono, ui-monospace, monospace); font-size: var(--bx-mono-size, 13px); letter-spacing: var(--bx-tracking-code, -0.025em); }
   `];
 
@@ -506,10 +509,10 @@ export class BxDevices extends LitElement {
     const reg = this._push ? this._push.devices?.find((r) => r.deviceId === d.id) : undefined;
     return html`<tr data-device=${d.id}>
       <td class="name" title=${d.name}>${d.name}${d.tunnel ? html`<span class="tag" data-tunnel title="pairs over an iroh tunnel (D204)">iroh tunnel</span>` : nothing}</td>
-      <td>${platformWords(d.platform) || 'device'}</td>
-      <td class="added">${ago(d.created)}</td>
-      <td class="seen">${d.lastUsed ? html`${ago(d.lastUsed)}${d.lastIP ? html`<span class="sub muted mono">${d.lastIP}</span>` : nothing}` : html`<span class="muted">not yet</span>`}</td>
-      ${this._push ? html`<td class="notif">${this._pushCell(reg)}</td>` : nothing}
+      <td class="wide">${platformWords(d.platform) || 'device'}</td>
+      <td class="added when wide">${ago(d.created)}</td>
+      <td class="seen when">${d.lastUsed ? html`${ago(d.lastUsed)}${d.lastIP ? html`<span class="sub muted mono">${d.lastIP}</span>` : nothing}` : html`<span class="muted">not yet</span>`}</td>
+      ${this._push ? html`<td class="notif wide">${this._pushCell(reg)}</td>` : nothing}
       <td class="act">${this._confirm === d.id ? html`<button class="rm" @click=${() => this._remove(d)}>Remove</button><button @click=${() => { this._confirm = null; }}>Keep</button>`
         : html`<button class="rm" title="sign the app out on this device and forget its key" @click=${() => { this._confirm = d.id; }}>Remove…</button>`}</td>
     </tr>`;
@@ -530,7 +533,7 @@ export class BxDevices extends LitElement {
       ${this._stepUpBox()}
       ${this._enrollBox()}
       ${list == null ? html`<div class="empty">Loading…</div>` : !list.length ? html`<div class="empty">No devices yet.</div>` : html`<div class="scroll-x"><table class="devs">
-        <thead><tr><th>Device</th><th>Platform</th><th>Added</th><th>Last sign-in</th>${p ? html`<th>Notifications</th>` : nothing}<th><span hidden>Remove</span></th></tr></thead>
+        <thead><tr><th>Device</th><th class="wide">Platform</th><th class="wide">Added</th><th>Last sign-in</th>${p ? html`<th class="wide">Notifications</th>` : nothing}<th><span hidden>Remove</span></th></tr></thead>
         <tbody>${list.map((d) => this._tableRow(d))}</tbody></table></div>`}
       ${other.length ? html`<h4>Other notification registrations</h4><div class="scroll-x"><table class="devs">
         <thead><tr><th>Registration</th><th>Registered</th><th>Notifications</th></tr></thead>

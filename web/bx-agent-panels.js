@@ -494,7 +494,7 @@ export class BxAgentPrefs extends StoreView {
     :host([layout="settings"]) .sec > h3 { grid-column: 1; grid-row: 1; font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
       font-weight: 600; text-transform: none; color: var(--bx-text, #E9EAF0); }
     :host([layout="settings"]) .sec > :not(h3) { grid-column: 2; justify-self: stretch; }
-    :host([layout="settings"]) .sec > select { justify-self: start; }
+    :host([layout="settings"]) .sec > select { justify-self: start; } :host([layout="settings"]) label.mode .nm { flex: 0 0 112px; }
     @container (max-width: 560px) { :host([layout="settings"]) .sec { grid-template-columns: minmax(0, 1fr); } :host([layout="settings"]) .sec > h3, :host([layout="settings"]) .sec > :not(h3) { grid-column: 1; grid-row: auto; } }
     label.row { display: flex; gap: 8px; align-items: flex-start; } label.row input { margin-top: 3px; } label.row.sub { padding-left: 24px; }
     label.mode { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } label.mode .nm { flex: 1 1 120px; min-width: 0; }
