@@ -125,6 +125,14 @@ async function desktop(browser, check) {
     check(await has('admin-console', 'a[data-open-admin][href="/?tile=tiles/admin"]') === 1, 'Admin console: a link to the admin console tile');
     const text = await deepText(page);
     check(!text.includes('·'), 'no "·" anywhere in the window');
+    // the page behind never scrolls: a wheel over the scrim, and one at the end of the window's content
+    const behind = () => page.evaluate(() => { const m = document.querySelector('bx-shell').shadowRoot.querySelector('main'); return [m.scrollTop, scrollY]; });
+    await page.evaluate(() => { const m = document.querySelector('bx-shell').shadowRoot.querySelector('main'); m.scrollTop = 0; });
+    const b0 = await behind();
+    await page.mouse.move(300, 1300); await page.mouse.wheel(0, 900);
+    await page.mouse.move(1300, 900); await page.mouse.wheel(0, 2400); await page.mouse.wheel(0, 2400);
+    await sleep(300);
+    check(JSON.stringify(await behind()) === JSON.stringify(b0), `the page behind the window doesn't scroll (${JSON.stringify(b0)} → ${JSON.stringify(await behind())})`);
 
     // ---- 2. the keyboard in the navigation ----
     await page.locator(ITEM('account')).click();
@@ -297,10 +305,19 @@ async function agentPrefs(browser, check) {
   const A = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 900 } });
   try {
     await fakeDelegation(A.ctx);
+    // a saved sign-in its provider refused: Sign-ins needs the person (the mark and its count on the navigation)
+    await A.ctx.route('**/api/xbin/agent/signins', async (r) => {
+      if (r.request().method() !== 'GET') return r.fallback();
+      const res = await r.fetch(); const d = await res.json().catch(() => ({}));
+      const hs = (d.harnesses || []).map((h, i) => (i ? h : { ...h, signins: [...(h.signins || []), { id: 'sw-refused', name: 'work account', kind: 'setup-token', createdAt: Date.now() - 864e5, refusedAt: Date.now() - 36e5, refused: 'invalid token' }] }));
+      return r.fulfill({ response: res, json: { ...d, harnesses: hs } });
+    });
     await openShell(A.page);
     await open(A.page, 'workspace-agent');
     const s = await sections(A.page);
     check(s.some((x) => x.id === 'workspace-agent' && x.own) && await current(A.page) === 'workspace-agent', `with a workspace agent: its own section (${s.map((x) => x.id)})`);
+    const mark = await until(async () => { const b = A.page.locator(`${ITEM('sign-ins')}.bx-needs-you .cnt`); return (await b.count()) ? b.textContent() : null; }, 'the mark').catch(() => null);
+    check(mark === '1', `a refused saved sign-in: Sign-ins carries the needs-you mark and a count (${mark})`);
     const prefs = `${WIN} bx-agent-prefs[layout="settings"]`;
     await A.page.locator(`${prefs} [data-idle]`).waitFor({ timeout: 10000 });
     const head = await A.page.locator(`${prefs} .ph`).isHidden();
