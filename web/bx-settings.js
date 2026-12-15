@@ -23,8 +23,9 @@
  * hostSections (the host's own sections, each an element it built and
  * keeps current), me (GET /whoami, when the host has it; read otherwise).
  * Methods: show(id) (that section, the filter cleared), close(),
- * whenReady() (xbind's own sections known and drawn), testApi(). Events (bubbling, composed): bx-settings-close (Close, Esc,
- * the scrim), bx-settings-section {id} (another section shown).
+ * whenReady() (xbind's own sections known and drawn), testApi(). Events
+ * (bubbling, composed): bx-settings-close (Close, Esc, the scrim),
+ * bx-settings-section {id} (another section shown).
  *
  * xbind's own sections are settings-registry.js's list, each loaded when
  * first shown. The last section shown is remembered per browser.
