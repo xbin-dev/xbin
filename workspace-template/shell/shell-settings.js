@@ -154,7 +154,7 @@ export function openSettings(shell, section = '') {
     if (!w) return;
     if (section) w.show(section);
     await w.updateComplete;
-    await w.testApi().whenReady();
+    await w.whenReady();
   });
 }
 

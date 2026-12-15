@@ -1276,7 +1276,7 @@ el.show('devices');            // that section, the filter cleared
 | `section` | the section shown (the person's own choice once the window is up) |
 | `hostSections` | the host's own sections, below |
 | `me` | `GET /api/xbin/whoami`, when the host has it (read otherwise): `admin` lists the Workspace group |
-| `show(id)`, `close()`, `testApi()` | methods; events `bx-settings-close`, `bx-settings-section {id}` (bubbling, composed) |
+| `show(id)`, `close()`, `whenReady()`, `testApi()` | methods (`whenReady`: settles once xbind's own sections are known and drawn); events `bx-settings-close`, `bx-settings-section {id}` (bubbling, composed) |
 
 A host that zooms the subtree the window is in sets `--bxs-zoom` (the
 shell does, for its font size) so the window still fits the viewport.

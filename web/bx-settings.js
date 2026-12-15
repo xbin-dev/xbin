@@ -23,7 +23,7 @@
  * hostSections (the host's own sections, each an element it built and
  * keeps current), me (GET /whoami, when the host has it; read otherwise).
  * Methods: show(id) (that section, the filter cleared), close(),
- * testApi(). Events (bubbling, composed): bx-settings-close (Close, Esc,
+ * whenReady() (xbind's own sections known and drawn), testApi(). Events (bubbling, composed): bx-settings-close (Close, Esc,
  * the scrim), bx-settings-section {id} (another section shown).
  *
  * xbind's own sections are settings-registry.js's list, each loaded when
@@ -221,6 +221,9 @@ export class BxSettings extends LitElement {
         (e) => { this._fail.set(s.id, String((e && e.message) || e)); })
       .finally(() => { this._loading.delete(s.id); this.requestUpdate(); });
   }
+
+  /** whenReady(): settles once xbind's own sections are known and drawn (a host's openSettings awaits it). */
+  whenReady() { return this._readyP.then(() => this.updateComplete); }
 
   /** show(id): that section, the filter cleared (a host's openSettings, the page's #fragment). */
   show(id) {
@@ -421,7 +424,7 @@ export class BxSettings extends LitElement {
       get narrow() { return s._narrow; },
       get list() { return s._narrow && s._list; },
       get ready() { return s._ready; },
-      whenReady: () => s._readyP.then(() => s.updateComplete),
+      whenReady: () => s.whenReady(),
       get filter() { return s._q; },
       get hits() { return s._hits ? { ...s._hits } : null; },
       sections: () => s._all.map((x) => {
