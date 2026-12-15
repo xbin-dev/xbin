@@ -87,13 +87,22 @@ final class XbinAgentReviewTests: XCTestCase {
             times.append(Date().timeIntervalSince(t0))
         }
         print("xbin-e2e: swipe times through 400 lines: \(times.map { String(format: "%.2f", $0) }.joined(separator: " "))")
-        // Out from under the floating bottom bar: the swipes can stop with "Show all" hittable but under the bar's
-        // buttons, short of the diff's end, and the tap then pressed nothing (an iPhone, 2026-12-01: the touch at
-        // x 24, beside the bar's ‹, "Show all" still there 10 s later). A slow swipe more takes it above the bar.
-        let barItems = ["review-prev", "review-position", "review-next"].map { e.app.descendants(matching: .any)[$0] }
-        for _ in 0..<4 where barItems.contains(where: { $0.exists && $0.frame.insetBy(dx: -6, dy: -6).intersects(showAll.frame) }) {
+        // To the diff's end before the tap. The swipes above stop as soon as "Show all" is hittable, which can be
+        // short of the end, and the bottom bar takes the touches in a band above its buttons: there the tap
+        // pressed nothing and "Show all" was still there 10 s later, hittable all the while (an iPhone,
+        // 2026-12-01, under the bar's ‹; and 2026-12-15, 18 pt short of the end and clear of the buttons' own
+        // frames). Measured that day: the tap takes with "Show all" up to 12 pt below where it rests at the
+        // end, and not from 16 pt — its frame then still 11 pt above the buttons'. At the end it rests above
+        // the band, where a person who scrolls down finds it; a swipe there moves nothing, which is how the
+        // loop knows it arrived.
+        var rest = showAll.frame.minY
+        for _ in 0..<6 {
             diff.swipeUp(velocity: .slow)
+            let now = showAll.frame.minY
+            if abs(now - rest) < 0.5 { break }
+            rest = now
         }
+        print("xbin-e2e: Show all at the diff's end: y \(String(format: "%.1f", rest))")
         XCTAssertTrue(showAll.isHittable, "Show all after the first 400 lines")
         XCTAssertTrue(["Show all 3001 lines", "Show all 3,001 lines"].contains(showAll.label), "it counts every line (\(showAll.label))")
         e.shot("review-06-show-all")

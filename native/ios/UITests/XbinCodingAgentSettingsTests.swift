@@ -203,7 +203,11 @@ final class XbinCodingAgentSettingsTests: XCTestCase {
         // its version where xbind reports one (D339), and nothing where it doesn't
         let version = try await e.server.providerVersion("claude")
         XCTAssertEqual(e.element("agent-detail-version").exists, !version.isEmpty, "the version row as xbind reports it (\(version))")
-        if !version.isEmpty { XCTAssertEqual(e.element("agent-detail-version").label, version) }
+        // (the row is one element to assistive technology: its title, then the version — "Version, 2.1.347")
+        if !version.isEmpty {
+            let row = e.element("agent-detail-version").label
+            XCTAssertTrue(row == version || row.hasSuffix(", \(version)"), "the version row reads the version xbind reports (\(row); \(version))")
+        }
         e.shot("agents-05-detail")
         plan.tap()
         await e.eventually("claude starts in plan", timeout: 15) { try await e.server.claudePrefs()["mode"] as? String == "plan" }
