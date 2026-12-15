@@ -24,7 +24,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   service or of `service`) **and** the provider declares that provide,
   for that role, as its one http interface — never otherwise: anything
   else either declares holds it, said to the person; it lapses after 24
-  hours, and every rule of a waiting line holds. `provides` widens
+  hours, and every rule of a waiting line holds. Every line of a plan
+  that waits on such a tile must pin it alike (several consumers of one
+  provider all wait); one that says otherwise than an earlier line is
+  blocked, naming it. `provides` widens
   nothing else: on a slot wait it must equal what the provider provides,
   a slot declared already takes none, and a plan from an agent template
   that never sends it is described as before. Without it, a binding

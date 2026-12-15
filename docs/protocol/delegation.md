@@ -2892,7 +2892,13 @@ binding its person can apply themselves waits (below).
   would take someone else's rights — "this binding waits for apps/bot and
   apps/crm to be built, and it takes an admin's rights — only a binding
   you can apply yourself may wait for a tile to be built. Propose it
-  again, in a plan of its own, once both are built". Blocked as for a slot
+  again, in a plan of its own, once both are built"; a line that pins its
+  provider otherwise than an earlier line of the same plan that waits on
+  that tile — another both-ends line, or a provide wait — "line 7 says
+  apps/crm is to provide crm for the role reader, and this line says sales
+  for the role reader: a tile bound ahead provides one http interface —
+  say the same on every line that binds it" (lines that say the same, as
+  several consumers of one provider do, all wait). Blocked as for a slot
   wait (no `later`): its own provider, an instance named. **`provides`
   never widens a line that is not this wait**: on a slot wait (no start
   in the provider, which provides one http service) it must equal that

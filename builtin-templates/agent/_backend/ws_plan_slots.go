@@ -41,16 +41,24 @@ func wsSlotParagraph(slots []string) string {
 
 // wsProvideParagraph is the paragraph a start's brief gains for what a
 // plan's both-ends waits (D336) bind its tile to, as each line pins it:
-// the http provide to add, exactly so.
+// the http provide to add, exactly so — each provide once, however many
+// lines name it (several consumers of one provider: xbind blocks lines of
+// one plan that pin it otherwise), and every tile bound to it.
 func wsProvideParagraph(waits []xbin.ChangeSetWait) string {
-	entries, to := make([]string, len(waits)), make([]string, 0, len(waits))
-	for i, w := range waits {
-		entries[i] = fmt.Sprintf("%q: {\"kind\": \"http\", \"service\": %q, \"role\": %q}", w.Service, w.Service, w.Role)
+	var entries, to []string
+	for _, w := range waits {
+		if e := fmt.Sprintf("%q: {\"kind\": \"http\", \"service\": %q, \"role\": %q}", w.Service, w.Service, w.Role); !slices.Contains(entries, e) {
+			entries = append(entries, e)
+		}
 		if !slices.Contains(to, w.Component) {
 			to = append(to, w.Component)
 		}
 	}
-	return "Add to \"provides\" in this tile's xbin.json, exactly so and keeping what is there: " + strings.Join(entries, ", ") + " — this tile's one http interface, which your person's plan binds " + strings.Join(to, " and ") + " to. " +
+	tiles := strings.Join(to, " and ")
+	if len(to) > 2 {
+		tiles = strings.Join(to[:len(to)-1], ", ") + " and " + to[len(to)-1]
+	}
+	return "Add to \"provides\" in this tile's xbin.json, exactly so and keeping what is there: " + strings.Join(entries, ", ") + " — this tile's one http interface, which your person's plan binds " + tiles + " to. " +
 		"xbin binds it by itself once both tiles declare their ends exactly so: serve that interface from this tile's backend; another service or role, or a second http interface, is not what was approved, and nothing is bound."
 }
 
@@ -93,7 +101,7 @@ func wsSlotWaits(cs wsChangeSet, starts map[int]string) map[int][]string {
 // wsProvideWaits are the provides each agent.start line of a described plan
 // (cs) is to declare: for every line xbind marks as a both-ends wait (D336),
 // the start line in its provider that comes before it — the first, as for
-// a slot — each provide once.
+// a slot. (wsProvideParagraph says each provide once.)
 func wsProvideWaits(cs wsChangeSet, starts map[int]string) map[int][]xbin.ChangeSetWait {
 	out := map[int][]xbin.ChangeSetWait{}
 	lines := make([]int, 0, len(starts))
@@ -107,9 +115,7 @@ func wsProvideWaits(cs wsChangeSet, starts map[int]string) map[int][]xbin.Change
 		}
 		for _, n := range lines {
 			if n < it.N && starts[n] == it.Wait.Tile {
-				if !slices.ContainsFunc(out[n], func(w xbin.ChangeSetWait) bool { return w.Service == it.Wait.Service && w.Role == it.Wait.Role }) {
-					out[n] = append(out[n], *it.Wait)
-				}
+				out[n] = append(out[n], *it.Wait)
 				break
 			}
 		}

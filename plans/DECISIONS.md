@@ -4869,9 +4869,25 @@ here: cut from the old end, never reword.
     line takes no pick.
   - **Left out:** kinds other than http; several providers or a route; a
     provider that already provides several http services; pre-declaring
-    on a tile no line of this plan starts an agent in; two both-ends
-    lines that pin different services on one provider (each would hold
-    the other: xbind describes each line alone).
+    on a tile no line of this plan starts an agent in.
+  - **One plan pins a tile bound ahead alike (amended the same day, on
+    review: the owner's five tiles had three reading one invoices tile).**
+    Each line is described alone, so two both-ends lines of one plan that
+    said different services or roles of one provider were both approved
+    and then held each other until both lapsed. Describing a plan (dry run
+    and filing alike, and a pick's description), the server now blocks,
+    `later`, a waiting line whose provider an earlier waiting line of the
+    plan pins otherwise when either of them is a both-ends wait
+    (server/planwait.go `pinConflict`, called from planLines.line): "line
+    7 says apps/crm is to provide crm for the role reader, and this line
+    says sales for the role reader: a tile bound ahead provides one http
+    interface — say the same on every line that binds it" (an earlier
+    provide wait: "line 4 waits for apps/crm to provide mcp …"). Lines that
+    say the same all wait and all bind. A slot wait can't differ from a
+    both-ends line on the same tile — both are held to the provider's one
+    http provide as it stands —, so only the provide wait is checked of
+    the mixed pairs. The provider's brief says the provide once and names
+    every tile bound to it (it named only the first).
   - **A real model** (2026-12-15, deepseek/deepseek-v4.1-flash,
     `hack/wsagent-real-run.sh --scenarios both`, the template-level
     `TestWsRealBothPlan` against xbind's fake; keep folder

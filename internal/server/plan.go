@@ -417,8 +417,12 @@ func (d *planLines) line(op delegation.ChangeOp, why string) (delegation.ChangeI
 	}
 	// a line only a workspace admin applies is no org admin's either: theirs to ask for (changeset_builtin.go)
 	linePlain := plain || needsWorkspaceAdmin(op) && !person.IsAdmin() && !s.devOwner(person)
+	conflict := pinConflict(items, pv.Waits) // (D336, planwait.go)
 	switch {
 	case refused:
+	case conflict != "":
+		// a tile bound ahead is pinned alike by every line of the plan that waits on it: said, to be mended (later)
+		it = delegation.ChangeItem{ChangeOp: op, Why: it.Why, Line: pv.Line, Admin: true, Blocked: conflict, Later: conflict, Needs: pv.Uses}
 	case plain && pv.Later != "":
 		// it may not wait, and asking an admin now would ask for something
 		// xbind can't apply: said as it is (the words name the line's own

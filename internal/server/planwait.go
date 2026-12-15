@@ -351,6 +351,43 @@ func (s *Server) judgeWait(cs delegation.ChangeSet, i int) bool {
 	return false
 }
 
+// pinConflict is why a plan's line that waits (w) can't stand beside the
+// earlier lines of the same plan (items) — "" when it can. A tile bound
+// ahead by a both-ends wait (D336) is to provide ONE http interface, so
+// every line of the plan that waits on that tile must pin it to the same
+// service and role: two that differ would each be approved on the one
+// review, then hold each other until both lapse. Lines that agree stand
+// side by side (several consumers of one provider). Of the mixed pairs only
+// a provide wait (D243) can differ from a both-ends wait: a slot wait pins
+// the provider's one http provide as it stands, which a both-ends line on
+// that tile is held to as well (the broker's provideSide). Provide waits
+// that pin different services of one tile, none of them a both-ends wait,
+// are judged as ever.
+func pinConflict(items []delegation.ChangeItem, w *delegation.PlanWait) string {
+	if w == nil {
+		return ""
+	}
+	what := func(e delegation.PlanWait) string {
+		return cmpOr(e.Service, "an http interface of no service") + " for the role " + e.Role
+	}
+	for _, it := range items {
+		e := it.Wait
+		if e == nil || it.Blocked != "" || e.Tile != w.Tile || !e.BothWait() && !w.BothWait() || e.Service == w.Service && e.Role == w.Role {
+			continue
+		}
+		earlier := fmt.Sprintf("line %d waits for %s to provide %s", it.N, e.Tile, what(e.PlanWait))
+		if e.BothWait() {
+			earlier = fmt.Sprintf("line %d says %s is to provide %s", it.N, e.Tile, what(e.PlanWait))
+		}
+		this := "this line waits for it to provide " + what(*w)
+		if w.BothWait() {
+			this = "this line says " + what(*w)
+		}
+		return earlier + ", and " + this + ": a tile bound ahead provides one http interface — say the same on every line that binds it"
+	}
+	return ""
+}
+
 // tileThere reports whether tile is a component now.
 func (s *Server) tileThere(tile string) (string, bool) {
 	if s.Reg == nil {

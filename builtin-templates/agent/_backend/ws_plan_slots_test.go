@@ -271,3 +271,23 @@ func TestWsEvalPlanBindsBothEndsAhead(t *testing.T) {
 		t.Fatalf("the waited line's update:\n%s", l)
 	}
 }
+
+// Three tiles bound ahead to one provider (D336, the owner's VAT, PIT and
+// calendar reading one invoices tile): the provider's start gets the
+// provide once, naming all three tiles bound to it.
+func TestWsProvideOnceForSeveralConsumers(t *testing.T) {
+	cs := wsChangeSet{}
+	for i, b := range []string{"apps/vat", "apps/pit", "apps/calendar"} {
+		cs.Items = append(cs.Items, xbin.ChangeSetItem{N: 5 + i, Kind: "binding.set",
+			Wait: &xbin.ChangeSetWait{On: "both", Component: b, Slot: "invoices", Tile: "apps/invoices", Kind: "http", Service: "invoices", Role: "reader"}})
+	}
+	waits := wsProvideWaits(cs, map[int]string{1: "apps/invoices", 2: "apps/vat", 3: "apps/pit", 4: "apps/calendar"})
+	if len(waits) != 1 || len(waits[1]) != 3 {
+		t.Fatalf("the provider's start and its waits: %+v", waits)
+	}
+	para := wsProvideParagraph(waits[1])
+	if strings.Count(para, `"invoices": {"kind": "http", "service": "invoices", "role": "reader"}`) != 1 || strings.Count(para, `"kind": "http"`) != 1 ||
+		!strings.Contains(para, "which your person's plan binds apps/vat, apps/pit and apps/calendar to.") {
+		t.Fatalf("the provide, once, for three consumers: %s", para)
+	}
+}

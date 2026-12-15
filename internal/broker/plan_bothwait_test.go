@@ -518,3 +518,115 @@ func TestABothWaitsBindReadsBothTilesUnderItsLock(t *testing.T) {
 		t.Fatalf("once it declares what was approved again: %s (%s)", got.Result, got.Error)
 	}
 }
+
+// Every line of ONE plan that waits on a tile bound ahead pins it alike: a
+// both-ends line that says another service or role than an earlier line of
+// the plan said (or waits for) on the same provider is blocked, later, with
+// the earlier line named — approved, the two would hold each other until
+// both lapsed. Lines that agree all wait; and the provide's paragraph is
+// one entry however many lines name it (the template's test).
+func TestBothEndsLinesOfOnePlanAgree(t *testing.T) {
+	const tail = ": a tile bound ahead provides one http interface — say the same on every line that binds it"
+	create := func(tile, tpl string) string {
+		return `{"kind":"tile.create","args":{"template":"` + tpl + `","path":"` + tile + `"}}`
+	}
+	start := func(tile string) string {
+		return `{"kind":"agent.start","args":{"tile":"` + tile + `","brief":"b","harness":"claude"}}`
+	}
+	bind := func(comp, slot, prov, provides string) string {
+		s := `{"kind":"binding.set","args":{"component":"` + comp + `","slot":"` + slot + `","provider":"` + prov + `"`
+		if provides != "" {
+			s += `,"provides":` + provides
+		}
+		return s + "}}"
+	}
+	plan := func(lines ...string) string { return "[" + strings.Join(lines, ",") + "]" }
+	two := func(second string) string { // apps/crm built for apps/b1, then apps/b2's line
+		return plan(create("apps/crm", "blank"), start("apps/crm"), create("apps/b1", "blank"), start("apps/b1"), create("apps/b2", "blank"), start("apps/b2"),
+			bind("apps/b1", "crm", "apps/crm", `{"service":"crm"}`), second)
+	}
+	cases := []struct {
+		name, items string
+		line        int    // the line judged (1-based)
+		blocked     string // "" it waits
+	}{
+		{"another service", two(bind("apps/b2", "crm", "apps/crm", `{"service":"sales"}`)), 8,
+			"line 7 says apps/crm is to provide crm for the role reader, and this line says sales for the role reader" + tail},
+		{"another role", two(bind("apps/b2", "crm", "apps/crm", `{"service":"crm","role":"writer"}`)), 8,
+			"line 7 says apps/crm is to provide crm for the role reader, and this line says crm for the role writer" + tail},
+		{"the same, said twice", two(bind("apps/b2", "crm", "apps/crm", `{"service":"crm","role":"reader"}`)), 8, ""},
+		// a provide wait (D243) on the same tile: the assistant's mcp slot waits for apps/crm to provide mcp
+		{"after a provide wait of another service", plan(create("apps/crm", "blank"), start("apps/crm"), create("apps/asst", "assistant"), bind("apps/asst", "mcp", "apps/crm", ""),
+			create("apps/b1", "blank"), start("apps/b1"), bind("apps/b1", "crm", "apps/crm", `{"service":"crm"}`)), 7,
+			"line 4 waits for apps/crm to provide mcp for the role reader, and this line says crm for the role reader" + tail},
+		{"before a provide wait of another service", plan(create("apps/crm", "blank"), start("apps/crm"), create("apps/b1", "blank"), start("apps/b1"),
+			bind("apps/b1", "crm", "apps/crm", `{"service":"crm"}`), create("apps/asst", "assistant"), bind("apps/asst", "mcp", "apps/crm", "")), 7,
+			"line 5 says apps/crm is to provide crm for the role reader, and this line waits for it to provide mcp for the role reader" + tail},
+		{"beside a provide wait of the same", plan(create("apps/crm", "blank"), start("apps/crm"), create("apps/asst", "assistant"), bind("apps/asst", "mcp", "apps/crm", ""),
+			create("apps/b1", "blank"), start("apps/b1"), bind("apps/b1", "crm", "apps/crm", `{"service":"mcp"}`)), 7, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w := startingWorld(t)
+			w.session("bob")
+			cs := w.plan(t, "bob", c.items)
+			l := cs.Items[c.line-1]
+			if c.blocked == "" {
+				if l.Wait == nil || l.Blocked != "" || l.Later != "" {
+					t.Fatalf("line %d agrees with the plan's other lines and waits: %+v", c.line, l)
+				}
+				return
+			}
+			if l.Wait != nil || l.Blocked != c.blocked || l.Later != c.blocked || !l.Admin || l.NeedsAdmin {
+				t.Fatalf("line %d: blocked %q\n    want %q\nlater %q, wait %+v", c.line, l.Blocked, c.blocked, l.Later, l.Wait)
+			}
+			if earlier := cs.Items[c.line-2]; earlier.Kind == ChangeBindingSet && (earlier.Wait == nil || earlier.Blocked != "") {
+				t.Fatalf("the earlier line stands: %+v", earlier)
+			}
+		})
+	}
+	// …and for a person who is no admin: the words reach the agent the same (later), never offered to an admin
+	w := startingWorld(t)
+	_, cred := w.session("alice")
+	cs := w.plan(t, "alice", cases[0].items)
+	if l := cs.Items[7]; l.Later != cases[0].blocked || l.NeedsAdmin {
+		t.Fatalf("for a person who is no admin: %+v", l)
+	}
+	if code, body := w.do("POST", "/delegate/changesets/"+cs.ID+"/ask", "", cred); code == 200 {
+		t.Fatalf("a line xbind says to mend was sent to the admins: %s", body)
+	}
+
+	// three consumers of one provider, all saying the same: all three wait, and all three bind once each end stands
+	w = startingWorld(t)
+	_, bob := w.session("bob")
+	lines := []string{create("apps/crm", "blank"), start("apps/crm")}
+	bots := []string{"apps/b1", "apps/b2", "apps/b3"}
+	for _, b := range bots {
+		lines = append(lines, create(b, "blank"), start(b))
+	}
+	for _, b := range bots {
+		lines = append(lines, bind(b, "crm", "apps/crm", `{"service":"crm"}`))
+	}
+	cs = w.plan(t, "bob", plan(lines...))
+	for _, l := range cs.Items[8:] {
+		if l.Wait == nil || l.Wait.On != "both" || l.Blocked != "" || l.Wait.Tile != "apps/crm" {
+			t.Fatalf("one of three consumers of apps/crm: %+v", l)
+		}
+	}
+	done := w.approve(t, cs.ID, `{"items":[1,2,3,4,5,6,7,8,9,10,11]}`, bob)
+	if got := results(done); got != "applied,applied,applied,applied,applied,applied,applied,applied,waiting,waiting,waiting" {
+		t.Fatalf("after Apply: %s", got)
+	}
+	w.crm(crmProvides)
+	for i, b := range bots {
+		w.write(map[string]string{b + "/xbin.json": botDeclares, b + "/backend/main.go": diceMain})
+		w.rescan()
+		w.srv.CheckPlanWaits()
+		if got := w.set(t, "bob", cs.ID).Items[8+i]; got.Result != delegation.ItemApplied || w.binding(b, "crm") != "apps/crm" || w.b.Reg.Workspace().BindingCaps[b]["crm"]["apps/crm"] != "reader" {
+			t.Fatalf("%s once both ends stand: %s (%s), bound %q", b, got.Result, got.Error, w.binding(b, "crm"))
+		}
+	}
+	if ok, refused := w.waitRows(t, "bob", cs.ID); len(ok) != 3 || len(refused) != 0 {
+		t.Fatalf("the log: applied %d, refused %d — want one row each", len(ok), len(refused))
+	}
+}
