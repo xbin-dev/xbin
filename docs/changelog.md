@@ -12,6 +12,71 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-15
 
+- **Base image: agent harnesses updated** — claude-code 2.1.347, codex
+  0.177.4, claude-agent-acp 0.117.1, codex-acp 2.15.0, gemini-cli 0.73.0,
+  opencode 2.5.1, node 22.24.0. Terminals and agent sessions pick them up
+  on the next install/upgrade.
+- sdk/acp: **a start that names no mode is put in the provider's default
+  mode.** `acp.Config.Mode` empty now sends `session/set_mode` with
+  `Provider.DefaultMode`, as the field always said; it left the session in
+  the adapter's own pick, and claude-agent-acp 0.117.1 opens a new session
+  in `auto` (a model decides its asks) where Claude Code's catalog default
+  is `default` (asks before acting). A provider with no default (opencode,
+  gemini) still opens as its adapter does. xbind's agent sessions and the
+  agent template already named a mode. And a mode the adapter reports in
+  effect while it answers `session/set_mode` stays the session's mode
+  (Claude Code's `auto` on a model without it runs as `acceptEdits`, and
+  now says so); a `Strict` start fails when that mode isn't `Safe`.
+- llm: **an OpenCode session only the LLM connector may serve is ended
+  when it opens on another model** — security. OpenCode 2.5.1 ranks
+  `enabled_providers` / `disabled_providers` in a config file (the
+  person's global `opencode.json`, a tile's) above the inline
+  configuration xbind gives it, so a tile's `opencode.json` could leave a
+  session under a "private models only" rule on another provider's model
+  (seen live: OpenCode's own hosted free model). xbind now checks the
+  model the session opened on, and every model it offers beside it —
+  another provider's model in that list means another provider is
+  enabled, which an agent of the tile's own could name — and ends the
+  session, naming that model, before any prompt; without such a file
+  nothing changes.
+- agent sessions: **OpenCode 2.5.1.** It starts no package install of
+  its own (the agent host's marking from D306 stays for older base
+  images; 2.5.1 leaves it alone). It reads and writes outside the tile
+  without asking unless your or the tile's `opencode.json` asks, and no
+  longer reads `OPENCODE_PERMISSION`: xbind now also passes the sandbox's
+  directories as the session's additional directories, which 2.5.1 takes
+  as allows above those files (`sdk/acp` `ReachSetup.Dirs` for opencode;
+  `OPENCODE_PERMISSION` stays for older OpenCode). It keeps sign-ins in
+  `~/.local/share/opencode/opencode.db` (an `auth.json` is imported
+  once), so a 2.5.1 sign-in isn't seen as the person's own when the LLM
+  connector's own-first rule decides, and plan files in
+  `~/.opencode/plan`. A session is two processes, about 570 MB together.
+- agent sessions: **Codex's `workspace-write` mode.** codex-acp 2.15.0
+  has four modes: `read-only` is now Codex's read-only sandbox (an edit
+  asks), the new `workspace-write` ("Workspace access") is what
+  `read-only` was (edits and commands in its directory go ahead where its
+  own sandbox works), `agent` ("Auto review") and `agent-full-access` are
+  as before. `workspace-write` is in the catalog (`GET /agent/providers`,
+  `acp.Lookup("codex")`) as an ordinary mode — a person may start in it
+  or switch to it; it was a mode the catalog didn't know (default-deny).
+  The adapter opens a session in `agent` by itself; xbind and the SDK
+  still put it in the catalog's default (`read-only`, or full access in
+  a confined sandbox, D312). Inside xbind's sandbox, where Codex's own
+  sandbox can't start, `read-only` and `workspace-write` ask before every
+  edit and command, `agent` hands each to its guardian (checked live).
+- agent sign-ins: **the guided Claude sign-ins read Claude Code
+  2.1.347.** It refuses what isn't a whole code in new words ("That
+  doesn't look like the full code…", and its own for a pasted web
+  address, the sign-in's local address or a verification code), keeps its
+  prompt — `setup-token` no longer waits for Enter after one — and says a
+  failed `auth login` as "Couldn't log in: …". A malformed code then left
+  the Agent tab's sign-in checking for ever and a saved sign-in's code
+  waiting until it timed out; a refusal read as no answer. `GET
+  /agent/providers`' `signin` gains `invalidMore` and `failMore` (more
+  wordings of `invalid` and `fail`; after an `invalidMore` line the CLI
+  asks again at once); `invalid` and `fail` keep the older versions'
+  words. `sdk/acp`: `Signin.InvalidMore`, `FailMore`,
+  `SigninState.Again`.
 - chat kit: **a thought that streams stays at its end.** A thought's text
   sits in a box of capped height; while it streamed, the box stayed where
   it was and the new words arrived out of view. It now follows them — in

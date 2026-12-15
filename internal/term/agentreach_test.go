@@ -47,8 +47,8 @@ func TestAgentReach(t *testing.T) {
 			if !slices.Equal(got.Args, []string{"--include-directories", "/opt/xbin/sdk,/tmp"}) || got.Env != nil || got.Dirs != nil || got.SessionMeta != nil {
 				t.Errorf("gemini: %#v", got)
 			}
-		case "opencode": // no directory asked about at all
-			if len(got.Env) != 1 || got.Env["OPENCODE_PERMISSION"] != `{"external_directory":{"*":"allow"}}` || got.Args != nil || got.Dirs != nil || got.SessionMeta != nil {
+		case "opencode": // no directory asked about at all: 1.x's permission, 2.x's additional directories
+			if len(got.Env) != 1 || got.Env["OPENCODE_PERMISSION"] != `{"external_directory":{"*":"allow"}}` || got.Args != nil || !slices.Equal(got.Dirs, all) || got.SessionMeta != nil {
 				t.Errorf("opencode: %#v", got)
 			}
 		case "fake": // without --reach it has none

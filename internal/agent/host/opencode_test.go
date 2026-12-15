@@ -16,7 +16,8 @@ import (
 // wouldInstall is opencode 1.18.32's own decision (its Npm.install, read
 // from the build): a directory it can write to is installed into unless it
 // has a node_modules and a lock whose root names every dependency of
-// package.json and the one opencode adds.
+// package.json and the one opencode adds. opencode 2.5.1 has no such
+// install (TestSeedHoldsForOpencode).
 func wouldInstall(t *testing.T, dir string) bool {
 	t.Helper()
 	if f, err := os.CreateTemp(dir, ".w"); err != nil {
@@ -314,23 +315,22 @@ func TestSeedHoldsForOpencode(t *testing.T) {
 	peak := 0
 	for i := 0; i < 40; i++ { // 20 s: the install starts within the first two
 		time.Sleep(500 * time.Millisecond)
-		raw, _ := os.ReadFile(fmt.Sprintf("/proc/%d/status", cmd.Process.Pid))
-		for _, line := range strings.Split(string(raw), "\n") {
-			var kb int
-			if n, _ := fmt.Sscanf(line, "VmRSS: %d kB", &kb); n == 1 && kb/1024 > peak {
-				peak = kb / 1024
-			}
+		if mb := treeRSS(cmd.Process.Pid) / 1024; mb > peak {
+			peak = mb
 		}
 	}
 	said, _ := os.ReadFile(errFile.Name())
 	fetched := strings.Count(string(said), "registry.npmjs.org")
 	pkgs, _ := os.ReadDir(filepath.Join(home, ".config", "opencode", "node_modules"))
-	t.Logf("peak memory %d MiB, %d registry requests, %d packages in node_modules", peak, fetched, len(pkgs))
+	// 2.x installs what a config names into its cache (its npm service,
+	// npm's own code: no Bun fetch to log)
+	cached, _ := os.ReadDir(filepath.Join(home, ".cache", "opencode", "npm"))
+	t.Logf("peak memory %d MiB (its process tree), %d registry requests, %d packages in node_modules, %d in its npm cache", peak, fetched, len(pkgs), len(cached))
 	if os.Getenv("XBIN_TEST_OPENCODE_UNSEEDED") != "" {
 		return
 	}
-	if fetched != 0 || len(pkgs) != 0 {
-		t.Errorf("opencode installed into a seeded home: %d registry requests, %d packages", fetched, len(pkgs))
+	if fetched != 0 || len(pkgs) != 0 || len(cached) != 0 {
+		t.Errorf("opencode installed into a seeded home: %d registry requests, %d packages, %d in its npm cache", fetched, len(pkgs), len(cached))
 	}
 	for d := range opencodeMade(home) {
 		if !seeded[d] {
@@ -340,6 +340,43 @@ func TestSeedHoldsForOpencode(t *testing.T) {
 	if peak > 1024 {
 		t.Errorf("opencode grew to %d MiB in a seeded home", peak)
 	}
+}
+
+// treeRSS is the resident memory of pid and every process under it, in KiB:
+// opencode 2.x does its work in a child (`opencode serve --stdio`).
+func treeRSS(pid int) int {
+	kids := map[int][]int{}
+	stats, _ := filepath.Glob("/proc/[0-9]*/stat")
+	for _, s := range stats {
+		raw, err := os.ReadFile(s)
+		if err != nil {
+			continue
+		}
+		// pid (comm) state ppid …: the comm may hold spaces, the ) ends it
+		rest := string(raw)
+		if i := strings.LastIndexByte(rest, ')'); i >= 0 {
+			rest = rest[i+1:]
+		}
+		var state string
+		var ppid int
+		if n, _ := fmt.Sscanf(rest, " %s %d", &state, &ppid); n == 2 {
+			var p int
+			fmt.Sscanf(filepath.Base(filepath.Dir(s)), "%d", &p)
+			kids[ppid] = append(kids[ppid], p)
+		}
+	}
+	total := 0
+	for todo := []int{pid}; len(todo) > 0; todo = todo[1:] {
+		raw, _ := os.ReadFile(fmt.Sprintf("/proc/%d/status", todo[0]))
+		for _, line := range strings.Split(string(raw), "\n") {
+			var kb int
+			if n, _ := fmt.Sscanf(line, "VmRSS: %d kB", &kb); n == 1 {
+				total += kb
+			}
+		}
+		todo = append(todo, kids[todo[0]]...)
+	}
+	return total
 }
 
 // opencodeMade is the directories of home that opencode's start may make —

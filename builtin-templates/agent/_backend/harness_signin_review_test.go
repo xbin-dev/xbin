@@ -119,7 +119,7 @@ func TestCredHostedSandbox(t *testing.T) {
 
 // --- M2: codex keeps a key it is handed in auth.json -------------------------------------
 
-// codexIn adds a fake that signs in as codex 0.156 does (--codex-auth) to the
+// codexIn adds a fake that signs in as codex does (0.156, 0.177.4; --codex-auth) to the
 // manager as harness "codex": the catalog's Codex, its AuthFile.
 func codexIn(t *testing.T, m *sbxTestManager) {
 	t.Helper()

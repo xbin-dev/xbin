@@ -514,7 +514,8 @@ func TestSigninRefused(t *testing.T) {
 // the prompt with the API's 401 as -32603 {errorKind:
 // "authentication_failed"} — not -32000 — and that is the saved sign-in
 // refused: the store is told, and the session says it is signed out (the
-// sign-in card), not a plain turn error.
+// sign-in card), not a plain turn error. (0.117.1 answers it -32000, the
+// path every other refusal takes; this one stays for an older adapter.)
 func TestSigninRefusedByTheVendor(t *testing.T) {
 	r, f, _ := signinRig(t, "--require-login")
 	f.put("alice", "fake", "Old", "CLAUDE_CODE_OAUTH_TOKEN", signins.KindSetupToken, fakeInvalidToken)

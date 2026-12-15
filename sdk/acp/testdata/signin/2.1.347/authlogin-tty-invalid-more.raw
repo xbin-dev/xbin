@@ -1,0 +1,10 @@
+Opening browser to sign in…
+If the browser didn't open, visit:
+]8;;https://claude.ai/oauth/authorize?z-hGeES3kZFQeyQu530OOkuIxbfc-DTzNIS_ZqUbOBe6I[94mhttps://claude.ai/oauth/authorize?z-hGeES3kZFQeyQu530OOkuIxbfc-DTzNIS_ZqUbOBe6I[39m]8;;
+Paste code here if prompted > https://claude.ai/foo
+That's a web address, not the code. If it's a sign-in link, open it in your browser. If the last page shows a code, paste it here.
+Paste code here if prompted > 123456
+That looks like a verification code. Enter it in your browser, on the page that asks for it. If a page then shows a longer code, paste it here.
+Paste code here if prompted > http://localhost:1234/callback?code=x
+That address only works in a browser on this machine. Open the sign-in address shown above instead, and paste the code its last page shows.
+Paste code here if prompted > 

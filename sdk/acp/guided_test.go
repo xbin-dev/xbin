@@ -168,6 +168,56 @@ func TestGuidedMintRetryNeverAsks(t *testing.T) {
 	}
 }
 
+// Claude Code 2.1.347's setup-token refuses a malformed code in words of
+// its own and keeps its prompt — no Enter to press: Code says the code
+// wasn't whole, presses nothing, and the next code goes in at once. The
+// CLI's output is the live capture's (testdata/signin/mint/2.1.347).
+func TestGuidedMintAsksAgainAtOnce(t *testing.T) {
+	read := func(name string) []byte {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join("testdata", "signin", "mint", "2.1.347", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	raw := read("setup-token-invalid.raw")
+	at := strings.Index(string(raw), "abc") // what came after the code went in
+	if at < 0 {
+		t.Fatal("the capture holds no typed code")
+	}
+	x := newScriptExec()
+	g := &Guided{Name: "Claude Code", Spec: *claudeSetupToken, Exec: x}
+	x.say(string(raw[:at]))
+	if link, err := g.Start(context.Background(), 5*time.Second); err != nil || !link.Paste || !strings.HasPrefix(link.URL, "https://claude.ai/oauth/authorize?") {
+		t.Fatalf("Start: %+v, %v", link, err)
+	}
+	go func() {
+		<-x.typed
+		<-x.typed
+		x.say(string(raw[at:]))
+	}()
+	_, err := g.Code(context.Background(), "abc", 5*time.Second)
+	var ge *GuidedError
+	if !errors.As(err, &ge) || ge.Kind != GuidedInvalid || !ge.Open() {
+		t.Fatalf("a malformed code: %v", err)
+	}
+	select {
+	case w := <-x.typed:
+		t.Fatalf("pressed %q after it: 2.1.347 waits for no Enter", w)
+	default:
+	}
+	go func() {
+		<-x.typed
+		<-x.typed
+		x.say("\r\n Long-lived authentication token created\r\n\r\n" + fakeToken + "\r\n")
+		x.end(0)
+	}()
+	if done, err := g.Code(context.Background(), "good#state", 5*time.Second); err != nil || done.Token != fakeToken {
+		t.Fatalf("the next code: token %d bytes, %v", len(done.Token), err)
+	}
+}
+
 // How a code is typed: one line over pipes; on a terminal the code and
 // Enter apart, the code a bracketed paste where the CLI turned that on —
 // which PasteMode follows through reads cut anywhere.
@@ -215,10 +265,11 @@ func TestTypedAndPasteMode(t *testing.T) {
 	}
 }
 
-// Claude Code 2.1.280's setup-token at 1000 columns, captured live with
-// codes no sign-in page gave: a malformed code reads as invalid and not as
-// a failure, with the line that waits for Enter and the prompt it then
-// shows again; a refused code is the failure, in the CLI's words.
+// Claude Code 2.1.280's and 2.1.347's setup-token at 1000 columns, captured
+// live with codes no sign-in page gave: a malformed code reads as invalid
+// and not as a failure — with 2.1.280 the line that waits for Enter and the
+// prompt it then shows again; a refused code is the failure, in the CLI's
+// words.
 func TestSigninScanMintCaptures(t *testing.T) {
 	read := func(name string) SigninState {
 		t.Helper()
@@ -238,6 +289,15 @@ func TestSigninScanMintCaptures(t *testing.T) {
 	}
 	if st := read("setup-token-refused.raw"); st.Invalid != 0 || st.Failed != "OAuth error: Request failed with status code 400" || st.Token != "" {
 		t.Errorf("a refused code: %+v", st)
+	}
+	// 2.1.347 at 1000 columns, offline: a malformed code in its new words
+	// (taken at once: Again, no line about Enter), and one it couldn't check
+	if st := read(filepath.Join("2.1.347", "setup-token-invalid.raw")); st.Invalid != 1 || st.Again != 1 || st.Retry != 0 || st.Failed != "" || !st.Code {
+		t.Errorf("2.1.347, a malformed code: %+v", st)
+	}
+	if st := read(filepath.Join("2.1.347", "setup-token-refused.raw")); st.Invalid != 0 ||
+		st.Failed != "OAuth error: Couldn't get an answer from the sign-in service (EAI_AGAIN). Check your internet connection, then try again." {
+		t.Errorf("2.1.347, a code it couldn't check: %+v", st)
 	}
 }
 

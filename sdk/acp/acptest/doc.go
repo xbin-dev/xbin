@@ -178,8 +178,10 @@
 //	                 echoes the token, as a careless adapter's might); with an
 //	                 OAuth token, session/new and session/load are followed by
 //	                 _auth/status_update{kind:none}, as claude-agent-acp
-//	                 0.81's `claude auth status` probe reports one
-//	--codex-auth    (with --require-login) signs in as codex 0.156 does:
+//	                 0.81's `claude auth status` probe reports one (0.117.1
+//	                 reports it as kind account)
+//	--codex-auth    (with --require-login) signs in as codex does (0.156,
+//	                0.177.4):
 //	                signed in when ${CODEX_HOME:-$HOME/.codex}/auth.json held
 //	                a key at start, or once fake-api-key's authenticate gave
 //	                one — written to that file and kept in memory, so

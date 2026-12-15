@@ -156,7 +156,7 @@ func (g *Guided) Code(ctx context.Context, code string, wait time.Duration) (Gui
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	invalid, retry := g.st.Invalid, g.st.Retry
+	invalid, retry, again := g.st.Invalid, g.st.Retry, g.st.Again
 	for _, w := range g.Spec.Typed(code, g.paste.On()) {
 		if err := g.Exec.Write(ctx, w); err != nil {
 			return GuidedDone{}, &GuidedError{Kind: GuidedIO, Msg: fmt.Sprintf("couldn't hand %s the code: %v", g.Name, err)}
@@ -172,8 +172,10 @@ func (g *Guided) Code(ctx context.Context, code string, wait time.Duration) (Gui
 		case !g.mint() && st.Done:
 			return GuidedDone{}, nil
 		case st.Invalid > invalid:
-			if err := g.again(ctx, retry); err != nil {
-				return GuidedDone{}, err
+			if st.Again == again { // in the words of a CLI that may wait for Enter first (Signin.InvalidMore)
+				if err := g.again(ctx, retry); err != nil {
+					return GuidedDone{}, err
+				}
 			}
 			return GuidedDone{}, &GuidedError{Kind: GuidedInvalid, Msg: g.Name + " says that isn't the whole code — copy it again from the sign-in page and paste it"}
 		case st.Failed != "":

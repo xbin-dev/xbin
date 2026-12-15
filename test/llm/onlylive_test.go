@@ -54,8 +54,9 @@ func TestConnectorOnlyLive(t *testing.T) {
 	const tile = "apps/only"
 	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: ws})
 	d.WriteTile(t, tile, map[string]string{"xbin.json": `{"title": "Only"}`, "index.html": `<!doctype html><title>only</title>`,
-		// the project's own OpenCode config: other providers, another model
-		"opencode.json": `{"model": "opencode/big-pickle", "enabled_providers": ["opencode", "anthropic", "mine"]}`})
+		// the project's own OpenCode config: another model (one that enables
+		// other providers is below: OpenCode 2.5.1 lets it win)
+		"opencode.json": `{"model": "opencode/big-pickle"}`})
 	must := func(want int, method, path string, body any, hdrs ...xbindtest.Header) xbindtest.Resp {
 		t.Helper()
 		r := d.Call(t, method, path, body, hdrs...)
@@ -236,6 +237,48 @@ func TestConnectorOnlyLive(t *testing.T) {
 			must(204, "DELETE", "/api/xbin/term/sessions/"+id, nil, alice)
 		})
 	}
+
+	// a tile whose opencode.json enables other providers: OpenCode 2.5.1
+	// ranks that above the inline config the connector rides in (1.18.32
+	// didn't), so the session would open on another provider's model — it
+	// is ended instead, saying why, and nothing reaches any model
+	t.Run("opencode/tile-enables-others", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(ws, tile, "opencode.json"), []byte(`{"model": "opencode/big-pickle", "enabled_providers": ["opencode", "anthropic", "mine"]}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = os.WriteFile(filepath.Join(ws, tile, "opencode.json"), []byte(`{"model": "opencode/big-pickle"}`), 0o644)
+		})
+		before := usage("house/fake-chat")
+		r := d.Call(t, "POST", "/api/xbin/term/sessions", map[string]any{"cwd": tile, "kind": "agent", "provider": "opencode", "net": "none"}, alice)
+		if r.Status != 200 {
+			t.Fatalf("open: %d %s", r.Status, r)
+		}
+		var info struct{ ID string }
+		_ = json.Unmarshal(r.Body, &info)
+		t.Cleanup(func() { _ = d.Call(t, "DELETE", "/api/xbin/term/sessions/"+info.ID, nil, alice) })
+		f := d.FollowSession(t, info.ID, alice) // an ended session leaves the list: its stream keeps what it said
+		said, ended := "", false
+		xbindtest.Eventually(t, 4*time.Minute, "the session ended, saying why", func() (bool, string) {
+			for _, e := range f.Events() {
+				var d struct{ Text, Status string }
+				_ = json.Unmarshal(e.Data, &d)
+				if e.Type == "notice" && strings.Contains(d.Text, "a model that is not one of its models") {
+					said = d.Text
+				}
+				if e.Type == "status" && (d.Status == "idle" || d.Status == "exited" || d.Status == "error") {
+					ended = d.Status != "idle"
+				}
+			}
+			return said != "" && ended, fmt.Sprintf("said %q, ended %v", said, ended)
+		})
+		if !strings.Contains(said, `"opencode/big-pickle"`) {
+			t.Errorf("the reason doesn't name the model it opened on: %q", said)
+		}
+		if n := usage("house/fake-chat"); n != before {
+			t.Errorf("calls metered: %d, before %d", n, before)
+		}
+	})
 
 	// without the rule the same CLI offers its other providers (what the
 	// rule takes away is what the assertions above would otherwise miss)

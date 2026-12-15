@@ -713,13 +713,14 @@ What the agent gets:
   (`bypassPermissions`, `yolo`) exist but must be asked for by name —
   never a default, never chosen for you. **Codex starts in its full
   access** (`agent-full-access`) where xbind runs with isolation (D312):
-  its own sandbox can't start inside xbind's, so in `read-only` every
-  command and edit asks you and in `agent` each goes to its guardian
-  model; full access lifts only Codex's own sandbox and asks, never
-  xbind's — the tile's sandbox is the boundary — and there it is an
-  ordinary mode, a tile agent's default too. No mode of Codex asks before
-  every edit and command (`read-only` edits and runs in its directory
-  unasked wherever its own sandbox works), so xbin never says one does.
+  its own sandbox can't start inside xbind's, so in `read-only` and
+  `workspace-write` every command and edit asks you and in `agent` each
+  goes to its guardian model; full access lifts only Codex's own sandbox
+  and asks, never xbind's — the tile's sandbox is the boundary — and
+  there it is an ordinary mode, a tile agent's default too. No mode of
+  Codex asks before every edit and command wherever its own sandbox works
+  (`read-only` runs a command that only reads unasked, `workspace-write`
+  and `agent` edit and run in its directory), so xbin never says one does.
   With isolation off Codex starts in `read-only` and its full access is a
   bypass mode, asked for by name.
 - **what its sandbox already bounds, without asking you.** Everything
@@ -730,20 +731,24 @@ What the agent gets:
   the session's own root layer. So as the session starts xbind tells the
   coding agent so, in its own setting, and it reads there without
   stopping for your approval:
-  - **OpenCode** asks about no directory outside the tile:
-    `OPENCODE_PERMISSION` (a variable of its own, beside the LLM
-    connector's `OPENCODE_CONFIG_CONTENT`) allows its
-    `external_directory` permission everywhere. That permission covers
-    writes too, so in `build` it also writes outside the tile unasked
-    where the sandbox lets it — `/tmp`, your `$HOME`, the session's root
-    layer (which the tile's sandbox layer keeps until a reset); a write
-    to a read-only part fails. It still asks before it reads a `.env`
-    file, and `plan` still edits nothing. The variable is merged over
-    the whole config's top-level `permission`, yours and the tile's
-    `opencode.json` included: an `"external_directory": "ask"` there, or
-    its `"*"` key, no longer asks; a narrower rule written after that
-    `"*"` key (`{"*": "ask", "/etc/*": "deny"}`) still applies, and so
-    does an agent's own (`agent.build.permission`).
+  - **OpenCode** asks about no directory outside the tile: OpenCode
+    2.5.1 asks about none unless your or the tile's `opencode.json` does,
+    and xbind names the sandbox's directories (the workspace, the
+    read-only binds, `/tmp`, your `$HOME`) as the session's additional
+    directories, which it takes as allows above those files. That covers
+    writes too, so in `build` it also writes there unasked where the
+    sandbox lets it — `/tmp`, your `$HOME`; a write to a read-only part
+    fails. It still asks before it reads a `.env` file, and `plan` still
+    edits nothing but its plan files (`~/.opencode/plan`). An older
+    OpenCode gets the same through `OPENCODE_PERMISSION` (a variable of
+    its own, beside the LLM connector's `OPENCODE_CONFIG_CONTENT`), which
+    allows its `external_directory` permission everywhere where the
+    sandbox is confined: merged over the whole config's top-level
+    `permission`, yours and the tile's `opencode.json` included, an
+    `"external_directory": "ask"` there, or its `"*"` key, no longer
+    asks; a narrower rule written after that `"*"` key (`{"*": "ask",
+    "/etc/*": "deny"}`) still applies, and so does an agent's own
+    (`agent.build.permission`).
   - **Claude Code** reads anywhere: its session gets the allow rule
     `Read(//**)` (beside xbin's thinking option), which it applies to
     its Read tool and to a read-only command's paths (`cat`, `ls`,
@@ -878,16 +883,20 @@ your agent".
 
 
 **OpenCode installs nothing of its own as a session starts** (D306).
-OpenCode would start an install of its plugin package (`@opencode-ai/plugin`)
+OpenCode 1.x started an install of its plugin package (`@opencode-ai/plugin`)
 in each of its config directories — `~/.config/opencode`, `~/.opencode`,
 a tile's `.opencode/` — with an npm of its own, in the background, on every
 session start; with the npm registry in reach, OpenCode 1.18.32 never
-finishes it and holds gigabytes within a minute. The agent host marks
-those directories as having their packages before it starts OpenCode: a
-`node_modules` directory, and a `package-lock.json` (and a `package.json`
-where there is none) naming the package. Nothing a person put there is
-rewritten or removed. A tool or plugin of your own that imports
-`@opencode-ai/plugin` needs `npm install` run once in that directory.
+finished it and held gigabytes within a minute. OpenCode 2.5.1, the base
+image's now, starts no such install. For a base image a tile still pins,
+the agent host still marks those directories as having their packages
+before it starts OpenCode — a `node_modules` directory, and a
+`package-lock.json` (and a `package.json` where there is none) naming the
+package — which OpenCode 2.5.1 leaves alone. Nothing a person put there is
+rewritten or removed. With OpenCode 1.x, a tool or plugin of your own that
+imports `@opencode-ai/plugin` needs `npm install` run once in that
+directory. An OpenCode 2.5.1 session is two processes (`opencode acp` and
+the `opencode serve` it starts), about 570 MB together.
 
 ## The logs dock
 

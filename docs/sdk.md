@@ -298,8 +298,15 @@ err = c.Prompt(ctx, acp.Prompt{Text: "fix the build"}) // acp.ErrBusy while a tu
   asks for.
 - **Settings.** `c.SetOption(ctx, id, value)` (a config option the agent
   advertised — model, effort — or `"mode"`; `ctx` bounds the agent's
-  answer); `Config.Mode` / `Options` request them at start (a mode an
-  agent speaks only as its config option of category `mode` — opencode —
+  answer); `Config.Mode` / `Options` request them at start (an empty
+  `Mode` is the provider's `DefaultMode`, set like any other — an
+  adapter's own pick need not be it: claude-agent-acp 0.117.1 opens a
+  new session in `auto` — and only a provider with no `DefaultMode` opens
+  as the adapter opens itself; a mode the agent reports in effect after
+  `session/set_mode`, which need not be the one asked for — Claude Code's
+  `auto` on a model without it runs as `acceptEdits` — is the session's
+  mode, and a `Strict` start fails when that one isn't `p.Safe`; a mode
+  an agent speaks only as its config option of category `mode` — opencode —
   goes as `session/set_mode`, and that option then says it;
   `Config.SkipModeOptions` keeps `Options` from ever setting that option:
   the mode is `Mode`'s alone); `Config.ResumeID` reopens an earlier
@@ -411,8 +418,10 @@ err = c.Prompt(ctx, acp.Prompt{Text: "fix the build"}) // acp.ErrBusy while a tu
   in; a fresh map). Set `Confined` only when the whole filesystem the CLI
   sees is your sandbox's own — read-only binds, masks and a root layer of
   the session's, nothing of the host's it could write to — as in xbind's
-  sandboxes. opencode: `OPENCODE_PERMISSION` (beside the connector's
-  `OPENCODE_CONFIG_CONTENT`, never in it) allowing its
+  sandboxes. opencode: every directory as `Dirs` (2.5.1 takes them as
+  the session's own `external_directory` allows, above a config file's
+  asks) and, for OpenCode 1.x, `OPENCODE_PERMISSION` (beside the
+  connector's `OPENCODE_CONFIG_CONTENT`, never in it) allowing its
   `external_directory` under each directory, or everywhere when
   `Confined` (it covers writes too); claude: every directory as `Dirs`,
   and when `Confined` the read rule `Read(//**)` in
@@ -432,10 +441,11 @@ err = c.Prompt(ctx, acp.Prompt{Text: "fix the build"}) // acp.ErrBusy while a tu
   does with isolation on). Codex's: it starts and works in
   `agent-full-access`, which lifts only its own sandbox (one that can't
   start inside xbind's), and that mode is Safe there; every other
-  provider's is its own. Codex (codex-acp 1.13.1) has no mode that asks
-  before every edit and command — `read-only` and `agent` edit and run in
-  its directory unasked where its own sandbox works — so its
-  `ApproveMode`, `PlanMode` and `AskingMode()` are `""`.
+  provider's is its own. Codex (codex-acp 2.15.0) has no mode that asks
+  before every edit and command where its own sandbox works — `read-only`
+  runs a command that only reads unasked, `workspace-write` and `agent`
+  edit and run in its directory — so its `ApproveMode`, `PlanMode` and
+  `AskingMode()` are `""`.
 - **Prompts with files.** `acp.PrepareAttachments` checks and normalises
   them (limits: `acp.Max*`). Each file is first dropped where the agent
   runs — `ClientOptions.Drop` returns the path — then an image goes inline

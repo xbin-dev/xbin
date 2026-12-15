@@ -48,8 +48,10 @@ type Provider struct {
 	// through ACP authenticate, as a shell word ($HOME, $CODEX_HOME):
 	// codex's auth.json. "" for a CLI that keeps such a key in memory only.
 	// A client that hands over a key it keeps elsewhere removes the file
-	// once the adapter took it (codex 0.156 keeps it in memory then); the
-	// file would otherwise outlive the client's own forgetting of the key.
+	// once the adapter took it (codex keeps it in memory then — 0.177.4
+	// checked: with the file gone, the session's next turn still went out
+	// on the key); the file would otherwise outlive the client's own
+	// forgetting of the key.
 	AuthFile string `json:"-"`
 	// LoginFiles are where the CLI keeps the login it signs in from (the
 	// one LoginCmd or Signin leaves in $HOME), as shell words ($HOME,
@@ -168,28 +170,43 @@ var catalog = []Provider{
 		LoginCmd: "claude auth login", Bins: []string{"claude-agent-acp", "claude"}, AutoMode: "acceptEdits",
 		Mint: claudeSetupToken, Keys: claudeKeys, LoginFiles: []string{`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json`},
 		ApproveMode: "default", PlanMode: "plan", Connector: claudeConnector, Reach: claudeReach,
-		// its ExitPlanMode approval's options (claude-agent-acp 0.81)
+		// its ExitPlanMode approval's options: claude-agent-acp 0.117.1 offers
+		// exit-plan-default, exit-plan-auto and exit-plan-bypass (where the
+		// session offers those modes; exit-plan-accept-edits where it offers
+		// neither) beside reject — read from it and seen live in plan mode
+		// with a scripted model; the exit-plan-clear-* ones are 0.81's, kept
+		// for a base image a tile still pins
 		OptionModes: map[string]string{"exit-plan-default": "default", "exit-plan-accept-edits": "acceptEdits",
 			"exit-plan-clear-accept-edits": "acceptEdits", "exit-plan-auto": "auto", "exit-plan-clear-auto": "auto",
 			"exit-plan-bypass": "bypassPermissions", "exit-plan-clear-bypass": "bypassPermissions"}},
-	// codex-acp 1.13.1's three modes (checked offline against it and codex
-	// 0.156.1, a scripted endpoint): read-only ("Ask for approval") and
-	// agent ("Approve for me") both run Codex in its own workspace-write
-	// sandbox — a command, a write or an apply_patch edit in its directory
-	// and a read anywhere go ahead unasked; what its sandbox refuses is an
-	// escalation, which read-only asks the person and agent hands to its
-	// guardian (a model). agent-full-access runs with no sandbox of its own
-	// and never asks. So none asks before every edit and command: no
-	// ApproveMode, PlanMode or AskModes (its Plan is a separate option,
-	// collaboration_mode, not one of these modes). Where its own sandbox
-	// can't start — inside xbind's (bubblewrap's lock under the sandbox's
-	// /tmp) — every command and edit escalates: read-only asks each, agent
-	// sends each to the guardian. In a confined sandbox (InSandbox) its
-	// full access lifts only its own sandbox and asks, so that is where it
-	// starts and works there.
+	// codex-acp 2.15.0's four modes, with codex 0.177.4 — what each does
+	// where its own sandbox works read from the adapter's mode table (no
+	// box at hand lets that sandbox start: not docker's, not xbind's), and
+	// each run through a whole turn (an edit, a command) in xbind's tile
+	// sandbox on a real model (test/llm TestHarnessReal):
+	//   - read-only (the adapter's "Read-only"): Codex's read-only sandbox,
+	//     approval on request — an edit asks, a command that only reads
+	//     runs unasked;
+	//   - workspace-write ("Workspace access", new in 2.x — what 1.13.1's
+	//     read-only was): its workspace-write sandbox — an edit or a command
+	//     in its directory and /tmp goes ahead, a write elsewhere or the
+	//     network asks;
+	//   - agent ("Auto review"): that sandbox, and what would ask goes to
+	//     its guardian, a model;
+	//   - agent-full-access: no sandbox of its own, never asks.
+	// The adapter opens a session in agent by itself; the catalog's default
+	// is read-only, set as asked (Config.Mode). Where its own sandbox works
+	// none asks before every edit and command: no ApproveMode, PlanMode or
+	// AskModes (its Plan is a separate option, collaboration_mode). Inside
+	// xbind's sandbox its own can't start and every edit and command
+	// escalates: read-only and workspace-write asked the person for each
+	// (seen live), agent handed each to the guardian (none reached the
+	// person). In a confined sandbox (InSandbox) its full access lifts only
+	// its own sandbox and asks nothing more, so that is where it starts and
+	// works there.
 	{ID: "codex", Name: "Codex", Driver: "acp", Argv: []string{"codex-acp"}, Login: "codex login",
-		Modes: []Mode{{ID: "read-only", Name: "Ask for approval"}, {ID: "agent", Name: "Approve for me"},
-			{ID: "agent-full-access", Name: "Full access", Explicit: true}},
+		Modes: []Mode{{ID: "read-only", Name: "Ask for approval"}, {ID: "workspace-write", Name: "Workspace access"},
+			{ID: "agent", Name: "Approve for me"}, {ID: "agent-full-access", Name: "Full access", Explicit: true}},
 		DefaultMode: "read-only", Env: map[string]string{"NO_BROWSER": "1"},
 		LoginCmd: "codex login --device-auth", Bins: []string{"codex-acp", "codex"}, AutoMode: "agent",
 		// codex's app-server reads no CODEX_API_KEY at start: a key goes
@@ -209,25 +226,34 @@ var catalog = []Provider{
 		ApproveMode: "default", PlanMode: "plan", Reach: geminiReach},
 	{ID: "opencode", Name: "OpenCode", Driver: "acp", Argv: []string{"opencode", "acp"}, Login: "opencode auth login",
 		LoginCmd: "opencode auth login", Bins: []string{"opencode"},
+		// opencode 1.x's login file; 2.5.1 imports it once and keeps a
+		// sign-in as a row of opencode.db beside its sessions, with no file
+		// of its own — so a 2.5.1 login is neither seen (HasOwnLogin) nor
+		// removed from a copied home (read from 2.5.1, its auth login run)
 		LoginFiles: []string{`${XDG_DATA_HOME:-$HOME/.local/share}/opencode/auth.json`}, Connector: opencodeConnector, Reach: opencodeReach,
-		// the provider keys opencode reads from its environment
+		// the provider keys opencode reads from its environment (2.5.1:
+		// each, set alone, adds its provider to the model option)
 		Keys: []Key{{Env: "ANTHROPIC_API_KEY", Label: "Anthropic API key", Kind: "api-key", Prefix: "sk-ant-"},
 			{Env: "OPENROUTER_API_KEY", Label: "OpenRouter API key", Kind: "api-key", Prefix: "sk-or-"},
 			{Env: "OPENAI_API_KEY", Label: "OpenAI API key", Kind: "api-key", Prefix: "sk-"},
 			{Env: "GOOGLE_GENERATIVE_AI_API_KEY", Label: "Google AI API key", Kind: "api-key", Prefix: "AIza"},
 			{Env: "GROQ_API_KEY", Label: "Groq API key", Kind: "api-key", Prefix: "gsk_"},
 			{Env: "XAI_API_KEY", Label: "xAI API key", Kind: "api-key", Prefix: "xai-"}},
-		// its build and plan agents, as its config option of category mode
-		// (opencode 1.18): neither asks before every edit and command. As
-		// read from opencode 1.18.32's own agent table: every agent starts
-		// from {"*": "allow"} (asking only for paths outside the project and
-		// for .env files); build adds nothing that asks; plan denies edits
-		// (but its own plan files) and still runs every command and fetches
-		// every page unasked. And a tile's own opencode.json, .opencode/
-		// config, agents and plugins load into the session — a writer to the
-		// tile can loosen any agent — so no mode of it is one xbin can vouch
-		// for: no AskModes (D250 review M2). Both are Safe: neither is a bypass
-		// the catalog keeps from people.
+		// its build and plan agents, as its config option of category mode:
+		// neither asks before every edit and command. As read from opencode
+		// 2.5.1's own agent table (and seen with a scripted model): every
+		// agent starts from {"*": "allow"}, asking only before a .env file is
+		// read (1.18.32 also asked for paths outside the project); build adds
+		// nothing that asks (its write went ahead); plan denies edits but its
+		// own plan files, now in $HOME/.opencode/plan (a write in the project
+		// was refused), and still runs every command and fetches every page
+		// unasked. And a tile's own opencode.json, .opencode/ config, agents
+		// and plugins load into the session (a project permission and
+		// enabled_providers took effect) — a writer to the tile can loosen any
+		// agent — so no mode of it is one xbin can vouch for: no AskModes
+		// (D250 review M2). Both are Safe: neither is a bypass the catalog
+		// keeps from people. 2.5.1 takes session/set_mode for them (answers
+		// {} with no current_mode_update: the client marks its option).
 		SafeModes: []string{"build", "plan"}},
 }
 

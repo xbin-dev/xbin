@@ -98,25 +98,28 @@ func (c *Client) openSession(ctx context.Context) error {
 	c.modes = sess.Modes
 	c.options = sess.ConfigOptions
 	c.mu.Unlock()
-	if want := c.cfg.Mode; want != "" && (sess.Modes == nil || sess.Modes.CurrentModeID != want) && !modeOptionIs(sess.ConfigOptions, want) {
+	// No mode asked for is the catalog's default, set as any other: the
+	// adapter's own pick is not it (claude-agent-acp 0.117.1 opens a new
+	// session in "auto", which lets a model decide its asks, where the
+	// catalog's default asks before acting). A provider with no default
+	// (opencode, gemini, one the catalog lacks) opens as it opens itself.
+	want := c.cfg.Mode
+	if want == "" {
+		want = c.cfg.Provider.DefaultMode
+	}
+	if want != "" && (sess.Modes == nil || sess.Modes.CurrentModeID != want) && !modeOptionIs(sess.ConfigOptions, want) {
+		frames := c.modeFramesNow()
 		if err := c.conn.Call(MSessionSetMode, SetModeParams{SessionID: sess.SessionID, ModeID: want}, nil); err != nil {
 			if c.cfg.Strict { // not "in the agent's own mode instead"
 				return fmt.Errorf("the session can't be put in mode %s (%v): it isn't started in another", want, err)
 			}
 			c.logf("set_mode %s: %v", want, err)
-		} else {
-			c.mu.Lock()
-			if c.modes != nil {
-				c.modes.CurrentModeID = want
+		} else if !c.tookMode(want, frames) {
+			got := c.Mode()
+			c.logf("set_mode %s: the agent is in %s instead", want, got)
+			if c.cfg.Strict && !c.cfg.Provider.Safe(got) { // a mode the catalog can't vouch for: default-deny
+				return fmt.Errorf("the session can't be put in mode %s: the agent is in %s instead", want, got)
 			}
-			// an agent that speaks its modes as a config option of category
-			// mode (opencode) takes set_mode too: its option says so now
-			for i := range c.options {
-				if c.options[i].Category == "mode" && optionOffers(c.options[i], want) {
-					c.options[i].CurrentValue = want
-				}
-			}
-			c.mu.Unlock()
 		}
 	}
 	// requested settings (a model, an effort) — applied after the CLI has
@@ -251,16 +254,46 @@ func (c *Client) setModeLive(ctx context.Context, mode string) error {
 	c.mu.Lock()
 	sid := c.sessionID
 	c.mu.Unlock()
+	frames := c.modeFramesNow()
 	if err := c.conn.CallCtx(ctx, MSessionSetMode, SetModeParams{SessionID: sid, ModeID: mode}, nil); err != nil {
 		return err
 	}
+	if c.tookMode(mode, frames) {
+		c.emit(c.partialStatus(map[string]any{"currentMode": mode}))
+	}
+	return nil
+}
+
+func (c *Client) modeFramesNow() uint64 {
 	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.modeFrames
+}
+
+// tookMode records mode as the session's after the agent answered a
+// session/set_mode for it — unless the agent reported its mode in a
+// current_mode_update while the call was out (frames: the count before it
+// was sent): that is the mode in effect, which need not be the one asked
+// for (claude-agent-acp 0.117.1 answers "auto" on a model without it with
+// "acceptEdits", reported before its answer). It reports whether the
+// session is in mode now.
+func (c *Client) tookMode(mode string, frames uint64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.modeFrames != frames && c.modes != nil && c.modes.CurrentModeID != mode {
+		return false
+	}
 	if c.modes != nil {
 		c.modes.CurrentModeID = mode
 	}
-	c.mu.Unlock()
-	c.emit(c.partialStatus(map[string]any{"currentMode": mode}))
-	return nil
+	// an agent that speaks its modes as a config option of category mode
+	// (opencode) takes set_mode too: its option says so now
+	for i := range c.options {
+		if c.options[i].Category == "mode" && optionOffers(c.options[i], mode) {
+			c.options[i].CurrentValue = mode
+		}
+	}
+	return true
 }
 
 // optionsEvent is a status event with the current options.

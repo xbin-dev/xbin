@@ -947,3 +947,55 @@ func TestLLMKeyMaskedInLogs(t *testing.T) {
 		t.Fatalf("the session's text log: %q", s)
 	}
 }
+
+// OpenCode 2.5.1 ranks a config file's enabled_providers above the inline
+// config the connector rides in (a tile's opencode.json could leave the
+// session on another provider's model): a session the connector alone may
+// serve is checked for the model it opened on — one of the connector's,
+// as the CLI names it, or the session ends (llmModelOff). A CLI whose
+// variables replace what else it could use isn't judged by its option.
+func TestLLMModelOff(t *testing.T) {
+	oc, _ := agent.Lookup("opencode")
+	codex, _ := agent.Lookup("codex")
+	models := []sdkacp.ConnectorModel{{ID: "up/m1"}}
+	st := func(p agent.Provider, opts ...sdkacp.ConfigOption) *agentState {
+		return &agentState{provider: p, drv: stateDriver{opts: opts}, llm: &llmSession{offer: LLMOffer{Models: models}, forced: true}}
+	}
+	model := func(v string) sdkacp.ConfigOption {
+		return sdkacp.ConfigOption{ID: "model", Category: "model", CurrentValue: v}
+	}
+	if v, off := st(oc, model("xbin/up/m1")).llmModelOff(); off {
+		t.Errorf("on the connector's model: off %q", v)
+	}
+	if v, off := st(oc, model("other/m1")).llmModelOff(); !off || v != `"other/m1"` {
+		t.Errorf("on another provider's model: %q %v", v, off)
+	}
+	if v, off := st(oc, model("up/m1")).llmModelOff(); !off || v != `"up/m1"` {
+		t.Errorf("a model of the same id under another provider: %q %v", v, off)
+	}
+	if _, off := st(oc).llmModelOff(); !off {
+		t.Error("no model option at all: not judged off (fail closed)")
+	}
+	// on the connector's model, but another provider's is offered beside it:
+	// that provider is enabled, and a mode or subagent of the tile's can name it
+	offers := model("xbin/up/m1")
+	offers.Options = []sdkacp.ConfigValue{{Value: "xbin/up/m1"}, {Value: "xbin/up/m2"}}
+	if v, off := st(oc, offers).llmModelOff(); off {
+		t.Errorf("only the connector's models offered: off %q", v)
+	}
+	offers.Options = append(offers.Options, sdkacp.ConfigValue{Value: "opencode/big-pickle"})
+	if v, off := st(oc, offers).llmModelOff(); !off || !strings.HasPrefix(v, `"opencode/big-pickle" `) {
+		t.Errorf("another provider's model offered beside the connector's: %q %v", v, off)
+	}
+	if v, off := st(codex, model("gpt-x")).llmModelOff(); off {
+		t.Errorf("codex (its variables replace its providers): off %q", v)
+	}
+}
+
+// stateDriver is a driver that reports options (sdk/acp's Client.State).
+type stateDriver struct {
+	agent.Driver
+	opts []sdkacp.ConfigOption
+}
+
+func (d stateDriver) State() sdkacp.SessionState { return sdkacp.SessionState{Options: d.opts} }

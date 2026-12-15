@@ -116,7 +116,8 @@ func TestHarnessOptionRaises(t *testing.T) {
 		kind  string
 		want  bool
 	}{
-		// claude 0.81's ExitPlanMode options
+		// claude's ExitPlanMode options: 0.117.1's exit-plan-default, -auto,
+		// -bypass and reject (seen live), and 0.81's -clear- and -accept-edits
 		{claude, "", opt("exit-plan-bypass", acp.AllowAlways), acp.KindSwitchMode, true},
 		{claude, "", opt("exit-plan-clear-bypass", acp.AllowAlways), acp.KindSwitchMode, true},
 		{claude, "", opt("exit-plan-auto", acp.AllowAlways), acp.KindSwitchMode, false},

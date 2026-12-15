@@ -27,46 +27,67 @@ import (
 //
 // Read from the pinned CLIs (docker/rootfs.Dockerfile):
 //
-//   - opencode 1.18.32 asks (its external_directory permission, "*": ask)
-//     before any tool reads, lists or writes outside its project, a
-//     command's path arguments included; it allows only its own
-//     tool-output and /tmp/opencode directories. OPENCODE_PERMISSION — JSON
-//     it merges over the whole config's permission last — allows
-//     external_directory "<dir>/*" for each directory, or "*" in a confined
-//     sandbox (a write the sandbox doesn't allow fails by itself; one it
-//     allows lands in the session's own layers). Its own rules stay: the
-//     .env asks are the read permission's, and the plan agent's edit deny
-//     is its own.
-//   - Claude Code 2.1.280 (claude-agent-acp 0.81.1) asks before it reads a
-//     path outside its working directories (in auto mode its classifier
-//     decides). The adapter takes ACP's additionalDirectories as Claude
-//     Code's own (--add-dir): reads there never ask; an edit there asks as
-//     the mode says (acceptEdits takes it, default asks). In a confined
-//     sandbox its session also gets the allow rule Read(//**)
-//     (_meta.claudeCode.options.allowedTools, the CLI's --allowedTools),
-//     which Claude Code applies to its Read tool, to Glob and Grep where
-//     it offers them (2.1.280 offers neither in an adapter's session: it
-//     searches through Bash) and to a read-only command's paths (cat, ls,
-//     grep, rg, find, …) — and to no write. A person's own deny and ask
-//     rules still win over it.
-//   - Codex 0.156.1 (codex-acp 1.13.1) reads the whole filesystem in both
-//     of its modes and writes its directory and /tmp; anywhere else is an
-//     escalation it asks for. The adapter takes additionalDirectories as
-//     writable roots — so it is given $HOME alone, and never a read-only
-//     bind it would try to write.
+//   - opencode 2.5.1 asks about no path outside its project: every agent
+//     starts from {"*": "allow"}, its asks a .env read's (seen with a
+//     scripted model: reads in /srv and /tmp went ahead unasked, a .env
+//     read asked). A person's or a tile's opencode.json can ask again
+//     ("external_directory": {"*": "ask"}), and 2.5.1 no longer reads
+//     OPENCODE_PERMISSION; it takes ACP's additionalDirectories as the
+//     session's own external_directory allows ("<dir>/*"), which outrank
+//     those configs (seen: a tile's ask, then the same read with the
+//     directory named, unasked). So it is given every directory. opencode
+//     1.18.32 asked (external_directory "*": ask) before any tool read,
+//     listed or wrote outside its project, a command's path arguments
+//     included, allowing only its own tool-output and /tmp/opencode
+//     directories, and read OPENCODE_PERMISSION — JSON merged over the
+//     whole config's permission last — which allows external_directory
+//     "<dir>/*" for each directory, or "*" in a confined sandbox (a write
+//     the sandbox doesn't allow fails by itself; one it allows lands in the
+//     session's own layers); that stays for a base image a tile still
+//     pins. Its own rules stay in both: the .env asks are the read
+//     permission's, and the plan agent's edit deny is its own.
+//   - Claude Code (claude-agent-acp 0.117.1, which runs the 2.1.341 its
+//     agent SDK bundles) asks before it reads a path outside its working
+//     directories (in auto mode its classifier decides). The adapter takes
+//     ACP's additionalDirectories as Claude Code's own (--add-dir): reads
+//     there never ask; an edit there asks as the mode says (acceptEdits
+//     takes it, default asks). In a confined sandbox its session also gets
+//     the allow rule Read(//**) (_meta.claudeCode.options.allowedTools,
+//     the CLI's --allowedTools), which Claude Code applies to its Read
+//     tool, to Glob and Grep where it offers them (it offers neither in an
+//     adapter's session: it searches through Bash) and to a read-only
+//     command's paths (cat, ls, grep, rg, find, …) — and to no write. A
+//     person's own deny and ask rules still win over it. (Seen with a
+//     scripted model, as before with 2.1.280 and 0.81.1: /etc read asked,
+//     and with Read(//**) went through, cat /etc/hostname too; a /tmp in
+//     additionalDirectories read unasked, a write there asked in default
+//     and went through in acceptEdits; the session offered no Glob or
+//     Grep.)
+//   - Codex 0.177.4 (codex-acp 2.15.0) reads the whole filesystem in each
+//     of its modes; in workspace-write and agent it writes its directory
+//     and /tmp, in read-only nothing; anywhere else is an escalation it
+//     asks for (its mode table). The adapter merges additionalDirectories
+//     into its sandbox's writable roots (sandbox_workspace_write
+//     .writable_roots, read from 2.15.0) — so it is given $HOME alone, and
+//     never a read-only bind it would try to write.
 //   - Gemini CLI 0.60.0 refuses (does not ask) a read, listing or write
 //     outside its workspace directories, and asks before it reads a
 //     prompt's attachment outside them (xbind drops those in /tmp). Its
 //     --include-directories adds workspace directories — which its
 //     unqualified search walks and its first message lists — so it is given
 //     the read-only binds and /tmp, never the workspace root or $HOME, which
-//     can be large. One that doesn't exist fails its initialize.
+//     can be large. One that doesn't exist fails its initialize (0.73.0
+//     too: "Directory does not exist" to initialize and session/new; its
+//     tools still answer "Path not in workspace" — read from its bundle,
+//     not run: it takes no connector to script a turn with).
 //
 // Checked against those binaries offline (a scripted endpoint, no model):
 // each read above that asked or was refused went through with its setting
 // (opencode and Claude Code: /etc and /usr too, confined), opencode's .env
 // ask and its plan agent's edit deny stayed, and Claude Code still asked
-// before a write as its mode says (default: /tmp too; acceptEdits: /etc).
+// before a write as its mode says (default: /tmp too; acceptEdits: /etc) —
+// for 1.18.32, 2.1.280 and 0.60.0; for the binaries pinned now each
+// bullet says what was run.
 
 // SandboxDirs are the directories outside a session's working directory
 // that its sandbox bounds, as the CLI sees them: absolute paths ("" for
@@ -219,26 +240,35 @@ var geminiReach = &Reach{setup: func(d SandboxDirs) ReachSetup {
 	return ReachSetup{Args: []string{"--include-directories", strings.Join(list, ",")}}
 }}
 
-// opencodeReach: OPENCODE_PERMISSION allowing external_directory under
+// opencodeReach: every directory as ACP's additionalDirectories, which
+// opencode 2.5.1 takes as the session's own external_directory allows
+// ("<dir>/*", above a config file's asks); and, for opencode 1.x, which
+// takes no additionalDirectories (the SDK sends them only to an agent that
+// advertises them), OPENCODE_PERMISSION allowing external_directory under
 // every directory ("<dir>/*": its * matches across slashes) — confined,
 // anywhere ("*"; an object, so a tile's narrower rules after its own "*"
-// key keep their place).
+// key keep their place). Confined, 2.5.1 gets the directories too, not
+// "/": its search tools would take the whole tree as theirs, a workspace
+// on a network filesystem included.
 var opencodeReach = &Reach{setup: func(d SandboxDirs) ReachSetup {
 	allow := map[string]string{}
-	if d.Confined {
-		allow["*"] = "allow"
-	} else {
-		for _, p := range d.all() {
-			if !strings.ContainsAny(p, "*?") { // its patterns' wildcards
+	var more []string
+	for _, p := range d.all() {
+		if !strings.ContainsAny(p, "*?") { // its patterns' wildcards
+			more = append(more, p)
+			if !d.Confined {
 				allow[p+"/*"] = "allow"
 			}
 		}
+	}
+	if d.Confined {
+		allow["*"] = "allow"
 	}
 	if len(allow) == 0 {
 		return ReachSetup{}
 	}
 	b, _ := json.Marshal(map[string]any{"external_directory": allow})
-	return ReachSetup{Env: map[string]string{"OPENCODE_PERMISSION": string(b)}}
+	return ReachSetup{Env: map[string]string{"OPENCODE_PERMISSION": string(b)}, Dirs: more}
 }}
 
 // InSandbox is how a provider's modes differ in a confined sandbox

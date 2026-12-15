@@ -369,7 +369,7 @@ Also checked end to end on the dev box (fakes, no real keys):
   the recorded clock, and llm-gw's usage counters moving as if real. (The
   agent template itself didn't run here: its encrypted resources need
   FUSE, which this dev session can't mount.)
-- Claude Code 2.1.280 (the rootfs's version) against a fake Messages API:
+- Claude Code 2.1.280 (the rootfs's version then) against a fake Messages API:
   `claude -p` recorded and replayed with identical output, by the path lane
   and by `ANTHROPIC_CUSTOM_HEADERS`; a tool loop (`tool_use` → Bash `ls -la`
   → `tool_result` → answer) replayed after the listing's times changed,

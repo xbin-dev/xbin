@@ -6,8 +6,12 @@ package acp
 // instead of waiting for the turn's end. The client asks with idleBehavior
 // promptRequired, so an agent with no turn running hands the message back
 // ("promptRequired": send it as the next prompt) instead of starting a turn
-// no session/prompt answers — claude honours that; codex-acp 1.13.1 ignores
-// it and starts one ("startedNewTurn"), whose end no turn.end reports.
+// no session/prompt answers — claude honours that, and so does codex-acp
+// 2.15.0 (both answer {"outcome": "promptRequired", "reason":
+// "noRunningTurn"} to a steer with no turn running, checked against the
+// pinned adapters); codex-acp 1.13.1 ignored it and started one
+// ("startedNewTurn"), whose end no turn.end reports — still handled, for a
+// base image a tile pins.
 
 import (
 	"context"

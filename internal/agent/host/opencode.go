@@ -26,9 +26,14 @@ package host
 // plugin of the person's own that imports it needs `npm install` run once
 // in that directory (the package.json names it).
 //
-// Read from opencode 1.18.32. With another version, check that a session
-// start with the registry in reach fetches nothing from it
-// (TestSeedHoldsForOpencode, opt-in).
+// Read from opencode 1.18.32. opencode 2.5.1, the base image's now, starts
+// no such install: its package code installs into $XDG_CACHE_HOME/opencode/
+// npm only what a config names, and it leaves what the seed writes alone
+// (TestSeedHoldsForOpencode against 2.5.1 with the registry in reach,
+// seeded and not: no request to the registry, nothing in node_modules or
+// its npm cache, about 570 MiB for its process tree). The seed stays for a
+// base image a tile still pins. With another version, run that test again
+// (opt-in).
 
 import (
 	"bytes"
@@ -69,7 +74,8 @@ func seedOpencode(argv, env []string, cwd string) (notes []string) {
 }
 
 // opencodeDirs are the directories opencode 1.18.32 makes in a home on its
-// first start, under each XDG base directory (D315). It makes them from
+// first start, under each XDG base directory (D315) — 2.5.1 makes the same
+// but state/opencode/locks, together too (TestSeedHoldsForOpencode). It makes them from
 // several threads at once, a directory and the ones under it together; on
 // an overlay whose upper layer is a FUSE filesystem — an encrypted home —
 // a kernel without the fix "ovl: set the revalidate flags after

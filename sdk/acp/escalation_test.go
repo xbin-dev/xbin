@@ -24,7 +24,8 @@ func TestOptionRaises(t *testing.T) {
 		kind  string
 		want  bool
 	}{
-		// claude 0.81's ExitPlanMode options
+		// claude's ExitPlanMode options: 0.117.1's exit-plan-default, -auto,
+		// -bypass and reject (seen live), and 0.81's -clear- and -accept-edits
 		{claude, st, "", opt("exit-plan-bypass", AllowAlways), KindSwitchMode, true},
 		{claude, st, "", opt("exit-plan-clear-bypass", AllowAlways), KindSwitchMode, true},
 		{claude, st, "", opt("exit-plan-auto", AllowAlways), KindSwitchMode, false},

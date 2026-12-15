@@ -9,8 +9,9 @@ import (
 // Claude Code's does: CLAUDE_CODE_OAUTH_TOKEN (or ANTHROPIC_API_KEY) signs
 // every prompt in with no credentials file — while, for an OAuth token, the
 // status after session/new and session/load says "none", as claude-agent-acp
-// 0.81's probe does — and one that holds "refused" fails every prompt, a
-// $HOME sign-in or not; `whoami` says which sign-in a turn used.
+// 0.81's probe does (0.117.1's says "account") — and one that holds
+// "refused" fails every prompt, a $HOME sign-in or not; `whoami` says which
+// sign-in a turn used.
 func TestEnvToken(t *testing.T) {
 	for _, c := range []struct {
 		env, want string

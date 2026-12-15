@@ -144,7 +144,8 @@ GET    /agent/providers?cwd=<tile>
                                    a sign-in a client drives for a person
                                    without showing a terminal: {command,
                                    argv, env?, tty, fallback?, url, hosts,
-                                   code, invalid?, retry?, done, fail} — run
+                                   code, invalid?, retry?, done, fail,
+                                   invalidMore?, failMore?} — run
                                    command
                                    in a terminal session on the tile (or
                                    argv+env over pipes when tty is false),
@@ -168,7 +169,12 @@ GET    /agent/providers?cwd=<tile>
                                    where a line holds retry; such a line is
                                    never the fail line), done
                                    (signed in), fail (gave up; that line
-                                   says why). A run that ends without a URL
+                                   says why); invalidMore and failMore are
+                                   more wordings of invalid and fail, as
+                                   another version of the CLI says them
+                                   (after an invalidMore line it asks
+                                   again at once, retry or not: Claude
+                                   Code 2.1.347). A run that ends without a URL
                                    is a CLI too old for command: fallback is
                                    the interactive sign-in to run in a
                                    terminal instead. Nothing is saved but

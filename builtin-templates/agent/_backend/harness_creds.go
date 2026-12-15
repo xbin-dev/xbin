@@ -507,7 +507,7 @@ func (s *hsess) authHint(cfg acp.Config, msg string) string {
 // signedOutNow: st says the adapter is signed out — and, while a saved
 // sign-in is in its environment, the adapter itself refused (a status
 // update alone doesn't count: claude-agent-acp 0.81 reports an env token's
-// sign-in as "none").
+// sign-in as "none"; 0.117.1 names it, kind "account").
 func (s *hsess) signedOutNow(st acp.SessionState) bool {
 	return acp.AuthState{Needed: st.AuthNeeded, Injected: s.credID() != "", Refused: s.authRefused.Load()}.SignedOut()
 }
@@ -602,8 +602,10 @@ func (e *Engine) scrubPrevious(ctx context.Context, u *sbxUse, prov acp.Provider
 	return scrubKeyFile(ctx, u.Conn, u.ID, prov, secret)
 }
 
-// codexAPIKeyMode is how codex 0.156 marks an API-key sign-in in auth.json
-// (pretty-printed): a key AgTT handed over — codex's own `codex login
+// codexAPIKeyMode is how codex marks an API-key sign-in in auth.json
+// (pretty-printed; 0.156, and 0.177.4 under codex-acp 2.15.0 — checked: a
+// key handed through authenticate wrote {"auth_mode": "apikey",
+// "OPENAI_API_KEY": …}): a key AgTT handed over — codex's own `codex login
 // --with-api-key` writes the same, which a pending removal also removes.
 const codexAPIKeyMode = `"auth_mode": "apikey"`
 

@@ -1,0 +1,5 @@
+Opening browser to sign in…
+If the browser didn't open, visit:
+https://claude.ai/oauth/authorize?z-8Cw2RKLnBatgbbkN8RlkFazTaytH_xAVhXnn86uvcq0
+Paste code here if prompted > That doesn't look like the full code. Copy all of it, including the # in the middle.
+Couldn't log in: getaddrinfo EAI_AGAIN platform.claude.com
