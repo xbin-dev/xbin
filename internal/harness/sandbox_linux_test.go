@@ -79,8 +79,10 @@ type buildErr struct{ what, out string }
 
 func (e *buildErr) Error() string { return "build " + e.what + ": " + e.out }
 
-// fixtureRelease writes the fixture's release: bin/fakeacp says version v
-// for --version and otherwise runs the real scripted agent beside it.
+// fixtureRelease writes the fixture's release: bin/fakeacp — a node
+// script, as an npm package's programs are (`#!/usr/bin/env node`: node
+// must be on the PATH the probe gives it) — says version v for --version
+// and otherwise runs the real scripted agent beside it.
 func fixtureRelease(t *testing.T, dir, v, fakeacp string) {
 	t.Helper()
 	for _, d := range []string{"release/bin", "release/libexec"} {
@@ -88,8 +90,10 @@ func fixtureRelease(t *testing.T, dir, v, fakeacp string) {
 			t.Fatal(err)
 		}
 	}
-	wrapper := "#!/bin/sh\nif [ \"$1\" = --version ]; then echo \"fakeacp " + v + "\"; exit 0; fi\n" +
-		"exec \"$(dirname \"$0\")/../libexec/fakeacp\" \"$@\"\n"
+	wrapper := "#!/usr/bin/env node\nconst path = require('path'), cp = require('child_process');\n" +
+		"if (process.argv[2] === '--version') { console.log('fakeacp " + v + "'); process.exit(0); }\n" +
+		"const r = cp.spawnSync(path.join(__dirname, '..', 'libexec', 'fakeacp'), process.argv.slice(2), {stdio: 'inherit'});\n" +
+		"process.exit(r.status === null ? 1 : r.status);\n"
 	if err := os.WriteFile(filepath.Join(dir, "release/bin/fakeacp"), []byte(wrapper), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -64,7 +64,7 @@ func TestUpdateActivates(t *testing.T) {
 	if c.Net != confine.NetInternet || c.Timeout != installTimeout || c.TmpfsBytes != installTmpfs || c.MaxOutput != installOutput || !c.Truncate ||
 		c.Dir != MountPoint+"/fake/"+rel || c.DirFrom != filepath.Join(r.dir, "staging", "fake-"+rel) || c.ReadOnlyDir ||
 		len(c.Binds) != 1 || c.Binds[0].Src != filepath.Join(r.fixture, "release") || !c.Binds[0].RO ||
-		!slices.Contains(c.Env, "XBIN_RELEASE="+MountPoint+"/fake/"+rel) || !slices.Contains(c.Env, "PATH="+sandbox.RootfsPATH) {
+		!slices.Contains(c.Env, "XBIN_RELEASE="+MountPoint+"/fake/"+rel) || !slices.Contains(c.Env, "XBIN_PATH="+sandbox.RootfsPATH) || !strings.Contains(c.Argv[2], `export PATH="$XBIN_PATH"`) {
 		t.Fatalf("install run: %+v", c)
 	}
 	// the check's: no network, read-only, the daemon's bx, the release first on PATH
@@ -75,10 +75,11 @@ func TestUpdateActivates(t *testing.T) {
 	c = chk[0]
 	if c.Net != confine.NetNone || !c.ReadOnlyDir || c.Dir != MountPoint+"/fake/"+rel || c.MaxOutput != checkOutput || c.Truncate ||
 		len(c.Binds) != 1 || c.Binds[0].Src != "/opt/test/bx" || !c.Binds[0].RO || c.Argv[0] != "/opt/test/bx" ||
-		!slices.Contains(c.Env, "PATH="+MountPoint+"/fake/"+rel+"/bin:"+sandbox.RootfsPATH) || !slices.Contains(c.Env, "FAKE_KNOB=1") {
+		!slices.Contains(c.Env, "FAKE_KNOB=1") {
 		t.Fatalf("check run: %+v", c)
 	}
-	if want := []string{"/opt/test/bx", "__harness-probe", "--bin-dir", MountPoint + "/fake/" + rel + "/bin", "--bin", "fakeacp", "--", "fakeacp", "--steer"}; !slices.Equal(c.Argv, want) {
+	if want := []string{"/opt/test/bx", "__harness-probe", "--bin-dir", MountPoint + "/fake/" + rel + "/bin", "--path", MountPoint + "/fake/" + rel + "/bin:" + sandbox.RootfsPATH,
+		"--bin", "fakeacp", "--", "fakeacp", "--steer"}; !slices.Equal(c.Argv, want) {
 		t.Fatalf("check argv %q", c.Argv)
 	}
 

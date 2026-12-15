@@ -42,12 +42,15 @@ func (s *Service) checkRelease(ctx context.Context, j job) error {
 		return fmt.Errorf("%s runs %s, which this release doesn't hold", prov.Name, adapter)
 	}
 	bin := inSandbox(j.h.ID, j.rel) + "/bin"
-	argv := []string{s.bx, "__harness-probe", "--bin-dir", bin}
+	// the probe gives its programs this PATH itself (a confined run's own
+	// comes first in its environment, and has no node: a JS program's
+	// `#!/usr/bin/env node` would find none)
+	argv := []string{s.bx, "__harness-probe", "--bin-dir", bin, "--path", bin + ":" + sandbox.RootfsPATH}
 	for _, b := range j.h.bins() {
 		argv = append(argv, "--bin", b)
 	}
 	argv = append(append(argv, "--"), prov.Argv...)
-	env := []string{"PATH=" + bin + ":" + sandbox.RootfsPATH, "HOME=/tmp"}
+	env := []string{"HOME=/tmp"}
 	for _, k := range sortedKeys(prov.Env) { // the provider's own non-secret knobs, as a session starts it
 		env = append(env, k+"="+prov.Env[k])
 	}

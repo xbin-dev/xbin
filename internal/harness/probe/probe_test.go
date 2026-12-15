@@ -52,6 +52,24 @@ func TestProbe(t *testing.T) {
 	}
 }
 
+// The programs run with the PATH the probe is given, its own replaced: a
+// script's `#!/usr/bin/env <interpreter>` finds the interpreter there.
+func TestProbePath(t *testing.T) {
+	dir, tools := t.TempDir(), t.TempDir()
+	script(t, tools, "interp", `echo "interp ran: $(cat "$1" | tail -n1)"`)
+	if err := os.WriteFile(filepath.Join(dir, "js"), []byte("#!/usr/bin/env interp\nversion 7.8.9\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", "/usr/bin:/bin") // the probe's own: no interp
+	if r := Run(context.Background(), Spec{BinDir: dir, Bins: []string{"js"}}); r.Bins[0].Error == "" {
+		t.Fatalf("without the PATH: %+v", r.Bins[0])
+	}
+	r := Run(context.Background(), Spec{BinDir: dir, Path: tools + ":/usr/bin:/bin", Bins: []string{"js"}})
+	if r.Bins[0].Said != "interp ran: version 7.8.9" || r.Bins[0].Error != "" {
+		t.Fatalf("with the PATH: %+v", r.Bins[0])
+	}
+}
+
 // An adapter that never answers is cut at the wait; one not in the
 // directory is refused.
 func TestProbeAdapterBounds(t *testing.T) {
@@ -71,8 +89,8 @@ func TestProbeAdapterBounds(t *testing.T) {
 }
 
 func TestParseArgs(t *testing.T) {
-	s, err := ParseArgs([]string{"--bin-dir", "/r/bin", "--bin", "a", "--bin", "b", "--", "a", "--acp"})
-	if err != nil || s.BinDir != "/r/bin" || strings.Join(s.Bins, ",") != "a,b" || strings.Join(s.Adapter, " ") != "a --acp" {
+	s, err := ParseArgs([]string{"--bin-dir", "/r/bin", "--path", "/r/bin:/usr/bin", "--bin", "a", "--bin", "b", "--", "a", "--acp"})
+	if err != nil || s.BinDir != "/r/bin" || s.Path != "/r/bin:/usr/bin" || strings.Join(s.Bins, ",") != "a,b" || strings.Join(s.Adapter, " ") != "a --acp" {
 		t.Fatalf("%+v %v", s, err)
 	}
 	for _, bad := range [][]string{{"--bin-dir", "rel"}, {"--bin"}, {"--what"}, {}} {

@@ -39,6 +39,7 @@ const (
 // Spec is what to probe.
 type Spec struct {
 	BinDir  string   // the release's bin/ (absolute, as the sandbox sees it)
+	Path    string   // the PATH the programs run with ("" the probe's own)
 	Bins    []string // the programs to ask --version, by name in BinDir
 	Adapter []string // the ACP adapter's argv; argv[0] a name in BinDir ("" none)
 }
@@ -68,12 +69,28 @@ type Result struct {
 func Run(ctx context.Context, spec Spec) Result {
 	var r Result
 	for _, name := range spec.Bins {
-		r.Bins = append(r.Bins, version(ctx, spec.BinDir, name))
+		r.Bins = append(r.Bins, version(ctx, spec, name))
 	}
 	if len(spec.Adapter) > 0 {
-		r.Protocol, r.Agent, r.Error = initialize(ctx, spec.BinDir, spec.Adapter)
+		r.Protocol, r.Agent, r.Error = initialize(ctx, spec, spec.Adapter)
 	}
 	return r
+}
+
+// env is the probe's environment with Path as its one PATH (every PATH
+// entry it had replaced); the probe's own when Path is "".
+func (s Spec) env() []string {
+	env := os.Environ()
+	if s.Path == "" {
+		return env
+	}
+	out := []string{"PATH=" + s.Path}
+	for _, e := range env {
+		if !strings.HasPrefix(e, "PATH=") {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // inDir is name as a program of dir, refusing anything but a plain name.
@@ -85,9 +102,9 @@ func inDir(dir, name string) (string, error) {
 }
 
 // version runs <dir>/<name> --version.
-func version(ctx context.Context, dir, name string) Bin {
+func version(ctx context.Context, spec Spec, name string) Bin {
 	b := Bin{Name: name}
-	path, err := inDir(dir, name)
+	path, err := inDir(spec.BinDir, name)
 	if err != nil {
 		b.Error = err.Error()
 		return b
@@ -95,6 +112,7 @@ func version(ctx context.Context, dir, name string) Bin {
 	ctx, cancel := context.WithTimeout(ctx, VersionWait)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "--version") // exec-ok: the probe runs inside the check's sandbox (bx __harness-probe), never in xbind
+	cmd.Env = spec.env()
 	cmd.Stdin = nil
 	out := &capped{max: maxRead}
 	cmd.Stdout, cmd.Stderr = out, out
@@ -113,14 +131,15 @@ func version(ctx context.Context, dir, name string) Bin {
 }
 
 // initialize starts the adapter and asks it initialize.
-func initialize(ctx context.Context, dir string, argv []string) (int, *Agent, string) {
-	path, err := inDir(dir, argv[0])
+func initialize(ctx context.Context, spec Spec, argv []string) (int, *Agent, string) {
+	path, err := inDir(spec.BinDir, argv[0])
 	if err != nil {
 		return 0, nil, err.Error()
 	}
 	ctx, cancel := context.WithTimeout(ctx, InitWait)
 	defer cancel()
 	cmd := exec.Command(path, argv[1:]...) // exec-ok: inside the check's sandbox, as above
+	cmd.Env = spec.env()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Stderr = io.Discard
 	in, err := cmd.StdinPipe()
@@ -199,7 +218,7 @@ func (c *capped) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// Main is `bx __harness-probe --bin-dir <dir> [--bin <name>]… [-- <adapter argv>]`:
+// Main is `bx __harness-probe --bin-dir <dir> [--path <PATH>] [--bin <name>]… [-- <adapter argv>]`:
 // the probe's result on stdout as one JSON line. Exit 0 whatever it found;
 // 2 on bad arguments.
 func Main(args []string) int {
@@ -219,14 +238,17 @@ func ParseArgs(args []string) (Spec, error) {
 	var s Spec
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; a {
-		case "--bin-dir", "--bin":
+		case "--bin-dir", "--bin", "--path":
 			if i+1 >= len(args) {
 				return Spec{}, fmt.Errorf("%s needs a value", a)
 			}
 			i++
-			if a == "--bin-dir" {
+			switch a {
+			case "--bin-dir":
 				s.BinDir = args[i]
-			} else {
+			case "--path":
+				s.Path = args[i]
+			default:
 				s.Bins = append(s.Bins, args[i])
 			}
 		case "--":

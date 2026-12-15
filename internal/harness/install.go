@@ -42,6 +42,7 @@ const (
 // the base has one that runs, else npm. Neither runs a dependency's
 // install scripts.
 const npmScript = `set -eu
+export PATH="$XBIN_PATH"
 if bun --version >/dev/null 2>&1; then
   exec bun add -g --ignore-scripts --no-progress "$@"
 fi
@@ -50,6 +51,7 @@ exec npm install -g --prefix "$XBIN_RELEASE" --ignore-scripts --no-audit --no-fu
 // githubScript downloads $XBIN_URL, checks it against $XBIN_SHA256 when
 // set, and takes $XBIN_BIN from the tarball's top into $XBIN_RELEASE/bin.
 const githubScript = `set -eu
+export PATH="$XBIN_PATH"
 curl -fsSL --proto '=https' --max-filesize 1073741824 --retry 2 -o /tmp/xbin-asset.tgz "$XBIN_URL"
 if [ -n "$XBIN_SHA256" ]; then
   got=$(sha256sum /tmp/xbin-asset.tgz | cut -d ' ' -f 1)
@@ -61,6 +63,7 @@ chmod 755 "$XBIN_RELEASE/bin/$XBIN_BIN"`
 
 // dirScript copies a fixture's directory into the release (tests only).
 const dirScript = `set -eu
+export PATH="$XBIN_PATH"
 cp -a "$XBIN_SRC"/. "$XBIN_RELEASE"/`
 
 // inSandbox is where release rel of harness id is in every sandbox.
@@ -151,7 +154,7 @@ func (s *Service) run(ctx context.Context, j job, argv []string, binds []sandbox
 		// bind-ok: the staging directory is xbind's own entry (made by stagingDir's caller under the operator's harness directory); the install writes inside it only
 		Dir: inSandbox(j.h.ID, j.rel), DirFrom: s.stagingDir(j.h.ID, j.rel),
 		Binds:      binds,
-		Env:        append([]string{"PATH=" + sandbox.RootfsPATH, "HOME=/tmp", "XBIN_RELEASE=" + inSandbox(j.h.ID, j.rel)}, env...),
+		Env:        append([]string{"XBIN_PATH=" + sandbox.RootfsPATH, "HOME=/tmp", "XBIN_RELEASE=" + inSandbox(j.h.ID, j.rel)}, env...),
 		Net:        confine.NetInternet,
 		Timeout:    installTimeout,
 		MaxOutput:  installOutput,
