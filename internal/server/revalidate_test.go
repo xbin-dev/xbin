@@ -357,13 +357,13 @@ func TestPagesRevalidate(t *testing.T) {
 	page := []byte("<!doctype html><title>p</title>\n")
 	w.s.WebFS = fstest.MapFS{
 		llmPageFile: {Data: page}, limitsPageFile: {Data: page}, devicesPageFile: {Data: page},
-		systemPageFile: {Data: page}, personPageFile: {Data: page}, agentPageFile: {Data: page},
+		systemPageFile: {Data: page}, personPageFile: {Data: page}, agentPageFile: {Data: page}, settingsPageFile: {Data: page},
 	}
 	w.s.DocsFS = fstest.MapFS{"index.md": {Data: []byte("# docs\n")}, "a.md": {Data: []byte("# a\n")}}
 	ana := w.session("ana")
 	inm := func(et string) reqOpt { return hdr("If-None-Match", et) }
 	nav := []reqOpt{hdr("Accept", "text/html"), hdr("Sec-Fetch-Dest", "document")}
-	for _, u := range []string{LLMPagePath, LimitsPagePath, DevicesPagePath, SystemPagePath, PersonPagePath, AgentPagePath} {
+	for _, u := range []string{LLMPagePath, LimitsPagePath, DevicesPagePath, SystemPagePath, PersonPagePath, AgentPagePath, SettingsPagePath} {
 		rec := w.do(u, append([]reqOpt{ana}, nav...)...)
 		et := rec.Header().Get("ETag")
 		if rec.Code != 200 || rec.Body.String() != string(page) || et != contentETag(page) || rec.Header().Get("Cache-Control") != "no-cache" {

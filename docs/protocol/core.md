@@ -560,6 +560,23 @@ GET  /xbin/agent                  the workspace agent's page (D232,
                                  but its CSP has a frame-src (it frames
                                  a tile document); /vendor/agent.html is
                                  404
+GET  /xbin/settings               the settings page (D341,
+                                 docs/elements.md §The settings window):
+                                 xbind's own static page —
+                                 web/settings.html as shipped, no
+                                 transform — the settings window's
+                                 content with xbind's own sections
+                                 (sign-ins, the workspace agent's
+                                 preferences, for admins the admin
+                                 console's row), acting through
+                                 /api/xbin… with the signed-in person's
+                                 session; #<section> (#sign-ins,
+                                 #workspace-agent) opens one section and
+                                 follows the one shown. The surface for a
+                                 shell whose settings menu predates the
+                                 window; a shell's own sections live in
+                                 the shell. Headers, sign-in and /vendor/
+                                 as /xbin/partitions
 ANY  /api/<component-path>/<p>   → component backend (see below)
 ANY  /api/xbin/<p>              → xbind's own API (protocol.md §xbind API)
 ANY  /api/~<ticket>/<p>         → a path ticket's prefix of one tile's API

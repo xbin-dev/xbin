@@ -314,12 +314,13 @@ func (s *Server) Handler() http.Handler {
 	// theme.css as bare subresources, which carry no credentials by design.
 	handle("GET /vendor/", http.HandlerFunc(s.handleVendor))
 	handle("GET /docs/", s.authed(http.HandlerFunc(s.handleDocs)))
-	handle("GET "+PersonPagePath, s.authed(http.HandlerFunc(s.handlePersonPage)))   // the partitions page, top-level only (personpage.go)
-	handle("GET "+LimitsPagePath, s.authed(http.HandlerFunc(s.handleLimitsPage)))   // the tile limits page, likewise (limitspage.go)
-	handle("GET "+DevicesPagePath, s.authed(http.HandlerFunc(s.handleDevicesPage))) // the devices page (devicespage.go, D204)
-	handle("GET "+SystemPagePath, s.authed(http.HandlerFunc(s.handleSystemPage)))   // the system components page (systempage.go, D227)
-	handle("GET "+LLMPagePath, s.authed(http.HandlerFunc(s.handleLLMPage)))         // the LLM connector's page (llmpage.go, D226)
-	handle("GET "+AgentPagePath, s.authed(http.HandlerFunc(s.handleAgentPage)))     // the workspace agent's chrome (agentpage.go, D232)
+	handle("GET "+PersonPagePath, s.authed(http.HandlerFunc(s.handlePersonPage)))     // the partitions page, top-level only (personpage.go)
+	handle("GET "+LimitsPagePath, s.authed(http.HandlerFunc(s.handleLimitsPage)))     // the tile limits page, likewise (limitspage.go)
+	handle("GET "+DevicesPagePath, s.authed(http.HandlerFunc(s.handleDevicesPage)))   // the devices page (devicespage.go, D204)
+	handle("GET "+SystemPagePath, s.authed(http.HandlerFunc(s.handleSystemPage)))     // the system components page (systempage.go, D227)
+	handle("GET "+LLMPagePath, s.authed(http.HandlerFunc(s.handleLLMPage)))           // the LLM connector's page (llmpage.go, D226)
+	handle("GET "+AgentPagePath, s.authed(http.HandlerFunc(s.handleAgentPage)))       // the workspace agent's chrome (agentpage.go, D232)
+	handle("GET "+SettingsPagePath, s.authed(http.HandlerFunc(s.handleSettingsPage))) // the settings window as a page (settingspage.go, D341)
 
 	handle("/api/", s.authedAPI(http.HandlerFunc(s.handleAPI)))
 
