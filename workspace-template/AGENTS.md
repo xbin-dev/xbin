@@ -440,7 +440,7 @@ build errors overlay the frame with compiler output until the next good save.
 **Theme & shell.** The workspace look is Base Two (D183, D184): Concrete
 Night (dark) and Concrete Day (light), dense, square 2px corners, defined by CSS
 tokens in `/vendor/theme.css`. It follows the person's system light/dark
-setting unless they pick one in Settings → Theme (Density: Compact or
+setting unless they pick one in Settings → Appearance → Theme (Density: Compact or
 Comfortable). A page follows the person only when it opts in —
 `<html lang="en" data-bx-theme="auto">` plus the `theme.css` link; without
 the attribute it stays Night. Use the tokens and nothing else for colour,

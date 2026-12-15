@@ -82,7 +82,7 @@ if (noteInHash()) {
   readRecord().then((r) => { record = r; show(r ? 'parts' : 'showcase'); });
 }
 
-// The way on to the app, for a phone's browser inside the shell: settings → add a device there has "Open the xbin
+// The way on to the app, for a phone's browser inside the shell: settings → Devices → Add a device there has "Open the xbin
 // app on this phone" (D276). Never in the app itself, which shows this page bare, and not on a desk (D278).
 const onPhone = document.getElementById('onphone');
 if (onPhone) {
