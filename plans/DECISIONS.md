@@ -5090,6 +5090,71 @@ here: cut from the old end, never reword.
     unchanged.
   - **Not changed.** The card's head (count, time, the plan's title) and
     Open; xbin's review of a pending plan (web/bx-agent-changes.js).
+- **D338 — The base image carries the coding agents' latest versions, and
+  every claim the code makes about them was checked again on the new
+  binaries** (2026-12-15; the owner: "For builtin acp harnesses like claude
+  code -> 1. update current to latest"). Claude Code 2.1.280 → 2.1.347
+  (claude-agent-acp 0.81.1 → 0.117.1), Codex 0.156.1 → 0.177.4 (codex-acp
+  1.13.1 → 2.15.0, a major step), Gemini CLI 0.60.0 → 0.73.0, OpenCode
+  1.18.32 → 2.5.1 (a major step), node 22.23.3 → 22.24.0.
+  - **The rule kept.** A pin moves only with its claims: the catalog
+    (`sdk/acp/providers.go`), what each CLI is told of a sandbox's
+    directories (`reach.go`), the connector's environment (`connector.go`),
+    the sign-in screens (`signin.go`, `guided.go`), the credential and
+    auth-state readings, the OpenCode seeding (D306) and the agent
+    template's own readings each name the version they were read from; all
+    were run against the new image (raw ACP probes, scripted model
+    endpoints, pty captures, whole turns on a real model through the
+    connector for Codex and OpenCode — `test/llm` `TestHarnessReal`).
+  - **What the new versions changed, and what xbin does.**
+    - *A start that names no mode.* claude-agent-acp 0.117 opens a new
+      session in `auto` (a model decides its asks); 0.81 opened in
+      `default`. The SDK now sets `Provider.DefaultMode` like any other
+      mode when `Config.Mode` is empty, and keeps the mode the adapter
+      reports while it answers `set_mode` (`auto` on a model without it
+      runs as `acceptEdits`); a `Strict` start fails when that mode is not
+      `Safe`. xbind and the agent template already named a mode; any other
+      user of the SDK did not have to.
+    - *Codex's modes.* Four: `read-only` is now Codex's read-only sandbox
+      (it was its workspace-write one), `workspace-write` is new, then
+      `agent` and `agent-full-access`. The catalog lists `workspace-write`
+      as an ordinary mode (unknown, it was refused by default). Inside
+      xbin's sandbox D312 holds: its own sandbox cannot start there, its
+      full access asks nothing more, and that is where it starts.
+    - *OpenCode where only the connector may serve.* OpenCode 2.x ranks a
+      config file's `enabled_providers` / `disabled_providers` (the
+      person's, a tile's) above the inline configuration xbin gives it;
+      1.18 merged the inline one last. The environment alone no longer
+      holds the rule, so xbind reads the session once it opened: the model
+      it is on, and every model it offers, must be the connector's, or the
+      session is ended before any prompt with the model named. Reading
+      every offered model, not only the current one: another provider's
+      model in the list means that provider is enabled, and an agent
+      defined in the tile can name it without the session's model ever
+      changing.
+    - *Claude Code's sign-in words.* 2.1.347 refuses what isn't a whole
+      code in new words and no longer waits for Enter after one; a failed
+      login reads "Couldn't log in". `Signin.InvalidMore` and `FailMore`
+      carry the new wordings beside the old ones, which images a sandbox
+      still pins keep using.
+    - *OpenCode's package install.* 2.5.1 starts none of its own; D306's
+      seeding is harmless there and stays for older images.
+  - **Rejected.** Taking the tile's and the person's OpenCode configuration
+    away where only the connector may serve (`OPENCODE_DISABLE_PROJECT_CONFIG`,
+    `OPENCODE_CONFIG_DIR`): it would hold the rule by the environment
+    again, but drops the tile's own agents for everyone under such a rule;
+    the check on what the session offers holds it without that. Dropping
+    the old adapters' option ids and wordings: a sandbox pinned to an older
+    image still runs them.
+  - **Left open.** OpenCode 2.x keeps a sign-in as a row of `opencode.db`
+    beside its sessions: `LoginFiles` (its `auth.json`) no longer sees an
+    `opencode auth login`, so own-first does not count it and a copied home
+    keeps it. A person's "Always approve" has no Codex mode in a confined
+    sandbox, although `read-only` and `workspace-write` ask before every
+    edit and command there. `_auth/status_update` is interim upstream; the
+    adapters also send `auth/status_update`, which xbin ignores for now.
+    Not run: a real Claude sign-in and turn (no Anthropic-wire endpoint at
+    hand), a Gemini turn, Codex where its own sandbox works.
 - **D339 — The coding agents' versions are managed at runtime: a store of
   releases, bound read-only into every sandbox, installed and checked in
   sandboxes, switched with one click** (2026-12-15; the owner: "For builtin
