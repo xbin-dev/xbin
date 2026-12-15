@@ -16,7 +16,9 @@ device login — not in a tile terminal, whose token is the tile's).
 
 - **See what runs.** Per coding agent: the version built into the base
   image, what new sessions run (built in, or a release installed here),
-  the latest version and whether it is newer. `bx harness list`.
+  the latest version and whether an update would bring anything up to
+  date — new sessions, or only sandboxes still on an older image
+  (`olderImages`, below). `bx harness list`.
 - **Check now.** Looks every coding agent's latest version up. Opening the
   section also checks, when the last check is over 6 hours old.
   `bx harness check`.
@@ -29,7 +31,9 @@ device login — not in a tile terminal, whose token is the tile's).
   one before the current one stays, so going back is always one click).
   `bx harness use claude builtin`, `bx harness use claude r1765800000`.
 - **Auto-update.** Off by default. On, xbind checks once a day and installs
-  and switches to each new version by itself, after its check. A version
+  and switches to each new version by itself, after its check — only for
+  the coding agents the workspace shows (one switched off is still
+  checked, never installed by itself; Update still installs it). A version
   that failed is not tried again by itself (Update tries it again), and a
   failure raises one alert for the admins until one of them dismisses it.
   `bx harness auto on`, or `bx settings set harness-auto-update on`.
@@ -42,6 +46,28 @@ Each person can also hide a coding agent from what they are offered
 (their own settings, `agent/prefs`): that changes what their launchers
 show, nothing else.
 
+## Older images after an xbin upgrade
+
+Each sandbox runs, per coding agent, the newer of its own image's version
+and the release installed here. After an xbin upgrade not every sandbox
+moves to the new image: a tile sandbox (the agent template's coding
+sandboxes among them) stays on the image it was built on until it is
+reset or rebased, and a terminal does while the workspace setting base
+auto-update is off. Such a sandbox keeps getting the release when its own
+image is older; one on the new image runs that image's version when it is
+the newer one.
+
+- A release stays in force while any kept older image needs it, even when
+  the new image already carries its version: the section then says "built
+  in" for new sessions, and the release is still listed as the active one.
+  It goes back to built in by itself once no image in use needs it — the
+  boot after the last sandbox on an older image moved or went releases
+  that image.
+- When the new image already runs the latest but an older one a sandbox
+  still uses doesn't, the section offers the update for those sandboxes
+  (`updateScope: "olderImages"`, with how many images are behind in
+  `olderImages`); auto-update installs it too.
+
 ## What happens to a new version
 
 1. **It is installed in a sandbox**: over the current base image, with
@@ -50,19 +76,41 @@ show, nothing else.
    `bun` (or `npm install --prefix` where the base has no working bun)
    with every dependency's install scripts off; OpenCode's release
    tarball is checked against the sha256 digest GitHub's API gives for it.
-2. **It is checked in a sandbox with no network**: every program it holds
-   must answer `--version` with the version asked for, and the coding
-   agent's ACP adapter must answer `initialize`. A release that fails is
-   removed, and the reason is shown.
+   The package managers' caches are on disk next to the release and are
+   removed before the install ends (a cache in memory would cost a small
+   host a gigabyte); where xbind's cgroup is delegated (the installer's
+   systemd unit, `Delegate=yes`) the install is capped at 1 GiB of memory.
+2. **It is checked in a sandbox with no network**: one of the first lines
+   every program it holds answers to `--version` must hold the version
+   asked for, and the coding agent's ACP adapter must answer `initialize`.
+   A release that fails is removed, and the reason is shown.
 3. **Only then** is it the one new sessions run. Nothing in any sandbox can
    write it: every terminal, agent session, guided sign-in and tile
    sandbox sees the store read-only at `/opt/xbin/harness`, with the
    active releases first on its `PATH`.
 
-After an xbin upgrade, a release whose versions the new base image already
-carries (or newer) goes back to built in by itself. A release that is
-neither active nor the one before it is removed 72 hours after it stopped
-being used, once no running sandbox still holds it.
+A release that is neither active nor the one before it is removed 72
+hours after it stopped being used, once no running sandbox still holds
+it. Which sandboxes hold one is known while xbind runs: after a restart
+the 72 hours alone protect a release that a long-lived sandbox (a tile
+sandbox running for days) still runs — keep that in mind before two
+updates in a row followed by a restart.
+
+What to expect, measured on 2026-12-15 (each harness's latest from the
+registries, a fast machine and link; a small host takes longer, mostly
+downloading):
+
+| Coding agent | Release on disk | Install, check and switch | Install's processes, peak memory |
+|---|---|---|---|
+| Claude Code (claude-agent-acp 0.117.1, Claude Code 2.1.347) | 1.3 GiB | 3 s | 270 MiB |
+| Codex (codex-acp 2.15.0, codex 0.177.4) | 418 MiB | 2 s | 250 MiB |
+| Gemini CLI 0.73.0 | 100 MiB | 3 s | 75 MiB |
+| OpenCode 2.5.1 | 262 MiB | 3 s | 26 MiB |
+
+Disk: a release, the one before it and, for 72 hours, any retired one —
+Claude Code's two releases alone take about 2.6 GiB. While an install
+runs, its package manager's cache sits beside the release (Claude Code's:
+1.2 GiB), so allow up to twice the release's size until it ends.
 
 ## What leaves the host, and when
 

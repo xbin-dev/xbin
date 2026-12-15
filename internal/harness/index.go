@@ -278,9 +278,12 @@ func errWords(err error) string {
 
 // quoteShort quotes s for a message, cut at 40 bytes: a registry's words
 // are shown, never trusted.
-func quoteShort(s string) string {
-	if len(s) > 40 {
-		s = s[:40] + "…"
+func quoteShort(s string) string { return quoteN(s, 40) }
+
+// quoteN quotes s cut at n bytes.
+func quoteN(s string, n int) string {
+	if len(s) > n {
+		s = s[:n] + "…"
 	}
 	return fmt.Sprintf("%q", s)
 }

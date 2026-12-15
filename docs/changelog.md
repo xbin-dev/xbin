@@ -46,10 +46,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   session), the `harnesses` event and the alert kind `harness-update`. The
   workspace setting `harnessAutoUpdate` (default off; `bx settings set
   harness-auto-update on`, `bx harness auto on`) checks daily and installs
-  by itself; off, nothing is looked up on xbind's own schedule. Every
-  terminal, agent session, guided sign-in and tile sandbox sees the store
-  read-only at `/opt/xbin/harness`, the active releases first on its
-  `PATH` (a tile sandbox definition's own `PATH` still wins). `bx harness
+  by itself (the coding agents the workspace shows); off, nothing is
+  looked up on xbind's own schedule. Every terminal, agent session, guided
+  sign-in and tile sandbox sees the store read-only at `/opt/xbin/harness`;
+  each runs, per coding agent, the newer of its own image's version and
+  the active release — the release first on its `PATH` unless its image
+  carries it (a tile sandbox definition's own `PATH` still wins) — so a
+  sandbox still on an older image after an upgrade keeps the release. Each
+  harness of the view says `olderImages` and `updateScope` ("" | "all" |
+  "olderImages"); `active` describes the current image. `bx harness
   list | check | update <id> | use <id> <release> | auto on|off`. Config:
   `XBIN_HARNESS_DIR` (`--harness-dir`; the installer sets
   `$PREFIX/harnesses`), `XBIN_HARNESS_NPM_REGISTRY`,

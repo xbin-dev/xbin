@@ -112,7 +112,7 @@ func (c Confined) Start(spec acp.Signin, life time.Duration) (acp.GuidedExec, er
 	}
 	var hm harness.Mount // (the zero Mount: nothing to bind, nothing held)
 	if c.testBin == "" && confine.Isolated() {
-		if hm = c.Harness.Mount(); hm.Has() {
+		if hm = c.Harness.Mount(""); hm.Has() { // the current image: what the sign-in runs on
 			cmd.Binds = append(cmd.Binds, hm.Bind)
 			path = hm.PATH()
 		}

@@ -17,7 +17,9 @@ package isolated
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -266,4 +268,132 @@ func hsTurn(t *testing.T, d *xbindtest.Daemon, f *xbindtest.SessionFollow, id, p
 		return false, said.String()
 	})
 	return said.String()
+}
+
+// TestHarnessStorePinnedSandbox: a tile sandbox pinned to an older image
+// keeps the release across an xbin upgrade whose image carries the
+// release's version (D339, amended): the release isn't retired while that
+// image is kept, the pinned sandbox still runs it, a sandbox made on the
+// new image runs that image's own, and the view describes the new image
+// (built in). Once nothing pins the old image the next boot releases it,
+// and the release retires.
+func TestHarnessStorePinnedSandbox(t *testing.T) {
+	a := xbindtest.Require(t)
+	if xbindtest.Remote() {
+		t.Skip("needs a daemon built with -tags harnessfixture")
+	}
+	a = a.WithHarnessFixture(t)
+	fakeacp := filepath.Join(t.TempDir(), "fakeacp")
+	if err := prebuilt.Build(a.Repo, fakeacp, "./hack/fakeacp", true); err != nil {
+		t.Fatalf("building hack/fakeacp: %v", err)
+	}
+	fixture := t.TempDir()
+	hsFixture(t, fixture, "1.2.3", "1.2.3", fakeacp)
+	root := xbindtest.TempRoot(t)
+	rootfs := filepath.Join(root, "rootfs")
+	a.CopyRootfs(t, rootfs, "hs-a") // an image from before the manifest: it carries nothing
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, Rootfs: rootfs,
+		Env: []string{"XBIN_HARNESS_FIXTURE=" + fixture, "XBIN_AGENT_FAKE=fakeacp"}})
+	importManager(t, d)
+	owner, _ := managers(t, d)
+	fake := func() hsHarness {
+		t.Helper()
+		var v struct{ Harnesses []hsHarness }
+		d.Must(t, "GET", "/api/xbin/agent/harnesses", nil, 200).Decode(t, &v)
+		for _, h := range v.Harnesses {
+			if h.ID == "fake" {
+				return h
+			}
+		}
+		t.Fatal("no fake harness")
+		return hsHarness{}
+	}
+	runIn := func(name, cmd string) string {
+		t.Helper()
+		res := owner.run(t, name, cmd)
+		return res.Stdout.Head + res.Stdout.Tail
+	}
+
+	owner.create(t, "pin", "namespace", "")
+	d.Must(t, "POST", "/api/xbin/agent/harnesses/fake/update", nil, 202)
+	xbindtest.Eventually(t, 4*time.Minute, "the install", func() (bool, string) { h := fake(); return h.Active.Source == "managed", h.State + " " + h.Error })
+	rel := fake().Active.Release
+	bin := "/opt/xbin/harness/fake/" + rel + "/bin"
+	if out := runIn("pin", "command -v fakeacp || echo NONE-ON-PATH"); !strings.Contains(out, bin+"/fakeacp") {
+		t.Fatalf("the sandbox on the old image before the upgrade:\n%s", out)
+	}
+	owner.must(t, "POST", "/sandboxes/pin/stop", nil, 200, nil)
+
+	// the upgrade: the old image is preserved beside the new one, which
+	// says it carries fakeacp 1.2.3 (hard links of it, stamped anew)
+	d.Stop(t)
+	old := rootfs + "-hs-a"
+	if err := os.Rename(rootfs, old); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("cp", "-al", old, rootfs).CombinedOutput(); err != nil {
+		t.Fatalf("the new image: %v %s", err, out)
+	}
+	for p, body := range map[string]string{"etc/xbin-base-version": "hs-b\n", "etc/xbin-harness-versions": "fakeacp 1.2.3\n"} {
+		_ = os.Remove(filepath.Join(rootfs, p)) // (a hard link: never written through)
+		if err := os.WriteFile(filepath.Join(rootfs, p), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.Restart(t)
+	waitManager(t, d)
+	if _, err := os.Stat(old); err != nil {
+		t.Fatalf("the old image a sandbox pins was released: %v", err)
+	}
+	h := fake()
+	if h.Active.Source != "builtin" || h.Active.Packages[0].Version != "1.2.3" || h.OlderImages != 0 || h.UpdateScope != "" || h.Update ||
+		len(h.Releases) != 1 || !h.Releases[0].Active {
+		t.Fatalf("after the upgrade (kept for the old image, built in for the new): %+v", h)
+	}
+	// the pinned sandbox, started again, is still on the old image and runs the release
+	var in sandboxInfo
+	owner.must(t, "POST", "/sandboxes/pin/start", nil, 200, &in)
+	if in.Base.Version != "hs-a" {
+		t.Fatalf("the pinned sandbox's base: %+v", in.Base)
+	}
+	if out := runIn("pin", "command -v fakeacp || echo NONE-ON-PATH; fakeacp --version"); !strings.Contains(out, bin+"/fakeacp") || !strings.Contains(out, "fakeacp 1.2.3") {
+		t.Fatalf("the pinned sandbox lost the release:\n%s", out)
+	}
+	// one made on the new image runs that image's own (which holds no fakeacp: the release isn't on its PATH)
+	if fresh := owner.create(t, "fresh", "namespace", ""); fresh.Base.Version != "hs-b" {
+		t.Fatalf("a new sandbox's base: %+v", fresh.Base)
+	}
+	if out := runIn("fresh", "command -v fakeacp || echo NONE-ON-PATH; ls /opt/xbin/harness/fake"); !strings.Contains(out, "NONE-ON-PATH") || !strings.Contains(out, rel) {
+		t.Fatalf("the sandbox on the new image:\n%s", out)
+	}
+
+	// nothing pins the old image any more: the next boot releases it, and the release retires
+	owner.must(t, "DELETE", "/sandboxes/pin", nil, 204, nil)
+	d.Restart(t)
+	waitManager(t, d)
+	xbindtest.Eventually(t, time.Minute, "the old image released, the release retired", func() (bool, string) {
+		_, err := os.Stat(filepath.Join(old, "etc", "xbin-base-version")) // (a base without its stamp is no base: layers.Kept)
+		h := fake()
+		return os.IsNotExist(err) && len(h.Releases) == 1 && h.Releases[0].Previous && !h.Releases[0].Active, fmt.Sprint(err, h)
+	})
+	if _, err := os.Stat(old); err == nil {
+		out, _ := exec.Command("sh", "-c", "du -sh "+old+"; find "+old+" -mindepth 1 -maxdepth 2 | head -5").CombinedOutput()
+		t.Logf("what the boot's GC left of the old image (os.RemoveAll in layers.GC):\n%s", out)
+	}
+}
+
+// hsHarness is one harness of GET /agent/harnesses as these tests read it.
+type hsHarness struct {
+	ID, State, Error string
+	Update           bool
+	UpdateScope      string
+	OlderImages      int
+	Active           struct {
+		Source, Release string
+		Packages        []struct{ Name, Version string }
+	}
+	Releases []struct {
+		ID               string
+		Active, Previous bool
+	}
 }

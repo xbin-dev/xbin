@@ -11,6 +11,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/broker"
 	"github.com/xbin-dev/xbin/internal/events"
@@ -48,6 +49,9 @@ func (st *State) stepHarnesses() error {
 			return !listed || slices.Contains(ids, id)
 		},
 	})
+	if st.Run != nil && st.Run.Cgroup != nil && st.Run.Cgroup.Enabled() {
+		st.harness.SetCgroup(st.Run.Cgroup) // each install in a capped leaf of xbind's delegated cgroup
+	}
 	if st.harness.Available() && st.Term != nil {
 		st.Term.Harness = st.harness.Mount
 	}
@@ -83,14 +87,29 @@ func (st *State) setupHarness(srv *server.Server) {
 	ctx, cancel := context.WithCancel(context.Background())
 	st.stopHarnessKick = cancel
 	go func() {
+		wait := time.Second
 		for ctx.Err() == nil {
 			ch, unsub := st.Hub.Subscribe(func(e events.Event) bool { return e.Type == "workspace-settings" })
 			stop := context.AfterFunc(ctx, unsub)
+			got := 0
 			for range ch {
 				svc.Kick()
+				got++
 			}
 			stop()
-			unsub() // (a subscriber that fell behind was dropped: subscribe again)
+			unsub()
+			// the hub dropped this subscriber (it fell behind) or closed it:
+			// subscribe again, after a pause that grows while subscribing
+			// gets nothing (a channel closed at once can't make it spin)
+			if got > 0 {
+				wait = time.Second
+			} else if wait < time.Minute {
+				wait *= 2
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(wait):
+			}
 		}
 	}()
 }

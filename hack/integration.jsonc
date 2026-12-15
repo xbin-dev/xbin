@@ -84,8 +84,9 @@
     { "name": "confine", "pkg": "./internal/confine/", "overhead": 3 },
     // the coding agents' releases (D339): a fixture release installed and
     // checked in real sandboxes (the bx probe, the scripted agent), no
-    // network; skip without .rootfs/userns
-    { "name": "harness", "pkg": "./internal/harness/", "overhead": 3, "inputs": ["./cmd/bx", "./hack/fakeacp"] },
+    // network, the install in a capped cgroup leaf in the delegated scope;
+    // skip without .rootfs/userns
+    { "name": "harness", "pkg": "./internal/harness/", "delegated": true, "overhead": 3, "inputs": ["./cmd/bx", "./hack/fakeacp"] },
     // previews (D234, docs/protocol/preview.md): Chromium in a confined
     // sandbox with an empty netns (internal/preview), and the route end to
     // end on isolated xbinds with auth — the three asset modes, an https

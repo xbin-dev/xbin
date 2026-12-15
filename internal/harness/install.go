@@ -8,9 +8,11 @@ package harness
 // base's bun, as the image build does (npm install --prefix where the base
 // has no working bun), dependency install scripts off; a GitHub release:
 // its tarball, its sha256 checked against the API's digest when it gave
-// one; a fixture (tests): its directory copied. Bounded: 15 minutes, a tmpfs
-// sized for the caches (which stay in it, out of the release), 256 KiB of
-// output, and 2 GiB for the release, measured after. The shell scripts are
+// one; a fixture (tests): its directory copied. Bounded: 15 minutes, the
+// package managers' caches on disk inside the release and removed by the
+// script (a small tmpfs: what a tmpfs holds is RAM), a memory cap where
+// xbind's cgroup is delegated (installCap), 256 KiB of output, and 2 GiB
+// for the release, measured after. The shell scripts are
 // constant: the packages travel as arguments, everything else as
 // environment variables.
 
@@ -18,10 +20,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 )
@@ -33,33 +37,69 @@ const MountPoint = "/opt/xbin/harness"
 // The install's bounds.
 const (
 	installTimeout = 15 * time.Minute
-	installTmpfs   = 3 << 30 // the package managers' caches
+	installTmpfs   = 64 << 20 // /tmp and the root's scratch: the caches are on disk, in the release (removed after)
 	installOutput  = 256 << 10
 	maxRelease     = 2 << 30
+	// installMem is an install's memory cap where xbind's cgroup is
+	// delegated: measured 2026-12-15, the processes of claude's install peak
+	// at 267 MiB together (codex 251, gemini 74, opencode 26), and the page
+	// cache of what they write is reclaimed at the cap — about 4× the peak.
+	installMem  = 1 << 30
+	installPids = 1024
 )
+
+// Cgroup is xbind's delegated cgroup as an install uses it (the runner's
+// *cgroup.Manager): a leaf of its own, the sandbox started straight into it
+// (confine.Cmd.Cgroup), with a memory cap and no memory.high (D306: over
+// it the kernel throttles and never kills).
+type Cgroup interface {
+	Prepare(name string, l cgroup.Limits) (*os.File, string, error)
+	Kill(name string) error
+	Remove(name string)
+	OOMKills(name string) int64
+}
 
 // npmScript installs "$@" (name@version each) into $XBIN_RELEASE: bun when
 // the base has one that runs, else npm. Neither runs a dependency's
-// install scripts.
+// install scripts. The package managers' caches are on disk inside the
+// release (the same filesystem: bun links from its cache instead of
+// copying) and are removed before the script ends, whatever the install
+// answered: an install keeps no gigabyte in a tmpfs, that is RAM.
 const npmScript = `set -eu
 export PATH="$XBIN_PATH"
+cache="$XBIN_RELEASE/.xbin-cache"
+export BUN_INSTALL_CACHE_DIR="$cache/bun" npm_config_cache="$cache/npm" TMPDIR="$cache/tmp"
+mkdir -p "$TMPDIR"
+rc=0
 if bun --version >/dev/null 2>&1; then
-  exec bun add -g --ignore-scripts --no-progress "$@"
+  bun add -g --ignore-scripts --no-progress "$@" || rc=$?
+else
+  npm install -g --prefix "$XBIN_RELEASE" --ignore-scripts --no-audit --no-fund --loglevel=error "$@" || rc=$?
 fi
-exec npm install -g --prefix "$XBIN_RELEASE" --ignore-scripts --no-audit --no-fund --loglevel=error "$@"`
+rm -rf "$cache"
+exit $rc`
 
-// githubScript downloads $XBIN_URL, checks it against $XBIN_SHA256 when
-// set, and takes $XBIN_BIN from the tarball's top into $XBIN_RELEASE/bin.
+// githubScript downloads $XBIN_URL into the release's own cache directory
+// (on disk, removed before the script ends), checks it against
+// $XBIN_SHA256 when set, and takes $XBIN_BIN from the tarball's top into
+// $XBIN_RELEASE/bin. No redirect may leave https.
 const githubScript = `set -eu
 export PATH="$XBIN_PATH"
-curl -fsSL --proto '=https' --max-filesize 1073741824 --retry 2 -o /tmp/xbin-asset.tgz "$XBIN_URL"
-if [ -n "$XBIN_SHA256" ]; then
-  got=$(sha256sum /tmp/xbin-asset.tgz | cut -d ' ' -f 1)
-  [ "$got" = "$XBIN_SHA256" ] || { echo "the download's sha256 is $got, not the release's $XBIN_SHA256" >&2; exit 1; }
-fi
-mkdir -p "$XBIN_RELEASE/bin"
-tar -xzf /tmp/xbin-asset.tgz -C "$XBIN_RELEASE/bin" -- "$XBIN_BIN"
-chmod 755 "$XBIN_RELEASE/bin/$XBIN_BIN"`
+cache="$XBIN_RELEASE/.xbin-cache"
+mkdir -p "$cache"
+rc=0
+(
+  curl -fsSL --proto '=https' --proto-redir '=https' --max-filesize 1073741824 --retry 2 -o "$cache/asset.tgz" "$XBIN_URL"
+  if [ -n "$XBIN_SHA256" ]; then
+    got=$(sha256sum "$cache/asset.tgz" | cut -d ' ' -f 1)
+    [ "$got" = "$XBIN_SHA256" ] || { echo "the download's sha256 is $got, not the release's $XBIN_SHA256" >&2; exit 1; }
+  fi
+  mkdir -p "$XBIN_RELEASE/bin"
+  tar -xzf "$cache/asset.tgz" -C "$XBIN_RELEASE/bin" -- "$XBIN_BIN"
+  chmod 755 "$XBIN_RELEASE/bin/$XBIN_BIN"
+) || rc=$?
+rm -rf "$cache"
+exit $rc`
 
 // dirScript copies a fixture's directory into the release (tests only).
 const dirScript = `set -eu
@@ -133,8 +173,7 @@ func (s *Service) installInto(ctx context.Context, j job) error {
 		}
 	}
 	if len(npm) > 0 {
-		env := []string{"BUN_INSTALL=" + inSandbox(j.h.ID, j.rel), "BUN_INSTALL_CACHE_DIR=/tmp/xbin-bun-cache",
-			"npm_config_cache=/tmp/xbin-npm-cache"}
+		env := []string{"BUN_INSTALL=" + inSandbox(j.h.ID, j.rel)}
 		if s.index.NPM != "" { // a mirror (XBIN_HARNESS_NPM_REGISTRY): both installers use it
 			env = append(env, "BUN_CONFIG_REGISTRY="+s.index.NPM, "npm_config_registry="+s.index.NPM)
 		}
@@ -160,6 +199,28 @@ func (s *Service) run(ctx context.Context, j job, argv []string, binds []sandbox
 		MaxOutput:  installOutput,
 		Truncate:   true, // the exit status is the answer; what it printed is only shown
 		TmpfsBytes: installTmpfs,
+	}
+	if s.cg != nil {
+		dir, leaf, err := s.cg.Prepare("harness-"+j.h.ID+"-"+j.rel, cgroup.Limits{MemMax: installMem, MemHigh: -1, PidsMax: installPids})
+		if err != nil {
+			return fmt.Errorf("its memory cap: %w", err)
+		}
+		if dir != nil { // (nil: the cgroup isn't delegated after all — no cap)
+			c.Cgroup = dir
+			defer func() {
+				_ = dir.Close()
+				_ = s.cg.Kill(leaf)
+				s.cg.Remove(leaf)
+			}()
+			_, err := s.runner(ctx, c)
+			if err != nil && s.cg.OOMKills(leaf) > 0 {
+				return fmt.Errorf("it needed more than its %s of memory after %s (the kernel ended it)", sizeWords(installMem), roundDur(time.Since(start)))
+			}
+			if err != nil {
+				return stepError(err, time.Since(start))
+			}
+			return nil
+		}
 	}
 	_, err := s.runner(ctx, c)
 	if err != nil {

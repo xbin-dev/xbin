@@ -28,24 +28,34 @@ func TestProbe(t *testing.T) {
 	script(t, dir, "tool", `[ "$1" = --version ] && echo "tool 1.2.3 (Tool)" && exit 0; exit 9`)
 	script(t, dir, "chatty", `printf '\n\n\033[1mchatty\033[0m 4.5.6\nmore\n'; head -c 100000 /dev/zero | tr '\0' x`)
 	script(t, dir, "broken", `echo "boom" >&2; exit 3`)
+	script(t, dir, "colours", `printf '\033[1mopencode\033[0m \033[2mv\033[0m\033[1m2.5.1\033[0m\n'`)
+	script(t, dir, "warns", `echo "WARNING: proceeding, even though we could not write the config" >&2; echo "warns-cli 9.8.7"`)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	script(t, dir, "agent", `exec "`+exe+`" `+acptest.AdapterArg+` "$@"`)
-	r := Run(context.Background(), Spec{BinDir: dir, Bins: []string{"tool", "chatty", "broken", "missing", "../tool"}, Adapter: []string{"agent", "--steer"}})
+	r := Run(context.Background(), Spec{BinDir: dir, Bins: []string{"tool", "chatty", "broken", "warns", "missing", "../tool", "colours"}, Adapter: []string{"agent", "--steer"}})
 	want := []Bin{
-		{Name: "tool", Said: "tool 1.2.3 (Tool)"},
-		{Name: "chatty", Said: "[1mchatty[0m 4.5.6"},
-		{Name: "broken", Said: "boom", Error: "exit status 3"},
+		{Name: "tool", Said: "tool 1.2.3 (Tool)", Lines: []string{"tool 1.2.3 (Tool)"}},
+		{Name: "chatty", Said: "chatty 4.5.6"},
+		{Name: "broken", Said: "boom", Lines: []string{"boom"}, Error: "exit status 3"},
+		{Name: "warns", Said: "WARNING: proceeding, even though we could not write the config", Lines: []string{"WARNING: proceeding, even though we could not write the config", "warns-cli 9.8.7"}},
 	}
 	for i, w := range want {
-		if r.Bins[i] != w {
-			t.Errorf("bin %d: %+v, want %+v", i, r.Bins[i], w)
+		g := r.Bins[i]
+		if g.Name != w.Name || g.Said != w.Said || g.Error != w.Error || (w.Lines != nil && strings.Join(g.Lines, "|") != strings.Join(w.Lines, "|")) {
+			t.Errorf("bin %d: %+v, want %+v", i, g, w)
 		}
 	}
-	if r.Bins[3].Error == "" || r.Bins[4].Error == "" || !strings.Contains(r.Bins[4].Error, "not a program name") {
-		t.Errorf("missing and ../: %+v %+v", r.Bins[3], r.Bins[4])
+	if r.Bins[6].Said != "opencode v2.5.1" {
+		t.Errorf("colours: %q", r.Bins[6].Said)
+	}
+	if len(r.Bins[1].Lines) != 3 || len(r.Bins[1].Lines[2]) != maxSaid { // chatty: its lines, each bounded
+		t.Errorf("chatty's lines: %q", r.Bins[1].Lines)
+	}
+	if r.Bins[4].Error == "" || r.Bins[5].Error == "" || !strings.Contains(r.Bins[5].Error, "not a program name") {
+		t.Errorf("missing and ../: %+v %+v", r.Bins[4], r.Bins[5])
 	}
 	if r.Protocol != 1 || r.Agent == nil || r.Agent.Name != "fakeacp" || r.Error != "" {
 		t.Fatalf("initialize: %+v", r)

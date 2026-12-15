@@ -220,6 +220,20 @@ func TestProvidersVersionAndHidden(t *testing.T) {
 	if rows[2]["id"] != "gemini" || rows[2]["hidden"] != true || rows[0]["hidden"] != nil {
 		t.Fatalf("hidden: %v / %v", rows[2], rows[0])
 	}
+	// the tile window's launcher and the Agent tab (web/frame-launcher.js,
+	// web/bx-agent.js) call it with the page's own fetch from the shell —
+	// the person's session cookie, as for GET /agent/prefs — and with
+	// ?cwd=<tile>&all=1: they get hidden too
+	s.Term.TileAt = func(rel string) (string, bool) { return "apps/x", rel == "apps/x" }
+	rows = get(withCookie("GET", "/api/xbin/agent/providers?cwd=apps/x&all=1", "", bob))
+	if len(rows) < 3 || rows[2]["id"] != "gemini" || rows[2]["hidden"] != true {
+		t.Fatalf("the launcher's call: %v", rows)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, withCookie("GET", "/api/xbin/agent/prefs", "", bob))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"hidden":true`) {
+		t.Fatalf("the same credential's prefs: %d %s", w.Code, w.Body.String())
+	}
 	// not for his terminal's token, nor anyone else
 	r := httptest.NewRequest("GET", "/api/xbin/agent/providers", nil)
 	r.Header.Set("Authorization", "Bearer "+s.Auth.MintTerminal("apps/x", "bob"))
