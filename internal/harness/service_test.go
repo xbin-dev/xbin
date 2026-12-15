@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 )
@@ -509,5 +510,53 @@ func TestCheckNeedsTheReleasesAdapter(t *testing.T) {
 	r.update("fake")
 	if h := r.harness("fake"); h.State != "failed" || !strings.Contains(h.Error, "runs /abs/fakeacp, which this release doesn't hold") {
 		t.Fatalf("%+v", h)
+	}
+}
+
+// fakeCgroup is a delegated cgroup that records its leaves.
+type fakeCgroup struct {
+	dir              string
+	prepared, killed []string
+	removed          []string
+	limits           []cgroup.Limits
+	oom              int64
+}
+
+func (f *fakeCgroup) Prepare(name string, l cgroup.Limits) (*os.File, string, error) {
+	f.prepared, f.limits = append(f.prepared, name), append(f.limits, l)
+	d, err := os.Open(f.dir)
+	return d, name, err
+}
+func (f *fakeCgroup) Kill(name string) error     { f.killed = append(f.killed, name); return nil }
+func (f *fakeCgroup) Remove(name string)         { f.removed = append(f.removed, name) }
+func (f *fakeCgroup) OOMKills(name string) int64 { return f.oom }
+
+// An install runs in a capped leaf of its own where xbind's cgroup is
+// delegated (memory.max, no memory.high), the leaf gone after; one the
+// kernel ended at the cap says so.
+func TestInstallMemoryCap(t *testing.T) {
+	r := newRig(t)
+	cg := &fakeCgroup{dir: t.TempDir()}
+	r.s.SetCgroup(cg)
+	r.start()
+	r.update("fake")
+	rel := r.harness("fake").Active.Release
+	inst := r.runsWith(dirScript)
+	if len(cg.prepared) != 1 || cg.prepared[0] != "harness-fake-"+rel || cg.limits[0].MemMax != installMem || cg.limits[0].MemHigh != -1 ||
+		cg.limits[0].PidsMax != installPids || len(inst) != 1 || inst[0].Cgroup == nil {
+		t.Fatalf("the cap: %+v %+v (cmd cgroup %v)", cg.prepared, cg.limits, len(inst) == 1 && inst[0].Cgroup != nil)
+	}
+	if len(cg.killed) != 1 || len(cg.removed) != 1 {
+		t.Fatalf("the leaf after: killed %v removed %v", cg.killed, cg.removed)
+	}
+	if c := r.runsWith("__harness-probe"); len(c) != 1 || c[0].Cgroup != nil {
+		t.Fatal("the check ran in the install's leaf")
+	}
+	cg.oom = 1
+	r.installErr = &confine.ExitError{Code: 137}
+	r.setVersion("1.2.4")
+	r.update("fake")
+	if h := r.harness("fake"); h.State != "failed" || !strings.Contains(h.Error, "it needed more than its 1.0 GiB of memory") {
+		t.Fatalf("an install ended at the cap: %+v", h)
 	}
 }

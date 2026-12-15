@@ -49,6 +49,9 @@ func (st *State) stepHarnesses() error {
 			return !listed || slices.Contains(ids, id)
 		},
 	})
+	if st.Run != nil && st.Run.Cgroup != nil && st.Run.Cgroup.Enabled() {
+		st.harness.SetCgroup(st.Run.Cgroup) // each install in a capped leaf of xbind's delegated cgroup
+	}
 	if st.harness.Available() && st.Term != nil {
 		st.Term.Harness = st.harness.Mount
 	}

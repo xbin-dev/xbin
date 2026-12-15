@@ -56,6 +56,9 @@ type Config struct {
 	// and the adapter a release's check starts.
 	Provider func(id string) (agent.Provider, bool)
 	Now      func() time.Time
+	// Cgroup is xbind's delegated cgroup (nil: none): each install runs in
+	// a leaf of its own, capped (install.go).
+	Cgroup Cgroup
 
 	// cat replaces the catalog: this package's tests only (never a setting).
 	cat []Harness
@@ -70,6 +73,7 @@ type Service struct {
 	provider        func(id string) (agent.Provider, bool)
 	autoUpdate      func() bool
 	shown           func(id string) bool
+	cg              Cgroup
 	changedHook     func()
 	unavailable     string // "" available
 
@@ -105,7 +109,7 @@ type Service struct {
 // New is the service cfg describes; Start begins its work.
 func New(cfg Config) *Service {
 	s := &Service{dir: filepath.Clean(cfg.Dir), bx: cfg.Bx, rootfs: cfg.Rootfs, cat: Catalog(), index: cfg.Index,
-		now: cfg.Now, provider: cfg.Provider, autoUpdate: cfg.AutoUpdate, shown: cfg.Shown, changedHook: cfg.Changed,
+		now: cfg.Now, provider: cfg.Provider, autoUpdate: cfg.AutoUpdate, shown: cfg.Shown, changedHook: cfg.Changed, cg: cfg.Cgroup,
 		runner: confine.Run, kick: make(chan struct{}, 1), booted: make(chan struct{}), kept: layers.Kept}
 	if cfg.cat != nil {
 		s.cat = cfg.cat
@@ -800,4 +804,12 @@ func (s *Service) SetChanged(f func()) {
 	s.mu.Lock()
 	s.changedHook = f
 	s.mu.Unlock()
+}
+
+// SetCgroup gives the installs their memory cap (boot: xbind's delegated
+// cgroup, when it is enabled). Before Start.
+func (s *Service) SetCgroup(cg Cgroup) {
+	if s != nil {
+		s.cg = cg
+	}
 }

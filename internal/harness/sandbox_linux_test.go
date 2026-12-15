@@ -9,6 +9,7 @@ package harness
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/agent"
+	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 )
@@ -129,6 +131,10 @@ func TestSandboxedInstallAndCheck(t *testing.T) {
 	if !s.Available() {
 		t.Fatal(s.View().Reason)
 	}
+	if cg := cgroup.New(); cg.Enabled() { // in a delegated scope (make integration's DELEGATE): the installs' real cap
+		s.SetCgroup(cg)
+		t.Log("installs run in a capped cgroup leaf")
+	}
 	wait := func() HarnessView {
 		t.Helper()
 		deadline := time.Now().Add(3 * time.Minute)
@@ -200,5 +206,83 @@ done; id -u`
 	}
 	if ents, _ := os.ReadDir(filepath.Join(store, "staging")); len(ents) != 0 {
 		t.Fatalf("staging left: %v", ents)
+	}
+}
+
+// measureScript wraps an install script: a sampler beside it records, every
+// 200 ms, the largest /tmp (the tmpfs), cache directory, summed VmRSS of
+// every process in the sandbox and the largest single process's VmRSS
+// (KiB), and prints them to stderr at the end.
+const measureScript = `( mt=0; mc=0; mr=0; mx=0
+  while :; do
+    t=$(du -sk /tmp 2>/dev/null | cut -f1); [ "${t:-0}" -gt "$mt" ] && mt=$t
+    c=$(du -sk "$XBIN_RELEASE/.xbin-cache" 2>/dev/null | cut -f1); [ "${c:-0}" -gt "$mc" ] && mc=$c
+    r=$(awk '/^VmRSS/{s+=$2; if($2>m)m=$2} END{print s+0, m+0}' /proc/[0-9]*/status 2>/dev/null)
+    set -- $r
+    [ "${1:-0}" -gt "$mr" ] && mr=$1; [ "${2:-0}" -gt "$mx" ] && mx=$2
+    echo "PEAK tmp=$mt cache=$mc rss=$mr maxproc=$mx" > /tmp/.xbin-peak
+    sleep 0.2
+  done ) &
+s=$!
+rc=0; sh -c "$XBIN_ORIG" harness-install "$@" || rc=$?
+kill $s 2>/dev/null; wait $s 2>/dev/null; cat /tmp/.xbin-peak >&2; exit $rc`
+
+// TestInstallCostLive (XBIN_HARNESS_LIVE=1: the real registries) measures
+// each harness's install as the service runs it — time, the release's size,
+// and the peaks measureScript samples — and removes what it made.
+func TestInstallCostLive(t *testing.T) {
+	if os.Getenv("XBIN_HARNESS_LIVE") != "1" {
+		t.Skip("talks to the real npm registry and GitHub: set XBIN_HARNESS_LIVE=1")
+	}
+	rootfs := sandboxRootfs(t)
+	confine.Configure(rootfs)
+	t.Cleanup(func() { confine.Configure("") })
+	store := filepath.Join(t.TempDir(), "harness")
+	s := New(Config{Dir: store, Rootfs: rootfs, Bx: "/nonexistent/bx", Isolated: true})
+	t.Cleanup(s.Close)
+	if cg := cgroup.New(); cg.Enabled() { // run it in a delegated scope to install under the real cap
+		s.SetCgroup(cg)
+		t.Logf("installs run in a cgroup leaf capped at %s", sizeWords(installMem))
+	}
+	var peaks string
+	s.runner = func(ctx context.Context, c confine.Cmd) (confine.Result, error) {
+		if len(c.Argv) > 2 && c.Argv[0] == "sh" {
+			c.Env = append(c.Env, "XBIN_ORIG="+c.Argv[2])
+			c.Argv = append([]string{"sh", "-c", measureScript}, c.Argv[3:]...)
+		}
+		res, err := confine.Run(ctx, c)
+		for _, l := range strings.Split(string(res.Stderr), "\n") {
+			if strings.HasPrefix(l, "PEAK ") {
+				peaks = l
+			}
+		}
+		if err != nil {
+			var ee *confine.ExitError
+			if errors.As(err, &ee) {
+				t.Logf("stderr: %s", tail(ee.Stderr))
+			}
+		}
+		return res, err
+	}
+	for _, h := range s.cat {
+		found, err := s.index.latest(context.Background(), h)
+		if err != nil {
+			t.Fatalf("%s: %v", h.ID, err)
+		}
+		s.mu.Lock()
+		j := s.newJob(h, found, false)
+		s.mu.Unlock()
+		if err := os.MkdirAll(s.stagingDir(h.ID, j.rel), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		peaks = ""
+		start := time.Now()
+		err = s.installInto(context.Background(), j)
+		took := time.Since(start)
+		size, _ := confine.DiskUsage(context.Background(), s.stagingDir(h.ID, j.rel))
+		t.Logf("%s (%s): install %s, err %v, release %s, %s", h.ID, j.words(), took.Round(100*time.Millisecond), err, sizeWords(size), peaks)
+		if err := confine.RemoveAll(context.Background(), s.stagingDir(h.ID, j.rel)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
