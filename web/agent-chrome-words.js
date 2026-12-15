@@ -23,7 +23,10 @@ import { waitWhat } from './agent-result-words.js';
 
 /** The design's recommendations, where the owner has not decided otherwise. */
 export const CHOICES = Object.freeze({
-  dockWidth: 480, dockMin: 432, dockMax: 720, // the dock: default, and how far it resizes (px); 400 and 360 before D305's wider type
+  // the dock (px): where it starts for a person who never set a width — about a third of the window, between dockWidth
+  // and dockWide (dockStart) — and how far it resizes. 480 to start and 720 at most until 2026-12-15 (the owner: "default
+  // workspace-agent width is not really wide enough, also the max width is quite limited"); 400 and 360 before D305's wider type
+  dockWidth: 480, dockWide: 720, dockShare: 0.36, dockMin: 432, dockMax: 1200,
   narrow: 640,                                // under this the dock is the whole page
   armMs: 600,                                 // Allow is not armed before this long after the sheet is shown
   duration: Object.freeze({ call: 'always', tile: 'hour', tool: 'always' }), // a standing choice's default duration (Q5)
@@ -975,7 +978,18 @@ export { sessionModes, notOffered, MODE_DEFAULT } from './agent-prefs.js';
 
 export { DRAFT_MAX, DRAFT_FROM, plainDraft, handoffLink, pageMessage, SIGNINS_MESSAGE, PAGE_VIEWS, contextMessage, WAITS_MAX, dockedMessage } from './agent-page-words.js';
 
-/** clampDock(w, viewport): the dock's width — within its bounds, the whole page when the viewport is narrow. */
+/**
+ * dockStart(viewport): the dock's width for a person who never set one —
+ * dockShare of the window, no narrower than dockWidth and no wider than
+ * dockWide (a wide screen gets the room a plan's table and a long answer
+ * read well in; a laptop keeps its canvas).
+ */
+export function dockStart(viewport) {
+  const v = Number(viewport) || 0;
+  return clampDock(v ? Math.max(CHOICES.dockWidth, Math.min(CHOICES.dockWide, Math.round(v * CHOICES.dockShare))) : CHOICES.dockWidth, viewport);
+}
+
+/** clampDock(w, viewport): the dock's width — within its bounds (and leaving the canvas 240 px), the whole page when the viewport is narrow. */
 export function clampDock(w, viewport) {
   if (viewport && viewport < CHOICES.narrow) return viewport;
   const n = Math.round(Number(w) || CHOICES.dockWidth);

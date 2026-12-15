@@ -1,7 +1,8 @@
 /**
  * bx-agent-dock.js — <bx-agent-dock>, xbin's own chrome around a person's
  * workspace agent (/vendor/bx-agent-dock.js, D232): a side panel beside the
- * canvas (432–720 px, 480 to start, its width remembered per person; the
+ * canvas (432–1200 px; to start, about a third of the window between 480
+ * and 720; its width remembered per person; the
  * whole page when the window is narrow, and on /xbin/agent), with
  *
  *   - a header xbin draws: the title, Waiting for you with its count (the one
@@ -58,7 +59,7 @@ import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore, call } from '/vendor/agent-chrome-store.js';
 import { infoFor, refreshFrameInfo, frameSource, SANDBOX } from '/vendor/frame-info.js';
-import { CHOICES, DRAFT_FROM, SIGNINS_MESSAGE, clampDock, contextMessage, dockState, handoffLink, pageMessage, dockedMessage } from '/vendor/agent-chrome-words.js';
+import { CHOICES, DRAFT_FROM, SIGNINS_MESSAGE, clampDock, dockStart, contextMessage, dockState, handoffLink, pageMessage, dockedMessage } from '/vendor/agent-chrome-words.js';
 import { batch } from '/vendor/agent-start-words.js';
 import { footItems, footState, FOOT } from '/vendor/agent-foot-words.js';
 import { unsettle } from '/vendor/agent-armed.js';
@@ -114,7 +115,7 @@ export class BxAgentDock extends LitElement {
   constructor() {
     super();
     this.open = false; this.full = false; this.context = null; this.page = '';
-    this._w = CHOICES.dockWidth; this._view = 'chat'; this._tray = false; this._menu = false; this._sheet = null; this._frame = null; this._narrow = false; this._err = ''; this._handoff = null; this._signinFor = '';
+    this._w = dockStart(window.innerWidth); this._view = 'chat'; this._tray = false; this._menu = false; this._sheet = null; this._frame = null; this._narrow = false; this._err = ''; this._handoff = null; this._signinFor = '';
     this._framed = ''; this._dialog = null; this._said = '';
     this._queue = null; // Review all: [{kind, id}] still to show, and how many it began with (D250)
     this._creating = new Map(); // a "Create the tile" allowed here: request id → {path, until} until the agent's call made it (D281)

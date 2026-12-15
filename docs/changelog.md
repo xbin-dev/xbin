@@ -10,6 +10,16 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-15
+
+- shell: **the workspace agent's dock starts wider and resizes further.**
+  For a person who never set its width it starts at about a third of the
+  window, no narrower than 480 px and no wider than 720 (it was 480
+  everywhere); it resizes from 432 up to 1200 px (720 before), always
+  leaving the canvas 240 px. A width a person set is kept as it is
+  (`/prefs/agent-dock`). `/vendor/agent-chrome-words.js`: `dockStart`,
+  `CHOICES.dockWide`, `dockShare`; `dockMax` is 1200.
+
 ## 2026-12-14
 
 - delegation, workspace agent: **a tile agent whose turn failed on

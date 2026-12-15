@@ -239,7 +239,13 @@ test('what the dock takes from the agent\'s page: a word and an id, nothing else
   assert.equal(W.plainDraft({ toString: () => 'x' }), '');
   assert.equal(W.plainDraft('a\tb\nc'), 'a\tb\nc', 'tabs and newlines are kept');
   assert.equal(W.handoffLink('/apps/my notes/'), '/?tile=apps/my%20notes');
-  assert.equal(W.clampDock(900, 1400), 720);
+  assert.equal(W.clampDock(900, 1400), 900, 'as wide as the person drags it');
+  assert.equal(W.clampDock(5000, 3840), W.CHOICES.dockMax);
+  assert.equal(W.clampDock(1200, 1400), 1160, 'the canvas keeps 240 px');
+  // where it starts for a person who never set a width: about a third of the window, between dockWidth and dockWide
+  assert.deepEqual([1280, 1400, 1728, 1920, 2560, 3840].map((v) => W.dockStart(v)), [480, 504, 622, 691, 720, 720]);
+  assert.equal(W.dockStart(600), 600, 'a narrow window: the whole page');
+  assert.equal(W.dockStart(0), W.CHOICES.dockWidth);
   assert.equal(W.clampDock(500, 600), 600, 'a narrow window: the whole page');
 });
 
