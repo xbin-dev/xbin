@@ -3,7 +3,7 @@
 <!-- Generated from web/theme.css by TestThemeTokensDoc (internal/docscheck/themetokens_test.go):
      edit the sheet, then UPDATE_DOCS=1 go test ./internal/docscheck -run TestThemeTokensDoc -->
 
-Every custom property `/vendor/theme.css` defines — 150 of them — with its
+Every custom property `/vendor/theme.css` defines — 153 of them — with its
 values. The page is generated from the sheet (`web/theme.css` in the xbin
 repo; `make check` fails when the two disagree), so a name that isn't in
 the list below is not a token of the theme. What the tokens are for, how a
@@ -66,6 +66,9 @@ document opts in to Day, and the rules for using them:
 | `--bx-danger-bg` | status | `color-mix(in srgb, var(--bx-danger) 12%, var(--bx-panel))` | `#FBE7E7` |  | #3A2B32 |
 | `--bx-info` | status | `#A9B4C6` | `#3D4A5C` | not opted in: `var(--bx-muted)` |  |
 | `--bx-info-bg` | status | `color-mix(in srgb, var(--bx-info) 12%, var(--bx-panel))` | `#ECEEF2` |  | #30323B |
+| `--bx-danger-ink` | an act that destroys | `var(--bx-bg)` | `#FFFFFF` |  | #0B0C12 |
+| `--bx-hazard-dark` | an act that destroys | `#1C0D10` | `#2B0B0E` |  |  |
+| `--bx-hazard-ink` | an act that destroys | `#FF9A9A` | `#FFFFFF` |  |  |
 | `--bx-green` | old names | `var(--bx-ok)` |  | not opted in: `#4CAF50` |  |
 | `--bx-amber` | old names | `var(--bx-warn)` |  | not opted in: `#F2A71B` |  |
 | `--bx-red` | old names | `var(--bx-danger)` |  | not opted in: `#EF5350` |  |
@@ -195,6 +198,10 @@ In the sheet's order, each as its comment in the sheet says it:
 - focus: a 3px cyan ring, 2px outside, over a 2px gap in the page colour
 - status: always with an icon and a word; the tints are backgrounds, 12% of
   the colour over the panel
+- an act that destroys (D353: the workspace agent's line that deletes or
+  disables a tile): text on a danger fill, and the hazard band around its
+  approval — stripes of the danger colour and a dark one, the word DANGER
+  on the dark
 - old names: in an opted-in document they are ok, warn and danger (a
   document that didn't opt in keeps their old values: the next block)
 - the partition marker (the yours/shared/global mark), not a part colour
