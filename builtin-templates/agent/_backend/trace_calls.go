@@ -372,6 +372,9 @@ func (s *traceSource) call(raw json.RawMessage) (any, *traceErr) {
 	resp := map[string]any{"msg": "", "finish": v.finish, "responseId": v.respID, "part": nil, "reasoning": nil, "toolCalls": []string{}}
 	if id := detInt(c.det, "msg"); id > 0 {
 		resp["msg"] = strconv.Itoa(id)
+		if m, err := s.db.messageByID(int64(id)); err == nil {
+			resp["msg"] = traceMsgID(m) // tile mode: the answer's ACP messageId
+		}
 	}
 	var req map[string]any
 	if c.row != nil {

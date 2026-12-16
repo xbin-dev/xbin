@@ -9,6 +9,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -159,6 +160,22 @@ func tileMCPSecs(base, block string) {
 
 // --- the messages --------------------------------------------------------------
 
+// traceMsgID is what the trace names a message by: its row id — in tile
+// mode an answer's key (msgMeta.Key) when it has one, the messageId its
+// ACP chunks carried (tile_updates.go), so the Agent tab's msg:<messageId>
+// is the trace's.
+func traceMsgID(m *Message) string {
+	if tileMode() && m.Role == "assistant" && len(m.Meta) > 0 {
+		var meta struct {
+			Key string `json:"key"`
+		}
+		if json.Unmarshal(m.Meta, &meta) == nil && meta.Key != "" {
+			return meta.Key
+		}
+	}
+	return strconv.FormatInt(m.ID, 10)
+}
+
 // msgTraceOf is a transcript message's trace: its kind and its source.
 func msgTraceOf(m *Message, stub bool) *msgTrace {
 	kind := "msg." + m.Role
@@ -168,7 +185,7 @@ func msgTraceOf(m *Message, stub bool) *msgTrace {
 	case m.Role != "user" && m.Role != "assistant" && m.Role != "tool":
 		kind = "unknown"
 	}
-	return &msgTrace{kind: kind, src: &traceProv{Kind: "msg", ID: strconv.FormatInt(m.ID, 10), Name: m.Role}}
+	return &msgTrace{kind: kind, src: &traceProv{Kind: "msg", ID: traceMsgID(m), Name: m.Role}}
 }
 
 // askProv is the task block's source: the ledger's first request.

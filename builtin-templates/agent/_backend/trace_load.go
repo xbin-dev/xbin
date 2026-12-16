@@ -48,6 +48,11 @@ func scanTraceRow(sc interface{ Scan(...any) error }) (*traceRow, error) {
 	return r, err
 }
 
+// traceRowListCols are traceRowCols without the recipe: a listing of a
+// trajectory's calls (head, calls) reads no recipe (traceRecipe reads one
+// when it is asked for).
+var traceRowListCols = strings.Replace(traceRowCols, "recipe,", "NULL,", 1)
+
 // traceCallRow is call n of root's trajectory.
 func (d *DB) traceCallRow(root, n int64) (*traceRow, error) {
 	return scanTraceRow(d.q.QueryRow(`SELECT `+traceRowCols+` FROM trace_req WHERE root_id=? AND n=?`, root, n))
@@ -63,6 +68,11 @@ func (d *DB) traceRowByID(id int64) (*traceRow, error) {
 func (d *DB) traceRecipe(r *traceRow, memo map[int64][]entKey) ([]entKey, error) {
 	if got, ok := memo[r.id]; ok {
 		return got, nil
+	}
+	if r.recipe == nil { // listed without it (traceRowListCols)
+		if err := d.q.QueryRow(`SELECT recipe FROM trace_req WHERE id=?`, r.id).Scan(&r.recipe); err != nil {
+			return nil, err
+		}
 	}
 	base, ops, err := decodeRecipe(r.recipe)
 	if err != nil {

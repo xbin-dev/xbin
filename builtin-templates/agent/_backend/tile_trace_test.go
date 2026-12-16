@@ -82,6 +82,31 @@ func TestTileTraceEndToEnd(t *testing.T) {
 		return h.c.Trace(ctx, read, req)
 	}
 	checkTrace(t, live, received, true)
+	// a message of the Agent tab is msg:<the messageId its chunks carried>: the
+	// trace names each answer by the same id, so "Inspect request" finds its call
+	said := map[string]bool{}
+	for _, e := range h.events() {
+		var d struct {
+			Role, MessageID string
+		}
+		if e.Type == acp.EvMessageDelta && json.Unmarshal(e.Data, &d) == nil && d.MessageID != "" {
+			said[d.MessageID] = true
+		}
+	}
+	answered := 0
+	for n := 1; n <= len(received); n++ {
+		c := traceOver(t, live, "call", map[string]any{"n": n})
+		resp := c["response"].(map[string]any)
+		if msg, _ := resp["msg"].(string); msg != "" && resp["part"] != nil { // an answer with text (one of calls alone is its tool cards)
+			answered++
+			if !said[msg] {
+				t.Fatalf("call %d's answer %q is no messageId the session's chunks carried (%v)", n, msg, said)
+			}
+		}
+	}
+	if answered == 0 || len(said) == 0 {
+		t.Fatalf("%d answers named, %d messageIds sent", answered, len(said))
+	}
 
 	// the session ends; trace mode reads it from its home, read-only
 	h.close()

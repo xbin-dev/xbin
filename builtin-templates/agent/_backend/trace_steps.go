@@ -36,6 +36,38 @@ type stepTotals struct {
 	window                    map[string]any
 }
 
+// stepCounts is what head says of the steps, counted (the timeline is
+// not built: head stays cheap): a step per user and assistant message, per
+// tool call (its result row), per journal step but an llm_call; the
+// window of the latest compaction that knew one.
+func (s *traceSource) stepCounts(t *traceTraj) stepTotals {
+	ids := make([]any, 0, len(t.runs))
+	for _, r := range t.runs {
+		ids = append(ids, r.ID)
+	}
+	in := `(?` + strings.Repeat(",?", len(ids)-1) + `)`
+	var out stepTotals
+	var msgs, journal int
+	_ = s.db.q.QueryRow(`SELECT count(*) FROM messages WHERE role IN ('user','assistant') AND run_id IN `+in, ids...).Scan(&msgs)
+	_ = s.db.q.QueryRow(`SELECT count(*) FROM messages WHERE role='tool' AND run_id IN `+in, ids...).Scan(&out.tools)
+	_ = s.db.q.QueryRow(`SELECT count(*) FROM steps WHERE kind<>'llm_call' AND run_id IN `+in, ids...).Scan(&journal)
+	_ = s.db.q.QueryRow(`SELECT count(*) FROM steps WHERE kind='compaction' AND run_id IN `+in, ids...).Scan(&out.compactions)
+	out.steps = msgs + out.tools + journal
+	var detail string
+	if s.db.q.QueryRow(`SELECT detail FROM steps WHERE kind='compaction' AND run_id IN `+in+` AND json_extract(detail, '$.window')>0 ORDER BY id DESC LIMIT 1`, ids...).Scan(&detail) == nil {
+		var d map[string]any
+		if json.Unmarshal([]byte(detail), &d) == nil {
+			from := detStr(d, "windowFrom")
+			if from == "" {
+				from = "unknown"
+			}
+			out.window = map[string]any{"tokens": detInt(d, "window"), "from": from}
+		}
+	}
+	return out
+}
+
+// stepSummary is stepCounts from the built timeline (tests hold the two equal).
 func (s *traceSource) stepSummary(t *traceTraj) stepTotals {
 	items := s.buildSteps(t)
 	var out stepTotals
@@ -143,7 +175,7 @@ func (s *traceSource) buildSteps(t *traceTraj) []traceStep {
 			switch m.Role {
 			case "user", "assistant":
 				ev := base("msg")
-				ev["role"], ev["msg"] = m.Role, itoa(m.ID)
+				ev["role"], ev["msg"] = m.Role, traceMsgID(m)
 				if who := senderOf(m); who != "" {
 					ev["by"] = who
 				}
@@ -270,6 +302,15 @@ func (s *traceSource) compactionStep(st *Step, d map[string]any, run string, key
 	}
 	masked, mOK := ids("maskedIds")
 	folded, fOK := ids("foldedIds")
+	if tileMode() { // an answer is named by its key there (traceMsgID)
+		for i, id := range folded {
+			if n, err := strconv.ParseInt(id, 10, 64); err == nil {
+				if m, err := s.db.messageByID(n); err == nil {
+					folded[i] = traceMsgID(m)
+				}
+			}
+		}
+	}
 	stubHashes := []string{}
 	for _, id := range masked {
 		if h := stubs[id]; h != "" {

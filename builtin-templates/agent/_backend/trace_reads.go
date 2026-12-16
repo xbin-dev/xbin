@@ -210,7 +210,7 @@ func (s *traceSource) load(withCalls bool) (*traceTraj, *traceErr) {
 func (s *traceSource) loadCalls(t *traceTraj) *traceErr {
 	byKey := map[string]*traceCallRec{}
 	if t.hasTb {
-		rows, err := s.db.q.Query(`SELECT `+traceRowCols+` FROM trace_req WHERE root_id=? ORDER BY n`, s.root)
+		rows, err := s.db.q.Query(`SELECT `+traceRowListCols+` FROM trace_req WHERE root_id=? ORDER BY n`, s.root)
 		if err != nil {
 			return traceRefuse("bad_request", "reading the trace: %v", err)
 		}
@@ -406,7 +406,7 @@ func (s *traceSource) head() (any, *traceErr) {
 	if cached != nil {
 		tot["cached"] = *cached
 	}
-	sum := s.stepSummary(t)
+	sum := s.stepCounts(t) // counted, not built: head reads no message's text and no recipe
 	tot["tools"], tot["compactions"], tot["steps"] = sum.tools, sum.compactions, sum.steps
 	if t.hasTb {
 		var n, b int64

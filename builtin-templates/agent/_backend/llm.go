@@ -716,6 +716,10 @@ type msgMeta struct {
 	// Harness, on a coding agent's rows: the call (a tool row) or the
 	// subagent call its text belongs to (an assistant row) — harness_view.go.
 	Harness *harnessMeta `json:"harness,omitempty"`
+	// Key, on an answer: the id it streamed under before its row existed
+	// (its draft's msgId, draft.go) — tile mode's ACP messageId, and what
+	// the trace names it by there (trace_steps.go traceMsgID).
+	Key string `json:"key,omitempty"`
 }
 
 const llmRetries = 3

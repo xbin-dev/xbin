@@ -90,11 +90,23 @@ func chunkUpdate(kind, text string) map[string]any {
 	return map[string]any{"sessionUpdate": kind, "content": map[string]any{"type": "text", "text": text}}
 }
 
+// msgChunk is a chunk of message id: its ACP messageId is what the trace
+// names the message by (traceMsgID: an answer's key, else its row id), so
+// "Inspect request" on it finds its call (D354).
+func msgChunk(kind, text, id string) map[string]any {
+	u := chunkUpdate(kind, text)
+	if id != "" {
+		u["messageId"] = id
+	}
+	return u
+}
+
 // draft streams what a model call adds to its answer or thinking (the
 // draft's text is the whole so far).
 func (t *tileTranslator) draft(ev *Event) {
 	d, _ := ev.Data.(map[string]any)
 	text, _ := d["text"].(string)
+	msgID, _ := d["msgId"].(string)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	cur, kind := &t.text, acp.UpAgentChunk
@@ -111,7 +123,7 @@ func (t *tileTranslator) draft(ev *Event) {
 	}
 	if delta := text[len(*cur):]; delta != "" {
 		*cur = text
-		t.send(chunkUpdate(kind, delta))
+		t.send(msgChunk(kind, delta, msgID))
 	}
 }
 
@@ -137,16 +149,16 @@ func (t *tileTranslator) message(m *Message, replay bool) {
 	switch m.Role {
 	case "user":
 		if replay && strings.TrimSpace(m.Content) != "" {
-			t.send(chunkUpdate(acp.UpUserChunk, userText(m.Content)))
+			t.send(msgChunk(acp.UpUserChunk, userText(m.Content), traceMsgID(m)))
 		}
 	case "assistant":
 		var meta msgMeta
 		_ = json.Unmarshal(m.Meta, &meta)
 		if r := rest(meta.Reasoning, t.think); r != "" {
-			t.send(chunkUpdate(acp.UpThoughtChunk, r))
+			t.send(msgChunk(acp.UpThoughtChunk, r, traceMsgID(m)))
 		}
 		if r := rest(m.Content, t.text); strings.TrimSpace(r) != "" {
-			t.send(chunkUpdate(acp.UpAgentChunk, r))
+			t.send(msgChunk(acp.UpAgentChunk, r, traceMsgID(m)))
 		}
 		t.text, t.think = "", ""
 		var calls []toolCall

@@ -113,6 +113,7 @@ type turnState struct {
 	sbx *sbxTurn
 	// overflowRetried: the turn compacted once on a context overflow (tile_llm.go).
 	overflowRetried bool
+	msgKey          string // the answer in flight's key: its draft's, then its row's meta (draft.go)
 }
 
 // --- the pass ------------------------------------------------------------------
@@ -755,7 +756,7 @@ func (e *Engine) recordAssistant(ts *turnState, reply LLMReply, calls []toolCall
 		tcJSON = string(b)
 	}
 	meta := msgMeta{Reasoning: reply.Reasoning, ReasoningRaw: reply.ReasoningRaw, ReasoningMs: reply.ReasoningMs,
-		Wire: reply.Wire, Model: reply.Model, Finish: reply.Finish}
+		Wire: reply.Wire, Model: reply.Model, Finish: reply.Finish, Key: ts.msgKey}
 	if reply.Reasoning != "" && reply.ReplayField != "" { // where it goes back, and to whom (D249)
 		meta.ReplayField, meta.Via = reply.ReplayField, reply.Via
 		if e := reply.ThinkEdge; e != (thinkEdge{}) {

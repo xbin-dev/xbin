@@ -200,6 +200,9 @@ func TestTraceReads(t *testing.T) {
 	if tool == nil || tool["name"] != "memory_set" || tool["status"] != "completed" || tool["call"].(float64) == 0 {
 		t.Fatalf("the tool step: %v", tool)
 	}
+	if steps["total"] != tot["steps"] || float64(len(steps["items"].([]any))) != tot["steps"] {
+		t.Fatalf("head counts %v steps, the timeline has %v", tot["steps"], steps["total"])
+	}
 	only := mustShape(t, "steps", traceGet(t, mux, asAlice, base+"steps?kinds=compaction", 200))
 	if len(only["items"].([]any)) != 1 {
 		t.Fatalf("steps of one kind: %v", only)
@@ -362,5 +365,23 @@ func TestTraceDeletedWithItsRun(t *testing.T) {
 	}
 	if r, c := count(); r != 0 || c != 0 {
 		t.Fatalf("after the delete: %d calls, %d chunks", r, c)
+	}
+}
+
+// The sealed workspace agent serves its sessions' traces on the same
+// routes, to its person alone (wsMay admits them; the guard does the rest).
+func TestTraceWorkspaceAgent(t *testing.T) {
+	fx := newWsFix(t)
+	s := fx.main(t)
+	w := fx.call(t, wsAlice, "GET", fmt.Sprintf("/runs/%d/trace/head", s.Run), nil)
+	if w.Code != 200 {
+		t.Fatalf("the person's own session: %d %s", w.Code, w.Body)
+	}
+	if h := mustShape(t, "head", w.Body.Bytes()); h["agent"].(map[string]any)["engine"] != "ws" {
+		t.Fatalf("head: %v", h["agent"])
+	}
+	bob := caller{from: "user:bob", user: "bob", level: "read"}
+	if w := fx.call(t, bob, "GET", fmt.Sprintf("/runs/%d/trace/head", s.Run), nil); w.Code != 404 && w.Code != 403 {
+		t.Fatalf("another person: %d %s", w.Code, w.Body)
 	}
 }

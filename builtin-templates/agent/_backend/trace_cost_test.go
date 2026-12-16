@@ -8,6 +8,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"math/rand"
 	"os"
@@ -173,6 +174,21 @@ func TestTrace5000Calls(t *testing.T) {
 	}
 	if chunkBytes > int64(unique)+4*sysTools+int64(calls)*64 {
 		t.Fatalf("the chunks take %d bytes; the transcript is %d once", chunkBytes, unique)
+	}
+	// the opener's first read, and the index of every call: cheap (no
+	// recipe, no message text read for head)
+	src := &traceSource{db: db, root: run, engine: "agtt"}
+	for _, read := range []string{"head", "calls"} {
+		t0 := time.Now()
+		out, terr := src.Read(context.Background(), read, nil)
+		took := time.Since(t0)
+		if terr != nil {
+			t.Fatalf("%s: %v", read, terr)
+		}
+		t.Logf("%s of 5,000 calls: %v, %d bytes", read, took, len(out))
+		if took > 500*time.Millisecond || read == "calls" && len(out) > 300_000 {
+			t.Fatalf("%s of 5,000 calls took %v and %d bytes (the index budget: 300,000 bytes, served in 200 ms)", read, took, len(out))
+		}
 	}
 	r, err := db.traceCallRow(run, calls)
 	if err != nil {
