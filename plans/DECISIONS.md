@@ -6032,3 +6032,55 @@ here: cut from the old end, never reword.
     `TileChanged` and `JSONETag`.
   - **Rejected.** Bundling or any rewrite (no build step, ever); packs
     computed at save time; every pack file treated as native-only.
+
+- **D354 — The agent trajectory model, its truth per source, and capture**
+  (2026-12-16; the owner: "build a deep diagnostic agent context UI …
+  ability to show at each message how each llm request looked like"; the
+  study: ~/buxon-keep/2026-12-16/agent-debugger/findings.md; the full
+  entry, with what was rejected and the defaults the owner has not
+  confirmed: [agent-trace.md](agent-trace.md)).
+  - **What it was.** No store held a model request's bytes, for any kind
+    of agent: our engine built the body in memory and dropped it, the
+    connector kept daily counters, and a re-assembly afterwards would
+    differ in fourteen ways (the running build's prompt text, live state,
+    notes, tool lists, later compaction).
+  - **Decided.** One trajectory model — calls, content-addressed parts
+    with where each came from, compactions, runs, sessions, tool calls,
+    events, edges — served by every source through one read interface
+    ([protocol/trace.md](/docs/protocol/trace.md)) on three transports
+    (an instance's `/runs/{id}/trace/…`, xbind's
+    `/term/sessions/<id>/trace/…` and `/agent/history/<id>/trace/…`, ACP
+    `_xbin/trace/*`), with a truth level on every field: exact,
+    reconstructed (with its drift notes), as xbind saw it over ACP,
+    unknown. Our engine stores each request as a byte recipe over
+    content-addressed chunks, so the bytes sent are the recipe's
+    concatenation by construction and a part shared by thousands of calls
+    is kept once. Other coding agents are captured where xbind sees their
+    requests: at the LLM connector. The shapes are one table
+    (`web/trace/model/shapes.js`), from which the page, the typedefs and
+    the Go and Swift fixture are generated; `internal/tracewire` is the Go
+    seam every server meets at.
+
+- **D355 — The debugger kit: one shared codebase, three hosts** (2026-12-16;
+  the owner: "as other agent stuff, shared codebase but eg for AgTT still
+  modifiable"; the full entry: [agent-trace.md](agent-trace.md)).
+  - **Decided.** The debugger is a kit under `/vendor/trace/` with a
+    revision that only grows, like the chat kit: a pure model layer, views,
+    and one app element. A builder extends it with data — views (or a
+    replacement of a kit view by id), detectors, node kinds, provenance
+    resolvers, menus — and never forks it. Three hosts use the same kit:
+    xbind's chrome for tile agent sessions, an agent-template instance's
+    own editable `debug/` page, and the sealed workspace agent's. It is
+    loaded only when opened.
+
+- **D356 — The analyst: a class of our own engine, and citations the host
+  verifies** (2026-12-16; the owner: "ask why this agent did this thing at
+  this message … which can then point eg at some sentence in some system
+  prompt"; the full entry: [agent-trace.md](agent-trace.md)).
+  - **Decided.** "Summarise" and "ask why" run as an `analyst` class of
+    our own engine whose only tools read the target trajectory. Its answer
+    is claims with citations — a part, a range and the quoted words — and
+    the host checks every one against the real text: a quote that is not
+    there is searched for once, the model gets one round to repair what
+    was rejected, and a claim left without a valid citation is shown as
+    not supported by the request.

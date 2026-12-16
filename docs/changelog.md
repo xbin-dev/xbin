@@ -344,6 +344,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   {keys?}` and the `tile-changed` event; sdk: `xbin.TileChanged`,
   `xbin.JSONETag`. `bx lint --native` learns the `"mobile"` key and
   reports the pack.
+- docs, vendor: **the agent trace protocol and the "Diagnose context"
+  kit's contract** (D354, D355) —
+  [protocol/trace.md](/docs/protocol/trace.md): the trajectory model, how
+  true each field is per source, and the read interface (head, calls,
+  call, parts, body, steps, search, findings, analyses) with its bounds
+  and three transports. `/vendor/trace/` (kit revision 1): the shapes as
+  one table and typedefs, a validator, a synthetic trajectory source for
+  testing views, detectors and sources, and the extension points' types.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
