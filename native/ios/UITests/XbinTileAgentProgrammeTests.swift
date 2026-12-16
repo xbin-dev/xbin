@@ -217,7 +217,12 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
             await e.eventually("the default sub-agent on the server", timeout: 15) { (try await s.tapPrefs()["subagents"] as? [String: Any])?["harness"] as? String == "fake" }
             let use = any(e, "subagent-use:claude")
             reveal(e, use)
-            use.buttons["My sign-in"].tap()
+            // the segmented control's first segment, My sign-in (its own button where the tree has one)
+            let mine = use.buttons["My sign-in"]
+            if mine.exists, e.hittableInWindow(mine) { mine.tap() } else { use.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap() }
+            if !e.until(5, { e.app.buttons.matching(NSPredicate(format: "label == %@ AND selected == true", "My sign-in")).count > 0 }) {
+                XCTFail("My sign-in not selected after a tap: \(use.elementType.rawValue) \(use.frame) segments \(use.buttons.count) mine \(mine.exists) \(mine.frame)")
+            }
             await e.eventually("claude's sub-agents on my sign-in, on the server", timeout: 15) {
                 ((try await s.tapPrefs()["subagents"] as? [String: Any])?["use"] as? [String: Any])?["claude"] as? String == "signin"
             }
@@ -330,7 +335,7 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
         XCTAssertTrue(e.until(30) { needs.count >= 2 }, "needs you on its tab and its parent's: \(needs.allElementsBoundByIndex.map(\.label))")
         shot(e, "31-subagent-needs-you")
         let open = button(e, "subagent-open:\(asker)")
-        reveal(e, open)
+        reveal(e, open, up: false) // the card is above the conversation's end: back towards older lines
         open.tap()
         let askerTab = e.sessionTabs.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "a sub-agent", "needs you")).firstMatch
         XCTAssertTrue(e.until(20) { askerTab.exists && askerTab.isSelected }, "Open shows the sub-agent's own tab")

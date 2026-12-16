@@ -266,6 +266,9 @@ struct AgentJobRow: View {
             .buttonStyle(.borderless)
             .tint(XbinColor.text)
             .accessibilityElement(children: .combine)
+            // the job's state is the row's value — on the row's button alone: on the HStack it became the switch's
+            // value too ("On" where a switch says 1), and every child's
+            .accessibilityValue(Text(verbatim: AgentJobWords.state(j.state)))
             .accessibilityIdentifier("job:\(j.id)")
             if j.isProposed {
                 Button(AgentJobWords.enable) { Task { await model.setOn(j, true) } }
@@ -297,7 +300,6 @@ struct AgentJobRow: View {
         .padding(.vertical, 2)
         .padding(.leading, j.mark == .needs ? 6 : 0)
         .liveMark(j.mark)
-        .accessibilityValue(Text(verbatim: AgentJobWords.state(j.state)))
     }
 
     /// The Last column: Waiting its turn, the last outcome and its time, or never ran.
