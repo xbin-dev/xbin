@@ -71,3 +71,34 @@ import XbinRendererModel
                 "render-theme.js draws mono in the app's faces (XbinFaces.mono, then .monoFallback)")
     }
 }
+
+/// The danger tokens of an act that destroys (D353) are web/theme.css's own
+/// — Night's in its first block, Day's in the next — in both appearances.
+@Suite struct DangerTokensTests {
+    static func css() -> String? {
+        var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        for _ in 0..<10 {
+            if let s = try? String(contentsOf: dir.appendingPathComponent("web/theme.css"), encoding: .utf8) { return s }
+            dir = dir.deletingLastPathComponent()
+        }
+        return nil
+    }
+
+    /// Every `--name: #RRGGBB` (or `var(--bx-bg)`, Night's canvas) in order of appearance.
+    static func values(_ name: String, in css: String) -> [UInt32] {
+        let re = try! NSRegularExpression(pattern: "\(name):\\s*(#([0-9A-Fa-f]{6})|var\\(--bx-bg\\))")
+        return re.matches(in: css, range: NSRange(css.startIndex..., in: css)).compactMap { m in
+            if let r = Range(m.range(at: 2), in: css) { return UInt32(css[r], radix: 16) }
+            return XbinPalette.bg.value(dark: true)
+        }
+    }
+
+    @Test func theWebsValues() throws {
+        guard let css = Self.css() else { return }
+        for (name, shade) in [("--bx-danger-ink", XbinPalette.dangerInk), ("--bx-hazard-dark", XbinPalette.hazardDark), ("--bx-hazard-ink", XbinPalette.hazardInk)] {
+            let v = Self.values(name, in: css)
+            #expect(v.count >= 2, "\(name) in theme.css: \(v)")
+            #expect(v.first == shade.value(dark: true) && v.dropFirst().allSatisfy { $0 == shade.value(dark: false) }, "\(name): \(v.map { String($0, radix: 16) })")
+        }
+    }
+}

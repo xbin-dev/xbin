@@ -166,6 +166,13 @@ public enum XbinPalette {
     public static let warnBg = XbinShade(0xFBEEDF, 0x382F2C)
     public static let danger = XbinShade(0xC81E1E, 0xFF7A7A)
     public static let dangerBg = XbinShade(0xFBE7E7, 0x3A2B32)
+    /// An act that destroys (D353: the workspace agent's line that deletes
+    /// or disables a tile): text on a danger fill (`--bx-danger-ink`), and
+    /// the hazard band around its approval — the dark stripe and the ground
+    /// of its word DANGER (`--bx-hazard-dark`), and that word (`--bx-hazard-ink`).
+    public static let dangerInk = XbinShade(0xFFFFFF, 0x0B0C12)
+    public static let hazardDark = XbinShade(0x2B0B0E, 0x1C0D10)
+    public static let hazardInk = XbinShade(0xFFFFFF, 0xFF9A9A)
     public static let info = XbinShade(0x3D4A5C, 0xA9B4C6)
     public static let infoBg = XbinShade(0xECEEF2, 0x30323B)
 

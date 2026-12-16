@@ -419,10 +419,11 @@ final class WorkspaceAgentModel {
     /// `signin`: the start lines whose sign-in goes in (D268: Apply accepts
     /// each line the review warned names it, unless started without), and
     /// `seen` what each showed — said only to an xbind that takes it
-    /// (`plan-seen`).
-    func apply(_ set: AdminChangeSet, items: [Int], password: String = "", signin: [Int] = [], seen: [Int: String] = [:]) async -> DelegateOutcome {
+    /// (`plan-seen`). `confirm`: each chosen line that disables or deletes
+    /// a tile, its tile's path as its person confirmed it (D353).
+    func apply(_ set: AdminChangeSet, items: [Int], password: String = "", signin: [Int] = [], seen: [Int: String] = [:], confirm: [Int: String] = [:]) async -> DelegateOutcome {
         let out = await decide(DelegateRoute.apply(set.id, items: items, password: password, signin: signin,
-                                                   seen: takes.contains(StartWords.planSeen) ? seen : nil), sentPassword: !password.isEmpty)
+                                                   seen: takes.contains(StartWords.planSeen) ? seen : nil, confirm: confirm), sentPassword: !password.isEmpty)
         await readState()
         await readChangesets()
         return out

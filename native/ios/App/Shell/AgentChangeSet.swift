@@ -34,6 +34,15 @@ import XbinRenderer
 // asks for the tile's trust starts unticked and, from here, runs without the
 // sign-in (the trust line is the web's review's). "Ask for changes…" (D269)
 // rejects the person's own proposal with words for their agent.
+//
+// A plan that disables or deletes a tile (D353; AgentDangerSheet.swift)
+// wears the danger frame — a red border, hazard bands top and bottom — under
+// a plain headline: such a line is never ticked by anything; it is chosen by
+// its own confirmation (the path typed, or a toggle naming the tile), and its
+// red button on the line applies it with the other ticked lines, after Face
+// ID and xbind's step-up. Decline holds the bar's primary place; the quiet
+// Apply beside it applies the other lines and never this one. A line whose
+// facts moved since it was proposed is shown anew, to confirm again.
 
 struct AgentChangeSetSheet: View {
     let workspace: WorkspaceModel
@@ -60,6 +69,15 @@ struct AgentChangeSetSheet: View {
 
     /// Briefs shown whole (a start line's "Show all").
     @State private var wholeBriefs: Set<Int> = []
+    /// A line that disables or deletes a tile (D353): what its person typed
+    /// or toggled, by line; its red button armed a moment after it is
+    /// confirmed; what it does changed since it was proposed (xbind's 409);
+    /// the red button made the apply under way (its step-up keeps it).
+    @State private var given: [Int: String] = [:]
+    @State private var goArming = AgentArming()
+    @State private var stale = false
+    @State private var dangerApply = false
+
     /// The results close themselves: every chosen line of the plan was
     /// applied and nothing is left to do here (PlanWords.closesItself).
     @State private var closing = false
@@ -93,9 +111,11 @@ struct AgentChangeSetSheet: View {
     }
 
     var body: some View {
+        let framed = !DangerWords.of(set).isEmpty // (a danger line waits: the frame, D353)
         VStack(spacing: 0) {
             AgentTrustedBar(title: set?.plan == true ? PlanWords.planWords(set!, ticks: []).bar.uppercased() : "XBIN · ADMIN CHANGES",
                             asking: workspace.userLabel) { scene.agentReview = nil }
+            if framed { AgentHazardBand(edge: "top") }
             if let s = set {
                 if let kind = stepUp {
                     stepUpView(s, kind: kind)
@@ -111,7 +131,9 @@ struct AgentChangeSetSheet: View {
             } else {
                 ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            if framed { AgentHazardBand(edge: "bottom") }
         }
+        .agentDangerFrame(framed)
         .background(XbinColor.background)
         .presentationDetents([.large])
         .modifier(GrantSheetSizing())
@@ -125,6 +147,8 @@ struct AgentChangeSetSheet: View {
             loaded = true
             lines = [:]
             note = nil
+            given = [:] // (a path typed for one set is never another's)
+            stale = false
             if let s {
                 ticks = Set(s.plan ? PlanWords.planTicks(s) : DelegationWords.initialTicks(s))
                 // the person's own names for the sign-ins its start lines name
@@ -136,11 +160,70 @@ struct AgentChangeSetSheet: View {
         // what Apply accepts of the person's sign-in moved — a line ticked or unticked, started without or back: it waits
         // again (D268)
         .onChange(of: onSignin) { _, _ in arming.arm() }
+        // what the person typed or toggled: the red button waits again, a moment after it matches (D353)
+        .onChange(of: given) { _, _ in goArming.arm() }
     }
 
     // MARK: The review
 
     @ViewBuilder private func review(_ s: AdminChangeSet) -> some View {
+        if DangerWords.of(s).isEmpty { plainReview(s) } else { dangerReview(s) }
+    }
+
+    /// A plan that disables or deletes a tile (D353): its danger lines
+    /// first, each with its confirmation, the red button on the last of
+    /// them; the plan's other lines after; Decline at the bar's primary place.
+    @ViewBuilder private func dangerReview(_ s: AdminChangeSet) -> some View {
+        let danger = DangerWords.of(s)
+        let others = s.items.filter { !DangerWords.isDanger($0) }
+        let ticked = order.filter { n in others.contains { $0.n == n } }
+        let last = danger.last { $0.blocked.isEmpty }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                AgentDangerHeadline(set: s)
+                if let line = s.replaces?.line, !line.isEmpty { AgentReplacesBanner(line: line) }
+                if !s.title.isEmpty { AgentQuote(label: "The agent's title — not checked by xbin", text: s.title) }
+                if stale {
+                    Label { Text(verbatim: DangerWords.stale) } icon: { Image(systemName: "arrow.clockwise") }
+                        .font(.callout.weight(.semibold)).foregroundStyle(XbinColor.danger)
+                        .accessibilityIdentifier("danger-stale")
+                }
+                ForEach(danger) { item in
+                    AgentDangerCard(item: item, given: Binding(get: { given[item.n] ?? "" }, set: { given[item.n] = $0 }),
+                                    adminTag: PlanWords.lineNotes(s, item: item).tag, working: working,
+                                    go: item.n == last?.n ? AgentDangerGo(label: DangerWords.button(s, given: given, others: ticked.count),
+                                                                         ready: DangerWords.armed(s, given: given), armed: goArming.armed && stop.isEmpty,
+                                                                         go: { decide(s, apply: true, danger: true) }) : nil)
+                }
+                Text(verbatim: DangerWords.tap).font(.caption).foregroundStyle(XbinColor.muted)
+                if !others.isEmpty {
+                    Text("THE OTHER LINES OF THIS PLAN").font(.caption2.weight(.bold)).foregroundStyle(XbinColor.muted).padding(.top, 4)
+                    ForEach(others) { item in itemCard(item, in: s) }
+                }
+                if let a = PlanWords.planWords(s, ticks: order).ask { askRow(s, a) }
+                if let problem {
+                    Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.octagon") }
+                        .font(.callout).foregroundStyle(XbinColor.danger)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        let asks = workspace.agent.takesNote
+        if asks, note != nil {
+            AgentNoteBox(text: Binding(get: { note ?? "" }, set: { note = $0 }), label: DecideWords.Note.reject, working: working, id: "changeset") { words in
+                decide(s, apply: false, note: words)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(XbinColor.surface)
+            .overlay(alignment: .top) { Rectangle().fill(XbinColor.border).frame(height: 1) }
+        }
+        AgentDangerBar(others: ticked.isEmpty ? "" : DangerWords.others(ticked.count), armed: arming.armed, working: working,
+                       stopped: DelegationWords.stopLine(stop, changeset: true), askOpen: note != nil, onAsk: asks ? { note = note == nil ? "" : nil } : nil,
+                       onDecline: { decide(s, apply: false) }, onOthers: { decide(s, apply: true) })
+    }
+
+    @ViewBuilder private func plainReview(_ s: AdminChangeSet) -> some View {
         let plan = s.plan ? PlanWords.planWords(s, ticks: order) : nil
         let w = DelegationWords.reviewWords(s, ticked: ticks.count)
         ScrollView {
@@ -391,9 +474,14 @@ struct AgentChangeSetSheet: View {
 
     // MARK: Deciding
 
-    private func decide(_ s: AdminChangeSet, apply: Bool, password: String = "", note words: String = "") {
+    /// danger: the red button's apply — the ticked lines and each line that
+    /// disables or deletes a tile its person confirmed (D353); otherwise never
+    /// such a line, whatever was typed.
+    private func decide(_ s: AdminChangeSet, apply: Bool, password: String = "", note words: String = "", danger: Bool = false) {
+        if danger, !DangerWords.armed(s, given: given) { return }
         working = true
         problem = nil
+        dangerApply = danger
         Task {
             defer { working = false }
             guard apply else {
@@ -401,23 +489,27 @@ struct AgentChangeSetSheet: View {
                 settle(await workspace.agent.reject(s, note: words))
                 return
             }
-            // The app's own gate first; the server's rule still stands after it.
+            // The app's own gate first; the server's rule still stands after it. A line that disables or deletes a tile
+            // always asks it (D353)
             let adminLine = !s.plan || asked(s) || s.items.contains { ticks.contains($0.n) && $0.admin }
-            if password.isEmpty, AgentChoices.biometricsForAdminChanges, adminLine {
-                guard await AgentGate.confirm("Apply \(ticks.count) \(s.plan && !asked(s) ? "" : "admin ")change\(ticks.count == 1 ? "" : "s") as you") else {
+            if password.isEmpty, AgentChoices.biometricsForAdminChanges, adminLine || danger {
+                let reason = danger ? DangerWords.button(s, given: given) : "Apply \(ticks.count) \(s.plan && !asked(s) ? "" : "admin ")change\(ticks.count == 1 ? "" : "s") as you"
+                guard await AgentGate.confirm(reason) else {
                     problem = "It wasn't you, so nothing was applied."
                     arming.arm()
+                    goArming.arm()
                     return
                 }
             }
-            let chosen = s.items.map(\.n).filter { ticks.contains($0) }
+            let chosen = danger ? DangerWords.chosen(s, ticks: order, given: given) : s.items.map(\.n).filter { ticks.contains($0) && !DangerWords.isDanger(s.items[$0 - 1]) }
+            let confirm = danger ? DangerWords.body(s, given: given) : [:]
             // the start lines whose sign-in goes in — each warned one not started without (D268) — and what each showed
             let sl = s.plan ? PlanWords.signinLines(s, ticks: chosen, lines: signinLines(s)) : (signin: [], trust: [], seen: [:])
-            settle(await workspace.agent.apply(s, items: chosen, password: password, signin: sl.signin, seen: sl.seen), chosen: chosen)
+            settle(await workspace.agent.apply(s, items: chosen, password: password, signin: sl.signin, seen: sl.seen, confirm: confirm), chosen: chosen, danger: danger)
         }
     }
 
-    private func settle(_ out: DelegateOutcome, chosen: [Int] = []) {
+    private func settle(_ out: DelegateOutcome, chosen: [Int] = [], danger: Bool = false) {
         switch out {
         case .done(let j):
             stepUp = nil
@@ -425,8 +517,9 @@ struct AgentChangeSetSheet: View {
             if let s = AdminChangeSet(json: j) {
                 set = s
                 // every chosen line applied, nothing left to do here: the results show for a moment and the
-                // sheet closes itself — the plan's card in the conversation keeps them. A failure stays open
-                if PlanWords.closesItself(s, chosen: chosen) {
+                // sheet closes itself — the plan's card in the conversation keeps them. A failure stays open, and so does a
+                // tile deleted or switched off: where it comes back is said here (D353)
+                if !danger, PlanWords.closesItself(s, chosen: chosen) {
                     closing = true
                     closeTask = Task {
                         try? await Task.sleep(for: .seconds(PlanWords.closeAfter))
@@ -444,10 +537,16 @@ struct AgentChangeSetSheet: View {
             Task { set = await workspace.agent.changeset(id) }
         case .failed(let why):
             problem = why
-        case .changed(_, let why):
+        case .changed(let what, let why):
             // what a line showed changed since (its sign-in, D268): nothing was applied — read the set again, say why in
             // xbind's words, and Apply waits again
             problem = why
+            if let changed = DangerWords.changedLines(what) { // a line that disables or deletes a tile, described as it is now (D353)
+                stale = true
+                stepUp = nil
+                for n in changed { given[n] = nil }
+                goArming.arm()
+            }
             Task {
                 if let fresh = await workspace.agent.changeset(id) {
                     set = fresh
@@ -498,7 +597,7 @@ struct AgentChangeSetSheet: View {
                          onDeny: { stepUp = nil; password = "" },
                          onAllow: {
                              if w.password {
-                                 decide(s, apply: true, password: password)
+                                 decide(s, apply: true, password: password, danger: dangerApply)
                              } else {
                                  // Sign in again, in the app's own flow; the proposal waits.
                                  scene.agentReview = nil
@@ -542,7 +641,9 @@ struct AgentChangeSetSheet: View {
                         // applied with the tile the person picked on the web (D280): the line above is the binding as applied
                         if item.picked { AgentTag(text: PlanWords.appPickWord(item)).accessibilityIdentifier("changeset-picked-\(item.n)") }
                         if !r.text.isEmpty { Text(verbatim: r.text).font(.callout).foregroundStyle(XbinColor.muted) }
-                        if item.result == "applied", !item.undoByHand.isEmpty {
+                        if !DangerWords.text(item).isEmpty { // where a deleted tile is held, how it comes back (D353)
+                            Text(verbatim: DangerWords.text(item)).font(.callout).accessibilityIdentifier("danger-done-\(item.n)")
+                        } else if item.result == "applied", !item.undoByHand.isEmpty {
                             Text(verbatim: item.undoByHand + ".").font(.caption).foregroundStyle(XbinColor.muted)
                         }
                     }

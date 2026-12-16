@@ -444,6 +444,8 @@ enum PlanGlyph {
         case "org": return "building.2"
         case "cpu": return "cpu"
         case "person": return "person"
+        case "trash": return "trash" // (a tile deleted, D353)
+        case "power": return "power" // (a tile switched off)
         default: return "square"
         }
     }
