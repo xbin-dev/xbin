@@ -1736,6 +1736,20 @@ tokens) and `-transcript.md`. `hack/wsagent-real-run.sh <base-url> <model>
 `XBIN_REAL_LLM_BASE` is set, so CI never calls a provider) and writes the
 graded table; `plans/wsagent/real-model-run-2026-11-17.md` is the first
 such run.
+The tile agents have their own real-model run: `test/llm`
+`TestTileAgentReal` (D342–D346; skipped unless `XBIN_TILEAGENT_REAL_OUT`
+is set) boots a release-style xbind — sealed builds, auth, sandboxes —
+whose connector's upstream is the endpoint `TestHarnessReal`'s
+`XBIN_HARNESS_REAL_*` name, opens sessions as a person does (no coding
+agent named: xbin Agent) and grades fifteen scenarios from what reached
+xbind: coding on Go, Python and frontend tiles, a failing start,
+deployments, a long task, ask mode, cancel and steering, compaction and
+resume, `xbin_docs`, sub-agents, a scheduled job, a session without the
+tile API, the door from Codex and OpenCode.
+`XBIN_TILEAGENT_REAL_WITH=xbin,opencode` runs the coding scenarios with
+each agent for a comparison (time, model calls, tokens, memory). Its
+header says how to run it so the memory figures are the sessions' cgroup
+leaves.
 `firstRun` asserts that sheet (D237, D276) and a new workspace's first
 screen (D277) on xbinds of its own, booted the journeys' way
 (`boot(name, {llm, host, vault, insecure, fakeKey, prepare, demo,

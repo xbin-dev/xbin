@@ -30,10 +30,13 @@ package llm
 //
 // Run it with the tool sandbox off, XBIN_TEST_ROOTFS naming the base image
 // whose coding agents you want, and — for the memory figures to be the
-// sessions' cgroup leaves — under a delegated scope:
+// sessions' cgroup leaves — the compiled test binary alone in a delegated
+// scope (xbind then gets a delegated cgroup, and a person's session a leaf;
+// without one the figures are the session's process tree's RSS):
 //
-//	systemd-run --user --scope -p Delegate=yes go test -tags integration -count=1 \
-//	  -timeout 300m -run '^TestTileAgentReal$' -v ./test/llm/
+//	go test -c -tags integration -o /tmp/llm.test ./test/llm/ && cd test/llm && \
+//	  systemd-run --user --scope -p Delegate=yes /tmp/llm.test \
+//	  -test.run '^TestTileAgentReal$' -test.v -test.count=1 -test.timeout 300m
 //
 // The grades are mechanical (which tools the model called, what xbind
 // built, what the tile's API answers): read the transcript before quoting
@@ -217,7 +220,7 @@ func startTARig(t *testing.T, base, model, keyFile, key, out string, run []taSce
 	r.follow()
 	// the connector's models as a session's start sees them: their windows
 	// size xbin Agent's compaction budget (D332)
-	res := d.Call(t, "GET", "/api/xbin/llm/v1/models", nil, r.who)
+	res := d.Call(t, "GET", "/api/xbin/llm/v1/models", nil) // as the owner: a person may not call the connector directly
 	if res.Status == 200 {
 		r.keep("models.json", res.Body)
 	}

@@ -475,8 +475,8 @@ func statusWords(v SubView, how string) string {
 		b.WriteString(" has ended.")
 	case v.State == SubEnded:
 		b.WriteString(" has ended. " + resultHead(v))
-	default:
-		b.WriteString(" " + resultHead(v))
+	default: // `Sub-agent … (Codex): It finished turn 1.`, as the result's message says it
+		b.WriteString(": " + resultHead(v))
 	}
 	if how == "started" {
 		b.WriteString(" Its task goes in once it is up; you will be told when it finishes.")
