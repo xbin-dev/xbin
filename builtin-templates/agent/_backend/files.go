@@ -240,18 +240,15 @@ func (ag *Agent) fileEdit(ctx context.Context, runID int64, args map[string]any)
 		return "", fmt.Errorf("%s is a binary attachment (%s) and cannot be edited as text", path, f.Mime)
 	}
 	all, _ := args["replace_all"].(bool)
-	updated, n, err := applyEdit(f.Content, oldS, newS, all, path, "file_read")
+	ed, err := applyEdit(f.Content, oldS, newS, all, path, "file_read")
 	if err != nil {
 		return "", err
 	}
-	nf, err := ag.db.replPutFileSrc(runID, path, updated, 0, toolSource(ctx, "file_edit"))
+	nf, err := ag.db.replPutFileSrc(runID, path, ed.Updated, 0, toolSource(ctx, "file_edit"))
 	if err != nil {
 		return "", err
 	}
-	what := "1 replacement"
-	if all && n > 1 {
-		what = fmt.Sprintf("%d replacements", n)
-	}
+	what := editWhat(ed, all)
 	return fmt.Sprintf("edited %s (%s, %s, v%d)\n\n%s",
 		nf.Path, what, humanBytes(nf.Bytes), nf.Version, ag.db.replFileIndex(runID)), nil
 }
@@ -268,29 +265,17 @@ func checkEdit(oldS, newS, writeTool string) error {
 	return nil
 }
 
-// applyEdit is an exact-string replacement, refusing to guess: oldS must
-// appear exactly once in content, or all replaces every one. n is how many
-// it found. readTool is the tool the model re-reads the file with (file_edit
-// and the sandbox's edit share this).
-func applyEdit(content, oldS, newS string, all bool, path, readTool string) (updated string, n int, err error) {
-	n = strings.Count(content, oldS)
-	switch {
-	case n == 0:
-		hint := ""
-		// A near-miss is almost always whitespace, so point at it rather than
-		// letting the model guess: it can then re-read and retry precisely.
-		if squeeze := strings.Join(strings.Fields(oldS), " "); squeeze != "" &&
-			strings.Contains(strings.Join(strings.Fields(content), " "), squeeze) {
-			hint = " — the text is present but the whitespace differs; " + readTool + " it and copy exactly"
-		}
-		return "", 0, fmt.Errorf("old_string not found in %s%s", path, hint)
-	case n > 1 && !all:
-		return "", n, fmt.Errorf("old_string appears %d times in %s — add surrounding lines to make it unique, or set replace_all", n, path)
+// editWhat is what an edit did, for its answer: how many replacements, and
+// how the old text was found when not exactly.
+func editWhat(ed editResult, all bool) string {
+	what := "1 replacement"
+	if all && ed.N > 1 {
+		what = fmt.Sprintf("%d replacements", ed.N)
 	}
-	if all {
-		return strings.ReplaceAll(content, oldS, newS), n, nil
+	if ed.How != "" {
+		what += ", matched with " + ed.How
 	}
-	return strings.Replace(content, oldS, newS, 1), n, nil
+	return what
 }
 
 // renderHTML journals a render step and streams it at once, so the pane opens
