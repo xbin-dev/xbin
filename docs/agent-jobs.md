@@ -16,14 +16,17 @@ agent proposes one: [agent-tools.md](/docs/agent-tools.md#scheduled-jobs).
 - In the tile's window: **Scheduled** in the tool strip opens the tile's
   jobs — yours — as a table: name, cadence in words ("every day at 09:00"),
   next run, the last outcome and when, a switch, **Run now**. A row opens
-  the job: its prompt, cadence, time zone, deployment, time limit, and its
-  last runs, each with a link to its session in history. **New job** makes
-  one. The window's start page shows the table too; a job's runs are listed
+  the job: its prompt, cadence, time zone, deployment, time limit, when it
+  notifies you, and its last runs, each with a link to its session in
+  history. **New job** makes one. The window's start page shows the table too; a job's runs are listed
   under their job, not among the start page's recent sessions.
 - Settings › Coding agents: all your jobs across tiles, with their
   switches.
-- `bx agent jobs list | add | show | on | off | run | remove`
+- `bx agent jobs list | add | show | on | off | run | remove | notify`
   ([bx.md](/docs/bx.md#agent-sessions)).
+- A notification about a job links to it (`agent-jobs/<id>`, D347): in the
+  web it opens the tile's window on **Scheduled** with the job open
+  (`?tile=<tile>&job=<id>`).
 
 ## What a job is
 
@@ -37,6 +40,7 @@ agent proposes one: [agent-tools.md](/docs/agent-tools.md#scheduled-jobs).
 | deployment | optional: the tile's deployment a run's session works on, `dev` say |
 | model | optional: the model a run starts on; else the workspace's default for coding agents |
 | time limit | how long a run may take: 30 minutes, at most 2 hours |
+| notify | when you are told of a run (D347, below): **failures** — and whatever its agent tells you — the default of a new job; or **always**, every run's end — a job made before this setting existed keeps that |
 | state | **proposed** (an agent proposed it; it runs nothing), **on**, **off** |
 
 ## Who it runs as, and what it can touch
@@ -99,10 +103,35 @@ bind it to a deployment — `dev` — and promote what it did yourself
   its time limit is stopped.
 
 Its session is then closed and kept in the tile's history (a job's runs are
-kept apart from your own sessions: its newest 10), and you get **one
-notification** for the run — how it ended, or that it waits for you, which
-its end then replaces. A skipped run notifies nothing, except the
-"switched off" one.
+kept apart from your own sessions: its newest 10).
+
+## When you are told (D347)
+
+A job's **notify** setting says which runs you hear about — in your
+notification inbox, which your web shell and every device of yours share,
+and on your phone:
+
+- **Failures, and when its agent tells you** (`failures`, a new job's
+  default, preselected): a run that **fails** or is **stopped**, and one
+  that **needs you** (its end then replaces that notification), each tell
+  you once. A run that finishes quietly tells nobody — its summary is on
+  the job. Its agent tells you itself, with the door's
+  [`notify_user`](/docs/agent-tools.md#notify_user), at the level it
+  picks, when what the job looks for is there: a run's prompt ends with a
+  line saying so ("… hears of it only if it goes wrong or you ask them something.
+  When what this job looks for is there, tell them with xbin's notify_user
+  tool — and only then."). Write the prompt as the condition: "tell me when
+  ACME's price is below 100".
+- **Every run's end** (`always`): **one notification** for each run — how
+  it ended, its summary's first line — or that it waits for you, which its
+  end then replaces. The run's prompt says so, and that `notify_user` isn't
+  needed. A job made before the setting existed keeps this.
+
+A skipped run notifies nothing, except the "switched off" one, whichever
+the setting. Change it on the job (Notify me), or `bx agent jobs notify <id>
+failures|always`. Notifications about a job are grouped under it
+(`agent-jobs/<id>`); a run's own `notify_user` calls are grouped under its
+session.
 
 ## When it runs
 

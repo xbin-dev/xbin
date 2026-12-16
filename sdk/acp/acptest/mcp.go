@@ -40,7 +40,8 @@ func mcpServersOf(list []any) []acp.MCPServer {
 // whether an answer came anyway.
 func (f *fake) mcpTurn(text string) {
 	var cancelAfter time.Duration
-	rest := strings.TrimSpace(strings.TrimPrefix(text, "mcp"))
+	line, _, _ := strings.Cut(text, "\n") // the script is the prompt's first line (a scheduled job's run adds its own after it)
+	rest := strings.TrimSpace(strings.TrimPrefix(line, "mcp"))
 	if r, ok := strings.CutPrefix(rest, "-cancel "); ok {
 		ms, more, _ := strings.Cut(strings.TrimSpace(r), " ")
 		n, err := strconv.Atoi(ms)

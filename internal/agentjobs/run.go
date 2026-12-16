@@ -290,7 +290,10 @@ func (s *Service) finish(id, runID, outcome, why, summary string) {
 }
 
 // tellEnd is the run's one push: how it ended. (A run that waited for its
-// person was told under the same collapse id: this replaces it.)
+// person was told under the same collapse id: this replaces it.) A job on
+// NotifyFailures says nothing of a run that finished without needing its
+// person: its agent told them itself (notify_user), or there was nothing
+// to tell.
 func (s *Service) tellEnd(j *Job, r Run) {
 	if s.env.Notify == nil {
 		return
@@ -298,6 +301,9 @@ func (s *Service) tellEnd(j *Job, r Run) {
 	title, body := "Scheduled job finished — ", j.Name
 	switch r.Outcome {
 	case OutcomeFinished:
+		if j.notifyMode() == NotifyFailures && !r.NeedsYou {
+			return
+		}
 		if line := firstLine(r.Summary); line != "" {
 			body += ": " + line
 		}

@@ -42,7 +42,8 @@ func TestRunAtItsTime(t *testing.T) {
 	if s.p.UserID != "alice" || s.p.Via != "cron" || s.p.Component != "" || s.p.Agent != "" || s.p.ReadOnly() || s.p.Owner {
 		t.Fatalf("opened as %+v", s.p)
 	}
-	if s.prompt.Text != "check the deps" || s.prompt.From != FromSchedule {
+	if s.prompt.Text != "check the deps\n\n[Scheduled job “Nightly deps”: nobody watches this run. When it ends, alice is told, with the first line of your final answer: "+
+		"make that line the news. You don't need xbin's notify_user tool for it.]" || s.prompt.From != FromSchedule {
 		t.Fatalf("prompt %+v", s.prompt)
 	}
 	running := r.job("alice", v.ID)

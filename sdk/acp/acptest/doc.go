@@ -9,7 +9,7 @@
 // Scripts, by the first match in this order (a word matches anywhere in
 // the prompt's text, a prefix only at its start):
 //
-//	mcp [<tool> <json>]  (a prefix) the MCP client of each server the
+//	mcp [<tool> <json>]  (a prefix; the prompt's first line) the MCP client of each server the
 //	            session was given (session/new's or session/load's
 //	            mcpServers): it starts it as an agent starts a stdio server
 //	            (the command and args, exactly its env — none, as Codex),

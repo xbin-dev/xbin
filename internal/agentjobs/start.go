@@ -112,7 +112,7 @@ func (s *Service) openRun(ctx context.Context, p auth.Principal, j *Job) (sessio
 	}
 	pctx, cancel := context.WithTimeout(ctx, 5*time.Minute) // the handshake: a sandbox, the agent's start
 	defer cancel()
-	if _, err := s.env.Sessions.AgentPromptWith(pctx, info.ID, agent.Prompt{Text: j.Prompt, From: FromSchedule}); err != nil {
+	if _, err := s.env.Sessions.AgentPromptWith(pctx, info.ID, agent.Prompt{Text: promptOf(j), From: FromSchedule}); err != nil {
 		s.env.Sessions.Kill(info.ID)
 		return info.ID, fmt.Sprintf("its session started but took no prompt: %v", err)
 	}
@@ -122,3 +122,18 @@ func (s *Service) openRun(ctx context.Context, p auth.Principal, j *Job) (sessio
 // FromSchedule is the run's prompt's From (the transcript's "from"): sent by
 // a scheduled job of the person's, not typed by them.
 const FromSchedule = "schedule"
+
+// promptOf is what a run's agent is asked: the job's prompt, then one line
+// on who watches and how its person hears of the run (the job's Notify,
+// D347) — after it, so the person's words come first in the transcript.
+func promptOf(j *Job) string {
+	line := "[Scheduled job “" + j.Name + "”: nobody watches this run. "
+	if j.notifyMode() == NotifyAlways {
+		line += "When it ends, " + j.Owner + " is told, with the first line of your final answer: make that line the news. " +
+			"You don't need xbin's notify_user tool for it.]"
+	} else {
+		line += j.Owner + " hears of it only if it goes wrong or you ask them something. When what this job looks for is there, " +
+			"tell them with xbin's notify_user tool — and only then. Your final answer is kept with the run either way.]"
+	}
+	return j.Prompt + "\n\n" + line
+}
