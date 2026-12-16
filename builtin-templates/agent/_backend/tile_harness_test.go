@@ -223,7 +223,9 @@ func (f *tileFakeModel) serve(w http.ResponseWriter, r *http.Request) {
 	if len(rep.Calls) > 0 && rep.Finish == "" {
 		finish = "tool_calls"
 	}
-	usage := map[string]any{"prompt_tokens": 1000 + len(req.Msgs), "completion_tokens": 20}
+	raw, _ := json.Marshal(body.Messages)
+	tools, _ := json.Marshal(body.Tools)
+	usage := map[string]any{"prompt_tokens": (len(raw) + len(tools)) / 4, "completion_tokens": 20} // about what a provider counts
 	if !body.Stream {
 		msg := map[string]any{"role": "assistant", "content": rep.Text}
 		if rep.Think != "" {
@@ -348,7 +350,7 @@ func startTile(t *testing.T, env tileEnv, cwd string, st tileStart) (*tileHarnes
 			}
 		}
 	}()
-	prov := acp.Provider{ID: "xbin", Name: "xbin Agent", Driver: "acp", DefaultMode: tileModeAuto}
+	prov := acp.Provider{ID: "xbin", Name: "xbin Agent", Driver: "acp"} // no default mode: the session's own (a resume keeps it)
 	err := h.c.Start(context.Background(), acp.Config{Provider: prov, Mode: st.mode, Options: st.options, ResumeID: st.resume, Cwd: cwd,
 		Spawn: spawn, Perms: h.perms, Version: "test", Log: func(s string) { h.mu.Lock(); h.logs = append(h.logs, s); h.mu.Unlock() }})
 	t.Cleanup(func() { h.close() })

@@ -189,6 +189,7 @@ func (s *tileServer) sessionLoad(ctx context.Context, params json.RawMessage) (a
 		return nil, &acp.Error{Code: acp.CodeInternal, Message: err.Error()}
 	}
 	ss.models = models
+	ss.tr.quiet = true // what settling the conversation does is said by the replay, in order
 	if err := ss.reopen(s.env, cwd, tileMCPServers(p.MCPServers)); err != nil {
 		ss.close()
 		return nil, &acp.Error{Code: acp.CodeInternal, Message: "reopening the session: " + err.Error()}

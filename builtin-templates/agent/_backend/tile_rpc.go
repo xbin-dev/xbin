@@ -43,6 +43,7 @@ type tileServer struct {
 	mu       sync.Mutex
 	sessions map[string]*tileSession
 	closing  bool
+	forms    atomic.Bool    // the client takes form questions (initialize's clientCapabilities.elicitation.form)
 	wg       sync.WaitGroup // request handlers in flight
 	reqID    atomic.Int64   // this agent's own request ids (tileCall)
 }
@@ -214,6 +215,7 @@ func tileVersion() string {
 func (s *tileServer) initialize(params json.RawMessage) (any, *acp.Error) {
 	var p acp.InitializeParams
 	_ = json.Unmarshal(params, &p)
+	s.forms.Store(p.ClientCapabilities.Elicitation != nil && p.ClientCapabilities.Elicitation.Form != nil)
 	return map[string]any{
 		"protocolVersion": acp.ProtocolVersion,
 		"agentCapabilities": map[string]any{

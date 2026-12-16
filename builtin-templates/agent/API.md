@@ -3840,7 +3840,8 @@ The same backend is a person's **workspace agent** when xbind starts it
 with `XBIN_AGENT_MODE=workspace` — the sealed component `xbin/wsagent`,
 one partition per person (xbin's docs: `/docs/workspace-agent.md`; D231).
 No instance of the template is in this mode: an unset variable is a normal
-instance, and any other value refuses to serve. In it:
+instance, `tile` is a tile's coding agent (§Tile mode), and any other value
+refuses to serve. In it:
 
 - **One profile.** Every conversation is a session of the `workspace`
   profile of the coordinator kit (origin `workspace`); nothing else can be
@@ -4753,6 +4754,118 @@ xbin's docs (`ws_model.md`; regenerate with the xbin repository's
 `hack/wsagent-model.sh`). The scripted evaluation is `ws_eval_test.go`;
 the scenarios for a manual run against a real model are in
 `_backend/testdata/ws-real-model-scenarios.md`.
+
+## Tile mode
+
+The same backend is a tile's **coding agent**, "xbin Agent", when xbind
+starts it with `XBIN_AGENT_MODE=tile` as an agent session's process inside
+the tile's sandbox, like the other coding agents (D342). It serves no HTTP
+and holds no partition, schedule, trigger, channel or hosting: it speaks
+ACP as an agent on its stdin and stdout (JSON-RPC 2.0, one frame per line,
+nothing else on stdout) and logs on stderr. The files are `tile_*.go`.
+
+**Environment.** `HOME` (the sessions live in `~/.local/state/xbin-agent/`,
+or `$XDG_STATE_HOME/xbin-agent/`); the LLM connector — `XBIN_LLM_URL` (the
+OpenAI base, ending in `/v1`), `XBIN_LLM_KEY` (sent as a bearer token to
+that URL and nowhere else), `XBIN_LLM_MODEL` (the default model's id;
+optional: else the first of the list) and `XBIN_LLM_MODELS` (a JSON list
+of `{id, name, context, output}`; optional: else `GET <XBIN_LLM_URL>/models`,
+whose `contextWindow` sizes the budget); and the session's sandbox
+variables: `XBIN_COMPONENT` (the tile), `XBIN_WORKSPACE` (where instruction
+files stop), `XBIN_DEPLOYMENT`, `XBIN_TOKEN` (present: the session has the
+tile's API), `SHELL`. A session in network scope `none` is told by its
+connector URL (the model's door, port 4180): it gets no web tools.
+
+**Sessions.** One sqlite file per ACP session, `xa-<24 hex>.db`, under the
+engine's lock (`<db>.engine`, taken without waiting: a session open in
+another process is refused with a sentence that says so) and its epoch
+fence; a prompt's images in `xa-….files/`. One file per session rather than
+per person: several processes of one person run at once, and only one may
+drive a database. At each start sessions unused for 60 days, and all but the
+newest 200, are removed (at most 64 a start; only that folder is listed).
+A session is one top-level conversation (origin `tile`) in the fixed class
+`tile`: the sandbox toolset (the file and command tools, local in this
+mode), the internal toolset for MCP tools (`xbin_call` denied), and the web
+toolset unless the network is `none`. Left out: session files, the REPL,
+document tools, threads, schedules, skills, subagents (sub-agents are
+xbind sessions: D345), Projects, coding agents, workspace tools, `note` and
+`yield`. Parallel tool calls on; the step cap is the engine's default.
+
+| Method | |
+|---|---|
+| `initialize` | → `{protocolVersion: 1, agentCapabilities: {loadSession: true, promptCapabilities: {image: true, audio: false, embeddedContext: true}, mcpCapabilities: {http: true, sse: false}}, authMethods: [], agentInfo: {name: "xbin-agent", title: "xbin Agent", version}, _meta: {steering: {supported: true}}}` |
+| `session/new` | `{cwd, mcpServers}` → `{sessionId, modes, configOptions}`; no model connected: an error whose message says so and where an admin connects one |
+| `session/load` | `{sessionId, cwd, mcpServers}`: the stored conversation streamed back as the updates a live turn produced (below; a prompt's text as `user_message_chunk`), then `{modes, configOptions}`. A turn the earlier process was in the middle of is cancelled first; what waited in its inbox is dropped. Unknown id: `-32002` with a sentence |
+| `session/prompt` | `{sessionId, prompt}` → `{stopReason}` once the turn is over. Text; an embedded resource as its text under its path; a resource link as the file's name and path; an image as a file of the conversation, shown to a model that sees images |
+| `session/cancel` | notification: the engine's interrupt (every tool still running answered "interrupted"); queued steers dropped; open questions and permission requests withdrawn → `stopReason: "cancelled"` |
+| `_session/steering` | `{sessionId, prompt}` → `{outcome: "injected"}` (queued for the turn's next step boundary, or answered in the same turn when it came as the turn ended), or `{outcome: "promptRequired", reason: "noRunningTurn"}` with no turn running |
+| `session/set_mode` | `auto` — "Work without asking" (the default, D312) — or `ask` — "Ask before changes" |
+| `session/set_config_option` | `model` (category `model`: the connector's models) or `effort` (category `thought_level`: `default`, then `none` … `max`) → `{configOptions}`; applies from the next turn. `session/set_model {modelId}` is the same as `model` |
+
+**Updates** (`session/update`): `agent_message_chunk` and
+`agent_thought_chunk` as the model streams; `tool_call` `{toolCallId,
+title, kind, status: "pending", rawInput, locations, name}` when the model
+wrote the call — `kind` `read` (read, ls, message_get), `edit` (write,
+edit), `execute` (bash, bash_output, bash_kill, jobs), `search` (glob, grep,
+recall), `fetch` (web_fetch, web_search), `think` (todo) or `other`; the
+call's `summary` argument rides as `rawInput.description`, the headline
+clients show; `locations` are absolute paths. `tool_call_update` with
+`status: "in_progress"` when it runs (`"pending"` while it waits for an
+approval), `_meta.terminal_output_delta` for a command's output as it comes,
+and `status: "completed" | "failed"` with `content` — for a write or an edit
+a `diff` block `{path, oldText, newText}` (the whole file before and after
+where it could be read, else the edit's own texts; kept with the session for
+a replay) — and the result as text; a command's result also as
+`_meta.terminal_output` and `_meta.terminal_exit.exit_code`. `plan`
+`{entries: [{content, priority: "medium", status}]}` from the todo tool (an
+item in progress shows its `activeForm`). `usage_update` `{used, size}`
+after each model call (`size` 0 while the window isn't known).
+`session_info_update {title}` once the conversation is named. A compaction,
+or a note of the engine's (a retry, the step cap), is a finished `tool_call`
+of kind `other`; a turn that stopped on an error says so in an
+`agent_message_chunk` ("The turn stopped. …") and ends `end_turn` — the
+session goes on.
+
+**Stop reasons.** `end_turn`; `cancelled`; `max_turn_requests` (the step
+cap); `refusal` (the model's content filter); `max_tokens` (the model ran
+out of output tokens).
+
+**The todo tool.** `todo {items: [{content, status: pending | in_progress |
+completed, activeForm?}]}` replaces the session's one list (settings
+`tile_plan`) and is sent as a `plan`.
+
+**Ask before changes.** A step with a writing call — `write`, `edit`,
+`bash`, an MCP tool that doesn't declare itself read-only — parks for
+approval (the engine's own park), and each writing call is asked with
+`session/request_permission`: `allow` (allow_once), `allow_session`
+(allow_always: every call of that kind for the rest of the session — an MCP
+tool by its name; kept with the session) and `reject` (reject_once). The
+rejected calls are answered with a refusal the model reads; the rest of the
+step runs. A person's message instead of an answer denies the step, as ever.
+
+**Questions.** `ask_user {question, options?, multiple?}` is asked as
+`elicitation/create` (form mode, `toolCallId` the call's): a free answer, or
+the options as one or several choices with an "Other" box. The answer is
+their reply; declining ends the turn and their next message answers it. A
+client that takes no forms gets the question in words.
+
+**Model.** The connector is the one provider (`xbin`), over the engine's
+own wires and retries. A model whose window isn't known yet gets the
+assumed budget — never "no compaction". A call the provider refuses for a
+context overflow compacts the conversation once (both stages) and is made
+again. A malformed tool call — arguments that aren't a JSON object, a value
+of the wrong type, a missing argument, a tool that doesn't exist — is
+answered with an error the model corrects, after the cheap repairs (an
+object sent as a string, a number or flag written as a string, a single
+value for a list, a known alias of an argument's name).
+
+**The prompt.** A coding prompt for tile work, an environment block (the
+tile and its directory, the workspace root, the platform, the network, the
+tile API, the deployment), and the instruction files: the person's own
+`~/.config/xbin-agent/AGENTS.md`, then `AGENTS.md` and `CLAUDE.md` from
+the workspace root down to the working directory, each under its path, at
+most 80 KB each and 128 KB together. Rendered when a session is made or
+reopened, never per step.
 
 ## The frontend: one model, thin views
 

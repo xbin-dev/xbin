@@ -127,7 +127,7 @@ func tileModels(ctx context.Context) ([]tileModel, string, error) {
 				out = append(out, tileModel{ID: m.ID, Name: m.ID, Window: m.ContextWindow})
 			}
 		}
-		if len(out) == 0 {
+		if len(out) == 0 && c.def == "" { // with a default named, it is the list until the connector's can be read
 			for _, p := range cat.Providers {
 				if p.Error != "" {
 					return nil, "", fmt.Errorf("%w (its list of models couldn't be read: %s)", errTileNoModel, p.Error)
@@ -135,17 +135,17 @@ func tileModels(ctx context.Context) ([]tileModel, string, error) {
 			}
 		}
 	}
-	if len(out) == 0 {
-		return nil, "", errTileNoModel
-	}
-	def := out[0].ID
+	def := ""
 	if c.def != "" {
 		def = c.def
 		if !tileHasModel(out, def) {
 			out = append([]tileModel{{ID: def, Name: def}}, out...)
 		}
 	}
-	return out, def, nil
+	if len(out) == 0 {
+		return nil, "", errTileNoModel
+	}
+	return out, orStr(def, out[0].ID), nil
 }
 
 func tileHasModel(ms []tileModel, id string) bool {

@@ -319,6 +319,12 @@ func (ss *tileSession) askQuestion(ctx context.Context, run *Run, a tileAsk, can
 	if a.Question == "" {
 		a.Question = run.Result
 	}
+	if !ss.srv.forms.Load() {
+		// a client that takes no forms: the question in words, and the
+		// person's next message is the answer
+		ss.tr.say("\n\n" + orStr(a.Question, "The agent has a question."))
+		return false
+	}
 	c, err := ss.srv.call(acp.MElicitCreate, map[string]any{"sessionId": ss.id, "mode": "form", "toolCallId": a.ID,
 		"message": orStr(a.Question, "The agent has a question"), "requestedSchema": tileAskSchema(a)})
 	if err != nil {

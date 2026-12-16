@@ -40,6 +40,7 @@ type tileTranslator struct {
 	title string
 	used  int // the last call's tokens (prompt and completion)
 	model string
+	quiet bool // a session being reopened: nothing is said until its replay
 }
 
 // tileCallState is a tool call as the session told it.
@@ -77,8 +78,11 @@ func (ss *tileSession) onEvent(ev *Event) {
 	}
 }
 
-// send is one session/update.
+// send is one session/update (t.mu held).
 func (t *tileTranslator) send(u map[string]any) {
+	if t.quiet {
+		return
+	}
 	_ = t.s.srv.conn.Notify(acp.MSessionUpdate, map[string]any{"sessionId": t.s.id, "update": u})
 }
 
@@ -362,6 +366,13 @@ func (t *tileTranslator) toolResult(m *Message, replay bool) {
 	}
 }
 
+// say is a line of the agent's, said outside a model's answer.
+func (t *tileTranslator) say(text string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.send(chunkUpdate(acp.UpAgentChunk, text))
+}
+
 // output is a running call's output, live (tileToolOutput).
 func (t *tileTranslator) output(id, chunk string) {
 	t.mu.Lock()
@@ -465,7 +476,7 @@ func (ss *tileSession) replay() {
 	msgs, _ := ss.db.messages(ss.root, false)
 	steps, _ := ss.db.steps(ss.root)
 	ss.tr.mu.Lock()
-	ss.tr.text, ss.tr.think, ss.tr.calls = "", "", map[string]*tileCallState{}
+	ss.tr.text, ss.tr.think, ss.tr.calls, ss.tr.quiet = "", "", map[string]*tileCallState{}, false
 	ss.tr.mu.Unlock()
 	i, j := 0, 0
 	for i < len(msgs) || j < len(steps) {

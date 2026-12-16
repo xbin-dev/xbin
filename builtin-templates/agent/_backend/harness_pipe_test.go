@@ -27,6 +27,7 @@ import (
 // acptest.Command() — this binary, re-executed as the adapter.
 func TestMain(m *testing.M) {
 	acptest.MainIfAdapter()
+	tileMainIfAgent() // and a tile's coding agent (tile_proc_test.go)
 	ran, done := noRealHarnessCLIs()
 	code := m.Run()
 	if _, err := os.Stat(ran); err == nil {

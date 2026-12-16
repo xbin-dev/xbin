@@ -58,7 +58,7 @@ func TestTileACPTurn(t *testing.T) {
 			usage = u
 		}
 	}
-	if usage == nil || usage["used"].(float64) < 1000 || usage["size"].(float64) != 128000 {
+	if usage == nil || usage["used"].(float64) < 500 || usage["size"].(float64) != 128000 {
 		t.Fatalf("usage %v", usage)
 	}
 	h.waitEvent(end, 10*time.Second, "the session's title", func(e acp.Event, d map[string]any) bool {
