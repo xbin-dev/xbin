@@ -105,8 +105,6 @@ p { margin: 4px 0 8px; }
 .wipe-now ul.lines > li > bx-icon { color: ${F.danger}; }
 .pw { display: flex; gap: 8px; }
 .pw input { flex: 1; }
-.secret { margin: 4px 0 0; padding: 8px 12px; background: ${F.warnBg}; border-radius: ${F.r}; }
-.secret .mono { font-size: var(--bx-mono-size, 13px); overflow-wrap: anywhere; user-select: all; }
 @media (max-width: 560px) {
   .box { top: 16px; transform: translateX(-50%); max-height: calc(100vh - 32px); }
   .cols { grid-template-columns: 1fr; }
@@ -122,7 +120,7 @@ table { width: 100%; border-collapse: collapse; }
 th { text-align: left; padding: 4px 8px; color: ${F.muted}; border-bottom: 1px solid ${F.strong}; ${F.micro} }
 td { padding: 4px 8px; vertical-align: top; border-bottom: 1px solid ${F.border}; }
 tr.rec.hit > td { background: ${F.hover}; }
-tr.rec > td.tile { overflow-wrap: anywhere; }
+tr.rec > td.tile { overflow-wrap: break-word; } /* (break-word, never anywhere: a path keeps its column's width) */
 .state { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
 .state.danger { color: ${F.danger}; }
 .state.warn { color: ${F.warn}; }
