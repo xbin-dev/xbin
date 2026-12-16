@@ -113,7 +113,8 @@ final class InboxModel {
             mirror.apply(sweep: s)
             if !s.more { return true }
         }
-        return true
+        // (more than 5,000 changes: the next sweep goes on from here; until it is through, nothing is taken back)
+        return false
     }
 
     /// The `notifications` event: the counts, and a sweep when it says more
@@ -143,7 +144,9 @@ final class InboxModel {
     /// The person opened the row (a notification's tap, a row here): read
     /// everywhere — the web's popup closes, its count drops.
     func markOpened(_ id: String) async {
-        guard enabled, PushPayload.isRowID(id) else { return }
+        // (no `inbox/1` check: a notification carries a row id only from an xbind with the inbox — and a cold
+        // start from its tap comes before whoami is read)
+        guard PushPayload.isRowID(id) else { return }
         mirror.local([id], read: true)
         if let j = try? await workspace.auth.json(InboxRoute.readOne(id)), let c = InboxRoute.counts(of: j) {
             mirror.apply(counts: c.counts, seq: c.seq)
@@ -280,7 +283,9 @@ extension AppModel {
     /// a tile-wide notification at its tile — never merely the same tile.
     func isAt(app: String?, link: String) async -> Bool {
         guard let app, isActive, let w = workspace(app) else { return false }
-        let place = InboxPlace(link: link)
+        var place = InboxPlace(link: link)
+        // an xbind without the inbox: as before, the tile alone (the feature gate: the app is what it was)
+        if !w.inbox.enabled, case .tile(let t, _) = place { place = .tile(t, fragment: "") }
         for s in liveScenes where s.isForeground && s.selectedID == app {
             guard let surface = s.existingNav(app)?.surface else { continue }
             if InboxPresence.isAt(place, await InboxPlaces.shown(surface, in: w)) { return true }

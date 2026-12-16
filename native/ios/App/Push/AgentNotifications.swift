@@ -287,8 +287,11 @@ final class AgentNotifications {
         let gone = AgentNoticeSweep.cleared(delivered, app: opened.appWorkspace, clear: data.clear)
         if !gone.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone) }
         // (with the inbox the workspace's badge is the inbox's and Needs you's: the agent's count alone is not it)
-        if let b = data.badge, AppModel.shared.workspace(opened.appWorkspace)?.inbox.enabled != true {
+        let inbox = AppModel.shared.workspace(opened.appWorkspace)?.inbox.enabled == true
+        if let b = data.badge, !inbox {
             setBadge(AgentNoticeStore.setCount(b, for: opened.appWorkspace, group: group))
+        } else if inbox {
+            updateBadge()
         }
         if let w = AppModel.shared.workspace(opened.appWorkspace) { AgentLiveActivity.shared.observe(w) }
         return .newData
