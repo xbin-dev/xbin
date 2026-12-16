@@ -64,10 +64,16 @@ friendly one:
   non-admin can't create a tile over; a workspace admin deletes them in the
   admin console (runtime → sandboxes).
 
-Transitions are **admin-only** (`POST /api/xbin/lifecycle {component,
-state}`, `bx enable|disable|offload|restore`). Enable⇄disable is a pure
-state flip; the heavy transitions run their work *before* the state flips,
-so a failure leaves the component untouched.
+Transitions are **the owner's** (`POST /api/xbin/lifecycle {component,
+state}`, `bx enable|disable|offload|restore`; D24): a workspace admin, the
+tile's user-owner, or an admin of the organisation that owns it — its
+**tile managers**
+([tile-deployments.md](/docs/tile-deployments.md)) — so an org admin can
+stop their runaway tile without paging a workspace admin. A tile holding
+the `xbin` admin capability or `xbin:users` at writer (the admin console)
+passes too, for every tile. Enable⇄disable is a pure state flip; the heavy
+transitions run their work *before* the state flips, so a failure leaves
+the component untouched.
 
 Pausing a tile's **live reload** is not a lifecycle state: such a tile stays
 `enabled` and keeps serving, from a checkpoint
