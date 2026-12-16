@@ -311,8 +311,8 @@ test('imported tiles (D291, D294): known kinds, their tags — and every line st
     { tag: 'REVIEW', icon: 'eye', text: 'v1.3.0 asks for another partition mode — xbin didn\'t install it by itself for that reason' });
 });
 
-test('imported tiles (D291): an Apply names the seven newer kinds — one constant, the store sends it', async () => {
-  assert.deepEqual([...W.NEWER_KINDS], ['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach']);
+test('imported tiles (D291), lines that disable or delete a tile (D353): an Apply names the newer kinds — one constant, the store sends it', async () => {
+  assert.deepEqual([...W.NEWER_KINDS], ['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete']);
   for (const k of W.NEWER_KINDS) assert.ok(W.PLAN_KINDS.includes(k), `${k} is a kind this chrome draws`);
   const { readFile } = await import('node:fs/promises');
   const src = await readFile(new URL('../web/agent-chrome-store.js', import.meta.url), 'utf8');

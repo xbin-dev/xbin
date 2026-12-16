@@ -193,21 +193,22 @@ class AgentStore {
    * 'signin'} | {ok: false, error}: approve the ticked items of a change
    * set. xbind asks for a recent sign-in first when it has none.
    */
-  async apply(id, items, password = '', ticks = {}, picks = {}) { // ticks {signin, trust, seen}: the start lines whose sign-in goes in (D230, D268), and what each showed
+  async apply(id, items, password = '', ticks = {}, picks = {}, confirm = {}) { // ticks {signin, trust, seen}: the start lines whose sign-in goes in (D230, D268), and what each showed
     const signin = ticks.signin || [], trust = ticks.trust || [], seen = ticks.seen || {};
     const picked = picks && Object.keys(picks).length ? { picks } : {}; // {"<n>": {provider, pin}}: the binding lines whose tile the person changed (D280)
+    const confirmed = confirm && Object.keys(confirm).length ? { confirm } : {}; // {"<n>": "<tile>"}: each line that disables or deletes a tile, as its person confirmed it (D353)
     const r = await call(`/delegate/changesets/${encodeURIComponent(id)}/approve`, { method: 'POST',
       // knows: the line kinds newer than every client's that this chrome draws for what they are (NEWER_KINDS) — xbind applies a line of one only then (D246, D248, D291) —
       // and "notes": this chrome draws a line's notes (D294; bx-agent-changes.js), without which a line carrying them isn't applied;
       // shown: what the trust line said trusting means (agent-chrome-words.js approveBody; signins.TrustShown); seen: the sign-in each line in
       // signin named on the review — refused as changed where a line names another now (D268, plan-seen)
-      body: { items, knows: [...NEWER_KINDS, 'notes'], ...(password ? { password } : {}), ...(signin.length ? { signin, seen } : {}), ...(trust.length ? { trust, shown: 'signin+home' } : {}), ...picked } });
+      body: { items, knows: [...NEWER_KINDS, 'notes'], ...(password ? { password } : {}), ...(signin.length ? { signin, seen } : {}), ...(trust.length ? { trust, shown: 'signin+home' } : {}), ...picked, ...confirmed } });
     this.readState(); this.readChangesets();
     if (r.ok) return { ok: true, set: r.data };
     if (r.status === 403 && r.data && r.data.stepUp) return { ok: false, stepUp: r.data.stepUp, error: password ? say(r, 'That password was not accepted') : '' };
     const stopped = stopOf(r);
     // 409 {changed}: what a line showed changed since (its sign-in, a tile's source) — nothing applied; the review looks again
-    if (!stopped && r.status === 409 && r.data && r.data.changed) return { ok: false, changed: r.data.changed, error: say(r, 'It changed since your review showed it') };
+    if (!stopped && r.status === 409 && r.data && r.data.changed) return { ok: false, changed: r.data.changed, danger: !!r.data.danger, error: say(r, 'It changed since your review showed it') };
     return { ok: false, stopped, error: say(r, "The changes couldn't be applied") };
   }
 
