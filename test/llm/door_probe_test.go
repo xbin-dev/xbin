@@ -17,8 +17,12 @@ package llm
 // gives it (or through OpenCode's Code Mode tool, execute), so the turn is
 // a real tool call — the agent, its MCP client, `bx __agent-mcp`, the agent
 // host, the daemon, the registry and back. Codex 0.177 offers its MCP tools
-// as a Responses tool namespace (mcp__xbin), which the fake model doesn't
-// call: the probe shows it connected, and the upstream dump shows how.
+// as a Responses tool namespace (mcp__xbin): with XBIN_DOOR_PROBE_CHAT_ONLY
+// the connector's translation offers each of its tools as a chat function
+// (mcp__xbin__xbin_docs) and turns the call back into the namespace's, so
+// the fake model's call reaches xbind; on the fake's own Responses API
+// (which reads no namespace) it doesn't — the probe shows Codex connected,
+// and the upstream dump shows how.
 // claude and gemini get a saved sign-in with a dummy key: their session
 // opens, a model call fails; the probe shows whether their MCP client
 // connected at the session's start, or at the first prompt.

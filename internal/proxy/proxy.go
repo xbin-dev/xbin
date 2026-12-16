@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -147,6 +148,14 @@ type Proxy struct {
 	// the X-XBin-User-Level header (D29). Installed by main from the user
 	// store; nil = header omitted.
 	UserLevel func(userID, tile string) string
+
+	// BuildFirst is asked before a call reaches deployment dep of tile:
+	// a coding agent's session that holds its own tile while its saves wait
+	// gets them built first (D344, boot's turnhold.go), and the answer is
+	// headers naming how that build went (X-XBin-Build…), set on the
+	// response over anything the backend sent; nil: nothing was built. nil
+	// hook: never.
+	BuildFirst func(ctx context.Context, p auth.Principal, tile, dep string) http.Header
 
 	trMu       sync.Mutex
 	transports map[generation]*http.Transport // backend generation → pooled transport
@@ -315,10 +324,24 @@ func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// self-call, the named one on a qualified URL; and, on a partitioned
 	// tile, the partition it reached (partitionroute.go).
 	// deployment: the target Route returned.
+	var built http.Header
+	if px.BuildFirst != nil {
+		built = px.BuildFirst(ctx, p, comp.Path, target) // its own saves first, for a working agent (D344)
+	}
 	tr, hold, err := px.ensureTarget(ctx, comp, target, d)
 	if err != nil {
+		maps.Copy(w.Header(), built)
 		ensureFailed(w, d, err)
 		return
+	}
+	onResponse := hold.onResponse
+	if len(built) > 0 {
+		onResponse = func(res *http.Response) {
+			maps.Copy(res.Header, built)
+			if hold.onResponse != nil {
+				hold.onResponse(res)
+			}
+		}
 	}
 
 	// Hold the backend for the whole connection: SSE and WebSocket streams
@@ -333,7 +356,7 @@ func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// A request the generation's retirement cut off goes to the generation
 	// the same instance has now — the same deployment, and on a partitioned
 	// tile the same partition, never another (rerouting, ensureTarget).
-	px.forward(w, r, tr, endpoint, answering, hold.onResponse)
+	px.forward(w, r, tr, endpoint, answering, onResponse)
 }
 
 // ensureFailed answers a call whose instance under decision d has no

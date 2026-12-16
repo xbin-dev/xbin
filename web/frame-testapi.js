@@ -19,6 +19,7 @@ import { aboutHome } from '/vendor/frame-home.js';
 import { buffersFor, setInlineProvider, inlineProvider } from '/vendor/code-buffers.js';
 import { realInline, registerInline } from '/vendor/frame-assist.js';
 import { noteTestApi, isLoading } from '/vendor/frame-agent-note.js';
+import { holdTestApi } from '/vendor/frame-hold.js';
 
 // The layouts open(layout) takes (the shell's tile menu): 'deployments'
 // once the tile's deployments state has loaded (frame-deploy.js hasLayout);
@@ -110,6 +111,7 @@ export function testApi(f) {
     get reloading() { return f.reloading; },
     get reloads() { return f._loadGen || 0; }, // reloads completed (a deploy that reloads the frame shows as +1)
     get deploy() { return deployTestApi(f); }, // the live reload state and controls (frame-deploy.js)
+    get hold() { return holdTestApi(f); }, // saves held while a coding agent works: the chip and Reload now (frame-hold.js, D344)
     beginReload: () => f._beginReload(),
     notifyLoad: () => f._onFrameLoad(),
     reload: () => f._reload(), // as a save's live reload does

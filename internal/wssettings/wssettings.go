@@ -15,7 +15,10 @@
 //   - coding agents: harnessAutoUpdate (D339) — xbind checks the coding
 //     agents' latest versions daily and installs a new one by itself
 //     (internal/harness). Off by default: with it off nothing is sent
-//     anywhere on xbind's own schedule.
+//     anywhere on xbind's own schedule. agentTurnHold (D344) — while a
+//     coding agent works on a tile, its saves wait for the turn's end to
+//     reload and rebuild it (internal/turnhold). On by default; off, every
+//     save reloads and rebuilds at once, as before.
 //
 // Each setting has a default for when its key is absent, so a missing (or
 // empty) file is every default. A write replaces only the keys it sets and
@@ -79,6 +82,10 @@ const (
 	// versions daily and installs and activates a new one by itself
 	// (D339, internal/harness).
 	KeyHarnessAutoUpdate = "harnessAutoUpdate"
+	// KeyAgentTurnHold: while a coding agent works on a tile, its saves
+	// (and a person's) wait for the turn's end to reload and rebuild it
+	// (D344, internal/turnhold).
+	KeyAgentTurnHold = "agentTurnHold"
 	// keyPoliciesSum: the SHA-256 (hex) of the data/workspace-policies.json
 	// this file holds the switches of — as last imported or written (D180).
 	keyPoliciesSum = "policiesFileSha256"
@@ -104,11 +111,14 @@ type Settings struct {
 	PartitionConsent       bool           `json:"partitionConsent"`
 	CredentialResetConfirm bool           `json:"credentialResetConfirm"`
 	HarnessAutoUpdate      bool           `json:"harnessAutoUpdate"`
+	AgentTurnHold          bool           `json:"agentTurnHold"`
 	Imports                ImportDefaults `json:"imports"`
 }
 
 // Defaults is what a missing key means.
-func Defaults() Settings { return Settings{BaseAutoUpdate: true, Imports: DefaultImports()} }
+func Defaults() Settings {
+	return Settings{BaseAutoUpdate: true, AgentTurnHold: true, Imports: DefaultImports()}
+}
 
 // Patch is a partial update: each present key replaces its setting, an
 // absent one leaves it alone. Imports is merged field by field: each
@@ -118,6 +128,7 @@ type Patch struct {
 	PartitionConsent       *bool           `json:"partitionConsent"`
 	CredentialResetConfirm *bool           `json:"credentialResetConfirm"`
 	HarnessAutoUpdate      *bool           `json:"harnessAutoUpdate"`
+	AgentTurnHold          *bool           `json:"agentTurnHold"`
 	Imports                *ImportDefaults `json:"imports"`
 }
 
@@ -149,6 +160,8 @@ var all = []Setting{
 		val: func(s *Settings) *bool { return &s.CredentialResetConfirm }, set: func(p *Patch) **bool { return &p.CredentialResetConfirm }},
 	{Key: KeyHarnessAutoUpdate, Name: "harness-auto-update", Group: GroupAgents,
 		val: func(s *Settings) *bool { return &s.HarnessAutoUpdate }, set: func(p *Patch) **bool { return &p.HarnessAutoUpdate }},
+	{Key: KeyAgentTurnHold, Name: "agent-turn-hold", Group: GroupAgents, Default: true,
+		val: func(s *Settings) *bool { return &s.AgentTurnHold }, set: func(p *Patch) **bool { return &p.AgentTurnHold }},
 }
 
 // All is every setting, in the order the console and bx show them.
@@ -273,7 +286,7 @@ func (s *Store) Load() (Settings, Problems) {
 	}
 	cur := s.resolveLocked(d)
 	if msg := fmt.Sprint(d.probs); len(d.probs) > 0 && msg != s.logged {
-		slog.Warn("workspace settings: a setting can't be read; it takes its fail-safe value (base auto-update off, coding agents' auto-update off, a partitioned tiles' switch its last value or on, imported tiles' updates wait for a person)",
+		slog.Warn("workspace settings: a setting can't be read; it takes its fail-safe value (base auto-update off, coding agents' auto-update off, the turn hold off, a partitioned tiles' switch its last value or on, imported tiles' updates wait for a person)",
 			"file", s.path, "problems", msg, KeyBaseAutoUpdate, cur.BaseAutoUpdate,
 			KeyPartitionConsent, cur.PartitionConsent, KeyCredentialResetConfirm, cur.CredentialResetConfirm,
 			KeyImports, cur.Imports.Mode)
@@ -293,6 +306,14 @@ func (s *Store) Load() (Settings, Problems) {
 func (s *Store) HarnessAutoUpdate() bool {
 	st, _ := s.Load()
 	return st.HarnessAutoUpdate
+}
+
+// AgentTurnHold is the turn hold's setting as the save router reads it
+// (D344): off while it can't be read — every save then reloads and
+// rebuilds at once, as before the setting existed.
+func (s *Store) AgentTurnHold() bool {
+	st, _ := s.Load()
+	return st.AgentTurnHold
 }
 
 // BaseAutoUpdate is the base auto-update setting as a session's start

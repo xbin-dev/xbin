@@ -22,7 +22,8 @@ import (
 //	             rollback"} — or, where the request offers OpenCode's Code
 //	             Mode tool execute instead (OpenCode 2.x keeps MCP tools behind
 //	             it), execute with a program calling tools["xbin"].xbin_docs —
-//	             then "Docs said: <its output's first line>"; "No xbin_docs
+//	             then "Docs said: <its output's first line>" (past Codex's
+//	             "Wall time: …" header on an MCP tool's output); "No xbin_docs
 //	             tool offered: <the request's tools>" without either
 
 // shellMarker is what the scripted command prints.
@@ -70,8 +71,7 @@ func coderScript(conv []turn, tools []string) (plan, bool) {
 // line read back.
 func docsScript(last turn, tools []string) plan {
 	if last.Role == "tool" {
-		line, _, _ := strings.Cut(strings.TrimSpace(last.Text), "\n")
-		return plan{Text: "Docs said: " + line}
+		return plan{Text: "Docs said: " + toolFirstLine(last.Text)}
 	}
 	for _, t := range tools {
 		if strings.HasSuffix(t, "xbin_docs") {
@@ -82,4 +82,17 @@ func docsScript(last turn, tools []string) plan {
 		return plan{Calls: []call{{"execute", map[string]any{"code": `return await tools["xbin"]["xbin_docs"]({query: "deployment rollback"})`}}}}
 	}
 	return plan{Text: "No xbin_docs tool offered: " + strings.Join(tools, ",")}
+}
+
+// toolFirstLine is the first line of what a tool returned, past the header
+// Codex puts on an MCP tool's output ("Wall time: 0.02 seconds\nOutput:…").
+func toolFirstLine(text string) string {
+	text = strings.TrimSpace(text)
+	if first, rest, ok := strings.Cut(text, "\n"); ok && strings.HasPrefix(first, "Wall time:") {
+		if out, ok := strings.CutPrefix(strings.TrimLeft(rest, "\n"), "Output:"); ok {
+			text = strings.TrimSpace(out)
+		}
+	}
+	line, _, _ := strings.Cut(text, "\n")
+	return line
 }

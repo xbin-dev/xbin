@@ -209,7 +209,9 @@ panel, the panes and their tabs, the sessions' stage, the logs dock),
 `/vendor/frame-assist.js` (what the pop-up hands its Assistant and the
 editor's Ctrl/Cmd+K, D287),
 `/vendor/frame-status.js` (its status bar: the session in view's pickers and
-the tile's controls), `/vendor/term-predict.js`
+the tile's controls), `/vendor/frame-hold.js` (the status bar's "Reload
+held" chip and Reload now while a coding agent works, D344),
+`/vendor/term-predict.js`
 (the terminal's prediction engine, D70), `/vendor/term-src.js` (where
 `<bx-terminal src>` connects and when it reconnects),
 `/vendor/term-chrome.js` (the terminal's own markup and styles, and

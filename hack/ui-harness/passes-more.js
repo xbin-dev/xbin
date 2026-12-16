@@ -86,6 +86,7 @@ function register(P) {
   P.harnessPrefs = require('./passes/harnessprefs').harnessPrefs; // D340: You → Coding agents — the table, a coding agent the workspace switched off, Default, hiding the default, the launchers' "Hidden by you" (cards, the + menu, the Agent tab) and the way to the setting, Mode and Model reaching a new session, saved sign-ins added, made default, renamed, removed
   P.harnessReal = require('./passes/harnessreal').harnessReal; // D339/D340: the real store on the fixture harness (isoharness) — opening it checks, Update through installing and the release's check to Updated, the person's version, Use built-in, a version whose check fails
   P.agentIdle = require('./passes/agentidle').agentIdle; // D327: "Summarise a conversation after it has rested" in the workspace agent's Preferences — six hours by default, a pick saved and read back, an API's own value as it is; [faked] 1280 and 430, dark and light; [real] a pick through a reload to xbind and the agent's backend (HARNESS_ISOLATE=1)
+  P.turnHold = require('./passes/turnhold').turnHold; // D344: held while an agent works — the status bar's "Reload held" chip with the count of changed files while the scripted agent saves, Reload now building the tile (the chip goes, the agent works on), the chip gone after the turn; the setting's row in Workspace → Coding agents, off and back on
 }
 
 module.exports = { register };

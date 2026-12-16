@@ -28,7 +28,7 @@ rules of each tool offered):
 | Agent | The tools, to its model |
 |---|---|
 | Claude Code | `mcp__xbin__xbin_docs`, … |
-| Codex | a tool namespace `mcp__xbin` holding `xbin_docs`, …, described by the instructions |
+| Codex | a tool namespace `mcp__xbin` holding `xbin_docs`, …, described by the instructions — on an upstream with chat completions only, through the connector's translation, the functions `mcp__xbin__xbin_docs`, …, and the instructions in a system message ([llm.md](/docs/llm.md) §Responses on a chat-only upstream) |
 | Gemini CLI | its MCP tools, by name |
 | OpenCode | behind its Code Mode tool `execute`, as `tools["xbin"].xbin_docs(…)`; the instructions in its system prompt |
 

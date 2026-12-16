@@ -897,7 +897,20 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   reloads — editing `apps/cal/widgets/month` reloads that frame, not the
   whole `apps/cal` frame, when both are mounted. Frames of a pinned
   deployment don't reload on saves; they reload once when a deploy changes
-  the code it serves (§Live reload and tile deployments).
+  the code it serves (§Live reload and tile deployments). While a coding
+  agent works on the tile (D344), saves wait: its frames reload once, at
+  the end of the agent's turn.
+- **Reload held** (D344): while a coding agent works on the tile and saves
+  wait for its turn's end, the status bar shows a chip — `pause`, "Reload
+  held" and the count ("3 files"), never cut (in a folded bar the pickers'
+  chip gives way) — and **Reload now** beside it, one click: the build now of
+  `POST /api/xbin/tile-build`, the chip wearing the working mark until it
+  answers (a failure: `error` on the chip, its words in the tooltip, and
+  the frame's build overlay as for any build). The chip goes once nothing
+  waits or the tile is let go. It reads `GET /api/xbin/tile-build` and
+  follows the `hold` event (docs/protocol/runtime.md §Build now and the
+  turn hold); a viewer who may not build the tile, or an older xbind, gets
+  none.
 - **A tile deployment**: `<bx-frame src="apps/cal+dev">` shows deployment
   `dev` of `apps/cal` (`/c/apps/cal+dev/`) to people who may open it — write
   access on the tile. It is never chrome, and it reloads and paints its

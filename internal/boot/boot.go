@@ -41,6 +41,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/tempdemo"
 	"github.com/xbin-dev/xbin/internal/term"
 	"github.com/xbin-dev/xbin/internal/tilesbx"
+	"github.com/xbin-dev/xbin/internal/turnhold"
 	"github.com/xbin-dev/xbin/internal/users"
 	"github.com/xbin-dev/xbin/internal/vm"
 	"github.com/xbin-dev/xbin/internal/watch"
@@ -111,7 +112,8 @@ type State struct {
 	reconcileIngress func()
 	onVMPolicy       func(old, cur vm.Policy) // a VM policy change, for the tile-sandbox runtime (stepTileSandboxes)
 	watcher          *watch.Watcher
-	watchDone        chan struct{} // closed when the watch loop has returned (stepWatch, serve's stopWatch)
+	watchDone        chan struct{}     // closed when the watch loop has returned (stepWatch, serve's stopWatch)
+	turnHold         *turnhold.Tracker // tiles held while an agent works (D344, turnhold.go)
 	priv             Privileges
 	rootfs           string // --isolate's rootfs, absolute (stepConfine)
 	uidRange         bool   // sandboxes map a delegated sub-id range (stepIsolation)
@@ -943,6 +945,7 @@ func (st *State) stepServer() error {
 	}
 	st.setupSignins(srv)    // people's saved coding-agent sign-ins (signins.go, D230)
 	st.setupHarness(srv)    // the coding agents' managed versions: routes, event, alert (harness.go, D339)
+	st.setupTurnHold(srv)   // tiles held while an agent works: the router's hold, build now, build first (turnhold.go, D344)
 	st.wireSealedDefaults() // a sealed component's slot may default to the connector (sealeddefaults.go)
 	st.Server = srv
 	return nil
@@ -966,7 +969,7 @@ func (st *State) stepWatch() error {
 		if st.Server != nil {
 			st.Server.CheckPlanWaits() // what waited when xbind last stopped, against the manifests as they are now
 		}
-		watchLoop(w, st.Reg, st.Hub, st.Run, st.Broker, st.Deployments, func() {
+		watchLoop(w, st.Reg, st.Hub, st.Run, st.Broker, st.Deployments, st.turnHold, func() {
 			st.reconcileIngress()
 			if st.TileSbx != nil {
 				st.TileSbx.Reconcile() // a tile gone, its cap or a resource dropped by hand (§7)
