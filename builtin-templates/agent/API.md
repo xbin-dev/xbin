@@ -4018,6 +4018,48 @@ the tile's code with `GET
 /api/xbin/code/file?component=<this tile>&file=API-projects.md`; a tile
 agent among the tile's own files.
 
+## Diagnose context
+
+The context debugger (D355; the trajectory model and its reads are
+[/docs/protocol/trace.md](/docs/protocol/trace.md)) opens on a
+conversation from its row's menu, a right-click on the top bar's title and
+its Diagnose button, a project's row, card and coordinator, a workflow
+row, a coding agent's card, the chat's Diagnose / Inspect request / Why?,
+Ctrl/⌘+Shift+D, and the address `#trace=<run>&…`. Where they are and what
+they say is `model/debug-menu.js` (set a place false to drop it).
+
+It is **this instance's own page in debug mode** — `index.html` at
+`#debug&trace=<run>` (then `&call=`, `&part=`, `&range=`, `&at=`, `&view=`),
+which `boot.js` hands to `debug/boot.js` — opened as a window of its own
+(`xbin.window({src: xbin.self, hash})`, `debug-open.js`), so it runs with the
+tile's own identity and never in xbin's chrome; the app shows the same page
+in a canvas. It needs xbind's debugger kit at `NEEDS.trace`
+(`model/debug-menu.js` `NEEDS_TRACE`): on an older xbind there is no entry,
+and a link says which xbind it needs. (Not a `debug/index.html`: a
+directory with its own index.html is a component of its own, refused this
+tile's API.)
+
+Yours to change, in `debug/`:
+
+- `debug/source.js` — where it reads: `GET /runs/{id}/trace/<read>` and
+  `POST /runs/{id}/trace/analyses` on this backend, through `xbin.fetch`.
+  Wrap a read to add fields from your own tables. A backend whose
+  `…/trace/head` is a plain 404 predates the debugger: the page says to
+  update the template.
+- `debug/ext.js` — your extensions, as data (`/vendor/trace/kit.js`
+  types them): views (a module exporting `mount(el, api)`), detectors
+  (`x.<name>`, pure), node kinds of your own journal (`x.<name>`, a theme
+  token for colour), provenance resolvers, menu items. The example adds a
+  "Tool time" view (`debug/ext-view.js`), an `x.slow-tool` detector and an
+  `x.render` node kind; copy one to start, or empty the list.
+- `debug/boot.js` — the page itself: the revision guard, the host's
+  `DbgCtx` (who reads: your part in the conversation; a coding agent's
+  session opens in its tile's window), what it says when it can't open.
+
+Who may open it: whoever sees the conversation — the trace routes answer
+the conversation's own readers (a viewer reads; a participant also starts
+analyses).
+
 ## Workspace mode
 
 The same backend is a person's **workspace agent** when xbind starts it

@@ -70,6 +70,10 @@ func buildVectors(t *testing.T) vectorFile {
 			ID: "n_0p6v3m8k4s2g000cq1x8", Level: "normal", Group: &PayloadGroup{Key: "agent/s-1a2b", Title: "calendar"}, Badge: intp(0)}},
 		{"quiet tile notification, no group", Payload{V: 1, WS: "d3M", Kind: "tile", Title: "Digest ready", Link: "c/apps/digest/",
 			ID: "n_0p6v3m8k4s2g000cq1x9", Level: "quiet", Badge: intp(2)}},
+		// The clearing push (D347, §4.1): a background push naming rows
+		// handled elsewhere — the two above, read on the web.
+		{"inbox clear, background", Payload{V: 1, WS: "Zm9vYmFyYmF6cXV4", Kind: KindInboxClear, Badge: intp(1),
+			Inbox: &PayloadInbox{V: 1, IDs: []string{"n_0p6v3m8k4s2g000cq1x7", "n_0p6v3m8k4s2g000cq1x9"}, Seq: 120}}},
 	}
 	out := vectorFile{Format: "xbin-push-v1",
 		Description: "X25519 + HKDF-SHA256(salt = epk || recipientPublic, info = \"xbin-push-v1\") + AES-256-GCM, no AAD. All binary values base64url without padding; plaintext is the exact UTF-8 JSON that was sealed. See native/spec/push.md."}

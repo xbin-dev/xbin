@@ -126,6 +126,12 @@ ${controls}
 .dc .t { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .dc.wait { color: ${F.subtle}; }
 .dc.loading { z-index: 1; background: ${F.panel}; }
+/* a card that draws no tile (D351): switched off, or no longer in the workspace — static, its place kept */
+.card.dead { border-style: dashed; border-color: ${F.strong}; background: ${F.side}; }
+.card.dead .tb { background: ${F.side}; color: ${F.muted}; border-bottom-style: dashed; }
+.dc.dead { color: ${F.muted}; }
+.dc.dead b { color: ${F.text}; font-weight: 600; }
+.dc.dead .t { -webkit-line-clamp: var(--m-lines, 3); }
 .rm { position: absolute; left: -9px; top: -9px; z-index: 4; width: 20px; height: 20px; min-height: 20px; padding: 0; opacity: 0;
   background: ${F.panel}; border: 1px solid ${F.strong}; color: ${F.text}; }
 .rs { position: absolute; right: 0; bottom: 0; z-index: 4; width: 16px; height: 16px; cursor: nwse-resize; opacity: 0; touch-action: none;

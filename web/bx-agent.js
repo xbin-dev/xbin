@@ -68,6 +68,7 @@ import { hiddenLine } from '/vendor/harness-hidden-line.js';
 import { jobOther } from '/vendor/agent-job-card.js'; // a proposed scheduled job's card under its tool call (D346)
 import { draftKey, loadDraft, saveDraft } from '/vendor/agent-draft.js'; // the unsent words, kept per session in this browser
 import { agentNotices } from '/vendor/agent-notices.js'; // "Don't show this again" on xbin's informational lines
+import { agentDiagnose, agentKey } from '/vendor/agent-trace.js'; // the context debugger (D355): the kit's Diagnose, Inspect request, Why?; Ctrl/⌘+Shift+D
 
 // localStorage: the trust question a person answered "Start without my sign-in" on a tile — kept so the card
 // doesn't ask at every start; a question that changed (another owner, someone new) is asked again
@@ -153,6 +154,7 @@ export class BxAgent extends LitElement {
     this._afterStart = null;
     this._starting = null; // the start on its way (_create), shared by every caller meanwhile
     this._onVisible = () => { if (document.visibilityState === 'visible' && this.session) this._refetch(); };
+    this.addEventListener('keydown', (e) => agentKey(this, e));
   }
 
   connectedCallback() {
@@ -788,6 +790,7 @@ export class BxAgent extends LitElement {
         : window.confirm(text)),
       fileDiff: (b, set, c) => a._fileDiff(b, set, c),
       openAgent: (b) => a.dispatchEvent(new CustomEvent('bx-agent-open', { detail: { id: String(b.ref) }, bubbles: true })), // a sub-agent's card: its session (D345)
+      diagnose: (b, o) => agentDiagnose(a, b, o), // kit revision 8: a sub-agent's Diagnose, a message's Inspect request and Why? (agent-trace.js)
       signin: () => (a._signinFill ? a._signinFill() : null),
       // a message's Copy as Markdown: the whole message, its parts a call split included (the kit writes the clipboard)
       markdownOf: (b) => messageText(a._tx.blocks(), Number(b.k)),

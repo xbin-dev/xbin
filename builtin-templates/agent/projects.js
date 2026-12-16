@@ -55,6 +55,9 @@ import { projectOverview, cardAgent, TIPS } from './model/project-overview.js';
 import { stripTpl, foldTpl, agentLineTpl, cardTip } from './project-status.js';
 import { coordSecTpl, splitTpl, pageBar, onOverview } from './project-coord.js';
 import { needsStripTpl } from './project-needs.js';
+import { debugMenu } from './debug-open.js'; // Diagnose context (D355): a project's coordinator conversation
+import { projectFeed } from './model/project-feed.js';
+import { projectHome } from './model/project-api.js';
 import { wikiTpl } from './project-wiki.js';
 import { WIKI_TIP } from './model/project-wiki.js';
 
@@ -99,7 +102,7 @@ function listTopTpl() {
       const go = () => app.openProjects(x.id);
       return html`<div class="prow projrow ${at && p.opened === x.id ? 'on' : ''}" data-pid=${x.id} role="button" tabindex="0"
           title=${[w.repos, w.detail, x.kind === 'membership' ? 'a team project — your half' : x.kind === 'team' ? 'a team project' : ''].filter(Boolean).join(' · ') || w.name}
-          @click=${go} @keydown=${keys(go)}>
+          @click=${go} @keydown=${keys(go)} @contextmenu=${(e) => projDebug(e, x.id, w.name)}>
         <span class="pic"><bx-icon name=${w.team ? 'people' : 'folder'}></bx-icon></span>
         <div class="t">${w.name}</div>
         ${needBadges(w)}
@@ -171,11 +174,20 @@ function listTpl(p) {
 
 const COUNTS = [['needs-you', 'need you'], ['working', 'working'], ['queued', 'queued'], ['pr', 'in PR'], ['done', 'done']];
 
+// a project's right-click: Diagnose context on your coordinator's conversation (its tree, and the task runs it
+// started) — found when chosen (GET …/coordinator, read only: none is made). A project in this page's own backend
+// only: the debugger's window reads there (a team project's coordinator lives in the shared space)
+function projDebug(e, pid, name) {
+  if (projectHome(pid) !== '') return;
+  const f = projectFeed(ctx.app);
+  debugMenu(e, async () => { await f.lookup(pid); const c = f.coord(pid); return c.run && c.run.id; }, `${name}: coordinator`, 'project');
+}
+
 function projCardTpl(p, x) {
   const s = needSplit(x); // what really waits on you, red, first (#56)
   const counts = [...(s.split && s.asks ? [html`<span class="pcnt" data-col="asks" title=${s.tip}>${s.asks} waiting for you</span>`] : []),
     ...COUNTS.filter(([k]) => (x.counts || {})[k]).map(([k, w]) => html`<span class="pcnt" data-col=${k}>${x.counts[k]} ${w}</span>`)];
-  return html`<div class="acard2 pcard" data-pid=${x.id} role="button" tabindex="0" @click=${() => p.open(x.id)} @keydown=${keys(() => p.open(x.id))}>
+  return html`<div class="acard2 pcard" data-pid=${x.id} role="button" tabindex="0" @click=${() => p.open(x.id)} @keydown=${keys(() => p.open(x.id))} @contextmenu=${(e) => projDebug(e, x.id, x.name)}>
     <div class="ah"><span class="nm">${x.name}</span>
       ${x.kind !== 'personal' ? html`<span class="badge">${x.kind === 'team' ? 'team' : 'team · yours'}</span>` : nothing}
       ${x.state !== 'active' ? html`<span class="badge">${x.state}</span>` : nothing}

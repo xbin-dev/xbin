@@ -941,9 +941,58 @@ bx llm usage --month --user bob    # per month, one person (admins)
 
 Counters per UTC day, person, tile and model: requests, input and output
 tokens, cached and reasoning tokens, and cost where the model has a price.
-Only counts are kept — never a prompt, an answer or a key. A person reads
-their own rows (`GET /api/xbin/llm/usage`), a workspace admin everyone's.
-They live in `data/llm/usage/<YYYY-MM>.json`, 24 months of them.
+The counters are counts only — never a prompt, an answer or a key. A person
+reads their own rows (`GET /api/xbin/llm/usage`), a workspace admin
+everyone's. They live in `data/llm/usage/<YYYY-MM>.json`, 24 months of
+them. What an agent session sent is kept elsewhere, with the session and
+for its person alone: [What is kept of an agent session's
+calls](#what-is-kept-of-an-agent-sessions-calls).
+
+## What is kept of an agent session's calls
+
+The connector keeps no bodies of its own. **An agent session's model
+requests** — a coding agent of a tile agent session (Codex, OpenCode, …)
+on a key minted for that session — **are kept with that session, for its
+person's "Diagnose context"** (D354, [protocol/trace.md](protocol/trace.md)):
+exactly what the coding agent sent and exactly what the connector sent on
+(after translation, a namespace's tools, the model rewrite), each call's
+attempts and timing, and what came back (its text, its reasoning, the tool
+calls it asked for, its usage with cached tokens).
+
+- **For its person alone.** Only the session's own person, signed in as
+  themselves, reads them: no workspace admin — whatever pass they have to
+  a session elsewhere — nobody viewing the workspace as the person, no
+  tile's credential and no session's (a terminal's or an agent session's
+  token, an LLM key) — not even the session's own.
+- **Sealed.** Every byte of them is encrypted (AES-256-GCM) before it
+  reaches the disk, under a key the workspace's vault derives for that
+  person's account; nothing of a request is on disk in the clear at any
+  moment. With the vault sealed nothing more is kept (the calls made
+  meanwhile are listed as not kept) and nothing kept can be read; a
+  workspace with no vault (`--insecure-vault`, `--no-auth`) keeps none.
+  It is the vault's boundary, as for encrypted homes
+  ([isolation.md](/docs/isolation.md#your-home-and-what-the-host-sees)): a
+  stolen disk or a copy of the workspace gives ciphertext; xbind's own
+  user, while the vault is open, is inside it.
+- **Deleted with the session.** They live beside the session's history
+  entry (`data/agent-trace/`, as the entry is under `data/agent-history/`)
+  and go with it: deleting the entry, the history keeping only the newest
+  20 per person and tile, a resume replacing it, a session that never took
+  a prompt. At most 64 MiB a session: past it, the oldest calls' own parts
+  go first, and those requests say they can no longer be shown whole.
+- **Switchable off.** Each person: Settings, You, Coding agents, "Keep my
+  agent sessions' model requests for Diagnose context" (on by default;
+  agent preferences `keepRequests`) — switched off, a session started then
+  keeps nothing, running ones stop keeping, and one click deletes what was
+  kept (`DELETE /api/xbin/agent/requests`). The workspace: Settings,
+  Workspace, Coding agents (`bx llm sessions keep=off`; the connector's
+  `sessions.keep`) — off, nobody's is kept from then on. Each agent
+  session says in its transcript, when it starts on the connector, whether
+  its requests are kept.
+- **Not these.** xbin Agent's calls are kept by its own engine, in its own
+  store (protocol/trace.md); a coding agent on its own sign-in never
+  reaches the connector; a terminal's key and a component's are kept for
+  no session.
 
 **A call you abandon is not free.** Providers report a call's usage at the
 end of its answer and bill what they generated. So when a client goes away
@@ -1038,7 +1087,9 @@ key is set and, while the vault is open, its last four characters.
 | not set up (production before `bx vault unseal`) | as sealed; a key is never written in the clear where a vault is meant to exist |
 | plaintext (`--insecure-vault`, `--no-auth`) | keys are kept in the clear, mode 0600, like every vault file in that mode, and sealed by the first read after a vault is set up |
 
-No request or response body is ever logged, and no key. A provider's
+No request or response body is ever logged, and no key; an agent
+session's requests are kept only as [above](#what-is-kept-of-an-agent-sessions-calls),
+sealed. A provider's
 refusal of the workspace's key reaches the caller as a `502` of the
 connector's own, never as the caller's `401`.
 
@@ -1066,7 +1117,7 @@ bring its own models and hold quotas the workspace's admins can't lift.
   },
   "defaults": { "model": "house/gpt-5", "roles": { "harness": "house/gpt-5-mini" } },
   "aliases": { "*": "house/gpt-5" },
-  "sessions": { "agents": true, "openaiEnv": false },
+  "sessions": { "agents": true, "openaiEnv": false, "keep": true },
   "quotas": {
     "workspace": { "costPerMonth": 500 },
     "default": { "tokensPerDay": 2000000 }   // a ceiling: admins may narrow it per user or org
@@ -1083,7 +1134,8 @@ bring its own models and hold quotas the workspace's admins can't lift.
   (`keyFile`).
 - **What it sets is locked, piece by piece**: `enabled`, `people`, each
   upstream it defines, the default model, each role and alias it names,
-  each `sessions` switch it sets (`agents`, `terminals`, `openaiEnv`),
+  each `sessions` switch it sets (`agents`, `terminals`, `openaiEnv`,
+  `keep`),
   and each part of `quotas` it mentions (`workspace`, `default`, `users`,
   `orgs` — an empty `{}` locks that part with nothing in it). What it
   leaves out stays the admin's: their own upstreams, other aliases, the

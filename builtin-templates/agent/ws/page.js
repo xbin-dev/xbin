@@ -86,6 +86,7 @@ const act = {
   bag,
   repaint: () => { S.rev++; paint(); },
   openSession: (a) => dock.showSession(a.session, a.tile),
+  diagnoseSession: (a) => diagnoseSession(a.session), // a tile agent's card: xbin's debugger on its session (D355)
   review: (q) => store.review(q),
   dismiss: (q) => store.dismiss(q),
   openNeeds: () => store.openNeeds(),
@@ -117,6 +118,14 @@ const ctx = {
     if (text) await send(text);
   },
   host: (b) => hostCard(b, act),
+  // kit revision 8: an agent message's Inspect request and Why? — this conversation's debugger, the message first
+  diagnose: (b, o = {}) => {
+    const v = session.current();
+    if (b.kind === 'agent' && b.ref) return diagnoseRun(b.ref); // a sub-conversation's card: its own run
+    if (!v) return;
+    if (b.kind === 'tool') return diagnoseRun(v.run.id, `tool:${(b.rec && b.rec.id) || ''}`);
+    diagnoseRun(v.run.id, `msg:${String(b.k).replace(/^m(?=\d+$)/, '')}`, o.at === 'why' ? 'why' : 'inspector');
+  },
   // a summarised turn's row is dimmed as a whole (D322): one class on it
   rowAttrs: (b, depth) => (!depth && summarised(b) ? { class: 'wsp-sum', 'data-summarised': 'true' } : null),
   other: (kb, depth) => {
@@ -282,7 +291,17 @@ function treeKey(e) {
 
 // ---- sessions, the notebook: the model's (ws/store.js), with this page's keys ----------------------------
 
-const sessAct = { ...store.sessions, key: (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } } };
+const sessAct = { ...store.sessions, key: (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } }, diagnose: (id) => { closePop(); diagnoseRun(id); } };
+
+// the context debugger (D355): the chrome opens it — on a conversation of this agent (its debug/ page, framed by the
+// chrome), or on a tile agent's session (xbin's own); this page only asks, and the request changes nothing
+const diagnoseRun = (run, at = '', view = '') => dock.post(dock.traceMessage({ run: Number(run), at, view }));
+const diagnoseSession = (session) => dock.post(dock.traceMessage({ session }));
+addEventListener('keydown', (e) => { // Ctrl/⌘+Shift+D: the conversation on screen
+  if (!((e.key === 'D' || e.key === 'd' || e.code === 'KeyD') && e.shiftKey && (e.ctrlKey || e.metaKey) && !e.altKey)) return;
+  const v = session.current();
+  if (v) { e.preventDefault(); diagnoseRun(v.run.id); }
+});
 const nbAct = { ...store.notebook, md: (s) => md(s) };
 
 // ---- the tile agents at work, in the strip whatever the scroll (D313) ------------------------------------
@@ -385,7 +404,8 @@ function pageTpl() {
       ${S.pop === 'scope' ? panelView({ ...S.scope, full: S.full, counts, model: s && s.model, private: store.isPrivate(), budget: store.budget(), models: store.models(), err: S.scope.err || (S.full ? '' : S.fullErr) }, scopeAct) : nothing}
       ${S.pop === 'menu' ? html`<div class="wsp-pop wsp-menu" role="menu" @keydown=${(e) => { if (e.key === 'Escape') closePop(); }}>
         <button role="menuitem" @click=${() => store.openNotebook()}>${icon('doc')}Notebook</button>
-        <button role="menuitem" @click=${() => store.showWhatCan()}>${icon('question')}${W.whatCanItDo}</button></div>` : nothing}
+        <button role="menuitem" @click=${() => store.showWhatCan()}>${icon('question')}${W.whatCanItDo}</button>
+        ${v ? html`<button role="menuitem" data-diagnose @click=${() => { closePop(); diagnoseRun(v.run.id); }}>${icon('chart')}${W.diagnose}</button>` : nothing}</div>` : nothing}
     </div>
     ${bannersView(banners())}
     ${S.err ? html`<div class="wsp-banner bad" role="alert">${icon('warning')}<div class="wsp-bt">${S.err}</div><button @click=${() => { S.err = ''; store.boot(); }}>Try again</button></div>` : nothing}

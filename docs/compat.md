@@ -1143,6 +1143,36 @@ proposal. A workspace that does neither behaves as before.
   says why; it is read again at each start, and an admin's change of the
   agents policy writes it anew.
 
+## Agent sessions' model requests, kept for Diagnose context (D354)
+
+The LLM connector keeping, with each agent session, what its coding agent
+sent its model ([llm.md](/docs/llm.md#what-is-kept-of-an-agent-sessions-calls)).
+On by default; a session that keeps nothing behaves exactly as before, and
+no call is sent, held or answered otherwise with it on (the bytes the
+upstream and the client get are the same: tested).
+
+- **Additive wire.** The key grant's `session`; the connector's switch
+  `sessions.keep` (`GET/PUT /llm/config`, `GET /llm`, the host file's
+  `sessions.keep`, `bx llm sessions keep=`); the preference key
+  `keepRequests` (`GET/PUT /agent/prefs`); `DELETE /agent/requests`; the
+  trace protocol's refusal code `unavailable` (503). Old clients ignore
+  them; an agent session's connector notice gains a sentence.
+- **On disk.** New files only, beside nothing an older xbind reads:
+  `data/agent-trace/`, laid out as `data/agent-history/` is, one
+  `<session id>.trace` per session that kept something — sealed, mode
+  0600 in 0700 directories. Nothing that exists is rewritten: the history
+  files, the usage counters and the preferences are as they were.
+- **A downgrade.** An xbind before D354 never opens `data/agent-trace/`:
+  it keeps nothing new and leaves what was kept as it is — sealed — and its
+  own pruning and deletion of history entries don't reach it, so an entry
+  deleted meanwhile leaves its capture behind until the person deletes
+  what is kept (Settings, You, Coding agents) or their account goes.
+  Upgraded again, what was kept reads as before. It keeps a person's
+  `keepRequests` preference and the connector's `sessions.keep` as they
+  are, ignoring them. Nothing walks `data/agent-trace/` at a boot, a save
+  or an upgrade: a session's file is opened when the session starts or a
+  reader is admitted to it.
+
 ## The notification inbox (D347)
 
 Every notification a person gets is now also a row in their inbox, which
@@ -1183,12 +1213,20 @@ What existing senders and apps see:
   ends, scheduled jobs, partition and account notices, the workspace
   agent's — go out as before; each is also a row.
 - **An old app** ignores the payload's new fields (`id`, `level`, `group`,
-  `badge`) and taps open the same links. It gets no new kind of push.
+  `badge`) and taps open the same links. It gets no new kind of push: the
+  clearing push `inbox.clear` goes only to a registration that lists the
+  kind `inbox`, which an old app never did (nor does one that lists no
+  kinds).
 - **The iOS app with the inbox** uses it only where `inbox/1` is listed:
-  there it also registers the push kind `inbox` (xbind sends nothing under
-  it yet), reads the rows, marks an opened one read, and takes off the
-  phone what was handled elsewhere. Against an older xbind it registers,
-  draws, badges and opens exactly as before.
+  there it also registers the push kind `inbox` — under which xbind sends
+  `inbox.clear`, a background push naming the rows handled elsewhere —
+  reads the rows, marks an opened one read, and takes off the phone what
+  was handled elsewhere. Against an older xbind it registers, draws,
+  badges and opens exactly as before, and its sweep alone takes handled
+  rows off the phone (an older xbind accepts the kind and sends nothing).
+- **An older relay** (one whose `GET /v1/workspace` lists no `background`)
+  gets no `inbox.clear`, as it gets no `agent.clear`: the app's sweep does
+  the work.
 - **An old shell** (rule 4: the scaffold isn't rewritten at boot) has no
   chip: the inbox is on `/xbin/inbox`, xbind's own page, which needs no
   scaffold — the list, its filters, History and Restore, a row opening
@@ -1329,6 +1367,50 @@ What existing senders and apps see:
   boots the previous release on a workspace holding a tile). It may make a
   new tile at the path; this xbind then refuses that record's restore until
   the path is free again.
+- **The surfaces (phase 3).** An **older shell has no Delete…**: its tile
+  menu offers Disable as before, and a workspace that keeps it deletes from
+  the admin console and `bx` — both new with this release, the console's
+  tab arriving with `bx builtin update` like the shell's line (rule 4: new
+  siblings, `shell/shell-delete.js` and `tiles/admin/tabs/deleted.js`,
+  imported relatively by files that keep their names). The dialog, the
+  console's tab, its sheets and the partitions page's card are xbind's own
+  modules (`/vendor/bx-tile-delete.js`, `/vendor/bx-tiles-deleted.js`,
+  `/vendor/tiles-deleted-sheets.js`, `/vendor/tile-delete-words.js`,
+  `/vendor/tile-delete-css.js`, `/vendor/partitions-deleted.js`), which
+  the scaffold imports only when first asked for, so a **current shell or
+  console on an older xbind** (a downgrade) draws as before and its
+  Delete… or Deleted tiles says in one line that this xbind doesn't offer
+  it yet. An xbind whose routes are older than a control — the wipe's
+  `wipe`, `postpone` and `archive` routes, a GPG recipient — answers a
+  plain 404 or 405 (or 501): the control says the same, and `bx` exits 6
+  with those words. The `deleted-tiles` event now also reaches the admin
+  console's frame an admin drives (additive). The components list's
+  lifecycle filter and its *switched off* count find the switched-off
+  tiles the shell no longer lists. Nothing is written by any of it but
+  through the routes above, and a person's dismissed Undo notices
+  (`localStorage`, this browser only).
+
+## Diagnose context (D355)
+
+- **Chat kit revision 8** is additive: the kit draws Diagnose, Inspect
+  request and Why? only for a host that sets `ChatCtx.diagnose`. An agent
+  template instance from before it (and any tile's chat) sets none and
+  draws exactly as before; Copy as Markdown stays its row's first button.
+- **An instance from before the debugger** has no entry anywhere and no
+  `debug/`: nothing changes for it until its template update is merged.
+  An instance with the update shows its entries only where this xbind
+  serves the debugger kit it needs (`/vendor/trace/rev.js` `TRACE` ≥ its
+  `NEEDS.trace`) and its `debug/` is there; on an older xbind a deep link
+  to its debugger says which xbind it needs. Its backend without trace
+  routes (a plain 404 on `…/trace/head`) is said as "update the template".
+- **Shells:** nothing of it is scaffold code. The tile window's tab menu,
+  the launcher's and the jobs' entries and the overlay are xbind's own
+  modules; `xbin.window`'s `spec.hash` is carried by `<bx-frame>` (an older
+  shell passes the `#` through in the path it frames, as it always did).
+- **The workspace agent's page** gains `xbin:agent-trace` and a `run` in
+  `xbin:agent-waits`; an older dock ignores both (it reads only the fields
+  it knows), and an older page sends neither: the dock's ⋯ then has no
+  Diagnose context.
 
 ## What this does *not* promise
 

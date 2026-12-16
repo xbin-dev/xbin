@@ -467,7 +467,9 @@ async function dialog(spec = {}) {
 // talks to your backend with the usual xbin.fetch; the window escapes the tile's
 // clipping. spec.src frames a full component path instead (subject to the same
 // tile-access RBAC as any <bx-frame>). Needs the shell — a no-op standalone.
-//   spec = { path? | src?, title?, width?, height?, x?, y? }
+// spec.hash opens the page at that fragment (its location.hash; D355: an agent
+// template instance's debugger opens on a conversation so).
+//   spec = { path? | src?, hash?, title?, width?, height?, x?, y? }
 //   handle = { id, close(), closed: Promise<void> }
 function openWindow(spec = {}) {
   if (!embedded) { console.warn('xbin.window needs the workspace shell'); return { id: null, close() {}, closed: Promise.resolve() }; }

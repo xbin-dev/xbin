@@ -13,8 +13,8 @@ import XbinCore
 ///   activation, background refresh, a `notifications` event while the
 ///   events socket is up) the delivered notifications whose rows are read,
 ///   dismissed, resolved or expired are removed (XbinCore's InboxSweepRule);
-///   and a background push naming rows (`inbox.clear`, which xbind doesn't
-///   send yet) removes those — best-effort, iOS rations them.
+///   and a background push naming rows (`inbox.clear`, at most one every
+///   30 s per device) removes those — best-effort, iOS rations them.
 /// - **The banner** is held back only where the person is at the very
 ///   place (AppModel.isAt: the conversation, the session, the job).
 /// - **The badge**: the inbox and Needs you, each thing once (InboxBadge),

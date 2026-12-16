@@ -196,6 +196,7 @@ import { ENUMS, READS } from './model/shapes.js';
  * @property {TraceExt[]} [extensions]
  * @property {string} [at]                           a ref to select first (a deep link's)
  * @property {string} [view]                         the view to show first
+ * @property {number[]} [range]                      [a, b]: UTF-16 units of `at`'s part text to mark (a deep link's &range=, with &part=)
  */
 
 /**

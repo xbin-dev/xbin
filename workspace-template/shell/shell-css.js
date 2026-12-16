@@ -180,6 +180,15 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .orgbar.routemsg { color: var(--bx-text, #E9EAF0); background: var(--bx-warn-bg, #382F2C); }
     .orgbar.routemsg .ico { color: var(--bx-warn, #F2994A); }
     .orgbar.routemsg .txt { white-space: normal; }
+    /* a tile this person deleted, with Undo while its record stands; an Undo's outcome (shell-delete.js, D351) */
+    .orgbar.delnote { color: var(--bx-text, #E9EAF0); background: var(--bx-info-bg, #30323B); }
+    .orgbar.delnote .txt { white-space: normal; }
+    .orgbar.delnote.ok .ico { color: var(--bx-ok, #A3CF5E); }
+    .orgbar.delnote.warn { background: var(--bx-warn-bg, #382F2C); }
+    .orgbar.delnote.warn .ico { color: var(--bx-warn, #F2994A); }
+    .orgbar.delnote.error { background: var(--bx-danger-bg, #3A2B32); }
+    .orgbar.delnote.error .ico { color: var(--bx-danger, #FF7A7A); }
+    .orgbar.delnote .sub { color: var(--bx-muted, #A3A6B6); }
     .orgbar button.act {
       flex: none; box-sizing: border-box; height: var(--bx-control-h, 28px); padding: 0 10px; white-space: nowrap; cursor: pointer;
       font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); font-weight: 600;

@@ -193,7 +193,9 @@ answers one shape:
 - **Refusals** answer a `TraceError`: on HTTP with the status of its code
   (`bad_request` 400, `forbidden` 403, `not_found` 404, `gone` 410,
   `too_large` 413, `unsupported` 501 — a read this source does not serve,
-  such as `body` of a trajectory known only from its event log); over ACP
+  such as `body` of a trajectory known only from its event log —,
+  `unavailable` 503 — a source that can't serve now: a coding agent's
+  capture while the workspace's vault is sealed); over ACP
   as a JSON-RPC error whose `data` is the `TraceError` (code -32602 for
   `bad_request`, -32000 otherwise).
 
@@ -932,7 +934,7 @@ fields):
 | --- | --- | --- | --- |
 | `msg` | `role` `msg` | `part` `by` | a message entered the transcript: `role` user \| assistant \| thought, `msg` its id, `part` its text when held, `by` who sent it |
 | `approval` | `tool` `ms` `outcome` | `by` `text` | a permission request: `tool` the call it was for, `ms` how long it waited, `outcome` the option taken, `by` who answered |
-| `ask` | `ms` `text` | `outcome` `by` `tool` | a question to the person: `text` what was asked, `ms` how long it waited, `outcome` the answer's word |
+| `ask` | `ms` `text` | `outcome` `by` `tool` `ref` | a question to the person: `text` what was asked, `ms` how long it waited, `outcome` the answer's word; `ref` a sub-agent session (`session:…`) whose wait for its person (a question, an approval, a sign-in) this is, in its parent's timeline |
 | `steer` | `msg` | `part` `by` | a message taken into the running turn |
 | `cancel` | `by` |  | the turn was cancelled: `by` who |
 | `error` | `text` | `call` `tool` | an error: `text`, `call` when a model call failed |
@@ -1008,7 +1010,16 @@ A place in a part's text.
 What the deterministic detectors found, run by the source itself, so a
 client that runs no detector (the app's compact sheet) shows them too. The
 kit runs the same detectors, and an instance's own (`x.<name>`), in the
-browser.
+browser: `/vendor/trace/detect/index.js` (`DETECTORS`, `runDetectors`),
+pure modules — no DOM, no `crypto.subtle` — that read a trajectory through
+the reads above, so any JavaScript runtime with the web platform runs
+them too. Where a source does not serve `findings` (`Caps.findings`
+false), a client without the kit's views — the iOS app's compact sheet —
+runs those modules in a hidden WebKit document of xbind's over the same
+reads, rather than detectors of its own. A detector that cannot know says
+nothing: one whose reads a source cannot serve (an event-log-only
+trajectory has no calls) is skipped, and a finding read from inferred data
+says so (`possible`).
 
 <!-- generated:shape FindingsReq (node hack/trace-docs.mjs --write) -->
 #### `FindingsReq`
@@ -1057,22 +1068,22 @@ The built-in detectors:
 <!-- generated:detectors (node hack/trace-docs.mjs --write) -->
 | Detector | Finds |
 | --- | --- |
-| `tool-loop` | the same tool with the same arguments ≥3 times within 6 calls, an A-B-A-B alternation, or the same result ≥3 times |
-| `result-cut` | a tool result a cap cut, and the next calls did not read the rest |
-| `compaction-lost` | a compaction folded a person's message without its ask, cut a pinned request, or dropped an instruction-like sentence |
-| `contradicted` | an instruction possibly contradicted later |
+| `tool-loop` | the same tool with the same arguments and the same result ≥3 times within 6 calls, an A-B-A-B alternation of such calls, or the same result (200 bytes or more) to other arguments ≥3 times within 6 calls |
+| `result-cut` | a tool result a cap cut, and the next 3 calls did not read the rest |
+| `compaction-lost` | a compaction folded a person's instruction ("never", "always", "must", …) that neither its summary nor the pinned task holds (bad for a prohibition), or the task block's caps cut a pinned request |
+| `contradicted` | an instruction possibly contradicted later: a later sentence of the person's negating its key phrase, or a note set to ≥3 different values |
 | `retry-storm` | ≥3 retries or holds within 5 minutes, more than 3 attempts, or more than 60 s held |
-| `growth-no-progress` | the prompt grew ≥30% over calls that changed nothing |
+| `growth-no-progress` | the prompt grew ≥30% (and ≥4,000 tokens) over ≥6 calls between which no new tool result and no message came |
 | `step-cap` | a turn stopped at its step cap |
 | `waited` | an approval or a question waited more than 10 minutes |
-| `tight-compaction` | a tight compaction, or two within 2 calls |
-| `window-unknown` | the window was assumed or not known |
+| `tight-compaction` | a tight compaction, or two within 2 calls (but a second one the person asked for) |
+| `window-unknown` | our engine's window was assumed or not known |
 | `cache-collapse` | cached tokens fell to about 0 after a stable prefix: names the earliest part that changed |
-| `big-part` | one part over 30% of a prompt |
-| `stub-reread` | a masked message read again and again |
-| `tool-error-repeat` | the same tool error again and again |
+| `big-part` | one part over 30% of a prompt of ≥8,000 tokens |
+| `stub-reread` | a masked message read back ≥3 times |
+| `tool-error-repeat` | the same tool error ≥3 times |
 | `switch` | the model, the wire or the reasoning replay changed mid-run |
-| `sub-run` | a sub-run never delivered; a sub-agent stuck on its person |
+| `sub-run` | a sub-run never delivered; a sub-agent that failed before it delivered, or waited on its person more than 10 minutes |
 <!-- /generated:detectors -->
 
 ### analyses
@@ -1086,14 +1097,53 @@ starts one (who may: `Caps.analyse`), on the asker's model and quota;
 `analysis` reads one, whole.
 
 Every citation names a part, a range of its text in UTF-16 units and the
-words quoted. The host checks each: the part's text at `[start, end)`
-must equal `quote`, runs of whitespace taken as one space. When it does
-not, the host looks for the quote in the part, then in the whole request,
-and moves the range when it occurs exactly once (`fixed`); otherwise it
-rejects the citation and the analyst gets one round to repair what was
-rejected (`rounds` 2). A claim left with no verified citation is shown as
-"not supported by the request". The kit checks again on display, and
-highlights verified ranges where the part is shown.
+words quoted. The host checks each — the analyst's host before it keeps
+an analysis, the kit again on display, where it highlights the verified
+ranges — by the rules below.
+
+#### Citation checks
+
+These rules are normative: every implementation keeps them the same, and
+`sdk/acp/testdata/trace/cites.json` holds the cases each runs (the kit's
+is `/vendor/trace/model/cite.js`).
+
+1. **Whitespace** is U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680,
+   U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 and U+FEFF. To
+   **normalise** a text is to replace each run of whitespace by one space
+   and drop a space at either end. Nothing else is normalised: no case
+   folding, no Unicode normalisation (`é` and `e` + U+0301 differ).
+2. **The range.** When `0 ≤ start < end`, the range holds whole characters
+   (it neither begins nor ends inside a surrogate pair) within the part's
+   text, and the normalised text at `[start, end)` equals the normalised
+   quote, the citation is verified as it stands (`ok`).
+3. **The part.** Otherwise the quote's words (the normalised quote split
+   at its spaces) are looked for in the part's text. An occurrence begins
+   where the first word begins and is the words in order, one or more
+   whitespace characters between each two; it ends where the last word
+   ends. Every beginning counts, overlapping ones too. Exactly one: the
+   range moves there (`ok`, `fixed`). More than one: rejected, "the quote
+   occurs more than once in the part: give the range of the one you mean".
+4. **The request.** None in the part, or no such part: the same search
+   runs over every other part of the request the citation is about (the
+   call's recipe; for an overview, the call each decision or problem is
+   about). Exactly one occurrence in all of them: the part and the range
+   move there (`ok`, `fixed`). More than one: rejected, "the quote occurs
+   more than once in the request: name the part and the range of the one
+   you mean". None: rejected, "the quote occurs nowhere in the part or in
+   the request" ("the quote occurs nowhere in the part" when there is no
+   request to look in). A quote is never found across two parts.
+5. A quote with nothing but whitespace is rejected: "the quote is empty".
+6. A moved range drops `bytes` (a range's bytes in a JSON-escaped part
+   depend on its encoder: a reader that needs them computes them from the
+   part); a citation verified as it stands keeps them.
+7. A claim is `supported` when one of its citations is `ok`; one that is
+   not is shown as "not supported by the request". The rejected citations
+   go back to the analyst, each with where it is (`claims[2].cites[0]`) and
+   why, for its **one** repair round (`rounds` 2); after the last round
+   they leave their claims and are kept in the analysis's `rejected`.
+
+A check reads a part's text in ranges (`parts` with `offset` and
+`limit`), never a whole part at once.
 
 <!-- generated:shape AnalysesReq (node hack/trace-docs.mjs --write) -->
 #### `AnalysesReq`
@@ -1391,7 +1441,7 @@ A refused read.
 | `PhaseKind` | `explore` `implement` `verify` `detour` `stuck` `recover` `wait` | what a phase of an overview was |
 | `PhaseEdgeKind` | `then` `detour` `retry` `returns` | how one phase led to another |
 | `EdgeKind` | `contains` `replaced` `summarised` `masked` `answers` `produced` `spawned` `delivered` `next` `retries` `cites` | a relation between nodes (Edge, EDGES) |
-| `ErrCode` | `bad_request` `not_found` `forbidden` `gone` `too_large` `unsupported` | why a read was refused |
+| `ErrCode` | `bad_request` `not_found` `forbidden` `gone` `too_large` `unsupported` `unavailable` | why a read was refused; `unavailable`: the source cannot serve it now (the workspace vault is sealed), ask again later |
 <!-- /generated:enums -->
 
 ## Transports
@@ -1429,12 +1479,59 @@ with D354* — none is mounted yet.
   through the sealed binary started read-only in the session's sandbox);
   for a coding agent through the workspace's LLM connector, the capture
   kept with the session's history; for any other, the event log alone.
+  A connector capture is narrower still: its session's own person, signed
+  in as themselves — not the creator's terminal or agent token, not an
+  admin, not view-as ([The connector's capture](#the-connectors-capture)).
 - **ACP**, between xbind and xbin Agent's process: the methods
   `_xbin/trace/<read>`, client to agent, params the read's request object
   plus `sessionId`, result its answer. An agent that serves them says so in
   its `initialize` result: `_meta.trace: {"v": 1}` beside
   `_meta.steering`; one that does not answers "method not found". No frame
   passes `limits.answer`.
+
+### The connector's capture
+
+What xbind serves for a coding agent whose model calls went through the
+workspace's LLM connector, from what the connector kept of the session
+([llm.md](/docs/llm.md#what-is-kept-of-an-agent-sessions-calls): sealed,
+its person's alone, deleted with the session) — the `connector` column:
+
+- **`head`**: `source` `connector`, `kind` `session` while it runs
+  (`caps.watch`) and `history` once it ended; `runs` none; `sessions` the
+  sub-agent sessions it started; `window` null. `caps.findings` and
+  `caps.analyse` are false: `findings`, `analyses`, `analyse` and
+  `analysis` answer `unsupported` — the kit runs the detectors in the
+  browser. `notes`: `calls.missing` when calls were not kept (the vault was
+  sealed when they were made, capture fell behind), `cap.evicted` once the
+  capture passed its cap.
+- **`calls`, `call`**: one call per body the connector sent on — a probe of
+  an upstream's own Responses API that came back "no such route" and its
+  translation are two calls, the second's `retryOf` the first; each try of
+  a held call is an `attempt`. `purpose` `harness`, `via` `connector`,
+  `step` ''; `request` is the client's bytes as they arrived and
+  `upstream` the bytes sent on (null when they were the same), both
+  exact, split into whole-message parts (each item of `messages`, `input`
+  and `tools`, and `instructions`; the rest literal entries), their kinds
+  inferred from the message (`harness.system` a system or developer
+  message and the instructions, `harness.tools` a tool's definition,
+  `msg.user`, `msg.assistant`, `msg.calls`, `msg.tool`,
+  `reasoning.opaque`, `harness.item`). `response.msg` is ''; its `part`
+  and `reasoning` are the answer's text and reasoning as parts of `enc`
+  `text`. A call that was numbered and not kept answers with `status`
+  `error`, its `error` saying why, and a request of `truth` `unknown`; one
+  whose parts the cap dropped, `truth` `unknown` and the drift
+  `cap.evicted` — its `body` is `gone`.
+- **`steps`**: what the capture itself knows, `truth` `exact`: a `msg`
+  of the person's for each message of theirs as it first reached the
+  model, a `msg` of the assistant's for an answer's text, a `tool` for each
+  tool call an answer asked for (its `result` the message that answered
+  it, its `status` `completed` once one did, else `pending`), an `error`
+  for a call that failed, a `spawn` for a sub-agent session begun. What
+  only the event log has — approvals, questions, turns, plans — and a
+  harness's compactions, inferred from a request that shrank, are the
+  kit's to merge (`fromAcpLog`, the tool call's id joining them).
+- **Refusals**: `unavailable` (503) while the vault is sealed — nothing
+  kept can be read then; `gone` once it was deleted.
 
 ## Fixtures
 
@@ -1444,6 +1541,9 @@ with D354* — none is mounted yet.
   bounds.
 - `sdk/acp/testdata/trace/golden.json` — a small synthetic trajectory with
   every read's answer, for a Go source to test its output shapes against.
+- `sdk/acp/testdata/trace/cites.json` — the [citation checks](#citation-checks)
+  as cases: a citation, the request's parts, and what the check answers
+  (verified, moved, or rejected and why), for every implementation of it.
 - `/vendor/trace/model/synth.js` — `synth({seed, calls, scenarios, flavor,
   captureFrom, scale, budget})`: a synthetic source in memory that serves
   every read (`await src.call({n: 12})`, or `src.sync.…` in a test) — up to

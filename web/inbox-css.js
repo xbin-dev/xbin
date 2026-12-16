@@ -97,6 +97,14 @@ header button.x:hover bx-icon { color: inherit; }
 .msg { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; ${F.meta} color: ${F.muted}; border-bottom: 1px solid ${F.border}; background: ${F.panel2}; }
 .msg.bad { color: ${F.danger}; }
 .msg button { min-height: 24px; }
+.msg.note { color: ${F.text}; }
+.msg.note bx-icon { color: ${F.muted}; }
+.msg [data-note-close] { margin-left: auto; width: 24px; min-width: 24px; padding: 0; }
+
+/* a tile switched off or no longer in the workspace (D351): a small mark beside the row's source */
+.gone { display: inline-flex; align-items: center; box-sizing: border-box; height: 18px; padding: 0 5px; margin-right: 6px; vertical-align: 1px;
+  ${F.meta} line-height: 16px; color: ${F.muted}; border: 1px solid ${F.strong}; border-radius: ${F.r}; white-space: nowrap; }
+.sh .gone { flex: none; margin: 0; }
 
 .list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; container: inbox / inline-size; }
 .list:focus { outline: none; }
@@ -156,7 +164,8 @@ header button.x:hover bx-icon { color: inherit; }
   .gh { padding-left: 28px; }
 }
 :host([full]) .row, :host([full]) .sh { min-height: 40px; }
-:host([full]) .bar .lbl { display: none; }
+:host([full]) .bar .lbl, :host([full]) header .lbl { display: none; }
+:host([full]) header [data-history], :host([full]) header a.home { width: ${F.ctl}; min-width: ${F.ctl}; padding: 0; justify-content: center; }
 :host([full]) .bar button.quiet { width: ${F.ctl}; min-width: ${F.ctl}; padding: 0; }
 :host([full]) .row .x { width: 40px; min-width: 40px; min-height: 40px; }
 `;

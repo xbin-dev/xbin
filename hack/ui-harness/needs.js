@@ -103,6 +103,7 @@ const PASSES = {
   mobileScreens: {}, // D348
   mobileCards: { on: ['plain', 'light'] }, // D350: the shipped tiles' cards, live, in both themes
   mobileEditor: { on: ['plain', 'light', 'origins', 'tokens'] }, // D348: the mobile screen editor, in both themes, and its live cards on their tiles' own origins
+  trace3d: { skips: { plain: [/this Chromium has no WebGL2/] } }, // D355: the debugger's creative views on synth() — budgets, picking, keys, fallbacks, truth notes; its own screenshots in both themes (a machine with no WebGL2 says so and tests the 2D fallbacks)
   tilePrompts: {}, grantDismiss: {}, deviceTheme: {}, focusAnchor: {}, blocks: {},
   termHome: { on: ['plain', 'iso'] },
   richCopy: {}, tiled: {}, ideMove: {}, agentDocs: {}, codePanels: {}, tileIde: {},
@@ -153,6 +154,7 @@ const PASSES = {
   harnessPrefs: { on: ['plain', 'light'] },
   xbinAgent: { on: ['plain', 'light'] }, // D342
   subagents: { on: ['plain', 'light'] }, // D345
+  keepRequests: { on: ['plain', 'light'] }, // D354
   harnessReal: { on: ['isoharness', 'isoharnesslight'] },
   welcome: {}, // D278, D328: the welcome tile's showcase — stopped on a first visit, self-paced, then the working parts — notes and xbin:open-agent; every word of its plans the product's (D279, D280)
   welcomeClicks: {}, // D328: the showcase's click labels clear of the typed text, the caret and the control, every click, both drawings at three widths
@@ -174,8 +176,13 @@ const PASSES = {
   ]])) },
   tileAgentNote: { on: ['plain', 'light'] }, // D301: the agent note and the loading bar (the scripted agent: unisolated)
   inbox: { on: ['plain', 'light'] }, // D347: the web inbox against the real routes (the Agent tab's step: the scripted agent, unisolated)
+  tileDelete: {}, // D351 (phase 3): the shell's Delete… — both themes and three sizes inside the pass
+  adminDeleted: {}, // D351/D352 (phase 3): the admin console's Deleted tiles — both themes inside the pass; the wipe's routes stood in for until they merge
   turnHold: { on: ['plain', 'light'] }, // D344: the hold's chip, Reload now, the setting's row (the scripted agent: unisolated)
   agentNotify: { on: ['plain'] }, // D347: notify_user through the real stack and xbind's inbox (the scripted model on llm-gw)
+  traceTile: { on: ['plain', 'light'] },
+  traceAgtt: { on: ['plain', 'light'] },
+  traceWs: { on: ['plain', 'light'] }, // D355: the workspace agent's dock: its ⋯, the page's ask, the overlay (the delegation faked) // D355: the agent template's own debug page and its entries (apps/agent on fakeopenai) // D355: what opens the context debugger in a tile's window (the scripted agent, a sub-agent of xbin Agent on fakeopenai: unisolated)
   agentJobs: { on: ['plain'] }, // D346: scheduled jobs — the start page's table, Run now, a proposal's card and Enable, the Scheduled tab, a job's view, both settings sections (the scripted agent: unisolated)
   importMoved: { on: ['plain', 'light'] }, // D297: a repository that moved, real backend (gitremote.js rename/take)
   bootIndicator: {}, // D298: the boot indicator (dark and light inside the pass)

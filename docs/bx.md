@@ -32,6 +32,22 @@ bx new <path> [--runtime R] [--expose] [--title "Pretty Name"] [--owner user:U|o
                                        scopes (org-owned needs the org's
                                        Create knob; D25, D82)
 bx tile ls | import <name> [as <path>] list/install builtin tiles
+bx tile delete <tile> [--wipe-now] [--yes <tile>] [--dry-run] [--json]
+                                       delete a tile (its managers, in their own
+                                       session): what it stops, unbinds and keeps
+                                       shown first, then its path typed; restorable
+                                       in place until its wipe (§Deleting a tile)
+bx tile deleted [--json]               deleted tiles: id, state, by whom, when, the
+                                       wipe date and the wipe's state
+bx tile restore <id|tile> [--no-rebind] [--json]
+                                       put one back, then re-apply its bindings and
+                                       grants as you
+bx tile wipe <id|tile> [--yes <tile>]  a workspace admin: wipe it now, no way back
+bx tile postpone <id|tile> --days N    a workspace admin: its wipe N (1 to 30) days later
+bx tile archive <id|tile> [-o <file>] [--password-file <f> | --generate-password]
+                [--gpg-key-file <f>] [--mine] [--force]
+                                       download its recovery archive (a tar)
+bx tile disable | enable <tile>        the same as bx disable | enable
 bx template ls | new <source> [as <path>] [--no-partition] | updates
                                        list/instantiate template components (blueprints);
                                        --no-partition: the copy doesn't start in
@@ -159,7 +175,7 @@ bx llm alias [set <alias> <model> | rm <alias>] | on | off | people admins|every
                                        the switches, calls in flight per caller,
                                        how long a rate-limited call is held
                                        (admin)
-bx llm sessions [agents=on|off] [terminals=on|off] [openai-env=on|off]
+bx llm sessions [agents=on|off] [terminals=on|off] [openai-env=on|off] [keep=on|off]
                                        what coding agents and terminals get of
                                        it (admin; no argument: print)
 bx llm usage [--month] [--from <day>] [--to <day>] [--user <id>] [--component <tile>] [--json]
@@ -487,7 +503,8 @@ bx agent jobs notify <id> always|failures
                                        when you are told of its runs (D347;
                                        signed in as yourself)
 bx cron ls                             scheduled jobs
-bx enable | disable <component>        lifecycle: pause/resume a tile (docs/overview/14-lifecycle.md):
+bx enable | disable <component>        lifecycle: pause/resume a tile (docs/overview/14-lifecycle.md;
+                                       also bx tile enable | disable):
                                        a disabled tile leaves every screen and
                                        listing until enabled; its terminals and
                                        agent sessions keep working (D351)
@@ -1534,7 +1551,89 @@ bx agent run --deployment <name> …  an agent session whose calls reach that de
 | 5 | still running when bx stopped waiting | check later with `bx deployment log` |
 | 6 | this xbind has no tile deployments (`this xbind has no tile deployments (no /api/xbin/deployments); upgrade xbind`) | don't retry here |
 
-Every other command keeps exiting 1 on any error and 2 on usage.
+Every other command keeps exiting 1 on any error and 2 on usage, but
+those of [§Deleting a tile](#deleting-a-tile).
+
+## Deleting a tile
+
+A tile's managers — its owner, its org's admins, a workspace admin — delete
+it in their own session: bx with a login, or on the host with the root
+token. xbind refuses a tile's credential, a terminal's or an agent
+session's token, cron, the bus, view-as and the workspace agent (403), and
+bx prints its words as they are, exit 3. What deleting does, and what is
+kept: [protocol/tiles.md §Deleting a tile](/docs/protocol/tiles.md).
+
+```sh
+bx tile delete apps/crm                  # the preview, then: Type the tile's path to delete it
+bx tile delete apps/crm --yes apps/crm   # no question: --yes repeats the path exactly
+bx tile deleted                          # the records you may restore (an admin: every one)
+bx tile restore apps/crm                 # back in place; its bindings and grants re-applied
+bx tile archive apps/crm --generate-password -o crm.tar
+```
+
+- **The preview first.** `bx tile delete` reads `GET
+  /tiles/delete-preview` and prints what the delete does: every binding to
+  the tile and of its own and every grant naming it, by name (all unbound
+  and revoked, recorded, offered back on a restore), what stops (jobs,
+  deployments), the people with an entry for it and the partitions it
+  holds, its warnings (ARCHIVER, PUBLIC, PEOPLE'S DATA, IMPORTED, NO DATA OF
+  ITS OWN), the wipe date (absolute, and "in 7 days") and what is kept. A
+  tile this xbind can't delete prints the refusal and exits 1 before asking
+  anything. `--dry-run` stops there; with `--json` the preview is stdout.
+- **Confirmation.** On a terminal bx asks for the tile's path, typed.
+  `--yes <tile>` repeats it instead — an agent's statement that the user
+  asked; a `--yes` that isn't the path is a usage error and nothing is
+  sent. With neither a terminal nor `--yes`, bx exits 4 having deleted
+  nothing. `--wipe-now` (a workspace admin) asks for the path a second
+  time, saying that the data is wiped at once — no restore, no recovery
+  archive, its archived backups unreadable; with `--yes` it sends the
+  path as both `confirm` and `confirmWipe`.
+- **Which record.** `restore`, `wipe`, `postpone` and `archive` take a
+  record id (`d20261216T120000Z-0a1b2c3d`, from `bx tile deleted`) or a
+  tile's path, which stands for that path's one record in state
+  `deleted`; a path with several is a usage error listing their ids.
+- **Restore re-binds.** After the restore, bx re-applies every binding
+  and grant it offers, as you, through `POST /bindings` (`add`: one ref
+  appended to the slot, with its host, zone or listen) and `POST /grants`,
+  under their ordinary checks: one line each, `re-applied …` or `not
+  re-applied: … — <the server's reason>`. Entries only a workspace admin
+  puts back are listed as such. A row refused exits 1 once every row was
+  tried — the tile itself is back. `--no-rebind` lists the offer and
+  applies nothing.
+- **Wipe and postpone** (a workspace admin). `bx tile wipe` says what is
+  destroyed — its encryption keys and with them its data; its archived
+  backups become unreadable; nothing restores it or downloads its archive
+  afterwards — and asks for the path typed, or `--yes <tile>`; without
+  either, exit 4. `bx tile postpone --days N` moves the wipe 1 to 30 days
+  later; any other N is a usage error, sent nowhere.
+- **The recovery archive.** `bx tile archive` asks xbind for a one-time
+  link (60 seconds, single use, bound to bx's credential) and streams the
+  tar to `-o <file>` — by default the name xbind gives, else
+  `<tile-with-dashes>-<id>.tar`, in the current directory — through a
+  temporary file beside it, renamed once whole: a download cut short
+  leaves nothing (run the command again: the link is used). An existing
+  file is refused unless `--force`. No flag takes a password on the
+  command line: `--password-file <f>` (`-` reads stdin; one trailing
+  newline is dropped) or `--generate-password`, which makes a 150-bit
+  password (6 groups of 5 from `0-9a-z` without i, l, o, u) and prints it
+  once on stderr — xbin does not keep it: store it then, or the archive
+  can't be opened. The password goes in the request body only, never in a
+  URL. `--gpg-key-file <f>` encrypts to an armored OpenPGP public key (an
+  xbind that doesn't offer it: "this xbind does not encrypt to a GPG
+  key"); `--mine` downloads your own partition of a partitioned tile.
+- **`--json`** (every one but `archive`, whose stdout is one `wrote <file>`
+  line) prints the route's answer verbatim as stdout's only content; the
+  rest goes to stderr. `bx tile disable | enable` are `bx disable | enable`
+  by another name.
+
+| Exit | Meaning |
+|---|---|
+| 0 | done, or a dry run |
+| 1 | refused by the server (its words), a preview's refusal, a re-binding not re-applied, a download that failed |
+| 2 | usage: a `--yes` that isn't the path, `--days` out of 1 to 30, several records for a path, a password flag |
+| 3 | refused by authority (HTTP 403): not yours, or not from this credential |
+| 4 | not confirmed: mistyped, or no terminal and no `--yes` |
+| 6 | this xbind doesn't offer the act yet: `this xbind does not offer <act> yet (update xbind)` |
 
 ## Unknown flags
 

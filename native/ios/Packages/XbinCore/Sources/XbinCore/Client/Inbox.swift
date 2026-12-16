@@ -305,10 +305,10 @@ public enum InboxRoute {
     public static let base = "/api/xbin/notifications"
     /// The feature word (`GET /whoami`, `GET /devices/push` → `features`).
     public static let feature = "inbox/1"
-    /// The push registration kind a clearing background push would come
-    /// under (`inbox.clear`; xbind doesn't send it yet: the app registers
-    /// for it only where the feature is listed, which an older xbind
-    /// accepts and never sends — docs/protocol/notifications.md).
+    /// The push registration kind the clearing background push comes under
+    /// (`inbox.clear`; the app registers for it only where the feature is
+    /// listed; an xbind from before the push accepts the kind and never
+    /// sends one — docs/protocol/notifications.md).
     public static let pushKind = "inbox"
 
     public static func supported(_ features: [String]) -> Bool { features.contains(feature) }
