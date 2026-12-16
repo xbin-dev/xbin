@@ -247,6 +247,12 @@ func (c *Client) onRequest(m *Message) (any, *Error) {
 		// these before they reach us; without one they are not served
 		return nil, &Error{Code: CodeMethodNotFound, Message: m.Method + " is served by the agent host"}
 	default:
+		if c.opts.OnExtRequest != nil {
+			id := m.ID
+			if c.opts.OnExtRequest(c.cfg, m, func(res any, rerr *Error) { _ = c.conn.Reply(id, res, rerr) }) {
+				return nil, nil // answered through reply
+			}
+		}
 		return nil, &Error{Code: CodeMethodNotFound, Message: "method not found: " + m.Method}
 	}
 }

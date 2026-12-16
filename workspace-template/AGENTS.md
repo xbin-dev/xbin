@@ -18,6 +18,11 @@ These pages are **not files in this workspace**. Wherever this file names
 the command above: there is no `docs/` directory to look for, and nothing
 to download from xbin's source.
 
+A **coding agent session** (the Agent tab, `bx agent run`) reads them
+without the network too: xbind gives every such session an MCP server,
+`xbin`, whose `xbin_docs` tool lists, reads and searches these pages
+(`/docs/agent-tools.md`).
+
 **After an xbind upgrade** (or when a previously-working API starts failing),
 read [`/docs/changelog.md`](/docs/changelog.md): builder-visible changes land
 there, and **BREAKING** entries link a migration note under `/docs/changes/`

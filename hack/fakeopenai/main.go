@@ -967,6 +967,7 @@ func main() {
 	day := flag.String("day", "", "the demo's day, YYYY-MM-DD, its answers name days from (default: demo.go's demoDay rule)")
 	chatOnly := flag.Bool("chat-only", false, "serve chat completions only: POST /v1/responses is a 404, as on a provider without a Responses API (the connector then translates, D244)")
 	key := flag.String("key", "", "the one API key it takes: a request without Authorization: Bearer <key> is refused 401, as a provider refuses a wrong key (the first-run sheet's page 2, D276)")
+	dump := flag.String("dump", "", "a directory each model request's body is written to as it came (<n>-chat.json, <n>-responses.json): what a coding agent sends its model — its tools, as it names them (the door's probe, D343)")
 	flag.Parse()
 	if *day != "" {
 		d, err := time.ParseInLocation("2006-01-02", *day, time.Local)
@@ -991,6 +992,9 @@ func main() {
 	var h http.Handler = newMux(*chatOnly)
 	if *key != "" {
 		h = keyed(*key, h)
+	}
+	if *dump != "" {
+		h = dumped(*dump, h)
 	}
 	log.Fatal(http.ListenAndServe(*addr, h))
 }
