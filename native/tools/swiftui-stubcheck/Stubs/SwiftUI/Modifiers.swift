@@ -140,6 +140,7 @@ extension View {
     public func accessibilityIdentifier(_ identifier: String) -> some View { _V(self) }
     public func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View { _V(self) }
     public func accessibilityAddTraits(_ traits: AccessibilityTraits) -> some View { _V(self) }
+    public func accessibilityAdjustableAction(_ handler: @escaping (AccessibilityAdjustmentDirection) -> Void) -> some View { _V(self) }
     public func onAppear(perform action: (() -> Void)? = nil) -> some View { _V(self) }
     public func onScrollVisibilityChange(threshold: Double = 0.5, _ action: @escaping (Bool) -> Void) -> some View { _V(self) }
     public func onTapGesture(count: Int = 1, perform action: @escaping () -> Void) -> some View { _V(self) }
@@ -280,3 +281,6 @@ public struct ScrollDismissesKeyboardMode: Sendable {
     public static let automatic = ScrollDismissesKeyboardMode(), immediately = ScrollDismissesKeyboardMode(),
         interactively = ScrollDismissesKeyboardMode(), never = ScrollDismissesKeyboardMode()
 }
+
+// The control kit's stepper (D350): VoiceOver's swipe up and down.
+public enum AccessibilityAdjustmentDirection: Sendable { case increment, decrement }

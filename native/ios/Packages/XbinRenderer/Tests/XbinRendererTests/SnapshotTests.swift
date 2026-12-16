@@ -123,18 +123,25 @@ import XbinRendererModel
                 // of a phone screen, where the grid puts it: one column of
                 // two, or both.
                 let widget = try XbinFixtures.widgetSize(name, in: set)
+                // A card fixture (data.json `card`, D350) is the card's body on
+                // a strip of a phone screen, as shots.mjs draws it; every
+                // fixture's `time`s read its pinned clock.
+                let card = try XbinFixtures.cardBox(name, in: set)
+                let now = try XbinFixtures.now(name, in: set)
                 let view = Group {
-                    if let widget {
+                    if let card {
+                        CardStrip(store: store, box: card, now: now)
+                    } else if let widget {
                         WidgetStrip(store: store, size: widget)
                     } else {
                         XbinTreeView(store: store, send: { _ in }, services: services,
-                                     options: XbinRenderOptions(inlineSheets: true))
+                                     options: XbinRenderOptions(inlineSheets: true, now: now))
                     }
                 }
                     .environment(\.locale, Locale(identifier: "en_US"))
                     .environment(\.colorScheme, scheme)
                     .environment(\.dynamicTypeSize, type)
-                let size = widget == nil ? Self.size : WidgetStrip.size(type)
+                let size = card.map { CardStrip.size($0, type) } ?? (widget == nil ? Self.size : WidgetStrip.size(type))
                 let png = Snapshot.png(of: view, size: size, scale: Self.scale, scheme: scheme, type: type)
                 #expect(png != nil, "\(name) \(schemeTag) \(typeTag) rendered nothing")
                 if let out, let png {
@@ -232,6 +239,41 @@ struct WidgetStrip: View {
             .xbinWidgetCard()
             .frame(width: width)
             .padding(XbinWidgetMetrics.margin)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(XbinColor.background)
+    }
+}
+
+/// A card fixture as a mobile screen shows it (D350): the card's body — its
+/// content inset 8 on the card's surface — in a 390-point-wide strip of the
+/// screen's background with the screen's margin round it, grown by whole
+/// rows at a larger text size (XbinCardGrid.grownRows), as shots.mjs draws
+/// the reference's. The title bar is the app's chrome, not drawn here.
+@MainActor
+struct CardStrip: View {
+    static func size(_ box: NativeCardBox, _ type: DynamicTypeSize) -> CGSize {
+        CGSize(width: 390, height: bodyHeight(box, type) + 2 * XbinCardGrid.margin)
+    }
+    static func bodyHeight(_ box: NativeCardBox, _ type: DynamicTypeSize) -> CGFloat {
+        let scale = UIFontMetrics(forTextStyle: .body).scaledValue(
+            for: 100, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(type))) / 100
+        guard case .count(let rows) = box.rows else { return CGFloat(XbinCardGrid.bodySize(box).height) }
+        let r = XbinCardGrid.grownRows(rows, textScale: Double(scale))
+        return CGFloat(XbinCardGrid.height(rows: r) - XbinCardGrid.titleBar)
+    }
+    let store: TreeStore
+    let box: NativeCardBox
+    let now: Date
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let (w, _) = XbinCardGrid.bodySize(box)
+        XbinTreeView(store: store, send: { _ in }, options: XbinRenderOptions(card: box, now: now))
+            .xbinCardInset()
+            .frame(width: CGFloat(w), height: Self.bodyHeight(box, type))
+            .background(XbinColor.surface)
+            .clipShape(RoundedRectangle.xbinPlate)
+            .padding(XbinCardGrid.margin)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(XbinColor.background)
     }

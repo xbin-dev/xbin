@@ -63,6 +63,16 @@
 // (D233): the caps list the wire feature "agent", so xbin.native.agent(msg)
 // sends its call (answered from data.calls.agent) and {agent: msg} steps reach
 // xbin.native.on('agent').
+// card: {span, rows, cols?, width?, height?} — play an app that shows the
+// kit's cards (D350): the caps list `widget` and `card` with that box; r.widget
+// is the card's tree. store: true | {key: value} — the app keeps
+// xbin.native.store (seeded); r.store is what it holds at the end (without
+// it, the runtime's own memory store's). r.actions: the actions the app ran
+// (a user's event on a node with an `action` its handler didn't take: tree.md
+// §14), r.ready: whether the tile called xbin.native.ready().
+// More steps: {card: box} (xbn.card) · {refresh: 'pull'|'action'} (xbn.refresh)
+// · {changed: {keys}} (tile-changed: xbn.changed with the caps feature
+// `changed`, else on the document's event stream)
 import { Worker } from 'node:worker_threads';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -75,13 +85,13 @@ const posixLocale = (l) => `${String(l).replace(/-/g, '_')}.UTF-8`;
 const sameZone = (tz) => !tz || process.env.TZ === tz || here().timeZone === tz;
 const sameLocale = (l) => !l || here().locale === l;
 
-export function runNative({ entry, data = {}, steps = [], caps, state = null, widget = false, agent = false, timeout = 30000, quiet = true } = {}) {
+export function runNative({ entry, data = {}, steps = [], caps, state = null, widget = false, agent = false, card = null, store = null, timeout = 30000, quiet = true } = {}) {
   if (!entry) return Promise.reject(new Error('runNative: entry (a native.js path) is required'));
   const file = String(entry).startsWith('file:') ? fileURLToPath(entry) : resolvePath(String(entry));
-  if (!sameZone(data.tz) || !sameLocale(data.locale)) return runInChild({ entry: file, data, steps, caps, state, widget, agent, timeout, quiet });
+  if (!sameZone(data.tz) || !sameLocale(data.locale)) return runInChild({ entry: file, data, steps, caps, state, widget, agent, card, store, timeout, quiet });
   return new Promise((res, rej) => {
     const w = new Worker(new URL('./worker.mjs', import.meta.url), {
-      workerData: { entry: file, data, steps, caps, state, widget, agent },
+      workerData: { entry: file, data, steps, caps, state, widget, agent, card, store },
       env: data.tz ? { ...process.env, TZ: data.tz } : process.env,
       stdout: quiet, stderr: quiet, // quiet: the tile's console stays in the worker (diagnostics come back as messages)
     });

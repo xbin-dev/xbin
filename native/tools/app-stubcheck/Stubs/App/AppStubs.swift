@@ -209,6 +209,7 @@ struct TerminalKeyboardSettingsView: View {
     let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
     let widgetModel = XbinTreeModel(store: TreeStore())
     var widgetServices: XbinServices { XbinServices() }
+    func call(_ c: RuntimeCall) {}
 }
 
 // Tiles/TileSchemeHandler.swift

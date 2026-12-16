@@ -1,0 +1,4 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"stat","p":{"label":"Requests","value":"1.2k","unit":"/min","delta":"+8%","trend":"up","deltaTone":"ok","action":{"open":"traffic"}}},
+  {"k":"r.1","t":"meter","p":{"label":"CPU","value":0.62,"tone":"accent"}}
+]}}

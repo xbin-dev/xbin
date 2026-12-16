@@ -1,0 +1,8 @@
+{
+  "about": "the control kit on a full screen (D350): every token of every kit prop — grid gaps, group/kv/meter/avatar/time/stat tones, a time in each type role and format, avatar sizes, meter kinds, skeleton kinds, button styles and sizes; a stepper and a slider the tile handles (@change), disabled ones, a kv row it answers (@tap)",
+  "interactions": [
+    {"select": "stepper[label=Replicas]", "type": "change", "payload": {"value": 3}},
+    {"select": "slider[label=Volume]", "type": "change", "payload": {"value": 0.7}},
+    {"select": "group[title=\"Group ok\"] kv", "type": "tap", "payload": {"index": 1}}
+  ]
+}

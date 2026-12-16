@@ -1,0 +1,98 @@
+{
+  "about": "examples/counter-go's card (its card.js, D350) at its proposed size, full width and rows auto: the count with its sparkline (opens History), the goal as a ring, +1 the app sends and refreshes, the goal stepper and the step slider (calls), the last increment's avatar and time, earlier ones (opening History), Reset confirmed",
+  "self": "apps/counter-go",
+  "card": "4xauto",
+  "routes": {
+    "GET /api/apps/counter-go/stats": [
+      {
+        "json": {
+          "count": 41,
+          "step": 1,
+          "goal": 50,
+          "history": [
+            {
+              "at": 1789999700000,
+              "by": "Ada Lovelace",
+              "count": 41
+            },
+            {
+              "at": 1789998800000,
+              "by": "apps/standup",
+              "count": 40
+            },
+            {
+              "at": 1789995200000,
+              "by": "Ada Lovelace",
+              "count": 39
+            },
+            {
+              "at": 1789991600000,
+              "by": "Grace Hopper",
+              "count": 38
+            }
+          ]
+        }
+      },
+      {
+        "json": {
+          "count": 42,
+          "step": 1,
+          "goal": 50,
+          "history": [
+            {
+              "at": 1790000000000,
+              "by": "Ada Lovelace",
+              "count": 42
+            },
+            {
+              "at": 1789999700000,
+              "by": "Ada Lovelace",
+              "count": 41
+            },
+            {
+              "at": 1789998800000,
+              "by": "apps/standup",
+              "count": 40
+            },
+            {
+              "at": 1789995200000,
+              "by": "Ada Lovelace",
+              "count": 39
+            },
+            {
+              "at": 1789991600000,
+              "by": "Grace Hopper",
+              "count": 38
+            }
+          ]
+        }
+      }
+    ],
+    "POST /api/apps/counter-go/count": {
+      "json": {
+        "count": 42
+      }
+    },
+    "GET /api/apps/counter-go/count": {
+      "json": {
+        "count": 42
+      }
+    }
+  },
+  "interactions": [
+    {
+      "select": "button[label=\"+1\"]",
+      "type": "tap",
+      "target": "widget",
+      "note": "the app POSTs /count and refreshes the card"
+    }
+  ],
+  "expectActions": [
+    {
+      "kind": "call",
+      "ok": true,
+      "status": 200,
+      "refresh": true
+    }
+  ]
+}

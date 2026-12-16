@@ -57,10 +57,35 @@ import '/vendor/xb-native.js';
 await import('/vendor/xb/preview-host.js');
 </script></head><body></body></html>`;
 
+// D350: a tile with actions, in the preview host playing the app
+const KIT_TILE = `
+import { html, render, native } from '/vendor/xb-native.js';
+let n = 0, said = '';
+const paint = () => render(html\`<screen title="Kit" style="scroll">
+  <button action=\${{ call: { path: '/inc', then: 'refresh' } }} @done=\${(e) => { said = 'done ' + e.status; paint(); }}>call</button>
+  <button action=\${{ call: { path: '/api/xbin/delegate/requests/r1/approve' } }}>bad</button>
+  <button action=\${{ copy: 'v1' }} @tap=\${() => { said = 'tapped'; paint(); }}>both</button>
+  <stepper label="Step" value=\${2} min=\${1} max=\${5} action=\${{ call: { method: 'PUT', path: '/step' } }}/>
+  <kv rows=\${[{ label: 'Version', value: 'v1', action: { copy: 'v1' } }]}/>
+  <text>\${said}</text><text>\${String(n)}</text>
+</screen>\`);
+native.on('refresh', () => { n++; paint(); });
+paint();
+`;
+const KIT_PAGE = `<!doctype html><html><head><meta charset="utf-8">
+<meta name="xbin-native-preview" content="1">
+<script>window.fetched = []; window.xbin = { self: 'apps/t', fetch: (u, o) => { window.fetched.push([o?.method ?? 'GET', String(u), o?.body ?? null]); return fetch(u, o); } };</script>
+<script type="module">
+import '/vendor/xb-native.js';
+await import('/vendor/xb/preview-host.js');
+await import('/t/kit.js');
+</script></head><body></body></html>`;
+
 let srv; let base; let browser;
 before(async () => {
   if (skip) return;
-  srv = await serve({ '/t/tile.js': TILE, '/t/rt.html': RT_PAGE, '/t/img.html': IMG_PAGE,
+  srv = await serve({ '/t/tile.js': TILE, '/t/rt.html': RT_PAGE, '/t/img.html': IMG_PAGE, '/t/kit.js': KIT_TILE, '/t/kit.html': KIT_PAGE,
+    '/api/apps/t/inc': '{"ok":true}', '/api/apps/t/step': '{"ok":true}',
     '/c/apps/t/logo.png': 'own', '/c/apps/other/logo.png': 'theirs', '/c/apps/t/sub/logo.png': 'nested',
     '/api/xbin/components': JSON.stringify([{ path: 'apps/t' }, { path: 'apps/t/sub' }, { path: 'apps/other' }]) });
   base = `http://127.0.0.1:${srv.address().port}`;
@@ -563,3 +588,71 @@ test('the preview host confines images and uploads as the app does', { skip }, a
     '/api/apps/t/upload?name=a%20b.png', '/api/apps/t/u']);
   await ctx.close();
 });
+
+// D350: the kit's fixtures — cards in their box, the gallery — draw every
+// node a user can see, at the fixture's pinned clock.
+test('D350: the kit\'s fixtures draw every visible node, cards in their box', { skip }, async () => {
+  const { p, ctx, errors } = await page();
+  await p.goto(`${base}/vendor/xb/fixture.html`);
+  await p.waitForFunction(() => window.xbnFixture);
+  const dir = join(ROOT, 'native/fixtures');
+  const names = readdirSync(dir).filter((n) => /^(card-|kit-|tile-counter-card|old-app-kit)/.test(n));
+  assert.ok(names.length >= 14, `kit fixtures: ${names}`);
+  const { cardBox } = await import('../web/xb/kit-format.js');
+  for (const name of names) {
+    const tree = JSON.parse(readFileSync(join(dir, name, 'expected.json'), 'utf8'));
+    const data = JSON.parse(readFileSync(join(dir, name, 'data.json'), 'utf8'));
+    const box = data.card ? cardBox(data.card, 390) : null;
+    await p.evaluate((b) => window.xbnFixture.card(b), box && { w: box.width + 16, h: box.height + 16 });
+    await p.evaluate(() => window.xbnFixture.now(Date.parse('2026-09-21T14:13:20Z')));
+    await p.evaluate((t) => window.xbnFixture.load(t), tree);
+    const keys = await p.evaluate(() => [...document.querySelector('xb-view').shadowRoot.querySelectorAll('[data-k]')].map((e) => e.dataset.k));
+    const have = new Set(keys);
+    assert.deepEqual([...visible(tree.root)].filter((k) => !have.has(k)), [], `${name}: nodes not drawn`);
+    if (name === 'card-ops') {
+      const t = await p.evaluate(() => document.querySelector('xb-view').shadowRoot.querySelector('xb-time').textContent);
+      assert.equal(t, '3 h ago', 'a relative time at the pinned clock');
+    }
+  }
+  await p.evaluate(() => window.xbnFixture.card(null));
+  // (a fixture's tile images aren't served here: they draw as their placeholder)
+  assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);
+  await ctx.close();
+});
+
+// D350: an action runs as the app runs it — a live handler wins; a call
+// goes only to the tile's own API, its `done` comes back and `then` refreshes;
+// a control's call carries its value; a kept copy runs every action.
+test('D350: actions run as the app runs them, live and from a kept copy', { skip }, async () => {
+  const { p, ctx, errors } = await page();
+  await p.goto(`${base}/t/kit.html`);
+  await p.waitForFunction(() => window.xbnPreview && window.xbnPreviewKit);
+  assert.deepEqual(await p.evaluate(() => window.xbnPreview.ready), { ok: true });
+  const view = p.locator('xb-view').first();
+  const text = (i) => p.evaluate((j) => [...window.xbnPreview.view.shadowRoot.querySelectorAll('xb-text')][j].textContent, i);
+  const fetched = () => p.evaluate(() => window.fetched.filter(([, u]) => u.startsWith('/api/apps/')));
+  // the call: POSTed to the tile's own API, done heard, then a refresh
+  await view.locator('xb-button', { hasText: 'call' }).locator('button').click();
+  await p.waitForFunction(() => [...window.xbnPreview.view.shadowRoot.querySelectorAll('xb-text')][0].textContent === 'done 200');
+  assert.equal(await text(1), '1', 'then: refresh reached the runtime');
+  // the deciding route: dropped by the runtime (bad-action), nothing sent
+  assert.ok((await p.evaluate(() => window.xbnPreview.diagnostics.map((d) => d.code))).includes('bad-action'));
+  await view.locator('xb-button', { hasText: 'bad' }).locator('button').click();
+  // a live handler wins over the action
+  await view.locator('xb-button', { hasText: 'both' }).locator('button').click();
+  await p.waitForFunction(() => [...window.xbnPreview.view.shadowRoot.querySelectorAll('xb-text')][0].textContent === 'tapped');
+  // the stepper's + : a PUT carrying the new value
+  await view.locator('xb-stepper .sp-btn').nth(1).click();
+  await p.waitForFunction(() => window.fetched.some(([m, u]) => m === 'PUT' && u === '/api/apps/t/step'));
+  assert.deepEqual(await fetched(), [['POST', '/api/apps/t/inc', null], ['PUT', '/api/apps/t/step', '{"value":3}']]);
+  // a kept copy: no handler is asked, the action runs (copy)
+  await p.evaluate(() => { window.xbnPreview.view.live = false; });
+  await view.locator('xb-button', { hasText: 'both' }).locator('button').click();
+  await p.waitForFunction(() => window.xbnPreviewKit.actions.some((a) => a.result?.kind === 'copy'));
+  assert.equal(await text(0), 'tapped', 'the handler did not run again');
+  assert.deepEqual(await p.evaluate(() => window.xbnPreviewKit.actions.map((a) => a.result?.kind)), ['call', 'call', 'copy']);
+  assert.deepEqual(await p.evaluate(() => window.xbnPreview.errors), []);
+  assert.deepEqual(errors.filter((e) => !/clipboard|Write permission/i.test(e)), []);
+  await ctx.close();
+});
+

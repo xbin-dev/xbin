@@ -12,6 +12,10 @@
  * Buttons look like their place: prominent full-width buttons in a free
  * layout (sheet, scroll screen), accent-text cells in an inset group, bare
  * items in a toolbar, compact pills among a row's actions, rows in a menu.
+ * Rev 3 (D350): `style` (filled, tinted, bordered, plain) overrides the
+ * place's look and `size` s makes a compact one; an `action` runs through
+ * the view (its act(): the tile's handler while live, else the app's).
+ * A toggle's and a picker's `action` follows their change.
  */
 import { css } from '/vendor/lit-all.min.js';
 import { html, nothing, P, cls, icon, spinner, str, composing } from '/vendor/xb/render-base.js';
@@ -30,23 +34,26 @@ export async function press(n, view) {
     const u = view.uiOf(n.k); u.copied = true; view.requestUpdate();
     setTimeout(() => { u.copied = false; view.requestUpdate(); }, 1200);
   }
-  if (Array.isArray(n.e) && n.e.includes('tap')) view.emit(n, 'tap', {});
+  if ((Array.isArray(n.e) && n.e.includes('tap')) || p.action) view.act(n, 'tap', {});
 }
 
 function button(n, cx) {
   const p = P(n);
   const place = cx.place === 'screen' ? 'free' : cx.place;
   const role = ['primary', 'secondary', 'destructive', 'plain'].includes(p.role) ? p.role : 'default';
-  const copied = cx.ui(n.k).copied;
+  const u = cx.ui(n.k);
+  const copied = u.copied;
+  const busy = !!p.busy || !!u.acting;
   const label = copied ? 'Copied' : str(p.label);
-  const ic = p.busy ? spinner() : copied ? icon('check') : p.icon ? icon(p.icon) : nothing;
-  const iconOnly = place === 'toolbar' && (p.icon || p.busy) && label;
+  const ic = busy ? spinner() : copied ? icon('check') : p.icon ? icon(p.icon) : nothing;
+  const iconOnly = place === 'toolbar' && (p.icon || busy) && label;
   const inner = place === 'menu'
     ? html`<span class="b-label">${label}</span>${ic}`
     : html`${ic}${iconOnly ? nothing : label ? html`<span class="b-label">${label}</span>` : nothing}`;
-  return html`<xb-button data-k=${n.k} class=${cls('button', `in-${place}`, place === 'group' && 'cell')}>
-    <button class=${cls('btn', `b-${place}`, `r-${role}`, p.busy && 'busy')} ?disabled=${!!p.disabled || !!p.busy}
-      aria-label=${iconOnly ? label : nothing} aria-busy=${p.busy ? 'true' : nothing}
+  const look = ['filled', 'tinted', 'bordered', 'plain'].includes(p.style) && place !== 'menu' ? `s-${p.style}` : '';
+  return html`<xb-button data-k=${n.k} class=${cls('button', `in-${place}`, place === 'group' && 'cell', p.size === 's' && 'small')}>
+    <button class=${cls('btn', `b-${place}`, `r-${role}`, look, p.size === 's' && 'z-s', busy && 'busy')} ?disabled=${!!p.disabled || busy}
+      aria-label=${iconOnly ? label : nothing} aria-busy=${busy ? 'true' : nothing}
       @click=${() => { if (place === 'menu') cx.v.closeOverlay(); press(n, cx.v); }}>${inner}</button>
   </xb-button>`;
 }
@@ -54,11 +61,12 @@ function button(n, cx) {
 function toggle(n, cx) {
   const p = P(n);
   const on = !!cx.val(n, 'value', false);
-  const flip = () => { if (!p.disabled) cx.emit(n, 'change', { value: !on }); };
-  return html`<xb-toggle data-k=${n.k} class=${cls('toggle', cx.place === 'group' ? 'cell' : 'free', p.disabled && 'disabled')}>
+  const acting = !!cx.ui(n.k).acting;
+  const flip = () => { if (!p.disabled && !acting) cx.act(n, 'change', { value: !on }); };
+  return html`<xb-toggle data-k=${n.k} class=${cls('toggle', cx.place === 'group' ? 'cell' : 'free', (p.disabled || acting) && 'disabled')}>
     <span class="tg-label" @click=${flip}>${str(p.label)}</span>
     <button role="switch" aria-checked=${on ? 'true' : 'false'} aria-label=${str(p.label) || nothing}
-      class=${cls('switch', on && 'on')} ?disabled=${!!p.disabled} @click=${flip}><span class="knob"></span></button>
+      class=${cls('switch', on && 'on')} ?disabled=${!!p.disabled || acting} @click=${flip}><span class="knob"></span></button>
   </xb-toggle>`;
 }
 
@@ -97,7 +105,7 @@ function picker(n, cx) {
   const val = cx.val(n, 'value', undefined);
   const idx = opts.findIndex((o) => same(o.value, val));
   const lbl = (o) => str(o.label ?? o.value);
-  const choose = (i) => { const o = opts[i]; if (o && !same(o.value, val)) cx.emit(n, 'change', { value: o.value }); };
+  const choose = (i) => { const o = opts[i]; if (o && !same(o.value, val) && !cx.ui(n.k).acting) cx.act(n, 'change', { value: o.value }); };
   const style = ['menu', 'segmented', 'inline'].includes(p.style) ? p.style : 'menu';
   const place = cx.place === 'group' || cx.place === 'toolbar' ? cx.place : 'free';
   const group = place === 'group';
@@ -216,6 +224,19 @@ export const CONTROLS_CSS = css`
   .b-menu { width: 100%; justify-content: space-between; padding: 11px 16px; min-height: 44px; text-align: left; }
   .b-menu.r-destructive { color: var(--xb-danger); }
   .b-menu:active { background: var(--xb-fill); }
+  /* rev 3 (D350): a look of its own, whatever the place; s: compact */
+  .btn.s-filled { background: var(--xb-accent); color: var(--xb-on-accent); box-shadow: none; }
+  .btn.s-filled.r-destructive { background: var(--xb-danger); color: var(--xb-on-danger); }
+  .btn.s-tinted { background: color-mix(in srgb, var(--xb-accent) 16%, transparent); color: var(--xb-accent-text); box-shadow: none; }
+  .btn.s-tinted.r-destructive { background: color-mix(in srgb, var(--xb-danger) 14%, transparent); color: var(--xb-danger); }
+  .btn.s-bordered { background: none; color: var(--xb-accent-text); box-shadow: inset 0 0 0 1px currentColor; }
+  .btn.s-bordered.r-destructive { color: var(--xb-danger); }
+  .btn.s-plain { background: none; color: var(--xb-accent-text); box-shadow: none; }
+  .btn.s-plain.r-destructive { color: var(--xb-danger); }
+  .btn.z-s { min-height: 28px; height: auto; padding: 3px 10px; font: var(--xb-font-footnote); font-weight: 600; gap: 5px; border-radius: var(--xb-radius); }
+  .btn.z-s .ic, .btn.z-s .spin { width: 14px; height: 14px; }
+  xb-button.small { align-self: flex-start; }
+  xb-stack.h > xb-button.small .b-free, xb-grid > xb-button.small .b-free { width: auto; }
   /* dock chips (composer) */
   .b-dock, .b-chips { height: 30px; padding: 0 12px; border-radius: var(--xb-radius); font: var(--xb-font-footnote); font-weight: 600; background: var(--xb-surface2); color: var(--xb-text); }
 

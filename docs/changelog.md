@@ -413,6 +413,27 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   and three transports. `/vendor/trace/` (kit revision 1): the shapes as
   one table and typedefs, a validator, a synthetic trajectory source for
   testing views, detectors and sources, and the extension points' types.
+- native: **the control kit** (D350) — tiles draw rich, interactive cards
+  on the xbin app's mobile screens. New primitives `grid`, `group`,
+  `stat`, `kv`, `meter`, `time` (kept current by the app), `avatar`,
+  `stepper`, `slider`, `skeleton`; `button` `style` and `size`; `chart`
+  kinds `donut` and `stackedBar` (features `chart.donut`,
+  `chart.stackedBar`) ([native.md](/docs/native.md), "The control kit").
+  **Actions the app runs itself:** `action` on `button`, `row`, `toggle`,
+  `picker`, `stat`, `kv` rows, `stepper`, `slider` — `open` an inner
+  screen, `web`, `copy`, `share`, or `call` the tile's own API with its
+  own credential (never another tile, never xbind's API) — so a card
+  drawn from the app's kept copy still works; a JS handler wins while the
+  runtime is live; `@done` reports a call. **Cards, `ready()`, a store:**
+  `xbin.native.card` (the card's box, `on('card')`), `cardState()`,
+  `meta({live})`, `ready()` (the app swaps its kept copy for your tree by
+  key), `on('changed')` (the `tile-changed` signal), `on('refresh')`,
+  `xbin.native.store` (5 MiB a tile, never secrets); `/vendor/bx-kit.js`
+  gains `cachedApi()` and `peekCached()`. `examples/counter-go` has a card
+  entry using the whole kit. Previews play an app with kit cards
+  (`&store=`, `&now=`, `&kept=1`). Not breaking: a tile with `widget()`
+  and one `native.js` renders as before on every app, and an app from
+  before the kit shows its standard card for a kit card.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

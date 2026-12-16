@@ -35,6 +35,25 @@ public enum XbinFixtures {
         try set.data(name)?["widget"]?.stringValue.flatMap(CardSize.init(rawValue:))
     }
 
+    /// The box a card fixture is drawn in (its data.json's `card`,
+    /// `"<span>x<rows>"`: its expected.json is the tile's card, D350) on a
+    /// 390-point phone, or nil.
+    public static func cardBox(_ name: String, in set: FixtureSet, screenWidth: Double = 390) throws -> NativeCardBox? {
+        guard let spec = try set.data(name)?["card"]?.stringValue else { return nil }
+        let parts = spec.split(separator: "x").map(String.init)
+        guard parts.count == 2, let span = Int(parts[0]) else { return nil }
+        let rows: NativeCardBox.Rows = parts[1] == "auto" ? .auto : .count(Int(parts[1]) ?? 3)
+        return XbinCardGrid.box(span: span, rows: rows, screenWidth: screenWidth)
+    }
+
+    /// The fixture's pinned clock (data.json `now`, an ISO time or ms; the
+    /// runner's default 2026-09-21T14:13:20Z) — what its `time`s read.
+    public static func now(_ name: String, in set: FixtureSet) throws -> Date {
+        let fallback = Date(timeIntervalSince1970: 1_790_000_000)
+        guard let v = try set.data(name)?["now"] else { return fallback }
+        return XbinKit.date(v) ?? fallback
+    }
+
     /// Every primitive type used in a tree.
     public static func types(_ root: Node) -> Set<String> {
         var out: Set<String> = [root.type]

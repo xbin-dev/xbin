@@ -40,6 +40,46 @@ export const xbinApi = (path, opts) => api('/api/xbin' + path, opts);
 // selfApi('/runs', opts): this component's own backend (the xbin global names it).
 export const selfApi = (path, opts) => api(`/api/${window.xbin?.self ?? ''}` + path, opts);
 
+// cachedApi('/orders', opts) → {data, etag, unchanged}: selfApi through the
+// tile's kept copy (D350, docs/native.md §The changed signal). The answer is
+// kept as {etag, body} under `api:<path>` in xbin.native.store (the app's
+// per-tile store in a native runtime; elsewhere this page's memory), the
+// next call sends If-None-Match with the kept ETag, and a 304 answers the
+// kept body — `unchanged: true`, as for a 200 whose body is the kept one.
+// Only GETs are kept. peekCached('/orders') → {data, etag} | null: the kept
+// copy alone, no request — paint from it at once, then call cachedApi.
+const pageCache = new Map();
+const kitStore = () => window.xbin?.native?.store ?? {
+  get: async (k) => (pageCache.has(k) ? JSON.parse(pageCache.get(k)) : null),
+  set: async (k, v) => { pageCache.set(k, JSON.stringify(v)); },
+};
+export async function peekCached(path) {
+  try {
+    const kept = await kitStore().get(`api:${path}`);
+    return kept && typeof kept === 'object' && 'body' in kept ? { data: kept.body, etag: kept.etag ?? null } : null;
+  } catch { return null; }
+}
+export async function cachedApi(path, opts = {}) {
+  const get = !opts.method || String(opts.method).toUpperCase() === 'GET';
+  const key = `api:${path}`;
+  const kept = get ? await peekCached(path) : null;
+  const headers = { ...(opts.headers || {}) };
+  if (kept?.etag) headers['If-None-Match'] = kept.etag;
+  const f = sandboxed() && window.xbin?.fetch ? window.xbin.fetch : fetch;
+  const r = await f(`/api/${window.xbin?.self ?? ''}` + path, { ...opts, headers });
+  if (r.status === 304 && kept) return { data: kept.data, etag: kept.etag, unchanged: true };
+  const text = await r.text();
+  let data;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!r.ok) throw new Error((data && typeof data === 'object' && data.error) || `error ${r.status}`);
+  const etag = r.headers.get('ETag');
+  const unchanged = !!kept && JSON.stringify(kept.data) === JSON.stringify(data);
+  if (get && !(unchanged && kept.etag === etag)) {
+    try { await kitStore().set(key, { etag, body: data }); } catch { /* a full store or a long path: not kept */ }
+  }
+  return { data, etag, unchanged };
+}
+
 // jbody(value, method?): a JSON request body (+ method) to spread into opts.
 export const jbody = (body, method) => ({
   ...(method ? { method } : {}),

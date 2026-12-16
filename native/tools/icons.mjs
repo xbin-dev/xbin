@@ -46,6 +46,8 @@ const UI = {
   'ui-alert': 'circle-alert', 'ui-unknown': 'circle-dashed', 'ui-circle-x': 'circle-x',
   'ui-ban': 'ban', 'ui-expand-full': 'maximize-2', 'ui-file-plus': 'file-plus', 'ui-file-minus': 'file-minus',
   'ui-file-diff': 'file-diff',
+  // the kit's stat trend (D350): arrow.up.right / arrow.down.right / arrow.right on iOS
+  'ui-trend-up': 'trending-up', 'ui-trend-down': 'trending-down', 'ui-trend-flat': 'move-right',
 };
 
 const missing = Object.keys(ICONS).filter((n) => !MAP[n]);

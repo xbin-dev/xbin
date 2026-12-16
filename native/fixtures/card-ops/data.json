@@ -1,0 +1,92 @@
+{
+  "about": "a service's health card at full width, rows auto (D350): stats in a grid with trends and actions (open, web), a bar and a ring meter, the on-call avatar and its relative time, facts with actions (copy, a confirmed DELETE), buttons in the kit's styles — Restart confirmed and refreshed by the app, Version copied",
+  "self": "apps/checkout",
+  "card": "4xauto",
+  "routes": {
+    "GET /api/apps/checkout/health": [
+      {
+        "json": {
+          "service": "checkout-api",
+          "version": "v2.14.0",
+          "region": "eu-west-1",
+          "canary": true,
+          "requests": "1.2k",
+          "reqDelta": "+8%",
+          "p95": 182,
+          "p95Delta": "+24 ms",
+          "errors": 0.004,
+          "errDelta": "±0.0",
+          "cpu": 0.62,
+          "disk": 71,
+          "diskMax": 100,
+          "onCall": "Maya Okafor",
+          "onCallSince": "2026-09-21T11:03:20Z",
+          "statusUrl": "https://status.example.com/checkout",
+          "reqTrend": "up",
+          "reqTone": "ok",
+          "p95Trend": "up",
+          "p95Tone": "warn"
+        }
+      },
+      {
+        "json": {
+          "service": "checkout-api",
+          "version": "v2.14.0",
+          "region": "eu-west-1",
+          "canary": true,
+          "requests": "0.9k",
+          "reqDelta": "−18%",
+          "p95": 141,
+          "p95Delta": "−41 ms",
+          "errors": 0.002,
+          "errDelta": "−0.2",
+          "cpu": 0.31,
+          "disk": 71,
+          "diskMax": 100,
+          "onCall": "Maya Okafor",
+          "onCallSince": "2026-09-21T11:03:20Z",
+          "statusUrl": "https://status.example.com/checkout",
+          "reqTrend": "down",
+          "reqTone": "muted",
+          "p95Trend": "down",
+          "p95Tone": "ok"
+        }
+      }
+    ],
+    "POST /api/apps/checkout/restart": {
+      "json": {
+        "ok": true
+      }
+    }
+  },
+  "interactions": [
+    {
+      "select": "button[label=Restart]",
+      "type": "tap",
+      "target": "widget",
+      "note": "the app confirms, POSTs /restart, refreshes"
+    },
+    {
+      "select": "kv",
+      "type": "tap",
+      "payload": {
+        "index": 0
+      },
+      "target": "widget",
+      "note": "Version: copied by the app"
+    }
+  ],
+  "expectActions": [
+    {
+      "kind": "call",
+      "ok": true,
+      "status": 200,
+      "refresh": true
+    },
+    {
+      "kind": "copy",
+      "ok": true,
+      "copy": "v2.14.0"
+    }
+  ]
+}

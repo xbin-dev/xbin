@@ -1,0 +1,8 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"stack","p":{"axis":"h","gap":"m","align":"center"},"c":[
+    {"k":"r.0.0","t":"stat","p":{"label":"This month","value":"$4,210","delta":"+12%","trend":"up","deltaTone":"warn"}},
+    {"k":"r.0.1","t":"chart","p":{"kind":"donut","x":"category","y":"number","height":"s","series":[{"name":"by service","points":[["Compute",2210],["Storage",980],["Network",640],["Other",380]]}]}}
+  ]},
+  {"k":"r.1","t":"chart","p":{"kind":"stackedBar","x":"category","y":"number","height":"s","series":[{"name":"Compute","points":[["W35",480],["W36",510],["W37",560],["W38",660]]},{"name":"Storage","points":[["W35",220],["W36",230],["W37",250],["W38",280]]},{"name":"Network","points":[["W35",130],["W36",150],["W37",170],["W38",190]]}]}},
+  {"k":"r.2","t":"button","p":{"style":"tinted","size":"s","icon":"share","action":{"share":{"file":"exports/2026-09.csv","text":"Cloud bill, September"}},"label":"Export"}}
+]}}

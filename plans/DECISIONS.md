@@ -6061,6 +6061,32 @@ here: cut from the old end, never reword.
   - **Rejected.** Bundling or any rewrite (no build step, ever); packs
     computed at save time; every pack file treated as native-only.
 
+- **D350 — The native control kit: cards of the kit, actions the app runs**
+  (2026-12-16; the owner: "Build a whole set of prebuilt controls for
+  non-web rendering which may be useful for xbin tiles to build those more
+  widgety layouts, incl interactive/buttons … allow tiles to put content
+  into their mobile screen tiles (native) … mobile should always
+  paint-from-cache instantly … native code … should be able to have a form
+  of localstorage"; the full entry, with what was rejected:
+  [mobile-kit.md](mobile-kit.md)).
+  - **Decided.** Tiles draw rich interactive cards with a `kit` group of
+    primitives. An `action` is data the app runs itself — open an inner
+    screen, the web page, copy, share, or a call to the tile's OWN API
+    with the tile's own credential — so a card the app drew from its kept
+    copy still works with no runtime; while the runtime is live, a JS
+    handler wins. A card is the widget tree under the wire feature
+    `cards`, with a box. `ready()` lets the app swap its kept copy for the
+    runtime's tree by key, so a card paints from the copy at once and
+    changes only where the data did. `xbin.native.store` is a per-tile
+    store with fixed quotas (5 MiB a tile, 50 MiB a workspace). One spec,
+    two renderers, held level by shared vectors and fixtures; the grid a
+    card's box is cut from has one definition on the web
+    (`/vendor/xb/card-grid.js`).
+  - **Rejected.** An action language with conditions or chaining; actions
+    that reach another tile or xbind (a deciding route refuses a tile's
+    credential in any case, and a test holds it); a separate card tree;
+    probing free space for the store's size; a shimmering skeleton.
+
 - **D351 — Deleting a tile: the holding area, unbinding, restore**
   (2026-12-16; the owner: "add tile disable, delete … delete - by default
   disables tile and unbinds related tiles, related data wipe is scheduled

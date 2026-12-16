@@ -1,0 +1,4 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"stat","p":{"label":"Count","value":"41","delta":"+1 a tap","trend":"up","deltaTone":"muted","action":{"open":"history"}}},
+  {"k":"r.1","t":"button","p":{"style":"filled","size":"s","icon":"plus","action":{"call":{"path":"/count","then":"refresh"}},"label":"+1"}}
+]}}

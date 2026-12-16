@@ -124,7 +124,8 @@ struct ScreenView: View {
 
     @ViewBuilder private func card(_ c: MobileScreens.Card) -> some View {
         let tile = workspace.tile(c.path) ?? TileInfo(path: c.path)
-        TileCard(tile: tile, size: c.size, workspace: workspace)
+        TileCard(tile: tile, size: c.size, workspace: workspace,
+                 open: { route in workspace.open(.tile(c.path, fragment: route.isEmpty ? nil : route), in: nav) })
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // A Base Two card: the panel, square corners, a hairline edge;
             // the admin console's card carries the yellow part tab, as the
