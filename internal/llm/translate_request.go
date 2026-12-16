@@ -319,9 +319,12 @@ type chatTools struct {
 	groups string // what the namespaces of the tools offered are for: a system message ("" none)
 }
 
-// toolRef is a tool offered: its name, its namespace ("" none), and the
-// name chat knows it by.
-type toolRef struct{ space, name, chat string }
+// toolRef is a tool offered: its name, its namespace ("" none), the name
+// chat knows it by, and whether it was marked defer_loading.
+type toolRef struct {
+	space, name, chat string
+	deferred          bool
+}
 
 // xlateTools maps the request's tools and tool_choice. Function tools pass;
 // a custom (free-form) tool becomes a function of one string argument; each
@@ -378,7 +381,8 @@ func xlateTools(in map[string]json.RawMessage, x *xlate) (chatTools, *refusal) {
 			}
 		}
 	}
-	offered := func() (chatTools, *refusal) { // what the groups of the tools offered are for
+	offered := func() (chatTools, *refusal) { // within chat's limit; what the groups of the tools offered are for
+		out.chat, refs = fitTools(out.chat, refs, out.choice, x)
 		var order []string
 		for _, r := range refs {
 			if r.space != "" && !slices.Contains(order, r.space) {
@@ -451,7 +455,7 @@ func chatFunction(t map[string]json.RawMessage, space string, x *xlate) (any, to
 	_ = json.Unmarshal(t["type"], &typ)
 	_ = json.Unmarshal(t["name"], &name)
 	_ = json.Unmarshal(t["description"], &desc)
-	ref := toolRef{space: space, name: name, chat: name}
+	ref := toolRef{space: space, name: name, chat: name, deferred: string(t["defer_loading"]) == "true"}
 	switch typ {
 	case "function", "custom":
 	default: // a hosted tool; in a namespace, any other (a namespace in a namespace: no call could name its tools)
@@ -491,6 +495,50 @@ func chatFunction(t map[string]json.RawMessage, space string, x *xlate) (any, to
 			"properties": map[string]any{"input": map[string]any{"type": "string", "description": "the tool's input, as plain text"}}}
 	}
 	return map[string]any{"type": "function", "function": fn}, ref, nil
+}
+
+// maxChatTools is the most functions a chat completion takes (OpenAI's
+// and DeepSeek's limit).
+const maxChatTools = 128
+
+// fitTools keeps the tools offered (chat, refs in step) within
+// maxChatTools by leaving out tools of namespaces — which were all left
+// out before namespaces were translated, so a request that was within the
+// limit then is within it now: those marked defer_loading first, then the
+// last listed; never the one tool_choice (choice) names. What is left out
+// is said: tools.namespace.overflow. Plain tools are never left out.
+func fitTools(chat []any, refs []toolRef, choice any, x *xlate) ([]any, []toolRef) {
+	over := len(chat) - maxChatTools
+	if over <= 0 {
+		return chat, refs
+	}
+	chosen := ""
+	if c, ok := choice.(map[string]any); ok {
+		if fn, ok := c["function"].(map[string]any); ok {
+			chosen, _ = fn["name"].(string)
+		}
+	}
+	out := map[int]bool{}
+	for pass := 0; pass < 2 && over > 0; pass++ { // the deferred, then any
+		for i := len(refs) - 1; i >= 0 && over > 0; i-- {
+			if r := refs[i]; r.space != "" && !out[i] && r.chat != chosen && (pass == 1 || r.deferred) {
+				out[i] = true
+				over--
+			}
+		}
+	}
+	if len(out) == 0 {
+		return chat, refs
+	}
+	x.drop("tools.namespace.overflow")
+	var keep []any
+	var kept []toolRef
+	for i := range chat {
+		if !out[i] {
+			keep, kept = append(keep, chat[i]), append(kept, refs[i])
+		}
+	}
+	return keep, kept
 }
 
 // xlateInput turns Responses input — a string, or a list of items — into

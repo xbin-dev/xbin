@@ -524,3 +524,40 @@ func TestNamespacesPassToANativeUpstream(t *testing.T) {
 		}
 	}
 }
+
+// covers chat's limit of 128 functions: namespaces' tools, all left out
+// before they were translated, never take a request over it — the
+// deferred ones go first, then the last listed, never the one tool_choice
+// names, and it is said; the plain tools all go.
+func TestNamespaceToolsFitChatsLimit(t *testing.T) {
+	var tools []any
+	for i := range 120 {
+		tools = append(tools, fnTool(fmt.Sprintf("plain_%d", i), ""))
+	}
+	var inner []any
+	for i := range 20 {
+		ft := fnTool(fmt.Sprintf("t%d", i), "")
+		if i%4 == 1 {
+			ft["defer_loading"] = true
+		}
+		inner = append(inner, ft)
+	}
+	tools = append(tools, nsDecl("mcp__big", "Many tools.", inner...))
+	req := map[string]any{"model": "m", "input": "hi", "tools": tools, "tool_choice": map[string]any{"type": "function", "name": "t19", "namespace": "mcp__big"}}
+	out, x := chatOf(t, req)
+	names := chatToolNames(out)
+	if len(names) != maxChatTools || names[0] != "plain_0" || names[119] != "plain_119" {
+		t.Fatalf("%d tools: %v", len(names), names)
+	}
+	if got := strings.Join(names[120:], ","); got != "mcp__big__t0,mcp__big__t2,mcp__big__t3,mcp__big__t4,mcp__big__t6,mcp__big__t7,mcp__big__t8,mcp__big__t19" {
+		t.Errorf("the namespace's tools kept: %s", got)
+	}
+	if !strings.Contains(strings.Join(x.dropped, ","), "tools.namespace.overflow") {
+		t.Errorf("not said: %v", x.dropped)
+	}
+	// within the limit, nothing is left out
+	out, x = chatOf(t, map[string]any{"model": "m", "input": "hi", "tools": tools[100:]})
+	if n := len(chatToolNames(out)); n != 40 || len(x.dropped) != 0 {
+		t.Errorf("within the limit: %d tools, dropped %v", n, x.dropped)
+	}
+}
