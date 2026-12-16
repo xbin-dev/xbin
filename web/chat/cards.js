@@ -386,7 +386,7 @@ export function agentView(b, ctx, depth = 0, child = () => nothing) {
       <span class="bxc-title">${b.provider ? html`<span class="bxc-muted">${b.provider}</span> ` : nothing}${b.title || 'A sub-conversation'}${b.peek && !open ? html`<span class="bxc-sub" data-peek>${b.peek}</span>` : nothing}</span>
       ${b.ref ? html`<span class="bxc-ref">#${b.ref}</span>` : nothing}
       ${b.state === 'running' ? html`<span class="bxc-spin"></span>` : nothing}
-      ${b.state === 'running' && b.phase ? html`<span class="bxc-st">${b.phase}</span>` : b.state === 'approval' && b.phase ? html`<span class="bxc-st bxc-warn">${b.phase}</span>`
+      ${b.state === 'running' && b.phase ? html`<span class="bxc-st">${b.phase}</span>` : b.state === 'approval' && b.needs ? html`<span class="bxc-st bxc-warn">${b.needs}</span>`
         : b.state === 'done' ? html`<span class="bxc-st">${steps || 'done'}</span>`
         : chip && b.state !== 'running' ? html`<span class="bxc-st ${toneClass(chip.tone)}">${toneIcon(chip.tone)}${chip.text}</span>` : nothing}
       ${ctx.openAgent && b.ref ? html`<button class="bxc-more bxc-open" title="open this conversation on its own" @click=${(e) => { e.preventDefault(); ctx.openAgent(b); }}>open<bx-icon name="popout"></bx-icon></button>` : nothing}

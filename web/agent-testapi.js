@@ -28,7 +28,7 @@ export function agentTestApi(a) {
         ...(b.kind === 'msg' && b.steered ? { steered: true } : {}),
         ...(b.kind === 'msg' && b.from ? { from: b.from, child: b.child || '' } : {}),
         // a sub-agent's card (D345): its own block, or the spawn call it hangs on
-        ...(b.kind === 'sub' || b.sub ? { sub: (({ ref, state, phase, title, answer, provider }) => ({ ref, state, phase, title, answer, provider }))(blockOf(b)) } : {}),
+        ...(b.kind === 'sub' || b.sub ? { sub: (({ ref, state, phase, needs, title, answer, provider }) => ({ ref, state, phase, needs, title, answer, provider }))(blockOf(b)) } : {}),
         ...(b.kind === 'ask' ? { eid: b.eid, action: b.action, fields: formFields(b.schema).map((f) => f.key), content: b.content } : {}),
         ...(b.kind === 'perm' ? { plan: isPlanApproval(b.tool) } : {}),
         ...(b.kind === 'thought' ? { done: b.done, ms: (b.t1 || 0) - (b.t0 || 0) } : {}) }));

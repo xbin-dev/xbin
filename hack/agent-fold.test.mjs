@@ -423,7 +423,7 @@ test('subagent events fold into the spawn call\'s card, or one of their own', as
   f.push({ seq: 4, type: 'subagent', data: { id: 'c1', toolCallId: 'call1', state: 'needs', needs: 'question', turn: 1 } });
   assert.ok(f.blocks[0].v > v, 'the card moved');
   card = blockOf(f.blocks[0]);
-  assert.deepEqual([card.state, card.phase, card.title], ['approval', 'needs you: a question', 'Parser']);
+  assert.deepEqual([card.state, card.needs, card.title], ['approval', 'needs you: a question', 'Parser']);
   f.push({ seq: 5, type: 'subagent', data: { id: 'c1', toolCallId: 'call1', state: 'idle', stop: 'end_turn', turn: 1, answer: 'Fixed: the lexer kept a stale token.', filesKnown: true, files: 2 } });
   card = blockOf(f.blocks[0]);
   assert.deepEqual([card.state, card.answer], ['done', 'Fixed: the lexer kept a stale token.']);

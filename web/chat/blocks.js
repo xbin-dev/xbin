@@ -150,6 +150,7 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
  *   tail?: ChatBlock[],         // what it waits on a person for (a perm, an ask), drawn on its card
  *   provider?: string,          // a coding agent's name, when one drives it
  *   peek?: string,              // a line of its answer for its folded card ('' none)
+ *   needs?: string,             // with state approval: what it waits on its person for, in the host's words (default: "needs approval")
  * }} AgentBlock
  */
 

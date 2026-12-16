@@ -125,7 +125,7 @@ async function subagents(browser) {
       const c = bs.find((b) => b.sub && b.sub.title === 'Asker');
       return c && c.sub.state === 'approval' ? c.sub : null;
     }, 'the asker waits for the person');
-    check(asker.phase === 'needs you: an approval', `its card says it needs you (${asker.phase})`);
+    check(asker.needs === 'needs you: an approval', `its card says it needs you (${asker.needs})`);
     const marked = await until(async () => {
       const ts = await page.locator(`${FRAME} .ptab.bx-needs-you`).evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
       return ts.length >= 2 ? ts : null;

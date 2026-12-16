@@ -334,9 +334,10 @@ export function subBlock(k, d, task) {
   if (d.state === 'idle' && d.stop === 'cancelled') state = 'stopped';
   if (d.state === 'ended' && d.answer && (d.stop === 'end_turn' || !d.stop)) state = 'done';
   if (d.state === 'ended' && d.stop === 'ended') state = 'error';
-  const phase = d.state === 'needs' ? (SUB_NEEDS[d.needs] || 'needs you') : d.state === 'starting' ? 'starting' : d.state === 'working' ? `working, turn ${d.turn || 1}` : '';
+  const phase = d.state === 'starting' ? 'starting' : d.state === 'working' ? `working, turn ${d.turn || 1}` : '';
+  const needs = d.state === 'needs' ? (SUB_NEEDS[d.needs] || 'needs you') : '';
   const first = String(d.answer || d.error || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
-  return block('agent', k, { title: d.label || 'Sub-agent', ref: d.id, state, phase, steps: 0, task: task || d.task || '',
+  return block('agent', k, { title: d.label || 'Sub-agent', ref: d.id, state, phase, needs, steps: 0, task: task || d.task || '',
     answer: d.answer || (d.error ? `*${d.error}*` : ''), blocks: [], provider: d.harnessName || d.harness || '',
     peek: state === 'running' || state === 'approval' ? '' : first.length > 160 ? first.slice(0, 159) + '…' : first });
 }
