@@ -1,7 +1,9 @@
 /**
  * xb/render-chart.js — <xb-chart>, the `chart` primitive as inline SVG (the
  * app draws it with Swift Charts). `.node` is the tree node:
- *   kind    line | bar | area | spark (a bare trend line, no axes)
+ *   kind    line | bar | area | spark (a bare trend line, no axes) |
+ *           donut (the first series' points are slices: [label, value]) |
+ *           stackedBar (a bar per x, a segment per series; D350)
  *   series  [{name, points: [[x, y], …]}]
  *   x       time (ms since the epoch) | number | category (x is a label)
  *   y       number | bytes | percent (a fraction: 0.42 → 42%)
@@ -89,6 +91,13 @@ export class XbChart extends LitElement {
     .legend span { display: inline-flex; align-items: center; gap: 6px; }
     .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
     .none { font: var(--xb-font-footnote); color: var(--xb-muted); display: flex; align-items: center; justify-content: center; }
+    .donut { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .donut svg { flex: none; }
+    .slices { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; font: var(--xb-font-footnote); }
+    .slices span { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .slices i { width: 9px; height: 9px; border-radius: 1px; flex: none; }
+    .slices b { font-weight: 400; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .slices em { font-style: normal; color: var(--xb-muted); font-variant-numeric: tabular-nums; }
   `;
 
   constructor() { super(); this.node = null; this._w = 0; }
@@ -103,8 +112,8 @@ export class XbChart extends LitElement {
 
   render() {
     const p = this.node?.p || {};
-    const kind = ['line', 'bar', 'area', 'spark'].includes(p.kind) ? p.kind : 'line';
-    const xKind = ['time', 'number', 'category'].includes(p.x) ? p.x : 'number';
+    const kind = ['line', 'bar', 'area', 'spark', 'donut', 'stackedBar'].includes(p.kind) ? p.kind : 'line';
+    const xKind = kind === 'donut' ? 'category' : ['time', 'number', 'category'].includes(p.x) ? p.x : 'number';
     const yKind = ['number', 'bytes', 'percent'].includes(p.y) ? p.y : 'number';
     const H = HEIGHTS[p.height] ?? (kind === 'spark' ? 36 : 160);
     const W = this._w || 300;
@@ -113,7 +122,9 @@ export class XbChart extends LitElement {
     const label = `${kind} chart${series.length ? `: ${series.map((s) => s.name).filter(Boolean).join(', ')}` : ''}`;
     if (!pts.length) return html`<div class="none" style=${`height:${H}px`} role="img" aria-label=${label}>no data</div>`;
     const color = (i) => `var(--xb-chart-${(i % 6) + 1})`;
-    const body = kind === 'spark' ? this.spark(series, W, H, xKind, color)
+    if (kind === 'donut') return this.donut(series[0], H, yKind, color, label);
+    const body = kind === 'stackedBar' ? this.stacked(series, W, H, xKind, yKind, color)
+      : kind === 'spark' ? this.spark(series, W, H, xKind, color)
       : kind === 'bar' ? this.bars(series, W, H, xKind, yKind, color)
         : this.lines(series, W, H, xKind, yKind, color, kind === 'area');
     return html`<svg width=${W} height=${H} viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${label}>${body}</svg>
@@ -198,6 +209,53 @@ export class XbChart extends LitElement {
       return svg`${fill}<path d=${d} fill="none" stroke=${color(i)} stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}`;
     });
     return svg`${grid}${paths}${this.xLabels(sx, xKind, left, W, y0, fs)}`;
+  }
+
+  // donut: the first series' points as slices round a ring, its legend
+  // beside it with each slice's value (D350)
+  donut(s, H, yKind, color, label) {
+    const D = Math.min(H, 120);
+    const pts = (s?.pts ?? []).filter(([, y]) => y > 0);
+    const total = pts.reduce((a, [, y]) => a + y, 0);
+    const r = D / 2 - 2, w = Math.max(6, Math.round(D * 0.16)), c = 2 * Math.PI * (r - w / 2);
+    let at = 0;
+    const arcs = pts.map(([, y], i) => {
+      const len = (y / total) * c;
+      const a = svg`<circle cx=${D / 2} cy=${D / 2} r=${r - w / 2} fill="none" stroke=${color(i)} stroke-width=${w}
+        stroke-dasharray=${`${Math.max(0, len - 1).toFixed(2)} ${c.toFixed(2)}`} stroke-dashoffset=${(-at).toFixed(2)} transform=${`rotate(-90 ${D / 2} ${D / 2})`}/>`;
+      at += len;
+      return a;
+    });
+    return html`<div class="donut" role="img" aria-label=${label}>
+      <svg width=${D} height=${D} viewBox=${`0 0 ${D} ${D}`}>${svg`<circle cx=${D / 2} cy=${D / 2} r=${r - w / 2} fill="none" stroke="var(--xb-fill)" stroke-width=${w}/>`}${arcs}</svg>
+      <div class="slices">${pts.map(([x, y], i) => html`<span><i style=${`background:${color(i)}`}></i><b>${String(x)}</b><em>${fmtY(yKind, y)}</em></span>`)}</div>
+    </div>`;
+  }
+
+  // stackedBar: a bar per x, its series' values stacked from zero (D350)
+  stacked(series, W, H, xKind, yKind, color) {
+    const xs = [];
+    for (const s of series) for (const [x] of s.pts) if (!xs.includes(x)) xs.push(x);
+    if (xKind !== 'category') xs.sort((a, b) => a - b);
+    const sums = xs.map((x) => series.reduce((a, s) => a + Math.max(0, s.pts.find((p) => p[0] === x)?.[1] ?? 0), 0));
+    const { left, fy, grid, y0, fs } = this.frame(W, H, yKind, 0, Math.max(...sums, 0), true);
+    const band = (W - left - 4) / Math.max(1, xs.length);
+    const bw = Math.max(1, band - Math.min(10, band * 0.3));
+    const rects = xs.map((x, j) => {
+      let acc = 0;
+      return series.map((s, i) => {
+        const y = Math.max(0, s.pts.find((p) => p[0] === x)?.[1] ?? 0);
+        if (!y) return nothing;
+        const top = fy(acc + y), bot = fy(acc);
+        acc += y;
+        return svg`<rect x=${(left + 4 + band * j + (band - bw) / 2).toFixed(1)} y=${top.toFixed(1)} width=${bw.toFixed(1)} height=${Math.max(1, bot - top - 1).toFixed(1)} fill=${color(i)}/>`;
+      });
+    });
+    const every = Math.max(1, Math.ceil((xs.length * fs * 4) / (W - left)));
+    const span = xKind === 'category' ? 0 : xs[xs.length - 1] - xs[0];
+    const labels = xs.map((x, j) => (j % every ? nothing
+      : svg`<text class="lbl" x=${left + 4 + band * (j + 0.5)} y=${y0 + fs * 1.4} text-anchor="middle">${fmtX(xKind, x, span)}</text>`));
+    return svg`${grid}${rects}${labels}`;
   }
 
   bars(series, W, H, xKind, yKind, color) {

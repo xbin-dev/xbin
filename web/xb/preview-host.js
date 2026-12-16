@@ -30,6 +30,7 @@
  * that stops the tile (a module failure, an exception before any tree).
  */
 import { attach } from '/vendor/xb-native.js';
+import { previewKit } from '/vendor/xb/preview-kit.js';
 import '/vendor/xb/render.js';
 import { SCHEMES } from '/vendor/xb/render-theme.js';
 import { appearance } from '/vendor/bx-theme.js';
@@ -110,6 +111,12 @@ function start() {
   let drawn = false;
   const ready = new Promise((r) => { settle = r; });
   const note = (line) => { strip.textContent = `${strip.textContent ? `${strip.textContent}\n` : ''}${line}`; };
+  // the control kit (D350): the store, actions, cards' state, a pinned clock — xb/preview-kit.js
+  let knownTiles;
+  const kit = previewKit({ q, view, widgetView, note,
+    known: () => (knownTiles ??= typeof G.xbin?.fetch === 'function' ? G.xbin.fetch('/api/xbin/components?sealed=1')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((l) => (Array.isArray(l) ? l.map((c) => c?.path).filter((x) => typeof x === 'string') : []), () => []) : Promise.resolve([])) });
 
   view.onevent = (k, type, payload, n) => G.xbn?.event(k, type, payload, n);
   view.addEventListener('xb-remount', () => G.xbn?.remount());
@@ -166,7 +173,8 @@ function start() {
         // show an approval, a change set or a session in — nothing was shown
         note(`agent: ${String(m.args?.msg?.type ?? '')} — shown by the xbin app's own chrome, not in a preview`);
         v = false;
-      } else err = `unknown call ${m.what}`;
+      } else if (m.what === 'store') v = await kit.call(m.args); // the app's store (D350), here in memory
+      else err = `unknown call ${m.what}`;
     } catch (e) { err = String(e?.message ?? e); }
     G.xbn?.resolve(m.id, v, err);
   };
@@ -183,6 +191,7 @@ function start() {
         break;
       case 'meta': if (m.title) document.title = m.title; break;
       case 'call': answer(m); break;
+      case 'cardState': case 'ready': kit.message(m); break;
       case 'error':
         errors.push(m);
         note(`${m.kind}: ${m.message}${m.where ? ` (${m.where})` : ''}`);
