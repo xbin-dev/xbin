@@ -101,7 +101,7 @@ const PASSES = {
   themeCanary: { on: ['plain', 'light'] },
   docMode: {}, topbarMenu: {}, fixedGrid: {}, termTheme: {}, themeCompat: {}, buildState: {},
   mobileScreens: {}, // D348
-  mobileEditor: { on: ['plain', 'light'] }, // D348: the mobile screen editor, in both themes
+  mobileEditor: { on: ['plain', 'light', 'origins', 'tokens'] }, // D348: the mobile screen editor, in both themes, and its live cards on their tiles' own origins
   tilePrompts: {}, grantDismiss: {}, deviceTheme: {}, focusAnchor: {}, blocks: {},
   termHome: { on: ['plain', 'iso'] },
   richCopy: {}, tiled: {}, ideMove: {}, agentDocs: {}, codePanels: {}, tileIde: {},

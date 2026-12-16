@@ -143,7 +143,15 @@ func (s *Server) handleComponentStatic(w http.ResponseWriter, r *http.Request) {
 	}
 	// A native runtime document (?native=1 on a tile's directory URL) is
 	// generated, not a file — authorized above exactly like index.html, in
-	// every asset mode.
+	// every asset mode, and, as index.html is, run only on the tile's own
+	// origin in origins mode: a browser framing it from the workspace (the
+	// mobile screen editor's live cards, D348) is sent on there; a client
+	// with a header credential (the app, bx) is served here, as ever.
+	if nativeRuntimeRequest(r) {
+		if comp, _, _ := s.Reg.Resolve(cleaned); comp != nil && s.assetGate(w, r, owner, comp, true) {
+			return
+		}
+	}
 	if (nativeRuntimeRequest(r) || nativePackRequest(r)) && s.serveNativeRoute(w, r, cleaned) {
 		return
 	}

@@ -305,6 +305,13 @@ GET  /c/<component-path>/?native=1
                                  fatal). Auth, CSP sandbox, headers and the
                                  frame-token rule as the tile's index.html
                                  (another tile fetching it gets no token);
+                                 under --tile-assets=origins a browser
+                                 navigating to it on the workspace origin
+                                 (a frame: the mobile screen editor's live
+                                 cards, D348) is sent on to the tile's own
+                                 origin with its query, as index.html is,
+                                 while a client with a header credential
+                                 (the app, bx) is served in place;
                                  404 with the reason
                                  when the tile has no native entry (trusted
                                  chrome never has one); 410 with the reason

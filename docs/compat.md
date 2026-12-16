@@ -256,6 +256,11 @@ in `hack/mobile-screens.test.mjs`:
   key, `localStorage['xbin-mobile-width']` (the editor's Phone or iPad). A
   menu whose first line is a find box (`<bx-menu>`, the editor's Add tiles)
   opens with the keys in it, as its flyouts always did.
+- **Origins mode:** a browser opening a tile's runtime document
+  (`/c/<tile>/?native=1`, a preview) on the workspace origin is now sent to
+  the tile's own origin, as its `index.html` always was — before, it was
+  served on the workspace origin, where its modules couldn't load. The
+  app and `bx` (a header credential) are served in place, as before.
 
 ## The app tunnel and device limits (D204)
 
