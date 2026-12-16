@@ -298,6 +298,23 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   Dismissed row; a registry section may `joins` the host's section of the
   same id. The Agent tab, the workspace agent's dock, a tile's Scheduled
   tab and `/xbin/partitions` mark the notifications of what they show read.
+- xbin app (iOS): **the notification inbox on the phone** (D347), where
+  the workspace lists `inbox/1`. A notification is drawn by its level
+  (important is time-sensitive, quiet is delivered silently, never
+  critical), threaded per tile and conversation, with the tile and
+  workspace as its subtitle. A tap opens its place — an agent template
+  conversation natively, an agent session, the workspace agent's request,
+  a tile, a scheduled job, the inbox — and marks its row read on every
+  device. Notifications read, dismissed, resolved or expired elsewhere
+  leave the phone at the next activation, on background refresh or on a
+  `notifications` event. The app badge counts unread notifications and
+  what needs you, each once. A banner is held back only at the very
+  conversation, session or job in view. Needs you gains a Notifications
+  section (by source and group, swipe to dismiss, Mark all read, History
+  with Restore), and Settings › Notifications › Sources and quiet hours
+  sets the caps shared with the web; a muted tile is Quiet and All unmutes
+  it. Against an older xbind the app is unchanged. The app also registers
+  the push kind `inbox` (`inbox.clear`; native/spec/push.md §4.1).
 - screens: **mobile screens** (D348) — an org screen may be a mobile
   screen (`PUT /screens/org {mode:"mobile"}`), the xbin app's own list;
   `GET /screens` returns these in `orgMobile`, never in `org`; a web

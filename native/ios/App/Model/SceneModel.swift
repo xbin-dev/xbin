@@ -134,6 +134,11 @@ final class SceneModel: Identifiable {
                 openAgentFromLink(w)
                 return
             }
+            // The notification inbox's page (`xbin/inbox`, D347): the app's own, Needs you's Notifications.
+            if case .page(_, .inbox) = link {
+                showInbox = true
+                return
+            }
             // …and so does a link to xbin's page for it (`xbin/agent`).
             if case .page(_, .agent) = link {
                 openAgentFromLink(w)

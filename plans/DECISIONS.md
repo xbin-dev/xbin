@@ -5951,6 +5951,19 @@ here: cut from the old end, never reword.
     notification). Left open: a session's own token can still call `POST
     /notify` and `POST /tile-report` directly from its shell, past the
     door's budgets (xbind's limits apply).
+  - **The app, as built.** The payload's row fields are drawn on the
+    device (the level and the thread never reach the relay). A tap opens,
+    then reads the row. "Handled elsewhere" rests on a sweep — on
+    activation, on background refresh and on each event — over a mirror
+    reconciled by `seq`, as the web's is: iOS rations background pushes
+    and drops them for a force-quit app, so the clearing push is a
+    best-effort extra, never the mechanism. A banner is held back only at
+    the exact place, using a native view's live fragment. The badge is
+    the union of inbox rows and Needs you, each thing once. The inbox
+    lives inside Needs you, the caps in Settings, and everything is gated
+    on `inbox/1`. Rejected: the notification-filtering entitlement;
+    persisting the mirror; marking read by group key instead of the rows'
+    own links; a separate Notifications tab.
   - **The web inbox, as built.** It is xbind's chrome
     (`/vendor/bx-inbox.js`), hooked by one scaffold sibling
     (`shell/shell-inbox.js`) and served as `/xbin/inbox` for a shell from

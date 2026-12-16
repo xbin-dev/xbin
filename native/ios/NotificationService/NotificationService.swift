@@ -24,20 +24,11 @@ final class NotificationService: UNNotificationServiceExtension {
         fallback = request.content
         let content = (request.content.mutableCopy() as? UNMutableNotificationContent) ?? UNMutableNotificationContent()
         if let opened = Self.open(userInfo: request.content.userInfo) {
-            let p = opened.payload
-            if !AgentNoticeDraw.agent(p, appWorkspace: opened.appWorkspace, group: Self.keychainGroup, into: content) {
-                content.title = p.title
-                content.body = p.body
-                // Per workspace; xbind's notices linking one of its pages (the
-                // partitions page, D181) in a group of their own, with that
-                // page's actions (PushPayload.threadID, .category).
-                content.threadIdentifier = p.threadID
-                content.categoryIdentifier = p.category
-                var info = p.userInfo
-                info["app"] = opened.appWorkspace
-                content.userInfo = info
-            }
-            if let t = opened.title, !t.isEmpty { content.subtitle = t }
+            // the text, thread, category and userInfo; where the push carries
+            // its inbox row (D347) the interruption level, the thread per
+            // source and group, the subtitle, the row's id and the badge
+            // (Shared/PushDraw.swift, XbinCore's InboxNotice)
+            PushDraw.draw(opened.payload, appWorkspace: opened.appWorkspace, title: opened.title, group: Self.keychainGroup, into: content)
         }
         contentHandler(content)
         self.contentHandler = nil

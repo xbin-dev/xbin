@@ -96,6 +96,9 @@ final class WorkspaceModel: Identifiable {
     /// The person's workspace agent here (D233): its state, what waits, and
     /// everything that grants.
     @ObservationIgnored private(set) lazy var agent = WorkspaceAgentModel(workspace: self)
+    /// The person's notification inbox here (D347; InboxModel): only where
+    /// xbind lists `inbox/1`.
+    @ObservationIgnored private(set) lazy var inbox = InboxModel(workspace: self)
     /// When "reachable again" goes out (``reachableAgain(_:)``, D213).
     @ObservationIgnored private var reachable = ReachableGate()
 
@@ -441,6 +444,9 @@ final class WorkspaceModel: Identifiable {
                 // A tile's partition mode or switch request changed (D181):
                 // its row's marker, and whether it is paused, did too.
                 self?.scheduleCatalog()
+            case .notifications(let n):
+                // The person's inbox moved (D347): its counts, a sweep, the phone follows.
+                self?.inbox.handle(n)
             default:
                 break
             }
@@ -458,6 +464,8 @@ final class WorkspaceModel: Identifiable {
             // …and a partition mode change (D181) — only where a row
             // carries `partition`: an older xbind's catalog isn't re-read.
             if self?.catalog.tiles.contains(where: { $0.partition != nil }) == true { self?.scheduleCatalog() }
+            // …and the inbox's rows changed meanwhile (D347).
+            self?.inbox.scheduleSweep()
             // …and a layout or arrangement written meanwhile (a `prefs`).
             Task {
                 await self?.reloadScreens(key: "layout")

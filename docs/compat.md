@@ -1145,6 +1145,11 @@ What existing senders and apps see:
   agent's — go out as before; each is also a row.
 - **An old app** ignores the payload's new fields (`id`, `level`, `group`,
   `badge`) and taps open the same links. It gets no new kind of push.
+- **The iOS app with the inbox** uses it only where `inbox/1` is listed:
+  there it also registers the push kind `inbox` (xbind sends nothing under
+  it yet), reads the rows, marks an opened one read, and takes off the
+  phone what was handled elsewhere. Against an older xbind it registers,
+  draws, badges and opens exactly as before.
 - **An old shell** (rule 4: the scaffold isn't rewritten at boot) has no
   chip: the inbox is on `/xbin/inbox`, xbind's own page, which needs no
   scaffold — the list, its filters, History and Restore, a row opening

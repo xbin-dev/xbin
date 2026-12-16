@@ -13,6 +13,8 @@ import XbinCore
     private(set) var workspaces: [WorkspaceModel] = []
     func workspace(_ id: String) -> WorkspaceModel? { workspaces.first { $0.id == id } }
     func open(link: DeepLink) {}
+    // the notification inbox (D347): App/Model/InboxModel.swift
+    func isAt(app: String?, link: String) async -> Bool { false }
 }
 
 @MainActor final class WorkspaceModel {
@@ -27,6 +29,19 @@ import XbinCore
     var agent: WorkspaceAgentModel { fatalError() }
     var needsYouCount: Int { 0 }
     func refreshSessions() async {}
+    // the notification inbox (D347)
+    var inbox: InboxModel { fatalError() }
+}
+
+// App/Model/InboxModel.swift, what App/Push touches (D347).
+@MainActor final class InboxModel {
+    var enabled: Bool { false }
+    var listedByPush = false
+    var mirror: InboxMirror { InboxMirror() }
+    var badge: Int { 0 }
+    func sweep() async -> Date? { nil }
+    func markOpened(_ id: String) async {}
+    func readWhereShown() async {}
 }
 
 // App/Model/WorkspaceAgentModel.swift, what App/Push touches (D241).

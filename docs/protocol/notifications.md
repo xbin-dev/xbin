@@ -155,7 +155,8 @@ already understand every form:
 | `agent/<session>` | `?tile=<row.tile>&session=<session>` (the row's `tile` is the session's) | `xbin://<ws>/agent/<session>` |
 | `xbin/agent#r=<id>` (`#cs=`, `#c=`, `#needs`) | the workspace agent's dock, or `/xbin/agent#…` | `xbin://<ws>/xbin/agent#…` |
 | `xbin/partitions` | `/xbin/partitions` | `xbin://<ws>/xbin/partitions` |
-| `agent-jobs/<job>` | `?tile=<row.tile>&job=<job>`: the tile's window on Scheduled, the job open (a request taken on landing, like `session`) | not yet: the app opens the workspace |
+| `agent-jobs/<job>` | `?tile=<row.tile>&job=<job>`: the tile's window on Scheduled, the job open (a request taken on landing, like `session`) | `xbin://<ws>/agent-jobs/<job>`: the tile's Scheduled tool on that job |
+| `xbin/inbox` | `/xbin/inbox` | `xbin://<ws>/xbin/inbox`: Needs you's Notifications |
 
 **Watching.** An agent turn that ends while its person watches is born
 `read` (`via` watch): watching is what xbind can know — one of the person's
@@ -171,6 +172,11 @@ Agent tab while a transcript is on screen (`{source: "xbin", group:
 "agent-jobs/<job>"}`) and `/xbin/partitions` (`{source: "xbin", group:
 "xbin/partitions"}`) — by `ids` where the page holds the rows, which also
 reads a scheduled run's row that links the session on screen.
+
+The iOS app does the same for the places its windows show (a session, a
+job, a tile at a fragment: the rows whose `link` names exactly that place,
+by `ids`), and holds a foreground banner back only at that place
+(native/spec/push.md §4).
 
 ## Groups
 

@@ -279,12 +279,20 @@ final class AgentNotifications {
     /// push key, as the extension opens an alert — takes back what it names
     /// and sets the badge. Anything else (the relay's token check) is nothing.
     func backgroundPush(_ userInfo: SendableUserInfo) async -> UIBackgroundFetchResult {
-        guard let opened = PushOpen.open(userInfo: userInfo.value, group: group), opened.payload.kind == "agent.clear",
-              let data = AgentNoticeData(json: opened.payload.agent) else { return .noData }
+        guard let opened = PushOpen.open(userInfo: userInfo.value, group: group) else { return .noData }
+        // the notification inbox's (D347): rows handled elsewhere
+        if opened.payload.kind == InboxClear.kind { return await InboxNotifications.shared.cleared(opened) }
+        guard opened.payload.kind == "agent.clear", let data = AgentNoticeData(json: opened.payload.agent) else { return .noData }
         let delivered = await Self.delivered()
         let gone = AgentNoticeSweep.cleared(delivered, app: opened.appWorkspace, clear: data.clear)
         if !gone.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone) }
-        if let b = data.badge { setBadge(AgentNoticeStore.setCount(b, for: opened.appWorkspace, group: group)) }
+        // (with the inbox the workspace's badge is the inbox's and Needs you's: the agent's count alone is not it)
+        let inbox = AppModel.shared.workspace(opened.appWorkspace)?.inbox.enabled == true
+        if let b = data.badge, !inbox {
+            setBadge(AgentNoticeStore.setCount(b, for: opened.appWorkspace, group: group))
+        } else if inbox {
+            updateBadge()
+        }
         if let w = AppModel.shared.workspace(opened.appWorkspace) { AgentLiveActivity.shared.observe(w) }
         return .newData
     }
@@ -310,11 +318,13 @@ final class AgentNotifications {
         }
     }
 
-    /// The badge: what waits for the person across workspaces.
+    /// The badge: what waits for the person across workspaces — with the
+    /// notification inbox (D347), its counted rows too, each thing once
+    /// (InboxNotifications.badge).
     func updateBadge() {
         var total = 0
         for w in AppModel.shared.workspaces {
-            total = AgentNoticeStore.setCount(w.needsYouCount, for: w.id, group: group)
+            total = AgentNoticeStore.setCount(InboxNotifications.shared.badge(w), for: w.id, group: group)
         }
         setBadge(total)
     }
@@ -365,6 +375,7 @@ final class AgentNotifications {
                 await w.refreshSessions()
                 await w.agent.refresh()
                 await sweep(w)
+                await InboxNotifications.shared.sweep(w) // the inbox's handled-elsewhere (D347)
                 AgentLiveActivity.shared.observe(w)
             }
         }
