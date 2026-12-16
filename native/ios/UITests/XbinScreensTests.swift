@@ -116,8 +116,9 @@ final class XbinScreensTests: XCTestCase {
     }
 
     /// Edit on the grid (D348): apps/wide dragged by its bar onto the
-    /// welcome card's place, the counter's corner dragged two columns
-    /// wider, the welcome card removed; Done writes the mobile screen's
+    /// welcome card's place, the counter's corner dragged two rows down
+    /// (it sits in the right-hand columns: a drag can't go past the
+    /// screen's edge), the welcome card removed; Done writes the mobile screen's
     /// cards into the layout pref (each card's place), and a new launch
     /// shows the screen that way.
     @MainActor
@@ -139,12 +140,14 @@ final class XbinScreensTests: XCTestCase {
             .press(forDuration: 0.3, thenDragTo: welcome.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         XCTAssertTrue(e.until(5) { e.card("apps/wide").frame.minY < e.card("apps/counter").frame.minY },
                       "apps/wide first: \(e.card("apps/wide").frame) vs \(e.card("apps/counter").frame)")
-        // Resize: the counter's corner two columns to the right.
+        // Resize: the counter's corner two rows down.
         let handle = e.app.descendants(matching: .any).matching(identifier: "card-resize:apps/counter").firstMatch
-        let column = e.card("apps/counter").frame.width / 2
+        let before = e.card("apps/counter").frame
+        let row = (before.height + 8) / 3 // three rows and their two gaps, plus one gap
         let start = handle.exists ? handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                                   : e.card("apps/counter").coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.95))
-        start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: column * 2, dy: 0)))
+        start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: 0, dy: row * 2)))
+        XCTAssertTrue(e.until(5) { e.card("apps/counter").frame.height > before.height + row * 1.5 }, "the counter two rows taller")
         // Remove: the welcome card's badge.
         e.app.buttons.matching(identifier: "card-remove:apps/welcome").firstMatch.tap()
         XCTAssertTrue(e.until(5) { !e.card("apps/welcome").exists }, "the welcome card removed")
@@ -153,7 +156,7 @@ final class XbinScreensTests: XCTestCase {
 
         await e.eventually("the cards in the layout pref", timeout: 20) {
             let c = try await e.server.mobileCards(E2EServer.screenID)
-            return c.map(\.path) == ["apps/wide", "apps/counter"] && c[1].span == 4
+            return c.map(\.path) == ["apps/wide", "apps/counter"] && c[1].span == 2 && c[1].rows == 5
         }
         let stored = try await e.server.mobileScreens().first { $0["id"] as? String == E2EServer.screenID }
         XCTAssertEqual(stored?["parked"] as? Bool, true, "still parked (an old shell shows it nowhere)")
@@ -170,7 +173,7 @@ final class XbinScreensTests: XCTestCase {
         XCTAssertTrue(wide.waitForExistence(timeout: 30) && counter.exists, "the cards after a relaunch")
         XCTAssertFalse(e.card("apps/welcome").exists, "still removed")
         XCTAssertTrue(wide.frame.minY < counter.frame.minY, "apps/wide first: \(wide.frame) vs \(counter.frame)")
-        XCTAssertTrue(counter.frame.width > column * 3, "the counter four columns wide: \(counter.frame)")
+        XCTAssertTrue(counter.frame.height > before.height + row * 1.5, "the counter five rows tall: \(counter.frame)")
         e.shot("screens-02-restored")
     }
 

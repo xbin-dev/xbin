@@ -70,7 +70,7 @@ struct ScreenGrid: View {
             .zIndex(isDragged || resizing == c.path ? 1 : 0)
             .scaleEffect(isDragged ? 1.03 : 1)
             .shadow(color: .black.opacity(isDragged ? 0.25 : 0), radius: 8)
-            .contextMenu { if editor == nil { TileMenu(workspace: workspace, tile: tile) { s in openSurface(s) } } }
+            .modifier(CardMenu(on: editor == nil, workspace: workspace, tile: tile, open: openSurface))
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: CardTitleBar.title(workspace.tileMeta[tile.path], tile)))
             .accessibilityValue(Text(verbatim: editor == nil ? "" : CardSizeWords.words(size)))
@@ -106,8 +106,10 @@ struct ScreenGrid: View {
             .frame(height: MobileGrid.titleBar)
             .background(XbinColor.accent.opacity(0.10))
             .contentShape(Rectangle())
-            .gesture(reorder(c, frame: frame, all: all))
-            .accessibilityHidden(true)
+            .overlay { reorder(c, frame: frame, all: all) }
+            // (an element of its own, labelled: a hidden one handed its identifier to the card, and a drag found the card's middle)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Move \(tile.title): press, then drag"))
             .accessibilityIdentifier("card-grip:\(c.path)")
         }
         .overlay(alignment: .topLeading) {
@@ -128,35 +130,31 @@ struct ScreenGrid: View {
                 .background(XbinColor.accent, in: .xbinPlate)
                 .padding(4)
                 .contentShape(Rectangle())
-                .gesture(resize(c, columns: columns))
-                .accessibilityHidden(true)
+                .overlay { resize(c, columns: columns) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("Resize \(tile.title): press, then drag"))
                 .accessibilityIdentifier("card-resize:\(c.path)")
         }
     }
 
     /// Drag a card to another card's place: it takes that place, the rest
-    /// move up or down. A press first, then the drag — a swipe still scrolls
-    /// the screen (a drag alone lost to the scroll view's pan).
+    /// move up or down. A press first, then the drag (PressDrag) — a swipe
+    /// still scrolls the screen.
     private func reorder(_ c: MobileCard, frame: (x: Double, y: Double, width: Double, height: Double),
-                         all: [(x: Double, y: Double, width: Double, height: Double)]) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.2)
-            .sequenced(before: DragGesture(minimumDistance: 0))
-            .onChanged { v in
-                guard case .second(true, let d) = v else { return }
-                if dragging != c.path { dragging = c.path }
-                drag = d?.translation ?? .zero
-            }
-            .onEnded { v in
-                if case .second(true, let d?) = v {
-                    let p = CGPoint(x: frame.x + frame.width / 2 + Double(d.translation.width),
-                                    y: frame.y + frame.height / 2 + Double(d.translation.height))
-                    if let target = Self.target(p, frames: all) {
-                        withAnimation(.snappy) { editor?.move(c.path, to: target) }
-                    }
+                         all: [(x: Double, y: Double, width: Double, height: Double)]) -> PressDrag {
+        PressDrag(changed: { t in
+            if dragging != c.path { dragging = c.path }
+            drag = t
+        }, ended: { t in
+            if let t {
+                let p = CGPoint(x: frame.x + frame.width / 2 + Double(t.width), y: frame.y + frame.height / 2 + Double(t.height))
+                if let target = Self.target(p, frames: all) {
+                    withAnimation(.snappy) { editor?.move(c.path, to: target) }
                 }
-                dragging = nil
-                drag = .zero
             }
+            dragging = nil
+            drag = .zero
+        })
     }
 
     /// The card under `p`, else the nearest by its centre.
@@ -171,23 +169,36 @@ struct ScreenGrid: View {
     }
 
     /// The corner handle: columns and rows in grid steps, within the
-    /// tile's range (a press first, then the drag, as for reordering).
-    private func resize(_ c: MobileCard, columns: Int) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.1)
-            .sequenced(before: DragGesture(minimumDistance: 0))
-            .onChanged { v in
-                guard case .second(true, let d) = v else { return }
-                if resizing != c.path { resizing = c.path }
-                stretch = d?.translation ?? .zero
+    /// tile's range (a press, then the drag, as for reordering).
+    private func resize(_ c: MobileCard, columns: Int) -> PressDrag {
+        PressDrag(minimumDuration: 0.1, changed: { t in
+            if resizing != c.path { resizing = c.path }
+            stretch = t
+        }, ended: { t in
+            if t != nil {
+                let next = previewSize(c, columns: columns)
+                withAnimation(.snappy) { editor?.setSize(c.path, next) }
             }
-            .onEnded { v in
-                if case .second(true, _?) = v {
-                    let next = previewSize(c, columns: columns)
-                    withAnimation(.snappy) { editor?.setSize(c.path, next) }
-                }
-                resizing = nil
-                stretch = .zero
-            }
+            resizing = nil
+            stretch = .zero
+        })
+    }
+}
+
+/// A card's long-press menu (TileMenu) — none at all in edit mode, where a
+/// press starts a drag.
+private struct CardMenu: ViewModifier {
+    let on: Bool
+    let workspace: WorkspaceModel
+    let tile: TileInfo
+    let open: (Surface) -> Void
+
+    func body(content: Content) -> some View {
+        if on {
+            content.contextMenu { TileMenu(workspace: workspace, tile: tile, pick: open) }
+        } else {
+            content
+        }
     }
 }
 

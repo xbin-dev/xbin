@@ -1179,9 +1179,9 @@ screen's cards → a tile, a left-edge
 swipe back and a right-edge one forward (`E2E.edgeSwipe`: a press at the
 edge, dragged, held a moment), a short slow one only peeks — on an iPad
 with the workspace agent's column open, one from the screen's edge over
-the column leaves the panels (`test01b`, D275); Edit on the grid drags a
-card by its bar (`card-grip:<path>`) to another's place, its corner
-(`card-resize:<path>`) two columns wider, removes one by its badge
+the column leaves the panels (`test01b`, D275); Edit on the grid presses
+and drags a card by its bar (`card-grip:<path>`) to another's place, its
+corner (`card-resize:<path>`) two rows down, removes one by its badge
 (`card-remove:<path>`), Done writes the layout pref and a relaunch shows it
 so; + Create tile → the build
 chooser → the fake agent answers its prompt in the new tile; a chrome tile
