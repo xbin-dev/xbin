@@ -59,7 +59,7 @@ const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)'
 const TAB_H = 29; // a pane's tab strip: 28 px and its edge
 
 // ---- the panels' modules, loaded when first wanted ----
-const MODS = { tree: '/vendor/code-tree.js', view: '/vendor/code-view.js', prs: '/vendor/pr-panels.js', assist: '/vendor/assist/panel.js' };
+const MODS = { tree: '/vendor/code-tree.js', view: '/vendor/code-view.js', prs: '/vendor/pr-panels.js', assist: '/vendor/assist/panel.js', jobs: '/vendor/bx-agent-jobs.js' };
 const loaded = new Set();
 function need(f, m) {
   if (m === 'view') registerInline(); // the editor's Ctrl/Cmd+K, once a page (frame-assist.js)
@@ -67,7 +67,7 @@ function need(f, m) {
   loaded.add(m);
   import(MODS[m]).then(() => f.requestUpdate(), () => setTimeout(() => loaded.delete(m), 30000)); // failed: asked again later, not on every render
 }
-const modOf = (ref) => (ref === 'assist' ? 'assist' : ref.startsWith('pr:') ? 'prs' : /^[fwc]:/.test(ref) ? 'view' : null);
+const modOf = (ref) => (ref === 'assist' ? 'assist' : ref === 'jobs' ? 'jobs' : ref.startsWith('pr:') ? 'prs' : /^[fwc]:/.test(ref) ? 'view' : null);
 const ASSIST = 'assist';
 
 // codeTileOf(f): the tile the window's code tools read — f.src, or for a
@@ -202,6 +202,7 @@ export function dock(f, open) {
 function tool(f, id) {
   if (id === ASSIST) openAssist(f);
   else if (id === 'deploy') openRef(f, 'deploy');
+  else if (id === 'jobs') openRef(f, 'jobs');
   else if (id === 'logs') dock(f, !f._ide.dock.open);
   else sideTool(f, id);
 }
@@ -215,6 +216,7 @@ export function openLayout(f, layout) {
   if (l === 'code') sideTool(f, 'files', true);
   else if (l === 'logs') dock(f, true);
   else if (l === 'deployments') openRef(f, 'deploy');
+  else if (l === 'jobs') openRef(f, 'jobs'); // the person's scheduled jobs (D346)
   else if (l === 'prs') {
     sideTool(f, 'prs', true);
     fetch(`/api/xbin/code/prs?target=${encodeURIComponent(codeTileOf(f) || f.src)}&state=open`).then((r) => (r.ok ? r.json() : {}))
@@ -231,6 +233,7 @@ export function openLayout(f, layout) {
 export function ideLayout(f) {
   const ide = f._ide, a = ide.panes[ide.focus]?.active;
   if (a === 'deploy') return 'deployments';
+  if (a === 'jobs') return 'jobs';
   if (ide.side === 'files' || ide.side === 'changes') return 'code';
   if (ide.side === 'prs') return 'prs';
   return ide.dock.open ? 'logs' : 'term';
@@ -266,6 +269,7 @@ function tabInfo(f, ref) {
   if (ref.startsWith('w:')) return { label: base(ref.slice(2)), icon: 'diff', note: 'changes', title: `${ref.slice(2)} — changes not yet committed` };
   if (ref.startsWith('c:')) return { label: ref.slice(2, 9), icon: 'diff', title: `commit ${ref.slice(2)}` };
   if (ref.startsWith('pr:')) return { label: `#${ref.slice(3)}`, icon: 'branch', title: `change proposal #${ref.slice(3)}` };
+  if (ref === 'jobs') return { label: 'Scheduled', icon: 'clock', title: 'your scheduled jobs on this tile: prompts xbin Agent runs here on a schedule' };
   return { label: 'Deployments', icon: 'deploy', title: "this tile's deployments" };
 }
 
@@ -274,6 +278,12 @@ function view(f, ref) {
   // the active session's target as a property, so the panel's Dev API tag follows it
   if (ref === 'deploy') return html`<bx-deployments component=${f.src} .frame=${f} .target=${sessionTarget(f._sessions[f._active])}></bx-deployments>`;
   const src = codeTileOf(f);
+  if (ref === 'jobs' && src) {
+    // a run's session — live, or in history — opens here, as a tab (D346)
+    return html`<bx-agent-jobs tile=${src} open=${f._jobOpen || ''} @bx-agent-jobs-session=${(e) => {
+      if (e.detail?.tile === src && e.detail?.session) { e.preventDefault(); f.open({ session: e.detail.session }); }
+    }}></bx-agent-jobs>`;
+  }
   if (!src) return nothing; // a deployment's frame, its tile not known yet
   if (ref.startsWith('f:')) return html`<bx-code-view component=${src} path=${ref.slice(2)} assist></bx-code-view>`;
   if (ref.startsWith('w:')) return html`<bx-code-diff component=${src} rev="" path=${ref.slice(2)}></bx-code-diff>`;
@@ -473,6 +483,7 @@ function toolsTpl(f) {
     ${t('prs', 'PRs', 'branch', "Change proposals — patches other tiles' agents suggested for this one", ide.side === 'prs', f._prCount || 0)}
     ${t(ASSIST, 'Assist', 'chat', 'Assistant — ask about the code, or for a change you accept in the editor', focusA === ASSIST)}
     ${hasLayout(f) ? t('deploy', 'Deploy', 'deploy', "Deployments — this tile's", focusA === 'deploy') : nothing}
+    ${t('jobs', 'Scheduled', 'clock', 'Scheduled — your prompts xbin Agent runs here on a schedule', focusA === 'jobs')}
     <span class="grow"></span>
     ${t('logs', 'Logs', 'list', "Logs — the backend's output, along the bottom", ide.dock.open)}
   </nav>`;

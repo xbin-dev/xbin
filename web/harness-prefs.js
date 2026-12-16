@@ -27,6 +27,7 @@ import { personRows, signinChip, modeChoice, neverWords, OFF_WORDS } from '/vend
 import { signinsApi, kindWords, dayWords, expiryWords, whyNot, nextStep } from '/vendor/agent-signins.js';
 import { agentPrefs, credentialsChoice } from '/vendor/agent-prefs.js';
 import { announcePrefs } from '/vendor/harness-hidden.js';
+import '/vendor/bx-agent-jobs.js'; // every tile's scheduled jobs of yours, under the coding agents (D346)
 
 const API = '/api/xbin';
 const ICON = { bad: 'error', warn: 'warning', info: 'info', ok: 'ok' };
@@ -237,7 +238,7 @@ export class BxHarnessPrefs extends LitElement {
         ${rows.map((r) => this._row(r, withVer, span))}
       </table>` : html`<p class="bxs-note">This workspace runs no coding agent.</p>`}
       <p class="bxs-note">Hidden from you: your launchers leave it out, under Hidden by you. Starting it still works, and a session already running on it goes on.</p>
-    </div></div>`;
+    </div>${this._prefs === null ? nothing : html`<div class="bxs-block" data-setting="agent-jobs"><bx-agent-jobs all></bx-agent-jobs></div>`}</div>`;
   }
 
   testApi() {

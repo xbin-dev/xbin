@@ -26,6 +26,7 @@ import { loadDeployIfShown, launchBanner, launchTarget, targetQuery, targetRefus
 import { mountedFrames } from '/vendor/events-socket.js';
 import { plainDraft, DRAFT_FROM } from '/vendor/agent-chrome-words.js';
 import { splitHidden, openHarnessSettings, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
+import '/vendor/bx-agent-jobs.js'; // the start page's Scheduled table (D346)
 
 const prefs = makeStore();
 // the person changed what they are offered (the settings window's Coding agents): every launcher draws again
@@ -326,12 +327,13 @@ export function launcher(f) {
     ${notOffered(f.src).length ? html`<div class="lnot" role="note">
       ${notOffered(f.src).map((p) => html`<div><b>${p.name}</b> isn’t offered here: ${p.unavailable}</div>`)}
     </div>` : nothing}
+    <bx-agent-jobs class="ljobs" tile=${f.src} compact @bx-agent-jobs-open=${(e) => { f._jobOpen = e.detail?.id || ''; f.open({ layout: 'jobs' }); }}></bx-agent-jobs>
     ${recent.length ? html`<div class="lrecent">
       <div class="lhead">Recent sessions</div>
       ${recent.map((r) => html`<div class="lrow">
         <button class="lopen" title="open the transcript (read-only)" @click=${() => openHistory(f, r)}>
           <span class="lname">${rowTitle(r)}</span>
-          <span class="lsub">${provName(f, r.provider)} · ${r.turns} turn${r.turns === 1 ? '' : 's'} · ${ago(r.ended)}${r.origin === 'agent' ? ' · started by your agent' : ''}</span></button>
+          <span class="lsub">${provName(f, r.provider)} · ${r.turns} turn${r.turns === 1 ? '' : 's'} · ${ago(r.ended)}${r.origin === 'agent' ? ' · started by your agent' : ''}</span>${r.job ? html`<span class="lsub" data-job-run>a scheduled job’s run</span>` : nothing}</button>
         ${r.loadable && !r.resumeGone
           ? html`<button class="lresume" title="continue this conversation: the agent reopens it and replays the turns" @click=${() => resumeHistory(f, r)}>Resume</button>`
           : r.resumeGone // xbind says why its coding agent's own copy isn't where a session would run now (D271): no Resume that could only be refused
@@ -381,6 +383,7 @@ export const launcherCss = css`
     font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .launcher .lnot b { color: var(--bx-text, #E9EAF0); font-weight: 600; }
   .launcher .lrecent { display: flex; flex-direction: column; gap: 6px; width: min(460px, 100%); }
+  .launcher .ljobs { width: min(640px, 100%); }
   .launcher .lrow { display: flex; align-items: center; gap: 8px; }
   .launcher .lopen { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; padding: 6px 10px;
     border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028);

@@ -34,8 +34,8 @@
 const own = () => import('/vendor/settings-sections.js');
 
 export const SECTIONS = [
-  { id: 'coding-agents', group: 'you', order: 40, title: 'Coding agents', terms: 'coding agent harness xbin agent claude codex gemini opencode default model mode hidden shown sign in',
-    about: 'Which coding agents you are offered, which one starts by default, what each starts with, and its saved sign-ins.',
+  { id: 'coding-agents', group: 'you', order: 40, title: 'Coding agents', terms: 'coding agent harness xbin agent claude codex gemini opencode default model mode hidden shown sign in scheduled jobs cron',
+    about: 'Which coding agents you are offered, which one starts by default, what each starts with, its saved sign-ins, and your scheduled jobs.',
     when: (ctx) => ctx.me?.kind === 'user', load: () => import('/vendor/harness-prefs.js').then(() => document.createElement('bx-harness-prefs')) },
   { id: 'sign-ins', group: 'you', order: 50, title: 'Sign-ins', terms: 'coding agent sign in key token claude codex gemini opencode trust home',
     about: 'The coding-agent sign-ins xbind keeps sealed for you, and the tiles you trust with them.',

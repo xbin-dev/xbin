@@ -110,8 +110,8 @@ function fileChip(b, f, ctx) {
 export function userView(b, ctx) {
   const other = !!b.sender && !!ctx.me && b.sender !== ctx.me;
   return html`<div class="bxc-msg bxc-user ${other ? 'bxc-other' : ''}">${other ? html`<div class="bxc-who">${b.sender}</div>` : nothing}<div class="bxc-bubble">${b.text ? html`<div class="bxc-text">${b.text}</div>` : nothing}${b.files?.length
-    ? html`<div class="bxc-att ${b.text ? 'bxc-below' : ''}">${b.files.map((f) => fileChip(b, f, ctx))}</div>` : nothing}${b.steered ? html`<span class="bxc-steer">taken in mid-turn</span>` : nothing}${b.from === 'agent'
-    ? html`<span class="bxc-steer" data-from="agent" data-preset=${b.preset || nothing}>${fromWords(b)}</span>` : nothing}</div></div>`;
+    ? html`<div class="bxc-att ${b.text ? 'bxc-below' : ''}">${b.files.map((f) => fileChip(b, f, ctx))}</div>` : nothing}${b.steered ? html`<span class="bxc-steer">taken in mid-turn</span>` : nothing}${b.from === 'agent' || b.from === 'schedule'
+    ? html`<span class="bxc-steer" data-from=${b.from} data-preset=${b.preset || nothing}>${fromWords(b)}</span>` : nothing}</div></div>`;
 }
 
 /**
