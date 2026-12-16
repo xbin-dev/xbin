@@ -5,6 +5,7 @@
 DELETE /access-requests	handled
 DELETE /agent/history/{id}	no-tile
 DELETE /agent/jobs/{id}	no-tile
+DELETE /agent/requests	no-tile
 DELETE /agent/signins/guided/{flow}	no-tile
 DELETE /agent/signins/homes/{id}	no-tile
 DELETE /agent/signins/notice	no-tile

@@ -240,9 +240,8 @@ type Manager struct {
 	TilePathOf func(ident string) string
 	LayerKey   func(rel string) (string, bool) // the registry's, set at boot: a session directory's layer (sessiondir.go dirLayer); nil: its CompKey
 
-	LLMHook   // the workspace's LLM connector for sessions: LLM, Credentials, LLMDoor (llmhook.go, D226)
-	TraceHook // agent sessions' model requests kept for their people (llmtrace.go, D354)
-	HomeHook  // the skeleton a fresh home is seeded with (homefresh.go, D255)
+	LLMHook  // the workspace's LLM connector for sessions: LLM, Credentials, LLMDoor (llmhook.go, D226)
+	HomeHook // the skeleton a fresh home is seeded with (homefresh.go, D255)
 	// SigninLife is how long a guided sign-in's shell (?purpose=signin,
 	// purpose.go) lives before xbind ends it. 0 ⇒ 15 minutes.
 	SigninLife time.Duration
@@ -414,7 +413,6 @@ type openOpts struct {
 	origin     string            // "" or the sealed component opening it for its person (delegate.go)
 	byToken    string            // the TermRef of the session token opening it ("" = a person's own credential; sessiontoken.go)
 	llmOpts                      // its hold on the LLM connector, when it gets one (llmhook.go)
-	sessionID  string            // an agent session's id, made before its LLM key, which names it (llmtrace.go, D354)
 }
 
 func (m *Manager) create(o openOpts) (*Session, error) {

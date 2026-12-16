@@ -145,6 +145,10 @@ type LLMHook struct {
 	// (llmDoorPort) and reaches the connector there. nil ⇒ such a session
 	// gets no connector.
 	LLMDoor func() string
+	// TraceHook: agent sessions' model requests kept for their people —
+	// LLMCapture, KeepRequests (llmtrace.go, D354)
+	TraceHook
+
 	// XbinProgram is the program of xbin Agent, the coding agent that runs
 	// on the connector alone (D342, agentprog.go): bound beside bx into
 	// every agent session's sandbox, run by an xbin session. nil ⇒ none:
@@ -162,6 +166,7 @@ type llmOpts struct {
 	signin    signinPlan     // an agent session's saved sign-in, as decided (signin.go, D230)
 	program   sessionProgram // xbin Agent's program for an agent session, which runs on the connector alone (agentprog.go)
 	sub       *subOpen       // a sub-agent's start (subagent.go, D345): its sign-in was decided by subsignin.go
+	sessionID string         // an agent session's id, made before its LLM key, which names it (llmtrace.go, D354)
 }
 
 // llmKeyShape is an LLM key as it shows in text (internal/llm's KeyPrefix).
