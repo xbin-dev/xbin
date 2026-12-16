@@ -21,9 +21,11 @@
  *      columns, the bounds), model/schema.js (their typedefs), validate.js
  *      (validate, parseType, fieldsOf, checkTable), sha256.js (Sha256,
  *      sha256Hex, utf8, utf8Len), synth.js (synth: a synthetic source that
- *      serves the whole read interface; SCENARIOS); /vendor/trace/kit.js:
- *      the extension points' typedefs (TraceSource, TraceExt, ViewDef,
- *      DetectorDef, KindDef, ProvDef, MenuDef, DbgCtx), checkExt, and
- *      createDebugger — which throws until the kit's views are built
+ *      serves the whole read interface; SCENARIOS, SYNTH_DEFAULTS,
+ *      TraceError — its synth-*.js modules are its own, not the kit's);
+ *      /vendor/trace/kit.js: the extension points' typedefs (TraceSource,
+ *      TraceExt, ViewDef, DetectorDef, KindDef, ProvDef, MenuDef, DbgCtx),
+ *      HOSTS, MENU_WHERE, checkExt, and createDebugger — which throws
+ *      (NOT_BUILT) until the kit's views are built
  */
 export const TRACE = 1;
