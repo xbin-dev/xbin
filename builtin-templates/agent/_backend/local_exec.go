@@ -355,9 +355,13 @@ func (e *localEnv) ExecStart(_ context.Context, _ string, req sbxExecReq) (*sbxE
 	if err != nil {
 		return nil, &sbxError{Status: 503, Refusal: "unavailable", Msg: "a file for its output: " + err.Error()}
 	}
+	unspool := func() { // nothing started: no output file either
+		spool.close()
+		_ = os.Remove(spool.base)
+	}
 	r, w, err := os.Pipe()
 	if err != nil {
-		spool.close()
+		unspool()
 		return nil, &sbxError{Status: 503, Refusal: "unavailable", Msg: err.Error()}
 	}
 	c.Stdout, c.Stderr = w, w // one stream, as a manager's exec; stdin is /dev/null
@@ -365,7 +369,7 @@ func (e *localEnv) ExecStart(_ context.Context, _ string, req sbxExecReq) (*sbxE
 	_ = w.Close() // the command's now
 	if err != nil {
 		_ = r.Close()
-		spool.close()
+		unspool()
 		return nil, localRefused("invalid", "%s can't start: %v", c.Path, err)
 	}
 	x := &localExec{e: e, id: id, label: req.Label, cmdText: req.Cmd, argv: req.Argv, cwd: cwd, clientID: req.ClientID,

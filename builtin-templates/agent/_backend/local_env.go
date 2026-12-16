@@ -103,7 +103,7 @@ func localToolsShutdown(grace time.Duration) int {
 }
 
 func newLocalEnv(wd, stateDir string) (*localEnv, error) {
-	nonce := strconv.FormatInt(int64(os.Getpid()), 36) + strconv.FormatInt(time.Now().UnixNano()%(1<<40), 36)
+	nonce := strconv.FormatInt(int64(os.Getpid()), 36) + "_" + strconv.FormatInt(time.Now().UnixNano()%(1<<40), 36)
 	e := &localEnv{nonce: nonce, execs: map[string]*localExec{}, byClient: map[string]*localExec{}}
 	if err := e.setDirs(wd, stateDir); err != nil {
 		return nil, err
