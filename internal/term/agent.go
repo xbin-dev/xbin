@@ -26,7 +26,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -643,15 +642,6 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		close(st.ready)
 	}()
 	return s, nil
-}
-
-func sortedKeys(m map[string]string) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // agentPump drains the driver's events into the log and the hub, merging
