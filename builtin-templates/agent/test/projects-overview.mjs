@@ -274,8 +274,10 @@ const idleOverview = () => {
   await page.keyboard.press('Tab');
   await page.keyboard.press('Shift+Tab');
   ok('the bar has one too', (await tip(page))?.title === 'Drag to resize');
+  // (the coordinator's conversation is the chat kit's, not the overview's: its rows' controls say what they are in their own
+  // title and label — a message's Copy as Markdown, shown with the pointer)
   const untipped = await page.evaluate(() => [...document.querySelectorAll('#pov .povc, #pov .chip, #pov button, #top #pov-fold, #top [role="tab"], #pov-split, #pjto')]
-    .filter((e) => e.offsetParent !== null && !e.closest('[data-tip]')).map((e) => e.id || e.className || e.tagName));
+    .filter((e) => e.offsetParent !== null && !e.closest('[data-tip]') && !e.closest('.pcmsgs')).map((e) => e.id || e.className || e.tagName));
   ok('every cell, chip and button of the overview has one', untipped.length === 0, JSON.stringify(untipped));
   ok('no page errors (tooltips)', errors.length === 0, errors.join(' | '));
 }

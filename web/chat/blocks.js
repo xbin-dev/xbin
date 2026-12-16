@@ -593,8 +593,15 @@ export function cached(b, slot, fn) {
  * @property {(block: ChatBlock, file: ChatFile) => {linked: boolean, thumb?: string}} [fileState]  is a message's file still there; a thumbnail
  * @property {(block: ChatBlock, file: ChatFile) => void} [openFile]  open a message's file (its chip is then a button)
  * @property {(text: string) => (Promise<any>|void)} [copy]  put text on the clipboard (default: navigator.clipboard)
- * @property {(block: AssistantBlock, event: Event) => any} [copyMessage]  copy one of the agent's messages (its Copy is drawn
- *                                               only for a host that has this; the event's target is the button)
+ * @property {(block: ChatBlock) => string} [markdownOf]  a message's markdown source for its Copy as Markdown (revision
+ *           7: every message has one, views.js copyView) — the whole message, where the host's message is more than the
+ *           block (an agent's text a call split, all of it in order); '' or left out: the block's own text
+ * @property {(text: string) => (boolean|Promise<boolean>)} [copyText]  write a message's markdown to the clipboard as
+ *           text/plain alone, resolving whether it took (revision 7; default: /vendor/chat/copy.js copyMarkdown — the
+ *           embedding page through xbin.copy in a tile's frame, else the document's clipboard)
+ * @property {(block: AssistantBlock, event: Event) => any} [copyMessage]  revision 6 and before: copy one of the agent's
+ *           messages, its Copy drawn only for a host that has this. From revision 7 every message has its Copy as
+ *           Markdown and this is not called (a page written for both kits keeps it for the older one)
  * @property {(block: NoticeBlock) => void} [act]  a notice's `action` was pressed
  * @property {(block: AgentBlock) => void} [openAgent]  show the sub-conversation on its own
  * @property {(block: AgentBlock, again?: boolean) => void} [loadAgent]  its blocks are wanted (the card was opened; again: after an error)

@@ -63,6 +63,7 @@ import { CHOICES, DRAFT_FROM, SIGNINS_MESSAGE, clampDock, dockStart, contextMess
 import { batch } from '/vendor/agent-start-words.js';
 import { footItems, footState, FOOT } from '/vendor/agent-foot-words.js';
 import { unsettle } from '/vendor/agent-armed.js';
+import { answerCopy } from '/vendor/copy-rich.js';
 import '/vendor/bx-agent-foot.js';
 import '/vendor/agent-signin.js';
 import '/vendor/bx-agent-approve.js';
@@ -487,10 +488,12 @@ export class BxAgentDock extends LitElement {
 
   // what the page may ask: to open a request or a change set by id, one of
   // the person's sessions, a view that changes nothing (pageMessage: never
-  // Preferences). Only from this dock's own frame.
+  // Preferences), a copy (xbin:copy). Only from this dock's own frame.
   _message(e) {
     const frame = this.renderRoot.querySelector('iframe');
     if (!frame || e.source !== frame.contentWindow) return;
+    // xbin.copy from the page's click (a message's Copy as Markdown): this page writes the clipboard, as a tile's frame does (D199)
+    if (e.data && e.data.type === 'xbin:copy') { answerCopy(e.data, frame.contentWindow, (this._frame && this._frame.origin) || '*', this, this._framed || 'agent'); return; }
     const m = pageMessage(e.data);
     if (!m) return;
     // what waits in the conversation on screen (D302): the foot shows it as xbind lists and reads it — it shows nothing in the tray

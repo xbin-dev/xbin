@@ -401,7 +401,7 @@ tile → frame   xbin:open-agent {}                    open the viewer's workspa
 tile → frame   xbin:meta     {meta: {title?, icon?, badge?}}  the page's title, icon and badge for its window (D194)
 tile → parent  xbin:scroll-focus {}                  the pointer entered this document (cosmetic)
 tile → frame   xbin:contextmenu {x, y, selection, html} a right-click: the shell's tile menu (Copy first with a selection)
-tile → frame   xbin:copy     {id, text, html}        copy to the clipboard, text and HTML (D199)
+tile → frame   xbin:copy     {id, text, html}        copy to the clipboard, text and HTML (D199; html '' → text alone)
 tile ⇄ frame   xbin:location, xbin:navigate {hash}  (D220)
 frame → tile   xbin:reply    {id, result}            dialog result / window closed / copy taken (true|false)
 frame → tile   xbin:appearance {theme, density}      the person's appearance changed (cosmetic)
@@ -467,8 +467,11 @@ no frame there): a page that offers the control says the other ways in
 beside it — the chip, Ctrl+J (⌘J), or in the app the agent's own button.
 
 `xbin:copy` (D199; `xbin.copy({text, html})`) asks the embedding page to
-write the person's clipboard — a sandboxed tile has none of its own. Text
-and HTML are each clamped to 256 KiB; the HTML is the tile's, so
+write the person's clipboard — a sandboxed tile has none of its own; the
+workspace agent's dock answers its own frame's the same way. Text
+and HTML are each clamped to 256 KiB; an empty HTML writes the text alone,
+as text/plain, and nothing is made from it (a message's Copy as Markdown
+sends none). The HTML is the tile's, so
 `/vendor/copy-rich.js` rebuilds it from an allowlist before it is written
 (p, br, strong, em, code, pre, lists with an ol's `start`, tables with
 `colspan`/`rowspan`, h1–h6, blockquote, hr, and links to http(s) or mailto

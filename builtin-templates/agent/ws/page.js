@@ -20,11 +20,11 @@
 // shows that something waits and what came of it.
 import { html, render, nothing } from '/vendor/lit-all.min.js';
 import { chatCssText } from '/vendor/chat/css.js';
-import { rowsView, blockView, noticeView } from '/vendor/chat/views.js';
+import { rowsView, blockView, noticeView, copyView } from '/vendor/chat/views.js';
 import '/vendor/chat/composer.js';
 import { blockOf, busy } from '../model/fold.js';
 import { ChatWindow } from '../chat-window.js';
-import { copyAnswer } from '../chat-copy.js';
+import { copyAnswer, copyText } from '../chat-copy.js';
 import { md } from '../chat-md.js';
 import * as dock from './dock.js';
 import { W, CHOICES, aboutOf, blankAt, summarisedLine, compactedFigures, compactedFrom, updateMarks, updateMark, agentOfLine } from './words.js';
@@ -106,7 +106,8 @@ const ctx = {
   setOpen: (b, slot, open, dflt) => { if (session.ui.isOpen(slotKey(b, slot), !!dflt) !== !!open) { win.keepView(); S.rev++; session.ui.toggle(slotKey(b, slot), !!dflt); } },
   rev: (b) => { const e = b.$src && layout.at.get(b.$src.id); return `${S.rev}:${offline() ? 1 : 0}:${e ? e.rev : ''}:${e && e.after.concat(e.replace || []).some(ticking) ? Math.floor(Date.now() / CHOICES.tick) : 0}:${markKey(b)}`; },
   state: (b) => bag('kit:' + b.k),
-  copy: (t) => navigator.clipboard.writeText(t),
+  copy: (t) => copyText(t), // (the page is a frame: the dock writes the clipboard)
+  copyText: (t) => copyText(t), // a message's Copy as Markdown: its source as plain text
   copyMessage: (b, e) => copyAnswer(e, b.text),
   repaint: () => paint(),
   // a question of the agent's: the answer is the person's next message
@@ -153,7 +154,7 @@ function plainOther(kb) {
     }
     const about = aboutOf(contextOf(kb));
     if (!about) return null;
-    return html`<div class="bxc-msg bxc-user"><div class="bxc-bubble">${aboutChip(about, about.connected === false ? html` — not connected` : nothing)}<div class="bxc-text">${text}</div></div></div>`;
+    return html`<div class="bxc-msg bxc-user"><div class="bxc-bubble">${copyView(kb, ctx)}${aboutChip(about, about.connected === false ? html` — not connected` : nothing)}<div class="bxc-text">${text}</div></div></div>`;
   }
   if (kb.kind === 'step') {
     const d = kb.detail || {};

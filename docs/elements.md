@@ -1189,7 +1189,10 @@ inputs and editable text keep the native menu.)
 
 - **`xbin.copy({text, html}) → Promise<boolean>`** — copy to the person's
   clipboard (D199): `text` is the plain flavour, `html` (optional) the rich
-  one an editor pastes — lists, tables and emphasis survive. A tile frame
+  one an editor pastes — lists, tables and emphasis survive. Without `html`
+  the text goes alone, as text/plain, and nothing is made from it: a rich
+  editor pastes it as it is (markdown stays markdown — the chat kit's Copy as
+  Markdown, [frontend-kit.md](/docs/frontend-kit.md)). A tile frame
   has no clipboard of its own, so the page embedding it writes it, within
   the click that asked (call it from a click), and rebuilds your HTML from
   an allowlist first (paragraphs, emphasis, code, lists, tables, headings,

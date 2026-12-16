@@ -102,6 +102,18 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const about = await page.$eval('.bxc-user .wsp-about', (e) => e.innerText).catch(() => '');
   ok('a message sent about a tile shows its chip above the words', about.includes('About') && about.includes('Orders'), about);
   ok('the composer says a question waits', (await page.$eval('bx-chat-composer textarea', (t) => t.placeholder)) === 'Or type your answer…');
+  // a message's Copy as Markdown (kit revision 7): the person's — drawn here with its chip — and the agent's, its source as text
+  // alone through xbin.copy (in the dock the chrome writes the clipboard); never the chip, the plan or a card
+  await page.evaluate(() => { window.__copied = []; window.xbin.copy = async (d) => { window.__copied.push(d); return true; }; });
+  for (const k of ['m1', 'm2']) {
+    await page.hover(`.bxc-row[data-k="${k}"] .bxc-msg`);
+    await page.click(`.bxc-row[data-k="${k}"] .bxc-acts .bxc-act`);
+  }
+  await page.waitForTimeout(100);
+  const copied = await page.evaluate(() => window.__copied);
+  ok('Copy as Markdown: the person\'s words without the chip, the agent\'s text without the plan — text alone, no HTML', JSON.stringify(copied) === JSON.stringify([
+    { text: 'Customers keep asking for a list of their open orders. Add a CSV export to Orders.' }, { text: 'That touches Orders and Invoices. Here is the plan.' }]), JSON.stringify(copied));
+  ok('…and the button says so in its place', (await text(page, '.bxc-row[data-k="m2"] .bxc-cpw')) === 'Copied');
   ok('NO GRANT on the page', (await grants(page)).length === 0, (await grants(page)).join(', '));
 
   // the ways out are messages with ids

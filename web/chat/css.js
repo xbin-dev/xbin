@@ -52,7 +52,7 @@ export const chatCssText = `
   .bxc-user { display: flex; flex-direction: column; align-items: flex-end; }
   .bxc-user.bxc-other { align-items: flex-start; }
   .bxc-user .bxc-bubble { background: var(--bx-panel-2, #262730); border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px);
-    padding: 8px 12px; max-width: 88%; box-sizing: border-box; }
+    padding: 8px 12px; max-width: 88%; box-sizing: border-box; position: relative; }
   .bxc-user .bxc-text { white-space: pre-wrap; }
   .bxc-att { display: flex; flex-wrap: wrap; gap: 4px; }
   .bxc-att.bxc-below { margin-top: 4px; }
@@ -65,13 +65,29 @@ export const chatCssText = `
   button.bxc-att-file:hover { border-color: var(--bx-border-strong, #666A7E); }
   .bxc-att-file.bxc-gone { color: var(--bx-muted, #A3A6B6); text-decoration: line-through; }
   .bxc-steer { display: block; margin-top: 4px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
-  /* an answer's own actions (Copy) show with the pointer, or the keyboard */
-  .bxc-msg.bxc-agent { position: relative; }
-  .bxc-acts { position: absolute; top: -4px; right: 0; display: none; }
-  .bxc-msg.bxc-agent:hover > .bxc-acts, .bxc-acts:focus-within { display: flex; }
-  .bxc-act { display: inline-flex; padding: 4px; cursor: pointer; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px);
-    background: var(--bx-panel, #1F2028); color: var(--bx-muted, #A3A6B6); }
-  .bxc-act:hover { color: var(--bx-text, #E9EAF0); }
+  /* a message's action row, its Copy as Markdown (views.js copyView): beside its text, never over it — the agent's at
+     the top right, the text flowing around the room kept for it; the person's in the margin beside their bubble, on
+     the open side. Shown with the pointer on the message or the keyboard on the button, always where nothing hovers;
+     it moves nothing when it shows and is never part of a selection. What a copy came to is said beside the button,
+     over the message's edge, for a moment */
+  .bxc-msg.bxc-agent { position: relative; display: flow-root; }
+  .bxc-acts { display: flex; position: relative; z-index: 1; user-select: none; -webkit-user-select: none; }
+  .bxc-msg.bxc-agent > .bxc-acts { float: right; margin: 0 0 0 8px; }
+  .bxc-user .bxc-bubble > .bxc-acts { position: absolute; top: 0; right: calc(100% + 4px); }
+  .bxc-user.bxc-other .bxc-bubble > .bxc-acts { right: auto; left: calc(100% + 4px); }
+  /* (two classes: a page's own button rules — theme.css's opt-in .bx base — don't reach it, in every host it looks the same) */
+  .bxc-acts .bxc-act { display: inline-flex; box-sizing: border-box; min-height: 0; margin: 0; padding: 1px; cursor: pointer; border: 1px solid var(--bx-border, #33353F);
+    border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); color: var(--bx-muted, #A3A6B6); opacity: 0; }
+  .bxc-msg:hover .bxc-act, .bxc-acts .bxc-act:focus-visible, .bxc-acts[data-copied] .bxc-act { opacity: 1; }
+  .bxc-acts .bxc-act:hover, .bxc-acts .bxc-act:focus-visible { color: var(--bx-text, #E9EAF0); border-color: var(--bx-border-strong, #666A7E); background: var(--bx-panel, #1F2028); }
+  /* where nothing hovers it is always there, and a finger's reach around it takes the tap (none of the text moves for it) */
+  @media (hover: none) { .bxc-acts .bxc-act { opacity: 1; position: relative; } .bxc-acts .bxc-act::after { content: ""; position: absolute; inset: -6px; } }
+  .bxc-acts[data-copied="done"] .bxc-act, .bxc-acts[data-copied="done"] .bxc-cpw { color: var(--bx-ok, #A3CF5E); }
+  .bxc-acts[data-copied="refused"] .bxc-act, .bxc-acts[data-copied="refused"] .bxc-cpw { color: var(--bx-warn, #F2994A); }
+  .bxc-cpw { position: absolute; top: 0; right: calc(100% + 4px); white-space: nowrap; padding: 0 6px; font: ${F.meta}; line-height: 18px;
+    border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); }
+  .bxc-cpw:empty { display: none; }
+  .bxc-user:not(.bxc-other) .bxc-bubble > .bxc-acts .bxc-cpw { right: auto; left: calc(100% + 4px); }
   /* the answer being written: a still block at its end, no blink */
   .bxc-cursor::after { content: ''; display: inline-block; width: 6px; height: 13px; background: var(--bx-accent, #8C9BFF); vertical-align: text-bottom; }
   .bxc-thought { color: var(--bx-muted, #A3A6B6); }

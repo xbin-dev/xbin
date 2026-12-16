@@ -316,7 +316,6 @@ export class BxAssist extends LitElement {
       setOpen: (b, slot, open) => { opens().set(`${b.k}:${slot}`, !!open); bumpRev(b); self._paint(); },
       rev: (b) => revs().get(b.k) || 0,
       copy: (text) => (globalThis.navigator && navigator.clipboard ? navigator.clipboard.writeText(text) : undefined),
-      copyMessage: (b) => (globalThis.navigator && navigator.clipboard ? navigator.clipboard.writeText(b.text || '').catch(() => {}) : undefined),
       rowAttrs: (b) => (b.kind === 'tool' ? { 'data-tool': b.rec.name, 'data-state': b.state } : b.kind === 'notice' && b.code ? { 'data-code': b.code } : null),
       repaint: () => self._paint(),
     };

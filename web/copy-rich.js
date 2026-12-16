@@ -84,12 +84,21 @@ export async function writeRich({ text = '', html = '' } = {}) {
 // answers the tile (xbin:reply, true when it took) and fires `bx-copied`
 // {from, ok} so the page can say so.
 export function frameCopy(frame, d) {
+  answerCopy(d, frame._iframe?.contentWindow, frame._frame?.origin || '*', frame, frame.src);
+}
+
+// answerCopy(d, win, origin, el, from): the same for any page that frames
+// one — the agent dock's own frame too (the workspace agent's page): d is
+// the frame's xbin:copy message, already checked to come from win (its
+// window); the answer goes to win at origin, `bx-copied` {from, ok} is
+// fired on el. A text without HTML is written as text/plain alone.
+export function answerCopy(d, win, origin, el, from) {
   const text = typeof d.text === 'string' ? d.text.slice(0, COPY_MAX) : '';
   const html = typeof d.html === 'string' ? d.html.slice(0, COPY_MAX) : '';
-  const reply = (result) => frame._iframe?.contentWindow?.postMessage({ type: 'xbin:reply', id: d.id, result }, frame._frame?.origin || '*');
+  const reply = (result) => win?.postMessage({ type: 'xbin:reply', id: d.id, result }, origin || '*');
   writeRich({ text, html }).then((ok) => {
     reply(ok);
-    frame.dispatchEvent(new CustomEvent('bx-copied', { bubbles: true, composed: true, detail: { from: frame.src, ok } }));
+    el?.dispatchEvent(new CustomEvent('bx-copied', { bubbles: true, composed: true, detail: { from, ok } }));
   }, () => reply(false));
 }
 

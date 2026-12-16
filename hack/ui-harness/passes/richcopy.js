@@ -8,8 +8,10 @@
 //   - xbin.copy({text, html}) from a tile's click: the shell's frame writes
 //     both flavours, sanitized the same way, and answers true;
 //   - the agent template: an answer's fenced code is highlighted by xbind's
-//     /vendor/highlight.min.js, and its Copy puts the answer's markdown and
-//     its rendering (a numbered list, a table) on the clipboard.
+//     /vendor/highlight.min.js, and its Copy as Markdown puts the answer's
+//     markdown on the clipboard as text alone — no rendering (kit revision 7;
+//     before it, D199's Copy wrote the rendering as HTML beside it). The
+//     copymarkdown pass drives that button in every agent UI.
 // Screenshots: the coloured answer, in the run's theme.
 const { URL, sleep, login, closeCtx, settle, sh, waitFor, waitSel, openShell, usePersonalScreen, openTile, foldPrompts, closeTile, tileFrame, shot, checker, THEME, noGocryptfs } = require('../lib');
 
@@ -121,10 +123,10 @@ async function richCopy(browser) {
   }
   await copyBtn.focus();
   await page.keyboard.press('Enter');
-  await ag.waitForFunction(() => document.querySelector('#timeline .msg.assistant .bxc-acts .bxc-act.done'), null, { timeout: 5000 }).catch(() => {});
+  await ag.waitForFunction(() => document.querySelector('#timeline .msg.assistant .bxc-acts .bxc-act.done'), null, { timeout: 5000, polling: 100 }).catch(() => {});
   c = await clipboard(page);
   check(c.text.startsWith('The plan:') && c.text.includes('1. **first** step'), `Copy: the markdown as text (${JSON.stringify(c.text.slice(0, 60))})`);
-  check(/<ol>/.test(c.html) && /<table>/.test(c.html) && /<pre><code>func main/.test(c.html), `…and its rendering as HTML (${c.html.slice(0, 200)})`);
+  check(c.html === '', `…and no rendering beside it: text/plain alone (${c.html.slice(0, 200)})`);
   await closeTile(page, 'apps/agent');
   await closeCtx(ctx, page);
   done();
