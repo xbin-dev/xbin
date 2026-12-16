@@ -61,6 +61,7 @@ const (
 	subAnswerMax   = 8 << 10          // a result's answer as handed to the parent
 	subFilesMax    = 40               // files a result lists
 	subCardAnswer  = 600              // the answer's first characters on the parent's card (the subagent event)
+	subCardTask    = 300              // the task's, on it
 )
 
 // subIdleEnd: a child idle this long after its last result was delivered
@@ -103,6 +104,7 @@ type subNode struct {
 	// a child's
 	parent   *Session
 	label    string // a few words people see (its session's name)
+	task     string // its task's first words, for the parent's card
 	harness  string // its provider id
 	hname    string // its provider's name
 	runsOn   string // SubUseSignin | SubUseConnector: what its model calls run on
@@ -226,6 +228,7 @@ func (p *subNode) adopt(child *Session) {
 type subOpen struct {
 	parent  *Session
 	label   string
+	task    string
 	harness string
 	hname   string
 	runsOn  string
@@ -241,7 +244,7 @@ func (o *subOpen) child(st *agentState) *subNode {
 	if o == nil {
 		return nil
 	}
-	n := &subNode{parent: o.parent, label: o.label, harness: o.harness, hname: o.hname, runsOn: o.runsOn, why: o.why, state: SubStarting}
+	n := &subNode{parent: o.parent, label: o.label, task: o.task, harness: o.harness, hname: o.hname, runsOn: o.runsOn, why: o.why, state: SubStarting}
 	if ss := st.signin; ss.carries() { // xbind holds it for the spawn frame: a copy, to scrub what goes to the parent
 		n.scrub = append([]byte(nil), ss.secret...)
 	}
@@ -273,12 +276,13 @@ type SubView struct {
 	FilesKnown bool         `json:"filesKnown"`
 	FilesWhy   string       `json:"filesWhy,omitempty"`
 	ResultTurn uint64       `json:"resultTurn,omitempty"`
+	task       string       // its task's first words (the card's alone)
 }
 
 // view is c (of session id) as the parent reads it. subMu held.
 func (c *subNode) view(id string) SubView {
 	v := SubView{ID: id, ToolCallID: c.toolCall, Label: c.label, Harness: c.harness, HarnessName: c.hname, State: c.state, Needs: c.needs,
-		Turn: c.turn, RunsOn: c.runsOn, Why: c.why}
+		Turn: c.turn, RunsOn: c.runsOn, Why: c.why, task: c.task}
 	if r := c.res; r != nil {
 		v.Stop, v.Answer, v.Cut, v.Error, v.ResultTurn = r.Stop, r.Answer, r.Cut, r.Error, r.Turn
 		v.Files, v.FilesMore, v.FilesKnown, v.FilesWhy = r.Files, r.FilesMore, r.FilesKnown, r.FilesWhy
@@ -297,6 +301,7 @@ func (v SubView) cardEvent() agent.Event {
 		}
 	}
 	set("toolCallId", v.ToolCallID, v.ToolCallID != "")
+	set("task", v.task, v.task != "")
 	set("needs", v.Needs, v.Needs != "")
 	set("why", v.Why, v.Why != "")
 	set("stop", v.Stop, v.Stop != "")

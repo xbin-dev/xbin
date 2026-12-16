@@ -380,12 +380,14 @@ export function agentView(b, ctx, depth = 0, child = () => nothing) {
   if (open && b.blocks == null && !err && ctx.loadAgent) ctx.loadAgent(b);
   const chip = stateChip({ status: AGENT_STATUS[b.state] || 'completed' }, b.state === 'approval' ? 'approval' : '');
   const steps = b.steps ? `${b.steps} step${b.steps === 1 ? '' : 's'}` : '';
-  return html`<details class="bxc-tool bxc-sub bxc-agent ${b.state === 'running' ? WORKING : ''}" data-state=${b.state || ''} ?open=${open} @toggle=${(e) => toggled(e, b, ctx, 'body', dflt)}>
+  // (what waits for its person wears the needs-you mark, D313)
+  return html`<details class="bxc-tool bxc-sub bxc-agent ${b.state === 'running' ? WORKING : b.state === 'approval' ? 'bx-needs-you' : ''}" data-state=${b.state || ''} data-ref=${b.ref ?? nothing} ?open=${open} @toggle=${(e) => toggled(e, b, ctx, 'body', dflt)}>
     <summary title=${b.task || ''}><bx-icon class="bxc-ic" name="agent"></bx-icon>
       <span class="bxc-title">${b.provider ? html`<span class="bxc-muted">${b.provider}</span> ` : nothing}${b.title || 'A sub-conversation'}</span>
       ${b.ref ? html`<span class="bxc-ref">#${b.ref}</span>` : nothing}
       ${b.state === 'running' ? html`<span class="bxc-spin"></span>` : nothing}
-      ${b.state === 'running' && b.phase ? html`<span class="bxc-st">${b.phase}</span>` : b.state === 'done' ? html`<span class="bxc-st">${steps || 'done'}</span>`
+      ${b.state === 'running' && b.phase ? html`<span class="bxc-st">${b.phase}</span>` : b.state === 'approval' && b.phase ? html`<span class="bxc-st bxc-warn">${b.phase}</span>`
+        : b.state === 'done' ? html`<span class="bxc-st">${steps || 'done'}</span>`
         : chip && b.state !== 'running' ? html`<span class="bxc-st ${toneClass(chip.tone)}">${toneIcon(chip.tone)}${chip.text}</span>` : nothing}
       ${ctx.openAgent && b.ref ? html`<button class="bxc-more bxc-open" title="open this conversation on its own" @click=${(e) => { e.preventDefault(); ctx.openAgent(b); }}>open<bx-icon name="popout"></bx-icon></button>` : nothing}
       ${carets}</summary>

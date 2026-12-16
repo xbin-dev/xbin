@@ -43,6 +43,7 @@ export class Fold {
     this.byId = new Map(); // a call's latest record: files.changed may land after its turn ended
     this.perms = new Map();
     this.asks = new Map();
+    this.subs = new Map(); // a sub-agent's card by its id, where no tool call of this fold holds it (D345)
     this.plan = null;
     this.cur = null;
     this.turn = 0;
@@ -98,8 +99,9 @@ export class Fold {
           // a prompt's attachments (names, types, sizes) ride its one user delta
           // a message the running turn took mid-turn (D197) is a bubble of its own
           // a prompt the person's workspace agent sent (from), in xbin's preset words (preset): said on it (D334)
-          if (c && c.kind === 'msg' && c.role === role && c.mid === (d.messageId || '') && !c.files && !d.attachments && !c.steered && !d.steered && (c.from || '') === (d.from || '') && !c.preset && !d.preset) { c.text += d.text || ''; bump(c); }
-          else { c = this._new({ kind: 'msg', role, mid: d.messageId || '', text: d.text || '', files: d.attachments, ...(d.steered ? { steered: true } : {}), ...(d.from ? { from: String(d.from) } : {}), ...(d.preset ? { preset: String(d.preset) } : {}) }, into); list.push(c); }
+          // a sub-agent's result (child, D345) is a bubble of its own too
+          if (c && c.kind === 'msg' && c.role === role && c.mid === (d.messageId || '') && !c.files && !d.attachments && !c.steered && !d.steered && (c.from || '') === (d.from || '') && !c.preset && !d.preset && !c.child && !d.child) { c.text += d.text || ''; bump(c); }
+          else { c = this._new({ kind: 'msg', role, mid: d.messageId || '', text: d.text || '', files: d.attachments, ...(d.steered ? { steered: true } : {}), ...(d.from ? { from: String(d.from) } : {}), ...(d.preset ? { preset: String(d.preset) } : {}), ...(d.child ? { child: String(d.child) } : {}) }, into); list.push(c); }
         }
         if (into) into.cur = c; else this.cur = c;
         break;
@@ -187,6 +189,16 @@ export class Fold {
       case 'queue': // the held messages (D197): status, not a row
         foldStatus(this.st, e);
         break;
+      case 'subagent': { // a sub-agent of this session as xbind follows it (D345): the spawn call's card, else a card of its own
+        const t = d.toolCallId ? this.byId.get(d.toolCallId) : null;
+        if (t) { t.sub = { ...(t.sub || {}), ...d }; bump(t); break; }
+        const b = this.subs.get(d.id);
+        if (b) { b.d = { ...b.d, ...d }; bump(b); break; }
+        const nb = this._new({ kind: 'sub', d });
+        this.subs.set(d.id, nb);
+        this.blocks.push(nb);
+        break;
+      }
       case 'notice': // a line xbin says, not the agent (D175: the start moved the layer to a new base)
         foldStatus(this.st, e);
         this.blocks.push(this._new({ kind: 'notice', text: d.text || '' }));
@@ -267,7 +279,10 @@ function toBlock(b) {
         : block('assistant', k, { text: b.text, mid: b.mid });
     case 'thought':
       return block('thought', k, { text: b.text, live: !b.done, ms: Math.max(0, (b.t1 || 0) - (b.t0 || 0)), at: b.t0 || 0 });
+    case 'sub':
+      return subBlock(k, b.d, '');
     case 'tool': {
+      if (b.sub) return subBlock(k, b.sub, b.rawInput && typeof b.rawInput.task === 'string' ? b.rawInput.task : '');
       // (a call made by an older agent-tools.js has no record: one made of what it holds)
       const rec = b.rec || { id: b.id, kind: b.tk || 'other', title: b.title || '', label: b.label || '', name: b.name || '', status: b.status || 'pending', rawInput: b.rawInput ?? null, output: b.output || '', exitCode: b.exitCode ?? null, diffs: [], locations: [], files: [], text: '' };
       const out = block('tool', k, { rec, state: toolState(rec, b.perm ? 'approval' : ''), children: null, at: b.t0 || 0 });
@@ -301,6 +316,27 @@ function toBlock(b) {
       return block('gap', k, {});
   }
   return block(b.kind, k, {});
+}
+
+// a sub-agent's state (the subagent event's, D345) in the kit's agent block's words
+const SUB_STATE = { starting: 'running', working: 'running', needs: 'approval', idle: 'done', error: 'error', ended: 'stopped' };
+const SUB_NEEDS = { question: 'needs you: a question', approval: 'needs you: an approval', signin: 'needs you to sign in' };
+
+/**
+ * subBlock(k, d, task): a sub-agent as the kit's agent block — its card in
+ * the parent's transcript (/vendor/chat/cards.js agentView): the coding
+ * agent, the label, the live state (the working mark while it works, the
+ * needs-you mark while it waits for its person), the answer's first lines;
+ * `ref` is its session, which the card opens (ChatCtx.openAgent).
+ */
+export function subBlock(k, d, task) {
+  let state = SUB_STATE[d.state] || 'running';
+  if (d.state === 'idle' && d.stop === 'cancelled') state = 'stopped';
+  if (d.state === 'ended' && d.answer && (d.stop === 'end_turn' || !d.stop)) state = 'done';
+  if (d.state === 'ended' && d.stop === 'ended') state = 'error';
+  const phase = d.state === 'needs' ? (SUB_NEEDS[d.needs] || 'needs you') : d.state === 'starting' ? 'starting' : d.state === 'working' ? `working, turn ${d.turn || 1}` : '';
+  return block('agent', k, { title: d.label || 'Sub-agent', ref: d.id, state, phase, steps: 0, task: task || d.task || '',
+    answer: d.answer || (d.error ? `*${d.error}*` : ''), blocks: [], provider: d.harnessName || d.harness || '' });
 }
 
 /**

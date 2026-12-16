@@ -398,3 +398,42 @@ test('a prompt the workspace agent sent, in xbin\'s preset words', () => {
   assert.deepEqual(msgs.map((b) => [b.text, b.from || '', b.preset || '']), [['Goal: an export', 'agent', ''],
     ['Your last turn stopped with an error: «rpc -32603».', 'agent', 'resume'], ['and mine', '', '']]);
 });
+
+// D345: a sub-agent's state in its parent's log (xbind's subagent event)
+// folds into the spawn call's card — the call its toolCallId names — or a
+// card of its own; later events update it in place; the kit draws it as an
+// agent block (the working mark while it works, the needs-you mark while it
+// waits for its person, the answer's first lines once it is done). A
+// sub-agent's result sent into the parent's conversation is a bubble of its
+// own, never merged into the next one.
+test('subagent events fold into the spawn call\'s card, or one of their own', async () => {
+  const { blockOf } = await import('../web/agent-fold.js');
+  const f = new Fold([
+    { seq: 1, type: 'tool.call', data: { id: 'call1', title: 'mcp__xbin__agent_spawn', kind: 'other', status: 'in_progress', rawInput: { task: 'Fix the parser', label: 'Parser' } } },
+    { seq: 2, type: 'subagent', data: { id: 'c1', toolCallId: 'call1', label: 'Parser', harness: 'claude', harnessName: 'Claude Code', state: 'starting', turn: 0 } },
+    { seq: 3, type: 'subagent', data: { id: 'c2', label: 'Docs', harnessName: 'Codex', state: 'working', turn: 1, task: 'Write the docs' } },
+  ]);
+  assert.equal(f.blocks.length, 2);
+  let card = blockOf(f.blocks[0]);
+  assert.equal(card.kind, 'agent');
+  assert.deepEqual([card.title, card.provider, card.state, card.phase, card.task, card.ref], ['Parser', 'Claude Code', 'running', 'starting', 'Fix the parser', 'c1']);
+  const own = blockOf(f.blocks[1]);
+  assert.deepEqual([own.kind, own.title, own.state, own.task, own.ref], ['agent', 'Docs', 'running', 'Write the docs', 'c2']);
+  const v = f.blocks[0].v;
+  f.push({ seq: 4, type: 'subagent', data: { id: 'c1', toolCallId: 'call1', state: 'needs', needs: 'question', turn: 1 } });
+  assert.ok(f.blocks[0].v > v, 'the card moved');
+  card = blockOf(f.blocks[0]);
+  assert.deepEqual([card.state, card.phase, card.title], ['approval', 'needs you: a question', 'Parser']);
+  f.push({ seq: 5, type: 'subagent', data: { id: 'c1', toolCallId: 'call1', state: 'idle', stop: 'end_turn', turn: 1, answer: 'Fixed: the lexer kept a stale token.', filesKnown: true, files: 2 } });
+  card = blockOf(f.blocks[0]);
+  assert.deepEqual([card.state, card.answer], ['done', 'Fixed: the lexer kept a stale token.']);
+  f.push({ seq: 6, type: 'subagent', data: { id: 'c2', state: 'idle', stop: 'cancelled', turn: 1 } });
+  assert.equal(blockOf(f.blocks[1]).state, 'stopped');
+  assert.equal(f.blocks.length, 2, 'updates make no new cards');
+  // two results in a row stay two bubbles
+  f.push({ seq: 7, type: 'message.delta', data: { role: 'user', text: '[xbin, not the person] Sub-agent c1 …', from: 'subagent', child: 'c1' } });
+  f.push({ seq: 8, type: 'message.delta', data: { role: 'user', text: '[xbin, not the person] Sub-agent c2 …', from: 'subagent', child: 'c2' } });
+  const msgs = f.blocks.filter((b) => b.kind === 'msg');
+  assert.equal(msgs.length, 2);
+  assert.deepEqual(msgs.map((m) => [m.from, m.child]), [['subagent', 'c1'], ['subagent', 'c2']]);
+});

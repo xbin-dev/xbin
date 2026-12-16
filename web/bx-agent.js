@@ -745,6 +745,7 @@ export class BxAgent extends LitElement {
         ? (await a.ask({ title: 'Let the agent stop asking?', message: text, buttons: [{ label: 'Cancel', value: null }, { label: 'Allow it', value: 'ok', primary: true }] }))?.button === 'ok'
         : window.confirm(text)),
       fileDiff: (b, set, c) => a._fileDiff(b, set, c),
+      openAgent: (b) => a.dispatchEvent(new CustomEvent('bx-agent-open', { detail: { id: String(b.ref) }, bubbles: true })), // a sub-agent's card: its session (D345)
       signin: () => (a._signinFill ? a._signinFill() : null),
       repaint: () => a.requestUpdate(),
     };

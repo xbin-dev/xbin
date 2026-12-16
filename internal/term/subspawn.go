@@ -113,7 +113,7 @@ func (m *Manager) SubSpawn(callerID string, req SubSpawnReq) (SubView, error) {
 	}
 	label := subLabel(req.Label, task)
 	user := subUser(parent)
-	so := &subOpen{parent: parent, label: label, harness: prov.ID, hname: prov.Name, runsOn: out.Use, why: out.Why,
+	so := &subOpen{parent: parent, label: label, task: clipRunes(plainLine(task), subCardTask), harness: prov.ID, hname: prov.Name, runsOn: out.Use, why: out.Why,
 		plan: m.subSigninPlan(user, prov, out.Use, out.Why)}
 	llm := sdkacp.UseConnector
 	if out.Use == SubUseSignin {

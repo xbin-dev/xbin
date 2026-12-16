@@ -54,6 +54,7 @@ import { buffersFor } from '/vendor/code-buffers.js';
 import { assistHost, registerInline } from '/vendor/frame-assist.js';
 import { infoFor } from '/vendor/frame-info.js';
 import { importEditable } from '/vendor/frame-import.js';
+import { tabNeeds } from '/vendor/frame-agent-note.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
 const TAB_H = 29; // a pane's tab strip: 28 px and its edge
@@ -100,7 +101,10 @@ export const ideHasTabs = (f) => M.allTabs(f._ide).some((r) => !M.isSession(r));
 // one in the focused pane), and the session in view shows in its pane.
 export function ideSync(f) {
   if (f._sessions.some((t) => !t.ref)) f._sessions = f._sessions.map((t) => (t.ref ? t : { ...t, ref: uid() }));
-  let ide = M.sync(f._ide, f._sessions.map(refOf));
+  const refById = new Map(f._sessions.filter((t) => t.id).map((t) => [t.id, refOf(t)]));
+  const after = {}; // a sub-agent's tab goes after its parent's (D345)
+  for (const t of f._sessions) if (t.parent && refById.has(t.parent)) after[refOf(t)] = refById.get(t.parent);
+  let ide = M.sync(f._ide, f._sessions.map(refOf), undefined, after);
   const cur = f._sessions[f._active];
   if (cur && cur.key !== f._ideShown) {
     f._ideShown = cur.key;
@@ -252,8 +256,11 @@ function tabInfo(f, ref) {
     const t = f._sessions[sessionAt(f, ref)];
     const name = t ? sessionLabel(t) : '…';
     const byAgent = t?.origin === 'agent'; // the person's workspace agent opened it (D229)
-    return { label: name, icon: t?.kind === 'agent' ? 'agent' : 'terminal', ended: !!t?.ended, note: byAgent ? 'your agent' : undefined,
-      title: `${name}${t?.ended ? ' (ended)' : ''}${byAgent ? ' — started by your agent' : ''} — double-click to rename · drag to another pane, or to a pane's edge to split` };
+    // a sub-agent (D345) leads with ↳ after its parent's tab; what waits for the person — it, or a sub-agent of it — says so
+    const sub = !!t?.parent, needs = t?.id && !t.ended ? tabNeeds(f, t.id) : '';
+    return { label: name, icon: t?.kind === 'agent' ? 'agent' : 'terminal', ended: !!t?.ended, sub,
+      note: needs ? 'needs you' : byAgent ? 'your agent' : undefined, mark: needs ? 'bx-needs-you' : '',
+      title: `${name}${t?.ended ? ' (ended)' : ''}${byAgent ? ' — started by your agent' : ''}${sub ? ' — a sub-agent of another session here' : ''}${needs === 'child' ? ' — a sub-agent of it needs you' : needs ? ' — it needs you' : ''} — double-click to rename · drag to another pane, or to a pane's edge to split` };
   }
   if (ref.startsWith('f:')) {
     // the editor's word for a file that needs a look: unsaved, saving, conflict, not saved, proposed (D286);
@@ -286,14 +293,14 @@ function view(f, ref) {
 function tabTpl(f, id, p, ref, on = p.active === ref) {
   const info = tabInfo(f, ref);
   const i = M.isSession(ref) ? sessionAt(f, ref) : -1;
-  return html`<div class=${`ptab${on ? ' on' : ''}${info.ended ? ' ended' : ''}`} role="tab" aria-selected=${on ? 'true' : 'false'}
+  return html`<div class=${`ptab${on ? ' on' : ''}${info.ended ? ' ended' : ''}${info.sub ? ' sub' : ''}${info.mark ? ' ' + info.mark : ''}`} role="tab" aria-selected=${on ? 'true' : 'false'}
       tabindex=${on ? '0' : '-1'} draggable="true" title=${info.title} data-ref=${ref}
       @click=${() => activateTab(f, id, ref)}
       @keydown=${(e) => tabKey(f, e, id, p, ref)}
       @dblclick=${() => { if (i >= 0) f._renameTerm(i); }}
       @auxclick=${(e) => { if (e.button === 1) { e.preventDefault(); closeRef(f, ref); } }}
       @dragstart=${(e) => dragStart(f, e, ref, id)} @dragend=${() => dragEnd(f)}>
-    <bx-icon name=${info.icon}></bx-icon><span class="lbl">${info.label}</span>${info.note ? html`<span class="note">${info.note}</span>` : nothing}
+    ${info.sub ? html`<span class="sublead" aria-hidden="true">↳</span>` : nothing}<bx-icon name=${info.icon}></bx-icon><span class="lbl">${info.label}</span>${info.note ? html`<span class="note" data-note=${info.mark ? 'needs' : nothing}>${info.note}</span>` : nothing}
     <button class="tabx" aria-label=${`close ${info.label}`} title=${i >= 0 ? (info.ended ? 'dismiss (the session has ended)' : 'end this session') : 'close'}
       @click=${(e) => { e.stopPropagation(); closeRef(f, ref); }}><bx-icon name="xmark"></bx-icon></button>
   </div>`;
@@ -349,7 +356,7 @@ function stage(f, placed) {
           history=${t.history || nothing} resume=${t.resume || nothing} .draft=${t.draft || ''}
           @bx-session=${(ev) => f._gotSession(t.key, ev)}
           @bx-resume=${(ev) => resumeHistory(f, ev.detail, t.key)} @bx-new-agent=${(ev) => { ev.preventDefault(); const from = ev.detail.replace ? t.key : ''; f._startKind('agent', ev.detail.provider).then((ok) => { if (ok && from) f._closeTerm(from); }); }}
-          @bx-open-terminal=${(ev) => f._signIn(ev)}
+          @bx-open-terminal=${(ev) => f._signIn(ev)} @bx-agent-open=${(ev) => f.open({ session: ev.detail.id })}
           @bx-agent-restart=${(ev) => restartAgent(f, f._sessions.findIndex((s) => s.key === t.key), {}, ev.detail?.what || '', ev.detail?.quiet, ev.detail?.signin)}
           @bx-home-refused=${(ev) => homeRefused(f, t.key, ev)}
           @bx-exit=${() => f._endTab(t.key)}></bx-agent>`
@@ -664,6 +671,9 @@ export const ideCss = css`
   .ptab.on { color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); box-shadow: inset 0 2px 0 var(--bx-border-strong, #666A7E); }
   .pane.focus .ptab.on { box-shadow: inset 0 2px 0 var(--bx-accent, #8C9BFF); }
   .ptab.ended { opacity: 0.6; }
+  .ptab.sub { padding-left: 4px; }
+  .ptab .sublead { flex: none; margin-right: -2px; color: var(--bx-muted, #A3A6B6); }
+  .ptab .note[data-note="needs"] { color: var(--bx-warn, #F2994A); }
   .ptab.ended .lbl { text-decoration: line-through; }
   .ptab .tabx { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0;
     border-radius: var(--bx-radius, 2px); background: transparent; color: inherit; cursor: pointer; opacity: 0; }

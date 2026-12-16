@@ -334,13 +334,13 @@ func (w *subWatch) publish(state, needs string, res *subResult) {
 		c.res = res
 	}
 	msg := c.news(w.child.ID)
-	if c.busy() {
-		c.idleSince = time.Time{}
+	if c.busy() || state == SubEnded {
+		c.idleSince, c.needs = time.Time{}, needs
 	}
 	v := c.view(w.child.ID)
 	pn.bump()
 	subMu.Unlock()
-	if moved {
+	if moved && !closed(w.parent.agent.done) { // (an ended parent's log is history already)
 		w.parent.logEvent(w.m, v.cardEvent())
 	}
 	if msg != "" {
@@ -394,45 +394,34 @@ func (w *subWatch) quiet() {
 }
 
 // ended is the child's end: a turn it was on when it went is a result
-// ("ended", why), told like any; the node ends and drops its secret.
+// ("ended", why), told like any — in one step with the child's end, so a
+// waiting call never reads that result on a child that still looks alive;
+// then the node drops its secret.
 func (w *subWatch) ended() {
 	t := max(w.curTurn(), 1) // (a child that never took its task: its task's turn, 1)
 	subMu.Lock()
 	c := nodeOf(w.child)
 	had := c != nil && c.res != nil && c.res.Turn >= t
 	subMu.Unlock()
+	var res *subResult
 	switch {
 	case had:
 	case w.end != nil && w.end.turn >= t: // its turn ended, then the session, before the status that would have said it
-		w.publish(SubIdle, "", w.result(w.end.turn, w.end.stop, w.end.err, w.end.seq))
+		res = w.result(w.end.turn, w.end.stop, w.end.err, w.end.seq)
 	default:
 		why := w.detail
 		if why == "" {
 			why = "its session ended"
 		}
-		w.publish(SubError, "", w.result(t, "ended", why, 0))
+		res = w.result(t, "ended", why, 0)
 	}
+	w.publish(SubEnded, "", res)
 	subMu.Lock()
-	c = nodeOf(w.child)
-	pn := nodeOf(w.parent)
-	var v SubView
 	if c != nil {
-		c.state, c.needs = SubEnded, ""
 		clear(c.scrub)
 		c.scrub = nil
-		v = c.view(w.child.ID)
-	}
-	if pn != nil {
-		pn.bump()
 	}
 	subMu.Unlock()
-	if c != nil {
-		select {
-		case <-w.parent.agent.done: // (its log is history already)
-		default:
-			w.parent.logEvent(w.m, v.cardEvent())
-		}
-	}
 }
 
 // endChild ends a sub-agent, saying why in it first.
@@ -481,6 +470,16 @@ func (m *Manager) subSend(parent *Session, childID, text string) {
 		}
 		slog.Warn("sub-agent: a result never reached its parent", "parent", parent.ID, "child", childID)
 	}()
+}
+
+// closed reports a closed channel.
+func closed(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
 }
 
 // subRetry is how often a message the parent couldn't take is tried again.

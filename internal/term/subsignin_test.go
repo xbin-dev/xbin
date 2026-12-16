@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/agent"
@@ -209,11 +210,13 @@ func TestSubSigninFacts(t *testing.T) {
 	}
 	m.SigninDev = true
 	// saved sign-ins switched off for the workspace
-	m.SigninsOff = func() bool { return true }
+	var off atomic.Bool // (the first look that finds it off starts a sweep, which reads the switch too)
+	m.SigninsOff = off.Load
+	off.Store(true)
 	if in, out := decide(own, SubUseSignin); out.Use != SubUseConnector || !strings.Contains(in.JudgeWhy, "switched off") {
 		t.Fatalf("sign-ins off: %+v → %+v", in, out)
 	}
-	m.SigninsOff = nil
+	off.Store(false)
 	// a refused or expired sign-in serves no session: not "saved"
 	f.set(func() { f.by["alice\x00fake"].RefusedAt = 1 })
 	if in, out := decide(own, SubUseSignin); in.Saved || out.Use != SubUseConnector || !strings.Contains(out.Why, "no saved") {

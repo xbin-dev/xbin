@@ -386,7 +386,9 @@ export function toolState(rec, hint = '') {
 const fmtN = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
 /** fromWords(b): who sent a prompt the person didn't type themselves, on its bubble (D334: `from`, `preset`). */
-export const fromWords = (b) => (b.preset ? `xbin’s ${b.preset} words, sent by your workspace agent` : 'sent by your workspace agent');
+export const fromWords = (b) => (b.from === 'subagent' ? 'from a sub-agent of this session, sent by xbin'
+  : b.from === 'parent' ? 'from the session that started this sub-agent'
+    : b.preset ? `xbin’s ${b.preset} words, sent by your workspace agent` : 'sent by your workspace agent');
 
 /**
  * usageBadge(usage): a Transcript's usage as a badge's words — {text: "ctx
