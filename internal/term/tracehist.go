@@ -183,7 +183,13 @@ func (m *Manager) traceRelease(r *traceReader) {
 	if r.users--; r.users > 0 || r.dead {
 		return
 	}
-	if r.err != nil { // a start that failed is forgotten at once: the next read tries again
+	started := false // (a read that gave up while it started: the start is still on its way)
+	select {
+	case <-r.ready:
+		started = true
+	default:
+	}
+	if started && r.err != nil { // a start that failed is forgotten at once: the next read tries again
 		r.dead = true
 		if t.m[r.key] == r {
 			delete(t.m, r.key)
@@ -201,6 +207,7 @@ func (m *Manager) traceRelease(r *traceReader) {
 			delete(t.m, r.key)
 		}
 		t.mu.Unlock()
+		<-r.ready // its start set end (a no-op when it failed)
 		r.end()
 	})
 }

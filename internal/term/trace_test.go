@@ -194,6 +194,13 @@ func TestXbinAgentTraceHistory(t *testing.T) {
 	if terr != nil {
 		t.Fatalf("source: %v", terr)
 	}
+	// a read that gives up while its reader starts: the reader still ends once idle
+	gaveUp, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, terr := src.Read(gaveUp, "head", nil); terr == nil || terr.Code != tracewire.Unsupported {
+		t.Fatalf("a read given up while starting: %v", terr)
+	}
+	waitFor(t, "the reader nobody waited for to end", func() bool { return liveReaders(m) == 0 })
 	h, terr := readTrace(t, src, "head", "")
 	if terr != nil || h["title"] != "trace mode: trace, llm: false" {
 		t.Fatalf("head: %v %v", terr, h["title"])
