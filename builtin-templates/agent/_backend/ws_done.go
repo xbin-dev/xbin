@@ -83,7 +83,8 @@ func (ag *Agent) wsDoneCheck(runID int64) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	n := xbin.UserNotification{User: acl.owner, Title: "Workspace agent finished", Body: "The report is ready.",
-		Link: fmt.Sprintf("#c=%d", runID), Kind: "done", CollapseID: fmt.Sprintf("needs:%d", runID)}
+		Link: fmt.Sprintf("#c=%d", runID), Kind: "done", CollapseID: fmt.Sprintf("needs:%d", runID),
+		Level: xbin.NotificationNormal} // xbind words it (D241); a done is normal (D347)
 	if err := ag.needs.send(ctx, n); err != nil {
 		log.Printf("ws done push: run %d to %s: %v", runID, acl.owner, err)
 	}

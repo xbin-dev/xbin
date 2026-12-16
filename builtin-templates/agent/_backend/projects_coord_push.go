@@ -12,12 +12,9 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
-	"time"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
@@ -97,11 +94,13 @@ func coordDigest(t *DB, p *Project, ev *ProjectEvent) {
 	}
 	_ = json.Unmarshal(ev.Body, &body)
 	text := clip(plainText(body.Text), 200)
-	n := needsPush{user: user, title: clip(p.Name, 60), link: fmt.Sprintf("#proj=%d", p.ID)}
+	// its place in the person's inbox is the project's (D347), wherever it opens
+	n := needsPush{user: user, title: clip(p.Name, 60), link: fmt.Sprintf("#proj=%d", p.ID),
+		group: fmt.Sprintf("proj=%d", p.ID), groupTitle: p.Name}
 	if k != nil {
 		n.title += " · " + clip(plainText(k.Title), 80)
 		if k.RunID != 0 {
-			n.run, n.link = k.RunID, fmt.Sprintf("#c=%d", k.RunID)
+			n.run, n.root, n.link = k.RunID, k.RunID, fmt.Sprintf("#c=%d", k.RunID)
 		}
 	}
 	switch {
@@ -121,7 +120,7 @@ func coordDigest(t *DB, p *Project, ev *ProjectEvent) {
 		if !done {
 			return
 		}
-		n.state, n.title, n.link, n.run = pushAllDone, clip(p.Name, 60), fmt.Sprintf("#proj=%d", p.ID), 0
+		n.state, n.title, n.link, n.run, n.root = pushAllDone, clip(p.Name, 60), fmt.Sprintf("#proj=%d", p.ID), 0, 0
 		n.body, n.fingerprint = fmt.Sprintf("All %d of its tasks are finished.", total), fmt.Sprintf("%d:%d", total, last)
 	default:
 		return
@@ -169,10 +168,5 @@ func sendDigest(n needsPush, collapse string) {
 	if !pu.admit(n) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := pu.send(ctx, xbin.UserNotification{User: n.user, Title: n.title, Body: n.body, Link: n.link, Kind: n.state,
-		CollapseID: collapse}); err != nil {
-		log.Printf("project push: %s to %s: %v", n.state, n.user, err)
-	}
+	pu.deliver(ag, n, collapse) // its level by its kind (autoLevel), its row in notify_log
 }

@@ -64,8 +64,17 @@ func (d *DB) setUserState(root int64, user string, f func(s *userState)) userSta
 	return s
 }
 
-// markRead: the person has seen everything up to now.
+// markRead: the person has seen everything up to now — and with it what
+// this agent notified them of about the conversation, which is then read
+// in their inbox on every device (notify_log.go).
 func (ag *Agent) markRead(root int64, user string) {
+	ag.markReadState(root, user)
+	ag.notifyRead(root, user)
+}
+
+// markReadState is markRead without the notifications: an admin viewing as
+// the person (D64) marks the conversation as before, never their inbox.
+func (ag *Agent) markReadState(root int64, user string) {
 	if user == "" {
 		return
 	}
@@ -491,7 +500,11 @@ func handleRead(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, 404, "no such run")
 		return
 	}
-	agent.markRead(rootOf(run), c.user)
+	if c.kind == whoUser && c.viewedBy == "" {
+		agent.markRead(rootOf(run), c.user) // and its notifications, read in their inbox (notify_log.go)
+	} else {
+		agent.markReadState(rootOf(run), c.user)
+	}
 	xbin.WriteJSON(w, 200, map[string]any{"readMs": time.Now().UnixMilli()})
 }
 

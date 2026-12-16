@@ -457,12 +457,14 @@ func askHost(tr *DB, root int64, joined string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		title := "A conversation using your private resources is paused"
+		title, group := "A conversation using your private resources is paused", "Hosted conversation"
 		if run, err := tr.getRun(root); err == nil && run.Title != "" {
-			title = "“" + clip(run.Title, 80) + "” is paused"
+			title, group = "“"+clip(run.Title, 80)+"” is paused", run.Title
 		}
+		// normal and not waiting (D347): nothing here takes it back — the host answers on the conversation itself
 		if err := p.send(ctx, xbin.UserNotification{User: runUser, Title: title, Link: fmt.Sprintf("#c=%d", root), Kind: "hosted",
-			Body: joined + " can now read it. Confirm to let the agent keep using your private resources there, or decline.", CollapseID: fmt.Sprintf("hosted:%d", root)}); err != nil {
+			Body: joined + " can now read it. Confirm to let the agent keep using your private resources there, or decline.", CollapseID: fmt.Sprintf("hosted:%d", root),
+			Level: xbin.NotificationNormal, Group: fmt.Sprintf("c=%d", root), GroupTitle: clip(group, 100)}); err != nil {
 			logf("hosted conversation #%d: telling %s: %v", root, runUser, err)
 		}
 	}()

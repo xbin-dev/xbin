@@ -31,14 +31,17 @@ func hostedToolRefused(run *Run, name string) error {
 	return fmt.Errorf("%s is not available in a non-secure (hosted) conversation: it would keep state outside it, in its host's or everyone's space", name)
 }
 
-// hostedToolSpecs drops what a hosted run lacks from its tool list.
+// hostedToolSpecs drops what a hosted run lacks from its tool list — and
+// notify_user: its audience reaches past its host, and the host is told
+// what the conversation needs of them already (askHost); toolNotify
+// refuses it there too.
 func hostedToolSpecs(run *Run, specs []toolSpec) []toolSpec {
 	if run == nil || !hostedID(run.ID) {
 		return specs
 	}
 	kept := specs[:0:0]
 	for _, s := range specs {
-		if !hostedToolsets[toolsetOf(s.Function.Name)] {
+		if !hostedToolsets[toolsetOf(s.Function.Name)] && s.Function.Name != "notify_user" {
 			kept = append(kept, s)
 		}
 	}
