@@ -317,8 +317,46 @@ ones go in the room the relay's envelope leaves (the group's title first,
 then the group, the badge, the level and the id are left out when there
 is none). Which notifications are pushed is as before, except that a row
 the sender itself asked `quiet`, or one from a source the person capped
-`quiet` or `off`, isn't. Nothing is pushed when a row changes state in this
-phase: an app catches up with the sweep (foreground, background refresh).
+`quiet` or `off`, isn't.
+
+**Handled elsewhere: `inbox.clear`.** When rows of a person's leave
+`unread` — read or dismissed on the web or another device, read or
+resolved at their source, expired, put away past the inbox's bound — xbind
+sends a **background** push (nothing shown) naming them, so a phone takes
+those notifications off without being opened:
+
+```jsonc
+{ "v": 1, "ws": "…", "kind": "inbox.clear", "title": "", "body": "", "link": "", "collapseId": "",
+  "badge": 3,                                    // counts.badge after the change
+  "inbox": {"v": 1, "ids": ["n_…", "n_…"], "seq": 120} }   // 1–24 rows; the person's seq after the change
+```
+
+- It names the rows that may have been pushed: never one the change itself
+  added, nor one that never was (the sender asked `quiet`, or the person
+  capped its source `quiet`); nothing for a row already read, nor for a
+  change that makes a row unread (a send, a restore). An expiry is seen
+  when the person's inbox is next touched (nothing walks the rows).
+- It goes only to registrations whose `kinds` list `inbox` (`POST
+  /devices/push`; the app lists it where `inbox/1` is listed) — one that
+  lists no kinds takes every alert but never this — and never to the device
+  whose own session made the change (the row's `via`, `device:<its id>`):
+  it knows. Nothing while push is off, or where the relay doesn't list
+  background pushes.
+- Per registration at most one every 30 s, with up to 24 rows: one out of
+  its window gets the change's newest 24 at once; rows that leave unread
+  inside the window go with the next push at its end, with the newest
+  `badge` and `seq`; past 24 waiting the newest 24 stay. A bulk change
+  (Mark all read, Dismiss shown) is one push, and at most one more 30 s
+  later. What waits is in xbind's memory: a restart drops it.
+
+The route that made the change answers before any of this; the push is
+best-effort — iOS rations background pushes and delivers none to an app
+the person force-quit, and a dropped one is not resent. **The sweep is the
+mechanism, this push the shortcut**: an app catches up with `GET
+/notifications?since=` whenever it runs (foreground, background refresh,
+each `notifications` event), which takes off whatever a clearing push
+didn't. Wire format and a sealed vector: native/spec/push.md §4.1, §5 in
+the repository.
 
 ## Feature detection
 

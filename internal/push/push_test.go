@@ -30,6 +30,7 @@ type fakeRelay struct {
 	got     []relayPush
 	answers []fakeAnswer      // answers to give next (then the model's)
 	block   chan struct{}     // non-nil: /v1/push waits on it
+	blockWS chan struct{}     // non-nil: GET /v1/workspace waits on it (after counting the probe)
 	regs    int               // POST /v1/workspaces calls
 	probes  int               // GET /v1/workspace calls
 	keys    map[string]string // key → workspace id
@@ -133,7 +134,11 @@ func newFakeRelay(t *testing.T) *fakeRelay {
 		}
 		ok = ok && !f.revoked[key]
 		feats := append([]string(nil), f.features...)
+		wait := f.blockWS
 		f.mu.Unlock()
+		if wait != nil {
+			<-wait
+		}
 		if !ok {
 			relayErr(w, 401, "bad_key")
 			return
