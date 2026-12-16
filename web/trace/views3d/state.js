@@ -12,7 +12,7 @@ import { readPalette } from '../gl/colors.js';
 import { createRenderer } from '../gl/renderer.js';
 import { createCamera, attachControls, cameraKey } from '../gl/camera.js';
 import { viewFrame, reducedMotion, fit2d } from './frame.js';
-import { loadIndex, loadSteps, parseRef } from './data.js';
+import { loadIndex, loadSteps, parseRef, invalidate } from './data.js';
 import { stateModel, recurrence, embed, simOf, likest, standouts, MODES } from './state-model.js';
 import { pathLayers, pathLabels, drawPath2d, drawRec, ramp, positions } from './state-draw.js';
 
@@ -83,7 +83,8 @@ export function mount(el, api) {
   F.loading(true);
   F.status('Reading the trajectory', true);
 
-  (async () => {
+  load();
+  async function load() {
     try {
       const [index, steps] = await Promise.all([loadIndex(api.source), loadSteps(api.source)]);
       if (dead) return;
@@ -109,7 +110,7 @@ export function mount(el, api) {
       F.status('');
       F.truth(`The trajectory could not be read: ${e?.body?.error || e?.message || e}`);
     }
-  })();
+  }
   api.on?.('findings', (f) => { findings = Array.isArray(f) ? f : f?.items || []; placeFindings(); paint(); });
 
   /** What stands out with no model: repeats, compactions, runs apart — beside the drawing, each a way there. */
@@ -328,7 +329,7 @@ export function mount(el, api) {
       const i = m.items.findIndex((x) => x.n === +id);
       if (i >= 0 && i !== st.sel) { st.sel = i; keepInZoom(); paint(); }
     },
-    update() {},
+    update() { invalidate(api.source); emb = null; P = null; rec = null; load(); }, // the head moved: read and build again
     destroy() { dead = true; C.stop(); ro?.disconnect(); detach?.(); renderer?.destroy(); F.destroy(); },
     testApi() {
       return {

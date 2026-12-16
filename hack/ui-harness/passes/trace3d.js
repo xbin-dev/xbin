@@ -205,6 +205,13 @@ async function trace3d() {
     await p.locator('.t3-influence').focus();
     await p.keyboard.press('ArrowUp');
     check((await stats(p, 'influence')).focus !== '', 'influence: ↑ shows one kind of node alone');
+    // the head moved: every view reads again and draws on
+    await p.evaluate(() => { for (const h of window.lab.handles.values()) h.update(); });
+    await p.waitForTimeout(1500);
+    for (const id of ['volume', 'state', 'influence']) {
+      const t = await p.locator(`.t3-${id} .t3-truth`).textContent();
+      check(!/could not be read/.test(t), `${id}: update() reads the trajectory again (${t.slice(0, 60) || 'no note'})`);
+    }
     check(!L.errors.length, `no page errors (${L.errors.join(' | ')})`);
     await L.ctx.close();
 
@@ -238,6 +245,8 @@ async function trace3d() {
     await shots(browser, gl2);
   } finally {
     await browser.close();
+    // a green --all run removes its tree: the check lines go beside the screenshots when they are kept
+    if (process.env.TRACE3D_KEEP) fs.copyFileSync(path.join(OUT, 'trace3d.txt'), path.join(process.env.TRACE3D_KEEP, 'trace3d.txt'));
   }
   done();
 }

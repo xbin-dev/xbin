@@ -15,7 +15,7 @@ import { readPalette, GROUPS } from '../gl/colors.js';
 import { createRenderer } from '../gl/renderer.js';
 import { createCamera, attachControls, cameraKey } from '../gl/camera.js';
 import { viewFrame, reducedMotion, fit2d } from './frame.js';
-import { loadIndex, loadSteps, recipes, lanesOf, parseRef } from './data.js';
+import { loadIndex, loadSteps, recipes, lanesOf, parseRef, invalidate } from './data.js';
 import { buildVolume, columnAt, partAt, markedParts } from './volume-model.js';
 import { glLayers, glLabels, worldOf, draw2d, labels2d, WORLD } from './volume-draw.js';
 import { pickSamples, coarseToFine, fmtTok, FLAG } from './lod.js';
@@ -123,7 +123,7 @@ export function mount(el, api) {
         done++;
         stats.loaded = done;
         F.status(done < order.length ? `Reading requests: ${done} of ${order.length}` : statusDone(order.length), done < order.length);
-        if (done === order.length) { rebuild(); stats.refined = performance.now() - t0; } else schedule();
+        if (done === order.length) { clearTimeout(rebuildT); rebuildT = 0; rebuild(); stats.refined = performance.now() - t0; } else schedule(); // the last read draws now, and nothing after it
       }, (e) => { if (!dead && g === gen) { done++; F.truth(`A request could not be read: ${e?.body?.error || e?.message}`); } });
     }
     truthNotes(order.length);
@@ -359,10 +359,12 @@ export function mount(el, api) {
     },
     update() {
       // the head moved: read the index again and keep what was read
-      import('./data.js').then((d) => { d.invalidate(api.source); index = null; return loadIndex(api.source); }).then((ix) => {
+      invalidate(api.source);
+      loadIndex(api.source).then((ix) => {
         if (dead) return;
         index = ix; lanes = lanesOf(ix);
         if (lanes.has(st.run)) { lane = lanes.get(st.run); rebuild(); loadLane(++gen); }
+        loadSteps(api.source).then((s2) => { if (!dead) { steps = s2; rebuild(); } }).catch(() => {});
       }).catch(fail);
     },
     destroy() {

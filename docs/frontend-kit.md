@@ -777,8 +777,8 @@ selection of the other views (`api.select`). The 2D drawing is the default
 under `prefers-reduced-motion` and where there is no WebGL2. Keys: ←/→ move
 along the calls, ↑/↓ the layer (a part group, what "alike" means, a kind
 of node), `[` `]` the previous or next change, Shift+arrows turn the
-camera, Ctrl+arrows pan, `+` `−` zoom, `0` resets, `V` switches the
-drawing, Enter selects, Escape clears.
+camera (and pan a 2D drawing), Ctrl+arrows pan the camera, `+` `−` zoom,
+`0` resets, `V` switches the drawing, Enter selects, Escape clears.
 
 ### The renderer: `/vendor/trace/gl/`
 

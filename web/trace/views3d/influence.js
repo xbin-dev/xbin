@@ -15,7 +15,7 @@ import { createRenderer, packer } from '../gl/renderer.js';
 import { createCamera, attachControls, cameraKey } from '../gl/camera.js';
 import { PART_GROUP } from '../model/shapes.js';
 import { viewFrame, reducedMotion, fit2d } from './frame.js';
-import { loadIndex, loadSteps, loadAnalyses, recipes, lanesOf, parseRef } from './data.js';
+import { loadIndex, loadSteps, loadAnalyses, recipes, lanesOf, parseRef, invalidate } from './data.js';
 import { buildInfluence, COLUMN } from './influence-model.js';
 import { forceLayout } from './force.js';
 
@@ -65,7 +65,8 @@ export function mount(el, api) {
   F.loading(true);
   F.status('Reading the analyses and the prompt', true);
 
-  (async () => {
+  load();
+  async function load() {
     try {
       const [index, steps, analyses] = await Promise.all([loadIndex(api.source), loadSteps(api.source), loadAnalyses(api.source)]);
       if (dead) return;
@@ -113,7 +114,7 @@ export function mount(el, api) {
       F.status('');
       F.truth(`The trajectory could not be read: ${e?.body?.error || e?.message || e}`);
     }
-  })();
+  }
 
   function citesOf(an) {
     return [...(an.overview?.decisions || []), ...(an.overview?.problems || []), ...(an.answer?.claims || [])].flatMap((x) => x.cites || []);
@@ -317,7 +318,7 @@ export function mount(el, api) {
       else if (kind === 'call') i = G.nodes.findIndex((x) => (x.type === 'E' && x.call === +id) || (x.type === 'A' && x.calls.includes(+id)));
       if (i >= 0 && i !== st.sel) { st.sel = i; paint(); }
     },
-    update() {},
+    update() { invalidate(api.source); parts = new Map(); load(); }, // the head moved (a new analysis, new calls): read and build again
     destroy() { dead = true; ro?.disconnect(); detach?.(); renderer?.destroy(); F.destroy(); },
     testApi() {
       return {
