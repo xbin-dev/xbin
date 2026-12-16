@@ -109,6 +109,7 @@ var routeClasses = map[string]RouteClass{
 	"DELETE /vault/{rest...}": DeploymentScoped,
 	"GET /tile-report":        DeploymentScoped,
 	"POST /tile-report":       DeploymentScoped,
+	"POST /tile-changed":      DeploymentScoped, // a non-primary deployment's change names it, for its audience (D349)
 	"GET /logs":               DeploymentScoped,
 	"GET /tile-status":        DeploymentScoped,
 	"GET /prefs":              DeploymentScoped,
@@ -437,6 +438,7 @@ var routeClasses = map[string]RouteClass{
 	"GET /homes":                Neutral, // people's homes: no tile, no deployment (D254)
 	"GET /term-net":             Neutral,
 	"GET /native-runtime":       Neutral,
+	"GET /native/packs":         Neutral, // each tile answered as its /c/ plane answers the caller (D349)
 	"GET /chrome":               Neutral,
 	"GET /agent-levels":         Neutral,
 	"GET /branding":             Neutral,

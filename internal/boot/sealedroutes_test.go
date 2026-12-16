@@ -197,7 +197,7 @@ func TestSealedRouteAnswers(t *testing.T) {
 		const viewer = "its page reaches its own backend only"
 		for _, c := range []struct{ method, path string }{
 			{"GET", "/api/xbin/kv/" + probeRes + "/k"}, {"PUT", "/api/xbin/kv/" + probeRes + "/k"},
-			{"POST", "/api/xbin/bus/publish"}, {"PUT", "/api/xbin/cron/jobs"}, {"POST", "/api/xbin/tile-report"},
+			{"POST", "/api/xbin/bus/publish"}, {"PUT", "/api/xbin/cron/jobs"}, {"POST", "/api/xbin/tile-report"}, {"POST", "/api/xbin/tile-changed"},
 			{"GET", "/api/xbin/components"}, {"GET", "/api/xbin/users"}, {"GET", "/api/xbin/llm/v1/models"},
 			{"GET", "/api/apps/plain/x"}, {"GET", "/api/xbin/probe/../kv/" + probeRes + "/k"}, {"GET", "/c/apps/plain/index.html"},
 		} {
@@ -614,6 +614,28 @@ func TestSealedRouteAnswers(t *testing.T) {
 			code, body = api("PUT", "/agent/signins/home", map[string]any{"tile": probePath, "choice": "fresh"}, as...)
 			if code < 400 || strings.Contains(body, `"mode"`) {
 				t.Errorf("PUT /agent/signins/home on a system component: %d %s", code, body)
+			}
+		}
+	})
+
+	t.Run("native packs as the plane answers", func(t *testing.T) {
+		// several tiles' native packs (D349): each answered exactly as the
+		// /c/ plane answers ?native=pack for the caller — a system
+		// component like any tile, never more than its documents give
+		on("GET /native/packs")
+		for _, as := range [][]string{nil, {reader}, {nobody}} {
+			code, body := api("GET", "/native/packs?tiles="+probePath+",apps/plain", nil, as...)
+			var out struct{ Packs, Errors map[string]any }
+			if code != 200 || json.Unmarshal([]byte(body), &out) != nil {
+				t.Errorf("GET /native/packs as %v: %d %s", as, code, body)
+				continue
+			}
+			for _, tile := range []string{probePath, "apps/plain"} {
+				plane, _ := d.do("GET", "/c/"+tile+"/?native=pack", nil, as...)
+				_, inPacks := out.Packs[tile]
+				if (plane == 200) != inPacks {
+					t.Errorf("GET /native/packs as %v for %s: in packs %v, the plane answers %d (%s)", as, tile, inPacks, plane, body)
+				}
 			}
 		}
 	})

@@ -15,7 +15,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
-// Plane serves /tile-report, /prefs and /logs.
+// Plane serves /tile-report, /tile-changed, /prefs and /logs.
 type Plane struct {
 	Root         string                    // the workspace root: data/prefs, .xbin/log
 	Hub          *events.Hub               // status events out, build-start events in
@@ -55,6 +55,8 @@ type Plane struct {
 
 	prefsMu    sync.Mutex
 	prefsLocks map[string]*sync.Mutex // bucket file → its read-modify-write lock
+
+	changed changedLimiter // POST /tile-changed's rate windows (changed.go)
 }
 
 // Register mounts the plane's routes and starts the status watcher.
@@ -63,6 +65,7 @@ func (o *Plane) Register(srv *server.Server) {
 	o.registerStatus(srv)
 	o.registerPrefs(srv)
 	o.registerLogs(srv)
+	o.registerChanged(srv)
 }
 
 // primary names tile's primary deployment.

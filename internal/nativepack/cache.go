@@ -117,6 +117,10 @@ func (c *Cache) Peek(k Key) (string, bool) {
 func (c *Cache) Invalidate(tile string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.invalidateLocked(tile)
+}
+
+func (c *Cache) invalidateLocked(tile string) {
 	c.gen[tile]++
 	for k, el := range c.entries {
 		if k.Tile == tile {
@@ -134,4 +138,39 @@ func (c *Cache) InvalidateAll() {
 	c.epoch++
 	c.entries = map[ckey]*list.Element{}
 	c.lru.Init()
+}
+
+// Heal is a by-hash request's report that the tile file rel now hashes to
+// actual: a cached pack of tile that still lists another hash for it was
+// built before a save the watcher never reported, and is dropped. A pack
+// that lists actual (a client asking for an old hash) is right and stays,
+// so no request can make xbind rebuild a pack that is current.
+func (c *Cache) Heal(tile, rel, actual string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k, el := range c.entries {
+		if k.Tile != tile {
+			continue
+		}
+		if f, ok := el.Value.(*centry).m.Files[rel]; ok && f.H != actual {
+			c.invalidateLocked(tile)
+			return
+		}
+	}
+}
+
+// HealVendor is Heal for /vendor/<name>: any pack listing another hash for
+// it drops every pack (only `make dev` changes /vendor/ under a running
+// xbind).
+func (c *Cache) HealVendor(name, actual string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, el := range c.entries {
+		if f, ok := el.Value.(*centry).m.Vendor["/vendor/"+name]; ok && f.H != actual {
+			c.epoch++
+			c.entries = map[ckey]*list.Element{}
+			c.lru.Init()
+			return
+		}
+	}
 }

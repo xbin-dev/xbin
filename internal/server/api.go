@@ -181,6 +181,10 @@ type componentInfo struct {
 	// (docs/elements.md §Native app UI): the xbin app opens such a tile from
 	// its runtime document, /c/<path>/?native=1.
 	Native *nativeInfo `json:"native,omitempty"`
+	// Mobile is the usable part of the tile's "mobile" key (D348): its card
+	// entry, proposed card size, inner screens and pack files, and what
+	// was left out (problem). Absent when the manifest has none.
+	Mobile *registry.MobileInfo `json:"mobile,omitempty"`
 	// Origin is the tile's own origin under --tile-assets=origins
 	// (tileorigin.go): bx-frame loads the tile there, sandboxed WITH
 	// allow-same-origin and without credentialless. Absent in other modes
@@ -252,7 +256,10 @@ func (s *Server) apiComponents(w http.ResponseWriter, r *http.Request) {
 			HasIndex: c.HasIndex, Template: c.IsTemplate(), Sealed: c.Sealed,
 			Deps: c.Manifest.Deps, ManifestErr: c.ManifestErr,
 			Chrome: s.trustedChrome(c.Path, c), ChromeRequested: s.chromeRequested(c),
-			Native: s.nativeOf(c),
+			Native: s.nativeOf(c), Mobile: c.Mobile,
+		}
+		if ci.Native != nil {
+			ci.Native.Pack = s.peekPack(r, c) // only when computed already: listing never builds a pack (D349)
 		}
 		ci.Owner = s.policy().OwnerOf(c.Path)
 		if a, asked := s.agentLevelOf(c); a != registry.AgentFull || asked != "" {
@@ -303,7 +310,10 @@ func (s *Server) apiComponent(w http.ResponseWriter, r *http.Request) {
 		Title: c.Manifest.DisplayTitle(), Icon: c.Manifest.DisplayIcon(),
 		HasIndex: c.HasIndex, Deps: c.Manifest.Deps, ManifestErr: c.ManifestErr, Sealed: c.Sealed,
 		Chrome: s.trustedChrome(c.Path, c), ChromeRequested: s.chromeRequested(c),
-		Native: s.nativeOf(c),
+		Native: s.nativeOf(c), Mobile: c.Mobile,
+	}
+	if ci.Native != nil {
+		ci.Native.Pack = s.peekPack(r, c)
 	}
 	if a, asked := s.agentLevelOf(c); a != registry.AgentFull || asked != "" {
 		ci.Agent, ci.AgentRequested = a, asked

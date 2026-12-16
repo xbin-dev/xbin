@@ -209,7 +209,7 @@ func (s *Server) serveStrictStatic(w http.ResponseWriter, r *http.Request, clean
 		http.ServeContent(w, r, name, fi.ModTime(), f) // a document: no-store
 		return
 	}
-	serveTileFile(w, r, name, fi, f, tileOriginOf(r) == "") // revalidated on the workspace's origin (D299); a tile's own origin keeps nothing
+	s.serveCodeFile(w, r, owner, name, name, fi, f, tileOriginOf(r) == "") // revalidated on the workspace's origin (D299); a tile's own origin keeps nothing; by hash with ?h= (D349)
 }
 
 // assetGate applies the strict mode's rules for one /c/ response and reports
@@ -335,7 +335,7 @@ func (s *Server) serveAssetToken(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "sandbox")
 	h.Set("Referrer-Policy", "no-referrer")
-	serveTileFile(w, r, cleaned, fi, f, false) // never a document here; no-store: the token in the path makes every load a new address (D299)
+	s.serveCodeFile(w, r, owner, cleaned, cleaned, fi, f, false) // never a document here; no-store: the token in the path makes every load a new address (D299); by hash with ?h= (D349)
 }
 
 // assetHead is the strict modes' addition to the D4 injection, placed

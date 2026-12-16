@@ -248,6 +248,7 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /tile-status":                 PartitionScoped,
 	"GET /tile-report":                 PartitionScoped, // stored per partition; its status event reaches that person only
 	"POST /tile-report":                PartitionScoped,
+	"POST /tile-changed":               PartitionScoped, // its event reaches that person only (D349)
 	"GET /frame-token":                 PartitionScoped, // the token names the person; the partition follows
 	"POST /path-tickets":               PartitionScoped,
 	"POST /notify":                     PartitionScoped,
@@ -634,6 +635,7 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /homes":                PartitionNeutral,
 	"GET /term-net":             PartitionNeutral,
 	"GET /native-runtime":       PartitionNeutral,
+	"GET /native/packs":         PartitionNeutral, // code: a partition's is its tile's (D349)
 	"GET /chrome":               PartitionNeutral,
 	"GET /agent-levels":         PartitionNeutral,
 	"GET /branding":             PartitionNeutral,

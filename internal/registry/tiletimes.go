@@ -12,10 +12,15 @@ import (
 	"time"
 )
 
-// savedTimes is the last save the watcher saw in each tile.
+// savedTimes is the last save the watcher saw in each tile, and each
+// tile's save generation.
 type savedTimes struct {
 	mu sync.Mutex
 	at map[string]time.Time
+	// gen is the registry-wide count of noted batches when a tile was last
+	// in one (SaveGen): never pruned, never reused for another save.
+	gen   map[string]uint64
+	count uint64
 }
 
 // NoteSaved records that files of the tiles at paths were saved, the last
@@ -23,12 +28,22 @@ type savedTimes struct {
 // gone keeps its entry until the table holds more than twice as many as
 // there are tiles; then the gone ones are dropped.
 func (r *Registry) NoteSaved(paths []string, at time.Time) {
-	if len(paths) == 0 || at.IsZero() {
+	if len(paths) == 0 {
 		return
 	}
 	s := &r.saved
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.gen == nil {
+		s.gen = map[string]uint64{}
+	}
+	s.count++
+	for _, p := range paths {
+		s.gen[p] = s.count
+	}
+	if at.IsZero() {
+		return
+	}
 	if s.at == nil {
 		s.at = map[string]time.Time{}
 	}
@@ -62,4 +77,15 @@ func (r *Registry) LastChanged(c *Component) time.Time {
 	}
 	s.mu.Unlock()
 	return t
+}
+
+// SaveGen is tile's save generation: it changes whenever the watcher's
+// save path notes a batch holding the tile (NoteSaved), so whatever is
+// computed from a tile's files and kept under it (a native pack, D349)
+// is computed again after a save without anything walking the tile.
+func (r *Registry) SaveGen(tile string) uint64 {
+	s := &r.saved
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gen[tile]
 }

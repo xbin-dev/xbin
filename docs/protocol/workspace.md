@@ -373,4 +373,19 @@ PUT    /defaults                  admin/xbin:users. each present key
                                    replaces that setting wholesale (absent
                                    = untouched); default orgs must exist.
                                    → the resulting defaults
+GET    /native/packs?tiles=<a>,<b>,<tile>+<deployment>
+                                   authenticated; 1–64 tiles. {packs:
+                                   {<tile>: <sha256>}, errors: {<tile>:
+                                   {status, error}}} — the current native
+                                   pack (D349, docs/native.md §Packs) of
+                                   each tile, answered exactly as GET
+                                   /c/<tile>/?native=pack would answer the
+                                   caller (the same gates; <tile>+<name>: that
+                                   deployment's, under a deployment URL's
+                                   gate): one request for a whole screen of
+                                   the xbin app. A tile without a native
+                                   entry, or one the caller can't read, is an
+                                   error with the plane's status. Computes a
+                                   pack only when none is computed for the
+                                   tile's current code
 ```

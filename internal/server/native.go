@@ -29,6 +29,9 @@ const AppClientHeader = "X-XBin-Client"
 // app UI.
 type nativeInfo struct {
 	Entry string `json:"entry"` // tile-relative module path, e.g. "native.js"
+	// Pack is the hash of the tile's current pack (D349) when xbind has it
+	// computed already — /components never computes one; absent otherwise.
+	Pack string `json:"pack,omitempty"`
 }
 
 // nativeOf reports a component's native UI entry, nil when it has none.
@@ -47,7 +50,7 @@ func nativeRuntimeRequest(r *http.Request) bool {
 	return (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Query().Get("native") == "1"
 }
 
-// serveNativeRoute handles a ?native=1 request on the /c/ plane, already
+// serveNativeRoute handles a ?native=1 (or ?native=pack) request on the /c/ plane, already
 // authorized exactly like the tile's index.html. It reports false for
 // requests that are not for a runtime document (a file URL with the query
 // is served as usual).
@@ -95,8 +98,19 @@ func (s *Server) serveNativeFor(w http.ResponseWriter, r *http.Request, comp *re
 		http.Error(w, why, http.StatusNotFound)
 		return true
 	}
-	doc := nativeRuntimeDoc(comp.Path, s.headInjection(r, comp, comp.Path, nil), ni.Entry, r.URL.Query().Get("preview") == "1")
+	if nativePackRequest(r) { // the pack manifest (nativepack.go, D349): gated as the document
+		s.servePackManifest(w, r, comp)
+		return true
+	}
+	screen := ""
+	if comp.Mobile != nil {
+		screen = comp.Mobile.Screen
+	}
+	doc := nativeRuntimeDoc(comp.Path, s.headInjection(r, comp, comp.Path, nil), ni.Entry, screen, r.URL.Query().Get("preview") == "1")
 	s.documentHeaders(w, r, comp.Path, comp)
+	if m, err := s.nativePack(r, comp); err == nil && m != nil {
+		w.Header().Set(NativePackHeader, m.Pack) // what is current: the app answers the document's module loads from it
+	}
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write([]byte(doc))
@@ -112,8 +126,12 @@ func (s *Server) serveNativeFor(w http.ResponseWriter, r *http.Request, comp *re
 // directory. With preview, the
 // reference renderer's host (/vendor/xb/preview-host.js — optional: a
 // missing one is logged, not fatal) loads before the entry so a browser
-// can draw what the app would.
-func nativeRuntimeDoc(compPath, inject, entry string, preview bool) string {
+// can draw what the app would. A tile whose "mobile" key names a card
+// entry (screen, D348) gets it as boot's second argument, {screen:
+// "./<card>"}: a runtime the app opened for a card boots that first and
+// imports the full entry when the tile is opened; a tile without one gets
+// the document it always had, byte for byte.
+func nativeRuntimeDoc(compPath, inject, entry, screen string, preview bool) string {
 	var b strings.Builder
 	b.WriteString("<!doctype html>\n<html><head>\n<meta charset=\"utf-8\">\n")
 	b.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
@@ -131,6 +149,11 @@ func nativeRuntimeDoc(compPath, inject, entry string, preview bool) string {
 	// boot, not a bare import: an entry that fails to parse or throws while
 	// loading reports {op:"error", kind:"module"} — the app falls back to the
 	// web page at once instead of waiting out its first-tree timeout.
+	if screen != "" {
+		card, _ := json.Marshal(map[string]string{"screen": "./" + screen})
+		fmt.Fprintf(&b, "await boot(%s, %s);\n</script>\n</head><body></body></html>\n", spec, card)
+		return b.String()
+	}
 	fmt.Fprintf(&b, "await boot(%s);\n</script>\n</head><body></body></html>\n", spec)
 	return b.String()
 }
@@ -178,6 +201,7 @@ func (s *Server) NativeRuntime() int {
 func (s *Server) registerNativeAPI() {
 	s.RegisterAPI("GET /native-runtime", s.apiNativeRuntimeGet)
 	s.RegisterAPI("PUT /native-runtime", s.apiNativeRuntimePut)
+	s.RegisterAPI("GET /native/packs", s.apiNativePacks) // nativepack.go (D349)
 }
 
 func (s *Server) nativeRuntimeView() map[string]any {

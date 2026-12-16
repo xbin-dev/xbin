@@ -206,7 +206,7 @@ func (s *Server) serveCode(w http.ResponseWriter, r *http.Request, cleaned, owne
 		http.ServeContent(w, r, path.Base(name), fi.ModTime(), f) // a document: no-store
 		return
 	}
-	serveTileFile(w, r, path.Base(name), fi, f, tileOriginOf(r) == "") // revalidated on the workspace's origin (D299)
+	s.serveCodeFile(w, r, owner, name, path.Base(name), fi, f, tileOriginOf(r) == "") // revalidated on the workspace's origin (D299); by hash with ?h= (D349)
 }
 
 // openAssetFile is the asset-token plane's opener (tokens mode): openStrict
@@ -691,7 +691,7 @@ func (s *Server) serveQualified(w http.ResponseWriter, r *http.Request, cleaned 
 		comp = v
 	}
 	r = r.WithContext(context.WithValue(r.Context(), servedKey{}, &served{tile: owner, dep: q.dep, primary: q.primary}))
-	if nativeRuntimeRequest(r) && s.serveNativeFor(w, r, comp, q.rest == "") {
+	if (nativeRuntimeRequest(r) || nativePackRequest(r)) && s.serveNativeFor(w, r, comp, q.rest == "") {
 		return true
 	}
 	open := s.openLegacyAs(r, owner)

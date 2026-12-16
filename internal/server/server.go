@@ -27,6 +27,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/harness"
 	"github.com/xbin-dev/xbin/internal/httpgz"
 	"github.com/xbin-dev/xbin/internal/mcpclient"
+	"github.com/xbin-dev/xbin/internal/nativepack"
 	"github.com/xbin-dev/xbin/internal/preview"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/signins"
@@ -45,10 +46,12 @@ type Server struct {
 	// AppTunnel is the xbin app's iroh tunnel (tunnelgate.go, D204); nil: none.
 	AppTunnel AppTunnel
 
-	WebFS      fs.FS    // core elements + vendored deps, served at /vendor/
-	vendorSums sync.Map // WebFS path → its content hash (vendor.go: the ETag, a font's version)
-	DocsFS     fs.FS    // builder docs, served at /docs/
-	Version    string   // the running xbind build id (commit/describe), for /status
+	WebFS      fs.FS             // core elements + vendored deps, served at /vendor/
+	vendorSums sync.Map          // WebFS path → its content hash (vendor.go: the ETag, a font's version)
+	packs      *nativepack.Cache // native packs (nativepack.go, D349): computed on request, never at boot
+	packsOnce  sync.Once
+	DocsFS     fs.FS  // builder docs, served at /docs/
+	Version    string // the running xbind build id (commit/describe), for /status
 	// Brand is the workspace's title + icon (D76, branding.go): what an admin
 	// set from the admin tile, shown by the shell and the sign-in pages. nil
 	// (tests) = xbin's own.
