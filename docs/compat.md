@@ -1149,8 +1149,18 @@ What existing senders and apps see:
   chip: the inbox is on `/xbin/inbox`, xbind's own page, which needs no
   scaffold — the list, its filters, History and Restore, a row opening
   its place in the workspace by link (`/?tile=…&at=…`, `&session=…`,
-  `/xbin/agent?request=…`). Nothing an old shell does changes: no route,
-  prefs key or alert it reads is different. The event type
+  `&job=…`, `/xbin/agent?request=…`, `/xbin/agent#c=…`). Its person
+  learns of the page through one alert, as the workspace agent's page was
+  introduced (D232): `GET /alerts` carries kind `inbox-page` for them —
+  their own session, the shell they drive — while an important row is
+  unread or a row waits for them, its words naming `/xbin/inbox`, its
+  `dismiss` `/notifications/page/dismiss`. Every shell back to before the
+  baseline shows an alert's text and posts its `dismiss` route, so an old
+  shell shows it with the code it has; Dismiss ends it for that person for
+  good, and so does opening `/xbin/inbox` (the page posts the same route).
+  xbind can't tell a shell with the chip from one without — a workspace's
+  shell is its own copy — so a current shell leaves alerts of this kind
+  out (`shell/shell-inbox.js` `shownAlert`). The event type
   `notifications` is new; clients ignore what they don't know. A shell
   with the settings window (D341) gets xbind's Notifications rows in its
   Notifications section, above its own Dismissed row (the window joins

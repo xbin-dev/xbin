@@ -37,6 +37,7 @@ POST   /notifications/read              a person, their own. {ids} | {source?, t
 POST   /notifications/dismiss           a person, their own. the same selector → {changed, counts, seq}
 POST   /notifications/restore           a person, their own. the same selector (history rows) → {changed, counts, seq}
 POST   /notifications/<id>/read         a person, their own. they opened it → {row, counts, seq}; 404 not theirs
+POST   /notifications/page/dismiss      the person, or the shell they drive. the alert naming /xbin/inbox ends for them, for good → {ok: true}
 GET    /notifications/prefs             a person, their own. → {sources, quietHours?, phoneQuiet?, caps, known}
 PUT    /notifications/prefs             a person, their own. {sources?, quietHours?, phoneQuiet?} (replaces) → as GET
 POST   /notify/resolve                  element: a tile (its backend; a frontend, terminal or person's partition for its own person). {ref | refs, user?, state?: resolved|read} → {ok: true}
@@ -153,9 +154,26 @@ already understand every form:
 |---|---|---|
 | `c/<tile>/` `c/<tile>/#<frag>` `c/<tile>/<path>?…` | `?tile=<tile>&at=<frag>` | `xbin://<ws>/c/<tile>#<frag>` |
 | `agent/<session>` | `?tile=<row.tile>&session=<session>` (the row's `tile` is the session's) | `xbin://<ws>/agent/<session>` |
-| `xbin/agent#r=<id>` (`#cs=`, `#c=`, `#needs`) | the workspace agent's dock, or `/xbin/agent#…` | `xbin://<ws>/xbin/agent#…` |
-| `xbin/partitions` | `/xbin/partitions` | `xbin://<ws>/xbin/partitions` |
+| `xbin/agent#r=<id>` (`#cs=`, `#needs`) | the workspace agent's dock on the request, the change set or Needs you; else `/xbin/agent#…` | `xbin://<ws>/xbin/agent#…` |
+| `xbin/agent#c=<conversation>` | the dock on that conversation — opened, the agent's page told once its frame has loaded (`xbin:agent-conversation`, [delegation.md](/docs/protocol/delegation.md) §The chrome); else `/xbin/agent#c=<conversation>`, which does the same | `xbin://<ws>/xbin/agent#c=…`: the native view's address `c=<id>` |
+| `xbin/partitions` | `/xbin/partitions`, at the card of the row's `tile` when it names one (`#tile=<tile>`) | `xbin://<ws>/xbin/partitions` |
 | `agent-jobs/<job>` | `?tile=<row.tile>&job=<job>`: the tile's window on Scheduled, the job open (a request taken on landing, like `session`) | not yet: the app opens the workspace |
+
+Every form lands on its exact place — `xbin/partitions` with the row's
+`tile` at that tile's card (`/xbin/partitions#tile=<tile>`) — but one: a
+link with a path inside the tile (`c/<tile>/<path>?…#<frag>`) lands on the
+tile at the fragment alone (the shell's link carries a place in a tile as
+its fragment).
+
+**A shell without the chip.** A workspace keeps its own copy of the shell,
+so one from before the inbox's chip has none. Its person learns of
+`/xbin/inbox` through one alert: `GET /alerts` carries kind `inbox-page`
+(warn) for them — their own session, the shell they drive — while an
+important row of theirs is unread or a row waits for them (`counts.important`
+or `counts.needs`), its words naming `/xbin/inbox`, its `dismiss` the
+route above. Posting it — the alert's Dismiss, or `/xbin/inbox` itself as
+it loads — ends it for that person for good. A shell with the chip leaves
+the kind out (xbind can't tell the two apart).
 
 **Watching.** An agent turn that ends while its person watches is born
 `read` (`via` watch): watching is what xbind can know — one of the person's
@@ -166,7 +184,9 @@ carries all of the person's sessions, so a page showing a session marks its
 rows read itself: `POST /notifications/read {group: "agent/<session>"}`.
 xbind's web chrome does (docs/elements.md §The notification inbox): the
 Agent tab while a transcript is on screen (`{source: "xbin", group:
-"agent/<session>"}`), the workspace agent's dock while open (`{source:
+"agent/<session>"}`, and `{source: <tile>, group: "agent/<session>"}` for
+what the session sent through the door's `notify_user`), the workspace
+agent's dock while open (`{source:
 "wsagent"}`), a tile's Scheduled tab (`{source: "xbin", tile, group:
 "agent-jobs/<job>"}`) and `/xbin/partitions` (`{source: "xbin", group:
 "xbin/partitions"}`) — by `ids` where the page holds the rows, which also
