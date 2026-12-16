@@ -4,6 +4,8 @@ package acp
 // frames daemon ⇄ host (_xbin/*), which never reach an agent.
 
 import (
+	"encoding/json"
+
 	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
 
@@ -49,7 +51,28 @@ const (
 	MXbinHello  = "_xbin/hello"
 	MXbinLog    = "_xbin/log"
 	MXbinAttach = "_xbin/attach" // a prompt's file, dropped inside the sandbox by the host (a request)
+	// host → daemon (door.go, D343): one MCP call the session's agent made
+	// on xbind's server (`bx __agent-mcp`), a request of the host's own;
+	// and, a notification, that such a call's caller went away
+	MXbinMCP       = "_xbin/mcp"
+	MXbinMCPCancel = "_xbin/mcp-cancel"
 )
+
+// MCPParams is an _xbin/mcp request: the MCP method — one of initialize,
+// tools/list, tools/call — and its params, as the agent sent them. The
+// daemon answers with the MCP result, or a JSON-RPC error; it judges the
+// call as the session the frame arrived on, never by anything in it.
+type MCPParams struct {
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params,omitempty"`
+}
+
+// MCPCancelParams names the _xbin/mcp request (its id) whose caller is
+// gone: the MCP client's connection closed, or the host's time for the
+// call ran out. The daemon cancels what runs for it.
+type MCPCancelParams struct {
+	ID json.RawMessage `json:"id"`
+}
 
 type (
 	InitializeParams        = sdkacp.InitializeParams
@@ -100,6 +123,7 @@ type (
 	ExitStatus              = sdkacp.ExitStatus
 	TermOutputResult        = sdkacp.TermOutputResult
 	PermissionOption        = sdkacp.PermissionOption
+	MCPServer               = sdkacp.MCPServer
 )
 
 // xbin's daemon → host first frame: what to run.
@@ -126,6 +150,11 @@ type SpawnParams struct {
 	// reports whether the session's $HOME holds one (HelloParams.HomeLogin),
 	// so the session can say it runs on the tile's own login.
 	LoginFiles []string `json:"loginFiles,omitempty"`
+	// MCPSock is where the host listens for the session's MCP server (`bx
+	// __agent-mcp --sock <it>`, D343): a unix socket in a directory of its
+	// own, 0700 — under the sandbox's private /tmp, or one the daemon made
+	// (isolation off: it removes it with the session). "" = no door.
+	MCPSock string `json:"mcpSock,omitempty"`
 }
 
 // SpawnSignin is a saved sign-in for one agent session. Its Env line holds
