@@ -52,7 +52,7 @@ func callTool(t *testing.T, reg *agenttools.Registry, s agenttools.Session, name
 func TestDoorTools(t *testing.T) {
 	r := newRig(t)
 	reg := agenttools.New("test")
-	Register(reg, func() *Service { return r.s })
+	Register(reg, func() *Service { return r.s }, r.serve) // the job routes, served as the session's principal (as server.ServeAPIAs)
 	tok := func() (auth.Principal, bool) { return aliceTerminal, true }
 	ses := agenttools.Session{ID: "s7", Tile: "apps/cal", Person: "alice", Provider: "xbin", API: true, Principal: tok}
 	sched := []string{"schedule_propose", "schedule_list", "schedule_remove"}
@@ -76,7 +76,7 @@ func TestDoorTools(t *testing.T) {
 		}
 	}
 	raw, _ := reg.Serve(context.Background(), ses, "initialize", nil)
-	if !strings.Contains(string(raw), "You can only PROPOSE one") {
+	if !strings.Contains(string(raw), "you can only propose one") || !strings.Contains(string(raw), "The person enables it themselves") {
 		t.Fatalf("instructions: %s", raw)
 	}
 

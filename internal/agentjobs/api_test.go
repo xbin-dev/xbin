@@ -34,12 +34,8 @@ var (
 	scheduled     = auth.Principal{UserID: "alice", User: aliceSession.User, Via: auth.ViaScheduled}
 )
 
-func (r *rig) call(p auth.Principal, method, path string, body any) (int, map[string]any) {
-	r.t.Helper()
-	var b []byte
-	if body != nil {
-		b, _ = json.Marshal(body)
-	}
+// mux is the job routes as the API mounts them (under /agent/jobs).
+func (r *rig) mux() *http.ServeMux {
 	mux := http.NewServeMux()
 	for pat, h := range map[string]http.HandlerFunc{
 		"GET /agent/jobs": r.s.APIList, "POST /agent/jobs": r.s.APICreate, "GET /agent/jobs/{id}": r.s.APIGet,
@@ -47,7 +43,23 @@ func (r *rig) call(p auth.Principal, method, path string, body any) (int, map[st
 		"POST /agent/jobs/{id}/off": r.s.APIOff, "POST /agent/jobs/{id}/run": r.s.APIRun,
 	} {
 		mux.HandleFunc(pat, h)
+		mux.HandleFunc(strings.Replace(pat, " /", " /api/xbin/", 1), h) // (as ServeAPIAs hands them on: the door's tools)
 	}
+	return mux
+}
+
+// serve is server.ServeAPIAs for the door's tools: the route as p.
+func (r *rig) serve(w http.ResponseWriter, req *http.Request, p auth.Principal) {
+	r.mux().ServeHTTP(w, req.WithContext(auth.WithPrincipal(req.Context(), p)))
+}
+
+func (r *rig) call(p auth.Principal, method, path string, body any) (int, map[string]any) {
+	r.t.Helper()
+	var b []byte
+	if body != nil {
+		b, _ = json.Marshal(body)
+	}
+	mux := r.mux()
 	req := httptest.NewRequest(method, path, bytes.NewReader(b))
 	req = req.WithContext(auth.WithPrincipal(req.Context(), p))
 	rec := httptest.NewRecorder()

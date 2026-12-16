@@ -131,7 +131,7 @@ func (s *Service) APICreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Tile = strings.Trim(b.Tile, "/")
-	by := ByPerson
+	by, in := ByPerson, ""
 	switch {
 	case c.tile != "": // a terminal's token: a proposal on its own tile, as the door's tool makes one
 		if b.Tile == "" {
@@ -146,6 +146,9 @@ func (s *Service) APICreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		b.State, by = StateProposed, ByTerminal
+		if in = doorSession(r); in != "" {
+			by = ByAgent // the door's schedule_propose (tools.go): its session's own token, through ServeAPIAs
+		}
 	case !c.person:
 		server.WriteError(w, http.StatusForbidden, notPerson, docs)
 		return
@@ -166,7 +169,7 @@ func (s *Service) APICreate(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusNotFound, why, docs)
 		return
 	}
-	v, err := s.Create(c.user, b.Tile, b.Spec, b.State, by, "")
+	v, err := s.Create(c.user, b.Tile, b.Spec, b.State, by, in)
 	s.answer(w, v, err)
 }
 

@@ -8,11 +8,13 @@ package boot
 
 import (
 	"log/slog"
+	"net/http"
 	"os"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/agentjobs"
+	"github.com/xbin-dev/xbin/internal/agenttools"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -68,6 +70,21 @@ func (st *State) setupAgentJobs(srv *server.Server) {
 	srv.RegisterAPI("POST /agent/jobs/{id}/on", svc.APIOn)
 	srv.RegisterAPI("POST /agent/jobs/{id}/off", svc.APIOff)
 	srv.RegisterAPI("POST /agent/jobs/{id}/run", svc.APIRun)
+}
+
+// jobTools adds the door's schedule tools to r: each one of the job routes
+// served in-process as the session's principal (server.ServeAPIAs), so a
+// tool is judged as the same `bx agent jobs` from that session. The
+// service and the server are read at each call: boot makes them after the
+// terminal manager that holds r.
+func (st *State) jobTools(r *agenttools.Registry) {
+	agentjobs.Register(r, st.jobs.Load, func(w http.ResponseWriter, req *http.Request, p auth.Principal) {
+		if st.Server == nil {
+			server.WriteError(w, http.StatusServiceUnavailable, "xbind is still starting")
+			return
+		}
+		st.Server.ServeAPIAs(w, req, p)
+	})
 }
 
 // stepAgentJobs starts the scheduler: its first pass runs, once each and

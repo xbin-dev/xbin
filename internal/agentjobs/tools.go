@@ -11,24 +11,82 @@ package agentjobs
 // its own tile), nothing wider.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/agenttools"
+	"github.com/xbin-dev/xbin/internal/auth"
 )
 
-// toolRules joins the door's instructions while the tools are offered.
-const toolRules = `Scheduled jobs (schedule_propose, schedule_list, schedule_remove): a job is a prompt xbind runs as a fresh session of xbin Agent on this tile on a schedule, for this session's person, with nobody watching. You can only PROPOSE one: it runs nothing until the person enables it themselves — they see your proposal in this conversation with an Enable button, and in the tile's Scheduled list. You cannot enable, edit or run a job, and must not look for a way to. Write the prompt so that a session with no memory of this conversation can do the work alone; each run's changes build and go live at the end of its turn like any turn's, so propose a deployment (for example dev) for work that must not touch what people use. Cadences: a 5-field cron expression read in the person's time zone ("0 9 * * 1-5"), or @every <duration>; runs are at least 15 minutes apart.`
+// toolRules joins the door's instructions while the tools are offered: two
+// sentences (the instructions are shared by every tool).
+const toolRules = `Scheduled jobs: with schedule_propose you can only propose one — a prompt a fresh xbin Agent session runs on this tile on a cadence (5-field cron or @every, at least 15 minutes apart, the prompt standing alone; name a deployment such as dev for work that must not touch what people use). The person enables it themselves in their own session; you cannot enable, edit or run a job.`
+
+// Serve serves one request of xbind's own API as p, exactly as the API
+// serves a credential that authenticated as p (server.ServeAPIAs).
+type Serve func(w http.ResponseWriter, r *http.Request, p auth.Principal)
+
+// doorKey marks a request a door's tool makes: the session it comes from
+// (a context value, which no HTTP client can set).
+type doorKey struct{}
+
+// doorSession is the agent session a door's tool made r for ("" none).
+func doorSession(r *http.Request) string { s, _ := r.Context().Value(doorKey{}).(string); return s }
 
 // Register adds the tools to r. get is the service once it exists (boot
-// registers the door's tools before the service is made).
-func Register(r *agenttools.Registry, get func() *Service) {
+// registers the door's tools before the service is made); serve is the
+// server's ServeAPIAs: each tool is one of the job routes, served as the
+// session's terminal principal — judged exactly as `bx agent jobs` from
+// that session's terminal (a terminal's token lists, proposes and removes
+// on its own tile, and nothing else), with no second copy of the rules.
+func Register(r *agenttools.Registry, get func() *Service, serve Serve) {
 	offered := func(ses agenttools.Session) bool {
 		s := get()
-		return s != nil && ses.Provider == Provider && ses.Job == "" && ses.Parent == "" && ses.Tile != "" && ses.API &&
+		return s != nil && serve != nil && ses.Provider == Provider && ses.Job == "" && ses.Parent == "" && ses.Tile != "" && ses.API &&
 			s.switchOn() && s.ownerOf(ses) != ""
+	}
+	// call serves method path as the session's principal; ok false: the
+	// route's refusal, as the tool's error
+	call := func(ctx context.Context, ses agenttools.Session, method, path string, body any, out any) error {
+		p, ok := ses.Who()
+		if !ok {
+			return fmt.Errorf("this session's token no longer authenticates: nothing was done")
+		}
+		var rd io.Reader = http.NoBody
+		if body != nil {
+			b, _ := json.Marshal(body)
+			rd = bytes.NewReader(b)
+		}
+		req, err := http.NewRequestWithContext(context.WithValue(ctx, doorKey{}, ses.ID), method, "http://xbin/api/xbin"+path, rd)
+		if err != nil {
+			return err
+		}
+		req.RemoteAddr = "192.0.2.0:0" // nobody's address: nothing keyed on a client's applies
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		w := &answer{header: http.Header{}}
+		serve(w, req, p)
+		if w.status == 0 {
+			w.status = http.StatusOK
+		}
+		if w.status >= 300 {
+			var e struct{ Error string }
+			if json.Unmarshal(w.buf.Bytes(), &e) != nil || e.Error == "" {
+				e.Error = http.StatusText(w.status)
+			}
+			return fmt.Errorf("%s", e.Error)
+		}
+		if out != nil {
+			return json.Unmarshal(w.buf.Bytes(), out)
+		}
+		return nil
 	}
 	r.MustRegister(agenttools.Tool{
 		Name: "schedule_propose", Title: "Propose a scheduled job",
@@ -49,16 +107,18 @@ func Register(r *agenttools.Registry, get func() *Service) {
 			if err := agenttools.DecodeArgs(args, &a); err != nil {
 				return agenttools.Result{}, err
 			}
-			s := get()
-			owner := s.ownerOf(ses)
-			v, err := s.Create(owner, ses.Tile, Spec{Name: a.Name, Cadence: a.Cadence, Prompt: a.Prompt, Deployment: a.Deployment}, StateProposed, ByAgent, ses.ID)
-			if err != nil {
+			body := map[string]any{"tile": ses.Tile, "name": a.Name, "cadence": a.Cadence, "prompt": a.Prompt}
+			if a.Deployment != "" {
+				body["deployment"] = a.Deployment
+			}
+			var v View
+			if err := call(ctx, ses, http.MethodPost, "/agent/jobs", body, &v); err != nil {
 				return agenttools.Errorf("the job wasn't proposed: %s", err.Error()), nil
 			}
 			text := fmt.Sprintf("Proposed the scheduled job %q (xbin-job:%s) on %s: %s, its prompt starting %q.\n"+
 				"It runs NOTHING yet. %s must enable it themselves: they see it in this conversation with an Enable button, and in the tile's Scheduled list. "+
 				"You cannot enable, edit or run it — tell them it waits for them.",
-				v.Name, v.ID, v.Tile, v.Every, firstLine(v.Prompt), owner)
+				v.Name, v.ID, v.Tile, v.Every, firstLine(v.Prompt), v.Owner)
 			return agenttools.Result{Text: text, Structured: map[string]any{"job": toolView(v)}}, nil
 		},
 	})
@@ -72,14 +132,16 @@ func Register(r *agenttools.Registry, get func() *Service) {
 			if err := agenttools.DecodeArgs(args, &a); err != nil {
 				return agenttools.Result{}, err
 			}
-			s := get()
-			list := s.List(s.ownerOf(ses), ses.Tile)
-			if len(list) == 0 {
+			var out struct{ Jobs []View }
+			if err := call(ctx, ses, http.MethodGet, "/agent/jobs?tile="+url.QueryEscape(ses.Tile), nil, &out); err != nil {
+				return agenttools.Errorf("%s", err.Error()), nil
+			}
+			if len(out.Jobs) == 0 {
 				return agenttools.Result{Text: "No scheduled jobs of this person's on " + ses.Tile + ".", Structured: map[string]any{"jobs": []any{}}}, nil
 			}
 			var b strings.Builder
-			views := make([]map[string]any, 0, len(list))
-			for _, v := range list {
+			views := make([]map[string]any, 0, len(out.Jobs))
+			for _, v := range out.Jobs {
 				fmt.Fprintf(&b, "%s  %-8s  %s — %s", v.ID, v.State, v.Name, v.Every)
 				if v.Next != "" {
 					fmt.Fprintf(&b, ", next %s", v.Next)
@@ -105,22 +167,44 @@ func Register(r *agenttools.Registry, get func() *Service) {
 			if err := agenttools.DecodeArgs(args, &a); err != nil {
 				return agenttools.Result{}, err
 			}
-			s := get()
-			owner := s.ownerOf(ses)
 			id := strings.TrimPrefix(strings.TrimSpace(a.ID), "xbin-job:")
-			v, err := s.Get(owner, id)
-			if err == nil && v.Tile != ses.Tile {
-				err = ErrNotFound
+			if !idRE.MatchString(id) {
+				return agenttools.Errorf("%q is no job's id (schedule_list names them)", clip(a.ID, 40)), nil
 			}
-			if err == nil {
-				err = s.Remove(owner, id)
+			var v View
+			if err := call(ctx, ses, http.MethodGet, "/agent/jobs/"+id, nil, &v); err != nil {
+				return agenttools.Errorf("%s", err.Error()), nil
 			}
-			if err != nil {
+			if err := call(ctx, ses, http.MethodDelete, "/agent/jobs/"+id, nil, nil); err != nil {
 				return agenttools.Errorf("%s", err.Error()), nil
 			}
 			return agenttools.Result{Text: fmt.Sprintf("Removed the scheduled job %q (%s).", v.Name, v.ID)}, nil
 		},
 	})
+}
+
+// answer is a ResponseWriter that keeps a route's answer (a job's view, a
+// short list: small).
+type answer struct {
+	header http.Header
+	status int
+	buf    bytes.Buffer
+}
+
+func (w *answer) Header() http.Header { return w.header }
+func (w *answer) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+}
+func (w *answer) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	if w.buf.Len()+len(b) > maxFile {
+		return 0, fmt.Errorf("the answer is too large")
+	}
+	return w.buf.Write(b)
 }
 
 // ownerOf is the person a session's jobs are: the person its terminal
