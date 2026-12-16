@@ -147,6 +147,7 @@ public protocol XCUIElementTypeQueryProvider {
     var textFields: XCUIElementQuery { get }
     var secureTextFields: XCUIElementQuery { get }
     var textViews: XCUIElementQuery { get }
+    var menuItems: XCUIElementQuery { get }
     var searchFields: XCUIElementQuery { get }
     var webViews: XCUIElementQuery { get }
     var links: XCUIElementQuery { get }
@@ -200,6 +201,7 @@ open class XCUIElement: XCUIElementTypeQueryProvider {
     open var textFields: XCUIElementQuery { XCUIElementQuery() }
     open var secureTextFields: XCUIElementQuery { XCUIElementQuery() }
     open var textViews: XCUIElementQuery { XCUIElementQuery() }
+    open var menuItems: XCUIElementQuery { XCUIElementQuery() }
     open var searchFields: XCUIElementQuery { XCUIElementQuery() }
     open var webViews: XCUIElementQuery { XCUIElementQuery() }
     open var links: XCUIElementQuery { XCUIElementQuery() }
@@ -232,6 +234,7 @@ open class XCUIElementQuery: XCUIElementTypeQueryProvider {
     open var textFields: XCUIElementQuery { self }
     open var secureTextFields: XCUIElementQuery { self }
     open var textViews: XCUIElementQuery { self }
+    open var menuItems: XCUIElementQuery { self }
     open var searchFields: XCUIElementQuery { self }
     open var webViews: XCUIElementQuery { self }
     open var links: XCUIElementQuery { self }

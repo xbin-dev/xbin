@@ -86,7 +86,8 @@
 #                       native/AGENTS.md)
 #
 # The flags, for doing it by hand: `xbind init <ws>`; cp -r
-# examples/counter-go <ws>/apps/counter; XBIN_AGENT_FAKE=bin/fakeacp
+# examples/counter-go <ws>/apps/counter; XBIN_AGENT_FAKE=bin/fakeacp (and
+# XBIN_AGENT_PROGRAM, xbin Agent's program, the same)
 # XBIN_BIN=bin XBIN_SDK_PATH=sdk bin/xbind --dev --dev-overlay
 # workspace-template --workspace <ws> --listen 127.0.0.1:P --external-url
 # http://127.0.0.1:P; the owner token is <ws>/.xbin/token (it stays on this
@@ -308,7 +309,16 @@ start)
     nohup "$bin/fakeopenai" -addr "$fake_addr" >"$dir/fakeopenai.log" 2>&1 </dev/null &
     echo $! >"$dir/fakeopenai.pid"
   fi
-  envs=(XBIN_AGENT_FAKE="$fakeacp" XBIN_BIN="$bin" XBIN_SDK_PATH="$repo/sdk")
+  # XBIN_AGENT_PROGRAM (D342): xbin Agent's program is the same scripted
+  # agent — a development xbind would otherwise compile the agent template's
+  # backend in tile mode, which a test can't script (the web's UI harness
+  # does the same). xbin Agent is offered only where the LLM connector
+  # serves the person: with XBIN_E2E_WSAGENT=1 (fakeopenai), else it is
+  # listed as unavailable with xbind's reason.
+  envs=(XBIN_AGENT_FAKE="$fakeacp" XBIN_AGENT_PROGRAM="$fakeacp" XBIN_BIN="$bin" XBIN_SDK_PATH="$repo/sdk")
+  # XBIN_AGENT_JOBS_MIN_EVERY (D346, tests only): scheduled jobs' runs may come
+  # 1 minute apart (15 in a workspace), so a test can schedule one
+  envs+=(XBIN_AGENT_JOBS_MIN_EVERY="${XBIN_E2E_JOBS_MIN_EVERY:-1m}")
   # The app tunnel (D204, XBIN_E2E_TUNNEL=1): the sidecar xbind runs
   # (XBIN_IROH) and an `iroh-relay --dev` on P+2 with a shared token
   # (XBIN_IROH_RELAY_BIN) — plain http on loopback, which mac-remote.sh

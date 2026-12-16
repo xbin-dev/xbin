@@ -1379,6 +1379,33 @@ Each test puts the account's agent preferences back and removes the
 sign-ins it saved. Not covered there: the guided sign-in (the e2e xbind
 has no sandbox to run the CLI in), a refused or expired sign-in's mark
 (XbinCore's tests hold those states).
+`XbinAgentJobsTests` (D346; skipped on an xbind without `/agent/jobs`)
+make the e2e account's jobs through the API and drive the tile's
+Scheduled list (`apps/welcome`, the sessions screen's Tools → Scheduled):
+the rows with xbind's cadence words, the switch on and off and Run now,
+each checked on the server, the run's outcome in the job's view (with
+`XBIN_E2E_WSAGENT=1`, where xbin Agent's program — the scripted agent,
+`XBIN_AGENT_PROGRAM` — runs on the connector, `finished` with the agent's
+`echo:` answer); Settings → Coding agents listing every tile's job with
+its switch; a proposal an xbin Agent session made through the door (`mcp
+schedule_propose …` sent as a prompt) as the card under its call, whose
+Enable switches it on in the device's zone (skipped where xbin Agent can't
+start on the tile); and `test04Gallery` (`jobs-<light|dark>-NN-*.png`).
+Each test removes the account's jobs before and after. e2e-xbind.sh's
+`XBIN_AGENT_JOBS_MIN_EVERY` (default `1m`, `XBIN_E2E_JOBS_MIN_EVERY`)
+lowers the 15-minute gap for cadences a test schedules.
+`XbinTileAgentProgrammeTests` (D342, D344, D345, Copy as Markdown;
+xbin Agent's program is the scripted agent, `XBIN_AGENT_PROGRAM`, offered
+where the connector serves the account — `XBIN_E2E_WSAGENT=1`): xbin Agent
+first in `apps/welcome`'s launcher and the default it starts on, then not
+offered with xbind's words once the connector is off for coding agents
+(`PUT /llm/config {sessions:{agents:false}}`, put back after); Settings →
+Coding agents' xbin Agent row and page, the sub-agent switches and the
+admin's turn hold, each checked on the server; Reload held on the
+sessions screen while a fake session's steps sleep after a save, and its
+Reload now; xbin Agent's `mcp agent_spawn` as cards, the result's line,
+the child's tab after its parent's, needs you on both, Open; a copy pasted
+back into the composer as the markdown source (`tap-NN-*.png`).
 `XbinThemeGalleryTests` shoot the app's own surfaces light and dark
 (`theme-<light|dark>-NN-*.png`); its terminal step types `seq 80; clear; …`
 and counts the bright-black blocks printed after the `clear` on screen —
@@ -1788,6 +1815,76 @@ The app's half of the web's You → Coding agents and You → Sign-ins:
   sign-ins sections and the add sheet, `HiddenAgentsLine`.
 - The workspace agent's start sheet is drawn from xbind's start-defaults
   as before: hiding is for what a person is offered to start themselves.
+
+### xbin Agent, the turn hold, sub-agents, Copy as Markdown (D342, D344, D345)
+
+The app's half of the xbin-tile-agent programme (docs/protocol/agents.md,
+docs/protocol/runtime.md §Build now and the turn hold, docs/harnesses.md):
+
+- **The default coding agent is xbind's** (D342): `GET /agent/providers`
+  rows carry `default`, `connectorOnly`, `hostProgram` (XbinAgent
+  `AgentProvider`, XbinCore `CodingAgent`); every launcher — the tile's
+  sessions screen, the agent screen, the build chooser — reads the tile's
+  rows (`?cwd=&all=1`), opens on the row marked default (`AgentOffer`) and
+  says each coding agent that can't start there with xbind's reason
+  (`AgentOffer.notOfferedLine`). Settings: xbin Agent's row says Workspace
+  models or Not available with the reason, has no sign-ins; the default
+  falls back to xbind's row (`CodingAgents.defaultFooter`); versions show
+  only where a CLI other than xbin Agent has one (`showsVersions`).
+- **Reload held** (D344): XbinCore `TileHold`, `TileBuildResult`,
+  `TileHoldWords` (the web's frame-hold.js), the `hold` event
+  (`AppEvent.hold`, `WorkspaceEvents.holds(of:)`); `App/Model/
+  TileHoldModel.swift`, `App/Shell/Screens/TileHoldBar.swift` — under the
+  tabs of the tile's sessions screen and on the tile's agent strip. The
+  admin's Builds while an agent works (`agentTurnHold`) and Scheduled jobs
+  (`agentJobs`) sit in Settings → Coding agents → This workspace
+  (`App/Shell/CodingAgentWorkspace.swift`).
+- **Sub-agents** (D345): XbinAgent `Subagent.swift` (`SubagentInfo`,
+  `SubagentView`: the port of agent-fold.js `subBlock`) and the reducer's
+  `subagent` case (onto the agent_spawn call, else `TranscriptItem
+  .subagent`); held to the web by the hand-written corpus
+  `Fixtures/xbinsub.json` in agent-parity.mjs. `App/Agent/
+  AgentSubagents.swift` draws the card (Open: the child's tab, its screen,
+  or — ended — its transcript from history, read-only: `AgentScreen`'s
+  `historyID`, also what a 404 on a session falls back to). XbinTerm nests
+  a sub-agent's tab, row and past session under its parent
+  (`TermDirectory.nested`, `SessionTabs.sync`) and says "needs you" on both
+  (`TermDirectory.needs`). XbinCore `Subagents.swift` (subagent-words.js)
+  is Settings' block.
+- **Copy as Markdown**: XbinRenderer `CopyMarkdownButton` (Copied for
+  1.5 s) and `XbinPasteboard.copyMarkdown` (plain text only); a message
+  node draws its copy action as that button (`MessageNodeView`, docs/
+  native.md); the tile agent's screen copies `AgentWindow
+  .markdown(ofMessage:)` (the web's messageText: one ACP message's parts
+  joined). No long-press menu on a bubble: it would take text selection
+  away (#34); VoiceOver has the copy as the message's action.
+
+### Scheduled tile-agent jobs (D346)
+
+The app's half of docs/agent-jobs.md (the web's agent-jobs.js,
+bx-agent-jobs.js, agent-job-card.js):
+
+- **XbinCore `Client/AgentJobs.swift`** — `AgentJob`, `AgentJobRun`,
+  `AgentJobList` (`GET /agent/jobs`: the jobs, the workspace's switch, the
+  limits in xbind's words), `AgentJobsEvent` (the `agent-jobs` event), the
+  routes (`AgentJobRoute`: on with the device's IANA zone; PATCH sends only
+  what changed), `AgentJobDraft`, the proposal a `schedule_propose` call
+  names (`AgentJobs.proposal`), the push link `agent-jobs/<id>` (`DeepLink
+  .agentJob`) and collapse ids, and `AgentJobWords` — the web's words, its
+  `when` and `firstLines`, the admin's `agentJobs` row. The cadence's
+  words (`every`) and `next` are xbind's: nothing parses cron.
+  `AgentJobsTests` port hack/agent-jobs.test.mjs's cases.
+- **`App/Model/AgentJobsModel.swift`** — one tile's jobs or all of the
+  person's, read and changed with the device's session (the person's own
+  acts: on/off, Run now, Save, New job, Remove); `AgentJobCardModel` (one
+  proposal); `AgentJobsFeed` (WorkspaceEvents posts each `agent-jobs`
+  event, nil after a reconnect; lists and cards follow it).
+- **`App/Shell/Screens/AgentJobs.swift`** — `TileScheduledView` (the
+  tile's Scheduled list), `PersonJobsSection`/`PersonJobsView` (Settings ›
+  Coding agents), `AgentJobRow`, `AgentJobProposalCard` (under the call in
+  the Agent screen's transcript: Enable, one tap). **`AgentJobEditor.swift`**
+  — `AgentJobView` (the job: notes, fields, Save, Remove, last runs, each
+  opening its session) in `AgentJobSheet`, and the new job's form.
 
 ### The workspace agent away from the app (D241)
 
