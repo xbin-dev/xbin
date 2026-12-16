@@ -425,3 +425,56 @@ func RemoveHold(root, hold string, record bool) error {
 	}
 	return p.Sync()
 }
+
+// RemoveEmptyDirs removes the workspace-relative directory rel under
+// .xbin/resenc/ — a deleted tile's mountpoints, empty once its views went
+// down — and the empty directories in it, depth levels at most, each
+// opened with no link on the way and removed with rmdir: a directory that
+// holds anything, or is mounted on, stays (left lists them). Nothing is
+// unlinked but empty directories.
+func RemoveEmptyDirs(root, rel string, depth int) (left []string, err error) {
+	if err := checkRel(rel); err != nil || !strings.HasPrefix(rel, ".xbin/resenc/") {
+		return nil, fmt.Errorf("%s is no mountpoint directory of xbind's", rel)
+	}
+	return rmEmpty(root, rel, depth)
+}
+
+func rmEmpty(root, rel string, depth int) ([]string, error) {
+	d, err := openDirIn(root, rel)
+	if err != nil || d == nil {
+		return nil, err
+	}
+	ents, err := d.ReadDir(-1) // walk-ok: a deleted tile's mountpoints, xbind's own, a few levels
+	d.Close()
+	if err != nil {
+		return nil, err
+	}
+	var left []string
+	for _, e := range ents {
+		sub := rel + "/" + e.Name()
+		if e.Type()&fs.ModeType != fs.ModeDir || depth == 0 {
+			left = append(left, sub)
+			continue
+		}
+		l, err := rmEmpty(root, sub, depth-1)
+		if err != nil {
+			return left, err
+		}
+		left = append(left, l...)
+	}
+	if len(left) > 0 {
+		return left, nil
+	}
+	p, err := openDirIn(root, path.Dir(rel))
+	if err != nil || p == nil {
+		return nil, err
+	}
+	defer p.Close()
+	if err := unix.Unlinkat(int(p.Fd()), path.Base(rel), unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
+		if errors.Is(err, unix.EBUSY) || errors.Is(err, unix.ENOTEMPTY) {
+			return []string{rel}, nil
+		}
+		return nil, err
+	}
+	return nil, nil
+}

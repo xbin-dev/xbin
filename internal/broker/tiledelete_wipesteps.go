@@ -157,7 +157,11 @@ func (b *Broker) wipeStep(ctx context.Context, rec *tiledelete.Record, sp wipeSt
 				return "", err
 			}
 		}
-		return "no download of its archive runs, nothing of it is mounted", nil
+		words := "no download of its archive runs, nothing of it is mounted"
+		if left := b.removeMountDirs(rec); len(left) > 0 {
+			words += "; its views' directories that aren't empty stay: " + strings.Join(left, ", ")
+		}
+		return words, nil
 	case wipeBackupKeys:
 		return b.wipeBackupKeys(rec, ow)
 	case wipeVolumeKeys:
@@ -380,4 +384,35 @@ func openHeld(root, rel string) (*os.File, error) {
 		return nil, errHeld
 	}
 	return fsutil.OpenNoSymlinks(root, rel)
+}
+
+// removeMountDirs removes the empty directories its volumes' views were
+// mounted on (.xbin/resenc/<ScopeKey>, …/.deployments/<escS>,
+// …/.partitions/<escS>): nothing a delete moves — they held only mounts —
+// and nothing of it may be left. Only while no tile stands at its path
+// (a new tile's mountpoints are its own), under its scope's hold (nothing
+// mounts there meanwhile); a directory that isn't empty stays, said.
+func (b *Broker) removeMountDirs(rec *tiledelete.Record) []string {
+	if !rec.RootsScope {
+		return nil
+	}
+	if _, there := b.Reg.Component(rec.Tile); there {
+		return nil
+	}
+	release := b.holdScopeForDelete(rec.Tile, rec.Tile)
+	defer release()
+	es := escS(rec.Tile)
+	var left []string
+	for _, d := range []struct {
+		rel   string
+		depth int
+	}{{".xbin/resenc/" + scopeDataKey(rec.Tile), 1}, {".xbin/resenc/.deployments/" + es, 3}, {".xbin/resenc/.partitions/" + es, 4}} {
+		l, err := tiledelete.RemoveEmptyDirs(b.Reg.Root, d.rel, d.depth)
+		if err != nil {
+			slog.Warn("tile wipe: its views' directories couldn't be removed", "tile", rec.Tile, "dir", d.rel, "err", err)
+			left = append(left, d.rel)
+		}
+		left = append(left, l...)
+	}
+	return left
 }

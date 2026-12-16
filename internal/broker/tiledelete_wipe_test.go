@@ -104,6 +104,9 @@ func newWipeFx(t *testing.T) *delFx {
 	for _, tile := range []string{delTile, delTwin} {
 		files := wipeFiles(tile)
 		nsWrite(t, f.root, files)
+		for _, dir := range []string{".xbin/resenc/" + util.ScopeKey(tile) + "/files", ".xbin/resenc/.deployments/" + escS(tile) + "/dev/fs/files"} {
+			must(t, os.MkdirAll(filepath.Join(f.root, filepath.FromSlash(dir)), 0o700)) // its views' mountpoints, empty while unmounted
+		}
 		if tile == delTile {
 			for k, v := range files {
 				f.planted[k] = v

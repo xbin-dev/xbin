@@ -413,6 +413,14 @@ func (d *Daemon) noneLeftIn(t testing.TB) {
 	}
 }
 
+// SetEnv adds kv ("NAME=value") to the daemon's environment from its next
+// boot on (a later value of a name wins): a test knob a restart changes.
+func (d *Daemon) SetEnv(kv ...string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.o.Env = append(append([]string(nil), d.o.Env...), kv...)
+}
+
 // Restart stops xbind and boots it again on the same workspace and
 // address (a remote one: XBIN_E2E_RESTART).
 func (d *Daemon) Restart(t testing.TB) {

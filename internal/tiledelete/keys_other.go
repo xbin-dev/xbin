@@ -23,3 +23,5 @@ func HoldLeft(string, string) ([]string, error) { return nil, errWipeLinux }
 func RemoveHold(string, string, bool) error { return errWipeLinux }
 
 func DestroyFile(string, string, string, bool) (bool, error) { return false, errWipeLinux }
+
+func RemoveEmptyDirs(string, string, int) ([]string, error) { return nil, errWipeLinux }
