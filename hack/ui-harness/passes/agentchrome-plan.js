@@ -125,7 +125,7 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   // escapes; a kind this page doesn't know ----
   S.changesets.push({ ...plan('pl2', iso), items: [
     { n: 1, kind: 'agent.start', args: {}, line: 'Start a tile agent in apps/dice — Codex, in its mode "agent", which acts without asking', start: { ...start(false), prompt: 'Goal: pay ‮evil‬ now' }, why: 'faster' },
-    { n: 2, kind: 'tile.delete', args: {}, line: 'Delete the tile apps/old' }] });
+    { n: 2, kind: 'tile.frobnicate', args: {}, line: 'Frobnicate the tile apps/old' }] });
   await refresh();
   await review(page, 'pl2');
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] .item[data-n="2"]`);

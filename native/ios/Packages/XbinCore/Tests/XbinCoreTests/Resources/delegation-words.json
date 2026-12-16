@@ -23611,9 +23611,9 @@
      },
      {
       "n": 6,
-      "kind": "tile.delete",
+      "kind": "tile.frobnicate",
       "args": {},
-      "line": "Delete the tile apps/old"
+      "line": "Frobnicate the tile apps/old"
      }
     ]
    },
@@ -23998,9 +23998,9 @@
        },
        {
         "n": 6,
-        "kind": "tile.delete",
+        "kind": "tile.frobnicate",
         "args": {},
-        "line": "Delete the tile apps/old",
+        "line": "Frobnicate the tile apps/old",
         "result": "rejected"
        }
       ]
@@ -24126,9 +24126,9 @@
        },
        {
         "n": 6,
-        "kind": "tile.delete",
+        "kind": "tile.frobnicate",
         "args": {},
-        "line": "Delete the tile apps/old",
+        "line": "Frobnicate the tile apps/old",
         "result": "rejected"
        }
       ]
@@ -24259,9 +24259,9 @@
        },
        {
         "n": 6,
-        "kind": "tile.delete",
+        "kind": "tile.frobnicate",
         "args": {},
-        "line": "Delete the tile apps/old",
+        "line": "Frobnicate the tile apps/old",
         "result": "rejected"
        }
       ]
@@ -24392,9 +24392,9 @@
        },
        {
         "n": 6,
-        "kind": "tile.delete",
+        "kind": "tile.frobnicate",
         "args": {},
-        "line": "Delete the tile apps/old",
+        "line": "Frobnicate the tile apps/old",
         "result": "rejected"
        }
       ]
