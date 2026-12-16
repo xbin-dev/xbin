@@ -3,6 +3,7 @@ package boot
 import (
 	"io/fs"
 
+	"github.com/xbin-dev/xbin/internal/agentjobs"
 	"github.com/xbin-dev/xbin/internal/agenttools"
 )
 
@@ -13,5 +14,6 @@ import (
 func (st *State) agentTools() *agenttools.Registry {
 	r := agenttools.New(st.Cfg.Version)
 	r.MustRegister(agenttools.Docs(func() fs.FS { return st.docsFS })) // the docs served at /docs/ (stepAssets sets them)
+	agentjobs.Register(r, st.jobs.Load)                                // scheduled jobs: an agent proposes one (D346; built with the server)
 	return r
 }

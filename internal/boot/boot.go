@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin"
+	"github.com/xbin-dev/xbin/internal/agentjobs"
 	"github.com/xbin-dev/xbin/internal/agentprefs"
 	"github.com/xbin-dev/xbin/internal/apptunnel"
 	"github.com/xbin-dev/xbin/internal/auth"
@@ -143,6 +144,10 @@ type State struct {
 	// at shutdown (stopHarnessKick ends its settings follower).
 	harness         *harness.Service
 	stopHarnessKick func()
+	// jobs is the scheduled tile-agent jobs (agentjobs.go, D346): built
+	// with the server, started by stepAgentJobs, stopped at shutdown; the
+	// door's tools find it here.
+	jobs atomic.Pointer[agentjobs.Service]
 }
 
 // Step is one named stage of a boot. Steps run in list order; the order is
@@ -176,6 +181,9 @@ type Step struct {
 //     background once everything else runs; its routes are mounted.
 //   - imported-tiles last: the update service's first pass may install a
 //     version (the runner, the server and the push plane must be there).
+//   - agent-jobs last: the scheduler's first pass may open a tile agent
+//     session for a run missed while xbind was down (the terminals, the
+//     server, the push plane and the LLM connector must be there).
 //   - harnesses after terminals, broker and isolation (the bx, the settings,
 //     the workspace's harness bound, the rootfs) and before tile-sandboxes
 //     and server: every sandbox the runtime starts binds the store, and the
@@ -206,6 +214,7 @@ var Steps = []Step{
 	{"always-on", (*State).stepAlwaysOn},
 	{"go-build-versions", (*State).stepGoVersions},
 	{"imported-tiles", (*State).stepImports},
+	{"agent-jobs", (*State).stepAgentJobs},
 }
 
 // Run boots the workspace described by cfg and serves it until ctx is done
@@ -941,8 +950,11 @@ func (st *State) stepServer() error {
 	if err := st.setupLLM(srv); err != nil { // the LLM connector (llm.go, D226)
 		return err
 	}
-	st.setupSignins(srv)    // people's saved coding-agent sign-ins (signins.go, D230)
-	st.setupHarness(srv)    // the coding agents' managed versions: routes, event, alert (harness.go, D339)
+	st.setupSignins(srv)                           // people's saved coding-agent sign-ins (signins.go, D230)
+	st.setupHarness(srv)                           // the coding agents' managed versions: routes, event, alert (harness.go, D339)
+	if err := st.setupAgentJobs(srv); err != nil { // scheduled tile-agent jobs (agentjobs.go, D346)
+		return err
+	}
 	st.wireSealedDefaults() // a sealed component's slot may default to the connector (sealeddefaults.go)
 	st.Server = srv
 	return nil

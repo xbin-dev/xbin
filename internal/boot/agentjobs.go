@@ -1,0 +1,125 @@
+package boot
+
+// agentjobs.go — scheduled tile-agent jobs (D346, internal/agentjobs): the
+// service built with the server (its routes, the agent-jobs event, the
+// owner's pushes on the agent sessions' path), started last, stopped
+// before the terminals at shutdown. Its door tools are registered with
+// the door's (agenttools.go).
+
+import (
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/xbin-dev/xbin/internal/agent"
+	"github.com/xbin-dev/xbin/internal/agentjobs"
+	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/server"
+)
+
+// MinEveryEnv lowers the shortest gap between a job's runs (a Go duration),
+// for tests and the UI harness: never set in a release.
+const MinEveryEnv = "XBIN_AGENT_JOBS_MIN_EVERY"
+
+// setupAgentJobs builds the service and mounts its routes.
+func (st *State) setupAgentJobs(srv *server.Server) error {
+	if st.Term == nil || st.Auth == nil {
+		return nil
+	}
+	min := time.Duration(0)
+	if v := os.Getenv(MinEveryEnv); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			min = d
+			slog.Warn("scheduled jobs: the shortest gap between runs is lowered for tests", "env", MinEveryEnv, "min", d)
+		}
+	}
+	env := agentjobs.Env{
+		Principal:  st.Auth.ScheduledPrincipal,
+		Tile:       st.jobTileWhyNot,
+		On:         st.settings.AgentJobs,
+		XbinWhyNot: st.xbinWhyNot,
+		Sessions:   st.Term,
+		Notify: func(user, title, body, link, collapse string) {
+			if st.Push != nil {
+				st.Push.AgentRun(user, title, body, link, collapse)
+			}
+		},
+		Changed: func(e agentjobs.Event) {
+			if st.Hub != nil {
+				st.Hub.Publish(events.Event{Type: "agent-jobs", Component: e.Tile, Data: e})
+			}
+		},
+	}
+	svc, err := agentjobs.New(agentjobs.Config{Root: st.WS, Env: env, MinEvery: min})
+	if err != nil {
+		return err
+	}
+	st.jobs.Store(svc)
+	srv.RegisterAPI("GET /agent/jobs", svc.APIList)
+	srv.RegisterAPI("POST /agent/jobs", svc.APICreate)
+	srv.RegisterAPI("GET /agent/jobs/{id}", svc.APIGet)
+	srv.RegisterAPI("PATCH /agent/jobs/{id}", svc.APIUpdate)
+	srv.RegisterAPI("DELETE /agent/jobs/{id}", svc.APIRemove)
+	srv.RegisterAPI("POST /agent/jobs/{id}/on", svc.APIOn)
+	srv.RegisterAPI("POST /agent/jobs/{id}/off", svc.APIOff)
+	srv.RegisterAPI("POST /agent/jobs/{id}/run", svc.APIRun)
+	return nil
+}
+
+// stepAgentJobs starts the scheduler: its first pass runs, once each and
+// spread a little, what fell due while xbind was down.
+func (st *State) stepAgentJobs() error {
+	if svc := st.jobs.Load(); svc != nil {
+		svc.Start()
+	}
+	return nil
+}
+
+// stopAgentJobs ends the scheduler at shutdown (runs under way end with
+// their sessions; the next start says how each ended).
+func (st *State) stopAgentJobs() {
+	if svc := st.jobs.Load(); svc != nil {
+		svc.Close()
+	}
+}
+
+// jobTileWhyNot is why a run may not start on tile now ("" it may).
+func (st *State) jobTileWhyNot(tile string) string {
+	c, ok := st.Reg.Component(tile)
+	switch {
+	case !ok || c == nil:
+		return "the tile " + tile + " no longer exists"
+	case c.IsTemplate():
+		return tile + " is a template: it runs no agent"
+	case c.Sealed:
+		return tile + " is a sealed component: it runs no tile agent"
+	}
+	if s := st.Reg.LifecycleState(tile); s != registry.StateEnabled {
+		return "the tile " + tile + " is " + s
+	}
+	return ""
+}
+
+// xbinWhyNot is why xbin Agent can't serve p on tile now ("" it can): the
+// tile's orgs' coding-agent rules, then — where this xbind's catalog has
+// the provider stream's entry (D342) — whether the workspace's LLM
+// connector can serve the person there (term.Manager's
+// ConnectorOnlyWhyNot, asked through an interface so this file builds
+// before that stream is merged).
+func (st *State) xbinWhyNot(p auth.Principal, tile string) string {
+	prov, ok := agent.Lookup(agentjobs.Provider)
+	if !ok {
+		return "xbin Agent isn't offered by this xbind"
+	}
+	if err := st.Term.HarnessAllowed(p, tile, prov.ID); err != nil {
+		return err.Error()
+	}
+	if c, ok := any(st.Term).(interface {
+		ConnectorOnlyWhyNot(userID, tile string, prov agent.Provider) string
+	}); ok {
+		return c.ConnectorOnlyWhyNot(p.UserID, tile, prov)
+	}
+	return ""
+}

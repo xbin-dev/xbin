@@ -53,7 +53,7 @@ func Providers() []Provider {
 		}
 		out = append(out, fake)
 	}
-	return out
+	return withXbinStandIn(out) // a test's xbin Agent, where the catalog has none (xbinstandin.go)
 }
 
 // confined: this daemon runs every agent session in a sandbox whose whole
