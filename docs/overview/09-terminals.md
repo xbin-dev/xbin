@@ -878,6 +878,15 @@ requested summarized — recent models send none otherwise) that folds to
 says what a running turn is doing. A plan approval is a **plan card**: the plan as markdown, the agent's choices in its
 own words (the first one highlighted), and beside *keep planning* a box whose
 text goes in as your next message once the agent stops.
+Every message, yours and the agent's, has a **Copy as Markdown** button
+beside it — shown with the pointer on the message or the keyboard on it,
+always on a touch screen: it puts the message's markdown source on the
+clipboard as plain text alone, so a paste anywhere, a rich editor too, is
+the markdown as written (an agent's message a tool call split is copied
+whole; a message still streaming, what has arrived). A selection copied with
+Ctrl+C is the browser's own copy. The agent template and the workspace
+agent's page have the same button ([frontend-kit.md](/docs/frontend-kit.md),
+the chat kit's `copy.js`).
 
 When the session ends — the agent crashed, or it could not sign in — the
 tab stays, greyed, with the transcript and the reason, until you dismiss

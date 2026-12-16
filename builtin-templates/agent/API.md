@@ -4846,7 +4846,11 @@ question), and `chat-kit.js` hands them to the kit's views:
   ui, blocks, who)` — a park as the kit's request card, `kitCtx(ui)` — the
   `ChatCtx` over the Session's `ui`: what is open, who reads and what they
   may answer, the page's actions (open a file, a subagent's session, the
-  preview), Copy with its formatting (`chat-copy.js`).
+  preview), and the clipboard: every message's Copy as Markdown (the kit's
+  button, revision 7) puts the message's markdown source on it as plain
+  text alone, through `xbin.copy` (`chat-copy.js` `copyText`; on an older
+  kit an answer's Copy, `copyAnswer`, does the same). Ctrl/⌘+C on a
+  selection keeps its two flavours, HTML and markdown-like text (D199).
 - What the kit does not know stays the page's, through `ChatCtx.other`: a
   feature module's own card (`ext.block`, asked first), a journal line
   (drawn as the kit's notice: `lineOf`), a document's line
