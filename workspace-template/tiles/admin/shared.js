@@ -173,17 +173,22 @@ export function fmtDur(s) {
   return (s / 86400 | 0) + 'd' + ((s % 86400) / 3600 | 0) + 'h';
 }
 
-// setLifecycle(path, state): the offload confirm + the API write. Resolves
-// false when the person declined (the caller re-renders to revert its
-// <select>), true when the state was sent; throws on refusal. Re-enabling an
-// offloaded tile restores it: what the restore couldn't bring back (a sealed
-// backup's erased or missing data) is said.
+// setLifecycle(path, state): the confirm + the API write. Resolves false
+// when the person declined (the caller re-renders to revert its <select>),
+// true when the state was sent; throws on refusal. Every state that stops
+// the tile asks first, in the shell's words (its tile menu and popover ask
+// the same); enabling doesn't. Re-enabling an offloaded tile restores it:
+// what the restore couldn't bring back (a sealed backup's erased or missing
+// data) is said.
 export async function setLifecycle(path, state) {
-  // Offload removes local bytes (after archiving) — confirm before the flip.
-  if ((state === 'offloaded' || state === 'offloaded-full') &&
-      !confirm(`Offload ${path}? Its ${state === 'offloaded-full' ? 'data + source' : 'data'} will be archived, then removed locally.`)) {
-    return false;
-  }
+  const ask = {
+    disabled: `Disable ${path}? Its backend stops now.`,
+    hidden: `Hide ${path}? It is disabled and drops out of sidebars until unhidden.`,
+    // offload removes local bytes (after archiving)
+    offloaded: `Offload ${path}? Its data will be archived, then removed locally.`,
+    'offloaded-full': `Offload ${path}? Its data + source will be archived, then removed locally.`,
+  }[state];
+  if (ask && !confirm(ask)) return false;
   const d = await api('/lifecycle', jbody({ component: path, state }, 'POST'));
   if (d?.dataErased || d?.dataMissing) alert(`${path}: ${d.dataErased || d.dataMissing}`);
   return true;
