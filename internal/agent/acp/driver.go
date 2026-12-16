@@ -22,9 +22,18 @@ func New() *Client { return sdkacp.NewWith(xbindOptions) }
 // NewFor is New for a session that wants the host's hello (_xbin/hello: who
 // serves the agent's model calls, which providers are signed in — the LLM
 // connector's hook-up, term/llmhook.go). hello runs on the read loop.
-func NewFor(hello func(HelloParams)) *Client {
+func NewFor(hello func(HelloParams)) *Client { return NewSession(hello, nil) }
+
+// NewSession is NewFor for a session whose agent reaches xbind's tools
+// through the door (D343, door.go): door answers the MCP calls its host
+// relays (_xbin/mcp) — nil answers each that the session has none.
+func NewSession(hello func(HelloParams), door Door) *Client {
+	d := newDoorCalls(door)
 	o := xbindOptions
 	o.OnExt = func(cfg agent.Config, m *Message) bool {
+		if d.cancel(m) {
+			return true
+		}
 		if m.Method != MXbinHello {
 			return hostLog(cfg, m)
 		}
@@ -34,7 +43,10 @@ func NewFor(hello func(HelloParams)) *Client {
 		}
 		return true
 	}
-	return sdkacp.NewWith(o)
+	o.OnExtRequest = d.request
+	c := sdkacp.NewWith(o)
+	d.client = c
+	return c
 }
 
 // Driver is the agent.Driver constructor for provider.Driver == "acp".

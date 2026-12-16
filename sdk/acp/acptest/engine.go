@@ -48,6 +48,8 @@ type fake struct {
 	elicitURL bool            // the client takes URL elicitation (device code)
 	termAuth  bool            // the client takes _meta terminal-auth
 	asks      int             // perm2's requests so far (their ids: "perm2-<n>")
+	// mcpServers: the session's, from session/new or session/load (mcp.go)
+	mcpServers []acp.MCPServer
 }
 
 func newFake(o Options) *fake {
@@ -85,6 +87,7 @@ func (f *fake) onRequest(m *acp.Message) (any, *acp.Error) {
 		_ = json.Unmarshal(m.Params, &p)
 		f.mu.Lock()
 		f.cwd = p.Cwd
+		f.mcpServers = mcpServersOf(p.MCPServers)
 		if f.o.Persist {
 			f.sid = f.newSession()
 		}
@@ -108,6 +111,7 @@ func (f *fake) onRequest(m *acp.Message) (any, *acp.Error) {
 		_ = json.Unmarshal(m.Params, &p)
 		f.mu.Lock()
 		f.cwd = p.Cwd
+		f.mcpServers = mcpServersOf(p.MCPServers)
 		f.mu.Unlock()
 		if f.o.Persist {
 			if err := f.replay(p.SessionID); err != nil {
