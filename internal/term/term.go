@@ -175,6 +175,10 @@ type Manager struct {
 	BxPath   string
 	OnEvent  func(cwd string, ev SessionEvent)
 	OnStatus func(cwd string, st StatusChange) // an agent session's status/pending counts changed (agentstatus.go)
+	// TurnHold is told when an agent session starts and stops working on
+	// its tile (D344, agenthold.go): ref is its token's reference
+	// (auth.TerminalRef), on whether it works now. nil ⇒ nobody is told.
+	TurnHold func(tile, id, ref string, on bool)
 	// AgentGate answers why an agent session of harness (a provider id) may
 	// not open, resume or restart on tile for p — the harness rules of the
 	// tile's orgs and the workspace (D229; the broker's, wired by boot). A

@@ -141,6 +141,7 @@ type agentState struct {
 	brief     *briefHold          // the brief of a workspace agent's start, until a turn of it ran (signinwait.go); under mu
 	pubWait   bool                // wait as last handed to OnStatus (agentstatus.go); under mu
 	exit      *agentExit          // how its process ended, for a start that failed (agentstart.go)
+	hold      turnHold            // its hold on its tile while it works (agenthold.go, D344)
 
 	// titled: the session's name is its coding agent's own title (set below
 	// when nobody had named it), not a person's or a start's words — a name
@@ -718,6 +719,7 @@ func (s *Session) agentPump(m *Manager, onExit func()) {
 		}
 	}
 ended:
+	s.letGo(m)                           // it holds its tile no more, whatever ended it (agenthold.go, D344)
 	s.noteOOM(m)                         // a process of it killed at the memory cap is said, never silent (sbx.go, D306)
 	s.stopDetached()                     // the agent's own turn ends with the session, unsaid (agentdetached.go)
 	s.dropQueue(m, "the session ended")  // held messages go with it, said in the log (D197)
@@ -802,6 +804,7 @@ func (s *Session) logOne(m *Manager, e agent.Event) {
 			defer m.kickQueue(s) // after this status is logged: the queue's prompt follows it
 		}
 	}
+	s.noteHold(m, e) // a turn opened or ended, the agent waits for the person, the queue moved (agenthold.go, D344)
 	s.hub.Touch()
 	if m.OnEvent != nil && !s.replayed(m, ev) {
 		m.OnEvent(m.tileOf(s), SessionEvent{Event: ev, User: s.homeKey, ID: s.ID, private: s.carriesSignin()})
@@ -885,6 +888,7 @@ func (m *Manager) AgentPromptWith(ctx context.Context, id string, p agent.Prompt
 	st.turn++
 	turn := st.turn
 	st.mu.Unlock()
+	s.turnBegan(m) // it works on its tile from here (agenthold.go, D344)
 	s.hub.Touch()
 	return turn, nil
 }
