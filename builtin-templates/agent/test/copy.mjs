@@ -171,6 +171,12 @@ for (const hl of [true, false]) {
     await page.waitForTimeout(100);
     c2 = await page.evaluate(() => window.__copied);
     ok('an answer still being written copies what has arrived', c2.length === 4 && c2[3].text === DRAFT, JSON.stringify(c2[3]));
+    // the clipboard refuses (the embedding page says no, and so does the frame's own copy command): it says so in its place
+    await page.evaluate(() => { window.xbin.copy = async () => false; document.execCommand = () => false; });
+    await page.click('.msg.assistant.live .bxc-acts .bxc-act');
+    await page.waitForTimeout(100);
+    const no = await btnState(page, '.msg.assistant.live');
+    ok('a refused copy says so where the button is', no.copied === 'refused' && no.said === 'Copy refused' && no.icon === 'warning' && /select the text and press Ctrl\+C/.test(no.title), JSON.stringify(no));
   } else {
     const st2 = await btnState(page, '.msg.assistant');
     ok('without xbin.copy the frame copies itself, and says how it went', (st2.copied === 'done' && st2.said === 'Copied') || (st2.copied === 'refused' && st2.said === 'Copy refused'), JSON.stringify(st2));
