@@ -569,7 +569,7 @@ func TestAgentSaysBaseMoved(t *testing.T) {
 	}
 	note := "xbin: this tile's terminal moved to the new base image — " + baseMovedWhat
 	var d noticeData
-	if err := json.Unmarshal(evs[0].Data, &d); err != nil || d.Text != note {
+	if err := json.Unmarshal(evs[0].Data, &d); err != nil || d.Text != note || !d.Info { // information alone: a client may let its person hide it
 		t.Fatalf("notice %s: %v", evs[0].Data, err)
 	}
 	if !strings.Contains(string(s.agent.text), note) {

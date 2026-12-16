@@ -650,7 +650,7 @@ func (s *Session) llmHello(m *Manager, h acp.HelloParams) {
 		if offered {
 			note = "This workspace's LLM connector (" + sdkacp.ConnectorName + ") is offered to the agent as its default model, metered to you. Its own or the project's configuration can still leave it out and use another provider."
 		}
-		s.logEvent(m, agent.New(EvNotice, llmNotice{Text: note, LLM: serves, Offered: offered}))
+		s.logEvent(m, agent.New(EvNotice, llmNotice{Text: note, LLM: serves, Offered: offered, Info: true}))
 		st.note(note)
 	case serves == sdkacp.ServeOwn && st.provider.Connector != nil && st.provider.Connector.Additive:
 		// declared next to the person's own providers: the key stays
@@ -780,24 +780,27 @@ type llmNotice struct {
 	Text    string `json:"text"`
 	LLM     string `json:"llm"`
 	Offered bool   `json:"offered,omitempty"`
+	Info    bool   `json:"info,omitempty"` // noticeData.Info
 }
 
 // llmSay logs what an agent session has to say about the connector, once
-// it is listed: why it runs without it when it otherwise would not.
+// it is listed: why it runs without it when it otherwise would not — a
+// line of information (noticeData.Info) — and, later, what the connector
+// refuses it, which is not.
 func (s *Session) llmSay(m *Manager) {
 	st := s.agent
 	if st == nil || st.llm == nil {
 		return
 	}
-	say := func(text string) {
-		s.logEvent(m, agent.New(EvNotice, noticeData{Text: text}))
+	say := func(text string, info bool) {
+		s.logEvent(m, agent.New(EvNotice, noticeData{Text: text, Info: info}))
 		st.note(text)
 	}
 	st.llm.mu.Lock()
-	st.llm.say = say // …and what the connector refuses it later (refused)
+	st.llm.say = func(text string) { say(text, false) } // …and what the connector refuses it later (refused)
 	st.llm.mu.Unlock()
 	if st.llm.note != "" {
-		say(st.llm.note)
+		say(st.llm.note, true)
 	}
 }
 
