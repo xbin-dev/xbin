@@ -48,8 +48,10 @@ export function paintCard() {
   const box = native.card ?? (native.widgetSize === 'wide' ? { span: 4, rows: 3 } : { span: 2, rows: 3 });
   const rows = box.rows === 'auto' ? 8 : box.rows;
   const recent = s.history.map((h) => h.count).reverse();
-  const count = html`<stat label="Count" value=${s.count} delta=${s.history.length ? `+${s.step} a tap` : undefined}
-    trend=${s.history.length ? 'up' : undefined} deltaTone="muted" spark=${rows >= 6 && recent.length > 1 ? recent : undefined}
+  // the delta's line only where the card has room for it (two rows hold the count and +1 alone)
+  const moved = rows >= 3 && s.history.length > 0;
+  const count = html`<stat label="Count" value=${s.count} delta=${moved ? `+${s.step} a tap` : undefined}
+    trend=${moved ? 'up' : undefined} deltaTone="muted" spark=${rows >= 6 && recent.length > 1 ? recent : undefined}
     action=${{ open: 'history' }}/>`;
   const plus = html`<button style="filled" size="s" icon="plus" action=${{ call: { path: '/count', then: 'refresh' } }}>${`+${s.step}`}</button>`;
   if (box.span <= 2) {
@@ -64,7 +66,7 @@ export function paintCard() {
   widget(html`<stack gap="s">
     <grid columns="2" gap="m">${count}${goal}</grid>
     <stack axis="h" gap="s" align="center">${plus}${rows >= 6 ? reset : ''}<spacer/>
-      <stepper label="Goal" value=${s.goal} min=${10} max=${1000} step=${10} action=${{ call: { method: 'PUT', path: '/goal' } }}/>
+      ${rows >= 4 ? html`<stepper label="Goal" value=${s.goal} min=${10} max=${1000} step=${10} action=${{ call: { method: 'PUT', path: '/goal' } }}/>` : nothing}
     </stack>
     ${rows >= 5 ? html`<slider label="Step" value=${s.step} min=${1} max=${10} step=${1} action=${{ call: { method: 'PUT', path: '/step', then: 'refresh' } }}/>` : nothing}
     ${rows >= 5 && last ? html`<stack axis="h" gap="xs" align="center">

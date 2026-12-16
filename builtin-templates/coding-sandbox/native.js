@@ -9,6 +9,13 @@
 //     └─ one of yours (native/mine.js) → its files → a file; its terminal
 //   + the sheets: a new sandbox, a new folder
 //
+// Its addresses (the inner screens the app opens from the card, and links):
+// #mine, #mine=<id> (one of yours), #ops, #images, #settings, #new (the new
+// sandbox sheet over Yours) — read at start and on hashchange (go()).
+//
+// Its card on the app's mobile screens is native/card.js (xbin.json
+// "mobile"), imported here so a runtime opened for the whole tile draws it.
+//
 // The web's features and this view's are held level by model/features.js
 // (native-features.js says what this view implements; the parity test is
 // hack/coding-sandbox-ui.test.mjs). A UX change lands in the model and in
@@ -20,6 +27,7 @@ import { opsSections, opScreen } from './native/ops.js';
 import { imagesSections, imageScreen, imageFormScreen } from './native/images.js';
 import { settingsSections, sizeScreen, quotaScreen, advancedScreen } from './native/settings.js';
 import { mineSections, createSheet, myScreen, filesScreen, fileScreen, mkdirSheet, termScreen, leaveTerminal } from './native/mine.js';
+import('./native/card.js').catch(() => {}); // the card beside the view: a card that can't load costs the card, not the view
 
 const app = createApp();
 ctx.app = app;
@@ -79,7 +87,24 @@ function pop(e) {
   paint();
 }
 
+// go: an address — a tab, one of your sandboxes over Yours, or the new
+// sandbox sheet; anything else leaves the view where it is.
+export function go(hash) {
+  const [k, id] = String(hash || '').replace(/^#/, '').split('=');
+  if (!['mine', 'ops', 'images', 'settings', 'new'].includes(k)) return false;
+  for (const x of ui.stack) leaveTerminal(x);
+  ui.stack.length = 0;
+  ui.sheet = null; ui.err = ''; ui.msg = '';
+  ui.tab = k === 'new' ? 'mine' : k;
+  if (k === 'mine' && id) ui.stack.push({ kind: 'mine', id: decodeURIComponent(id) });
+  if (k === 'new') ui.sheet = { kind: 'create' };
+  paint();
+  return true;
+}
+
 app.on(paint);
+go(globalThis.location?.hash);
+globalThis.addEventListener?.('hashchange', () => go(globalThis.location.hash));
 paint();
 app.load();
 // while the tile is on screen it follows the manager; hidden, it rests

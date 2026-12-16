@@ -1,0 +1,15 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"xs"},"c":[
+  {"k":"r.0","t":"stack","p":{"axis":"h","gap":"xs","align":"center"},"c":[
+    {"k":"r.0.0","t":"icon","p":{"name":"check","tone":"ok"}},
+    {"k":"r.0.1","t":"text","p":{"style":"headline","lines":1,"text":"Connected"}}
+  ]},
+  {"k":"r.1","t":"stack","p":{"axis":"h","gap":"xs","align":"center"},"c":[
+    {"k":"r.1.0","t":"text","p":{"style":"footnote","lines":1,"text":"Sam Patel in DM"}},
+    {"k":"r.1.1","t":"spacer"},
+    {"k":"r.1.2","t":"time","p":{"at":1790000000000,"style":"footnote","tone":"muted"}}
+  ]},
+  {"k":"r.2","t":"stack","p":{"axis":"h","gap":"xs","align":"center"},"c":[
+    {"k":"r.2.0","t":"text","p":{"style":"footnote","tone":"muted","lines":1,"text":"1 in, 0 replies"}},
+    {"k":"r.2.1","t":"spacer"}
+  ]}
+]}}

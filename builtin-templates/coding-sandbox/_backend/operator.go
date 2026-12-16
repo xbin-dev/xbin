@@ -51,6 +51,7 @@ func (m *Manager) operatorRoutes(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, map[string]any{"user": c.User, "level": c.UserLevel, "write": c.UserCanWrite(),
 			"operator": operator(r), "self": m.self})
 	})
+	mux.HandleFunc("GET /card", m.card) // the app's card (card.go): anyone the tile's page serves
 	mux.HandleFunc("GET /ops/state", m.op(m.opState))
 	mux.HandleFunc("PUT /ops/config", m.op(m.opConfig))
 	mux.HandleFunc("PATCH /ops/sandboxes/{id}", m.op(m.opPatch))

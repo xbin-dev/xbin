@@ -114,6 +114,7 @@ func (s *srv) startSignin(ctx context.Context) (*signinInfo, error) {
 	}
 	f.cur = p
 	s.ensurePoller()
+	s.changed.note("signin") // the card says it waits (card.go)
 	return p.info(), nil
 }
 
@@ -305,6 +306,7 @@ func (s *srv) endSignin(pollID string, e endedSignin) {
 		f.cur = nil
 		_ = s.vault.Delete(vaultSigninDev)
 	}
+	s.changed.note("signin") // the card says it (card.go)
 }
 
 // signedIn is the person's identity when signed in here.
@@ -431,6 +433,7 @@ func (s *srv) handleSigninForget(w http.ResponseWriter, r *http.Request, c who) 
 	s.signin.cur = nil
 	s.signin.mu.Unlock()
 	_ = s.vault.Delete(vaultSigninDev)
+	s.changed.note("signin") // the card says it (card.go)
 	if err := s.relay(ctx, http.MethodDelete, "partition/identity", nil, nil); err != nil {
 		fail(w, err)
 		return

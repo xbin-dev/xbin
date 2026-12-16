@@ -1,0 +1,5 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"text","p":{"style":"subheadline","tone":"muted","lines":2,"text":"A blank tile. Edit card.js to show what matters here at a glance."}},
+  {"k":"r.1","t":"kv","p":{"rows":[{"label":"Tile","value":"apps/starter","mono":true,"action":{"copy":"apps/starter"}}]}},
+  {"k":"r.2","t":"button","p":{"style":"bordered","size":"s","icon":"external","action":{"web":""},"label":"Open the page"}}
+]}}

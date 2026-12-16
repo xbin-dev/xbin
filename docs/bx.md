@@ -1307,7 +1307,18 @@ name of its own each time, and prints the path — look at it). With `--widget` 
 wide): `tree` prints the widget's tree
 and `preview` pictures its card, at the size class `--size small|wide`
 names (default small; `--size small|wide` alone implies `--widget`, and
-`preview` still takes `--size WxH` for the page). `lint` adds static checks
+`preview` still takes `--size WxH` for the page). With `--card
+<span>x<rows>` both draw the tile's card on a mobile screen (D348, D350;
+[native.md §Mobile screens](/docs/native.md)): the box of that many columns
+of the screen's grid and rows (1–8, or `auto`: the whole width, as tall as
+its content up to 8 rows), cut from a phone's 390-point screen, or from a
+screen `--width <pt>` wide (820 is an iPad: 8 columns) — the preview's
+`&card=` and `&width=`. `tree` prints the card's tree, `preview` pictures
+the card's body (the box under the 28-point title bar the app draws, its
+content inset 8 points) with a margin of the page round it, and both say on
+stderr when the drawn content doesn't fit the box. `--card` and `--widget`
+are two ways to draw the card — for an app with mobile screens, for one
+before them — so they don't go together. `lint` adds static checks
 and reports:
 
 - the entry exists (a broken `native` declaration in `xbin.json` is an
@@ -1322,16 +1333,36 @@ and reports:
   tokens, uncaught exceptions, a module that fails to load), page errors —
   the widget's included: lint renders it small, then wide, and a finding
   about it starts with `widget` (`widget-tag`: a primitive a widget may not
-  use);
+  use); `bad-action`, an action the runtime dropped because the app would
+  refuse it, is an error;
+- **the card**, for a tile with a `"mobile"` key (D348, D350): lint draws
+  it at each box the tile declares — its proposed `card` size (else 2 × 3),
+  then its `min` and `max`, an `auto` one last — resizing it in place as the
+  app does when a person resizes a card (`xbin.native.on('card')`), and
+  says per box (`card 2x3`) whether the content fits at the default text
+  size (`ok … fits: 140 × 88 pt of content in its 167 × 104 pt box`) or is
+  clipped (a warning, with both sizes — for `auto`, past its 8 rows), and
+  whether the card ended in a `cardState` (`error` warns). A tile with no
+  `"mobile"` key keeps the two widget size classes;
+- **actions the app would refuse** (D350, [native.md
+  §Actions](/docs/native.md)): every `action` of the card's and the
+  screen's trees (each `kv` row's too) is checked as the app checks it,
+  with the workspace's tiles — a call to a nested tile's API, say, which
+  the runtime can't know — and a refused one is an error naming the node's
+  key, its primitive and why (`card action refused: <button "Reset">
+  action: call.path …`);
 - how long the first tree took (the app falls back to the web page after
   5 s without one), the tree's size, and which app revision each primitive
   and feature flag needs;
 - the manifest's `"mobile"` key (D348): a part xbind left out is a warning
   (`mobile: …`), and the card entry's imports are checked like the entry's;
 - the tile's pack (D349, [native.md §Packs](/docs/native.md)): its files and
-  size, each file it skips (a warning, with why: it loads by URL, uncached)
-  and each `import()` it couldn't follow (name its targets in
-  `"mobile": {"files"}`) — from an xbind that serves packs.
+  size, each file it skips (a warning, with why: it loads by URL, uncached;
+  one the card entry loads says so) and each `import()` it couldn't follow
+  (name its targets in `"mobile": {"files"}`) — from an xbind that serves
+  packs. A card entry the pack doesn't hold, or doesn't name as its
+  `screen`, is an error: the app can't keep the card on the device (the
+  headless run still goes ahead).
 
 With no tile, `lint` checks every native tile and ends with the
 workspace's **native coverage** (which tiles have a native UI, which render
@@ -1377,6 +1408,8 @@ bx preview --native apps/counter --dark --out /tmp/counter.png
 bx preview --native apps/counter --data fixtures/busy.json --out /tmp/busy.png
 bx native tree apps/counter --widget --size wide   # the widget, wide
 bx preview --native apps/counter --widget --out /tmp/counter-card.png
+bx native tree apps/counter --card 2x3             # its card on a phone's mobile screen
+bx preview --native apps/counter --card 4xauto --width 820 --dark --out /tmp/card-ipad.png
 ```
 
 **`bx logs`** — reads `.xbin/log/<compkey>.log` directly where it can see

@@ -829,6 +829,132 @@ The checks against the app's revisions stay authoritative (§Fallback):
 - `chart` `kind="donut"` and `"stackedBar"` need the feature flags
   `chart.donut` and `chart.stackedBar`; branch on them as for `chart.area`.
 
+## Build a card
+
+A walk-through on the **starter** template's card (`builtin-templates/
+starter/card.js`, in every copy of it: `bx template new starter as
+apps/mine`), from its smallest correct form to a card worth a place on
+someone's phone. The cards the tiles xbin ships draw are the worked
+examples: `examples/counter-go/card.js` (a number and the controls that
+change it), `examples/calendar/card.js` (what comes next, and one tap to
+book a slot), `examples/email/card.js` (another tile's data, read by the
+backend), the agent template's `native/card.js` (what waits for you, what
+runs, New chat) and the coding-sandbox, scm-github and messaging-bridge
+templates' cards.
+
+**1. The smallest correct card.** Three files: the manifest names the card
+entry, the native entry imports it, and the card draws with `widget()`:
+
+```jsonc
+// xbin.json
+"mobile": { "screen": "./card.js",
+            "card": { "span": 2, "rows": 3, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": 6 } } }
+```
+
+```js
+// card.js
+import { html, widget, native } from '/vendor/xb-native.js';
+
+function paint() {
+  if (!native.supports('cards')) return;      // an older app: its standard card, never half of yours
+  const box = native.card ?? { span: 2, rows: 3 };
+  widget(html`<stack gap="s">
+    <text style="subheadline" tone="muted" lines=${box.span <= 2 ? 3 : 2}>A blank tile.</text>
+    <button style="bordered" size="s" icon="external" action=${{ web: '' }}>Open the page</button>
+  </stack>`);
+}
+native.on('card', paint);                      // the person resized it
+paint();
+native.ready();                                // what it shows is real: the app swaps its kept copy for this
+```
+
+```js
+// native.js — `import './card.js';` beside whatever the native view draws
+```
+
+The card entry runs alone when the app wants only the card (cheap: one
+file), and inside the full runtime when the tile is open; a static tile's
+`native.js` can show its own page (`<canvas src="index.html" fill/>`, the
+starter's). Look at it: `bx preview --native apps/mine --card 2x3 --out
+/tmp/card.png`.
+
+**2. What to show.** The one or two things a person would open the tile
+for, in words and numbers — what waits for them, what runs, what comes
+next, whether it is healthy — and the one act they would open it to do.
+Not the tile's name (the app's title bar says it) and not a menu of
+everything. Say states in words; a tone only goes beside them.
+
+**3. Sizes.** `"card"` proposes a size (`span` columns of the screen's
+grid, `rows` of 44 pt, or `"auto"`) and the range a person may set; lay
+out for the box you are told, `native.card` (`{span, rows, cols, width,
+height}`, `height` the content's points). A card is clipped, never
+scrolled: decide what fits. Rows of about 44 pt (one line) and 62 pt (two)
+and a 44 pt line of `stat`s are a good budget; on two columns show the
+counts and the top item; on four the items as rows and a row of small
+buttons; `auto` grows to what it draws, up to 8 rows. Clip long words to
+one line yourself (a row's text wraps). `bx lint --native` draws the card
+at its proposed, min and max sizes and says which one clips.
+
+**4. Data.** One small read of your backend, cheap to answer and to keep:
+
+```go
+// the backend: one route for the card, under an ETag of its bytes
+mux.HandleFunc("GET /card", func(w http.ResponseWriter, r *http.Request) {
+	xbin.JSONETag(w, r, cardFor(xbin.Caller(r).User)) // an unchanged answer is a 304
+})
+// …and after every write that changes what it shows
+_ = xbin.TileChanged(r.Context(), "card")
+```
+
+```js
+// card.js
+import { cachedApi, peekCached } from '/vendor/bx-kit.js';
+let data = null;
+async function load() {
+  try { data = (await cachedApi('/card')).data; native.cardState(null); }
+  catch (e) { if (!data) native.cardState({ state: 'error', text: String(e.message ?? e) }); }
+  paint();
+  if (data) native.ready();                   // once, after the first paint of real data
+}
+native.on('changed', load);                    // the backend said so (TileChanged)
+native.on('refresh', load);                    // a pull, or an action's then: 'refresh'
+const kept = await peekCached('/card');        // what this phone kept from last time: paint it at once
+if (kept) data = kept.data; else native.cardState({ state: 'loading' });
+paint();
+load();
+```
+
+Never a timer: the app refreshes a card when its backend says it changed,
+and a 304 costs nothing. `cardState` draws the app's own look — `loading`
+its grey shapes, `error` and `empty` one line — over your tree; use
+`empty` only when there is nothing to act on either. A per-person tile
+answers per person (`xbin.Caller(r).User`; a partitioned one already
+answers from the person's partition). A card that `native.js` imports
+shouldn't hold the module up at its top level (`await peekCached` above
+is fine in a card entry booted alone; inside a bigger view, start it from
+a function instead — the agent template's card does).
+
+**5. Actions.** A tap on a card should do something without opening the
+tile, and work from the app's kept copy while your code isn't running —
+so put it in `action`, which the app runs itself (§Actions): `{open:
+'orders/42'}` an inner screen (your native view reads `location.hash` at
+start and on `hashchange`; list the ones a person may open from the card's
+menu in `"mobile"` `screens`), `{web: 'reports/q3.html'}` your page,
+`{call: {path: '/hold', then: 'refresh'}}` a write to your own API with
+your tile's credential (`confirm` it when it destroys something; a body
+fixed at render time is replayed from a kept copy, so let the backend pick
+times and ids). An action reaches nothing but your own tile.
+
+**6. Check it.** `bx native tree <tile> --card 4x3` (the tree), `bx preview
+--native <tile> --card 4xauto --dark --out …` (a picture; `--width 820` an
+iPad), `bx lint --native <tile>` (every size it declares, every action as
+the app checks it, the card entry in the pack). On the web, a mobile
+screen in the shell's Mobile screens (or `/xbin/mobile`) draws the card
+live, with your access, at the size you give it — drag its corner to see
+each box. A fixture (`native/fixtures`' format: `"card": "2x3"`, a kept
+`"store"`, a `changed` step) pins what it draws for `node
+native/tools/fixture.mjs` and the app's own renderer.
+
 ## The vocabulary
 
 Props are JSON values. In the tables a bare `name` is a string; `bool` and
@@ -1373,7 +1499,11 @@ quiets a row validates on an older app.
   needs a background its own (`bx preview --native` draws it the same
   way); `height` sizes it. It is the one drawing escape:
   use it for the one chart the vocabulary cannot express, or a document to
-  read (below), not for the whole UI.
+  read (below), not for the whole UI — with one exception: a tile whose UI
+  is its web page but which has a card (a card entry needs a native entry,
+  §Mobile screens) shows that page, filling a `scroll` screen
+  (`<canvas src="index.html" fill/>`: the starter template's and the admin
+  console's `native.js`); an app without `fill` shows the page itself.
 
 <!-- generated:prims-escape (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
@@ -1726,18 +1856,35 @@ bx native tree apps/x                             # the tree JSON, cheapest to d
 bx preview --native apps/x --data fixture.json --out /tmp/x.png   # scripted data instead of the backend
 bx native tree apps/x --widget --size wide        # the widget's tree (§Widgets)
 bx preview --native apps/x --widget --out /tmp/x-card.png         # the widget's card
+bx native tree apps/x --card 2x3                  # its card on a mobile screen (§Mobile screens)
+bx preview --native apps/x --card 4x5 --out /tmp/x-4x5.png        # the card's body, in that box
+bx preview --native apps/x --card 4xauto --width 820 --dark --out /tmp/x-ipad.png   # on an iPad
 ```
+
+`--card <span>x<rows>` draws the card in the box of that many columns and
+rows (1–8, or `auto`) of a phone's grid, or of a screen `--width` points
+wide; the preview is the card's body (under the title bar the app draws),
+and both say when what the card drew doesn't fit its box.
 
 `bx lint --native` reports the runtime's diagnostics — `unknown-tag`,
 `unknown-prop`, `unknown-event`, `bad-type`, `bad-token`, `bad-value`,
 `bad-children`, `child-rule`, `duplicate-key`, `lit-template`,
-`widget-tag`, … each with the template's file, line and tag (a finding about
-the widget starts with `widget`) — plus uncaught errors, how long the first
-tree took, the tree's and the widget's sizes and which app revision each
-primitive needs. It renders the widget at both sizes. It also lints the
-card entry's imports, warns about a part of `"mobile"` xbind left out, and
-reports the pack: its files and size, what it skips (and why) and the
-`import()` calls it couldn't follow.
+`widget-tag`, `bad-action` (an error: the app would refuse that action), …
+each with the template's file, line and tag (a finding about the widget
+starts with `widget`) — plus uncaught errors, how long the first tree took,
+the tree's and the widget's sizes and which app revision each primitive
+needs. A tile with a `"mobile"` key has its card drawn at each size it
+declares — the proposed `card` (else 2 × 3), its `min` and `max` — and
+each box says whether the card's content fits at the default text size or
+is clipped (`card 2x2  its content is 167 × 66 pt in a 167 × 52 pt
+box…`); a tile without one has its widget rendered at both size classes.
+Every `action` in the trees is checked as the app checks it, with the
+workspace's tiles (a call into a nested tile's API is refused): a refused
+one is an error naming the node. It also lints the card entry's imports,
+warns about a part of `"mobile"` xbind left out, and reports the pack: its
+files and size, what it skips (and why, and whether the card loads it), the
+`import()` calls it couldn't follow, and — an error — a card entry the pack
+doesn't hold (the app can't keep that card on the device).
 
 In a browser, open `/c/<tile>/?native=1&preview=1` (add `&theme=dark`,
 `&text=large`, or `&widget=small`/`&widget=wide` for the widget's card): the

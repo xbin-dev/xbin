@@ -271,6 +271,36 @@ in `hack/mobile-screens.test.mjs`:
   served on the workspace origin, where its modules couldn't load. The
   app and `bx` (a header credential) are served in place, as before.
 
+**The shipped tiles' cards (D350's content).** Each card is new files and
+new keys, additive in every direction:
+
+- **Builtin templates and examples** (the agent template, coding-sandbox,
+  scm-github, agent-messaging-bridge, starter; examples/counter-go,
+  calendar, email) gain a card entry, a `"mobile"` key and, for the card,
+  one small read under an ETag (`GET /card`, `/api/card`, `/upcoming`) and
+  `xbin.TileChanged` calls. A tile you already made from a template is a
+  copy no upgrade rewrites: it gets its card when you merge the template's
+  update (`git merge template/main`) — on an xbind with D349's SDK, which
+  its backend then calls (a newer template on an older xbind is not
+  promised, below). A new route answers only what the tile's page could
+  read already, for the person asking.
+- **The workspace's own tiles** (`tiles/admin`'s `card.js` and `native.js`,
+  its manifest's `"mobile"`; the workspace `AGENTS.md`'s note on cards) are
+  scaffold: an existing workspace gets them only through `bx builtin
+  update` (rule 4: new siblings, nothing renamed), never at boot. Until
+  then its admin console has no card — the app shows its default card —
+  and opens as its page, as before. With them, the app opens the console
+  as its page inside a native screen (a `canvas` that fills it), and an app
+  without `fill` shows the page itself.
+- **An app without the kit's cards** gets no widget from a new card entry
+  (each draws nothing without `supports('cards')`): it shows its standard
+  card, as before. `examples/counter-go` keeps the widget it always drew.
+- **Native views gain addresses** for the card's inner screens (the agent
+  template's `#new` and `#list`, coding-sandbox's `#mine`, `#mine=<id>`,
+  `#ops`, `#images`, `#settings`, `#new`, scm-github's `#pulls` and
+  `#pr=<owner>/<repo>/<n>`, calendar's `#new` and `#day=<date>`): an
+  address a view didn't know before shows its root, as it always did.
+
 ## The app tunnel and device limits (D204)
 
 - **Additive.** Nothing changes for an app or a shell until an admin turns

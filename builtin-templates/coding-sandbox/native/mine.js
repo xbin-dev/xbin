@@ -73,7 +73,10 @@ const VIS = [{ value: 'private', label: 'you' }, { value: 'team', label: 'anyone
 export function myScreen(s) {
   const app = ctx.app;
   const r = app.myRows().find((x) => x.id === s.id);
-  if (!r) return html`<screen title="Sandbox" style="form"><section><notice tone="muted" text="It is gone."/></section></screen>`;
+  if (!r) {
+    // opened by its address (the card) before the list was read: loading, not gone
+    return html`<screen title="Sandbox" style="form"><section>${app.loaded ? html`<notice tone="muted" text="It is gone."/>` : html`<progress label="loading…"/>`}</section></screen>`;
+  }
   const shk = 'share:mine-' + r.id;
   return html`<screen title=${r.name} subtitle=${r.id} style="form" refreshable @refresh=${() => app.load()}>
     ${ui.err ? html`<section><notice tone="danger" text=${ui.err}/></section>` : nothing}

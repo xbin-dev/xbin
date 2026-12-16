@@ -11,7 +11,9 @@
 //
 //   {"results": [{tile, ok, status, loadError, tree, widgetTree, widgetStats, firstTreeMs, settled,
 //     stats: {nodes, depth, bytes, prims}, unknown, needs, features, errors,
-//     diagnostics, console, pageErrors, requests, unmatched, warnings, shot}]}
+//     diagnostics, console, pageErrors, requests, unmatched, warnings, shot,
+//     cards: [{box, drawn, state, text, boxW, boxH, contentW, contentH}],
+//     actions: [{target, k, t, at, label, error}]}]}
 //
 // Config (a JSON file named by argv[2]):
 //   base      the proxy's origin, e.g. http://127.0.0.1:41234
@@ -24,6 +26,19 @@
 //             the preview draws the widget card, the result has widgetTree;
 //             lint also resizes it to the other size class once settled, so
 //             both sizes are rendered and checked
+//   card      "<span>x<rows>" (rows 1–8 or auto): play an app that shows the
+//             kit's cards (D348, D350) — the preview host's &card=, the card's
+//             body in that box on a screen `cardWidth` points wide (&width=,
+//             default 390: a phone); the result has widgetTree and, in
+//             `cards`, how the drawn content measures against the box; the
+//             preview pictures the body
+//   cards     lint: {tile: ["4x3", "2x2", "4xauto"]} — draw that tile's card
+//             at each box (the first through &card=, the others resized in
+//             place, as the app resizes a card: xbn.card) instead of the two
+//             widget size classes, measuring each
+//   known     lint: every component path — each action of the rendered
+//             trees is checked as the app checks it (/vendor/xb/actions.js,
+//             nested tiles included); a refused one is in `actions`
 //   out, full  preview: the PNG path; full grows the view to its content
 //   data      a fixture (hack/xbn/node.mjs's data format): routes answer the
 //             tile's /api/ calls instead of the live backend, now pins the
@@ -187,6 +202,36 @@ export function treeReport(tree, vocab) {
   return { stats, unknown: [...unknown].sort(), needs, features: [...features].sort() };
 }
 
+// collectActions(tree) → the actions a tree carries, for the app's check
+// (D350, tree.md §14): each node's `action` and each `kv` row's, with the
+// node's key and primitive, where it sits and what the node says.
+export function collectActions(tree) {
+  const out = [];
+  const label = (p) => String(p.label ?? p.title ?? p.text ?? '').slice(0, 60);
+  const walk = (n) => {
+    if (!n || typeof n !== 'object') return;
+    const p = n.p || {};
+    if (own(p, 'action')) out.push({ k: n.k, t: n.t, at: 'action', label: label(p), action: p.action });
+    if (n.t === 'kv' && Array.isArray(p.rows)) {
+      p.rows.forEach((r, i) => { if (r && typeof r === 'object' && own(r, 'action')) out.push({ k: n.k, t: n.t, at: `rows[${i}].action`, label: String(r.label ?? '').slice(0, 60), action: r.action }); });
+    }
+    for (const c of n.c || []) walk(c);
+  };
+  walk(tree?.root);
+  return out;
+}
+
+// cardBoxes(cfg, tile) → the card boxes this run draws the tile's card at:
+// lint's per-tile list, else tree/preview's one --card, else none.
+export function cardBoxes(cfg, tile) {
+  const valid = (b) => typeof b === 'string' && /^(?:[1-9]|1[0-2])x(?:[1-8]|auto)$/.test(b);
+  if (cfg.mode === 'lint') {
+    const list = cfg.cards && Array.isArray(cfg.cards[tile]) ? cfg.cards[tile].filter(valid) : [];
+    if (list.length) return list;
+  }
+  return valid(cfg.card) ? [cfg.card] : [];
+}
+
 // ── one tile ──────────────────────────────────────────────────────────────────
 
 // Records when the preview host drew its first tree (ms since navigation):
@@ -221,6 +266,58 @@ export function tidy(res, base) {
   res.console = res.console.filter((c) => !c.text.startsWith('[xb-native]')).map((c) => ({ ...c, text: loc(c.text) }));
   const uncaught = res.errors.filter((e) => e.kind === 'uncaught').map((e) => String(e.message));
   res.pageErrors = res.pageErrors.map(loc).filter((t) => !uncaught.some((m) => m && t.includes(m)));
+}
+
+// measureCard (in the page): the card's box and what its drawn content
+// takes — the widget view's .loose (inset 8 pt, clipped, never scrolled)
+// against its client box, inside the inset. An "auto" card's box follows
+// its content, so it is measured but never too small.
+function measureCard(box) {
+  const p = window.xbnPreview;
+  const v = p && p.widgetView;
+  const drawn = !!(p && p.widgetTree && p.widgetTree()?.root);
+  const out = { box, drawn, state: '', text: '', boxW: 0, boxH: 0, contentW: 0, contentH: 0 };
+  if (!v) return out;
+  const cs = v.cardState;
+  if (cs && cs.state) { out.state = String(cs.state); out.text = String(cs.text ?? ''); }
+  const lo = v.renderRoot?.querySelector('.root > .loose') ?? v.renderRoot?.querySelector('.root > *');
+  if (!lo) return out;
+  const st = getComputedStyle(lo);
+  const padX = parseFloat(st.paddingLeft) + parseFloat(st.paddingRight);
+  const padY = parseFloat(st.paddingTop) + parseFloat(st.paddingBottom);
+  out.boxW = Math.round(lo.clientWidth - padX);
+  out.boxH = Math.round(lo.clientHeight - padY);
+  // what the tree takes: its elements' extent (a scroll size never reads
+  // below the box), or the overflow past the box where a descendant spills
+  let top = Infinity, bottom = -Infinity, left = Infinity, right = -Infinity;
+  for (const k of lo.children) {
+    const b = k.getBoundingClientRect();
+    if (!b.width && !b.height) continue;
+    top = Math.min(top, b.top); bottom = Math.max(bottom, b.bottom); left = Math.min(left, b.left); right = Math.max(right, b.right);
+  }
+  const spillH = lo.scrollHeight > lo.clientHeight + 1 ? lo.scrollHeight - padY : 0;
+  const spillW = lo.scrollWidth > lo.clientWidth + 1 ? lo.scrollWidth - padX : 0;
+  out.contentW = Math.round(Math.max(right > left ? right - left : 0, spillW));
+  out.contentH = Math.round(Math.max(bottom > top ? bottom - top : 0, spillH));
+  return out;
+}
+
+// resizeCard (in the page): the card shown at another box, in place — the
+// body resized to it (/vendor/xb/card-grid.js) and the runtime told its new
+// box (xbn.card; /vendor/xb/kit-format.js), as the app does when a person
+// resizes a card. An "auto" box takes the full width and the 8 rows it may
+// grow to.
+async function resizeCard({ box, width }) {
+  const grid = await import('/vendor/xb/card-grid.js');
+  const kit = await import('/vendor/xb/kit-format.js');
+  const c = grid.parseCard(box);
+  const el = document.querySelector('.xbn-widget.xbn-card');
+  if (!c || !el) return false;
+  const g = grid.cardBox(c, width); // auto: the whole width
+  el.style.width = `${g.bodyW}px`;
+  el.style.height = `${c.rows === 'auto' ? grid.rowsHeight(grid.GRID.maxRows) - grid.GRID.title : g.bodyH}px`;
+  window.xbn?.card?.(kit.cardBox(box, width));
+  return true;
 }
 
 async function settle(page, inflight, cfg, deadline) {
@@ -266,12 +363,16 @@ async function runStep(page, s, res, clock) {
 export async function probeTile(browser, cfg, tile) {
   const res = { tile, ok: false, status: 0, loadError: '', tree: null, widgetTree: null, widgetStats: null, firstTreeMs: null, settled: false,
     stats: null, unknown: [], needs: {}, features: [], errors: [], diagnostics: [], console: [], pageErrors: [],
-    requests: [], unmatched: [], warnings: [], shot: '' };
+    requests: [], unmatched: [], warnings: [], shot: '', cards: [], actions: [] };
   const timeout = cfg.timeout ?? 30000;
   const deadline = Date.now() + timeout;
   const data = cfg.data && typeof cfg.data === 'object' ? cfg.data : null;
+  // a mobile screen's card (D348): its box is cut from a screen cardWidth
+  // wide (&width=); the page holds that screen and the picture's margin
+  const boxes = cardBoxes(cfg, tile);
+  const screenW = Math.min(1400, Math.max(320, Number(cfg.cardWidth) || 390));
   const ctx = await browser.newContext({
-    viewport: { width: cfg.width || 390, height: cfg.height || 844 },
+    viewport: { width: boxes.length ? Math.max(cfg.width || 390, screenW + 32) : cfg.width || 390, height: cfg.height || 844 },
     deviceScaleFactor: cfg.scale || 2,
     colorScheme: cfg.theme === 'dark' ? 'dark' : 'light',
     timezoneId: data?.tz || undefined,
@@ -301,7 +402,8 @@ export async function probeTile(browser, cfg, tile) {
     const q = new URLSearchParams({ native: '1', preview: '1' });
     if (cfg.theme === 'dark' || cfg.theme === 'light') q.set('theme', cfg.theme);
     if (cfg.text === 'large') q.set('text', 'large');
-    if (cfg.widget === 'small' || cfg.widget === 'wide') q.set('widget', cfg.widget);
+    if (boxes.length) { q.set('card', boxes[0]); q.set('width', String(screenW)); }
+    else if (cfg.widget === 'small' || cfg.widget === 'wide') q.set('widget', cfg.widget);
     let resp;
     try {
       resp = await page.goto(`${cfg.base}/c/${tile}/?${q}`, { waitUntil: 'domcontentloaded', timeout });
@@ -327,12 +429,41 @@ export async function probeTile(browser, cfg, tile) {
     if (!ready?.ok && ready?.timeout) res.warnings.push(`no tree within ${firstWait} ms`);
     res.settled = await settle(page, inflight, cfg, deadline);
     const steps = Array.isArray(cfg.steps) ? [...cfg.steps] : [];
-    // lint renders the widget at both size classes (the other one last)
-    if (cfg.mode === 'lint' && cfg.widget) steps.push({ widgetSize: cfg.widget === 'wide' ? 'small' : 'wide' });
+    // lint renders the widget at both size classes (the other one last) —
+    // a tile with cards at each of its card boxes instead (below)
+    if (cfg.mode === 'lint' && cfg.widget && !boxes.length) steps.push({ widgetSize: cfg.widget === 'wide' ? 'small' : 'wide' });
     for (const s of steps) {
       await runStep(page, s, res, !!data);
       res.settled = await settle(page, inflight, cfg, Math.max(deadline, Date.now() + 2000));
     }
+    const found = new Map(); // refused actions, once each
+    const checkActions = async () => {
+      if (cfg.mode !== 'lint') return;
+      const trees = await page.evaluate(() => ({ screen: window.xbnPreview.tree(), card: window.xbnPreview.widgetTree?.() ?? null }));
+      const list = [];
+      for (const [target, t] of Object.entries(trees)) for (const a of collectActions(t)) list.push({ ...a, target });
+      if (!list.length) return;
+      const checked = await page.evaluate(async ({ list, self, known }) => {
+        const A = await import('/vendor/xb/actions.js');
+        return list.map((x) => ({ ...x, error: A.checkAction(x.action, { self, known, valued: A.VALUED.has(x.t) }).error ?? '' }));
+      }, { list, self: tile, known: Array.isArray(cfg.known) ? cfg.known : [] }).catch(() => []);
+      for (const x of checked) {
+        if (!x.error) continue;
+        const key = `${x.target} ${x.k} ${x.at} ${JSON.stringify(x.action)}`;
+        if (!found.has(key)) found.set(key, { target: x.target, k: x.k, t: x.t, at: x.at, label: x.label, error: x.error });
+      }
+    };
+    for (let i = 0; i < boxes.length; i++) {
+      if (i > 0) {
+        await page.evaluate(resizeCard, { box: boxes[i], width: screenW });
+        res.settled = await settle(page, inflight, cfg, Math.max(deadline, Date.now() + 2000));
+      }
+      const m = await page.evaluate(measureCard, boxes[i]).catch(() => null);
+      if (m) res.cards.push(m);
+      await checkActions();
+    }
+    if (!boxes.length) await checkActions();
+    res.actions = [...found.values()];
     if (!res.settled && inflight.size) res.warnings.push(`still waiting on ${[...inflight].slice(0, 3).map((r) => `${r.method()} ${new URL(r.url()).pathname}`).join(', ')}`);
     const got = await page.evaluate(async () => {
       const p = window.xbnPreview;
@@ -366,8 +497,10 @@ export async function probeTile(browser, cfg, tile) {
         if (extra > 0) await page.setViewportSize({ width: cfg.width || 390, height: (cfg.height || 844) + extra });
       }
       await sleep(80);
-      // a widget: the card, with a margin of the page around it
-      const card = cfg.widget ? await page.evaluate(() => {
+      // a card of a mobile screen sits flush at the page's corner: give it the margin a widget has
+      if (boxes.length) await page.addStyleTag({ content: '.xbn-widget.xbn-card { left: 16px !important; top: 16px !important; }' }).catch(() => {});
+      // a widget or a card: the box, with a margin of the page around it
+      const card = cfg.widget || boxes.length ? await page.evaluate(() => {
         const r = document.querySelector('.xbn-widget')?.getBoundingClientRect();
         return r ? { x: Math.max(0, r.x - 16), y: Math.max(0, r.y - 16), width: r.width + 32, height: r.height + 32 } : null;
       }) : null;

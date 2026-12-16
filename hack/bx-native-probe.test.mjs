@@ -5,10 +5,15 @@
 //     /api/<tile>/ standing in for the fixture's xbin.self;
 //   - the tree report (size, unknown primitives, app revisions, features)
 //     and the tidying of locations/duplicates;
+//   - cards (D348, D350): which boxes a run draws a tile's card at, and the
+//     actions a tree carries for the app's check;
 //   - with Playwright (PLAYWRIGHT_DIR, default ~/lcad-wasm): probeTile end to
 //     end against a stand-in runtime document served from a CSP-sandboxed
 //     (opaque-origin) page — first tree, fixture replay with a preflighted
-//     fetch, a tap step, the pinned clock, diagnostics, a 404, a screenshot.
+//     fetch, a tap step, the pinned clock, diagnostics, a 404, a screenshot;
+//     a card drawn at a --card box (its tree, measure, picture) and lint's
+//     card boxes (one that overflows, one resized in place that fits) with
+//     the actions the app would refuse.
 // The Go side (bx) is tested in cmd/bx/native_test.go and, against a real
 // xbind, in test/native_bx_test.go (make integration).
 import { test, before, after } from 'node:test';
@@ -17,7 +22,7 @@ import { createServer } from 'node:http';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
-import { routeKey, fixtureBody, treeReport, tidy, requireRoots, probeTile, loadPlaywright } from '../cmd/bx/native-probe.mjs';
+import { routeKey, fixtureBody, treeReport, tidy, requireRoots, probeTile, loadPlaywright, collectActions, cardBoxes } from '../cmd/bx/native-probe.mjs';
 import { VOCAB } from '../web/xb/vocab.js';
 
 test('routeKey follows the node runner, mapping the tile onto the fixture self', () => {
@@ -81,6 +86,32 @@ test('tidy: the proxy origin leaves locations; each problem once', () => {
   assert.deepEqual(res.pageErrors, ['TypeError: other']);
 });
 
+test('collectActions: every node\'s action and each kv row\'s, with where it sits', () => {
+  const tree = { v: 1, root: { k: 'r', t: 'stack', c: [
+    { k: 'r.0', t: 'button', p: { label: 'Reset', action: { call: { path: 'reset' } } } },
+    { k: 'r.1', t: 'kv', p: { rows: [{ label: 'Version', value: '2', action: { copy: '2' } }, { label: 'Plain', value: 'x' }, { label: 'Logs', value: '', action: { web: 'logs.html' } }] } },
+    { k: 'r.2', t: 'grid', c: [{ k: 'r.2.0', t: 'stat', p: { label: 'Open', value: '3', action: { open: 'orders' } } }, { k: 'r.2.1', t: 'text', p: { text: 'no action' } }] },
+    { k: 'r.3', t: 'row', p: { title: 'A row' } },
+  ] } };
+  assert.deepEqual(collectActions(tree), [
+    { k: 'r.0', t: 'button', at: 'action', label: 'Reset', action: { call: { path: 'reset' } } },
+    { k: 'r.1', t: 'kv', at: 'rows[0].action', label: 'Version', action: { copy: '2' } },
+    { k: 'r.1', t: 'kv', at: 'rows[2].action', label: 'Logs', action: { web: 'logs.html' } },
+    { k: 'r.2.0', t: 'stat', at: 'action', label: 'Open', action: { open: 'orders' } },
+  ]);
+  assert.deepEqual(collectActions(null), []);
+  assert.deepEqual(collectActions({ v: 1, root: null }), []);
+});
+
+test('cardBoxes: lint\'s per-tile boxes, else the one --card, else none', () => {
+  assert.deepEqual(cardBoxes({ mode: 'lint', cards: { 'apps/x': ['4x3', '2x2', '4xauto'] } }, 'apps/x'), ['4x3', '2x2', '4xauto']);
+  assert.deepEqual(cardBoxes({ mode: 'lint', cards: { 'apps/x': ['4x3'] } }, 'apps/y'), [], 'another tile: its widget\'s size classes');
+  assert.deepEqual(cardBoxes({ mode: 'lint', cards: { 'apps/x': ['13x3', '0x2', '2x9', '2x2'] } }, 'apps/x'), ['2x2'], 'boxes the preview host would refuse are dropped');
+  assert.deepEqual(cardBoxes({ mode: 'tree', card: '2x3', cards: { 'apps/x': ['4x4'] } }, 'apps/x'), ['2x3'], 'tree and preview draw their --card');
+  assert.deepEqual(cardBoxes({ mode: 'preview', card: '12xauto' }, 'apps/x'), ['12xauto']);
+  assert.deepEqual(cardBoxes({ mode: 'preview' }, 'apps/x'), []);
+});
+
 test('requireRoots: PLAYWRIGHT_DIR first, then the global prefix — never the working directory', () => {
   const roots = requireRoots({ PLAYWRIGHT_DIR: '/opt/pw' }, '/usr/local/bin/node');
   assert.deepEqual(roots, ['/opt/pw', '/usr/local/lib']);
@@ -122,17 +153,42 @@ const BROKEN = `import { html, render } from '/vendor/xb-native.js';
 render(html\`<screen title="B"><blink/><row title="x" tone="#f00"/></screen>\`);
 `;
 
+// a card (D350) that lays out for its box: a small box gets more lines than
+// fit (its content overflows), a wide one two; its actions: one to a nested
+// tile's API (only the workspace's tile list tells: the runtime passes it,
+// lint refuses it), one to another tile's page (the runtime drops it:
+// bad-action), one fine
+const CARD = `import { html, render, widget, native } from '/vendor/xb-native.js';
+render(html\`<screen title="C"><section><row title="screen"/></section></screen>\`);
+const paint = () => {
+  const box = native.card ?? { span: 2, rows: 2 };
+  const lines = box.span >= 4 ? 2 : 9;
+  widget(html\`<stack gap="s">
+    \${Array.from({ length: lines }, (_, i) => html\`<text>line \${i}</text>\`)}
+    <stack axis="h" gap="s">
+      <button size="s" action=\${{ call: { path: '/api/apps/c/sub/reset' } }}>Nested</button>
+      <button size="s" action=\${{ call: { path: 'count', then: 'refresh' } }}>Fine</button>
+    </stack>
+    <kv rows=\${[{ label: 'Elsewhere', value: 'x', action: { web: '/c/apps/other/' } }]}/>
+  </stack>\`);
+};
+native.on('card', paint);
+paint();
+`;
+// the runtime document's xbin (xbin-client.js): the tile's path and the native object the app injects into
+const CARD_DOC = DOC.replace('<script type="module">', '<script>window.xbin = { self: "apps/c", native: {} };</script><script type="module">');
+
 const TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' };
 let srv; let base; let browser; let out;
 before(async () => {
   if (skip) return;
-  const files = { '/c/apps/t/native.js': COUNTER, '/c/apps/b/native.js': BROKEN };
+  const files = { '/c/apps/t/native.js': COUNTER, '/c/apps/b/native.js': BROKEN, '/c/apps/c/native.js': CARD };
   srv = createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     const cors = req.headers.origin === 'null' ? { 'Access-Control-Allow-Origin': 'null', Vary: 'Origin' } : {};
-    if ((u.pathname === '/c/apps/t/' || u.pathname === '/c/apps/b/') && u.searchParams.get('native') === '1') {
+    if ((u.pathname === '/c/apps/t/' || u.pathname === '/c/apps/b/' || u.pathname === '/c/apps/c/') && u.searchParams.get('native') === '1') {
       res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Security-Policy': 'sandbox allow-scripts' });
-      return res.end(DOC);
+      return res.end(u.pathname === '/c/apps/c/' ? CARD_DOC : DOC);
     }
     if (u.pathname === '/c/apps/web/') { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('this tile has no native app UI'); }
     if (Object.hasOwn(files, u.pathname)) { res.writeHead(200, { 'Content-Type': 'text/javascript', ...cors }); return res.end(files[u.pathname]); }
@@ -191,4 +247,42 @@ test('probeTile reports what the runtime reports, and a tile without a native UI
   assert.equal(web.status, 404);
   assert.match(web.loadError, /no native app UI/);
   assert.equal(web.tree, null);
+});
+
+test('probeTile draws a --card: its tree, how it measures, the picture of its body', { skip }, async () => {
+  const shot = join(out, 'card.png');
+  const r = await probeTile(browser, { base, mode: 'preview', card: '4x4', out: shot, timeout: 15000, settle: 300 }, 'apps/c');
+  assert.equal(r.loadError, '');
+  assert.equal(r.widgetTree?.root?.t, 'stack', JSON.stringify(r.widgetTree));
+  assert.equal(r.cards.length, 1);
+  const c = r.cards[0];
+  assert.equal(c.box, '4x4');
+  assert.ok(c.drawn);
+  // a 4 × 4 card on a 390 pt phone: 374 × 200, its body 374 × 172 under the title bar, 358 × 156 inside the inset (xb/card-grid.js)
+  assert.deepEqual([c.boxW, c.boxH], [358, 156]);
+  assert.ok(c.contentH > 0 && c.contentH <= c.boxH, `two lines and a row fit: ${JSON.stringify(c)}`);
+  assert.deepEqual(r.actions, [], 'only lint checks actions');
+  const png = readFileSync(shot);
+  assert.equal(png.subarray(1, 4).toString(), 'PNG');
+  assert.equal(png.readUInt32BE(16), (374 + 32) * 2, 'the body and a 16 pt margin each side @2x');
+  assert.equal(png.readUInt32BE(20), (172 + 32) * 2);
+  // an iPad's screen: 8 columns of 93.5 pt — a 4-column card is 398 pt wide
+  const wide = await probeTile(browser, { base, mode: 'tree', card: '4x4', cardWidth: 820, timeout: 15000, settle: 300 }, 'apps/c');
+  assert.equal(wide.cards[0].boxW, 398 - 16);
+});
+
+test('lint draws the card at each box: one overflows, one resized in place fits; refused actions named', { skip }, async () => {
+  const r = await probeTile(browser, { base, mode: 'lint', widget: 'small', cards: { 'apps/c': ['2x2', '4x4', '4xauto'] },
+    known: ['apps/c', 'apps/c/sub', 'apps/other'], timeout: 15000, settle: 300 }, 'apps/c');
+  assert.deepEqual(r.cards.map((c) => c.box), ['2x2', '4x4', '4xauto']);
+  const [small, big, auto] = r.cards;
+  assert.ok(small.contentH > small.boxH + 1, `nine lines overflow a 2 × 2 card: ${JSON.stringify(small)}`);
+  assert.ok(big.contentH <= big.boxH, `resized to 4 × 4 the card draws two lines and fits: ${JSON.stringify(big)}`);
+  assert.equal(big.boxW, 358);
+  assert.ok(auto.drawn && auto.boxW === 358, JSON.stringify(auto));
+  // the nested tile's API: refused by lint (the runtime can't know the tile list); once, though drawn at three boxes
+  assert.deepEqual(r.actions.map((a) => [a.target, a.t, a.at, a.label]), [['card', 'button', 'action', 'Nested']], JSON.stringify(r.actions));
+  assert.match(r.actions[0].error, /not this tile's own API/);
+  // another tile's page: the runtime drops it with bad-action (bx lint reports it as an error)
+  assert.ok(r.diagnostics.some((d) => d.code === 'bad-action' && /rows\[0\]\.action/.test(d.message) && d.target === 'widget'), JSON.stringify(r.diagnostics));
 });

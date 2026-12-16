@@ -161,6 +161,7 @@ func (s *srv) handleHook(w http.ResponseWriter, r *http.Request) {
 			fail(w, err) // not marked seen: a redelivery is taken
 			return
 		}
+		s.cardEvents(evs) // a pull request, a review, a check suite's end: the cards refresh (card.go)
 	}
 	s.markSeen(inst, delivery, now.UnixMilli())
 	if n > 0 {

@@ -1,0 +1,13 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"grid","p":{"columns":3,"gap":"s"},"c":[
+    {"k":"r.0.0","t":"stat","p":{"label":"Yours running","value":"1","unit":"of 4","action":{"open":"mine"}}},
+    {"k":"r.0.1","t":"stat","p":{"label":"All running","value":"4","unit":"of 9","deltaTone":"muted","action":{"open":"ops"}}},
+    {"k":"r.0.2","t":"stat","p":{"label":"Need a look","value":"1","deltaTone":"danger","action":{"open":"ops"}}}
+  ]},
+  {"k":"r.2","t":"kv","p":{"rows":[{"label":"api-dev","value":"stopped","tone":"muted","action":{"open":"mine=sb-3f2a91c0d4"}},{"label":"web-preview","value":"stopped","tone":"muted","action":{"open":"mine=sb-77c1e0a9b2"}}]}},
+  {"k":"r.3","t":"stack","p":{"axis":"h","gap":"s","align":"center"},"c":[
+    {"k":"r.3.0","t":"button","p":{"style":"bordered","size":"s","icon":"play","action":{"call":{"path":"/sbx/sandboxes/sb-3f2a91c0d4/start?wait=30","then":"refresh"}},"label":"Start api-dev"}},
+    {"k":"r.3.1","t":"button","p":{"style":"tinted","size":"s","icon":"plus","action":{"open":"new"},"label":"New"}},
+    {"k":"r.3.2","t":"spacer"}
+  ]}
+]}}

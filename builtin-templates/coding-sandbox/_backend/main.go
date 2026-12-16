@@ -17,6 +17,7 @@ package main
 import (
 	"log"
 	"net/http"
+	"time"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
@@ -30,6 +31,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("open db: %v", err)
 	}
+	// the card's changed signal (card.go): a sandbox's record or an image's
+	// build written, said to xbind at most once a second
+	changed := &changeNote{every: time.Second, send: tileChanged()}
+	st.onWrite = func(kind string) { changed.note(kind) }
 	m, err := newManager(st, nil)
 	if err != nil {
 		log.Fatalf("manager: %v", err)

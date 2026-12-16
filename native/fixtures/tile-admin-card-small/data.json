@@ -1,0 +1,56 @@
+{
+  "about": "the same card at one column, 3 rows, in today's app (no store): nothing waits — the alerts all clear and no mark; a pull reloads it and the low-disk alert comes in",
+  "self": "tiles/admin",
+  "card": "2x3",
+  "routes": {
+    "GET /api/xbin/alerts": [
+      {
+        "json": {
+          "alerts": []
+        }
+      },
+      {
+        "json": {
+          "alerts": [
+            {
+              "level": "crit",
+              "kind": "disk",
+              "message": "The workspace disk is 94% full: 3.1 GiB left",
+              "system": true
+            }
+          ]
+        }
+      }
+    ],
+    "GET /api/xbin/tiles/deleted": {
+      "json": {
+        "deleted": []
+      }
+    },
+    "GET /api/xbin/components": {
+      "json": [
+        {
+          "path": "apps/crm",
+          "state": "enabled"
+        },
+        {
+          "path": "apps/legacy-sync",
+          "state": "disabled"
+        },
+        {
+          "path": "apps/demo",
+          "state": "hidden"
+        },
+        {
+          "path": "tiles/admin"
+        }
+      ]
+    }
+  },
+  "interactions": [
+    {
+      "refresh": "pull",
+      "note": "the person pulled the screen"
+    }
+  ]
+}

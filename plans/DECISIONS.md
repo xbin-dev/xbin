@@ -6086,6 +6086,26 @@ here: cut from the old end, never reword.
     that reach another tile or xbind (a deciding route refuses a tile's
     credential in any case, and a test holds it); a separate card tree;
     probing free space for the store's size; a shimmering skeleton.
+  - **The shipped tiles' cards, as built.** Every shipped tile a person
+    acts on from a phone has a card entry, which boots alone for the card
+    and is also loaded by the tile's native entry. One small per-person
+    read per card under `xbin.JSONETag`; the backend calls
+    `xbin.TileChanged` only when what the card shows changed, at most once
+    a second — for the agent template a conversation's state, title,
+    waits, coding agents or access, never its words or steps. Every tap is
+    an action the app runs, so a kept copy works with no runtime, and a
+    call's body never fixes a time at render (the backend picks it). The
+    agent's card is the caller's own (the needs list's items, their own
+    conversations at work, their last answer); the sealed workspace agent
+    draws no card. A new card draws nothing in an app without the kit's
+    cards (the app shows its standard card). A tile whose UI is its web
+    page carries a native entry that shows the page in a fill canvas
+    (starter, the admin console). Skipped, with reasons: manager (form
+    work at a desk), organisations (trusted chrome never has a native UI),
+    apidocs (nothing changes or waits). Rejected: the whole team's running
+    conversations on the agent's card; a run's `result` as the last answer
+    (it can hold a parked question or an error); a text field on a card;
+    invented mail in the email example; any timer refresh.
 
 - **D351 — Deleting a tile: the holding area, unbinding, restore**
   (2026-12-16; the owner: "add tile disable, delete … delete - by default

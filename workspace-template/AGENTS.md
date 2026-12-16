@@ -636,9 +636,23 @@ load();
   files your entries import, never bundled); a computed `import()` isn't in
   it — list its targets in `"mobile": {"files": [...]}`. `bx lint --native`
   reports the pack ([native.md §Mobile screens, §Packs](/docs/native.md)).
-  See your card as the app draws it: `/c/<tile>/?native=1&preview=1&card=2x3`
-  (span × rows), or put the tile on a mobile screen in the shell (sidebar →
-  Mobile screens) — its editor shows it live, at every size you set.
+  See your card as the app draws it: `bx preview --native <tile> --card
+  2x3 --out /tmp/card.png` (span × rows; `bx native tree <tile> --card
+  4x3` for its tree; `bx lint --native <tile>` draws it at every size it
+  declares and flags a clipped one or an action the app would refuse),
+  `/c/<tile>/?native=1&preview=1&card=2x3` in a browser, or put the tile on
+  a mobile screen in the shell (sidebar → Mobile screens) — its editor
+  shows it live, at every size you set.
+- **Give a tile you build a card** when it has something worth seeing on a
+  phone at a glance — a count, a state, what waits for the person, the
+  newest few items — or one act worth a tap (approve, add, start, stop):
+  without one, the app's mobile screens show only its name and status
+  line. One small read of the backend under `xbin.JSONETag`,
+  `xbin.TileChanged` after the writes that change it, actions for the taps
+  (they work from the app's kept copy), laid out for the box — the
+  walk-through is [native.md §Build a card](/docs/native.md), the starter
+  template's `card.js` its smallest correct form. A tile with nothing to
+  glance at (a settings page, an editor, a docs browser) needs none.
 - **Fallback**: a load error, no tree in 5 s, a throwing first render or
   anything an older app lacks shows the web page instead — keep
   `index.html` working and check both.

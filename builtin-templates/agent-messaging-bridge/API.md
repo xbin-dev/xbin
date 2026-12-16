@@ -38,6 +38,7 @@ configure here
 | Method & path | Body | Purpose |
 |---|---|---|
 | `GET /status` | — | `{state: {platform, phase, detail, since, accounts: [{id, name, channelId, claimed}]}, info: {name, title, secrets, egress, setup}, secretsSet, events, platforms, agent}` |
+| `GET /card` | — | What the app's card shows (`card.js`): `{platform, title, phase, detail, since, accounts, claimed, unclaimed, in, out, lastIn, lastOut, lastError, agent}` — a moment is `{at, where, who}` (unix ms; never the words, except an error's `text`). Under an ETag (`If-None-Match` → 304); the backend calls xbind's `tile-changed` (keys `status`, `messages`, `channels`) when what it shows changes, at most once a second. |
 | `PUT /config` | `{platform}` | Which registered platform runs (the console, or one you added). |
 | `PUT /config/secrets` | `{<name>: <value>}` | The platform's declared credentials, stored in the vault. `""` removes one. Undeclared names are refused. |
 | `POST /reconnect` | — | Restart the platform connection. |

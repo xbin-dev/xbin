@@ -596,6 +596,42 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   and model modules for builders, with a worked example of adding a view
   and a detector ([frontend-kit.md](/docs/frontend-kit.md), "The debugger
   kit").
+- agent template, templates, examples: **the tiles xbin ships have cards
+  on the xbin app's mobile screens** (D350) — each usable at a glance,
+  acted on without opening the tile, and refreshed only when its backend
+  says its data changed (one small per-person read under an ETag, and
+  `TileChanged`; no card polls).
+  - **Agent template:** what waits for you (questions, approvals,
+    sign-ins) with what it asks, what runs for you (with its coding
+    agent), your last answer, and New chat; every tap opens that
+    conversation or the new-chat screen natively, from the app's kept copy
+    too; two columns show the counts and the top need. `GET /card` (the
+    caller's own) and inner screens `#list`, `#new`, `#auto` (API.md, "The
+    card"). Merge the template's update into an instance to get it.
+  - **coding-sandbox:** your sandboxes with Start and Stop (Stop
+    confirmed) and New sandbox; an operator's fleet and failed builds.
+    **scm-github:** in your partition, your open pull requests with their
+    checks and reviews, each opening its screen in the tile; Sign in when
+    signed out. **agent-messaging-bridge:** a native view and a card —
+    connected or not and why, Reconnect, the last message either way (who
+    and when, never the words). **starter:** `card.js`, the smallest
+    correct card, commented as the outline of "Build a card".
+  - **examples/calendar:** the next event and how soon, later events
+    opening their day, New event, and Hold next slot (`POST /events/quick`
+    picks the next free slot); `GET /upcoming`. **examples/email:** a
+    native view and a card — today's events read from apps/calendar (or
+    the grant it waits for and who approves it). **examples/counter-go:**
+    its card fits its smallest boxes.
+  - **The admin console** (workspace scaffold; existing workspaces get it
+    with `bx builtin update`): alerts worst first with the needs-you mark,
+    tiles switched off, deleted tiles and the next wipe.
+- bx: `bx native tree <tile> --card <span>x<rows>` and `bx preview
+  --native <tile> --card <span>x<rows> [--width <pt>]` draw a tile's card
+  at that size and say when it does not fit; `bx lint --native` draws a
+  card at each size its `"mobile"` key declares and warns when it clips,
+  and reports as errors an action the app would refuse and a card entry
+  the pack does not hold. [native.md](/docs/native.md) gains "Build a
+  card", a walk-through on the starter template's card.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

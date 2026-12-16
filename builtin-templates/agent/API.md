@@ -255,6 +255,40 @@ whom to tell and what opens, past these budgets — and a toast reaches every
 signed-in person. It answers with an error that names `notify_user`.
 Reading the tiles' reports (`GET /tile-report`) still works.
 
+### The card (D350)
+
+The tile's card on the xbin app's mobile screens (`native/card.js`, the
+manifest's `"mobile"`; [/docs/native.md](/docs/native.md) §Mobile screens)
+reads one route, for the person asking:
+
+| Method & path | Body | Purpose |
+|---|---|---|
+| `GET /card` | — | the caller's glance → `{needs, needsTop: [row], running, runningTop: [row], last: row \| null, halted}`, under an ETag of its bytes (`If-None-Match` → 304). `needs`: `GET /needs`'s items, counted, the newest four as rows; `running`: their own conversations and automations at work now (the list's own scope — theirs, joined, unowned — whose root or a run below it owes the engine work, or whose coding agent works, and where nothing waits for a person), the four most recently active; `last`: their newest conversation whose turn ended with an answer. A row is `{run, open, title, reason?, text?, at, agent?}`: `open` the address its tap opens (`c=<id>` — a subagent's own run for its question, where its card is), `text` what it asks or the answer's first words (160 characters, plain), `at` unix ms (since when it waits, when its turn began, when it answered), `agent` the coding agent's name. Never someone else's: a team conversation of another person is on their card, not yours |
+
+- **The changed signal.** The backend calls xbind's `POST /tile-changed`
+  (`xbin.TileChanged`, keys `["card"]`, D349) when what a card shows may
+  have changed — a conversation's status, title, what waits in it, its
+  coding agents, who may see it; one made, deleted or revoked; a person's
+  own state of one (read, pinned) — and never for a message's words or a
+  step: at most one call a second (`card.go`). From a person's partition
+  the event reaches that person alone; an xbind before D349 answers 404,
+  which changes nothing. The sealed workspace agent and tile mode send
+  none.
+- **What the card draws** (two columns: the counts and the top need; three
+  or more: the counts beside New chat, then what needs you with what it
+  asks, what runs with its coding agent, the last answer; `auto`: as many
+  as fit in 8 rows), and every tap is an action the app runs from its kept
+  copy too: a row opens `#c=<id>`, New chat `#new` (the new chat screen),
+  the counts their first row (else `#list`, the conversation list). The
+  title bar's live mark is `needs` while something waits, else `work`
+  while something runs. An app without the kit's cards gets no card from
+  it (its standard card); the sealed workspace agent draws none.
+- **Inner screens** (`"mobile"` `screens`): `list` (the conversations),
+  `new` (a new chat), `auto` (Automations and their runs) — deep links into
+  the native view (`native/nav.js` `link()`), as `#c=<id>` always was.
+- A person's workspace agent may not read it (`agentMay`): it reads `GET
+  /needs` and `GET /conversations` as before.
+
 ### Sharing
 
 | Method & path | Body | Purpose |

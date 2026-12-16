@@ -1,0 +1,113 @@
+{
+  "about": "the admin console's card (workspace-template tiles/admin card.js, D350) at full width, 4 rows: painted from the copy kept in the store, ready(); then xbind's own reads (no backend: /alerts, /tiles/deleted, /components) — the alerts worst first with the needs-you mark (meta live needs) beside their words, the tiles switched off, the deleted ones held until they are wiped; an alert opens the console's page ({web})",
+  "self": "tiles/admin",
+  "card": "4x4",
+  "store": {
+    "card": {
+      "alerts": [
+        {
+          "level": "warn",
+          "kind": "go-build-versions",
+          "tile": "",
+          "message": "3 Go tiles build with older dependency versions"
+        }
+      ],
+      "off": [
+        "apps/legacy-sync"
+      ],
+      "deleted": []
+    }
+  },
+  "routes": {
+    "GET /api/xbin/alerts": {
+      "json": {
+        "alerts": [
+          {
+            "level": "crit",
+            "kind": "disk",
+            "message": "The workspace disk is 94% full: 3.1 GiB left",
+            "system": true
+          },
+          {
+            "level": "warn",
+            "kind": "go-build-versions",
+            "message": "3 Go tiles build with older dependency versions",
+            "system": true
+          },
+          {
+            "level": "warn",
+            "kind": "tile",
+            "tile": "apps/crm",
+            "message": "apps/crm hit its memory limit 4 times today",
+            "system": false
+          },
+          {
+            "level": "info",
+            "kind": "harness-update",
+            "message": "Claude Code 2.1.350 is installed",
+            "system": true
+          }
+        ]
+      }
+    },
+    "GET /api/xbin/tiles/deleted": {
+      "json": {
+        "deleted": [
+          {
+            "id": "d1",
+            "tile": "apps/old-reports",
+            "state": "deleted",
+            "at": "2026-09-18T09:00:00Z",
+            "by": {
+              "user": "ada"
+            },
+            "wipesAt": 1790345600000
+          },
+          {
+            "id": "d2",
+            "tile": "apps/scratch",
+            "state": "deleted",
+            "at": "2026-09-20T09:00:00Z",
+            "by": {
+              "user": "grace"
+            },
+            "wipesAt": 1790518400000
+          }
+        ]
+      }
+    },
+    "GET /api/xbin/components": {
+      "json": [
+        {
+          "path": "apps/crm",
+          "state": "enabled"
+        },
+        {
+          "path": "apps/legacy-sync",
+          "state": "disabled"
+        },
+        {
+          "path": "apps/demo",
+          "state": "hidden"
+        },
+        {
+          "path": "tiles/admin"
+        }
+      ]
+    }
+  },
+  "interactions": [
+    {
+      "select": "stat[label=Alerts]",
+      "type": "tap",
+      "target": "widget",
+      "note": "the app opens the console's page"
+    }
+  ],
+  "expectActions": [
+    {
+      "kind": "web",
+      "ok": true
+    }
+  ]
+}

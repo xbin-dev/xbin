@@ -1,0 +1,70 @@
+{
+  "about": "examples/email's card (its card.js, D350) at its proposed 4 × 4: painted from the kept copy (a 304, ready()) — today's events as its backend read them from apps/calendar, the IMAP password not set (warn); the password's line opens the tile's page (web)",
+  "self": "apps/email",
+  "card": "4x4",
+  "store": {
+    "api:/card": {
+      "etag": "\"c1\"",
+      "body": {
+        "imap": {
+          "configured": false
+        },
+        "calendar": {
+          "state": "ok",
+          "day": "2026-09-21",
+          "events": [
+            {
+              "id": "2026-09-21/1789900000000000000",
+              "day": "2026-09-21",
+              "time": "09:30",
+              "title": "Standup",
+              "at": 1789983000000
+            },
+            {
+              "id": "2026-09-21/1789900001000000000",
+              "day": "2026-09-21",
+              "time": "15:00",
+              "title": "Design review",
+              "at": 1790002800000
+            },
+            {
+              "id": "2026-09-21/1789900002000000000",
+              "day": "2026-09-21",
+              "time": "16:00",
+              "title": "1:1 with Ana",
+              "at": 1790006400000
+            }
+          ]
+        }
+      }
+    }
+  },
+  "routes": {
+    "GET /api/apps/email/card": [
+      {
+        "status": 304,
+        "headers": {
+          "ETag": "\"c1\""
+        }
+      }
+    ]
+  },
+  "interactions": [
+    {
+      "select": "kv[k=r.1]",
+      "type": "tap",
+      "payload": {
+        "index": 0
+      },
+      "target": "widget",
+      "note": "IMAP password: the app opens the tile's page"
+    }
+  ],
+  "expectActions": [
+    {
+      "kind": "web",
+      "ok": true,
+      "web": "/c/apps/email/"
+    }
+  ]
+}

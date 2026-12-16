@@ -71,11 +71,16 @@ export const FEATURES = {
   'state.reader': 'someone who isn\'t an operator sees only their own sandboxes',
   'state.readonly': 'someone with read access to the tile looks and never changes: every change (create, lifecycle, sharing, a terminal, file changes) is hidden or disabled, saying it needs write access',
   'state.refresh': 'the page reads everything again (by hand, and while it is on screen)',
+  'state.card': 'a card on the xbin app\'s mobile screens: your sandboxes (running of all, each one\'s state and last use), Start and Stop, New sandbox; for an operator the fleet and the images\' builds — from GET /card, refreshed when the backend says a sandbox or an image changed',
+  'state.links': 'addresses for the places a card or a link opens: Yours, one of yours, the operators\' tabs, the new sandbox form',
 };
 
 // Intended differences, per view, each with the reason.
 export const DIFFERENCES = {
-  web: {},
+  web: {
+    'state.card': 'a card is drawn by the native runtime (the app, and the web\'s mobile screen editor previewing it), never by the page',
+    'state.links': 'the page keeps its tabs in its own state; the addresses are what the app\'s card actions and links open',
+  },
   native: {
     'ops.ports': 'a port-forward diagnostic for the web page first (the owner asked for it there); the probe route is the same for the app when it is wanted',
     'mine.ports': 'as ops.ports',
