@@ -151,7 +151,7 @@ export class AcpFold {
         const text = (Array.isArray(d.entries) ? d.entries : []).map((x) => `[${x.status || 'pending'}] ${x.content || ''}`).join('\n');
         return void this.step('plan', at, { text });
       }
-      case 'turn.end': return this.turnEnd(d, at);
+      case 'turn.end': this.tools.apply(e); return this.turnEnd(d, at); // the records' turn: an id used in a later turn is a new call
       case 'status': return this.statusEv(d, at);
       case 'notice': return void (typeof d.text === 'string' && d.text && this.step('notice', at, { text: d.text }));
       case 'subagent': return this.subagent(d, at);

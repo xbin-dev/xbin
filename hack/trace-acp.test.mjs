@@ -76,6 +76,13 @@ test('every shared transcript reads back in the contract\'s shapes', () => {
   const tools = fromAcpLog(reuse.events, { id: 's' }).sync.steps({}).items.filter((s) => s.kind === 'tool');
   assert.deepEqual(tools.map((t) => t.id), ['chatty', 'chatty~2']);
   assert.notEqual(tools[0].result, tools[1].result, 'each call its own output');
+  // an id used again in a later turn, its first call never finished: still a call of its own (the chat kit's rule)
+  const open = fromAcpLog([
+    { seq: 1, ts: T0, type: 'tool.call', data: { id: 'x', kind: 'execute', title: 'a', status: 'in_progress' } },
+    { seq: 2, ts: T0 + 1, type: 'turn.end', data: { turn: 1, stopReason: 'cancelled' } },
+    { seq: 3, ts: T0 + 2, type: 'tool.call', data: { id: 'x', kind: 'execute', title: 'b', status: 'in_progress' } },
+  ], { id: 's' }).sync.steps({}).items.filter((s) => s.kind === 'tool');
+  assert.deepEqual(open.map((t) => [t.id, t.name, t.status]), [['x', 'a', 'in_progress'], ['x~2', 'b', 'in_progress']]);
 });
 
 test('appended one event at a time, a live session gives what the whole log gives', () => {
