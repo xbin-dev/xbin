@@ -101,6 +101,7 @@ const PASSES = {
   themeCanary: { on: ['plain', 'light'] },
   docMode: {}, topbarMenu: {}, fixedGrid: {}, termTheme: {}, themeCompat: {}, buildState: {},
   mobileScreens: {}, // D348
+  traceDebug: {}, // D355: the debugger kit (web/trace/) mounted in /xbin/devices; nothing of the seed
   mobileEditor: { on: ['plain', 'light', 'origins', 'tokens'] }, // D348: the mobile screen editor, in both themes, and its live cards on their tiles' own origins
   tilePrompts: {}, grantDismiss: {}, deviceTheme: {}, focusAnchor: {}, blocks: {},
   termHome: { on: ['plain', 'iso'] },

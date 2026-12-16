@@ -123,6 +123,10 @@ test('the kit: its revision, its extension points, createDebugger checks what it
   assert.throws(() => kit.createDebugger({ el, source: { head() {} } }), /`host`/);
   assert.throws(() => kit.createDebugger({ el, source: { head() {} }, host: { close() {} }, extensions: {} }), /`extensions`/);
   assert.deepEqual(kit.VIEW_IDS, ['graph', 'inspector', 'prompts', 'findings', 'analyses']);
+  const det = (x) => kit.checkExt({ id: 'd', detectors: [{ id: 'x.d', title: 't', severity: 'info', needs: ['calls'], run: async () => {}, ...x }] });
+  assert.deepEqual(det({ wants: ['parts', 'steps'], cols: ['g.result', 'bytes'] }), [], 'rev. 2: wants, cols, an async run');
+  assert.ok(det({ wants: ['nope'] }).some((p) => p.includes('wants')));
+  assert.ok(det({ cols: ['g.nope'] }).some((p) => p.includes('cols')));
   const ok = { id: 'mine', views: [{ id: 'jobs', title: 'Jobs', load: async () => ({}) }],
     detectors: [{ id: 'x.slow-job', title: 'Slow job', severity: 'warn', needs: ['steps'], run: () => {} }],
     kinds: [{ kind: 'x.job', label: 'Job', token: '--bx-term-green' }], provenance: [{ match: () => true, label: () => 'mine' }],

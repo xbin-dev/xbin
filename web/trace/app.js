@@ -146,12 +146,24 @@ export class BxTrace extends LitElement {
   }
 
   _onReady() {
+    if (this._readyDone) return; // 'phase' says ready again as the rest arrives: the first time only
+    this._readyDone = true;
     const w = this._want;
     this._want = null;
     if (w?.view) this.show(w.view);
     const ref = w?.ref || (this.dbg.calls.count ? `call:${this.dbg.calls.count}` : null);
     if (ref) this.dbg.select(ref, w?.range || null);
     this._tick++;
+    // the keys work at once: the graph takes the focus when it is there, else the frame
+    this.updateComplete.then(() => setTimeout(() => this._focusView(this._active('main')), 50));
+  }
+
+  /** Focus a view (its own choice of element), else the frame: the keys never fall out of the debugger. */
+  _focusView(id) {
+    try { this._views.get(id)?.handle?.focus?.(); } catch (e) { console.error(e); }
+    const deep = (r) => { let a = r.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a; };
+    const inside = this.shadowRoot.activeElement && deep(this.shadowRoot) && deep(this.shadowRoot).offsetParent !== null;
+    if (!inside) this.renderRoot.querySelector('.app')?.focus({ preventScroll: true });
   }
 
   // ---- what the host and the handle call ----
@@ -164,7 +176,7 @@ export class BxTrace extends LitElement {
     savePrefs(p);
     this._tick++;
     this._tellState();
-    this.updateComplete.then(() => this._views.get(v.id)?.handle?.focus?.());
+    this.updateComplete.then(() => requestAnimationFrame(() => this._focusView(v.id)));
   }
   refresh() { this.dbg?.refresh(); }
   /** After an error: read the trajectory again from its head. */
@@ -352,7 +364,7 @@ export class BxTrace extends LitElement {
     const shown = this._shown();
     const sideW = Math.max(320, Math.min(this._prefs.side || Math.round((this.clientWidth || 1600) * 0.4), (this.clientWidth || 1600) - 420));
     const treeW = this._prefs.tree || 232;
-    return html`<div class="app">
+    return html`<div class="app" tabindex="-1">
       ${topBar(this)}
       ${this._banners.map((b) => html`<div class="banner" role="alert"><b>Extension refused</b><span>${b.id}: ${b.problems.join('; ')}</span></div>`)}
       <div class="body">

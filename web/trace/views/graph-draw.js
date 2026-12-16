@@ -162,7 +162,7 @@ function drawMain(G, l) {
       }
     } else if (inn > 0) paths[1].rect(a, Y(inn), w, base - Y(inn));
     const cached = M.calls.num('cached', n);
-    if (cached >= 0 && w >= 3) { if (cached > 0) cachedP.rect(a, Y(cached), w, base - Y(cached)); }
+    if (cached >= 0 && w >= 4) { if (cached > 0) cachedP.rect(a, Y(cached), w >= 20 ? 3 : 2, base - Y(cached)); }
     else if (cached >= 0) { const y = Y(cached); if (cacheLine.started) cacheLine.lineTo(a, y); else { cacheLine.moveTo(a, y); cacheLine.started = true; } cacheLine.lineTo(a + w, y); }
     const st = M.calls.str('status', n);
     if (st === 'error' || st === 'cancelled') errP.rect(a, Y(Math.max(inn, 0)) - 4, w, 4);
@@ -170,7 +170,7 @@ function drawMain(G, l) {
   }
   GROUPS.forEach((g, gi) => { ctx.fillStyle = C.g[g]; ctx.fill(paths[gi]); });
   for (const s of segs) drawRecipe(G, l, Y, base, ...s);
-  if (G.pattern) { ctx.fillStyle = G.pattern; ctx.fill(cachedP); }
+  ctx.fillStyle = C.text; ctx.globalAlpha = 0.7; ctx.fill(cachedP); ctx.globalAlpha = 1;
   if (cacheLine.started) { ctx.strokeStyle = C.text; ctx.globalAlpha = 0.7; ctx.lineWidth = 1; ctx.stroke(cacheLine); ctx.globalAlpha = 1; }
   ctx.fillStyle = C.danger;
   ctx.fill(errP);
@@ -409,7 +409,7 @@ function drawTools(G, l) {
   const k = G.view.k;
   const callW = M.x.mode === 'calls' ? k : 0;
   const rowH = 9;
-  if (callW >= 8 || M.x.mode === 'time') {
+  if (callW >= 8 || (M.x.mode === 'time' && k >= 1.5)) {
     ctx.font = G.F.meta;
     ctx.textBaseline = 'middle';
     const per = new Map();
@@ -466,9 +466,13 @@ function drawEvents(G, l) {
   ctx.font = G.F.meta;
   ctx.textBaseline = 'middle';
   let lastLabel = -Infinity;
+  const at = new Map(); // events at the same pixel go side by side
   for (const e of M.events) {
     const s = e.s;
-    const x = px(G, e.u);
+    const x0 = Math.round(px(G, e.u));
+    const k = at.get(x0) || 0;
+    at.set(x0, k + 1);
+    const x = x0 + (G.view.k >= 12 ? k * 11 : 0);
     const x1 = Math.max(x, px(G, e.u1));
     if (x1 < G.plot.x0 - 8 || x > G.plot.x0 + G.plot.w + 8) continue;
     const col = eventColor(G, s);
@@ -493,7 +497,7 @@ function drawEvents(G, l) {
       case 'memory': ctx.fillRect(x - 3, mid - 3, 6, 6); break;
       default: ctx.beginPath(); ctx.arc(x, mid, 3, 0, Math.PI * 2); ctx.fill();
     }
-    if (label && x > lastLabel + 8 && G.view.k * 3 > 1) { ctx.fillText(label, Math.max(x, x1) + 6, mid); lastLabel = Math.max(x, x1) + 6 + ctx.measureText(label).width; }
+    if (label && x > lastLabel + 8) { ctx.fillText(label, Math.max(x, x1) + 6, mid); lastLabel = Math.max(x, x1) + 6 + ctx.measureText(label).width; }
     if (G.sel === `step:${s.seq}`) { ctx.strokeStyle = C.focus; ctx.lineWidth = 2; ctx.strokeRect(x - 7, l.y + 1, Math.max(14, x1 - x + 8), l.h - 2); ctx.lineWidth = 1; }
     G.hits.push({ x0: x - 6, y0: l.y, x1: Math.max(x1, x) + 6, y1: l.y + l.h, ref: `step:${s.seq}`, kind: 'step', item: s, prio: 1 });
   }
@@ -723,11 +727,14 @@ function drawSelection(G) {
   ctx.beginPath(); ctx.rect(G.plot.x0, 0, G.plot.w, G.H); ctx.clip();
   if (G.band) {
     const a = px(G, G.band[0]), b = px(G, G.band[1]);
-    ctx.fillStyle = C.selection; ctx.globalAlpha = 0.35; ctx.fillRect(a, top, Math.max(2, b - a), bottom - top); ctx.globalAlpha = 1;
+    ctx.fillStyle = C.selection; ctx.globalAlpha = 0.18; ctx.fillRect(a, top, Math.max(2, b - a), bottom - top); ctx.globalAlpha = 1;
+    ctx.strokeStyle = C.focus; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(Math.round(a) + 0.5, top); ctx.lineTo(Math.round(a) + 0.5, bottom); ctx.moveTo(Math.round(b) - 0.5, top); ctx.lineTo(Math.round(b) - 0.5, bottom); ctx.stroke();
+    ctx.setLineDash([]);
   }
   if (G.cur && M.calls.count) {
     const a = px(G, M.x.u0(G.cur)), b = px(G, M.x.u1(G.cur));
-    ctx.fillStyle = C.selection; ctx.globalAlpha = 0.5; ctx.fillRect(a, top, Math.max(2, b - a), bottom - top); ctx.globalAlpha = 1;
+    ctx.fillStyle = C.selection; ctx.globalAlpha = 0.25; ctx.fillRect(a, top, Math.max(2, b - a), bottom - top); ctx.globalAlpha = 1;
     ctx.strokeStyle = C.focus; ctx.lineWidth = 1.5;
     ctx.strokeRect(Math.round(a) - 0.5, top + 0.5, Math.max(2, b - a) + 1, bottom - top - 1);
     ctx.lineWidth = 1;

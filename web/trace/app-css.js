@@ -8,7 +8,7 @@ export const appCssText = `
   font: var(--bx-font-ui); letter-spacing: var(--bx-tracking-ui); overflow: hidden; contain: strict; }
 * { box-sizing: border-box; }
 button { font: inherit; letter-spacing: inherit; color: inherit; }
-.app { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.app { position: absolute; inset: 0; display: flex; flex-direction: column; outline: none; }
 .top { flex: none; height: var(--bx-topbar-h); display: flex; align-items: center; gap: 14px; padding: 0 8px 0 12px;
   background: var(--bx-panel); border-bottom: 1px solid var(--bx-border); min-width: 0; }
 .ttl { display: flex; flex-direction: column; min-width: 0; max-width: 34%; }

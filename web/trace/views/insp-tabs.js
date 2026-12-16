@@ -180,9 +180,10 @@ export function attemptsTab(I) {
       ${row('body', `${bytes(c.request.bodyLen)}, ${c.request.parts} parts, ${c.request.total} entries`)}
     </dl></div>
     <div class="sec"><h4>Attempts <span class="m">${c.attempts.length || 'not recorded'}</span></h4>
-      ${c.attempts.length ? html`<table class="t"><tr><th>#</th><th>at</th><th>status</th><th>took</th><th>first byte</th><th>held</th><th>retry after</th><th>error</th></tr>
+      ${c.attempts.length ? html`<table class="t"><tr><th>#</th><th>at</th><th>status</th><th>took</th><th>first byte</th><th>held</th><th>retry after</th></tr>
         ${c.attempts.map((a, i) => html`<tr><td>${i + 1}</td><td class="num">+${dur(a.at - t0)}</td><td><span class="chip ${a.status >= 200 && a.status < 300 ? 'ok' : a.status === 429 ? 'warn' : 'bad'}">${a.status || 'failed'}</span></td>
-          <td class="num">${dur(a.ms)}</td><td class="num">${dur(a.ttftMs)}</td><td class="num">${a.heldMs ? dur(a.heldMs) : ''}</td><td class="num">${a.retryAfter ? dur(a.retryAfter) : ''}</td><td class="mono">${(a.error || '').slice(0, 300)}</td></tr>`)}</table>`
+          <td class="num">${dur(a.ms)}</td><td class="num">${dur(a.ttftMs)}</td><td class="num">${a.heldMs ? dur(a.heldMs) : ''}</td><td class="num">${a.retryAfter ? dur(a.retryAfter) : ''}</td></tr>
+          ${a.error ? html`<tr><td></td><td colspan="6" class="mono" style="color:var(--bx-danger)">${a.error.slice(0, 600)}</td></tr>` : nothing}`)}</table>`
         : html`<p class="m">This call's attempts were not recorded (a call from before capture).</p>`}
     </div>
     <div class="sec"><h4>Parameters</h4><pre class="txt">${JSON.stringify(c.params, null, 2)}</pre></div>

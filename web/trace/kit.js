@@ -19,7 +19,7 @@
  * index, level of detail, diff and token attribution, and the views. The
  * shapes are model/schema.js's.
  */
-import { ENUMS, READS } from './model/shapes.js';
+import { ENUMS, READS, CALL_COLS } from './model/shapes.js';
 import { mountDebugger } from './mount.js';
 
 /**
@@ -166,7 +166,10 @@ import { mountDebugger } from './mount.js';
  * @property {string} title
  * @property {Severity} severity                     what its findings are, unless one says otherwise
  * @property {string[]} needs                        the reads it uses (READS' names: `calls`, `steps`, `parts`, …)
- * @property {function(object, function(FindingDraft): void): void} run   (trajectory model, emit)
+ * @property {string[]} [wants]                      (rev. 2) reads it uses when the source has them (READS' names)
+ * @property {string[]} [cols]                       (rev. 2) columns of the call index it reads beyond the default ones (CALL_COLS' names)
+ * @property {function(object, function(FindingDraft): void, object=): (void|Promise<void>)} run
+ *                                                   (trajectory model, emit, T: the runner's thresholds); may be async (rev. 2): the runner awaits it
  */
 
 /**
@@ -179,6 +182,7 @@ import { mountDebugger } from './mount.js';
  * @property {number[]} [calls]                      [from, to]
  * @property {boolean} [possible]
  * @property {object} [data]
+ * @property {string} [key]                          (rev. 2) what keeps the finding's id the same at a later rev
  */
 
 /**
@@ -286,6 +290,7 @@ export function checkExt(ext) {
   };
   const own = /^x\.[a-z][a-z0-9.-]*$/;
   const reads = READS.map((r) => r[0]);
+  const cols = CALL_COLS.map((c) => c[0]);
   list('views', (v, p) => {
     if (!str(v.id)) out.push(`${p}.id: a string`);
     if (!str(v.title)) out.push(`${p}.title: a string`);
@@ -298,6 +303,8 @@ export function checkExt(ext) {
     if (!str(d.title)) out.push(`${p}.title: a string`);
     if (!ENUMS.Severity[0].includes(d.severity)) out.push(`${p}.severity: ${ENUMS.Severity[0].join(' | ')}`);
     if (!Array.isArray(d.needs) || d.needs.some((r) => !reads.includes(r))) out.push(`${p}.needs: reads of ${reads.join(', ')}`);
+    if (d.wants !== undefined && (!Array.isArray(d.wants) || d.wants.some((r) => !reads.includes(r)))) out.push(`${p}.wants: reads of ${reads.join(', ')}`);
+    if (d.cols !== undefined && (!Array.isArray(d.cols) || d.cols.some((c) => !cols.includes(c)))) out.push(`${p}.cols: columns of the call index (CALL_COLS)`);
     if (!fn(d.run)) out.push(`${p}.run: a function`);
   });
   list('kinds', (k, p) => {

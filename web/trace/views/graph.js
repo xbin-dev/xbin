@@ -373,7 +373,7 @@ export function mount(el, api) {
   }
   function paintLegend() {
     render(html`${GROUPS.map((g) => html`<span><i class="sw" style="background:var(${GROUP_TOKENS[g]})"></i>${GROUP_WORDS[g]}</span>`)}
-      <span><i class="hatch"></i>cached prefix</span>
+      <span><i class="sw" style="background:var(--bx-text)"></i>cached prefix (a column's left edge)</span>
       <span><i class="sw" style="background:var(--bx-warn)"></i>compaction</span>
       <span><i class="sw" style="background:var(--bx-danger)"></i>error, cap</span>
       <span><i class="sw" style="background:var(--bx-accent)"></i>search hit, sub-run, switch</span>`, legend);
@@ -396,17 +396,52 @@ export function mount(el, api) {
   rebuild();
   paintBar();
 
+  /** What a ref covers on the axis, in units: a finding all its refs and calls, a fold, a session, a sub-run. */
+  function extentOf(k, id) {
+    const M = S.M, x = M.x;
+    let lo = Infinity, hi = -Infinity;
+    const take = (a, b) => { if (Number.isFinite(a)) { lo = Math.min(lo, a); hi = Math.max(hi, Number.isFinite(b) ? b : a); } };
+    const tool = (tid) => {
+      const t = api.steps.tools.get(tid);
+      if (!t) return;
+      const u = M.toolU.get(t.id);
+      take(u, x.mode === 'time' && t.ms > 0 ? x.timeU(t.at - M.head.t0 + t.ms) : u);
+    };
+    const step = (seq) => { const e = M.events.find((v) => v.s.seq === seq); if (e) take(e.u, e.u1); };
+    if (k === 'finding') {
+      const f = api.findings().find((v) => v.id === id);
+      if (!f) return null;
+      if (f.calls && M.calls.count) take(x.u0(f.calls[0]), x.u1(f.calls[1]));
+      for (const ref of f.refs) {
+        const [rk, rid] = refParts(ref);
+        if (rk === 'tool') tool(rid);
+        else if (rk === 'step') step(Number(rid));
+        else if (rk === 'call' && M.calls.count) take(x.u0(Number(rid)), x.u1(Number(rid)));
+        else if (rk === 'cmp') { const fo = x.folds.find((v) => v.cmp.id === rid); if (fo) take(fo.u0, fo.u1); }
+      }
+    } else if (k === 'cmp') { const fo = x.folds.find((v) => v.cmp.id === id); if (fo) take(fo.u0 - 1, fo.u1 + 1); }
+    else if (k === 'session') { const s = M.sessions.find((v) => v.id === id); if (s) take(s.u0, s.u1); }
+    else if (k === 'run') { const s = M.subs.find((v) => v.id === id); if (s) take(x.u0(s.list[0]), x.u1(s.list[s.list.length - 1])); }
+    else if (k === 'step') step(Number(id));
+    else if (k === 'tool') tool(id);
+    return Number.isFinite(lo) ? [lo, hi] : null;
+  }
+
   function follow() {
     const M = S.M;
     if (!M) return;
     const [k, id] = refParts(api.selection());
-    let a = null, b = null;
     const n = api.current();
-    if (k === 'cmp') { const f = M.x.folds.find((x) => x.cmp.id === id); if (f) { a = f.u0; b = f.u1; } }
-    else if (k === 'finding') { const f = api.findings().find((x) => x.id === id); if (f?.calls) { a = M.x.u0(f.calls[0]); b = M.x.u1(f.calls[1]); } }
-    else if (k === 'session') { const s = M.sessions.find((x) => x.ref === api.selection()); if (s) { a = s.u0; b = s.u1; } }
+    const r = extentOf(k, id);
+    let a = r ? r[0] : null, b = r ? r[1] : null;
     if (a === null && n && M.calls.count) { a = M.x.u0(n); b = M.x.u1(n); }
     if (a === null) return;
+    // a finding, a fold or a session too small to see at this zoom: zoom so it takes a third of the view
+    if (r && (b - a) * S.view.k < 60) {
+      S.view.k = Math.min(kMax(), Math.max(S.view.k, plotW() / 3 / Math.max(0.5, b - a)));
+      centerOn((a + b) / 2);
+      return;
+    }
     const v0 = S.view.u0, v1 = v0 + plotW() / S.view.k;
     if (b - a > v1 - v0) { S.view.k = Math.max(kMin(), (plotW() * 0.8) / (b - a)); centerOn((a + b) / 2); return; }
     if (a < v0 || b > v1) centerOn((a + b) / 2);
@@ -433,6 +468,7 @@ export function mount(el, api) {
         xOf(n) { return GUTTER + ((S.M.x.u0(n) + S.M.x.u1(n)) / 2 - S.view.u0) * S.view.k; },
         laneY(id) { const l = S.lanes.find((x) => x.id === id); return l ? l.y + l.h / 2 : null; },
         hit(x, y) { const h = hitAt(x, y); return h ? { kind: h.kind, ref: h.ref } : null; },
+        hitsNow() { return (S.G?.hits || []).map((h) => ({ kind: h.kind, ref: h.ref, x0: h.x0, x1: h.x1, y0: h.y0, y1: h.y1 })); },
       };
     },
   };
