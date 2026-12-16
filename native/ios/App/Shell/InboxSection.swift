@@ -54,6 +54,7 @@ struct InboxNotificationsSection: View {
                                 }
                             }
                             .accessibilityAction(named: Text(InboxWords.dismiss)) { Task { await inbox.change(.dismiss, .ids([r.id])) } }
+                            .accessibilityValue(Text(verbatim: InboxWords.spoken(r)))
                             .accessibilityIdentifier("inbox-row:\(r.id)")
                     }
                 }
