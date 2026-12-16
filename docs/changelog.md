@@ -12,6 +12,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-16
 
+- agent sessions: **a security fix: an admin's events socket carried the
+  live events of other people's agent sessions that the sessions' own
+  routes refuse them** — the transcript, tool output and patches of a
+  session that has its person's real home or a home in their encrypted
+  volume (where homes are encrypted, every session of theirs). `session` events of such a
+  session now reach its person alone, as those of a session on a saved
+  sign-in already did; one rule decides both the admin's pass into a
+  session and who follows its events. `term` events (a session exists, its
+  status) are unchanged ([protocol/events.md](/docs/protocol/events.md)).
 - agent sessions: **xbin Agent** (`xbin`), xbin's own coding agent — the
   agent template's engine started as a tile's coding agent — is the fifth
   coding agent and **the default wherever a model is connected** (D342).

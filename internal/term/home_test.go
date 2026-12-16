@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/homestore"
@@ -715,6 +716,22 @@ func TestHomeAdminPass(t *testing.T) {
 	if m.adminPass(real, root) {
 		t.Fatal("an admin has a pass to drive a real-home session")
 	}
+	// and what the routes refuse an admin, the events stream doesn't hand
+	// them: an event such a session publishes is marked as its person's alone
+	private := func(s *Session) bool {
+		t.Helper()
+		var got []SessionEvent
+		m.OnEvent = func(_ string, ev SessionEvent) { got = append(got, ev) }
+		defer func() { m.OnEvent = nil }()
+		s.publish(m, agent.Event{Type: agent.EvStatus})
+		if len(got) != 1 || got[0].ID != s.ID || got[0].Owner() != s.homeKey {
+			t.Fatalf("published: %+v", got)
+		}
+		return got[0].Private()
+	}
+	if !private(real) || private(onCopy) {
+		t.Fatal("events: a real-home session's must be its person's alone, a copy session's an admin may follow")
+	}
 	if err := m.MayDrive(real.ID, root); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("MayDrive by an admin: %v", err)
 	}
@@ -741,6 +758,9 @@ func TestHomeAdminPass(t *testing.T) {
 	}
 	if m.adminPass(encTile, root) || !m.CanTouch(encTile.ID, root) {
 		t.Fatal("an admin's pass into an encrypted person's tile-home session (or no end)")
+	}
+	if !private(encTile) {
+		t.Fatal("an encrypted person's tile-home session's events aren't marked as theirs alone")
 	}
 	if why := encTile.mayReattach(alice, false); why != "" {
 		t.Fatalf("her own encrypted tile-home session: %q", why)

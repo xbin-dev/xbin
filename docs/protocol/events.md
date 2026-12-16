@@ -158,7 +158,12 @@ path.
 
 Non-bus events go to every subscriber, except `prefs` (above), `notifications` (the person's own sockets alone, as `prefs`) and `term` and `session` events
 (D97), which reach the session's owner (`data.user`) — their signed-in browsers,
-and a shell's terminal token for the sessions on its own tile — and admins;
+and a shell's terminal token for the sessions on its own tile — and admins
+(a `session` event reaches an admin only where they have a pass into that
+session: never one that has its person's real home, a home in their
+encrypted volume or their saved sign-in — what the session's own routes
+refuse an admin, the stream doesn't carry to them; `term` events, which say
+that a session exists and its status, still do);
 never a tile (its frame token names the user it runs for, its backend's
 token no one: neither follows anybody's sessions) — re-list `GET
 /term/sessions` on a `term` one; the id and op are enough to update a tab

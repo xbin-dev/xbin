@@ -72,22 +72,32 @@ type SessionEvent struct {
 	agent.Event
 	User string `json:"user"`
 	ID   string `json:"id"`
-	// private: the session carries its person's saved sign-in (signin.go)
-	// and is theirs alone — no admin follows it.
+	// private: the session is its person's alone (Session.theirsAlone: a
+	// saved sign-in, their real home, a home in their encrypted volume) —
+	// no admin follows it.
 	private bool
 }
 
 func (e SessionEvent) Owner() string { return e.User }
 
-// PrivateSessionEvent is an event of a session that carries its person's
-// saved sign-in, for a consumer's tests of who may follow it.
+// PrivateSessionEvent is an event of a session that is its person's alone
+// (Session.theirsAlone), for a consumer's tests of who may follow it.
 func PrivateSessionEvent(user, id string) SessionEvent {
 	return SessionEvent{User: user, ID: id, private: true}
 }
 
-// Private reports an event of a session only its person may follow: one
-// that carries their saved sign-in (signin.go).
+// Private reports an event of a session only its person may follow
+// (Session.theirsAlone).
 func (e SessionEvent) Private() bool { return e.private }
+
+// publish hands one of s's events to the hub (OnEvent), marked as its
+// person's alone when the session is: the one place a session's event
+// leaves for the events stream.
+func (s *Session) publish(m *Manager, ev agent.Event) {
+	if m.OnEvent != nil {
+		m.OnEvent(m.tileOf(s), SessionEvent{Event: ev, User: s.homeKey, ID: s.ID, private: s.theirsAlone()})
+	}
+}
 
 // agentState is the agent half of a KindAgent session.
 type agentState struct {
@@ -806,8 +816,8 @@ func (s *Session) logOne(m *Manager, e agent.Event) {
 	}
 	s.noteHold(m, e) // a turn opened or ended, the agent waits for the person, the queue moved (agenthold.go, D344)
 	s.hub.Touch()
-	if m.OnEvent != nil && !s.replayed(m, ev) {
-		m.OnEvent(m.tileOf(s), SessionEvent{Event: ev, User: s.homeKey, ID: s.ID, private: s.carriesSignin()})
+	if !s.replayed(m, ev) {
+		s.publish(m, ev)
 	}
 	if renamed {
 		m.changed("rename", s)
