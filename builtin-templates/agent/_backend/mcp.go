@@ -3,9 +3,11 @@
 // `mcp` interface binding (multi:true, like the chat tile) — read from env by
 // boundMCPServers — plus any legacy static config.mcp entries; their tools are
 // merged into the tool set as `mcp:<server>:<tool>` — with the servers people
-// connect by URL (mcp_direct.go, OAuth sign-ins). This is a working seam,
-// not a full MCP stack — extend it (stdio transport, resources, prompts, auth)
-// per instance. Disable by binding nothing to the mcp slot.
+// connect by URL (mcp_direct.go, OAuth sign-ins). In tile mode a session's
+// ACP client adds servers of its own, stdio ones too (mcp_session.go,
+// mcp_stdio.go; D342). This is a working seam, not a full MCP stack — extend
+// it (resources, prompts) per instance. Disable by binding nothing to the mcp
+// slot.
 package main
 
 import (
@@ -43,6 +45,12 @@ type MCPServer struct {
 	// xbind's delegate gate as the person (ws_xbin_net.go; D239), in the
 	// context of the conversation's agent session
 	delegate bool
+	// stdio: a server that is a program, given to a tile-mode session by its
+	// ACP client (mcp_session.go) — never from stored configuration: no
+	// field of this struct that JSON fills names a command (mcp_stdio.go)
+	stdio *stdioServer
+	// info: what a session server's initialize said (its instructions)
+	info *mcpInfo
 }
 
 // httpClient reaches a bound provider through the xbin gateway (so the binding
@@ -115,6 +123,10 @@ var rpcID int64
 // rpc sends one JSON-RPC call and returns the result. sessionID (if non-empty)
 // is sent and any server-issued session id is returned for reuse.
 func (s MCPServer) rpc(ctx context.Context, method string, params any, sessionID string) (json.RawMessage, string, error) {
+	if s.stdio != nil {
+		res, err := s.stdio.call(ctx, method, params)
+		return res, sessionID, err
+	}
 	if s.direct != nil {
 		return directRPC(ctx, s, method, params, sessionID)
 	}
@@ -187,13 +199,29 @@ func sseFirstData(raw []byte) []byte {
 }
 
 // session runs initialize (required before tools/*) and returns the session id.
+// A stdio server's handshake ran when its process started (mcp_stdio.go).
 func (s MCPServer) session(ctx context.Context) (string, error) {
-	_, sid, err := s.rpc(ctx, "initialize", map[string]any{
+	if s.stdio != nil {
+		return "", nil
+	}
+	res, sid, err := s.rpc(ctx, "initialize", mcpInitParams(), "")
+	if err == nil && s.info != nil { // a session's server: its instructions, for the prompt
+		var init mcpInit
+		if json.Unmarshal(res, &init) == nil {
+			s.info.set(init)
+		}
+	}
+	return sid, err
+}
+
+// mcpInitParams are initialize's params: this client asks for no
+// capabilities of the server's beyond tools, and offers none.
+func mcpInitParams() map[string]any {
+	return map[string]any{
 		"protocolVersion": "2025-06-18",
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "xbin-agent", "version": "0"},
-	}, "")
-	return sid, err
+	}
 }
 
 // --- tool discovery --------------------------------------------------------
@@ -236,7 +264,7 @@ func (ag *Agent) mcpTools(ctx context.Context, cfg Config) []toolSpec {
 		return nil // a class without internal reach gets no MCP tools, so don't wake the servers
 	}
 	var servers []MCPServer
-	for _, srv := range allMCPServersIn(ctx, cfg) {
+	for _, srv := range ag.mcpServersIn(ctx, cfg) {
 		if cls.allowsMCP(srv.Name) { // only the class's servers (D116)
 			servers = append(servers, srv)
 		}
@@ -244,6 +272,14 @@ func (ag *Agent) mcpTools(ctx context.Context, cfg Config) []toolSpec {
 	lists := make([][]toolSpec, len(servers))
 	var wg sync.WaitGroup
 	for i, srv := range servers {
+		if srv.stdio != nil { // its list lives with its process (mcp_stdio.go)
+			wg.Add(1)
+			go func(i int, srv MCPServer) {
+				defer wg.Done()
+				lists[i] = srv.stdio.toolList(ctx)
+			}(i, srv)
+			continue
+		}
 		if c, ok := ag.cachedMCPTools(srv); ok {
 			lists[i] = c.Tools
 			if time.Since(time.Unix(c.At, 0)) > mcpToolsFresh {
@@ -381,8 +417,11 @@ func (ag *Agent) mcpCall(ctx context.Context, run *Run, cfg Config, name string,
 	if !ok {
 		return "", fmt.Errorf("bad mcp tool name %q", name)
 	}
+	if run != nil { // its session's servers too (tile mode: mcp_session.go)
+		ctx = withMCPConversation(ctx, rootOf(run))
+	}
 	var srv *MCPServer
-	servers := allMCPServersIn(ctx, cfg)
+	servers := ag.mcpServersIn(ctx, cfg)
 	for i := range servers {
 		if servers[i].Name == server {
 			srv = &servers[i]

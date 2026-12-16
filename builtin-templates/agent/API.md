@@ -1963,6 +1963,41 @@ The two never share a connection.
 | `POST /mcp/servers/{sid}/refresh` | anyone who sees it | — | `{server}`: its tools listed again now |
 | `POST /mcp/servers/{sid}/rpc` | a person's own partition (its backend, which offers the server only in conversations whose class lists it), at the global instance — **404** to anyone else, a manager's or a person's page included | `{method: "initialize" \| "tools/list" \| "tools/call", params?, session?}` | `{result, session}`; **409** `{error, signin: true}` when it waits for a sign-in |
 
+### A tile session's MCP servers (tile mode, D342)
+
+In tile mode (`XBIN_AGENT_MODE=tile`: this backend as a tile's coding agent,
+an ACP agent on its own stdio) the session's ACP client — xbind — passes MCP
+servers in `session/new` and `session/load`: stdio ones `{name, command,
+args, env: [{name, value}]}` and streamable-HTTP ones `{type: "http", name,
+url, headers: [{name, value}]}` (the old SSE transport is refused). They
+belong to that session's conversation, after the servers above, which they
+never replace (one named like one of those is left out); their tools are
+`mcp:<name>:<tool>` under the same class rules, and their results read as
+above. `session/load` gives the set again: a stdio server given unchanged
+keeps its process.
+
+A stdio server is a program this process starts — no shell; the command and
+arguments as given; in the session's directory; in a process group of its
+own that gets SIGKILL if this process dies — speaking JSON-RPC one message
+per line. Its environment is the client's `env` on top of a short list from
+this process (`HOME LOGNAME PATH SHELL TERM USER LANG LC_ALL LC_CTYPE TZ
+TMPDIR`, the `XDG_*` directories, `IN_SANDBOX IS_SANDBOX`, the proxy
+variables, `SSL_CERT_FILE SSL_CERT_DIR`) and nothing else: the session's
+credentials stay here, and a server that needs one is given it by name. It
+starts at the conversation's first tool discovery; calls run at once, each
+with the tool timeout, and one stopped early sends `notifications/cancelled`;
+`notifications/tools/list_changed` has its tools listed again; its
+`instructions` are kept for the prompt. Its stderr goes to the log, 64 KiB a
+process. One that dies, or won't start, is started once more at its next use
+(a call it died during is never retried); failing again it is down for the
+session and each call says why — with its exit status and last stderr. One
+that ran 5 minutes earns its restart back. The session's end stops it: stdin
+closed, then SIGTERM, then SIGKILL to its group, 2 s apart.
+
+Only in tile mode: anywhere else a stdio server would be this backend
+running a program named by data, so nothing — `config.mcp`, a route, a tool
+— can name one, and the transport refuses to start one.
+
 ### Threads, schedules and grants (D111)
 
 Four tools let a conversation's agent look at its automations and what they
