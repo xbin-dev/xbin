@@ -38,6 +38,14 @@ func TestTerminalTokens(t *testing.T) {
 	if !ok || p.Component != "apps/foo" || p.Via != "terminal" || p.UserID != "alice" {
 		t.Fatalf("terminal principal: %+v ok=%v", p, ok)
 	}
+	// xbind's own calls as the session (a tile agent's tools, D343) see the
+	// same principal a Bearer request gets
+	if tp, ok := a.TerminalPrincipal(tok); !ok || tp.Component != p.Component || tp.UserID != p.UserID || tp.Via != p.Via || tp.TermRef != p.TermRef || tp.IsAdmin() {
+		t.Fatalf("TerminalPrincipal: %+v ok=%v, the bearer's %+v", tp, ok, p)
+	}
+	if _, ok := a.TerminalPrincipal("nonsense"); ok {
+		t.Fatal("TerminalPrincipal took a token that is no terminal's")
+	}
 	if p.IsAdmin() {
 		t.Fatal("a tile terminal token must NOT be admin (the whole point)")
 	}
@@ -52,6 +60,9 @@ func TestTerminalTokens(t *testing.T) {
 	if _, ok := as(tok); ok {
 		t.Fatal("token naming a deleted user must be rejected")
 	}
+	if _, ok := a.TerminalPrincipal(tok); ok {
+		t.Fatal("TerminalPrincipal of a deleted user's token")
+	}
 
 	// A bootstrap-token session's terminal (no user) still resolves.
 	tok2 := a.MintTerminal("apps/bar", "")
@@ -63,6 +74,9 @@ func TestTerminalTokens(t *testing.T) {
 	a.RevokeTerminal(tok2)
 	if _, ok := as(tok2); ok {
 		t.Fatal("revoked terminal token must be rejected")
+	}
+	if _, ok := a.TerminalPrincipal(tok2); ok {
+		t.Fatal("TerminalPrincipal of a revoked token")
 	}
 
 	// A random bearer is still rejected.

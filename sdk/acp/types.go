@@ -178,6 +178,19 @@ type SessionLoadResult struct {
 	ConfigOptions []ConfigOption `json:"configOptions,omitempty"`
 }
 
+// MCPServer is one MCP server the agent connects to for the session (an
+// entry of session/new's and session/load's mcpServers): a stdio server,
+// the transport every ACP agent supports — Command, an absolute path,
+// started with Args and Env. What else an agent puts in that environment
+// is its own (Codex starts one with almost nothing), so a server that
+// needs a value takes it as an argument.
+type MCPServer struct {
+	Name    string   `json:"name"`
+	Command string   `json:"command"`
+	Args    []string `json:"args"`
+	Env     []EnvVar `json:"env"`
+}
+
 // ConfigOption is one session setting the agent exposes (model, effort,
 // permission mode, …): a select with the current value and its choices.
 // Set with session/set_config_option; config_option_update carries the

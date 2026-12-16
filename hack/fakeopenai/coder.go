@@ -16,6 +16,14 @@ import (
 //	             {command: ["bash", "-lc", …]} or exec_command {cmd} — then
 //	             "Shell said: <its output's first line>"; "No shell tool
 //	             offered." when the request has none of them
+//	xbin docs    xbind's xbin_docs tool from the door's MCP server (D343),
+//	             as the request names it (mcp__xbin__xbin_docs, xbin_xbin_docs,
+//	             …: any name ending in xbin_docs), with {query "deployment
+//	             rollback"} — or, where the request offers OpenCode's Code
+//	             Mode tool execute instead (OpenCode 2.x keeps MCP tools behind
+//	             it), execute with a program calling tools["xbin"].xbin_docs —
+//	             then "Docs said: <its output's first line>"; "No xbin_docs
+//	             tool offered: <the request's tools>" without either
 
 // shellMarker is what the scripted command prints.
 const shellMarker = "connector-tool-ok"
@@ -28,6 +36,9 @@ func coderScript(conv []turn, tools []string) (plan, bool) {
 			lastUser = strings.ToLower(conv[i].Text)
 			break
 		}
+	}
+	if strings.Contains(lastUser, "xbin docs") {
+		return docsScript(last, tools), true
 	}
 	if !strings.Contains(lastUser, "shell echo") {
 		return plan{}, false
@@ -53,4 +64,22 @@ func coderScript(conv []turn, tools []string) (plan, bool) {
 		return plan{Calls: []call{{"local_shell", map[string]any{"command": []string{"bash", "-lc", cmd}}}}}, true
 	}
 	return plan{Text: "No shell tool offered."}, true
+}
+
+// docsScript is the "xbin docs" turn: the door's xbin_docs, then its first
+// line read back.
+func docsScript(last turn, tools []string) plan {
+	if last.Role == "tool" {
+		line, _, _ := strings.Cut(strings.TrimSpace(last.Text), "\n")
+		return plan{Text: "Docs said: " + line}
+	}
+	for _, t := range tools {
+		if strings.HasSuffix(t, "xbin_docs") {
+			return plan{Calls: []call{{t, map[string]any{"query": "deployment rollback"}}}}
+		}
+	}
+	if slices.Contains(tools, "execute") {
+		return plan{Calls: []call{{"execute", map[string]any{"code": `return await tools["xbin"]["xbin_docs"]({query: "deployment rollback"})`}}}}
+	}
+	return plan{Text: "No xbin_docs tool offered: " + strings.Join(tools, ",")}
 }
