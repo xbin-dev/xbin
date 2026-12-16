@@ -117,7 +117,7 @@ func TestXbinAgentStartRefused(t *testing.T) {
 		want string
 	}{
 		{"no connector", func() { m.LLM = nil }, "none is connected"},
-		{"connector off", func() { l := newFakeLLM(); l.off = true; m.LLM = l }, "isn't serving"},
+		{"connector off", func() { l := newFakeLLM(); l.off = true; m.LLM = l }, "none is connected"},
 		{"off for coding agents", func() { l := newFakeLLM(); l.offer.Agents = false; m.LLM = l }, "switched off for coding agents"},
 		{"no model", func() { l := newFakeLLM(); l.offer.Model = ""; m.LLM = l }, "has no model to run on"},
 		{"no program", func() { m.LLM = newFakeLLM(); m.XbinProgram = nil }, "isn't available"},

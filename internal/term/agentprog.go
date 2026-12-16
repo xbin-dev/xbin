@@ -130,14 +130,14 @@ func (m *Manager) ConnectorOnlyWhyNot(userID, tile string, prov agent.Provider) 
 			return prov.Name + " isn't available: " + w.Why + "."
 		}
 	}
-	const where = ": an admin connects one in the admin console (workspace, then LLM) or with bx llm upstream add."
+	const none = " runs on the workspace's language models, and none is connected: an admin connects one in the admin console (workspace, then LLM) or with bx llm upstream add."
 	if m.LLM == nil {
-		return prov.Name + " runs on the workspace's language models, and none is connected" + where
+		return prov.Name + none
 	}
 	offer, ok := m.LLM.Offer(context.Background(), llmUser(openOpts{userID: userID}), tile, kindLaunch)
 	switch {
-	case !ok:
-		return prov.Name + " runs on the workspace's language models, and the workspace's LLM connector isn't serving" + where
+	case !ok: // the connector is not ready: no upstream, or its settings say it is off
+		return prov.Name + none
 	case !offer.Agents:
 		return prov.Name + " runs on the workspace's language models, and the LLM connector is switched off for coding agents: an admin switches it on with bx llm sessions agents=on."
 	case llmWhyNot(prov, offer) != "":

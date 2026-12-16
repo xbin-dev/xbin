@@ -83,8 +83,8 @@ async function xbinAgent(browser) {
     const id = await fr(page, TILE, (f) => f.agent().sessionId);
     const row = ((await get(`/term/sessions?cwd=${enc(TILE)}`)) || []).find((s) => s.id === id) || {};
     check(/printenv: tile/.test(said) && row.provider === 'xbin', `it takes a prompt: runs in tile mode (${said.slice(0, 80)}; ${row.provider} ${row.mode})`);
-    const named = await page.locator(`${FRAME} bx-agent`).evaluate((el) => el.renderRoot?.textContent || '').catch(() => '');
-    check(/xbin Agent/.test(named), 'the Agent tab names it xbin Agent');
+    const tabs = await page.locator(`${FRAME} .tab, ${FRAME} [role=tab]`).allInnerTexts().catch(() => []);
+    check(tabs.some((x) => /xbin Agent/.test(x)), `its tab is called xbin Agent (${tabs.map((x) => x.replace(/\s+/g, ' ').trim()).join(' | ')})`);
     await settle(page);
     await shotEl(page, `${FRAME} .pop`, `xbin-agent-tab-${THEME}`);
 
@@ -146,7 +146,7 @@ async function xbinAgent(browser) {
     await disconnect();
     await endSessions();
     await put('/agent/prefs', { harness: '', lastKind: '', harnesses: { xbin: null } });
-    await closeCtx(A);
+    await closeCtx(ctx, page);
   }
   return done();
 }

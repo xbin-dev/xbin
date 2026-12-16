@@ -207,7 +207,7 @@ func TestXbinAgentProvidersRoute(t *testing.T) {
 		want string
 	}{
 		{"no connector", func() { s.Term.LLM = nil }, "runs on the workspace's language models, and none is connected: an admin connects one in the admin console"},
-		{"the connector not serving", func() { s.Term.LLM = offerLLM{ok: false} }, "the workspace's LLM connector isn't serving: an admin"},
+		{"the connector not ready", func() { s.Term.LLM = offerLLM{ok: false} }, "runs on the workspace's language models, and none is connected: an admin connects one"},
 		{"the connector off for coding agents", func() { s.Term.LLM = offerLLM{term.LLMOffer{Terminals: true}, true} }, "switched off for coding agents: an admin switches it on with bx llm sessions agents=on"},
 		{"no model for the person", func() {
 			s.Term.LLM = offerLLM{term.LLMOffer{Agents: true, Wires: []string{sdkacp.WireChat}}, true}
