@@ -52,6 +52,9 @@ const soft = (p) => p.then((v) => v, () => null);
 // notify(page, tile, body): the tile's own page notifies its person (a frontend's POST /notify)
 async function notify(page, tile, body) {
   const f = await tileFrame(page, tile);
+  // its page's client first (a fresh instance builds and loads the tile while the pass goes on); polled, not on
+  // animation frames: a frame below the fold gets none
+  await f.waitForFunction(() => !!(window.xbin && window.xbin.fetch), null, { timeout: 20000, polling: 100 });
   return f.evaluate(async (b) => {
     const r = await window.xbin.fetch('/api/xbin/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
     return { status: r.status, body: await r.json().catch(() => null) };
