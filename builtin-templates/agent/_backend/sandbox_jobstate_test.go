@@ -565,10 +565,11 @@ func TestSandboxCreateCwdOfAStartingSandbox(t *testing.T) {
 }
 
 // read and edit follow a symlink to its file; write replaces the path given.
-func TestSandboxSymlinks(t *testing.T) {
+func TestSandboxSymlinks(t *testing.T) { forSides(t, testSandboxSymlinks) }
+
+func testSandboxSymlinks(t *testing.T, side string) {
 	ag := newTestAgent(t, newTestDB(t))
-	bindSbx(t, "apps/cs")
-	r, cfg, box := sbxRun(t, ag, "links", "none")
+	r, cfg, box := sideRun(t, ag, side, "links", "none")
 	target := put(t, box, "target.txt", "hello world\n")
 	if err := os.Symlink("target.txt", filepath.Join(box.Workdir, "link.txt")); err != nil {
 		t.Fatal(err)

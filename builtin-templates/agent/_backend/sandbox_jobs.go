@@ -307,6 +307,10 @@ func (d *DB) lostResultText(runID int64, call toolCall) string {
 		return toolLostToRestart
 	}
 	d.jobBackground(j)
+	if tileMode() { // the command ended with the process that ran it (local_exec.go)
+		return fmt.Sprintf("(no result: the agent restarted while this command ran, and the command — job %d — ended with the session it ran in. "+
+			"bash_output {\"job\": %d} shows what it wrote; run it again if it is still needed.)", j.Job, j.Job)
+	}
 	return fmt.Sprintf("(no result: the backend restarted while this command ran. It went on in the sandbox as job %d — "+
 		"bash_output {\"job\": %d} shows its output from the start and whether it has finished; bash_kill {\"job\": %d} stops it.)",
 		j.Job, j.Job, j.Job)
@@ -354,7 +358,7 @@ func (ag *Agent) toolBash(ctx context.Context, run *Run, cfg Config, args map[st
 			return "", err
 		}
 	}
-	ex, err := use.Conn.ExecStart(ctx, use.ID, sbxExecReq{Cmd: jobShellCmd, Cwd: j.Cwd, Env: withProjectEnv(jobExecEnv(j.Command), run, use.Box.Home),
+	ex, err := use.env().ExecStart(ctx, use.ID, sbxExecReq{Cmd: jobShellCmd, Cwd: j.Cwd, Env: withProjectEnv(jobExecEnv(j.Command), run, use.Box.Home),
 		Label: jobLabel(j.Job, j.Command), ClientID: j.clientID()})
 	if err != nil {
 		cause := context.Cause(ctx)
@@ -384,7 +388,7 @@ func (ag *Agent) toolBash(ctx context.Context, run *Run, cfg Config, args map[st
 		// (stopDetachedJobs) or the job given up — so nothing would follow
 		// the command: stop it now
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sbxCallTimeout)
-		err := use.Conn.ExecSignal(sctx, use.ID, ex.ID, "KILL", true)
+		err := use.env().ExecSignal(sctx, use.ID, ex.ID, "KILL", true)
 		cancel()
 		if err != nil && !gone(err) {
 			logf("job %d of #%d: KILL after its start: %v", j.Job, j.Root, err)
@@ -412,7 +416,7 @@ func (ag *Agent) toolBash(ctx context.Context, run *Run, cfg Config, args map[st
 		}
 		if gone(err) {
 			ag.jobEnded(j, "lost", nil, "")
-			return withFooter(r.out.String(), fmt.Sprintf("lost · job %d — the sandbox no longer has this command (it restarted?)", j.Job)), nil
+			return withFooter(r.out.String(), fmt.Sprintf("lost · job %d — %s", j.Job, byMode("the sandbox no longer has this command (it restarted?)", "it ended with an earlier session of this agent"))), nil
 		}
 		return "", err
 	}
@@ -452,7 +456,7 @@ func (ag *Agent) bashStopped(ctx context.Context, use *sbxUse, j *sbxJob, r *job
 			stopWords(cause), j.Job, what, j.Job))}
 	}
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*killGrace+sbxCallTimeout)
-	if err := use.Conn.ExecSignal(sctx, use.ID, j.Exec, "TERM", true); err != nil {
+	if err := use.env().ExecSignal(sctx, use.ID, j.Exec, "TERM", true); err != nil {
 		cancel()
 		logf("job %d of #%d: TERM after an interrupt: %v", j.Job, j.Root, err)
 		return stopped(fmt.Sprintf("may still be running (stopping it failed: %v; bash_kill stops it)", err))
@@ -461,7 +465,7 @@ func (ag *Agent) bashStopped(ctx context.Context, use *sbxUse, j *sbxJob, r *job
 		defer cancel()
 		ex, err := awaitEnd(sctx, use, j.Exec, grace)
 		if err == nil && ex.State == "running" {
-			if err = use.Conn.ExecSignal(sctx, use.ID, j.Exec, "KILL", true); err == nil {
+			if err = use.env().ExecSignal(sctx, use.ID, j.Exec, "KILL", true); err == nil {
 				ex, err = awaitEnd(sctx, use, j.Exec, grace)
 			}
 		}
@@ -530,13 +534,14 @@ type jobOut struct {
 // waiting, skipping what the tail can't hold).
 func readJob(ctx context.Context, use *sbxUse, j *sbxJob, since int64, until time.Time) (*jobOut, error) {
 	r := &jobOut{out: newShaper(), since: since, state: "running"}
+	r.out.tile.file, r.out.tile.from0 = spoolName(use.env(), j.Exec), since == 0 // where a cut's whole output is (tile mode, toolenv_size.go)
 	late := 0
 	for {
 		waitMs := 0
 		if d := time.Until(until); d > 0 {
 			waitMs = int(min(d, outputPoll) / time.Millisecond)
 		}
-		ch, err := use.Conn.ExecOutput(ctx, use.ID, j.Exec, r.since, outputChunk, waitMs, true)
+		ch, err := use.env().ExecOutput(ctx, use.ID, j.Exec, r.since, outputChunk, waitMs, true)
 		if err != nil {
 			return r, err
 		}
@@ -560,7 +565,9 @@ func readJob(ctx context.Context, use *sbxUse, j *sbxJob, since int64, until tim
 			}
 			late++
 		}
-		if r.out.headFull() && ch.Total-r.since > int64(r.out.tailMax) {
+		// in tile mode the output is on this machine: read through (the cut's
+		// line numbers are then known) unless time is up
+		if r.out.headFull() && ch.Total-r.since > int64(r.out.tailMax) && (!r.out.tile.on || late > 0) {
 			jump := ch.Total - int64(r.out.tailMax)
 			r.out.skip(jump - r.since)
 			r.since = jump
@@ -572,12 +579,12 @@ func readJob(ctx context.Context, use *sbxUse, j *sbxJob, since int64, until tim
 func awaitEnd(ctx context.Context, use *sbxUse, eid string, d time.Duration) (*sbxExec, error) {
 	until := time.Now().Add(d)
 	for {
-		ex, err := use.Conn.ExecGet(ctx, use.ID, eid)
+		ex, err := use.env().ExecGet(ctx, use.ID, eid)
 		if err != nil || ex.State != "running" || !time.Now().Before(until) {
 			return ex, err
 		}
 		// its stream moves or closes, or the wait runs out
-		if _, err := use.Conn.ExecOutput(ctx, use.ID, eid, ex.Total, 1, int(time.Until(until)/time.Millisecond), false); err != nil {
+		if _, err := use.env().ExecOutput(ctx, use.ID, eid, ex.Total, 1, int(time.Until(until)/time.Millisecond), false); err != nil {
 			return ex, err
 		}
 	}
@@ -591,12 +598,12 @@ func (ag *Agent) stopJob(ctx context.Context, use *sbxUse, j *sbxJob, signal str
 	if sig == "" {
 		sig = "TERM"
 	}
-	if err := use.Conn.ExecSignal(ctx, use.ID, j.Exec, sig, true); err != nil {
+	if err := use.env().ExecSignal(ctx, use.ID, j.Exec, sig, true); err != nil {
 		return nil, err
 	}
 	ex, err := awaitEnd(ctx, use, j.Exec, grace)
 	if err == nil && ex.State == "running" && signal == "" {
-		if err = use.Conn.ExecSignal(ctx, use.ID, j.Exec, "KILL", true); err == nil {
+		if err = use.env().ExecSignal(ctx, use.ID, j.Exec, "KILL", true); err == nil {
 			ex, err = awaitEnd(ctx, use, j.Exec, grace)
 		}
 	}
@@ -612,7 +619,7 @@ func (ag *Agent) resolveExec(ctx context.Context, use *sbxUse, j *sbxJob) error 
 	if j.Exec != "" {
 		return nil
 	}
-	execs, err := use.Conn.ExecList(ctx, use.ID)
+	execs, err := use.env().ExecList(ctx, use.ID)
 	if err != nil {
 		return err
 	}
@@ -690,7 +697,8 @@ func (ag *Agent) toolBashOutput(ctx context.Context, run *Run, cfg Config, args 
 	}
 	if j.Exec == "" {
 		if j.State == "lost" {
-			return fmt.Sprintf("job %d never started (the backend restarted, or the sandbox manager didn't answer, before it did) — run it again with bash", j.Job), nil
+			return fmt.Sprintf("job %d never started (%s before it did) — run it again with bash", j.Job,
+				byMode("the backend restarted, or the sandbox manager didn't answer,", "the agent restarted")), nil
 		}
 		return fmt.Sprintf("job %d is still starting — ask again in a moment", j.Job), nil
 	}
@@ -703,7 +711,7 @@ func (ag *Agent) toolBashOutput(ctx context.Context, run *Run, cfg Config, args 
 	if err != nil {
 		if gone(err) {
 			ag.jobEnded(j, "lost", nil, "")
-			return fmt.Sprintf("job %d is gone — its sandbox restarted, or its manager no longer keeps it", j.Job), nil
+			return fmt.Sprintf("job %d is gone — %s", j.Job, jobGoneWords()), nil
 		}
 		return "", err
 	}
@@ -742,13 +750,18 @@ func (ag *Agent) toolBashKill(ctx context.Context, run *Run, cfg Config, args ma
 	switch {
 	case gone(err):
 		ag.jobEnded(j, "lost", nil, "")
-		return fmt.Sprintf("job %d is gone — its sandbox restarted, or its manager no longer keeps it", j.Job), nil
+		return fmt.Sprintf("job %d is gone — %s", j.Job, jobGoneWords()), nil
 	case err != nil:
 		return "", err
 	case ex.State == "running":
 		return fmt.Sprintf("sent %s to job %d; it is still running — bash_kill {\"job\": %d, \"signal\": \"KILL\"} forces it", orStr(sig, "TERM, then KILL,"), j.Job, j.Job), nil
 	}
 	return withFooter(ag.jobTail(ctx, use, j, ex.Total), fmt.Sprintf("job %d stopped · %s", j.Job, endWords(ex.State, ex.ExitCode, ex.Signal))), nil
+}
+
+// jobGoneWords says why a job's command is no longer there.
+func jobGoneWords() string {
+	return byMode("its sandbox restarted, or its manager no longer keeps it", "it ended with an earlier session of this agent (it restarted since)")
 }
 
 // killTail is how much of a stopped job's output bash_kill shows.
@@ -943,7 +956,7 @@ func (ag *Agent) refreshJobs(ctx context.Context, root int64, cfg Config, jobs [
 		if use == nil || ag.resolveExec(ctx, use, j) != nil || j.Exec == "" {
 			continue
 		}
-		ex, err := use.Conn.ExecGet(ctx, use.ID, j.Exec)
+		ex, err := use.env().ExecGet(ctx, use.ID, j.Exec)
 		switch {
 		case gone(err):
 			ag.jobEnded(j, "lost", nil, "")
@@ -1046,7 +1059,11 @@ func killJobs(jobs []leftJob) {
 	defer cancel()
 	for _, l := range jobs {
 		j := l.job
+		var conn toolEnv
 		conn, id, err := sbxDialRef(j.Ref, l.user)
+		if j.Ref == localRef && tileMode() { // this machine's (toolenv.go)
+			conn, id, err = jobEnv(Config{}, j)
+		}
 		if err != nil {
 			continue
 		}

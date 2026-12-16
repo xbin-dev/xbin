@@ -36,10 +36,11 @@ const (
 func yieldSpec(cfg Config) toolSpec {
 	props := map[string]any{"seconds": intProp("how long to sleep (with until_job: the most, default 3600)")}
 	desc := "Sleep for a while, then resume automatically (durable: it survives restarts). Use when you should wait before continuing."
-	if sandboxToolsOn(cfg) {
-		desc = "Sleep for a while, then resume automatically (durable: it survives restarts) — early when a sandbox job you started ends, or, with until_job, when that job ends. " +
+	if sandboxToolsOn(cfg) || localToolsOn(cfg) { // tile mode: the jobs run here (toolenv.go)
+		job := byMode("sandbox job", "job")
+		desc = "Sleep for a while, then resume automatically (durable: it survives restarts) — early when a " + job + " you started ends, or, with until_job, when that job ends. " +
 			"Use when you should wait before continuing, e.g. for a background job (instead of polling bash_output)."
-		props["until_job"] = intProp("sleep until this sandbox job ends (a job that has already ended returns at once)")
+		props["until_job"] = intProp("sleep until this " + job + " ends (a job that has already ended returns at once)")
 	}
 	return toolSpec{Type: "function", Function: funcDef{Name: "yield", Description: desc, Parameters: obj(nil, props)}}
 }
@@ -193,13 +194,9 @@ func (e *Engine) stopJobWatch(id int64, w *jobWatch) {
 // did (true) — until ctx ends, or still says the wait is over. It asks
 // only where the job stands, as the person who bound its sandbox.
 func (ag *Agent) followJobEnd(ctx context.Context, cfg Config, j *sbxJob, still func() bool) bool {
-	b, ok := cfg.sandboxBinding(j.Ref)
-	if !ok {
+	conn, id, err := jobEnv(cfg, j) // its manager, or this machine in tile mode (toolenv.go)
+	if err != nil || conn == nil {
 		return false // detached: the detach recorded it (stopDetachedJobs)
-	}
-	conn, id, err := sbxDialRef(j.Ref, sbxUserOf(binderWho(b.By)))
-	if err != nil {
-		return false
 	}
 	pause := func(d time.Duration) bool {
 		t := time.NewTimer(d)

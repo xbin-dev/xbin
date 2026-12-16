@@ -34,11 +34,18 @@ const (
 
 var sandboxFileTools = map[string]bool{"read": true, "write": true, "edit": true, "ls": true, "glob": true, "grep": true}
 
+// sandboxFileSpecs are the file tools. One set: the wording says where
+// they work — a coding sandbox, or in tile mode this tile's directory, the
+// files people see (byMode, toolenv.go).
 func sandboxFileSpecs() []toolSpec {
+	where := byMode(" in the coding sandbox", "")
+	readCap := byMode("about 14 KB at most", "about 50 KB at most")
 	return []toolSpec{
 		{Type: "function", Function: funcDef{
 			Name: "read",
-			Description: "Read a text file in the coding sandbox — not a session file (file_read reads those) — as numbered lines (cat -n style), the first 2000 unless offset/limit say otherwise (about 14 KB at most). " +
+			Description: byMode("Read a text file in the coding sandbox — not a session file (file_read reads those) — as numbered lines (cat -n style), ",
+				"Read a text file as numbered lines (cat -n style) — you work in this tile's directory, on the files people see — ") +
+				"the first 2000 unless offset/limit say otherwise (" + readCap + "). " +
 				"Read a file before you edit it.",
 			Parameters: obj([]string{"path"}, map[string]any{
 				"path":   strProp("the file: absolute, relative to the working directory, or ~/…"),
@@ -48,7 +55,7 @@ func sandboxFileSpecs() []toolSpec {
 		}},
 		{Type: "function", Function: funcDef{
 			Name: "write",
-			Description: "Create or replace a whole file in the coding sandbox — not a session file (file_write writes those). Missing directories are created. " +
+			Description: "Create or replace a whole file" + byMode(" in the coding sandbox — not a session file (file_write writes those)", "") + ". Missing directories are created. " +
 				"A symlink at path is replaced by the file (read and edit follow symlinks; to write through one, write its target).",
 			Parameters: obj([]string{"path", "content"}, map[string]any{
 				"path":    strProp("the file: absolute, relative to the working directory, or ~/…"),
@@ -57,7 +64,7 @@ func sandboxFileSpecs() []toolSpec {
 		}},
 		{Type: "function", Function: funcDef{
 			Name: "edit",
-			Description: "Replace an exact string in a text file (up to 4 MB) in the coding sandbox — not a session file (file_edit edits those). " +
+			Description: "Replace an exact string in a text file (up to 4 MB)" + byMode(" in the coding sandbox — not a session file (file_edit edits those)", "") + ". " +
 				"old_string must appear EXACTLY ONCE — include surrounding lines to make it unique — unless replace_all is true. " +
 				"The write is refused if the file changed meanwhile (then it re-reads and tries once more).",
 			Parameters: obj([]string{"path", "old_string", "new_string"}, map[string]any{
@@ -69,14 +76,14 @@ func sandboxFileSpecs() []toolSpec {
 		}},
 		{Type: "function", Function: funcDef{
 			Name:        "ls",
-			Description: "List a directory in the coding sandbox (default: the working directory), at most 500 entries: subdirectories end in /, files show their size.",
+			Description: "List a directory" + where + " (default: the working directory), at most 500 entries: subdirectories end in /, files show their size.",
 			Parameters:  obj(nil, map[string]any{"path": strProp("the directory")}),
 		}},
 		{Type: "function", Function: funcDef{
 			Name: "glob",
-			Description: "Find files by name in the coding sandbox, at most 200 paths (relative to the working directory). " +
+			Description: "Find files by name" + where + ", at most 200 paths (relative to the working directory). " +
 				"** spans directories ('src/**/*.ts'); a pattern without / matches file names at any depth ('*.go'); {a,b} alternates. " +
-				"Skips .git (and, where the sandbox has rg, what .gitignore ignores).",
+				"Skips .git (and, " + byMode("where the sandbox has rg", "where rg is installed") + ", what .gitignore ignores).",
 			Parameters: obj([]string{"pattern"}, map[string]any{
 				"pattern": strProp("the glob"),
 				"path":    strProp("where to look (default: the working directory)"),
@@ -84,7 +91,7 @@ func sandboxFileSpecs() []toolSpec {
 		}},
 		{Type: "function", Function: funcDef{
 			Name: "grep",
-			Description: "Search file contents in the coding sandbox with a regular expression (ripgrep syntax where the sandbox has rg, else grep -E), at most 100 matches. " +
+			Description: "Search file contents" + where + " with a regular expression (ripgrep syntax " + byMode("where the sandbox has rg", "where rg is installed") + ", else grep -E), at most 100 matches. " +
 				"Returns path:line: text; glob narrows the files ('*.go'). Skips .git and binary files.",
 			Parameters: obj([]string{"pattern"}, map[string]any{
 				"pattern":     strProp("the regular expression"),
@@ -122,7 +129,7 @@ func (ag *Agent) runSandboxFileTool(ctx context.Context, run *Run, cfg Config, n
 // hint is about sandboxes).
 func noPath(p string, err error) error {
 	if sbxRefusal(err) == "not-found" {
-		return &sbxError{Refusal: "not-found", Msg: p + " doesn't exist in the sandbox"}
+		return &sbxError{Refusal: "not-found", Msg: p + " doesn't exist" + inSandbox()}
 	}
 	return err
 }
@@ -139,8 +146,8 @@ func looksBinary(b []byte) bool {
 }
 
 func binaryHint(p string, size int64) string {
-	return fmt.Sprintf("%s is a binary file (%s) — not readable as text; bash can inspect it (file, xxd … | head), sandbox_download brings it into the session files (file_view shows an image)",
-		p, humanBytes(int(size)))
+	return fmt.Sprintf("%s is a binary file (%s) — not readable as text; bash can inspect it (file, xxd … | head)%s",
+		p, humanBytes(int(size)), byMode(", sandbox_download brings it into the session files (file_view shows an image)", ""))
 }
 
 // --- read -------------------------------------------------------------------------
@@ -165,7 +172,7 @@ func sbxRead(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 		limit = readLines
 	}
 	if st.Size <= readWhole {
-		data, _, err := use.Conn.ReadFile(ctx, use.ID, at, 0, 0, 2*readWhole)
+		data, _, err := use.env().ReadFile(ctx, use.ID, at, 0, 0, 2*readWhole)
 		if err != nil {
 			return "", err
 		}
@@ -180,14 +187,14 @@ func sbxRead(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 		return numbered(lines[offset-1:end], offset, len(lines)), nil
 	}
 	// a large file: a ranged read says whether it is text, sed cuts the lines
-	head, _, err := use.Conn.ReadFile(ctx, use.ID, at, 0, 8192, 8192)
+	head, _, err := use.env().ReadFile(ctx, use.ID, at, 0, 8192, 8192)
 	if err != nil {
 		return "", err
 	}
 	if looksBinary(head) {
 		return binaryHint(p, st.Size), nil
 	}
-	res, err := use.Conn.Run(ctx, use.ID, sbxRunReq{Argv: []string{"sed", "-n", fmt.Sprintf("%d,%dp", offset, offset+limit-1), at},
+	res, err := use.env().Run(ctx, use.ID, sbxRunReq{Argv: []string{"sed", "-n", fmt.Sprintf("%d,%dp", offset, offset+limit-1), at},
 		TimeoutMs: runTimeout, MaxOutput: runOutMax})
 	if err != nil {
 		return "", err
@@ -208,7 +215,7 @@ func numbered(lines []string, first, total int) string {
 	var b strings.Builder
 	n := first
 	for _, l := range lines {
-		if b.Len() > readBudget {
+		if b.Len() > readBudgetNow() {
 			fmt.Fprintf(&b, "… [cut at line %d to keep the result short — read with offset=%d for more]\n", n, n)
 			return strings.TrimSuffix(b.String(), "\n")
 		}
@@ -235,10 +242,10 @@ const maxLinks = 40
 func statFollow(ctx context.Context, use *sbxUse, p string) (string, *sbxStat, error) {
 	at := p
 	for hops := 0; ; hops++ {
-		st, err := use.Conn.Stat(ctx, use.ID, at)
+		st, err := use.env().Stat(ctx, use.ID, at)
 		switch {
 		case err != nil && at != p && sbxRefusal(err) == "not-found":
-			return "", nil, &sbxError{Refusal: "not-found", Msg: fmt.Sprintf("%s is a symlink to %s, which doesn't exist in the sandbox", p, at)}
+			return "", nil, &sbxError{Refusal: "not-found", Msg: fmt.Sprintf("%s is a symlink to %s, which doesn't exist%s", p, at, inSandbox())}
 		case err != nil:
 			return "", nil, noPath(p, err)
 		case st.Type != "symlink":
@@ -246,7 +253,7 @@ func statFollow(ctx context.Context, use *sbxUse, p string) (string, *sbxStat, e
 		case hops == maxLinks:
 			return "", nil, fmt.Errorf("%s: too many levels of symbolic links", p)
 		case st.Target == "":
-			return "", nil, fmt.Errorf("%s is a symlink whose target the sandbox doesn't say", at)
+			return "", nil, fmt.Errorf("%s is a symlink whose target %s doesn't say", at, byMode("the sandbox", "the system"))
 		}
 		t := st.Target
 		if !strings.HasPrefix(t, "/") {
@@ -267,7 +274,7 @@ func sbxWriteTool(ctx context.Context, use *sbxUse, args map[string]any) (string
 	if err != nil {
 		return "", err
 	}
-	if _, err := use.Conn.WriteFile(ctx, use.ID, p, strings.NewReader(content), sbxWrite{Mkdirs: true}); err != nil {
+	if _, err := use.env().WriteFile(ctx, use.ID, p, strings.NewReader(content), sbxWrite{Mkdirs: true}); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("wrote %s (%s)", p, humanBytes(len(content))), nil
@@ -296,7 +303,7 @@ func sbxEdit(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 		case st.Size > editMax:
 			return "", fmt.Errorf("%s is %s — too large to edit here; use bash (sed -i) or write", p, humanBytes(int(st.Size)))
 		}
-		data, etag, err := use.Conn.ReadFile(ctx, use.ID, at, 0, 0, editMax)
+		data, etag, err := use.env().ReadFile(ctx, use.ID, at, 0, 0, editMax)
 		if err != nil {
 			return "", err
 		}
@@ -308,7 +315,7 @@ func sbxEdit(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 		if err != nil {
 			return "", err
 		}
-		_, err = use.Conn.WriteFile(ctx, use.ID, at, strings.NewReader(updated), sbxWrite{IfMatch: orStr(etag, st.ETag)})
+		_, err = use.env().WriteFile(ctx, use.ID, at, strings.NewReader(updated), sbxWrite{IfMatch: orStr(etag, st.ETag)})
 		if sbxRefusal(err) == "precondition" && attempt == 0 {
 			continue // it changed between the read and the write: once more, from the top
 		}
@@ -346,7 +353,7 @@ func sbxLs(ctx context.Context, use *sbxUse, args map[string]any) (string, error
 	if err != nil {
 		return "", err
 	}
-	l, err := use.Conn.ListDir(ctx, use.ID, p, lsMax)
+	l, err := use.env().ListDir(ctx, use.ID, p, lsMax)
 	if err != nil {
 		return "", noPath(p, err)
 	}
@@ -409,7 +416,7 @@ func sbxGlob(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 		}
 		base, pattern = "/"+strings.Join(segs[:i], "/"), strings.Join(segs[i:], "/")
 	}
-	res, err := use.Conn.Run(ctx, use.ID, sbxRunReq{Argv: []string{"sh", "-c", globList, "sh", base}, TimeoutMs: runTimeout, MaxOutput: runOutMax})
+	res, err := use.env().Run(ctx, use.ID, sbxRunReq{Argv: []string{"sh", "-c", globList, "sh", base}, TimeoutMs: runTimeout, MaxOutput: runOutMax})
 	if err != nil {
 		return "", err
 	}
@@ -544,7 +551,7 @@ func sbxGrep(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 	if args["ignore_case"] == true {
 		icase = "1"
 	}
-	res, err := use.Conn.Run(ctx, use.ID, sbxRunReq{Argv: []string{"sh", "-c", grepRun, "sh", pattern, base, strings.TrimSpace(str(args["glob"])), icase},
+	res, err := use.env().Run(ctx, use.ID, sbxRunReq{Argv: []string{"sh", "-c", grepRun, "sh", pattern, base, strings.TrimSpace(str(args["glob"])), icase},
 		TimeoutMs: runTimeout, MaxOutput: runOutMax})
 	if err != nil {
 		return "", err

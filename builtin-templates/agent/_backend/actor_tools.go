@@ -423,7 +423,7 @@ func toolNames(calls []toolCall) []string {
 	return out
 }
 
-func capToolResult(s string) string { return capTo(s, maxToolResult) }
+func capToolResult(s string) string { return capResultNow(s) } // tile mode: OpenCode's numbers, the rest saved to a file (toolenv_size.go)
 
 // capTo is capToolResult to n bytes (at least 1 KiB): the head and the tail,
 // the middle elided.
