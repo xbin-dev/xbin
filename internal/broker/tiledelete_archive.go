@@ -184,11 +184,14 @@ func (b *Broker) hasPartitionIn(p auth.Principal, rec *tiledelete.Record) bool {
 
 // archiveView is a record's archive as the caller may take it: available
 // (the whole tile's: a workspace admin, while it is deleted), the people
-// whose partitions it holds, mine (the caller's own is in it).
+// whose partitions it holds, mine (the caller's own is in it), recipient
+// (a GPG key is taken: never, in this version).
 func (b *Broker) archiveView(p auth.Principal, rec *tiledelete.Record) map[string]any {
 	deleted := rec.State == tiledelete.Deleted
+	// recipient: whether POST …/archive encrypts to a GPG key — not in this
+	// version (501), so the UI offers a password alone
 	return map[string]any{"available": deleted && b.IsAdmin(p), "partitions": len(rec.Partitions),
-		"mine": deleted && b.hasPartitionIn(p, rec)}
+		"mine": deleted && b.hasPartitionIn(p, rec), "recipient": false}
 }
 
 // deletedViewFor is a record as its admins and managers list it, with its
@@ -209,7 +212,9 @@ func (b *Broker) deletedViewFor(p auth.Principal, rec *tiledelete.Record) map[st
 // it: the tile, when its wipe runs, their own archive — nothing of who did
 // what to it.
 func (b *Broker) partitionViewFor(p auth.Principal, rec *tiledelete.Record) map[string]any {
-	v := map[string]any{"id": rec.ID, "tile": rec.Tile, "state": rec.State, "committed": rec.Committed, "archive": b.archiveView(p, rec), "mine": true}
+	av := b.archiveView(p, rec)
+	delete(av, "partitions") // (how many others' it holds: not theirs to know)
+	v := map[string]any{"id": rec.ID, "tile": rec.Tile, "state": rec.State, "committed": rec.Committed, "archive": av, "mine": true}
 	if wv := b.wipeView(rec); wv != nil {
 		v["wipe"] = map[string]any{"at": wv["at"], "state": wv["state"]}
 	}
@@ -361,7 +366,7 @@ func (b *Broker) apiTileArchive(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	by := whoOf(p, time.Now())
-	if err := b.streamArchive(ctx, w, rec, src, t.password, by); err != nil {
+	if err := b.streamArchive(ctx, w, rec, t.part, src, t.password, by); err != nil {
 		// the status is sent: the stream ends short, which no tar or age
 		// reader takes for a whole archive
 		logArchiveCut(rec, err)

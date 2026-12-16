@@ -200,7 +200,7 @@ func archiveReadme(rec *tiledelete.Record, part string, src []archiveSource, by 
 
 // streamArchive writes rec's archive of src to w: through age to password
 // when one is given.
-func (b *Broker) streamArchive(ctx context.Context, w io.Writer, rec *tiledelete.Record, src []archiveSource, password []byte, by interface{ Name() string }) error {
+func (b *Broker) streamArchive(ctx context.Context, w io.Writer, rec *tiledelete.Record, part string, src []archiveSource, password []byte, by interface{ Name() string }) error {
 	var out io.Writer = w
 	var enc io.WriteCloser
 	if len(password) > 0 {
@@ -215,10 +215,6 @@ func (b *Broker) streamArchive(ctx context.Context, w io.Writer, rec *tiledelete
 	}
 	tw := tar.NewWriter(out)
 	now := time.Now().UTC()
-	part := ""
-	if slices.ContainsFunc(src, func(s archiveSource) bool { return strings.HasPrefix(s.prefix, "partition/") }) {
-		part = partMine
-	}
 	put := func(name string, data []byte) error {
 		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data)), ModTime: now, Typeflag: tar.TypeReg, Format: tar.FormatPAX}); err != nil {
 			return err
@@ -248,7 +244,7 @@ func (b *Broker) streamArchive(ctx context.Context, w io.Writer, rec *tiledelete
 		case "volume":
 			err = b.tarVolume(ctx, tw, rec, i, s)
 		case "kv":
-			err = b.kvHeld(tw, s, now)
+			err = b.kvHeld(tw, s, rec.Tile, now)
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", s.prefix, err)
@@ -391,8 +387,9 @@ func (b *Broker) tarVolume(ctx context.Context, tw *tar.Writer, rec *tiledelete.
 
 // kvHeld puts each value of a held kv file (xbind's own bbolt, its values
 // sealed under labels of the vault's key) at <prefix><resource>/<key>,
-// decrypted: one value in memory at a time.
-func (b *Broker) kvHeld(tw *tar.Writer, s archiveSource, now time.Time) error {
+// decrypted: one value in memory at a time. Its buckets are the tile's
+// scope's resources, res:<scope>/<resource>; any other is left out.
+func (b *Broker) kvHeld(tw *tar.Writer, s archiveSource, scope string, now time.Time) error {
 	f, err := fsutil.OpenNoSymlinks(b.Reg.Root, s.rel) // reached with no link on the way; bbolt opens the path
 	if err != nil {
 		return err
@@ -406,8 +403,8 @@ func (b *Broker) kvHeld(tw *tar.Writer, s archiveSource, now time.Time) error {
 	return db.View(func(tx *bolt.Tx) error {
 		return tx.ForEach(func(name []byte, bk *bolt.Bucket) error {
 			bucket := string(name)
-			_, res, ok := strings.Cut(strings.TrimPrefix(bucket, "res:"), "/") // res:<scope>/<resource>
-			if !ok || !strings.HasPrefix(bucket, "res:") {
+			res, ok := strings.CutPrefix(bucket, "res:"+scope+"/")
+			if !ok {
 				return nil
 			}
 			for _, seg := range strings.Split(res, "/") {

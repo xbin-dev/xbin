@@ -775,11 +775,14 @@ GET    /tiles/deleted                a workspace admin (every record) or a
                                      workspace admin while it is deleted),
                                      partitions (how many people's it
                                      holds), mine (the caller's own is in
-                                     it)}. postponed: [{by, days, from, to}].
+                                     it), recipient (POST …/archive takes a
+                                     GPG key: false in this version)}. postponed: [{by, days, from, to}].
                                      A person whose partition data it holds,
                                      neither admin nor manager, gets the
                                      record as {id, tile, state, committed,
-                                     wipe: {at, state}, archive, mine: true}.
+                                     wipe: {at, state}, archive: {available,
+                                     mine, recipient}, mine: true} — nothing
+                                     of who did what, or of other people.
 GET    /tiles/deleted/{id}           the same callers. The record, with its
                                      journal: [{n, op, store, from?, to?,
                                      done, undone?}] and, once its wipe
@@ -824,9 +827,11 @@ POST   /tiles/deleted/{id}/postpone  a workspace admin, as wipe. body {days:
                                      ends with it. → {id, tile, state, wipe}.
                                      409 {error, state} once it began.
 POST   /tiles/deleted/{id}/archive   a workspace admin (the whole tile's
-                                     archive), or — with part: "mine" — a
-                                     person whose partition data it holds
-                                     (theirs, and nobody else's). body
+                                     archive), in their own session or the
+                                     admin console they drive, or — with
+                                     part: "mine" — a person whose partition
+                                     data it holds (theirs, and nobody
+                                     else's). body
                                      {password?, recipient?, part?}. → {url,
                                      expires, file, encrypted?: "age", open}:
                                      url is a one-time link (below) that
@@ -842,7 +847,10 @@ POST   /tiles/deleted/{id}/archive   a workspace admin (the whole tile's
                                      the wipe began, 404 for a record the
                                      caller may not see.
 GET    /tiles/deleted/{id}/archive/{ticket}
-                                     the session the link was made for. The
+                                     the session the link was made for: the
+                                     same person under the same login — the
+                                     admin console's frame under it too (it
+                                     downloads with ?frame=). The
                                      archive, streamed (Content-Disposition:
                                      attachment; application/x-tar, or
                                      application/octet-stream for an age
@@ -970,13 +978,13 @@ People are told through their inbox (sender `xbin`, group
 `xbin/deleted/<id>`, docs/protocol/notifications.md), each once: the
 workspace's admins, the root token's inbox and the tile's recorded managers
 at the delete (kind `tile.deleted`, "wiped on <date>", link
-`c/tiles/admin/#deleted/<id>`), a day before the wipe (`tile.wipe-soon`,
+`c/tiles/admin/#deleted=<id>`), a day before the wipe (`tile.wipe-soon`,
 important), when a wipe waits its 24 hours after a start
 (`tile.wipe-grace`, important), on a failed wipe (`tile.wipe-failed`,
 important, waiting on them; resolved once the wipe ends) and after it
 (`tile.wiped`); each person whose partition data it holds at the delete
-(`tile.deleted-mine`, link `xbin/partitions#deleted/<id>`, where they
-download theirs) and after the wipe.
+(`tile.deleted-mine`, link `xbin/partitions`, the row's tile the deleted
+one: the page lands on its card, where they download theirs) and after the wipe.
 
 ## Tile reports
 

@@ -67,13 +67,13 @@ func (b *Broker) tileNotices() *tileNoticeWiring {
 	return w.notice
 }
 
-// deletedAdminLink is where the admin console shows a deleted tile (its Deleted
-// tiles tab, the record opened).
-func deletedAdminLink(id string) string { return "c/tiles/admin/#deleted/" + id }
+// deletedAdminLink is where the admin console shows a deleted tile (its
+// Deleted tiles tab, the record opened: the console reads #deleted=<id>).
+func deletedAdminLink(id string) string { return "c/tiles/admin/#deleted=" + id }
 
 // deletedMineLink is where a person downloads their own data of a deleted
-// tile (the partitions page).
-func deletedMineLink(id string) string { return "xbin/partitions#deleted/" + id }
+// tile: the partitions page, which lands on the card of the row's tile.
+const deletedMineLink = "xbin/partitions"
 
 func deletedGroup(id string) string { return "xbin/deleted/" + id }
 
@@ -146,7 +146,7 @@ func (b *Broker) tellDeleted(rec *tiledelete.Record) {
 		b.tell(rec, "partitions", rec.Partitions, TileNotice{Kind: "tile.deleted-mine",
 			Title: rec.Tile + " was deleted, with your data in it",
 			Body:  fmt.Sprintf("Your data in %s is kept until %s, then wiped. Download it before then from Your partitions.", rec.Tile, dayWords(due)),
-			Link:  deletedMineLink(rec.ID)})
+			Link:  deletedMineLink})
 	}
 }
 
@@ -205,12 +205,12 @@ func (b *Broker) tellWiped(rec *tiledelete.Record) {
 	b.tell(rec, "wiped", who, TileNotice{Kind: "tile.wiped",
 		Title: rec.Tile + " was wiped",
 		Body:  fmt.Sprintf("The deleted tile %s was wiped %s: its keys destroyed, its data removed. data/deleted/log.jsonl says what was destroyed and how.", rec.Tile, by),
-		Link:  "c/tiles/admin/#deleted"})
+		Link:  "c/tiles/admin/#deleted"}) // (the record is gone: the tab)
 	if len(rec.Partitions) > 0 {
 		b.tell(rec, "wiped-mine", rec.Partitions, TileNotice{Kind: "tile.wiped",
 			Title: "Your data in " + rec.Tile + " was wiped",
 			Body:  fmt.Sprintf("The deleted tile %s was wiped, and your data in it with it.", rec.Tile),
-			Link:  "xbin/partitions"})
+			Link:  deletedMineLink})
 	}
 	slog.Info("tile wipe: its people told", "tile", rec.Tile, "id", rec.ID, "people", len(who))
 }
