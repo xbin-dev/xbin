@@ -434,6 +434,20 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   (`&store=`, `&now=`, `&kept=1`). Not breaking: a tile with `widget()`
   and one `native.js` renders as before on every app, and an app from
   before the kit shows its standard card for a kit card.
+- vendor, docs: **the "Diagnose context" kit's analysis modules** (D354,
+  D356) — `/vendor/trace/detect/`: sixteen deterministic detectors (a tool
+  loop, a result cut by a cap and never read on, a compaction that lost an
+  instruction, a cache collapse, a retry storm and the rest) and
+  `runDetectors`, each rule and threshold stated in
+  [protocol/trace.md](/docs/protocol/trace.md); a detector that cannot
+  know on a source says so instead of guessing.
+  `/vendor/trace/model/cite.js`: the citation check, normative in the
+  protocol page ("Citation checks") with vectors for other languages
+  (`sdk/acp/testdata/trace/cites.json`). `from-acp.js`: a tile agent
+  session's event log as a trajectory, for coding agents whose requests
+  xbin cannot see. `infer.js`: a harness's own compaction read from two of
+  its requests. The protocol's `ask` event may carry `ref` (a sub-agent's
+  wait for its person).
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
