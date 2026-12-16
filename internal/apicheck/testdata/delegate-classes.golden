@@ -5,6 +5,7 @@
 /sandboxes/{name}/ports/{port}/{path...}	refused
 DELETE /access-requests	never
 DELETE /agent/history/{id}	never
+DELETE /agent/jobs/{id}	never
 DELETE /agent/signins/guided/{flow}	never
 DELETE /agent/signins/homes/{id}	never
 DELETE /agent/signins/notice	never
@@ -59,6 +60,8 @@ GET /agent-levels	refused
 GET /agent/harnesses	refused
 GET /agent/history	read
 GET /agent/history/{id}/events	read	tile:byHistory
+GET /agent/jobs	never
+GET /agent/jobs/{id}	never
 GET /agent/prefs	refused
 GET /agent/providers	read
 GET /agent/signins	refused
@@ -215,6 +218,7 @@ GET /vm	refused
 GET /whoami	read
 GET /workspace-policies	refused
 GET /workspace-settings	refused
+PATCH /agent/jobs/{id}	never
 PATCH /auth-settings	never
 PATCH /delegate/sessions/{id}	act
 PATCH /orgs/{org}	never
@@ -228,6 +232,10 @@ POST /agent/harnesses/alert/dismiss	never
 POST /agent/harnesses/check	never
 POST /agent/harnesses/{id}/update	never
 POST /agent/harnesses/{id}/use	never
+POST /agent/jobs	never
+POST /agent/jobs/{id}/off	never
+POST /agent/jobs/{id}/on	never
+POST /agent/jobs/{id}/run	never
 POST /agent/signins	never
 POST /agent/signins/guided	never
 POST /agent/signins/guided/{flow}	never

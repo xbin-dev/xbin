@@ -73,6 +73,32 @@ left out.
 {"page": "tile-deployments.md", "query": "promote"}
 ```
 
+## Scheduled jobs
+
+Three tools for [scheduled jobs](/docs/agent-jobs.md) (D346) — prompts
+xbind runs as new xbin Agent sessions on the tile, on a schedule, for the
+session's person. An agent **proposes** a job; only the person enables it,
+in their own session. Offered to an **xbin Agent** session with the tile
+API (`api` on) that is neither a scheduled run itself nor a sub-agent,
+while the workspace's scheduled jobs are on — judged as `bx agent jobs`
+from the same session's terminal: its person's jobs on its tile, nothing
+wider.
+
+| Tool | Arguments | Does |
+|---|---|---|
+| `schedule_propose` | `name`, `cadence` (5-field cron, `@every <duration>`, `@daily`…; at least 15 minutes apart), `prompt`, `deployment?` | Stores a job on this tile for this person as **proposed**: it runs nothing. The answer names it (`xbin-job:<id>`), says its cadence in words, and says the person must enable it — they see it in the conversation as a card with **Enable**, and in the tile's Scheduled list — and that the agent cannot |
+| `schedule_list` | (none) | This person's jobs on this tile: id, state (proposed, on, off), cadence in words, next run, last outcome |
+| `schedule_remove` | `id` | Removes one of this person's jobs on this tile — a proposal, or a job that is on or off |
+
+The server's instructions say it too: a run is a fresh session with no
+memory of the conversation, so the prompt must stand alone; a run's changes
+build and go live at the end of its turn like any turn's, so a job that must
+not touch what people use names a deployment (`dev`).
+
+```json
+{"name": "Nightly deps", "cadence": "0 3 * * *", "prompt": "Check go.mod for outdated modules; update them on dev, run the tests, and report what changed.", "deployment": "dev"}
+```
+
 ## More tools
 
 The tools that build and reload a tile, read its status and logs and manage

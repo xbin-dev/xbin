@@ -183,9 +183,10 @@ GET    /workspace-settings        authenticated; the partitioned tiles'
                                    drive) or admin — other tile principals
                                    get the rest. {baseAutoUpdate,
                                    partitionConsent?, credentialResetConfirm?,
-                                   harnessAutoUpdate, agentTurnHold, imports,
-                                   errors?, error?} — the workspace settings
-                                   (D175, D180, D289, D339, D344), by topic.
+                                   harnessAutoUpdate, agentTurnHold, agentJobs,
+                                   imports, errors?, error?} — the workspace
+                                   settings (D175, D180, D289, D339, D344,
+                                   D346), by topic.
                                    Coding agents: harnessAutoUpdate (default
                                    false): xbind checks the coding agents'
                                    latest versions daily and installs and
@@ -201,6 +202,11 @@ GET    /workspace-settings        authenticated; the partitioned tiles'
                                    turn hold); false: every save reloads and
                                    rebuilds at once, as before. Unreadable,
                                    it reads false.
+                                   agentJobs (default true): people's
+                                   scheduled tile-agent jobs run
+                                   (protocol/agent-jobs.md); false: no job
+                                   runs, and none can be created or
+                                   switched on. Unreadable, it reads false.
                                    Terminals: baseAutoUpdate (default true):
                                    a tile's terminal layer built on an older
                                    base image moves to the current base at
@@ -280,7 +286,7 @@ PUT    /workspace-settings        admin; imports.allowHosts and
                                    review of 2026-12-07; privateHosts since
                                    2026-12-08). {baseAutoUpdate?, partitionConsent?,
                                    credentialResetConfirm?, harnessAutoUpdate?,
-                                   agentTurnHold?: bool, imports?:
+                                   agentTurnHold?, agentJobs?: bool, imports?:
                                    {mode?, wait?, every?, privateHosts?:
                                    bool, allowHosts?: [host]}}: each present key
                                    replaces its setting (imports: each field
@@ -301,7 +307,7 @@ PUT    /workspace-settings        admin; imports.allowHosts and
                                    imports drops its unreadable fields).
                                    Publishes `workspace-settings`
                                    {baseAutoUpdate, harnessAutoUpdate,
-                                   agentTurnHold, changed: [keys]} (open
+                                   agentTurnHold, agentJobs, changed: [keys]} (open
                                    terminal windows re-read GET /ws/term/env
                                    on it; a console re-reads GET) and, when
                                    a partitioned tiles' switch is set,

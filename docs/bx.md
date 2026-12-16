@@ -460,6 +460,24 @@ bx agent history [--tile p]            your PAST sessions — the transcripts
                                        read-only per the agent)
 bx agent resume <past-id> ["<prompt>"] reopen one: the agent replays the
                                        earlier turns, then continues
+bx agent jobs list [--tile p] | show <id>
+                                       your SCHEDULED JOBS (D346,
+                                       docs/agent-jobs.md): state, cadence in
+                                       words, next run, last outcome; show:
+                                       the prompt and the last runs
+bx agent jobs add --name n --cadence "0 9 * * 1-5" [--tile p] [--deployment d] [--limit min] [--model m] [--timezone z] [--off] "<prompt>"
+                                       a job that runs the prompt as an xbin
+                                       Agent session of yours on its cadence
+                                       (5-field cron or "@every 6h"; runs at
+                                       least 15 minutes apart). In a terminal
+                                       — a shell's or an agent session's
+                                       token — it is a PROPOSAL on that tile,
+                                       which runs nothing until you enable it
+bx agent jobs on | off | run | remove <id>
+                                       switch on (enable a proposal) · off ·
+                                       run now · remove — on, off and run
+                                       only signed in as yourself: never with
+                                       a terminal's token
 bx cron ls                             scheduled jobs
 bx enable | disable <component>        lifecycle: pause/resume a tile (docs/overview/14-lifecycle.md)
                                        — not live reload: see bx live-reload

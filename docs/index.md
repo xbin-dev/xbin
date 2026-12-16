@@ -90,6 +90,11 @@ overview is the map that puts them in context.
 - [agent-tools.md](/docs/agent-tools.md) — xbind's tools for coding agents
   (D343): the one MCP server, `xbin`, every agent session on a tile is
   given — what its tools do, as the session, in every network scope
+- [agent-jobs.md](/docs/agent-jobs.md) — scheduled jobs (D346): a prompt
+  xbin Agent runs on a tile on a schedule, as your session with nobody
+  connected — who it runs as, what it touches, the checks at every run, the
+  limits, and how an agent proposes one that you enable; its routes are in
+  [protocol/agent-jobs.md](/docs/protocol/agent-jobs.md)
 - [agent-signins.md](/docs/agent-signins.md) — coding-agent sign-ins held
   by xbind (D230): sign in to Claude Code once (or paste a key for Codex,
   Gemini, OpenCode), which sessions use it, the rule for shared tiles, who

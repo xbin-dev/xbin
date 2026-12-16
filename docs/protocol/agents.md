@@ -110,7 +110,12 @@ GET    /term/sessions             authenticated. the caller's live terminal
                                    absent on a session its person opened)
                                    is one the person's workspace agent
                                    started for them (D229). It is the
-                                   person's session in every other way
+                                   person's session in every other way.
+                                   A row with job:"<id>" (set by xbind
+                                   only) is a run of the person's
+                                   scheduled job <id>, which xbind started
+                                   with nobody connected
+                                   (protocol/agent-jobs.md, D346)
 PATCH  /term/sessions/<id>        creator or admin (on a partitioned tile
                                    the creator only: 403 for an admin on
                                    another person's session). {name}: name
@@ -601,12 +606,15 @@ GET    /term/sessions/<id>/diff   creator or admin. ?toolCallId=<id> |
 GET    /agent/history             terminal-level. Your past agent sessions,
                                    newest first: [{id, cwd, provider, mode,
                                    name, created, ended, turns, preview,
-                                   loadable, origin?}] (origin "agent":
-                                   your workspace agent started it) — the
+                                   loadable, origin?, job?}] (origin "agent":
+                                   your workspace agent started it; job: a
+                                   run of your scheduled job, D346) — the
                                    transcripts kept when a
                                    session ended or the daemon stopped (per
-                                   user × tile, the newest 20 per tile;
-                                   never-prompted sessions are not kept).
+                                   user × tile, the newest 20 per tile, and
+                                   apart from them the newest 10 runs of
+                                   each scheduled job; never-prompted
+                                   sessions are not kept).
                                    ?cwd= narrows to a tile. loadable: the
                                    agent can reopen it (resume).
                                    resumeGone (D271): why a resume would

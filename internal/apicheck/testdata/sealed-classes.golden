@@ -4,6 +4,7 @@
 /sandboxes/{name}/ports/{port}/{path...}	no-tile
 DELETE /access-requests	handled
 DELETE /agent/history/{id}	no-tile
+DELETE /agent/jobs/{id}	no-tile
 DELETE /agent/signins/guided/{flow}	no-tile
 DELETE /agent/signins/homes/{id}	no-tile
 DELETE /agent/signins/notice	no-tile
@@ -58,6 +59,8 @@ GET /agent-levels	handled
 GET /agent/harnesses	no-tile
 GET /agent/history	handled
 GET /agent/history/{id}/events	no-tile
+GET /agent/jobs	refused	?tile
+GET /agent/jobs/{id}	no-tile
 GET /agent/prefs	no-tile
 GET /agent/providers	no-tile
 GET /agent/signins	no-tile
@@ -214,6 +217,7 @@ GET /vm	no-tile
 GET /whoami	no-tile
 GET /workspace-policies	no-tile
 GET /workspace-settings	no-tile
+PATCH /agent/jobs/{id}	no-tile
 PATCH /auth-settings	no-tile
 PATCH /delegate/sessions/{id}	no-tile
 PATCH /orgs/{org}	handled
@@ -227,6 +231,10 @@ POST /agent/harnesses/alert/dismiss	no-tile
 POST /agent/harnesses/check	no-tile
 POST /agent/harnesses/{id}/update	no-tile
 POST /agent/harnesses/{id}/use	no-tile
+POST /agent/jobs	refused	body.tile
+POST /agent/jobs/{id}/off	no-tile
+POST /agent/jobs/{id}/on	no-tile
+POST /agent/jobs/{id}/run	no-tile
 POST /agent/signins	no-tile
 POST /agent/signins/guided	no-tile
 POST /agent/signins/guided/{flow}	no-tile
