@@ -51,6 +51,10 @@ func TestAgentReach(t *testing.T) {
 			if len(got.Env) != 1 || got.Env["OPENCODE_PERMISSION"] != `{"external_directory":{"*":"allow"}}` || got.Args != nil || !slices.Equal(got.Dirs, all) || got.SessionMeta != nil {
 				t.Errorf("opencode: %#v", got)
 			}
+		case "xbin": // xbin Agent (D342): its tools ask by its own mode, never about a directory — nothing to tell
+			if got.Env != nil || got.Args != nil || got.Dirs != nil || got.SessionMeta != nil {
+				t.Errorf("xbin: %#v", got)
+			}
 		case "fake": // without --reach it has none
 			if got.Env != nil || got.Args != nil || got.Dirs != nil || got.SessionMeta != nil {
 				t.Errorf("fake: %#v", got)

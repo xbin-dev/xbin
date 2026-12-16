@@ -109,6 +109,9 @@ const rowTitle = (r) => r.name || r.preview || `${r.provider} session`;
 // session of one the tile no longer allows still reads by its name
 let _catalog = [];
 const provName = (f, id) => [...(f._providers || []), ..._catalog].find((p) => p.id === id)?.name || id;
+// providerName(f, id): a coding agent's name as the window knows it ("xbin Agent"), else its id — an agent tab
+// with no name of its own is called by it
+export const providerName = provName;
 
 // openHistory shows a past session read-only: a <bx-agent> in history mode
 // (no process, no id — never absorbed into a live row, term-sessions.js).

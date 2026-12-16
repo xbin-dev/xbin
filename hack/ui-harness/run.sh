@@ -158,9 +158,13 @@ seed_sh="$H/seed.sh" fake_args=()
 # where a terminal's "+" launcher or a pick of Claude Code is filmed
 # (HARNESS_AGENT_FAKE: another command for it — the isoharness profile's
 # bare `fakeacp`, which only the coding agents' fixture release puts on a
-# sandbox's PATH)
+# sandbox's PATH); and the same scripted agent as xbin Agent's program
+# (XBIN_AGENT_PROGRAM, D342: a development xbind would compile the agent
+# template's backend, whose tile mode a harness can't script — the
+# xbinAgent pass; HARNESS_XBIN_AGENT: another command)
 fake_env=(PATH="$H/fakebin:$PATH" XBIN_AGENT_FAKE="${HARNESS_AGENT_FAKE:-$REPO/bin/fakeacp}"
-  FSB_HARNESS_FAKE="$REPO/bin/fakeacp --steer --auto-mode --require-login --persist")
+  FSB_HARNESS_FAKE="$REPO/bin/fakeacp --steer --auto-mode --require-login --persist"
+  XBIN_AGENT_PROGRAM="${HARNESS_XBIN_AGENT:-$REPO/bin/fakeacp}")
 if [[ "$HARNESS_SEED" == demo ]]; then
   seed_sh="$REPO/hack/demo/seed.sh" fake_env=()
   # the set's clock (hack/demo/clock.py: one zone, one now, one day, TZ for

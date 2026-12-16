@@ -2,6 +2,7 @@ package agentpolicy
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -525,5 +526,35 @@ func TestConnectionSessionsAndPins(t *testing.T) {
 	in.Connector = nil
 	if w := stateOf(Connection(in), "apps/wiki"); w.Credentials != "connector-only" || len(w.Unavailable) != 3 || w.CredentialsReason != "" {
 		t.Errorf("the workspace's connector-only with no connector: %+v", w)
+	}
+}
+
+// covers D342 — a stored harness list allows the coding agents the catalog
+// didn't have when it was stored: added to a list that allows anything,
+// never to an empty one, never to "any"; what was seen is left alone.
+func TestWithNewHarnesses(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		r    Rules
+		seen []string
+		want string
+	}{
+		{"a list of v0.3.98's catalog (no record)", Rules{Harnesses: Only("claude", "opencode")}, nil, "claude, opencode, xbin"},
+		{"a list that allows nothing", Rules{Harnesses: Only()}, nil, "none"},
+		{"any", Rules{}, nil, "any"},
+		{"a list stored knowing xbin Agent, which left it out", Rules{Harnesses: Only("claude")}, CatalogHarnesses(), "claude"},
+		{"a list that named it already", Rules{Harnesses: Only("xbin", "codex")}, nil, "codex, xbin"},
+		{"an old list naming an id the catalog lacks", Rules{Harnesses: Only("fake")}, LegacyHarnesses, "fake, xbin"},
+	} {
+		got := c.r.WithNewHarnesses(c.seen)
+		if got.Harnesses.String() != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got.Harnesses.String(), c.want)
+		}
+		if again := got.WithNewHarnesses(c.seen); again.Harnesses.String() != got.Harnesses.String() {
+			t.Errorf("%s: not idempotent: %q", c.name, again.Harnesses.String())
+		}
+	}
+	if !slices.Equal(CatalogHarnesses(), []string{"claude", "codex", "gemini", "opencode", "xbin"}) {
+		t.Errorf("the catalog: %v", CatalogHarnesses())
 	}
 }

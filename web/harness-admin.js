@@ -33,7 +33,7 @@ import { liveCssText } from '/vendor/bx-live.js';
 import { settingsCssText } from '/vendor/settings-css.js';
 import { harnessCssText } from '/vendor/harness-css.js';
 import {
-  AUTO, NONE_SHOWN, checkedWords, stateOf, working, inUse, latestOf, notesOf, olderWords, busyWords, sources, pkgCols, keptWords, shownValue, full,
+  AUTO, NONE_SHOWN, checkedWords, stateOf, working, inUse, latestOf, notesOf, olderWords, busyWords, sources, pkgCols, keptWords, shownValue, full, PART_OF,
 } from '/vendor/harness-words.js';
 
 const API = '/api/xbin';
@@ -243,6 +243,7 @@ export class BxHarnessAdmin extends LitElement {
   }
 
   _details(h) {
+    if (h.partOf) return html`<div class="det" id=${`ha-more-${h.id}`}><p class="bxs-note" data-part-of>${PART_OF.details}</p></div>`; // xbin Agent (D342)
     const cols = pkgCols(h), rows = sources(h);
     const locked = working(h) || !!this._act;
     return html`<div class="det" id=${`ha-more-${h.id}`}>

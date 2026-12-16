@@ -36,11 +36,17 @@ const fakeHarness = "fake"
 
 // validHarness: an advertised entry the agent can use — a catalog id or the
 // fake, or any other id with a command.
+//
+// The catalog here is the coding-agent CLIs that run from a sandbox
+// image's PATH (acp.Providers, and acp.Lookup less HostProgram): never xbin
+// Agent (D342), whose program is xbind's own and is bound only into
+// xbind's own tile agent sessions — no manager sandbox's image has it.
+// An advertised "xbin" is judged as any other id: by its command.
 func validHarness(e sbxHarness) bool {
 	if !harnessIDRe.MatchString(e.ID) {
 		return false
 	}
-	if _, ok := acp.Lookup(e.ID); ok {
+	if p, ok := acp.Lookup(e.ID); ok && !p.HostProgram {
 		return true
 	}
 	if len(e.Argv) == 0 {
@@ -110,7 +116,7 @@ func (h *sbxHello) imageHarnesses(id string) []string {
 // The fake signs in as Claude Code does (claude's Signin, Mint and Keys: a
 // scripted `claude` on the sandbox's PATH), as xbind's fake agent does.
 func harnessProvider(id string, e *sbxHarness) acp.Provider {
-	if p, ok := acp.Lookup(id); ok {
+	if p, ok := acp.Lookup(id); ok && !p.HostProgram { // never xbin Agent's entry: its program is xbind's own (validHarness)
 		if e != nil && len(e.Argv) > 0 && !slices.Equal(e.Argv, p.Argv) {
 			p.Argv, p.Bins = slices.Clone(e.Argv), []string{e.Argv[0]}
 		}
@@ -276,7 +282,7 @@ func harnessCatalog(c who, mgrs []hcManager, visible func(ref string) bool) []hc
 		byID[id] = e
 		return e
 	}
-	for _, p := range acp.Providers() {
+	for _, p := range acp.Providers() { // the CLIs an image carries: never xbin Agent (validHarness)
 		add(p.ID)
 	}
 	var failed []hcManager

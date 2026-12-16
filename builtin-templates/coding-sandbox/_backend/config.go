@@ -121,7 +121,9 @@ type Harness struct {
 // onboarding, then the command). A saved config keeps the logins it was
 // saved with (an older `CLAUDE_CODE_REMOTE=1 claude /login` still works).
 // The ids are listed here, not taken from the catalog whole: an adapter the
-// catalog learns is not one the rootfs has. Fresh each call, with argvs of
+// catalog learns is not one the rootfs has — and never xbin Agent (D342),
+// whose program is xbind's own, bound only into xbind's own tile agent
+// sessions: no image a manager runs carries it. Fresh each call, with argvs of
 // their own: store.config decodes a saved config into defaultConfig's, and
 // a saved argv must never land in the catalog's (its slices are shared).
 // TestBaseHarnessesPinned holds the result byte for byte.

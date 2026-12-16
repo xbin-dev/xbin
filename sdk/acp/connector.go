@@ -47,6 +47,10 @@ const (
 	ConnectorKeyEnv = "XBIN_LLM_KEY" // the session's key
 	ConnectorID     = "xbin"         // the provider id in a CLI's own config (opencode: models are xbin/<id>)
 	ConnectorName   = "LLM by xbin"
+	// xbin Agent's two more (xbinConnector): the default model's id ("" for
+	// none), and the models offered as a JSON array of ConnectorModel.
+	ConnectorModelEnv  = "XBIN_LLM_MODEL"
+	ConnectorModelsEnv = "XBIN_LLM_MODELS"
 )
 
 // Connector is how to point a provider's CLI at an LLM connector from its
@@ -462,6 +466,24 @@ var claudeConnector = &Connector{Wire: WireAnthropic,
 			}
 		}
 		return out
+	}}
+
+// xbinConnector: xbin Agent's (D342). The engine reads four variables and
+// nothing else: ConnectorURLEnv and ConnectorKeyEnv (the endpoint and the
+// session's key, which ConnectorEnv sets for every connector),
+// ConnectorModelEnv (the default model's id) and ConnectorModelsEnv (the
+// models as a JSON array of ConnectorModel — ids, names, context windows —
+// so it needs no request to learn them before its first call). It speaks
+// Chat Completions, and its model option takes a connector's id as it is.
+// It has no sign-in to replace (ConnectorOnly): nothing to unset.
+var xbinConnector = &Connector{Wire: WireChat, ModelOption: "model",
+	env: func(c ConnectorParams, _ bool) map[string]string {
+		models := c.Models
+		if models == nil {
+			models = []ConnectorModel{}
+		}
+		b, _ := json.Marshal(models)
+		return map[string]string{ConnectorModelEnv: c.Model, ConnectorModelsEnv: string(b)}
 	}}
 
 // ExpandWord expands a shell word of the catalog (LoginFiles, AuthFile) the

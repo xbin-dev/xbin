@@ -45,12 +45,17 @@ POST   /agent/harnesses/alert/dismiss   admin, or the shell an admin drives. end
   busy,                 // the coding agent being installed ("" none): one install at a time
   harnesses: [{        // what a NEW session on the CURRENT image runs, and what an install would change
     id, name,           // claude, "Claude Code"
+    partOf?,            // "xbin": a coding agent whose version is xbind's own (xbin Agent,
+                        //  D342) — first in the list; its one package is xbind at the
+                        //  running version (builtin and active alike, active.source
+                        //  "xbind"), latest and releases are empty, update false, state
+                        //  idle, and update and use answer 409. Shown works as for any
     shown,              // the workspace's bound allows it (GET/PUT /agents/policy, harnesses):
                         //  a harness left out is not offered and its sessions are refused
     builtin: { packages: [{ name, version }] },
                         // the base image's versions ("" where the base doesn't say:
                         //  an image from before the manifest — every newer version is an update)
-    active:  { source,  // builtin | managed — what a new session on the current image runs:
+    active:  { source,  // builtin | managed (| xbind: partOf) — what a new session on the current image runs:
                         //  builtin also while a release is kept active for older images
                         //  this image carries it for (releases[].active says which)
                release, installedAt,          // a managed release's id and time ("" built in)
@@ -118,11 +123,14 @@ ids are `r<unix seconds>`; times are RFC 3339.
   fails is removed: state `failed`, its reason in `error`; its versions
   are not tried again by auto-update, while an admin's update tries them
   again. Updating to what every image in use already runs installs
-  nothing. 404 no such coding agent; 409 an install runs; 503 unavailable.
+  nothing. 404 no such coding agent; 409 an install runs, or a coding
+  agent that is part of xbin (`partOf`: it updates with xbin); 503
+  unavailable.
 - **`POST …/<id>/use`** `{"release": "builtin" | "<id>"}` — "use built-in"
   or "use previous" (or any kept release): no download, new sessions from
   now. → the view; 400 no release named; 404 no such coding agent or
-  release; 409 that coding agent is being installed; 503 unavailable.
+  release; 409 that coding agent is being installed, or is part of xbin;
+  503 unavailable.
 - **After an xbin upgrade** the active release stays active while a kept
   older image (one a tile sandbox or a terminal layer still pins) doesn't
   carry it; the view then says built in for the current image. Once the

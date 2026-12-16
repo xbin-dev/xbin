@@ -295,7 +295,8 @@ func TestUnavailableWithoutIsolation(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "h")
 	s := New(Config{Dir: dir, Rootfs: "", Bx: "/x/bx"})
 	v := s.View()
-	if v.Available || !strings.Contains(v.Reason, "need isolation") || len(v.Harnesses) != 4 || v.Harnesses[0].Active.Source != "builtin" {
+	// (xbin Agent's row first: part of xbin, whatever the store is — xbind_test.go)
+	if v.Available || !strings.Contains(v.Reason, "need isolation") || len(v.Harnesses) != 5 || v.Harnesses[0].PartOf != PartOfXbin || v.Harnesses[1].Active.Source != "builtin" {
 		t.Fatalf("%+v", v)
 	}
 	if m := s.Mount(""); m.Has() || m.PATH() != sandbox.RootfsPATH {

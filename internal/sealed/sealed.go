@@ -619,3 +619,28 @@ func (s *Set) Component(path string) (*Component, bool) {
 	}
 	return nil, false
 }
+
+// ReleaseBuild answers the release's build of the Go backend of the component at
+// path ("" none) and, where there is none and this xbind compiles none,
+// why, in words for a person: "this xbin install has no build of it
+// (<bin>/<name>-<id> is missing) — reinstall the release bundle". A
+// program xbind runs from that build outside the runner (xbin Agent,
+// D342) asks it.
+func (s *Set) ReleaseBuild(path string) (prebuilt, missing string) {
+	c, ok := s.Component(path)
+	if !ok {
+		return "", "there is no system component " + path
+	}
+	if c.Prebuilt != "" || s.opts.Dev {
+		return c.Prebuilt, ""
+	}
+	want := BuildName(c)
+	if s.opts.BinDir != "" {
+		want = filepath.Join(s.opts.BinDir, want)
+	}
+	why := c.noBuild
+	if why == "" {
+		why = "is missing"
+	}
+	return "", "this xbin install has no build of it (" + want + " " + why + ") — reinstall the release bundle"
+}
