@@ -1276,7 +1276,7 @@ enum AgentDemoData {
      },
      "beforeText": "nothing at apps/dice",
      "afterText": "a new tile, yours",
-     "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+     "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"
     },
     {
      "n": 2,
@@ -1383,7 +1383,7 @@ enum AgentDemoData {
      },
      "beforeText": "nothing at apps/dice",
      "afterText": "a new tile, yours",
-     "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+     "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"
     },
     {
      "n": 2,
@@ -3462,7 +3462,7 @@ enum AgentDemoData {
     },
     "beforeText": "nothing at apps/dice",
     "afterText": "a new tile, yours",
-    "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+    "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"
    },
    {
     "n": 2,
@@ -5580,7 +5580,7 @@ enum AgentDemoData {
     },
     "beforeText": "nothing at apps/dice",
     "afterText": "a new tile, yours",
-    "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+    "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"
    },
    {
     "n": 2,

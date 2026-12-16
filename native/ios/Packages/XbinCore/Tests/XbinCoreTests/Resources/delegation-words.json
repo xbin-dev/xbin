@@ -17025,7 +17025,7 @@
       },
       "beforeText": "nothing at apps/dice",
       "afterText": "a new tile, yours",
-      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"
      },
      {
       "n": 2,
@@ -17408,7 +17408,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -17529,7 +17529,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -17651,7 +17651,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "failed"
        },
        {
@@ -17773,7 +17773,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "rejected"
        },
        {
@@ -17891,7 +17891,7 @@
       },
       "beforeText": "nothing at apps/dice",
       "afterText": "a new tile, yours",
-      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"
      },
      {
       "n": 2,
@@ -18275,7 +18275,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -18397,7 +18397,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -18520,7 +18520,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "failed"
        },
        {
@@ -18643,7 +18643,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "rejected"
        },
        {
@@ -18762,7 +18762,7 @@
       },
       "beforeText": "nothing at apps/dice",
       "afterText": "a new tile, yours",
-      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"
      },
      {
       "n": 2,
@@ -19152,7 +19152,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -19278,7 +19278,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -19405,7 +19405,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "failed"
        },
        {
@@ -19532,7 +19532,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "rejected"
        },
        {
@@ -21276,7 +21276,7 @@
       },
       "beforeText": "nothing at apps/dice",
       "afterText": "a new tile, yours",
-      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"
      },
      {
       "n": 2,
@@ -21647,7 +21647,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -21752,7 +21752,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -21857,7 +21857,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "failed"
        },
        {
@@ -21962,7 +21962,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "rejected"
        },
        {
@@ -22064,7 +22064,7 @@
       },
       "beforeText": "nothing at apps/dice",
       "afterText": "a new tile, yours",
-      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
       "result": "applied"
      },
      {
@@ -22392,7 +22392,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -22492,7 +22492,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -22592,7 +22592,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -22692,7 +22692,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -22794,7 +22794,7 @@
       },
       "beforeText": "nothing at apps/dice",
       "afterText": "a new tile, yours",
-      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
       "result": "applied"
      },
      {
@@ -23118,7 +23118,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -23219,7 +23219,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -23320,7 +23320,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -23421,7 +23421,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -23524,7 +23524,7 @@
       },
       "beforeText": "nothing at apps/dice",
       "afterText": "a new tile, yours",
-      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
       "warnings": [
        "PUBLIC: x"
       ]
@@ -23906,7 +23906,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "warnings": [
          "PUBLIC: x"
         ],
@@ -24034,7 +24034,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "warnings": [
          "PUBLIC: x"
         ],
@@ -24167,7 +24167,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "warnings": [
          "PUBLIC: x"
         ],
@@ -24300,7 +24300,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "warnings": [
          "PUBLIC: x"
         ],
@@ -24430,7 +24430,7 @@
       },
       "beforeText": "nothing at apps/dice",
       "afterText": "a new tile, yours",
-      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
       "result": "applied"
      },
      {
@@ -24778,7 +24778,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -24903,7 +24903,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -25028,7 +25028,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -25153,7 +25153,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -25280,7 +25280,7 @@
       },
       "beforeText": "nothing at apps/dice",
       "afterText": "a new tile, yours",
-      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
       "result": "applied"
      },
      {
@@ -25630,7 +25630,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -25757,7 +25757,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -25884,7 +25884,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -26011,7 +26011,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -26140,7 +26140,7 @@
       },
       "beforeText": "nothing at apps/dice",
       "afterText": "a new tile, yours",
-      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
       "result": "applied"
      },
      {
@@ -26500,7 +26500,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -26637,7 +26637,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -26774,7 +26774,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -26911,7 +26911,7 @@
         },
         "beforeText": "nothing at apps/dice",
         "afterText": "a new tile, yours",
-        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)",
         "result": "applied"
        },
        {
@@ -30283,7 +30283,7 @@
     "created": "2026-11-16T09:20:00Z",
     "expires": "2026-11-23T09:00:00Z",
     "byHand": [
-     "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+     "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"
     ],
     "items": [
      {
@@ -30341,7 +30341,7 @@
     "reject": "Reject all",
     "ask": null,
     "byHand": [
-     "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+     "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"
     ]
    },
    "none": "Apply none",
@@ -30387,7 +30387,7 @@
       "created": "2026-11-16T09:20:00Z",
       "expires": "2026-11-23T09:00:00Z",
       "byHand": [
-       "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+       "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"
       ],
       "items": [
        {
@@ -30426,7 +30426,7 @@
       "created": "2026-11-16T09:20:00Z",
       "expires": "2026-11-23T09:00:00Z",
       "byHand": [
-       "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+       "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"
       ],
       "items": [
        {
@@ -30465,7 +30465,7 @@
       "created": "2026-11-16T09:20:00Z",
       "expires": "2026-11-23T09:00:00Z",
       "byHand": [
-       "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+       "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"
       ],
       "items": [
        {
@@ -30504,7 +30504,7 @@
       "created": "2026-11-16T09:20:00Z",
       "expires": "2026-11-23T09:00:00Z",
       "byHand": [
-       "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+       "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"
       ],
       "items": [
        {
