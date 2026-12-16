@@ -309,3 +309,8 @@ func jsonString(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
+
+// llmKeyFor is a session's key grant.
+func llmKeyFor(session string) llm.KeyGrant {
+	return llm.KeyGrant{User: "kim", Component: "apps/code", Label: "agent:codex", Session: session}
+}
