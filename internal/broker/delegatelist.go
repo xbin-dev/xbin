@@ -243,7 +243,14 @@ func (b *Broker) AgentScreens(p auth.Principal, hide func(tile string) bool) []m
 	memb := b.membershipsOf(p)
 	for _, sc := range d.Org {
 		if m, ok := memb[sc.Org]; ok && !m.Suspended || b.IsAdmin(p) {
-			out = append(out, map[string]any{"id": sc.ID, "name": sc.Name, "org": sc.Org, "tiles": paths(sc.Tiles)})
+			row := map[string]any{"id": sc.ID, "name": sc.Name, "org": sc.Org, "tiles": paths(sc.Tiles)}
+			if sc.Mode == ScreenModeMobile { // the xbin app's (D348)
+				row["mode"] = ScreenModeMobile
+			}
+			if sc.Icon != "" {
+				row["icon"] = sc.Icon
+			}
+			out = append(out, row)
 		}
 	}
 	return out

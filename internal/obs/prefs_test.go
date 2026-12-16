@@ -11,6 +11,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/users"
 )
 
 func prefsReq(t *testing.T, o *Plane, p auth.Principal, method, key, body, writer string) int {
@@ -158,5 +159,46 @@ func TestPrefsEventScoped(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("alice's browser missed her calendar bucket's event")
+	}
+}
+
+// covers D348 — the legacy fixture: a layout holding the xbin app's mobile
+// screens, then a save by a v0.3.79 shell (the body its _saveNow sends
+// after loading that layout — hack/mobile-screens.test.mjs derives it from
+// that release's frozen code), then the app's next read: every screen is
+// there, each mobile one with every field. xbind keeps the pref opaque; this
+// holds the store to it for the shape D348 relies on.
+func TestPrefsLayoutMobileScreensSurviveOldShell(t *testing.T) {
+	o := testPlane(t)
+	person := auth.Principal{UserID: "ana", User: &users.User{ID: "ana", Role: users.RoleUser}}
+	appWrite := `{"v":1,"screens":[{"id":"w1","name":"Home","tiles":[{"path":"apps/a","x":0,"y":0,"w":576,"h":384}]},` +
+		`{"id":"k3x9q2a","name":"Ops","icon":"🚦","mode":"mobile","parked":true,"tiles":[{"path":"apps/deploys","x":0,"y":0,"w":576,"h":384,"mobile":{"i":0,"span":4,"rows":3}}],"arrange":{"mobile":{"v":1}}}],` +
+		`"active":"w1","side":{"width":224,"collapsed":false,"folders":[{"id":"f","name":"F","items":["#mobile:k3x9q2a"]}]}}`
+	if code := prefsReq(t, o, person, "PUT", "layout", appWrite, "app-1"); code != 200 {
+		t.Fatal(code)
+	}
+	// what a v0.3.79 shell PUTs after loading it and moving a tile on Home
+	oldSave := `{"screens":[{"id":"w1","name":"Home","tiles":[{"path":"apps/a","x":48,"y":0,"w":576,"h":384}]},` +
+		`{"id":"k3x9q2a","name":"Ops","icon":"🚦","mode":"mobile","parked":true,"tiles":[{"path":"apps/deploys","x":0,"y":0,"w":576,"h":384,"mobile":{"i":0,"span":4,"rows":3}}],"arrange":{"mobile":{"v":1}}}],` +
+		`"active":"w1","side":{"width":224,"collapsed":false,"folders":[{"id":"f","name":"F","items":["#mobile:k3x9q2a"]}]},"tabOrder":[],"hiddenOrg":{},"recent":[],"drafts":{"org":{},"folders":{}}}`
+	if code := prefsReq(t, o, person, "PUT", "layout", oldSave, "shell-1"); code != 200 {
+		t.Fatal(code)
+	}
+	r := httptest.NewRequest("GET", "/prefs/layout", nil)
+	r.SetPathValue("key", "layout")
+	r = r.WithContext(auth.WithPrincipal(r.Context(), person))
+	w := httptest.NewRecorder()
+	o.apiPrefsGet(w, r)
+	var got struct {
+		Screens []map[string]any `json:"screens"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Screens) != 2 || got.Screens[1]["mode"] != "mobile" || got.Screens[1]["icon"] != "🚦" || got.Screens[1]["parked"] != true {
+		t.Fatalf("after the old shell's save: %s", w.Body.String())
+	}
+	if tiles := got.Screens[1]["tiles"].([]any); tiles[0].(map[string]any)["mobile"] == nil {
+		t.Errorf("a tile's mobile placement was lost: %s", w.Body.String())
 	}
 }

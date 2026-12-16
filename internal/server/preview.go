@@ -577,6 +577,7 @@ func (s *Server) previewPlan(main http.Handler, userID string, t PreviewTarget) 
 	type screen struct {
 		ID    string `json:"id"`
 		Name  string `json:"name"`
+		Mode  string `json:"mode"`
 		Tiles []struct {
 			Path string `json:"path"`
 		} `json:"tiles"`
@@ -588,9 +589,16 @@ func (s *Server) previewPlan(main http.Handler, userID string, t PreviewTarget) 
 	var shared struct {
 		Org []screen `json:"org"`
 	}
-	hasLayout := get("/api/xbin/prefs/layout", &layout) == http.StatusOK && len(layout.Screens) > 0
+	read := get("/api/xbin/prefs/layout", &layout) == http.StatusOK
 	get("/api/xbin/screens", &shared)
-	all := append(append([]screen{}, layout.Screens...), shared.Org...)
+	var all []screen
+	hasLayout := false
+	for i, sc := range append(append([]screen{}, layout.Screens...), shared.Org...) {
+		if sc.Mode != "mobile" { // the xbin app's (D348): the shell never draws one, and seeds a Home beside them
+			all = append(all, sc)
+			hasLayout = hasLayout || read && i < len(layout.Screens)
+		}
+	}
 	var pick *screen
 	want := t.Screen
 	if want == "" {

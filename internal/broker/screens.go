@@ -40,7 +40,8 @@ import (
 // "save and update for everyone". A tile write without `rev` is still
 // accepted as a legacy overwrite (pre-D55 shell copies keep working).
 // Rename/knob/mode changes are admin-plane and don't bump the revision, so
-// they never conflict with a member's draft. Layout JSON is the shell's own
+// they never conflict with a member's draft (a screen's icon, D348, too).
+// Layout JSON is the shell's own
 // shape — opaque here beyond a size cap. The screen-level arrangement
 // (D193: Document mode's width, the Tiled mode's split tree) is content
 // like the tiles and the blocks, under the same revision.
@@ -52,9 +53,14 @@ type orgScreen struct {
 	Edit string `json:"edit"` // admins | write | members
 	// Mode is how the shell arranges the screen (D187, D193): "fixed" (the
 	// grid cut to 48 columns), "doc" (Document mode, rows), "tiled" (one
-	// tile fills it, more split it) or absent (the canvas). Admin-plane like
-	// Name: it never bumps Rev, and a PUT that leaves it out keeps it.
-	Mode  string          `json:"mode,omitempty"`
+	// tile fills it, more split it) or absent (the canvas) — or "mobile"
+	// (D348): a screen of the xbin app's, listed in orgMobile, never in org
+	// (screenkind.go). Admin-plane like Name: it never bumps Rev, and a PUT
+	// that leaves it out keeps it; a web screen never becomes a mobile one.
+	Mode string `json:"mode,omitempty"`
+	// Icon is the screen's emoji (D348; ValidScreenIcon), absent for none.
+	// Meta like Name: admin-plane, never a revision.
+	Icon  string          `json:"icon,omitempty"`
 	Tiles json.RawMessage `json:"tiles"`
 	// Blocks are the screen's headings and text (D192): a JSON array, the
 	// shell's shape and opaque here like Tiles. Saved with the tiles under
@@ -197,7 +203,9 @@ func (b *Broker) membershipsOf(p auth.Principal) map[string]users.OrgMembership 
 
 // GET /screens — the workspace default (everyone), the caller's orgs'
 // screens (each marked canEdit) and the folder sets the caller may see:
-// "ws" always, plus every org they belong to. ws-admins see every org.
+// "ws" always, plus every org they belong to. ws-admins see every org. The
+// orgs' mobile screens (D348) come in orgMobile, a field older clients
+// ignore: org holds web screens only.
 func (b *Broker) apiScreensGet(w http.ResponseWriter, r *http.Request) {
 	d, err := b.screensRead()
 	if err != nil {
@@ -207,15 +215,22 @@ func (b *Broker) apiScreensGet(w http.ResponseWriter, r *http.Request) {
 	p := auth.PrincipalOf(r)
 	admin := b.IsAdmin(p)
 	memb := b.membershipsOf(p)
-	out := []screenView{}
+	out, mobile := []screenView{}, []screenView{}
 	for _, s := range d.Org {
 		s.Tiles = b.agentTiles(p, s.Tiles) // a person's agent: not the tiles whose org keeps it out (delegatelist.go)
-		if admin {
-			out = append(out, screenView{s, true})
+		var v screenView
+		switch m, ok := memb[s.Org]; {
+		case admin:
+			v = screenView{s, true}
+		case ok && !m.Suspended:
+			v = screenView{s, screenEditable(s, m)}
+		default:
 			continue
 		}
-		if m, ok := memb[s.Org]; ok && !m.Suspended {
-			out = append(out, screenView{s, screenEditable(s, m)})
+		if s.Mode == ScreenModeMobile { // the app's (D348): never in the list every shell and app before draws
+			mobile = append(mobile, v)
+		} else {
+			out = append(out, v)
 		}
 	}
 	folders := map[string]folderSetView{folderScopeWS: folderViewOf(d.Folders[folderScopeWS], admin)}
@@ -236,7 +251,7 @@ func (b *Broker) apiScreensGet(w http.ResponseWriter, r *http.Request) {
 		f.Folders = b.agentFolders(p, f.Folders)
 		folders[k] = f
 	}
-	server.WriteJSON(w, http.StatusOK, map[string]any{"default": b.agentDefaultScreen(p, d.Default), "org": out, "folders": folders})
+	server.WriteJSON(w, http.StatusOK, map[string]any{"default": b.agentDefaultScreen(p, d.Default), "org": out, "orgMobile": mobile, "folders": folders})
 }
 
 // PUT /screens/default {tiles} — the ws-admin-curated first screen new users
@@ -304,6 +319,7 @@ func (b *Broker) apiScreensOrgPut(w http.ResponseWriter, r *http.Request) {
 		Name    string          `json:"name"`
 		Edit    string          `json:"edit"`
 		Mode    string          `json:"mode"`
+		Icon    *string         `json:"icon"`
 		Tiles   json.RawMessage `json:"tiles"`
 		Blocks  json.RawMessage `json:"blocks"`
 		Arrange json.RawMessage `json:"arrange"`
@@ -312,7 +328,7 @@ func (b *Broker) apiScreensOrgPut(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if err := server.DecodeJSON(r, &body); err != nil || body.Org == "" {
-		server.WriteError(w, http.StatusBadRequest, "need {id?, org, name?, edit?, mode?, tiles?, blocks?, arrange?, rev?, force?} (≤64K)")
+		server.WriteError(w, http.StatusBadRequest, "need {id?, org, name?, icon?, edit?, mode?, tiles?, blocks?, arrange?, rev?, force?} (≤64K)")
 		return
 	}
 	hasBlocks := rawPresent(body.Blocks)
@@ -332,9 +348,14 @@ func (b *Broker) apiScreensOrgPut(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch body.Mode {
-	case "", "canvas", "fixed", "doc", "tiled":
+	case "", "canvas", "fixed", "doc", "tiled", ScreenModeMobile:
 	default:
-		server.WriteError(w, http.StatusBadRequest, "mode must be canvas|fixed|doc|tiled")
+		server.WriteError(w, http.StatusBadRequest, "mode must be canvas|fixed|doc|tiled|mobile")
+		return
+	}
+	setIcon := body.Icon != nil
+	if setIcon && *body.Icon != "" && !ValidScreenIcon(*body.Icon) {
+		server.WriteError(w, http.StatusBadRequest, "icon must be one emoji (≤32 bytes), or \"\" for none")
 		return
 	}
 	// "canvas" is stored as absent: a screen without a mode is a canvas,
@@ -401,6 +422,9 @@ func (b *Broker) apiScreensOrgPut(w http.ResponseWriter, r *http.Request) {
 			ID: util.RandomToken(8), Org: body.Org, Name: body.Name, Edit: body.Edit, Mode: mode, Tiles: body.Tiles,
 			Rev: 1, UpdatedBy: by, UpdatedAt: at,
 		}
+		if setIcon {
+			cur.Icon = *body.Icon
+		}
 		if hasBlocks {
 			cur.Blocks = body.Blocks
 		}
@@ -420,11 +444,16 @@ func (b *Broker) apiScreensOrgPut(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		cur = d.Org[idx]
+		if setMode && !screenKindChangeAllowed(cur.Mode, mode) {
+			server.WriteError(w, http.StatusBadRequest, "a web screen never becomes a mobile screen, nor back: make a new screen (a mobile copy) instead")
+			return
+		}
 		metaChange := (body.Name != "" && body.Name != cur.Name) ||
 			(body.Edit != "" && body.Edit != cur.Edit) ||
-			(setMode && mode != cur.Mode)
+			(setMode && mode != cur.Mode) ||
+			(setIcon && *body.Icon != cur.Icon)
 		if !content && !metaChange {
-			server.WriteError(w, http.StatusBadRequest, "nothing to change: send tiles/blocks/arrange and/or name/edit/mode")
+			server.WriteError(w, http.StatusBadRequest, "nothing to change: send tiles/blocks/arrange and/or name/icon/edit/mode")
 			return
 		}
 		if !admin && !m.Admin {
@@ -433,7 +462,7 @@ func (b *Broker) apiScreensOrgPut(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if metaChange {
-				server.WriteError(w, http.StatusForbidden, "renaming, changing who may edit or the layout mode needs an org admin")
+				server.WriteError(w, http.StatusForbidden, "renaming, changing the icon, who may edit or the layout mode needs an org admin")
 				return
 			}
 		}
@@ -469,6 +498,9 @@ func (b *Broker) apiScreensOrgPut(w http.ResponseWriter, r *http.Request) {
 			}
 			if setMode {
 				cur.Mode = mode
+			}
+			if setIcon {
+				cur.Icon = *body.Icon
 			}
 		}
 		d.Org[idx] = cur
