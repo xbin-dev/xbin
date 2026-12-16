@@ -224,7 +224,30 @@ const bindable = (port, host) => new Promise((res) => {
   s.listen(port, host, () => s.close(() => res(true)));
 });
 let nextBase = 0;
+// A HARNESS_PORTS range inside the kernel's ephemeral one
+// (/proc/sys/net/ipv4/ip_local_port_range, 32768–60999 by default) shares
+// its ports with every outgoing connection on the machine: at a given
+// moment each block may hold one of them, so the lease waits for a free
+// block (LEASE_WAIT) rather than failing the run at once, and a port taken
+// between the check and xbind's bind costs a boot, not the run (runOne).
+const LEASE_WAIT = 120000;
 async function leaseBlock() {
+  for (const until = Date.now() + LEASE_WAIT; ;) {
+    const got = await leaseOnce();
+    if (got) return got;
+    if (Date.now() >= until) {
+      const [lo, hi] = portRange();
+      throw new Error(`no free block of 10 ports in ${lo}-${hi} (HARNESS_PORTS) for ${LEASE_WAIT / 1000}s`);
+    }
+    await sleep(500);
+  }
+}
+// lostPort: the instance in dir lost a port of its block to someone else
+// before binding it (xbind's or fakeopenai's log of this boot says so).
+const lostPort = (dir) => ['xbind.log', 'fakeopenai.log'].some((f) => {
+  try { return /bind: address already in use/.test(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return false; }
+});
+async function leaseOnce() {
   const [lo, hi] = portRange();
   const span = Math.floor((hi - lo + 1) / 10);
   fs.mkdirSync(LEASES, { recursive: true, mode: 0o700 });
@@ -246,7 +269,7 @@ async function leaseBlock() {
     nextBase = (nextBase + k + 1) % span;
     return { base, release: () => holder.stdin.end() };
   }
-  throw new Error(`no free block of 10 ports in ${lo}-${hi} (HARNESS_PORTS)`);
+  return null;
 }
 
 // ------------------------------------------------------------- processes
@@ -389,16 +412,19 @@ async function runOne(r, ctx) {
   const res = { id: r.id, verdict: 'PASS', reason: '', boot: 0, pass: 0, checks: { PASS: 0, FAIL: 0, SKIP: 0 }, skips: [] };
   const dir = path.join(ctx.runDir, r.id.replace(/[^\w@.-]/g, '_'));
   const fail = (verdict, reason) => { if (res.verdict === 'PASS') { res.verdict = verdict; res.reason = reason; } };
-  const lease = await leaseBlock();
-  const P = lease.base;
+  let lease = await leaseBlock();
   fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
-  const env = {
-    ...ctx.env, ...r.P.env, ...r.env,
-    PORT: String(P), HARNESS_DIR: dir, TMPDIR: path.join(dir, 'tmp'), HARNESS_NO_BUILD: '1', HARNESS_GOCACHE: ctx.gocache,
-    FAKEOPENAI_ADDR: `127.0.0.1:${P + 6}`, MCP_FAKE_PORT: String(P + 7),
+  const envOf = (P) => {
+    const e = {
+      ...ctx.env, ...r.P.env, ...r.env,
+      PORT: String(P), HARNESS_DIR: dir, TMPDIR: path.join(dir, 'tmp'), HARNESS_NO_BUILD: '1', HARNESS_GOCACHE: ctx.gocache,
+      FAKEOPENAI_ADDR: `127.0.0.1:${P + 6}`, MCP_FAKE_PORT: String(P + 7),
+    };
+    // (run.sh builds nothing here: the profile's tags name all.js's build)
+    if (r.P.env.HARNESS_GO_TAGS) e.HARNESS_XBIND = path.join(REPO, 'bin/harness', r.P.env.HARNESS_GO_TAGS, 'xbind');
+    return e;
   };
-  // (run.sh builds nothing here: the profile's tags name all.js's build)
-  if (r.P.env.HARNESS_GO_TAGS) env.HARNESS_XBIND = path.join(REPO, 'bin/harness', r.P.env.HARNESS_GO_TAGS, 'xbind');
+  let env = envOf(lease.base);
   const log = path.join(dir, 'run.log');
   const scan = () => { // what the run's logs say of scratch
     for (const f of [log, path.join(dir, 'xbind.log'), path.join(dir, 'out/shots.log'), path.join(dir, 'out/seed.log')]) {
@@ -409,7 +435,20 @@ async function runOne(r, ctx) {
   try {
     if (r.P.boot !== false) {
       const t = Date.now();
-      const b = await run(RUN_SH, ['--boot'], { env, log, timeout: 300000 });
+      let b;
+      for (let attempt = 1; ; attempt++) {
+        b = await run(RUN_SH, ['--boot'], { env, log, timeout: 300000 });
+        // a port of the block taken between the lease's check and its bind
+        // (leaseBlock): stop, another block, a fresh boot — as xbindtest
+        // does for its daemons
+        if (attempt >= 4 || !lostPort(dir)) break;
+        const was = lease.base;
+        await run(RUN_SH, ['--stop'], { env, log, timeout: 60000 });
+        lease.release();
+        lease = await leaseBlock();
+        env = envOf(lease.base);
+        fs.appendFileSync(log, `[all] boot ${attempt}: a port of ${was}-${was + 9} was taken before the instance bound it: booting again on ${lease.base}-${lease.base + 9}\n`);
+      }
       res.boot = (Date.now() - t) / 1000;
       if (b.code !== 0) {
         const tail = fs.readFileSync(log, 'utf8').trim().split('\n').slice(-6).join(' | ');
