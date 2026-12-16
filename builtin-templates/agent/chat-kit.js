@@ -21,7 +21,7 @@ import { isAcp, isSubagentCall } from './model/harness-heads.js';
 import { parkBlock, ownerOf } from './model/harness-ask.js';
 import { nameOf } from './model/harness.js';
 import { access, grantAsk, compactionWords } from './model/rules.js';
-import { copyAnswer } from './chat-copy.js'; // an answer's Copy: its markdown and its rendering (D199)
+import { copyAnswer, copyText } from './chat-copy.js'; // a message's Copy as Markdown: its source as plain text, through xbin.copy
 import { docStepTpl } from './doc-cards.js'; // a document the agent wrote (D201)
 import { ctx as page } from './web-ext.js';
 
@@ -34,7 +34,7 @@ const SKIN = `
 #timeline .bxc-tool.bxc-agent > .bxc-body { padding: 0 12px 8px 16px; border-top-style: dashed; }
 #timeline .bxc-tool.bxc-agent > .bxc-body > .bxc-task { margin-top: 8px; }
 #timeline .bxc-tool.bxc-agent .bxc-children { border-left: 0; padding-left: 0; }
-/* an answer's Copy says how it went (chat-copy.js) */
+/* an answer's Copy says how it went (chat-copy.js copyAnswer, on a kit before revision 7) */
 .bxc-act.done { color: var(--bx-ok); }
 /* a refused verdict, said under the card it was about */
 .anote { display: flex; align-items: center; gap: 4px; }
@@ -128,12 +128,15 @@ export function kitCtx(ui) {
     rev: (b) => (b.kind === 'user' && b.files && b.files.length && ui.file ? rev + ':' + b.files.map((f) => { const st = ui.file(b.ref, f); return `${st.linked ? 1 : 0}${st.thumb || ''}`; }).join()
       : b.kind === 'agent' ? `${rev}:${ui.readError && b.ref ? ui.readError(b.ref) : ''}:${ui.approveNote && b.ref ? ui.approveNote(b.ref) : ''}` : rev),
     state: (b) => { let bag = bags.get(b.k); if (!bag) { if (bags.size > 40) bags.delete(bags.keys().next().value); bags.set(b.k, (bag = {})); } return bag; },
-    copy: (text) => navigator.clipboard.writeText(text),
+    copy: (text) => copyText(text), // (a tile's frame has no clipboard of its own: the embedding page writes it)
     repaint: () => page.paint(),
     get me() { return ui.me ? ui.me() : ''; },
     // a message's files: still there, with a picture? (model/session.js fileState) — open one in the Files tab
     fileState: (b, f) => (ui.file ? ui.file(b.ref, f) : null),
     openFile: (b, f) => ui.act.openFile(f.path),
+    // a message's Copy as Markdown: its source as plain text (kit revision 7: every message's; an older kit's answers'
+    // Copy calls copyMessage)
+    copyText: (text) => copyText(text),
     copyMessage: (b, e) => copyAnswer(e, b.text),
     // a journal line that shows something again
     act: (n) => {
