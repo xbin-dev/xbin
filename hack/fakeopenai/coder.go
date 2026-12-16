@@ -19,8 +19,11 @@ import (
 //	xbin docs    xbind's xbin_docs tool from the door's MCP server (D343),
 //	             as the request names it (mcp__xbin__xbin_docs, xbin_xbin_docs,
 //	             …: any name ending in xbin_docs), with {query "deployment
-//	             rollback"} — then "Docs said: <its output's first line>";
-//	             "No xbin_docs tool offered: <the request's tools>" without one
+//	             rollback"} — or, where the request offers OpenCode's Code
+//	             Mode tool execute instead (OpenCode 2.x keeps MCP tools behind
+//	             it), execute with a program calling tools["xbin"].xbin_docs —
+//	             then "Docs said: <its output's first line>"; "No xbin_docs
+//	             tool offered: <the request's tools>" without either
 
 // shellMarker is what the scripted command prints.
 const shellMarker = "connector-tool-ok"
@@ -74,6 +77,9 @@ func docsScript(last turn, tools []string) plan {
 		if strings.HasSuffix(t, "xbin_docs") {
 			return plan{Calls: []call{{t, map[string]any{"query": "deployment rollback"}}}}
 		}
+	}
+	if slices.Contains(tools, "execute") {
+		return plan{Calls: []call{{"execute", map[string]any{"code": `return await tools["xbin"]["xbin_docs"]({query: "deployment rollback"})`}}}}
 	}
 	return plan{Text: "No xbin_docs tool offered: " + strings.Join(tools, ",")}
 }
