@@ -90,8 +90,50 @@ the phase-1 report).
 | P1 xbind (D347, built) | `internal/inbox`, every sender's row, `/notify` fields, `/notify/resolve`, the person's routes, prefs and caps, budgets, the event, the payload's fields, `inbox/1`, the SDK, the docs |
 | P2 web | the shell's inbox chip and panel, history, filters, settings (sources, quiet hours) — built from the protocol page alone |
 | P3 agent template | `notify_user` with levels and budgets; levels on its automatic pushes; resolve on read; the `xbin_call` side door to `/notify` closed |
-| P4 iOS | the payload's fields drawn (interruption level, thread, badge), tap → read, the sweep, the inbox section and history, settings, `agent-jobs/<id>` deep link |
+| P4 iOS (built on `nx/inbox-ios`) | the payload's fields drawn (interruption level, thread, badge), tap → read, the sweep, the inbox section and history, settings, `agent-jobs/<id>` deep link |
 | P5 tile agents and jobs | the door's `notify_user`, a job's notify setting |
+
+## P4 — the app, as built
+
+native/spec/push.md §2.2, §4.1–§4.2; native/AGENTS.md §The notification
+inbox. Only where `inbox/1` is listed; against an older xbind the app is
+what it was.
+
+- **Drawn**: important → time-sensitive, normal → active, quiet →
+  passive and silent (none today: xbind pushes no quiet row); never
+  critical; the workspace agent's approvals stay time-sensitive (D241).
+  Thread `<ws>/<tile>/<group key>` (per tile without a group;
+  `<ws>/<group key>` for xbind's own groups). Subtitle "<tile> in
+  <workspace>" (the tile's last path part: the extension has no catalog).
+  The row id in `userInfo.nid`.
+- **Opened**: a tap, Open or Review… opens the link and `POST
+  /notifications/<id>/read`; Mute, Deny, Allow once and Reply don't read
+  (they act on the thing; xbind resolves what they settle). Opening a place
+  in the app reads the unread rows whose link names exactly that place, and
+  so does a window showing it when the app comes to the front or a row about
+  it arrives — the web's chrome does the same.
+- **Banner**: held back only at the very place — a tile's link with a
+  fragment compares the fragment the tile's view is at now (a native view's
+  `location.hash`, which the agent template keeps at its conversation), not
+  merely the tile.
+- **Handled elsewhere**: the sweep (each activation, background refresh,
+  each `notifications` event) removes delivered notifications whose row is
+  read, out of the inbox, or — every live row held — not live and older
+  than the sweep. `inbox.clear` (a background push naming rows) is handled
+  and its kind registered; xbind doesn't send it yet.
+- **Badge**: the live rows counted or waiting plus what Needs you lists,
+  each thing once (a waiting row that stands for a session or request Needs
+  you lists is that thing); the extension adds the app's last difference to
+  xbind's `badge`.
+- **Inbox**: under Needs you, a Notifications section per workspace —
+  rows by source and group, the level's glyph as the web draws it, swipe to
+  dismiss, Mark read, Mark all read, History (30 days) with Restore; what
+  Needs you lists above isn't listed twice. Settings › Notifications ›
+  Sources: the caps (All, Up to normal, Quiet, Off; a muted tile is Quiet,
+  All unmutes it), quiet hours as stored, saying nothing follows them yet.
+- **Not done**: Home's Needs you row still counts Needs you alone (the
+  mobile screens rework owns Home); quiet hours and phoneQuiet are shown, not
+  edited, in the app.
 
 ## Open with the owner
 
