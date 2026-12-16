@@ -120,6 +120,9 @@ function closed(s, e) {
     // the card goes now; the record (and the notice) as xbind lists it
     d.records = [{ id: ans.id, tile: ans.tile, state: 'deleted', by: { user: s._myId || '', owner: !s._myId }, at: new Date().toISOString(),
       committed: new Date().toISOString(), wipesAt: ans.wipesAt, wipeNow: !!ans.wipeNow, unbound: ans.unbound }, ...d.records.filter((r) => r.id !== ans.id)];
+    // a wipe asked at once begins in the delete (D352) and its record goes with it, often before
+    // the list is read again: its notice ("wiped now", no Undo) stays from the answer until dismissed
+    if (ans.wipeNow) d.wipedNow = [...(d.wipedNow ?? []).filter((r) => r.id !== ans.id), { ...d.records[0], state: 'wiping' }];
     if (s._menu?.tile === ans.tile) s._menu = null;
     loadRecords(s);
   }
@@ -132,7 +135,10 @@ function notices(s) {
   if (!d.m) return [];
   const gone = dismissed();
   const mine = (r) => (r.by?.user ? r.by.user === s._myId : !!r.by?.owner && !s._myId);
-  return d.records.filter((r) => r.state === 'deleted' && mine(r) && !gone.has(r.id) && !d.hidden.has(r.id));
+  const shown = (r) => !gone.has(r.id) && !d.hidden.has(r.id);
+  const local = new Set((d.wipedNow ?? []).map((r) => r.id));
+  const held = d.records.filter((r) => r.state === 'deleted' && mine(r) && shown(r) && !local.has(r.id));
+  return [...held, ...(d.wipedNow ?? []).filter(shown)];
 }
 
 async function undo(s, rec) {

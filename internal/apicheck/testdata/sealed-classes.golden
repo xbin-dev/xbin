@@ -223,6 +223,7 @@ GET /tile-status	handled
 GET /tiles/delete-preview	handled
 GET /tiles/deleted	no-tile
 GET /tiles/deleted/{id}	no-tile
+GET /tiles/deleted/{id}/archive/{ticket}	no-tile
 GET /users	no-tile
 GET /users-directory	no-tile
 GET /users/{id}/devices	no-tile
@@ -416,7 +417,10 @@ POST /tile-names/assign	handled
 POST /tile-names/release	handled
 POST /tile-report	self	?component body.component
 POST /tiles/delete	handled
+POST /tiles/deleted/{id}/archive	no-tile
+POST /tiles/deleted/{id}/postpone	no-tile
 POST /tiles/deleted/{id}/restore	no-tile
+POST /tiles/deleted/{id}/wipe	no-tile
 POST /users	handled
 POST /users/{id}/invite	no-tile
 POST /vault-rekey	no-tile

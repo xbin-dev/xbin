@@ -26,5 +26,8 @@ func (st *State) stepTileDeletes() error {
 	}
 	brk.SetTileDeleteHooks(h)
 	brk.RecoverTileDeletes()
+	if st.Server != nil {
+		st.Server.DeletedTile = brk.DeletedTileAt // a deleted tile's path: xbind's own 410 page (D352)
+	}
 	return nil
 }

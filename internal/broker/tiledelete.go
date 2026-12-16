@@ -23,6 +23,8 @@ package broker
 //	POST /tiles/delete {tile, confirm, wipe?, confirmWipe?}
 //	GET  /tiles/deleted, GET /tiles/deleted/{id}
 //	POST /tiles/deleted/{id}/restore
+//	POST /tiles/deleted/{id}/wipe, …/postpone       (D352, tiledelete_wipe.go)
+//	POST /tiles/deleted/{id}/archive, GET …/archive/{ticket}  (D352, tiledelete_archive.go)
 
 import (
 	"errors"
@@ -73,6 +75,11 @@ type tileDeleteWiring struct {
 	// begun before the hold has finished when the hold is set, and none
 	// begins after (mountVolume, holdScopeForDelete)
 	mountMu sync.RWMutex
+	// notice: how a deleted tile's notices leave (D352, tiledelete_notice.go)
+	notice *tileNoticeWiring
+	// archives: the downloads of records' archives under way (D352,
+	// tiledelete_archive.go): record id → their cancels
+	archives map[string]map[*archiveRun]struct{}
 }
 
 var tileDeleteWirings sync.Map // *Broker → *tileDeleteWiring
@@ -145,6 +152,10 @@ func (b *Broker) registerTileDelete(srv *server.Server) {
 	srv.RegisterAPI("GET /tiles/deleted", b.apiTilesDeleted)
 	srv.RegisterAPI("GET /tiles/deleted/{id}", b.apiTileDeleted)
 	srv.RegisterAPI("POST /tiles/deleted/{id}/restore", b.apiTileRestore)
+	srv.RegisterAPI("POST /tiles/deleted/{id}/wipe", b.apiTileWipe)               // D352
+	srv.RegisterAPI("POST /tiles/deleted/{id}/postpone", b.apiTilePostpone)       // D352
+	srv.RegisterAPI("POST /tiles/deleted/{id}/archive", b.apiTileArchiveTicket)   // D352
+	srv.RegisterAPI("GET /tiles/deleted/{id}/archive/{ticket}", b.apiTileArchive) // D352
 }
 
 // ---- who ----
@@ -354,7 +365,7 @@ func (b *Broker) deleteTile(tile string, p auth.Principal, wipeNow bool) (*tiled
 		rec.Kept = append(rec.Kept, "its data: "+tile+" doesn't root its scope, so its data is "+t.Scope+"'s and stays there")
 	}
 	rec.Kept = append(rec.Kept, deleteKeptAlways...)
-	unlock := area.Lock(id)
+	unlock := sync.OnceFunc(area.Lock(id)) // released early for a wipe asked at once (below)
 	defer unlock()
 	if err := area.Create(rec); err != nil {
 		return nil, err
@@ -392,6 +403,18 @@ func (b *Broker) deleteTile(tile string, p auth.Principal, wipeNow bool) (*tiled
 	_ = area.Log(tiledelete.LogLine{Op: "deleted", ID: id, Tile: tile, By: rec.By, At: rec.Committed})
 	slog.Warn("tile deleted", "tile", tile, "id", id, "by", rec.By.Name(), "wipesAt", rec.WipeAt, "wipeNow", wipeNow)
 	b.afterDelete(c)
+	unlock() // the record's acts from here take its lock themselves
+	if wipeNow {
+		// asked while xbind runs: the wipe begins now (D352), not overdue
+		if got, err := b.beginWipe(id, rec.WipeNow, false); err == nil {
+			rec = got
+		} else {
+			slog.Error("tile delete: the wipe asked at once didn't begin; the service tries it", "tile", tile, "id", id, "err", err)
+		}
+	} else {
+		b.tellDeleted(rec)
+		b.wipes().kickNow()
+	}
 	return rec, nil
 }
 
@@ -460,6 +483,7 @@ func (b *Broker) adminConsoleOf(p auth.Principal) bool {
 }
 
 func (b *Broker) publishDeleted(op string, rec *tiledelete.Record) {
+	b.dropDeletedIndex() // every change of a record is published: the paths' index is read again (tiledelete_index.go)
 	b.Hub.Publish(events.Event{Type: "deleted-tiles", Data: deletedEvent{Op: op, ID: rec.ID, Tile: rec.Tile, console: b.adminConsoleOf}})
 }
 

@@ -251,12 +251,16 @@ var routeClasses = map[string]RouteClass{
 	"POST /builtins/update":  PrimaryOnly,
 	"POST /lifecycle":        PrimaryOnly,
 	// deleting a tile (D351): a person's own act, never a tile's credential
-	"GET /tiles/delete-preview":        PrimaryOnly,
-	"POST /tiles/delete":               PrimaryOnly,
-	"GET /tiles/deleted":               PrimaryOnly,
-	"GET /tiles/deleted/{id}":          PrimaryOnly,
-	"POST /tiles/deleted/{id}/restore": PrimaryOnly,
-	"POST /partitions/mode":            PrimaryOnly, // a tile manager's keep/switch, a person's act (plans/partitions/01 §2.5)
+	"GET /tiles/delete-preview":                PrimaryOnly,
+	"POST /tiles/delete":                       PrimaryOnly,
+	"GET /tiles/deleted":                       PrimaryOnly,
+	"GET /tiles/deleted/{id}":                  PrimaryOnly,
+	"POST /tiles/deleted/{id}/restore":         PrimaryOnly,
+	"POST /tiles/deleted/{id}/wipe":            PrimaryOnly, // D352
+	"POST /tiles/deleted/{id}/postpone":        PrimaryOnly,
+	"POST /tiles/deleted/{id}/archive":         PrimaryOnly,
+	"GET /tiles/deleted/{id}/archive/{ticket}": PrimaryOnly,
+	"POST /partitions/mode":                    PrimaryOnly, // a tile manager's keep/switch, a person's act (plans/partitions/01 §2.5)
 
 	// ---- grants, bindings, ownership and access ----
 	"GET /grants":                   Neutral,

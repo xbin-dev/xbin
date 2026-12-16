@@ -79,8 +79,11 @@ func (b *Broker) apiTilesDeleted(w http.ResponseWriter, r *http.Request) {
 	recs, bad := b.tdel().area.List()
 	out := []map[string]any{}
 	for _, rec := range recs {
-		if b.mayRestore(p, rec) {
-			out = append(out, deletedView(rec))
+		switch {
+		case b.mayRestore(p, rec):
+			out = append(out, b.deletedViewFor(p, rec))
+		case b.hasPartitionIn(p, rec):
+			out = append(out, b.partitionViewFor(p, rec)) // D352: a person's own data in it, to download
 		}
 	}
 	ans := map[string]any{"deleted": out}
@@ -101,12 +104,19 @@ func (b *Broker) apiTileDeleted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec, err := b.tdel().area.Load(r.PathValue("id"))
+	if err == nil && !b.mayRestore(p, rec) && b.hasPartitionIn(p, rec) {
+		server.WriteJSON(w, http.StatusOK, b.partitionViewFor(p, rec))
+		return
+	}
 	if err != nil || !b.mayRestore(p, rec) {
 		server.WriteError(w, http.StatusNotFound, "no such deleted tile", tileDeleteDocs)
 		return
 	}
-	v := deletedView(rec)
+	v := b.deletedViewFor(p, rec)
 	v["journal"] = rec.Journal
+	if rec.Wipe != nil {
+		v["wipeSteps"] = rec.Wipe.Steps
+	}
 	server.WriteJSON(w, http.StatusOK, v)
 }
 
@@ -444,5 +454,5 @@ func (b *Broker) deleteAlerts(admin bool) []Alert {
 				Message: fmt.Sprintf("the deleted tile %s (record %s) is failed: %s — its held stores stay in %s for an admin", r.Tile, r.ID, r.Error, strings.Join(r.Holds, ", "))})
 		}
 	}
-	return out
+	return append(out, wipeAlerts(recs, b.wipeNow())...) // D352: a failed wipe, a grace, a wipe within a day
 }

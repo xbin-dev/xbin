@@ -118,6 +118,11 @@ func (s *Server) handleComponentStatic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = withoutServed(r)
+	// A deleted tile's path, nothing standing there: its documents are
+	// xbind's own page saying it was deleted, and when (deletedpage.go, D352).
+	if s.serveDeletedPage(w, r, cleaned) {
+		return
+	}
 	owner := s.owningComponent(cleaned)
 	if s.tileReadRefused(w, r, auth.PrincipalOf(r), owner) {
 		return

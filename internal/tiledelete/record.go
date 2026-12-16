@@ -54,7 +54,9 @@ const (
 //	restoring → (removed)  the restore's commit: the tile stands again
 //	restoring → deleted    a restore that failed, or a boot that found it
 //	                       open, moved everything back into the area
-//	deleted   → wiping …   the wipe (D352, a later phase)
+//	deleted   → wiping     the wipe begins (D352): from here nothing goes
+//	                       back — no restore, no archive, no postpone
+//	wiping    → (removed)  the wipe's end: its line in the area's log stays
 type State string
 
 const (
@@ -62,6 +64,7 @@ const (
 	Deleted   State = "deleted"
 	Restoring State = "restoring"
 	Failed    State = "failed"
+	Wiping    State = "wiping"
 )
 
 // idRE is the shape NewID makes: never derived from the tile's path, so one
@@ -209,8 +212,59 @@ type Record struct {
 	Restore     *RestoreRun `json:"restore,omitempty"`
 	// Error is why a rollback left the record failed.
 	Error string `json:"error,omitempty"`
-	// Told: notices sent once across restarts (later phases).
+	// Told: notices sent once across restarts (D352: tiledelete_notice.go).
 	Told map[string]time.Time `json:"told,omitempty"`
+	// Postponed: each admin's postponing of the wipe (D352).
+	Postponed []Postpone `json:"postponed,omitempty"`
+	// Wipe is the wipe's journal once it began (D352; wipe.go).
+	Wipe *Wipe `json:"wipe,omitempty"`
+}
+
+// Postpone is one postponing of a record's wipe: by whom, how many days,
+// from when the wipe was due to when it is now.
+type Postpone struct {
+	By   Who       `json:"by"`
+	Days int       `json:"days"`
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+}
+
+// Wipe is a wipe's journal (D352): who began it (a person who asked it at
+// once, or the schedule: Who{Via: "schedule"}), when, each step written
+// before it runs and again once it is done, what overwriting meant on each
+// holding root, and a failure's reason and next try. KeysGone is set once
+// every key step is done: from then on the tile's encrypted data and its
+// sealed backups are unreadable, whatever a later step does.
+type Wipe struct {
+	By       Who        `json:"by"`
+	Began    time.Time  `json:"began"`
+	Steps    []WipeStep `json:"steps"`
+	Shred    []Shred    `json:"shred,omitempty"`
+	KeysGone bool       `json:"keysGone,omitempty"`
+	Error    string     `json:"error,omitempty"`
+	FailedAt time.Time  `json:"failedAt,omitzero"`
+	Failures int        `json:"failures,omitempty"`
+	NextTry  time.Time  `json:"nextTry,omitzero"`
+}
+
+// WipeStep is one step of a wipe: its kind, what it acts on (a holding
+// root, "" for the record's), done, and what it did in words.
+type WipeStep struct {
+	N      int       `json:"n"`
+	Op     string    `json:"op"`
+	Target string    `json:"target,omitempty"`
+	Done   bool      `json:"done"`
+	Note   string    `json:"note,omitempty"`
+	At     time.Time `json:"at,omitzero"`
+}
+
+// Shred is what overwriting means on one holding root's filesystem
+// (shred.go): Viable only where an overwrite reaches the blocks a file
+// had, and Why says so in words either way.
+type Shred struct {
+	Hold   string `json:"hold"`
+	Viable bool   `json:"viable"`
+	Why    string `json:"why"`
 }
 
 // Check refuses a record this xbind must not act on.

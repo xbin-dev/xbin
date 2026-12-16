@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A deleted tile across a downgrade (D351; docs/compat.md §Deleting a
@@ -106,4 +107,74 @@ func sameTree(a, b map[string]string) bool {
 		}
 	}
 	return true
+}
+
+// covers D352 12-compat — a wipe a crash left under way, across a real
+// downgrade: the previous release leaves the wiping record and everything
+// it holds alone (it never reads data/deleted/), and this xbind afterwards
+// goes on with the wipe to its end — nothing held, the log's line written.
+func TestDowngradeWipingTile(t *testing.T) {
+	old := downgradeBinOrSkip(t)
+	h := startDowngradePlain(t)
+	const tile = "apps/dgwipe"
+	if code, body := h.a.do("POST", "/api/xbin/create", `{"path":"`+tile+`","runtime":"static"}`); code != 200 {
+		t.Fatalf("create: %d %s", code, body)
+	}
+	code, body := h.a.do("POST", "/api/xbin/tiles/delete", `{"tile":"`+tile+`","confirm":"`+tile+`"}`)
+	if code != 200 {
+		t.Fatalf("delete: %d %s", code, body)
+	}
+	var del struct{ ID string }
+	_ = json.Unmarshal([]byte(body), &del)
+	h.stop(t)
+	// as a crash mid-wipe leaves it: begun, its first step done
+	recPath := filepath.Join(h.ws, "data", "deleted", del.ID, "record.json")
+	raw, err := os.ReadFile(recPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec map[string]any
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		t.Fatal(err)
+	}
+	rec["state"] = "wiping"
+	rec["wipe"] = map[string]any{"by": map[string]any{"via": "schedule"}, "began": "2026-12-16T12:00:00Z",
+		"steps": []map[string]any{{"n": 0, "op": "prepare", "done": true}, {"n": 1, "op": "backup-keys", "done": false}},
+		"shred": []map[string]any{{"hold": "data/deleted/" + del.ID, "viable": false, "why": "a test's disk"}}}
+	raw, _ = json.MarshalIndent(rec, "", " ")
+	if err := os.WriteFile(recPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	held := heldTree(t, h.ws)
+
+	// the previous release: no such tile, nothing in the area touched
+	h.start(t, old)
+	if code, body := h.a.do("GET", "/api/xbin/components", ""); code != 200 || strings.Contains(body, `"`+tile+`"`) {
+		t.Fatalf("the previous release lists it: %d %s", code, body)
+	}
+	h.stop(t)
+	if now := heldTree(t, h.ws); !sameTree(now, held) {
+		t.Fatalf("the previous release changed the holding area:\nbefore %v\nafter  %v", keys(held), keys(now))
+	}
+
+	// this xbind: the wipe goes on to its end
+	h.start(t, xbindBin)
+	deadline := time.Now().Add(2 * time.Minute)
+	for {
+		code, body := h.a.do("GET", "/api/xbin/tiles/deleted", "")
+		if code == 200 && !strings.Contains(body, del.ID) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the wipe didn't go on: %d %s", code, body)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if left := heldTree(t, h.ws); len(left) != 1 { // the log alone
+		t.Errorf("the holding area after the wipe: %v", keys(left))
+	}
+	log, _ := os.ReadFile(filepath.Join(h.ws, "data", "deleted", "log.jsonl"))
+	if !strings.Contains(string(log), `"op":"wiped","id":"`+del.ID+`"`) {
+		t.Errorf("no wiped line: %s", log)
+	}
 }

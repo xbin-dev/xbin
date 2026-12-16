@@ -464,8 +464,8 @@ finds a delete left open undoes it, and says so (`/alerts` kind
 `tile-delete`). After the commit nothing rolls back.
 
 Until the wipe — due 7 days after the delete, or at once when a workspace
-admin asks (a second typed confirmation); the wipe itself, keys first, is a
-later release's — **restore** puts the tile back in place
+admin asks (a second typed confirmation), later when one postpones it —
+**restore** puts the tile back in place
 (`POST /api/xbin/tiles/deleted/{id}/restore`, an admin or one of the
 managers it had): the reverse moves, its rows, its jobs (on as they were),
 its names, the lifecycle state it had. What was unbound is offered back,
@@ -483,6 +483,28 @@ area, and an act under way on it; system components, the chrome and the
 essential tiles are never deleted. `POST /restore` (a backup's) of a
 deleted tile's path is refused while its record exists and no tile stands
 there: what is held is newer than any backup.
+
+**The wipe (D352).** When a deleted tile's time comes, xbind wipes what
+its record holds, keys first: its backup keys are erased (tombstoned, so
+a restore of one of its archives says why it can't, and the archiver it
+had is asked to drop every version sealed under them), each encrypted
+volume's `gocryptfs.conf` is destroyed, then what the vault's own key
+seals; from that point its data is unreadable whatever else happens.
+Then its files are overwritten where that means something (ext4 or xfs
+on a local spinning disk; never on btrfs, ceph, an overlay, tmpfs or a
+solid-state disk, where the record says why not) and unlinked, both by
+fixed tools in a throwaway sandbox that sees the record's holding root
+alone. One line in `data/deleted/log.jsonl` keeps who deleted it, who or
+what wiped it, when, and what was destroyed how; then the record goes.
+A wipe that was already due when xbind started waits **24 hours** from
+that start, its admins told at once (the owner's decision: someone who
+counted on the week can still restore or postpone it). Each step is
+journaled: a crash goes on forward, a failure is retried and said. Before
+it, a workspace admin downloads the tile's **recovery archive** (a raw
+tar, its data decrypted, optionally an age file encrypted to a
+password); people's partition data is never in it — each person
+downloads their own. docs/protocol/tile-wipe.md §The wipe says what it never
+reaches.
 
 **Where people do it.** In the shell, a tile's menu, **Admin ▸ Delete…**
 (its managers; never offered for the chrome and the essential tiles): a
