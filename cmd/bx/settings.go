@@ -45,6 +45,9 @@ var wsSettingsList = []wsSetting{
 	{"harness-auto-update", "harnessAutoUpdate", "Coding agents",
 		"xbind checks the coding agents' latest versions daily, and installs and switches to a new one by itself once it passed its check",
 		"new versions are installed only when an admin updates one (bx harness); nothing is looked up on xbind's own schedule"},
+	{"agent-jobs", "agentJobs", "Coding agents",
+		"people's scheduled tile-agent jobs run as xbin Agent sessions of theirs at their times (bx agent jobs)",
+		"no scheduled job runs, and none can be created or switched on"},
 }
 
 const policiesRoute = "/api/xbin/workspace-policies"

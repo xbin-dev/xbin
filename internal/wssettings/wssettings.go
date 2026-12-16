@@ -16,6 +16,10 @@
 //     agents' latest versions daily and installs a new one by itself
 //     (internal/harness). Off by default: with it off nothing is sent
 //     anywhere on xbind's own schedule.
+//   - coding agents: agentJobs (D346) — people's scheduled tile-agent jobs
+//     run (internal/agentjobs). On by default; off, nothing runs and
+//     nothing can be created or switched on. Unreadable, it reads off:
+//     nothing is started on a guess.
 //
 // Each setting has a default for when its key is absent, so a missing (or
 // empty) file is every default. A write replaces only the keys it sets and
@@ -79,6 +83,9 @@ const (
 	// versions daily and installs and activates a new one by itself
 	// (D339, internal/harness).
 	KeyHarnessAutoUpdate = "harnessAutoUpdate"
+	// KeyAgentJobs: people's scheduled tile-agent jobs run (D346,
+	// internal/agentjobs).
+	KeyAgentJobs = "agentJobs"
 	// keyPoliciesSum: the SHA-256 (hex) of the data/workspace-policies.json
 	// this file holds the switches of — as last imported or written (D180).
 	keyPoliciesSum = "policiesFileSha256"
@@ -104,11 +111,14 @@ type Settings struct {
 	PartitionConsent       bool           `json:"partitionConsent"`
 	CredentialResetConfirm bool           `json:"credentialResetConfirm"`
 	HarnessAutoUpdate      bool           `json:"harnessAutoUpdate"`
+	AgentJobs              bool           `json:"agentJobs"`
 	Imports                ImportDefaults `json:"imports"`
 }
 
 // Defaults is what a missing key means.
-func Defaults() Settings { return Settings{BaseAutoUpdate: true, Imports: DefaultImports()} }
+func Defaults() Settings {
+	return Settings{BaseAutoUpdate: true, AgentJobs: true, Imports: DefaultImports()}
+}
 
 // Patch is a partial update: each present key replaces its setting, an
 // absent one leaves it alone. Imports is merged field by field: each
@@ -118,6 +128,7 @@ type Patch struct {
 	PartitionConsent       *bool           `json:"partitionConsent"`
 	CredentialResetConfirm *bool           `json:"credentialResetConfirm"`
 	HarnessAutoUpdate      *bool           `json:"harnessAutoUpdate"`
+	AgentJobs              *bool           `json:"agentJobs"`
 	Imports                *ImportDefaults `json:"imports"`
 }
 
@@ -149,6 +160,8 @@ var all = []Setting{
 		val: func(s *Settings) *bool { return &s.CredentialResetConfirm }, set: func(p *Patch) **bool { return &p.CredentialResetConfirm }},
 	{Key: KeyHarnessAutoUpdate, Name: "harness-auto-update", Group: GroupAgents,
 		val: func(s *Settings) *bool { return &s.HarnessAutoUpdate }, set: func(p *Patch) **bool { return &p.HarnessAutoUpdate }},
+	{Key: KeyAgentJobs, Name: "agent-jobs", Group: GroupAgents, Default: true,
+		val: func(s *Settings) *bool { return &s.AgentJobs }, set: func(p *Patch) **bool { return &p.AgentJobs }},
 }
 
 // All is every setting, in the order the console and bx show them.
@@ -293,6 +306,14 @@ func (s *Store) Load() (Settings, Problems) {
 func (s *Store) HarnessAutoUpdate() bool {
 	st, _ := s.Load()
 	return st.HarnessAutoUpdate
+}
+
+// AgentJobs is the scheduled jobs' switch as the scheduler reads it at
+// every run (D346): off while it can't be read — nothing is started, nor
+// switched on, on a guess.
+func (s *Store) AgentJobs() bool {
+	st, _ := s.Load()
+	return st.AgentJobs
 }
 
 // BaseAutoUpdate is the base auto-update setting as a session's start

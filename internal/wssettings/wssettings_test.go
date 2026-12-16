@@ -12,11 +12,11 @@ func ptr(b bool) *bool { return &b }
 
 // sw is the settings with these switches and the imports defaults.
 func sw(base, consent, confirm bool) Settings {
-	return Settings{BaseAutoUpdate: base, PartitionConsent: consent, CredentialResetConfirm: confirm, Imports: DefaultImports()}
+	return Settings{BaseAutoUpdate: base, PartitionConsent: consent, CredentialResetConfirm: confirm, AgentJobs: true, Imports: DefaultImports()}
 }
 
 // failSafe is s with imports as a file that can't be read leaves them.
-func failSafe(s Settings) Settings { s.Imports = importsFailSafe(); return s }
+func failSafe(s Settings) Settings { s.Imports, s.AgentJobs = importsFailSafe(), false; return s }
 
 // put writes a file the way an editor's save or an older xbind does —
 // atomically, so its stamp changes whatever its size and mtime.
@@ -131,17 +131,18 @@ func TestApplyKeepsUnknownKeys(t *testing.T) {
 // A file that isn't an object is every setting unreadable: base
 // auto-update reads off (nothing discarded on a guess), the coding agents'
 // auto-update off (nothing installed on a guess), each partitioned
-// tiles' switch on (no value read yet: fail closed); Apply leaves the file
-// alone. A bad value is that setting's problem alone.
+// tiles' switch on (no value read yet: fail closed), scheduled jobs off
+// (nothing started on a guess, D346); Apply leaves the file alone. A bad
+// value is that setting's problem alone.
 func TestUnreadableFile(t *testing.T) {
 	for _, doc := range []string{`not json`, `null`, `[1]`} {
 		s, p, _ := newStore(t)
 		put(t, p, doc)
 		st, probs := s.Load()
-		if len(probs) != 5 || st != failSafe(sw(false, true, true)) || probs.Of(KeyImports) == nil || !strings.Contains(probs.Of().Error(), "data/workspace-settings.json isn't a JSON object") {
+		if len(probs) != 6 || st != failSafe(sw(false, true, true)) || probs.Of(KeyImports) == nil || !strings.Contains(probs.Of().Error(), "data/workspace-settings.json isn't a JSON object") {
 			t.Fatalf("%q: %+v %v", doc, st, probs)
 		}
-		if s.BaseAutoUpdate() || s.HarnessAutoUpdate() {
+		if s.BaseAutoUpdate() || s.HarnessAutoUpdate() || s.AgentJobs() {
 			t.Fatalf("%q: a hook says on for an unreadable file", doc)
 		}
 		if _, _, err := s.Apply(Patch{BaseAutoUpdate: ptr(false)}); err == nil || !strings.Contains(err.Error(), "not overwritten") {
@@ -385,4 +386,24 @@ func mustJSON(v any) string {
 		panic(err)
 	}
 	return string(b)
+}
+
+// covers D346 — scheduled jobs' switch: on with no key, as the file says
+// once set (a write keeps the other keys), and off for a value that isn't
+// true or false — nothing is started on a guess.
+func TestAgentJobsSetting(t *testing.T) {
+	s, p, _ := newStore(t)
+	if !s.AgentJobs() {
+		t.Fatal("agentJobs is off with no file")
+	}
+	if _, cur, err := s.Apply(Patch{AgentJobs: ptr(false)}); err != nil || cur.AgentJobs || s.AgentJobs() {
+		t.Fatalf("switched off: %+v %v", cur, err)
+	}
+	if string(keys(t, p)[KeyAgentJobs]) != "false" {
+		t.Fatalf("the file: %s", read(t, p))
+	}
+	put(t, p, `{"agentJobs": "yes"}`)
+	if st, probs := s.Load(); st.AgentJobs || probs.Of(KeyAgentJobs) == nil || s.AgentJobs() {
+		t.Fatalf("an unreadable value: %+v %v", st, probs)
+	}
 }
