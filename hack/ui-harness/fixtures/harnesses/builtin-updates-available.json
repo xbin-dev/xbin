@@ -6,6 +6,42 @@
   "busy": "",
   "harnesses": [
     {
+      "id": "xbin",
+      "name": "xbin Agent",
+      "partOf": "xbin",
+      "shown": true,
+      "builtin": {
+        "packages": [
+          {
+            "name": "xbind",
+            "version": "0.3.99"
+          }
+        ]
+      },
+      "active": {
+        "source": "xbind",
+        "release": "",
+        "installedAt": "",
+        "packages": [
+          {
+            "name": "xbind",
+            "version": "0.3.99"
+          }
+        ]
+      },
+      "latest": {
+        "packages": [],
+        "checkedAt": "",
+        "error": ""
+      },
+      "update": false,
+      "state": "idle",
+      "error": "",
+      "releases": [],
+      "olderImages": 0,
+      "updateScope": ""
+    },
+    {
       "id": "claude",
       "name": "Claude Code",
       "shown": true,

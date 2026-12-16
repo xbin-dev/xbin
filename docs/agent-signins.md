@@ -11,6 +11,10 @@ account to call its model. There are three ways a session gets one:
    auth login`, `codex login`), which lives in your `$HOME`
    ([protocol/agents.md](/docs/protocol/agents.md)).
 
+xbin Agent (D342) takes the first way only: it runs on the workspace's
+LLM connector and has no sign-in of any kind — nothing to save, guide or
+paste for it, and no Sign-ins row.
+
 The wire is [protocol/signins.md](/docs/protocol/signins.md).
 
 ## What a saved sign-in is

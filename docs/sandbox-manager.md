@@ -235,7 +235,10 @@ consumer runs one as a non-`tty` exec with `stdin: true`. Each is
   well-known ids are `claude` (Claude Code's adapter, `claude-agent-acp`),
   `codex` (`codex-acp`), `gemini` (`gemini --acp`) and `opencode`
   (`opencode acp`): a consumer knows their commands, modes and sign-in, and
-  an entry's own fields override what it knows.
+  an entry's own fields override what it knows. `xbin` is not one of them:
+  xbin Agent's program is xbind's own, bound only into xbind's own tile
+  agent sessions (D342) — an entry with that id is any other id, run by
+  its own `argv`.
 - `title` is the name people see (default: the consumer's, else the id).
 - `argv` is the command that speaks ACP on its stdin and stdout (default: the
   consumer's, for a well-known id — a consumer ignores an entry it neither

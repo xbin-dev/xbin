@@ -617,7 +617,7 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 		binds = scopedBindsViewHome(m.Root, o.onTile(rel), rel, home, viewDir, o.readable, m.ExtraBinds)
 	}
 	if o.kind == KindAgent { // the daemon's own bx, read-only, is the entry (agent.go)
-		binds = append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true}) // bind-ok: the daemon's own bx, located at boot beside xbind
+		binds = append(append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true}), o.program.binds()...) // bind-ok: the daemon's own bx, located at boot beside xbind; xbin Agent's program beside it (agentprog.go)
 	}
 	var hm harness.Mount // the coding agents' store, once the base is known (harness.go): held while it runs
 	dropView := func() {
@@ -663,7 +663,7 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 		// every explicit read-only extra mount (the SDK for `go build`) — a
 		// bind the sandbox itself makes must never be read-blocked, wherever
 		// it lands (the /opt/xbin/sdk regression, 2026-07-12).
-		allow := []string{homeDir, agentHostPath}
+		allow := append([]string{homeDir, agentHostPath}, o.program.allow()...)
 		for _, b := range m.ExtraBinds {
 			allow = append(allow, b.Dst)
 		}

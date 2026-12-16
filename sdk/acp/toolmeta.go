@@ -8,6 +8,8 @@ package acp
 // Readers are keyed by _meta namespace (claudeCode, codex, and the
 // terminal_* keys claude-agent-acp and codex-acp share) and check shapes
 // strictly; anything unrecognised is ignored — the ACP extensibility rule.
+// xbin Agent (D342) has no namespace here: it says a call in ACP's own
+// fields (name, kind, locations, content) and the shared terminal_* keys.
 
 import (
 	"encoding/json"

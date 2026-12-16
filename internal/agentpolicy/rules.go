@@ -22,6 +22,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/xbin-dev/xbin/sdk/acp"
 )
 
 // Switch is the workspace agent's on/off rule. The zero value is on.
@@ -172,6 +174,49 @@ type Rules struct {
 	// D239). Unset (omitted): no rule of the layer's own.
 	Web WebRule `json:"web,omitempty"`
 	MCP MCPRule `json:"mcp,omitempty"`
+}
+
+// LegacyHarnesses are the coding agents of xbind's catalog before a store
+// recorded which it had (users.json's agentCatalog): v0.3.98's and
+// before's.
+var LegacyHarnesses = []string{"claude", "codex", "gemini", "opencode"}
+
+// CatalogHarnesses are the coding agents of xbind's catalog now (sdk/acp's
+// Catalog ids, sorted): what a store records it had.
+func CatalogHarnesses() []string {
+	var out []string
+	for _, p := range acp.Catalog() {
+		out = append(out, p.ID)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// WithNewHarnesses is r with every coding agent of the catalog that wasn't
+// in it when r was stored allowed — seen: the catalog's ids then (nil:
+// LegacyHarnesses). A list written before a coding agent existed made no
+// choice about it, so it is added to a harness list that allows anything:
+// xbin Agent (D342) is shown in a workspace whose lists predate it, and an
+// admin hides it afterwards like any other. Never to an empty list, which
+// allows nothing. "any" is returned as it is; idempotent.
+func (r Rules) WithNewHarnesses(seen []string) Rules {
+	ids, listed := r.Harnesses.List()
+	if !listed || len(ids) == 0 {
+		return r
+	}
+	if seen == nil {
+		seen = LegacyHarnesses
+	}
+	added := false
+	for _, id := range CatalogHarnesses() {
+		if !slices.Contains(seen, id) && !slices.Contains(ids, id) {
+			ids, added = append(ids, id), true
+		}
+	}
+	if added {
+		r.Harnesses = Only(ids...)
+	}
+	return r
 }
 
 // IsZero reports rules that narrow nothing (stored as no rules at all).

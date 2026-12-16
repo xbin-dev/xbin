@@ -114,7 +114,12 @@ async function boot(name, o = {}) {
   if (o.prepare) o.prepare(ws);
   const env = { ...process.env, XBIN_SDK_PATH: path.join(REPO, 'sdk'), XBIN_BIN: path.join(REPO, 'bin'), XBIN_LLM_CONFIG: path.join(dir, 'llm.jsonc'),
     XBIN_AGENT_FAKE: [path.join(ws, fakeTile, '.bin', 'fakeacp'), ...((o.fake && o.fake.args) || [])].join(' ') };
+  // xbin Agent (D342), the default coding agent wherever a model is connected: the scripted agent stands in for its
+  // program (the release's build of the workspace agent in tile mode, which a pass can't script) — the planted one
+  // where there is one, else this tree's
+  env.XBIN_AGENT_PROGRAM = o.plant || o.fake ? path.join(ws, fakeTile, '.bin', 'fakeacp') : path.join(REPO, 'bin', 'fakeacp');
   if (o.real) delete env.XBIN_AGENT_FAKE; // the coding agents are the rootfs's own
+  if (o.real) delete env.XBIN_AGENT_PROGRAM; // …and xbin Agent the release's own build
   if (o.llm === false) delete env.XBIN_LLM_CONFIG;
   delete env.XBIN_VAULT_PASSPHRASE; // manual unseal, the installer's default: the vault boots unconfigured
   if (o.vault) env.XBIN_VAULT_PASSPHRASE = o.vault; // …or the host unseals it

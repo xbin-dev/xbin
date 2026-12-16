@@ -90,8 +90,10 @@ async function sheetChecks(check, P, label) {
   // the person switches the coding agent — the owner's switch to OpenCode: the scripted agent here, which names no default mode
   const opts = await P.$$eval(`${SHEET} [data-select="harness"] option`, (os) => os.map((o) => o.value));
   check(opts.includes(FAKE), `${label}: the coding agents the tile allows, ${FAKE} among them (${JSON.stringify(opts)})`);
-  // nobody named one, nobody is signed in to one, the workspace's model serves coding agents here: xbin's default is OpenCode (D300), in the mode it opens in itself
-  if (opts.includes('opencode')) check(preset === 'opencode' && before === '', `${label}: xbin's default on the workspace's model is OpenCode, in its own mode (D300) (${preset}, mode ${JSON.stringify(before)})`);
+  // nobody named one, nobody is signed in to one, the workspace's model serves coding agents here: xbin's default is
+  // xbin Agent (D342), in its work mode — and OpenCode (D300), in the mode it opens in itself, where xbin Agent can't run
+  if (opts.includes('xbin')) check(preset === 'xbin' && before === 'auto', `${label}: xbin's default on the workspace's model is xbin Agent, in its work mode (D342) (${preset}, mode ${JSON.stringify(before)})`);
+  else if (opts.includes('opencode')) check(preset === 'opencode' && before === '', `${label}: xbin's default on the workspace's model is OpenCode, in its own mode (D300) (${preset}, mode ${JSON.stringify(before)})`);
   await P.selectOption(`${SHEET} [data-select="harness"]`, FAKE);
   await sleep(300);
   const mode = await P.$eval(`${SHEET} [data-select="mode"]`, (e) => e.value);

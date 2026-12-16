@@ -310,6 +310,13 @@ func TestHolds(t *testing.T) {
 		if s.Registry()[0].NoData != "" {
 			t.Error("a component without a build declares no resources: its data is its own")
 		}
+		// what a program run from that build outside the runner says (xbin Agent, D342)
+		if bin, why := s.ReleaseBuild("xbin/fix"); bin != "" || !strings.Contains(why, filepath.Join(ws, "nobin", "fix-")+s.Components()[0].ID()+" is missing") || !strings.Contains(why, "reinstall the release bundle") {
+			t.Errorf("Build: %q %q", bin, why)
+		}
+		if _, why := s.ReleaseBuild("xbin/nope"); why == "" {
+			t.Error("Build of no component")
+		}
 	})
 	t.Run("the install's build is picked up, by digest", func(t *testing.T) {
 		ws, bin := t.TempDir(), t.TempDir()
@@ -355,11 +362,17 @@ func TestHolds(t *testing.T) {
 		if got := s.Components()[0].Prebuilt; got != filepath.Join(bin, "fix-"+id) {
 			t.Errorf("Prebuilt = %q", got)
 		}
+		if got, why := s.ReleaseBuild("xbin/fix"); got != filepath.Join(bin, "fix-"+id) || why != "" {
+			t.Errorf("Build = %q %q", got, why)
+		}
 	})
 	t.Run("a development xbind compiles", func(t *testing.T) {
 		s := open(t, t.TempDir(), Options{Dev: true}, spec(""))
 		if h, held := s.Hold("xbin/fix"); held {
 			t.Fatalf("held: %+v", h)
+		}
+		if bin, why := s.ReleaseBuild("xbin/fix"); bin != "" || why != "" {
+			t.Errorf("Build: %q %q (no release build, and none missing: it is compiled)", bin, why)
 		}
 	})
 	t.Run("partitions without sandboxes", func(t *testing.T) {

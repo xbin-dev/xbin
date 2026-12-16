@@ -688,7 +688,7 @@ func handleSignins(w http.ResponseWriter, r *http.Request) {
 		out["why"] = why
 	}
 	kinds := map[string]hsKind{}
-	for _, p := range acp.Providers() {
+	for _, p := range acp.Providers() { // the CLIs a manager's image carries (never xbin Agent, D342: no sign-in, and no image has it)
 		if len(p.Keys) > 0 {
 			kinds[p.ID] = hsKind{Name: p.Name, Keys: p.Keys, Mint: p.Mint != nil}
 		}

@@ -80,6 +80,7 @@ export const AUTO = {
  *   {kind: 'none'}                     the section is unavailable
  */
 export function stateOf(h, v) {
+  if (h && h.partOf) return { kind: 'ok', text: PART_OF.state }; // xbin Agent: its version is xbind's own (D342)
   if (!v || !v.available) return { kind: 'none' };
   const latest = (h.latest && h.latest.packages) || [], ver = verOf(latest);
   switch (h.state) {
@@ -108,12 +109,14 @@ export const working = (h) => h.state === 'installing' || h.state === 'verifying
 export function inUse(h, now = Date.now()) {
   const a = h.active || {};
   const ver = verOf(a.packages);
+  if (h.partOf) return { ver, chip: PART_OF.chip, managed: false, title: PART_OF.title };
   if (a.source === 'managed') return { ver, chip: `Updated ${day(a.installedAt, now)}`.trim(), managed: true, title: `Installed here ${full(a.installedAt)} (release ${a.release})` };
   return { ver, chip: 'Built in', managed: false, title: ver ? 'The base image\'s own version' : 'The base image doesn\'t say its versions (an image from before its version list): every newer version reads as an update' };
 }
 
 /** latestOf(h): the Latest column — {ver, text}: the version, or "unknown" (the state beside it says why). */
 export function latestOf(h) {
+  if (h.partOf) return { ver: '', text: PART_OF.latest };
   const l = h.latest || {}, ver = verOf(l.packages);
   return ver ? { ver, text: '' } : { ver: '', text: 'unknown' };
 }
@@ -179,6 +182,19 @@ export function sources(h, now = Date.now()) {
   if ((l.packages || []).length) rows.push({ key: 'latest', label: 'Latest', mono: false, pkgs: of(l.packages), installed: l.checkedAt ? `checked ${when(l.checkedAt, now)}` : '', retired: '', active: false, act: null, latest: true });
   return rows;
 }
+
+/**
+ * PART_OF: a coding agent whose version is xbind's own (`partOf: "xbin"`,
+ * xbin Agent, D342): one package, xbind; nothing to look up, install or go
+ * back to — the row's words and its details' one line.
+ */
+export const PART_OF = {
+  chip: 'Part of xbin',
+  title: 'xbind\'s own version: it is part of xbin',
+  latest: 'with xbin',
+  state: 'Updates with xbin',
+  details: 'xbin Agent is part of xbin: it runs xbind\'s own build, so its version is xbind\'s and it updates when xbin does. There is nothing to install or go back to here; Shown still decides whether people in this workspace are offered it.',
+};
 
 /** SIZE: what one release takes on disk, measured 2026-12-15 (docs/harnesses.md): the details say it. */
 export const SIZE = { claude: '1.3 GiB', codex: '0.4 GiB', gemini: '0.1 GiB', opencode: '0.26 GiB' };
@@ -249,6 +265,11 @@ export const NONE_SHOWN = 'No coding agent is shown: nobody in this workspace is
  *   GET /agent/providers (llm, saved) and GET /agent/signins say.
  */
 export function signinChip(row, signins, now = Date.now()) {
+  // xbin Agent (D342): no sign-in of any kind — the workspace's models, or not at all
+  if (row && row.connectorOnly) {
+    return row.unavailable ? { text: 'Not available', tone: 'warn', needs: false, title: row.unavailable }
+      : { text: 'Workspace models', tone: '', needs: false, title: 'It runs on the workspace\'s LLM connector, metered to you: no sign-in' };
+  }
   const h = signins && (signins.harnesses || []).find((x) => x.id === row.id);
   const saved = h ? (h.signins || []) : [];
   const def = saved.find((s) => s.default) || saved[0] || null;
@@ -267,14 +288,18 @@ export function signinChip(row, signins, now = Date.now()) {
 
 /**
  * personRows({providers, prefs, signins, policy}): one row a coding agent —
- * {id, name, version, hidden, isDefault, off, row} — the ones the workspace
- * shows first, in the catalog's order, then those it switched off (off).
+ * {id, name, version, hidden, isDefault, picked, off, row} — the ones the
+ * workspace shows first, in the catalog's order, then those it switched
+ * off (off). isDefault: what a new session starts — the person's pick
+ * (picked), else the row xbind says is the default.
  */
 export function personRows({ providers, prefs, policy }) {
   const ps = Array.isArray(providers) ? providers.filter((p) => p && p.id) : [];
   const hs = (prefs && prefs.harnesses) || {};
+  // the default: the person's own pick, else xbind's answer (GET /agent/providers' `default`, D342) — never decided here
   const rows = ps.map((p) => ({ id: p.id, name: p.name || p.id, version: p.version || '', row: p,
-    hidden: prefs ? !!(hs[p.id] && hs[p.id].hidden) : !!p.hidden, isDefault: !!prefs && prefs.harness === p.id, off: !isShown(policy, p.id) }));
+    hidden: prefs ? !!(hs[p.id] && hs[p.id].hidden) : !!p.hidden, isDefault: !!prefs && (prefs.harness ? prefs.harness === p.id : !!p.default),
+    picked: !!prefs && prefs.harness === p.id, off: !isShown(policy, p.id) }));
   return [...rows.filter((r) => !r.off), ...rows.filter((r) => r.off)];
 }
 

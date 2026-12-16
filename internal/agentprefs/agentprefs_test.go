@@ -384,3 +384,23 @@ func TestUnknownHarnessKeysKept(t *testing.T) {
 		t.Fatalf("answered a newer key: %s", p)
 	}
 }
+
+// covers D342 — xbin Agent in a person's preferences: its default, modes
+// and hidden as any coding agent's; a sign-in of its own is no choice
+// (it runs on the workspace's LLM connector alone).
+func TestXbinAgentPrefs(t *testing.T) {
+	s, _ := testStore(t)
+	if p, err := s.Update("ana", []byte(`{"harness":"xbin","lastKind":"agent","harnesses":{"xbin":{"mode":"auto","model":"up/m1","credentials":"connector"}}}`)); err != nil ||
+		p.Harness != "xbin" || p.Harnesses["xbin"].Mode != "auto" || p.Harnesses["xbin"].Credentials != "connector" {
+		t.Fatalf("xbin Agent's preferences: %+v %v", p, err)
+	}
+	if _, err := s.Update("ana", []byte(`{"harnesses":{"xbin":{"credentials":"own"}}}`)); err == nil || !strings.Contains(err.Error(), "no sign-in of its own") {
+		t.Fatalf("an own sign-in for xbin Agent: %v", err)
+	}
+	if _, err := s.Update("ana", []byte(`{"harnesses":{"xbin":{"mode":"yolo"}}}`)); err == nil {
+		t.Fatal("a mode xbin Agent hasn't")
+	}
+	if p, err := s.Update("ana", []byte(`{"harnesses":{"xbin":{"hidden":true}}}`)); err != nil || p.Harness != "" || !p.Harnesses["xbin"].Hidden {
+		t.Fatalf("hiding it, the default: %+v %v", p, err)
+	}
+}

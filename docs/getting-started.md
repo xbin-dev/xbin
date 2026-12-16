@@ -81,7 +81,7 @@ shell that made it. Along the bottom, the **status bar** holds the settings of
 the session in view.
 
 A pane's **`+`** opens a new terminal tab there — or an
-**agent session**: a coding agent (Claude Code, Codex, Gemini or OpenCode)
+**agent session**: a coding agent (xbin Agent, Claude Code, Codex, Gemini or OpenCode)
 running in this same tile sandbox, with a transcript, tool cards and a
 permission prompt you answer inline. It uses the tile's vault keys when set,
 otherwise the login in your `$HOME` (a `claude auth login` from a shell

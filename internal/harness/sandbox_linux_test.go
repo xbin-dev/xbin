@@ -141,7 +141,7 @@ func TestSandboxedInstallAndCheck(t *testing.T) {
 		for time.Now().Before(deadline) {
 			v := s.View()
 			if v.Busy == "" {
-				return v.Harnesses[0]
+				return harnessOf(v, "fake") // (after xbin Agent's row: part of xbin)
 			}
 			time.Sleep(50 * time.Millisecond)
 		}

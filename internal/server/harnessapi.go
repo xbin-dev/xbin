@@ -47,6 +47,8 @@ func (s *Server) harnessAdmin(w http.ResponseWriter, r *http.Request) bool {
 // harnessErr answers one of the store's errors.
 func (s *Server) harnessErr(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, harness.ErrPartOfXbin):
+		WriteError(w, http.StatusConflict, "this coding agent is part of xbin: its version is xbind's own, so it updates when xbin does — nothing to install or switch", harnessDocs)
 	case errors.Is(err, harness.ErrUnknown):
 		WriteError(w, http.StatusNotFound, "no such coding agent (GET /api/xbin/agent/harnesses lists them)", harnessDocs)
 	case errors.Is(err, harness.ErrNoRelease):

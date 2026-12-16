@@ -26,15 +26,17 @@ type Mode = acp.Mode
 // ACP agent for tests and the UI harness): its value is the command.
 const FakeEnv = "XBIN_AGENT_FAKE"
 
-// Providers lists the providers this daemon offers — sdk/acp's catalog —
-// fake included when FakeEnv is set (its command may carry arguments,
+// Providers lists the providers this daemon offers — sdk/acp's whole
+// catalog (acp.Catalog: xbin Agent first, whose program is xbind's own —
+// HostProgram, D342 — then the CLIs on the image's PATH), fake included
+// when FakeEnv is set (its command may carry arguments,
 // space-separated): sdk/acp's Fake, the one definition of the scripted
 // agent as a provider, with two things of xbind's own. It signs in the way
 // Claude Code does (claude's Signin), so the UI harness drives the guided
 // sign-in against a scripted `claude` on the PATH; and its login line says
 // that the fake, as xbind runs it (no --require-login), needs none.
 func Providers() []Provider {
-	out := acp.Providers()
+	out := acp.Catalog()
 	if confined.Load() { // every session runs in a sandbox of its own: the catalog as it is there
 		for i := range out {
 			out[i] = out[i].Confined()

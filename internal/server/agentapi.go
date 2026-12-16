@@ -58,47 +58,6 @@ func (s *Server) SessionEvent(cwd string, ev term.SessionEvent) {
 	s.Hub.Publish(events.Event{Type: "session", Topic: "session." + ev.ID, Component: cwd, Data: ev})
 }
 
-// apiAgentProviders lists what this daemon can run — with ?cwd=<tile>, what
-// an agent session may run on that tile: the harnesses its orgs and the
-// workspace allow, and that can run where the tile's sessions must (D229;
-// a harness left out is refused by POST /term/sessions with the reason).
-// With &all=1 the rest stay in the list, each carrying `unavailable`: the
-// reason — what a launcher shows instead of offering it. A tile the
-// caller can't read is answered as no tile: the whole catalog. Each row
-// carries `llm`, what a session of the caller's would run on, while the
-// workspace has an LLM connector for agent sessions (agentllm.go); exactly
-// the catalog's rows otherwise.
-func (s *Server) apiAgentProviders(w http.ResponseWriter, r *http.Request) {
-	provs := agent.Providers()
-	p := auth.PrincipalOf(r)
-	// (a tile's own credentials ask about their tile only: CanReadTile passes
-	// every element)
-	cwd := strings.Trim(r.URL.Query().Get("cwd"), "/")
-	if cwd != "" {
-		cwd = s.sessionTile(cwd) // a directory inside a tile: what may run there is the tile's
-	}
-	if cwd == "" || s.Term == nil || !p.CanReadTile(cwd) || (p.Component != "" && p.Component != cwd) {
-		rows := make([]providerRow, len(provs))
-		for i, pr := range provs {
-			rows[i] = providerRow{Provider: pr}
-		}
-		WriteJSON(w, http.StatusOK, s.withHarnessFacts(r, s.withAgentLLM(r, "", rows)))
-		return
-	}
-	all := r.URL.Query().Get("all") == "1"
-	out := make([]providerRow, 0, len(provs))
-	for _, pr := range provs {
-		err := s.Term.HarnessAllowed(p, cwd, pr.ID)
-		switch {
-		case err == nil:
-			out = append(out, providerRow{Provider: pr})
-		case all:
-			out = append(out, providerRow{Provider: pr, Unavailable: err.Error()})
-		}
-	}
-	WriteJSON(w, http.StatusOK, s.withHarnessFacts(r, s.withAgentLLM(r, cwd, out)))
-}
-
 // agentCreateBody is POST /term/sessions' body — a person's own, and,
 // read strictly with a workspace agent's "brief" and "continue", a
 // delegate's (delegatedStart embeds it: one field list, so a field added
@@ -123,8 +82,9 @@ type agentCreateBody struct {
 	Prompt string `json:"prompt"`
 }
 
-// apiAgentCreate opens an agent session: {cwd, kind:"agent", provider,
+// apiAgentCreate opens an agent session: {cwd, kind:"agent", provider?,
 // mode?, net?, api?, gpu?, vm?, name?, resume?, llm?, signin?} → SessionInfo (status starting).
+// No provider: the default for the caller on the tile (defaultProvider).
 // signin picks the saved sign-in (D230, agentsignins.go): one of the
 // caller's by id, "none" for none, absent for their default — put into the
 // session only where the shared-tile rule allows (the row's signin says).
@@ -204,6 +164,10 @@ func (s *Server) apiAgentCreate(w http.ResponseWriter, r *http.Request) {
 		open.Options["model"] = start.Model
 	}
 	open.Provider = term.DelegateProvider(open) // a delegate's start that names no harness: the one xbind resolved for it
+	// a start that names none: the default (D342, agentproviders.go)
+	if open.Provider == "" && open.Resume == "" && start == nil {
+		open.Provider = s.defaultFor(r, body.Cwd)
+	}
 	if start != nil && start.Brief != nil {
 		body.Prompt = *start.Brief // what its person was shown (D252)
 	}

@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   cliOf, verOf, when, day, checkedWords, stateOf, inUse, latestOf, notesOf, olderWords, busyWords, sources, keptWords, pkgCols, badgeOf,
-  shownValue, isShown, signinChip, personRows, modeChoice, neverWords, working,
+  shownValue, isShown, signinChip, personRows, modeChoice, neverWords, working, PART_OF,
 } from '../web/harness-words.js';
 
 const ex = (name) => JSON.parse(readFileSync(new URL(`./ui-harness/fixtures/harnesses/${name}.json`, import.meta.url)));
@@ -95,7 +95,7 @@ test('notesOf: a failure\'s reason, an unreadable registry, an update for older 
   assert.match(notesOf(e, f)[0].text, /couldn't read the latest version \(the last known is 0\.177\.4\)\. registry\.npmjs\.org answered 503\./);
   // an update for older images is the table's one line, not a row's
   const ov = ex('older-images');
-  assert.deepEqual(ov.harnesses.map((h) => notesOf(h, ov)), [[], [], [], []]);
+  assert.deepEqual(ov.harnesses.map((h) => notesOf(h, ov)), [[], [], [], [], []]);
   assert.deepEqual(notesOf(H(ex('unavailable'), 'claude'), ex('unavailable')), []);
 });
 
@@ -204,3 +204,29 @@ test('modeChoice: the agent\'s own default first, never a bypass mode — named 
   assert.equal(modeChoice(PROVS[0], null).value, '');
   assert.match(neverWords(['Yolo'], 'Fake'), /^Not offered as a default: Yolo\. It skips every check Fake has of its own; pick it in a session/);
 });
+
+test('xbin Agent (D342): part of xbin — xbind\'s version, no update, no latest, no sign-in; the default when nothing is picked', () => {
+  for (const name of ['builtin-updates-available', 'failed', 'installing', 'managed-previous-kept', 'older-images', 'unavailable']) {
+    const v = ex(name), x = H(v, 'xbin');
+    assert.equal(v.harnesses[0].id, 'xbin', `${name}: its row first`);
+    assert.equal(x.partOf, 'xbin');
+    assert.deepEqual(stateOf(x, v), { kind: 'ok', text: PART_OF.state }, name);
+    assert.deepEqual(notesOf(x, v), []);
+    assert.equal(x.update, false);
+  }
+  const x = H(ex('builtin-updates-available'), 'xbin');
+  assert.deepEqual(inUse(x), { ver: '0.3.99', chip: 'Part of xbin', managed: false, title: PART_OF.title });
+  assert.deepEqual(latestOf(x), { ver: '', text: 'with xbin' });
+  assert.equal(badgeOf({ available: true, harnesses: [x] }), null, 'never an update to count');
+  // a person's section: no sign-in of any kind
+  assert.deepEqual([signinChip({ id: 'xbin', connectorOnly: true }, null).text, signinChip({ id: 'xbin', connectorOnly: true }, null).needs], ['Workspace models', false]);
+  const un = signinChip({ id: 'xbin', connectorOnly: true, unavailable: 'xbin Agent has no model to run on' }, { harnesses: [] });
+  assert.deepEqual([un.text, un.tone, un.title], ['Not available', 'warn', 'xbin Agent has no model to run on']);
+  // the default radio: the person's pick, else xbind's `default` row — never decided here
+  const provs = [{ id: 'xbin', default: true }, { id: 'claude' }];
+  assert.deepEqual(personRows({ providers: provs, prefs: { harnesses: {} }, policy: null }).map((r) => [r.id, r.isDefault, r.picked]), [['xbin', true, false], ['claude', false, false]]);
+  assert.deepEqual(personRows({ providers: provs, prefs: { harness: 'claude', harnesses: {} }, policy: null }).map((r) => [r.id, r.isDefault, r.picked]), [['xbin', false, false], ['claude', true, true]]);
+  assert.deepEqual(personRows({ providers: provs, prefs: null, policy: null }).map((r) => r.isDefault), [false, false], 'no preferences (view-as): nothing chosen');
+  assert.equal(isShown({ harnesses: ['claude', 'xbin'] }, 'xbin'), true);
+});
+

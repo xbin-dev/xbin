@@ -12,6 +12,9 @@ import { homedWhy } from './harness-homes.js';
 // The harnesses the sdk's catalog knows: a name before the catalog is read,
 // a text monogram (never a vendor's logo), the native icon.
 export const HARNESSES = {
+  // xbin Agent (D342): a tile agent of xbind's own, which the workspace agent starts on a tile (never a coding
+  // sandbox's harness: no image carries its program)
+  xbin: { name: 'xbin Agent', mono: 'XA', icon: 'agent' },
   claude: { name: 'Claude Code', mono: 'CC', icon: 'terminal' },
   codex: { name: 'Codex', mono: 'CX', icon: 'terminal' },
   gemini: { name: 'Gemini CLI', mono: 'GM', icon: 'star' },

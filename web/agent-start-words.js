@@ -33,7 +33,7 @@ export { askedJoined };
 
 const sess = (req) => (req && req.preview && req.preview.session) || {};
 // the coding agents' names where a row carries only the id (a session row: GET /term/sessions)
-const PROVIDER_NAMES = Object.freeze({ claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', opencode: 'OpenCode' });
+const PROVIDER_NAMES = Object.freeze({ xbin: 'xbin Agent', claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', opencode: 'OpenCode' });
 
 /**
  * pickOf(req): the sheet's first pick for a start — what xbind preselected

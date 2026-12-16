@@ -133,9 +133,9 @@ async function states(browser, check) {
     const why = await page.locator(`${EL} [data-unavailable]`).innerText().catch(() => '');
     check(/need isolation \(xbind --isolate\)/.test(why) && /Nothing is looked up or installed/.test(why), `unavailable: the reason, plainly (${why.slice(0, 160)})`);
     check(await page.locator(`${EL} [data-auto], ${EL} [data-check], ${EL} [data-update], ${EL} button.x`).count() === 0
-      && await page.locator(`${EL} input[data-shown]`).count() === 4
+      && await page.locator(`${EL} input[data-shown]`).count() === 5
       && JSON.stringify(await page.locator(`${EL} table.ht thead th`).allInnerTexts()) === JSON.stringify(['Shown', 'Coding agent', '']),
-    'unavailable: no auto-update, no Check now, no Update, no details: the four Shown switches alone');
+    'unavailable: no auto-update, no Check now, no Update, no details: the five Shown switches alone (xbin Agent\'s too)');
     await shot(page, `harness-admin-unavailable-${THEME}-1440`, { fullPage: false });
 
     // ---- 2. never checked; checking ----
@@ -153,11 +153,21 @@ async function states(browser, check) {
     const ups = await page.locator(`${EL} button[data-update]`).allInnerTexts();
     check(ups.length === 4 && ups.every((t) => t === 'Update'), `updates: an Update on each row (${ups})`);
     check(/^Claude Code 2\.1\.280 Built in 2\.1\.347 Update$/.test(await rowText(page, 'claude')), `a row: the name, In use (the CLI's version) and its chip, Latest, the state (${await rowText(page, 'claude')})`);
+    // xbin Agent (D342): first, part of xbin — xbind's version, nothing to update or go back to
+    const xIds = await page.locator(`${EL} tbody[data-harness]`).evaluateAll((ts) => ts.map((t) => t.dataset.harness));
+    check(xIds[0] === 'xbin' && /^xbin Agent 0\.3\.99 Part of xbin with xbin Updates with xbin$/.test(await rowText(page, 'xbin'))
+      && await page.locator(`${ROW('xbin')} button[data-update]`).count() === 0, `xbin Agent's row: first, Part of xbin, Updates with xbin, no Update (${xIds}; ${await rowText(page, 'xbin')})`);
+    await page.locator(`${ROW('xbin')} button.x`).click();
+    await page.locator(`${ROW('xbin')} [data-part-of]`).waitFor({ timeout: 5000 }).catch(() => {});
+    check(/^xbin Agent is part of xbin: it runs xbind's own build/.test(await page.locator(`${ROW('xbin')} [data-part-of]`).innerText().catch(() => '')),
+      'its details: one line, part of xbin');
+    await shot(page, `harness-admin-xbin-agent-${THEME}-1440`, { fullPage: false });
+    await page.locator(`${ROW('xbin')} button.x`).click();
     const geo = await page.evaluate(() => {
       const r = document.querySelector('bx-shell').shadowRoot.querySelector('bx-settings').shadowRoot.querySelector('bx-harness-admin').shadowRoot;
       return [...r.querySelectorAll('tbody tr.h')].map((tr) => ({ h: Math.round(tr.getBoundingClientRect().height), x: [...tr.children].map((c) => Math.round(c.getBoundingClientRect().left)) }));
     });
-    check(geo.length === 4 && geo.every((g) => g.h <= 48) && geo.every((g) => JSON.stringify(g.x) === JSON.stringify(geo[0].x)),
+    check(geo.length === 5 && geo.every((g) => g.h <= 48) && geo.every((g) => JSON.stringify(g.x) === JSON.stringify(geo[0].x)),
       `one line a coding agent (≤ 48 px), its cells at the same x on every row (${JSON.stringify(geo)})`);
     await shot(page, `harness-admin-updates-${THEME}-1440`, { fullPage: false });
 
@@ -293,7 +303,7 @@ async function adminTab(browser, check) {
     await A.page.locator('bx-admin-harnesses bx-harness-admin tbody[data-harness="gemini"]').waitFor({ timeout: 20000 });
     await settle(A.page);
     const tab = await A.page.locator('bx-admin .tabs button[aria-selected="true"], bx-admin [aria-selected="true"]').allInnerTexts().catch(() => []);
-    check(await A.page.locator('bx-admin-harnesses bx-harness-admin tbody[data-harness]').count() === 4
+    check(await A.page.locator('bx-admin-harnesses bx-harness-admin tbody[data-harness]').count() === 5
       && /Failed Try again/.test((await A.page.locator('bx-admin-harnesses bx-harness-admin tbody[data-harness="gemini"] tr.h').innerText()).replace(/\s+/g, ' ')),
     `the admin console's workspace → coding agents tab hosts the same element (${tab.join(' / ')})`);
     await shot(A.page, `harness-admin-console-${THEME}-1440`, { fullPage: false });

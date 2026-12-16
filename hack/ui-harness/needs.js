@@ -146,6 +146,7 @@ const PASSES = {
   // the real store end to end on the fixture harness (isolated)
   harnessAdmin: { on: ['plain', 'light'] },
   harnessPrefs: { on: ['plain', 'light'] },
+  xbinAgent: { on: ['plain', 'light'] }, // D342
   harnessReal: { on: ['isoharness', 'isoharnesslight'] },
   welcome: {}, // D278, D328: the welcome tile's showcase — stopped on a first visit, self-paced, then the working parts — notes and xbin:open-agent; every word of its plans the product's (D279, D280)
   welcomeClicks: {}, // D328: the showcase's click labels clear of the typed text, the caret and the control, every click, both drawings at three widths
