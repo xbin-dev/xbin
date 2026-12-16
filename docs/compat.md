@@ -901,16 +901,26 @@ LLM connector only.
   for everyone: switch xbin Agent off (Settings, Workspace, Coding agents,
   Shown, or leave `xbin` out of `PUT /agents/policy` `harnesses`); for
   one person: pick another default, or hide it.
+- **`bx agent run` in a terminal is the base image's `bx`.** The image a
+  release ships carries the release's `bx`; a terminal whose layer is
+  still pinned to a base image from before D342 (base auto-update off)
+  runs that image's `bx`, which names `claude` when no `--provider` is
+  given — as it always did. `--provider xbin` names xbin Agent there.
 - **Stored harness lists** (the workspace's bounds, an org's own rules, a
   pin) were written before xbin Agent existed: each that allows anything
   shows it as it is read — nothing about the other four changes, and an
   empty list stays empty. `users.json` gains `agentCatalog` (the catalog
-  the lists knew) at the store's next write; from then on a list that
-  leaves xbin Agent out is a choice. An older xbind ignores the key and
-  drops it when it writes the file; one that reads a list naming `xbin`
-  refuses a change to those rules that keeps the list (it knows no such
-  harness) until the list is set again — set it on the older xbind, or
-  upgrade again.
+  the lists knew) at the store's next write — any change of people, orgs
+  or agent rules — and that write stores each such list with `xbin` in
+  it; from then on a list that leaves xbin Agent out is a choice. An older
+  xbind ignores the key and drops it when it writes the file; one that
+  reads a list naming `xbin` refuses a change to those rules that keeps
+  the list (it knows no such harness) until the list is set again — set
+  it on the older xbind, or upgrade again. **A downgrade forgets the
+  choice:** once an older xbind has written `users.json` (and dropped
+  `agentCatalog`), the next upgrade reads every list that allows anything
+  as written before xbin Agent existed and shows it again — a list that
+  had left it out must be set again.
 - **Nothing new on the base image, nothing downloaded.** Its program is
   the workspace agent's release build, which every release already ships
   (`bin/sealed/wsagent-<id>`): every agent session's sandbox gets it
@@ -973,6 +983,37 @@ changed files and offers **Reload now**, one click. Nothing else changes:
 - **Nothing to migrate or clean up.** The hold lives in memory beside the
   save router: no file, no record, no checkpoint; a restart ends the
   sessions and the holds with them. A downgrade loses nothing.
+
+## Sub-agents and scheduled jobs (D345, D346)
+
+xbin Agent starting other coding agents as sessions of their own, and
+prompts xbind runs as tile agent turns on a schedule. Neither does anything
+until a person turns it on: a person's sub-agent switch is off by default,
+and a job exists only once a person makes one or enables an agent's
+proposal. A workspace that does neither behaves as before.
+
+- **Additive wire.** New routes `/agent/jobs…`
+  ([protocol/agent-jobs.md](/docs/protocol/agent-jobs.md)), new events
+  `agent-jobs` and `subagent`, `parent` on session rows and history
+  entries, `from` and `child` on `message.delta`, the workspace setting
+  `agentJobs`, the policy key `subagents` (`GET/PUT /agents/policy`), the
+  preference key `subagents` (`GET/PUT /agent/prefs`), `bx agent jobs`.
+  Old clients ignore them; a sub-agent shows in an old Agent tab as one
+  more session of the person's.
+- **On disk.** A job is a file of its own, `data/agent-jobs/<id>.json`;
+  nothing that exists is rewritten for either.
+- **A downgrade.** An xbind before D346 leaves `data/agent-jobs/` as it is
+  and runs no job (its `/agent/jobs` routes answer 404); upgraded again,
+  the jobs are there as they were, and one that fell due meanwhile runs
+  once. It keeps `agentJobs` and `agentTurnHold` in the settings file and
+  a person's `subagents` preference as they are, ignoring them. It lists
+  xbin Agent's past sessions in agent history (provider `xbin`) and
+  answers a resume of one with 400 (it knows no such provider). **It drops
+  the workspace's `subagents` policy key** when it writes `users.json`
+  (any change of people, orgs or agent rules): a workspace that had
+  switched sub-agents off has them on again after the next upgrade, for
+  the people who switched them on for themselves — set it off again
+  (`PUT /agents/policy {"subagents": "off"}`).
 
 ## What this does *not* promise
 
