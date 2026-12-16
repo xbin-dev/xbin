@@ -10,10 +10,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/registry"
 )
 
-// WorkspaceAgent is the name of the workspace agent's row: people's
-// workspace agent is the sealed component xbin/wsagent (D231, D227).
-const WorkspaceAgent = "wsagent"
-
 // table is the compiled-in table.
 //
 // xbin/wsagent — a person's workspace agent (docs/workspace-agent.md): the
