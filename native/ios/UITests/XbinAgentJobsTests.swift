@@ -258,7 +258,8 @@ final class XbinAgentJobsTests: XCTestCase {
             _ = e.until(2) { false }
             shot(e, "tile-list")
             button(e, "job:\(digest)").tap()
-            XCTAssertTrue(button(e, "job-save").waitForExistence(timeout: 15))
+            // (the sheet's bar: an iPad's sheet is a card whose lazy form makes Save only once scrolled to)
+            XCTAssertTrue(button(e, "job-done").waitForExistence(timeout: 15))
             shot(e, "job")
             e.app.swipeUp(velocity: .slow)
             shot(e, "job-runs")

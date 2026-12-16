@@ -58,12 +58,25 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
             if up { e.app.swipeUp(velocity: .slow) } else { e.app.swipeDown(velocity: .slow) }
             tries += 1
         }
-        let h = e.app.windows.firstMatch.frame.height
+        // judged by the scrolling list it sits in — an iPad's sheet is a card in the middle of the window, whose
+        // edges clip it while the window calls it hittable — never the window alone
+        let window = e.app.windows.firstMatch.frame
+        func band() -> (XCUIElement?, CGRect) {
+            let f = element.frame
+            let lists = e.app.collectionViews.allElementsBoundByIndex.filter { $0.frame.contains(CGPoint(x: f.midX, y: f.minY)) }
+            guard let list = lists.min(by: { $0.frame.height < $1.frame.height }) else { return (nil, window) }
+            return (list, list.frame)
+        }
         var nudges = 0
-        while element.exists, element.frame.minY < 170 || element.frame.maxY > h - 120, nudges < 4 {
-            let down = element.frame.minY < 170
-            let from = e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.45 : 0.6))
-            from.press(forDuration: 0.05, thenDragTo: e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.65 : 0.4)))
+        while element.exists, nudges < 5 {
+            let (list, b) = band()
+            let top = max(b.minY, 0) + (list == nil ? 170 : 60), bottom = min(b.maxY, window.maxY) - (list == nil ? 120 : 30)
+            let f = element.frame
+            guard f.minY < top || f.maxY > bottom else { break }
+            let down = f.minY < top
+            let on = list ?? e.app
+            on.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.35 : 0.65))
+                .press(forDuration: 0.05, thenDragTo: on.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.6 : 0.35)))
             nudges += 1
         }
         e.settled(element)
