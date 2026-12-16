@@ -406,7 +406,7 @@ func (b *Broker) removeMountDirs(rec *tiledelete.Record) []string {
 	for _, d := range []struct {
 		rel   string
 		depth int
-	}{{".xbin/resenc/" + scopeDataKey(rec.Tile), 1}, {".xbin/resenc/.deployments/" + es, 3}, {".xbin/resenc/.partitions/" + es, 4}} {
+	}{{".xbin/resenc/" + scopeDataKey(rec.Tile), 1}, {".xbin/resenc/" + deploymentsLevel + "/" + es, 3}, {".xbin/resenc/" + scopePartitionsKey(rec.Tile), 4}} {
 		l, err := tiledelete.RemoveEmptyDirs(b.Reg.Root, d.rel, d.depth)
 		if err != nil {
 			slog.Warn("tile wipe: its views' directories couldn't be removed", "tile", rec.Tile, "dir", d.rel, "err", err)

@@ -91,7 +91,9 @@ func (b *Broker) archiveSources(rec *tiledelete.Record, part, user string) ([]ar
 		}
 		for _, dep := range b.heldDirs(heldPath(rec, "data/"+partitionsDir+"/"+tk)) {
 			add("tree", "partition/"+dep+"/records/", heldPath(rec, "data/"+partitionsDir+"/"+tk+"/"+dep+"/"+pk), "")
-			volumes("partition/"+dep+"/", ".partitions/"+es+"/"+dep+"/"+pk)
+			if ns, err := nsKeysFor(rec.Tile, dep, pk); err == nil {
+				volumes("partition/"+dep+"/", ns.NS)
+			}
 		}
 		add("tree", "term/", heldPath(rec, ".xbin/term-part/"+tk+"/"+pk), "")
 		add("tree", "agent-history/", heldPath(rec, path.Join(historyPartitionsRel, pk, tk)), "")
@@ -108,8 +110,10 @@ func (b *Broker) archiveSources(rec *tiledelete.Record, part, user string) ([]ar
 		volumes("data/", sk)
 		add("kv", "data/kv/", tiledelete.HoldRel(tiledelete.Dir, rec.ID)+"/kv.db", "kv:")
 		add("tree", "data/plain/", heldPath(rec, "data/resources/"+sk), "")
-		for _, dep := range b.heldDirs(heldPath(rec, "data/resources-enc/.deployments/"+es)) {
-			volumes("deployments/"+dep+"/", ".deployments/"+es+"/"+dep)
+		for _, dep := range b.heldDirs(heldPath(rec, "data/resources-enc/"+deploymentsLevel+"/"+es)) {
+			if ns, err := scopeKeys(rec.Tile, dep); err == nil {
+				volumes("deployments/"+dep+"/", ns.NS)
+			}
 		}
 	}
 	add("file", "deployments/record.json", heldPath(rec, "data/deployments/"+tk+".json"), "")
@@ -403,7 +407,7 @@ func (b *Broker) kvHeld(tw *tar.Writer, s archiveSource, scope string, now time.
 	return db.View(func(tx *bolt.Tx) error {
 		return tx.ForEach(func(name []byte, bk *bolt.Bucket) error {
 			bucket := string(name)
-			res, ok := strings.CutPrefix(bucket, "res:"+scope+"/")
+			res, ok := strings.CutPrefix(bucket, resTarget{Scope: scope}.String()) // res:<scope>/<resource>
 			if !ok {
 				return nil
 			}
