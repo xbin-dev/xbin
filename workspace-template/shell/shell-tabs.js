@@ -7,9 +7,11 @@
  * mark). Drag a tab to reorder it, or into a sidebar folder to park it;
  * double-click to rename; right-click for its menu — Rename…, Add heading /
  * Add text (D192, shell-blocks.js), the screen's Layout (Canvas · Fixed
- * width · Document · Tiled, D187/D193, modes.js), Close. An org screen's
- * name and mode are its org admins' (meta-only PUT /screens/org, never a
- * revision).
+ * width · Document · Tiled, D187/D193, modes.js, and Mobile copy: a new
+ * mobile screen of the xbin app's with this screen's tiles, D348), Emoji…
+ * (the screen's own, shown before its name here and in the sidebar, D348),
+ * Close. An org screen's name, emoji and mode are its org admins'
+ * (meta-only PUT /screens/org, never a revision).
  * Extracted from bx-shell, which is at its size budget: bx-shell renders
  * tabStrip(this) and calls revealActiveTab(this) after each update; the
  * state (_screens, _orgScreens, _tabOrder, _hiddenOrg, _active) stays there.
@@ -18,7 +20,8 @@ import { html, nothing } from 'lit';
 import { worstStatus, statusIcon } from './shell-kit.js';
 import { addItems } from './blocks.js';
 import { addBlock } from './shell-blocks.js';
-import { MODES, MODE_INFO, screenMode } from './modes.js';
+import { MODES, MODE_INFO, screenMode, screenIcon } from './modes.js';
+import { closeMobile, mobileCopy } from './shell-mobile.js';
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -132,14 +135,50 @@ function moveScreen(s, dragId, beforeId) {
 
 // layoutItems(s, screen, kind): the menu's Layout lines for one screen —
 // Canvas · Fixed width · Document · Tiled, the current one checked;
-// disabled on an org screen for those who may not rename it.
+// disabled on an org screen for those who may not rename it — and Mobile
+// copy (D348): a NEW mobile screen of the person's from this one's tiles,
+// in reading order (mobile-order.js); this screen stays as it is.
 export function layoutItems(s, sc, kind) {
   if (!sc) return [];
   const may = kind !== 'org' || orgMeta(s, sc), cur = screenMode(sc);
   const hint = may ? '' : 'org admins';
   return [{ kind: 'header', label: 'Layout' }, ...MODES.map((m) => ({ ...MODE_INFO[m], checked: cur === m, disabled: !may, hint,
-    action: () => setScreenMode(s, sc.id, m) }))];
+    action: () => setScreenMode(s, sc.id, m) })), { kind: 'sep' },
+  { icon: 'device', label: 'Mobile copy', hint: 'new mobile screen', title: 'a new mobile screen for the xbin app with this screen\'s tiles, in reading order; this screen stays as it is',
+    action: () => mobileCopy(s, sc.id) }];
 }
+
+// Emoji… (D348): one emoji for the screen, or none — a personal screen's in
+// the layout, an org screen's meta-only for its org admins. bx-dialog asks;
+// a value that isn't one emoji (modes.js screenIcon) asks again with why.
+export function iconDialog(s, id, value = null, error = '') {
+  const os = (s._orgScreens ?? []).find((x) => x.id === id), sc = os ?? s._screens.find((x) => x.id === id);
+  if (!sc || (os && !orgMeta(s, os))) return;
+  s._iconEdit = { id, spec: { title: `Emoji for ${sc.name}`, error,
+    message: 'One emoji, shown before the screen\'s name in the tabs and the sidebar. Empty: none. (Your system\'s emoji picker: Win + . or Ctrl + Cmd + Space.)',
+    fields: [{ name: 'icon', label: 'Emoji', value: value ?? screenIcon(sc), placeholder: 'none' }],
+    buttons: [{ label: 'Cancel', value: null }, { label: 'Save', value: 'save', primary: true }] } };
+  s.requestUpdate();
+}
+async function onIconDialog(s, { button, values }) {
+  const e = s._iconEdit;
+  s._iconEdit = null;
+  s.requestUpdate();
+  if (!e || button !== 'save') return;
+  const v = String(values.icon ?? '').trim();
+  if (v && !screenIcon({ icon: v })) { iconDialog(s, e.id, v, 'That is not one emoji.'); return; }
+  const os = (s._orgScreens ?? []).find((x) => x.id === e.id);
+  if (os) { await orgPut(s, os, { icon: v }, 'emoji'); return; } // "" clears
+  s._screens = s._screens.map((x) => {
+    if (x.id !== e.id) return x;
+    const n = { ...x };
+    if (v) n.icon = v; else delete n.icon;
+    return n;
+  });
+  s._save();
+}
+export const iconDialogTpl = (s) => (s._iconEdit ? html`<bx-dialog open .spec=${s._iconEdit.spec}
+  @bx-dialog-resolve=${(ev) => onIconDialog(s, ev.detail)}></bx-dialog>` : nothing);
 
 // The tab's menu (right-click): Rename…, Add heading / Add text (onto that
 // screen, which becomes the active one), Layout, Close / Hide.
@@ -152,6 +191,8 @@ function tabMenu(s, e, kind, sc) {
   const items = [
     { icon: 'pencil', label: 'Rename…', disabled: kind === 'org' && !orgMeta(s, sc), hint: kind === 'org' && !orgMeta(s, sc) ? 'org admins' : '',
       action: () => renameScreen(s, sc.id) },
+    { icon: 'tag', label: 'Emoji…', disabled: kind === 'org' && !orgMeta(s, sc), hint: kind === 'org' && !orgMeta(s, sc) ? 'org admins' : screenIcon(sc),
+      action: () => iconDialog(s, sc.id) },
     ...add, { kind: 'sep' }, ...layoutItems(s, sc, kind), { kind: 'sep' },
     kind === 'org'
       ? { icon: 'eye-slash', label: 'Hide from my tabs', disabled: !many, action: () => hideOrgTab(s, sc.id) }
@@ -184,15 +225,15 @@ export function tabStrip(s) {
     ${tabs.map(({ kind, s: sc }) => {
       const tst = worstStatus(s._status, (sc.tiles ?? []).map((t) => t.path));
       const draft = kind === 'org' ? s._orgDrafts?.[sc.id] : null;
-      const mode = screenMode(sc), mi = MODE_INFO[mode];
+      const mode = screenMode(sc), mi = MODE_INFO[mode], emoji = screenIcon(sc);
       const title = tst ? `${sc.name} — a tile here needs attention (${tst})`
         : kind === 'org'
           ? `org screen — shared with ${sc.org}${sc.canEdit ? ' (edit layout to change it for everyone)' : ' (read-only for you)'}${orgMeta(s, sc) ? ' · double-click to rename' : ' · managed by org admins'} · drag to reorder · close hides it for you · right-click for its layout`
           : 'drag to reorder · drag into a sidebar folder to park · double-click to rename · right-click for its layout';
       return html`
-      <div class="tab ${sc.id === s._active ? 'on' : ''} ${tst ? 'st-' + tst : ''} ${kind === 'org' ? 'org' : ''}" draggable="true"
-           role="tab" aria-selected=${sc.id === s._active ? 'true' : 'false'} data-screen=${sc.id}
-           @click=${() => { s._active = sc.id; s._save(); }}
+      <div class="tab ${sc.id === s._active && !s._mobileOpen ? 'on' : ''} ${tst ? 'st-' + tst : ''} ${kind === 'org' ? 'org' : ''}" draggable="true"
+           role="tab" aria-selected=${sc.id === s._active && !s._mobileOpen ? 'true' : 'false'} data-screen=${sc.id}
+           @click=${() => { s._active = sc.id; closeMobile(s); s._save(); }}
            @dblclick=${() => renameScreen(s, sc.id)}
            @contextmenu=${(e) => tabMenu(s, e, kind, sc)}
            @dragstart=${(e) => { e.dataTransfer.setData('application/bx-screen', sc.id);
@@ -201,7 +242,8 @@ export function tabStrip(s) {
            @dragover=${(e) => { if (e.dataTransfer.types.includes('application/bx-screen')) e.preventDefault(); }}
            @drop=${(e) => { e.preventDefault(); const d = e.dataTransfer.getData('application/bx-screen'); if (d) moveScreen(s, d, sc.id); }}
            title=${title}>
-        ${mode !== 'canvas' ? html`<bx-icon class="mode" name=${mi.icon} label="${mi.label} layout" title="${mi.label} layout"></bx-icon>` : nothing}
+        ${emoji ? html`<span class="emo" title=${mode !== 'canvas' ? `${mi.label} layout` : ''}>${emoji}</span>`
+          : mode !== 'canvas' ? html`<bx-icon class="mode" name=${mi.icon} label="${mi.label} layout" title="${mi.label} layout"></bx-icon>` : nothing}
         <span>${sc.name}</span>
         ${kind === 'org' ? html`<span class="ob">${sc.org}</span>` : nothing}
         ${kind === 'org' && !sc.canEdit ? html`<bx-icon class="ro" name="lock" label="read-only for you" title="read-only for you"></bx-icon>` : nothing}
@@ -214,5 +256,5 @@ export function tabStrip(s) {
     })}
     <div class="tab add" role="button" tabindex="0" aria-label="new screen" @click=${() => addScreen(s)}
          @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); addScreen(s); } }} title="new screen"><bx-icon name="plus"></bx-icon></div>
-  </div>`;
+  </div>${iconDialogTpl(s)}`;
 }

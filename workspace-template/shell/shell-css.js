@@ -148,6 +148,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
       color: var(--bx-muted, #A3A6B6); border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     }
     .tab .ro, .tab .mode { display: inline-flex; color: var(--bx-muted, #A3A6B6); }
+    .tab .emo { display: inline-flex; line-height: 1; } /* the screen's own emoji (D348) */
     /* the strip in the top bar (D187, wider than 820px): the bar's middle,
        scrolled sideways (the wheel too) when the tabs don't fit; the chips
        keep their room */
@@ -397,6 +398,10 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .side-handle:hover::after { left: 2px; width: 2px; background: var(--bx-border-strong, #666A7E); }
 
     main { flex: 1; min-width: 0; overflow: auto; padding: 14px; }
+    /* the mobile screen editor in place of the canvas (D348, shell-mobile.js) */
+    main.medit { display: flex; padding: 0; overflow: hidden; }
+    main.medit bx-mobile-screen { flex: 1 1 auto; min-width: 0; }
+    main.medit .medit-wait { padding: 14px; color: var(--bx-muted, #A3A6B6); }
     .grants { margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
 
     /* ======================= mobile layout (≤ 820px) ======================= */
@@ -872,6 +877,13 @@ export const sideCss = [scrollCss, baseCss, css`
       color: var(--bx-muted, #A3A6B6);
     }
     .group .n { font-weight: 400; color: var(--bx-subtle, #8E91A2); font-variant-numeric: tabular-nums; }
+    /* a screen's own emoji in a row (D348): the glyph's box, the person's content as typed */
+    .item.screen .emo { display: inline-flex; justify-content: center; width: 16px; line-height: 16px; }
+    /* the mobile screens group (D348): the first in the tree, its + always shown */
+    .group.owner.mobile { border-top: 0; margin-top: 0; }
+    .group.owner.mobile .gl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .group.owner.mobile .pen.new { opacity: 1; }
+    .item.screen.mobile.none { color: var(--bx-subtle, #8E91A2); }
     @media (max-width: 820px) {
       /* rows: tap-sized, long-press opens the tile menu (no callout/selection) */
       .item { min-height: 40px; -webkit-touch-callout: none; user-select: none; }

@@ -628,6 +628,9 @@ load();
   files your entries import, never bundled); a computed `import()` isn't in
   it — list its targets in `"mobile": {"files": [...]}`. `bx lint --native`
   reports the pack ([native.md §Mobile screens, §Packs](/docs/native.md)).
+  See your card as the app draws it: `/c/<tile>/?native=1&preview=1&card=2x3`
+  (span × rows), or put the tile on a mobile screen in the shell (sidebar →
+  Mobile screens) — its editor shows it live, at every size you set.
 - **Fallback**: a load error, no tree in 5 s, a throwing first render or
   anything an older app lacks shows the web page instead — keep
   `index.html` working and check both.
