@@ -1196,10 +1196,10 @@ effort, whatever it advertises — are shown on the `[ready]` line
 start with `--model sonnet` / `--option effort=high`, or change it mid-session
 with `bx agent set <id> model sonnet` (applies to the next turn).
 `XBIN_AGENT_PROVIDER` sets the default provider; without it `bx agent run`
-starts the one xbind says a start that names none opens on — your saved
-default coding agent, else xbin Agent where it can run, else the first the
-tile offers (GET /agent/providers' `default`, D342; `claude` from an xbind
-older than that). A session's
+names none and xbind starts the one a start that names none opens on —
+your saved default coding agent, else xbin Agent where it can run, else
+the first the tile offers (GET /agent/providers' `default`, D342; it was
+`claude` before). A session's
 transcript outlives it: once it took a prompt and ended (or the daemon
 stopped), `bx agent history` lists it — `resumable` when the agent can reopen
 its own session, else `read-only` — and `bx agent resume <past-id>

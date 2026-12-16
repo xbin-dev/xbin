@@ -3,9 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -126,30 +123,5 @@ func TestAgentRendererPlan(t *testing.T) {
 	}
 	if !r.plan["p1"] {
 		t.Fatal("the plan pid is not marked (the 's' key must not answer it)")
-	}
-}
-
-// covers D342 — `bx agent run` with no provider starts the one xbind says
-// a start that names none opens on; claude from an xbind that says none.
-func TestAgentDefault(t *testing.T) {
-	answer := `[{"id":"xbin"},{"id":"claude"}]`
-	var asked string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked = r.URL.String()
-		_, _ = io.WriteString(w, answer)
-	}))
-	defer srv.Close()
-	t.Setenv("XBIN_URL", srv.URL)
-	t.Setenv("XBIN_TOKEN", "t")
-	if got := agentDefault("apps/my tile"); got != "claude" || asked != "/api/xbin/agent/providers?cwd=apps%2Fmy+tile" {
-		t.Errorf("an xbind that says none: %q (asked %s)", got, asked)
-	}
-	answer = `[{"id":"xbin","default":true},{"id":"claude"}]`
-	if got := agentDefault("apps/x"); got != "xbin" {
-		t.Errorf("the default: %q", got)
-	}
-	answer = `{"error":"nope"}`
-	if got := agentDefault("apps/x"); got != "claude" {
-		t.Errorf("an answer that isn't a listing: %q", got)
 	}
 }
