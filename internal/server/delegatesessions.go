@@ -519,7 +519,11 @@ func (s *Server) startDefaults(p auth.Principal, tile string) startDefaultsView 
 	provs := agent.Providers()
 	llm := startLLMOf(s, p, tile, provs)
 	for _, prov := range provs {
-		if err := pol.SessionAllows(sub, prov.ID); err != nil {
+		err := pol.SessionAllows(sub, prov.ID)
+		if why := s.connectorOnlyWhyNot(p, tile, prov); err == nil && why != "" { // xbin Agent, where the connector can't serve the person (D342)
+			err = errors.New(why)
+		}
+		if err != nil {
 			if out.Why == "" {
 				out.Why = err.Error()
 			}
@@ -655,29 +659,36 @@ func noSignIn(row *term.ProviderLLM) bool {
 // catalog's (D300): OpenCode first. It runs whatever model the connector
 // offers as that model — its config set up by xbin, the connector's models
 // listed — where Codex and Claude Code are shaped for their makers' own.
+// (xbin Agent, which runs on nothing else, comes before all of these:
+// defaultHarness's step 2.)
 var connectorFirst = []string{"opencode"}
 
 // defaultHarness is the coding agent a start by a person's agent opens on
-// when it names none (D300), from hs — the harnesses the tile's rules allow
-// (SessionAllows), in the catalog's order — and llm, what a session of each
-// would run on (nil: sessions get nothing of the connector):
+// when it names none (D300, D342), from hs — the harnesses the tile's rules
+// allow (SessionAllows) and that can start there (an xbin Agent the
+// connector can't serve the person isn't among them), in the catalog's
+// order — and llm, what a session of each would run on (nil: sessions get
+// nothing of the connector):
 //
 //  1. one the person's preference lets start unasked (!NeedsTicket): their
 //     saved choice;
-//  2. else the first that would run on the person's own sign-in: its home's
+//  2. else xbin Agent (D342): wherever it is among hs it can start — its
+//     program is there and the connector serves the person on the tile;
+//  3. else the first that would run on the person's own sign-in: its home's
 //     login as an agent session last saw it there (SignIn "own" — never
 //     where a rule gives the harness the connector: startSignIn says
 //     "connector" then, and a forced row, which the connector alone may
 //     serve, is never theirs), or a saved sign-in the start's approval
 //     offers (SignInOffered);
-//  3. else the first the workspace's connector serves (NoSignIn: Use
+//  4. else the first the workspace's connector serves (NoSignIn: Use
 //     "connector" or "own-first"), in connectorFirst's order, then the
 //     catalog's;
-//  4. else the first allowed — it may need a sign-in, which its approval
+//  5. else the first allowed — it may need a sign-in, which its approval
 //     or its session asks for.
 //
 // The person's choice remembered for the tile and their preference for the
 // sessions their agent starts win over all of it (startDefaults, startPick).
+// Where xbin Agent can't start, the pick is what it was before D342.
 func defaultHarness(hs []startHarness, llm map[string]*term.ProviderLLM) string {
 	if len(hs) == 0 {
 		return ""
@@ -686,6 +697,9 @@ func defaultHarness(hs []startHarness, llm map[string]*term.ProviderLLM) string 
 		if !h.NeedsTicket {
 			return h.ID
 		}
+	}
+	if slices.ContainsFunc(hs, func(h startHarness) bool { return h.ID == sdkacp.XbinAgentID }) {
+		return sdkacp.XbinAgentID
 	}
 	for _, h := range hs {
 		if row := llm[h.ID]; (h.SignIn == "own" || h.SignInOffered) && (row == nil || !row.Forced) {

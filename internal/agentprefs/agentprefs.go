@@ -473,6 +473,9 @@ func (s *Store) check(p *Prefs) error {
 		default:
 			return fmt.Errorf(`harnesses.%s.credentials: "own" or "connector", not %q`, id, h.Credentials)
 		}
+		if known && prov.ConnectorOnly && h.Credentials == agentpolicy.CredentialsOwn { // xbin Agent (D342)
+			return fmt.Errorf("harnesses.%s.credentials: %s has no sign-in of its own: it runs on the workspace's LLM connector", id, prov.Name)
+		}
 		if len(h.Options) > maxOptions {
 			return fmt.Errorf("harnesses.%s.options: at most %d", id, maxOptions)
 		}

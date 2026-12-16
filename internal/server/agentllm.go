@@ -37,6 +37,9 @@ type providerRow struct {
 	// it offered to them (agent/prefs harnesses.<id>.hidden, D340).
 	// Presentation only: a start that names it still works.
 	Hidden bool `json:"hidden,omitempty"`
+	// Default: the coding agent a start that names none opens on, for the
+	// caller here (defaultProvider, D342) — one row at most.
+	Default bool `json:"default,omitempty"`
 }
 
 // withHarnessFacts is rows with each one's version and, for a person in

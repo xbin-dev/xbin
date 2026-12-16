@@ -33,7 +33,8 @@
 //
 // Files: rpc.go the codec (Conn, Decoder, Encode); types.go the protocol
 // subset; event.go the events; permissions.go the pending requests and
-// their session rules; providers.go the catalog of known adapters;
+// their session rules; providers.go the catalog of known adapters (and
+// of xbin Agent, whose program is the host's own: Catalog, Providers);
 // attachments.go a prompt's files; config.go what a session and a client
 // are set up with; client.go, handshake.go, updates.go, status.go,
 // prompt.go, elicit.go, toolmeta.go, commands.go the client itself;

@@ -41,44 +41,10 @@ func (r *Runner) build(c *registry.Component) (string, error) {
 				return "", &BuildError{Output: c.Path + ": this xbin install has no build of this system component, and it is never compiled on the host"}
 			}
 		}
-		entry := goEntry(c.Manifest)
 		out := filepath.Join(r.Root, ".xbin", "build", util.CompKey(c.Path), "bin")
-		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		if err := r.compileGo(c, out, true); err != nil {
 			return "", err
 		}
-		if r.Isolate {
-			// in a sandbox, never as xbind (D78, build.go); fully static
-			// (CGO_ENABLED=0) so the backend runs on any sandbox rootfs,
-			// independent of the base image's glibc (plans/isolation-impl.md)
-			if err := r.buildConfined(c, entry, out); err != nil {
-				return "", err
-			}
-			r.builtGo(c)
-			return out, nil
-		}
-		// the build's own workspace here too (D166): the same module graph
-		// as under isolation, whatever the root go.work says
-		gowork, work := "off", (*deps.Work)(nil)
-		if w, ok := r.buildWork(c, entry, "", nil); ok {
-			gocache, _ := goCaches(r.Root, c.Path)
-			gw, err := writeBuildWork(filepath.Join(filepath.Dir(gocache), "work"), w.GoWork, r.Root)
-			if err != nil {
-				return "", err
-			}
-			gowork, work = gw, &w
-		}
-		cmd := exec.Command("go", "build", "-o", out, entry) // exec-ok: isolation off — no sandbox exists; backends run as xbind too
-		cmd.Dir = c.Dir
-		cmd.Env = append(os.Environ(),
-			"GOCACHE="+filepath.Join(r.Root, ".xbin", "cache", "go-build"),
-			"GOWORK="+gowork,
-		)
-		outp := &buildOut{max: buildOutputMax} // one writer: one pipe for both streams, as CombinedOutput
-		cmd.Stdout, cmd.Stderr = outp, outp
-		if err := cmd.Run(); err != nil {
-			return "", &BuildError{Output: withHint(string(outp.b), work)}
-		}
-		r.GoVersions.Built(c.Path)
 		return out, nil
 	case "node", "python":
 		entry := interpEntry(c.Manifest)
@@ -90,6 +56,72 @@ func (r *Runner) build(c *registry.Component) (string, error) {
 	default:
 		return "", fmt.Errorf("unknown runtime %q", c.Manifest.Runtime)
 	}
+}
+
+// compileGo compiles c's Go backend to out: in a sandbox under isolation,
+// as xbind with isolation off. tell: a backend the runner starts — the D166
+// upgrade check hears of it (as before: a sealed one too, with isolation
+// off).
+func (r *Runner) compileGo(c *registry.Component, out string, tell bool) error {
+	entry := goEntry(c.Manifest)
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		return err
+	}
+	if r.Isolate {
+		// in a sandbox, never as xbind (D78, build.go); fully static
+		// (CGO_ENABLED=0) so the backend runs on any sandbox rootfs,
+		// independent of the base image's glibc (plans/isolation-impl.md)
+		if err := r.buildConfined(c, entry, out); err != nil {
+			return err
+		}
+		if tell {
+			r.builtGo(c)
+		}
+		return nil
+	}
+	// the build's own workspace here too (D166): the same module graph
+	// as under isolation, whatever the root go.work says
+	gowork, work := "off", (*deps.Work)(nil)
+	if w, ok := r.buildWork(c, entry, "", nil); ok {
+		gocache, _ := goCaches(r.Root, c.Path)
+		gw, err := writeBuildWork(filepath.Join(filepath.Dir(gocache), "work"), w.GoWork, r.Root)
+		if err != nil {
+			return err
+		}
+		gowork, work = gw, &w
+	}
+	cmd := exec.Command("go", "build", "-o", out, entry) // exec-ok: isolation off — no sandbox exists; backends run as xbind too
+	cmd.Dir = c.Dir
+	cmd.Env = append(os.Environ(),
+		"GOCACHE="+filepath.Join(r.Root, ".xbin", "cache", "go-build"),
+		"GOWORK="+gowork,
+	)
+	outp := &buildOut{max: buildOutputMax} // one writer: one pipe for both streams, as CombinedOutput
+	cmd.Stdout, cmd.Stderr = outp, outp
+	if err := cmd.Run(); err != nil {
+		return &BuildError{Output: withHint(string(outp.b), work)}
+	}
+	if tell {
+		r.GoVersions.Built(c.Path)
+	}
+	return nil
+}
+
+// CompileSealed compiles sealed component c's Go backend to out for a
+// program xbind runs from it outside the runner — xbin Agent (D342): the
+// workspace agent's backend, started in tile mode by a tile's agent
+// session — exactly as a development xbind compiles the backend itself
+// (SealedCompile): in a throwaway sandbox under isolation (D78), as xbind
+// with isolation off. An xbind that compiles no sealed component refuses:
+// a release runs the build it ships.
+func (r *Runner) CompileSealed(c *registry.Component, out string) error {
+	switch {
+	case c == nil || !c.Sealed || c.Manifest.Runtime != "go":
+		return errors.New("not a sealed component with a Go backend")
+	case !r.SealedCompile:
+		return &BuildError{Output: c.Path + ": this xbin install has no build of this system component, and it is never compiled on the host"}
+	}
+	return r.compileGo(c, out, false)
 }
 
 // builtGo tells the D166 upgrade check of a tile's Go build; never of a

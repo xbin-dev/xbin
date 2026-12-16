@@ -26,7 +26,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -565,6 +564,9 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	}
 	agentEnv = append(agentEnv, door.env...) // what it needs to start xbind's MCP server (agentdoor.go)
 	spawn := func(ctx context.Context, cfg agent.Config) (*agent.Process, error) {
+		if err := s.waitProgram(ctx, m, prov, o.program); err != nil { // xbin Agent's: a development build, said (agentprog.go)
+			return nil, err
+		}
 		llm, err := m.llmSpawn(o, prov, cfg.Env) // the connector's environment, settled by the host (llmhook.go)
 		if err != nil {
 			return nil, err
@@ -582,7 +584,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		cfgProv.SessionMeta = reach.SessionMeta
 	}
 	cfg := agent.Config{Provider: cfgProv, Mode: mode, Options: options, ResumeID: resumeID, Cwd: start, Dirs: reach.Dirs, Env: agentEnv,
-		Argv: append(slices.Clip(prov.Argv), reach.Args...), Spawn: spawn,
+		Argv: o.program.argvFor(prov, reach.Args), Spawn: spawn,
 		Perms: st.perms, Version: Version, Log: st.logf, Meta: map[string]string{"tile": o.onTile(rel)},
 		// a session a person's workspace agent opened: its mode is the one
 		// its person approved, and no option may move it (an agent's config

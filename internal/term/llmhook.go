@@ -57,6 +57,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sandbox/relay"
+	"github.com/xbin-dev/xbin/internal/xbinagent"
 	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
 
@@ -141,17 +142,23 @@ type LLMHook struct {
 	// (llmDoorPort) and reaches the connector there. nil ⇒ such a session
 	// gets no connector.
 	LLMDoor func() string
+	// XbinProgram is the program of xbin Agent, the coding agent that runs
+	// on the connector alone (D342, agentprog.go): bound beside bx into
+	// every agent session's sandbox, run by an xbin session. nil ⇒ none:
+	// xbin Agent is unavailable.
+	XbinProgram *xbinagent.Program
 
 	llmSeen llmLogins // which providers each home was last found signed in to
 }
 
 // llmOpts is a new session's share (openOpts).
 type llmOpts struct {
-	llm       *llmSession // the session's hold on the connector (llmArm); nil = none
-	llmChoice string      // an agent session's own choice of who serves it ("" | connector | own)
-	noLLM     bool        // a person whose terminals hold no tile API token (D17): no LLM key in one either
-	signin    signinPlan  // an agent session's saved sign-in, as decided (signin.go, D230)
-	sub       *subOpen    // a sub-agent's start (subagent.go, D345): its sign-in was decided by subsignin.go
+	llm       *llmSession    // the session's hold on the connector (llmArm); nil = none
+	llmChoice string         // an agent session's own choice of who serves it ("" | connector | own)
+	noLLM     bool           // a person whose terminals hold no tile API token (D17): no LLM key in one either
+	signin    signinPlan     // an agent session's saved sign-in, as decided (signin.go, D230)
+	program   sessionProgram // xbin Agent's program for an agent session, which runs on the connector alone (agentprog.go)
+	sub       *subOpen       // a sub-agent's start (subagent.go, D345): its sign-in was decided by subsignin.go
 }
 
 // llmKeyShape is an LLM key as it shows in text (internal/llm's KeyPrefix).
@@ -179,6 +186,7 @@ type llmSession struct {
 	rule   string // agents: what the host settles — connector | own | own-first
 	forced bool   // agents: the connector alone may serve (CredentialRule.Forced): everything fails closed
 	why    string // …and the rule that says so, for a person to read
+	only   string // …or the provider's name, when it runs on nothing else (Provider.ConnectorOnly)
 	door   bool   // reached through the LLM-only door (a session with no network), not under XBIN_URL
 	token  string
 	revoke func()
@@ -281,14 +289,23 @@ func (m *Manager) llmReach(o openOpts) bool { return !m.Isolate || o.netHost || 
 
 // credentialRule is who serves a new agent session that states choice —
 // the one place sessions ask the agents policy.
+// A provider that runs on the connector and nothing else
+// (Provider.ConnectorOnly: xbin Agent, D342) is the connector's alone,
+// whatever anyone chose: everything fails closed for it.
 func (m *Manager) credentialRule(o openOpts, rel, harness, choice string) CredentialRule {
-	if m.Credentials != nil {
-		return m.Credentials(o.userID, rel, harness, choice)
+	var cr CredentialRule
+	switch {
+	case m.Credentials != nil:
+		cr = m.Credentials(o.userID, rel, harness, choice)
+	case choice == sdkacp.UseOwn || choice == sdkacp.UseConnector:
+		cr = CredentialRule{Use: choice}
+	default:
+		cr = CredentialRule{Use: sdkacp.UseOwnFirst}
 	}
-	if choice == sdkacp.UseOwn || choice == sdkacp.UseConnector {
-		return CredentialRule{Use: choice}
+	if p, ok := agent.Lookup(harness); ok && p.ConnectorOnly {
+		cr.Use, cr.Forced = sdkacp.UseConnector, true
 	}
-	return CredentialRule{Use: sdkacp.UseOwnFirst}
+	return cr
 }
 
 // rule is what the agent host is told to settle.
@@ -338,7 +355,10 @@ func (e llmOnlyErr) Error() string   { return string(e) }
 func (e llmOnlyErr) Is(t error) bool { return t == ErrForbidden }
 func (l *llmSession) errOnly(what string) error {
 	lead := "This workspace runs coding agents on its LLM connector only"
-	if l.why != "" {
+	switch {
+	case l.only != "":
+		lead = l.only + " runs on the workspace's LLM connector only"
+	case l.why != "":
 		lead = l.why + ", so a coding agent here runs on the workspace's LLM connector only"
 	}
 	return llmOnlyErr(lead + " — and " + what)
@@ -352,6 +372,9 @@ func (l *llmSession) errOnly(what string) error {
 // sign-in or the connector can't serve it (403: the rule stands, the
 // session doesn't open). The int is the refusal's HTTP status.
 func (m *Manager) llmGate(o *openOpts, rel string, prov agent.Provider, choice string, options map[string]string) (int, error) {
+	if code, err := m.connectorOnlyGate(*o, rel, prov, choice); err != nil { // xbin Agent: the connector serves it, or it doesn't start (agentprog.go)
+		return code, err
+	}
 	switch choice {
 	case "", sdkacp.UseOwn, sdkacp.UseConnector:
 	default:
@@ -406,6 +429,9 @@ func (m *Manager) llmGate(o *openOpts, rel string, prov agent.Provider, choice s
 // the connector may serve and can't have it: it doesn't start (the caller
 // revokes the token).
 func (m *Manager) llmArm(o *openOpts, rel string, prov *agent.Provider, revokeTok func()) (func(), error) {
+	if prov != nil {
+		o.program = m.agentProgram(*prov) // xbin Agent's program, bound beside bx (agentprog.go)
+	}
 	if rel == "" || o.purpose != "" {
 		return revokeTok, nil
 	}
@@ -413,6 +439,9 @@ func (m *Manager) llmArm(o *openOpts, rel string, prov *agent.Provider, revokeTo
 	if prov != nil {
 		cr := m.credentialRule(*o, rel, prov.ID, o.llmChoice)
 		l.rule, l.forced, l.why = cr.rule(), cr.Forced, cr.Reason
+		if prov.ConnectorOnly {
+			l.only = prov.Name
+		}
 	}
 	none := func(what string) (func(), error) { // the session gets nothing of the connector
 		if l.forced {

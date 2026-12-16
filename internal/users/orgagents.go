@@ -280,3 +280,43 @@ func (s *Store) OrgAgentLayers(org string) []agentpolicy.Layer {
 	}
 	return layers
 }
+
+// withNewHarnesses reads the stored agent rules — the workspace's bounds,
+// every org's own rules and pin — with each coding agent xbind's catalog
+// didn't have when they were stored allowed by their harness lists
+// (agentpolicy's WithNewHarnesses; seen: the catalog then, users.json's
+// agentCatalog, nil before the store kept it: LegacyHarnesses). In memory
+// every list then knows the catalog as it is now, and so does every list
+// written after: the store's next write records it (persistLocked) — read
+// again before that write, the same lists come out — and from then on a
+// list that leaves a coding agent out is an admin's choice. Called at
+// load, before anything reads the rules.
+func (s *Store) withNewHarnesses(seen []string) {
+	for _, o := range s.orgs {
+		for _, r := range []*agentpolicy.Rules{o.Agents, o.AgentsPin} {
+			if r != nil {
+				*r = r.WithNewHarnesses(seen)
+			}
+		}
+	}
+	s.agents.Rules = s.agents.Rules.WithNewHarnesses(seen)
+}
+
+// harnessListed reports a harness list stored anywhere: the store then
+// records which coding agents the catalog had (agentCatalog).
+func (s *Store) harnessListed() bool {
+	if _, ok := s.agents.Harnesses.List(); ok {
+		return true
+	}
+	for _, o := range s.orgs {
+		for _, r := range []*agentpolicy.Rules{o.Agents, o.AgentsPin} {
+			if r == nil {
+				continue
+			}
+			if _, ok := r.Harnesses.List(); ok {
+				return true
+			}
+		}
+	}
+	return false
+}

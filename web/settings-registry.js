@@ -34,7 +34,7 @@
 const own = () => import('/vendor/settings-sections.js');
 
 export const SECTIONS = [
-  { id: 'coding-agents', group: 'you', order: 40, title: 'Coding agents', terms: 'coding agent harness claude codex gemini opencode default model mode hidden shown sign in',
+  { id: 'coding-agents', group: 'you', order: 40, title: 'Coding agents', terms: 'coding agent harness xbin agent claude codex gemini opencode default model mode hidden shown sign in',
     about: 'Which coding agents you are offered, which one starts by default, what each starts with, and its saved sign-ins.',
     when: (ctx) => ctx.me?.kind === 'user', load: () => import('/vendor/harness-prefs.js').then(() => document.createElement('bx-harness-prefs')) },
   { id: 'sign-ins', group: 'you', order: 50, title: 'Sign-ins', terms: 'coding agent sign in key token claude codex gemini opencode trust home',
@@ -43,7 +43,7 @@ export const SECTIONS = [
   { id: 'workspace-agent', group: 'you', order: 60, title: 'Workspace agent', terms: 'agent preferences start mode model web mcp',
     about: 'What your workspace agent may do without asking, and what the tile agents it starts run on.',
     when: (ctx) => own().then((m) => m.agentShown(ctx)), load: () => own().then((m) => m.agentEl()) },
-  { id: 'workspace-coding-agents', group: 'workspace', order: 50, admin: true, title: 'Coding agents', terms: 'coding agent harness version update auto-update latest release built in claude codex gemini opencode shown hold reload rebuild build turn save',
+  { id: 'workspace-coding-agents', group: 'workspace', order: 50, admin: true, title: 'Coding agents', terms: 'coding agent harness version update auto-update latest release built in xbin agent claude codex gemini opencode shown hold reload rebuild build turn save',
     about: "The coding agents' versions: auto-update, updates and going back, which ones people in this workspace are offered, and whether saves wait for an agent's turn.",
     badge: () => own().then((m) => m.harnessBadge()), load: () => import('/vendor/harness-admin.js').then(() => document.createElement('bx-harness-admin')) },
   { id: 'admin-console', group: 'workspace', order: 90, admin: true, title: 'Admin console',

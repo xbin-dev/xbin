@@ -114,7 +114,7 @@ func TestAgentPolicyAuthzMatrix(t *testing.T) {
 		t.Errorf("an unknown org: %d %s", code, body)
 	}
 	if code, body := fx.agents(ps["root"], "GET", "/agents/policy", "", nil); code != 200 || !strings.Contains(body, `"canSet":true`) ||
-		!strings.Contains(body, `"knownHarnesses":["claude","codex","gemini","opencode"]`) || !strings.Contains(body, `"credentials":"own-first"`) {
+		!strings.Contains(body, `"knownHarnesses":["xbin","claude","codex","gemini","opencode"]`) || !strings.Contains(body, `"credentials":"own-first"`) {
 		t.Errorf("an admin's view of the bounds: %s", body)
 	}
 	if _, body := fx.agents(ps["carol"], "GET", "/agents/policy", "", nil); !strings.Contains(body, `"canSet":false`) {

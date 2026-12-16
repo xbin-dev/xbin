@@ -263,8 +263,9 @@ export class BxAgent extends LitElement {
       if (!ps.length || this._provider || this.session) return;
       await agentPrefs().load();
       if (this._provider || this.session) return; // chosen meanwhile
-      const shown = splitHidden(ps).shown; // never a coding agent the person hid (D340), while another is offered
-      const p = shown.find((x) => x.id === agentPrefs().harness) || shown[0] || ps[0];
+      // xbind says which one a start that names none opens on (`default`, D342: the person's own, else
+      // xbin Agent where it can start, else the first the person hasn't hidden) — never decided here
+      const p = ps.find((x) => x.default) || ps[0];
       this._provider = p.id; this._mode = p.defaultMode || '';
     } catch { /* offline; the composer still shows */ }
   }

@@ -647,3 +647,28 @@ func TestHarnessClassRollback(t *testing.T) {
 		t.Fatalf("an older build's save: %+v", c)
 	}
 }
+
+// covers D342 — the coding agents of a manager's sandboxes are the CLIs an
+// image carries: never xbin Agent, whose program is xbind's own. It is not
+// in the catalog this template offers, its catalog entry is never used for
+// an advertised "xbin" (judged as any other id: by its command), and a
+// manager that predates advertisements offers the four.
+func TestHarnessCatalogNeverXbinAgent(t *testing.T) {
+	for _, p := range acp.Providers() {
+		if p.ID == "xbin" || p.HostProgram {
+			t.Fatalf("the template's catalog has %s", p.ID)
+		}
+	}
+	if validHarness(sbxHarness{ID: "xbin"}) {
+		t.Error("an advertised xbin with no command is valid")
+	}
+	if !validHarness(sbxHarness{ID: "xbin", Argv: []string{"my-xbin"}}) {
+		t.Error("an advertised xbin with a command of its own is judged as any id")
+	}
+	if p := harnessProvider("xbin", &sbxHarness{ID: "xbin", Argv: []string{"my-xbin"}}); p.HostProgram || p.ConnectorOnly || jsonOf(p.Argv) != `["my-xbin"]` {
+		t.Errorf("an advertised xbin took xbin Agent's entry: %+v", p)
+	}
+	if ids := bindingHarnesses(SandboxBinding{}); jsonOf(ids) != `["claude","codex","gemini","opencode"]` {
+		t.Errorf("a manager that predates advertisements: %v", ids)
+	}
+}
