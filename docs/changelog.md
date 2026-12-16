@@ -156,6 +156,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `ChatCtx.copyMessage`; `xbin.copy({text})` without `html` writes
   text/plain alone; the workspace agent's dock answers its page's
   `xbin.copy`.
+- Agent tab: **what you typed and did not send is kept.** The words in a
+  tile agent's message box are kept in the browser per session
+  (`/vendor/agent-draft.js`): another screen and back, a reload or a
+  restart of the browser no longer lose them (the shell unmounts the
+  windows of a screen that is not shown, and the box went with them).
+  Text only; files staged for a message are not kept.
 - chat kit: an agent card says `needs` and wears the needs-you mark while
   it waits for its person, and shows `peek` folded
   ([frontend-kit.md](/docs/frontend-kit.md)). Agent tab: an unnamed agent

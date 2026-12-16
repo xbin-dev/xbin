@@ -780,6 +780,38 @@ async function agentTab(browser) {
   check(plain.chip === '+1 −1' && plain.state === '' && bareErrors.length === 0, `the card's line says what it came to, and no state once it is done; no page errors (${plain.chip}; ${plain.state}; ${bareErrors.join(' | ')})`);
   await bare.close();
 
+  // ---- unsent words outlive the window (web/agent-draft.js): the shell unmounts the windows of a screen that is
+  // not shown, and the Agent tab's element with them — what was typed and not sent is in the box again on the way
+  // back, and after a reload; emptied (or sent), nothing is kept ----
+  const unsent = 'half a thought\nnot sent yet';
+  const tabOf = (f, id) => { for (let i = 0; i < f.tabs.length; i++) { const a = f.agent(i); if (a && a.sessionId === id) return a; } return null; };
+  const draftOf = (page, sid) => fr(page, TILE, (f, t, a) => new Function('f', 'id', `return (${a.tabOf})(f, id)`)(f, a.sid)?.draft ?? null, { tabOf: tabOf.toString(), sid });
+  const tabBack = (page, sid, label) => waitFor(page, (t, [src, id, fn]) => { const f = t.frameFor(src)?.testApi(); return !!f && !!new Function('f', 'id', `return (${fn})(f, id)`)(f, id); },
+    [TILE, sid, tabOf.toString()], { timeout: 15000, label });
+  const draftSid = await ag(A.page, (g) => g.sessionId);
+  await ag(A.page, (g, text) => g.setDraft(text), unsent);
+  await settle(A.page);
+  const keptDraft = (page, sid) => page.evaluate((k) => localStorage.getItem(k), 'xbin-agent-draft:s:' + sid);
+  check(!!draftSid && JSON.parse(await keptDraft(A.page, draftSid) || '{}').t === unsent, 'what is typed and not sent is kept in the browser under its session');
+  const here = await sh(A.page, (t) => t.activeScreen);
+  const other = await sh(A.page, (t) => t.addScreen()); // a new, empty screen is shown: the tile's window is unmounted
+  await waitFor(A.page, (t, src) => !t.frameFor(src), TILE, { timeout: 10000, label: 'the tile\'s window is gone with its screen' });
+  await sh(A.page, (t, id) => t.setScreen(id), here);
+  await openTile(A.page, TILE);
+  await fr(A.page, TILE, (f) => f.open('term'));
+  await tabBack(A.page, draftSid, 'the agent tab is back with its session');
+  check((await draftOf(A.page, draftSid)) === unsent, `back from another screen the unsent words are in the box again (${JSON.stringify(await draftOf(A.page, draftSid))})`);
+  await sh(A.page, (t, id) => t.closeScreen(id), other);
+  check(!(await sh(A.page, (t, id) => t.screens.some((x) => x.id === id), other)), 'the screen made for this is closed again');
+  await sh(A.page, (t) => t.flushSave());
+  await A.page.reload();
+  await openWindow(A.page);
+  await tabBack(A.page, draftSid, 'the agent tab is back after a reload');
+  check((await draftOf(A.page, draftSid)) === unsent, `after a reload the unsent words are in the box again (${JSON.stringify(await draftOf(A.page, draftSid))})`);
+  await fr(A.page, TILE, (f, t, a) => new Function('f', 'id', `return (${a.tabOf})(f, id)`)(f, a.sid)?.setDraft(''), { tabOf: tabOf.toString(), sid: draftSid });
+  await settle(A.page);
+  check((await keptDraft(A.page, draftSid)) === null, 'the box emptied, nothing is kept for the session');
+
   await settle(A.page);
   // tidy: close both browsers, then end the sessions opened here and drop the
   // window pref — it would restore this window over the tile in the next

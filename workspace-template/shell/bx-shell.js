@@ -70,7 +70,7 @@ import { framedTile } from './partition-mode.js';
 import { followAppearance } from './shell-appearance.js';
 import { alertsTpl, loadDismissals } from './shell-alerts.js'; // banners, dismissals (D188)
 import { followSettings, settingsChip, settingsLayer, shareToOrg, settingsTestApi } from './shell-settings.js'; // the settings window (xbind's) and the shell's sections in it (D341)
-import { tabStrip, revealActiveTab, addScreen, hideOrgTab, screenMode, setScreenMode, layoutItems, orgMeta } from './shell-tabs.js'; // the screen tabs, in the top bar (D187)
+import { tabStrip, revealActiveTab, addScreen, closeScreen, hideOrgTab, screenMode, setScreenMode, layoutItems, orgMeta } from './shell-tabs.js'; // the screen tabs, in the top bar (D187)
 import { writeRich } from '/vendor/copy-rich.js'; // a tile's selection copied with its HTML (D199)
 import { layoutFields } from './modes.js'; // a screen's mode and arrange travel with its copies (D193)
 import { tiledToggle, tiledMenu, tiledTestApi } from './shell-tiled.js'; // the Tiled mode's tree, from the shell's ends (D193)
@@ -1539,6 +1539,7 @@ export class BxShell extends LitElement {
       // Document mode (D187): the active screen's mode, its rows
       get screenMode() { return screenMode(s._screen); },
       addScreen(mode) { addScreen(s, mode); return s._active; }, // Tiled unless a mode is given (D205)
+      closeScreen: (id) => closeScreen(s, id), // as its tab's × does (an empty screen goes without a question)
       tileMenuItems: (path) => s._tileMenuItems(path),
       setScreenMode: (id, mode) => setScreenMode(s, id ?? s._active, mode),
       docRows: () => docRows(itemsOf(s._tiles, s._screen?.blocks)).map((r) => ({ cols: r.cols, paths: r.tiles.map((t) => t.path) })),

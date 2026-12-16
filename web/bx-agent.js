@@ -65,6 +65,7 @@ import { signinChip, savedHint, homeLoginNote } from '/vendor/agent-signins.js';
 import { splitHidden, onPrefsChanged } from '/vendor/harness-hidden.js';
 import { hiddenLine } from '/vendor/harness-hidden-line.js';
 import { jobOther } from '/vendor/agent-job-card.js'; // a proposed scheduled job's card under its tool call (D346)
+import { draftKey, loadDraft, saveDraft } from '/vendor/agent-draft.js'; // the unsent words, kept per session in this browser
 
 // localStorage: the trust question a person answered "Start without my sign-in" on a tile — kept so the card
 // doesn't ask at every start; a question that changed (another owner, someone new) is asked again
@@ -160,6 +161,7 @@ export class BxAgent extends LitElement {
     this._hostRO = new ResizeObserver(() => { if (this._stale && !this._hidden()) this.requestUpdate(); });
     this._hostRO.observe(this);
     if (this.history) { this._loadHistory(); return; }
+    this._syncDraft(); // what was typed here and not sent comes back (agent-draft.js)
     this._providersP = this._loadProviders(); // for the sign-in (D178) and mode names, every path
     if (this.session) { this._open(); return; }
     this._maybeEager();
@@ -167,6 +169,7 @@ export class BxAgent extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._syncDraft(); // (a keystroke whose update had not run yet)
     this._off?.(); this._offPrefs?.();
     document.removeEventListener('visibilitychange', this._onVisible);
     clearInterval(this._poll); this._poll = null;
@@ -193,8 +196,35 @@ export class BxAgent extends LitElement {
     return false;
   }
 
+  // The unsent words are kept in this browser under the session they are
+  // for (agent-draft.js): the shell unmounts a hidden screen's windows, and
+  // this element with them. When the key changes — a new session got its
+  // id, or this element met the session the window gave it — words put in
+  // the box here move with it (and a start made here takes the tile's
+  // not-started-yet entry with it, sent or not); words that were only
+  // brought back for the old key stay under it, and the box shows what is
+  // kept for the new one.
+  _syncDraft() {
+    if (this.history) return;
+    const k = draftKey(this.session, this.component);
+    if (k !== this._draftKey) {
+      const was = this._draftKey;
+      this._draftKey = k;
+      const moved = this._draftOwn || (!!this._draft && this._draft !== this._draftKept);
+      this._draftOwn = false;
+      if (!moved) {
+        this._draftKept = loadDraft(k);
+        this._draft = this._draftKept;
+        return;
+      }
+      if (was) saveDraft(was, '');
+    }
+    saveDraft(k, this._draft);
+  }
+
   // what the properties set in motion, rendered or not
   _react(ch) {
+    if (ch.has('_draft') || ch.has('session')) this._syncDraft();
     if (ch.has('ended') && this.ended) this._maybePoll();
     // a reattach (the frame set our session after a listing): read the tail
     if (ch.has('session') && this.session && !this._tx.segs.length && !this.ended && !this.history) this._open();
@@ -462,6 +492,7 @@ export class BxAgent extends LitElement {
       const info = await r.json().catch(() => ({}));
       if (r.status === 409 && info.needsHome && this._homeRefused()) return false; // its window asks again, then starts it (D255)
       if (!r.ok) { this._error = info.error || `could not start (${r.status})`; this._authErr = this._looksAuth(this._error); return false; }
+      this._draftOwn = true; // the box's words are this session's (_syncDraft)
       this.session = info.id;
       this.setAttribute('session', info.id);
       this.dispatchEvent(new CustomEvent('bx-session', { detail: { id: info.id, kind: 'agent', provider: info.provider, name: info.name,
@@ -847,7 +878,7 @@ export class BxAgent extends LitElement {
           sendLabel=${this.session ? 'Send' : 'Start'}
           sendTitle=${!this.session ? 'start the agent — with a message it sends it too; without one you can pick the model first' : busy ? 'add it to the running turn (Enter): the agent takes it at its next step, or it waits for the turn to end · Ctrl+Enter: stop the turn, then send it' : 'send (Enter)'}
           stopTitle="interrupt the running turn — messages waiting for it come back here first"
-          @bx-chat-draft=${(e) => { this._draft = e.detail.text; }}
+          @bx-chat-draft=${(e) => { this._draft = e.detail.text; this._syncDraft(); }}
           @bx-chat-send=${(e) => this._submit(e.detail.interrupt, e.detail.files, e.detail.sent)}
           @bx-chat-stop=${() => stop(this)}
           @bx-chat-take-back=${(e) => takeBack(this, e.detail.id)}
