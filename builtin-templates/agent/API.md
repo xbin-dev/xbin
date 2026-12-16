@@ -1719,7 +1719,9 @@ under `[xbin: the tool also returned N blocks that are not text …]`:
 
 The bytes never reach the model's context as base64. A result whose content
 is all text is unchanged; `structuredContent` is shown (clipped to 4 KiB)
-only when no text block is there to carry it.
+only when no text block is there to carry it. A result marked `isError` (the
+tool's own failure) reaches the model as any failed tool's does: `error: `
+and the same text.
 
 ### The task and compaction (D133)
 
@@ -1868,7 +1870,8 @@ size. `message_get {seq, offset?}` returns one message in full, 12000
 characters a page. Notes: `memory_set` (8000 characters at most),
 `memory_get`, `memory_delete`.
 
-MCP tool lists are cached per server and persisted: a list younger than 5
+MCP tool lists — every page of `tools/list` its `nextCursor` leads to, 32 at
+most — are cached per server and persisted: a list younger than 5
 minutes is used as is, an older one is used at once and refreshed in the
 background, and only a server never listed before is waited for —
 concurrently, 5 s at most each. A run is marked `running` before any of this;

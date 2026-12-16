@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -317,31 +318,58 @@ func listMCPTools(ctx context.Context, srv MCPServer) ([]toolSpec, error) {
 	if err != nil {
 		return nil, err
 	}
-	res, _, err := srv.rpc(ctx, "tools/list", map[string]any{}, sid)
-	if err != nil {
-		return nil, err
-	}
-	var list struct {
-		Tools []struct {
-			Name        string         `json:"name"`
-			Description string         `json:"description"`
-			InputSchema map[string]any `json:"inputSchema"`
-		} `json:"tools"`
-	}
-	if err := json.Unmarshal(res, &list); err != nil {
-		return nil, fmt.Errorf("mcp tools/list: %w", err)
-	}
-	out := make([]toolSpec, 0, len(list.Tools))
-	for _, t := range list.Tools {
-		schema := t.InputSchema
-		if schema == nil {
-			schema = obj(nil, map[string]any{})
+	return mcpListTools(ctx, srv.Name, func(ctx context.Context, params map[string]any) (json.RawMessage, error) {
+		res, _, err := srv.rpc(ctx, "tools/list", params, sid)
+		return res, err
+	})
+}
+
+// mcpListPages bounds the pages of one tools/list.
+const mcpListPages = 32
+
+// mcpListTools is a server's tools, named for the model, through list (one
+// tools/list request): every page its nextCursor leads to, up to
+// mcpListPages (a cursor seen before ends it), a name listed twice once.
+func mcpListTools(ctx context.Context, server string, list func(ctx context.Context, params map[string]any) (json.RawMessage, error)) ([]toolSpec, error) {
+	var out []toolSpec
+	seen, cursors := map[string]bool{}, map[string]bool{}
+	params := map[string]any{}
+	for page := 0; page < mcpListPages; page++ {
+		res, err := list(ctx, params)
+		if err != nil {
+			return nil, err
 		}
-		out = append(out, toolSpec{Type: "function", Function: funcDef{
-			Name:        "mcp:" + srv.Name + ":" + t.Name,
-			Description: t.Description,
-			Parameters:  schema,
-		}})
+		var l struct {
+			Tools []struct {
+				Name        string         `json:"name"`
+				Description string         `json:"description"`
+				InputSchema map[string]any `json:"inputSchema"`
+			} `json:"tools"`
+			NextCursor string `json:"nextCursor"`
+		}
+		if err := json.Unmarshal(res, &l); err != nil {
+			return nil, fmt.Errorf("mcp tools/list: %w", err)
+		}
+		for _, t := range l.Tools {
+			if seen[t.Name] {
+				continue
+			}
+			seen[t.Name] = true
+			schema := t.InputSchema
+			if schema == nil {
+				schema = obj(nil, map[string]any{})
+			}
+			out = append(out, toolSpec{Type: "function", Function: funcDef{
+				Name:        "mcp:" + server + ":" + t.Name,
+				Description: t.Description,
+				Parameters:  schema,
+			}})
+		}
+		if l.NextCursor == "" || cursors[l.NextCursor] {
+			break
+		}
+		cursors[l.NextCursor] = true
+		params = map[string]any{"cursor": l.NextCursor}
 	}
 	return out, nil
 }
@@ -374,5 +402,12 @@ func (ag *Agent) mcpCall(ctx context.Context, run *Run, cfg Config, name string,
 	}
 	// The text blocks, and a line for each other block — a file is saved in
 	// the session files (mcp_content.go).
-	return ag.mcpResultText(ctx, run, cfg, srv.Name, tool, res), nil
+	text := ag.mcpResultText(ctx, run, cfg, srv.Name, tool, res)
+	var r struct {
+		IsError bool `json:"isError"`
+	}
+	if json.Unmarshal(res, &r) == nil && r.IsError { // the tool's own failure: read as any tool's error
+		return "", errors.New(orStr(text, "the tool failed and said nothing more"))
+	}
+	return text, nil
 }
