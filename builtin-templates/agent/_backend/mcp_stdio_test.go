@@ -162,7 +162,7 @@ func procGone(pid int) bool {
 		return errors.Is(err, os.ErrNotExist)
 	}
 	i := bytes.LastIndexByte(b, ')')
-	return i > 0 && i+2 < len(b) && b[i+2] == 'Z'
+	return i > 0 && i+2 < len(b) && (b[i+2] == 'Z' || b[i+2] == 'X') // a zombie, or dead and about to be gone
 }
 
 // noticed waits until the transport has seen its process end.
@@ -185,13 +185,16 @@ func (s *stdioServer) noticed(t *testing.T) {
 
 func waitGone(t *testing.T, what string, pid int) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !procGone(pid) && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
+	// one observation decides: procGone is not monotonic while a process
+	// exits (its task list unreadable for a moment, its leader not yet a
+	// zombie), and asking twice once failed a full run in 80 ms — the loop
+	// saw it gone, the check after it saw it running
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if procGone(pid) {
+			return
+		}
 	}
-	if !procGone(pid) {
-		t.Fatalf("%s (pid %d) still runs", what, pid)
-	}
+	t.Fatalf("%s (pid %d) still runs", what, pid)
 }
 
 // --- the tests --------------------------------------------------------------------------------------
