@@ -17,6 +17,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/agenttools"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/push"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/server"
 )
@@ -45,9 +46,10 @@ func (st *State) setupAgentJobs(srv *server.Server) {
 		On:         st.settings.AgentJobs,
 		XbinWhyNot: st.xbinWhyNot,
 		Sessions:   st.Term,
-		Notify: func(user, title, body, link, collapse string) {
+		Notify: func(n agentjobs.Notice) { // the owner's inbox row (group agent-jobs/<job>) and push (D347)
 			if st.Push != nil {
-				st.Push.AgentRun(user, title, body, link, collapse)
+				st.Push.JobNotice(push.JobNote{User: n.User, Tile: n.Tile, Job: n.Job, JobName: n.JobName, Title: n.Title, Body: n.Body,
+					Link: n.Link, Collapse: n.Collapse, Needs: n.Needs})
 			}
 		},
 		Changed: func(e agentjobs.Event) {

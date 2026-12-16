@@ -91,6 +91,8 @@ required). JSON text frames:
  "data":{"op":"notify","deployment":"dev","to":"user:bob","title":"…","at":"…"}}
 {"type":"prefs","component":"root",                  // one of YOUR pref buckets changed:
  "data":{"key":"layout","writer":"…"}}               // re-read GET /prefs/<key> if you care
+{"type":"notifications",                             // your notification inbox changed (D347) — to your own sockets alone
+ "data":{"op":"add","ids":["n_…"],"counts":{"unread":3,"needs":1,"important":0,"badge":4},"seq":118}} //   (never a tile's, an admin's, view-as or your agent's): op add | update | state | prefs; protocol/notifications.md
 {"type":"delegate",                                  // something about YOUR workspace agent changed — to your own
  "data":{"op":"request","id":"…","user":"<you>"}}    // sockets and your agent's page only (protocol/delegation.md):
                                                      // op request | approval | changeset | state; refetch that list
@@ -148,7 +150,7 @@ don't speak of another deployment. Main's bucket's events never reach
 another deployment's principals. The event is the same, with the bare tile
 path.
 
-Non-bus events go to every subscriber, except `prefs` (above) and `term` and `session` events
+Non-bus events go to every subscriber, except `prefs` (above), `notifications` (the person's own sockets alone, as `prefs`) and `term` and `session` events
 (D97), which reach the session's owner (`data.user`) — their signed-in browsers,
 and a shell's terminal token for the sessions on its own tile — and admins;
 never a tile (its frame token names the user it runs for, its backend's

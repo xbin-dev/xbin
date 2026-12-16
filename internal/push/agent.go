@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/inbox"
 	"github.com/xbin-dev/xbin/internal/server"
 )
 
@@ -37,6 +38,9 @@ type AgentNote struct {
 	Kind, Title, Body, Link, Collapse string
 	Agent                             map[string]any
 	Priority                          int
+	// Row is the notification's inbox row, which the server wrote (D347):
+	// its id, level, group and the badge ride the payload.
+	Row *inbox.Result
 }
 
 // AgentNotice sends n to user's devices that take its kind. sent: it went
@@ -60,8 +64,12 @@ func (s *Service) AgentNotice(user string, n AgentNote) (sent, limited bool) {
 	if err != nil {
 		return false, false
 	}
+	var row *rowRef
+	if r := n.Row; r != nil && r.Stored {
+		row = &rowRef{id: r.ID, level: string(r.Level), group: r.Group, badge: r.Counts.Badge}
+	}
 	return s.enqueue(note{user: user, kind: n.Kind, title: n.Title, body: n.Body, link: n.Link, collapse: n.Collapse,
-		priority: n.Priority, agent: raw}), false
+		priority: n.Priority, agent: raw, row: row}), false
 }
 
 // maxClear bounds the collapse ids one agent.clear names.
@@ -199,8 +207,9 @@ func cutRunes(s string, n int) string {
 
 // notifyHolder answers a delegation holder's POST /notify (notify, api.go):
 // the kind mapped to xbind's own notification for the person the holder's
-// partition is, sent within the agent budget. handled false: the caller is
-// no holder, and POST /notify goes on as for any tile.
+// partition is — its inbox row (sender wsagent, D347) and a push within
+// the agent budget. handled false: the caller is no holder, and POST
+// /notify goes on as for any tile.
 func (s *Service) notifyHolder(w http.ResponseWriter, p auth.Principal, tile, user, kind, body, link string) (handled bool) {
 	if !auth.HoldsDelegation(tile) {
 		return false
@@ -214,7 +223,16 @@ func (s *Service) notifyHolder(w http.ResponseWriter, p auth.Principal, tile, us
 		server.WriteJSON(w, http.StatusAccepted, map[string]any{"ok": true, "suppressed": true})
 		return true
 	}
-	s.AgentNotice(user, n)
-	server.WriteJSON(w, http.StatusAccepted, map[string]any{"ok": true})
+	res, _, _ := s.addRow(inbox.Note{User: user, Sender: inbox.SenderWSAgent, Group: inbox.WSAgentGroup(), Ref: n.Collapse, Kind: n.Kind,
+		Title: n.Title, Body: n.Body, Link: n.Link, Level: xbindLevel(n.Kind), Needs: n.Kind == KindAgentAsk})
+	out := map[string]any{"ok": true}
+	if res.Stored {
+		n.Row = &res
+		out["id"], out["level"] = res.ID, res.Told
+	}
+	if res.Push {
+		s.AgentNotice(user, n)
+	}
+	server.WriteJSON(w, http.StatusAccepted, out)
 	return true
 }

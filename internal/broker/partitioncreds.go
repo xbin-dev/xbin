@@ -265,7 +265,7 @@ func (b *Broker) credentialNotice(target string, h heldCredential, held bool) {
 		n.Hold = h.ID
 	}
 	b.addNotice(target, n)
-	b.pushPerson(target, "account.credential", title, text, "xbin/partitions", "credential:"+h.ID)
+	b.pushPerson(target, "", "account.credential", title, text, "xbin/partitions", "credential:"+h.ID)
 }
 
 // inviteGate is the users store's gate (SetInviteGate), asked only for a

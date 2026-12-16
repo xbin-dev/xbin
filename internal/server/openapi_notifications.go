@@ -1,0 +1,40 @@
+package server
+
+// openapi_notifications.go — the people's notification inbox (D347;
+// internal/inbox, docs/protocol/notifications.md): endpoints() appends
+// them.
+
+func notificationsEndpoints() []ep {
+	const (
+		tag    = "Notifications"
+		person = "a signed-in person, their own inbox only (a browser's, the app's, a device's session; the root token's own); never a tile's credentials, view-as or their workspace agent (403) — no admin route reads another person's"
+		row    = "row: {id, sender: tile|xbin|wsagent, source, tile?, group?: {key, title?}, ref?, kind, title, body?, link?, level: quiet|normal|important, asked?, limited?, why?, needs?, expires?, state: unread|read|dismissed|resolved|expired, at, via?, created, updated, count, seq}; counts: {unread, needs, important, badge}"
+		sel    = "{ids} (at most 500) | {source?, tile?, group?} (all given must match) | {all: true}"
+	)
+	selBody := jsonBody("which rows", oapi{"ids": arr(), "source": str("a source: a tile path, xbin or wsagent"), "tile": str("rows about this tile, any sender"), "group": str("a group key"), "all": boolean()})
+	return []ep{
+		{"GET", "/notifications", tag, "Your notifications", person,
+			"?view=inbox (default: unread and read rows) | history (dismissed, resolved, expired: 30 days, at most 2000) | all; ?source=, ?tile=, ?group=, ?level=, ?needs=1, ?unread=1 filter; ?cursor= (the last answer's) and ?limit= (100, at most 500) page. Newest first (by updated). → {items: [row], counts, cursor?, seq}. With ?since=<seq> (0: from the start; an earlier answer's or event's seq) it is an app's sweep instead: {items: every row changed after it, in change order, as it is now; seq; more?; reset? (the cursor is older than rows since deleted: items are every live row, and a notification an app shows that isn't among them unread or waiting is gone); counts}. " + row,
+			[]oapi{queryParam("view", "inbox | history | all", false), queryParam("source", "a source", false), queryParam("tile", "a tile", false), queryParam("group", "a group key", false),
+				queryParam("level", "quiet | normal | important", false), queryParam("needs", "1: only rows that wait for you", false), queryParam("unread", "1: only unread rows", false),
+				queryParam("cursor", "the last page's cursor", false), queryParam("limit", "rows per page", false), queryParam("since", "an app's sweep from this seq", false)}, nil, "{items, counts, cursor?, seq} | {items, seq, more?, reset?, counts}"},
+		{"GET", "/notifications/counts", tag, "Your notification counts", person,
+			"→ {unread (unread rows that aren't quiet), needs (live rows that wait for you), important (unread important rows), badge (live rows that are counted or wait for you, each once), seq}.", nil, nil, "{unread, needs, important, badge, seq}"},
+		{"POST", "/notifications/read", tag, "Mark notifications read", person,
+			sel + " → {changed, counts, seq}. Unread rows become read, everywhere (the notifications event reaches your other connections). A row that waits for you (needs) stays in the inbox until its source resolves it or you dismiss it.", nil, selBody, "{changed, counts, seq}"},
+		{"POST", "/notifications/dismiss", tag, "Dismiss notifications", person,
+			sel + " → {changed, counts, seq}. Live rows go to history.", nil, selBody, "{changed, counts, seq}"},
+		{"POST", "/notifications/restore", tag, "Restore notifications from history", person,
+			sel + " → {changed, counts, seq}. History rows come back to the inbox, read, without their expiry.", nil, selBody, "{changed, counts, seq}"},
+		{"POST", "/notifications/{id}/read", tag, "Open a notification", person,
+			"You opened it (from the web, or the app after a tap): read everywhere. → {row, counts, seq}; 404 not yours.", []oapi{pathParam("id", "the row's id (n_…)")}, nil, "{row, counts, seq}"},
+		{"GET", "/notifications/prefs", tag, "Your notification preferences", person,
+			"→ {sources: {<tile>|xbin|wsagent: normal|quiet|off} (absent: all), quietHours?: {from, to, tz?} (stored; pushes don't follow it yet), phoneQuiet?: none|silent, caps: [all, normal, quiet, off], known: [{source, sender, tile?, last, rows}] (the sources of your rows)}. A tile capped quiet or off is a muted tile (GET /push/prefs lists it).", nil, nil, "{sources, quietHours?, phoneQuiet?, caps, known}"},
+		{"PUT", "/notifications/prefs", tag, "Set your notification preferences", person,
+			"{sources?, quietHours?, phoneQuiet?} replaces them (at most 1000 sources; all is dropped) → the GET answer. normal: important is stored as normal; quiet: stored quiet and never pushed (a muted tile); off: nothing is stored or pushed. xbind's partition and account notices ignore the caps. The tiles capped quiet or off are written to /push/prefs's mutedTiles.",
+			nil, jsonBody("prefs", oapi{"sources": oapi{"type": "object", "description": "source → all | normal | quiet | off"}, "quietHours": oapi{"type": "object", "description": "{from: HH:MM, to: HH:MM, tz?: IANA}"}, "phoneQuiet": str("none | silent")}), "{sources, quietHours?, phoneQuiet?, caps, known}"},
+		{"POST", "/notify/resolve", "Push", "Resolve this tile's notifications", "element: the tile's backend (a frontend, shell token or a person's partition: only its own person's)",
+			"{ref | refs (1–100 of the collapseIds the tile notified with), user?, state?: resolved (default: no longer stands — a live row goes to history) | read (seen at the source — an unread row is read)} → {ok:true}. A backend that names no user resolves the rows of everyone it notified with the refs. Only this tile's own rows are touched. From a non-primary deployment: {ok:true, suppressed:true} (it made no rows); 410 for a deployment that no longer exists. 429 + Retry-After past 1200/hour (burst 120) per tile. SDK: xbin.ResolveNotification; an xbind without it answers 404.",
+			nil, jsonBody("which", oapi{"ref": str("a collapseId the tile notified with"), "refs": arr(), "user": str("the person (\"user:<id>\" accepted); absent: everyone notified"), "state": str("resolved | read")}), "{ok:true}"},
+	}
+}

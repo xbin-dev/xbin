@@ -1,0 +1,305 @@
+package push
+
+// inbox.go — the push plane's side of the notification inbox (D347,
+// internal/inbox, docs/protocol/notifications.md). Every sender of the
+// plane writes its row first — whether push is on or not, whether the
+// person has a device or not — and then pushes as it always did: in this
+// phase the row changes what reaches a phone only where the person capped
+// the source quiet or off (a muted tile, as before) or the sender itself
+// asked quiet. The payload carries the row's id, level, group and the
+// person's badge for an app that uses them. Here too: POST /notify/resolve,
+// the mutes kept in step with the inbox's caps, xbind's own senders'
+// rows (partition and account notices, scheduled jobs, agent sessions).
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/inbox"
+	"github.com/xbin-dev/xbin/internal/server"
+	"github.com/xbin-dev/xbin/internal/util"
+)
+
+// rowRef is the inbox row a note is, as the payload carries it.
+type rowRef struct {
+	id, level string
+	group     *inbox.Group
+	badge     int
+}
+
+// addRow stores n's row. ok false: no row (no inbox, the inbox refused,
+// or the person turned the source off: res.Off); the caller then pushes as
+// it would have without one.
+func (s *Service) addRow(n inbox.Note) (res inbox.Result, ref *rowRef, ok bool) {
+	if s.o.Inbox == nil {
+		return inbox.Result{Push: true}, nil, false
+	}
+	res, err := s.o.Inbox.Add(n)
+	if err != nil {
+		if !errors.Is(err, inbox.ErrNoAccount) {
+			s.o.Log.Warn("inbox: a notification's row could not be stored; its push goes as before", "user", n.User, "kind", n.Kind, "err", err)
+		}
+		return inbox.Result{Push: true}, nil, false
+	}
+	if !res.Stored {
+		return res, nil, false
+	}
+	return res, &rowRef{id: res.ID, level: string(res.Level), group: res.Group, badge: res.Counts.Badge}, true
+}
+
+// muted reports whether user muted tile: capped quiet or off in the inbox
+// (whose caps hold today's mutes), else as push.json says.
+func (s *Service) muted(user, tile string) bool {
+	if s.o.Inbox != nil {
+		if pr, err := s.o.Inbox.Prefs(user); err == nil {
+			c := pr.Cap(tile)
+			return c == inbox.CapQuiet || c == inbox.CapOff
+		}
+	}
+	return s.st.muted(user, tile)
+}
+
+// MutedTiles is the inbox's mirror (inbox.MuteMirror): push.json's mutes,
+// which an older xbind reads.
+func (s *Service) MutedTiles(user string) []string { return s.st.prefs(user).MutedTiles }
+
+// SetMutedTiles writes push.json's mutes (the inbox's mirror).
+func (s *Service) SetMutedTiles(user string, tiles []string) error {
+	return s.st.setPrefs(user, Prefs{MutedTiles: slices.Clone(tiles)})
+}
+
+// features are Features, with the inbox's word when it is up.
+func (s *Service) features() []string {
+	if s.o.Inbox == nil {
+		return Features
+	}
+	return append(slices.Clone(Features), inbox.Feature)
+}
+
+// noticeGroup is the group of one of xbind's own notices, by where it
+// links: the partitions page's notices together.
+func noticeGroup(link string) *inbox.Group {
+	if link == "xbin/partitions" {
+		return &inbox.Group{Key: "xbin/partitions", Title: "Your partitions"}
+	}
+	return nil
+}
+
+// JobNote is a scheduled tile-agent job's notice (D346, internal/agentjobs):
+// a run's end, a run that waits for its person, a job switched off.
+type JobNote struct {
+	User, Tile, Job, JobName string
+	Title, Body, Link        string
+	Collapse                 string
+	Needs                    bool // the run's agent waits for the person
+}
+
+// JobNotice is n's row (sender xbin, group agent-jobs/<job>) and its push:
+// an agent session's notification (kind agent.turn, the agent sessions'
+// budget, like a turn's end); the run's session pushes nothing of its own.
+// link is workspace-relative: agent/<session> (the session, live or in
+// history), agent-jobs/<job> (a run with no session). Nothing is sent to a
+// disabled or unknown account; while push is off only the row is kept.
+func (s *Service) JobNotice(n JobNote) {
+	if s == nil || n.User == "" {
+		return
+	}
+	if _, ok := s.account(n.User); !ok {
+		return
+	}
+	var grp *inbox.Group
+	if n.Job != "" {
+		grp = &inbox.Group{Key: "agent-jobs/" + n.Job, Title: n.JobName}
+	}
+	res, ref, _ := s.addRow(inbox.Note{User: n.User, Sender: inbox.SenderXbin, Tile: n.Tile, Ref: n.Collapse, Group: grp,
+		Kind: KindAgentTurn, Title: n.Title, Body: n.Body, Link: n.Link, Level: xbindLevel(KindAgentTurn), Needs: n.Needs, SourceTitle: "xbin"})
+	if !res.Push || !s.Enabled() {
+		return
+	}
+	s.agentPush(note{user: n.User, kind: KindAgentTurn, title: n.Title, body: n.Body, link: n.Link, collapse: n.Collapse, row: ref}, n.Collapse)
+}
+
+// xbindLevel is the level of each of xbind's own notifications — one place
+// to change (D347: normal for every sender that exists today).
+func xbindLevel(kind string) inbox.Level {
+	_ = kind
+	return inbox.Normal
+}
+
+// SessionGone resolves what a closed agent session of user's on tile still
+// asked of them (its permission requests and questions).
+func (s *Service) SessionGone(user, session, tile string) {
+	if s == nil || s.o.Inbox == nil || user == "" || session == "" {
+		return
+	}
+	if _, err := s.o.Inbox.ResolveGroup(user, inbox.SenderXbin, tile, "agent/"+session, true); err != nil {
+		s.o.Log.Warn("inbox: a closed session's rows", "session", session, "err", err)
+	}
+}
+
+// sessionGroup is an agent session's group: its id, titled by its name
+// (the tile's last part when it has none).
+func (s *Service) sessionGroup(session, tile string) *inbox.Group {
+	title := tileBase(tile)
+	if s.o.Session != nil {
+		if si, ok := s.o.Session(session); ok && si.Name != "" {
+			title = si.Name
+		}
+	}
+	return &inbox.Group{Key: "agent/" + session, Title: title}
+}
+
+// ResolveHandler is POST /notify/resolve; h holds what a non-primary
+// deployment sends (held.go), as for /notify.
+func (s *Service) ResolveHandler(h *Holder) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { s.resolve(w, r, h) }
+}
+
+// APIResolve is POST /notify/resolve for a tile's primary deployment.
+func (s *Service) APIResolve(w http.ResponseWriter, r *http.Request) { s.resolve(w, r, nil) }
+
+// maxResolve bounds the refs of one resolve.
+const maxResolve = 100
+
+// resolve is POST /notify/resolve {ref | refs, user?, state?}: the tile
+// says its notifications of these refs were seen at the source (state
+// read) or no longer stand (resolved, the default). A backend names one
+// person or none (everyone it notified with the refs); a frontend, a
+// terminal or a person's partition resolves its own person's only.
+func (s *Service) resolve(w http.ResponseWriter, r *http.Request, h *Holder) {
+	p := auth.PrincipalOf(r)
+	tile, self, ok := notifier(p)
+	if !ok {
+		fail(w, http.StatusForbidden, "resolve is called by a tile: it resolves the notifications that tile sent")
+		return
+	}
+	var body struct {
+		Ref   string   `json:"ref"`
+		Refs  []string `json:"refs"`
+		User  string   `json:"user"`
+		State string   `json:"state"`
+	}
+	if decode(r, &body) != nil {
+		fail(w, http.StatusBadRequest, "need {ref | refs, user?, state?: read | resolved}")
+		return
+	}
+	refs := slices.Clone(body.Refs)
+	if body.Ref != "" {
+		refs = append(refs, body.Ref)
+	}
+	switch {
+	case len(refs) == 0 || len(refs) > maxResolve:
+		fail(w, http.StatusBadRequest, "ref | refs: 1–100 of the collapseIds the tile notified with")
+		return
+	case slices.ContainsFunc(refs, func(x string) bool { return !collapseRe.MatchString(x) }):
+		fail(w, http.StatusBadRequest, "refs: each 1–64 of A–Z a–z 0–9 . _ : -")
+		return
+	}
+	state := inbox.Resolved
+	switch body.State {
+	case "", "resolved":
+	case "read":
+		state = inbox.Read
+	default:
+		fail(w, http.StatusBadRequest, "state: read (seen at the source) | resolved (no longer stands)")
+		return
+	}
+	user := strings.TrimPrefix(strings.TrimSpace(body.User), "user:")
+	switch {
+	case len(user) > 64:
+		fail(w, http.StatusBadRequest, "user: the id of a person the tile notified")
+		return
+	case self != "" && user != "" && user != self && p.Partition.IsUser() && p.Via == "instance":
+		fail(w, http.StatusForbidden, "a person's partition resolves only its person's ("+self+")")
+		return
+	case self != "" && user != "" && user != self:
+		fail(w, http.StatusForbidden, "a tile's frontend resolves only the notifications of the person using it")
+		return
+	case self != "":
+		user = self
+	}
+	// a deployment that isn't the tile's primary made no rows (D127h)
+	if dep, err := h.held(p, tile); err != nil {
+		if errors.Is(err, util.ErrNoDeployment) {
+			fail(w, http.StatusGone, err.Error()) // never 404: that says "no such route" (an older xbind) to the SDK
+			return
+		}
+		writeHeldErr(w, err)
+		return
+	} else if dep != "" {
+		server.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "suppressed": true})
+		return
+	}
+	budget := tile
+	if self != "" {
+		budget = tile + "\x00" + self
+	}
+	if ok, wait := s.resolveLim.allow(budget); !ok {
+		tooMany(w, wait, "this tile is resolving too often; try later")
+		return
+	}
+	sender, rowTile := inbox.SenderTile, tile
+	if auth.HoldsDelegation(tile) { // the person's own workspace agent: its rows are the agent's (agent.go)
+		sender, rowTile = inbox.SenderWSAgent, ""
+	}
+	if s.o.Inbox != nil {
+		var err error
+		if user == "" {
+			_, err = s.o.Inbox.ResolveAll(sender, rowTile, refs, state)
+		} else {
+			_, err = s.o.Inbox.Resolve(user, sender, rowTile, refs, state)
+		}
+		if err != nil {
+			fail(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	server.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// notifyFields are POST /notify's inbox fields (D347).
+type notifyFields struct {
+	Level   string          `json:"level"`
+	Group   *inbox.Group    `json:"group"`
+	Expires json.RawMessage `json:"expires"`
+	Needs   bool            `json:"needs"`
+}
+
+// parse checks the fields; msg names what is wrong.
+func (f notifyFields) parse(now time.Time) (lvl inbox.Level, grp *inbox.Group, exp time.Time, msg string) {
+	lvl, ok := inbox.ParseLevel(f.Level)
+	if !ok {
+		return "", nil, exp, "level: quiet | normal | important"
+	}
+	if f.Group != nil && (f.Group.Key != "" || f.Group.Title != "") {
+		if !groupRe.MatchString(f.Group.Key) {
+			return "", nil, exp, "group: {key: 1–64 of A–Z a–z 0–9 . _ : = / -, title?}"
+		}
+		grp = &inbox.Group{Key: f.Group.Key, Title: strings.TrimSpace(f.Group.Title)}
+	}
+	if len(f.Expires) > 0 && string(f.Expires) != "null" {
+		var secs float64
+		var at string
+		switch {
+		case json.Unmarshal(f.Expires, &secs) == nil:
+			exp = time.Unix(int64(secs), 0)
+		case json.Unmarshal(f.Expires, &at) == nil:
+			t, err := time.Parse(time.RFC3339, at)
+			if err != nil {
+				return "", nil, exp, "expires: unix seconds or an RFC 3339 time"
+			}
+			exp = t
+		default:
+			return "", nil, exp, "expires: unix seconds or an RFC 3339 time"
+		}
+		if !exp.After(now) || exp.After(now.Add(366*24*time.Hour)) {
+			return "", nil, exp, "expires: a time in the coming year"
+		}
+	}
+	return lvl, grp, exp, ""
+}

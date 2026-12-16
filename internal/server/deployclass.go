@@ -95,6 +95,7 @@ var routeClasses = map[string]RouteClass{
 	"PUT /ingress-hosts":               DeploymentScoped,
 	"GET /ingress-routes":              DeploymentScoped,
 	"POST /notify":                     DeploymentScoped,
+	"POST /notify/resolve":             DeploymentScoped, // a non-primary deployment made no rows: answered suppressed (D347)
 	// namespaced: the deployment's own (scope, name) data (08-data.md)
 	"POST /bus/publish":      DeploymentScoped,
 	"GET /kv/{rest...}":      DeploymentScoped,
@@ -474,6 +475,14 @@ var routeClasses = map[string]RouteClass{
 	"DELETE /devices/push/{deviceId}/activities/{session}": Neutral,
 	"GET /push/prefs":                                      Neutral,
 	"PUT /push/prefs":                                      Neutral,
+	"GET /notifications":                                   Neutral,
+	"GET /notifications/counts":                            Neutral,
+	"POST /notifications/read":                             Neutral,
+	"POST /notifications/dismiss":                          Neutral,
+	"POST /notifications/restore":                          Neutral,
+	"POST /notifications/{id}/read":                        Neutral,
+	"GET /notifications/prefs":                             Neutral,
+	"PUT /notifications/prefs":                             Neutral,
 	"POST /push/test":                                      Neutral,
 	"GET /term/sessions":                                   Neutral,
 	"PATCH /term/sessions/{id}":                            Neutral,

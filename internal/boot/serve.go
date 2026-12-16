@@ -238,6 +238,9 @@ func (st *State) serve(ctx context.Context) error {
 	if st.Push != nil {
 		st.Push.Close()
 	}
+	if err := st.Inbox.Close(); err != nil {
+		slog.Warn("shutdown: the notification inbox", "err", err)
+	}
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}

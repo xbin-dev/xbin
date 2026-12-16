@@ -171,6 +171,7 @@ const (
 	neverAgentRules = "what a person's agent may do without asking is the person's to set, never the agent's"
 	neverJobs       = "a scheduled job is the person's: a tile agent may propose one, and the person enables, changes and runs it themselves"
 	neverSignins    = "a person's saved coding-agent sign-ins are made, changed and removed by the person: xbind puts one into a session it starts, and no agent is handed one"
+	neverInbox      = "a person's notifications and their preferences are theirs alone: their agent's own notices are xbind's words, in the person's inbox"
 )
 
 // Why the rest isn't delegated.
@@ -495,6 +496,7 @@ var delegateClasses = map[string]delegateRow{
 	"PUT /ingress-hosts":               dNever(neverData),
 	"GET /ingress-routes":              dNever(neverData),
 	"POST /notify":                     dNever(neverData),
+	"POST /notify/resolve":             dNever(neverData),
 	"POST /tile-report":                dNever(neverData),
 	"POST /partitions/mail":            dNever(neverData),
 	"GET /partitions/mail":             dNever(neverData),
@@ -711,6 +713,14 @@ var delegateClasses = map[string]delegateRow{
 	"DELETE /devices/push/{deviceId}/activities/{session}": dNever(neverAccount),
 	"GET /push/prefs":                                      dNever(neverAccount),
 	"PUT /push/prefs":                                      dNever(neverAccount),
+	"GET /notifications":                                   dNever(neverInbox),
+	"GET /notifications/counts":                            dNever(neverInbox),
+	"POST /notifications/read":                             dNever(neverInbox),
+	"POST /notifications/dismiss":                          dNever(neverInbox),
+	"POST /notifications/restore":                          dNever(neverInbox),
+	"POST /notifications/{id}/read":                        dNever(neverInbox),
+	"GET /notifications/prefs":                             dNever(neverInbox),
+	"PUT /notifications/prefs":                             dNever(neverInbox),
 	"POST /push/test":                                      dNever(neverAccount),
 
 	// ---- the agent rules themselves (D229) and the LLM connector (D226) ----

@@ -217,10 +217,20 @@ GET    /app-tunnel/client                a device's own session, over its
 ```
 POST   /notify                           element: a tile's backend (instance
                                          token). body {user, title, body?, link?,
-                                         kind?, collapseId?} → 202 {ok:true}. A
-                                         push notification to a person's
-                                         registered app devices (Push
-                                         notifications, below). user: the id to
+                                         kind?, collapseId?, level?, group?,
+                                         expires?, needs?} → 202 {ok:true, id?,
+                                         level?, limited?}. The person's inbox
+                                         row (protocol/notifications.md: level
+                                         quiet|normal|important, group {key,
+                                         title?}, expires, needs; collapseId is
+                                         its ref; id absent when they turned the
+                                         tile off; level and limited: what this
+                                         tile's own budget and their cap for it
+                                         made of it) and a push notification to
+                                         their registered app devices (Push
+                                         notifications, below) — none for a
+                                         quiet row or a tile they muted (capped
+                                         quiet). user: the id to
                                          notify ("user:<id>" accepted); they must
                                          be able to read the calling tile — 403
                                          otherwise, and for unknown or disabled
@@ -352,10 +362,16 @@ DELETE /devices/push/<deviceId>/activities/<session>
                                          back by push for the rest of its
                                          stretch
 GET    /push/prefs                       a signed-in person. {mutedTiles:[path]}
+                                         — with the inbox, the tiles capped
+                                         quiet or off (GET /notifications/prefs)
 PUT    /push/prefs                       a signed-in person. body {mutedTiles}
                                          (replaces; ≤1000) → the stored prefs.
                                          A muted tile's /notify reaches none of
-                                         your devices
+                                         your devices; with the inbox each
+                                         listed tile is capped quiet (its rows
+                                         are kept, quiet), one capped off stays
+                                         off, and a tile capped quiet or off
+                                         that isn't listed loses that cap
 POST   /push/test                        a signed-in person. A test push to your
                                          devices (kinds don't filter it) → 202
                                          {devices}; 409 when push is off or no
@@ -414,7 +430,9 @@ docs/config.md); the app registers each device with `POST /devices/push`.
 Each notification is sealed to the device's X25519 key — ephemeral X25519,
 HKDF-SHA256 (salt = ephemeral public key ‖ device public key, info
 `xbin-push-v1`), AES-256-GCM — over the JSON payload `{v:1, ws, kind,
-title, body, link, collapseId}`; the relay forwards the envelope `{v:1, epk,
+title, body, link, collapseId}` (with the inbox, D347, also `id`, `level`,
+`group` and `badge`: the notification's row, protocol/notifications.md §The
+push payload); the relay forwards the envelope `{v:1, epk,
 n, ct}` inside a generic "New activity" alert and the app's extension shows
 the real text (the exact format and test vectors: native/spec/push.md in
 the repository). `link` is relative to the workspace: `c/<tile>/…` for a

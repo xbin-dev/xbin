@@ -94,7 +94,12 @@ GET    /whoami                    any. caller identity + permissions; for
                                    A tile credential bound to a deployment
                                    other than the primary also gets
                                    deployment, its name (a session that
-                                   follows the primary gets none)
+                                   follows the primary gets none).
+                                   features: what this xbind does beyond
+                                   the first version — "inbox/1" while the
+                                   notification inbox is up
+                                   (protocol/notifications.md); absent
+                                   when there is nothing
 
 POST   /impersonate               admin. {user} → {url, user, expiresIn}:
                                    a one-shot ticket (2 min) to VIEW the
