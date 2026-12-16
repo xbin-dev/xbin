@@ -218,3 +218,99 @@ func TestAgentHoldTwoSessions(t *testing.T) {
 		t.Fatal("two sessions, one id")
 	}
 }
+
+// The orders a loaded machine can log a turn's events in, driven by hand
+// on a session with no agent: a short turn ends before the prompt's caller
+// runs again; an idle status rides in after the next prompt was taken; a
+// refused prompt; the person asked and answering; a queued follow-up.
+// TurnHold hears exactly one on and one off per stretch of work.
+func TestAgentHoldEventOrders(t *testing.T) {
+	m := NewManager(t.TempDir(), nil)
+	h := &holdRec{ch: make(chan holdCall, 64)}
+	m.TurnHold = func(tile, id, ref string, on bool) { h.ch <- holdCall{tile, id, ref, on} }
+	logged := func(s *Session, typ string, data any) {
+		e := agent.New(typ, data)
+		if typ == agent.EvStatus {
+			s.agent.mu.Lock()
+			s.agent.status = data.(map[string]any)["status"].(string)
+			s.agent.mu.Unlock()
+		}
+		s.noteHold(m, e)
+	}
+	status := func(s *Session, st string) { logged(s, agent.EvStatus, map[string]any{"status": st}) }
+	end := func(s *Session) { logged(s, agent.EvTurnEnd, map[string]any{"turn": 1, "stopReason": "end_turn"}) }
+	fresh := func() *Session {
+		return &Session{ID: "s1", tile: "apps/x", agent: &agentState{status: agent.StatusIdle, perms: agent.NewPermissions()}}
+	}
+
+	// a short turn, wholly logged before Prompt returns
+	s := fresh()
+	_ = s.takePrompt(m, func() error { status(s, agent.StatusRunning); end(s); status(s, agent.StatusIdle); return nil })
+	h.expect(t, "s1:on", "s1:off")
+	h.quiet(t, 50*time.Millisecond)
+
+	// an idle status logged after the prompt was taken, before its running
+	s = fresh()
+	_ = s.takePrompt(m, func() error { status(s, agent.StatusIdle); return nil })
+	status(s, agent.StatusIdle) // a title riding the old word
+	h.expect(t, "s1:on")
+	h.quiet(t, 50*time.Millisecond)
+	status(s, agent.StatusRunning)
+	end(s)
+	status(s, agent.StatusIdle)
+	h.expect(t, "s1:off")
+
+	// a refused prompt: held for the attempt, let go
+	s = fresh()
+	if err := s.takePrompt(m, func() error { return agent.ErrBusy }); err == nil {
+		t.Fatal("the refusal was lost")
+	}
+	h.expect(t, "s1:on", "s1:off")
+	// …and refused while a turn runs: nothing moves
+	status(s, agent.StatusRunning)
+	h.expect(t, "s1:on")
+	_ = s.takePrompt(m, func() error { return agent.ErrBusy })
+	h.quiet(t, 50*time.Millisecond)
+
+	// the agent asks its person, the answer, the end
+	status(s, agent.StatusWaiting)
+	h.expect(t, "s1:off")
+	status(s, agent.StatusRunning)
+	h.expect(t, "s1:on")
+	end(s)
+	status(s, agent.StatusIdle)
+	h.expect(t, "s1:off")
+
+	// a message held for the turn's end: no let-go until the turn it makes ends
+	s = fresh()
+	_ = s.takePrompt(m, func() error { status(s, agent.StatusRunning); return nil })
+	h.expect(t, "s1:on")
+	s.agent.mu.Lock()
+	s.agent.queue = append(s.agent.queue, queueItem{q: Queued{ID: "q1"}})
+	s.agent.mu.Unlock()
+	logged(s, EvQueue, queueData{})
+	end(s)
+	status(s, agent.StatusIdle)
+	s.agent.mu.Lock()
+	s.agent.queue, s.agent.flushing = nil, true // flushQueue took it
+	s.agent.mu.Unlock()
+	_ = s.takePrompt(m, func() error { status(s, agent.StatusIdle); return nil }) // a late idle again
+	s.agent.mu.Lock()
+	s.agent.flushing = false
+	s.agent.mu.Unlock()
+	logged(s, EvQueue, queueData{Sent: []string{"q1"}})
+	h.quiet(t, 50*time.Millisecond)
+	status(s, agent.StatusRunning)
+	end(s)
+	status(s, agent.StatusIdle)
+	h.expect(t, "s1:off")
+
+	// the session ends mid-turn: let go, and nothing holds again
+	s = fresh()
+	status(s, agent.StatusRunning)
+	h.expect(t, "s1:on")
+	s.letGo(m)
+	h.expect(t, "s1:off")
+	status(s, agent.StatusRunning)
+	h.quiet(t, 50*time.Millisecond)
+}

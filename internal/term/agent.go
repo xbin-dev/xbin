@@ -881,14 +881,13 @@ func (m *Manager) AgentPromptWith(ctx context.Context, id string, p agent.Prompt
 	if !busy { // (a refused prompt must not move a running turn's base)
 		st.snap.turnStart(2 * time.Second) // the turn's base: edits made between turns are not the agent's
 	}
-	if err := st.drv.Prompt(ctx, p); err != nil {
+	if err := s.takePrompt(m, func() error { return st.drv.Prompt(ctx, p) }); err != nil { // it works on its tile from here (agenthold.go, D344)
 		return 0, err
 	}
 	st.mu.Lock()
 	st.turn++
 	turn := st.turn
 	st.mu.Unlock()
-	s.turnBegan(m) // it works on its tile from here (agenthold.go, D344)
 	s.hub.Touch()
 	return turn, nil
 }
