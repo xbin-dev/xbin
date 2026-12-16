@@ -730,6 +730,7 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /delegate/workspace":                 GlobalOnlyRefused,
 	"PUT /delegate/workspace":                 GlobalOnlyRefused,
 	"POST /delegate/page/dismiss":             PartitionNeutral,
+	"POST /notifications/page/dismiss":        PartitionNeutral,
 	"POST /delegate/web/fetch":                PartitionNeutral,
 	"POST /delegate/mcp/call":                 PartitionNeutral,
 	"GET /delegate/mcp/servers":               PartitionNeutral,

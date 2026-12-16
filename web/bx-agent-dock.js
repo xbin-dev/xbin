@@ -42,8 +42,10 @@
  *               context   {tile} | {screen}: what the person was looking at when they opened it — told to the page
  *                         (xbin:agent-context {tile | screen})
  *               page      the agent's page, when it is not the holder's from the state (a test's)
- *   methods     toggle(), show(view), review(kind, id), focusComposer()
- *               (review: an item of the conversation on screen is shown in the foot; anything else in the sheet or the dialog)
+ *   methods     toggle(), show(view), review(kind, id), focusComposer(), conversation(id)
+ *               (review: an item of the conversation on screen is shown in the foot; anything else in the sheet or the dialog;
+ *               conversation: open on one of the person's conversations — a notification's xbin/agent#c=<id>, D347 —
+ *               told to the page once its frame has loaded: xbin:agent-conversation {id})
  *   events      bx-agent-dock {open, width}   the shell makes room
  *               bx-agent-open-session {tile, session, page?}   a waiting tile agent: the shell opens it (page: the agent's page asked)
  *               bx-agent-new-session {tile, draft}   (cancelable) a new session of the tile's own agent, the draft in its
@@ -60,7 +62,7 @@ import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore, call } from '/vendor/agent-chrome-store.js';
 import { seenWhile } from '/vendor/inbox-seen.js';
 import { infoFor, refreshFrameInfo, frameSource, SANDBOX } from '/vendor/frame-info.js';
-import { CHOICES, DRAFT_FROM, SIGNINS_MESSAGE, clampDock, dockStart, contextMessage, dockState, handoffLink, pageMessage, dockedMessage } from '/vendor/agent-chrome-words.js';
+import { CHOICES, DRAFT_FROM, SIGNINS_MESSAGE, clampDock, dockStart, contextMessage, dockState, handoffLink, pageMessage, dockedMessage, conversationMessage } from '/vendor/agent-chrome-words.js';
 import { batch } from '/vendor/agent-start-words.js';
 import { footItems, footState, FOOT } from '/vendor/agent-foot-words.js';
 import { unsettle } from '/vendor/agent-armed.js';
@@ -197,6 +199,31 @@ export class BxAgentDock extends LitElement {
     frame.contentWindow.postMessage({ type: 'xbin:agent-context' }, '*');
   }
 
+  /**
+   * conversation(id): open on the chat, the page showing one of the person's
+   * conversations (a notification's xbin/agent#c=<id>, D347) — at once when
+   * its frame has loaded, else once it has (a closed dock opened, a page
+   * still starting: its boot keeps the word, ws/dock.js). The page reads the
+   * list again when it doesn't hold it, and says it when it is gone. false:
+   * not a conversation's id.
+   */
+  conversation(id) {
+    const m = conversationMessage(id);
+    if (!m) return false;
+    this.show('chat');
+    this._sheet = null; this._queue = null; this._note = ''; // (nothing decided: the conversation, not what covered it)
+    this._conv = m;
+    this._sayConversation();
+    return true;
+  }
+
+  _sayConversation() {
+    const frame = this.renderRoot && this.renderRoot.querySelector('iframe');
+    if (!this._conv || !this._frameLoaded || !frame || !frame.contentWindow) return;
+    frame.contentWindow.postMessage(this._conv, '*');
+    this._conv = null; // told once: a later reload of the frame keeps the conversation the person moved to
+  }
+
   /** show(view): open on 'chat', 'approvals', 'activity', 'prefs' or 'needs' (the tray). */
   show(view = 'chat') {
     this.open = true; this._menu = false;
@@ -331,7 +358,7 @@ export class BxAgentDock extends LitElement {
 
   // the frame (re)loaded: what its page said before is forgotten, and it hears the foot's state (it answers with what waits)
   _loaded() {
-    this._frameLoaded = true; this._tell(); this._giveFocus();
+    this._frameLoaded = true; this._tell(); this._giveFocus(); this._sayConversation();
     this._waits = null; this._told = undefined; this._foot = null;
     this._sayDocked(false);
   }

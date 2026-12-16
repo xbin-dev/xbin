@@ -26,6 +26,9 @@ type personMeta struct {
 	// read them (prefs.go): a difference is a change an older xbind made.
 	Muted    []string `json:"muted,omitempty"`
 	Mirrored bool     `json:"mirrored,omitempty"`
+	// Pointer is when the person found the inbox's page (pointer.go): the
+	// alert that names it isn't raised for them after.
+	Pointer int64 `json:"pointer,omitempty"`
 }
 
 // person is one person's bucket inside a transaction.

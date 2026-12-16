@@ -78,6 +78,15 @@
 //                                                   instead — their next
 //                                                   message takes the place
 //                                                   of what waits (D335)
+//     xbin:agent-conversation   {id}               show this conversation
+//                                                   (a session's id: a
+//                                                   notification's link,
+//                                                   xbin/agent#c=<id>,
+//                                                   D347) — as a pick in the
+//                                                   switcher shows it; one
+//                                                   begun since the list was
+//                                                   read is read again, one
+//                                                   that is gone is said
 //
 // A message in is taken only from the window that frames this page, read
 // strictly (a path, a short name), and decides nothing: a context chip is
@@ -93,7 +102,15 @@ export const MSG = Object.freeze({
   signins: 'xbin:agent-signins',
   waits: 'xbin:agent-waits',
   docked: 'xbin:agent-docked',
+  conversation: 'xbin:agent-conversation',
 });
+
+/** conversationOf(data): the chrome's xbin:agent-conversation, read strictly — the session's id (a number), or null. */
+export function conversationOf(data) {
+  if (!data || typeof data !== 'object' || data.type !== MSG.conversation) return null;
+  const id = typeof data.id === 'number' ? String(data.id) : data.id;
+  return typeof id === 'string' && /^[0-9]{1,15}$/.test(id) ? Number(id) : null;
+}
 
 /** WAITS_MAX: the most ids xbin:agent-waits carries (the chrome reads no more: agent-page-words.js). */
 export const WAITS_MAX = 16;
@@ -183,24 +200,29 @@ export async function showSession(session, tile, win = globalThis.window, draft)
 }
 
 /**
- * listen(onContext, win, onSignins, onDocked): take context messages from
- * the framing window — and its word that the person's saved sign-ins
- * changed (onSignins, no data), and whether it shows an approval in the
- * input's place (onDocked {expanded, focus}) — returns the unsubscribe.
+ * listen(onContext, win, onSignins, onDocked, onConversation): take context
+ * messages from the framing window — and its word that the person's saved
+ * sign-ins changed (onSignins, no data), whether it shows an approval in
+ * the input's place (onDocked {expanded, focus}), and a conversation it
+ * asks the page to show (onConversation(id)) — returns the unsubscribe.
  */
-export function listen(onContext, win = globalThis.window, onSignins = null, onDocked = null) {
+export function listen(onContext, win = globalThis.window, onSignins = null, onDocked = null, onConversation = null) {
   if (!win || typeof win.addEventListener !== 'function') return () => {};
   const h = (e) => {
     if (e.source !== win.parent) return; // only the chrome that frames this page
     if (onSignins && e.data && typeof e.data === 'object' && e.data.type === MSG.signins) { onSignins(); return; }
     const d = onDocked ? dockedOf(e.data) : null;
     if (d) { onDocked(d); return; }
+    const v = onConversation ? conversationOf(e.data) : null;
+    if (v != null) { onConversation(v); return; }
     const c = contextOf(e.data);
     if (c) onContext(c);
   };
   win.addEventListener('message', h);
-  // what the chrome said before this page listened (boot.js kept the last one: the dock tells a frame when it has loaded)
+  // what the chrome said before this page listened (boot.js kept the last of each: the dock tells a frame when it has loaded)
   const early = contextOf(win.wsEarlyContext);
   if (early) onContext(early);
+  const conv = onConversation ? conversationOf(win.wsEarlyConversation) : null;
+  if (conv != null) { win.wsEarlyConversation = null; onConversation(conv); }
   return () => win.removeEventListener('message', h);
 }

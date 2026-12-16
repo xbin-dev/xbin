@@ -5951,6 +5951,21 @@ here: cut from the old end, never reword.
     notification). Left open: a session's own token can still call `POST
     /notify` and `POST /tile-report` directly from its shell, past the
     door's budgets (xbind's limits apply).
+  - **A notification lands on its exact place (web).** The workspace
+    agent's conversation: the chrome tells the agent's page
+    `xbin:agent-conversation {id}` (chrome → page, ids only, read
+    strictly; the page's boot keeps it until it listens), and the page
+    shows it as its own switcher's pick would. A scheduled job's row goes
+    through the shell's `?tile=&job=`. Partition notices open the page at
+    their tile. Not exact: a tile link with a path inside the tile. Old
+    shells learn of `/xbin/inbox` through one alert, kind `inbox-page`, on
+    D232's path — xbind cannot tell a shell with the bell from one without
+    (each workspace keeps its own copy, and looking for a file in it would
+    be wrong for a customised shell), so the alert is raised only while an
+    important row is unread or one waits, and never again once the person
+    dismissed it or opened the page; a current shell leaves the kind out.
+    Rejected: a side effect on `GET /xbin/inbox`; any surface an old shell
+    does not already render.
   - **The app, as built.** The payload's row fields are drawn on the
     device (the level and the thread never reach the relay). A tap opens,
     then reads the row. "Handled elsewhere" rests on a sweep — on

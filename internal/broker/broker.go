@@ -82,6 +82,12 @@ type Broker struct {
 		AgentPageNotice(user string) (string, bool)
 		AgentPageSeen(user string) error
 	}
+	// inboxPage is the server's side of the notice that names the inbox's
+	// page (agentpagealert.go; D347).
+	inboxPage interface {
+		InboxPageNotice(user string) (string, bool)
+		InboxPageSeen(user string) error
+	}
 	// agentLv is the level of each tile's API people's agents may use, as
 	// last approved (agentlevel.go).
 	agentLv agentLevels
@@ -487,6 +493,9 @@ func (b *Broker) Register(srv *server.Server) {
 	// the notice that names the workspace agent's page (agentpagealert.go; server.AgentPageDismissRoute)
 	b.agentPage = srv
 	srv.RegisterAPI("POST /delegate/page/dismiss", b.apiAgentPageDismiss)
+	// …and the one that names the inbox's page, for a shell without its chip (D347; server.InboxPageDismissRoute)
+	b.inboxPage = srv
+	srv.RegisterAPI("POST /notifications/page/dismiss", b.apiInboxPageDismiss)
 	b.registerAgentLevels(srv) // what a person's agent may do in each tile, as approved (agentlevel.go)
 	srv.AgentWorld, srv.HolderNotify, srv.PeopleChanged = b, b.NotifyHolder, b.usersEvent
 	b.obs = &obs.Plane{Root: b.Reg.Root, Hub: b.Hub, IsAdmin: b.IsAdmin, PrefsKey: b.Reg.PrefsKey,

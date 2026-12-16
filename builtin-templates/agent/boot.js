@@ -60,10 +60,15 @@
 export const NEEDS = Object.freeze({ kit: 4, ws: 7, xbind: 'v0.3.80' });
 
 // What xbin's chrome said before the page listened: the dock tells a workspace agent's page what it was opened about
-// (xbin:agent-context) once, when its frame has loaded — and ws/page.js is asked for only after /ws/state answered, later
-// than that. The last such message from the framing window is kept here; ws/dock.js listen() takes it first.
+// (xbin:agent-context) once, when its frame has loaded — and the conversation to show, a notification's (xbin:agent-
+// conversation, D347) — and ws/page.js is asked for only after /ws/state answered, later than that. The last such
+// message of each kind from the framing window is kept here; ws/dock.js listen() takes them first.
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-  window.addEventListener('message', (e) => { if (e.source === window.parent && e.data && e.data.type === 'xbin:agent-context') globalThis.wsEarlyContext = e.data; });
+  window.addEventListener('message', (e) => {
+    if (e.source !== window.parent || !e.data) return;
+    if (e.data.type === 'xbin:agent-context') globalThis.wsEarlyContext = e.data;
+    else if (e.data.type === 'xbin:agent-conversation') globalThis.wsEarlyConversation = e.data;
+  });
 }
 
 // pageMode(fetch, self): 'workspace' | 'normal' — model/mode.js, which the native view (native.js) asks the same way.

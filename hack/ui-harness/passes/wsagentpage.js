@@ -21,7 +21,9 @@
 // agent's page, the person's own: add, edit, delete); the page's paused
 // banner (where the page stays in view: in the dock xbin's paused state
 // replaces it); and archiving. Screenshots: out/wsagent-page-*.png, dark and
-// light, at 1280 and at 430 px.
+// light, at 1280 and at 430 px. A notification's link to a conversation
+// (/xbin/agent#c=<id>, D347) shows it in the dock's page; one that is gone
+// opens the switcher saying so.
 //
 // And (earlierCards) a long conversation opened anew, as the owner met it:
 // in a session of its own two plans proposed in one turn and decided by the
@@ -392,6 +394,19 @@ async function drive(browser, { check, ctx, page, call, stamp }) {
   await f.waitForSelector('.wsp-empty h2');
   const sid = (await api(f)).sel;
   check((await text(f, '.wsp-sess .nm')) === 'New session' && sid !== sessions0[0].id, `New session… starts one and shows it (${await text(f, '.wsp-sess .nm')})`);
+  // a notification's link to a conversation (xbin/agent#c=<id>, D347): /xbin/agent hands it to the dock, which tells
+  // this page — it shows that conversation; one that is gone opens the switcher saying so; then back to the new one
+  const toConv = async (id) => { await page.evaluate((x) => { location.hash = `#c=${x}`; }, id); };
+  await toConv(sessions0[0].id);
+  const onMain = await f.waitForFunction((m) => globalThis.wsAgentPage.testApi().sel === m, sessions0[0].id, { timeout: 15000, polling: 100 }).then(() => true, () => false);
+  check(onMain, `a notification's link to Main (#c=${sessions0[0].id}): the page in the dock shows it (${(await api(f)).sel})`);
+  await toConv('999999999');
+  const gone = await f.waitForFunction(() => { const t = globalThis.wsAgentPage.testApi(); return t.pop === 'sessions' && /gone/.test(t.sessionsErr || ''); }, null, { timeout: 15000, polling: 100 }).then(() => true, () => false);
+  check(gone && (await api(f)).sel === sessions0[0].id, `…one that is gone: the switcher says so, the page stays (${JSON.stringify(await api(f)).slice(0, 160)})`);
+  await f.press('body', 'Escape');
+  await toConv(sid);
+  await f.waitForFunction((x) => { const t = globalThis.wsAgentPage.testApi(); return t.sel === x && t.pop === ''; }, sid, { timeout: 15000, polling: 100 });
+  await f.waitForSelector('.wsp-empty h2');
 
   // ---- the empty state and its starters ----
   const empty = (await wsCall('GET', `/ws/empty?session=${sid}`)).data || {};

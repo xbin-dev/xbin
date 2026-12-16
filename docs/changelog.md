@@ -292,6 +292,26 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   read or dismissed anywhere (three at most, then "N more in your inbox"),
   a quiet one raises nothing; reading it in another tab or on the phone
   closes it. `xbin.notify` toasts are unchanged.
+- web inbox: a notification opens its exact place — the workspace agent's
+  dock on the conversation it is about (`xbin/agent#c=<id>`;
+  `/xbin/agent#c=<id>` too), a tile's Scheduled tab on the job (its row in
+  view, the keyboard on it), the partitions page at the tile it is about
+  (`/xbin/partitions#tile=<path>`). The workspace agent's page shows the
+  conversation xbin's chrome names (`xbin:agent-conversation {id}`, chrome
+  → page), re-reading its list for one begun since and saying so in the
+  switcher when it is gone; the native view takes `#c=<id>` and the same
+  message ([protocol/notifications.md](/docs/protocol/notifications.md),
+  "Opening a row").
+- web shell: under 480 px the top bar draws xbin's mark alone (no
+  wordmark, no workspace title) and settings, docs and sign out as glyphs:
+  nothing clips at 320–430 px.
+- old shells: a shell without the inbox's bell shows one alert naming
+  `/xbin/inbox` while something important or waiting is unread (`GET
+  /alerts` kind `inbox-page`, `POST /api/xbin/notifications/page/dismiss`);
+  its Dismiss, or opening `/xbin/inbox`, ends it for good; a current shell
+  leaves it out ([compat.md](/docs/compat.md), "The notification inbox").
+- settings window: fixed — a row a section draws after the filter matched
+  is filtered as it is drawn (it could show for one frame).
 - settings window: Notifications gains xbind's rows — each source's cap
   (All, Up to normal, Quiet, Off), Unmute for a tile muted on the phone,
   quiet hours (stored; nothing follows them yet) — above the shell's

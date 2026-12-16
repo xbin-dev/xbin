@@ -85,7 +85,7 @@ import { followAgent, agentChip, agentDock, agentTileItems, shownAlert } from '.
 import { firstRun, afterFirstRun } from './shell-first-run.js'; // the first-run sheet: xbind's, over the shell (D237)
 import { newTileDialog } from './shell-import.js'; // the create dialog's tabs: a blank tile, or Import from git (D290)
 import { mobileSide, openMobile, newMobile, mobileView, mobileUpdated, mobileToggle, mobileTestApi } from './shell-mobile.js'; // the xbin app's mobile screens: the sidebar group and the editor (D348)
-import { followInbox, inboxChip, inboxLayer, inboxTestApi } from './shell-inbox.js'; // the notification inbox: xbind's chip, panel and popups (D347)
+import { followInbox, inboxChip, inboxLayer, inboxTestApi, shownAlert as shownInboxAlert } from './shell-inbox.js'; // the notification inbox: xbind's chip, panel and popups (D347)
 
 // Convert a legacy column-based tile ({col, height}) to a fixed-grid tile
 // ({x,y,w,h}); tiles already in grid form pass through. Old columns become grid
@@ -1242,7 +1242,7 @@ export class BxShell extends LitElement {
     try {
       if (dismiss) await window.xbin?.fetch('/api/xbin' + dismiss, { method: 'POST' });
       const r = await window.xbin?.fetch('/api/xbin/alerts');
-      if (r?.ok) this._alerts = ((await r.json()).alerts || []).filter(shownAlert); // (not the one that names /xbin/agent: the chip is here)
+      if (r?.ok) this._alerts = ((await r.json()).alerts || []).filter((a) => shownAlert(a) && shownInboxAlert(a)); // (not the ones that name /xbin/agent and /xbin/inbox: their chips are here)
     } catch { /* transient */ }
   }
 
@@ -1594,8 +1594,8 @@ export class BxShell extends LitElement {
         ${this._mobile ? html`<span class="spacer"></span>` : tabStrip(this)}
         ${inboxChip(this)}${agentChip(this)}
         ${settingsChip(this)}${settingsLayer(this)}${inboxLayer(this)}
-        <a class="chip" href="/docs/" target="_blank">docs</a>
-        <a class="chip" href="/logout" @click=${(e) => { e.preventDefault(); fetch('/logout', { method: 'POST' }).then(() => location.reload()); }}>sign out</a>
+        <a class="chip glyph" href="/docs/" target="_blank" title="docs"><bx-icon class="alone" name="doc"></bx-icon><span class="lbl phone-sr">docs</span></a>
+        <a class="chip glyph" href="/logout" title="sign out" @click=${(e) => { e.preventDefault(); fetch('/logout', { method: 'POST' }).then(() => location.reload()); }}><bx-icon class="alone" name="power"></bx-icon><span class="lbl phone-sr">sign out</span></a>
       </div>
 
       ${this._mobile ? tabStrip(this) : nothing}

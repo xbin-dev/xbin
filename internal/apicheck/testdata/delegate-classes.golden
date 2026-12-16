@@ -350,6 +350,7 @@ POST /llm/v1/chat/completions	refused
 POST /llm/v1/responses	refused
 POST /login	never
 POST /notifications/dismiss	never
+POST /notifications/page/dismiss	never
 POST /notifications/read	never
 POST /notifications/restore	never
 POST /notifications/{id}/read	never

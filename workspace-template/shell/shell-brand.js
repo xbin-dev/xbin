@@ -34,8 +34,10 @@ const tile = svg`<rect class="m-tile" width="1024" height="1024" fill=${COBALT}>
 
 // the lockup as lockup A sets it, without its clear space: the word 2u
 // after the tile (x 1280), on the b's baseline (y 896) at its x-height
-// (512 of the font's 528: 32/33); shell-css sizes it by its height
-const lockup = () => html`<svg class="lockup" viewBox="0 0 3174 1024" role="img" aria-label="xbin"><title>xbin</title>${tile}<path class="m-w" fill="currentColor" transform="translate(1280 896) scale(0.969697)" d=${WORD}></path></svg>`;
+// (512 of the font's 528: 32/33); shell-css sizes it by its height — and,
+// on a phone, as wide as it is tall: the tile alone, the word cut off at
+// the tile's edge (slice, from the left; shell-css under 480 px)
+const lockup = () => html`<svg class="lockup" viewBox="0 0 3174 1024" preserveAspectRatio="xMinYMid slice" role="img" aria-label="xbin"><title>xbin</title>${tile}<path class="m-w" fill="currentColor" transform="translate(1280 896) scale(0.969697)" d=${WORD}></path></svg>`;
 // the tile alone, beside a workspace's title
 const markOnly = () => html`<svg class="mark" viewBox="0 0 1024 1024" width="20" height="20" aria-hidden="true">${tile}</svg>`;
 // the word alone, beside a workspace's own icon: xbin's tile never stands
