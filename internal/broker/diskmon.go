@@ -415,6 +415,7 @@ func (b *Broker) apiAlerts(w http.ResponseWriter, r *http.Request) {
 	out = append(out, b.partitionTrustAlerts(p, admin)...) // who can change a partitioned tile's code (partitiontrust.go)
 	out = append(out, b.limitHitAlerts(p, out)...)         // tiles at a cap, sticky, live (D203; tilelimits_alerts.go)
 	out = append(out, b.nameAlerts(p, admin)...)           // directories not registered for their storage names (tilenames.go)
+	out = append(out, b.deleteAlerts(admin)...)            // deletes and restores a boot settled, failed records (tiledelete_restore.go)
 	if admin {
 		if a, bad := b.settingsAlert(); bad { // a workspace setting that can't be read (D180; policies.go)
 			out = append(out, a)

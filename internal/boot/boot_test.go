@@ -66,6 +66,8 @@ func TestStepsOrder(t *testing.T) {
 		{"proxy", "ingress"},
 		{"ingress", "server"},
 		{"server", "watch"},
+		{"server", "tile-deletes"}, // the planes a delete reaches (the jobs service, the deployments plane) are made by then (D351)
+		{"tile-deletes", "watch"},  // and an open record is settled before the watcher rescans anything
 		{"cgroup", "limit-alerts"}, // the alerts read run.Cgroup, which the cgroup step sets
 		{"broker", "limit-alerts"},
 		{"isolation", "tile-sandboxes"}, // the runtime reads the uid mapping

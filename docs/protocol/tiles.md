@@ -673,6 +673,111 @@ switches it on again (D351). Its other files, and its HTML read as a file
 chrome (`root`, `shell`), the essential tiles under `tiles/` and the
 system components (`xbin/…`) never get the page.
 
+## Deleting a tile
+
+A tile manager deletes a tile in their own session (D351): it stops, what
+is bound to it and every grant naming it are unbound and revoked
+(recorded), every store xbind keeps under its path or a key of it moves by
+rename into the holding area `data/deleted/<id>/` (`.xbin/deleted/<id>/`
+for the stores under `.xbin` when `.xbin` is on another filesystem), and
+its names are released: **the path is free at once**, and a new tile there
+inherits nothing — no kv bucket, vault, data, deployment or terminal state,
+agent history or job, lifecycle row or backup key. Nothing is destroyed:
+until the wipe (a later release; due 7 days after the delete) the tile is
+**restored in place**. No backup destination is involved. Each step is
+journaled first: a failure before the commit undoes everything, and a boot
+that finds a delete left open undoes it and says so (`/alerts` kind
+`tile-delete`). An older xbind never reads `data/deleted/`.
+
+The routes are a person's own: a browser's, the app's, bx with a login or
+the root token. A tile's backend, frame, terminal or agent session, cron,
+bus, view-as and the workspace agent are refused (403) — the admin console
+lists and restores through its frame under its person's login, never
+deletes.
+
+```
+GET    /tiles/delete-preview?tile=P  a tile manager (a workspace admin, its
+                                     user-owner, an admin of its owning
+                                     org). What a delete does, read cheaply
+                                     (no walk): {tile, refusal?, consumers,
+                                     own, grants, people, names?,
+                                     partitions, deployments?, jobs,
+                                     sandboxes, imported?, backupKeys,
+                                     stores, wipesAt, warnings, kept}.
+                                     consumers/own: bindings to it and its
+                                     own, [{consumer, slot, ref, provider,
+                                     cap?, mine?}]; grants: either way;
+                                     warnings: ARCHIVER (it is the
+                                     workspace's archiver), PUBLIC, PEOPLE'S
+                                     DATA, IMPORTED, NO DATA OF ITS OWN;
+                                     refusal: why this version can't delete
+                                     it. 404 for no such tile.
+POST   /tiles/delete                 a tile manager. body {tile, confirm,
+                                     wipe?, confirmWipe?}: confirm is the
+                                     tile's path (409 {error, confirm}
+                                     otherwise). wipe: "now" — a workspace
+                                     admin only (403), with confirmWipe the
+                                     path again (409 {error, confirmWipe}) —
+                                     records the wipe due at once. → {id,
+                                     tile, state: deleted, wipesAt, wipeNow,
+                                     unbound: {bindings, grants}, moved: [the
+                                     paths moved], kept: [what stays
+                                     elsewhere, and why]}. Refused with
+                                     nothing done: a system component, the
+                                     chrome or an essential tile (400); a
+                                     tile holding other tiles, an offloaded
+                                     one, a store on another filesystem than
+                                     the holding area, a creation, delete,
+                                     restore, backup or partition switch under
+                                     way on it, a name another path holds
+                                     (409); no such tile (404). A failure
+                                     after it began: 500, everything undone.
+GET    /tiles/deleted                a workspace admin (every record) or a
+                                     person recorded as one of the tile's
+                                     managers when it was deleted (theirs).
+                                     {deleted: [{id, tile, state: deleting |
+                                     deleted | restoring | failed, at, by:
+                                     {user?, owner?, via}, committed,
+                                     wipesAt, wipeNow, owner, unbound, kept,
+                                     partitions, backupKeys, stores, error?,
+                                     restoreError?}], unreadable?: {id:
+                                     why} (admins)}, newest first.
+GET    /tiles/deleted/{id}           the same callers. The record, with its
+                                     journal: [{n, op, store, from?, to?,
+                                     done, undone?}]. 404 for one the caller
+                                     may not see.
+POST   /tiles/deleted/{id}/restore   the same callers. The tile back in
+                                     place, in the lifecycle state it had:
+                                     its stores moved back, its rows put
+                                     back, its jobs (on as they were),
+                                     registrations and deployment record read
+                                     again, its names claimed. Bindings and
+                                     grants, both directions, are OFFERED,
+                                     not applied: {id, tile, restored,
+                                     lifecycle, offer: {bindings, grants,
+                                     admin?: [entries only an admin puts
+                                     back]}, note} — each is re-applied
+                                     through POST /bindings and POST /grants
+                                     as the restorer, under their checks.
+                                     409 while the path, its names or the
+                                     place of one of its stores is taken (the
+                                     record stays deleted, restoreError says
+                                     why), or the record isn't deleted (one
+                                     restore wins a race: {error, state}).
+```
+
+`POST /restore` (a backup's) of a path whose tile was deleted, with no
+tile there since, is refused (409, naming the record): what is held is
+newer than any backup. `GET /backups?component=P` leaves out every version
+sealed under a backup key a deleted tile's record holds, and says how many
+(`hidden`): a new tile at the path never lists or restores the deleted
+one's archives (archives made before sealing carry no key, and are listed
+as before).
+
+The admin-only event `deleted-tiles` `{op: deleted | restored, id, tile}`
+reaches workspace admins' own sockets; the tile's frames get the bare
+`reload`, and `grants` and `users` follow the unbinding.
+
 ## Tile reports
 
 ```

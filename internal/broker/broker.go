@@ -356,6 +356,7 @@ func New(reg *registry.Registry, hub *events.Hub, scopeUIDs bool, opts ...Option
 	}
 	go b.disk.run()
 	b.initPartitionModes() // before the first Provision: a pending tile's mode is known
+	b.holdOpenDeletes()    // a delete or restore a crash left open: its scope's data is mounted by nothing (tiledelete_restore.go)
 	b.Provision()
 	return b, nil
 }
@@ -473,6 +474,7 @@ func (b *Broker) Register(srv *server.Server) {
 	b.registerTileLimits(srv)    // GET/POST/DELETE /limits, POST /limits/dismiss (D203; tilelimits_api.go)
 	b.registerSessionLimits(srv) // GET/PUT /limits/sessions… (D320; sessionlimits_api.go)
 	b.registerTileNames(srv)     // GET /tile-names, POST /tile-names/assign|release (tilenames.go)
+	b.registerTileDelete(srv)    // deleting a tile, its records, a restore (tiledelete.go, D351)
 	b.registerImports(srv)       // GET /imports/resolve, POST /imports, GET /imports (imports.go)
 	// POST /imports/attach (imports_attach.go, D292)
 	b.registerImportAttach(srv)

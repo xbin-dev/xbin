@@ -205,6 +205,7 @@ var Steps = []Step{
 	{"encrypted-homes", (*State).stepEncHomes},
 	{"tile-limits", (*State).stepTileLimits},
 	{"server", (*State).stepServer},
+	{"tile-deletes", (*State).stepTileDeletes}, // open records settled before the watcher (tiledelete.go, D351)
 	{"watch", (*State).stepWatch},
 	{"always-on", (*State).stepAlwaysOn},
 	{"go-build-versions", (*State).stepGoVersions},

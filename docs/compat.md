@@ -1053,6 +1053,39 @@ proposal. A workspace that does neither behaves as before.
 - **Downgrading:** an older xbind serves the tile's own page again, and an
   older shell draws the card again; nothing was written that it would read.
 
+## Deleting a tile (D351)
+
+- **What an upgrade does to an existing workspace:** nothing. Nothing is
+  deleted, moved or rewritten until a tile manager deletes a tile.
+- **Additive:** the routes `GET /tiles/delete-preview`, `POST
+  /tiles/delete`, `GET /tiles/deleted`, `GET /tiles/deleted/{id}`, `POST
+  /tiles/deleted/{id}/restore`; the admin-only event `deleted-tiles`;
+  `/alerts` kind `tile-delete`; `hidden` in `GET /backups` (only when a
+  version is left out). `xbin.json` and `users.json` gain no key: a delete
+  only removes the deleted tile's own rows from them, so an older xbind's
+  rewrite of either loses nothing.
+- **The holding area** `data/deleted/` (and `.xbin/deleted/` when `.xbin`
+  is on another filesystem) is xbind's own: under `data/`, which no
+  sandbox sees and no periodic walk reads, one directory per deleted tile
+  with its record and its stores at their workspace-relative paths, and
+  `data/deleted/log.jsonl`, a line per delete, rollback and restore.
+  Nothing in it is removed by this release (the wipe is a later one's).
+- **Answers that change, and only for a deleted tile's path:** `POST
+  /restore` of a path whose tile was deleted, with no tile there since, is
+  409 naming the record (it was a restore from the archiver); `GET
+  /backups?component=` leaves out the versions sealed under a key the
+  record holds. A new tile at the path starts with nothing of the deleted
+  one — no kv bucket, vault, data, deployment or terminal state, agent
+  history, job, lifecycle row or backup key — where a tile made at a
+  removed tile's path used to inherit some of them.
+- **Downgrading:** an older xbind never reads `data/deleted/`: the held
+  tile is no tile there, nothing of it is at any path it reads, its backup
+  keys are held too (so it can't reuse them for a new tile at the path),
+  and it changes nothing in the area (`test/downgrade_tiledelete_test.go`
+  boots the previous release on a workspace holding a tile). It may make a
+  new tile at the path; this xbind then refuses that record's restore until
+  the path is free again.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of
