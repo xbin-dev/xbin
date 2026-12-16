@@ -87,6 +87,18 @@ type Who struct {
 	Owner bool      `json:"owner,omitempty"`
 	Via   string    `json:"via,omitempty"`
 	At    time.Time `json:"at,omitzero"`
+	// Plan: the act was a line of a plan the person's workspace agent
+	// proposed, which they approved (D353) — the plan, the line and the
+	// agent. The act is the person's all the same.
+	Plan *PlanRef `json:"plan,omitempty"`
+}
+
+// PlanRef names a plan's line: its change set, its number, the agent that
+// proposed it.
+type PlanRef struct {
+	Set   string `json:"set"`
+	Line  int    `json:"line"`
+	Agent string `json:"agent,omitempty"`
 }
 
 // Name is how Who is said: the user id, or "the root token".

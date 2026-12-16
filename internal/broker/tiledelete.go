@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/tiledelete"
@@ -264,7 +265,15 @@ func (b *Broker) apiTileDelete(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, `wipe is "now" or absent`, tileDeleteDocs)
 		return
 	}
-	rec, err := b.deleteTile(tile, p, now)
+	var plan *tiledelete.PlanRef
+	if l, ok := delegation.PlanLineOf(r.Context()); ok { // a plan's line the person approved, applied as them (D353; the server's changeset_danger.go)
+		if now {
+			server.WriteError(w, http.StatusForbidden, "a plan's line never wipes at once: a deleted tile is held its 7 days", tileDeleteDocs)
+			return
+		}
+		plan = &tiledelete.PlanRef{Set: l.Set, Line: l.Line, Agent: l.Agent}
+	}
+	rec, err := b.deleteTile(tile, p, now, plan)
 	var ref *deleteRefusal
 	switch {
 	case errors.As(err, &ref):
@@ -303,8 +312,9 @@ func refuse(code int, format string, args ...any) error {
 
 // deleteTile deletes tile as p (the route has checked who and the typed
 // confirmation): refused up front with nothing done, rolled back on a
-// failure before the commit, the committed record otherwise.
-func (b *Broker) deleteTile(tile string, p auth.Principal, wipeNow bool) (*tiledelete.Record, error) {
+// failure before the commit, the committed record otherwise. plan: the
+// plan's line p approved, when it was one (the record's by names it).
+func (b *Broker) deleteTile(tile string, p auth.Principal, wipeNow bool, plan *tiledelete.PlanRef) (*tiledelete.Record, error) {
 	if why := b.deleteRefusalOf(tile); why != nil {
 		return nil, why
 	}
@@ -341,8 +351,10 @@ func (b *Broker) deleteTile(tile string, p auth.Principal, wipeNow bool) (*tiled
 		return nil, err
 	}
 	t.setHolds(id)
+	by := whoOf(p, at)
+	by.Plan = plan
 	rec := &tiledelete.Record{Schema: tiledelete.Schema, ID: id, Tile: tile, State: tiledelete.Deleting, At: at,
-		By: whoOf(p, at), Lifecycle: b.Reg.LifecycleState(tile), RootsScope: t.RootsScope, Holds: t.holds(),
+		By: by, Lifecycle: b.Reg.LifecycleState(tile), RootsScope: t.RootsScope, Holds: t.holds(),
 		Managers: b.tileManagersNow(tile), Archiver: b.archiverOf(tile), Journal: []tiledelete.Step{}}
 	if b.Users != nil {
 		rec.Owner = b.Users.Owner(tile)

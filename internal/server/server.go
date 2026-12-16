@@ -778,6 +778,9 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 			if dep != "" {
 				args = append(args, "deployment", dep)
 			}
+			if l, ok := delegation.PlanLineOf(r.Context()); ok { // a plan's line its person approved, applied as them (D353)
+				args = append(args, "plan", l.Set, "line", l.Line, "agent", l.Agent)
+			}
 			slog.Info("audit", args...)
 			return
 		}

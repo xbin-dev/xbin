@@ -370,11 +370,16 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 		// review (D280) — {"<n>": {provider, pin}}, the pin …/describe
 		// answered: the line is applied as picked (planpick.go)
 		Picks map[int]planPick `json:"picks"`
+		// Confirm: for each chosen line that disables or deletes a tile, its
+		// tile's path — typed by the person (a delete), or given by their
+		// explicit confirmation (a disable): {"<n>": "apps/x"}. A chosen line
+		// without it is refused, nothing applied (D353; changeset_danger.go)
+		Confirm map[int]string `json:"confirm"`
 	}
 	if r.ContentLength != 0 {
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 		if err := DecodeJSON(r, &body); err != nil {
-			WriteError(w, http.StatusBadRequest, `need {items: [n, …], password?, signin?: [n, …], trust?: [n, …], seen?: {"<n>": {signInId}}, picks?: {"<n>": {provider, pin}}}`, delegationDocs)
+			WriteError(w, http.StatusBadRequest, `need {items: [n, …], password?, signin?: [n, …], trust?: [n, …], seen?: {"<n>": {signInId}}, picks?: {"<n>": {provider, pin}}, confirm?: {"<n>": "<tile>"}}`, delegationDocs)
 			return
 		}
 	}
@@ -435,6 +440,13 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 			"kinds": kinds, "docs": delegationDocs})
 		return
 	}
+	// a line that disables or deletes a tile: confirmed one by one, on a client
+	// that draws it, by the person on their own plan, as described now — and
+	// always on a recent sign-in (D353; changeset_danger.go)
+	danger, ok := s.dangerApprove(w, a, cs, chosen, body.Confirm, body.Knows)
+	if !ok {
+		return
+	}
 	// a plan: what was chosen must be the person's to apply, with the lines
 	// it needs; only an admin's line takes the step-up (plan.go). An admin
 	// who ticks an admin's line and applies it, on a recent sign-in, has
@@ -464,7 +476,7 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, http.StatusBadRequest, refusal, delegationDocs)
 			return
 		}
-		stepUp = admin || cs.From != ""
+		stepUp = admin || cs.From != "" || danger
 	}
 	// the step-up — except under --dev / --no-auth, where an agent is being
 	// developed and (--no-auth) nobody signs in at all
@@ -526,7 +538,7 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 	for n, it := range picked { // a picked line is rewritten once, as it is applied: the agent reads what was applied, and what it proposed (D280)
 		cs.Items[n-1] = it
 	}
-	s.applyChangeSet(r.Context(), a.p, &cs, chosen)
+	s.applyChangeSet(r.Context(), a.p, &cs, chosen, body.Confirm)
 	cs, err = s.Delegation.UpdateChangeSet(a.user, id, func(stored *delegation.ChangeSet) error {
 		*stored = cs
 		return nil
@@ -548,8 +560,10 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 
 // applyChangeSet applies the chosen operations of cs (by number), in order
 // as approver, filling each item's result and the set's state; an
-// operation that wasn't chosen is rejected.
-func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs *delegation.ChangeSet, chosen []int) {
+// operation that wasn't chosen is rejected. confirm: the tile's path the
+// person gave for each line that disables or deletes a tile (checked
+// before: dangerApprove; the route checks a delete's once more).
+func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs *delegation.ChangeSet, chosen []int, confirm map[int]string) {
 	// its own lines: the store's copy changes when the results are written, not line by line under its readers
 	cs.Items = slices.Clone(cs.Items)
 	failed, problems, applied := false, 0, 0
@@ -654,7 +668,9 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 			if it.Kind == delegation.KindAgentStart {
 				status, msg, out = s.planStart(ctx, agent, pv, it.Start, it.SigninUse, it.SigninTrust)
 			} else {
-				if it.Kind == delegation.KindImportAttach { // its dry run first, then the act naming what it fetched (changeset_import.go)
+				if delegation.DangerKind(it.Kind) { // as the person, through their own route, with what they typed (changeset_danger.go)
+					status, msg, out = s.dangerCallOut(ctx, approver, cs, it, pv.Call, confirm[it.N])
+				} else if it.Kind == delegation.KindImportAttach { // its dry run first, then the act naming what it fetched (changeset_import.go)
 					status, msg, out = s.attachCallOut(ctx, approver, pv.Call)
 				} else if it.Kind == delegation.KindTileImport { // exact: where the line showed (changeset_import.go)
 					status, msg, out = s.importCallOut(ctx, approver, pv.Call)
@@ -666,6 +682,7 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 					out = builtinOut(builtinTileOf(it.ChangeOp, pv), out)
 				case delegation.ImportKind(it.Kind) && status < 300: // the tile made, the deploy started (changeset_import.go)
 					out = importOut(it.ChangeOp, pv, out)
+				case delegation.DangerKind(it.Kind): // its own: a delete's record and when it is wiped (changeset_danger.go)
 				case it.Kind != delegation.KindTileCreate:
 					out = nil
 				default:
@@ -690,7 +707,7 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 			}
 		}
 		row := delegation.Call{User: cs.User, Agent: cs.Agent, Method: pv.Call.Method, Path: "/api/xbin" + pv.Call.Path,
-			Class: "changeset:" + it.Kind, Effect: true, Status: resultStatus(it.Result), Refused: it.Error, Ticket: cs.ID, Session: cs.Session,
+			Class: "changeset:" + it.Kind, Effect: true, Status: resultStatus(it.Result), Refused: it.Error, Ticket: cs.ID, Line: it.N, Session: cs.Session,
 			Picked: it.Picked, Proposed: proposedProvider(*it)}
 		if cs.From != "" {
 			// an admin applied what another person asked for: the admin's log
@@ -698,7 +715,7 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 			// asker's log says who applied their line — under their own set
 			row.From, row.Session = cs.From, ""
 			s.delegateAudit(delegation.Call{User: cs.From, Agent: cs.Agent, Method: row.Method, Path: row.Path, Class: row.Class, Effect: true,
-				Status: row.Status, Refused: row.Refused, Ticket: cs.AskOf, Session: cs.Session, By: cs.User})
+				Status: row.Status, Refused: row.Refused, Ticket: cs.AskOf, Line: it.Of, Session: cs.Session, By: cs.User})
 		}
 		s.delegateAudit(row)
 		if it.Result != delegation.ItemApplied {
