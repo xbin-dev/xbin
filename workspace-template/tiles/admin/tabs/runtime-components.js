@@ -12,14 +12,14 @@ import { html, nothing } from 'lit';
 import { xbinApi as api } from '/vendor/bx-kit.js';
 import { stateBadge } from '../shared.js';
 import {
-  COMP_SORTS, ago, compSbx, compState, facets, hasTimes, nextSort, ownerOf, retryWords, sortComponents, usedByIndex, usesOf, when,
+  COMP_SORTS, LIFE_WORDS, ago, compLife, compSbx, compState, facets, hasTimes, nextSort, ownerOf, retryWords, sortComponents, usedByIndex, usesOf, when,
 } from './runtime-model.js';
 
 // How a backend is isolated, in words with its glyph: a VM, the rootless
 // namespace sandbox, or the host (no sandbox — a warning).
 const SBX = { vm: ['vm', 'VM'], namespace: ['lock', 'ns'], host: ['warning', 'host'] };
 // the components list's view state in the hash (runtime.js writes it)
-export const COMP_STATE = { q: '', org: '', state: '', runtime: '', sbx: '', sort: '' };
+export const COMP_STATE = { q: '', org: '', state: '', runtime: '', sbx: '', life: '', sort: '' };
 // the rows drawn before "show more": a list of thousands stays cheap to paint
 const PAGE = 400;
 // the table's columns (caret, component, owner, runtime, state, sandbox,
@@ -107,18 +107,20 @@ export const ComponentsView = (Base) => class extends Base {
     const vals = new Map();
     for (const k of all) {
       const b = bk[k.path];
-      vals.set(k, { org: ownerOf(k, owners), state: compState(k, b), runtime: k.runtime || 'static', sbx: compSbx(k, b, iso) || 'none' });
+      vals.set(k, { org: ownerOf(k, owners), state: compState(k, b), runtime: k.runtime || 'static', sbx: compSbx(k, b, iso) || 'none', life: compLife(k) });
     }
     const f = this._cs, q = (f.q || '').trim().toLowerCase();
     const hit = (k) => !q || k.path.toLowerCase().includes(q) || (k.runtime || '').toLowerCase().includes(q) || (vals.get(k).org || '').toLowerCase().includes(q);
-    const dims = ['org', 'state', 'runtime', 'sbx'];
+    const dims = ['org', 'state', 'runtime', 'sbx', 'life'];
     const keeps = (k, skip) => dims.every((d) => d === skip || !f[d] || vals.get(k)[d] === f[d]);
     const searched = all.filter(hit);
     const fac = {};
     for (const d of dims) fac[d] = facets(searched.filter((k) => keeps(k, d)), (k) => vals.get(k)[d]);
     const rows = sortComponents(searched.filter((k) => keeps(k)), f.sort, (k) => vals.get(k));
-    const live = rows.filter((k) => !this._isOffloaded(k) && (this.showHidden || k.state !== 'hidden'));
-    return { all, rows, live, vals, fac, hiddenN: rows.filter((k) => k.state === 'hidden').length, off: rows.filter((k) => this._isOffloaded(k)) };
+    // a hidden tile is behind "show hidden", except where the person asked for the switched-off ones (D351)
+    const live = rows.filter((k) => !this._isOffloaded(k) && (this.showHidden || k.state !== 'hidden' || f.life === 'off'));
+    return { all, rows, live, vals, fac, hiddenN: rows.filter((k) => k.state === 'hidden').length, off: rows.filter((k) => this._isOffloaded(k)),
+      offN: all.filter((k) => compLife(k) === 'off').length };
   }
 
   _componentsView() {
@@ -134,6 +136,8 @@ export const ComponentsView = (Base) => class extends Base {
         <div class="stat"><div class="n">${c.exposed}</div><div class="l">expose APIs</div></div>
         <div class="stat"><div class="n">${c.grants}</div><div class="l">grants</div></div>
         <div class="stat ${c.pending ? 'warn' : ''}"><div class="n">${c.pending ? html`<bx-icon name="warning"></bx-icon>` : nothing}${c.pending}</div><div class="l">pending</div></div>
+        ${r.offN ? html`<button class="stat ${this._cs.life === 'off' ? 'on' : ''}" aria-pressed=${this._cs.life === 'off' ? 'true' : 'false'} data-comp-off title="show the switched-off tiles: the shell lists none of them; enable one here"
+          @click=${() => this._compState({ life: this._cs.life === 'off' ? '' : 'off' })}><div class="n">${r.offN}</div><div class="l">switched off</div></button>` : nothing}
       </div>
       ${this._ctlRow(r)}
       ${r.hiddenN ? html`<label class="muted" style="display:inline-flex;gap:6px;align-items:center;margin:-4px 0 8px">
@@ -186,7 +190,7 @@ export const ComponentsView = (Base) => class extends Base {
     </select>`;
     const t = hasTimes(r.all);
     const sorts = Object.entries(COMP_SORTS).filter(([k]) => (k !== 'created' && k !== 'changed') || t[k]);
-    const any = ['q', 'org', 'state', 'runtime', 'sbx'].some((k) => f[k]);
+    const any = ['q', 'org', 'state', 'runtime', 'sbx', 'life'].some((k) => f[k]);
     return html`<div class="ctl" data-comp-ctl>
       <input class="q" type="search" placeholder="filter tiles by path, runtime or owner…" aria-label="filter tiles" .value=${f.q}
         @input=${(e) => this._compState({ q: e.target.value })}>
@@ -194,6 +198,7 @@ export const ComponentsView = (Base) => class extends Base {
       ${sel('state', 'state')}
       ${sel('runtime', 'runtime')}
       ${sel('sbx', 'sandbox', (v) => ({ vm: 'VM', namespace: 'namespace', host: 'host', none: 'no backend' }[v] || v))}
+      ${sel('life', 'lifecycle', (v) => LIFE_WORDS[v] || v)}
       <select data-comp-order aria-label="order" @change=${(e) => this._compState({ sort: e.target.value })}>
         ${sorts.flatMap(([k, w]) => (k === 'created' || k === 'changed'
           ? [[`-${k}`, `${w}, newest first`], [k, `${w}, oldest first`]]

@@ -416,6 +416,41 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `GET /backups` leaves out a deleted tile's versions (`hidden`); `POST
   /restore` of a deleted tile's path with no tile there is 409. Event
   `deleted-tiles` (admins); alerts kind `tile-delete`.
+- shell: **a tile's menu has Admin ▸ Delete…** for its managers (D351).
+  xbind's dialog shows what the delete does — or why this tile cannot be
+  deleted — before anything is typed: what stops, every binding and grant
+  unbound both ways by name, what is held until the wipe's date, people's
+  data, what is never held. It asks for the path typed; the red button is
+  never focused and never answers Enter. A workspace admin may tick "Wipe
+  now instead of in 7 days", with the path typed a second time.
+  Afterwards the card leaves every screen, its place kept, and a notice
+  offers **Undo** (a restore in place, with the bindings and grants
+  re-applied) for as long as the record stands.
+- admin console: **runtime → deleted tiles** (D351) — every held tile
+  with its wipe's date, countdown and state; Restore, with the unbound
+  bindings and grants ticked to re-apply in one click; Download… the
+  recovery archive, with an optional password (Generate, shown once, never
+  kept by xbin) or a GPG key where offered; Postpone…; Wipe now…. Live
+  through `deleted-tiles`, which also reaches the console's frame when an
+  admin drives it; `#deleted=<id>` opens one record. The components
+  list's lifecycle filter and "switched off" count find the tiles the
+  shell no longer lists.
+- partitions: Your partitions lists deleted tiles that hold your data,
+  each with **Download my data** until its wipe (D351).
+- bx: `bx tile delete <tile> [--wipe-now] [--yes <tile>] [--dry-run]
+  [--json]` shows the preview, then asks for the path typed (exit 4 with
+  no terminal and no `--yes`); `bx tile deleted`, `restore <id|tile>`
+  (re-applies bindings and grants; `--no-rebind`), `wipe`, `postpone
+  --days N`, `archive [-o] [--password-file|--generate-password]
+  [--gpg-key-file] [--mine]` — never a password on a command line — and
+  `bx tile disable|enable`. A route an older xbind lacks exits 6 with
+  "does not offer … yet" ([bx.md](/docs/bx.md), "Deleting a tile").
+- mobile screens, notifications: the mobile screen editor's picker leaves
+  out switched-off tiles; a card whose tile was switched off after it was
+  placed is drawn as switched off in its place, never a frame, and a tile
+  no longer in the workspace says so. An inbox row whose tile is switched
+  off or deleted stays listed and readable, marked, and says what happened
+  instead of opening a missing page (D351).
 - docs, vendor: **the agent trace protocol and the "Diagnose context"
   kit's contract** (D354, D355) —
   [protocol/trace.md](/docs/protocol/trace.md): the trajectory model, how

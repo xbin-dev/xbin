@@ -5,30 +5,18 @@
  * a find box, the recently opened tiles, then every readable tile by what
  * it calls itself — in a popover under Add tiles. It stays open: each pick
  * adds a card and greys its row ("on this screen"), so a screen fills in
- * one visit. The arrow keys move, Enter picks, Esc closes.
+ * one visit. The arrow keys move, Enter picks, Esc closes. A switched-off
+ * tile (disabled or hidden, D351) is never offered, as Open tile never
+ * offers one (the rows: mobile-screens.js pickRows, pure).
  *
  *   pickerRows(el) → [{path, title, dir, on, recent}]   (el: <bx-mobile-screen>)
  *   pickerTpl(el)  the popover
  *   pickerKey(el, e) its keys, from the element's keydown
  */
 import { html, nothing } from '/vendor/lit-all.min.js';
+import { pickRows } from '/vendor/mobile-screens.js';
 
-const base = (p) => p.slice(p.lastIndexOf('/') + 1);
-const dir = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
-const listed = (c) => c?.path && c.path !== 'root' && !c.template && c.state !== 'offloaded' && c.state !== 'offloaded-full' && c.state !== 'hidden';
-
-export function pickerRows(el) {
-  const comps = (el.data?.components ?? []).filter(listed);
-  const by = new Map(comps.map((c) => [c.path, c]));
-  const on = new Set((el.data?.screen?.tiles ?? []).map((t) => t.path));
-  const title = (p) => by.get(p)?.title || base(p);
-  const recent = (el.data?.recent ?? []).filter((p) => by.has(p) && !on.has(p)).slice(0, 5);
-  const rest = comps.filter((c) => !recent.includes(c.path)).sort((a, b) => title(a.path).localeCompare(title(b.path)));
-  const q = String(el._pick?.q ?? '').trim().toLowerCase();
-  const rows = [...recent.map((p) => ({ path: p, recent: true })), ...rest.map((c) => ({ path: c.path, recent: false }))]
-    .map((r) => ({ ...r, title: title(r.path), dir: dir(r.path), on: on.has(r.path) }));
-  return q ? rows.filter((r) => `${r.title} ${r.path}`.toLowerCase().includes(q)) : rows;
-}
+export const pickerRows = (el) => pickRows({ components: el.data?.components, tiles: el.data?.screen?.tiles, recent: el.data?.recent, q: el._pick?.q });
 
 const close = (el) => { el._pick = null; el.updateComplete.then(() => el.renderRoot.querySelector('.bar .add')?.focus()); };
 const pick = (el, r) => { if (r && !r.on) el._addPath(r.path); };

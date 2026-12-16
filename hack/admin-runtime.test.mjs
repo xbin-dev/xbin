@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import {
   readState, writeState, durWords, retryWords, stateTitle, compState, compSbx, ownerOf, facets, sortComponents, hasTimes,
   usedByIndex, usesOf, ago, resCols, resKey, sortResources, nextSort,
+  compLife, LIFE_WORDS,
 } from '../workspace-template/tiles/admin/tabs/runtime-model.js';
 import { filterVaults } from '../workspace-template/tiles/admin/tabs/vault-model.js';
 
@@ -145,4 +146,16 @@ test('the vault search: tile, org or key name, never a value', () => {
   assert.equal(v('nothing-like-it').count, 0);
   assert.equal(v('  smtp ').count, 1, 'trimmed');
   assert.equal(filterVaults(null, 'x').total, 0);
+});
+
+// covers D351 (phase 3) — the components list's lifecycle facet: a
+// switched-off tile (disabled or hidden) is "off" — the shell lists none of
+// them any more, and this list is where an admin finds one to enable it;
+// offloaded ones keep their own section.
+test('the lifecycle facet: switched off, offloaded, on', () => {
+  assert.deepEqual(['disabled', 'hidden', 'offloaded', 'offloaded-full', 'enabled', undefined].map((state) => compLife({ state })),
+    ['off', 'off', 'offloaded', 'offloaded', 'on', 'on']);
+  assert.equal(LIFE_WORDS.off, 'switched off');
+  const rows = [{ path: 'a', state: 'disabled' }, { path: 'b', state: 'hidden' }, { path: 'c' }];
+  assert.deepEqual(facets(rows, compLife), [['off', 2], ['on', 1]], 'a facet like the others');
 });

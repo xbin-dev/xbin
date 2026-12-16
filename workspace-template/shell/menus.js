@@ -24,6 +24,7 @@
 //   openTile(path) toggle(path) togglePin(path) frameOpen(path, layout)
 //   openFullPage(path) lifecycle(path, state) openAdminWin(path, section)
 //   confirm(message) → boolean
+//   deleteTile(path)  optional: Admin ▸ Delete… (D351, shell-delete.js); absent, no such line
 // optional in state:
 //   deployState(path, c)  a tile's deployments state (below); absent, the
 //                         lookup shell-kit.js installs answers
@@ -55,23 +56,37 @@ export const hidden = (c) => c?.state === 'hidden';
 // (shownTiles, keepUnlisted): enabling brings the card back where it was.
 export const unlisted = (c) => c?.state === 'disabled' || c?.state === 'hidden';
 const unlistedPaths = (components) => new Set((components ?? []).filter(unlisted).map((c) => c.path));
-// shownTiles(tiles, components): a screen's tiles as drawn — an unlisted
-// tile's left out, kept in the screen.
-export function shownTiles(tiles, components) {
+// gone: the paths the shell knows were deleted (shell-delete.js goneOf):
+// no screen draws them either, and a screen keeps their place, so a
+// restore brings the card back where it was (D351).
+const offPaths = (components, gone) => {
   const off = unlistedPaths(components);
+  for (const p of gone ?? []) off.add(p);
+  return off;
+};
+// shownTiles(tiles, components, gone): a screen's tiles as drawn — an
+// unlisted or deleted tile's left out, kept in the screen.
+export function shownTiles(tiles, components, gone) {
+  const off = offPaths(components, gone);
   return off.size ? (tiles ?? []).filter((o) => !off.has(o.path)) : (tiles ?? []);
 }
-// keepUnlisted(next, cur, components): a change the canvas made — the whole
-// array of what it draws — with the screen's unlisted tiles (cur) kept as
-// they are, so a move or a close of another card never drops them.
-export function keepUnlisted(next, cur, components) {
-  const off = unlistedPaths(components);
+// keepUnlisted(next, cur, components, gone): a change the canvas made — the
+// whole array of what it draws — with the screen's unlisted and deleted
+// tiles (cur) kept as they are, so a move or a close of another card never
+// drops them.
+export function keepUnlisted(next, cur, components, gone) {
+  const off = offPaths(components, gone);
   if (!off.size) return next;
   const drawn = new Set((next ?? []).map((o) => o.path));
   return [...(next ?? []), ...(cur ?? []).filter((o) => off.has(o.path) && !drawn.has(o.path))];
 }
 // What the shell says when a tile is switched off (its tile menu, its
 // popover and the admin console ask the same).
+// deletable(path): not the workspace chrome (root, shell) nor an essential
+// tile under tiles/ — xbind never deletes those; anything else may be
+// asked, and the dialog says when this version refuses (a system
+// component, a tile holding others, an offloaded one).
+export const deletable = (path) => !!path && path !== 'root' && path !== 'shell' && !path.startsWith('tiles/');
 export const disableQuestion = (path) => `Disable ${path}? It stops now and leaves everyone's screens; an admin enables it again in the admin console. Its terminals and agent sessions keep working.`;
 
 // ---- tile deployments (docs/tile-deployments.md) ----
@@ -296,6 +311,10 @@ function adminItems(path, c, state, a) {
     items.push({ icon: 'pause', label: 'Disable', danger: true,
       action: () => a.confirm(disableQuestion(path)) && a.lifecycle(path, 'disabled') });
   }
+  // Delete… (D351): the dialog shows the plan — or why this tile can't be
+  // deleted — before anything is typed. Never for the chrome and the
+  // essential tiles: they are how a workspace undoes things.
+  if (a.deleteTile && deletable(path)) items.push({ icon: 'trash', label: 'Delete…', danger: true, action: () => a.deleteTile(path) });
   items.push({ kind: 'sep' });
   for (const [sec, label] of [['access', 'Access…'], ['runtime', 'Runtime…'], ['vault', 'Vault…'], ['grants', 'Roles & grants…'],
     ['interfaces', 'Interfaces…'], ['backup', 'Backup…'], ['cron', 'Cron…']]) {

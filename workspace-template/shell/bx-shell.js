@@ -86,6 +86,7 @@ import { firstRun, afterFirstRun } from './shell-first-run.js'; // the first-run
 import { newTileDialog } from './shell-import.js'; // the create dialog's tabs: a blank tile, or Import from git (D290)
 import { mobileSide, openMobile, newMobile, mobileView, mobileUpdated, mobileToggle, mobileTestApi } from './shell-mobile.js'; // the xbin app's mobile screens: the sidebar group and the editor (D348)
 import { followInbox, inboxChip, inboxLayer, inboxTestApi, shownAlert as shownInboxAlert } from './shell-inbox.js'; // the notification inbox: xbind's chip, panel and popups (D347)
+import { followDeletes, openDelete, goneOf, deleteUpdated, deleteBar, deleteLayer, deleteTestApi } from './shell-delete.js'; // Admin ▸ Delete…, the card gone, Undo (D351)
 
 // Convert a legacy column-based tile ({col, height}) to a fixed-grid tile
 // ({x,y,w,h}); tiles already in grid form pass through. Old columns become grid
@@ -247,6 +248,7 @@ export class BxShell extends LitElement {
     this._offRoute = followRoute(this); // ?screen=&tile=&at= — landed on once the layout is in
     this._offAgent = followAgent(this); // the workspace agent's chip (shell-agent.js)
     this._offInbox = followInbox(this); // the notification inbox's chip (shell-inbox.js)
+    this._offDeletes = followDeletes(this); // deleted tiles: no card, the Undo notice (shell-delete.js)
     afterFirstRun(this); // back from the first-run sheet: its mark cleared, nothing opens by itself (D276)
     // Narrow-screen layout: switch to the mobile shell (off-canvas sidebar,
     // stacked tiles) under 820px. matchMedia so it flips live on rotate/resize.
@@ -293,13 +295,13 @@ export class BxShell extends LitElement {
     clearInterval(this._alertTimer);
     window.removeEventListener('blur', this._onBlur);
     window.removeEventListener('focusin', this._onBlur);
-    this._offFront?.(); this._offRoute?.(); this._offAgent?.(); this._offSettings?.(); this._offInbox?.();
+    this._offFront?.(); this._offRoute?.(); this._offAgent?.(); this._offSettings?.(); this._offInbox?.(); this._offDeletes?.();
     window.removeEventListener('keydown', this._onKey);
     this._mq?.removeEventListener('change', this._onMq);
     clearTimeout(this._staleTimer);
   }
 
-  updated() { revealActiveTab(this); syncPrompts(this); routeUpdated(this); mobileUpdated(this); }
+  updated() { revealActiveTab(this); syncPrompts(this); routeUpdated(this); mobileUpdated(this); deleteUpdated(this); }
 
   firstUpdated() {
     // The grid is absolute-positioned in fixed px, so window resize never
@@ -624,7 +626,7 @@ export class BxShell extends LitElement {
   get _hiddenCount() {
     return this._components.filter((c) => c.path !== 'root' && !c.template && unlisted(c)).length;
   }
-  get _shownTiles() { return shownTiles(this._tiles, this._components); }
+  get _shownTiles() { return shownTiles(this._tiles, this._components, goneOf(this)); }
 
   _pruneOffloaded() {
     const off = new Set(this._components.filter((c) => this._offloaded(c)).map((c) => c.path));
@@ -966,7 +968,7 @@ export class BxShell extends LitElement {
       fitWindows: (persist) => this._fitWindows(persist), openTile: (p) => this._openFromMenu(p, at, near),
       toggle: (p) => this._toggle(p), togglePin: (p) => this._canvas?.togglePin(p), frameOpen: (p, l) => this._frameOpen(p, l, at),
       openFullPage: (p) => window.open(`/c/${p}/`, '_blank'), lifecycle: (p, st) => this._lifecycle(p, st),
-      openAdminWin: (p, sec) => this._openAdminWin(p, sec), confirm: (m) => confirm(m),
+      openAdminWin: (p, sec) => this._openAdminWin(p, sec), confirm: (m) => confirm(m), deleteTile: (p) => openDelete(this, p),
       docCols: (p, n) => mutateItems(this, (t) => setCols(t, rowOf(t, p), n)), docStep: (p, d) => mutateItems(this, (t) => step(t, p, d)),
       docFit: (p) => mutateItems(this, (t) => setHeight(t, p, 0)), addBlock: (kind) => addBlock(this, kind, at, near),
     };
@@ -1568,6 +1570,7 @@ export class BxShell extends LitElement {
       ...settingsTestApi(s), // openSettings(section?), closeSettings(), settingsKind, settingsWindow(), gridScale, setGridScale (D341)
       ...mobileTestApi(s), // mobileScreens, orgMobile, mobileOpen, openMobile(id), newMobileScreen(), mobileCopy(id), mobileEditor() (D348)
       ...inboxTestApi(s), // inboxChip, inboxOpen, openInbox(open), inbox(), inboxPopups() (D347)
+      ...deleteTestApi(s), // openDelete(path), deleteDialog(), deleteNotices, goneTiles, deletedRecords, reloadDeleted() (D351)
     };
   }
 
@@ -1600,7 +1603,7 @@ export class BxShell extends LitElement {
 
       ${this._mobile ? tabStrip(this) : nothing}
       ${this._orgBar()}
-      ${routeBar(this)}
+      ${routeBar(this)}${deleteBar(this)}
 
       <div class="body ${this._mobile ? 'mobile' : ''}">
         ${(this._side.collapsed && !this._mobile) ? html`
@@ -1624,7 +1627,7 @@ export class BxShell extends LitElement {
             .canMutate=${this._canMutate} .personal=${!this._activeOrgScreen} .mobile=${this._mobile} .menuOpen=${!!this._menu} .scale=${this._gridScale}
             .canAdminTile=${(p) => this._canAdminTile(p)} .who=${this._who} .alerts=${this._alerts} .prompts=${this._prompts} .reload=${() => { this._load(); this._loadAlerts(); }}
             .emptyText=${this._activeOrgScreen && !this._canMutate ? 'This shared screen is empty.' : 'This screen is empty. Open a tile from the sidebar.'}
-            @bx-tiles=${(e) => this._mutateTiles((cur) => keepUnlisted(e.detail, cur, this._components))} @bx-blocks=${(e) => this._mutateTiles(e.detail, 'blocks')} @bx-arrange=${(e) => this._mutateTiles(e.detail, 'arrange')}
+            @bx-tiles=${(e) => this._mutateTiles((cur) => keepUnlisted(e.detail, cur, this._components, goneOf(this)))} @bx-blocks=${(e) => this._mutateTiles(e.detail, 'blocks')} @bx-arrange=${(e) => this._mutateTiles(e.detail, 'arrange')}
             @bx-block-menu=${(e) => { this._menu = { ...e.detail, sheet: this._mobile }; }}
             @bx-toggle-tile=${(e) => this._toggle(e.detail)}
             @bx-tile-menu=${(e) => this._openTileMenu(e.detail.at, e.detail.path, e.detail.anchor, { selection: e.detail.selection, html: e.detail.html })}
@@ -1651,6 +1654,7 @@ export class BxShell extends LitElement {
           @bx-dialog-resolve=${(e) => this._onConflict(e.detail)}></bx-dialog>` : nothing}
 
       ${this._create ? newTileDialog(this) : nothing}
+      ${deleteLayer(this)}
 
       ${this._folderEdit ? html`
         <bx-dialog open .spec=${this._folderEdit.spec}

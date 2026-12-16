@@ -18,6 +18,7 @@ import './tabs/partitions.js';
 import './tabs/limits.js';
 import './tabs/llm.js';
 import './tabs/harnesses.js';
+import './tabs/deleted.js';
 
 export const PLAIN_TABS = {
   sandboxes: (sub) => html`<bx-admin-sandboxes .sub=${sub}></bx-admin-sandboxes>`, // sub: its listing's filters (D323)
@@ -31,4 +32,5 @@ export const PLAIN_TABS = {
   limits: (sub) => html`<bx-admin-limits .sub=${sub}></bx-admin-limits>`,
   llm: () => html`<bx-admin-llm></bx-admin-llm>`,
   'coding-agents': () => html`<bx-admin-harnesses></bx-admin-harnesses>`,
+  deleted: (sub) => html`<bx-admin-deleted .sub=${sub}></bx-admin-deleted>`, // sub: the record a link names (#deleted=<id>, D351)
 };
