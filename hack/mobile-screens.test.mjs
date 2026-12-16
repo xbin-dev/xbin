@@ -358,3 +358,68 @@ test('putMobile and dropMobile keep the rest of the layout as another writer lef
     'Home seeds from the workspace default: the tiles this person may read, its mode and arrange');
   assert.deepEqual(W.homeScreen('hh', null), { id: 'hh', name: 'Home', tiles: [] });
 });
+
+// ---- a card's tile switched off or no longer in the workspace (D351) ----
+import { unlisted, openTileItems } from '../workspace-template/shell/menus.js';
+import { dateWords } from '../web/tile-delete-words.js';
+
+const lifecycle = [
+  { path: 'root' }, { path: 'apps/on', title: 'On' }, { path: 'apps/off', title: 'Off', state: 'disabled' }, { path: 'apps/hid', state: 'hidden' },
+  { path: 'apps/arch', state: 'offloaded' }, { path: 'apps/tpl', template: true }, { path: 'apps/en', state: 'enabled', title: 'Enabled' },
+];
+
+test('the editor\'s picker leaves switched-off tiles out (disabled and hidden), as the shell\'s Open tile does', () => {
+  const rows = W.pickRows({ components: lifecycle, tiles: [{ path: 'apps/en' }], recent: ['apps/off', 'apps/on', 'apps/hid'] });
+  assert.deepEqual(rows.map((r) => [r.path, r.recent, r.on]), [['apps/on', true, false], ['apps/en', false, true]], 'neither disabled nor hidden — nor offloaded, a template or root — even when recent');
+  assert.deepEqual(W.pickRows({ components: lifecycle, q: 'off' }), [], 'not found by a query either');
+  // the shell's own picker (menus.js Open tile, which the shell hands the editor) agrees
+  const shell = openTileItems({ components: lifecycle, tiles: [], recent: [] }, { openTile() {} }).filter((it) => !it.kind).map((it) => it.keywords.split(' ')[0]);
+  assert.deepEqual(shell.sort(), rows.map((r) => r.path).sort());
+  for (const c of lifecycle) assert.equal(!!W.switchedOff(c), unlisted(c), `${c.path}: the editor's switched off is the shell's unlisted`);
+});
+
+test('a card\'s kind: a listed tile, switched off (never a frame), or no longer a component', () => {
+  const by = new Map(lifecycle.map((c) => [c.path, c]));
+  const recs = [
+    { id: 'd1', tile: 'apps/gone', state: 'deleted', at: '2026-12-10T09:00:00Z', wipesAt: '2026-12-17T09:00:00Z' },
+    { id: 'd2', tile: 'apps/gone', state: 'deleted', at: '2026-12-14T09:00:00Z', wipesAt: '2026-12-21T09:00:00Z' },
+    { id: 'd3', tile: 'apps/gone', state: 'restoring', at: '2026-12-15T09:00:00Z' },
+    { id: 'd4', tile: 'apps/other', state: 'deleted', at: '2026-12-15T09:00:00Z' },
+  ];
+  assert.equal(W.deletedRecord(recs, 'apps/gone').id, 'd2', 'the newest record still held (state deleted)');
+  assert.equal(W.deletedRecord(recs, 'apps/none'), null);
+  assert.equal(W.deletedRecord(null, 'apps/gone'), null, 'no records (not an admin, an older xbind)');
+  assert.deepEqual(W.cardKind(by.get('apps/on')), { kind: 'tile' });
+  assert.deepEqual(W.cardKind(by.get('apps/en')), { kind: 'tile' });
+  assert.deepEqual(W.cardKind(by.get('apps/off')), { kind: 'off', state: 'disabled' });
+  assert.deepEqual(W.cardKind(by.get('apps/hid')), { kind: 'off', state: 'hidden' });
+  assert.deepEqual(W.cardKind(null), { kind: 'gone' }, 'not a component: deleted, or not readable by this person');
+  assert.deepEqual(W.cardKind(null, W.deletedRecord(recs, 'apps/gone')), { kind: 'gone', at: '2026-12-14T09:00:00Z', wipesAt: '2026-12-21T09:00:00Z', wiping: false });
+  // the dates as every surface of a delete says them (the shell's route strip, the admin console's Deleted tiles)
+  assert.deepEqual(W.cardKind(null, { tile: 'x', state: 'deleted', at: '2026-12-14T09:00:00Z', committed: '2026-12-14T09:00:02Z', wipesAt: '2026-12-21T09:00:02Z', wipe: { at: '2026-12-22T09:00:02Z', state: 'scheduled' } }),
+    { kind: 'gone', at: '2026-12-14T09:00:02Z', wipesAt: '2026-12-22T09:00:02Z', wiping: false }, 'the commit, and the wipe\'s own time once it has one');
+  assert.equal(W.cardWords(W.cardKind(by.get('apps/off'))).line,
+    'Switched off (disabled): an admin enables it again in the admin console. Its terminals and agent sessions keep working.');
+  assert.equal(W.cardWords(W.cardKind(by.get('apps/hid'))).head, 'Switched off (hidden)');
+  assert.equal(W.cardWords({ kind: 'gone' }).line, 'No longer in this workspace, or not shared with you.');
+  const w = W.cardWords(W.cardKind(null, W.deletedRecord(recs, 'apps/gone')));
+  assert.equal(w.line, `No longer in this workspace: deleted on ${dateWords('2026-12-14T09:00:00Z')}; it can be restored until ${dateWords('2026-12-21T09:00:00Z')}.`);
+  assert.match(w.line, /deleted on \w{3} 1[34] Dec 2026; it can be restored until \w{3} 2[01] Dec 2026\.$/);
+  assert.equal(w.head + w.rest, w.line);
+  assert.equal(W.cardWords({ kind: 'gone', at: '2026-12-14T09:00:00Z', wipesAt: '' }).line, `No longer in this workspace: deleted on ${dateWords('2026-12-14T09:00:00Z')}.`);
+  assert.equal(W.cardWords({ kind: 'gone', at: '2026-12-14T09:00:00Z', wipesAt: '2026-12-21T09:00:00Z', wiping: true }).line,
+    `No longer in this workspace: deleted on ${dateWords('2026-12-14T09:00:00Z')}.`, 'a wipe running: no restore offered');
+  assert.equal(W.cardWords({ kind: 'tile' }).line, '');
+});
+
+test('a switched-off or gone card keeps its place: a move or resize of another card writes it back as it was', () => {
+  const compOfL = (p) => lifecycle.find((c) => c.path === p) ?? null;
+  let s = W.newMobileScreen({ id: 'm', name: 'M' });
+  for (const p of ['apps/on', 'apps/off', 'apps/gone', 'apps/en']) s = W.addCard(s, p, compOfL);
+  s = W.resizeCard(s, 'apps/off', { span: 3, rows: 2 }, compOfL);
+  s = W.moveCard(s, 'apps/en', 0, compOfL);
+  s = W.resizeCard(s, 'apps/on', { span: 4, rows: 4 }, compOfL);
+  assert.deepEqual(W.cardsOf(s, compOfL).map((c) => [c.path, c.span, c.rows]),
+    [['apps/en', 2, 2], ['apps/on', 4, 4], ['apps/off', 3, 2], ['apps/gone', 2, 2]], 'their order and sizes kept');
+  assert.deepEqual(W.writerProblems(W.putMobile({}, s, home)), []);
+});

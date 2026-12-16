@@ -20,6 +20,10 @@
 //   8. reload keeps everything (?mobile=<id>)
 //   9. /xbin/mobile with the shell's files unreachable: lists the screens,
 //      edits one; a narrow window
+//  10. a tile switched off after it was placed, and one deleted (D351): their
+//      cards keep their places and draw no frame, say what became of the
+//      tile; no picker offers the switched-off one; enabled, the live card
+//      is back where it was — in the shell and on /xbin/mobile
 // MOBILE_SHOTS=<dir> also writes the review set there (1440 and 2560 × 1440
 // at 1.5×, the theme in the name).
 const path = require('path');
@@ -387,9 +391,11 @@ async function mobileEditor(browser) {
   check(await C.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'a narrow window: nothing scrolls sideways');
   check(await C.page.evaluate(() => document.querySelector('bx-mobile-page').shadowRoot.querySelector('bx-mobile-screen').testApi().scale) < 1, 'the device is drawn smaller to fit the window');
   await snap(C.page, 'mobile-page-narrow');
+  await closeCtx(C.ctx, C.page);
+
+  await offAndGone(browser, A, check);
 
   // tidy: the layout as it was
-  await closeCtx(C.ctx, C.page);
   await closeCtx(B.ctx, B.page);
   await A.ctx.request.put(`${URL}/api/xbin/prefs/layout`, { data: original, headers: { 'X-Prefs-Writer': 'harness' } });
   await A.ctx.request.delete(`${URL}/api/xbin/prefs/mobileDrafts`);
@@ -398,6 +404,125 @@ async function mobileEditor(browser) {
   await closeCtx(A.ctx, page);
   if (process.env.MOBILE_SHOTS) await reviewShots(browser);
   done();
+}
+
+// ---- 10. a tile switched off after it was placed, and one deleted (D351) ----
+// A live card's tile disabled: the card keeps its place and size and draws switched off, no frame of it; the
+// shell's picker and the sidebar's add don't offer it; it still moves and goes (and Undo brings it back); enabled,
+// the live card is back in the same place. A tile deleted: its card keeps its place and says when it was deleted
+// and until when it can be restored (an admin reads the record). /xbin/mobile draws both the same, at 1440 and
+// 390 px, and its own picker doesn't offer the switched-off tile.
+async function offAndGone(browser, A, check) {
+  const page = A.page, OFF = 'apps/mlist', GONE = `apps/mgone${Date.now().toString(36).slice(-4)}`;
+  const lifecycle = (state) => A.ctx.request.post(`${URL}/api/xbin/lifecycle`, { data: { component: OFF, state } });
+  const at = (cs, p) => { const c = cs.find((x) => x.path === p); return c && `${c.col},${c.row},${c.span}x${c.rows}`; };
+  const mk = await A.ctx.request.post(`${URL}/api/xbin/create`, { data: { path: GONE, owner: 'user:admin', runtime: 'static', title: 'Leaving soon' } });
+  check(mk.ok(), `a tile to delete: ${GONE} (${mk.status()})`);
+  const id = await sh(page, (t) => t.newMobileScreen());
+  await waitFor(page, (t) => !!t.mobileEditor(), null, { label: 'the editor' });
+  await page.keyboard.type('Off Q9');
+  await page.keyboard.press('Enter');
+  for (const p of ['apps/mcard', OFF, 'apps/pinned', GONE]) await sh(page, (t, q) => t.mobileAddTile(q), p);
+  await edWait(page, (e, g) => e.cards.length === 4 && e.cards.find((c) => c.path === g)?.state === 'default'
+    && e.cards.filter((c) => c.live).every((c) => c.state === 'widget'), GONE, 'four cards, the live ones drawn', 20000);
+  const before = await ed(page, (e) => e.cards);
+
+  // switched off after it was placed (its card's documents asked for from now on: none, not even while the
+  // lifecycle change's reload event and the shell's read of its tiles cross)
+  const asked = [];
+  const onReq = (r) => { if (r.resourceType() === 'document' && r.frame() !== page.mainFrame() && r.url().includes('mlist') && r.url().includes('native=1')) asked.push(r.url()); };
+  page.on('request', onReq);
+  check((await lifecycle('disabled')).ok(), `${OFF} disabled (POST /lifecycle)`);
+  await edWait(page, (e, p) => e.cards.find((c) => c.path === p)?.state === 'off', OFF, 'the card draws switched off', 15000);
+  await sleep(2500); // (the reload event's work, the shell's afterComponents wait included)
+  page.off('request', onReq);
+  check(asked.length === 0, `no frame of the switched-off tile is loaded, not even for a moment (${asked.length} documents asked: ${asked.join(' ').replace(/frame=[^&]+/g, 'frame=…').slice(0, 200)})`);
+  let cards = await ed(page, (e) => e.cards);
+  check(JSON.stringify(cards.map((c) => at(cards, c.path))) === JSON.stringify(before.map((c) => at(before, c.path))),
+    `every card keeps its place and size (${cards.map((c) => `${c.path}@${at(cards, c.path)}`).join(' ')})`);
+  check(await page.locator(`${card(OFF)} iframe`).count() === 0 && await ed(page, (e, p) => !e.frame(p), OFF), 'no frame of the switched-off tile');
+  check(!page.frames().some((f) => f.url().includes(`/c/${OFF}/`)), 'nothing on the page loads its documents');
+  const offText = await page.locator(`${card(OFF)} .dc`).innerText();
+  check(/^Switched off \(disabled\): an admin enables it again/.test(offText) && cards.find((c) => c.path === OFF).words.includes('Its terminals and agent sessions keep working'),
+    `the card says it is switched off, that an admin enables it again and that its terminals and agent sessions keep working (${offText.slice(0, 120)})`);
+  check(cards.find((c) => c.path === 'apps/mcard').state === 'widget', 'the other live card is as it was');
+  await page.locator(`${ED} .bar .add`).click();
+  await page.waitForSelector('bx-menu[open] input', { timeout: 5000 });
+  const offered = await page.locator('bx-menu[open] .it').filter({ hasText: 'Deploys' }).count(), listed = await page.locator('bx-menu[open] .it').filter({ hasText: 'Counter card' }).count();
+  check(offered === 0 && listed > 0, `the shell's picker doesn't offer the switched-off tile (Deploys: ${offered}; Counter card: ${listed})`);
+  await page.keyboard.press('Escape');
+  // movable and removable as any card; the sidebar's add doesn't put it back, Undo does
+  await ed(page, (e, p) => e.select(p), OFF);
+  await page.locator(card(OFF)).focus();
+  await page.keyboard.press('Alt+ArrowLeft');
+  await edWait(page, (e, p) => e.cards[0].path === p, OFF, 'Alt+Left moves the switched-off card');
+  await page.keyboard.press('Alt+ArrowRight');
+  await edWait(page, (e, p) => e.cards[1].path === p, OFF, 'and back');
+  await sleep(300); // (the cards' move, 120 ms)
+  await snap(page, 'mobile-editor-off');
+  await page.keyboard.press('Delete');
+  await edWait(page, (e, p) => !e.cards.some((c) => c.path === p), OFF, 'Delete removes it');
+  await page.keyboard.press('Control+z');
+  await edWait(page, (e, p) => e.cards[1]?.path === p, OFF, 'Ctrl+Z puts it back in its place');
+  // the sidebar's add (a row the show-hidden toggle shows) on a screen without it: no card, and the line says why
+  const other = await sh(page, (t) => t.newMobileScreen());
+  await waitFor(page, (t, i) => t.mobileEditor()?.screenId === i, other, { label: 'an empty screen' });
+  await sh(page, (t, p) => t.mobileAddTile(p), OFF);
+  await settle(page);
+  check(await ed(page, (e) => e.cards.length) === 0 && /switched off \(disabled\)/.test(await ed(page, (e) => e.line)),
+    `adding a switched-off tile adds no card and says why (${await ed(page, (e) => e.line)})`);
+  await sh(page, (t, i) => t.openMobile(i), id);
+  await edWait(page, (e, i) => e.screenId === i, id, 'back on the screen');
+  // enabled again: the live card, where it was
+  check((await lifecycle('enabled')).ok(), `${OFF} enabled again`);
+  await edWait(page, (e, p) => e.cards.find((c) => c.path === p)?.state === 'widget', OFF, 'the live card is back', 20000);
+  cards = await ed(page, (e) => e.cards);
+  check(at(cards, OFF) === at(before, OFF) && await page.locator(`${card(OFF)} iframe`).count() === 1, `enabled: the live card again, in the same place (${at(cards, OFF)})`);
+
+  // deleted: no longer a component, its place kept, the record's dates (an admin's)
+  let del = null;
+  for (let i = 0; i < 50; i++) { del = await A.ctx.request.post(`${URL}/api/xbin/tiles/delete`, { data: { tile: GONE, confirm: GONE } }); if (del.status() !== 409) break; await sleep(200); }
+  check(del.ok(), `${GONE} deleted (POST /tiles/delete: ${del.status()})`);
+  await edWait(page, (e, p) => { const c = e.cards.find((x) => x.path === p); return c?.state === 'gone' && c.deleted; }, GONE, 'the card says when it was deleted', 15000);
+  cards = await ed(page, (e) => e.cards);
+  const goneCard = cards.find((c) => c.path === GONE);
+  check(at(cards, GONE) === at(before, GONE) && /^No longer in this workspace: deleted on \w{3} \d{1,2} \w{3} \d{4}; it can be restored until \w{3} \d{1,2} \w{3} \d{4}\.$/.test(goneCard.words),
+    `the deleted tile's card keeps its place and says when it was deleted and until when it can be restored (${goneCard.words})`);
+  check(await page.locator(`${card(GONE)} iframe`).count() === 0 && await page.locator(`${card(GONE)} .tb bx-icon[name="trash"]`).count() === 1, 'no frame; the title bar wears the deleted mark');
+  await ed(page, (e, p) => e.select(p), GONE);
+  await settle(page);
+  check(await page.locator(`${ED} .insp button`, { hasText: 'Open the tile' }).isDisabled(), 'the inspector offers no Open the tile for it');
+  await snap(page, 'mobile-editor-gone');
+
+  // /xbin/mobile draws the same; its own picker doesn't offer a switched-off tile
+  check((await lifecycle('disabled')).ok(), `${OFF} disabled again, for the page`);
+  for (const [w, h, name] of [[1440, 900, 'mobile-page-off'], [390, 844, 'mobile-page-off-narrow']]) {
+    const P = await login(browser, 'admin', 'admin', { viewport: { width: w, height: h } });
+    await P.page.goto(`${URL}/xbin/mobile#${id}`);
+    const api = (fn, arg) => P.page.evaluate(({ f, a }) => new Function('e', 'a', `return (${f})(e, a)`)(document.querySelector('bx-mobile-page').shadowRoot.querySelector('bx-mobile-screen').testApi(), a), { f: fn.toString(), a: arg ?? null });
+    await P.page.waitForFunction(([o, g]) => { const e = document.querySelector('bx-mobile-page')?.shadowRoot.querySelector('bx-mobile-screen')?.testApi(); const s = (p) => e?.cards.find((c) => c.path === p);
+      return s(o)?.state === 'off' && s(g)?.state === 'gone' && s(g).deleted && e.cards.filter((c) => c.live).every((c) => c.state === 'widget'); },
+    [OFF, GONE], { timeout: 20000, polling: 100 }).catch(() => {});
+    const pc = await api((e) => e.cards);
+    check(pc.find((c) => c.path === OFF)?.state === 'off' && pc.find((c) => c.path === GONE)?.state === 'gone' && pc.find((c) => c.path === GONE)?.deleted
+      && await P.page.locator(`bx-mobile-page ${card(OFF)} iframe`).count() === 0,
+      `/xbin/mobile at ${w} px: the switched-off card and the deleted one, no frame of either (${pc.map((c) => `${c.path}:${c.state}`).join(' ')})`);
+    if (w === 1440) {
+      await P.page.locator(`bx-mobile-page ${ED} .bar .add`).click();
+      await P.page.waitForSelector(`bx-mobile-page ${ED} .pick input`, { timeout: 5000 });
+      const rows = await api((e) => e.pickerRows().map((r) => r.path));
+      check(!rows.includes(OFF) && !rows.includes(GONE) && rows.includes('apps/mcard'), `the page's picker offers neither (${rows.length} rows)`);
+      await P.page.keyboard.press('Escape');
+      await api((e, p) => e.select(p), OFF);
+    } else {
+      check(await P.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'a narrow window: nothing scrolls sideways');
+    }
+    await settle(P.page);
+    await snap(P.page, name);
+    await closeCtx(P.ctx, P.page);
+  }
+  check((await lifecycle('enabled')).ok(), `${OFF} enabled (tidy)`);
+  await edWait(page, (e, p) => e.cards.find((c) => c.path === p)?.state === 'widget', OFF, 'the live card is back', 20000);
 }
 
 // the review set at a 32-inch 4K-like size (2560 × 1440 at 1.5×)

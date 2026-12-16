@@ -17,12 +17,19 @@
  * drafts.org). The open screen is in the page's URL as ?mobile=<id>, beside
  * the route's own parameters (shell-route.js keeps unknown ones).
  *
+ * A card whose tile is switched off (D351) is the editor's static card, its
+ * place kept; one whose tile is no longer a component says when it was
+ * deleted where GET /tiles/deleted gives the person its record (an admin, a
+ * tile manager), read only while the open screen holds such a tile
+ * (deletedList, which the inbox's hook shares).
+ *
  *   mobileSide(s)        the sidebar group's state: {mine, org, open, dirty}
  *   openMobile(s, id) / closeMobile(s) / newMobile(s) / mobileCopy(s, id)
  *   mobileView(s)        the editor, for <main> (nothing while none is open)
  *   mobileToggle(s, path) a sidebar tile's click while it is open: the tile's card added
  *   mobileUpdated(s)     after each update: the URL's ?mobile= once the layout is in
  *   mobileTestApi(s)     the harness's handle (bx-shell testApi)
+ *   deletedList(s, who, missing)  GET /tiles/deleted's records for the tiles `missing` names
  */
 import { html, nothing } from 'lit';
 import { isMobileScreen } from './modes.js';
@@ -55,12 +62,48 @@ export function mobileSide(s) {
     dirty: new Set(Object.entries(s._mobileDrafts ?? {}).filter(([, d]) => d.dirty).map(([id]) => id)) };
 }
 
+// fn() once the shell has read its tiles again after an event (at most 2 s on): the editor then judges a card by
+// the tile's state now — a lifecycle change's reload never loads a frame of a tile switched off
+function afterComponents(s, fn) {
+  const was = s._components;
+  let n = 0;
+  const tick = () => (s._components !== was || ++n > 40 ? fn() : setTimeout(tick, 50));
+  setTimeout(tick, 0);
+}
+
+/**
+ * deletedList(s, who, missing) → the records GET /tiles/deleted gives this
+ * person (D351: a workspace admin every one, a tile's recorded managers
+ * theirs; anyone else and an older xbind none), as held now. Read again —
+ * then a render — when the set of tiles `missing` names (paths that are no
+ * longer components) changes for that caller (`who`), and when an admin's
+ * deleted-tiles event says a tile was deleted or restored; never while
+ * nothing is missing.
+ */
+export function deletedList(s, who, missing) {
+  if (s._deletes?.m) return s._deletes.records; // shell-delete.js holds them (read at load, followed on the person's own socket)
+  const d = s._deletedTiles ??= { by: {}, list: [], off: null };
+  d.off ??= window.xbin?.events?.on((e) => { if (e.type === 'deleted-tiles') { for (const k of Object.keys(d.by)) d.by[k] = '\u0000'; s.requestUpdate(); } }) ?? true;
+  const key = [...new Set(missing)].sort().join('\n');
+  if (key !== d.by[who]) {
+    d.by[who] = key;
+    if (key) {
+      fetch('/api/xbin/tiles/deleted', { credentials: 'same-origin' }) // the person's own session: no tile's credential lists these
+        .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        .then((j) => { if (d.by[who] !== key) return; d.list = Array.isArray(j?.deleted) ? j.deleted : []; s.requestUpdate(); });
+    }
+  }
+  return d.list;
+}
+
 export async function openMobile(s, id) {
   const m = await load(s);
   if (!m) { say(s, 'warn', OLD_XBIND); return false; }
   s._mobileReady = m;
   // a save of a tile's code reloads its live card, as it reloads its window (once, for the page's life)
-  s._mobileEvents ??= window.xbin?.events?.on((e) => { if (e.type === 'reload' && e.component) s.renderRoot.querySelector('bx-mobile-screen')?.reload(e.component); }) ?? true;
+  s._mobileEvents ??= window.xbin?.events?.on((e) => {
+    if (e.type === 'reload' && e.component) afterComponents(s, () => s.renderRoot.querySelector('bx-mobile-screen')?.reload(e.component));
+  }) ?? true;
   if (!s._mobileDraftsRead) { s._mobileDraftsRead = true; s._mobileDrafts = { ...(await m.store.readDrafts(fetcher())), ...(s._mobileDrafts ?? {}) }; }
   s._mobileOpen = id;
   s._mobileFrom = s._active;
@@ -106,9 +149,11 @@ export function mobileCopy(s, id) {
 }
 
 // ---- the editor's data and ops ----
-function common(s) {
+function common(s, screen) {
+  const have = new Set((s._components ?? []).map((c) => c.path));
+  const missing = s._compsLoaded ? (screen?.tiles ?? []).map((t) => t?.path).filter((p) => p && !have.has(p)) : [];
   return {
-    components: s._components ?? [], status: s._status ?? {}, recent: s._recent ?? [],
+    components: s._components ?? [], status: s._status ?? {}, recent: s._recent ?? [], deleted: deletedList(s, 'mobile', missing),
     building: Object.fromEntries((s._components ?? []).map((c) => [c.path, buildPhaseOf(s._canvas?.frameFor(c.path), c)]).filter(([, p]) => p)),
     prompts: Object.fromEntries([...(s._prompts ?? new Map())].map(([p, v]) => [p, v?.n ?? 0]).filter(([, n]) => n)),
     whoLabel: (u) => s._whoLabel(u),
@@ -138,7 +183,7 @@ function own(s, m, id) {
   // (the layout's mobile screens aren't a reactive property of the shell's: each write asks for its render)
   const put = (n) => { s._mobileScreens = (s._mobileScreens ?? []).map((x) => (x.id === id ? { ...n, mode: 'mobile', parked: true } : x)); s._save(); s.requestUpdate(); };
   return {
-    data: { ...common(s), screen: cur(), kind: 'personal', adminOrgs: [...(s._adminOrgs ?? [])] },
+    data: { ...common(s, cur()), screen: cur(), kind: 'personal', adminOrgs: [...(s._adminOrgs ?? [])] },
     ops: {
       edit: (fn) => { const c = cur(); if (c) put(fn(c)); },
       meta: async (patch) => { const c = cur(); if (!c) return { ok: false }; const n = m.lib.withMeta(c, patch); if (n === c && patch.icon !== undefined) return { ok: false, message: 'One emoji, or nothing.' }; put(n); return { ok: true }; },
@@ -159,8 +204,9 @@ function org(s, m, id) {
   const os = () => (s._orgMobile ?? []).find((x) => x.id === id);
   const o = os(), d = draftOf(s, id), st = m.store;
   const meta = !!(s._isAdmin || s._adminOrgs?.has(o.org));
+  const screen = st.orgScreenOf(o, d);
   return {
-    data: { ...common(s), screen: st.orgScreenOf(o, d), kind: 'org', org: st.orgView(o, d, { admin: meta, adminOrgs: [] }), adminOrgs: [] },
+    data: { ...common(s, screen), screen, kind: 'org', org: st.orgView(o, d, { admin: meta, adminOrgs: [] }), adminOrgs: [] },
     ops: {
       edit: (fn) => { const dd = draftOf(s, id), oo = os(); if (!dd || !oo) return; setDraft(s, m, id, { ...dd, tiles: fn(st.orgScreenOf(oo, dd)).tiles, dirty: true }); },
       meta: async (patch) => { const r = await st.orgMetaPut(os(), patch); if (r.ok) await s._loadShared(); return r; },
