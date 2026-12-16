@@ -143,9 +143,10 @@ export function buildVolume({ index, lane, loaded, steps = [], t0 = 0 }) {
     if (!rc) continue;
     const seen = new Map();
     for (let k = 0; k < rc.h.length; k++) if (rc.tok[k] >= 16) seen.set(rc.h[k], (seen.get(rc.h[k]) || 0) + 1);
+    const known = c.x0 === 0 || c.adjacent; // past a sampling gap, copies may have come one call at a time or all at once: not known
     for (const [h, n] of seen) {
       const was = last.get(h) || 0;
-      if (n > was) { // copies added here (a compaction re-lays a prompt without adding any: the count stays)
+      if (n > was && known) { // copies added here (a compaction re-lays a prompt without adding any: the count stays)
         const list = adds.get(h) || [];
         for (let j = was; j < n; j++) list.push(c.x0);
         adds.set(h, list);

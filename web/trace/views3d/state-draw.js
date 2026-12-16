@@ -165,12 +165,16 @@ export function drawRec(ctx, w, h, rec, pal, st, words, lo = 0.3) {
   ctx.lineWidth = 1;
   ctx.strokeRect(ox - 0.5, oy - 0.5, side + 1, side + 1);
   // compactions and run changes
-  ctx.setLineDash([4, 3]);
+  // compactions and runs apart: lines across while there are few in view, ticks on the edges past that
+  const cuts = (st.cuts || []).filter((i) => i > rec.a && i < rec.b);
   ctx.strokeStyle = css(pal.muted);
-  for (const i of st.cuts || []) {
-    if (i <= rec.a || i >= rec.b) continue;
+  ctx.lineWidth = 1;
+  if (cuts.length <= 24) ctx.setLineDash([4, 3]);
+  for (const i of cuts) {
     const s = Math.round(toS(i)) + 0.5, t = Math.round(toY(i)) + 0.5;
-    ctx.beginPath(); ctx.moveTo(s, oy); ctx.lineTo(s, oy + side); ctx.moveTo(ox, t); ctx.lineTo(ox + side, t); ctx.stroke();
+    ctx.beginPath();
+    if (cuts.length <= 24) { ctx.moveTo(s, oy); ctx.lineTo(s, oy + side); ctx.moveTo(ox, t); ctx.lineTo(ox + side, t); } else { ctx.moveTo(s, oy + side); ctx.lineTo(s, oy + side + 5); ctx.moveTo(ox - 5, t); ctx.lineTo(ox, t); }
+    ctx.stroke();
   }
   ctx.setLineDash([]);
   // findings as brackets on the top edge

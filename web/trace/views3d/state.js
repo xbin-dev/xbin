@@ -114,13 +114,19 @@ export function mount(el, api) {
 
   /** What stands out with no model: repeats, compactions, runs apart — beside the drawing, each a way there. */
   function sideList() {
-    const so = standouts(m);
-    st.repeats = so.filter((x) => x.kind === 'repeat');
+    const all = standouts(m);
+    st.repeats = all.filter((x) => x.kind === 'repeat');
     const n = (i) => m.items[i].n;
-    F.side('What stands out', so.map((x) => ({
+    // repeats first, then runs apart; many compactions are one row ([ and ] step through them)
+    const cmps = all.filter((x) => x.kind === 'compaction');
+    const so = [...st.repeats, ...all.filter((x) => x.kind === 'run'), ...(cmps.length > 5 ? [] : cmps)];
+    const rows = so.map((x) => ({
       at: x.a === x.b ? `${n(x.a)}` : `${n(x.a)}–${n(x.b)}`, text: x.text, sev: x.kind === 'repeat' ? 'warn' : 'info',
       go: () => { if (F.mode === 'rec') { const span = Math.max(24, (x.b - x.a + 1) * 6); const a = Math.max(0, Math.min(m.N - span, x.a - Math.floor(span / 2))); st.zoom = { a, b: Math.min(m.N, a + span) }; rec = null; } choose(x.a); if (F.mode === 'rec') refresh(); },
-    })));
+    }));
+    if (cmps.length > 5) rows.push({ at: `${cmps.length}×`, text: `compactions, about every ${Math.round(m.N / (cmps.length + 1))} calls`, sev: 'info', go: () => choose(cmps[0].a) });
+    if (!st.repeats.length) rows.unshift({ at: '', text: 'no stretch repeats the same actions', sev: 'info', go: () => {} });
+    F.side('What stands out', rows);
   }
 
   function placeFindings() {
