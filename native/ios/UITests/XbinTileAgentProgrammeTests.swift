@@ -208,7 +208,9 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
         } else {
             set(e, on, true)
             await e.eventually("sub-agents on, on the server", timeout: 15) { (try await s.tapPrefs()["subagents"] as? [String: Any])?["on"] as? Bool == true }
-            XCTAssertTrue(any(e, "subagent-fixed:xbin").exists, "xbin Agent's sub-agents run on the workspace's models: no choice")
+            let fixed = any(e, "subagent-fixed:xbin")
+            reveal(e, fixed)
+            XCTAssertTrue(fixed.exists, "xbin Agent's sub-agents run on the workspace's models: no choice")
             let dflt = button(e, "subagent-default:fake")
             reveal(e, dflt)
             dflt.tap()
@@ -278,7 +280,7 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
         guard try await !s.subagentsPolicyOff() else { throw XCTSkip("the workspace's policy is off for sub-agents") }
         _ = try await s.send("PUT", "/api/xbin/agent/prefs", json: ["subagents": ["on": true, "harness": "fake"]])
         let made = try JSONSerialization.jsonObject(with: await s.send("POST", "/api/xbin/term/sessions",
-                                                                        json: ["kind": "agent", "cwd": Self.tile, "provider": "xbin"])) as? [String: Any]
+                                                                        json: ["kind": "agent", "cwd": Self.tile, "provider": "xbin", "name": "E2E parent"])) as? [String: Any]
         let pid = try XCTUnwrap(made?["id"] as? String)
         addTeardownBlock {
             for x in (try? await s.sessions(cwd: Self.tile)) ?? [] { await s.end(x.id) }
@@ -294,7 +296,7 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
         }
         let e = try launch()
         e.openLauncher(Self.tile)
-        let parentTab = e.sessionTabs.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS %@)", "xbin Agent", "sub-agent")).firstMatch
+        let parentTab = tab(e, "E2E parent")
         XCTAssertTrue(parentTab.waitForExistence(timeout: 30), "the parent's tab")
         parentTab.tap()
         let card = any(e, "subagent:\(child)")
@@ -342,7 +344,7 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
     func test05CopyAsMarkdown() async throws {
         let s = try XCTUnwrap(E2EServer.fromEnvironment())
         let made = try JSONSerialization.jsonObject(with: await s.send("POST", "/api/xbin/term/sessions",
-                                                                        json: ["kind": "agent", "cwd": Self.tile, "provider": "fake"])) as? [String: Any]
+                                                                        json: ["kind": "agent", "cwd": Self.tile, "provider": "fake", "name": "E2E copy"])) as? [String: Any]
         let id = try XCTUnwrap(made?["id"] as? String)
         addTeardownBlock { await s.end(id) }
         await waitIdle(s, id)
@@ -350,7 +352,7 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
         _ = try await s.send("POST", "/api/xbin/term/sessions/\(id)/prompt", json: ["text": words])
         let e = try launch()
         e.openLauncher(Self.tile)
-        let fakeTab = tab(e, "Fake agent")
+        let fakeTab = tab(e, "E2E copy")
         XCTAssertTrue(fakeTab.waitForExistence(timeout: 30))
         fakeTab.tap()
         XCTAssertTrue(e.containing("echo: ").waitForExistence(timeout: 60), "the answer")

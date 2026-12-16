@@ -111,7 +111,10 @@ final class XbinAgentJobsTests: XCTestCase {
         let row = button(e, "job:\(digest)")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "the job's row")
         XCTAssertTrue(row.label.contains("Log digest") && row.label.contains("every 6 hours"), "name and xbind's cadence words: \(row.label)")
-        XCTAssertTrue(button(e, "job:\(weekly)").label.contains("on Mondays at 09:00"), button(e, "job:\(weekly)").label)
+        // (the cadence in words is xbind's: the row shows the job's `every` as the server says it)
+        let weeklyWords = try await s.job(weekly)["every"] as? String ?? ""
+        XCTAssertFalse(weeklyWords.isEmpty, "xbind words the cadence")
+        XCTAssertTrue(button(e, "job:\(weekly)").label.contains(weeklyWords), "\(weeklyWords): \(button(e, "job:\(weekly)").label)")
         e.shot("jobs-01-tile-list")
 
         // the switch: on, then off — the person's own act, on the server each time
@@ -172,8 +175,12 @@ final class XbinAgentJobsTests: XCTestCase {
         e.shot("jobs-03-settings")
         let sw = toggle(e, "job-switch:\(b)")
         XCTAssertTrue(sw.exists, "its switch")
-        set(e, sw, false)
+        XCTAssertEqual(sw.value as? String, "1")
+        sw.tap() // one tap, the person's own act
         await e.eventually("switched off from Settings", timeout: 15) { try await s.job(b)["state"] as? String == "off" }
+        let switches = e.app.switches.matching(identifier: "job-switch:\(b)")
+        XCTAssertTrue(e.until(15) { (switches.firstMatch.value as? String) == "0" },
+                      "the row says off: \(switches.count) switch(es), \(switches.allElementsBoundByIndex.map { "\($0.value ?? "nil")" })")
     }
 
     /// An xbin Agent session proposes a job through the door: the call's

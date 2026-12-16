@@ -97,7 +97,6 @@ struct CodingAgentsView: View {
                 }
             }
             if !rows.isEmpty { SubagentsSection(model: model) }
-            if model.turnHold != nil || model.jobsSwitch != nil { WorkspaceAgentsSection(model: model) }
             Section {
                 Button { router.open(.signIns(nil)) } label: {
                     SettingsLinkLabel(title: CodingAgents.Words.signinsTitle, symbol: "person.badge.key", count: signInsNeedingYou)
@@ -107,6 +106,8 @@ struct CodingAgentsView: View {
             }
             // the person's scheduled jobs across tiles (D346)
             PersonJobsSection(workspace: model.workspace)
+            // an admin's: the workspace's own settings for coding agents (D344, D346)
+            if model.turnHold != nil || model.jobsSwitch != nil { WorkspaceAgentsSection(model: model) }
         }
         .concreteBackground()
         .navigationTitle(CodingAgents.Words.title)
@@ -170,6 +171,7 @@ struct CodingAgentRowView: View {
                                     .foregroundStyle(row.hidden ? XbinColor.muted : XbinColor.text)
                                 if showVersion, !row.agent.version.isEmpty {
                                     Text(verbatim: row.agent.version).font(XbinFont.code).foregroundStyle(XbinColor.muted)
+                                        .lineLimit(1).truncationMode(.middle)
                                         .accessibilityLabel(Text(verbatim: "\(CodingAgents.Words.version) \(row.agent.version)"))
                                 }
                             }

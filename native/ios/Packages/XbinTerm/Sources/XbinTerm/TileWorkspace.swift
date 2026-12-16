@@ -237,7 +237,7 @@ public struct TileLauncher: Equatable, Sendable {
     /// (deploy-state.js `launcher().subtitle`, "· target: dev"; "" when
     /// the tile has no deployments).
     public init(tile: String, providers: [(id: String, name: String)], history: [Past], vmStatus: TermVMStatus?,
-                vmPref: Bool, target: String = "", notOffered: [String] = [], now: Date = Date()) {
+                vmPref: Bool, target: String = "", notOffered: [String] = [], names: [String: String] = [:], now: Date = Date()) {
         self.notOffered = notOffered
         let vm = Self.wantVM(pref: vmPref, status: vmStatus)
         let tail = target.isEmpty ? "" : " " + target
@@ -257,7 +257,8 @@ public struct TileLauncher: Equatable, Sendable {
         } else {
             self.vm = nil
         }
-        let name = { (id: String) in providers.first { $0.id == id }?.name ?? id }
+        // (a past session's coding agent by name, offered here or not)
+        let name = { (id: String) in names[id] ?? providers.first { $0.id == id }?.name ?? id }
         recent = Self.nested(Array(history.prefix(8))).map { r in
             let title = !r.name.isEmpty ? r.name : !r.preview.isEmpty ? r.preview : "\(r.provider) session"
             let when = Self.ago(r.ended, now: now)

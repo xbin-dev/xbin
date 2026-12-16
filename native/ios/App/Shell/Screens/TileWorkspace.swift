@@ -315,7 +315,8 @@ final class TileWorkspaceModel: SessionTabHost {
                                            ended: $0.ended, loadable: $0.loadable, parent: $0.parent)
                      },
                      vmStatus: env?.vm, vmPref: vmPref, target: deploy.launcherInfo?.subtitle ?? "",
-                     notOffered: AgentOffer.notOffered(providers).map(AgentOffer.notOfferedLine))
+                     notOffered: AgentOffer.notOffered(providers).map(AgentOffer.notOfferedLine),
+                     names: Dictionary(providers.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }))
     }
 
     /// Bash: a tab whose terminal opens the session.
