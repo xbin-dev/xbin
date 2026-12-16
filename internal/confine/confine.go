@@ -103,6 +103,12 @@ type Cmd struct {
 	Env   []string // on top of a minimal PATH/HOME/LANG (direct: on top of xbind's env minus GIT_*)
 	Net   Net
 	Stdin io.Reader
+	// Stdout, when set, gets the tool's stdout as it comes — nothing of it
+	// is kept, so no bound applies (MaxOutput, Truncate, the runs' total):
+	// for a stream xbind passes on (a deleted tile's recovery archive, a
+	// tar the tool makes, D352). A writer that fails ends the copy, and the
+	// tool meets a closed pipe. Result.Stdout is empty.
+	Stdout io.Writer
 
 	ReadOnlyDir bool          // bind Dir read-only
 	Timeout     time.Duration // 0 = 2 minutes
@@ -365,6 +371,9 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 	}
 	cmd.Stdin = c.Stdin
 	cmd.Stdout, cmd.Stderr = out, errb
+	if c.Stdout != nil {
+		cmd.Stdout = c.Stdout // streamed, kept nowhere
+	}
 	if err := cmd.Start(); err != nil {
 		if h != nil {
 			return Result{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
