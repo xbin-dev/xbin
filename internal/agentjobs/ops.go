@@ -237,7 +237,7 @@ func (s *Service) RunNow(owner, id string) (View, error) {
 		s.mu.Unlock()
 		return View{}, err
 	}
-	if s.isQueued(id) {
+	if s.isQueued(id) || s.starting[id] {
 		s.mu.Unlock()
 		return View{}, &errConflict{"a run of this job is already waiting for its turn"}
 	}
@@ -293,20 +293,4 @@ func (s *Service) Remove(owner, id string) error {
 	s.emit(ev)
 	s.Kick()
 	return nil
-}
-
-// RemoveTile removes every job on tile (the tile was deleted), each said
-// to its owner by the event.
-func (s *Service) RemoveTile(tile string) {
-	s.mu.Lock()
-	var gone []*Job
-	for _, j := range s.jobs {
-		if j.Tile == tile {
-			gone = append(gone, j)
-		}
-	}
-	s.mu.Unlock()
-	for _, j := range gone {
-		_ = s.Remove(j.Owner, j.ID)
-	}
 }

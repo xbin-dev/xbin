@@ -140,12 +140,17 @@ type Service struct {
 	jobs     map[string]*Job
 	queue    []queued           // due runs waiting for a slot, by due time
 	active   map[string]*active // job id → its run under way in this process
+	starting map[string]bool    // job ids taken from the queue whose run isn't written down yet (runOne)
 	started  time.Time          // the loop's start: due times before it were missed while xbind was down
 	launches int                // runs between their slot and their session's watch (Settle)
 	parked   bool
 	parkedAt time.Time
 	kicked   bool
 	running  bool // Start ran
+
+	// beforeRun, a test's: called as a run's goroutine starts, before it
+	// takes the lock (a test holds a run there)
+	beforeRun func(id string)
 }
 
 // queued is a due run waiting for a slot.
@@ -170,7 +175,7 @@ func New(cfg Config) (*Service, error) {
 	}
 	s := &Service{cfg: cfg, env: cfg.Env, clock: cfg.Clock, log: cfg.Log, loc: cfg.Location, min: cfg.MinEvery,
 		st: store{dir: filepath.Join(cfg.Root, "data", "agent-jobs")}, kick: make(chan struct{}, 1), done: make(chan struct{}),
-		active: map[string]*active{}}
+		active: map[string]*active{}, starting: map[string]bool{}}
 	if s.clock == nil {
 		s.clock = RealClock{}
 	}
@@ -339,8 +344,8 @@ func (s *Service) pass() time.Time {
 	sort.Strings(ids)
 	for _, id := range ids {
 		j := s.jobs[id]
-		if j.State != StateOn || s.isQueued(id) {
-			continue
+		if j.State != StateOn || s.isQueued(id) || s.starting[id] {
+			continue // (its run is on its way: judged when it starts)
 		}
 		due := s.nextDue(j)
 		if due.IsZero() {
@@ -399,6 +404,7 @@ func (s *Service) slotsLocked() []queued {
 			continue // (a run of it started meanwhile: the queued one is judged at launch)
 		}
 		s.launches++
+		s.starting[q.id] = true // until runOne has written the run down, or skipped it: no pass takes this due time again
 		out = append(out, q)
 	}
 	return out

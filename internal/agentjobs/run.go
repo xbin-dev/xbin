@@ -34,8 +34,12 @@ func (s *Service) launch(q queued) {
 }
 
 func (s *Service) runOne(q queued) {
+	if h := s.beforeRun; h != nil {
+		h(q.id)
+	}
 	s.mu.Lock()
 	launched := func() { s.launches--; s.cond.Broadcast() } // under s.mu
+	delete(s.starting, q.id)                                // written down below, or skipped: Running, or Covered, says so from here
 	j := s.jobs[q.id]
 	if j == nil {
 		launched()

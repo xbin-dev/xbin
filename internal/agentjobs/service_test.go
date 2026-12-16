@@ -2,6 +2,7 @@ package agentjobs
 
 import (
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -615,5 +616,41 @@ func TestEventsAreTheOwners(t *testing.T) {
 	if !evs[0].VisibleTo(auth.Principal{UserID: "alice", Via: "session"}) || evs[0].VisibleTo(auth.Principal{UserID: "bob", Via: "session"}) ||
 		evs[0].VisibleTo(auth.Principal{Owner: true}) || !evs[0].VisibleTo(auth.Principal{UserID: "alice", Component: "apps/cal", Via: "terminal"}) {
 		t.Fatal("VisibleTo")
+	}
+}
+
+// covers D346 — a due time taken from the queue is its run's until the run
+// is written down: a pass in between (a kick: another job's change, a run
+// that ended) never takes it again. (Found by the race detector's runs at
+// -count=20: two sessions for one due time.)
+func TestNoDoubleRunWhileStarting(t *testing.T) {
+	r := newRig(t)
+	hold, held := make(chan struct{}), make(chan struct{}, 4)
+	var release sync.Once
+	free := func() { release.Do(func() { close(hold) }) }
+	defer free() // (a failing run lets its runs go before the rig's Close waits for them)
+	r.s.mu.Lock()
+	r.s.beforeRun = func(string) { held <- struct{}{}; <-hold }
+	r.s.mu.Unlock()
+	v := r.create("alice", "apps/cal", "Once", "0 9 * * *", "go", StateOn)
+	r.clk.Advance(time.Hour)
+	<-held // its run is on its way, not yet written down
+	r.s.Kick()
+	r.s.Kick()
+	select {
+	case <-held:
+		free()
+		t.Fatal("a second run of the same due time was launched")
+	case <-time.After(200 * time.Millisecond): // (the passes the kicks caused had their chance)
+	}
+	free()
+	r.settle()
+	if n := len(r.ses.opened()); n != 1 {
+		t.Fatalf("%d sessions for one due time", n)
+	}
+	r.ses.end(r.ses.opened()[0], "end_turn", "")
+	r.finished("alice", v.ID, OutcomeFinished)
+	if j := r.job("alice", v.ID); len(j.Runs) != 1 {
+		t.Fatalf("runs %+v", j.Runs)
 	}
 }
