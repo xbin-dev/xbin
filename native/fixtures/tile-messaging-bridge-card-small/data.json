@@ -1,0 +1,102 @@
+{
+  "about": "the same card at one column, 3 rows, in today's app (no store, the changed signal from the document's event stream): connected to Slack and the last message in; a tile-changed (a message arrived) reloads it",
+  "self": "apps/messaging-bridge",
+  "card": "2x3",
+  "routes": {
+    "GET /api/apps/messaging-bridge/card": [
+      {
+        "json": {
+          "platform": "slack",
+          "title": "Slack",
+          "phase": "connected",
+          "detail": "",
+          "since": 1790000000000,
+          "accounts": 2,
+          "claimed": 2,
+          "unclaimed": 0,
+          "in": 0,
+          "out": 0,
+          "agent": true
+        },
+        "headers": {
+          "ETag": "\"b3\""
+        }
+      },
+      {
+        "json": {
+          "platform": "slack",
+          "title": "Slack",
+          "phase": "connected",
+          "detail": "",
+          "since": 1790000000000,
+          "accounts": 2,
+          "claimed": 2,
+          "unclaimed": 0,
+          "in": 1,
+          "out": 0,
+          "agent": true,
+          "lastIn": {
+            "at": 1790000000000,
+            "where": "DM",
+            "who": "Sam Patel"
+          }
+        },
+        "headers": {
+          "ETag": "\"b4\""
+        }
+      }
+    ],
+    "GET /api/apps/messaging-bridge/status": {
+      "json": {
+        "state": {
+          "platform": "slack",
+          "phase": "connected",
+          "since": 1790000000,
+          "accounts": [
+            {
+              "id": "T1",
+              "name": "Acme Slack",
+              "channelId": 7,
+              "claimed": "active"
+            },
+            {
+              "id": "T2",
+              "name": "Acme Labs",
+              "channelId": 8,
+              "claimed": "unclaimed"
+            }
+          ]
+        },
+        "info": {
+          "name": "slack",
+          "title": "Slack",
+          "secrets": [
+            {
+              "name": "bot-token",
+              "label": "Bot token"
+            }
+          ]
+        },
+        "secretsSet": {
+          "bot-token": true
+        },
+        "events": [],
+        "platforms": [
+          "console",
+          "slack"
+        ],
+        "agent": true
+      }
+    }
+  },
+  "interactions": [
+    {
+      "changed": {
+        "keys": [
+          "messages"
+        ]
+      },
+      "note": "the backend said a message came in"
+    }
+  ]
+}

@@ -25,6 +25,14 @@
   // after an exit (docs/elements.md, D84).
   "alwaysOn": true,
 
+  // Its card on the xbin app's mobile screens (card.js, read from GET /card;
+  // docs/native.md §The control kit): connected or not, the last message
+  // either way, Reconnect. native.js is its screen in the app.
+  "mobile": {
+    "screen": "./card.js",
+    "card": { "span": 2, "rows": 3, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": 6 } }
+  },
+
   "uses": [
     { "target": "res:apps/messaging-bridge/state", "role": "writer" }
   ],

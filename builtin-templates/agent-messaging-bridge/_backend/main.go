@@ -73,6 +73,7 @@ type Tile struct {
 	work     chan spoolItem
 	ow, wo   sync.Once
 	stop     context.CancelFunc // the running platform
+	changed  *changeNote        // the card's changed signal (card.go); nil: none
 }
 
 func newTile(kv Store, secret func(string) string, agent *agentClient) *Tile {
@@ -103,6 +104,7 @@ func (t *Tile) setPhase(phase, detail string) {
 	if !changed {
 		return
 	}
+	t.changed.note("status")
 	switch phase {
 	case "connected":
 		_ = xbin.ClearStatus()
@@ -125,6 +127,9 @@ func (t *Tile) logEvent(e eventLog) {
 		t.events = t.events[len(t.events)-50:]
 	}
 	t.mu.Unlock()
+	if e.Kind != "note" { // what the card shows: a message either way, an error
+		t.changed.note("messages")
+	}
 }
 
 // --- the Bridge a platform uses ---------------------------------------------------
@@ -151,6 +156,7 @@ func (b bridge) Account(ctx context.Context, a Account) error {
 	t.mu.Lock()
 	t.channels[a.ID] = v
 	t.mu.Unlock()
+	t.changed.note("channels")
 	t.setPhase("connected", "")
 	t.ensureWorker()
 	return nil
@@ -198,6 +204,7 @@ func (t *Tile) channelState(chID int64, state string) {
 		}
 	}
 	t.mu.Unlock()
+	t.changed.note("channels")
 	if gone != nil && t.platform() != nil {
 		go func() { _ = bridge{t}.Account(context.Background(), *gone) }()
 	}
@@ -304,6 +311,7 @@ func (t *Tile) session() error {
 
 func (t *Tile) routes(mux *http.ServeMux) {
 	mux.Handle("GET /status", xbin.RoleFunc("admin", t.handleStatus))
+	mux.Handle("GET /card", xbin.RoleFunc("admin", t.handleCard)) // the app's card (card.go)
 	mux.Handle("PUT /config", xbin.RoleFunc("admin", t.handleConfig))
 	mux.Handle("PUT /config/secrets", xbin.RoleFunc("admin", t.handleSecrets))
 	mux.Handle("POST /reconnect", xbin.RoleFunc("admin", func(w http.ResponseWriter, r *http.Request) {
@@ -440,6 +448,7 @@ func main() {
 		}
 		return xbin.SetSecret(name, v)
 	}
+	t.changed = &changeNote{every: time.Second, send: tileChanged()}
 	t.replaySpool()
 	go t.run()
 	mux := http.NewServeMux()
