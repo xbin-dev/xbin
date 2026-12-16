@@ -165,8 +165,10 @@ export class BxAgent extends LitElement {
     this._hostRO = new ResizeObserver(() => { if (this._stale && !this._hidden()) this.requestUpdate(); });
     this._hostRO.observe(this);
     // the transcript on screen: the session's notifications are read (D347; xbind can't know what a tab shows) —
-    // its own rows, and a scheduled run's that link here
-    this._offSeen = seenWhile(this, () => { const id = this.session || this.history; return id ? [{ source: 'xbin', group: `agent/${id}` }, { link: `agent/${id}` }] : null; });
+    // xbind's rows about it, the tile's own that it sent through the door (notify_user: the tile's, grouped by the
+    // session), and a scheduled run's that link here
+    this._offSeen = seenWhile(this, () => { const id = this.session || this.history; return id ? [{ source: 'xbin', group: `agent/${id}` },
+      ...(this.component ? [{ source: this.component, group: `agent/${id}` }] : []), { link: `agent/${id}` }] : null; });
     if (this.history) { this._loadHistory(); return; }
     this._syncDraft(); // what was typed here and not sent comes back (agent-draft.js)
     this._providersP = this._loadProviders(); // for the sign-in (D178) and mode names, every path

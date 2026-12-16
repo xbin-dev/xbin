@@ -13,7 +13,10 @@
  *   <bx-agent-jobs tile="apps/crm" compact>   its start page: the table alone (a row opens the tab)
  *   <bx-agent-jobs all>                       Settings › Coding agents: every tile's, a Tile column
  *
- * open="<id>" opens that job. A session's link asks the window to show it
+ * open="<id>" opens that job, and show(id) does it again (a notification's
+ * agent-jobs/<job>, D347: the tile window's open({job})) — never closing it
+ * as a row's click would; its row is scrolled into view once listed. A
+ * session's link asks the window to show it
  * (bx-agent-jobs-session, cancelable: a window that takes it calls
  * preventDefault) and else is a plain link to the tile with it. The compact
  * table asks for the tab (bx-agent-jobs-open {id?}).
@@ -115,7 +118,7 @@ export class BxAgentJobs extends LitElement {
     this.tile = ''; this.all = false; this.compact = false; this.open = '';
     this.fetcher = null; this.events = null;
     this._v = null; this._err = ''; this._open = ''; this._draft = null; this._new = null; this._act = ''; this._msg = null;
-    this._run = 0;
+    this._run = 0; this._scrollTo = '';
   }
 
   get _api() { return jobsApi(this.fetcher); }
@@ -137,7 +140,28 @@ export class BxAgentJobs extends LitElement {
 
   willUpdate(ch) {
     if (ch.has('tile') || ch.has('all')) { if (ch.get('tile') !== undefined || ch.get('all') !== undefined) this._load(); }
-    if (ch.has('open') && this.open && this.open !== this._open) this._openJob(this.open);
+    if (ch.has('open') && this.open) { if (this.open !== this._open) this._openJob(this.open); this._scrollTo = this.open; }
+  }
+
+  /** show(id): that job open — never closed by it — and its row scrolled into view once listed (D347). */
+  show(id) {
+    if (!id || this.compact) return;
+    if (this._open !== id) this._openJob(id);
+    this._scrollTo = String(id);
+    this.requestUpdate();
+  }
+
+  updated() {
+    const id = this._scrollTo;
+    if (!id || !this._v) return;
+    const row = this.renderRoot.querySelector(`tr.jrow[data-job="${CSS.escape(id)}"]`);
+    if (!row && this._job(id)) return; // listed, drawn on the next update
+    this._scrollTo = '';
+    if (!row) return; // not one of the person's (gone): the table as it is
+    // the tab scrolls itself (its host); elsewhere the nearest scroller brings it in
+    if (this.scrollHeight > this.clientHeight) this.scrollTop += row.getBoundingClientRect().top - this.getBoundingClientRect().top - (this.renderRoot.querySelector('thead')?.offsetHeight || 0) - 8;
+    else row.scrollIntoView({ block: 'nearest' });
+    row.focus({ preventScroll: true });
   }
 
   async _follow() {

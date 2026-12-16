@@ -131,3 +131,14 @@ export function contextMessage(context) {
   if (tile) return { type: 'xbin:agent-context', tile };
   return typeof context.screen === 'string' && context.screen && context.screen.length <= 200 ? { type: 'xbin:agent-context', screen: context.screen } : null;
 }
+
+/**
+ * conversationMessage(id): what the dock tells the page to show one of the
+ * person's conversations with their agent — a notification's link,
+ * xbin/agent#c=<id> (D347): xbin:agent-conversation {id}, the session's id
+ * as digits — or null for anything else.
+ */
+export function conversationMessage(id) {
+  const v = typeof id === 'number' && Number.isSafeInteger(id) && id >= 0 ? String(id) : id;
+  return typeof v === 'string' && /^[0-9]{1,15}$/.test(v) ? { type: 'xbin:agent-conversation', id: v } : null;
+}
