@@ -115,7 +115,6 @@ p { margin: 4px 0 8px; }
 // the admin console's Deleted tiles table
 export const tdTableCssText = `
 :host { display: block; ${F.ui} color: ${F.text}; }
-.intro { margin: 0 0 8px; color: ${F.muted}; }
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; padding: 4px 8px; color: ${F.muted}; border-bottom: 1px solid ${F.strong}; ${F.micro} }
 td { padding: 4px 8px; vertical-align: top; border-bottom: 1px solid ${F.border}; }

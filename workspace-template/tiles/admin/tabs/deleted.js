@@ -31,7 +31,10 @@ export class BxAdminDeleted extends LitElement {
   render() {
     if (this._ok === false) return html`<p class="muted hint" data-no-deleted>This xbind is older than deleting tiles: update xbind to see and restore deleted tiles here.</p>`;
     if (!this._ok) return html`<p class="muted hint">Loading…</p>`;
-    return html`<bx-tiles-deleted .fetcher=${xfetch} .urlOf=${xurl} .events=${events} sub=${this.sub || ''}></bx-tiles-deleted>`;
+    return html`<p class="muted hint">A deleted tile is held here, restorable in place, until its wipe: 7 days after the delete, unless an admin wipes it at once.
+      Until then its recovery archive can be downloaded. People’s partition data is never in an admin’s archive: each person downloads their own
+      from Your partitions. <code>bx tile deleted</code> lists the same (<a class="link" href="/docs/protocol/tiles.md#deleting-a-tile" target="_blank" rel="noopener">how it works</a>).</p>
+      <bx-tiles-deleted .fetcher=${xfetch} .urlOf=${xurl} .events=${events} sub=${this.sub || ''}></bx-tiles-deleted>`;
   }
 
   testApi() { return this.renderRoot.querySelector('bx-tiles-deleted')?.testApi() ?? null; }

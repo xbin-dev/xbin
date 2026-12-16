@@ -152,10 +152,8 @@ export class BxTilesDeleted extends LitElement {
   }
 
   render() {
-    return html`<p class="intro">A deleted tile is held here, restorable in place, until its wipe: 7 days after the delete, unless an admin wipes it at once.
-      Until then its recovery archive can be downloaded. People’s partition data is never in an admin’s archive: each person downloads their own
-      from Your partitions. <code>bx tile deleted</code> lists the same (<a href="/docs/protocol/tiles.md#deleting-a-tile" target="_blank" rel="noopener">how it works</a>).</p>
-      ${this._note ? html`<p class="note ${this._note.level}" role=${this._note.level === 'error' ? 'alert' : 'status'} data-note>
+    // (the host says what this is: the console's tab its own line)
+    return html`${this._note ? html`<p class="note ${this._note.level}" role=${this._note.level === 'error' ? 'alert' : 'status'} data-note>
         <bx-icon name=${this._note.level === 'ok' ? 'ok' : this._note.level === 'error' ? 'error' : 'warning'}></bx-icon><span>${this._note.text}</span></p>` : nothing}
       ${this._st === 'loading' ? this.#skeleton()
         : this._st === 'missing' ? html`<p class="note" data-missing><bx-icon name="info"></bx-icon><span>${missingWords('list')}</span></p>`
