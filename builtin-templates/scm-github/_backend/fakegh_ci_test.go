@@ -265,6 +265,10 @@ func (f *fakeGH) ciRoutes(mux *http.ServeMux) {
 			f.repoStatsGQL(w, r, b.Variables)
 			return
 		}
+		if strings.HasPrefix(b.Query, "query cardPulls(") {
+			f.cardPullsGQL(w, r, b.Variables) // card_test.go
+			return
+		}
 		id, _ := b.Variables["id"].(string)
 		f.mu.Lock()
 		pulls := map[string][]*fPull{}

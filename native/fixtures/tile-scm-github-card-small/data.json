@@ -1,0 +1,197 @@
+{
+  "about": "the same card at one column, 3 rows, in today's app (no store, the changed signal from the document's event stream): open pull requests and how many fail, the newest one; a tile-changed (a webhook: its checks passed) reloads it",
+  "self": "apps/scm-github",
+  "card": "2x3",
+  "routes": {
+    "GET /api/apps/scm-github/api/card": [
+      {
+        "json": {
+          "mode": "user",
+          "configured": true,
+          "app": "acme-xbin",
+          "webhooks": "active",
+          "healthy": true,
+          "manager": false,
+          "signin": "done",
+          "login": "ada-codes",
+          "pulls": [
+            {
+              "repo": "acme/web",
+              "number": 142,
+              "title": "Retry the webhook delivery on a 502",
+              "url": "https://github.com/acme/web/pull/142",
+              "author": "ada-codes",
+              "draft": false,
+              "updated": 1789998500000,
+              "review": "required",
+              "checks": {
+                "state": "failure",
+                "passed": 5,
+                "total": 7,
+                "failing": [
+                  "test (ubuntu)"
+                ]
+              }
+            },
+            {
+              "repo": "acme/api",
+              "number": 88,
+              "title": "Pin the Go toolchain to 1.26.3",
+              "url": "https://github.com/acme/api/pull/88",
+              "author": "ada-codes",
+              "draft": false,
+              "updated": 1789992800000,
+              "review": "approved",
+              "checks": {
+                "state": "success",
+                "passed": 6,
+                "total": 6
+              }
+            },
+            {
+              "repo": "acme/web",
+              "number": 139,
+              "title": "Dark mode for the settings page",
+              "url": "https://github.com/acme/web/pull/139",
+              "author": "ada-codes",
+              "draft": false,
+              "updated": 1789982000000,
+              "review": "changes",
+              "checks": {
+                "state": "pending",
+                "passed": 3,
+                "total": 6
+              }
+            },
+            {
+              "repo": "acme/infra",
+              "number": 31,
+              "title": "Rotate the staging certificates",
+              "url": "https://github.com/acme/infra/pull/31",
+              "author": "grace-h",
+              "draft": true,
+              "updated": 1789906400000,
+              "review": "",
+              "checks": {
+                "state": "none",
+                "passed": 0,
+                "total": 0
+              }
+            }
+          ],
+          "open": 5
+        },
+        "headers": {
+          "ETag": "\"g1\""
+        }
+      },
+      {
+        "json": {
+          "mode": "user",
+          "configured": true,
+          "app": "acme-xbin",
+          "webhooks": "active",
+          "healthy": true,
+          "manager": false,
+          "signin": "done",
+          "login": "ada-codes",
+          "pulls": [
+            {
+              "repo": "acme/web",
+              "number": 142,
+              "title": "Retry the webhook delivery on a 502",
+              "url": "https://github.com/acme/web/pull/142",
+              "author": "ada-codes",
+              "draft": false,
+              "updated": 1789998500000,
+              "review": "required",
+              "checks": {
+                "state": "success",
+                "passed": 7,
+                "total": 7
+              }
+            },
+            {
+              "repo": "acme/api",
+              "number": 88,
+              "title": "Pin the Go toolchain to 1.26.3",
+              "url": "https://github.com/acme/api/pull/88",
+              "author": "ada-codes",
+              "draft": false,
+              "updated": 1789992800000,
+              "review": "approved",
+              "checks": {
+                "state": "success",
+                "passed": 6,
+                "total": 6
+              }
+            },
+            {
+              "repo": "acme/web",
+              "number": 139,
+              "title": "Dark mode for the settings page",
+              "url": "https://github.com/acme/web/pull/139",
+              "author": "ada-codes",
+              "draft": false,
+              "updated": 1789982000000,
+              "review": "changes",
+              "checks": {
+                "state": "pending",
+                "passed": 3,
+                "total": 6
+              }
+            },
+            {
+              "repo": "acme/infra",
+              "number": 31,
+              "title": "Rotate the staging certificates",
+              "url": "https://github.com/acme/infra/pull/31",
+              "author": "grace-h",
+              "draft": true,
+              "updated": 1789906400000,
+              "review": "",
+              "checks": {
+                "state": "none",
+                "passed": 0,
+                "total": 0
+              }
+            }
+          ],
+          "open": 5
+        },
+        "headers": {
+          "ETag": "\"g2\""
+        }
+      }
+    ],
+    "GET /api/apps/scm-github/api/page": {
+      "json": {
+        "mode": "global",
+        "self": "apps/scm-github",
+        "manager": false,
+        "configured": true,
+        "app": {
+          "slug": "acme-xbin",
+          "installUrl": "https://github.com/apps/acme-xbin/installations/new",
+          "host": "github.com",
+          "deviceFlow": "on"
+        },
+        "events": {
+          "webhooks": "active",
+          "healthy": true,
+          "pollMinMs": 120000
+        }
+      }
+    }
+  },
+  "interactions": [
+    {
+      "changed": {
+        "keys": [
+          "pulls"
+        ]
+      },
+      "note": "global heard GitHub: #142's checks passed"
+    }
+  ]
+}

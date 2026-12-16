@@ -67,6 +67,8 @@ type srv struct {
 	reposC  *shortCache // GET /scm/repos per identity, 5 min
 	statsC  *shortCache // GET /scm/repo/stats per (identity, repo), 5 min
 	logsC   *shortCache // completed jobs' logs, 10 min (a few: each up to 8 MiB)
+	cardC   *shortCache // GET /api/card: a person's open pull requests, cardTTL (card.go)
+	changed *changeNote // the card's changed signal (card.go); nil: none (tests)
 
 	seenGen   int64      // modeUser: the conf "public" tokenGen the cache was filled under (mu)
 	refreshMu sync.Mutex // a person's token refresh: one at a time
@@ -94,7 +96,7 @@ func newSrv(partition, self string, state, conf kvStore, vault vaultStore, hc *h
 		mode: modeOf(partition), self: self, state: state, conf: conf, vault: vault, now: now,
 		defaultAPI: "https://api.github.com", defaultWeb: "https://github.com",
 		bot: newTokenCache(2000), intl: newTokenCache(256), pulls: newClientIDs(),
-		checksC: newShortCache(500), reposC: newShortCache(200), statsC: newShortCache(500), logsC: newShortCache(4),
+		checksC: newShortCache(500), reposC: newShortCache(200), statsC: newShortCache(500), logsC: newShortCache(4), cardC: newShortCache(64),
 	}
 	if s.mode == modeUser {
 		s.user = partition[len("user:"):]
@@ -119,6 +121,7 @@ func main() {
 	hc := &http.Client{Timeout: 60 * time.Second}
 	s := newSrv(part, xbin.Self(), state, conf, sdkVault{}, hc, time.Now)
 	s.bgPoll = true
+	s.changed = &changeNote{every: time.Second, send: tileChanged()}
 	s.relayCall = func(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(ctx, method, xbin.GlobalURL(path), bytes.NewReader(body))
 		if err != nil {
@@ -196,6 +199,7 @@ func (s *srv) routes() http.Handler {
 	mux.HandleFunc("PUT /api/policy", s.managerGuard(s.handlePolicyPut))
 	mux.HandleFunc("POST /api/revoke-all", s.managerGuard(s.handleRevokeAll))
 	mux.HandleFunc("GET /api/page", s.pageGuard(s.handlePage))
+	mux.HandleFunc("GET /api/card", s.pageGuard(s.handleCard)) // the app's card (card.go)
 
 	mux.HandleFunc("POST /tick", s.handleTick)
 	for _, f := range extraRoutes {

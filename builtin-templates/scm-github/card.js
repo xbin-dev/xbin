@@ -1,0 +1,140 @@
+// card.js — scm-github's card on the xbin app's mobile screens (xbin.json
+// "mobile"; docs/native.md §The control kit). In a person's own partition,
+// signed in: their open pull requests on GitHub (authored, assigned, asked
+// to review, mentioned) — how many, how many fail their checks, each one
+// with its checks and review, opening its screen in this tile (native.js
+// #pr=<owner>/<repo>/<n>: its checks, Open on GitHub, Copy the link — a
+// GitHub page is outside the workspace, which only the live view may open).
+// Not signed in: Sign in, which opens the native view's sign-in. Elsewhere
+// (the shared instance, an unpartitioned copy): the GitHub App's state.
+// One read, GET /api/card (_backend/card.go), under its ETag; the backend
+// says when a webhook brought a pull request, a review or a finished check
+// (xbin.TileChanged), so the card reloads then and when the screen is
+// pulled — never on a timer. Painted from the copy this phone kept
+// (peekCached) while the runtime starts. native.js imports it.
+import { html, widget, native, nothing } from '/vendor/xb-native.js';
+import { cachedApi, peekCached } from '/vendor/bx-kit.js';
+
+let c = null;
+let failed = '';
+
+async function load() {
+  try {
+    c = (await cachedApi('/api/card')).data;
+    failed = '';
+  } catch (e) {
+    failed = String(e.message ?? e);
+  }
+  paint();
+}
+
+// checksWords: a pull request's checks in words, with their tone.
+export function checksWords(k) {
+  if (!k || k.state === 'none' || !k.total) return { text: 'no checks', tone: 'muted', icon: 'minus' };
+  const f = k.failing || [];
+  if (k.state === 'failure') return { text: f.length === 1 ? `${f[0]} failing` : `${f.length || 1} checks failing`, tone: 'danger', icon: 'error' };
+  if (k.state === 'pending') return { text: `${k.passed} of ${k.total} passed so far`, tone: 'warn', icon: 'clock' };
+  return { text: `${k.total} ${k.total === 1 ? 'check' : 'checks'} passed`, tone: 'ok', icon: 'check' };
+}
+export const REVIEW = { approved: ['approved', 'ok'], changes: ['changes asked', 'warn'], required: ['review needed', 'muted'] };
+export const prRoute = (p) => `pr=${p.repo}/${p.number}`;
+
+// CHECKS: a pull request's checks in a word or two, for a line of the card
+const CHECKS = { failure: 'failing', success: 'passing', pending: 'running', none: 'no checks' };
+// prs: the pull requests as facts, a line each — its number and its checks
+// in words, its title in their tone — each opening its screen in this tile
+const prs = (list) => html`<kv rows=${list.map((p) => {
+  const k = checksWords(p.checks);
+  return { label: `#${p.number} ${p.draft ? 'draft' : CHECKS[p.checks.state] ?? ''}`, value: p.title, tone: p.draft ? 'muted' : k.tone === 'muted' ? undefined : k.tone,
+    action: { open: prRoute(p) } };
+})}/>`;
+// linesIn: how many 27-pt facts fit in the box's height under what is drawn
+const linesIn = (box, used) => Math.max(0, Math.floor(((box.height ?? ((box.rows === 'auto' ? 8 : box.rows) * 52 - 52)) - used) / 27));
+
+function paint() {
+  if (!native.supports('cards')) return; // an app before the kit: its standard card
+  if (!c) {
+    native.cardState(failed ? { state: 'error', text: failed } : { state: 'loading' });
+    widget(html`<stack gap="s"><skeleton kind="stat"/><skeleton kind="row"/></stack>`);
+    return;
+  }
+  native.cardState(null);
+  const box = native.card ?? { span: 2, rows: 3 };
+  const rows = box.rows === 'auto' ? 8 : box.rows;
+  const small = box.span <= 2;
+  if (!c.signin) { // no person here: the shared instance or an unpartitioned copy — the App
+    widget(html`<stack gap="s">
+      <stack axis="h" gap="xs" align="center"><icon name=${c.configured ? 'check' : 'warning'} tone=${c.configured ? 'ok' : 'warn'}/>
+        <text style="headline" lines="1">${c.configured ? 'GitHub App set up' : 'Not set up yet'}</text></stack>
+      ${c.configured ? html`<kv rows=${[{ label: 'App', value: c.app || '?', mono: true },
+        { label: 'Webhooks', value: c.webhooks, tone: c.webhooks === 'active' && c.healthy ? 'ok' : 'muted' }]}/>`
+        : html`<text style="footnote" tone="muted" lines="2">A manager sets it up on the web page.</text>`}
+      ${!c.configured && c.manager && rows >= 3 ? html`<button style="bordered" size="s" icon="external" action=${{ web: '' }}>Set it up</button>` : nothing}
+    </stack>`);
+    return;
+  }
+  if (c.signin !== 'done') {
+    widget(html`<stack gap="s">
+      <stack axis="h" gap="xs" align="center"><icon name=${c.signin === 'pending' ? 'clock' : 'person'} tone=${c.signin === 'pending' ? 'warn' : 'muted'}/>
+        <text style="headline" lines="1">${c.signin === 'pending' ? 'Sign-in waiting' : 'Not signed in'}</text></stack>
+      <text style="footnote" tone="muted" lines=${small ? 3 : 2}>${c.signin === 'pending' ? 'Enter your code on GitHub to finish.'
+        : c.configured ? 'Sign in with GitHub to see your pull requests and their checks here.' : 'The GitHub App isn\'t set up yet.'}</text>
+      ${c.configured && rows >= 3 ? html`<button style="filled" size="s" icon="person" action=${{ open: 'signin' }}>${c.signin === 'pending' ? 'Show the code' : 'Sign in'}</button>` : nothing}
+    </stack>`);
+    return;
+  }
+  const failing = c.pulls.filter((p) => p.checks.state === 'failure').length;
+  const approved = c.pulls.filter((p) => p.review === 'approved' && p.checks.state !== 'failure').length;
+  const open = html`<stat label="Open pull requests" value=${c.open} delta=${failing ? `${failing} failing` : c.open ? 'none failing' : undefined}
+    deltaTone=${failing ? 'danger' : 'ok'} action=${{ open: 'pulls' }}/>`;
+  const problem = c.pullsError ? html`<notice tone="warn" text=${c.pullsError}/>` : nothing;
+  if (!c.pulls.length) {
+    widget(html`<stack gap="s">${open}${problem}
+      ${!c.pullsError ? html`<text style="footnote" tone="muted" lines="2">${`Nothing open that involves ${c.login}.`}</text>` : nothing}</stack>`);
+    return;
+  }
+  if (small) {
+    // one column: the count, and the pull request that most needs a look (failing first) in a line
+    const top = c.pulls.find((p) => p.checks.state === 'failure') ?? c.pulls[0];
+    const k = checksWords(top.checks);
+    widget(html`<stack gap="xs">${open}
+      ${linesIn(box, 66) >= 1 ? html`<text style="footnote" tone=${k.tone === 'muted' ? undefined : k.tone} lines=${linesIn(box, 66) >= 2 ? 2 : 1}>${`#${top.number} ${top.title}`}</text>` : nothing}
+    </stack>`);
+    return;
+  }
+  // wide: the counts in a line (or as stats where there is room), then a row a pull request
+  const stats = rows >= 6;
+  const head = stats ? html`<grid columns="3" gap="s">${open}
+      <stat label="Approved" value=${approved}/>
+      <stat label="Waiting on review" value=${c.pulls.filter((p) => p.review === 'required').length}/></grid>`
+    : html`<stack axis="h" gap="s" align="center">
+      <text style="subheadline" lines="1">${`${c.open} open`}</text>
+      ${failing ? html`<text style="subheadline" tone="danger" lines="1">${`${failing} failing`}</text>` : nothing}
+      ${approved ? html`<text style="subheadline" tone="ok" lines="1">${`${approved} approved`}</text>` : nothing}
+      <spacer/><button style="plain" size="s" action=${{ open: 'pulls' }}>All</button></stack>`;
+  const n = Math.max(1, Math.min(c.pulls.length, linesIn(box, (stats ? 66 : 30) + 8 + (c.pullsError ? 52 : 0))));
+  widget(html`<stack gap="s">
+    ${head}
+    ${problem}
+    ${prs(c.pulls.slice(0, n))}
+  </stack>`);
+}
+
+// only an app that shows the kit's cards hears anything from here
+if (native.supports('cards')) {
+  native.on('card', paint);
+  native.on('widgetsize', paint);
+  native.on('changed', load);
+  native.on('refresh', load);
+}
+
+async function start() {
+  if (!native.supports('cards')) return;
+  const kept = await peekCached('/api/card');
+  if (kept) c = kept.data;
+  paint();
+  if (c) native.ready(); // the kept answer is real data too
+  await load();
+  if (c) native.ready();
+}
+start();
