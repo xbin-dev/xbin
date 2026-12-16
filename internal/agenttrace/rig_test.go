@@ -304,3 +304,8 @@ func respReq(model, marker string) []byte {
 func llmKeyNoSession() llm.KeyGrant {
 	return llm.KeyGrant{User: "kim", Component: "apps/code", Label: "harness run"}
 }
+
+func jsonString(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}

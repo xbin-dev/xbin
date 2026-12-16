@@ -88,6 +88,9 @@ type LLMOffer struct {
 	Agents    bool
 	Terminals bool
 	OpenAIEnv bool
+	// Keep: the workspace keeps agent sessions' model requests for their
+	// people (the connector's sessions.keep; llmtrace.go, D354).
+	Keep bool
 	// Wires are the wires the connector serves (sdkacp.WireChat, …): a
 	// harness whose CLI speaks another can't use it yet.
 	Wires []string
@@ -203,6 +206,8 @@ type llmSession struct {
 	say     func(text string)    // agents: logs a notice in the session, once it is listed (llmSay)
 	told    map[string]time.Time // agents: when each refusal code was last said
 	cats    map[string]string    // agents, forced: the category of each config option the agent advertised
+	keeps   bool                 // agents: its model requests are kept (llmtrace.go, D354)
+	keepWhy string               // …or why not
 }
 
 // The LLM-only door of a session with no network: the gateway port its
@@ -495,7 +500,14 @@ func (m *Manager) llmArm(o *openOpts, rel string, prov *agent.Provider, revokeTo
 	if prov != nil {
 		refused = l.refused // said in the session (llmRefused)
 	}
-	token, revoke, err := m.LLM.Mint(llmUser(*o), rel, o.target.env, label, refused)
+	var token string
+	var revoke func()
+	var err error
+	if sm, ok := m.LLM.(LLMSessionMinter); ok && o.sessionID != "" { // the key names its session: its calls are that session's (llmtrace.go, D354)
+		token, revoke, err = sm.MintFor(o.sessionID, llmUser(*o), rel, o.target.env, label, refused)
+	} else {
+		token, revoke, err = m.LLM.Mint(llmUser(*o), rel, o.target.env, label, refused)
+	}
 	if err != nil {
 		slog.Warn("session: no LLM key", "tile", rel, "forced", l.forced, "err", err)
 		o.llm = nil
@@ -650,6 +662,7 @@ func (s *Session) llmHello(m *Manager, h acp.HelloParams) {
 		if offered {
 			note = "This workspace's LLM connector (" + sdkacp.ConnectorName + ") is offered to the agent as its default model, metered to you. Its own or the project's configuration can still leave it out and use another provider."
 		}
+		note += l.keepNote() // whether its requests are kept for Diagnose context (llmtrace.go, D354)
 		s.logEvent(m, agent.New(EvNotice, llmNotice{Text: note, LLM: serves, Offered: offered, Info: true}))
 		st.note(note)
 	case serves == sdkacp.ServeOwn && st.provider.Connector != nil && st.provider.Connector.Additive:

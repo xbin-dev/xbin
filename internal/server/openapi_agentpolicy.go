@@ -44,7 +44,11 @@ func agentPolicyEndpoints() []ep {
 			"A JSON merge patch (RFC 7386): keys present replace, null removes, objects merge. 400: an unknown key, a harness this xbind doesn't run, a mode that isn't one of the harness's, or a bypass mode (explicit: picked per session, never saved; agentSessions.modes takes any other mode of the harness, D251). → the preferences now.",
 			nil, jsonBody("the change", oapi{"harness": str("a harness id, or \"\""), "lastKind": str("shell | agent"),
 				"harnesses":     object("{<id>: {mode?, model?, options?: {<id>: value}, credentials?: own|connector} | null}"),
-				"agentSessions": object("{start?: ask|allow, modes?: {<id>: mode}, net?, api?}")}), "{harness, lastKind, harnesses, agentSessions}"},
+				"agentSessions": object("{start?: ask|allow, modes?: {<id>: mode}, net?, api?}"),
+				"keepRequests":  oapi{"type": "boolean", "description": "keep my agent sessions' model requests for Diagnose context (D354); absent: yes"}}), "{harness, lastKind, harnesses, agentSessions}"},
+		{"DELETE", "/agent/requests", "Agent sessions", "Delete the model requests kept of the caller's agent sessions", "a person's own session, app or device; never a tile's credentials, view-as or the root token (403)",
+			"Every model request the LLM connector kept of the caller's agent sessions for their Diagnose context (D354) — running sessions' and ended ones' — is deleted; transcripts stay. → 204.",
+			nil, nil, ""},
 	}
 }
 

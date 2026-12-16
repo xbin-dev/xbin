@@ -647,6 +647,9 @@ func (c *capture) chunkBytes(s *sealer, ch *chunk) ([]byte, error) {
 
 // ---- the cap ----
 
+// headBytes is about what a chunk's head takes, sealed, in a frame.
+const headBytes = 200
+
 // shrink drops the oldest calls' own chunks until the file is at most
 // keep bytes: the chunks the newest calls hold stay, those only older
 // calls held go, and those calls' requests can no longer be shown (their
@@ -660,7 +663,18 @@ func (c *capture) shrink(v Vault, keep int64) error {
 	sort.Sort(sort.Reverse(sort.IntSlice(ns)))
 	kept := map[int]bool{}
 	var size int64
-	budget := keep - int64(len(c.calls))*512 // the calls' own frames stay
+	// what stays whatever goes: every frame but the chunks (the calls, the
+	// events, the gaps), and the X frame naming every dropped chunk
+	var fixed int64
+	if _, err := readFrames(c.path, func(fr rawFrame) error {
+		if fr.typ != frChunk && fr.typ != frEvict {
+			fixed += fr.end - fr.off
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	budget := keep - fixed - int64(len(c.goneHash)+len(c.chunks)/2)*headBytes
 	for i, n := range ns {
 		r := c.calls[n]
 		var add int64
@@ -673,7 +687,7 @@ func (c *capture) shrink(v Vault, keep int64) error {
 			for _, e := range ents {
 				if e.ord >= 0 && !kept[e.ord] && !c.gone[e.ord] {
 					if ch := c.chunks[e.ord]; ch != nil {
-						add += int64(ch.blen) + 64
+						add += int64(ch.blen) + headBytes
 						adds = append(adds, e.ord)
 					}
 				}
@@ -681,7 +695,7 @@ func (c *capture) shrink(v Vault, keep int64) error {
 		}
 		for _, o := range []int{r.Text, r.Reason} {
 			if o >= 0 && !kept[o] && c.chunks[o] != nil {
-				add += int64(c.chunks[o].blen) + 64
+				add += int64(c.chunks[o].blen) + headBytes
 				adds = append(adds, o)
 			}
 		}

@@ -371,6 +371,7 @@ var routeClasses = map[string]RouteClass{
 	"GET /agents/connection":                   PrimaryOnly,
 	"GET /agent/prefs":                         PrimaryOnly, // a person's agent preferences (D229)
 	"PUT /agent/prefs":                         PrimaryOnly,
+	"DELETE /agent/requests":                   PrimaryOnly,
 	"GET /agent/signins":                       PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
 	"POST /agent/signins":                      PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
 	"PUT /agent/signins/{id}":                  PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
