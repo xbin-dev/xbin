@@ -687,6 +687,14 @@ What the agent gets:
   before you type the first prompt; `bx agent run --model …` /
   `bx agent set` do the same from a shell. A change applies to the next
   turn. Nothing is hardcoded per provider: the list is the agent's.
+- **xbind's tools, through one MCP server** (D343). xbind names a server
+  `xbin` in every session's start, for every provider: the daemon's own
+  `bx __agent-mcp`, which reaches the session's agent host over a socket
+  inside the sandbox, so it works offline and needs no token. Its tools act
+  as the session — exactly the rights its `bx` has — starting with
+  `xbin_docs`, these docs read and searched from inside the session
+  ([/docs/agent-tools.md](/docs/agent-tools.md); the frames:
+  [protocol/agents.md](/docs/protocol/agents.md)).
 - **the same window as a shell.** An Agent tab is a tab like the Bash tab's
   (D202): it sits in any pane, beside files, diffs and proposals the tool
   strip opens, and while it is the session in view the status bar holds its
