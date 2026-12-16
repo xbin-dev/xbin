@@ -104,7 +104,6 @@ async function mobileEditor(browser) {
   await sh(page, (t) => t.flushSave());
   const original = await layoutOf(A.ctx);
   const homeId = await sh(page, (t) => t.activeScreen);
-  const homeBefore = JSON.stringify((original.screens ?? []).find((s) => s.id === homeId));
 
   // ---- 1. a new mobile screen from the sidebar's group; its name and emoji ----
   check(await page.locator('bx-side .group.mobile').count() === 1, 'the sidebar has a Mobile screens group');
@@ -224,7 +223,35 @@ async function mobileEditor(browser) {
   await snap(page, 'mobile-editor-ipad');
   await page.locator(`${ED} .seg button`, { hasText: 'Phone' }).click();
 
-  // ---- 5. Mobile copy of a web screen ----
+  // ---- 5. a web screen's emoji (its tab's Emoji…), then its Mobile copy ----
+  const emojiVia = async (tabId, value) => {
+    await page.locator(`.tabs .tab[data-screen="${tabId}"]`).click({ button: 'right' });
+    await page.waitForSelector('bx-menu[open]', { timeout: 5000 });
+    await page.locator('bx-menu[open] .panel.main .it').filter({ hasText: 'Emoji' }).first().click();
+    await page.waitForSelector('bx-dialog[open] input[name="icon"]', { timeout: 5000 });
+    await page.locator('bx-dialog[open] input[name="icon"]').fill(value);
+    await page.locator('bx-dialog[open] button', { hasText: /^Save$/ }).click();
+    await settle(page);
+  };
+  await emojiVia(homeId, 'nope');
+  check(await page.locator('bx-dialog[open] .err[role="alert"]').count() === 1, 'Emoji… refuses what isn\'t one emoji, and says so');
+  await page.locator('bx-dialog[open] input[name="icon"]').fill('🧰');
+  await page.locator('bx-dialog[open] button', { hasText: /^Save$/ }).click();
+  await waitFor(page, (t, i) => t.screens.find((x) => x.id === i)?.icon === '🧰', homeId, { label: 'the web screen has its emoji' });
+  check(await page.locator(`.tabs .tab[data-screen="${homeId}"] .emo`).textContent() === '🧰', 'the tab shows the web screen\'s emoji');
+  await sh(page, (t) => t.flushSave());
+  check((await layoutOf(A.ctx)).screens.find((x) => x.id === homeId)?.icon === '🧰', 'and the layout pref has it');
+  const devsHQ = (await sh(page, (t) => t.orgScreens.map((o) => ({ id: o.id, org: o.org, name: o.name })))).find((o) => o.name === 'Devs HQ');
+  if (devsHQ) {
+    await emojiVia(devsHQ.id, '🔧');
+    let got = '';
+    for (let i = 0; i < 50 && got !== '🔧'; i++) { got = ((await (await A.ctx.request.get(`${URL}/api/xbin/screens`)).json()).org ?? []).find((o) => o.id === devsHQ.id)?.icon ?? ''; if (got !== '🔧') await sleep(200); }
+    check(got === '🔧', 'an org screen\'s emoji is set for everyone (meta-only PUT /screens/org)');
+    await waitFor(page, (t, i) => t.orgScreens.find((o) => o.id === i)?.icon === '🔧', devsHQ.id, { label: 'the shell reads it' });
+    check(await page.locator('bx-side .item.screen.org .emo').filter({ hasText: '🔧' }).count() >= 1, 'the sidebar\'s org screen row shows it');
+    await A.ctx.request.put(`${URL}/api/xbin/screens/org`, { data: { id: devsHQ.id, org: devsHQ.org, icon: '' } });
+  } else check(false, 'the seed has the Devs HQ org screen');
+  const homeBefore = JSON.stringify((await layoutOf(A.ctx)).screens.find((x) => x.id === homeId));
   await page.locator(`.tabs .tab[data-screen="${homeId}"]`).click({ button: 'right' });
   await page.waitForSelector('bx-menu[open]', { timeout: 5000 });
   await page.locator('bx-menu[open] .panel.main .it').filter({ hasText: 'Mobile copy' }).first().click();
@@ -235,8 +262,8 @@ async function mobileEditor(browser) {
   const home = l.screens.find((s) => s.id === homeId), copy = mobileIn(l, copyId);
   check(JSON.stringify(home) === homeBefore, 'the web screen is unchanged by its mobile copy');
   const reading = [...(home.tiles ?? [])].filter((t) => !t.float).sort((a, b) => a.y - b.y || a.x - b.x).map((t) => t.path);
-  check(copy?.mode === 'mobile' && copy.name === home.name && JSON.stringify(order(copy)) === JSON.stringify(reading),
-    `the copy: a mobile screen, the web screen's name, its tiles in reading order (${order(copy).join(', ')})`);
+  check(copy?.mode === 'mobile' && copy.name === home.name && copy.icon === '🧰' && JSON.stringify(order(copy)) === JSON.stringify(reading),
+    `the copy: a mobile screen, the web screen's name and emoji, its tiles in reading order (${order(copy).join(', ')})`);
 
   // ---- 6. a second browser context sees the edits ----
   const B = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 900 } });
@@ -331,6 +358,24 @@ async function mobileEditor(browser) {
   await settle(C.page);
   const pageNew = (mobileIn(await (async () => { await sleep(700); return layoutOf(C.ctx); })(), (await C.page.evaluate(() => decodeURIComponent(location.hash.slice(1))))));
   check(pageNew?.mode === 'mobile' && pageNew.parked === true, '/xbin/mobile\'s New screen writes a parked mobile screen');
+  // the page's own tile picker: it stays open, a picked tile's row greys out
+  const P = `bx-mobile-page ${ED}`;
+  await C.page.locator(`${P} .bar .add`).click();
+  await C.page.waitForSelector(`${P} .pick input`, { timeout: 5000 });
+  check(await C.page.locator(`${P} .pick input`).evaluate((el) => el === el.getRootNode().activeElement), 'the page\'s picker opens with the keys in its find box');
+  await C.page.keyboard.type('Deploys');
+  await C.page.keyboard.press('Enter');
+  await C.page.waitForSelector(`${P} .card[data-path="apps/mlist"]`, { timeout: 5000 });
+  check(await C.page.locator(`${P} .pick .it[data-path="apps/mlist"]`).isDisabled(), 'picked: its card is on the screen, the picker stays open with its row "on this screen"');
+  await C.page.keyboard.press('Escape');
+  await settle(C.page);
+  check(await C.page.locator(`${P} .pick`).count() === 0, 'Escape closes the picker');
+  // Delete asks, then the screen is gone from the layout pref
+  await C.page.locator(`${P} .bar .del`).click();
+  await C.page.locator(`${P} .confirm .danger`).click();
+  let gone = false;
+  for (let i = 0; i < 30 && !gone; i++) { gone = !mobileIn(await layoutOf(C.ctx), pageNew.id); if (!gone) await sleep(200); }
+  check(gone, 'Delete, confirmed, takes the screen out of the layout pref');
   await snap(C.page, 'mobile-page');
   await C.page.setViewportSize({ width: 390, height: 844 });
   await C.page.goto(`${URL}/xbin/mobile#${id}`);
