@@ -285,7 +285,7 @@ export function launcherItems(f) {
     items.push({ label: HIDDEN.fold, icon: 'eye-slash', hint: `${hidden.length}`, items: [...hidden.map((p) => ({ label: p.name, icon: 'agent', action: () => f._startKind('agent', p.id) })),
       { kind: 'sep' }, { label: HIDDEN.settings, icon: 'settings', action: () => openHarnessSettings() }] });
   }
-  const recent = (f._history || []).slice(0, 8);
+  const recent = (f._history || []).filter((r) => !r.job).slice(0, 8); // a scheduled job's runs are under its job (D346)
   if (recent.length) {
     items.push({ kind: 'sep' });
     items.push({ label: 'Recent sessions', items: recent.map((r) => ({ label: rowTitle(r), hint: `${provName(f, r.provider)} · ${ago(r.ended)}`, action: () => openHistory(f, r) })) });
@@ -302,7 +302,7 @@ export function launcher(f) {
   const vm = wantVM(f);
   const card = (label, sub, onClick, icon, id) => html`<button class="lcard" data-provider=${id || nothing} @click=${onClick}>
     <span class="lname">${icon ? html`<bx-icon name=${icon}></bx-icon>` : nothing}${label}</span>${sub ? html`<span class="lsub">${sub}</span>` : nothing}</button>`;
-  const recent = (f._history || []).slice(0, 8);
+  const recent = (f._history || []).filter((r) => !r.job).slice(0, 8); // a scheduled job's runs are under its job (D346)
   const target = launchTarget(f) ? ` ${launchTarget(f)}` : ''; // what a new session calls (10-ux §2.7); '' in the zero state
   const agentCard = (p) => card(p.name, (vm ? 'coding agent, in a VM' : 'coding agent') + target + (llmHint(p) ? ` · ${llmHint(p)}` : ''), () => f._startKind('agent', p.id), 'agent', p.id);
   return html`<div class="launcher">
@@ -333,7 +333,7 @@ export function launcher(f) {
       ${recent.map((r) => html`<div class="lrow">
         <button class="lopen" title="open the transcript (read-only)" @click=${() => openHistory(f, r)}>
           <span class="lname">${rowTitle(r)}</span>
-          <span class="lsub">${provName(f, r.provider)} · ${r.turns} turn${r.turns === 1 ? '' : 's'} · ${ago(r.ended)}${r.origin === 'agent' ? ' · started by your agent' : ''}</span>${r.job ? html`<span class="lsub" data-job-run>a scheduled job’s run</span>` : nothing}</button>
+          <span class="lsub">${provName(f, r.provider)} · ${r.turns} turn${r.turns === 1 ? '' : 's'} · ${ago(r.ended)}${r.origin === 'agent' ? ' · started by your agent' : ''}</span></button>
         ${r.loadable && !r.resumeGone
           ? html`<button class="lresume" title="continue this conversation: the agent reopens it and replays the turns" @click=${() => resumeHistory(f, r)}>Resume</button>`
           : r.resumeGone // xbind says why its coding agent's own copy isn't where a session would run now (D271): no Resume that could only be refused

@@ -18,7 +18,8 @@ agent proposes one: [agent-tools.md](/docs/agent-tools.md#scheduled-jobs).
   next run, the last outcome and when, a switch, **Run now**. A row opens
   the job: its prompt, cadence, time zone, deployment, time limit, and its
   last runs, each with a link to its session in history. **New job** makes
-  one. The window's start page lists them too, under Recent sessions.
+  one. The window's start page shows the table too; a job's runs are listed
+  under their job, not among the start page's recent sessions.
 - Settings › Coding agents: all your jobs across tiles, with their
   switches.
 - `bx agent jobs list | add | show | on | off | run | remove`
