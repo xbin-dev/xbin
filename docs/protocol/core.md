@@ -577,6 +577,17 @@ GET  /xbin/settings               the settings page (D341,
                                  window; a shell's own sections live in
                                  the shell. Headers, sign-in and /vendor/
                                  as /xbin/partitions
+GET  /xbin/inbox                  the inbox page (D347, docs/elements.md
+                                 §The notification inbox): xbind's own
+                                 static page — web/inbox.html as
+                                 shipped, no transform — the person's
+                                 notifications (protocol/notifications.md)
+                                 as the top bar's chip shows them: the
+                                 list, its filters, History and Restore;
+                                 a row opens its place in the workspace
+                                 by link. The surface for a shell whose
+                                 scaffold predates the chip. Headers,
+                                 sign-in and /vendor/ as /xbin/partitions
 ANY  /api/<component-path>/<p>   → component backend (see below)
 ANY  /api/xbin/<p>              → xbind's own API (protocol.md §xbind API)
 ANY  /api/~<ticket>/<p>         → a path ticket's prefix of one tile's API
