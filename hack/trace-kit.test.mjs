@@ -751,3 +751,14 @@ test('a sealed vault is a refusal of its own', async () => {
   await d.load();
   assert.equal(d.error.code, 'unavailable', 'a transport\'s 503 with no TraceError');
 });
+
+test('a source whose watch returns a promise of its unsubscribe (a host that made every read a promise)', async () => {
+  const s = SynthSource({ seed: 1, calls: 20, watch: true });
+  let off = 0;
+  const src = { ...s, watch: (cb) => Promise.resolve(s.watch(cb)).then((f) => () => { off++; f(); }) };
+  const d = new Dbg({ source: src, host: { close() {} } });
+  await d.load();
+  d.destroy();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(off, 1, 'unsubscribed');
+});

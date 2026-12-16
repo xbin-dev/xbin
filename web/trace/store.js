@@ -75,7 +75,7 @@ export class Dbg {
   emit(evt, data) {
     for (const cb of this._subs.get(evt) || []) { try { cb(data); } catch (e) { console.error(e); } }
   }
-  destroy() { this._dead = true; this._unwatch?.(); this._subs.clear(); }
+  destroy() { this._dead = true; if (typeof this._unwatch === 'function') this._unwatch(); this._subs.clear(); }
 
   _fail(e, what) {
     this.phase = 'error';
@@ -107,7 +107,9 @@ export class Dbg {
     this._loadFindings();
     this._loadAnalyses();
     if (typeof this.src.watch === 'function' && this.head.caps?.watch) {
-      this._unwatch = this.src.watch((h) => { if (h.rev !== this.head.rev) this.refresh(h); });
+      // a source's watch returns its unsubscribe — or a promise of one (a host that made every read a promise)
+      const u = this.src.watch((h) => { if (h && h.rev !== this.head.rev) this.refresh(h); });
+      this._unwatch = typeof u === 'function' ? u : u && typeof u.then === 'function' ? () => { u.then((f) => { if (typeof f === 'function') f(); }, () => {}); } : null;
     }
   }
 

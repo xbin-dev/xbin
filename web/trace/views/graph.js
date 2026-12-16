@@ -377,6 +377,12 @@ export function mount(el, api) {
       ${api.current() ? html`<button class="ib" title="Zoom to the selected call" @click=${() => { const n = api.current(); centerOn((S.M.x.u0(n) + S.M.x.u1(n)) / 2, Math.max(S.view.k, 48)); }}>Zoom to call ${api.current()}</button>` : nothing}`, bar);
   }
   function paintLegend() {
+    if (!api.calls.count && api.head) { // the event log alone: no stacks to name
+      render(html`<span><i class="sw" style="background:var(${GROUP_TOKENS.sys})"></i>context its agent reported</span>
+        <span><i class="sw" style="background:var(--bx-danger)"></i>its window, error</span><span><i class="sw" style="background:var(--bx-ok)"></i>the person's message</span>
+        <span><i class="sw" style="background:var(--bx-warn)"></i>a wait, a hold</span>`, legend);
+      return;
+    }
     render(html`${GROUPS.map((g) => html`<span><i class="sw" style="background:var(${GROUP_TOKENS[g]})"></i>${GROUP_WORDS[g]}</span>`)}
       <span><i class="sw" style="background:var(--bx-muted)"></i>cached prefix (a column's left edge)</span>
       <span><i class="sw" style="background:var(--bx-muted);opacity:.4"></i>faint: a call for something else (the summariser, the titler)</span>
@@ -387,7 +393,7 @@ export function mount(el, api) {
 
   // ---- following the rest of the debugger ----
   const offs = [
-    api.on('index', rebuild), api.on('steps', rebuild),
+    api.on('index', () => { rebuild(); paintLegend(); }), api.on('steps', rebuild),
     api.on('findings', () => { S.dirty = true; schedule(); }), api.on('analyses', () => { S.dirty = true; schedule(); }),
     api.on('search', () => { S.dirty = true; schedule(); }),
     api.on('theme', () => { readTheme(); S.dirty = true; schedule(); }),
@@ -465,7 +471,7 @@ export function mount(el, api) {
       const sorted = f.slice().sort((a, b) => a - b);
       return {
         frames: f.length, avg: f.reduce((s, x) => s + x, 0) / Math.max(1, f.length), p95: sorted[Math.floor(sorted.length * 0.95)] || 0, max: sorted[sorted.length - 1] || 0,
-        k: S.view.k, u0: S.view.u0, total: S.M?.x.total, mode: S.mode, lanes: S.lanes.map((l) => l.id), reps: S.G?.reps, hits: S.G?.hits.length,
+        k: S.view.k, u0: S.view.u0, total: S.M?.x.total, axis: S.M?.x.mode || S.mode, lanes: S.lanes.map((l) => l.id), reps: S.G?.reps, hits: S.G?.hits.length,
         folds: S.M?.x.folds.length, clusters: S.M?.clusters.length, subs: S.M?.subs.length, sessions: S.M?.sessions.length, recipes: S.recipes.size,
         W: S.W, H: S.H, fitted: S.fitted, laneMs: S.G?.laneMs,
         reset() { S.frames.length = 0; },
