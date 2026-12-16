@@ -37,6 +37,14 @@
  * the workspace's live mark (D313): work going on for it, or it waits for
  * the person. `muted` on `request` (rev 3) and `session` (rev 2): the
  * app's own cards of a summarised turn drawn quieter as well.
+ * D350 (the control kit, the cards of the app's mobile screens): the kit's
+ * own primitives at rev 1 — `grid`, `group`, `stat`, `kv`, `meter`, `time`,
+ * `avatar`, `stepper`, `slider`, `skeleton` (group `kit`) — and `action`,
+ * what THE APP does on a tap without the tile's runtime (tree.md §14), on
+ * `button` (rev 3, with `style` and `size`), `row`, `toggle` and `picker`
+ * (rev 2) and the kit's tappable ones; `chart` kinds `donut` and
+ * `stackedBar` behind feature flags; CARD, the vocabulary a card may use
+ * (the widget's rev 2, the wire feature `card`).
  *
  * Schema (all plain JSON):
  *   prop:     {type: 'string'|'number'|'bool'|'json'|'array'|'object' | [types…],
@@ -109,7 +117,7 @@ export const TOKENS = {
 };
 
 // Feature flags an app may lack even when it knows the primitive.
-export const FEATURES = ['chart.area', 'markdown.tables'];
+export const FEATURES = ['chart.area', 'markdown.tables', 'chart.donut', 'chart.stackedBar'];
 
 // Scrolling a long list or transcript (rev 2): which child stays put, a jump,
 // and the edges reached or left.
@@ -125,6 +133,29 @@ const MUTED = since(2, { ...B, doc: 'drawn quieter: text in the secondary colour
 // …and on the two cards the app draws itself (a decided request, a tile agent's session), at their own revisions
 const MUTED_APP = (rev) => since(rev, { ...B, doc: 'drawn quieter, as `card`\'s `muted`: a decided card of a turn the agent now works from a summary of — no fill, its words in the secondary colours, its button and status colours as ever. One that still waits for the person is never quieted' });
 const LIVE = since(2, { ...en('work', 'agent', 'needs'), doc: 'the live mark, beside the words that say the state and never instead of them: `work` a line that keeps moving along the top edge (work goes on for it), `agent` the same in the agents\' colour (a coding agent works on it), `needs` a warning rule down the leading edge on the warning tint (it waits for the person)' });
+
+// D350: an action — what THE APP does on a tap (or a control's change), with
+// or without the tile's runtime, so a card drawn from a kept copy still
+// responds. Exactly one kind per action; the rules are tree.md §14 and
+// /vendor/xb/actions.js (the reference). A JS handler for the same event
+// wins while the runtime is live.
+const CONFIRM = obj({ title: S, message: S, label: S, destructive: B });
+const CALL = { ...obj({
+  method: { ...en('POST', 'PUT', 'PATCH', 'DELETE'), doc: 'the HTTP method (default POST)' },
+  path: { ...S, doc: 'the tile\'s OWN API only: relative to /api/<self>/ (`count`, `/count`) or /api/<self>/… itself — never another tile\'s, never xbind\'s; anything else is refused' },
+  body: { ...J, doc: 'sent as JSON; a control\'s call carries its new value as the body\'s `value`' },
+  confirm: { ...CONFIRM, doc: 'the app asks first' },
+  then: { ...en('refresh'), doc: '`refresh`: after a 2xx the card refreshes (a live runtime hears `on(\'refresh\')`)' },
+}), doc: 'a request the app sends with the tile\'s own credential' };
+const ACTION = { ...obj({
+  open: { ...S, doc: 'an inner screen of the tile: its route (the view\'s location.hash without #)' },
+  web: { ...S, doc: 'the tile\'s web page at this path of the tile (`reports/q3.html`, `#billing`; "" its page)' },
+  copy: { ...S, doc: 'this text to the clipboard' },
+  share: { ...obj({ text: S, url: S, file: S }), doc: 'the share sheet; `file` a path of the tile, downloaded with its credential' },
+  call: CALL,
+}), doc: 'what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call' };
+const VALUE_ACTION = { ...obj({ call: CALL }), doc: 'what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body\'s `value`' };
+const DONE = { payload: { status: 'number', ok: 'bool', body: 'json' }, doc: 'a `call` action came back (a live runtime only)' };
 
 const P = {
   // ── 8.1 structure and navigation ──────────────────────────────────────────
@@ -156,10 +187,10 @@ const P = {
   list: { rev: 2, group: 'structure', doc: 'a lazy list',
     props: { style: en('plain', 'inset', 'grouped'), ...SCROLL }, events: { more: {}, ...EDGE },
     children: only('row', 'section', 'empty', 'progress', 'notice') },
-  row: { rev: 1, group: 'structure', doc: 'a list row; optional swipe/context actions and content',
+  row: { rev: 2, group: 'structure', doc: 'a list row; optional swipe/context actions and content',
     props: { title: S, subtitle: S, detail: S, icon: tok('icon'), badge: S, tone: tok('tone'),
-      mono: en('title', 'subtitle', 'detail', 'all'), nav: B, selected: B, disabled: B },
-    events: { tap: {} }, children: ANY },
+      mono: en('title', 'subtitle', 'detail', 'all'), nav: B, selected: B, disabled: B, action: since(2, ACTION) },
+    events: { tap: {}, done: since(2, DONE) }, children: ANY },
   actions: { rev: 2, group: 'structure', doc: "a row's swipe actions and context menu; a row may have one per `edge`",
     props: { edge: since(2, { ...en('trailing', 'leading'), doc: 'the edge its swipe actions come from: trailing (the default) or leading' }),
       full: since(2, { ...B, doc: 'a full swipe runs the first button' }) },
@@ -210,7 +241,9 @@ const P = {
   progress: { rev: 1, group: 'content', doc: 'value 0…1, or absent for indeterminate',
     props: { value: N, label: S }, events: {}, children: NONE },
   chart: { rev: 1, group: 'content',
-    props: { kind: { ...en('line', 'bar', 'area', 'spark'), features: { area: 'chart.area' } },
+    props: { kind: { ...en('line', 'bar', 'area', 'spark', 'donut', 'stackedBar'),
+      features: { area: 'chart.area', donut: 'chart.donut', stackedBar: 'chart.stackedBar' },
+      doc: '`donut`: the first series\' points are its slices, `[label, value]`; `stackedBar`: a bar per x (category), one segment per series' },
       series: arr(obj({ name: S, points: arr({ type: 'array', of: { type: ['number', 'string'] } }) })),
       x: en('time', 'number', 'category'), y: en('number', 'bytes', 'percent'), height: tok('height') },
     events: {}, children: NONE },
@@ -220,14 +253,17 @@ const P = {
     props: { icon: tok('icon'), title: S, text: S }, events: {}, children: NONE },
 
   // ── 8.3 controls ──────────────────────────────────────────────────────────
-  button: { rev: 2, group: 'control', text: 'label',
+  button: { rev: 3, group: 'control', text: 'label',
     props: { label: S, icon: tok('icon'), role: en('primary', 'secondary', 'destructive', 'plain'),
       disabled: B, busy: B, confirm: obj({ title: S, message: S, label: S, destructive: B }),
       copy: { ...S, doc: 'copied natively on tap (no round trip)' },
-      copyFormat: since(2, { ...en('text', 'markdown'), doc: '`markdown`: `copy` is a message\'s Markdown source, put on the pasteboard as it is, as plain text only, so a paste anywhere is the markdown (a message\'s Copy as Markdown; the app also draws a message\'s one copy action as a button by it, "Copied" after a tap); until 2026-12-16 it was put as rich text (HTML) beside its plain text; `text` (the default): as it is' }) },
-    events: { tap: {} }, children: NONE },
-  toggle: { rev: 1, group: 'control', props: { label: S, value: B, disabled: B },
-    events: { change: { payload: { value: 'bool' }, ...reports('value') } }, children: NONE },
+      copyFormat: since(2, { ...en('text', 'markdown'), doc: '`markdown`: `copy` is a message\'s Markdown source, put on the pasteboard as it is, as plain text only, so a paste anywhere is the markdown (a message\'s Copy as Markdown; the app also draws a message\'s one copy action as a button by it, "Copied" after a tap); until 2026-12-16 it was put as rich text (HTML) beside its plain text; `text` (the default): as it is' }),
+      style: since(3, { ...en('filled', 'tinted', 'bordered', 'plain'), doc: 'the button\'s look, whatever its place: `filled` the role\'s colour, `tinted` its tint, `bordered` a line round it, `plain` its words alone; absent: as its place draws it (rev 2)' }),
+      size: since(3, { ...en('s', 'm'), doc: '`s` a compact button (a card\'s row of small actions); `m` (the default) the regular size' }),
+      action: since(3, ACTION) },
+    events: { tap: {}, done: since(3, DONE) }, children: NONE },
+  toggle: { rev: 2, group: 'control', props: { label: S, value: B, disabled: B, action: since(2, VALUE_ACTION) },
+    events: { change: { payload: { value: 'bool' }, ...reports('value') }, done: since(2, DONE) }, children: NONE },
   field: { rev: 1, group: 'control', doc: 'a text field; app-owned while focused',
     props: { label: S, value: S,
       kind: en('text', 'secure', 'number', 'email', 'url', 'multiline', 'search', 'date', 'time'),
@@ -237,10 +273,10 @@ const P = {
       change: { payload: { value: 'string' }, ...reports('value') },
       submit: { payload: { value: 'string' }, ...reports('value') } },
     children: NONE },
-  picker: { rev: 1, group: 'control',
+  picker: { rev: 2, group: 'control',
     props: { label: S, value: scalar, options: arr(obj({ value: scalar, label: S, icon: tok('icon') })),
-      style: en('menu', 'segmented', 'inline') },
-    events: { change: { payload: { value: 'json' }, ...reports('value') } }, children: NONE },
+      style: en('menu', 'segmented', 'inline'), action: since(2, VALUE_ACTION) },
+    events: { change: { payload: { value: 'json' }, ...reports('value') }, done: since(2, DONE) }, children: NONE },
   menu: { rev: 2, group: 'control', doc: 'a pull-down; its buttons fire, a menu inside it is a submenu',
     props: { label: S, icon: tok('icon') }, events: {},
     children: { only: ['button', 'divider', 'menu'], since: { menu: 2 } } },
@@ -327,6 +363,48 @@ const P = {
     props: { id: S, tile: { ...S, doc: 'the tile it runs in (named while the session is being looked up)' }, muted: MUTED_APP(2) },
     events: {}, children: NONE },
 
+  // ── the control kit (D350): cards and dense screens ───────────────────────
+  grid: { rev: 1, group: 'kit', doc: 'children in equal columns, row by row (stats side by side, a card\'s tiles)',
+    props: { columns: { ...N, doc: '1 to 6 (default 2)' }, gap: { ...tok('gap'), doc: 'between cells, across and down (default s)' } },
+    events: {}, children: ANY },
+  group: { rev: 1, group: 'kit', doc: 'an inset panel: a quiet surface around related content inside a card or a screen',
+    props: { title: { ...S, doc: 'a small heading inside the panel' }, tone: { ...tok('tone'), doc: 'a tinted panel (its tone\'s tint, a rule down the leading edge)' } },
+    events: {}, children: ANY },
+  stat: { rev: 1, group: 'kit', doc: 'a number that matters: its label, the value large with a unit, how it moved, a sparkline',
+    props: { label: S, value: S, unit: S,
+      delta: { ...S, doc: 'how it moved, as the tile words it ("+12%", "−3")' },
+      deltaTone: { ...tok('tone'), doc: 'the delta\'s colour (a rise is not always good: the tile says)' },
+      trend: { ...en('up', 'down', 'flat'), doc: 'an arrow by the delta' },
+      spark: { ...arr(N), doc: 'a few recent values: a sparkline under the value' },
+      action: ACTION },
+    events: { tap: {}, done: DONE }, children: NONE },
+  kv: { rev: 1, group: 'kit', doc: 'label/value lines, aligned: a card\'s facts',
+    props: { rows: arr(obj({ label: S, value: S, mono: B, tone: tok('tone'), action: ACTION })) },
+    events: { tap: { payload: { index: 'number' } }, done: { payload: { index: 'number', status: 'number', ok: 'bool', body: 'json' } } },
+    children: NONE },
+  meter: { rev: 1, group: 'kit', doc: 'how full: a bar or a ring with its label and figure',
+    props: { value: N, max: { ...N, doc: 'default 1' }, kind: { ...en('bar', 'ring'), doc: 'default bar' }, label: S,
+      detail: { ...S, doc: 'the figure beside it (default: the percentage)' }, tone: { ...tok('tone'), doc: 'the fill (default accent)' } },
+    events: {}, children: NONE },
+  time: { rev: 1, group: 'kit', doc: 'a moment, formatted by the app in the reader\'s locale and kept current by it ("3 min ago" ticks without a render)',
+    props: { at: { type: ['number', 'string'], doc: 'ms since the epoch, or an ISO 8601 time' },
+      format: { ...en('relative', 'time', 'date', 'datetime'), doc: 'default relative' },
+      style: tok('type'), tone: tok('tone') },
+    events: {}, children: NONE },
+  avatar: { rev: 1, group: 'kit', doc: 'a person or a thing: its picture, else its initials on its tint',
+    props: { name: { ...S, doc: 'whose: its initials, and what VoiceOver reads' }, src: { ...S, doc: 'a picture of the tile\'s own, as an image\'s src' },
+      size: { ...en('s', 'm', 'l'), doc: '24, 32 (the default) or 44 pt' }, tone: tok('tone') },
+    events: {}, children: NONE },
+  stepper: { rev: 1, group: 'kit', doc: 'a number set with − and + (a quantity, a limit)',
+    props: { label: S, value: N, min: N, max: N, step: { ...N, doc: 'default 1' }, unit: { ...S, doc: 'after the value ("°C", "GB")' }, disabled: B, action: VALUE_ACTION },
+    events: { change: { payload: { value: 'number' }, ...reports('value') }, done: DONE }, children: NONE },
+  slider: { rev: 1, group: 'kit', doc: 'a number in a range, dragged; the change is reported when the finger lifts',
+    props: { label: S, value: N, min: { ...N, doc: 'default 0' }, max: { ...N, doc: 'default 1' }, step: { ...N, doc: 'absent: any value' }, unit: S, disabled: B, action: VALUE_ACTION },
+    events: { change: { payload: { value: 'number' }, ...reports('value') }, done: DONE }, children: NONE },
+  skeleton: { rev: 1, group: 'kit', doc: 'the grey shape of content still loading — never a spinner (the house loading look, D313)',
+    props: { kind: { ...en('text', 'row', 'stat', 'chart'), doc: 'default text' }, lines: { ...N, doc: 'text: how many lines (default 3)' } },
+    events: {}, children: NONE },
+
   // ── 8.5 escape hatches ────────────────────────────────────────────────────
   terminal: { rev: 1, group: 'escape', doc: "a terminal on the tile's own pty WebSocket (tile-relative)",
     props: { src: S, title: S }, events: {}, children: NONE },
@@ -348,7 +426,23 @@ export const WIDGET = {
   prims: ['stack', 'text', 'icon', 'badge', 'chart', 'progress', 'button', 'row'],
 };
 
-export const VOCAB = { v: 1, tokens: TOKENS, icons: ICONS, features: FEATURES, prims: P, widget: WIDGET };
+// Cards (D350, tree.md §15): the widget's rev 2 — a card of a mobile screen,
+// drawn in its box ({span, rows, cols, width, height}) from a larger
+// vocabulary: the widget's, the kit's and the controls that work in place.
+// Only for an app whose caps list the wire feature `cards` (not `card`:
+// supports('card') is the chat family's primitive); without it a
+// widget keeps rev 1's list (another primitive of the old vocabulary is
+// dropped with `widget-tag`, as before) and a kit primitive is `unsupported`
+// (that app shows its standard card).
+export const CARD = {
+  feature: 'cards',
+  prims: [...WIDGET.prims, 'grid', 'group', 'stat', 'kv', 'meter', 'time', 'avatar', 'stepper', 'slider', 'skeleton',
+    'toggle', 'picker', 'field', 'menu', 'divider', 'spacer', 'notice', 'image', 'empty', 'markdown'],
+  rows: { min: 1, max: 8 },
+  span: { min: 1, max: 12 },
+};
+
+export const VOCAB = { v: 1, tokens: TOKENS, icons: ICONS, features: FEATURES, prims: P, widget: WIDGET, card: CARD };
 
 // The caps an app that supports everything in this vocabulary would send —
 // the runtime's default when the app injected none (previews, node tests).
