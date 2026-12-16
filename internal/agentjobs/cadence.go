@@ -72,7 +72,7 @@ func ParseCadence(spec, tz string, def *time.Location, min time.Duration) (Caden
 			return Cadence{}, bad("%s is more often than a job may run: its runs are at least %s apart", spec, minWords(min))
 		}
 		d = d.Truncate(time.Second)
-		return Cadence{sched: cron.Every(d), every: d, loc: loc, words: "every " + durWords(d)}, nil
+		return Cadence{sched: cron.Every(d), every: d, loc: loc, words: "every " + everyWords(d)}, nil
 	case strings.HasPrefix(spec, "@"):
 		if _, ok := descriptors[spec]; !ok {
 			return Cadence{}, bad("%q: the named cadences are @hourly, @daily, @weekly, @monthly and @yearly (or @every <duration>)", clip(spec, 60))
@@ -155,10 +155,16 @@ func durWords(d time.Duration) string {
 	if s := int64(d / time.Second); s > 0 || len(parts) == 0 {
 		parts = append(parts, plural(s, "second"))
 	}
-	if len(parts) == 1 && strings.HasPrefix(parts[0], "1 ") {
-		return strings.TrimPrefix(parts[0], "1 ") // "every hour", "every minute"
-	}
 	return strings.Join(parts, " ")
+}
+
+// everyWords is d after "every": "every hour", "every 15 minutes".
+func everyWords(d time.Duration) string {
+	w := durWords(d)
+	if strings.Count(w, " ") == 1 {
+		return strings.TrimPrefix(w, "1 ") // one unit: "every hour", not "every 1 hour"
+	}
+	return w
 }
 
 var dayNames = []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
@@ -181,7 +187,7 @@ func cronWords(spec string) string {
 	}
 	// every N minutes
 	if n, ok := step(min); ok && hour == "*" && dom == "*" && dow == "*" {
-		return "every " + durWords(time.Duration(n)*time.Minute)
+		return "every " + everyWords(time.Duration(n)*time.Minute)
 	}
 	if !minsOK {
 		return raw
@@ -198,7 +204,7 @@ func cronWords(spec string) string {
 			return "every hour " + at()
 		}
 		if n, ok := step(hour); ok {
-			return "every " + durWords(time.Duration(n)*time.Hour) + " " + at()
+			return "every " + everyWords(time.Duration(n)*time.Hour) + " " + at()
 		}
 	}
 	if !hoursOK {

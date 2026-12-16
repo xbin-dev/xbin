@@ -32,8 +32,10 @@ import (
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
-// maxSleep: the loop looks at the jobs at least this often.
-const maxSleep = time.Hour
+const (
+	maxSleep  = time.Hour       // the loop looks at the jobs at least this often
+	closeWait = 5 * time.Second // what Close waits for the runs to let go
+)
 
 // Clock is the one way this package reads the time or sets a timer
 // (clock.go has the host's): tests drive it.
@@ -229,9 +231,11 @@ func (s *Service) Start() {
 	go s.loop()
 }
 
-// Close stops the loop and waits for it. Runs under way are left to xbind's
-// stop: their sessions end with it (their transcripts kept), and the next
-// start says how each ended.
+// Close stops the loop and waits for it, and a few seconds at most for the
+// runs it started to stop following their sessions (one still opening its
+// session isn't waited for longer). Runs under way are left to xbind's
+// stop: their sessions end with it (their transcripts kept), each stays
+// written down, and the next start says how it ended.
 func (s *Service) Close() {
 	s.cancel()
 	s.mu.Lock()
@@ -241,7 +245,14 @@ func (s *Service) Close() {
 	if running {
 		<-s.done
 	}
-	s.wg.Wait()
+	runs := make(chan struct{})
+	go func() { s.wg.Wait(); close(runs) }()
+	t := s.clock.NewTimer(closeWait)
+	defer t.Stop()
+	select {
+	case <-runs:
+	case <-t.C():
+	}
 }
 
 // Kick makes the loop look at the jobs now.
@@ -320,6 +331,7 @@ func (s *Service) pass() time.Time {
 	now := s.clock.Now().UTC()
 	var wake time.Time
 	var evs []Event
+	var tells []func()
 	ids := make([]string, 0, len(s.jobs))
 	for id := range s.jobs {
 		ids = append(ids, id)
@@ -348,9 +360,8 @@ func (s *Service) pass() time.Time {
 		// its reason; one that can waits for a slot (and is judged again)
 		if _, key, why := s.admit(j); why != "" {
 			s.cover(j, due, now)
-			if ev, ok := s.skipLocked(j, Run{Trigger: trigger, Due: due}, key, why, now); ok {
-				evs = append(evs, ev)
-			}
+			ev, tell := s.skipLocked(j, Run{Trigger: trigger, Due: due}, key, why, now)
+			evs, tells = append(evs, ev), append(tells, tell)
 			if n := s.nextDue(j); !n.IsZero() && (wake.IsZero() || n.Before(wake)) {
 				wake = n
 			}
@@ -361,6 +372,9 @@ func (s *Service) pass() time.Time {
 	starts := s.slotsLocked()
 	s.mu.Unlock()
 	s.emit(evs...)
+	for _, t := range tells {
+		t()
+	}
 	for _, q := range starts {
 		s.launch(q)
 	}
@@ -455,10 +469,10 @@ func (s *Service) spread(id string) time.Duration {
 }
 
 // skipLocked records a skipped due time with its reason. Three in a row
-// for the same reason switch the job off, and its owner is told, once.
-// The workspace's switch being off never counts toward that: its jobs
-// wait for it. ev: the change to tell (ok false: nothing changed).
-func (s *Service) skipLocked(j *Job, r Run, key, why string, now time.Time) (Event, bool) {
+// for the same reason switch the job off, and its owner is told, once
+// (tell, called after s.mu is let go). The workspace's switch being off
+// never counts toward that: its jobs wait for it. ev: the change to tell.
+func (s *Service) skipLocked(j *Job, r Run, key, why string, now time.Time) (ev Event, tell func()) {
 	r.ID, r.Start, r.End, r.Outcome, r.Reason = newID(), now, now, OutcomeSkipped, clip(why, MaxReason)
 	j.addRun(r)
 	switch {
@@ -476,16 +490,15 @@ func (s *Service) skipLocked(j *Job, r Run, key, why string, now time.Time) (Eve
 	j.Updated = now
 	s.save(j)
 	s.log.Info("agent job skipped", "job", j.ID, "tile", j.Tile, "owner", j.Owner, "why", why, "switchedOff", off)
-	if off {
-		owner, name, tile := j.Owner, j.Name, j.Tile
-		go func() { // (outside the lock)
-			if s.env.Notify != nil {
-				s.env.Notify(owner, "Scheduled job switched off — "+baseOf(tile),
-					name+": skipped three times in a row — "+why, "agent-jobs/"+j.ID, "agent-job:"+j.ID+":off")
-			}
-		}()
+	tell = func() {}
+	if off && s.env.Notify != nil {
+		owner, name, tile, id := j.Owner, j.Name, j.Tile, j.ID
+		tell = func() {
+			s.env.Notify(owner, "Scheduled job switched off — "+baseOf(tile),
+				clip(name+": skipped three times in a row — "+why, 300), "agent-jobs/"+id, "agent-job:"+id+":off")
+		}
 	}
-	return Event{Op: "changed", ID: j.ID, Tile: j.Tile, Owner: j.Owner, State: j.State}, true
+	return Event{Op: "changed", ID: j.ID, Tile: j.Tile, Owner: j.Owner, State: j.State}, tell
 }
 
 // save writes j's file; a failure is said in xbind's log (the job goes on

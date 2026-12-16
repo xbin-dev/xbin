@@ -23,10 +23,14 @@ import (
 	"github.com/xbin-dev/xbin/internal/agent"
 )
 
-// launch runs q in a goroutine of its own (Close waits for none of them:
-// a run's session ends with xbind).
+// launch runs q in a goroutine of its own (Close waits a little for them;
+// a run's session ends with xbind, and the next start says so).
 func (s *Service) launch(q queued) {
-	go s.runOne(q)
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		s.runOne(q)
+	}()
 }
 
 func (s *Service) runOne(q queued) {
@@ -45,10 +49,11 @@ func (s *Service) runOne(q queued) {
 		if q.trigger != TriggerNow {
 			s.cover(j, q.due, now)
 		}
-		ev, _ := s.skipLocked(j, Run{Trigger: q.trigger, Due: q.due}, key, why, now)
+		ev, tell := s.skipLocked(j, Run{Trigger: q.trigger, Due: q.due}, key, why, now)
 		launched()
 		s.mu.Unlock()
 		s.emit(ev)
+		tell()
 		s.Kick()
 		return
 	}
@@ -66,6 +71,8 @@ func (s *Service) runOne(q queued) {
 	s.log.Info("agent job run starts", "job", snap.ID, "tile", snap.Tile, "owner", snap.Owner, "run", run.ID, "trigger", q.trigger)
 
 	sid, why := s.openRun(s.ctx, p, snap)
+	limit := time.Duration(snap.Limit) * time.Minute
+	limitT := s.clock.NewTimer(limit) // set before the run counts as launched: a test's clock moves only after (Settle)
 
 	s.mu.Lock()
 	a.session = sid
@@ -77,25 +84,26 @@ func (s *Service) runOne(q queued) {
 	launched()
 	s.mu.Unlock()
 	if why != "" {
+		limitT.Stop()
 		s.finish(q.id, run.ID, OutcomeFailed, why, "")
 		return
 	}
 	s.emit(Event{Op: "changed", ID: snap.ID, Tile: snap.Tile, Owner: snap.Owner, State: snap.State})
-	s.watch(q.id, run.ID, sid, time.Duration(snap.Limit)*time.Minute)
+	s.watch(q.id, run.ID, sid, limitT, limit)
 }
 
 func changedOf(j *Job) Event {
 	return Event{Op: "changed", ID: j.ID, Tile: j.Tile, Owner: j.Owner, State: j.State}
 }
 
-// watch follows the run's session to its turn's end.
-func (s *Service) watch(id, runID, sid string, limit time.Duration) {
+// watch follows the run's session to its turn's end; limitT fires at its
+// time limit.
+func (s *Service) watch(id, runID, sid string, limitT Timer, limit time.Duration) {
 	ses := s.env.Sessions
 	var cursor uint64
 	var answer strings.Builder
 	var failWhy string
 	needs, byLimit := false, false
-	limitT := s.clock.NewTimer(limit)
 	defer limitT.Stop()
 	var killC <-chan time.Time // after the limit's cancel: when the session is ended regardless
 	var killT Timer
@@ -179,6 +187,9 @@ func (s *Service) watch(id, runID, sid string, limit time.Duration) {
 				return
 			}
 		}
+		if ended && s.ctx.Err() != nil {
+			return // xbind stops: its session ended with it, which the next start says (New)
+		}
 		if ended {
 			why := "its session ended before its turn did"
 			switch {
@@ -245,6 +256,9 @@ func (s *Service) needsYou(id, runID, sid string, on bool) {
 // finish ends the run runID of job id: its outcome on the job, its slot
 // free, the owner told.
 func (s *Service) finish(id, runID, outcome, why, summary string) {
+	if s.ctx.Err() != nil {
+		return // xbind stops: the run stays written down, and the next start ends it (New)
+	}
 	s.mu.Lock()
 	if a := s.active[id]; a != nil && a.run.ID == runID {
 		delete(s.active, id)
