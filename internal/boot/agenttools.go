@@ -13,5 +13,6 @@ import (
 func (st *State) agentTools() *agenttools.Registry {
 	r := agenttools.New(st.Cfg.Version)
 	r.MustRegister(agenttools.Docs(func() fs.FS { return st.docsFS })) // the docs served at /docs/ (stepAssets sets them)
+	st.subagentTools(r)                                                // xbin Agent's sub-agents (D345, subagents.go)
 	return r
 }

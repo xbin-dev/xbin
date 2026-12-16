@@ -17,6 +17,7 @@ import (
 	"net/http"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/term"
 )
 
 const agentPrefsDocs = "/docs/protocol/agents.md"
@@ -65,6 +66,9 @@ func (s *Server) apiAgentPrefsPut(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error(), agentPrefsDocs)
 		return
+	}
+	if s.Term != nil && out.Subagents != nil { // a sub-agent on their sign-in whose basis they just took away ends (D345)
+		s.Term.SubagentsChanged(id, term.SubPrefs{On: out.Subagents.On, Use: out.Subagents.Use})
 	}
 	WriteJSON(w, http.StatusOK, out)
 }

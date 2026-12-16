@@ -159,6 +159,9 @@ func (s *Server) apiTermSessions(w http.ResponseWriter, r *http.Request) {
 		out := make([]map[string]any, 0, len(rows))
 		for _, si := range rows {
 			row := map[string]any{"id": si.ID, "cwd": si.Cwd, "kind": si.Kind, "provider": si.Provider, "mode": si.Mode, "status": si.Status, "origin": si.Origin}
+			if si.Parent != "" { // a sub-agent of that session (D345)
+				row["parent"] = si.Parent
+			}
 			if si.Kind == term.KindAgent {
 				row["pending"], row["questions"] = si.Pending, si.Questions
 				if si.NeedsSignin { // it waits for its person to sign in (term/signinwait.go, D267): only they can

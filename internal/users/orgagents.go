@@ -29,6 +29,10 @@ import (
 type WorkspaceAgents struct {
 	agentpolicy.Rules
 	Credentials string `json:"credentials"`
+	// Subagents: "coding agents may start sub-agents" (D345) — xbin Agent
+	// starting other coding agents as sessions of their own for a person
+	// who switched it on. The zero value is on; off offers no one the tools.
+	Subagents agentpolicy.Switch `json:"subagents"`
 }
 
 func (w WorkspaceAgents) normalized() WorkspaceAgents {
@@ -36,11 +40,33 @@ func (w WorkspaceAgents) normalized() WorkspaceAgents {
 	if !w.WorkspaceAgent.IsOff() {
 		w.WorkspaceAgent = ""
 	}
+	if !w.Subagents.IsOff() {
+		w.Subagents = ""
+	}
 	return w
 }
 
 func (w WorkspaceAgents) isZero() bool {
-	return w.Rules.IsZero() && w.normalized().Credentials == agentpolicy.CredentialsOwnFirst
+	return w.Rules.IsZero() && w.normalized().Credentials == agentpolicy.CredentialsOwnFirst && !w.Subagents.IsOff()
+}
+
+// SetSubagents sets the workspace's "coding agents may start sub-agents"
+// (D345) and answers the bounds now.
+func (s *Store) SetSubagents(on bool) (WorkspaceAgents, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.agents.normalized()
+	next.Subagents = ""
+	if !on {
+		next.Subagents = agentpolicy.Off
+	}
+	was := s.agents
+	s.agents = next
+	if err := s.persistLocked(); err != nil {
+		s.agents = was
+		return WorkspaceAgents{}, err
+	}
+	return next, nil
 }
 
 // WorkspaceAgents is the workspace's bounds and credential mode (the
