@@ -173,6 +173,8 @@ const PASSES = {
   ]])) },
   tileAgentNote: { on: ['plain', 'light'] }, // D301: the agent note and the loading bar (the scripted agent: unisolated)
   inbox: { on: ['plain', 'light'] }, // D347: the web inbox against the real routes (the Agent tab's step: the scripted agent, unisolated)
+  tileDelete: {}, // D351 (phase 3): the shell's Delete… — both themes and three sizes inside the pass
+  adminDeleted: {}, // D351/D352 (phase 3): the admin console's Deleted tiles — both themes inside the pass; the wipe's routes stood in for until they merge
   turnHold: { on: ['plain', 'light'] }, // D344: the hold's chip, Reload now, the setting's row (the scripted agent: unisolated)
   agentNotify: { on: ['plain'] }, // D347: notify_user through the real stack and xbind's inbox (the scripted model on llm-gw)
   agentJobs: { on: ['plain'] }, // D346: scheduled jobs — the start page's table, Run now, a proposal's card and Enable, the Scheduled tab, a job's view, both settings sections (the scripted agent: unisolated)
