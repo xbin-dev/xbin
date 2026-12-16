@@ -68,14 +68,20 @@ test('the protocol page, the typedefs and shapes.json are what the table makes',
   assert.ok(/\[protocol\/trace\.md\]\(\/docs\/protocol\/trace\.md\)/.test(index), 'docs/protocol.md lists the page');
 });
 
-test('the page never shows the routes as route rows before they are mounted', () => {
-  // internal/apicheck reads fenced rows that start with a method as mounted routes
+test('the page shows as route rows only the routes xbind mounts', () => {
+  // internal/apicheck reads fenced rows that start with a method as mounted
+  // routes: xbind's trace routes are (D354, a tile agent session's, live and
+  // ended); an agent template instance's /runs/{id}/trace/… are its own
+  // backend's, in its API.md, never a row here
   const doc = readFileSync(DOC, 'utf8');
-  let fence = false;
+  let fence = false, rows = 0;
   for (const line of doc.split('\n')) {
     if (line.startsWith('```')) { fence = !fence; continue; }
-    if (fence) assert.doesNotMatch(line, /^(GET|POST|PUT|PATCH|DELETE|ANY)\s/, line);
+    if (!fence || !/^(GET|POST|PUT|PATCH|DELETE|ANY)\s/.test(line)) continue;
+    rows++;
+    assert.match(line, /^(GET|POST)\s+\/(term\/sessions|agent\/history)\/<id>\/trace\//, line);
   }
+  assert.equal(rows, 10, 'the five routes of a live session and of an ended one');
 });
 
 test('validate: the shapes, the unions, the per-kind fields', () => {
