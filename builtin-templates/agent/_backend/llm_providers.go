@@ -436,8 +436,17 @@ func dropCatalog() {
 // the upstreams whose own lists it couldn't read yet (upstreams_not_read).
 func listModels(ctx context.Context, p llmProvider) ([]catalogModel, []string, error) {
 	if ms, ok := tileEnvModels(); ok { // a tile's coding agent: the list xbind gave, with no request (tile_llm.go)
-		return ms, nil, nil
+		if tileEnvComplete(ms) {
+			return ms, nil, nil
+		}
+		conn, notRead, err := fetchModels(ctx, p) // a window it left out: the connector's list says (tileFillWindows)
+		return tileFillWindows(ms, conn, err), notRead, nil
 	}
+	return fetchModels(ctx, p)
+}
+
+// fetchModels is a provider's GET /v1/models.
+func fetchModels(ctx context.Context, p llmProvider) ([]catalogModel, []string, error) {
 	ctx, cancel := context.WithTimeout(ctx, modelLookupTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.URL+llm.PathModels, nil)

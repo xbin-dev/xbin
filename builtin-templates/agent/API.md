@@ -4835,7 +4835,10 @@ OpenAI base, ending in `/v1`), `XBIN_LLM_KEY` (sent as a bearer token to
 that URL and nowhere else), `XBIN_LLM_MODEL` (the default model's id;
 optional: else the first of the list) and `XBIN_LLM_MODELS` (a JSON list
 of `{id, name, context, output}`; optional: else `GET <XBIN_LLM_URL>/models`,
-whose `contextWindow` sizes the budget); and the session's sandbox
+whose `contextWindow` sizes the budget — asked too for the models whose
+`context` the list leaves out, since xbind can't tell an upstream that
+doesn't say one from one it couldn't read in time: their windows come from
+there, and are not known yet while it can't be read); and the session's sandbox
 variables: `XBIN_COMPONENT` (the tile), `XBIN_WORKSPACE` (where instruction
 files stop), `XBIN_DEPLOYMENT`, `XBIN_TOKEN` (present: the session has the
 tile's API), `SHELL`. A session in network scope `none` is told by its
