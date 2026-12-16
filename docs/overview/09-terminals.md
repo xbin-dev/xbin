@@ -717,6 +717,11 @@ What the agent gets:
   `xbin_docs`, these docs read and searched from inside the session
   ([/docs/agent-tools.md](/docs/agent-tools.md); the frames:
   [protocol/agents.md](/docs/protocol/agents.md)).
+- **sub-agents** (D345). Where its person switched it on, xbin Agent can
+  start the other coding agents as sub-agents: sessions of their own on the
+  same tile, for the same person, whose tabs sit after its tab, whose
+  questions come to the person, and whose results come back to xbin Agent
+  ([/docs/agent-tools.md](/docs/agent-tools.md#sub-agents-agent_spawn-agent_message-agent_status-agent_cancel)).
 - **the same window as a shell.** An Agent tab is a tab like the Bash tab's
   (D202): it sits in any pane, beside files, diffs and proposals the tool
   strip opens, and while it is the session in view the status bar holds its

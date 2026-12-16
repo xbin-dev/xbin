@@ -73,6 +73,95 @@ left out.
 {"page": "tile-deployments.md", "query": "promote"}
 ```
 
+## Sub-agents: agent_spawn, agent_message, agent_status, agent_cancel
+
+xbin Agent can start other coding agents — Claude Code, Codex, Gemini
+CLI, OpenCode, or another xbin Agent — as **sub-agents** (D345): sessions
+of their own on the same tile, for the same person, each a sandbox of its
+own. They show wherever sessions show: as tabs after their parent's in
+the tile window, in the person's history, in the app. A sub-agent's
+questions and permission requests go to its person — never to the
+session that started it.
+
+**Who is offered them.** Only a session of xbin Agent, and only when all
+hold: it is not a sub-agent itself; it holds the tile API (a sub-agent
+opens as that session's own `bx agent run` would: a code-only session
+starts none); the workspace allows sub-agents (`GET/PUT /agents/policy`
+`subagents`, allowed by default:
+[protocol/orgs.md](/docs/protocol/orgs.md)); and its person switched them
+on — Settings → You → Coding agents, **Let xbin Agent start other coding
+agents**, off by default ([harnesses.md](/docs/harnesses.md#sub-agents)).
+Other coding agents are never offered them; a sub-agent running xbin
+Agent isn't either.
+
+| Tool | Arguments | Does |
+|---|---|---|
+| `agent_spawn` | `task` (required: the whole task — a sub-agent knows nothing of the conversation), `harness` (`claude`, `codex`, `gemini`, `opencode`, `xbin`; default: the person's choice for sub-agents, else the first that can run for them here — xbin Agent last — never one they hid), `label` (a few words people see; default: the task's first line), `wait` (default `true`), `wait_seconds` | starts it, and answers its id and — when it finished within the wait — its answer and the files its turn changed |
+| `agent_message` | `id`, `text`, `wait` (default `true`), `wait_seconds` | a follow-up as its next prompt: taken at its next step where its agent takes messages mid-turn, else held for its turn's end |
+| `agent_status` | `id` (absent: all of them), `wait_seconds` (wait for a change first) | its state, the turn it is on, its last answer and changed files |
+| `agent_cancel` | `id`, `end` | stops its running turn (it stays, for a follow-up) — or, with `end`, ends it (its transcript stays in the person's history) |
+
+**No call blocks long.** An MCP client may give up on a call after about a
+minute: a wait is 45 seconds by default and `wait_seconds` sets it, up to
+600 (use more only where the client waits that long — xbin Agent's own
+does). A wait ends early when the sub-agent stops for its person.
+
+**A result comes once.** Each finished turn of a sub-agent reaches its
+parent exactly once: as the answer of a call that waited for it, or else
+as a message in the parent's conversation, from xbin — marked as a
+sub-agent's, not the person's (`message.delta` `from: "subagent"`,
+`child`: [protocol/agents.md](/docs/protocol/agents.md#agent-session-events)) — which a
+working parent sees at its next step (where its agent takes messages
+mid-turn; else at its turn's end) and an idle one starts a turn on. A
+sub-agent that stops for its person — a question, an approval, a sign-in
+— tells its parent so, once a turn; only the person can answer it, in the
+sub-agent's own tab. A turn the parent stopped itself (`agent_cancel`) is
+no news to it.
+
+**The result** is the sub-agent's last answer — what it wrote after its
+last tool call, else in its turn — at most 8 KiB (cut, saying where the
+whole transcript is: its session, in the tile's Agent tab), and the files
+the turn changed, from xbind's own diff of the turn where the tile is a
+git repository (else "not known", with why). Before an answer or an error
+reaches the parent, whose model runs on the workspace's connector, the
+exact value of the sub-agent's saved sign-in, where it carries one, is
+replaced with `[saved sign-in]` — **a guard against accidents** (a tool
+that printed its environment), on top of the masking of the transcript
+itself: not a boundary
+([agent-signins.md](/docs/agent-signins.md#sub-agents-of-xbin-agent)).
+
+**What a sub-agent gets.** The parent's tile and directory, its target
+deployment, its network scope and tile API — never wider (no GPU; the
+person's real home only where the parent has it; the restricted sandbox
+tier, as for `bx agent run`) — in its coding agent's mode that works
+without asking in xbin's sandbox. It can't start sub-agents of its own.
+What it runs on: the workspace's models (the default), or — where the
+person chose "my sign-in" for that coding agent, opened the parent
+themselves, and the sign-in rule allows it — their saved sign-in
+([agent-signins.md](/docs/agent-signins.md#sub-agents-of-xbin-agent)).
+Otherwise the start is refused, in one sentence saying why and what the
+person can change.
+
+**Limits.** 3 sub-agents work at once per parent (starting, working or
+waiting for the person; a fourth is refused), 8 are open at once; each
+counts in the person's session limit. A sub-agent ends when its parent
+ends — closed, crashed, or ended with xbind — and 30 minutes after its
+last result reached its parent while it rested; its transcript stays in
+history, naming its parent.
+
+**The parent never** answers a sub-agent's permission request or
+question, changes its mode, reads its environment, or reaches a session
+that isn't its own child: no tool does the first three, and every tool
+that names a session finds it among the caller's children only — the
+person's other sessions, another parent's children and other people's
+sessions answer "no sub-agent". (An agent session's token is refused on
+the routes that answer requests, as before:
+[protocol/agents.md](/docs/protocol/agents.md).)
+
+**While sub-agents work** the tile is held like for any agent turn
+(D344): a sub-agent's turn holds it, and one build follows when the last
+session working there stops.
+
 ## More tools
 
 The tools that build and reload a tile, read its status and logs and manage

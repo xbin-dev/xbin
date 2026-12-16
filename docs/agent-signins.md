@@ -323,6 +323,53 @@ sign-in to a file in the tile — and masking what the session prints is
 best-effort (a file written in the tile is not masked at all). Approve a
 start on your sign-in when you have read its brief.
 
+### Sub-agents of xbin Agent
+
+xbin Agent can start other coding agents as sub-agents — sessions of
+their own on the same tile, for you (D345,
+[agent-tools.md](/docs/agent-tools.md#sub-agents-agent_spawn-agent_message-agent_status-agent_cancel)).
+A sub-agent is opened by the session that starts it, not by you, so the
+rule above would never give it your sign-in. It carries your saved
+sign-in **only when all of these hold**:
+
+1. you switched sub-agents on and chose **My sign-in** for that coding
+   agent (Settings → You → Coding agents:
+   [harnesses.md](/docs/harnesses.md#sub-agents)), and you have a saved
+   sign-in for it that would sign it in (not refused, not expired);
+2. the xbin Agent session that starts it was **opened by you yourself** —
+   your own signed-in browser, app or device. Never one your workspace
+   agent started, a scheduled run, an admin viewing as you, a terminal's
+   `bx agent run`, the root token;
+3. **the rule above would let that same sign-in into a session of that
+   coding agent you opened yourself on that tile right now**: sandboxes
+   on, the workspace's switch on, the connector neither forced nor your
+   choice for it, the tile's source only yours or trusted by you.
+
+Your switch is your standing acceptance for your own sessions'
+sub-agents. It never extends to a start by your workspace agent or a
+schedule: those keep their own rules (D268). Otherwise the sub-agent runs
+on the workspace's models where they can serve its coding agent, or it
+doesn't start, and xbin Agent is told why in one sentence. xbin Agent is
+told what a sub-agent runs on ("the person's own sign-in", "the
+workspace's models") and why your sign-in isn't used — never which
+sign-in.
+
+A sub-agent that carries your sign-in is an ordinary session on it: yours
+alone, masked as above, and ended when the basis changes — the table
+below, and also when you switch sub-agents off or choose Workspace models
+for its coding agent.
+
+**What it prints comes back.** A sub-agent's answer goes to xbin Agent,
+whose model runs on the workspace's connector. Before an answer or an
+error is handed over, xbind replaces the exact value of the sub-agent's
+credential with `[saved sign-in]` — on top of the masking of every
+transcript. That is **a guard against accidents** (a tool that printed
+its environment), not a boundary: like your workspace agent with a start
+you approved on your sign-in, xbin Agent directs its sub-agent and reads
+what it says, and a sub-agent asked to can hand the credential over in a
+form xbind doesn't recognise. Choose My sign-in for the coding agents
+whose sub-agents you trust with it.
+
 Workspace admins are not counted among the people who "can change" a
 tile: an admin can change any tile, its grants and the workspace itself.
 A tile an admin *owns* is another person's tile like any other. What an
@@ -362,6 +409,7 @@ once.
 | Someone **new** becomes able to change the tile, the tile gets another owner, moves, or is made again at its path | your trust is void from that moment — for good, also if it is undone: the session running there on your sign-in is ended, and xbin asks again |
 | You are a workspace admin working on a workspace-owned tile, and stop being an admin | the tile is no longer yours to change as an admin: the session on your sign-in is ended, and xbin asks |
 | You stop trusting a tile | your sessions there on a saved sign-in are ended |
+| You switch sub-agents off, or choose Workspace models for a coding agent's sub-agents | its sub-agents running on your sign-in are ended |
 | An admin switches saved sign-ins off, or switches trusting off (or the host does) | the sessions running on one are ended — with trusting off, the ones on tiles that aren't only yours |
 | An admin sets your password, mints you a sign-in link, or binds an SSO email to you | **all your saved sign-ins and your trusted tiles are removed**: otherwise resetting your account would be a way to run sessions on them. Your list says so; sign in again. |
 | Your account is disabled, or signed out everywhere | no sign-in is used; sessions running on one are ended |
@@ -380,6 +428,7 @@ once.
 | A tile's own code (backend, frame) | no: `data/` is in no sandbox, the routes refuse tile credentials — it reaches a sign-in only by running inside your coding-agent session, as above |
 | **Code that runs in your own session** | **yes**: the coding agent, its tools, the project's hooks and scripts share its environment. The same was always true of a login in `$HOME`, which is the broader credential. |
 | **The coding agent's model** | **yes**: it can run a command that prints the credential and read the answer. It is the credential's own vendor unless you pointed the agent elsewhere. |
+| **xbin Agent's model, for its sub-agents** | never by itself: a sub-agent carries your sign-in only by your own switch and choice, in a session you opened yourself ([above](#sub-agents-of-xbin-agent)) — and then **it can**: it directs that sub-agent and reads its answers. The scrub of the credential's exact value and the masking lower the chance; they don't prevent a sub-agent that is asked to from handing it over in a form xbind doesn't recognise. |
 | **Your workspace agent's model** | never by itself: a session it starts has your sign-in only where you approved that start on it (the sheet's warning, D268; never a start without asking) — and then **it can**: it prompts that session and reads its results. Masking (next row) lowers the chance; it does not prevent a session that is asked to from handing the credential over in a form xbind doesn't recognise. |
 | What xbind keeps of a session (events to pages, history, your agent's `tile_agent_result`, logs, backups of them) | masked, **not guaranteed**: xbind replaces the credential with `[saved sign-in]` on the joined text of each stream — as it is, with anything between its characters (spaces, newlines), as base64, hex or `%XX` — and masks anything shaped like a harness credential (`sk-…`, `AIza…`). That catches a tool that printed its environment. It cannot catch every encoding, and it is not a boundary: treat a session that holds your sign-in as able to disclose it. |
 | **The coding agent's own files in your home** | **not masked**: Claude Code and Codex keep their own transcripts (`~/.claude/projects/`, `~/.codex/sessions/`) — xbind needs them there to resume a conversation. If a tool printed the credential, it is in those files, where your sessions on your own tiles and the tiles you trust can read it (a tile you haven't trusted has a fresh home and sees none of it). If that happened: remove the sign-in here, revoke it at its vendor, and delete that transcript. |

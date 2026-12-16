@@ -10,17 +10,18 @@ func agentPolicyEndpoints() []ep {
 		"models": freeRule("\"any\", \"private\" (a model of an upstream the LLM connector marks private), or a list of LLM connector ids — an upstream for all its models, or upstream/model (null: any)"),
 		"web":    str("ask | allow | never — what a workspace agent's conversation that holds this data may do on the web: read only URLs its person approves (the default), read freely, or not at all (null: unset; D239)"),
 		"mcp":    str("any | listed | org | never — which MCP servers such a conversation may use: any MCP tile, and an outside server asking each call (the default); also the listed outside servers by their ordinary approvals (listed); only the MCP tiles under the org and the outside servers listed with it (org); none (never) (null: unset)")}
-	bounds := oapi{"credentials": str("own-first (a person's own sign-in when they have one, else the LLM connector) | connector-first (the connector, unless the person chose their own sign-in for the harness or the session) | connector-only (own sign-ins are not used)")}
+	bounds := oapi{"credentials": str("own-first (a person's own sign-in when they have one, else the LLM connector) | connector-first (the connector, unless the person chose their own sign-in for the harness or the session) | connector-only (own sign-ins are not used)"),
+		"subagents": str("on | off — whether coding agents may start sub-agents: xbin Agent, for a person who switched it on (null: on; D345)")}
 	for k, v := range rules {
 		bounds[k] = v
 	}
 	return []ep{
 		{"GET", "/agents/policy", "Orgs", "The workspace's bounds on agents", "a person, or xbin:users; never a tile's own credentials",
-			"{workspaceAgent, harnesses, models, credentials, knownHarnesses, canSet}: the outer rules every tile falls under (an org only narrows them), whose credentials serve a coding agent's model calls by default, the harness ids a list may name, and whether the caller may PUT. With nothing set: on, any, any, own-first.",
-			nil, nil, "{workspaceAgent, harnesses, models, credentials, knownHarnesses, canSet}"},
+			"{workspaceAgent, harnesses, models, credentials, subagents, knownHarnesses, canSet}: the outer rules every tile falls under (an org only narrows them), whose credentials serve a coding agent's model calls by default, whether coding agents may start sub-agents (subagents, D345), the harness ids a list may name, and whether the caller may PUT. With nothing set: on, any, any, own-first, on.",
+			nil, nil, "{workspaceAgent, harnesses, models, credentials, subagents, knownHarnesses, canSet}"},
 		{"PUT", "/agents/policy", "Orgs", "Set the workspace's bounds on agents", "xbin:users",
 			"Each key named is set, the rest keep their value; null puts a rule back to its default. 400 an unknown harness or a malformed id. Orgs' own rules are left as they are: every call is asked against the bounds and the tile's orgs, so a tightened bound holds at once. Sessions already running are never ended. Audited; publishes users and agents events.",
-			nil, jsonBody("the bounds", bounds), "{workspaceAgent, harnesses, models, credentials, knownHarnesses, canSet}"},
+			nil, jsonBody("the bounds", bounds), "{workspaceAgent, harnesses, models, credentials, subagents, knownHarnesses, canSet}"},
 		{"PUT", "/orgs/{org}/agents", "Orgs", "Set an org's constraints on agents", "xbin:users, or an admin of the org signed in themselves (never a tile driven by one)",
 			"What agents may do on the tiles the org owns and the tiles shared into it: whether people's workspace agents may work there, which coding-agent harnesses an agent session may run, which models may see their data. Each key named is set, the rest keep their value; null puts a rule back to its default. The result must sit within the workspace's bounds and within the rules a workspace admin pinned on the org — an org narrows them, never widens (400 says which entry reaches past). A tile under several orgs gets the strictest of them. A models rule other than any also binds agent sessions on the org's tiles: they run on the LLM connector only (GET /agents/connection: credentials), and a harness that can't isn't offered. 404 no such org. Sessions already running are never ended. GET /orgs carries agents and agentsPin. Audited; publishes users and agents events.",
 			[]oapi{pathParam("org", "org id")}, jsonBody("the org's rules", rules), "{agents, pin, bounds}"},

@@ -110,7 +110,15 @@ GET    /term/sessions             authenticated. the caller's live terminal
                                    absent on a session its person opened)
                                    is one the person's workspace agent
                                    started for them (D229). It is the
-                                   person's session in every other way
+                                   person's session in every other way.
+                                   A row with parent (set by xbind only;
+                                   absent otherwise — the compact row
+                                   carries it too) is a sub-agent: a session
+                                   xbin Agent's session <parent> started for
+                                   the same person through the door's
+                                   agent_spawn (D345, agent-tools.md
+                                   §Sub-agents); a client nests it under
+                                   that session
 PATCH  /term/sessions/<id>        creator or admin (on a partitioned tile
                                    the creator only: 403 for an admin on
                                    another person's session). {name}: name
@@ -601,8 +609,10 @@ GET    /term/sessions/<id>/diff   creator or admin. ?toolCallId=<id> |
 GET    /agent/history             terminal-level. Your past agent sessions,
                                    newest first: [{id, cwd, provider, mode,
                                    name, created, ended, turns, preview,
-                                   loadable, origin?}] (origin "agent":
-                                   your workspace agent started it) — the
+                                   loadable, origin?, parent?}] (origin "agent":
+                                   your workspace agent started it; parent:
+                                   the session that started it as a
+                                   sub-agent, D345) — the
                                    transcripts kept when a
                                    session ended or the daemon stopped (per
                                    user × tile, the newest 20 per tile;
@@ -719,8 +729,13 @@ What a person's agent sessions start with, kept by xbind per person
       "at": 1795000000}}},            //   the oldest go first
  "idleCompact": "1d",                 // after how long at rest the workspace agent summarises a
                                       //   conversation (D327); absent: six hours
- "nudge": false}                      // whether it may send its tile agents on with xbin's presets (D334);
+ "nudge": false,                      // whether it may send its tile agents on with xbin's presets (D334);
                                       //   absent: yes
+ "subagents": {"on": true,            // "Let xbin Agent start other coding agents" (D345); false: off, the default
+               "harness": "codex",    //   the coding agent a sub-agent starts on when none is named; absent: the
+                                      //   first that can run (the catalog's order, xbin Agent last, never a hidden one)
+               "use": {"claude": "signin"}}}   // per harness: "signin" (my sign-in) | "connector" (the workspace's
+                                      //   models, the default — a write of it removes the key)
 ```
 
 **`hidden`** (D340) is *Shown to me* off in the person's coding agents
@@ -736,6 +751,18 @@ entry that holds only `hidden` is kept; keys inside an entry that this
 xbind doesn't know (a newer xbind's) are kept as they are, as unknown
 top-level keys always were. An xbind before D340 ignores `hidden`, and
 drops it when it writes the file: the harness is offered again.
+
+**`subagents`** (D345) is the person's sub-agent switches
+([harnesses.md](/docs/harnesses.md#sub-agents)): xbin Agent's sessions of
+theirs are offered the door's sub-agent tools only while `on` is true
+(and the workspace's `GET/PUT /agents/policy` `subagents` isn't `"off"`).
+`use.<harness>` is `"signin"` or `"connector"`; `"signin"` is refused
+(400) for a coding agent that runs on the workspace's models only (xbin
+Agent). A `GET` always carries the object, `{"on": false}` when never
+set; an xbind before D345 keeps it as it was and ignores it. A write that
+switches `on` off, or moves a harness to `"connector"`, ends that
+person's running sub-agents of it that carry their saved sign-in
+([agent-signins.md](/docs/agent-signins.md#sub-agents-of-xbin-agent)).
 
 **`idleCompact`** (D327) is *Summarise a conversation after it has rested*
 in the workspace agent's Preferences: the dock's choices are `"1h"`,
@@ -888,7 +915,8 @@ host's own on the session's ACP pipe:
 Who can call what:
 
 - **The daemon answers as the session the frame arrived on** — its tile,
-  person, provider, network scope, tile API and target deployment —
+  person, provider, network scope, tile API, target deployment and, for a
+  sub-agent, the session that started it (its row's `parent`, D345) —
   never as anything the frame says. A tool acts with exactly the rights
   the session's own `bx` has: the principal of its terminal token, resolved
   at each call. A session without the tile API (`api: false`) has no
@@ -977,7 +1005,7 @@ them apart by `hasOlder`.
 
 | type | data |
 |---|---|
-| `message.delta` | `{role:"user"\|"agent", text, messageId?, parent?, attachments?, steered?, from?, preset?}` — a prompt is logged as one `user` delta, so every client sees it (`steered: true` on a message the running turn took mid-turn — POST …/queue, D197; `from: "agent"` on one the person's workspace agent sent — its brief, a message, a follow-up — and `preset` (`"resume"`, `"report"`) where those were xbin's own preset words it sent, D334: xbind sets both from who called, never from a body), with `attachments:[{name, mime, size, inline?}]` when it carried files (their bytes are not logged; `inline` true when the model got it with the prompt — an image block, an embedded text — else it is a file the agent was pointed at); agent text arrives in runs (a burst of tokens is coalesced into a few events); `parent` is the subagent tool call (`tool.call` with `subagent`) the text came from |
+| `message.delta` | `{role:"user"\|"agent", text, messageId?, parent?, attachments?, steered?, from?, preset?, child?}` — a prompt is logged as one `user` delta, so every client sees it (`steered: true` on a message the running turn took mid-turn — POST …/queue, D197; `from: "agent"` on one the person's workspace agent sent — its brief, a message, a follow-up — and `preset` (`"resume"`, `"report"`) where those were xbin's own preset words it sent, D334; `from: "subagent"` with `child` on xbind's own message in a parent's conversation about its sub-agent `child` — its result, its wait for the person — and `from: "parent"` on a sub-agent's task and follow-ups, which the session that started it sent, D345: xbind sets these from who called, never from a body; such a message is never merged with another), with `attachments:[{name, mime, size, inline?}]` when it carried files (their bytes are not logged; `inline` true when the model got it with the prompt — an image block, an embedded text — else it is a file the agent was pointed at); agent text arrives in runs (a burst of tokens is coalesced into a few events); `parent` is the subagent tool call (`tool.call` with `subagent`) the text came from |
 | `thought.delta` | `{text, parent?}` — the agent's reasoning, when it shares it |
 | `plan` | `{entries:[{content, priority, status}]}` — the whole list, replacing the last |
 | `tool.call` | `{id, title, kind, status, content?, locations?, rawInput?, rawOutput?, name?, label?, parent?, subagent?, planReview?, output?, outputDelta?, exitCode?}` — kind: read \| edit \| delete \| move \| search \| execute \| think \| fetch \| switch_mode \| other; content items are `{type:"content", content:{type:"text", text}}` (often markdown — the adapters fence command output), `{type:"diff", path, oldText, newText}` or `{type:"terminal", terminalId}`. The rest is lifted from the adapter's `_meta` so a client needs no per-agent code: `name` the tool's own name (`Bash`, `ExitPlanMode`, …); `label` a human headline for the call when the harness wrote one (Claude's description of a shell command — the `title` is the command); `parent` the subagent call this one runs under; `subagent` true on a subagent (Task/Agent) call itself; `planReview` true on Codex's plan approval; `outputDelta` a chunk of a shell command's output (append), `output` its whole output (replace), `exitCode` its exit status |
@@ -989,6 +1017,7 @@ them apart by `hasOlder`.
 | `permission.resolved` | `{pid, optionId, by}` — by: `user:<id>`, `owner`, `auto` (a session rule), `cancel` |
 | `turn.end` | `{turn, stopReason, usage?:{used, size, cost?}, error?}` — stopReason: end_turn \| max_tokens \| max_turn_requests \| refusal \| cancelled \| error. `{stopReason, detached: true}` (no `turn`) is xbind's, not the agent's: the end of a turn the agent ran on its own — codex-acp answers a steer that lands just after its turn ended by starting one (`sdk/acp` `SteerStartedNewTurn`), and no prompt's answer reports its end. xbind follows it as a running turn (a `status` `running` after the steer; a status the agent's client restates as idle meanwhile is served as `running`, or `waiting_permission` while a request waits) and ends it once the agent has sent nothing for 5 s with no request waiting (`end_turn`), or at a cancel (`cancelled`); an idle `status` follows and the held messages go in |
 | `status` | `{status, detail?, modes?, currentMode?, options?, commands?, agent?, login?, usage?, title?, why?}` — status: starting \| idle \| running \| waiting_permission \| cancelling \| error \| exited; `why` (D329) rides the last status — `exited` — of a session whose coding agent ended before it answered xbin: xbind's sentence of how its process ended (an exit status, a signal, an OOM kill) and what it wrote — its first line, then its last lines, `…` between, each line stripped of terminal escapes and invisible characters, about 600 bytes — the words a prompt's refusal gives (`the agent did not start: …`), for the person who opened the session and sent nothing yet; never on a session whose start was over (any other end), and the tail page's `state.status` keeps it; `title` is the agent's own name for the session (ACP `session_info_update` — most adapters generate one after the first turn); it names a session that has no name yet (SessionInfo `name`, announced by a `term` `rename` event) — a name the user gave is kept; `modes` (the agent's available modes), `options` (its settings: `[{id, name, category, type, currentValue, options:[{value, name}]}]` — model, effort, …, in the agent's priority order) and `agent` (`{name, version}`) ride every `idle`; `options` also rides a status whenever a setting changes; `commands` (the agent's slash commands, `[{name, description?, hint?}]` — `hint` says what to type after the name; a command is sent as ordinary prompt text, `/name args`) rides a status when the agent advertises them and every `idle` after; `login` (`{needed:true, provider, command}`) rides every status while the agent reports it is signed out (an `_auth/status_update{kind:none}`) or a turn hit auth-required — the frontend shows a sign-in: the provider's guided one when `GET /agent/providers` gives it a `signin` (D178: a link to open and a code to paste, the CLI running in a terminal session no tab shows), else — and on request — `command` run in a shell terminal sharing the agent's home; an `error` names what to do (no login → the command to sign the CLI in from a terminal) `detail` says something of the status it came with (a failed turn's error on `error`, how the process ended on `exited`): a reader keeps it while that status stands — the same status again without one, a partial update, leaves it — and drops it when a status that differs arrives without one, so a failed turn's error is not shown beside the turn that runs next. |
+| `subagent` | `{id, toolCallId?, label, task?, harness, harnessName, state, needs?, turn, runsOn, why?, stop?, error?, answer?, files?, filesKnown}` — xbin's, not the agent's (D345): a sub-agent of this session, logged when it is started and each time it moves. `id` its session; `toolCallId` the `agent_spawn` call of this log that started it, when xbind could tell (a client draws that call as the sub-agent's card; without it, a card of its own where the first event is); `state`: `starting` \| `working` \| `needs` (it waits for its person: `needs` `question` \| `approval` \| `signin`) \| `idle` (its turn is over: the result is there) \| `error` \| `ended`; `runsOn`: `signin` (its person's saved sign-in) \| `connector` (the workspace's models), `why` why the sign-in isn't used where it was chosen; with a result, `stop` (the turn's stopReason; `ended`: the session ended first), `error`, `answer` (its first 600 characters), `files` (how many changed, with `filesKnown`). Later events of a sub-agent replace the earlier one's fields. A client that doesn't know the type skips it |
 | `gap` | `{before}` — only on a `?follow=1` stream: the cursor predated the log's ring; earlier events were dropped |
 | `queue` | `{items:[{id, text, files?, at}], sent?, dropped?, returned?, reason?}` — xbin's, not the agent's (D197): the messages held for the running turn's end after a change (`POST`/`DELETE …/queue`) — the whole list, replacing the last; `text` is a preview (200 characters), `files` the attachments' names. `sent` lists the ids that just went in as a prompt (its user `message.delta` follows); `dropped` counts held messages that went without being sent, with `reason` (the session ended; a prompt refused for good — a `notice` says so too); `returned` lists held messages of the person's workspace agent that were not delivered because the session was switched meanwhile to a mode that acts without asking — the one it reports, or one a client asked for that the agent hasn't answered yet (D250; `reason` says so, and a `notice`; that agent's compact read of its sessions carries them too) — the person's own held messages go in as ever. A client that doesn't know the type skips it |
 | `notice` | `{text, llm?, offered?, signin?}` — a line xbin itself says in the session, not the agent; a client shows it muted, as its own row (the Agent tab does; a client that doesn't know the type skips it). Today: the session's start moved the tile's terminal layer to a new base image, resetting everything outside the workspace files and `$HOME` (base auto-update, D175; the event is the session's first); held messages that were not sent (D197); who serves the session's model calls, when that needs saying (D226): the workspace's LLM connector serves it (`llm: "connector"`, among the session's first events — a client may show it in its header; `offered: true` when the connector is only the CLI's default, which its own or the project's configuration can leave out, as SessionInfo `llmOffered`), it can't have the connector it otherwise would (a session without network or on a non-primary deployment, no model), or the connector refused one of its model calls — the status, the error's code and its message, once per kind while the CLI retries (a CLI often shows nothing of a `429`); what the session signs in with, when the person has a saved sign-in (D230: `signin: {source, id?, name?, why?}`, among the session's first events — "Using your saved sign-in ‹name›", or why it isn't used here), and why a session on a saved sign-in was ended (the sign-in removed or replaced, someone else gaining terminal access to the tile, the account signed out); and, as a session ends, that the kernel ended one of its processes at the session's memory limit (D306: "This session ran out of memory…" — the agent itself, usually, which is then why it ended) |
