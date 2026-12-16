@@ -211,11 +211,15 @@ func (w *subWatch) settle() {
 		if w.status == "error" {
 			state = SubError
 		}
-		if w.end != nil { // its turn ended: the result
+		switch {
+		case w.end != nil: // its turn ended: the result
 			res = w.result(w.end.turn, w.end.stop, w.end.err, w.end.seq)
 			w.end = nil
-		} else if w.status == "error" && w.detail != "" && !w.hasResult() {
+		case w.hasResult():
+		case w.status == "error" && w.detail != "":
 			res = w.result(w.curTurn(), "error", w.detail, 0)
+		case w.status == "idle":
+			state = SubWorking // a prompt went in, and its turn hasn't said so yet
 		}
 	}
 	w.publish(state, needs, res)
