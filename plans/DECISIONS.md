@@ -5598,3 +5598,126 @@ here: cut from the old end, never reword.
     oldScaffold), TestSettingsPage, the route inventory. Screenshots for
     review: ~/buxon-keep/2026-12-15/settingsw/. Not verified: Safari and
     Firefox (Chromium only), a real phone, a screen reader.
+
+- **D342 — xbin Agent: the agent template's engine as a tile's coding
+  agent, and the default one** (2026-12-16; the owner: "Since xbin Agent
+  that powers AgTT and Workspace Agent is now a reasonably shared codebase
+  we can consider adding it as an option to also power the tile agent,
+  especially as it's much less bloated that opencode", then "Do all phases
+  and one release at the end, default tile agent to xbin agent"; the plan
+  and the reading behind it: ~/buxon-keep/2026-12-16/xbin-tile-agent/).
+  - **What it is.** A fifth entry of the provider catalog, id `xbin`,
+    "xbin Agent": the agent template's backend
+    (builtin-templates/agent/_backend) in a third mode,
+    `XBIN_AGENT_MODE=tile` — one process that speaks ACP as an agent on its
+    stdio inside the tile's sandbox, started by the agent host like the
+    other four. Its program is the sealed build every release already
+    ships for the workspace agent, bound read-only into the sandbox beside
+    `bx`: nothing is added to the base image, and its version is xbind's.
+    Its model is the workspace's LLM connector with the session's own key,
+    and nothing else: it has no sign-in.
+  - **Why inside the sandbox, as a mode of the same engine.** Everything a
+    tile agent session is — the Agent tab, the tile strip, the iOS screen,
+    the queue, history and resume, pushes, the workspace agent's cards —
+    reads ACP from a process in the tile's sandbox; the engine reaching in
+    from outside would need a second sandbox per session, a manager face
+    on tile sandboxes and a bridge back to ACP. And one loop is the
+    standing rule (plans/agent-dedupe.md): compaction, retries, the
+    connector's holds and effort handling are not written twice.
+  - **What the engine gained for it.** An ACP agent side; a seam for where
+    file and command tools run, with a local side (it had none: every file
+    and command tool went over HTTP to a sandbox manager); a sqlite file
+    per session in the person's home; a tile class and a coding prompt
+    that reads `AGENTS.md` and `CLAUDE.md`; a todo list drawn as the plan;
+    two modes, `auto` "Work without asking" (the default in xbin's
+    sandbox, D312) and `ask` "Ask before changes"; a stdio transport for
+    MCP. Against OpenCode 2.5.1, read in source: its result sizes (2,000
+    lines or 50 KiB, the rest in a file the marker names) and its edit
+    matching chain were taken; it has no LSP, no read-before-edit check
+    and no todo list by default, so none of those was a gap.
+  - **The default.** Where nobody named a coding agent and xbin Agent is
+    available to the person on the tile (a model is connected), it is the
+    pick; a choice a person saved still wins. It outranks "the first agent
+    the person is signed in to": the owner's word was the default, not a
+    fallback. Where no model is connected it is listed as unavailable with
+    the reason, and the pick is what it was.
+  - **Rejected.** A new small agent (a second loop); the engine's own
+    coding-agent code for sub-agents (D345); a patch tool, a plan-first
+    mode, skills and slash commands (later: none blocks the outcome).
+
+- **D343 — The door: one MCP server from xbind for every tile agent
+  session** (2026-12-16; the owner: "all tile-agents should have access to
+  manage tile deployments (with good docs) … with tool for agents (for acp
+  via mcp?) to cause a build/reload").
+  - **Decided.** Every agent session's `session/new` and `session/load`
+    name one stdio MCP server, `xbin`: the daemon's own bx (`__agent-mcp
+    --sock <path>`, an empty environment), for every catalog provider,
+    isolated or not. `bx __agent-mcp` is a relay that knows nothing: it
+    passes `initialize`, `tools/list` and `tools/call` to the session's
+    agent host over a per-session unix socket (0600 in a 0700 directory
+    under the sandbox's private /tmp; with isolation off a temporary
+    directory of xbind's own, removed with the session). The host turns
+    each call into a request of its own on the session's ACP pipe,
+    `_xbin/mcp`, under ids of its own namespace, and the daemon answers
+    per session from a registry (internal/agenttools): each tool an
+    offered-to-this-session predicate, a rules paragraph for the server's
+    instructions, and a handler that acts with the session's terminal
+    token's principal — what the same `bx` command there authenticates as.
+  - **Why.** It works in every network scope, `none` included, with no
+    token in the agent's hands; which session calls is the pipe the frame
+    arrived on, never anything in the frame; one implementation serves
+    every agent; and the server's instructions reach agents in existing
+    workspaces, whose AGENTS.md is written once and never again.
+  - **Bounds.** Only those three methods pass, at the relay, the host and
+    the daemon; 4 MiB a frame, 8 calls a session at the host and 16 at the
+    daemon, 15 and 20 minutes a call; a tool's failure — unknown, not
+    offered, bad arguments, a panic — is a tool error and never the
+    session's end; calls are logged with the session and the tool, never
+    the arguments. An `_xbin/*` frame from the agent is still dropped, and
+    a request of the agent's under an id of the host's namespace refused.
+  - **Gemini CLI** starts no MCP server in a folder it doesn't trust, so
+    its sessions start with `GEMINI_CLI_TRUST_WORKSPACE=true`
+    (`Provider.MCPEnv`): it then also reads the tile's `.gemini/`
+    settings, `GEMINI.md`, hooks and skills — what the other agents
+    already do with their project files — and takes the mode it is given
+    (untrusted it refused every mode but `default`).
+  - **Rejected.** An HTTP MCP endpoint on xbind (unreachable in scope
+    `none`, and it needs a bearer an agent could leak); a token on the
+    socket; an abstract socket (bound per network namespace, not per
+    user); a fixed path (collides without isolation); passing other MCP
+    methods or ACP frames through; logic in the relay.
+
+- **D344 — A tile is held while an agent works** (2026-12-16; the owner:
+  "auto-refresh/rebuild on save when agents are working should be paused
+  when agent rounds are active … by default build should happen at the end
+  of acp turn iff files changed (essentially pause auto-rebuild/reload on
+  save during active tile agent round)").
+  - **Decided.** While any agent session on a tile is working, a save
+    there neither reloads frames nor rebuilds the backend: xbind remembers
+    that the tile changed. When the last working session stops — its turn
+    ends, it stops to ask the person, it ends or crashes — and saves were
+    withheld, one reload and one rebuild. In memory, beside the save
+    router; not D119's pause, which pins a checkpoint, persists and needs
+    isolation, and which this leaves alone. A person's own saves during a
+    turn wait too, with a "Reload held" chip and Reload now as their one
+    click; an agent builds on demand with a tool; a session's own request
+    to its tile builds first. One workspace setting, `agentTurnHold`,
+    turns it off.
+
+- **D345 — Sub-agents of xbin Agent are tile agent sessions of their own**
+  (2026-12-16; the owner: "Xbin Agent for Tile Agent should be able to
+  spawn subagents as ACP harnesses (with user signin) when enabled").
+  - **Decided.** A sub-agent is an ordinary agent session xbind starts on
+    the same tile for the same person, as a child of the calling session,
+    through the door's tools — never the engine's own coding-agent code,
+    which is tied to sandbox managers. The child is a sandbox of its own:
+    its sign-in never passes through the parent's process, it shows
+    wherever sessions show, and its questions go to the person, never to
+    the parent.
+
+- **D346 — Scheduled tile-agent jobs** (2026-12-16; the owner: "be able to
+  setup cron-tile-agent jobs. Full Projects are not in scope").
+  - **Decided.** A job is a prompt xbind runs as a tile agent turn on a
+    schedule, as a session of its owner's with nobody connected: xbin
+    Agent on the workspace's models, never a saved sign-in. An agent only
+    proposes a job; a person enables it.
