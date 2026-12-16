@@ -20,6 +20,7 @@ export function agentTestApi(a) {
     get provider() { return a._provider; },
     get blocks() {
       return a._blocks().map((b) => ({ kind: b.kind, role: b.role, text: b.text, status: b.status, pid: b.pid, by: b.by, optionId: b.optionId, stopReason: b.stopReason,
+        ...(b.kind === 'msg' ? { k: b.key, mid: b.mid || '' } : {}), // a message's key (its row's data-k) and the agent's own id for it (D355: what the debugger names it by)
         ...(b.kind === 'tool' ? { id: b.id, name: b.name, tk: b.tk, headline: headline(b), output: b.output, exitCode: b.exitCode, files: b.files ? b.files.changes.map((c) => c.path) : null,
           state: blockOf(b).state, // the card's state (the chat kit's: `approval` while a request about the call waits)
           children: b.children ? b.children.map((c) => ({ kind: c.kind, text: c.text, id: c.id, done: c.done })) : null } : {}),

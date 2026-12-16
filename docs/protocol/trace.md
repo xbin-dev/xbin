@@ -9,9 +9,11 @@ a trajectory serves, and the three transports it travels on, with the same
 shapes on all three.
 
 > **Status: the contract of phases being built.** The shapes on this page
-> and the debugger kit's model layer (`/vendor/trace/…`, kit revision 1,
-> D355) are served by this xbind, and so are xbind's routes for tile agent
-> sessions and the ACP methods ([Transports](#transports)). An agent
+> and the debugger kit (`/vendor/trace/…`, D355: revision 1 its model
+> layer, revision 2 the debugger itself — `createDebugger`, `<bx-trace>`,
+> its sources and views, [frontend-kit.md](/docs/frontend-kit.md) §The
+> debugger kit) are served by this xbind, and so are xbind's routes for tile
+> agent sessions and the ACP methods ([Transports](#transports)). An agent
 > template instance serves its own `/runs/{id}/trace/…` once its template
 > has them (its `API.md`); an older instance's `…/trace/head` answers 404,
 > which a host reads as "this agent's backend predates the debugger: update

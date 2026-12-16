@@ -577,6 +577,25 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   agent session's token, a tile's credential, an admin's pass or view-as —
   and any other reader is answered 501 `unsupported` and shown the
   session's event log.
+- vendor: **"Diagnose context": the debugger itself** (D355, kit revision
+  2) — a graph of the context over time (each call a column stacked by
+  part group, compactions drawn as folds with what was masked and folded
+  reachable from the fold, sub-runs and sub-agent sessions as lanes,
+  approvals, holds and retries, a minimap, keyboard navigation), the exact
+  request of every call (its parts with kind, source, tokens and bytes;
+  the raw body; a diff against any other call; the response and each
+  attempt), the prompts with where each section came from and how it
+  changed, findings, and analyses with their citations checked against
+  the real text. It works on any source: an engine's run (exact), a
+  connector capture laid beside its session's event log (its compactions
+  inferred from its requests and drawn dashed), or an event log alone ("As
+  xbind saw it over ACP"). Every pane says how true it is. A 5,000-call
+  conversation is interactive in under half a second.
+  `createDebugger({el, source, host, extensions, at, view, range, state})`
+  and `<bx-trace>` ([elements.md](/docs/elements.md)); the kit's sources
+  and model modules for builders, with a worked example of adding a view
+  and a detector ([frontend-kit.md](/docs/frontend-kit.md), "The debugger
+  kit").
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

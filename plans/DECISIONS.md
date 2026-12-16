@@ -6235,6 +6235,18 @@ here: cut from the old end, never reword.
     xbind's chrome for tile agent sessions, an agent-template instance's
     own editable `debug/` page, and the sealed workspace agent's. It is
     loaded only when opened.
+  - **The debugger, as built (kit revision 2).** One app element with two
+    panes of lazily loaded views, on a canvas of our own — no graph or 3D
+    library. The built-in detectors run in the browser only where the
+    source runs none; a detector that cannot know on a source is listed as
+    not run, with why. Citations are checked again on display, each
+    against its own request. A connector capture is composed with its
+    session's event log by tool-call id, so approvals and turn ends show
+    beside exact requests. The Agent tab and the debugger name a message
+    by one rule (`msgRef`: the agent's own message id, else the seq of the
+    event that began it), held by a test over the shared transcripts.
+    Rejected: hatching the cached prefix (it hid the stacks);
+    re-sequencing merged steps (it would break `step:` refs).
   - **The entries, as built.** The agent template's debugger is its own
     `index.html` in a debug mode (`#debug&trace=<run>`), opened with
     `xbin.window({src: xbin.self, hash})`, with the builder's code in

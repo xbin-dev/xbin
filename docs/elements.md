@@ -1114,6 +1114,128 @@ Escape goes to the program in the terminal — don't put it in a modal
 `<dialog>`, which closes on Escape (the agent template's terminal pane is a
 fixed panel for that reason).
 
+### `<bx-trace>`
+
+"Diagnose context" (D355): the debugger of one agent trajectory — what an
+agent did, call by call, and every model request exactly as it was sent
+([protocol/trace.md](/docs/protocol/trace.md) is what it reads;
+[frontend-kit.md](/docs/frontend-kit.md) §The debugger kit how it is
+built and extended). A host mounts it with `createDebugger` — it paints
+its grey layout at once, then loads — or as an element:
+
+```js
+import { createDebugger } from '/vendor/trace/kit.js';   // kit revision ≥ 2 (/vendor/trace/rev.js)
+import { HttpSource } from '/vendor/trace/sources/index.js';
+const dbg = createDebugger({ el: box, source: HttpSource(base, fetch), host: { id: 'agtt', me, role, close } });
+// or: const t = document.createElement('bx-trace'); t.source = src; t.host = ctx; t.extensions = []; box.append(t);
+dbg.select('call:12'); dbg.show('prompts'); dbg.refresh(); dbg.destroy();
+```
+
+It fills its box (give the box a size: the shell's opener mounts it over
+the page). What is on it:
+
+- **The top bar**: the trajectory's title, its agent and models, whether
+  it is a run, a live session or an ended one; the **truth chip** —
+  "Exact", "Reconstructed: may differ in N ways", "As seen over ACP" —
+  whose list says what this trajectory cannot show; the totals (calls and
+  resends, tokens in with the cached share, out with reasoning, cost, wall
+  and model time, tools, compactions, the window, the source); a search
+  over the text of every part of every request (`/`), whose hits mark the
+  calls that hold them; the tree's toggle, the keys, Close.
+- **The tree** on the left: the runs (the root and its sub-runs, with
+  their class, status and outcome), the sessions it started (a double
+  click opens one in its host), the turns, each with the person's first
+  words.
+- **Two panes of views**, each a tab strip: Graph and Prompts in the wide
+  one, Request, Findings and Analyses beside it. A view moves to the other
+  pane (its tab's right-click, or the arrow at the strip's end); the
+  divider drags and takes ← →. The panes' sizes, which pane each view is
+  in and the tree are kept per browser (`localStorage`, when the document
+  has one). Under 1000 px the panes stack and the tree folds away.
+  - **Graph** — the trajectory over time: the root run's context, a column
+    a call, its height the prompt's tokens stacked by group in the prompt's
+    order (tool definitions and the system prompt at the bottom), the cached
+    prefix a bar at each column's edge (a line when columns are narrower
+    than a few pixels), a compaction a fold where each group's band flows
+    from the stack before to the stack after (a tight one in the danger
+    colour), the window and the compaction budget dashed, a switch of model
+    or wire a line through it, the summariser's and the titler's calls
+    faint; above it the overview's phases and the findings; below it each
+    sub-run's lane joined by its spawn and its delivery, the sessions it
+    started (a sub-agent's wait for its person on its row), the turns, the
+    tool calls (a loop one bracket: "go test ×4"), the events (an approval
+    as long as it waited, holds, retries, errors, caps), a strip of out
+    tokens, latency, cost, cached share or held time, the axis — calls, or
+    time with idle over a minute drawn a minute long and marked — and the
+    minimap. Wide enough, a column is its recipe: every part a segment, in
+    order. Wheel or + − zoom, a drag or the minimap pans, 0 fits, t
+    switches the axis, l the scale; a click selects, a double-click
+    inspects, a right-click is the menu of what is under the pointer.
+  - **Request** — the selected call's request as sent: its head (run,
+    purpose, the model and the one that answered, how it ended, the truth
+    chip with its drift list, the tokens, cost, attempts and holds; Why?
+    and Copy request) and its tabs: **Parts** (the recipe in order, a row a
+    part — its kind, where it came from, its first words, tokens, bytes,
+    whether the provider read it from its cache — virtualised; open, its
+    text read a range at a time, the analyses' citations, the selected range
+    and the search's hits marked; select words for Why? or a link to them;
+    ↑ ↓ and Enter), **Wire** (the body as sent, read on as it scrolls; the
+    connector's two bodies side by side; indented once all of it is read),
+    **Diff** (against the run's call before for the same purpose, or any
+    call: entered, left, masked to stubs, folded into a summary, replaced by
+    a new version of its source — with a line diff — and the tokens of
+    each), **Tokens** (by group and the largest parts, estimates scaled to
+    the provider's count; the cached prefix and the first part after it),
+    **Response** (its text, reasoning and the tool calls it asked for, each
+    linked to its result), **Attempts** (each sending of the body, its
+    status, timings, holds and error; the parameters).
+  - **Prompts** — the system prompt and the tool prompts at the selected
+    call (or a pinned one), section by section, grouped (system prompt,
+    instruction files, MCP instructions, tool definitions, summaries, the
+    harness's own): where each came from (a constant's file and line, the
+    class, the file and whether a cap cut it, the server, the note's key,
+    the compaction a summary is of), its share of the context, a strip of
+    the calls that held it, and its versions with the change from the one
+    before.
+  - **Findings** — the detectors' findings by severity (a possible one
+    says so), each selecting its calls in every view and listing its refs as
+    links; the detectors that could not know on this source and why; a
+    detector that failed.
+  - **Analyses** — "Summarise this trajectory" and "Ask why" (about the
+    selected call, tool call, finding or words) on a chosen model, through
+    the source's `analyse` (a source that does not analyse says so); a
+    finished overview's phases as a graph (each selects its calls), its
+    decisions and problems; an answer's claims; every citation a link that
+    shows the cited words in the request and the prompts — verified, moved,
+    or shown as not supported by the request.
+- **The status line**: the selection in words, what is still being read
+  (the working mark), the main keys.
+
+Keys (`?` lists them): ← → the call before or after in its run (Alt: any
+run), Shift+← → or PageUp/PageDown the turn, `[` `]` the compaction, `n`
+`N` the finding, Home End, Enter the request; `g` `p` `i` `f` `a` the
+views; `/` search; Escape closes a menu. The debugger keeps the keyboard:
+a view that cannot take the focus leaves it on the frame.
+
+The selection is one ref (`call:12`, `part:<hash>`, `tool:<id>`,
+`cmp:<id>`, `step:<seq>`, `run:<id>`, `session:<id>`, `finding:<id>`):
+every view follows it. The deep-link state — the view, the call, the part,
+a range of its text, another ref — is read from `createDebugger({state})`
+and told to the host as it moves (`DbgCtx.onState(state, text)`, the text
+`view=inspector&call=12&part=…&range=67-117`; `/vendor/trace/link.js`
+encodes and decodes it). A host's `at` the source does not hold opens it
+with nothing selected; `view: 'why'` opens Analyses asking about `at`.
+Errors say what to do: a backend from before the debugger ("update its
+template"), a trajectory the reader may not read, one deleted, a sealed
+vault (`unavailable`: "ask again once the vault is unsealed"), a connection
+lost (Try again). A session through the LLM connector shows its capture
+and its event log together (the approvals, waits and turn ends are the
+log's), its compactions read from its requests and drawn dashed, marked
+inferred. Colours are the theme's tokens,
+read again when the appearance changes; motion follows
+`prefers-reduced-motion`. `testApi()` is the harness's view of it
+(`hack/ui-harness/passes/tracedebug.js`).
+
 ### Native app UI (`native.js`)
 
 Every tile works in the xbin app as its web page. A tile may also ship a

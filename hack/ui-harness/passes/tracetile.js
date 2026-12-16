@@ -9,7 +9,7 @@
 //      the kit the session's log, xbind's DbgCtx, no ref; Esc closes it and
 //      the focus is back on the tab; the menu by keyboard (Shift+F10);
 //   2. Ctrl/⌘+Shift+D in the Agent tab: the same session;
-//   3. an agent message's Inspect request (msg:<seq>, the inspector) and
+//   3. an agent message's Inspect request (msg:<its id>, else msg:m<seq>; the inspector) and
 //      Why? (view why); a subagent call's card (Claude's Task): Diagnose on
 //      tool:<id>;
 //   4. a past session: Recent sessions' row (its button and its right-click
@@ -153,6 +153,10 @@ async function traceTile(browser) {
     // ---- 3. a message's Inspect request and Why?; a subagent call's Diagnose ----
     const msg = page.locator(`${FRAME} .bxc-row[data-kind="assistant"]`).last();
     const k = await msg.getAttribute('data-k');
+    // the ref the tab hands the debugger is the one its sources name the message by (open.js msgRef): the agent's
+    // own message id when it sent one, else m<the seq of the event that began it> — the block's key
+    const mid = await fr(page, TILE, (f, t, key) => (f.agent().blocks.find((x) => x.kind === 'msg' && String(x.k) === String(key)) || {}).mid || '', k);
+    const ref = `msg:${mid || `m${k}`}`;
     await msg.hover();
     await settle(page);
     const acts = await msg.locator('.bxc-acts .bxc-act').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')));
@@ -162,12 +166,12 @@ async function traceTile(browser) {
     await keep(page, `${FRAME} .pop`, `trace-tile-message-acts-${THEME}`);
     await msg.locator('[data-diagnose="request"]').click();
     const c3 = await lastCall(3);
-    check(c3.at === `msg:${k}` && c3.view === 'inspector', `Inspect request: the message selected, the request inspector (${c3.at} ${c3.view})`);
+    check(c3.at === ref && c3.view === 'inspector', `Inspect request: the message selected, the request inspector (${c3.at} ${c3.view})`);
     await escClose();
     await msg.hover();
     await msg.locator('[data-diagnose="why"]').click();
     const c4 = await lastCall(4);
-    check(c4.at === `msg:${k}` && c4.view === 'why', `Why?: the message, the view that asks why (${c4.at} ${c4.view})`);
+    check(c4.at === ref && c4.view === 'why', `Why?: the message, the view that asks why (${c4.at} ${c4.view})`);
     await escClose();
     await fr(page, TILE, (f) => f.agent().send('subagent look around'));
     const task = await until(async () => (await fr(page, TILE, (f) => f.agent().blocks)).find((b) => b.kind === 'tool' && b.children && b.status === 'completed'), 'the Task card');

@@ -53,6 +53,17 @@ const VIEW = /^[a-z][a-z0-9._-]{0,63}$/;
 const REF = /^(call|part|msg|tool|cmp|run|session|step|analysis|finding):[A-Za-z0-9._:-]{1,128}$/; // a node (docs/protocol/trace.md: <kind>:<id>)
 
 /**
+ * msgRef(block) → the ref of an agent message as the Agent tab drew it
+ * (a chat block: its key `k` is the seq of the event that began it, `mid`
+ * the agent's own id for it when it sent one): `msg:<mid>`, else
+ * `msg:m<seq>` — the names the kit's reducer of an event log gives a
+ * message (model/acp-fold.js), and, for xbin Agent, the id its engine's
+ * trace names an answer by (its ACP messageId). One rule, here, so the tab
+ * and the debugger cannot name a message differently.
+ */
+export const msgRef = (b) => `msg:${b?.mid || `m${b?.k}`}`;
+
+/**
  * parseLink(hash): the debugger a link names, or null — {kind: 'session' |
  * 'history', id, call: n|null, part: hash|null, range: [a, b]|null, at:
  * ref|null, view: id|null}. A field that doesn't parse is dropped, never

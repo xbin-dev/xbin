@@ -221,3 +221,34 @@ test('the event-log path end to end: the real reducer, a live session\'s row and
   assert.equal(h2.agent.provider, 'claude');
   assert.equal(h2.status, 'done', 'a history entry that ended is done');
 });
+
+// The Agent tab and the debugger name a message alike: for every agent
+// message the tab's fold draws from a shared transcript, the ref the tab
+// hands over (msgRef) names a message the kit's REAL reducer of the same
+// log made — the right one: its text begins as the tab's bubble does.
+test('an agent message of the Agent tab is a message of the event-log trajectory, by the same name', async () => {
+  const { readdirSync } = await import('node:fs');
+  const { Fold, blockOf } = await import('../web/agent-fold.js');
+  const { msgRef } = await import('../web/trace/open.js');
+  const { fromAcpLog } = await import('../web/trace/model/from-acp.js');
+  const dir = new URL('../sdk/acp/testdata/transcripts/', import.meta.url);
+  let named = 0;
+  for (const f of readdirSync(dir).filter((x) => /^[a-z-]+\.json$/.test(x))) {
+    const fx = JSON.parse(readFileSync(new URL(f, dir), 'utf8'));
+    const events = fx.events;
+    const src = fromAcpLog(events, { id: 's1', kind: 'session' });
+    const steps = src.sync.steps({ limit: 2000 }).items;
+    const byMsg = new Map(steps.filter((s) => s.msg).map((s) => [s.msg, s]));
+    for (const b of new Fold(events).blocks) {
+      if (b.kind !== 'msg' || b.role !== 'agent') continue;
+      const ref = msgRef(blockOf(b));
+      assert.match(ref, /^msg:.+/, `${f}: ${ref}`);
+      const step = byMsg.get(ref.slice(4));
+      assert.ok(step, `${f}: the tab names ${ref} (block ${b.key}); the trajectory has ${[...byMsg.keys()].join(' ')}`);
+      named++;
+    }
+  }
+  assert.ok(named >= 9, `agent messages named across the transcripts: ${named}`);
+  assert.equal(msgRef({ k: 12 }), 'msg:m12');
+  assert.equal(msgRef({ k: 12, mid: 'm-3-1' }), 'msg:m-3-1');
+});
