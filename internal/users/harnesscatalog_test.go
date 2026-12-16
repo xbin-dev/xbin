@@ -16,8 +16,8 @@ import (
 // about it, so xbin Agent is shown by every such list (the workspace's
 // bounds, an org's own rules, a pin) — and nothing changes for the four
 // others; a list that allows nothing still allows nothing. Once a write
-// records the catalog (agentCatalog), leaving xbin Agent out is an admin's
-// choice and stays.
+// records the catalog (agentCatalog, in data/agents-policy.json), leaving
+// xbin Agent out is an admin's choice and stays.
 func TestStoredHarnessListsShowANewCodingAgent(t *testing.T) {
 	dir := t.TempDir()
 	// a users.json as v0.3.98 writes it: no agentCatalog
@@ -75,12 +75,15 @@ func TestStoredHarnessListsShowANewCodingAgent(t *testing.T) {
 	if _, err := s.SetWorkspaceAgents(agentPatch(t, `{"harnesses":["claude","codex","opencode"]}`), "", known); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := os.ReadFile(path)
+	b, _ := os.ReadFile(filepath.Join(dir, KeptAgentsFile)) // (not users.json, which an older xbind rewrites: keptagents.go)
 	var doc struct {
 		AgentCatalog []string `json:"agentCatalog"`
 	}
 	if err := json.Unmarshal(b, &doc); err != nil || !slices.Equal(doc.AgentCatalog, []string{"claude", "codex", "gemini", "opencode", "xbin"}) {
 		t.Fatalf("the write didn't record the catalog: %v %v", doc.AgentCatalog, err)
+	}
+	if b, _ := os.ReadFile(path); strings.Contains(string(b), "agentCatalog") {
+		t.Errorf("users.json holds the catalog: %s", b)
 	}
 	s, _ = Open(dir)
 	check(s, "after an admin left it out", "claude, codex, opencode", "opencode, xbin", "claude, opencode, xbin")
@@ -103,5 +106,8 @@ func TestNoHarnessListNoCatalog(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "users.json")); strings.Contains(string(b), "agentCatalog") {
 		t.Errorf("a store with no harness list recorded the catalog: %s", b)
+	}
+	if _, err := os.Stat(filepath.Join(dir, KeptAgentsFile)); err == nil {
+		t.Errorf("a store with no harness list and sub-agents on wrote %s", KeptAgentsFile)
 	}
 }

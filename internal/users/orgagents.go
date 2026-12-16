@@ -32,7 +32,15 @@ type WorkspaceAgents struct {
 	// Subagents: "coding agents may start sub-agents" (D345) — xbin Agent
 	// starting other coding agents as sessions of their own for a person
 	// who switched it on. The zero value is on; off offers no one the tools.
+	// Kept in data/agents-policy.json, not users.json (keptagents.go).
 	Subagents agentpolicy.Switch `json:"subagents"`
+}
+
+// storedAgents is the bounds as users.json keeps them: without the
+// sub-agents switch, which an older xbind's rewrite would drop.
+type storedAgents struct {
+	agentpolicy.Rules
+	Credentials string `json:"credentials"`
 }
 
 func (w WorkspaceAgents) normalized() WorkspaceAgents {
@@ -46,12 +54,20 @@ func (w WorkspaceAgents) normalized() WorkspaceAgents {
 	return w
 }
 
+func (w WorkspaceAgents) stored() storedAgents {
+	n := w.normalized()
+	return storedAgents{Rules: n.Rules, Credentials: n.Credentials}
+}
+
+// isZero reports bounds users.json keeps nothing of.
 func (w WorkspaceAgents) isZero() bool {
-	return w.Rules.IsZero() && w.normalized().Credentials == agentpolicy.CredentialsOwnFirst && !w.Subagents.IsOff()
+	return w.Rules.IsZero() && w.normalized().Credentials == agentpolicy.CredentialsOwnFirst
 }
 
 // SetSubagents sets the workspace's "coding agents may start sub-agents"
-// (D345) and answers the bounds now.
+// (D345) and answers the bounds now. It writes data/agents-policy.json
+// alone — and users.json too while that still holds an earlier shape's
+// copy, which would otherwise read off (keptagents.go).
 func (s *Store) SetSubagents(on bool) (WorkspaceAgents, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -62,7 +78,11 @@ func (s *Store) SetSubagents(on bool) (WorkspaceAgents, error) {
 	}
 	was := s.agents
 	s.agents = next
-	if err := s.persistLocked(); err != nil {
+	persist := func() error { return s.keepAgentsLocked(true) }
+	if s.legacyAgents {
+		persist = s.persistAgentsLocked
+	}
+	if err := persist(); err != nil {
 		s.agents = was
 		return WorkspaceAgents{}, err
 	}
@@ -100,7 +120,7 @@ func (s *Store) SetWorkspaceAgents(p agentpolicy.Patch, credentials string, know
 	}
 	was := s.agents
 	s.agents = next
-	if err := s.persistLocked(); err != nil {
+	if err := s.persistAgentsLocked(); err != nil {
 		s.agents = was
 		return WorkspaceAgents{}, err
 	}
@@ -177,7 +197,7 @@ func (s *Store) setOrgAgents(orgID string, p agentpolicy.Patch, knownHarness fun
 		no.Agents = stored
 	}
 	s.orgs[no.ID] = &no
-	if err := s.persistLocked(); err != nil {
+	if err := s.persistAgentsLocked(); err != nil {
 		s.orgs[no.ID] = org
 		return agentpolicy.Rules{}, err
 	}
@@ -284,13 +304,14 @@ func (s *Store) OrgAgentLayers(org string) []agentpolicy.Layer {
 // withNewHarnesses reads the stored agent rules — the workspace's bounds,
 // every org's own rules and pin — with each coding agent xbind's catalog
 // didn't have when they were stored allowed by their harness lists
-// (agentpolicy's WithNewHarnesses; seen: the catalog then, users.json's
-// agentCatalog, nil before the store kept it: LegacyHarnesses). In memory
-// every list then knows the catalog as it is now, and so does every list
-// written after: the store's next write records it (persistLocked) — read
-// again before that write, the same lists come out — and from then on a
-// list that leaves a coding agent out is an admin's choice. Called at
-// load, before anything reads the rules.
+// (agentpolicy's WithNewHarnesses; seen: the catalog then, the agentCatalog
+// of data/agents-policy.json, nil before the store kept one:
+// LegacyHarnesses). In memory every list then knows the catalog as it is
+// now, and so does every list written after: the store's next write
+// records it (keepAgentsLocked) — read again before that write, the same
+// lists come out — and from then on a list that leaves a coding agent out
+// is an admin's choice. Called at load (loadKeptAgents), before anything
+// reads the rules.
 func (s *Store) withNewHarnesses(seen []string) {
 	for _, o := range s.orgs {
 		for _, r := range []*agentpolicy.Rules{o.Agents, o.AgentsPin} {
@@ -303,7 +324,8 @@ func (s *Store) withNewHarnesses(seen []string) {
 }
 
 // harnessListed reports a harness list stored anywhere: the store then
-// records which coding agents the catalog had (agentCatalog).
+// records which coding agents the catalog had (agentCatalog,
+// keptagents.go).
 func (s *Store) harnessListed() bool {
 	if _, ok := s.agents.Harnesses.List(); ok {
 		return true

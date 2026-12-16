@@ -177,8 +177,8 @@ type Rules struct {
 }
 
 // LegacyHarnesses are the coding agents of xbind's catalog before a store
-// recorded which it had (users.json's agentCatalog): v0.3.98's and
-// before's.
+// recorded which it had (the agentCatalog of data/agents-policy.json,
+// internal/users keptagents.go): v0.3.98's and before's.
 var LegacyHarnesses = []string{"claude", "codex", "gemini", "opencode"}
 
 // CatalogHarnesses are the coding agents of xbind's catalog now (sdk/acp's

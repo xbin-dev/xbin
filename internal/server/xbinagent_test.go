@@ -10,10 +10,12 @@ import (
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/agent"
+	"github.com/xbin-dev/xbin/internal/agentpolicy"
 	"github.com/xbin-dev/xbin/internal/agentprefs"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/term"
+	"github.com/xbin-dev/xbin/internal/users"
 	"github.com/xbin-dev/xbin/internal/xbinagent"
 	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
@@ -315,4 +317,90 @@ func TestDelegateStartDefaultsXbin(t *testing.T) {
 	if d := get(); has(d, "xbin") || d.Harness == "xbin" {
 		t.Fatalf("no connector: %+v", d)
 	}
+}
+
+// covers D342 — an admin who left xbin Agent out of the workspace's harness
+// list keeps it out across a downgrade cycle: an older xbind rewrites
+// users.json (dropping what it doesn't know, the record of the catalog the
+// list knew among it) and this xbind reads it again — xbin Agent is neither
+// offered on a tile nor the default there.
+func TestXbinAgentLeftOutSurvivesADowngrade(t *testing.T) {
+	h, s := termServer(t)
+	t.Setenv(agent.FakeEnv, "")
+	s.AgentPrefs = agentprefs.New(t.TempDir())
+	s.AgentPrefs.Person = func(string) (int64, bool) { return 1, true }
+	xbinTerm(s)
+	alice := s.Auth.NewSession("alice", "")
+	data := t.TempDir()
+	gate := func(us *users.Store) {
+		s.Term.AgentGate = func(_ auth.Principal, tile, harness string) error {
+			return agentpolicy.Check(us.AgentLayers(tile), agentpolicy.Ask{Harness: harness}).Err()
+		}
+	}
+	check := func(when string) {
+		t.Helper()
+		for _, q := range []string{"?cwd=apps/x", "?cwd=apps/x&all=1"} {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, withCookie("GET", "/api/xbin/agent/providers"+q, "", alice))
+			var rows []provRow
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &rows) != nil {
+				t.Fatalf("%s: providers%s: %d %s", when, q, w.Code, w.Body.String())
+			}
+			def := ""
+			for _, r := range rows {
+				if r.Default {
+					def = r.ID
+				}
+				if r.ID == sdkacp.XbinAgentID && r.Unavailable == "" {
+					t.Errorf("%s: providers%s offers xbin Agent: %+v", when, q, r)
+				}
+			}
+			if def != "claude" {
+				t.Errorf("%s: providers%s: the default is %q, want claude", when, q, def)
+			}
+		}
+	}
+	us, err := users.Open(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := us.Upsert(users.User{ID: "alice", Role: users.RoleUser}, "password1"); err != nil {
+		t.Fatal(err)
+	}
+	p, err := agentpolicy.ParsePatch(map[string]json.RawMessage{"harnesses": json.RawMessage(`["claude","codex","gemini","opencode"]`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := us.SetWorkspaceAgents(p, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	gate(us)
+	check("the admin left it out")
+
+	// an older xbind adds a user: it writes users.json with the keys it knows
+	path := filepath.Join(data, "users.json")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	delete(doc, "agentCatalog")
+	var people []json.RawMessage
+	_ = json.Unmarshal(doc["users"], &people)
+	doc["users"], _ = json.Marshal(append(people, json.RawMessage(`{"id":"dave","role":"user","tiles":{},"passHash":"x","created":1}`)))
+	b, _ = json.MarshalIndent(doc, "", "  ")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if us, err = users.Open(data); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := us.Get("dave"); !ok {
+		t.Fatal("the premise: the older xbind's users.json wasn't read")
+	}
+	gate(us)
+	check("after a downgrade cycle")
 }

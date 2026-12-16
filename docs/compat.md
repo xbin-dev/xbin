@@ -909,18 +909,21 @@ LLM connector only.
 - **Stored harness lists** (the workspace's bounds, an org's own rules, a
   pin) were written before xbin Agent existed: each that allows anything
   shows it as it is read — nothing about the other four changes, and an
-  empty list stays empty. `users.json` gains `agentCatalog` (the catalog
-  the lists knew) at the store's next write — any change of people, orgs
-  or agent rules — and that write stores each such list with `xbin` in
-  it; from then on a list that leaves xbin Agent out is a choice. An older
-  xbind ignores the key and drops it when it writes the file; one that
-  reads a list naming `xbin` refuses a change to those rules that keeps
-  the list (it knows no such harness) until the list is set again — set
-  it on the older xbind, or upgrade again. **A downgrade forgets the
-  choice:** once an older xbind has written `users.json` (and dropped
-  `agentCatalog`), the next upgrade reads every list that allows anything
-  as written before xbin Agent existed and shows it again — a list that
-  had left it out must be set again.
+  empty list stays empty. At the store's next write — any change of
+  people, orgs or agent rules — xbind records the catalog the lists know
+  (`agentCatalog`) in `data/agents-policy.json`, a file of its own beside
+  `users.json`, and stores each such list with `xbin` in it; from then on
+  a list that leaves xbin Agent out is a choice. **A downgrade keeps the
+  choice:** an older xbind never opens that file, so after it has
+  rewritten `users.json` (dropping every key it doesn't know) the upgrade
+  still reads the lists as knowing xbin Agent. One case stays on the safe
+  side: a list an admin saves *on* the older xbind (which knows four
+  coding agents) leaves xbin Agent out after the upgrade — hidden until
+  they tick it. An older xbind that reads a list naming `xbin` refuses a
+  change to those rules that keeps the list (it knows no such harness)
+  until the list is set again — set it on the older xbind, or upgrade
+  again. While `data/agents-policy.json` can't be read, no coding agent is
+  added to any stored list, and xbind's log says so.
 - **Nothing new on the base image, nothing downloaded.** Its program is
   the workspace agent's release build, which every release already ships
   (`bin/sealed/wsagent-<id>`): every agent session's sandbox gets it
@@ -1001,19 +1004,23 @@ proposal. A workspace that does neither behaves as before.
   Old clients ignore them; a sub-agent shows in an old Agent tab as one
   more session of the person's.
 - **On disk.** A job is a file of its own, `data/agent-jobs/<id>.json`;
-  nothing that exists is rewritten for either.
+  the workspace's `subagents` policy, once an admin switches it off, is
+  kept in `data/agents-policy.json` (beside the harness lists' catalog,
+  D342); nothing that exists is rewritten for either.
 - **A downgrade.** An xbind before D346 leaves `data/agent-jobs/` as it is
   and runs no job (its `/agent/jobs` routes answer 404); upgraded again,
   the jobs are there as they were, and one that fell due meanwhile runs
   once. It keeps `agentJobs` and `agentTurnHold` in the settings file and
   a person's `subagents` preference as they are, ignoring them. It lists
   xbin Agent's past sessions in agent history (provider `xbin`) and
-  answers a resume of one with 400 (it knows no such provider). **It drops
-  the workspace's `subagents` policy key** when it writes `users.json`
-  (any change of people, orgs or agent rules): a workspace that had
-  switched sub-agents off has them on again after the next upgrade, for
-  the people who switched them on for themselves — set it off again
-  (`PUT /agents/policy {"subagents": "off"}`).
+  answers a resume of one with 400 (it knows no such provider). It never
+  opens `data/agents-policy.json`, where the workspace's `subagents`
+  policy is kept: its rewrites of `users.json` (any change of people, orgs
+  or agent rules) lose nothing of it, and a workspace that had switched
+  sub-agents off still has them off after the upgrade. While that file
+  can't be read, sub-agents are off for the workspace and xbind's log
+  says why; it is read again at each start, and an admin's change of the
+  agents policy writes it anew.
 
 ## What this does *not* promise
 

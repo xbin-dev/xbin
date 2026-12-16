@@ -1,6 +1,9 @@
 // Package users is the multi-user store (plans/multi-user.md): human users
 // with a role, per-tile access levels, and terminal-plane grants, persisted
-// to data/users.json (xbind-owned, 0600). Passwords are hashed with Argon2id.
+// to data/users.json (xbind-owned, 0600) — and two facts of the agents
+// policy that an older xbind's rewrite of that file would drop, to
+// data/agents-policy.json beside it (keptagents.go). Passwords are hashed
+// with Argon2id.
 //
 // The root token (XBIN_TOKEN) is separate and always admin — this store only
 // holds the human users layered on top. No users configured ⇒ single-user
@@ -13,7 +16,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/xbin-dev/xbin/internal/agentpolicy"
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"os"
 	"path/filepath"
@@ -293,6 +295,13 @@ type Store struct {
 	agents        WorkspaceAgents
 	retired       map[string]RetiredID // deleted accounts' ids, and whether a
 	refuseRetired bool                 // new account is refused one (retired.go)
+	// data/agents-policy.json (keptagents.go): what it holds as last read or
+	// written, and whether it could be read; the catalog the stored harness
+	// lists know; whether users.json still holds an earlier shape's copy.
+	kept         keptAgents
+	keptOK       bool
+	catalog      []string
+	legacyAgents bool
 }
 
 // Open loads (or starts empty) the user store under dataDir.
@@ -310,6 +319,7 @@ func Open(dataDir string) (*Store, error) {
 			"apps/welcome": LevelRead, "tiles/apidocs": LevelRead,
 			"tiles/organisations": LevelRead,
 		}
+		s.loadKeptAgents(false, nil)
 		return s, nil
 	}
 	if err != nil {
@@ -335,7 +345,7 @@ func Open(dataDir string) (*Store, error) {
 		ChromeTiles        []string                  `json:"chromeTiles"`
 		DeviceLimit        int                       `json:"deviceLimit"`
 		Agents             *WorkspaceAgents          `json:"agents"`
-		AgentCatalog       []string                  `json:"agentCatalog"`
+		AgentCatalog       []string                  `json:"agentCatalog"` // an earlier shape's (keptagents.go)
 		RetiredIDs         map[string]RetiredID      `json:"retiredIds"`
 	}
 	if err := json.Unmarshal(b, &doc); err != nil {
@@ -368,7 +378,7 @@ func Open(dataDir string) (*Store, error) {
 	if doc.Agents != nil {
 		s.agents = doc.Agents.normalized()
 	}
-	s.withNewHarnesses(doc.AgentCatalog) // a coding agent the stored lists predate is allowed by them (D342)
+	s.loadKeptAgents(s.agents.Subagents.IsOff(), doc.AgentCatalog) // the sub-agents switch and the lists' catalog (D342, D345)
 	s.retired = doc.RetiredIDs
 	if s.owners == nil {
 		s.owners = map[string]string{}
@@ -659,7 +669,20 @@ func (s *Store) GrantTile(id, path, level string) error {
 	return s.persistLocked()
 }
 
-func (s *Store) persistLocked() error {
+func (s *Store) persistLocked() error { return s.persist(false) }
+
+// persistAgentsLocked is persistLocked for an admin's own change of agent
+// rules: it writes data/agents-policy.json even while it couldn't be read
+// (keptagents.go).
+func (s *Store) persistAgentsLocked() error { return s.persist(true) }
+
+// persist writes data/agents-policy.json when it changed (keepAgentsLocked:
+// first, so users.json never drops a fact the other doesn't hold yet), then
+// users.json.
+func (s *Store) persist(agents bool) error {
+	if err := s.keepAgentsLocked(agents); err != nil {
+		return err
+	}
 	users := make([]*User, 0, len(s.byID))
 	for _, u := range s.byID {
 		users = append(users, u)
@@ -691,10 +714,7 @@ func (s *Store) persistLocked() error {
 		doc["deviceLimit"] = s.deviceLimit
 	}
 	if !s.agents.isZero() {
-		doc["agents"] = s.agents
-	}
-	if s.harnessListed() {
-		doc["agentCatalog"] = agentpolicy.CatalogHarnesses() // what the lists know (orgagents.go withNewHarnesses)
+		doc["agents"] = s.agents.stored() // (the sub-agents switch and the lists' catalog: keptagents.go)
 	}
 	if len(s.retired) > 0 {
 		doc["retiredIds"] = s.retired
@@ -735,7 +755,11 @@ func (s *Store) persistLocked() error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return err
 	}
-	return fsutil.WriteFileAtomic(s.path, b, 0o600)
+	if err := fsutil.WriteFileAtomic(s.path, b, 0o600); err != nil {
+		return err
+	}
+	s.legacyAgents = false // an earlier shape's copy of the kept facts is gone from users.json
+	return nil
 }
 
 func normalizeID(id string) string {

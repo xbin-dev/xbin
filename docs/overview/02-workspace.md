@@ -111,6 +111,7 @@ capability surface is greppable and git-diffable.
 | Path | Contents | Written by |
 |---|---|---|
 | `data/users.json` | users, orgs/teams, policy rows; Argon2id password hashes; mode 0600 | xbind (user/org APIs) |
+| `data/agents-policy.json` | the workspace's sub-agents switch and the coding agents its stored harness lists know — apart from `users.json`, which an older xbind rewrites whole (D342, D345); mode 0600, absent until sub-agents are switched off or a harness list is stored | xbind (the users store) |
 | `data/kv.db` | bbolt store backing `kv` resources | xbind (kv API) |
 | `data/resources/<scope~key>/` | `sqlite` files, `filesystem`/`blob` directories per scope | broker provisions; granted same-scope backends get direct rw paths |
 | `data/resources-enc/<scope~key>/<name>` | gocryptfs **ciphertext** for encrypted file-backed resources | gocryptfs (via xbind) |
