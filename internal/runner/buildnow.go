@@ -90,6 +90,13 @@ func (r *Runner) BuildNow(ctx context.Context, c *registry.Component, dep string
 		resetRetryLocked(s)
 		s.mu.Unlock()
 	}
+	if r.noGlobal(c.Path, dep) {
+		// only people's partitions run: each follows onto its own next
+		// build (restartParts marked them), and there is no instance here
+		done()
+		res.OK = true
+		return res
+	}
 	inst, err := r.ensureDeployment(ctx, c, dep)
 	done()
 	if s == nil {

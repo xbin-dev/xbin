@@ -438,7 +438,45 @@ GET    /tile-status?component=<p>  self or admin; a person's workspace agent
                                    (its instance, or null), disk (the
                                    partition's bytes and ceiling) and
                                    partition: "user:<id>" — never the
-                                   global instance's
+                                   global instance's. hold {held, changed,
+                                   sessions, building?}: present while a
+                                   coding agent works on the tile, saves
+                                   wait for its turn's end, or a build now
+                                   runs (D344, below); absent otherwise
+GET    /tile-build?tile=<p>        terminal level on the tile, or its own
+                                   terminal and agent sessions (judged as
+                                   reload now, below). the tile's hold
+                                   (D344) → {tile, enabled, held, changed,
+                                   paths?, sessions, since?, building?,
+                                   liveReload}: enabled is the workspace
+                                   setting agentTurnHold; held: a coding
+                                   agent session works on it; changed: the
+                                   files saved and not built since (paths:
+                                   them, tile-relative, at most 1000);
+                                   sessions: the agent sessions working on
+                                   it; since: when it became held;
+                                   building: a build now runs; liveReload:
+                                   the deployment saves drive ("" while
+                                   live reload is paused). ?tile= defaults
+                                   to the caller's own tile. 400 a sealed
+                                   component or tile+name; 403; 404
+POST   /tile-build?tile=<p>        the same. build and reload the tile now,
+                                   wait, → the result, 200 whether it built
+                                   or not: {tile, deployment? (when not
+                                   main), ok, backend (false: no backend —
+                                   the frames reloaded, nothing built),
+                                   phase? (build | start: where it failed),
+                                   error? (the compiler's output, or why the
+                                   backend didn't start), gen? (the
+                                   generation serving now; after a failure
+                                   the one that keeps serving), log? (the
+                                   new generation's first lines; after a
+                                   failed start the failed one's; ≤ 30 lines,
+                                   8 KiB), durationMs}. 409 while live
+                                   reload is paused (bx live-reload now) or
+                                   follows a deployment assigned a branch
+                                   (D131); 504 when the caller stopped
+                                   waiting (the build goes on). `bx build`
 GET    /term-net?tile=<p>          terminal access on the tile. the network
                                    scopes a terminal there may take for the
                                    caller (D54): {tile, scopes:[{id,label,
@@ -514,6 +552,57 @@ GET    /logs?component=<p>         admin, the tile itself, or a user with
                                    once the reader may no longer read it —
                                    a share that ended or was revoked
 ```
+
+## Build now and the turn hold
+
+D344. While a coding agent session on a tile is working — from the moment
+it takes a prompt (or runs a turn of its own: codex's detached turn) until
+the turn ends, the agent stops to ask its person (a permission request, a
+question), or the session ends, is cancelled or crashes — the tile is
+**held**: a save neither reloads its frames nor rebuilds its backend.
+Everything else a save drives runs as always (the rescan, grants and
+manifest handling, `deps`, go.work). xbind remembers the files the watcher
+saw, and when the last working session on the tile stops, it reloads and
+rebuilds the tile once, for the deployment live reload follows then —
+exactly what those saves would have driven, through the same path: one
+`reload` (or `deployments` op `reload`), then the rebuild with today's
+`build-*` events. A turn that ends with messages queued (D197) starts the
+next turn at once, and the tile stays held. Several sessions, of one person
+or several, can hold one tile; it is held while any works. A person's own
+saves while an agent works are held too: the tile window's status bar
+shows **Reload held** with the number of changed files and **Reload now**.
+
+- **Not the paused live reload.** A tile whose live reload a person paused
+  (tile deployments) drives nothing on a save, and nothing is held for it
+  or built at a turn's end. The hold is in memory beside the save router:
+  no record, no checkpoint, nothing survives a restart (sessions end with
+  xbind).
+- **Build now** (`POST /tile-build`, `bx build`, Reload now) builds and
+  reloads the tile at once, held or not, waits, and answers the result;
+  what the hold withheld is built and cleared, and the tile stays held.
+  Concurrent calls share one build. It is judged as reload now is (the
+  deployments authority table's `live-reload/now` row): a person with
+  terminal level on the tile, or the tile's own terminal and agent
+  sessions while their person has it; onto a protected primary only a
+  tile manager in their own session.
+- **Build first.** When a session that holds its tile while its saves
+  wait calls that tile through xbind with its own token (`/api/<tile>/…`,
+  reaching the deployment live reload follows), xbind builds first, then
+  serves, so an agent that edits and calls its endpoint gets its new code.
+  Concurrent calls share one build. The response carries `X-XBin-Build:
+  ok; gen=<n>; ms=<n>`, or `X-XBin-Build: failed; phase=build|start;
+  gen=<n>; ms=<n>` with `X-XBin-Build-Error: <the first words of the error,
+  one line>` — a failed build serves the generation before it, as a failed
+  save does. Requests of anyone else, and requests when nothing waits,
+  carry neither header.
+- **The event.** `{"type":"hold","component":"<tile>","data":{"held":true,
+  "changed":3,"sessions":1,"building":false}}` on `/ws/events`, to the
+  tile's readers, when a tile's hold or its count of changed files moves
+  (coalesced, ~200 ms).
+- **The setting.** `agentTurnHold` in `/workspace-settings` (on by
+  default; `bx settings set agent-turn-hold off`) turns it off: every save
+  then reloads and rebuilds at once, as before, and what was held is built
+  at once.
 
 ## Alerts
 

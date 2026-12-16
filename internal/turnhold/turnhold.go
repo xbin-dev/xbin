@@ -63,8 +63,9 @@ type Tracker struct {
 	// Delay coalesces a tile's changes into one event; 0 = 200 ms.
 	Delay time.Duration
 
-	mu    sync.Mutex
-	tiles map[string]*tileHold
+	mu     sync.Mutex
+	tiles  map[string]*tileHold
+	closed chan struct{} // Follow's end (Close)
 }
 
 // tileHold is one tile's holders and withheld saves.
@@ -244,6 +245,65 @@ func (t *Tracker) Recheck() {
 			t.Release(r.tile, r.w)
 		}
 	}
+}
+
+// Follow rechecks the holds each time subscribe's channel delivers — the
+// hub's workspace-settings events: agentTurnHold turned off drives what
+// waits at once — until Close. A channel the hub closed (a slow reader) is
+// subscribed again.
+func (t *Tracker) Follow(subscribe func() (<-chan events.Event, func())) {
+	t.mu.Lock()
+	if t.closed == nil {
+		t.closed = make(chan struct{})
+	}
+	closed := t.closed
+	t.mu.Unlock()
+	go func() {
+		for {
+			ch, cancel := subscribe()
+			for open := true; open; {
+				select {
+				case _, open = <-ch:
+					if open {
+						t.Recheck()
+					}
+				case <-closed:
+					cancel()
+					return
+				}
+			}
+			cancel()
+		}
+	}()
+}
+
+// Close ends Follow.
+func (t *Tracker) Close() {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed != nil {
+		select {
+		case <-t.closed:
+		default:
+			close(t.closed)
+		}
+	}
+}
+
+// Waiting reports whether the session whose token's reference is ref holds
+// tile while saves wait for a build (or one runs): what decides, cheaply,
+// whether its request is built for first (BuildFirst).
+func (t *Tracker) Waiting(tile, ref string) bool {
+	if t == nil || ref == "" {
+		return false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	th := t.tiles[tile]
+	return th != nil && holdsRef(th, ref) && (th.flight != nil || !th.w.empty())
 }
 
 // StatusOf is tile's hold now.

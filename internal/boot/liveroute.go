@@ -10,7 +10,11 @@ package boot
 // paused drives nothing: its pinned deployments never reload on a save, and
 // the plane only recounts how far its work tree moved (NP-13-12). A tile
 // whose live reload target has an assigned branch (D131) deploys a batch
-// only once the plane found its work tree on that branch.
+// only once the plane found its work tree on that branch. A tile a coding
+// agent works on is held (D344, internal/turnhold): its targets' batches are
+// remembered instead of driven, and driven once, by this same routeBatch,
+// when the last working session lets go (turnhold.go). A paused tile yields
+// no target, so nothing is ever held for it.
 
 import (
 	"log/slog"
@@ -85,10 +89,15 @@ type liveGate interface {
 // live reload target, its reload event, then a rebuild of that deployment
 // unless only the native entry changed (changed is run.ChangedDeployment);
 // for each paused tile, the plane's work-tree notice, which counts the drift
-// off the loop, debounced.
-func routeBatch(reload map[string]*registry.Component, restart map[string]bool, gate liveGate, hub *events.Hub, changed func(*registry.Component, string)) {
+// off the loop, debounced. held is asked first for each target (nil: never):
+// true when a working agent holds its tile and the batch was remembered
+// instead (D344) — nothing of it is driven now.
+func routeBatch(reload map[string]*registry.Component, restart map[string]bool, gate liveGate, hub *events.Hub, changed func(*registry.Component, string), held func(liveTarget) bool) {
 	targets, paused := liveTargets(reload, restart, gate.LiveReload, gate.Primary)
 	for _, t := range targets {
+		if held != nil && held(t) {
+			continue
+		}
 		aware, guarded := gate.Branches(t.c.Path, t.dep)
 		if guarded { // its deploy waits for the branch check, off the loop (D131)
 			gate.GuardBatch(t.c, t.dep, t.restart, func(restart bool) { t.drive(hub, changed, restart) })

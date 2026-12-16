@@ -254,6 +254,7 @@ var delegateClasses = map[string]delegateRow{
 	"GET /components/{path...}": dRead().on(byComponentPath),
 	"GET /screens":              dRead(), // its tiles and folder items, filtered (the broker's delegatelist.go)
 	"GET /tile-status":          dRead().on(byComponent),
+	"GET /tile-build":           dRead().on(byTileQuery),          // the tile's hold while a coding agent works (D344): terminal level on it, as for the person
 	"GET /tile-report":          dRead(),                          // the statuses of tiles the person can read
 	"GET /alerts":               dRead(),                          // the workspace's, and the tiles' the agent is let into
 	"GET /logs":                 dRead().on(byComponent).logged(), // terminal level on the tile, as for the person
@@ -549,6 +550,7 @@ var delegateClasses = map[string]delegateRow{
 	"POST /deployments/live-reload/pause":  dNo(noDeployments),
 	"POST /deployments/live-reload/resume": dNo(noDeployments),
 	"POST /deployments/live-reload/now":    dNo(noDeployments),
+	"POST /tile-build":                     dNo("building a tile now is its people's and their coding agents' (the tile window's Reload now, bx build): a workspace agent's coding agents build their own tile's at their turn's end"),
 	"POST /deployments/live-reload/attach": dNo(noDeployments),
 	"POST /deployments/add":                dNo(noDeployments),
 	"POST /deployments/remove":             dNo(noDeployments),
