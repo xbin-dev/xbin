@@ -169,3 +169,51 @@ func TestRunShowsRunningDuringDiscovery(t *testing.T) {
 	}
 	waitStatus(t, db, id, statusIdle)
 }
+
+// tools/list follows nextCursor (a cursor seen before ends it), and a
+// tools/call result marked isError reads as a failed tool — for an HTTP
+// server as for a tile session's stdio one (mcp_stdio_test.go).
+func TestMCPPagesAndIsError(t *testing.T) {
+	var pages atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID     int64  `json:"id"`
+			Method string `json:"method"`
+			Params struct {
+				Cursor string `json:"cursor"`
+				Name   string `json:"name"`
+			} `json:"params"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		var res any = map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}}
+		switch req.Method {
+		case "tools/list":
+			pages.Add(1)
+			next := map[string]string{"": "b", "b": "c", "c": "b"}[req.Params.Cursor] // c leads back to b
+			res = map[string]any{"tools": []map[string]any{{"name": "t-" + req.Params.Cursor}, {"name": "t-"}}, "nextCursor": next}
+		case "tools/call":
+			res = map[string]any{"content": []any{map[string]any{"type": "text", "text": "no such invoice"}}, "isError": req.Params.Name == "bad"}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": res})
+	}))
+	t.Cleanup(srv.Close)
+	ag := newTestAgent(t, newTestDB(t))
+	cfg := defaultConfig()
+	cfg.Class = classInternal
+	cfg.MCP = []MCPServer{{Name: "s", URL: srv.URL}}
+	got := toolNamesOf(ag.mcpTools(context.Background(), cfg))
+	if len(got) != 3 || !got["mcp:s:t-"] || !got["mcp:s:t-b"] || !got["mcp:s:t-c"] || pages.Load() != 3 {
+		t.Fatalf("tools %v over %d pages", got, pages.Load())
+	}
+	r, err := ag.startRunOpts(runOpts{Title: "t", Cfg: cfg, Hold: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := tool(t, ag, r, cfg, "c1", "mcp:s:good", nil); err != nil || out != "no such invoice" {
+		t.Fatalf("a result: %q, %v", out, err)
+	}
+	if _, err := tool(t, ag, r, cfg, "c2", "mcp:s:bad", nil); err == nil || err.Error() != "no such invoice" {
+		t.Fatalf("an isError result: %v", err)
+	}
+}

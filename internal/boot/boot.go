@@ -14,7 +14,6 @@ import (
 
 	"github.com/xbin-dev/xbin"
 	"github.com/xbin-dev/xbin/internal/agentjobs"
-	"github.com/xbin-dev/xbin/internal/agentprefs"
 	"github.com/xbin-dev/xbin/internal/apptunnel"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/branding"
@@ -42,6 +41,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/tempdemo"
 	"github.com/xbin-dev/xbin/internal/term"
 	"github.com/xbin-dev/xbin/internal/tilesbx"
+	"github.com/xbin-dev/xbin/internal/turnhold"
 	"github.com/xbin-dev/xbin/internal/users"
 	"github.com/xbin-dev/xbin/internal/vm"
 	"github.com/xbin-dev/xbin/internal/watch"
@@ -112,7 +112,8 @@ type State struct {
 	reconcileIngress func()
 	onVMPolicy       func(old, cur vm.Policy) // a VM policy change, for the tile-sandbox runtime (stepTileSandboxes)
 	watcher          *watch.Watcher
-	watchDone        chan struct{} // closed when the watch loop has returned (stepWatch, serve's stopWatch)
+	watchDone        chan struct{}     // closed when the watch loop has returned (stepWatch, serve's stopWatch)
+	turnHold         *turnhold.Tracker // tiles held while an agent works (D344, turnhold.go)
 	priv             Privileges
 	rootfs           string // --isolate's rootfs, absolute (stepConfine)
 	uidRange         bool   // sandboxes map a delegated sub-id range (stepIsolation)
@@ -144,10 +145,7 @@ type State struct {
 	// at shutdown (stopHarnessKick ends its settings follower).
 	harness         *harness.Service
 	stopHarnessKick func()
-	// jobs is the scheduled tile-agent jobs (agentjobs.go, D346): built
-	// with the server, started by stepAgentJobs, stopped at shutdown; the
-	// door's tools find it here.
-	jobs atomic.Pointer[agentjobs.Service]
+	jobs            atomic.Pointer[agentjobs.Service] // scheduled tile-agent jobs (agentjobs.go, D346)
 }
 
 // Step is one named stage of a boot. Steps run in list order; the order is
@@ -181,9 +179,6 @@ type Step struct {
 //     background once everything else runs; its routes are mounted.
 //   - imported-tiles last: the update service's first pass may install a
 //     version (the runner, the server and the push plane must be there).
-//   - agent-jobs last: the scheduler's first pass may open a tile agent
-//     session for a run missed while xbind was down (the terminals, the
-//     server, the push plane and the LLM connector must be there).
 //   - harnesses after terminals, broker and isolation (the bx, the settings,
 //     the workspace's harness bound, the rootfs) and before tile-sandboxes
 //     and server: every sandbox the runtime starts binds the store, and the
@@ -864,23 +859,6 @@ func (st *State) stepIngress() error {
 	return nil
 }
 
-// agentPrefs is the people's agent preferences store (D229): a person's
-// "my workspace agent may start sessions" is theirs only while the account
-// is the one that set it (its creation stamp).
-func (st *State) agentPrefs() *agentprefs.Store {
-	ap := agentprefs.New(st.WS)
-	if us := st.Users; us != nil {
-		ap.Person = func(id string) (int64, bool) {
-			u, ok := us.Get(id)
-			if !ok || u.Disabled {
-				return 0, false
-			}
-			return u.Created, true
-		}
-	}
-	return ap
-}
-
 func (st *State) stepServer() error {
 	srv := &server.Server{
 		Reg: st.Reg, Auth: st.Auth, Hub: st.Hub, Term: st.Term,
@@ -950,11 +928,10 @@ func (st *State) stepServer() error {
 	if err := st.setupLLM(srv); err != nil { // the LLM connector (llm.go, D226)
 		return err
 	}
-	st.setupSignins(srv)                           // people's saved coding-agent sign-ins (signins.go, D230)
-	st.setupHarness(srv)                           // the coding agents' managed versions: routes, event, alert (harness.go, D339)
-	if err := st.setupAgentJobs(srv); err != nil { // scheduled tile-agent jobs (agentjobs.go, D346)
-		return err
-	}
+	st.setupSignins(srv)    // people's saved coding-agent sign-ins (signins.go, D230)
+	st.setupHarness(srv)    // the coding agents' managed versions: routes, event, alert (harness.go, D339)
+	st.setupTurnHold(srv)   // tiles held while an agent works: the router's hold, build now, build first (turnhold.go, D344)
+	st.setupAgentJobs(srv)  // scheduled tile-agent jobs: routes, event, pushes (agentjobs.go, D346)
 	st.wireSealedDefaults() // a sealed component's slot may default to the connector (sealeddefaults.go)
 	st.Server = srv
 	return nil
@@ -978,7 +955,7 @@ func (st *State) stepWatch() error {
 		if st.Server != nil {
 			st.Server.CheckPlanWaits() // what waited when xbind last stopped, against the manifests as they are now
 		}
-		watchLoop(w, st.Reg, st.Hub, st.Run, st.Broker, st.Deployments, func() {
+		watchLoop(w, st.Reg, st.Hub, st.Run, st.Broker, st.Deployments, st.turnHold, func() {
 			st.reconcileIngress()
 			if st.TileSbx != nil {
 				st.TileSbx.Reconcile() // a tile gone, its cap or a resource dropped by hand (§7)

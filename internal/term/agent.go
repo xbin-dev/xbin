@@ -142,6 +142,7 @@ type agentState struct {
 	brief     *briefHold          // the brief of a workspace agent's start, until a turn of it ran (signinwait.go); under mu
 	pubWait   bool                // wait as last handed to OnStatus (agentstatus.go); under mu
 	exit      *agentExit          // how its process ended, for a start that failed (agentstart.go)
+	hold      turnHold            // its hold on its tile while it works (agenthold.go, D344)
 	job       string              // the scheduled job it is a run of (AgentOpen.Job, D346), fixed at start
 
 	// titled: the session's name is its coding agent's own title (set below
@@ -723,6 +724,7 @@ func (s *Session) agentPump(m *Manager, onExit func()) {
 		}
 	}
 ended:
+	s.letGo(m)                           // it holds its tile no more, whatever ended it (agenthold.go, D344)
 	s.noteOOM(m)                         // a process of it killed at the memory cap is said, never silent (sbx.go, D306)
 	s.stopDetached()                     // the agent's own turn ends with the session, unsaid (agentdetached.go)
 	s.dropQueue(m, "the session ended")  // held messages go with it, said in the log (D197)
@@ -807,6 +809,7 @@ func (s *Session) logOne(m *Manager, e agent.Event) {
 			defer m.kickQueue(s) // after this status is logged: the queue's prompt follows it
 		}
 	}
+	s.noteHold(m, e) // a turn opened or ended, the agent waits for the person, the queue moved (agenthold.go, D344)
 	s.hub.Touch()
 	if m.OnEvent != nil && !s.replayed(m, ev) {
 		m.OnEvent(m.tileOf(s), SessionEvent{Event: ev, User: s.homeKey, ID: s.ID, private: s.carriesSignin()})
@@ -883,7 +886,7 @@ func (m *Manager) AgentPromptWith(ctx context.Context, id string, p agent.Prompt
 	if !busy { // (a refused prompt must not move a running turn's base)
 		st.snap.turnStart(2 * time.Second) // the turn's base: edits made between turns are not the agent's
 	}
-	if err := st.drv.Prompt(ctx, p); err != nil {
+	if err := s.takePrompt(m, func() error { return st.drv.Prompt(ctx, p) }); err != nil { // it works on its tile from here (agenthold.go, D344)
 		return 0, err
 	}
 	st.mu.Lock()

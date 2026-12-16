@@ -16,14 +16,14 @@ import (
 // auto-update) and partitioned tiles (partition-consent,
 // credential-reset-confirm; PD-55). Read: any credential (the partitioned
 // tiles' switches: a person or an admin), coding agents (harness-auto-update,
-// D339); set: admin. Against an xbind
+// D339; agent-turn-hold, D344); set: admin. Against an xbind
 // before D180 the partitioned tiles' switches come from, and go to, v0.3.66's
 // /workspace-policies; `bx policies` is an alias of this command.
 
 const settingsUsage = `  bx settings [ls] [--json] | set <name> on|off… | set --<name>[=true|false]…
                                         workspace settings (set: admin): base-auto-update,
                                         partition-consent, credential-reset-confirm,
-                                        harness-auto-update
+                                        harness-auto-update, agent-turn-hold
 `
 
 // wsSetting is one setting as bx shows it.
@@ -45,6 +45,9 @@ var wsSettingsList = []wsSetting{
 	{"harness-auto-update", "harnessAutoUpdate", "Coding agents",
 		"xbind checks the coding agents' latest versions daily, and installs and switches to a new one by itself once it passed its check",
 		"new versions are installed only when an admin updates one (bx harness); nothing is looked up on xbind's own schedule"},
+	{"agent-turn-hold", "agentTurnHold", "Coding agents",
+		"while a coding agent works on a tile, its saves (and people's) wait for the end of its turn to reload and rebuild it, once (bx build builds now)",
+		"every save reloads and rebuilds the tile at once, while an agent works too"},
 	{"agent-jobs", "agentJobs", "Coding agents",
 		"people's scheduled tile-agent jobs run as xbin Agent sessions of theirs at their times (bx agent jobs)",
 		"no scheduled job runs, and none can be created or switched on"},

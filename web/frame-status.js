@@ -28,6 +28,7 @@ import { barDeploy, titleChip, targetSelect, targetChoices } from '/vendor/frame
 import { encryptionWords } from '/vendor/agent-signins.js';
 import { homeChip } from '/vendor/frame-home.js';
 import { importChip, importHidesLive } from '/vendor/frame-import.js';
+import { holdChip } from '/vendor/frame-hold.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
 
@@ -152,11 +153,12 @@ function vmToggle(f, cur, restarts) {
 
 // The tile's persistent terminal layer, shared by its shells and agents:
 // rebuild it on a newer base image (offered when it is outdated), or reset
-// it. The import's chip (D290) and the live reload controls come first; an
-// imported tile with no editable deployment has no live reload to show.
+// it. The import's chip (D290), the hold's (D344: saves wait for a coding
+// agent's turn to end; Reload now) and the live reload controls come first;
+// an imported tile with no editable deployment has no live reload to show.
 function layerButtons(f, narrow) {
   const cur = f._sessions[f._active];
-  return html`${importChip(f)}${importHidesLive(f) ? nothing : barDeploy(f)}
+  return html`${importChip(f)}${holdChip(f)}${importHidesLive(f) ? nothing : barDeploy(f)}
     ${cur?.baseOutdated || f._envOld ? html`
       <button class="upgrade" title="a newer base image is installed — rebuild this tile's terminals on it (installed packages are wiped; your files & $HOME are kept)"
               aria-label="base update" @click=${() => f._resetEnv(true)}><bx-icon name="upload"></bx-icon>${narrow ? nothing : html`<span class="lbl">base update</span>`}</button>` : nothing}
@@ -251,6 +253,12 @@ export const statusCss = css`
   .status button.imp.info bx-icon { color: var(--bx-info, #A9B4C6); }
   .status button.imp.warn bx-icon { color: var(--bx-warn, #F2994A); }
   .status button.imp.danger bx-icon { color: var(--bx-danger, #FF7A7A); }
+  /* the hold (D344): saves wait for a coding agent's turn to end — its glyph, its words, the count; Reload now beside it */
+  /* never cut: its words are its state; the folded pickers' chip and the network picker give way instead */
+  .status .hold { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 24px; padding: 0 6px; color: var(--bx-text, #E9EAF0); }
+  .status .hold bx-icon { color: var(--bx-muted, #A3A6B6); }
+  .status .hold .n { color: var(--bx-muted, #A3A6B6); font-variant-numeric: tabular-nums; }
+  .status .hold.bad bx-icon { color: var(--bx-danger, #FF7A7A); }
   /* the session's home (D255): a quiet link when it is the person's own; a chip to change it on a fresh home or a trusted tile */
   .status a.home {
     display: inline-flex; align-items: center; gap: 4px; flex: none; height: 24px; padding: 0 6px;

@@ -321,6 +321,8 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /deployments/live-reload/pause":  PartitionNeutral,
 	"POST /deployments/live-reload/resume": PartitionNeutral,
 	"POST /deployments/live-reload/now":    PartitionNeutral,
+	"GET /tile-build":                      PartitionNeutral, // the tile's hold (D344): its people's work tree is one
+	"POST /tile-build":                     PartitionNeutral, // its build now: the people's partitions follow onto it
 	"POST /deployments/live-reload/attach": PartitionNeutral,
 	"POST /deployments/add":                PartitionNeutral,
 	"POST /deployments/remove":             PartitionNeutral,

@@ -5,7 +5,7 @@ package server
 // held by internal/wssettings in data/workspace-settings.json, grouped by
 // topic — terminals (baseAutoUpdate), partitioned tiles
 // (partitionConsent, credentialResetConfirm; PD-55), coding agents
-// (harnessAutoUpdate, D339) and imported tiles' update defaults and reach
+// (harnessAutoUpdate, D339; agentTurnHold, D344) and imported tiles' update defaults and reach
 // (imports: {mode, wait, every; privateHosts, D293; allowHosts, D295}).
 //
 //   - GET /workspace-settings: any signed-in principal reads the terminals'
@@ -133,7 +133,7 @@ func (s *Server) apiWorkspaceSettingsGet(w http.ResponseWriter, r *http.Request)
 }
 
 // apiWorkspaceSettingsPut: admin. {baseAutoUpdate?, partitionConsent?,
-// credentialResetConfirm?, harnessAutoUpdate?, agentJobs?: bool, imports?: {mode?, wait?, every?,
+// credentialResetConfirm?, harnessAutoUpdate?, agentTurnHold?, agentJobs?: bool, imports?: {mode?, wait?, every?,
 // privateHosts?: bool, allowHosts?: [host]}} — imports.allowHosts and
 // imports.privateHosts from an admin's own session or the admin tile's
 // frame alone (personAdmin) — each
@@ -153,7 +153,7 @@ func (s *Server) apiWorkspaceSettingsPut(w http.ResponseWriter, r *http.Request)
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<10) // (imports.allowHosts: 64 names of up to 253 bytes)
 	var p wssettings.Patch
 	if err := DecodeJSON(r, &p); err != nil || p.Empty() {
-		apiErr(w, http.StatusBadRequest, "need {baseAutoUpdate?, partitionConsent?, credentialResetConfirm?, harnessAutoUpdate?, agentJobs?: bool, imports?: {mode?, wait?, every?, privateHosts?: bool, allowHosts?: [host]}} with at least one key")
+		apiErr(w, http.StatusBadRequest, "need {baseAutoUpdate?, partitionConsent?, credentialResetConfirm?, harnessAutoUpdate?, agentTurnHold?, agentJobs?: bool, imports?: {mode?, wait?, every?, privateHosts?: bool, allowHosts?: [host]}} with at least one key")
 		return
 	}
 	if err := p.Validate(); err != nil {

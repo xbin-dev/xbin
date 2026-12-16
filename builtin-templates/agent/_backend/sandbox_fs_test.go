@@ -30,10 +30,11 @@ func lines(n int, f string) string {
 	return b.String()
 }
 
-func TestSandboxRead(t *testing.T) {
+func TestSandboxRead(t *testing.T) { forSides(t, testSandboxRead) }
+
+func testSandboxRead(t *testing.T, side string) {
 	ag := newTestAgent(t, newTestDB(t))
-	bindSbx(t, "apps/cs")
-	r, cfg, box := sbxRun(t, ag, "files", "none")
+	r, cfg, box := sideRun(t, ag, side, "files", "none")
 	read := func(args map[string]any) string { return mustTool(t, ag, r, cfg, "r", "read", args) }
 	put(t, box, "ten.txt", lines(10, "line %d"))
 	if out := read(map[string]any{"path": "ten.txt"}); !strings.HasPrefix(out, "     1\tline 1\n     2\tline 2\n") || !strings.HasSuffix(out, "    10\tline 10") {
@@ -75,7 +76,7 @@ func TestSandboxRead(t *testing.T) {
 	}
 	// (the notes name the file by its path in the sandbox — under this fake a
 	// path below the test's temp dir, as long as $TMPDIR makes it)
-	if out := read(map[string]any{"path": "big.log"}); len(out) > readBudget+200+2*len(t.TempDir()) || !strings.Contains(out, "to keep the result short — read with offset=") {
+	if out := read(map[string]any{"path": "big.log"}); len(out) > readBudgetNow()+200+2*len(t.TempDir()) || !strings.Contains(out, "to keep the result short — read with offset=") {
 		t.Fatalf("the budget: %d bytes, %q", len(out), out[len(out)-120:])
 	}
 	put(t, box, "big.bin", strings.Repeat("\x00\x01", 200<<10))
@@ -84,10 +85,34 @@ func TestSandboxRead(t *testing.T) {
 	}
 }
 
-func TestSandboxWriteAndEdit(t *testing.T) {
+func TestSandboxWriteAndEdit(t *testing.T) { forSides(t, testSandboxWriteAndEdit) }
+
+func testSandboxWriteAndEdit(t *testing.T, side string) {
 	ag := newTestAgent(t, newTestDB(t))
-	m := bindSbx(t, "apps/cs")["apps/cs"]
-	r, cfg, box := sbxRun(t, ag, "edits", "none")
+	r, cfg, box := sideRun(t, ag, side, "edits", "none")
+	var m *sbxTestManager
+	if side == "manager" {
+		m = testManagers[0]
+	}
+	// a change by somebody else between the edit's read and its write, n
+	// times: at the manager, its 412; here, the file changing under it
+	changeNext := func(n int) (writes func() int) {
+		if m != nil {
+			puts := func() int { return m.count("PUT", "/sbx/sandboxes/"+box.ID+"/files/content") }
+			m.Fail412(n)
+			before := puts()
+			return func() int { return puts() - before }
+		}
+		var calls int
+		localBeforeWrite = func(p string) {
+			if calls++; calls <= n {
+				b, _ := os.ReadFile(p)
+				_ = os.WriteFile(p, append(b, "// elsewhere\n"...), 0o644)
+			}
+		}
+		t.Cleanup(func() { localBeforeWrite = nil })
+		return func() int { return calls }
+	}
 	if out := mustTool(t, ag, r, cfg, "w", "write", map[string]any{"path": "a/b/c.go", "content": "package c\n\n// x x x\nfunc A() int { return 1 }\n"}); !strings.HasPrefix(out, "wrote "+box.Workdir+"/a/b/c.go (") {
 		t.Fatalf("write: %q", out)
 	}
@@ -120,24 +145,73 @@ func TestSandboxWriteAndEdit(t *testing.T) {
 		t.Fatalf("replace_all: %q %v", out, err)
 	}
 	// a concurrent change between the read and the write: once more, then refused
-	puts := func() int { return m.count("PUT", "/sbx/sandboxes/"+box.ID+"/files/content") }
-	before := puts()
-	m.Fail412(1)
-	if _, err := edit(map[string]any{"old_string": "return 2", "new_string": "return 3"}); err != nil || puts()-before != 2 {
-		t.Fatalf("one 412 is retried: %v (%d writes)", err, puts()-before)
+	writes := changeNext(1)
+	if _, err := edit(map[string]any{"old_string": "return 2", "new_string": "return 3"}); err != nil || writes() != 2 {
+		t.Fatalf("one 412 is retried: %v (%d writes)", err, writes())
 	}
-	m.Fail412(2)
+	writes = changeNext(2)
 	if _, err := edit(map[string]any{"old_string": "return 3", "new_string": "return 4"}); sbxRefusal(err) != "precondition" || !strings.Contains(err.Error(), "changed since it was read") {
 		t.Fatalf("two 412s: %v", err)
 	}
 	got, _ := os.ReadFile(filepath.Join(box.Workdir, "a/b/c.go"))
-	if string(got) != "package c\n\n// y y y\nfunc A() int { return 3 }\n" {
+	want := "package c\n\n// y y y\nfunc A() int { return 3 }\n"
+	if m == nil { // the changes made "elsewhere" are in the file; the edit's isn't
+		localBeforeWrite = nil
+		want += "// elsewhere\n// elsewhere\n// elsewhere\n"
+	}
+	if string(got) != want {
 		t.Fatalf("the file: %q", got)
 	}
-	for _, c := range m.Calls() {
+	if m == nil {
+		if err := os.WriteFile(filepath.Join(box.Workdir, "a/b/c.go"), []byte(want[:len(want)-len("// elsewhere\n// elsewhere\n// elsewhere\n")]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(filepath.Join(box.Workdir, "a/b/c.go"), 0o640); err != nil {
+			t.Fatal(err)
+		}
+		mustTool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "a/b/c.go", "old_string": "return 3", "new_string": "return 3 "})
+		if fi, err := os.Stat(filepath.Join(box.Workdir, "a/b/c.go")); err != nil || fi.Mode().Perm() != 0o640 {
+			t.Fatalf("an edit keeps the file's mode: %v %v", fi.Mode(), err)
+		}
+		mustTool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "a/b/c.go", "old_string": "return 3 ", "new_string": "return 3"})
+		if ents, _ := os.ReadDir(filepath.Join(box.Workdir, "a/b")); len(ents) != 1 {
+			t.Fatalf("a temporary file was left: %v", ents)
+		}
+	}
+	for _, c := range func() []fsbCall {
+		if m == nil {
+			return nil
+		}
+		return m.Calls()
+	}() {
 		if c.Method == "PUT" && strings.Contains(c.Query, "ifMatch=") == false && strings.Contains(c.Query, "c.go") && !strings.Contains(c.Query, "mkdirs") {
 			t.Fatalf("an edit wrote without ifMatch: %+v", c)
 		}
+	}
+	// the loose matches (toolenv_edit.go) and a miss's report, on either side
+	put(t, box, "q.txt", "say \u201chello\u201d \u2014 it\u2019s fine   \r\nnext line\t\r\nlast line here\r\n")
+	out, err = tool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "q.txt", "old_string": "say \"hello\" - it's fine", "new_string": "say \"bye\""})
+	if err != nil || !strings.Contains(out, "(1 replacement, matched with typographic quotes, dashes and spaces read as plain ones)") {
+		t.Fatalf("quotes and dashes: %q %v", out, err)
+	}
+	out, err = tool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "q.txt", "old_string": "say \"bye\"\nnext line\n", "new_string": "said\nand more\n"})
+	if err != nil || !strings.Contains(out, "matched with trailing whitespace ignored") {
+		t.Fatalf("trailing whitespace: %q %v", out, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(box.Workdir, "q.txt")); string(got) != "said\r\nand more\r\nlast line here\r\n" {
+		t.Fatalf("CRLF kept: %q", got)
+	}
+	_, err = tool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "q.txt", "old_string": "said\nand less\nlast line here", "new_string": "x"})
+	if err == nil || !strings.Contains(err.Error(), "The closest lines in ") || !strings.HasSuffix(err.Error(), "     1\tsaid\n     2\tand more\n     3\tlast line here") {
+		t.Fatalf("a miss: %v", err)
+	}
+	_, err = tool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "q.txt", "old_string": "something gone", "new_string": "said\nand more\nlast line of it"})
+	if err == nil || strings.Contains(err.Error(), "already applied") {
+		t.Fatalf("not applied: %v", err)
+	}
+	_, err = tool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "q.txt", "old_string": "something gone", "new_string": "said\nand more\nlast line here"})
+	if err == nil || !strings.Contains(err.Error(), "looks already applied") {
+		t.Fatalf("applied already: %v", err)
 	}
 	put(t, box, "img.png", "\x89PNG\r\n\x1a\n\x00\x00")
 	if _, err := tool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "img.png", "old_string": "PNG", "new_string": "GIF"}); err == nil || !strings.Contains(err.Error(), "binary") {
@@ -161,10 +235,11 @@ func withoutRg(t *testing.T) {
 	t.Setenv("PATH", dir)
 }
 
-func TestSandboxLsGlobGrep(t *testing.T) {
+func TestSandboxLsGlobGrep(t *testing.T) { forSides(t, testSandboxLsGlobGrep) }
+
+func testSandboxLsGlobGrep(t *testing.T, side string) {
 	ag := newTestAgent(t, newTestDB(t))
-	bindSbx(t, "apps/cs")
-	r, cfg, box := sbxRun(t, ag, "tree", "none")
+	r, cfg, box := sideRun(t, ag, side, "tree", "none")
 	put(t, box, "src/main.go", "package main\n\nfunc main() {}\n")
 	put(t, box, "src/util/x.go", "package util\n\n// Main helpers\nfunc X() {}\n")
 	put(t, box, "README.md", "# Tree\nsee func main\n")

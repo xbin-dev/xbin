@@ -27,6 +27,7 @@ import (
 	ingressPkg "github.com/xbin-dev/xbin/internal/ingress"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/runner"
+	"github.com/xbin-dev/xbin/internal/turnhold"
 	"github.com/xbin-dev/xbin/internal/watch"
 )
 
@@ -186,6 +187,8 @@ func (st *State) serve(ctx context.Context) error {
 	st.stopAgentJobs() // the scheduler: no run starts once the sessions were flushed (agentjobs.go)
 	st.stopHarness()   // the coding agents' installs end too: what one left is cleaned at the next boot (harness.go)
 	st.stopWatch()     // then: a save's batch would otherwise rebuild what StopAll stops, or write after it
+	// the holds' follow of the workspace setting ends with the watch (turnhold.go)
+	st.turnHold.Close()
 
 	run.GoVersions.Stop()   // the D166 check's lists end with xbind; a first pass resumes on the next boot
 	run.StopActiveHistory() // before the backends stop: no point counts the shutdown
@@ -268,8 +271,9 @@ func (st *State) stopWatch() {
 // (LiveReload, Primary); a tile without a record drives main, as today (D119d),
 // and a tile whose live reload is paused drives nothing (WorkTreeMoved).
 // refreshViews re-renders open restricted terminals' go.work after the root
-// one (term.RefreshViews).
-func watchLoop(w *watch.Watcher, reg *registry.Registry, hub *events.Hub, run *runner.Runner, brk *broker.Broker, dp *deployments.Plane, reconcileIngress, refreshViews func()) {
+// one (term.RefreshViews). hold remembers, instead of driving, the batches of
+// tiles a coding agent works on (D344, turnhold.go); nil: none.
+func watchLoop(w *watch.Watcher, reg *registry.Registry, hub *events.Hub, run *runner.Runner, brk *broker.Broker, dp *deployments.Plane, hold *turnhold.Tracker, reconcileIngress, refreshViews func()) {
 	for ev := range w.C {
 		if err := reg.Rescan(); err != nil {
 			slog.Warn("rescan", "err", err)
@@ -289,7 +293,7 @@ func watchLoop(w *watch.Watcher, reg *registry.Registry, hub *events.Hub, run *r
 		reload, restart := changedComponents(reg, ev.Paths)
 		saved := ev.Last
 		reg.NoteSaved(slices.Collect(maps.Keys(reload)), saved) // the admin console's "last change" (D323)
-		routeBatch(reload, restart, dp, hub, func(c *registry.Component, dep string) { run.ChangedSaved(c, dep, saved) })
+		routeBatch(reload, restart, dp, hub, func(c *registry.Component, dep string) { run.ChangedSaved(c, dep, saved) }, heldBatch(hold, reg, ev.Paths, saved))
 		run.WakeAlwaysOn() // a new tile, or the flag added
 	}
 }

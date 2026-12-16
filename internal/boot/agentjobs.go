@@ -23,10 +23,12 @@ import (
 // for tests and the UI harness: never set in a release.
 const MinEveryEnv = "XBIN_AGENT_JOBS_MIN_EVERY"
 
-// setupAgentJobs builds the service and mounts its routes.
-func (st *State) setupAgentJobs(srv *server.Server) error {
+// setupAgentJobs builds the service and mounts its routes. A store that
+// can't be read leaves the workspace without scheduled jobs, said in
+// xbind's log (their files are left alone).
+func (st *State) setupAgentJobs(srv *server.Server) {
 	if st.Term == nil || st.Auth == nil {
-		return nil
+		return
 	}
 	min := time.Duration(0)
 	if v := os.Getenv(MinEveryEnv); v != "" {
@@ -54,7 +56,8 @@ func (st *State) setupAgentJobs(srv *server.Server) error {
 	}
 	svc, err := agentjobs.New(agentjobs.Config{Root: st.WS, Env: env, MinEvery: min})
 	if err != nil {
-		return err
+		slog.Error("scheduled jobs: unavailable", "err", err)
+		return
 	}
 	st.jobs.Store(svc)
 	srv.RegisterAPI("GET /agent/jobs", svc.APIList)
@@ -65,11 +68,12 @@ func (st *State) setupAgentJobs(srv *server.Server) error {
 	srv.RegisterAPI("POST /agent/jobs/{id}/on", svc.APIOn)
 	srv.RegisterAPI("POST /agent/jobs/{id}/off", svc.APIOff)
 	srv.RegisterAPI("POST /agent/jobs/{id}/run", svc.APIRun)
-	return nil
 }
 
 // stepAgentJobs starts the scheduler: its first pass runs, once each and
-// spread a little, what fell due while xbind was down.
+// spread a little, what fell due while xbind was down. It is the last step:
+// that pass may open a tile agent session (the terminals, the server, the
+// push plane and the LLM connector must be there).
 func (st *State) stepAgentJobs() error {
 	if svc := st.jobs.Load(); svc != nil {
 		svc.Start()

@@ -78,6 +78,12 @@ func sandboxSideEffect(name string, cfg Config) bool {
 // in their root's sandbox too, or the one they were spawned onto), and
 // sandbox_create where one may be made — bound or not.
 func sandboxToolSpecs(cfg Config, depth int) []toolSpec {
+	if tileMode() { // no binding, no manager: the tools work here, where the class has the toolset (toolenv.go, D342)
+		if localToolsOn(cfg) {
+			return boundSandboxSpecs(cfg)
+		}
+		return nil
+	}
 	var specs []toolSpec
 	if sandboxToolsOn(cfg) {
 		specs = boundSandboxSpecs(cfg)
@@ -90,18 +96,22 @@ func sandboxToolSpecs(cfg Config, depth int) []toolSpec {
 
 func boundSandboxSpecs(cfg Config) []toolSpec {
 	jobProp := intProp("the job number (bash's footer says it; jobs lists them)")
+	job := byMode("sandbox job", "job") // the words say where they run (byMode, toolenv.go)
 	specs := []toolSpec{
 		{Type: "function", Function: funcDef{
 			Name: "bash",
-			Description: "Run a shell command in this conversation's coding sandbox — a separate machine, not the session files (the file_* tools hold those) — with no terminal (TTY) and no stdin. " +
-				"It runs in the sandbox's working directory unless cwd says otherwise: use non-interactive flags. " +
+			Description: byMode("Run a shell command in this conversation's coding sandbox — a separate machine, not the session files (the file_* tools hold those) — with no terminal (TTY) and no stdin. "+
+				"It runs in the sandbox's working directory unless cwd says otherwise: use non-interactive flags. ",
+				"Run a shell command here, as the person whose session this is — on this tile's files, the ones people see — with no terminal (TTY) and no stdin. "+
+					"It runs in the tile's directory unless cwd says otherwise: use non-interactive flags. ") +
 				"With no TTY, programs may block-buffer their output (Python is unbuffered here; for others use stdbuf -oL or the program's unbuffered flag). " +
 				"Waits up to timeout_s (default 120; a tool call's time limit, about 2 minutes, cuts it) for it to finish; if it is still running then, it keeps running as a job — bash_output follows it, bash_kill stops it, jobs lists them. " +
 				"background:true starts it as a job at once (servers, watchers, long builds). " +
 				"Stop jobs with bash_kill {job}, never pkill -f or killall: those match other jobs' command lines too (a command using them isn't run unless force:true). " +
-				"The result is the combined stdout and stderr (its head and tail when long, about 12 KB) and a footer like [exit 1 · 14s · job 3].",
+				"The result is the combined stdout and stderr (its head and tail when long, " +
+				byMode("about 12 KB", "about 2000 lines or 50 KB; the whole output is kept in a file the result names") + ") and a footer like [exit 1 · 14s · job 3].",
 			Parameters: obj([]string{"command"}, map[string]any{
-				"command":    strProp("the command line, run by the sandbox user's login shell"),
+				"command":    strProp(byMode("the command line, run by the sandbox user's login shell", "the command line, run by your login shell")),
 				"cwd":        strProp("where to run it: absolute, relative to the working directory, or ~/…"),
 				"timeout_s":  intProp("how long to wait for it before it goes on as a job (default 120; the footer says when the tool call's time limit cut it)"),
 				"background": boolProp("start it as a job and return at once"),
@@ -110,17 +120,17 @@ func boundSandboxSpecs(cfg Config) []toolSpec {
 		}},
 		{Type: "function", Function: funcDef{
 			Name: "bash_output",
-			Description: "Read a sandbox job's output since you last read it (or from byte offset), waiting up to wait_s for it to finish (at most 600, and a tool call's time limit, about 2 minutes, cuts it). " +
+			Description: "Read a " + job + "'s output since you last read it (or from byte offset), waiting up to wait_s for it to finish (at most 600, and a tool call's time limit, about 2 minutes, cuts it). " +
 				"Says whether it still runs, and how it ended (exit code, or the signal that killed it).",
 			Parameters: obj([]string{"job"}, map[string]any{
 				"job":    jobProp,
 				"wait_s": intProp("wait up to this many seconds for it to finish (default 0: what is there now)"),
-				"offset": intProp("read from this byte of its output instead (0: from the start, as far as the sandbox kept it)"),
+				"offset": intProp("read from this byte of its output instead (0: from the start, as far as " + byMode("the sandbox kept it", "it is kept") + ")"),
 			}),
 		}},
 		{Type: "function", Function: funcDef{
 			Name: "bash_kill",
-			Description: "Stop a sandbox job by its number — the way to stop one (never pkill -f or killall): the signal reaches its whole process group. " +
+			Description: "Stop a " + job + " by its number — the way to stop one (never pkill -f or killall): the signal reaches its whole process group. " +
 				"By default TERM, then KILL if it hasn't ended a few seconds later. Returns how it ended (exit code or signal) and the last output it wrote (about 4 KB).",
 			Parameters: obj([]string{"job"}, map[string]any{
 				"job":    jobProp,
@@ -129,7 +139,7 @@ func boundSandboxSpecs(cfg Config) []toolSpec {
 		}},
 		{Type: "function", Function: funcDef{
 			Name: "jobs",
-			Description: "List this conversation's sandbox jobs (every bash command is one), newest first: the running ones as their sandbox reports them now, then the latest that ended — " +
+			Description: "List this conversation's " + job + "s (every bash command is one), newest first: the running ones as " + byMode("their sandbox reports them", "they are") + " now, then the latest that ended — " +
 				"number, state, how long, exit code or signal, and the command.",
 			Parameters: obj(nil, map[string]any{
 				"limit": intProp("how many (default 12)"),
@@ -137,6 +147,9 @@ func boundSandboxSpecs(cfg Config) []toolSpec {
 		}},
 	}
 	specs = append(specs, sandboxFileSpecs()...)
+	if tileMode() {
+		return specs // the rest needs a manager (localToolNames)
+	}
 	specs = append(specs, browserCheckSpec(cfg))
 	specs = append(specs, sandboxMoveSpecs(cfg)...)
 	return append(specs, sandboxPortSpecs(cfg)...) // preview_port (sandbox_ports.go)
@@ -146,6 +159,9 @@ func boundSandboxSpecs(cfg Config) []toolSpec {
 func (ag *Agent) runSandboxTool(ctx context.Context, run *Run, cfg Config, name string, args map[string]any) (string, error) {
 	if !classOf(cfg).has("sandbox") {
 		return "", fmt.Errorf("%s is not available: this conversation's class has no sandbox toolset", name)
+	}
+	if tileMode() && !localToolNames[name] {
+		return "", fmt.Errorf("%s is not available to a tile's agent: it needs a sandbox manager", name)
 	}
 	ctx = withSbxCall(ctx, sbxCall{run: run.ID, name: name, approve: cfg.Approve})
 	switch name {
@@ -233,6 +249,9 @@ var toolMargin = 3 * time.Second
 // snapshot only, so it changes on a rebind and nowhere else (the prompt's
 // cached prefix stays valid). "" when no sandbox is bound.
 func sandboxPrompt(cfg Config) string {
+	if tileMode() {
+		return localToolsPrompt(cfg) // the tools work here (toolenv.go)
+	}
 	if !sandboxToolsOn(cfg) {
 		return ""
 	}

@@ -228,9 +228,10 @@ func (e *Engine) runOneTool(ctx context.Context, ts *turnState, tc toolCall) str
 	cfg := ts.cfg
 	args, _ := callArgs(tc, ts.own)
 	tctx := ctx
-	if cfg.ToolTimeout > 0 {
+	timeout := e.ag.toolTimeoutFor(ctx, ts.run, cfg, tc.Function.Name, args) // cfg.ToolTimeout; longer for a stdio MCP call asked to wait (mcp_session.go)
+	if timeout > 0 {
 		var cancel context.CancelFunc
-		tctx, cancel = context.WithTimeout(ctx, time.Duration(cfg.ToolTimeout)*time.Second)
+		tctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
 	out, err := e.ag.runTool(withSbxTurn(withToolCall(tctx, tc.ID), ts.sbx), ts.run, cfg, tc.Function.Name, args)
@@ -242,12 +243,12 @@ func (e *Engine) runOneTool(ctx context.Context, ts *turnState, tc toolCall) str
 		case ctx.Err() != nil:
 			out = "(" + causeText(ctx) + ")"
 		case tctx.Err() == context.DeadlineExceeded:
-			out = fmt.Sprintf("error: tool timed out after %ds", cfg.ToolTimeout)
+			out = fmt.Sprintf("error: tool timed out after %ds", int(timeout/time.Second))
 		default:
 			out = "error: " + err.Error()
 		}
 	}
-	return capToolResult(out)
+	return capResultNow(tctx, out) // capToolResult, in the call's session (toolenv_size.go)
 }
 
 func causeText(ctx context.Context) string {
@@ -423,7 +424,7 @@ func toolNames(calls []toolCall) []string {
 	return out
 }
 
-func capToolResult(s string) string { return capTo(s, maxToolResult) }
+func capToolResult(s string) string { return capResultNow(context.Background(), s) } // tile mode: OpenCode's numbers, the rest saved to a file (toolenv_size.go)
 
 // capTo is capToolResult to n bytes (at least 1 KiB): the head and the tail,
 // the middle elided.
