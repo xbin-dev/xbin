@@ -14,6 +14,8 @@ import XbinTerm
 struct CardTitleBar: View {
     let workspace: WorkspaceModel
     let tile: TileInfo
+    /// The body shows a kept copy drawn then (the bar says so).
+    var keptAt: Date? = nil
     let open: () -> Void
 
     var body: some View {
@@ -21,6 +23,7 @@ struct CardTitleBar: View {
         let status = workspace.statuses[tile.path]
         let sessions = workspace.tileSessions[tile.path]
         let needsYou = (sessions?.needsYou ?? 0) > 0
+        // SEAM (the control kit): a tile's own `xbin.native.meta({live})` joins these two marks here
         let agentWorking = (sessions?.busy ?? 0) > 0
         let working = !needsYou && (agentWorking || workspace.building[tile.path] != nil)
         HStack(spacing: 6) {
@@ -38,6 +41,7 @@ struct CardTitleBar: View {
                 .accessibilityAction { open() }
                 .accessibilityIdentifier("card-bar:\(tile.path)")
             Spacer(minLength: 4)
+            if let keptAt { KeptMark(at: keptAt) }
             if let badge = meta?.badge { TileBadge(text: badge) }
             if let sessions, !sessions.isEmpty { SessionsBadge(sessions: sessions) }
             if tile.isPaused { PausedBadge() }
@@ -87,7 +91,8 @@ struct CardTitleBar: View {
 
 /// The body of a tile's card when the tile draws none of its own (D348):
 /// its status line — what it reported, or its backend building — or
-/// nothing. A tap anywhere on such a card opens the tile.
+/// nothing. A tap anywhere on such a card opens the tile. SEAM (the control
+/// kit): a tile's `xbin.native.cardState({state, text})` is drawn here.
 struct DefaultCardBody: View {
     let workspace: WorkspaceModel
     let tile: TileInfo
@@ -102,6 +107,25 @@ struct DefaultCardBody: View {
         }
         .padding(MobileGrid.inset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// The title bar's word for a card that shows a kept copy (taps on it do
+/// nothing until the tile runs): a clock and "kept", the age for VoiceOver.
+struct KeptMark: View {
+    let at: Date
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "clock.arrow.circlepath")
+            Text("kept")
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Showing a kept copy from \(KeptCopyNote.age(at)); it takes no taps until the tile runs"))
+        .accessibilityIdentifier("kept-copy")
     }
 }
 

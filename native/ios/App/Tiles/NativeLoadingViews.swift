@@ -62,5 +62,7 @@ private struct KeptTree: View {
         XbinTreeView(model: model, options: XbinRenderOptions())
             .allowsHitTesting(false)
             .opacity(0.85)
+            // nothing in it acts yet: VoiceOver (and the UI tests) meet the live view's controls, the note says what this is
+            .accessibilityHidden(true)
     }
 }

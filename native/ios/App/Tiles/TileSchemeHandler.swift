@@ -87,9 +87,10 @@ final class TileSchemeHandler: NSObject, WKURLSchemeHandler {
     /// A pack's file answered from the device, as xbind answers it by hash.
     private func serveFromDevice(_ task: UncheckedTask, _ key: ObjectIdentifier, _ serial: Int, data: Data, file: PackManifest.File,
                                  request: URLRequest) {
+        var headers = PackRoute.responseHeaders(file, requestHeaders: request.allHTTPHeaderFields ?? [:])
+        headers["Content-Length"] = String(data.count)
         guard serials[key] == serial, let url = request.url,
-              let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
-                                         headerFields: PackRoute.responseHeaders(file, requestHeaders: request.allHTTPHeaderFields ?? [:]))
+              let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)
         else { return }
         serials[key] = nil
         task.task.didReceive(resp)

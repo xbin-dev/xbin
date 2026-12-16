@@ -30,6 +30,7 @@ struct ScreenGrid: View {
     var body: some View {
         let cols = columns
         let sizes = cards.map { previewSize($0, columns: cols) }
+        // SEAM (the control kit): an `auto` card's measured rows go in `autoRows` (until then MobileGrid.autoRowsGuess)
         let placed = MobileGrid.place(sizes, columns: cols)
         let frames = placed.map { MobileGrid.frame($0, columns: cols, width: Double(width), rowHeight: Double(rowHeight)) }
         let height = MobileGrid.height(rows: MobileGrid.rowCount(placed), rowHeight: Double(rowHeight))
@@ -39,7 +40,7 @@ struct ScreenGrid: View {
                 card(c, size: sizes[i], frame: frames[i], all: frames, columns: cols)
             }
         }
-        .accessibilityIdentifier("screen-grid")
+        // (no identifier on the grid itself: one set on a container reaches every card in it, and each card has its own)
     }
 
     /// A card's size while it is being resized (the handle's steps), else its own.
@@ -58,6 +59,8 @@ struct ScreenGrid: View {
                       all: [(x: Double, y: Double, width: Double, height: Double)], columns: Int) -> some View {
         let tile = workspace.tile(c.path) ?? TileInfo(path: c.path)
         let isDragged = dragging == c.path
+        // SEAM (the control kit, nx/mobile-kit): the card's box — `size` (span × rows), `columns`, `frame` — is what
+        // `xbin.native.card` {span, rows, cols, width, height} tells the tile; today it hears the widget size class only.
         TileCard(tile: tile, size: WorkspaceModel.widgetSize(size), workspace: workspace) { open(c.path) }
             .allowsHitTesting(editor == nil)
             .xbinCard()
@@ -131,19 +134,25 @@ struct ScreenGrid: View {
         }
     }
 
-    /// Drag a card to another card's place: it takes that place, the rest move up or down.
+    /// Drag a card to another card's place: it takes that place, the rest
+    /// move up or down. A press first, then the drag — a swipe still scrolls
+    /// the screen (a drag alone lost to the scroll view's pan).
     private func reorder(_ c: MobileCard, frame: (x: Double, y: Double, width: Double, height: Double),
                          all: [(x: Double, y: Double, width: Double, height: Double)]) -> some Gesture {
-        DragGesture(minimumDistance: 2)
+        LongPressGesture(minimumDuration: 0.2)
+            .sequenced(before: DragGesture(minimumDistance: 0))
             .onChanged { v in
+                guard case .second(true, let d) = v else { return }
                 if dragging != c.path { dragging = c.path }
-                drag = v.translation
+                drag = d?.translation ?? .zero
             }
             .onEnded { v in
-                let p = CGPoint(x: frame.x + frame.width / 2 + Double(v.translation.width),
-                                y: frame.y + frame.height / 2 + Double(v.translation.height))
-                if let target = Self.target(p, frames: all) {
-                    withAnimation(.snappy) { editor?.move(c.path, to: target) }
+                if case .second(true, let d?) = v {
+                    let p = CGPoint(x: frame.x + frame.width / 2 + Double(d.translation.width),
+                                    y: frame.y + frame.height / 2 + Double(d.translation.height))
+                    if let target = Self.target(p, frames: all) {
+                        withAnimation(.snappy) { editor?.move(c.path, to: target) }
+                    }
                 }
                 dragging = nil
                 drag = .zero
@@ -161,16 +170,21 @@ struct ScreenGrid: View {
         }
     }
 
-    /// The corner handle: columns and rows in grid steps, within the tile's range.
+    /// The corner handle: columns and rows in grid steps, within the
+    /// tile's range (a press first, then the drag, as for reordering).
     private func resize(_ c: MobileCard, columns: Int) -> some Gesture {
-        DragGesture(minimumDistance: 2)
+        LongPressGesture(minimumDuration: 0.1)
+            .sequenced(before: DragGesture(minimumDistance: 0))
             .onChanged { v in
+                guard case .second(true, let d) = v else { return }
                 if resizing != c.path { resizing = c.path }
-                stretch = v.translation
+                stretch = d?.translation ?? .zero
             }
-            .onEnded { _ in
-                let next = previewSize(c, columns: columns)
-                withAnimation(.snappy) { editor?.setSize(c.path, next) }
+            .onEnded { v in
+                if case .second(true, _?) = v {
+                    let next = previewSize(c, columns: columns)
+                    withAnimation(.snappy) { editor?.setSize(c.path, next) }
+                }
                 resizing = nil
                 stretch = .zero
             }

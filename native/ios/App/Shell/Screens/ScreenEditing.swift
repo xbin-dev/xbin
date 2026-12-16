@@ -73,36 +73,48 @@ struct ScreenListEditor: View {
         let title = workspace.tile(c.path)?.title ?? TileInfo.humanize(c.path)
         let size = workspace.cardSize(c)
         let p = workspace.tile(c.path)?.mobile?.card
-        return HStack(spacing: 10) {
-            Button { withAnimation { editor.remove(c.path) } } label: {
-                Image(systemName: "minus.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .red).font(.title3)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                Button { withAnimation { editor.remove(c.path) } } label: {
+                    Image(systemName: "minus.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .red).font(.title3)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Text("Remove \(title)"))
+                Text(verbatim: title).lineLimit(1)
+                Spacer(minLength: 4)
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(Text("Remove \(title)"))
-            Text(verbatim: title).lineLimit(1)
-            Spacer(minLength: 4)
-            Stepper {
-                Text(verbatim: "\(size.span)").monospacedDigit()
-            } onIncrement: {
-                editor.setSize(c.path, MobileGrid.resized(size, dSpan: 1, proposal: p, columns: MobileGrid.maxSpan))
-            } onDecrement: {
-                editor.setSize(c.path, MobileGrid.resized(size, dSpan: -1, proposal: p, columns: MobileGrid.maxSpan))
-            }
-            .fixedSize()
-            .accessibilityLabel(Text("Columns of \(title)"))
-            Stepper {
-                Text(verbatim: size.rows.map { "\($0)" } ?? "auto").monospacedDigit()
-            } onIncrement: {
-                editor.setSize(c.path, MobileGrid.resized(size, dRows: 1, proposal: p, columns: MobileGrid.maxSpan))
-            } onDecrement: {
-                editor.setSize(c.path, MobileGrid.resized(size, dRows: -1, proposal: p, columns: MobileGrid.maxSpan))
-            }
-            .fixedSize()
-            .accessibilityLabel(Text("Rows of \(title)"))
+            stepper("Columns", value: "\(size.span)", label: "Columns of \(title)",
+                    up: { editor.setSize(c.path, MobileGrid.resized(size, dSpan: 1, proposal: p, columns: MobileGrid.maxSpan)) },
+                    down: { editor.setSize(c.path, MobileGrid.resized(size, dSpan: -1, proposal: p, columns: MobileGrid.maxSpan)) })
+            stepper("Rows", value: size.rows.map { "\($0)" } ?? "auto", label: "Rows of \(title)",
+                    up: { editor.setSize(c.path, MobileGrid.resized(size, dRows: 1, proposal: p, columns: MobileGrid.maxSpan)) },
+                    down: { editor.setSize(c.path, MobileGrid.resized(size, dRows: -1, proposal: p, columns: MobileGrid.maxSpan)) })
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "\(title), \(CardSizeWords.words(size))"))
         .accessibilityIdentifier("edit-row:\(c.path)")
+    }
+}
+
+extension ScreenListEditor {
+    /// One of a row's sizes: its word, its value, the stepper.
+    fileprivate func stepper(_ word: LocalizedStringKey, value: String, label: String, up: @escaping () -> Void,
+                             down: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Text(word).font(.footnote).foregroundStyle(.secondary)
+            Spacer(minLength: 4)
+            Text(verbatim: value).font(.footnote.monospacedDigit().weight(.semibold))
+            Stepper {
+                Text(verbatim: label)
+            } onIncrement: {
+                up()
+            } onDecrement: {
+                down()
+            }
+            .labelsHidden()
+            .accessibilityValue(Text(verbatim: value))
+        }
+        .padding(.leading, 34)
     }
 }
 

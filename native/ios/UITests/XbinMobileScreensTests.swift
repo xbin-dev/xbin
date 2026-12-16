@@ -112,8 +112,9 @@ final class XbinMobileScreensTests: XCTestCase {
         e.ensureWorkspace()
         e.openScreen()
         XCTAssertTrue(e.cardBar("apps/welcome").waitForExistence(timeout: 30), "the screen online")
-        // (the snapshot is written after the refresh; a moment for the file)
-        _ = e.until(2) { false }
+        // the counter's own card drawn (the device keeps it a moment after), and the snapshot written after the refresh
+        XCTAssertTrue(e.card("apps/counter").buttons["+1"].waitForExistence(timeout: 60), "the counter's card online")
+        _ = e.until(4) { false }
         e.app.terminate()
 
         e.app.launchArguments += ["-XbinUnreachable", "YES"]
@@ -127,6 +128,8 @@ final class XbinMobileScreensTests: XCTestCase {
         e.openScreen()
         XCTAssertTrue(bar.waitForExistence(timeout: 8), "the screen's cards from the device")
         XCTAssertTrue(e.card("apps/counter").exists && e.card("apps/wide").exists, "every card")
+        XCTAssertTrue(e.until(10) { e.card("apps/counter").descendants(matching: .any).matching(identifier: "kept-copy").firstMatch.exists },
+                      "the counter's kept card, said so")
         e.shot("mobile-08-offline-screen")
         e.app.terminate()
     }
@@ -173,7 +176,9 @@ final class XbinMobileScreensTests: XCTestCase {
         XCTAssertFalse(e.app.staticTexts["Welcome to the inner tile"].exists, "not the tile's root")
         e.shot("mobile-12-inner-screen")
         (e.barItem("panel-back") ?? e.backButton).tap()
-        XCTAssertTrue(e.until(10) { !order.exists }, "Back leaves the inner screen")
+        // (the panel kept aside for forward keeps its tree: gone from the window, not from the app)
+        XCTAssertTrue(e.until(10) { !order.exists || !e.hittableInWindow(order) }, "Back leaves the inner screen")
+        XCTAssertTrue(e.app.searchFields["Search tiles"].exists || e.barItem("panel-back") == nil, "back where the tile was opened from")
         e.shot("mobile-13-back")
     }
 

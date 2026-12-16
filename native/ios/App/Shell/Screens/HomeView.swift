@@ -216,6 +216,7 @@ struct FromWebScreenSheet: View {
                                     .accessibilityLabel(Text("\(s.tiles.count) tiles"))
                             }
                         }
+                        .tint(.primary)
                         .accessibilityIdentifier("web-screen:\(s.id)")
                     }
                 } footer: {

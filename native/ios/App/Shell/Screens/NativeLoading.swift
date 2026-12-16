@@ -83,6 +83,8 @@ struct RefreshMark: View {
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background(XbinColor.surface2, in: .xbinPlate)
         .overlay(alignment: .top) { if state == .refreshing { WorkingLine(color: XbinColor.accent) } }
+        .fixedSize()
+        .layoutPriority(1)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(state == .refreshing ? "refreshing-mark" : "offline-mark")
     }

@@ -32,7 +32,7 @@ struct TileCard: View {
     var body: some View {
         let native = workspace.surfaceKind(for: tile) == .native
         VStack(spacing: 0) {
-            CardTitleBar(workspace: workspace, tile: tile, open: open)
+            CardTitleBar(workspace: workspace, tile: tile, keptAt: keptAt(native: native), open: open)
             content(native: native)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
@@ -59,13 +59,22 @@ struct TileCard: View {
                 .padding(MobileGrid.inset)
                 .id(ObjectIdentifier(rt))
         } else if native, let snap = pool.widgets(workspace).snapshot(tile.path, size: size) {
+            // a kept copy: its bar says so (keptAt)
             CachedWidget(snapshot: snap)
                 .padding(MobileGrid.inset)
-                .overlay(alignment: .bottomTrailing) { KeptCopyNote(at: snap.at).padding(4) }
                 .id(snap.at)
         } else {
             defaultBody
         }
+    }
+
+    /// When the kept copy the body shows was drawn (nil: the body is live,
+    /// or the default one).
+    private func keptAt(native: Bool) -> Date? {
+        guard native else { return nil }
+        let pool = NativeRuntimePool.shared
+        if let rt = pool.runtime(workspace, tile.path), rt.widgetModel.root != nil || rt.widgetModel.failure != nil { return nil }
+        return pool.widgets(workspace).snapshot(tile.path, size: size)?.at
     }
 
     private var defaultBody: some View {
