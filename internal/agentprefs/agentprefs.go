@@ -283,12 +283,13 @@ func (s *Store) Get(userID string) Prefs {
 	return s.own(userID, f)
 }
 
-// own is f's preferences as userID's: another person's AgentSessions (the
-// id was reused) are not theirs.
+// own is f's preferences as userID's: another person's AgentSessions and
+// Subagents (the id was reused) are not theirs.
 func (s *Store) own(userID string, f file) Prefs {
 	p := f.Prefs
 	if stamp := s.stamp(userID); stamp < 0 || f.Person != stamp {
 		p.AgentSessions = AgentSessions{}
+		p.Subagents = nil // a standing acceptance too (D345): never another person's
 	}
 	return s.sane(p.filled())
 }

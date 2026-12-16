@@ -815,7 +815,7 @@ the workspace's mode (`GET /agents/policy`): `own-first` honours either
 choice, `connector-first` uses the connector unless one of them says
 `own`, `connector-only` ignores both — as does a tile whose orgs set a
 `models` rule, where every session is connector-only. A user id given to a new person keeps the launcher's
-conveniences and resets `agentSessions`.
+conveniences and resets `agentSessions` and `subagents`.
 
 ### The connection view
 
