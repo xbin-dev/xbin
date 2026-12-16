@@ -139,6 +139,31 @@ sealed to their devices, and only when the workspace has push set up):
 The title is the conversation's; tapping it opens `#c=<run>` (the subagent's
 own run for a subagent's approval — where its card is); `collapseId`
 `needs:<run>` lets a later push for the same run replace an earlier one.
+
+Each is also a row in the person's **notification inbox** (D347, xbind's:
+[/docs/protocol/notifications.md](/docs/protocol/notifications.md)), which
+their web shell and every device of theirs share, at a level by its kind —
+what waits for them (`question`, `approval`, a grant's, `login`) is
+`important` and `needs` (it stays in the inbox until it is resolved); a
+task `handed` to its person or `blocked` on them waits at `normal`;
+`unfinished`, `failed`, `hosted`, `done` and the project digests `pr-ready`,
+`task-failed`, `ci-stuck` are `normal`; `all-done` is `quiet` (in the inbox,
+never pushed) — grouped by its conversation (`c=<root>`; a project's digest
+by its project, `proj=<id>`). The template takes its own back:
+
+- its person reading the conversation (`POST /runs/{id}/read`, their own
+  message in it, opening its automation — never an admin viewing as them)
+  marks theirs read in their inbox, on every device;
+- a run that stops waiting for a person — answered, a new turn, stopped —
+  resolves its waiting one for everyone it reached; a deleted conversation
+  resolves all of its own.
+
+Every notification it sends is a row of `notify_log` (its ref, person,
+conversation, whether it waits; kept 30 days), so only what was sent and is
+still live is resolved, once (`xbin.ResolveNotification`; `notify_log.go`).
+On an xbind without the inbox the level and group are ignored, the push
+goes out as before, and a resolve's `ErrNotificationsUnsupported` pauses
+resolving for 10 minutes — nothing fails.
 Recipients come from the run's own access list only — never from a request —
 so an admin's view-as (D64) neither triggers nor receives one, and a
 team-wide role reaches nobody in particular (those people see it under Needs
@@ -179,6 +204,56 @@ starts, or when someone who may talk to it takes it down
 and in Needs you — for everyone). Subagents are not judged (their answer is
 their parent's to read). Feature key `judge` (on by default; off: nothing is
 asked). `judge.go`.
+
+### Telling a person (D347)
+
+`notify_user {title, body?, level?, key?}` tells the person a conversation
+belongs to something on purpose — a result they asked to be told about,
+something a scheduled or triggered check found, a deadline — in their
+notification inbox and, unless it is `quiet`, on their phone. The model
+chooses the words and the level; the tool fixes the rest:
+
+| | |
+|---|---|
+| who | the conversation's owner — a project task's person (who made the task), a schedule's, a watcher's or a trigger's owner; nobody when it belongs to no person (a team-wide legacy one, a tile's): the answer says so |
+| link and group | the conversation (`#c=<root>`, group `c=<root>`); a project coordinator's: its project (`#proj=<id>`, `proj=<id>`) |
+| level | `quiet` (in the inbox, never pushed), `normal` (the default), `important` (acting late would cost them) |
+| key | `a–z 0–9 -`, at most 40: a later call with the same key replaces the notification (`collapseId` `notify:<place>:<key>`; the place is the conversation, or an automation's across its runs); without one, every call is its own |
+| text | plain: title 80 characters, body 400 (cut, and the answer says so) |
+
+Offered to every top-level run of every class — never to a subagent, a
+channel's run or a trigger that answers into a chat (its answer is
+posted there), a hosted conversation, tile mode (xbind's door has its own
+`notify_user`) or the sealed workspace agent (its notices are xbind's
+words); refused if called anyway. A run of a schedule, a watcher or a
+trigger carries one line in its prompt: "Nobody watches this run:
+notify_user is how you tell the person something; your answer is kept under
+Automations either way." A watcher's round that calls it is kept, as with
+`state_changed`.
+
+**Budgets**, this agent's own, on top of xbind's per tile and person
+(`notifyBudgets`, `notify.go`): of the calls that interrupt (`normal` or
+`important`) at most 3 a turn and 6 an hour per place (a conversation, or
+an automation's runs together); of `important` ones at most 2 an hour per
+place and 6 a day per person. Over a budget the call is recorded as
+`quiet` — over an important budget as `normal` — and sent at that level:
+nothing is lost, and the answer names the budget with its numbers. A call
+that wasn't sent costs nothing.
+
+**The answer** says what was actually sent, in its first words: `Sent to
+<person> as <level>.`, `Kept in <person>'s inbox as quiet: not pushed, not
+counted.`, `Sent to <person> as a push…` (an xbind without the inbox) or
+`Not sent: <why>` — then, when the level is lower than asked, why: this
+agent's budget, xbind's budget for it (`limited`), or the person's cap for
+this tile ("their settings hold this agent's notifications to normal").
+The chat's card reads it: its chip is `important → alice`, `quiet → alice`
+or `not sent` (`model/tool-heads.js`, the web page and the native view).
+
+`xbin_call` does not reach xbind's `POST /notify` (`/notify/resolve`) or
+`POST /tile-report`, however the path is spelled: a model would choose
+whom to tell and what opens, past these budgets — and a toast reaches every
+signed-in person. It answers with an error that names `notify_user`.
+Reading the tiles' reports (`GET /tile-report`) still works.
 
 ### Sharing
 
@@ -1015,8 +1090,9 @@ their parent's, and **a schedule the agent creates gets the creating run's**.
 | `harness` | coding agents — Claude Code, Codex, Gemini CLI, OpenCode — in a sandbox (§Coding agents); needs `sandbox` and an egress other than `none` (a coding agent must reach its provider) — or no egress at all where the workspace's LLM connector serves it in the sandbox; `harnesses` narrows which |
 
 The core tools — `memory_set`/`memory_get`/`memory_delete`, `note`, `recall`,
-`message_get`, `finish`, `yield`, `ask_user`, `state_changed`,
-`attach_to_reply` — are in every class.
+`message_get`, `finish`, `yield`, `ask_user`, `notify_user`, `state_changed`,
+`attach_to_reply` — are in every class (`notify_user` at a run's top level,
+outside a chat channel's runs: §Telling a person, D347).
 The Features menu can still switch an optional toolset off, and a run's
 `deny` list still hides tools.
 
@@ -1387,10 +1463,18 @@ goes:
   the schedule becomes `isolated` and says so in `lastStatus`.
 
 A **watcher** schedule re-drives one persistent run with a "check now" nudge;
-a round where the model doesn't call `state_changed` is rolled back, so
-history keeps only the changes. `lastStatus` is how its last run's turn
-ended (`ok`, `done`, `error: …`, `incomplete`). Changing a schedule's
-visibility changes its runs' too.
+a round where the model doesn't call `state_changed` (or `notify_user`) is
+rolled back, so history keeps only the changes. `lastStatus` is how its last
+run's turn ended (`ok`, `done`, `error: …`, `incomplete`). Changing a
+schedule's visibility changes its runs' too.
+
+**Telling the owner.** A run that fails notifies its owner (§Needs you on
+your phone). One that finds what its goal is about tells them with
+`notify_user`, at the level it picks — the run's prompt says nobody watches
+it, and to call it only when the goal's condition is met (§Telling a
+person); one with nothing to tell notifies nobody, and its answer is kept
+here either way. A `conversation`-mode firing answers in its chat, which
+the person sees there.
 
 ### Channels (D86)
 
@@ -1659,6 +1743,7 @@ full), `xbin_call` (reach other granted components; `internal`),
 `web_search`/`web_fetch` (`web`), `schedule`/`unschedule`, `state_changed`
 (watcher), `schedules_list`/`schedule_inspect`/`threads_list`/`thread_inspect`
 (below), `skills_list`/`skill_view`/`skill_manage`, `finish`, `ask_user`,
+`notify_user` (§Telling a person),
 `yield`, the `subagent_*` tools above, the session-file and sandbox tools below,
 plus any bound MCP tool — each as its class allows (**Agent classes**).
 `finish` is worded for who reads its result: a top-level run ends its turn,

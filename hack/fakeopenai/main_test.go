@@ -258,3 +258,25 @@ func TestBuildFixKeyword(t *testing.T) {
 		t.Fatalf("no tile_build: %+v", p)
 	}
 }
+
+// D347: a check tells its person only when its prompt says nobody watches
+// the run; not met, it tells nobody.
+func TestNotifyCheckScript(t *testing.T) {
+	user := func(s string) turn { return turn{Role: "user", Text: s} }
+	tool := func(name, s string) turn { return turn{Role: "tool", Tool: name, Text: s} }
+	unwatched := "…\n\nNobody watches this run: notify_user is how you tell the person something; your answer is kept under Automations either way."
+	p := script([]turn{user("Price watch. notify check: met")}, unwatched)
+	if len(p.Calls) != 1 || p.Calls[0].Name != "notify_user" || p.Calls[0].Args["level"] != "important" || p.Calls[0].Args["key"] != "acme-below-100" {
+		t.Fatalf("met, unwatched: %+v", p)
+	}
+	if p = script([]turn{user("Price watch. notify check: met"), {Role: "assistant"}, tool("notify_user", "Sent to admin as important. Opening it opens this conversation.")},
+		unwatched); p.Text != "Told: Sent to admin as important. Opening it opens this conversation." {
+		t.Fatalf("after the call: %+v", p)
+	}
+	if p = script([]turn{user("Price watch. notify check: met")}, "a chat"); len(p.Calls) != 0 {
+		t.Fatalf("met, watched: %+v", p)
+	}
+	if p = script([]turn{user("Price watch. notify check: not met")}, unwatched); len(p.Calls) != 0 || p.Text != "ACME is at 120: nothing to tell." {
+		t.Fatalf("not met: %+v", p)
+	}
+}

@@ -48,6 +48,7 @@ type View struct {
 func (s *Service) view(j *Job) View {
 	v := View{Job: *j.clone()}
 	v.SkipKey = ""
+	v.Notify = j.notifyMode() // a job from before D347 says always, as it does
 	if c, err := ParseCadence(j.Cadence, j.Timezone, s.loc, s.min); err == nil {
 		v.Every = c.Words()
 	} else {
@@ -120,6 +121,9 @@ func (s *Service) Create(owner, tile string, spec Spec, state, by, in string) (V
 	}
 	if err := spec.check(s.min, s.loc); err != nil {
 		return View{}, err
+	}
+	if spec.Notify == "" {
+		spec.Notify = NotifyFailures // a new job tells its person of failures, and when its agent asks (D347)
 	}
 	s.mu.Lock()
 	n := 0

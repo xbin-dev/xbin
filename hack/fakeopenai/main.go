@@ -30,6 +30,13 @@
 //	steer…       "Got your steer: <text>"
 //	fan out      three background subagent_spawn (slow jobs, 6 s each) → "Started three helpers."
 //	quick        "Quick answer."
+//	notify check: met | notify check: not met
+//	             (D347) a check that tells its person: met — and only when the
+//	             system prompt says nobody watches the run ("notify_user is
+//	             how you tell the person") — notify_user {title "ACME is
+//	             below 100", level important, key acme-below-100} → "Told:
+//	             <its answer's first line>"; not met → "ACME is at 120:
+//	             nothing to tell."
 //	my schedules schedules_list (this conversation's, D111) → "Found: <its first line>"
 //	all my threads
 //	             threads_list scope all — the owner is asked to allow it
@@ -429,6 +436,9 @@ func script(conv []turn, system string) plan {
 			return plan{Calls: []call{{"attach_to_reply", map[string]any{"paths": []string{"note.txt"}, "summary": "Attach the file"}}}}
 		case "attach_to_reply":
 			return plan{Text: "Here is the file."}
+		case "notify_user": // a check that told its person (D347)
+			first, _, _ := strings.Cut(strings.TrimSpace(last.Text), "\n")
+			return plan{Text: "Told: " + first}
 		case "threads_list", "schedules_list", "glob":
 			first, _, _ := strings.Cut(strings.TrimSpace(last.Text), "\n")
 			return plan{Text: "Found: " + first}
@@ -516,6 +526,13 @@ func script(conv []turn, system string) plan {
 		return plan{Text: "Quick answer."}
 	case strings.Contains(lastUser, "huge context"):
 		return plan{Text: "ok: " + lastUser, Prompt: 5_000_000}
+	case strings.Contains(lastUser, "notify check: not met"):
+		return plan{Text: "ACME is at 120: nothing to tell."}
+	case strings.Contains(lastUser, "notify check: met") && strings.Contains(system, "notify_user is how you tell the person"):
+		return plan{Calls: []call{{"notify_user", map[string]any{"title": "ACME is below 100", "body": "It trades at 99.", "level": "important",
+			"key": "acme-below-100", "summary": "Tell the person ACME fell below 100"}}}}
+	case strings.Contains(lastUser, "notify check: met"):
+		return plan{Text: "ACME is at 99, but nothing says nobody is watching: you read it here."}
 	case strings.Contains(lastUser, "my schedules"):
 		return plan{Calls: []call{{"schedules_list", map[string]any{"summary": "List my schedules"}}}}
 	case strings.Contains(lastUser, "all my threads"):
@@ -647,14 +664,15 @@ func chatCompletions(w http.ResponseWriter, r *http.Request) {
 	var conv []turn
 	system, reminder := "", ""
 	for _, m := range req.Messages {
+		if m.Role == "system" { // whole: its rule about the reminder names the tag (the Responses wire's instructions likewise)
+			system += contentText(m.Content)
+			continue
+		}
 		text, rem := cutReminder(contentText(m.Content))
 		if rem != "" {
 			reminder = rem
 		}
 		switch m.Role {
-		case "system":
-			system += text
-			continue
 		case "assistant":
 			for _, c := range m.ToolCalls {
 				names[c.ID] = c.Function.Name

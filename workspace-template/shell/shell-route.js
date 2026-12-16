@@ -122,7 +122,7 @@ function applyRoute(s, r) {
       }
       s._routeTile = r.tile;
       // (a link's session=new is no session: a new one is opened only when the agent's dock asked)
-      s._routeFocus = { path: r.tile, at: r.at, session: r.session === 'new' && !r.fresh ? '' : r.session, draft: r.draft, tries: 0 };
+      s._routeFocus = { path: r.tile, at: r.at, session: r.session === 'new' && !r.fresh ? '' : r.session, draft: r.draft, job: r.job, tries: 0 };
     }
   }
   s._routeMsg = msgs.length ? msgs : null;
@@ -148,6 +148,7 @@ function focusLinked(s) {
   if (f.session) Promise.resolve(fr.open?.(f.session === 'new' ? { session: 'new', draft: f.draft || '' } : { session: f.session })).then((ok) => {
     if (ok === false) { s._routeMsg = [...(s._routeMsg ?? []), f.session === 'new' ? `A new session of ${f.path}’s agent couldn’t be opened.` : `The session in this link isn’t one of yours on ${f.path}, or it has been forgotten.`]; s.requestUpdate(); }
   }, () => { });
+  else if (f.job) fr.open?.({ job: f.job }); // a scheduled job's (agent-jobs/<job>): the window's Scheduled tab, the job open
 }
 
 // the place the page shows now
@@ -167,8 +168,8 @@ export function routeUpdated(s) {
   if (s._routeWant) { const r = s._routeWant; s._routeWant = null; applyRoute(s, r); s.requestUpdate(); return; }
   if (s._routeFocus) { focusLinked(s); return; }
   const cur = current(s), shown = parseRoute(location.search);
-  // (a link's session was a request, taken on landing: it leaves the URL)
-  if (sameRoute(cur, shown) && !shown.session) { s._routeReplace = false; return; }
+  // (a link's session or job was a request, taken on landing: it leaves the URL)
+  if (sameRoute(cur, shown) && !shown.session && !shown.job) { s._routeReplace = false; return; }
   const url = location.pathname + buildRoute(cur, location.search) + location.hash;
   const moved = cur.screen !== shown.screen || cur.tile !== shown.tile;
   try {

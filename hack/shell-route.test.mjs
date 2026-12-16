@@ -6,7 +6,7 @@
 // kept; what a link can't carry (control characters, `..`) is refused.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRoute, buildRoute, sameRoute, validTile, cleanAt, sessionId } from '../workspace-template/shell/route.js';
+import { parseRoute, buildRoute, sameRoute, validTile, cleanAt, sessionId, jobId } from '../workspace-template/shell/route.js';
 
 const places = [
   { screen: '', tile: '', at: '' },
@@ -92,4 +92,18 @@ test('a session in a link (D229): only with a tile, only a session id, never par
   assert.equal(buildRoute({ screen: 's', tile: 'apps/notes', at: '' }, '?tile=apps/notes&session=abc&keep=1'), '?screen=s&tile=apps/notes&keep=1',
     'rewriting the place drops a session the URL carried, and keeps what isn\'t ours');
   assert.ok(sameRoute(parseRoute('?tile=apps/notes&session=abc'), { screen: '', tile: 'apps/notes', at: '' }), 'the same place, with or without it');
+});
+
+test('a scheduled job in a link (D346, D347: a notification\'s agent-jobs/<job>): only with a tile, only a job id, never part of the place', () => {
+  assert.deepEqual(parseRoute('?tile=apps/crm&job=00aa11bb22cc33dd'), { screen: '', tile: 'apps/crm', at: '', job: '00aa11bb22cc33dd' });
+  assert.ok(!('job' in parseRoute('?job=00aa11bb22cc33dd')), 'no tile: no job');
+  for (const bad of ['', 'XYZ', '00aa11bb22cc33dd/../x', 'a b', 'ABCDEF0123456789', '0123']) {
+    assert.ok(!('job' in parseRoute(`?tile=apps/x&job=${encodeURIComponent(bad)}`)), `refused: ${bad}`);
+    assert.equal(jobId(bad), '');
+  }
+  assert.equal(buildRoute({ tile: 'apps/crm', job: '00aa11bb22cc33dd' }), '?tile=apps/crm&job=00aa11bb22cc33dd');
+  assert.equal(buildRoute({ job: '00aa11bb22cc33dd' }), '', 'no tile: nothing to open it on');
+  assert.equal(buildRoute({ screen: 's', tile: 'apps/crm', at: '' }, '?tile=apps/crm&job=00aa11bb22cc33dd&keep=1'), '?screen=s&tile=apps/crm&keep=1',
+    'rewriting the place drops a job the URL carried');
+  assert.ok(sameRoute(parseRoute('?tile=apps/crm&job=00aa11bb22cc33dd'), { screen: '', tile: 'apps/crm', at: '' }), 'the same place, with or without it');
 });

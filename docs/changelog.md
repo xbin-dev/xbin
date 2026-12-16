@@ -234,6 +234,47 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   against the tile's 120-an-hour `/notify` limit); the sealed payload
   gains `id`, `level`, `group` and `badge` after today's fields (older
   apps ignore them).
+- agent template: **`notify_user {title, body?, level?, key?}`** (D347) —
+  the model tells the person a conversation belongs to something on
+  purpose, at `quiet`, `normal` or `important`. It reaches only that
+  person (a task's person, an automation's owner) and opens the
+  conversation (a coordinator's: its project); the model chooses neither.
+  Offered at every top-level run except chat channels, triggers answering
+  into a chat, hosted conversations, tile mode and the workspace agent.
+  Its own budgets (3 a turn; 6 an hour per conversation or automation;
+  important 2 an hour and 6 a day per person) keep a call quiet past them
+  (an important one normal), and the answer says why with the numbers.
+  Runs of schedules, watchers and triggers are told in their prompt how to
+  tell the person; a check whose condition is not met notifies nobody
+  (API.md, "Telling a person"). Its card says what was sent, to whom and
+  at what level (web and native view).
+- agent template: its automatic notifications carry inbox levels and
+  groups — a question, approval, grant or sign-in is `important` and waits
+  in the inbox until answered; "every task is finished" is `quiet` and no
+  longer pushed — and they are taken back: reading the conversation reads
+  them on every device, answering resolves them
+  (`xbin.ResolveNotification`).
+- agent template: `xbin_call` no longer reaches xbind's `POST /notify`,
+  `/notify/resolve` or a write to `/tile-report` (a model would choose
+  whom to tell, past the budgets): use `notify_user`. Reading
+  `GET /tile-report` is unchanged.
+- agent sessions: **`notify_user` for every coding agent** (D343, D347) —
+  xbind's tools gain it for every tile agent session that holds the tile
+  API (all five agents, sub-agents, scheduled runs): the session's own
+  `POST /notify`, to its own person, opening the session
+  (`agent/<session>`), with budgets of its own (3 in ten minutes and 6 an
+  hour per session; important 2 an hour per session and 6 a day per
+  person) ([agent-tools.md](/docs/agent-tools.md#notify_user)).
+- agent jobs: a job's `notify` is `always` (every run's end) or `failures`
+  (a failed, stopped or waiting run, and what its agent tells its person
+  with `notify_user`). New jobs default to `failures`; existing jobs keep
+  `always`. `POST`/`PATCH /agent/jobs` take it; `bx agent jobs add
+  --notify`, `bx agent jobs notify <id> always|failures`; "Notify me" in
+  the job view.
+- shell: a link may name one of the viewer's scheduled jobs,
+  `?tile=<tile>&job=<id>`: it opens the tile's window on Scheduled with
+  that job open (where an `agent-jobs/<id>` notification lands);
+  `<bx-frame>` `open({job})`.
 - web shell: **the notification inbox** (D347) — a bell in the top bar
   (`shell/shell-inbox.js`, xbind's `/vendor/bx-inbox.js`) counts a
   person's unread notifications and wears the needs-you mark while one

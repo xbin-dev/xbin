@@ -25,9 +25,9 @@ Everyone sees their own jobs only: another person's job is 404.
 
 ```
 GET    /agent/jobs                      a person (view-as reads), a terminal's token (its tile); ?tile= narrows. {jobs, on, minEvery, maxPerTile, defaultLimitMinutes, maxLimitMinutes, timezone}
-POST   /agent/jobs                      a person (on or off), a terminal's token (a proposal on its tile). {tile, name, cadence, prompt, timezone?, model?, deployment?, limitMinutes?, state?} → the job
+POST   /agent/jobs                      a person (on or off), a terminal's token (a proposal on its tile). {tile, name, cadence, prompt, timezone?, model?, deployment?, limitMinutes?, notify?, state?} → the job
 GET    /agent/jobs/<id>                 a person, a terminal's token (its tile's). the job, its last runs
-PATCH  /agent/jobs/<id>                 a person's own session alone. {name?, cadence?, timezone?, prompt?, model?, deployment?, limitMinutes?} → the job
+PATCH  /agent/jobs/<id>                 a person's own session alone. {name?, cadence?, timezone?, prompt?, model?, deployment?, limitMinutes?, notify?} → the job
 DELETE /agent/jobs/<id>                 a person, a terminal's token (its tile's). → {removed}; a run under way ends with it
 POST   /agent/jobs/<id>/on              a person's own session alone. {timezone?}: switch on — enable a proposal → the job
 POST   /agent/jobs/<id>/off             a person's own session alone. → the job
@@ -47,6 +47,9 @@ POST   /agent/jobs/<id>/run             a person's own session alone. run now (j
   model?,                   // the model a run's session starts on; absent: the connector's default
   deployment?,              // the tile's deployment a run's session is bound to; absent: the default
   limitMinutes,             // a run's time limit: 1–120, 30 by default
+  notify,                   // when its person is told of a run (D347): "failures" — a failed, stopped or
+                            //   needs-you run, and what its agent tells them (notify_user); a new job's default —
+                            //   or "always", every run's end (a job from before D347 answers "always")
   state,                    // proposed | on | off
   by,                       // person | agent (the door's schedule_propose) | terminal (bx in a terminal)
   proposedIn?,              // the session an agent proposed it in

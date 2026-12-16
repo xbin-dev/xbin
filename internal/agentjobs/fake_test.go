@@ -411,7 +411,7 @@ func (r *rig) advance(d time.Duration) {
 
 func (r *rig) create(owner, tile, name, cadence, prompt string, state string) View {
 	r.t.Helper()
-	v, err := r.s.Create(owner, tile, Spec{Name: name, Cadence: cadence, Prompt: prompt}, state, ByPerson, "")
+	v, err := r.s.Create(owner, tile, Spec{Name: name, Cadence: cadence, Prompt: prompt, Notify: NotifyAlways}, state, ByPerson, "") // every run's end: the behaviour these tests pin
 	if err != nil {
 		r.t.Fatalf("create %s: %v", name, err)
 	}

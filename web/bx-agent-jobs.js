@@ -2,8 +2,10 @@
  * <bx-agent-jobs> — scheduled tile-agent jobs (D346; docs/agent-jobs.md):
  * the person's own jobs, as a dense table — name, cadence in words, next
  * run, the last outcome and its time, a switch, Run now — whose row opens
- * the job: its prompt, cadence, time zone, deployment, time limit and model
- * (changed in place, Save), and its last runs, each with its session. A
+ * the job: its prompt, cadence, time zone, deployment, time limit, model and
+ * when it notifies (D347: failures and its agent's own notify_user — a new
+ * job's default, preselected — or every run's end; changed in place, Save),
+ * and its last runs, each with its session. A
  * proposal (an agent's) shows Proposed with the needs-you mark, and Enable
  * as its one click; a job a run works on wears the working mark.
  *
@@ -26,8 +28,13 @@ import { settingsCssText } from '/vendor/settings-css.js';
 import { jobsApi, outcomeOf, WHO_RUNS, liveClass, when, full, lastOf, openSessionHref, browserZone } from '/vendor/agent-jobs.js';
 import { seenWhile } from '/vendor/inbox-seen.js';
 
-const FIELDS = ['name', 'cadence', 'timezone', 'deployment', 'limitMinutes', 'model', 'prompt'];
-const EMPTY = { name: '', cadence: '0 9 * * 1-5', prompt: '', deployment: '', limitMinutes: 30 };
+const FIELDS = ['name', 'cadence', 'timezone', 'deployment', 'limitMinutes', 'model', 'notify', 'prompt'];
+// a new job tells its person of failures, and when its agent tells them (D347): preselected
+const EMPTY = { name: '', cadence: '0 9 * * 1-5', prompt: '', deployment: '', limitMinutes: 30, notify: 'failures' };
+// when a job's person is told of a run (D347): its value, its words
+const NOTIFY = [['failures', 'Failures, and when its agent tells me'], ['always', 'Every run’s end']];
+// a job's field as the form edits it: what it says, else its default (a job from before D347 tells every run)
+const fieldOf = (j, k) => j[k] ?? (k === 'limitMinutes' ? 30 : k === 'notify' ? 'always' : '');
 
 export class BxAgentJobs extends LitElement {
   static properties = {
@@ -166,8 +173,8 @@ export class BxAgentJobs extends LitElement {
     if (this._open === id) { this._open = ''; this._draft = null; return; }
     const j = this._job(id);
     this._open = id;
-    this._draft = j ? Object.fromEntries(FIELDS.map((k) => [k, j[k] ?? (k === 'limitMinutes' ? 30 : '')])) : null;
-    if (!j) this._load().then(() => { const k = this._job(id); if (k && this._open === id) this._draft = Object.fromEntries(FIELDS.map((f) => [f, k[f] ?? (f === 'limitMinutes' ? 30 : '')])); });
+    this._draft = j ? Object.fromEntries(FIELDS.map((k) => [k, fieldOf(j, k)])) : null;
+    if (!j) this._load().then(() => { const k = this._job(id); if (k && this._open === id) this._draft = Object.fromEntries(FIELDS.map((f) => [f, fieldOf(k, f)])); });
   }
 
   _ask(type, detail) {
@@ -183,7 +190,7 @@ export class BxAgentJobs extends LitElement {
     try {
       const r = await fn();
       this._msg = r.ok ? (ok ? { id, tone: 'ok', text: ok(r.data) } : null) : { id, tone: 'bad', text: r.error };
-      if (r.ok && this._open === id && r.data && r.data.id) this._draft = Object.fromEntries(FIELDS.map((k) => [k, r.data[k] ?? (k === 'limitMinutes' ? 30 : '')]));
+      if (r.ok && this._open === id && r.data && r.data.id) this._draft = Object.fromEntries(FIELDS.map((k) => [k, fieldOf(r.data, k)]));
       return r;
     } finally {
       this._act = '';
@@ -201,7 +208,7 @@ export class BxAgentJobs extends LitElement {
   _save(j) {
     const d = this._draft, patch = {};
     for (const k of FIELDS) {
-      const cur = j[k] ?? (k === 'limitMinutes' ? 30 : '');
+      const cur = fieldOf(j, k);
       const v = k === 'limitMinutes' ? Number(d[k]) || 0 : String(d[k] ?? '');
       if (v !== cur) patch[k] = v;
     }
@@ -217,7 +224,7 @@ export class BxAgentJobs extends LitElement {
 
   _create() {
     const d = this._new;
-    const body = { tile: this.tile, name: d.name, cadence: d.cadence, prompt: d.prompt, limitMinutes: Number(d.limitMinutes) || 30 };
+    const body = { tile: this.tile, name: d.name, cadence: d.cadence, prompt: d.prompt, limitMinutes: Number(d.limitMinutes) || 30, notify: d.notify };
     if (d.deployment) body.deployment = d.deployment;
     return this._do('create:', () => this._api.create(body), (v) => `${v.name}: ${v.every}, next run ${when(v.next)}.`).then((r) => { if (r && r.ok) this._new = null; });
   }
@@ -281,7 +288,7 @@ export class BxAgentJobs extends LitElement {
     const d = this._draft || {}, busy = this._act.endsWith(`:${j.id}`);
     const msg = this._msg && this._msg.id === j.id ? this._msg : null;
     const set = (k) => (e) => { this._draft = { ...this._draft, [k]: e.target.value }; };
-    const changed = this._draft && FIELDS.some((k) => String(this._draft[k] ?? '') !== String(j[k] ?? (k === 'limitMinutes' ? 30 : '')));
+    const changed = this._draft && FIELDS.some((k) => String(this._draft[k] ?? '') !== String(fieldOf(j, k)));
     const runs = [...(j.running ? [j.running] : []), ...(j.runs || [])];
     return html`
       ${j.state === 'proposed' ? html`<div class="note warn bx-needs-you" data-proposal><span>Proposed by xbin Agent${j.proposedIn ? html` in <a class="open" href=${openSessionHref(j.tile, j.proposedIn)} @click=${(e) => this._openSession(e, j.tile, j.proposedIn)}>its session</a>` : nothing}. It runs nothing until you enable it.</span>
@@ -296,6 +303,7 @@ export class BxAgentJobs extends LitElement {
         <label for="jd">Deployment</label><input id="jd" .value=${d.deployment ?? ''} placeholder="the default" @input=${set('deployment')}>
         <label for="jl">Time limit</label><div><input id="jl" class="short" type="number" min="1" max=${v.maxLimitMinutes || 120} .value=${String(d.limitMinutes ?? 30)} @input=${set('limitMinutes')}><span class="words">minutes</span></div>
         <label for="jm">Model</label><input id="jm" .value=${d.model ?? ''} placeholder="the workspace’s default" @input=${set('model')}>
+        <label for="jt">Notify me</label>${this._notifyPick('jt', d.notify ?? 'always', set('notify'))}
         <label for="jp">Prompt</label><textarea id="jp" .value=${d.prompt ?? ''} @input=${set('prompt')}></textarea>
         <div class="acts"><button class="primary" data-save ?disabled=${!changed || busy} @click=${() => this._save(j)}>Save</button>
           <span class="muted">${WHO_RUNS}</span><span class="grow"></span>
@@ -323,10 +331,17 @@ export class BxAgentJobs extends LitElement {
       <label for="np">Prompt</label><textarea id="np" .value=${d.prompt} placeholder="What each run is asked: everything a session with no memory of this needs" @input=${set('prompt')}></textarea>
       <label for="nd">Deployment</label><input id="nd" .value=${d.deployment} placeholder="the default; dev keeps its runs off what people use" @input=${set('deployment')}>
       <label for="nl">Time limit</label><div><input id="nl" class="short" type="number" min="1" max=${v.maxLimitMinutes || 120} .value=${String(d.limitMinutes)} @input=${set('limitMinutes')}><span class="muted"> minutes</span></div>
+      <label for="nt">Notify me</label>${this._notifyPick('nt', d.notify, set('notify'))}
       <div class="who muted">${WHO_RUNS}</div>
       <div class="acts"><button class="primary" data-create ?disabled=${busy || !d.name.trim() || !d.prompt.trim() || !d.cadence.trim()} @click=${() => this._create()}>Create and switch on</button>
         <button data-cancel @click=${() => { this._new = null; }}>Cancel</button></div>
     </div>`;
+  }
+
+  // when its person is told of a run (D347): one compact choice, the job's value (a new job's default) chosen
+  _notifyPick(id, value, onChange) {
+    return html`<div><select id=${id} data-notify .value=${value} @change=${onChange}>${NOTIFY.map(([k, w]) => html`<option value=${k} ?selected=${k === value}>${w}</option>`)}</select>
+      <span class="words">${value === 'always' ? 'one notification a run, however it ended' : 'its agent tells you what it finds; a quiet run tells nobody'}</span></div>`;
   }
 
   // the harness's handle (hack/ui-harness): what it shows, from its state
@@ -336,7 +351,8 @@ export class BxAgentJobs extends LitElement {
       get view() { return s._v; },
       get opened() { return s._open; },
       get message() { return s._msg; },
-      rows: () => ((s._v && s._v.jobs) || []).map((j) => ({ id: j.id, name: j.name, state: j.state, every: j.every, next: j.next || '', live: liveClass(j), last: lastOf(j)?.outcome || '' })),
+      rows: () => ((s._v && s._v.jobs) || []).map((j) => ({ id: j.id, name: j.name, state: j.state, every: j.every, next: j.next || '', live: liveClass(j), last: lastOf(j)?.outcome || '',
+        notify: fieldOf(j, 'notify') })),
       open: (id) => { if (s._open !== id) s._openJob(id); return s.updateComplete; },
       act: (id, what) => { const j = s._job(id); return what === 'run' ? s._runNow(j) : s._switch(j, what === 'on'); },
       reload: () => s._load(),

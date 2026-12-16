@@ -87,6 +87,19 @@ const (
 	ByTerminal = "terminal" // a terminal's token (bx agent jobs add)
 )
 
+// When a job's person is told of a run (Job.Notify, D347).
+const (
+	// NotifyAlways: every run's end — what every job did before D347; a
+	// job whose file names none is this.
+	NotifyAlways = "always"
+	// NotifyFailures: a run that failed or was stopped, one whose agent
+	// asked them something (its end too, which replaces that), and what
+	// its agent tells them itself with the door's notify_user — when the
+	// job's condition is met. A run that finishes quietly tells nobody.
+	// The default of a job made from D347 on.
+	NotifyFailures = "failures"
+)
+
 // The limits (docs/agent-jobs.md).
 const (
 	MaxPerTile    = 8                // jobs a person has on one tile, whatever their state
@@ -121,8 +134,11 @@ type Job struct {
 	Model string `json:"model,omitempty"`
 	// Deployment is the deployment of the tile the run's session is bound
 	// to ("": the one a session of the owner's opens on by default).
-	Deployment string    `json:"deployment,omitempty"`
-	Limit      int       `json:"limitMinutes"` // a run's time limit, minutes
+	Deployment string `json:"deployment,omitempty"`
+	Limit      int    `json:"limitMinutes"` // a run's time limit, minutes
+	// Notify is when the person is told of a run: NotifyAlways or
+	// NotifyFailures ("" in a file from before D347: always — notifyMode).
+	Notify     string    `json:"notify,omitempty"`
 	State      string    `json:"state"`
 	By         string    `json:"by"`                   // ByPerson, ByAgent, ByTerminal
 	ProposedIn string    `json:"proposedIn,omitempty"` // the session an agent proposed it in
@@ -188,6 +204,7 @@ type Spec struct {
 	Model      string `json:"model"`
 	Deployment string `json:"deployment"`
 	Limit      int    `json:"limitMinutes"`
+	Notify     string `json:"notify"` // NotifyAlways | NotifyFailures ("": a new job's default, failures)
 }
 
 // Edit is a change of a job: each present field replaces its value.
@@ -199,6 +216,7 @@ type Edit struct {
 	Model      *string `json:"model"`
 	Deployment *string `json:"deployment"`
 	Limit      *int    `json:"limitMinutes"`
+	Notify     *string `json:"notify"`
 }
 
 // errBad is a refusal of what was sent (400), in a sentence.
@@ -240,6 +258,8 @@ func (s *Spec) check(min time.Duration, loc *time.Location) error {
 		return bad("model %q is no model id", clip(s.Model, 60))
 	case s.Deployment != "" && (len(s.Deployment) > maxDeployment || !deploymentRE.MatchString(s.Deployment)):
 		return bad("deployment %q is no deployment name (lowercase letters, digits and dashes)", clip(s.Deployment, 60))
+	case s.Notify != "" && s.Notify != NotifyAlways && s.Notify != NotifyFailures:
+		return bad("notify is always (every run's end) or failures (failures, and when its agent tells you), not %q", clip(s.Notify, 30))
 	}
 	if s.Limit == 0 {
 		s.Limit = DefaultLimit
@@ -264,6 +284,7 @@ func (e Edit) apply(s *Spec) {
 	set(&s.Prompt, e.Prompt)
 	set(&s.Model, e.Model)
 	set(&s.Deployment, e.Deployment)
+	set(&s.Notify, e.Notify)
 	if e.Limit != nil {
 		s.Limit = *e.Limit
 	}
@@ -271,12 +292,23 @@ func (e Edit) apply(s *Spec) {
 
 // specOf is j's spec.
 func specOf(j *Job) Spec {
-	return Spec{Name: j.Name, Cadence: j.Cadence, Timezone: j.Timezone, Prompt: j.Prompt, Model: j.Model, Deployment: j.Deployment, Limit: j.Limit}
+	return Spec{Name: j.Name, Cadence: j.Cadence, Timezone: j.Timezone, Prompt: j.Prompt, Model: j.Model, Deployment: j.Deployment, Limit: j.Limit,
+		Notify: j.Notify}
 }
 
 // setSpec puts s on j.
 func setSpec(j *Job, s Spec) {
 	j.Name, j.Cadence, j.Timezone, j.Prompt, j.Model, j.Deployment, j.Limit = s.Name, s.Cadence, s.Timezone, s.Prompt, s.Model, s.Deployment, s.Limit
+	j.Notify = s.Notify
+}
+
+// notifyMode is when j's person is told of a run: its setting, or — a job
+// from before D347, which names none — every run's end, as then.
+func (j *Job) notifyMode() string {
+	if j.Notify == "" {
+		return NotifyAlways
+	}
+	return j.Notify
 }
 
 // clip is s at most n bytes, cut at a rune, with … when cut.

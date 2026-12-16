@@ -1116,7 +1116,25 @@ What existing senders and apps see:
   limits and the same answers, which only gain `id` and `level` (and
   `limited` past the tile's row budget, which lowers the row, never the
   push). `xbin.NotifyUserWith` sends today's bytes when the new fields are
-  empty. The agent template's notifications are rows at `normal`.
+  empty. The agent template's notifications carry their levels (what waits
+  for a person is `important`; "every task is finished" is `quiet` and no
+  longer pushed) and its models can notify their person with `notify_user`
+  (agent template API.md §Telling a person); its `xbin_call` no longer
+  reaches `POST /notify` or `POST /tile-report`.
+- **Scheduled jobs (D346) say when they notify.** A job's `notify` is
+  `always` (every run's end, as every job did) or `failures` (a failed,
+  stopped or waiting run, and what its agent tells its person with the
+  door's `notify_user`). **A job that exists keeps `always`** (its file
+  names none); a new one is `failures` unless its maker chooses. A run's
+  prompt ends with a line saying which applies. An xbind before this
+  ignores the field — every run notifies — and its next write of that job
+  drops it, so after an upgrade again the job is `always`: louder, never
+  silent.
+- **Tile agent sessions** are offered one more door tool, `notify_user`
+  ([agent-tools.md](/docs/agent-tools.md#notify_user)): its rows are the
+  tile's (`sender: tile`, kind `tile.notify`) and link the session
+  (`agent/<session>`); an old app opens that link as it opens an agent
+  session's notification.
 - **A muted tile** is a tile capped quiet: its notifications are kept in
   the person's inbox, quiet, and still never pushed (they were dropped);
   being stored, they count against the tile's 120-an-hour call limit

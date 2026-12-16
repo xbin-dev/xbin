@@ -5928,6 +5928,29 @@ here: cut from the old end, never reword.
     someone's inbox; detecting "watching" for the web's Agent tab on the
     server (the tab says what it shows); narrowing who receives a tile's
     status, toast and build events here (a wider, separate decision).
+  - **Agents notify on purpose, as built.** One tool in two places: the
+    agent template's `notify_user` and the door's `notify_user` (D343).
+    The tool fixes who and where — the conversation's or session's own
+    person, and their conversation, project or session — and the model
+    fixes what and how loud; a model never chooses whom to tell. Each has
+    budgets on top of xbind's, and over a budget nothing is lost: the
+    notification goes quiet (an important one normal) and the answer says
+    why with the numbers. The template's automatic notifications get
+    levels by kind and groups, and are taken back on read, answer and
+    delete through a `notify_log` table. The door's notification is the
+    tile's own `POST /notify`, judged once through `ServeAPIAs` as the
+    session's terminal principal; a context mark only the tool can set
+    makes its link and group the session. A scheduled job's `notify` is
+    `always` or `failures`: existing jobs keep `always`, so no workspace
+    goes silent, and new ones default to `failures`. `xbin_call`'s side
+    door to `/notify` and to a write of `/tile-report` is closed. Rejected:
+    a per-turn budget for the door (it knows no turns); door rows as
+    xbind's own (one cap would mute every tile's agents); dropping
+    over-budget calls; `always` for new jobs; `notify_user` in
+    chat-channel runs and hosted conversations (the chat post is the
+    notification). Left open: a session's own token can still call `POST
+    /notify` and `POST /tile-report` directly from its shell, past the
+    door's budgets (xbind's limits apply).
   - **The web inbox, as built.** It is xbind's chrome
     (`/vendor/bx-inbox.js`), hooked by one scaffold sibling
     (`shell/shell-inbox.js`) and served as `/xbin/inbox` for a shell from

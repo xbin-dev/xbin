@@ -20,7 +20,7 @@ const FAMILY = {
   subagent_spawn: 'agent', spawn_subagent: 'agent', workflow_spawn: 'agent', subagent_wait: 'agent',
   subagent_status: 'agent', workflow_status: 'agent', subagent_result: 'agent', workflow_result: 'agent',
   subagent_message: 'agent', subagent_cancel: 'agent', workflow_cancel: 'agent',
-  finish: 'done', ask_user: 'ask', state_changed: 'note',
+  finish: 'done', ask_user: 'ask', state_changed: 'note', notify_user: 'notify',
   // the coding sandbox (D115): commands, its files, moving files in and out
   bash: 'box', bash_output: 'box', bash_kill: 'box', jobs: 'box', read: 'box', write: 'box', edit: 'box', ls: 'box', glob: 'box', grep: 'box',
   sandbox_upload: 'box', sandbox_download: 'box', sandbox_copy: 'box', sandbox_info: 'box', sandbox_create: 'box',
@@ -31,7 +31,7 @@ const FAMILY = {
 // the native view's are native/ui.js FAMILY_ICON). 'other' draws none.
 export const ICON = {
   net: 'network', web: 'globe', file: 'file', code: 'code', mem: 'database', note: 'pencil', skill: 'bolt', time: 'clock',
-  agent: 'agent', done: 'check', ask: 'question', mcp: 'plug', thread: 'chat', box: 'box', other: '', ...ACP_ICON,
+  agent: 'agent', done: 'check', ask: 'question', mcp: 'plug', thread: 'chat', box: 'box', notify: 'bell', other: '', ...ACP_ICON,
 };
 
 export function family(name) {
@@ -102,6 +102,7 @@ function reading(name, a) {
     case 'yield': return `Sleep ${a.seconds ?? '?'}s`;
     case 'finish': return 'Finish';
     case 'ask_user': return `Ask: ${one(a.question, 80)}`;
+    case 'notify_user': return `Notify${a.level && a.level !== 'normal' ? ` (${a.level})` : ''}: ${one(a.title, 80)}`;
     case 'subagent_spawn': case 'spawn_subagent': case 'workflow_spawn':
       return one(a.label || a.task, 80) || 'Start a subagent';
     case 'subagent_wait': return `Wait for ${ids(a.ids)}${a.mode === 'any' ? ' (first)' : ''}`;
@@ -173,8 +174,10 @@ export function subline(name, rawArgs, said = undefined) {
 // that went on as a job across a restart, how many matches, entries or
 // files, a size. {text, tone: ok | bad | run | ''} or null (none to say, or
 // not a sandbox call). A harness call's is read from its tool row's acp.
+// notify_user's: what was sent, to whom, at what level (notifyOutcome).
 export function outcome(name, content, acp = null) {
   if (isAcp(name)) return acpOutcome(name, content, acp);
+  if (name === 'notify_user') return notifyOutcome(content);
   if (FAMILY[name] !== 'box') return null;
   const c = String(content ?? '');
   const st = resultState(c);
@@ -238,6 +241,23 @@ export function outcome(name, content, acp = null) {
     }
   }
   return paren(first);
+}
+
+// notifyOutcome reads notify_user's answer's first words (_backend/notify.go
+// notifyAnswer): "Sent to <person> as <level>." / "Kept in <person>'s inbox
+// as quiet…" / "Sent to <person> as a push…" (an xbind with no inbox) /
+// "Not sent: <why>".
+function notifyOutcome(content) {
+  const c = String(content ?? '');
+  if (resultState(c) !== 'done') return null;
+  let m = /^Sent to (\S+) as (quiet|normal|important)\./.exec(c);
+  if (m) return { text: `${m[2]} → ${m[1]}`, tone: /\. You asked /.test(c) ? '' : 'ok' };
+  m = /^Kept in (\S+)'s inbox as quiet/.exec(c);
+  if (m) return { text: `quiet → ${m[1]}`, tone: '' };
+  m = /^Sent to (\S+) as a push/.exec(c);
+  if (m) return { text: `push → ${m[1]}`, tone: 'ok' };
+  if (/^Not sent: /.test(c)) return { text: 'not sent', tone: 'bad' };
+  return null;
 }
 
 // browserOutcome reads browser_check's headline (_backend/browser_check.go
