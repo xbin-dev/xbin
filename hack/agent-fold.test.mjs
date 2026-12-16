@@ -12,13 +12,16 @@ import { changeSet } from '../web/chat/tools.js';
 
 // bx-agent's _blocks() before D124, verbatim but for `this._events` — and what
 // the fold keeps since for the chat kit (D224): a call's change set on its
-// record too, a question's mode and url
+// record too, a question's mode and url; and for sub-agents (D345): who sent a
+// message (from) and the sub-agent it is about (child), such a message never
+// merged, and the subagent events on their spawn call or a card of their own
 function refFold(events) {
   const blocks = [];
   const tools = new Map();
   const byId = new Map();
   const perms = new Map();
   const asks = new Map();
+  const subs = new Map();
   let plan = null, cur = null, turn = 0;
   for (const e of events) {
     const d = e.data || {};
@@ -35,8 +38,8 @@ function refFold(events) {
           else { c = { kind: 'thought', text: d.text || '', t0: e.ts || 0, t1: e.ts || 0, done: false }; list.push(c); }
         } else {
           const role = d.role || 'agent';
-          if (c && c.kind === 'msg' && c.role === role && c.mid === (d.messageId || '') && !c.files && !d.attachments) c.text += d.text || '';
-          else { c = { kind: 'msg', role, mid: d.messageId || '', text: d.text || '', files: d.attachments }; list.push(c); }
+          if (c && c.kind === 'msg' && c.role === role && c.mid === (d.messageId || '') && !c.files && !d.attachments && (c.from || '') === (d.from || '') && !c.child && !d.child) c.text += d.text || '';
+          else { c = { kind: 'msg', role, mid: d.messageId || '', text: d.text || '', files: d.attachments, ...(d.from ? { from: String(d.from) } : {}), ...(d.child ? { child: String(d.child) } : {}) }; list.push(c); }
         }
         if (into) into.cur = c; else cur = c;
         break;
@@ -95,6 +98,15 @@ function refFold(events) {
         blocks.push({ kind: 'turn', turn: d.turn, stopReason: d.stopReason, usage: d.usage, error: d.error });
         break;
       case 'gap': cur = null; blocks.push({ kind: 'gap' }); break;
+      case 'subagent': { // D345: onto its agent_spawn call, else a card of its own where its first event is
+        const t = d.toolCallId ? byId.get(d.toolCallId) : null;
+        if (t) { t.sub = { ...(t.sub || {}), ...d }; break; }
+        const b = subs.get(d.id);
+        if (b) { b.d = { ...b.d, ...d }; break; }
+        const nb = { kind: 'sub', d };
+        subs.set(d.id, nb); blocks.push(nb);
+        break;
+      }
     }
   }
   return blocks;
