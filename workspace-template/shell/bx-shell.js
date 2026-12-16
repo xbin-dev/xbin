@@ -38,6 +38,8 @@
  * across their tabs and devices: shell-appearance.js. **Settings** (D341):
  * the top bar's chip opens xbind's settings window with the shell's own
  * sections in it (the small menu on an older xbind): shell-settings.js.
+ * **Notifications** (D347): the top bar's bell — xbind's inbox, its panel
+ * and its popups (nothing on an older xbind): shell-inbox.js.
  */
 import { LitElement, html, nothing, repeat } from 'lit';
 import { appearance } from '/vendor/bx-theme.js';

@@ -1589,6 +1589,21 @@ widths); the passes that opened the old menu (`gridScale`, `layoutSync`,
 `grantDismiss`, `deviceTheme`, `partitionsEntry`, `devices`, `appHelp`,
 `firstRun`, `screens`) go through the window, and `pairing` and most of
 `devices` through the devices panel as a modal (`openDevices`).
+`inbox` (D347) drives the notification inbox against the real routes —
+a tile's own page notifies its person (`POST /api/xbin/notify` from the
+frame) — through the shell's `testApi()` (`inboxChip`, `inboxOpen`,
+`openInbox(open)`, `inbox()`, `inboxPopups()`: the panel's and the
+popups' own `testApi()`) and piercing locators (`bx-shell bx-inbox …`):
+the chip's count and popups, a row opened landing on its place, a second
+browser reading what the first shows, dismiss, History, Restore, Undo,
+levels, filters, the keyboard, Settings › Notifications, the Agent tab
+reading its session's row (the scripted agent: unisolated), `/xbin/inbox`,
+a phone, and an older xbind (the module, then the routes, routed to a
+404); it ends its agent session and drops the window's saved state, which
+a phone would draw over the next pass. `INBOX_SHOTS=<dir>` writes the
+review set (faked lists by route: empty, one row, a hundred, sticky
+popups, history, settings; 1440 and 2560 × 1440 at 1.5×, 390; both
+themes).
 `harnessAdmin` (D340) drives Workspace → Coding agents through every
 state on the backend's own example answers of `GET /agent/harnesses`
 (`hack/ui-harness/fixtures/harnesses/*.json`, written by

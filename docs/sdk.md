@@ -1031,6 +1031,13 @@ err = xbin.ResolveNotification(ctx, u, "approval-17", xbin.NotificationRead)
 - **The person decides.** They can cap your tile at normal, quiet (a muted
   tile: kept in the inbox, never pushed) or off (nothing kept: `res.ID` is
   ""), and dismiss what you send.
+- **In the web shell** it is counted on the bell in the top bar (normal
+  and important); a normal one pops up for a few seconds unless the person
+  has your tile in front, an important one stays until they open or
+  dismiss it, a quiet one raises nothing; opening it lands on your tile at
+  `Link` (docs/elements.md §The notification inbox). When the person sees
+  the thing in your tile, `ResolveNotification(…, NotificationRead)` reads
+  it there and on their phone, and its popup closes.
 - **Pushes are best-effort.** Nothing is pushed when the workspace has push
   off, the person registered no device for it, muted your tile, or has had
   too many notifications from tiles this hour (240 deliveries — one per
