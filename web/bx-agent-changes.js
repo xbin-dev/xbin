@@ -582,7 +582,7 @@ export class BxAgentChanges extends LitElement {
         ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
       </div>
       ${this._note !== null ? noteBox({ id: 'note', text: this._note, set: (t) => { this._note = t; }, close: () => { this._note = null; }, send: (e, note) => this._reject(e, note), label: NOTE.reject, busy: this._busy }) : nothing}
-      <div class="foot"><span class="fw small muted" aria-live="polite">${others.length ? w.footer : ''}</span>
+      <div class="foot"><span class="fw"></span>
         <button data-ask-changes aria-expanded=${this._note !== null ? 'true' : 'false'} ?disabled=${this._busy}
           @click=${async () => { this._note = this._note === null ? '' : null; await this.updateComplete; if (this._note !== null) this.renderRoot.querySelector('textarea[data-note]')?.focus(); }}>${NOTE.ask}</button>
         ${ticked.length && !this.stopped ? html`<button data-apply data-apply-others aria-disabled=${this._armed && !this._busy ? 'false' : 'true'} @click=${(e) => this._apply(e)}>${DANGER.others(ticked.length)}</button>` : nothing}

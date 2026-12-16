@@ -96,6 +96,7 @@ function register(P) {
   P.turnHold = require('./passes/turnhold').turnHold; // D344: held while an agent works — the status bar's "Reload held" chip with the count of changed files while the scripted agent saves, Reload now building the tile (the chip goes, the agent works on), the chip gone after the turn; the setting's row in Workspace → Coding agents, off and back on
   P.mobileScreens = require('./passes/mobilescreens').mobileScreens; // D348: the app's mobile screens in the layout pref and orgMobile — no tab, no folder row (the Mobile screens group lists them), kept on save, a web Home seeded beside a layout of them alone
   P.mobileEditor = require('./passes/mobileeditor').mobileEditor; // D348: the mobile screen editor — the sidebar group, name and emoji, the shell's picker, live and default cards, a tap in a live card, reorder and resize by pointer and keyboard, the iPad width, Mobile copy, a second context, an org screen's draft and publish, reload, /xbin/mobile without the shell
+  P.agentDanger = require('./passes/agentdanger').agentDanger; // D353: a plan's line that deletes or disables a tile — the danger frame (border, hazard bands), the headline, xbind's facts, never ticked, the path typed, the red button on the line and out of the Tab order until it matches, Decline the default and Enter's, a moved preview asked again, the results saying where it is restored, a disable through the step-up, the Needs-you row, docked widths, reduced motion; 1440×900, 2560×1440 at 1.5× and 390 px (faked; both themes)
 }
 
 module.exports = { register };

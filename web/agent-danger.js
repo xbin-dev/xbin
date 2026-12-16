@@ -28,6 +28,7 @@ const BAND = 14; // how many times a band says DANGER: wider than any dock or sc
 export const dangerCss = css`
   .dlg.danger { border: 3px solid var(--bx-danger, #FF7A7A); }
   @media (max-width: 640px) { .dlg.danger { border-width: 3px; } }
+  :host([docked]) .dlg.danger { border-width: 3px; } /* (docked, the review has a top rule only: this one is framed all round) */
   .hazard { flex: none; display: flex; gap: 0; overflow: hidden; white-space: nowrap; height: 26px; align-items: center; user-select: none;
     background: repeating-linear-gradient(-45deg, var(--bx-danger, #FF7A7A) 0 10px, var(--bx-hazard-dark, #1C0D10) 10px 20px); }
   .hazard > span { flex: none; margin: 0 14px; padding: 2px 8px; background: var(--bx-hazard-dark, #1C0D10); color: var(--bx-hazard-ink, #FF9A9A);
@@ -52,7 +53,7 @@ export const dangerCss = css`
   .dcard .confirm button.go:hover:not(:disabled) { background: var(--bx-danger, #FF7A7A); filter: brightness(1.08); }
   .dcard .confirm button.go:disabled { background: none; color: var(--bx-danger, #FF7A7A); opacity: .6; }
   .others-h { margin-top: 4px; }
-  .foot .decline { order: 9; }
+  .foot .decline { order: 9; margin-left: auto; } /* the foot's end, where Apply stands — on its own line too, when the foot wraps */
   @media (prefers-reduced-motion: reduce) { .hazard, .dcard, .dlg.danger { animation: none; transition: none; } }
 `;
 
@@ -85,7 +86,7 @@ export function card(it, o) {
     ${it.blocked ? html`<div class="banner warn" data-blocked><bx-icon name="lock"></bx-icon><span><b>Can't be applied.</b> ${it.blocked}</span></div>` : nothing}
     ${(it.effects || []).length ? html`<h3>${DANGER.facts}</h3><ul class="facts small" data-facts>${it.effects.map((f) => html`<li>${f}</li>`)}</ul>` : nothing}
     ${ba ? html`<div class="parts small" data-ba><span><span class="muted">Now</span> ${it.beforeText || '—'}</span><span><span class="muted">After</span> ${it.afterText || '—'}</span></div>` : nothing}
-    ${it.blocked ? nothing : html`<p class="small stays" data-stays>${DANGER.stays(it)}</p>`}
+    ${it.blocked || (it.effects || []).length ? nothing : html`<p class="small stays" data-stays>${DANGER.stays(it)}</p>`}
     ${o.result ? html`<div class="small" data-result=${it.result || ''}><span class="res ${o.result.tone}">${o.result.word}</span> ${o.result.text || ''}</div>` : nothing}
     ${it.why ? html`<div class="quote"><span class="ql">${DANGER.reason}</span>${hiddenLine(it.why)}<span class="qt">${shown(it.why)}</span></div>` : nothing}
     ${o.review && !it.blocked ? html`<div class="confirm">
