@@ -10,12 +10,14 @@ import (
 // agent sessions are offered it, whether terminals get XBIN_LLM_URL and
 // XBIN_LLM_KEY, and whether they also get the OPENAI_* pair. (Who then
 // serves an agent session — the connector or the person's own sign-in — is
-// the agents policy's: bx org agents.)
+// the agents policy's: bx org agents.) keep=off stops keeping agent
+// sessions' model requests for their people's Diagnose context (D354).
 
 type llmSessions struct {
 	Agents    bool `json:"agents"`
 	Terminals bool `json:"terminals"`
 	OpenAIEnv bool `json:"openaiEnv"`
+	Keep      bool `json:"keep"`
 }
 
 func onOff(b bool) string {
@@ -32,6 +34,7 @@ func printLLMSessions(s *llmSessions, lock func(path string) string) {
 	fmt.Printf("  coding agents: the connector is %s for agent sessions%s (who serves one: bx org agents)\n", onOff(s.Agents), lock("sessions.agents"))
 	fmt.Printf("  terminals: XBIN_LLM_URL and XBIN_LLM_KEY %s%s; OPENAI_BASE_URL and OPENAI_API_KEY %s%s\n",
 		onOff(s.Terminals), lock("sessions.terminals"), onOff(s.OpenAIEnv), lock("sessions.openaiEnv"))
+	fmt.Printf("  model requests of agent sessions kept for their people (Diagnose context): %s%s\n", onOff(s.Keep), lock("sessions.keep"))
 }
 
 // llmSessionsCmd changes the switches named as key=value; with none it
@@ -44,11 +47,11 @@ func llmSessionsCmd(args []string, usage error) error {
 			return usage
 		}
 		switch k {
-		case "agents", "terminals", "openai-env":
+		case "agents", "terminals", "openai-env", "keep":
 			if v != "on" && v != "off" {
 				return fmt.Errorf("%s: on or off", k)
 			}
-			name := map[string]string{"agents": "agents", "terminals": "terminals", "openai-env": "openaiEnv"}[k]
+			name := map[string]string{"agents": "agents", "terminals": "terminals", "openai-env": "openaiEnv", "keep": "keep"}[k]
 			body[name] = v == "on"
 		default:
 			return usage

@@ -193,7 +193,9 @@ answers one shape:
 - **Refusals** answer a `TraceError`: on HTTP with the status of its code
   (`bad_request` 400, `forbidden` 403, `not_found` 404, `gone` 410,
   `too_large` 413, `unsupported` 501 — a read this source does not serve,
-  such as `body` of a trajectory known only from its event log); over ACP
+  such as `body` of a trajectory known only from its event log —,
+  `unavailable` 503 — a source that can't serve now: a coding agent's
+  capture while the workspace's vault is sealed); over ACP
   as a JSON-RPC error whose `data` is the `TraceError` (code -32602 for
   `bad_request`, -32000 otherwise).
 
@@ -1439,7 +1441,7 @@ A refused read.
 | `PhaseKind` | `explore` `implement` `verify` `detour` `stuck` `recover` `wait` | what a phase of an overview was |
 | `PhaseEdgeKind` | `then` `detour` `retry` `returns` | how one phase led to another |
 | `EdgeKind` | `contains` `replaced` `summarised` `masked` `answers` `produced` `spawned` `delivered` `next` `retries` `cites` | a relation between nodes (Edge, EDGES) |
-| `ErrCode` | `bad_request` `not_found` `forbidden` `gone` `too_large` `unsupported` | why a read was refused |
+| `ErrCode` | `bad_request` `not_found` `forbidden` `gone` `too_large` `unsupported` `unavailable` | why a read was refused; `unavailable`: the source cannot serve it now (the workspace vault is sealed), ask again later |
 <!-- /generated:enums -->
 
 ## Transports
@@ -1477,12 +1479,59 @@ with D354* — none is mounted yet.
   through the sealed binary started read-only in the session's sandbox);
   for a coding agent through the workspace's LLM connector, the capture
   kept with the session's history; for any other, the event log alone.
+  A connector capture is narrower still: its session's own person, signed
+  in as themselves — not the creator's terminal or agent token, not an
+  admin, not view-as ([The connector's capture](#the-connectors-capture)).
 - **ACP**, between xbind and xbin Agent's process: the methods
   `_xbin/trace/<read>`, client to agent, params the read's request object
   plus `sessionId`, result its answer. An agent that serves them says so in
   its `initialize` result: `_meta.trace: {"v": 1}` beside
   `_meta.steering`; one that does not answers "method not found". No frame
   passes `limits.answer`.
+
+### The connector's capture
+
+What xbind serves for a coding agent whose model calls went through the
+workspace's LLM connector, from what the connector kept of the session
+([llm.md](/docs/llm.md#what-is-kept-of-an-agent-sessions-calls): sealed,
+its person's alone, deleted with the session) — the `connector` column:
+
+- **`head`**: `source` `connector`, `kind` `session` while it runs
+  (`caps.watch`) and `history` once it ended; `runs` none; `sessions` the
+  sub-agent sessions it started; `window` null. `caps.findings` and
+  `caps.analyse` are false: `findings`, `analyses`, `analyse` and
+  `analysis` answer `unsupported` — the kit runs the detectors in the
+  browser. `notes`: `calls.missing` when calls were not kept (the vault was
+  sealed when they were made, capture fell behind), `cap.evicted` once the
+  capture passed its cap.
+- **`calls`, `call`**: one call per body the connector sent on — a probe of
+  an upstream's own Responses API that came back "no such route" and its
+  translation are two calls, the second's `retryOf` the first; each try of
+  a held call is an `attempt`. `purpose` `harness`, `via` `connector`,
+  `step` ''; `request` is the client's bytes as they arrived and
+  `upstream` the bytes sent on (null when they were the same), both
+  exact, split into whole-message parts (each item of `messages`, `input`
+  and `tools`, and `instructions`; the rest literal entries), their kinds
+  inferred from the message (`harness.system` a system or developer
+  message and the instructions, `harness.tools` a tool's definition,
+  `msg.user`, `msg.assistant`, `msg.calls`, `msg.tool`,
+  `reasoning.opaque`, `harness.item`). `response.msg` is ''; its `part`
+  and `reasoning` are the answer's text and reasoning as parts of `enc`
+  `text`. A call that was numbered and not kept answers with `status`
+  `error`, its `error` saying why, and a request of `truth` `unknown`; one
+  whose parts the cap dropped, `truth` `unknown` and the drift
+  `cap.evicted` — its `body` is `gone`.
+- **`steps`**: what the capture itself knows, `truth` `exact`: a `msg`
+  of the person's for each message of theirs as it first reached the
+  model, a `msg` of the assistant's for an answer's text, a `tool` for each
+  tool call an answer asked for (its `result` the message that answered
+  it, its `status` `completed` once one did, else `pending`), an `error`
+  for a call that failed, a `spawn` for a sub-agent session begun. What
+  only the event log has — approvals, questions, turns, plans — and a
+  harness's compactions, inferred from a request that shrank, are the
+  kit's to merge (`fromAcpLog`, the tool call's id joining them).
+- **Refusals**: `unavailable` (503) while the vault is sealed — nothing
+  kept can be read then; `gone` once it was deleted.
 
 ## Fixtures
 

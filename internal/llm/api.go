@@ -258,7 +258,7 @@ func (s *Service) apiConfig(w http.ResponseWriter, r *http.Request) {
 
 // apiPutConfig — PUT /llm/config {enabled?, people?, defaults?: {model?,
 // roles?: {<role>: model | ""}}, aliases?: {<alias>: target | ""},
-// sessions?: {agents?, terminals?, openaiEnv?}}: only what is named
+// sessions?: {agents?, terminals?, openaiEnv?, keep?}}: only what is named
 // changes; "" removes a role, an alias or the default.
 func (s *Service) apiPutConfig(w http.ResponseWriter, r *http.Request) {
 	if !s.admin(w, r) {
@@ -277,7 +277,7 @@ func (s *Service) apiPutConfig(w http.ResponseWriter, r *http.Request) {
 		Sessions      *sessionsBody     `json:"sessions"`
 	}
 	if err := decode(r, &body); err != nil {
-		server.WriteError(w, http.StatusBadRequest, "need {enabled?, people?: admins|everyone|nobody, defaults?: {model?, roles?: {<role>: <model>}}, aliases?: {<alias>: <model>}, concurrency?, rateLimitHold?, sessions?: {agents?, terminals?, openaiEnv?}}", docs)
+		server.WriteError(w, http.StatusBadRequest, "need {enabled?, people?: admins|everyone|nobody, defaults?: {model?, roles?: {<role>: <model>}}, aliases?: {<alias>: <model>}, concurrency?, rateLimitHold?, sessions?: {agents?, terminals?, openaiEnv?, keep?}}", docs)
 		return
 	}
 	err := s.change(r, func(next *Settings, snap *snapshot) error {

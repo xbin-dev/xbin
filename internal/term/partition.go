@@ -428,6 +428,9 @@ func (m *Manager) WipePartitionKey(tile, pkey string, dry bool) (PartitionTileWi
 		}
 	}
 	for _, d := range hists {
+		if !dry {
+			m.traceRemoveDir(d) // what its sessions sent their models goes with their history (llmtrace.go, D354)
+		}
 		if fi, err := os.Lstat(d); err != nil || !fi.IsDir() {
 			continue
 		}
@@ -492,6 +495,9 @@ func (m *Manager) WipePartitionTile(tile string, dry bool) (PartitionTileWipe, e
 	}
 	for _, e := range people {
 		dir := filepath.Join(parts, e.Name(), tk)
+		if !dry {
+			m.traceRemoveDir(dir) // (llmtrace.go, D354)
+		}
 		if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
 			continue
 		}
