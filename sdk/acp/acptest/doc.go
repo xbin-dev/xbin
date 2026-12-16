@@ -14,9 +14,12 @@
 //	            mcpServers): it starts it as an agent starts a stdio server
 //	            (the command and args, exactly its env — none, as Codex),
 //	            sends initialize (2025-06-18), notifications/initialized and
-//	            tools/list, and tools/call with <json> when a tool is named;
+//	            tools/list, and tools/call with <json> when a tool is named —
+//	            a tool call of its own then (title mcp__<server>__<tool>,
+//	            rawInput <json>, completed or failed with the answer);
 //	            a chunk a server: "mcp <name>: server=<its name> protocol=<rev>
-//	            tools=<a,b> instructions=<n> | <tool>: [error ]<text>" ("mcp:
+//	            tools=<a,b> instructions=<n> | <tool>: [error ]<text>" (the
+//	            text at most 1,200 bytes; "mcp:
 //	            no servers" when it has none)
 //	fakeacp-steps: <cmd> ||| <cmd> …  (anywhere in the prompt; the rest of
 //	            that line) a coding agent's work in an asking mode: for each
