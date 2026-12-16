@@ -111,6 +111,8 @@ type turnState struct {
 	// sbx collects what the step's sandbox tools changed in the bindings
 	// (sandbox_create.go); execTools applies it to cfg after each batch.
 	sbx *sbxTurn
+	// overflowRetried: the turn compacted once on a context overflow (tile_llm.go).
+	overflowRetried bool
 }
 
 // --- the pass ------------------------------------------------------------------
@@ -489,6 +491,10 @@ func (e *Engine) turn(a *actor, run *Run, v *verdict) {
 				}
 				others(t)
 				for _, tc := range p.ToolCalls {
+					if why := rejectedCall(approval.Body, tc.ID); why != "" { // rejected alone (tile_perm.go)
+						e.settleCall(t, ts, tc, why)
+						continue
+					}
 					_, _ = t.setToolPlaceholder(run.ID, tc.ID, toolRunning)
 				}
 				note := "tool call(s) approved"
@@ -514,7 +520,7 @@ func (e *Engine) turn(a *actor, run *Run, v *verdict) {
 			if err != nil {
 				return
 			}
-			approved = p.ToolCalls
+			approved = keptCalls(p.ToolCalls, approval.Body)
 			if p.Grant != "" {
 				grantCtx = withGrantAsked(withGrantOnce(ctx, p.Grant), p.Grant, p.GrantAsk)
 			}
@@ -707,6 +713,9 @@ func (e *Engine) modelStep(ctx context.Context, ts *turnState) (LLMReply, bool) 
 		}
 		wait, again := turnRetry(err, try, time.Since(failedAt))
 		if !again || ctx.Err() != nil {
+			if e.tileOverflowRetry(ctx, ts, err) { // a tile agent: compact once and call again (tile_llm.go)
+				return e.modelStep(ctx, ts)
+			}
 			e.failTurn(ctx, ts, llmStopWords(err, try+1))
 			return LLMReply{}, false
 		}
