@@ -43,6 +43,12 @@ enum SessionsTool: String, CaseIterable, Identifiable {
     var available: Bool { true }
 }
 
+/// The sessions screen's own words.
+enum SessionsWords {
+    /// On a tab whose session, or a sub-agent of it, waits for the person (D345).
+    static let needsYou = "needs you"
+}
+
 /// What the sessions screen shows under its tab strip.
 enum SessionsPane: Equatable {
     case launcher
@@ -80,6 +86,8 @@ final class TileWorkspaceModel: SessionTabHost {
     let code: CodeToolModel
     let logs: LogsToolModel
     let prs: ProposalsModel
+    /// Its saves held while a coding agent works on it (D344): the bar under the tabs.
+    let hold: TileHoldModel
     /// The tab last in front: its session's target is the Dev API tag.
     private(set) var lastTab: String?
 
@@ -98,6 +106,7 @@ final class TileWorkspaceModel: SessionTabHost {
         code = CodeToolModel(workspace: workspace, tile: tile)
         logs = LogsToolModel(workspace: workspace, tile: tile)
         prs = ProposalsModel(workspace: workspace, tile: tile)
+        hold = TileHoldModel(tile: tile, workspace: workspace)
         tabs.sync(workspace.sessions, cwd: tile)
         apply(focus)
     }
@@ -114,21 +123,24 @@ final class TileWorkspaceModel: SessionTabHost {
         case .first: if pane == .launcher { apply(focus) }
         case .launcher, .deployments, .prs: break
         }
-        async let p: [AgentProvider] = (try? await workspace.agents.providers()) ?? []
+        // what may start here, the rest with why not, the default marked (D229, D342)
+        async let p: [AgentProvider] = (try? await workspace.agents.providers(cwd: tile, all: true)) ?? []
         async let h: [HistoryEntry] = (try? await workspace.agents.history(cwd: tile)) ?? []
         async let e: TermEnvState? = loadEnv()
         async let v: Bool = loadVMPref()
         async let d: Void = deploy.load()
         async let r: Void = prs.load()
         async let sp: AgentStartPrefs? = workspace.agents.prefs()
+        async let hl: Void = hold.load()
         (providers, history, env, vmPref, _, _) = await (p, h, e, v, d, r)
         startPrefs = await sp
+        await hl
     }
 
     /// The offer again (a change in Settings → Coding agents, D340): the
     /// providers, with what the person hid, and their preferences.
     func reloadOffer() async {
-        async let p: [AgentProvider]? = try? await workspace.agents.providers()
+        async let p: [AgentProvider]? = try? await workspace.agents.providers(cwd: tile, all: true)
         async let sp: AgentStartPrefs? = workspace.agents.prefs()
         if let list = await p { providers = list }
         startPrefs = await sp
@@ -247,6 +259,17 @@ final class TileWorkspaceModel: SessionTabHost {
         if titles[key] != title { titles[key] = title }
     }
 
+    /// Another session of the tile in front (a sub-agent's card, D345): its
+    /// tab, opened here when it has none.
+    func showSession(_ id: String) -> Bool {
+        guard let row = workspace.sessions.first(where: { $0.id == id }), row.cwd == tile else { return false }
+        select(tabs.open(session: id, kind: row.kind == .agent ? .agent : .shell, provider: row.provider, name: row.name))
+        return true
+    }
+
+    /// What a tab says waits for the person (D345): its session, or a sub-agent of it.
+    func needs(_ t: SessionTab) -> NestedNeeds? { tabs.needs(t.key, workspace.sessions) }
+
     func label(_ t: SessionTab) -> String {
         t.label { id in self.providers.first { $0.id == id }?.name }
     }
@@ -273,12 +296,14 @@ final class TileWorkspaceModel: SessionTabHost {
 
     var launcher: TileLauncher {
         // what the launcher offers: the ones the person didn't hide, their default first
+        // (the row xbind marks default first, D342; the ones that can't start here said with xbind's reason)
         TileLauncher(tile: tile, providers: AgentOffer.offered(providers, savedDefault: startPrefs?.harness ?? "").map { ($0.id, $0.name) },
                      history: history.filter { $0.cwd.isEmpty || $0.cwd == tile }.map {
                          TileLauncher.Past(id: $0.id, provider: $0.provider, name: $0.name, preview: $0.preview, turns: $0.turns,
-                                           ended: $0.ended, loadable: $0.loadable)
+                                           ended: $0.ended, loadable: $0.loadable, parent: $0.parent)
                      },
-                     vmStatus: env?.vm, vmPref: vmPref, target: deploy.launcherInfo?.subtitle ?? "")
+                     vmStatus: env?.vm, vmPref: vmPref, target: deploy.launcherInfo?.subtitle ?? "",
+                     notOffered: AgentOffer.notOffered(providers).map(AgentOffer.notOfferedLine))
     }
 
     /// Bash: a tab whose terminal opens the session.
@@ -388,6 +413,7 @@ struct TileWorkspaceScreen: View {
             await withTaskGroup(of: Void.self) { g in
                 g.addTask { await m.deploy.follow() }
                 g.addTask { await m.prs.follow() }
+                g.addTask { await m.hold.follow() }
             }
         }
     }
@@ -405,6 +431,8 @@ private struct TileWorkspaceBody: View {
         VStack(spacing: 0) {
             SessionStrip(model: model, renaming: $renaming, newName: $newName)
             Divider()
+            // the tile's saves wait for a coding agent's turn (D344): the web window's status bar chip
+            TileHoldBar(model: model.hold)
             ZStack {
                 ForEach(model.tabs.tabs.filter { model.mounted.contains($0.key) }) { t in
                     let front = model.pane == .tab(t.key)
@@ -546,16 +574,22 @@ private struct SessionStrip: View {
     private func chip(_ t: SessionTab) -> some View {
         let front = model.pane == .tab(t.key)
         let label = model.label(t)
+        let sub = !t.parent.isEmpty
+        let needs = model.needs(t)
         return Button {
             model.select(t.key)
         } label: {
             // A tab says what it is with its part tab (green a terminal,
             // magenta an agent session, product-ui 3); the one in front sits
-            // on the selection colour with the accent's rule under it.
+            // on the selection colour with the accent's rule under it. A
+            // sub-agent's (D345) leads with ↳ after its parent's; what waits
+            // for the person — it, or a sub-agent of it — says "needs you".
             HStack(spacing: 5) {
+                if sub { Text(verbatim: "↳").font(.caption).foregroundStyle(XbinColor.muted).accessibilityHidden(true) }
                 Image(systemName: XbinGlyphs.symbol(t.kind == .shell ? "terminal" : "agent")).font(.caption.weight(.semibold))
                 Text(verbatim: label).font(.subheadline.weight(front ? .semibold : .regular)).lineLimit(1)
                 if t.vm { Text("VM").font(.caption2.bold()).foregroundStyle(XbinColor.muted) }
+                if needs != nil { Text(verbatim: SessionsWords.needsYou).font(.caption2.weight(.semibold)).foregroundStyle(XbinColor.warn) }
             }
             .padding(.horizontal, 11).padding(.top, 8).padding(.bottom, 6)
             .background(front ? XbinColor.selection : XbinColor.fill, in: .xbinPlate)
@@ -564,6 +598,7 @@ private struct SessionStrip: View {
             .clipShape(.xbinPlate)
             .foregroundStyle(t.ended ? XbinColor.muted : XbinColor.text)
             .opacity(t.ended ? 0.6 : 1)
+            .liveMark(needs != nil ? .needs : nil)
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -573,7 +608,7 @@ private struct SessionStrip: View {
             }
             Button(t.ended || t.session == nil ? "Close" : "Close tab (keeps running)", systemImage: "xmark") { model.close(t.key) }
         }
-        .accessibilityLabel(Text(verbatim: "\(label), \(t.kind == .shell ? "terminal" : "agent")\(t.ended ? ", ended" : "")"))
+        .accessibilityLabel(Text(verbatim: "\(label), \(t.kind == .shell ? "terminal" : "agent")\(sub ? ", a sub-agent" : "")\(t.ended ? ", ended" : "")\(needs != nil ? ", needs you" : "")"))
         .accessibilityAddTraits(front ? .isSelected : [])
         .accessibilityIdentifier("session-tab")
     }
@@ -663,6 +698,12 @@ private struct SessionLauncherView: View {
                 }
                 // the coding agents the person hid (D340): named, and the way to the setting
                 HiddenAgentsLine(names: model.hiddenNames, allHidden: l.loadingAgents)
+                // the ones that can't start here, each with xbind's reason (D229; D342: xbin Agent without a model)
+                ForEach(l.notOffered, id: \.self) { line in
+                    Text(verbatim: line).font(.caption).foregroundStyle(XbinColor.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("launcher-not-offered")
+                }
                 if let note = model.deploy.launcherInfo?.note {
                     Text(verbatim: note).font(.caption).foregroundStyle(.secondary)
                 }
@@ -688,6 +729,8 @@ private struct SessionLauncherView: View {
                     section("Recent sessions") {
                         ForEach(l.recent) { r in
                             HStack(spacing: 10) {
+                                // a sub-agent's past session under the one that started it (D345)
+                                if r.sub { Text(verbatim: "↳").foregroundStyle(XbinColor.muted).accessibilityHidden(true) }
                                 row(title: r.title, subtitle: r.subtitle, symbol: "clock.arrow.circlepath")
                                 if r.resumable {
                                     Button("Resume") { Task { await model.startAgent(provider: r.provider, resume: r.id) } }

@@ -101,6 +101,8 @@ final class WorkspaceEvents {
     private var deploySubs: [UUID: DeploySub] = [:]
     private struct TileSub { let tile: String; let cont: AsyncStream<Void>.Continuation }
     private var prSubs: [UUID: TileSub] = [:]
+    private struct HoldSub { let tile: String; let cont: AsyncStream<TileHold?>.Continuation }
+    private var holdSubs: [UUID: HoldSub] = [:]
 
     /// `endpoint` (default: the session's server, ``WorkspaceAuth/origin``)
     /// answers where each connection attempt goes; when it throws (a tunnel
@@ -212,6 +214,19 @@ final class WorkspaceEvents {
         return stream
     }
 
+    /// `tile`'s `hold` events (D344: its saves wait for a coding agent's
+    /// turn) as they come, and nil after the socket reconnected (re-read
+    /// the hold). Ends when the iterating task is cancelled.
+    func holds(of tile: String) -> AsyncStream<TileHold?> {
+        let (stream, cont) = AsyncStream<TileHold?>.makeStream(bufferingPolicy: .bufferingNewest(8))
+        let key = UUID()
+        holdSubs[key] = HoldSub(tile: ReloadTargets.trimmed(tile), cont: cont)
+        cont.onTermination = { [weak self] _ in
+            Task { @MainActor in self?.holdSubs[key] = nil }
+        }
+        return stream
+    }
+
     /// Open tiles that follow reloads (tests, diagnostics).
     var followedTiles: [String] { reloadSubs.values.map(\.tile) }
 
@@ -290,6 +305,7 @@ final class WorkspaceEvents {
                 onResync?()
                 for sub in sessionSubs.values { sub.cont.yield(.resync) }
                 for sub in deploySubs.values { sub.cont.yield(nil) }
+                for sub in holdSubs.values { sub.cont.yield(nil) }
                 for sub in prSubs.values { sub.cont.yield(()) }
             }
             if failedSinceOpen {
@@ -358,6 +374,9 @@ final class WorkspaceEvents {
         case .pr(let component, _):
             let tile = ReloadTargets.trimmed(component)
             for sub in prSubs.values where sub.tile == tile { sub.cont.yield(()) }
+        case .hold(let component, let h):
+            let tile = ReloadTargets.trimmed(component)
+            for sub in holdSubs.values where sub.tile == tile { sub.cont.yield(h) }
         default:
             break
         }
