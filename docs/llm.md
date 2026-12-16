@@ -434,7 +434,10 @@ too. Each model in `GET /api/xbin/llm/v1/models` says it as
   file. It wins over the provider's list;
 - `"upstream"` — the provider's own model list, whichever of its members
   said it (`context_length`, `max_input_tokens`, …: they stay on the
-  object as the provider wrote them);
+  object as the provider wrote them). A model you configured by a name the
+  provider lists only as an alias — its list names
+  `deepseek/deepseek-v4.1-flash-1214` with `"aliases":
+  ["deepseek/deepseek-v4.1-flash"]` — takes that model's object;
 - neither member — nothing says one.
 
 Set one for a provider whose list has no windows (OpenAI's own list, many

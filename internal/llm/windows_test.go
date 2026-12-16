@@ -381,3 +381,40 @@ func TestHostWindowsAndTheOffer(t *testing.T) {
 		t.Errorf("a host's file with a window under %d was taken", MinWindow)
 	}
 }
+
+// A gateway that lists a model under a dated id, with the name the
+// workspace configured as one of its aliases (the owner's relay, since
+// 2026-12: "deepseek/deepseek-v4.1-flash-1214", aliases
+// ["deepseek/deepseek-v4.1-flash"]): the configured name carries that
+// model's window — in the listing and in a coding session's offer, where
+// xbin Agent sizes its compaction budget by it. Matched by id alone, the
+// name was listed with no window, and xbin Agent compacted a 1 M-token
+// model's conversation at an assumed 53 000.
+func TestConfiguredModelByUpstreamAlias(t *testing.T) {
+	up := newUpstream(t)
+	up.mu.Lock()
+	up.models = []map[string]any{
+		{"id": "vendor/flash-1214", "object": "model", "aliases": []string{"vendor/flash", "vendor/flash-old"}, "context_length": 1048576},
+		{"id": "vendor/flash", "object": "model", "context_length": 65536, "note": "an id wins over an alias"},
+		{"id": "vendor/pro-0813", "object": "model", "aliases": []string{"vendor/pro"}, "context_length": 524288},
+	}
+	up.mu.Unlock()
+	host := writeHost(t, t.TempDir(), `{"upstreams": {"house": {"baseURL": "`+up.URL+`/v1", "keyFile": "upstream.key", "models": ["vendor/pro", "vendor/flash", "vendor/other"]}},
+		"defaults": {"roles": {"harness": "house/vendor/pro"}}}`, upstreamKey)
+	r := newRig(t, host)
+	got, _ := r.listing()
+	if m := got["house/vendor/pro"]; !windowIs(m, 524288, "upstream") {
+		t.Errorf("a configured name the upstream lists as an alias: %v", m)
+	}
+	if m := got["house/vendor/flash"]; !windowIs(m, 65536, "upstream") {
+		t.Errorf("a configured name that is also an id: the id's object, %v", m)
+	}
+	if m := got["house/vendor/other"]; !noWindow(m) {
+		t.Errorf("a configured name the upstream doesn't list: %v", m)
+	}
+	o, ok := r.s.Offer(context.Background(), "", "apps/agent", true)
+	i := slices.IndexFunc(o.Models, func(m OfferModel) bool { return m.ID == "house/vendor/pro" })
+	if !ok || i < 0 || o.Models[i].Context != 524288 {
+		t.Errorf("the session offer's context for house/vendor/pro: %+v", o.Models)
+	}
+}
