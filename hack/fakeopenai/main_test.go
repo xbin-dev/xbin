@@ -76,6 +76,18 @@ func TestCoderKeyword(t *testing.T) {
 	if p := pick([]turn{user("hello")}, "", []string{"bash"}); p.Text != "Hello from the fake model." {
 		t.Fatalf("hello: %+v", p)
 	}
+	// the door's xbin_docs, whatever the agent calls it (D343)
+	for _, name := range []string{"mcp__xbin__xbin_docs", "xbin_xbin_docs"} {
+		if p := pick([]turn{user("call xbin docs")}, "", []string{"bash", name}); len(p.Calls) != 1 || p.Calls[0].Name != name {
+			t.Fatalf("xbin docs as %s: %+v", name, p)
+		}
+	}
+	if p := pick([]turn{user("xbin docs"), {Role: "assistant"}, {Role: "tool", Text: "16 page(s) hold all of\nmore"}}, "", nil); p.Text != "Docs said: 16 page(s) hold all of" {
+		t.Fatalf("the docs answer: %q", p.Text)
+	}
+	if p := pick([]turn{user("xbin docs")}, "", []string{"bash", "execute"}); p.Text != "No xbin_docs tool offered: bash,execute" {
+		t.Fatalf("no docs tool: %q", p.Text)
+	}
 	// a title request that quotes the message is still a title
 	if p := pick([]turn{user("First message:\nshell echo")}, "Name this conversation", []string{"bash"}); !strings.HasPrefix(p.Text, "Titled") {
 		t.Fatalf("title: %+v", p)
