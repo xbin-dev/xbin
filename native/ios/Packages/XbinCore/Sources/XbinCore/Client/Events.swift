@@ -21,7 +21,10 @@ import Foundation
 //   "Reload held" chip where the app shows the tile's state by its agent;
 // - `partitions` with op `mode` (D181) → a tile's partition mode or switch
 //   request changed: re-read the catalog (the rows' marker, a paused
-//   tile's page instead of its native view).
+//   tile's page instead of its native view);
+// - `notifications` (D347) → the person's notification inbox changed: its
+//   counts inline, a sweep from the app's cursor for the rows it names
+//   (InboxModel).
 //
 // This file is the pure half: parsing frames, picking the reload target and
 // the reconnect policy. The socket (URLSessionWebSocketTask) is app code.
@@ -78,6 +81,9 @@ public enum AppEvent: Sendable, Equatable {
     /// have), the person's partition or a deployment it came from. A kept
     /// card is stale; a live runtime hears it.
     case tileChanged(component: String, keys: [String], partition: String?, deployment: String?)
+    /// The person's notification inbox changed (`notifications`, D347; only
+    /// their own sockets get it): the rows it names, the counts, their seq.
+    case notifications(InboxEvent)
     /// Anything else (`bus`, `pr`, future types): ignored by the app.
     case other(type: String)
 
@@ -137,6 +143,9 @@ public enum AppEvent: Sendable, Equatable {
         case "delegate":
             guard let op = j["data"]?["op"]?.stringValue, !op.isEmpty else { return .other(type: type) }
             return .delegate(DelegateEvent(op: op, id: j["data"]?["id"]?.stringValue ?? ""))
+        case "notifications":
+            guard let e = InboxEvent(json: j["data"]) else { return .other(type: type) }
+            return .notifications(e)
         case "status":
             let d = j["data"]
             return .tileStatus(component: component, level: d?["level"]?.stringValue ?? "",

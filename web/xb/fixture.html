@@ -14,7 +14,9 @@
 
   Scripts drive it through window.xbnFixture: load(tree), apply(msg),
   set({theme, text}), events (what the view sent: [k, type, payload, n]),
-  ready (a promise, settled once the first tree is drawn).
+  ready (a promise, settled once the first tree is drawn), card({w, h})
+  (a mobile screen's card body of that box, D350; null: the whole page),
+  now(ms) (the clock a `time` reads).
 
   The page is on the theme's tokens (D184): it opts in, so what shows
   around the view is Concrete Day or Night with the scheme. The view paints
@@ -56,6 +58,15 @@
   const tree = (t) => (t && t.root ? t : { v: 1, root: t });
   view.onevent = (k, type, payload, n) => { events.push([k, type, payload, n]); console.log('[xb-view] event', k, type, JSON.stringify(payload)); };
 
+  // card({w, h}): draw the tree as a card's body on a mobile screen (D350):
+  // that box, compact, its content inset 8, at the screen's margin; null:
+  // the whole page again. now(ms): pin the clock a `time` reads.
+  function card(box) {
+    view.compact = !!box;
+    view.style.cssText = box ? `left:8px;top:8px;right:auto;bottom:auto;width:${box.w}px;height:${box.h}px;--xb-card-inset:8px;background:var(--xb-surface)` : '';
+    return settle();
+  }
+  const now = (ms) => { view.now = Number.isFinite(ms) ? ms : undefined; return settle(); };
   async function load(t) { view.setTree(tree(t)); await settle(); return true; }
   async function apply(m) { const ok = view.apply(m); await settle(); return ok; }
 
@@ -65,7 +76,7 @@
     if (q.get('messages')) for (const m of await (await fetch(q.get('messages'))).json()) await apply(m);
   }
   const ready = boot().catch((e) => { err.textContent = String(e?.stack || e); throw e; });
-  window.xbnFixture = { view, events, load, apply, set, settle, ready };
+  window.xbnFixture = { view, events, load, apply, set, settle, ready, card, now };
 </script>
 </head>
 <body><xb-view></xb-view><div id="err"></div></body>

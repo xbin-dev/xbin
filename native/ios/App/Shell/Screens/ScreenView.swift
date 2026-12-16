@@ -125,14 +125,18 @@ struct ScreenView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             let cards = editor?.cards ?? s.cards
                             if cards.isEmpty, editor == nil { empty(s) }
-                            ScreenGrid(workspace: workspace, cards: cards, width: geo.size.width, editor: editor) { path in
-                                workspace.open(.tile(path), in: nav)
+                            ScreenGrid(workspace: workspace, cards: cards, width: geo.size.width, editor: editor) { path, route in
+                                workspace.open(.tile(path, fragment: route.isEmpty ? nil : route), in: nav)
                             }
                             if editor != nil { editFooter(s) }
                         }
                     }
                     .background(XbinColor.background)
-                    .refreshable { await workspace.refresh() }
+                    .refreshable {
+                        // the live cards hear it (D350), and what the screen was painted from is read again
+                        NativeRuntimePool.shared.pullToRefresh(workspace, tiles: s.tiles)
+                        await workspace.refresh()
+                    }
                 }
             }
         } else if !workspace.homeLoaded {

@@ -139,6 +139,31 @@ sealed to their devices, and only when the workspace has push set up):
 The title is the conversation's; tapping it opens `#c=<run>` (the subagent's
 own run for a subagent's approval — where its card is); `collapseId`
 `needs:<run>` lets a later push for the same run replace an earlier one.
+
+Each is also a row in the person's **notification inbox** (D347, xbind's:
+[/docs/protocol/notifications.md](/docs/protocol/notifications.md)), which
+their web shell and every device of theirs share, at a level by its kind —
+what waits for them (`question`, `approval`, a grant's, `login`) is
+`important` and `needs` (it stays in the inbox until it is resolved); a
+task `handed` to its person or `blocked` on them waits at `normal`;
+`unfinished`, `failed`, `hosted`, `done` and the project digests `pr-ready`,
+`task-failed`, `ci-stuck` are `normal`; `all-done` is `quiet` (in the inbox,
+never pushed) — grouped by its conversation (`c=<root>`; a project's digest
+by its project, `proj=<id>`). The template takes its own back:
+
+- its person reading the conversation (`POST /runs/{id}/read`, their own
+  message in it, opening its automation — never an admin viewing as them)
+  marks theirs read in their inbox, on every device;
+- a run that stops waiting for a person — answered, a new turn, stopped —
+  resolves its waiting one for everyone it reached; a deleted conversation
+  resolves all of its own.
+
+Every notification it sends is a row of `notify_log` (its ref, person,
+conversation, whether it waits; kept 30 days), so only what was sent and is
+still live is resolved, once (`xbin.ResolveNotification`; `notify_log.go`).
+On an xbind without the inbox the level and group are ignored, the push
+goes out as before, and a resolve's `ErrNotificationsUnsupported` pauses
+resolving for 10 minutes — nothing fails.
 Recipients come from the run's own access list only — never from a request —
 so an admin's view-as (D64) neither triggers nor receives one, and a
 team-wide role reaches nobody in particular (those people see it under Needs
@@ -179,6 +204,56 @@ starts, or when someone who may talk to it takes it down
 and in Needs you — for everyone). Subagents are not judged (their answer is
 their parent's to read). Feature key `judge` (on by default; off: nothing is
 asked). `judge.go`.
+
+### Telling a person (D347)
+
+`notify_user {title, body?, level?, key?}` tells the person a conversation
+belongs to something on purpose — a result they asked to be told about,
+something a scheduled or triggered check found, a deadline — in their
+notification inbox and, unless it is `quiet`, on their phone. The model
+chooses the words and the level; the tool fixes the rest:
+
+| | |
+|---|---|
+| who | the conversation's owner — a project task's person (who made the task), a schedule's, a watcher's or a trigger's owner; nobody when it belongs to no person (a team-wide legacy one, a tile's): the answer says so |
+| link and group | the conversation (`#c=<root>`, group `c=<root>`); a project coordinator's: its project (`#proj=<id>`, `proj=<id>`) |
+| level | `quiet` (in the inbox, never pushed), `normal` (the default), `important` (acting late would cost them) |
+| key | `a–z 0–9 -`, at most 40: a later call with the same key replaces the notification (`collapseId` `notify:<place>:<key>`; the place is the conversation, or an automation's across its runs); without one, every call is its own |
+| text | plain: title 80 characters, body 400 (cut, and the answer says so) |
+
+Offered to every top-level run of every class — never to a subagent, a
+channel's run or a trigger that answers into a chat (its answer is
+posted there), a hosted conversation, tile mode (xbind's door has its own
+`notify_user`) or the sealed workspace agent (its notices are xbind's
+words); refused if called anyway. A run of a schedule, a watcher or a
+trigger carries one line in its prompt: "Nobody watches this run:
+notify_user is how you tell the person something; your answer is kept under
+Automations either way." A watcher's round that calls it is kept, as with
+`state_changed`.
+
+**Budgets**, this agent's own, on top of xbind's per tile and person
+(`notifyBudgets`, `notify.go`): of the calls that interrupt (`normal` or
+`important`) at most 3 a turn and 6 an hour per place (a conversation, or
+an automation's runs together); of `important` ones at most 2 an hour per
+place and 6 a day per person. Over a budget the call is recorded as
+`quiet` — over an important budget as `normal` — and sent at that level:
+nothing is lost, and the answer names the budget with its numbers. A call
+that wasn't sent costs nothing.
+
+**The answer** says what was actually sent, in its first words: `Sent to
+<person> as <level>.`, `Kept in <person>'s inbox as quiet: not pushed, not
+counted.`, `Sent to <person> as a push…` (an xbind without the inbox) or
+`Not sent: <why>` — then, when the level is lower than asked, why: this
+agent's budget, xbind's budget for it (`limited`), or the person's cap for
+this tile ("their settings hold this agent's notifications to normal").
+The chat's card reads it: its chip is `important → alice`, `quiet → alice`
+or `not sent` (`model/tool-heads.js`, the web page and the native view).
+
+`xbin_call` does not reach xbind's `POST /notify` (`/notify/resolve`) or
+`POST /tile-report`, however the path is spelled: a model would choose
+whom to tell and what opens, past these budgets — and a toast reaches every
+signed-in person. It answers with an error that names `notify_user`.
+Reading the tiles' reports (`GET /tile-report`) still works.
 
 ### Sharing
 
@@ -1015,8 +1090,9 @@ their parent's, and **a schedule the agent creates gets the creating run's**.
 | `harness` | coding agents — Claude Code, Codex, Gemini CLI, OpenCode — in a sandbox (§Coding agents); needs `sandbox` and an egress other than `none` (a coding agent must reach its provider) — or no egress at all where the workspace's LLM connector serves it in the sandbox; `harnesses` narrows which |
 
 The core tools — `memory_set`/`memory_get`/`memory_delete`, `note`, `recall`,
-`message_get`, `finish`, `yield`, `ask_user`, `state_changed`,
-`attach_to_reply` — are in every class.
+`message_get`, `finish`, `yield`, `ask_user`, `notify_user`, `state_changed`,
+`attach_to_reply` — are in every class (`notify_user` at a run's top level,
+outside a chat channel's runs: §Telling a person, D347).
 The Features menu can still switch an optional toolset off, and a run's
 `deny` list still hides tools.
 
@@ -1387,10 +1463,18 @@ goes:
   the schedule becomes `isolated` and says so in `lastStatus`.
 
 A **watcher** schedule re-drives one persistent run with a "check now" nudge;
-a round where the model doesn't call `state_changed` is rolled back, so
-history keeps only the changes. `lastStatus` is how its last run's turn
-ended (`ok`, `done`, `error: …`, `incomplete`). Changing a schedule's
-visibility changes its runs' too.
+a round where the model doesn't call `state_changed` (or `notify_user`) is
+rolled back, so history keeps only the changes. `lastStatus` is how its last
+run's turn ended (`ok`, `done`, `error: …`, `incomplete`). Changing a
+schedule's visibility changes its runs' too.
+
+**Telling the owner.** A run that fails notifies its owner (§Needs you on
+your phone). One that finds what its goal is about tells them with
+`notify_user`, at the level it picks — the run's prompt says nobody watches
+it, and to call it only when the goal's condition is met (§Telling a
+person); one with nothing to tell notifies nobody, and its answer is kept
+here either way. A `conversation`-mode firing answers in its chat, which
+the person sees there.
 
 ### Channels (D86)
 
@@ -1659,6 +1743,7 @@ full), `xbin_call` (reach other granted components; `internal`),
 `web_search`/`web_fetch` (`web`), `schedule`/`unschedule`, `state_changed`
 (watcher), `schedules_list`/`schedule_inspect`/`threads_list`/`thread_inspect`
 (below), `skills_list`/`skill_view`/`skill_manage`, `finish`, `ask_user`,
+`notify_user` (§Telling a person),
 `yield`, the `subagent_*` tools above, the session-file and sandbox tools below,
 plus any bound MCP tool — each as its class allows (**Agent classes**).
 `finish` is worded for who reads its result: a top-level run ends its turn,
@@ -3899,6 +3984,48 @@ the tile's code with `GET
 /api/xbin/code/file?component=<this tile>&file=API-projects.md`; a tile
 agent among the tile's own files.
 
+## Diagnose context
+
+The context debugger (D355; the trajectory model and its reads are
+[/docs/protocol/trace.md](/docs/protocol/trace.md)) opens on a
+conversation from its row's menu, a right-click on the top bar's title and
+its Diagnose button, a project's row, card and coordinator, a workflow
+row, a coding agent's card, the chat's Diagnose / Inspect request / Why?,
+Ctrl/⌘+Shift+D, and the address `#trace=<run>&…`. Where they are and what
+they say is `model/debug-menu.js` (set a place false to drop it).
+
+It is **this instance's own page in debug mode** — `index.html` at
+`#debug&trace=<run>` (then `&call=`, `&part=`, `&range=`, `&at=`, `&view=`),
+which `boot.js` hands to `debug/boot.js` — opened as a window of its own
+(`xbin.window({src: xbin.self, hash})`, `debug-open.js`), so it runs with the
+tile's own identity and never in xbin's chrome; the app shows the same page
+in a canvas. It needs xbind's debugger kit at `NEEDS.trace`
+(`model/debug-menu.js` `NEEDS_TRACE`): on an older xbind there is no entry,
+and a link says which xbind it needs. (Not a `debug/index.html`: a
+directory with its own index.html is a component of its own, refused this
+tile's API.)
+
+Yours to change, in `debug/`:
+
+- `debug/source.js` — where it reads: `GET /runs/{id}/trace/<read>` and
+  `POST /runs/{id}/trace/analyses` on this backend, through `xbin.fetch`.
+  Wrap a read to add fields from your own tables. A backend whose
+  `…/trace/head` is a plain 404 predates the debugger: the page says to
+  update the template.
+- `debug/ext.js` — your extensions, as data (`/vendor/trace/kit.js`
+  types them): views (a module exporting `mount(el, api)`), detectors
+  (`x.<name>`, pure), node kinds of your own journal (`x.<name>`, a theme
+  token for colour), provenance resolvers, menu items. The example adds a
+  "Tool time" view (`debug/ext-view.js`), an `x.slow-tool` detector and an
+  `x.render` node kind; copy one to start, or empty the list.
+- `debug/boot.js` — the page itself: the revision guard, the host's
+  `DbgCtx` (who reads: your part in the conversation; a coding agent's
+  session opens in its tile's window), what it says when it can't open.
+
+Who may open it: whoever sees the conversation — the trace routes answer
+the conversation's own readers (a viewer reads; a participant also starts
+analyses).
+
 ## Workspace mode
 
 The same backend is a person's **workspace agent** when xbind starts it
@@ -4722,6 +4849,7 @@ whole contract):
 | `xbin:open-session {session, tile}` | page → chrome | show a tile agent's session in its tile's window (`xbin.openSession`, D229) |
 | `xbin:open-session {session: "new", tile, draft}` | page → chrome | a redirect's "Hand this to <tile>'s own agent": a new session of the tile's own agent with a draft — the person's request as the page holds it (at most 8000 characters, plain text); xbin's chrome shows it labelled as text the agent's page suggests, for the person to read and edit, never as their own words — the tile's window opens on a new session's launcher, and the draft waits in the composer of the coding agent the person picks; nothing is started or sent by the message. A shell from before this gets a plain link to the tile |
 | `xbin:agent-context {tile}` \| `{screen}` | chrome → page | what the dock was opened about: the composer's context chip, one tap to remove, sent with the next message only, as its `context` field (`POST /runs/{id}/message {text, context}`) — the person's words stay their own; the chip above a sent message is drawn from the `context` the backend answers back |
+| `xbin:agent-conversation {id}` | chrome → page | show this conversation (a session's id, as digits): a notification's `xbin/agent#c=<id>` was opened (D347). Shown as a pick in the switcher shows it; said before the first session is shown (`boot.js` keeps it), it is the first one shown; one begun since the list was read is read again; one that isn't the person's, or is gone, opens the switcher saying so |
 
 A message in is taken only from the framing window, and read strictly (a
 path, a short name). Paused, the composer takes nothing ("Resume to send a
@@ -4803,8 +4931,12 @@ notice and sends nothing. There is no Allow, Deny, Pause or Resume in the
 view's tree, and it never uses the vocabulary's `approval` card.
 
 Addresses the app may open the view with, or navigate to (`#…`):
-`s=<session id>`, `about=<tile path>` and `screen=<name>` (the context
-chip), `scope`, `models`, `sessions`, `notebook`, `can`.
+`s=<session id>`, `c=<session id>` (a notification's: the push link's own
+fragment, `xbin/agent#c=<id>` — the first one shown when the view opens on
+it, the list read again when it began since, the sessions shown saying it
+is gone; the app may also say `xbin:agent-conversation {id}` through
+`xbin.native.on('agent', …)`), `about=<tile path>` and `screen=<name>`
+(the context chip), `scope`, `models`, `sessions`, `notebook`, `can`.
 
 **An older app.** Every node of this vocabulary is asked for first
 (`xbin.native.supports`), and has a fallback: a waiting request is a notice

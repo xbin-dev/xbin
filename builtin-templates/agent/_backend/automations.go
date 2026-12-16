@@ -274,6 +274,9 @@ func handleAutomationRead(w http.ResponseWriter, r *http.Request) {
 			SELECT r.id, ?, ? FROM runs r WHERE r.parent_id=0 AND r.origin=? AND r.origin_id=? AND `+where+`
 			ON CONFLICT(run_id, user) DO UPDATE SET read_ms=excluded.read_ms`,
 			append([]any{c.user, ms, k.Origin, it.ID}, args...)...)
+		if c.viewedBy == "" { // what it notified them of is read in their inbox too (notify_log.go)
+			agent.notifyReadWhere(c.user, `root IN (SELECT id FROM runs WHERE parent_id=0 AND origin=? AND origin_id=?)`, k.Origin, it.ID)
+		}
 	}
 	xbin.WriteJSON(w, 200, map[string]string{"ok": "true"})
 }

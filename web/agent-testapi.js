@@ -31,7 +31,8 @@ export function agentTestApi(a) {
         ...(b.kind === 'sub' || b.sub ? { sub: (({ ref, state, phase, needs, title, answer, provider }) => ({ ref, state, phase, needs, title, answer, provider }))(blockOf(b)) } : {}),
         ...(b.kind === 'ask' ? { eid: b.eid, action: b.action, fields: formFields(b.schema).map((f) => f.key), content: b.content } : {}),
         ...(b.kind === 'perm' ? { plan: isPlanApproval(b.tool) } : {}),
-        ...(b.kind === 'thought' ? { done: b.done, ms: (b.t1 || 0) - (b.t0 || 0) } : {}) }));
+        ...(b.kind === 'thought' ? { done: b.done, ms: (b.t1 || 0) - (b.t0 || 0) } : {}),
+        ...(b.kind === 'notice' ? { info: !!b.info } : {}) }));
     },
     get pending() {
       return a._blocks().filter((b) => b.kind === 'perm' && !b.by).map((b) => ({ pid: b.pid, cmd: rawText(b.tool?.rawInput), options: (b.options || []).map((o) => o.optionId),

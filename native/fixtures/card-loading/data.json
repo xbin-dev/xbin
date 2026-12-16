@@ -1,0 +1,7 @@
+{
+  "about": "a card still loading (D350): skeletons in every kind (stat, chart, row, text) — the house grey, never a spinner — while the backend is slow (the response is still in flight when the tree is taken)",
+  "self": "apps/usage",
+  "card": "4x5",
+  "routes": {"GET /api/apps/usage/usage": {"json": {"today": "3.1 GB"}, "delay": 60000}},
+  "allowDiagnostics": []
+}

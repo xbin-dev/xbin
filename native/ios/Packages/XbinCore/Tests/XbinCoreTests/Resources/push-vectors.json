@@ -52,6 +52,74 @@
         "n": "6n3G3OoW1McDqWJ1",
         "ct": "vTcl350D9DE-_VdNrqEa1AJ5zYuv_m-XsG7HgAGpvGhkgSU80g-IFlMu0WYyzh7p6BGcNrzaXn0qs7GK2hgrSOELIX_KUdhjSrnUmCqU5S42i9NAKJQWqPTwdmqFSaC2ihSeMfJVCzw-bzhMhhQuB1WSABk"
       }
+    },
+    {
+      "name": "tile notification, inbox row",
+      "recipientPrivate": "Q4Jzb-ovgjU5kEiUCs9mj31yXGQfzYJq7cnTjPh1OIo",
+      "recipientPublic": "KiXo-o01xmZGTKL259esYV3lpfKSD1IbgzRYzMG71g4",
+      "ephemeralPrivate": "N3AyqKxa6r3Rtz7PGIBSSMVUxuAukVDjenmVM9ljtUY",
+      "ephemeralPublic": "bAmZ_4njGBd_x4RlfS50G7Wu2sjc7QLHNWPGq8SyCCY",
+      "nonce": "jePZOby9V-iLDv0I",
+      "sharedSecret": "o8IhjOBruzInxJ-_BYHlPZ-pRynfrUscMDa7_0ieUUc",
+      "key": "MFiwS7wHtxR5Jmuj6VIh_yzbpSMUPQ0PLbyjuFmNk0Y",
+      "plaintext": "{\"v\":1,\"ws\":\"Zm9vYmFyYmF6cXV4\",\"kind\":\"tile.question\",\"title\":\"A question about the offsite\",\"body\":\"Which day works for everyone?\",\"link\":\"c/apps/agent/#c=42\",\"collapseId\":\"needs:42\",\"id\":\"n_0p6v3m8k4s2g000cq1x7\",\"level\":\"important\",\"group\":{\"key\":\"c=42\",\"title\":\"Plan the offsite\"},\"badge\":4}",
+      "envelope": {
+        "v": 1,
+        "epk": "bAmZ_4njGBd_x4RlfS50G7Wu2sjc7QLHNWPGq8SyCCY",
+        "n": "jePZOby9V-iLDv0I",
+        "ct": "Z74L0JfkPPAT5ECFmW8RUdDJo-B0-CSA4D7N4GJ8dFEo-fKdtjmgMdLTqGlKUH_BmwOPTNvYfh0FldvXVV5nLL1MdO92IBUQ3rXHxkBrysbvZp3aoBzAMJ-c_gEdk8qQQv1gDE6_wGknvWmsVBiRzsSba7gqPcFZRjGaYvjvOz7ivIcPnBsLwhkGQG5S2TefOTVXKvcGTvTr_U6XAtYUpJXWOMW_X6Bvuj7Jf62dqEBKgQnJXOfNrFK_jEyotqeD1zANbETyOIC5vuHmCI6CV21h95vYWu3eAL3EVdvmb_dhPBLZR28XxTqwlG_AMaTvwy2xDtIeDC-_JBwl18jBGaFZRkeuc-TPxVJCZbI3x_FijV5Qqo_ajMJSzUjwjCtel_pEsDXgZ7aAdpEhyOo8nTK83YwqsA"
+      }
+    },
+    {
+      "name": "agent turn, inbox row with xbind's group",
+      "recipientPrivate": "vFuCiIIlOu7HWxMTYYdLaaVVw2qu9OIskFC1348ocWQ",
+      "recipientPublic": "4G9wCyGjqlcaxnablbAXwDVwaCt5jlxQQjMevPXzUEk",
+      "ephemeralPrivate": "zcNbx8eFG_MCBa17rBbvtzdeieG4GpMOW8T3lGAVVMw",
+      "ephemeralPublic": "9OdmJ9zlz0JNvjS_8BqcyVUhD7a5l3YnGuQYbofldiU",
+      "nonce": "qOL_6AWSYRWo37c3",
+      "sharedSecret": "K6h0lBAsFUeHXrm4iJd61d9PBQP6ncNIspnwWioVXio",
+      "key": "AeFrPnHah0frKvvHjtE_FpRh2PQtwNLHE5VGo8NJNgY",
+      "plaintext": "{\"v\":1,\"ws\":\"Zm9vYmFyYmF6cXV4\",\"kind\":\"agent.turn\",\"title\":\"Turn finished — calendar\",\"body\":\"go test ./... passed\",\"link\":\"agent/s-1a2b\",\"collapseId\":\"agent:s-1a2b:turn\",\"id\":\"n_0p6v3m8k4s2g000cq1x8\",\"level\":\"normal\",\"group\":{\"key\":\"agent/s-1a2b\",\"title\":\"calendar\"},\"badge\":0}",
+      "envelope": {
+        "v": 1,
+        "epk": "9OdmJ9zlz0JNvjS_8BqcyVUhD7a5l3YnGuQYbofldiU",
+        "n": "qOL_6AWSYRWo37c3",
+        "ct": "mwmKH_uf__wQVSMEUhDD0m64EJDm8Q27zgHyyJhBDe9I5BPqWgqdiFJValUzGtAVA53Q3A9wcZLovasW5wIpy_Ri28Fx8yzcqYMCQKL5OCWdj5N5eHJB_ahHuDtQbKlcnuWmAByHb-oFNLaSXlaRwgIINrxCLBdCETlImlJWKFvCRTyUF_eB3eW5ewnohwwRiNTbhf5RPs7UDzgPvMfDkXTz41iOGeK5tJqhB8Q7F_mNDfBpnurttr7RSu9IXv8nB3PZSEnliC1643JZDVneEgCWcJV6p8ey-GX2lkxrndUdBvlmfzaxCfVMsg3iziDwxAqRMVXt1VqoRenmLQXfSy6qMju_liKlQPi8JQE03s2JJ8So62Qg5Mdtjs03iQxHG4etJUMHCHI"
+      }
+    },
+    {
+      "name": "quiet tile notification, no group",
+      "recipientPrivate": "GvcGQwEv_d1SI4qS4sifXEK7dnN3oJF5WS_PlL2ouCU",
+      "recipientPublic": "ZfPI1WfKHdGiXeHO5S3OEtERdU3eq2pjN5hzNp7h9x8",
+      "ephemeralPrivate": "pCheJndWZvp_c8dQcTIB87zde3sYaKNXey2i3JF4RuE",
+      "ephemeralPublic": "0VjeoC0GAkO47U3HqRt-ePqeTFTl1__4_fthG4EPaWo",
+      "nonce": "8dl2YcAxP-MQKch1",
+      "sharedSecret": "0Ix1HZ-7LVpxy3zVDpauEGQ9oC18vu4Nga74blTJSQM",
+      "key": "MlnuEPhExtIolZLxMkSO7vY7DRLNC9-oYbIofLHeQic",
+      "plaintext": "{\"v\":1,\"ws\":\"d3M\",\"kind\":\"tile\",\"title\":\"Digest ready\",\"body\":\"\",\"link\":\"c/apps/digest/\",\"collapseId\":\"\",\"id\":\"n_0p6v3m8k4s2g000cq1x9\",\"level\":\"quiet\",\"badge\":2}",
+      "envelope": {
+        "v": 1,
+        "epk": "0VjeoC0GAkO47U3HqRt-ePqeTFTl1__4_fthG4EPaWo",
+        "n": "8dl2YcAxP-MQKch1",
+        "ct": "k7hC0SawrVQYQ8TlfelSg9t0bH9lRvcnQix7Q2JHCVogUjlm6wcxflVAFwnHlti-kx1g_yEpq7iIIHU1vjcvEg5MjKg5ebm4iq19UrLzwGnJjeAorLg2kxETrBVqZ7B8I4sfkhric8RBju8zAGAie1scJH5410hl1IvpPuipiJye8hgvxL9C1AsRDHyDjGmYE6PfsiNUeNktNRJPqnCOU8hIJsjYCiTyJ9kPeRp7rV4G"
+      }
+    },
+    {
+      "name": "inbox clear, background",
+      "recipientPrivate": "93yMPe5tFBpimvQSvHJ6b732L9HS7VHOGfGgI4CVN04",
+      "recipientPublic": "jVGXroS_Aq-sqAlLXWZgpfnydI35ZPtx2GBMiiOGICA",
+      "ephemeralPrivate": "inWLO1BKtm567xACqTSjpmwV-i3K4uW4tGBkfUFsZFc",
+      "ephemeralPublic": "GjQ0sHyV-mpGlh9gUFHsKT1nrpR7HGCRhqCpWUKA8Vo",
+      "nonce": "n0C-0dpprcWOj1Ps",
+      "sharedSecret": "J43APweuT_V32KgJXSkK5lCaeRcCcnOuwz3CSVBMwXE",
+      "key": "tTH_BzIsdxDt6Mia_ef_KecfgKAj56bqc4auYaZCx_U",
+      "plaintext": "{\"v\":1,\"ws\":\"Zm9vYmFyYmF6cXV4\",\"kind\":\"inbox.clear\",\"title\":\"\",\"body\":\"\",\"link\":\"\",\"collapseId\":\"\",\"badge\":1,\"inbox\":{\"v\":1,\"ids\":[\"n_0p6v3m8k4s2g000cq1x7\",\"n_0p6v3m8k4s2g000cq1x9\"],\"seq\":120}}",
+      "envelope": {
+        "v": 1,
+        "epk": "GjQ0sHyV-mpGlh9gUFHsKT1nrpR7HGCRhqCpWUKA8Vo",
+        "n": "n0C-0dpprcWOj1Ps",
+        "ct": "0PiGOo6zfsPtbyvgR09I7SYeLRd_4sMNWq2u2RJRL6AJeBB7vbXd399r_nzvKWp9kLpQLvNjVUsSKBmnq8Jo3FkeZzet2lQUJdz5HFWEX6APbUme5I-oL5y4bixFM9uCvtMcAZzHHWJ5qLC8G0PtmfGABXnA-UBImDER7x1lRKjY03rgZip22Whp6Qur7J6uToQjolRXNicutyyBjoaxUrK8QmufcqJRXFv6GuzWp8YQTfRRwt5dQvmWGbzfDek_m41sE9R8ICCjv7oiueQHxLU"
+      }
     }
   ],
   "invalid": [

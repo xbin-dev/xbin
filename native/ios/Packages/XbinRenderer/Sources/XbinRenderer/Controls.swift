@@ -10,7 +10,8 @@ import XbinRendererModel
 /// native copy (`copy`, no round trip), then the tile's `tap`.
 @MainActor
 enum ButtonPress {
-    static func press(_ node: XbinNode, cx: XbinRenderContext?, confirm: ConfirmHost?, copied: @escaping @MainActor () -> Void) {
+    static func press(_ node: XbinNode, cx: XbinRenderContext?, confirm: ConfirmHost?, copied: @escaping @MainActor () -> Void,
+                      running: @escaping @MainActor (Bool) -> Void = { _ in }) {
         let p = node.props
         guard !p.bool("disabled"), !p.bool("busy") else { return }
         let go: @MainActor () -> Void = {
@@ -20,7 +21,8 @@ enum ButtonPress {
                 if p.string("copyFormat") == "markdown" { cx?.services.copyMarkdown(text) } else { cx?.services.copy(text) }
                 copied()
             }
-            if node.listens(to: "tap") { cx?.emit(node, "tap") }
+            // rev 3 (D350): the tile's handler while live, else the action, which the app runs
+            if node.listens(to: "tap") || p.has("action") { cx?.act(node, "tap", confirm: confirm, running: running) }
         }
         guard let c = p.object("confirm") else { return go() }
         // Never act without the confirmation the tile asked for.
@@ -44,11 +46,13 @@ struct ButtonNodeView: View {
     @Environment(\.xbinCompact) private var compact
     @Environment(\.xbinInHStack) private var inHStack
     @State private var copied = false
+    /// Its action runs (D350): busy meanwhile.
+    @State private var running = false
 
     var body: some View {
         let p = node.props
         let role = p.string("role")
-        let busy = p.bool("busy")
+        let busy = p.bool("busy") || running
         let text = copied ? "Copied" : (p.string("label") ?? "")
         let symbol = copied ? XbinIcons.UI.checkmark : XbinIcons.symbol(p.string("icon"))
         // On a widget's card a button beside other things keeps its size
@@ -61,7 +65,7 @@ struct ButtonNodeView: View {
         let oneLine = placement == .toolbar || placement == .chips || placement == .inlineActions || compact != nil
         let destructive = role == "destructive"
         let button = Button(role: destructive ? .destructive : nil) {
-            ButtonPress.press(node, cx: cx, confirm: confirm) { flashCopied() }
+            ButtonPress.press(node, cx: cx, confirm: confirm, copied: { flashCopied() }, running: { running = $0 })
         } label: {
             ButtonLabel(text: text, symbol: symbol, busy: busy, iconOnly: iconOnly, fill: fill, oneLine: oneLine)
                 .fontWeight(role == "primary" && placement != .toolbar ? .semibold : nil)
@@ -71,6 +75,24 @@ struct ButtonNodeView: View {
         // The renderer's accent tint would otherwise win over the destructive
         // role's red outside a list (bordered buttons, bar items).
         let danger = DangerTint(on: destructive)
+        // rev 3 (D350): a look of its own, whatever the place, and a compact size
+        if let style = p.string("style"), ["filled", "tinted", "bordered", "plain"].contains(style), placement != .toolbar {
+            let small = p.string("size") == "s"
+            Group {
+                switch style {
+                case "filled": button.buttonStyle(.borderedProminent).foregroundStyle(XbinColor.onTint)
+                case "tinted": button.buttonStyle(.bordered).modifier(danger)
+                case "bordered": button.buttonStyle(.borderless).modifier(danger).padding(.horizontal, small ? 10 : 14).padding(.vertical, small ? 4 : 8)
+                    .overlay(RoundedRectangle.xbinPlate.strokeBorder(destructive ? XbinColor.tone(.danger) : XbinColor.accentText, lineWidth: 1))
+                default: button.buttonStyle(.borderless).modifier(danger)
+                }
+            }
+            .controlSize(small ? .small : compact == nil ? .large : .regular)
+            .font(small ? .footnote.weight(.semibold) : nil)
+            .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
+            .tint(destructive ? XbinColor.tone(.danger) : XbinColor.tint)
+            .fixedSize(horizontal: hugs || small, vertical: false)
+        } else {
         switch placement {
         case .free, .dock:
             // A widget's card is small: regular controls there.
@@ -93,6 +115,7 @@ struct ButtonNodeView: View {
             button.buttonStyle(.borderless).controlSize(.small).foregroundStyle(XbinColor.muted)
         default:
             button.buttonStyle(.borderless).modifier(danger)
+        }
         }
     }
 
@@ -211,11 +234,15 @@ struct MenuItemsView: View {
 struct ToggleNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
+    @Environment(\.xbinConfirm) private var confirm
+    /// Its action's call runs (D350): held meanwhile.
+    @State private var running = false
 
     var body: some View {
+        // rev 2 (D350): the change runs the toggle's action when no live handler takes it
         let isOn = mainBinding(
             get: { node.value("value")?.boolValue ?? false },
-            set: { cx?.emit(node, "change", ["value": .bool($0)]) }
+            set: { cx?.act(node, "change", ["value": .bool($0)], confirm: confirm) { running = $0 } }
         )
         Toggle(isOn: isOn) {
             Text(verbatim: node.props.string("label") ?? "")
@@ -223,7 +250,7 @@ struct ToggleNodeView: View {
         // A switch is on in green (the platform's, and the reference's
         // `ok`), not in the accent.
         .tint(XbinColor.tone(.ok))
-        .disabled(node.props.bool("disabled"))
+        .disabled(node.props.bool("disabled") || running)
     }
 }
 
@@ -233,6 +260,7 @@ struct PickerNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
     @Environment(\.xbinPlacement) private var placement
+    @Environment(\.xbinConfirm) private var confirm
 
     var body: some View {
         let p = node.props
@@ -242,7 +270,8 @@ struct PickerNodeView: View {
         let selection = mainBinding(
             get: { node.value("value") ?? .null },
             set: { v in
-                if v != (node.value("value") ?? .null) { cx?.emit(node, "change", ["value": v]) }
+                // rev 2 (D350): the change runs the picker's action when no live handler takes it
+                if v != (node.value("value") ?? .null) { cx?.act(node, "change", ["value": v], confirm: confirm) }
             }
         )
         let picker = Picker(selection: selection) {

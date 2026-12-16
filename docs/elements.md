@@ -3,7 +3,11 @@
 A **component** is a directory. It becomes visible to xbin when it contains
 an `index.html` (a view), a `xbin.json` (a manifest), or both. Its
 workspace-relative path *is* its identity — `mv` renames it, `cp -r` forks
-it, `rm -r` deletes it. There is no registry beyond the filesystem. A tile's
+it. Deleting it is a tile manager's act (`POST /api/xbin/tiles/delete`,
+[protocol/tiles.md](/docs/protocol/tiles.md) §Deleting a tile): everything
+xbind keeps of it is held aside and the path is free; a directory removed
+by hand (`rm -r`) leaves that state behind, keyed by its path. There is no
+registry beyond the filesystem. A tile's
 deployments ([tile-deployments.md](/docs/tile-deployments.md)) share its
 path and its principal; they are never components of their own.
 
@@ -994,15 +998,30 @@ organisations tile and the admin console still show it. With nothing
 left that the viewer hasn't dismissed, the element renders nothing — no
 count, no restore line; the shell's settings window, under
 **Notifications**, has **Show dismissed (N)**, which brings back everything
-dismissed (requests, rows and warning banners).
+dismissed (requests, rows, warning banners, limit prompts and the Agent
+tab's notices), with a count of each kind.
 The dismissals are the viewer's pref `dismissed` in the bucket the page's
 `xbin.fetch` reaches (the shell's, in the workspace root page;
 [protocol/workspace.md](/docs/protocol/workspace.md) `/prefs`):
 
 ```json
 {"grants":   {"<from>|<target>|<role>": "<dismissed at, ISO 8601>"},
- "bindings": {"<component>|<slot>|<kind>": "<dismissed at>"}}
+ "bindings": {"<component>|<slot>|<kind>": "<dismissed at>"},
+ "alerts":   {"<kind>|<message>": "<dismissed at>"},
+ "limits":   {"<tile>|<kind>|<ask>": "<dismissed at>"},
+ "notices":  {"<the line's words>": "<dismissed at>"}}
 ```
+
+`notices` are the lines xbin says in a tile's Agent tab that it marks as
+information alone (`info`, [protocol/agents.md](/docs/protocol/agents.md)
+→ `notice`): their × — **Don't show this again** — hides the line in that
+session and in every session that says the same words (white space runs
+count as one space); a line whose words differ (another sign-in's name,
+another reason) shows. The server lists no notices to prune them against,
+so the newest 100 are kept and one older than 180 days goes; the Agent
+tab renews a dismissal it applies once it is 30 days old, so a line still
+said stays hidden. A kind an older shell doesn't know is still counted
+and brought back by its Show dismissed (it goes over the file's `KINDS`).
 
 A request whose key changes — another role, another target — is a new one
 and shows again; a dismissal of something the server no longer lists
@@ -1229,7 +1248,14 @@ inputs and editable text keep the native menu.)
   frames a full component path instead, subject to the same tile-access RBAC as
   any `<bx-frame>`. The window and the card are separate documents (no shared JS
   memory); coordinate through the shared backend / bus / kv. `closed` resolves
-  when the window closes.
+  when the window closes. `spec.hash` opens the page at that fragment (its
+  `location.hash`; D355: the agent template opens its context debugger with
+  `{src: xbin.self, hash: 'debug&trace=<run>'}` — its own page, its own
+  identity). Note that a sub-path directory holding its own `index.html` is a
+  component of its own (`apps/x/compose`): its document's `xbin.fetch` to
+  `/api/apps/x/…` is a call to another component, refused until granted —
+  a window that must act as the tile frames the tile itself (`spec.src`) with
+  a `hash` its page reads.
 
 - **`xbin.copy({text, html}) → Promise<boolean>`** — copy to the person's
   clipboard (D199): `text` is the plain flavour, `html` (optional) the rich
@@ -1292,6 +1318,39 @@ sheet from the same data spec (attributed to the tile, one at a time) and
 same traversal stripping and caps. Nothing changes in tile code; a tile page
 without the app keeps the in-frame fallbacks above.
 
+## Diagnose context: what opens the context debugger (D355)
+
+Every agent UI opens the same debugger kit ([protocol/trace.md](/docs/protocol/trace.md),
+[frontend-kit.md](/docs/frontend-kit.md) `/vendor/trace/…`); the menu item
+reads **Diagnose context** everywhere, and **Ctrl/⌘+Shift+D** in an agent
+view opens it on the conversation in view.
+
+- **A tile's window** (xbind's chrome, `web/agent-trace.js`): a right-click
+  on a tab — or the keyboard's menu key, Shift+F10 — opens its menu in the
+  window's `<bx-menu>`: Rename…, **Diagnose context** (an agent session's,
+  live or past; a shell has none), End session (a live one, as its ×) or
+  Close. Recent sessions' rows in the launcher carry a Diagnose button and
+  a right-click menu (Open the transcript, Resume, Diagnose context); a
+  scheduled job's run rows a Diagnose context link; the Agent tab's chat
+  the kit's Diagnose on a sub-agent's card and Inspect request / Why? on
+  the agent's messages (chat kit revision 8, `ChatCtx.diagnose`). It opens
+  `/vendor/trace/open.js`'s overlay over the page — its grey layout at once,
+  Esc and × close it, the focus goes back to the tab — on the session's
+  trace routes, or, where xbind serves none (a coding agent on its own
+  sign-in), its event log, said as "As xbind saw it over ACP". **Open in a
+  new tab** is `/xbin/trace#s=<session>&…` ([protocol/core.md](/docs/protocol/core.md)).
+  Only the person's own sessions are listed there, who are exactly who may
+  read a session's trace.
+- **An agent template instance** opens its own page in debug mode
+  (`#debug&trace=<run>&…`) as a window of its own (`xbin.window`): see the
+  template's API.md §Diagnose context.
+- **The workspace agent**: its page asks its dock (`xbin:agent-trace {run |
+  session, at?, view?}`, which only shows; [protocol/delegation.md](/docs/protocol/delegation.md)
+  §The chrome); the dock's ⋯ has Diagnose context for the conversation the
+  page says is on screen (`xbin:agent-waits`'s `run`), and frames the
+  agent's own page in debug mode over the window; a tile agent's card opens
+  xbind's own debugger on that session.
+
 ## The settings window (shell chrome, D341)
 
 A person's settings are one window, `<bx-settings>`: xbind's own chrome,
@@ -1316,7 +1375,9 @@ an element with class `bxs-row` (or the attribute `data-bxs-row`), in the
 section's light DOM or its open shadow roots — to those whose words hold
 every word typed; a section none of whose rows does is shown whole when its
 own title, line or `terms` do, and otherwise hidden and dimmed in the
-navigation. Esc closes the window, after it has taken back what was typed
+navigation. A row a section draws while the filter is on (its data read
+late) is filtered as it is drawn — before any frame paints it, and before
+any script reads it. Esc closes the window, after it has taken back what was typed
 and not yet saved (the filter's text, a field's); the arrow keys, Home and
 End move in the navigation; Tab stays inside; focus goes back to what had
 it. The last section shown is remembered per browser
@@ -1354,10 +1415,11 @@ shell does, for its font size) so the window still fits the viewport.
 |---|---|
 | `id` | the section's id: the remembered section, the page's fragment, `openSettings(id)` |
 | `group` | `you` (the person's own) or `workspace` (listed for workspace admins only) |
-| `order` | its place in its group, in one list with the host's (the shell's: appearance 10, account 20, devices 30, notifications 70, this screen 80; xbind's: coding agents 40, sign-ins 50, workspace agent 60; in Workspace, coding agents 50, admin console 90) |
+| `order` | its place in its group, in one list with the host's (the shell's: appearance 10, account 20, devices 30, notifications 70, this screen 80; xbind's: coding agents 40, sign-ins 50, workspace agent 60, notifications 70; in Workspace, coding agents 50, admin console 90) |
 | `title`, `about` | the navigation's name; the one line under the section's title, what is in it |
 | `admin` | `true`: workspace admins only |
 | `terms` | more words the filter shows the section by, for rows it can't see |
+| `joins` | `true`: a host section with the same id is shown inside this one, under xbind's rows (its count chip too, when this one has none) |
 | `when(ctx)` | listed at all (a boolean, or a promise of one); `ctx` is `{me, page}` |
 | `badge(ctx)` | `{count, needs, note}` or `null` (or a promise): the item's count chip, `needs` its needs-you mark, `note` the chip's words |
 | `load(ctx)` | a promise of the section's element, created once a window; import its module here, never at the top |
@@ -1366,7 +1428,10 @@ A **host section** is `{id, group, order, title, about, el, count?, needs?,
 note?}` in `hostSections`: an element the host built and keeps current
 (the shell draws each with lit into a `<div>` of its own, again on every
 render while the window is open). A host section and one of xbind's with
-the same id: the host's is shown.
+the same id: the host's is shown — unless xbind's `joins` it, when the two
+are one section, xbind's element first and the host's under it (the
+filter searches both). Notifications is one: xbind's sources and quiet
+hours, then the shell's Dismissed row.
 
 **What a section element gets.** It is put under the section's title,
 inside the window's shadow root, so markup in its **light DOM** wears the
@@ -1393,7 +1458,9 @@ The classes, [design.md](/docs/design.md) §Settings rows:
 xbind's own sections today: **Coding agents** (`<bx-harness-prefs>`,
 below), **Sign-ins** (`<bx-agent-signin view="manage"
 bare>`), **Workspace agent** (`<bx-agent-prefs layout="settings">`, for a
-person who has one — the dock keeps its own Preferences) and, for admins,
+person who has one — the dock keeps its own Preferences), **Notifications**
+(`<bx-inbox-prefs>`, below §The notification inbox; with the shell's own
+rows) and, for admins,
 **Coding agents** of the workspace (`<bx-harness-admin>`, below) and
 **Admin console** (one row that opens `tiles/admin` on the person's screen
 through the shell's `bx-open-tile`, or its link `/?tile=tiles/admin`
@@ -1435,6 +1502,174 @@ html`<bx-harness-prefs></bx-harness-prefs>`         // xbin's own documents only
 | writes | `PUT /agent/prefs` (`harness`, `harnesses.<id>.{hidden, mode, model, credentials, options}`), the sign-in routes; after each write it refreshes the page's preferences store (`/vendor/agent-prefs.js`) and fires the window event `bx-agent-prefs` `{prefs}`, on which the page's launchers draw again |
 | `testApi()` | `rows()` (each coding agent's `hidden`, `isDefault`, `off`, `version`, `signin`), `prefs`, `message`, `open(id)`, `reload()` |
 
+## The mobile screen editor (shell chrome, D348)
+
+The xbin app's screens are **mobile screens**, built on the web
+([native.md](/docs/native.md) §Mobile screens has the grid and the card;
+[protocol/workspace.md](/docs/protocol/workspace.md) §Mobile screens the
+data and the writer's rules). Their editor is one element,
+`<bx-mobile-screen>`: xbind's own chrome, served at
+`/vendor/bx-mobile-screen.js`, in two places —
+
+- **the shell**: the sidebar's **Mobile screens** group (the first in the
+  tree, folded per person) lists the person's mobile screens and their
+  organisations', each with its emoji (else the phone glyph); a click shows
+  the screen in the editor in place of the canvas (no tab is selected; a
+  tab's click goes back), `+` makes one, and a tile's row clicked while the
+  editor shows adds its card. A web screen's Layout menu (its tab's menu,
+  the canvas menu) has **Mobile copy**: a new mobile screen with that
+  screen's tiles in reading order — kinds never convert, the web screen
+  stays as it is. A screen's tab menu has **Emoji…** for web screens too:
+  the emoji shows before its name in the tabs and the sidebar. The open
+  mobile screen is in the page's URL as `?mobile=<id>`. A shell on an xbind
+  without the editor lists the screens and says so when one is opened.
+- **`/xbin/mobile#<id>`**, xbind's page
+  ([protocol/core.md](/docs/protocol/core.md)): the person's mobile screens
+  and their organisations' in a list (a menu under 720 px), New screen,
+  From a web screen, and the editor — for any shell, an old one included,
+  and the link the app's "Edit on the web" opens. It loads nothing of the
+  shell.
+
+What it draws: the bar — the screen's emoji (one emoji: anything else is
+refused, said in the bar) and name, the width (**Phone**, 390 pt, 4
+columns; **iPad**, 820 pt, 8; remembered per browser), **Add tiles**,
+**Delete** (it asks first); an org screen's strip — who shared it and
+**Edit layout**, or the draft's **Discard** and **Save and update for
+everyone** (D55; a newer revision offers **Reload theirs** and **Overwrite
+with mine**); the device — the app's grid, its column guides, each card the
+app's title bar over its body; and the inspector beside it — the selected
+card (what its body is, its size with steppers within the tile's range,
+"Height follows its content", its place, Open the tile, Remove) or the
+screen (its grid's measures, Share with an organisation, the keys).
+
+A **live card** — a tile with native code — is the tile's own runtime
+document in a sandboxed frame,
+`/c/<tile>/?native=1&preview=1&card=<span>x<rows>&width=<pt>`, framed as
+`<bx-frame>` frames the tile (frame-info.js: its sandbox tokens, a
+bootstrap frame token minted with the person's session, or its own origin
+under `--tile-assets=origins`; never chrome): it runs with the person's
+access and takes taps. It shows "Loading its card…" until the frame says
+it drew (`xbn:card`, [native.md](/docs/native.md) §Checking it), and the
+default card when it draws none or fails. A tile without native code is
+the default card. A save of the tile's code reloads its card. The cards
+keep one DOM order whatever their order on the screen, so a move never
+reloads a frame.
+
+Gestures and keys: drag a card by its title bar to move it (the others
+reflow; the place it lands is outlined; Escape cancels), its corner to
+resize it (it snaps to columns and rows within the tile's range; a chip
+says the size), its corner button to remove it. On a focused card: the
+arrow keys move the focus, **Alt + arrows** move the card earlier or
+later, **Shift + Left/Right** narrower or wider, **Shift + Up/Down**
+shorter or taller, **Delete** removes it and **Ctrl + Z** (or the bar's
+Undo) puts it back. Every action has a button too.
+
+```js
+html`<bx-mobile-screen .data=${{ screen, kind: 'personal', components, status }} .ops=${{ edit, meta, remove }}></bx-mobile-screen>`
+```
+
+| Property | |
+|---|---|
+| `data` | `screen` (as shown: an org screen with its draft applied), `kind` (`personal` \| `org`), `org` (`{org, rev, updatedBy, updatedAt, canEdit, canMeta, draft, newer}`), `components` (`GET /components`), `status`, `building`, `prompts`, `adminOrgs`, `recent`, `whoLabel(id)` |
+| `ops` | `edit(fn)` (fn(screen) → screen), `meta({name?, icon?})`, `remove()`, `enterDraft()`, `discardDraft()`, `publish(force)`, `copy()`, `share(org)` — each → `{ok, message?}`; `pickTile(anchor, onScreen)` → a path (the host's picker; without it the element's own), `openTile(path)` |
+| `width` | `phone` \| `ipad` |
+| methods | `addTile(path)`, `reload(path)`, `testApi()` (`cards` — order, size, place, `state` — `selected`, `select(path)`, `card(path)`, `frame(path)`, `width`, `setWidth`, `scale`) |
+
+The element holds no layout: each host keeps the writer's rules
+(`/vendor/mobile-screens.js`; the page's store is `/vendor/mobile-store.js`,
+the shell's `shell/shell-mobile.js`).
+
+## The notification inbox (shell chrome, D347)
+
+What a person is sent — a tile's `xbin.NotifyUser`
+([sdk.md](/docs/sdk.md) §Notifying a person), xbind's own notices about
+their agent sessions, scheduled jobs and partitions, their workspace
+agent's requests — is a row of their **inbox**, which xbind keeps
+([protocol/notifications.md](/docs/protocol/notifications.md)). The web
+shows it as xbind's own chrome, served at `/vendor/bx-inbox.js`: the
+scaffold's `shell/shell-inbox.js` puts a **bell** in the top bar (left of
+the workspace agent's chip) — the unread count beside it as an element of
+its own, and the one needs-you mark (`.bx-needs-you`) while a row that
+waits for the person is unread — the panel under it, and the popups;
+`/xbin/inbox` shows the same panel as a page, for a shell without the
+chip ([protocol/core.md](/docs/protocol/core.md)). It is shell-only, as
+the settings window is: the routes answer the person's own session, never
+a tile's frame. Older shells and older xbinds:
+[compat.md](/docs/compat.md) §The notification inbox.
+
+**The panel.** A window hung under the chip — `min(max(680px, 38vw),
+920px)` wide, as tall as its rows up to 860 px; on a narrow screen the
+whole page under the top bar. What waits for the person comes first
+(**Needs you**, wearing the mark), then each **source** — a tile (its
+title, its path), xbin (agent sessions, scheduled jobs), the workspace
+agent — and the **places** in it (a row's `group`: a conversation, a
+session, a job), important and unread first, then newest; a place shows
+six rows and folds the rest ("N more"). A row is separate elements in one
+aligned grid: its level's glyph (unread: a filled square; important: a
+bolt; quiet: a dashed square), the title, one line of the body, a count
+when later sends collapsed into it, its age, and Dismiss. **Opening** a
+row reads it everywhere and lands on its place through the shell's link
+grammar: `c/<tile>/#<frag>` the tile, its page at the fragment (`?tile=&at=`);
+`agent/<session>` the session in the tile's window (a tile agent's
+`notify_user` too: the tile's row, under the tile, the session its place);
+`xbin/agent#r=…`, `#cs=…`, `#needs` the workspace agent's dock on the
+request, the change set or Needs you; `xbin/agent#c=…` the dock on that
+conversation (`conversation(id)`: told to the agent's page once its frame
+has loaded, whether the dock was closed, open on another conversation, or
+its page still starting); `agent-jobs/<job>` the tile's Scheduled tab with
+that job open, its row scrolled into view (`?tile=&job=`); `xbin/<page>`
+xbind's page (`/xbin/partitions` at the tile's card when the notice names
+one). Filters: All, Unread, Needs you, Important,
+and a source. Read all and Dismiss all act on what is shown (everything,
+or the filter's rows); a source's heading reads, mutes (caps it Quiet)
+or dismisses it, a place's heading dismisses it; dismissing many can be
+undone for ten seconds. **History** (30 days) lists dismissed, resolved
+and expired rows, each with Restore. Opening the panel reads nothing.
+Keys: ↑ ↓ Home End between rows, Enter opens, Delete dismisses, Esc
+closes (focus back on the chip).
+
+**Popups**, under the chip, in the toast look: a `normal` row raises a
+short one (6.5 s, held while the pointer or focus is on it) unless the
+person is already at its source (its tile is the window in front, or its
+place is on screen); an `important` one stays until the row is opened,
+read or dismissed anywhere — another tab, the phone — or closed here
+(three at most, then "N more in your inbox"); `quiet` raises nothing.
+Closing one leaves the row unread in the inbox and keeps it closed in
+this browser until a new send into it. Toasts from `xbin.notify` are the
+shell's own and separate.
+
+**Seen where it is shown.** xbind can't know what a page shows, so the
+chrome that shows a row's source reads its rows: the Agent tab while a
+session's transcript is on screen, the workspace agent's dock while open,
+a tile's Scheduled tab, `/xbin/partitions` (`/vendor/inbox-seen.js`:
+`seenWhile(el, () => selector)`). A tile does the same for its own places
+with `xbin.ResolveNotification(…, NotificationRead)`.
+
+```js
+import '/vendor/bx-inbox.js';   // <bx-inbox>, <bx-inbox-popups>; inboxStore(), chipCssText, targetOf
+html`<bx-inbox ?open=${open} ?full=${narrow} .titleOf=${(tile) => title}
+  @bx-inbox-open=${(e) => { if (land(e.detail.target)) e.preventDefault(); }}
+  @bx-inbox-close=${() => { open = false; }}></bx-inbox>
+  <bx-inbox-popups ?full=${narrow} ?hidden=${open} @bx-inbox-show=${() => { open = true; }}></bx-inbox-popups>`;
+```
+
+| | |
+|---|---|
+| `open`, `page`, `full` | shown under a chip; the page variant (no Close, a link back to the workspace); the whole page under the top bar |
+| `titleOf(tile)` | a tile's title for its source heading (else the page reads `GET /components`) |
+| `bx-inbox-open {row, target}` | cancelable, composed: a row opened (in the panel or a popup); `target` is where its link leads (`{kind: tile \| session \| wsagent \| jobs \| page \| none, …, href}`). Taken (`preventDefault`): the host lands there and the panel closes; untaken: the row's `href` is followed |
+| `bx-inbox-close {how}` | `key`, `button`, `outside` or `open`: a host gives the focus back to its chip unless the person clicked elsewhere or opened a row |
+| `bx-inbox-show` | the popups' "N more in your inbox" |
+| `inboxStore()` | `/vendor/inbox-client.js`: the page's one store — `state` (`ready`, `off` with `why`: no inbox for this person here), `inbox.counts`, `chip()` `{shown, unread, needsYou, label}`, `subscribe(cb)`, `atSource` (the host's `(row) → bool`), `change(op, selector)`, `open(row)` |
+| `testApi()` | the panel's: `live()`, `history()`, `drawn()`, `setFilter`, `setSource`, `showHistory`, `open(id)`, `dismiss(id)`, `restore(id)`; the popups': `shown()`, `more`, `close(id)` |
+
+**Settings › Notifications** (`<bx-inbox-prefs>`, `/vendor/inbox-prefs.js`,
+joined with the shell's Dismissed row): each source the person has heard
+from, when it last sent and how many of its rows are kept, and its cap —
+All, Up to normal, Quiet (a muted tile), Off — saved as it is clicked,
+with Unmute on a capped one; quiet hours, kept with the preferences and
+said to do nothing yet.
+
 ## Status & notifications
 
 A tile tells the workspace how it's doing over a small self-scoped channel; the
@@ -1447,7 +1682,9 @@ tab for `warn`/`error`, and the level's word in the browser-tab title.
   **clears** it (or use `xbin.clearStatus()`); `ok` with a message shows the
   healthy glyph. Sticky until you change it — clear it when the condition passes.
 - **`xbin.notify(level, message)`** — a **one-shot** notification (toast) that
-  fades; does not change the persistent status.
+  fades; does not change the persistent status. It is not kept anywhere: a
+  notification a person should find later is `xbin.NotifyUser`, a row of
+  their inbox (§The notification inbox above).
 - Backend equivalents: `xbin.Status` / `xbin.ClearStatus` / `xbin.Notify`
   (SDK). Both planes POST `/api/xbin/tile-report` ([protocol/tiles.md](/docs/protocol/tiles.md)).
 

@@ -12,6 +12,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-16
 
+- agent sessions: **a security fix: an admin's events socket carried the
+  live events of other people's agent sessions that the sessions' own
+  routes refuse them** — the transcript, tool output and patches of a
+  session that has its person's real home or a home in their encrypted
+  volume (where homes are encrypted, every session of theirs). `session` events of such a
+  session now reach its person alone, as those of a session on a saved
+  sign-in already did; one rule decides both the admin's pass into a
+  session and who follows its events. `term` events (a session exists, its
+  status) are unchanged ([protocol/events.md](/docs/protocol/events.md)).
 - agent sessions: **xbin Agent** (`xbin`), xbin's own coding agent — the
   agent template's engine started as a tile's coding agent — is the fifth
   coding agent and **the default wherever a model is connected** (D342).
@@ -162,6 +171,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   restart of the browser no longer lose them (the shell unmounts the
   windows of a screen that is not shown, and the box went with them).
   Text only; files staged for a message are not kept.
+- Agent tab: xbin's informational lines at the top of a session (who
+  serves its model calls, the saved sign-in it uses, why the connector
+  doesn't serve it) have a × ("Don't show this again"): it hides the line
+  in that session and every later one that says the same words, on all
+  your devices; Settings, Notifications counts them and Show dismissed
+  brings them back. A line that asks something or says something went
+  wrong never gets one. `notice` events gain `info`; the chat kit gains
+  `ChatCtx.noticeDismiss`; the `dismissed` pref gains the kind `notices`
+  ([compat.md](/docs/compat.md), "Hidden agent notices").
 - chat kit: an agent card says `needs` and wears the needs-you mark while
   it waits for its person, and shows `peek` folded
   ([frontend-kit.md](/docs/frontend-kit.md)). Agent tab: an unnamed agent
@@ -216,6 +234,118 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   against the tile's 120-an-hour `/notify` limit); the sealed payload
   gains `id`, `level`, `group` and `badge` after today's fields (older
   apps ignore them).
+- agent template: **`notify_user {title, body?, level?, key?}`** (D347) —
+  the model tells the person a conversation belongs to something on
+  purpose, at `quiet`, `normal` or `important`. It reaches only that
+  person (a task's person, an automation's owner) and opens the
+  conversation (a coordinator's: its project); the model chooses neither.
+  Offered at every top-level run except chat channels, triggers answering
+  into a chat, hosted conversations, tile mode and the workspace agent.
+  Its own budgets (3 a turn; 6 an hour per conversation or automation;
+  important 2 an hour and 6 a day per person) keep a call quiet past them
+  (an important one normal), and the answer says why with the numbers.
+  Runs of schedules, watchers and triggers are told in their prompt how to
+  tell the person; a check whose condition is not met notifies nobody
+  (API.md, "Telling a person"). Its card says what was sent, to whom and
+  at what level (web and native view).
+- agent template: its automatic notifications carry inbox levels and
+  groups — a question, approval, grant or sign-in is `important` and waits
+  in the inbox until answered; "every task is finished" is `quiet` and no
+  longer pushed — and they are taken back: reading the conversation reads
+  them on every device, answering resolves them
+  (`xbin.ResolveNotification`).
+- agent template: `xbin_call` no longer reaches xbind's `POST /notify`,
+  `/notify/resolve` or a write to `/tile-report` (a model would choose
+  whom to tell, past the budgets): use `notify_user`. Reading
+  `GET /tile-report` is unchanged.
+- agent sessions: **`notify_user` for every coding agent** (D343, D347) —
+  xbind's tools gain it for every tile agent session that holds the tile
+  API (all five agents, sub-agents, scheduled runs): the session's own
+  `POST /notify`, to its own person, opening the session
+  (`agent/<session>`), with budgets of its own (3 in ten minutes and 6 an
+  hour per session; important 2 an hour per session and 6 a day per
+  person) ([agent-tools.md](/docs/agent-tools.md#notify_user)).
+- agent jobs: a job's `notify` is `always` (every run's end) or `failures`
+  (a failed, stopped or waiting run, and what its agent tells its person
+  with `notify_user`). New jobs default to `failures`; existing jobs keep
+  `always`. `POST`/`PATCH /agent/jobs` take it; `bx agent jobs add
+  --notify`, `bx agent jobs notify <id> always|failures`; "Notify me" in
+  the job view.
+- shell: a link may name one of the viewer's scheduled jobs,
+  `?tile=<tile>&job=<id>`: it opens the tile's window on Scheduled with
+  that job open (where an `agent-jobs/<id>` notification lands);
+  `<bx-frame>` `open({job})`.
+- web shell: **the notification inbox** (D347) — a bell in the top bar
+  (`shell/shell-inbox.js`, xbind's `/vendor/bx-inbox.js`) counts a
+  person's unread notifications and wears the needs-you mark while one
+  that waits is unread. Its panel lists them by source and place (Needs
+  you first), opens a row on its place — a tile at its fragment, an agent
+  session, the workspace agent's dock, a tile's Scheduled tab — and reads
+  it everywhere; dismisses one, a place, a source or what is shown (with
+  Undo); filters; 30 days of History with Restore
+  ([elements.md](/docs/elements.md), "The notification inbox"). A shell
+  from before the chip has it as a page, `GET /xbin/inbox`
+  ([protocol/core.md](/docs/protocol/core.md)); `bx builtin update` brings
+  the chip.
+- web shell: popups by level — a normal notification pops up briefly
+  unless the person is at its source, an important one stays until opened,
+  read or dismissed anywhere (three at most, then "N more in your inbox"),
+  a quiet one raises nothing; reading it in another tab or on the phone
+  closes it. `xbin.notify` toasts are unchanged.
+- web inbox: a notification opens its exact place — the workspace agent's
+  dock on the conversation it is about (`xbin/agent#c=<id>`;
+  `/xbin/agent#c=<id>` too), a tile's Scheduled tab on the job (its row in
+  view, the keyboard on it), the partitions page at the tile it is about
+  (`/xbin/partitions#tile=<path>`). The workspace agent's page shows the
+  conversation xbin's chrome names (`xbin:agent-conversation {id}`, chrome
+  → page), re-reading its list for one begun since and saying so in the
+  switcher when it is gone; the native view takes `#c=<id>` and the same
+  message ([protocol/notifications.md](/docs/protocol/notifications.md),
+  "Opening a row").
+- web shell: under 480 px the top bar draws xbin's mark alone (no
+  wordmark, no workspace title) and settings, docs and sign out as glyphs:
+  nothing clips at 320–430 px.
+- old shells: a shell without the inbox's bell shows one alert naming
+  `/xbin/inbox` while something important or waiting is unread (`GET
+  /alerts` kind `inbox-page`, `POST /api/xbin/notifications/page/dismiss`);
+  its Dismiss, or opening `/xbin/inbox`, ends it for good; a current shell
+  leaves it out ([compat.md](/docs/compat.md), "The notification inbox").
+- settings window: fixed — a row a section draws after the filter matched
+  is filtered as it is drawn (it could show for one frame).
+- settings window: Notifications gains xbind's rows — each source's cap
+  (All, Up to normal, Quiet, Off), Unmute for a tile muted on the phone,
+  quiet hours (stored; nothing follows them yet) — above the shell's
+  Dismissed row; a registry section may `joins` the host's section of the
+  same id. The Agent tab, the workspace agent's dock, a tile's Scheduled
+  tab and `/xbin/partitions` mark the notifications of what they show read.
+- xbin app (iOS): **the notification inbox on the phone** (D347), where
+  the workspace lists `inbox/1`. A notification is drawn by its level
+  (important is time-sensitive, quiet is delivered silently, never
+  critical), threaded per tile and conversation, with the tile and
+  workspace as its subtitle. A tap opens its place — an agent template
+  conversation natively, an agent session, the workspace agent's request,
+  a tile, a scheduled job, the inbox — and marks its row read on every
+  device. Notifications read, dismissed, resolved or expired elsewhere
+  leave the phone at the next activation, on background refresh or on a
+  `notifications` event. The app badge counts unread notifications and
+  what needs you, each once. A banner is held back only at the very
+  conversation, session or job in view. Needs you gains a Notifications
+  section (by source and group, swipe to dismiss, Mark all read, History
+  with Restore), and Settings › Notifications › Sources and quiet hours
+  sets the caps shared with the web; a muted tile is Quiet and All unmutes
+  it. Against an older xbind the app is unchanged. The app also registers
+  the push kind `inbox` (`inbox.clear`; native/spec/push.md §4.1).
+- push: **a notification read, dismissed or resolved elsewhere leaves the
+  phone without the app being opened** (D347) — xbind sends `inbox.clear`,
+  a background push naming the rows that left unread (read or dismissed on
+  the web or another device, read or resolved at their source, expired),
+  with the badge after the change, to each registration whose kinds list
+  `inbox` — never to the device that made the change — where the relay
+  lists background pushes: at most one every 30 s per device, with up to
+  24 rows; one bulk "Mark all read" is one push. Best-effort (iOS rations
+  background pushes): the app's sweep remains the mechanism
+  ([protocol/notifications.md](/docs/protocol/notifications.md), "The push
+  payload").
 - screens: **mobile screens** (D348) — an org screen may be a mobile
   screen (`PUT /screens/org {mode:"mobile"}`), the xbin app's own list;
   `GET /screens` returns these in `orgMobile`, never in `org`; a web
@@ -230,6 +360,30 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   screens"); never a manifest error, `/components` lists its usable part
   as `mobile`. The runtime document passes a tile's card entry to `boot()`;
   a tile without one is unchanged.
+- shell: **mobile screens are built on the web** (D348) — the sidebar's
+  Mobile screens group lists yours and your organisations', each with its
+  emoji, and opens one in an editor that draws the phone's grid as the app
+  will: each card is the app's title bar over the tile's own live card, or
+  its status line. Drag to reorder, resize by corners that snap within the
+  tile's `mobile.card` range, keys for every action, an iPad width. Layout
+  ▸ Mobile copy makes a new mobile screen from a web screen's tiles in
+  reading order; the web screen is untouched
+  ([elements.md](/docs/elements.md), "The mobile screen editor"). Every
+  screen may carry one emoji: Emoji… in a tab's menu; the tabs and the
+  sidebar show it. `bx builtin update` brings the group, the editor,
+  Mobile copy and the emoji to an existing shell; `GET
+  /xbin/mobile[#<screen>]` is the same editor as xbind's own page, for any
+  shell. The shell's prefs bucket gains `mobileDrafts` (a person's unsaved
+  drafts of org mobile screens).
+- native: the preview's `&card=<span>x<rows>[&width=<pt>]` draws a widget
+  as a mobile screen's card body at the app's grid size and posts
+  `xbn:card` to a framing parent; the grid is one module,
+  `/vendor/xb/card-grid.js` ([native.md](/docs/native.md), "The grid and
+  the card"). Fixed: under `--tile-assets=origins` a browser opening
+  `/c/<tile>/?native=1` was served on the workspace's origin, where its
+  modules could not load; it is sent to the tile's own origin, as the
+  tile's `index.html` is (the app and `bx` are unchanged). A `<bx-menu>`
+  whose first line is a find box opens with the cursor in it.
 - native: **packs** (D349) — `GET /c/<tile>/?native=pack`, files by
   `?h=<sha256>` (tile and `/vendor/`), `GET /api/xbin/native/packs?tiles=`,
   an `X-XBin-Native-Pack` header on runtime documents, `/components`
@@ -238,6 +392,133 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   {keys?}` and the `tile-changed` event; sdk: `xbin.TileChanged`,
   `xbin.JSONETag`. `bx lint --native` learns the `"mobile"` key and
   reports the pack.
+- shell: **a switched-off tile leaves the workspace's listings** (D351) —
+  a disabled tile leaves every screen, the sidebar (behind *show hidden*)
+  and *Open tile*, for everyone; a screen keeps its place, so enabling
+  brings the card back where it was; its terminals and agent sessions keep
+  working. Hidden tiles do the same, and the tile menu offers Disable
+  alone. A page or frame load of a disabled or hidden tile is xbind's own
+  page saying so and who enables it (409, `X-XBin-Lifecycle`); its other
+  files are served as before. Existing workspaces get the listing change
+  with `bx builtin update`; the page reaches every shell at once
+  ([compat.md](/docs/compat.md)). The tile popover's lifecycle section
+  works for the tile's managers, not only workspace admins, and the admin
+  console asks before it disables or hides a tile.
+- tiles: **deleting a tile** (D351) — `GET /tiles/delete-preview`,
+  `POST /tiles/delete`, `GET /tiles/deleted`, `GET /tiles/deleted/{id}`,
+  `POST /tiles/deleted/{id}/restore`: a tile manager's own act in their
+  own session, with the path typed; no archive needed. The tile stops,
+  what was bound to or from it is unbound and recorded, and everything of
+  it is held aside in `data/deleted/` until its wipe; the path is free at
+  once and a new tile there inherits nothing; a restore puts it back in
+  place and offers the bindings and grants to re-apply
+  ([protocol/tiles.md](/docs/protocol/tiles.md), "Deleting a tile").
+  `GET /backups` leaves out a deleted tile's versions (`hidden`); `POST
+  /restore` of a deleted tile's path with no tile there is 409. Event
+  `deleted-tiles` (admins); alerts kind `tile-delete`.
+- docs, vendor: **the agent trace protocol and the "Diagnose context"
+  kit's contract** (D354, D355) —
+  [protocol/trace.md](/docs/protocol/trace.md): the trajectory model, how
+  true each field is per source, and the read interface (head, calls,
+  call, parts, body, steps, search, findings, analyses) with its bounds
+  and three transports. `/vendor/trace/` (kit revision 1): the shapes as
+  one table and typedefs, a validator, a synthetic trajectory source for
+  testing views, detectors and sources, and the extension points' types.
+- native: **the control kit** (D350) — tiles draw rich, interactive cards
+  on the xbin app's mobile screens. New primitives `grid`, `group`,
+  `stat`, `kv`, `meter`, `time` (kept current by the app), `avatar`,
+  `stepper`, `slider`, `skeleton`; `button` `style` and `size`; `chart`
+  kinds `donut` and `stackedBar` (features `chart.donut`,
+  `chart.stackedBar`) ([native.md](/docs/native.md), "The control kit").
+  **Actions the app runs itself:** `action` on `button`, `row`, `toggle`,
+  `picker`, `stat`, `kv` rows, `stepper`, `slider` — `open` an inner
+  screen, `web`, `copy`, `share`, or `call` the tile's own API with its
+  own credential (never another tile, never xbind's API) — so a card
+  drawn from the app's kept copy still works; a JS handler wins while the
+  runtime is live; `@done` reports a call. **Cards, `ready()`, a store:**
+  `xbin.native.card` (the card's box, `on('card')`), `cardState()`,
+  `meta({live})`, `ready()` (the app swaps its kept copy for your tree by
+  key), `on('changed')` (the `tile-changed` signal), `on('refresh')`,
+  `xbin.native.store` (5 MiB a tile, never secrets); `/vendor/bx-kit.js`
+  gains `cachedApi()` and `peekCached()`. `examples/counter-go` has a card
+  entry using the whole kit. Previews play an app with kit cards
+  (`&store=`, `&now=`, `&kept=1`). Not breaking: a tile with `widget()`
+  and one `native.js` renders as before on every app, and an app from
+  before the kit shows its standard card for a kit card.
+- vendor, docs: **the "Diagnose context" kit's analysis modules** (D354,
+  D356) — `/vendor/trace/detect/`: sixteen deterministic detectors (a tool
+  loop, a result cut by a cap and never read on, a compaction that lost an
+  instruction, a cache collapse, a retry storm and the rest) and
+  `runDetectors`, each rule and threshold stated in
+  [protocol/trace.md](/docs/protocol/trace.md); a detector that cannot
+  know on a source says so instead of guessing.
+  `/vendor/trace/model/cite.js`: the citation check, normative in the
+  protocol page ("Citation checks") with vectors for other languages
+  (`sdk/acp/testdata/trace/cites.json`). `from-acp.js`: a tile agent
+  session's event log as a trajectory, for coding agents whose requests
+  xbin cannot see. `infer.js`: a harness's own compaction read from two of
+  its requests. The protocol's `ask` event may carry `ref` (a sub-agent's
+  wait for its person).
+- agent sessions, agent template, workspace agent: **"Diagnose context"
+  on every agent** (D355) — right-click (or Shift+F10) a tile window's tab
+  for a menu with Rename…, Diagnose context and End session or Close; the
+  context debugger is also on Recent sessions, scheduled job runs,
+  sub-agent cards and tabs, and Ctrl/⌘+Shift+D; `/xbin/trace#s=<session>`
+  (`#h=<history id>`) opens it as a page of its own. The chat kit's
+  revision 8 adds `ChatCtx.diagnose`: Diagnose on sub-agent cards, and
+  Inspect request and Why? beside a message's Copy as Markdown (a host
+  that does not set it renders as before). The agent template has its own
+  context debugger — its page at `#debug&trace=<run>`, opened from the
+  conversation's row menu, the title, projects, workflows, coding-agent
+  cards, messages and the shortcut — which builders extend in
+  `debug/ext.js` and `debug/source.js`. The workspace agent has it in its
+  ⋯, its sessions popover, its messages and the dock's ⋯. Nothing of the
+  debugger loads until it is opened. `xbin.window` gains `spec.hash`
+  ([elements.md](/docs/elements.md), "Diagnose context").
+- LLM connector, agent sessions: **what a coding agent sends its model is
+  kept with its session, for its person alone** (D354) — an agent session
+  whose coding agent runs on the workspace's LLM connector (Codex,
+  OpenCode, …) keeps, with the session, exactly what it sent and what the
+  connector sent on, with each call's attempts, timing and answer, for
+  "Diagnose context". It is sealed under a key the vault derives for that
+  person's account; only they read it, signed in as themselves — no
+  admin, no view-as, no tile's or session's credential; it is deleted
+  with the session's history entry and is at most 64 MiB a session. While
+  the vault is sealed nothing is written and nothing can be read; a
+  workspace without a vault keeps nothing. On by default: Settings → You
+  → Coding agents switches it off for you and offers to delete what was
+  kept (`keepRequests` in `/agent/prefs`, `DELETE
+  /api/xbin/agent/requests`); Settings → Workspace → Coding agents, `bx
+  llm sessions keep=off` or the host file's `sessions.keep` switches it
+  off for everyone. xbin Agent keeps its own. The connector itself still
+  keeps no bodies ([llm.md](/docs/llm.md), "What is kept of an agent
+  session's calls"). Additive: `KeyGrant.session`; `sessions.keep` in
+  `GET/PUT /llm/config`; the trace refusal `unavailable` (503). An agent
+  session's id now exists before its LLM key, and every connector call
+  made with a session's key is attributed to exactly that session.
+- vendor: **"Diagnose context" gains three creative views** (D355),
+  loaded only when opened, each with a 2D drawing that is the default
+  under reduced motion or without WebGL2 — **Context volume** (calls ×
+  place in the prompt × part group: WHERE a request changed and what that
+  did to the provider's cache; a compaction is a visible cliff), **State
+  path** (each call's state as a MinHash signature; it opens on a
+  recurrence plot where a tool loop is a bright square, with the projected
+  2D and 3D path beside it) and **Influence** (the prompt sentences the
+  analyses cite and the actions they may have driven).
+  `/vendor/trace/views3d/index.js` exports them as `VIEWS3D`;
+  `/vendor/trace/gl/` is the debugger's own WebGL2 renderer (instanced
+  bars, ribbons, lines and points, picking, an orbit camera with keys, DOM
+  labels, colours from the theme's tokens), which an extension's own view
+  may draw with ([frontend-kit.md](/docs/frontend-kit.md), "The
+  debugger's creative views and their renderer"). 66 KB gzipped in all.
+- sdk/sandboxcontract: the suite's timeout cases (`run/timeout`,
+  `execs/idempotent-timeout`) no longer fail a correct manager on a loaded
+  host. They are about what follows a TERM that is ignored — the grace,
+  the KILL, the whole group — and a shell that had not reached its `trap`
+  within the 200 ms timeout was ended by that TERM and read as "KILL never
+  came". Each such command now says when it is set up, and the case runs it
+  with a longer timeout (200 ms, then up to 12.8 s) until it was; what is
+  asserted is unchanged, and a manager that sends no KILL fails as before.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

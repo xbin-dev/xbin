@@ -41,6 +41,17 @@ public enum BridgeMessage: Sendable, Equatable {
     /// feature (``NativeCaps/widgetFeature``); the widget tree has its own
     /// keys and its own `n`.
     indirect case widget(BridgeMessage)
+    /// `{"op":"ready"}` — `xbin.native.ready()` (D350, tree.md §17): the tile
+    /// shows real data now. An app showing a kept copy applies the trees
+    /// rendered so far from here on, diffed by key against what it shows
+    /// (``TreeStore/adopt(_:version:)``). Sent once per runtime, after the
+    /// tree messages rendered before it.
+    case ready
+    /// `{"op":"cardState","state","text"?}` — `xbin.native.cardState(…)`
+    /// (D350, tree.md §15): the card's state — loading, error, empty — for
+    /// the app to draw in its own look over the tile's tree; `state` null
+    /// clears it. Only to an app whose caps list ``NativeCaps/cardsFeature``.
+    case cardState(NativeCardState)
     /// An op this version doesn't know — ignored (the bridge only grows).
     /// A tree message for a target this version doesn't know lands here too.
     case unknown(op: String, body: JSONValue)
@@ -56,6 +67,8 @@ public enum BridgeMessage: Sendable, Equatable {
         case .state: return "state"
         case .call: return "call"
         case .widget(let m): return m.op
+        case .ready: return "ready"
+        case .cardState: return "cardState"
         case .unknown(let op, _): return op
         }
     }
@@ -131,6 +144,10 @@ extension BridgeMessage {
             guard let id = o["id"], !id.isNull else { throw BridgeDecodingError("call: id missing") }
             guard case .string(let what)? = o["what"] else { throw BridgeDecodingError("call: what must be a string") }
             self = .call(BridgeCall(id: id, what: what, args: o["args"] ?? .null))
+        case "ready":
+            self = .ready
+        case "cardState":
+            self = .cardState(NativeCardState(fields: o))
         default:
             self = .unknown(op: op, body: json)
         }
@@ -194,6 +211,11 @@ extension BridgeMessage {
             guard case .object(var o) = m.json else { return m.json }
             o["target"] = .string(TreeTarget.widget.rawValue)
             return .object(o)
+        case .ready: return ["op": "ready"]
+        case .cardState(let c):
+            var o = c.fields
+            o["op"] = "cardState"
+            return .object(o)
         case .unknown(_, let body): return body
         }
     }
@@ -215,6 +237,13 @@ public struct NativeMeta: Sendable, Equatable {
     public var title: String? { fields["title"]?.stringValue }
     /// An icon name (plans/native.md §10.4).
     public var icon: String? { fields["icon"]?.stringValue }
+    /// The live mark (D313, D350): `work`, `agent` or `needs` — the app draws
+    /// it on the card's title bar and the tile's bar, beside the words that
+    /// say the state; nil: none.
+    public var live: String? {
+        guard let l = fields["live"]?.stringValue, ["work", "agent", "needs"].contains(l) else { return nil }
+        return l
+    }
     /// The badge as text: a string as is, a number formatted (`3`, `2.5`).
     public var badge: String? {
         switch fields["badge"] {
@@ -329,6 +358,12 @@ public struct BridgeCall: Sendable, Equatable {
     /// with ``AgentBridge/decide(_:tile:holder:)``.
     public static let agentWhat = "agent"
 
+    /// `xbin.native.store` (D350, tree.md §16): `args` is the request
+    /// `{op: get|set|delete|keys, key?, value?, prefix?}`; answer with
+    /// ``NativeTileStore/handle(_:scope:)``'s result. Sent only to an app
+    /// whose caps list ``NativeCaps/storeFeature``.
+    public static let storeWhat = "store"
+
     /// The message of an `agent` call: `args.msg`, a JSON object with a
     /// string `type` — nil for any other call or shape.
     public var agentMessage: JSONValue? {
@@ -414,11 +449,21 @@ public enum RuntimeCall: Sendable, Equatable {
     /// now: the person opened the tile. Once; a runtime opened whole, or
     /// older than the call, does nothing.
     case open
-    /// `xbn.changed(keys)` — the tile's backend said its data changed (the
-    /// `tile-changed` event, D349). SEAM (the control kit, nx/mobile-kit):
-    /// `xbin.native.on('changed', fn)` defines it; a runtime without it does
-    /// nothing (the tile hears the event through `xbin.events` itself).
-    case changed([String])
+    /// `xbn.card(box)` — the card is shown at another box (D350, tree.md
+    /// §15; the first travels in the caps, ``NativeCaps/card``). A runtime
+    /// older than the call has no such function: it does nothing.
+    case card(NativeCardBox)
+    /// `xbn.changed({keys})` — the tile's backend said its data changed
+    /// (the `tile-changed` event, D349; tree.md §17): the tile hears
+    /// `on('changed')`. Only with ``NativeCaps/changedFeature`` in the caps
+    /// (without it the runtime listens on its own document's event stream).
+    case changed(keys: [String])
+    /// `xbn.refresh(reason)` — the card is to refresh (D350): `pull` (the
+    /// person pulled the screen of cards), `action` (an action's call came
+    /// back with `then: "refresh"`). The tile hears `on('refresh')`.
+    case refresh(String)
+
+    /// The call expression, e.g. `xbn.event("r.0.1","tap",{})`.
     public var javaScript: String {
         switch self {
         case .event(let k, let t, let p, let n, let target):
@@ -449,8 +494,12 @@ public enum RuntimeCall: Sendable, Equatable {
             return "xbn.agent?.(\(msg.jsLiteral()))"
         case .open:
             return "xbn.open?.()"
+        case .card(let box):
+            return "xbn.card?.(\(box.json.jsLiteral()))"
         case .changed(let keys):
-            return "xbn.changed?.(\(JSONValue.array(keys.map { .string($0) }).jsLiteral()))"
+            return "xbn.changed?.(\(JSONValue.object(["keys": .array(keys.map(JSONValue.string))]).jsLiteral()))"
+        case .refresh(let reason):
+            return "xbn.refresh?.(\(JSONValue.string(reason == "action" ? "action" : "pull").jsLiteral()))"
         }
     }
 
@@ -522,6 +571,23 @@ public struct NativeCaps: Sendable, Equatable {
     /// (`xbin.native.width`): a phone's `compact`, an iPad's `regular`; later
     /// changes go through ``RuntimeCall/width(_:)``.
     public var width: WidthClass?
+    /// The card's box (`xbin.native.card`, D350) when the app shows the
+    /// widget as a card of a mobile screen (``cardsFeature``); later changes
+    /// go through ``RuntimeCall/card(_:)``.
+    public var card: NativeCardBox?
+
+    /// The wire feature for the cards of the app's mobile screens (D350,
+    /// tree.md §15): the widget is drawn as a card in ``card``'s box and may
+    /// use the card vocabulary (`vocab.json` `card.prims`); `cardState`
+    /// messages come. Not `card`: `supports('card')` is the chat family's
+    /// primitive.
+    public static let cardsFeature = "cards"
+    /// The wire feature for `xbin.native.store` (D350, tree.md §16): the app
+    /// keeps the tile's store and answers `{op:"call", what:"store"}`.
+    public static let storeFeature = "store"
+    /// The wire feature for `tile-changed` (D350, tree.md §17): the app
+    /// delivers it with ``RuntimeCall/changed(keys:)``.
+    public static let changedFeature = "changed"
 
     /// The feature that asks the runtime for the tile's widget tree
     /// (`target:"widget"` messages). Without it the runtime sends none.
@@ -547,6 +613,25 @@ public struct NativeCaps: Sendable, Equatable {
 
     /// Whether these caps ask for the widget tree.
     public var drawsWidgets: Bool { features.contains(Self.widgetFeature) }
+
+    /// These caps asking for the tile's card at `box` (D350): the widget
+    /// feature, the cards feature, the box, and the size class an app
+    /// before cards would say (a span of 2 or less is `small`).
+    public func withCard(_ box: NativeCardBox) -> NativeCaps {
+        var c = withWidget(size: box.span <= 2 ? .small : .wide)
+        if !c.features.contains(Self.cardsFeature) { c.features.append(Self.cardsFeature) }
+        c.card = box
+        return c
+    }
+
+    /// These caps with the app's store and its delivery of `tile-changed`
+    /// (D350) — what an app that wires ``NativeTileStore`` and forwards the
+    /// event lists for every tile.
+    public func withStoreAndChanged() -> NativeCaps {
+        var c = self
+        for f in [Self.storeFeature, Self.changedFeature] where !c.features.contains(f) { c.features.append(f) }
+        return c
+    }
 
     /// The wire feature the app lists for the ONE tile it shows as the
     /// person's workspace agent (D233; tree.md §8) — never in the caps
@@ -575,6 +660,7 @@ public struct NativeCaps: Sendable, Equatable {
         ]
         if let widgetSize { o["widgetSize"] = .string(widgetSize.rawValue) }
         if let width { o["width"] = .string(width.rawValue) }
+        if let card { o["card"] = card.json }
         return .object(o)
     }
 
@@ -591,6 +677,7 @@ public struct NativeCaps: Sendable, Equatable {
         features = (o["features"]?.arrayValue ?? []).compactMap(\.stringValue)
         widgetSize = o["widgetSize"]?.stringValue.flatMap(CardSize.init(rawValue:))
         width = o["width"]?.stringValue.flatMap(WidthClass.init(rawValue:))
+        card = o["card"].flatMap(NativeCardBox.init(json:))
     }
 
     /// `xbin.native.supports(name[, rev])`, app side (revisions start at 1).

@@ -12,12 +12,10 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
-	"time"
+	"strings"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
@@ -69,6 +67,20 @@ func projectPushTitle(d *DB, root *Run, title string) string {
 	return clip(p.Name, 60) + " · " + title
 }
 
+// groupTitleOf is the inbox group's title of root's conversation (D347):
+// its title, a project task's after its project's name — with a dash, as
+// xbind's own notices are titled (a new heading carries no "·").
+func groupTitleOf(d *DB, root *Run) string {
+	title := orStr(strings.TrimSpace(root.Title), fmt.Sprintf("Conversation %d", root.ID))
+	if root.Origin != originProject || !d.features || d.projectRefOf(root).isCoordinator() {
+		return title
+	}
+	if p, err := d.getProject(root.OriginID); err == nil {
+		return clip(p.Name, 60) + " — " + title
+	}
+	return title
+}
+
 // Digest pushes' kinds (the notification's kind; CollapseID
 // project:<id>:<kind>).
 const (
@@ -97,11 +109,13 @@ func coordDigest(t *DB, p *Project, ev *ProjectEvent) {
 	}
 	_ = json.Unmarshal(ev.Body, &body)
 	text := clip(plainText(body.Text), 200)
-	n := needsPush{user: user, title: clip(p.Name, 60), link: fmt.Sprintf("#proj=%d", p.ID)}
+	// its place in the person's inbox is the project's (D347), wherever it opens
+	n := needsPush{user: user, title: clip(p.Name, 60), link: fmt.Sprintf("#proj=%d", p.ID),
+		group: fmt.Sprintf("proj=%d", p.ID), groupTitle: p.Name}
 	if k != nil {
 		n.title += " · " + clip(plainText(k.Title), 80)
 		if k.RunID != 0 {
-			n.run, n.link = k.RunID, fmt.Sprintf("#c=%d", k.RunID)
+			n.run, n.root, n.link = k.RunID, k.RunID, fmt.Sprintf("#c=%d", k.RunID)
 		}
 	}
 	switch {
@@ -121,7 +135,7 @@ func coordDigest(t *DB, p *Project, ev *ProjectEvent) {
 		if !done {
 			return
 		}
-		n.state, n.title, n.link, n.run = pushAllDone, clip(p.Name, 60), fmt.Sprintf("#proj=%d", p.ID), 0
+		n.state, n.title, n.link, n.run, n.root = pushAllDone, clip(p.Name, 60), fmt.Sprintf("#proj=%d", p.ID), 0, 0
 		n.body, n.fingerprint = fmt.Sprintf("All %d of its tasks are finished.", total), fmt.Sprintf("%d:%d", total, last)
 	default:
 		return
@@ -169,10 +183,5 @@ func sendDigest(n needsPush, collapse string) {
 	if !pu.admit(n) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := pu.send(ctx, xbin.UserNotification{User: n.user, Title: n.title, Body: n.body, Link: n.link, Kind: n.state,
-		CollapseID: collapse}); err != nil {
-		log.Printf("project push: %s to %s: %v", n.state, n.user, err)
-	}
+	pu.deliver(ag, n, collapse) // its level by its kind (autoLevel), its row in notify_log
 }

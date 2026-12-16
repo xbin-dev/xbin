@@ -163,6 +163,8 @@ type Service struct {
 	// (later); nil without an inbox
 	work     chan func()
 	workDone chan struct{}
+	// the inbox's clearing pushes, per registration (inboxclear.go)
+	clr *clears
 
 	actReg  *limiter
 	actPush *limiter
@@ -225,10 +227,13 @@ func New(o Options) (*Service, error) {
 		sess: newLimiter(o.Limits.Session, o.Now), self: newLimiter(o.Limits.Test, o.Now), reg: newLimiter(o.Limits.Register, o.Now),
 		resolveLim: newLimiter(Rate{PerHour: 1200, Burst: 120}, o.Now)}
 	s.snd = newSender(s)
+	s.clr = newClears(s)
 	st.gone = func(d []Device) { go s.registrationsGone(d) }
 	if o.Inbox != nil {
 		s.work, s.workDone = make(chan func(), 4096), make(chan struct{})
 		go s.inboxWork()
+		go s.runClears()
+		o.Inbox.OnCleared(s.inboxCleared) // rows read or put away elsewhere: inbox.clear
 	}
 	return s, nil
 }
@@ -248,6 +253,7 @@ func (s *Service) Close() {
 		ls.stopTimers()
 	}
 	s.lmu.Unlock()
+	s.clr.close()
 	if s.workDone != nil {
 		<-s.workDone // the rows queued are written (before the inbox closes)
 	}
@@ -454,6 +460,10 @@ type note struct {
 	agent      RawJSON // Payload.Agent (agent.go)
 	background bool    // a background push (agent.clear): nothing shown
 	row        *rowRef // the inbox row it is (inbox.go); nil: none
+	// an inbox.clear (inboxclear.go): what it names, and the one
+	// registration (its device id) it goes to
+	clear  *clearNote
+	device string
 }
 
 func kindAllowed(kinds []string, k string) bool {

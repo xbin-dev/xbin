@@ -16,16 +16,19 @@ struct CardTitleBar: View {
     let tile: TileInfo
     /// The body shows a kept copy drawn then (the bar says so).
     var keptAt: Date? = nil
+    /// The tile's own live mark (`meta({live})`, D350).
+    var live: LiveMark? = nil
     let open: () -> Void
 
     var body: some View {
         let meta = workspace.tileMeta[tile.path]
         let status = workspace.statuses[tile.path]
         let sessions = workspace.tileSessions[tile.path]
-        let needsYou = (sessions?.needsYou ?? 0) > 0
-        // SEAM (the control kit): a tile's own `xbin.native.meta({live})` joins these two marks here
-        let agentWorking = (sessions?.busy ?? 0) > 0
-        let working = !needsYou && (agentWorking || workspace.building[tile.path] != nil)
+        let needsYouSessions = (sessions?.needsYou ?? 0) > 0
+        // a tile's own `xbin.native.meta({live})` (D350) joins the app's two marks
+        let needsYou = needsYouSessions || live == .needs
+        let agentWorking = (sessions?.busy ?? 0) > 0 || live == .agent
+        let working = !needsYou && (agentWorking || live == .work || workspace.building[tile.path] != nil)
         HStack(spacing: 6) {
             // the bar's name: its button for VoiceOver (the marks beside it are elements of their own)
             Text(verbatim: Self.title(meta, tile))

@@ -72,6 +72,22 @@ type Call struct {
 	// throttled is the hold's own Withhold (hold.go), asked after Withhold:
 	// it sees the refusal's headers too.
 	throttled func(status int, h http.Header, body []byte) bool
+	// Observe, when set, is told what happens to the body as it happens:
+	// each time it is sent and each refusal the upstream answers. Capture
+	// reads a call's attempts this way (capture.go); it changes nothing of
+	// the call. A plane that tells it nothing is read as one try.
+	Observe CallObserver
+}
+
+// CallObserver is told, beside the relay, of a call's tries (Call.Observe).
+// Its methods must be quick and never block.
+type CallObserver interface {
+	// Try: the body is sent (again); held is how long the call has been
+	// held in all before this try (D333).
+	Try(held time.Duration)
+	// Refused: the upstream refused it: its status, headers and body
+	// (bounded, the key cut out), before anything is rewritten.
+	Refused(status int, h http.Header, body []byte)
 }
 
 // Outcome is how a call went.
@@ -195,6 +211,9 @@ func (p *Proxy) request(ctx context.Context, method string, t Target, path strin
 func (p *Proxy) Relay(ctx context.Context, w http.ResponseWriter, c Call) Outcome {
 	if c.Hold != nil {
 		return p.relayHeld(ctx, w, c)
+	}
+	if c.Observe != nil {
+		c.Observe.Try(0)
 	}
 	return p.relayOnce(ctx, w, c)
 }
@@ -342,6 +361,13 @@ func (p *Proxy) relayOnce(ctx context.Context, w http.ResponseWriter, c Call) Ou
 // A redirect is refused the same way.
 func (p *Proxy) relayError(w http.ResponseWriter, resp *http.Response, c Call) Outcome {
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
+	if c.Observe != nil {
+		seen := body
+		if c.Target.Key != "" {
+			seen = bytes.ReplaceAll(body, []byte(c.Target.Key), []byte("[key]"))
+		}
+		c.Observe.Refused(resp.StatusCode, resp.Header, seen)
+	}
 	if (c.Withhold != nil && c.Withhold(resp.StatusCode, body)) || (c.throttled != nil && c.throttled(resp.StatusCode, resp.Header, body)) {
 		return Outcome{Status: resp.StatusCode, Upstream: true, Sent: true, Withheld: true, Err: "upstream status " + resp.Status}
 	}

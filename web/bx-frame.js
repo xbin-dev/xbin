@@ -130,6 +130,8 @@ function gpuInventory() {
 
 // a page's fragment as the frame keeps it: no '#', no control characters, 2 KiB at most
 const cleanHash = (h) => String(h ?? '').replace(/^#/, '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 2048);
+// xbin.window's place (spec.hash, D355): carried to the shell in the path it frames ("debug#trace=12"), taken off the src by the window's frame (_takePlace)
+const placed = (sp) => (sp && typeof sp.hash === 'string' && sp.hash && !/#/.test(sp.src || sp.path || '') ? { ...sp, [sp.src ? 'src' : 'path']: `${sp.src || sp.path || ''}#${cleanHash(sp.hash)}` } : sp || {});
 
 export class BxFrame extends LitElement {
   static properties = {
@@ -201,6 +203,7 @@ export class BxFrame extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    this._takePlace();
     mountedFrames.add(this);
     this._syncAutoHeight();
     // the embedder sets or clears a CSS height: auto-height follows (D187)
@@ -564,6 +567,7 @@ export class BxFrame extends LitElement {
     if (changed.has('height')) this._syncAutoHeight();
     if (changed.has('src') && changed.get('src') !== undefined && this.tileMeta) this.tileMeta = null; // another tile: not its meta (D194)
     if (changed.has('src') && changed.get('src') !== undefined) { this._loc = ''; this._navWant = null; } // nor its place (#7)
+    if (changed.has('src')) this._takePlace();
     if (changed.has('_sessions') || changed.has('_active')) ideSync(this); // every session a tab; the one in view shown (D202)
   }
   _syncAutoHeight() {
@@ -645,7 +649,7 @@ export class BxFrame extends LitElement {
         bubbles: true, composed: true,
         detail: {
           kind: d.type.slice('xbin:'.length), // 'dialog' | 'window'
-          id: d.id, from: this.src, spec: d.spec || {},
+          id: d.id, from: this.src, spec: d.type === 'xbin:window' ? placed(d.spec) : d.spec || {},
           reply: (result) => this._iframe?.contentWindow?.postMessage(
             // targetOrigin '*' : a sandboxed tile is an opaque origin, so no
             // origin string ever matches it. Delivery is confined to THIS
@@ -688,6 +692,8 @@ export class BxFrame extends LitElement {
 
   _url() { return deviceUrl(`/c/${this._page}/`, this.ownerDocument); }
 
+  // a src with a fragment ("apps/x/debug#trace=12": an xbin.window spec.hash) frames the page at that place
+  _takePlace() { const s = this.src || '', i = s.indexOf('#'); if (i >= 0) { this._loc = cleanHash(s.slice(i + 1)); this._navWant = null; this.src = s.slice(0, i); } }
   // hash: the page's fragment as it last reported it (xbin:location), without
   // its '#'; '' for none or a page that doesn't say (#7).
   get hash() { return this._loc ?? ''; }
@@ -723,12 +729,18 @@ export class BxFrame extends LitElement {
   // once it has ended — and resolves whether it was found (D229).
   // open({session: "new", draft?}) shows a new session's launcher with the
   // person's words to go in its composer, unsent (openNew; resolves true).
+  // open({job}) shows the Scheduled tab with that job of the viewer's open —
+  // once the window's saved layout is restored, which would put back its own
+  // tabs over the Scheduled one (a link's tile whose card was just made).
   open(layout) {
-    const want = layout && typeof layout === 'object' ? layout : { layout };
+    const want = layout && typeof layout === 'object' ? { ...layout } : { layout };
+    if (want.job) { this._jobOpen = String(want.job); want.layout = ''; } // (an agent-jobs/<job> link, D347)
     if (!this._termOpen) this._toggleTerm();
     else this.fitToViewport(); // already open: make sure it can be seen
     if (want.layout) openLayout(this, want.layout);
     this.updateComplete.then(() => this._front());
+    if (want.job) return (this._restoring || Promise.resolve()).catch(() => { }).then(() => { openLayout(this, 'jobs'); return this.updateComplete; })
+      .then(() => { this.renderRoot.querySelector('bx-agent-jobs:not([compact])')?.show?.(this._jobOpen); return true; }); // (show: the same job again)
     if (want.session === 'new') return openNew(this, want.draft);
     if (want.session) return openSession(this, want.session).then((ok) => { if (ok) openLayout(this, 'term'); return ok; });
   }
@@ -976,7 +988,7 @@ export class BxFrame extends LitElement {
           ${titlebar(this)}
           ${this._dialog ? html`<bx-dialog open .spec=${this._dialog.spec} @bx-dialog-resolve=${this._dialogDone}></bx-dialog>` : nothing}
           ${homeSheet(this)}
-          ${this._menu ? html`<bx-menu open .items=${this._menu.items} .anchor=${this._menu.anchor} ?sheet=${this._menu.sheet}
+          ${this._menu ? html`<bx-menu open .items=${this._menu.items} .anchor=${this._menu.anchor} .x=${this._menu.x ?? 0} .y=${this._menu.y ?? 0} ?sheet=${this._menu.sheet}
               @bx-menu-close=${() => { this._menu = null; }}></bx-menu>` : nothing}
           ${ideBody(this)}
           ${resizeCorner({ onMove: (w, h) => { this._pop.w = w; this._pop.h = h; }, onUp: () => { this._saveTerm(); this._popChanged(); } })}

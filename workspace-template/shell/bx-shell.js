@@ -38,6 +38,8 @@
  * across their tabs and devices: shell-appearance.js. **Settings** (D341):
  * the top bar's chip opens xbind's settings window with the shell's own
  * sections in it (the small menu on an older xbind): shell-settings.js.
+ * **Notifications** (D347): the top bar's bell — xbind's inbox, its panel
+ * and its popups (nothing on an older xbind): shell-inbox.js.
  */
 import { LitElement, html, nothing, repeat } from 'lit';
 import { appearance } from '/vendor/bx-theme.js';
@@ -62,7 +64,7 @@ import './bx-side.js';
 import { GRID, DEF_W, DEF_H, MIN_W, MIN_H, snap, LongPress, selectedText, isScreenItem, screenIdOf, sectionOf, ownerKeyOf, worstStatus, spawnTitle,
   STATUS, statusIcon, liveSquare, buildPhaseOf } from './shell-kit.js';
 import { overlaps, spotNear } from './grid-layout.js';
-import { canvasMenuItems, tileMenuItems, offloaded, hidden } from './menus.js';
+import { canvasMenuItems, tileMenuItems, offloaded, hidden, unlisted, shownTiles, keepUnlisted } from './menus.js';
 import { ago, newDraft, withDraft, withoutDraft, publish, conflictDialog } from './rev-draft.js';
 import { nextZ, frontWindow, onWindowFront, activeWindow } from './zorder.js';
 import { follow as followLayout, editing as layoutEditing } from './layout-sync.js';
@@ -82,6 +84,8 @@ import { followRoute, routeUpdated, routeBar } from './shell-route.js'; // the p
 import { followAgent, agentChip, agentDock, agentTileItems, shownAlert } from './shell-agent.js'; // the workspace agent: its chip, and xbind's dock beside the canvas (D232)
 import { firstRun, afterFirstRun } from './shell-first-run.js'; // the first-run sheet: xbind's, over the shell (D237)
 import { newTileDialog } from './shell-import.js'; // the create dialog's tabs: a blank tile, or Import from git (D290)
+import { mobileSide, openMobile, newMobile, mobileView, mobileUpdated, mobileToggle, mobileTestApi } from './shell-mobile.js'; // the xbin app's mobile screens: the sidebar group and the editor (D348)
+import { followInbox, inboxChip, inboxLayer, inboxTestApi, shownAlert as shownInboxAlert } from './shell-inbox.js'; // the notification inbox: xbind's chip, panel and popups (D347)
 
 // Convert a legacy column-based tile ({col, height}) to a fixed-grid tile
 // ({x,y,w,h}); tiles already in grid form pass through. Old columns become grid
@@ -149,6 +153,8 @@ export class BxShell extends LitElement {
     _look: { state: true },       // the page's appearance {theme, density} (/vendor/bx-theme.js), for the settings
     _front: { state: true },      // the active window's key (zorder.js): 'spawn:<id>' is a spawned window of ours
     _routeMsg: { state: true },   // what a link named but this person can't be shown (shell-route.js)
+    _mobileOpen: { state: true }, // the mobile screen shown in the editor instead of the canvas ('' none; shell-mobile.js, D348)
+    _orgMobile: { state: true },  // the orgs' mobile screens (GET /screens orgMobile, D348)
   };
 
   static styles = [shellCss, statusCss, partCss, resizeCss]; // partCss: a pop-out's marker and partition chip
@@ -240,6 +246,7 @@ export class BxShell extends LitElement {
     this._offFront = onWindowFront((key) => { this._front = key; });
     this._offRoute = followRoute(this); // ?screen=&tile=&at= — landed on once the layout is in
     this._offAgent = followAgent(this); // the workspace agent's chip (shell-agent.js)
+    this._offInbox = followInbox(this); // the notification inbox's chip (shell-inbox.js)
     afterFirstRun(this); // back from the first-run sheet: its mark cleared, nothing opens by itself (D276)
     // Narrow-screen layout: switch to the mobile shell (off-canvas sidebar,
     // stacked tiles) under 820px. matchMedia so it flips live on rotate/resize.
@@ -286,13 +293,13 @@ export class BxShell extends LitElement {
     clearInterval(this._alertTimer);
     window.removeEventListener('blur', this._onBlur);
     window.removeEventListener('focusin', this._onBlur);
-    this._offFront?.(); this._offRoute?.(); this._offAgent?.(); this._offSettings?.();
+    this._offFront?.(); this._offRoute?.(); this._offAgent?.(); this._offSettings?.(); this._offInbox?.();
     window.removeEventListener('keydown', this._onKey);
     this._mq?.removeEventListener('change', this._onMq);
     clearTimeout(this._staleTimer);
   }
 
-  updated() { revealActiveTab(this); syncPrompts(this); routeUpdated(this); }
+  updated() { revealActiveTab(this); syncPrompts(this); routeUpdated(this); mobileUpdated(this); }
 
   firstUpdated() {
     // The grid is absolute-positioned in fixed px, so window resize never
@@ -323,6 +330,7 @@ export class BxShell extends LitElement {
       if (r.ok) {
         const d = await r.json();
         this._orgScreens = (d.org ?? []).map((x) => ({ ...x, tiles: gridMigrate(x.tiles ?? []) }));
+        this._orgMobile = Array.isArray(d.orgMobile) ? d.orgMobile : []; // the app's, for the sidebar's Mobile screens (D348)
         this._wsDefault = Array.isArray(d.default?.tiles) ? d.default.tiles : null;
         this._wsDefaultBlocks = Array.isArray(d.default?.blocks) ? d.default.blocks : [];
         this._wsDefaultLayout = layoutFields(d.default); // its mode and arrange (D193)
@@ -438,7 +446,7 @@ export class BxShell extends LitElement {
   // column, above the scrolling canvas — pinned, never over content.
   _orgBar() {
     const os = this._activeOrgScreen;
-    if (!os) return nothing;
+    if (!os || this._mobileOpen) return nothing;
     const d = this._orgDrafts?.[os.id];
     if (!d) {
       return html`<div class="orgbar">
@@ -608,13 +616,15 @@ export class BxShell extends LitElement {
   // closed if open. (offloaded / offloaded-full.)
   _offloaded(c) { return offloaded(c); }
 
-  // Hidden tiles (D42): disabled + filtered out of the sidebar unless the
-  // show-hidden toggle is on. Screens are left alone — a placed tile stays
-  // placed and renders its disabled state.
+  // Switched-off tiles — disabled, or hidden (D42) — are out of the sidebar
+  // unless the show-hidden toggle is on, and no screen draws their card
+  // (D351, menus.js unlisted); a screen keeps their place (_shownTiles,
+  // keepUnlisted), so enabling one brings its card back where it was.
   _hidden(c) { return hidden(c); }
   get _hiddenCount() {
-    return this._components.filter((c) => c.path !== 'root' && !c.template && this._hidden(c)).length;
+    return this._components.filter((c) => c.path !== 'root' && !c.template && unlisted(c)).length;
   }
+  get _shownTiles() { return shownTiles(this._tiles, this._components); }
 
   _pruneOffloaded() {
     const off = new Set(this._components.filter((c) => this._offloaded(c)).map((c) => c.path));
@@ -852,6 +862,7 @@ export class BxShell extends LitElement {
   // a tile's iframe never reach here at all.
   _onContextMenu(e) {
     if (this._mobile && this._menu) { e.preventDefault(); return; } // Android fires one after a long-press
+    if (this._mobileOpen) return; // the mobile screen editor: the native menu (D348)
     // The native menu stays for inputs, links, editable text and the PR badge
     // (paste lives there) — through nested shadow roots too (pathHas) — and
     // for any selected shell text (copy lives there).
@@ -1231,7 +1242,7 @@ export class BxShell extends LitElement {
     try {
       if (dismiss) await window.xbin?.fetch('/api/xbin' + dismiss, { method: 'POST' });
       const r = await window.xbin?.fetch('/api/xbin/alerts');
-      if (r?.ok) this._alerts = ((await r.json()).alerts || []).filter(shownAlert); // (not the one that names /xbin/agent: the chip is here)
+      if (r?.ok) this._alerts = ((await r.json()).alerts || []).filter((a) => shownAlert(a) && shownInboxAlert(a)); // (not the ones that name /xbin/agent and /xbin/inbox: their chips are here)
     } catch { /* transient */ }
   }
 
@@ -1392,9 +1403,10 @@ export class BxShell extends LitElement {
       side: this._side, hiddenOrg: this._hiddenOrg ?? {}, orgDrafts: this._orgDrafts ?? {}, folderDrafts: this._folderDrafts ?? {},
       who: this._who, myId: this._myId, status: this._status, prs: this._prs, showHidden: this._showHidden,
       hiddenCount: this._hiddenCount, sys: this._sys, mobile: this._mobile, menuOpen: !!this._menu,
-      openPaths: new Set(this._tiles.map((o) => o.path)), orgButton: !!(this._orgish || this._adminOrgs?.size), pendingN: this._pendingN,
+      openPaths: new Set(this._shownTiles.map((o) => o.path)), orgButton: !!(this._orgish || this._adminOrgs?.size), pendingN: this._pendingN,
       prompts: this._prompts, metaOf: (p) => this._canvas?.frameFor(p)?.tileMeta ?? null, // D195 flags; D194 a page's title
       buildOf: (p) => buildPhaseOf(this._canvas?.frameFor(p), this._components.find((c) => c.path === p)), // D196
+      mobile: mobileSide(this), // the app's mobile screens (D348)
     };
   }
   _sideActions() {
@@ -1406,10 +1418,11 @@ export class BxShell extends LitElement {
       deleteFolder: (f, ctx) => this._deleteFolder(f, ctx), toggleFolder: (f, ctx, open) => this._toggleFolder(f, ctx, open),
       fileInto: (id, p, ctx) => this._fileInto(id, p, ctx), moveInto: (id, p, before, ctx) => this._moveInto(id, p, before, ctx),
       unnestFolder: (id, ctx) => this._unnestFolder(id, ctx), dropOnFolder: (e, f, ctx) => this._dropOnFolder(e, f, ctx),
-      toggle: (p) => this._toggle(p), tileMenu: (e, p, anchor) => this._openTileMenu(e, p, anchor),
+      toggle: (p) => mobileToggle(this, p) || this._toggle(p), tileMenu: (e, p, anchor) => this._openTileMenu(e, p, anchor),
       openOrgScreen: (id) => this._openOrgScreen(id), openScreen: (id) => this._openScreen(id),
       removeScreenFromTree: (id) => this._removeScreenFromTree(id), toggleShowHidden: () => { this._showHidden = !this._showHidden; },
       openOrganisations: () => { if (!this._isOpen('tiles/organisations')) this._toggle('tiles/organisations'); },
+      openMobile: (id) => openMobile(this, id), newMobile: () => newMobile(this), // D348
     };
   }
 
@@ -1553,6 +1566,8 @@ export class BxShell extends LitElement {
       ...blockTestApi(s), // blocks(), addBlock(kind, at), editBlock(id), blockMenuItems(id) (D192)
       ...tiledTestApi(s), // tiling(): the Tiled screen's tree as drawn (D193)
       ...settingsTestApi(s), // openSettings(section?), closeSettings(), settingsKind, settingsWindow(), gridScale, setGridScale (D341)
+      ...mobileTestApi(s), // mobileScreens, orgMobile, mobileOpen, openMobile(id), newMobileScreen(), mobileCopy(id), mobileEditor() (D348)
+      ...inboxTestApi(s), // inboxChip, inboxOpen, openInbox(open), inbox(), inboxPopups() (D347)
     };
   }
 
@@ -1577,10 +1592,10 @@ export class BxShell extends LitElement {
           @click=${() => { this._drawer = !this._drawer; }}><bx-icon name="menu"></bx-icon></button>` : nothing}
         ${brandLogo(this)}
         ${this._mobile ? html`<span class="spacer"></span>` : tabStrip(this)}
-        ${agentChip(this)}
-        ${settingsChip(this)}${settingsLayer(this)}
-        <a class="chip" href="/docs/" target="_blank">docs</a>
-        <a class="chip" href="/logout" @click=${(e) => { e.preventDefault(); fetch('/logout', { method: 'POST' }).then(() => location.reload()); }}>sign out</a>
+        ${inboxChip(this)}${agentChip(this)}
+        ${settingsChip(this)}${settingsLayer(this)}${inboxLayer(this)}
+        <a class="chip glyph" href="/docs/" target="_blank" title="docs"><bx-icon class="alone" name="doc"></bx-icon><span class="lbl phone-sr">docs</span></a>
+        <a class="chip glyph" href="/logout" title="sign out" @click=${(e) => { e.preventDefault(); fetch('/logout', { method: 'POST' }).then(() => location.reload()); }}><bx-icon class="alone" name="power"></bx-icon><span class="lbl phone-sr">sign out</span></a>
       </div>
 
       ${this._mobile ? tabStrip(this) : nothing}
@@ -1600,15 +1615,16 @@ export class BxShell extends LitElement {
                @pointerdown=${(e) => this._sideResizeStart(e)}></div>`}`}
         ${this._mobile && this._drawer ? html`<div class="drawer-backdrop"
           @click=${() => { this._drawer = false; }}></div>` : nothing}
-        <main @contextmenu=${(e) => this._onContextMenu(e)}
-              @pointerdown=${(e) => { if (!e.target.closest('.card, button, input, select, a, bx-frame, bx-canvas, bx-menu')) this._pressStart(e, () => this._openCanvasMenu({ clientX: e.clientX, clientY: e.clientY })); }}
+        <main class=${this._mobileOpen ? 'medit' : ''} @contextmenu=${(e) => this._onContextMenu(e)}
+              @pointerdown=${(e) => { if (!e.target.closest('.card, button, input, select, a, bx-frame, bx-canvas, bx-menu, bx-mobile-screen')) this._pressStart(e, () => this._openCanvasMenu({ clientX: e.clientX, clientY: e.clientY })); }}
               @pointermove=${(e) => this._pressMove(e)}
               @pointerup=${() => this._pressCancel()} @pointercancel=${() => this._pressCancel()}>
-          <bx-canvas .tiles=${this._tiles} .blocks=${this._screen?.blocks} .components=${this._components} .prs=${this._prs} .mode=${screenMode(this._screen)} .arrange=${this._screen?.arrange}
+          ${mobileView(this)}
+          <bx-canvas style=${this._mobileOpen ? 'display:none' : ''} .tiles=${this._shownTiles} .blocks=${this._screen?.blocks} .components=${this._components} .prs=${this._prs} .mode=${screenMode(this._screen)} .arrange=${this._screen?.arrange}
             .canMutate=${this._canMutate} .personal=${!this._activeOrgScreen} .mobile=${this._mobile} .menuOpen=${!!this._menu} .scale=${this._gridScale}
             .canAdminTile=${(p) => this._canAdminTile(p)} .who=${this._who} .alerts=${this._alerts} .prompts=${this._prompts} .reload=${() => { this._load(); this._loadAlerts(); }}
             .emptyText=${this._activeOrgScreen && !this._canMutate ? 'This shared screen is empty.' : 'This screen is empty. Open a tile from the sidebar.'}
-            @bx-tiles=${(e) => this._mutateTiles(() => e.detail)} @bx-blocks=${(e) => this._mutateTiles(e.detail, 'blocks')} @bx-arrange=${(e) => this._mutateTiles(e.detail, 'arrange')}
+            @bx-tiles=${(e) => this._mutateTiles((cur) => keepUnlisted(e.detail, cur, this._components))} @bx-blocks=${(e) => this._mutateTiles(e.detail, 'blocks')} @bx-arrange=${(e) => this._mutateTiles(e.detail, 'arrange')}
             @bx-block-menu=${(e) => { this._menu = { ...e.detail, sheet: this._mobile }; }}
             @bx-toggle-tile=${(e) => this._toggle(e.detail)}
             @bx-tile-menu=${(e) => this._openTileMenu(e.detail.at, e.detail.path, e.detail.anchor, { selection: e.detail.selection, html: e.detail.html })}

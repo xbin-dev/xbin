@@ -133,6 +133,9 @@ func toolSpecs(cfg Config, depth int, mcp []toolSpec) []toolSpec {
 			Parameters: obj([]string{"question"}, map[string]any{"question": strProp("what you need from the human")}),
 		}})
 	}
+	if notifyOffered(cfg, depth) { // telling the run's own person something (notify.go, D347)
+		specs = append(specs, notifyUserSpec())
+	}
 	if cfg.feature("recall") {
 		specs = append(specs, toolSpec{Type: "function", Function: funcDef{
 			Name: "recall", Description: "Search THIS conversation's whole history by words — turns compacted out of your context, tool outputs hidden as stubs, earlier summaries — for at most 20 short excerpts (8 by default), most relevant first. Each hit has its #number, and message_get reads one in full; order:oldest finds the first request.",
@@ -487,6 +490,9 @@ func (ag *Agent) runTool(ctx context.Context, run *Run, cfg Config, name string,
 	case "xbin_call":
 		return ag.toolXBinCall(ctx, args)
 
+	case "notify_user":
+		return ag.toolNotify(ctx, run, cfg, args) // notify.go
+
 	case "web_search":
 		return toolWebSearch(ctx, fmt.Sprint(args["query"]))
 
@@ -546,6 +552,9 @@ func (ag *Agent) toolXBinCall(ctx context.Context, args map[string]any) (string,
 	}
 	if !strings.HasPrefix(path, "/") {
 		return "", fmt.Errorf("path must start with /")
+	}
+	if why := xbinCallRefused(strings.ToUpper(strings.TrimSpace(method)), path); why != "" {
+		return "", fmt.Errorf("%s", why)
 	}
 	var rdr io.Reader
 	if body != "" {

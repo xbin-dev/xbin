@@ -18,19 +18,19 @@ import (
 	"time"
 )
 
-const jobsUsage = "usage: bx agent jobs list [--tile T] | add --name N --cadence C [--tile T] [--deployment D] [--limit MIN] [--model M] [--timezone Z] [--off] \"<prompt>\" | show|on|off|run|remove <id>"
+const jobsUsage = "usage: bx agent jobs list [--tile T] | add --name N --cadence C [--tile T] [--deployment D] [--limit MIN] [--model M] [--timezone Z] [--notify always|failures] [--off] \"<prompt>\" | show|on|off|run|remove <id> | notify <id> always|failures"
 
 type jobRun struct {
 	ID, Trigger, Due, Start, End, Outcome, Reason, Summary, Session string
 }
 
 type jobView struct {
-	ID, Tile, Owner, Name, Cadence, Timezone, Prompt, Model, Deployment, State, By, Every, Next, OffWhy string
-	Limit                                                                                               int     `json:"limitMinutes"`
-	Running                                                                                             *jobRun `json:"running"`
-	Runs                                                                                                []jobRun
-	Queued                                                                                              bool
-	NeedsYou                                                                                            bool
+	ID, Tile, Owner, Name, Cadence, Timezone, Prompt, Model, Deployment, State, By, Every, Next, OffWhy, Notify string
+	Limit                                                                                                       int     `json:"limitMinutes"`
+	Running                                                                                                     *jobRun `json:"running"`
+	Runs                                                                                                        []jobRun
+	Queued                                                                                                      bool
+	NeedsYou                                                                                                    bool
 }
 
 func cmdAgentJobs(args []string) error {
@@ -52,6 +52,11 @@ func cmdAgentJobs(args []string) error {
 		return one(jobsShow)
 	case "on", "off", "run":
 		return one(func(id string) error { return jobsAct(id, args[0]) })
+	case "notify":
+		if len(args) != 3 || isFlag(args[1]) || isFlag(args[2]) {
+			return errors.New(jobsUsage)
+		}
+		return jobsNotify(args[1], args[2])
 	case "remove", "rm":
 		return one(func(id string) error {
 			if err := apiJSON("DELETE", "/api/xbin/agent/jobs/"+url.PathEscape(id), nil, nil); err != nil {
@@ -138,7 +143,8 @@ func jobsAdd(args []string) error {
 			prompt = append(prompt, a)
 			continue
 		}
-		field := map[string]string{"--name": "name", "--cadence": "cadence", "--tile": "tile", "--deployment": "deployment", "--model": "model", "--timezone": "timezone"}[a]
+		field := map[string]string{"--name": "name", "--cadence": "cadence", "--tile": "tile", "--deployment": "deployment", "--model": "model", "--timezone": "timezone",
+			"--notify": "notify"}[a]
 		switch {
 		case a == "--off":
 			body["state"] = "off"
@@ -209,6 +215,7 @@ func jobsShow(id string) error {
 	row("deployment", j.Deployment)
 	row("model", j.Model)
 	row("time limit", fmt.Sprintf("%d minutes", j.Limit))
+	row("notify", notifyWords(j.Notify))
 	row("made by", j.By)
 	_ = w.Flush()
 	fmt.Printf("\n%s\n", j.Prompt)
@@ -257,6 +264,28 @@ func jobsAct(id, act string) error {
 	default:
 		fmt.Printf("%s: %q is %s — next run %s\n", j.ID, j.Name, j.State, orDash(shortTime(j.Next)))
 	}
+	return nil
+}
+
+// notifyWords is a job's notify setting as a person reads it (D347).
+func notifyWords(n string) string {
+	switch n {
+	case "always":
+		return "always: every run's end"
+	case "failures":
+		return "failures, and when its agent tells you"
+	}
+	return n
+}
+
+// jobsNotify changes when a job's person is told of a run (a person's own
+// act: bx signed in as them).
+func jobsNotify(id, mode string) error {
+	var j jobView
+	if err := apiJSON("PATCH", "/api/xbin/agent/jobs/"+url.PathEscape(id), map[string]string{"notify": mode}, &j); err != nil {
+		return err
+	}
+	fmt.Printf("%s: %q notifies %s\n", j.ID, j.Name, notifyWords(j.Notify))
 	return nil
 }
 

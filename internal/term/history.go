@@ -382,7 +382,11 @@ func (m *Manager) DeleteHistory(h HistoryScope, id string) error {
 	if err != nil {
 		return err
 	}
-	return os.Remove(path)
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	m.traceDrop(path) // what its session sent its model goes with it (llmtrace.go, D354)
+	return nil
 }
 
 // pruneHistory keeps the newest historyKeep entries in a tile's dir — and,
@@ -410,6 +414,7 @@ func (m *Manager) pruneHistory(dir string) {
 		sort.Slice(all, func(i, j int) bool { return all[i].ended > all[j].ended })
 		for _, e := range all[min(len(all), keep):] {
 			_ = os.Remove(e.path)
+			m.traceDrop(e.path) // its session's kept requests with it (llmtrace.go, D354)
 		}
 	}
 }
@@ -422,7 +427,7 @@ func (m *Manager) pruneHistory(dir string) {
 func (m *Manager) FlushAgents() {
 	for _, s := range m.sorted() {
 		if s.agent != nil {
-			m.saveHistory(s)
+			m.traceClose(s, m.saveHistory(s)) // its kept requests with it (llmtrace.go)
 			s.agent.snap.discard(2 * time.Second)
 			if s.agent.attachDir != "" {
 				_ = os.RemoveAll(s.agent.attachDir)

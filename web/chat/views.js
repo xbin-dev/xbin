@@ -17,7 +17,12 @@
  *   activityView, usageView the line under a running transcript, the usage
  *                           badge
  *   copyView(block, ctx)    a message's Copy as Markdown: by every message,
- *                           the person's and the agent's (copy.js)
+ *                           the person's and the agent's (copy.js); after
+ *                           it on the agent's, where the host has the
+ *                           context debugger (ChatCtx.diagnose), Inspect
+ *                           request and Why?
+ *   noticeView(block, ctx)  a line of the host's, with its × where the host
+ *                           lets its reader hide it (ChatCtx.noticeDismiss)
  *
  * Rows are template functions, not elements: a selection spans them, a host
  * measures them as the scroller's direct children (/vendor/chat/window.js),
@@ -29,7 +34,7 @@ import '/vendor/bx-icons.js';
 import { mdInto, mdEpoch } from '/vendor/chat/md.js';
 import { usageBadge, fromWords } from '/vendor/chat/blocks.js';
 import { headline } from '/vendor/chat/tools.js';
-import { toolView, agentView, changesView, planView, diffEpoch } from '/vendor/chat/cards.js';
+import { toolView, agentView, changesView, planView, diffEpoch, DIAGNOSE_WORDS } from '/vendor/chat/cards.js';
 import { permView, askView, signinView } from '/vendor/chat/asks.js';
 import { messageMarkdown, copyMarkdown, COPY_WORDS } from '/vendor/chat/copy.js';
 
@@ -152,7 +157,17 @@ const SHOWN_MS = { done: 1500, refused: 3000 }; // how long the button says how 
 export function copyView(b, ctx = {}) {
   if (!messageMarkdown(b)) return nothing;
   return html`<span class="bxc-acts"><button class="bxc-act" type="button" title=${COPY_WORDS.label} aria-label=${COPY_WORDS.label}
-    @click=${(e) => copyOne(e.currentTarget, b, ctx)}><bx-icon name="copy"></bx-icon></button><span class="bxc-cpw" role="status"></span></span>`;
+    @click=${(e) => copyOne(e.currentTarget, b, ctx)}><bx-icon name="copy"></bx-icon></button>${b.kind === 'assistant' && ctx.diagnose ? diagnoseActs(b, ctx) : nothing}<span class="bxc-cpw" role="status"></span></span>`;
+}
+
+// an agent's message's two entries into the context debugger (revision 8, ChatCtx.diagnose): what the model was sent
+// when it wrote this, and why it did — after the Copy (the row's first button stays the Copy), in the same row and its rules (shown with the pointer on the
+// message or the keyboard on a button, always where nothing hovers, never part of a selection)
+function diagnoseActs(b, ctx) {
+  const go = (e, at) => { e.preventDefault(); e.stopPropagation(); ctx.diagnose(b, { at }); };
+  return html`<button class="bxc-act" type="button" data-diagnose="request" title=${DIAGNOSE_WORDS.inspectTitle} aria-label=${DIAGNOSE_WORDS.inspect}
+    @click=${(e) => go(e, 'request')}><bx-icon name="code"></bx-icon></button><button class="bxc-act" type="button" data-diagnose="why" title=${DIAGNOSE_WORDS.whyTitle} aria-label=${DIAGNOSE_WORDS.why}
+    @click=${(e) => go(e, 'why')}><bx-icon name="question"></bx-icon></button>`;
 }
 
 async function copyOne(btn, b, ctx) {
@@ -207,25 +222,48 @@ export function thoughtView(b, ctx) {
  * markdown), `fold` (folded to its heading — `title`, else its first line —
  * until the reader opens it), `action` ({label, title}: the line is a button
  * that tells the host, ChatCtx.act).
+ *
+ * A host that lets its reader hide its lines (ChatCtx.noticeDismiss: the
+ * Agent tab, for xbin's informational ones) is asked about each line that
+ * is no button and says nothing went wrong: a line it hides draws nothing
+ * (its row stays, keyed and empty: nothing around it moves), one it offers
+ * carries a small × — "Don't show this again" — in the visual language of a
+ * message's Copy (copyView): shown with the pointer on the line or the
+ * keyboard on the button, always where nothing hovers, never part of a
+ * selection, its room kept so nothing moves when it shows.
  */
 export function noticeView(b, ctx = {}) {
   const text = String(b.text || '');
+  const off = ctx.noticeDismiss && !b.action && b.tone !== 'bad' ? ctx.noticeDismiss(b) : null;
+  if (off && off.hidden) return nothing;
+  const x = off ? noticeX(off) : nothing;
   // (icon '': a line among lines with glyphs keeps their column, with a bullet)
   const glyph = b.icon ? html`<bx-icon class="bxc-ng" name=${b.icon}></bx-icon>` : b.icon === '' ? html`<span class="bxc-ng">•</span>` : nothing;
   const cls = `bxc-notice ${b.tone ? 'bxc-' + b.tone : ''} ${b.icon != null ? 'bxc-line' : ''}`;
   if (b.action && ctx.act) {
     return html`<div class=${cls}>${glyph}<button class="bxc-more" title=${b.action.title || nothing} @click=${() => ctx.act(b)}>${b.action.label || text}</button></div>`;
   }
-  if (b.md) return html`<div class="${cls} bxc-nmd">${glyph}<div class="bxc-md" ${mdLive(text, b)}></div></div>`;
+  if (b.md) return html`<div class="${cls} bxc-nmd">${x}${glyph}<div class="bxc-md" ${mdLive(text, b)}></div></div>`;
   const nl = text.indexOf('\n');
   if (b.fold) {
     const open = ctx.isOpen ? ctx.isOpen(b, 'body', false) : false;
     const toggle = (e) => { if (ctx.setOpen && e.target.open !== open) ctx.setOpen(b, 'body', e.target.open, false); };
     return html`<details class="${cls} bxc-nfold" ?open=${open} @toggle=${toggle}>
-      <summary><bx-icon class="bxc-cr" name="caret-right"></bx-icon><bx-icon class="bxc-cd" name="caret-down"></bx-icon>${glyph}${b.title || (nl < 0 ? text : text.slice(0, nl))}</summary>
+      <summary><bx-icon class="bxc-cr" name="caret-right"></bx-icon><bx-icon class="bxc-cd" name="caret-down"></bx-icon>${glyph}${b.title || (nl < 0 ? text : text.slice(0, nl))}${x}</summary>
       ${open && nl >= 0 ? html`<div class="bxc-nbody">${text.slice(nl + 1)}</div>` : nothing}</details>`;
   }
-  return nl < 0 ? html`<div class=${cls}>${glyph}<span>${text}</span></div>` : html`<div class=${cls}>${glyph}<span><b>${text.slice(0, nl)}</b>${text.slice(nl + 1)}</span></div>`;
+  return nl < 0 ? html`<div class=${cls}>${x}${glyph}<span>${text}</span></div>` : html`<div class=${cls}>${x}${glyph}<span><b>${text.slice(0, nl)}</b>${text.slice(nl + 1)}</span></div>`;
+}
+
+/** The words of a notice's ×, when its host says none of its own (ChatCtx.noticeDismiss). */
+export const NOTICE_X = Object.freeze({ label: "Don't show this again" });
+
+// a notice's × (noticeView): its action row, a message's Copy's look (css.js); a press inside a fold's summary
+// neither opens nor closes it
+function noticeX(off) {
+  const label = off.label || NOTICE_X.label;
+  return html`<span class="bxc-acts"><button class="bxc-act" type="button" title=${off.title || label} aria-label=${label}
+    @click=${(e) => { e.preventDefault(); e.stopPropagation(); off.dismiss(); }}><bx-icon name="xmark"></bx-icon></button></span>`;
 }
 
 /** turnView(b): a turn's end — its number, why it stopped, what went wrong. */

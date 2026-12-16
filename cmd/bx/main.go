@@ -162,7 +162,7 @@ func usage() {
   bx unexpose <tile> <slot> [--host H|--zone '*.Z'|--listen :P]  a route, or all
   bx ingress [routes]                   published endpoints + live routing
   bx enable|disable <component>         component lifecycle (plans/lifecycle.md)
-  bx hide|unhide <component>            hidden = disabled + out of sidebars (D42)
+  bx hide|unhide <component>            hidden = disabled (D42); the shell lists neither (D351)
   bx offload <component> [--full]       archive + free local bytes
   bx backup <component>                 back up now to the bound archiver
   bx backup keys status|export|import <file>

@@ -691,6 +691,13 @@ GET    /agent/prefs               a person's own session, app or device
 PUT    /agent/prefs               the same callers. a JSON merge patch (RFC
                                    7386) of them → the preferences now;
                                    400 says what was refused
+DELETE /agent/requests            the same callers. every model request the
+                                   LLM connector kept of your agent
+                                   sessions for Diagnose context (D354;
+                                   §Model requests kept for Diagnose
+                                   context below) is deleted — running
+                                   sessions' and ended ones'; their
+                                   transcripts stay → 204
 GET    /agents/connection?session=<id>[&whatIf=<model>]
                                    the page of a person's workspace agent
                                    (the holder's own frame, on its
@@ -747,8 +754,10 @@ What a person's agent sessions start with, kept by xbind per person
  "subagents": {"on": true,            // "Let xbin Agent start other coding agents" (D345); false: off, the default
                "harness": "codex",    //   the coding agent a sub-agent starts on when none is named; absent: the
                                       //   first that can run (the catalog's order, xbin Agent last, never a hidden one)
-               "use": {"claude": "signin"}}}   // per harness: "signin" (my sign-in) | "connector" (the workspace's
+               "use": {"claude": "signin"}},  // per harness: "signin" (my sign-in) | "connector" (the workspace's
                                       //   models, the default — a write of it removes the key)
+ "keepRequests": false}               // "Keep my agent sessions' model requests for Diagnose context" (D354);
+                                      //   absent: yes
 ```
 
 **`hidden`** (D340) is *Shown to me* off in the person's coding agents
@@ -798,6 +807,13 @@ agent on with xbin's words). Absent (never set, or `null` in a `PUT`) and
 "nudge-off"}`) and says `nudge: false` in the agent's `GET /delegate/state`.
 Only the person sets it, as every key here.
 
+**`keepRequests`** (D354) is *Keep my agent sessions' model requests for
+Diagnose context* (Settings, You, Coding agents): absent (never set, or
+`null` in a `PUT`) and `true` are yes; `false` is no — an agent session
+started then keeps none of its model requests, the person's running ones
+stop keeping at once, and the settings offer to delete what was kept
+(`DELETE /agent/requests`). §Model requests kept for Diagnose context.
+
 **What a start opens with** (D250, [delegation.md](/docs/protocol/delegation.md)
 → "The person's pick"): per field, this tile's remembered choice
 (`agentSessions.tiles`), then the person's preference (`agentSessions.
@@ -829,6 +845,37 @@ choice, `connector-first` uses the connector unless one of them says
 `own`, `connector-only` ignores both — as does a tile whose orgs set a
 `models` rule, where every session is connector-only. A user id given to a new person keeps the launcher's
 conveniences and resets `agentSessions` and `subagents`.
+
+### Model requests kept for Diagnose context
+
+An agent session whose coding agent runs on the workspace's LLM connector
+keeps its model requests for its person's "Diagnose context" (D354;
+[llm.md](/docs/llm.md#what-is-kept-of-an-agent-sessions-calls) for what is
+kept, [trace.md](/docs/protocol/trace.md) for how it is read):
+
+- **Attribution.** A session's id is made before its LLM key, and the key
+  names it: every call made with the key is that session's, never
+  another's — two sessions of one coding agent on one tile stay apart, and
+  a sub-agent session holds a key, and keeps requests, of its own.
+- **Decided at the start.** A session keeps them unless the workspace's
+  switch (`PUT /llm/config {"sessions": {"keep": false}}`, `bx llm
+  sessions keep=off`) or the person's (`keepRequests`) is off, or it is an
+  xbin Agent session (its engine keeps its own calls). Its first notice
+  says which: "Its model requests are kept, sealed, for your Diagnose
+  context (yours alone; Settings, Coding agents)." or "Its model requests
+  are not kept for Diagnose context: …". A switch turned off later stops a
+  running session's keeping at once.
+- **Who reads.** The session's own person, in their own session, app or
+  device (the root token, its own sessions'). Never an admin through the
+  pass they have into other people's sessions elsewhere, never someone
+  viewing as the person, never a tile's credentials, a terminal's or an
+  agent session's token, an LLM key or the person's workspace agent. The
+  trace routes of a session (`/api/xbin/term/sessions/<id>/trace/…`) and of
+  a history entry (`/api/xbin/agent/history/<id>/trace/…`) admit by this
+  rule for what the connector kept — not by who may drive the session or
+  follow its events.
+- **Kept and deleted with the history entry** (the newest 20 per person
+  and tile; 64 MiB a session at most), and by `DELETE /agent/requests`.
 
 ### The connection view
 
@@ -1040,7 +1087,7 @@ them apart by `hasOlder`.
 | `subagent` | `{id, toolCallId?, label, task?, harness, harnessName, state, needs?, turn, runsOn, why?, stop?, error?, answer?, files?, filesKnown}` — xbin's, not the agent's (D345): a sub-agent of this session, logged when it is started and each time it moves. `id` its session; `toolCallId` the `agent_spawn` call of this log that started it, when xbind could tell (a client draws that call as the sub-agent's card; without it, a card of its own where the first event is); `state`: `starting` \| `working` \| `needs` (it waits for its person: `needs` `question` \| `approval` \| `signin`) \| `idle` (its turn is over: the result is there) \| `error` \| `ended`; `runsOn`: `signin` (its person's saved sign-in) \| `connector` (the workspace's models), `why` why the sign-in isn't used where it was chosen; with a result, `stop` (the turn's stopReason; `ended`: the session ended first), `error`, `answer` (its first 600 characters), `files` (how many changed, with `filesKnown`). Later events of a sub-agent replace the earlier one's fields. A client that doesn't know the type skips it |
 | `gap` | `{before}` — only on a `?follow=1` stream: the cursor predated the log's ring; earlier events were dropped |
 | `queue` | `{items:[{id, text, files?, at}], sent?, dropped?, returned?, reason?}` — xbin's, not the agent's (D197): the messages held for the running turn's end after a change (`POST`/`DELETE …/queue`) — the whole list, replacing the last; `text` is a preview (200 characters), `files` the attachments' names. `sent` lists the ids that just went in as a prompt (its user `message.delta` follows); `dropped` counts held messages that went without being sent, with `reason` (the session ended; a prompt refused for good — a `notice` says so too); `returned` lists held messages of the person's workspace agent that were not delivered because the session was switched meanwhile to a mode that acts without asking — the one it reports, or one a client asked for that the agent hasn't answered yet (D250; `reason` says so, and a `notice`; that agent's compact read of its sessions carries them too) — the person's own held messages go in as ever. A client that doesn't know the type skips it |
-| `notice` | `{text, llm?, offered?, signin?}` — a line xbin itself says in the session, not the agent; a client shows it muted, as its own row (the Agent tab does; a client that doesn't know the type skips it). Today: the session's start moved the tile's terminal layer to a new base image, resetting everything outside the workspace files and `$HOME` (base auto-update, D175; the event is the session's first); held messages that were not sent (D197); who serves the session's model calls, when that needs saying (D226): the workspace's LLM connector serves it (`llm: "connector"`, among the session's first events — a client may show it in its header; `offered: true` when the connector is only the CLI's default, which its own or the project's configuration can leave out, as SessionInfo `llmOffered`), it can't have the connector it otherwise would (a session without network or on a non-primary deployment, no model), or the connector refused one of its model calls — the status, the error's code and its message, once per kind while the CLI retries (a CLI often shows nothing of a `429`); what the session signs in with, when the person has a saved sign-in (D230: `signin: {source, id?, name?, why?}`, among the session's first events — "Using your saved sign-in ‹name›", or why it isn't used here), and why a session on a saved sign-in was ended (the sign-in removed or replaced, someone else gaining terminal access to the tile, the account signed out); and, as a session ends, that the kernel ended one of its processes at the session's memory limit (D306: "This session ran out of memory…" — the agent itself, usually, which is then why it ended) |
+| `notice` | `{text, info?, llm?, offered?, signin?}` — a line xbin itself says in the session, not the agent; a client shows it muted, as its own row (the Agent tab does; a client that doesn't know the type skips it). `info: true` marks a line that is information alone — it asks nothing of the person and says nothing went wrong: who serves the session's model calls and why the connector doesn't, the saved sign-in it uses or why one isn't used (by a choice or a rule), a base image that moved, a new home that is encrypted — which a client may let its person hide: the Agent tab's × ("Don't show this again") hides the line by its words for the person, in every later session too (their `dismissed` pref, kind `notices`; [protocol/workspace.md](/docs/protocol/workspace.md) `/prefs`). A line without it — a trust question, a saved sign-in that failed or expired, a refusal, why a session ended, held messages not sent, a home that isn't encrypted, and every line of a log written before the mark — is never hidden. Today: the session's start moved the tile's terminal layer to a new base image, resetting everything outside the workspace files and `$HOME` (base auto-update, D175; the event is the session's first); held messages that were not sent (D197); who serves the session's model calls, when that needs saying (D226): the workspace's LLM connector serves it (`llm: "connector"`, among the session's first events — a client may show it in its header; `offered: true` when the connector is only the CLI's default, which its own or the project's configuration can leave out, as SessionInfo `llmOffered`), it can't have the connector it otherwise would (a session without network or on a non-primary deployment, no model), or the connector refused one of its model calls — the status, the error's code and its message, once per kind while the CLI retries (a CLI often shows nothing of a `429`); what the session signs in with, when the person has a saved sign-in (D230: `signin: {source, id?, name?, why?}`, among the session's first events — "Using your saved sign-in ‹name›", or why it isn't used here), and why a session on a saved sign-in was ended (the sign-in removed or replaced, someone else gaining terminal access to the tile, the account signed out); and, as a session ends, that the kernel ended one of its processes at the session's memory limit (D306: "This session ran out of memory…" — the agent itself, usually, which is then why it ended) |
 
 The live log is in memory; an `exited` or `error` status is final and the
 session leaves the directory (`term` event `close`). Its transcript does not

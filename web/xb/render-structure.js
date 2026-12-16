@@ -199,13 +199,14 @@ function row(n, cx) {
   const all = n.c || [];
   const acts = all.filter((c) => c.t === 'actions');
   const content = all.filter((c) => c.t !== 'actions');
-  const tap = cx.on(n, 'tap') && !p.disabled;
+  const busy = !!cx.ui(n.k).acting;
+  const tap = (cx.on(n, 'tap') || !!p.action) && !p.disabled && !busy;
   const m = (f) => p.mono === f || p.mono === 'all';
   const t = p.tone || '';
   const lead = p.icon ? html`<span class=${cls('row-ic', tone(t || 'accent'))}>${icon(p.icon)}</span>`
     : t && !p.badge ? html`<span class=${cls('row-dot', `bg-${t}`)}></span>` : nothing;
   const inset = p.icon ? 'calc(16px + var(--xb-icon) + 14px)' : t && !p.badge ? '36px' : '16px';
-  const act = tap ? () => cx.emit(n, 'tap', {}) : null;
+  const act = tap ? () => cx.act(n, 'tap', {}) : null;
   const key = tap ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } } : null;
   return html`<xb-row data-k=${n.k} style=${`--sep:${inset}`}
     class=${cls('row', cx.place === 'group' ? 'cell' : 'lone', tap && 'tap', p.disabled && 'disabled')}>
@@ -218,6 +219,7 @@ function row(n, cx) {
       ${p.detail ? html`<div class=${cls('row-detail', m('detail') && 'mono')}>${p.detail}</div>` : nothing}
       ${p.badge ? html`<span class=${cls('pill', t && `pill-${t}`)}>${p.badge}</span>` : nothing}
       ${p.selected ? html`<span class="row-check">${icon('check')}</span>` : nothing}
+      ${busy ? spinner() : nothing}
       ${p.nav ? html`<span class="row-chev">${icon('forward')}</span>` : nothing}
       ${acts.length ? html`<button class="row-more" aria-label="Actions" aria-haspopup="menu"
         @click=${(e) => { e.stopPropagation(); cx.v.openMenu(actionsMenu(n, acts), e.currentTarget); }}>${icon('ellipsis')}</button>` : nothing}

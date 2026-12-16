@@ -71,7 +71,7 @@ export const chatCssText = `
      it moves nothing when it shows and is never part of a selection. What a copy came to is said beside the button,
      over the message's edge, for a moment */
   .bxc-msg.bxc-agent { position: relative; display: flow-root; }
-  .bxc-acts { display: flex; position: relative; z-index: 1; user-select: none; -webkit-user-select: none; }
+  .bxc-acts { display: flex; gap: 4px; position: relative; z-index: 1; user-select: none; -webkit-user-select: none; }
   .bxc-msg.bxc-agent > .bxc-acts { float: right; margin: 0 0 0 8px; }
   .bxc-user .bxc-bubble > .bxc-acts { position: absolute; top: 0; right: calc(100% + 4px); }
   .bxc-user.bxc-other .bxc-bubble > .bxc-acts { right: auto; left: calc(100% + 4px); }
@@ -82,8 +82,9 @@ export const chatCssText = `
   .bxc-acts .bxc-act:hover, .bxc-acts .bxc-act:focus-visible { color: var(--bx-text, #E9EAF0); border-color: var(--bx-border-strong, #666A7E); background: var(--bx-panel, #1F2028); }
   /* where nothing hovers it is always there, and a finger's reach around it takes the tap (none of the text moves for it) */
   @media (hover: none) { .bxc-acts .bxc-act { opacity: 1; position: relative; } .bxc-acts .bxc-act::after { content: ""; position: absolute; inset: -6px; } }
-  .bxc-acts[data-copied="done"] .bxc-act, .bxc-acts[data-copied="done"] .bxc-cpw { color: var(--bx-ok, #A3CF5E); }
-  .bxc-acts[data-copied="refused"] .bxc-act, .bxc-acts[data-copied="refused"] .bxc-cpw { color: var(--bx-warn, #F2994A); }
+  /* (the copy's word is the Copy's alone: a message's Inspect request and Why? beside it, revision 8, keep their look) */
+  .bxc-acts[data-copied="done"] .bxc-act:not([data-diagnose]), .bxc-acts[data-copied="done"] .bxc-cpw { color: var(--bx-ok, #A3CF5E); }
+  .bxc-acts[data-copied="refused"] .bxc-act:not([data-diagnose]), .bxc-acts[data-copied="refused"] .bxc-cpw { color: var(--bx-warn, #F2994A); }
   .bxc-cpw { position: absolute; top: 0; right: calc(100% + 4px); white-space: nowrap; padding: 0 6px; font: ${F.meta}; line-height: 18px;
     border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); }
   .bxc-cpw:empty { display: none; }
@@ -128,6 +129,14 @@ export const chatCssText = `
   .bxc-notice.bxc-nmd { white-space: normal; }
   .bxc-notice.bxc-nmd .bxc-md { flex: 1; min-width: 0; color: var(--bx-text, #E9EAF0); font: ${F.ui}; }
   .bxc-notice button.bxc-more { font: inherit; letter-spacing: inherit; text-align: left; overflow-wrap: anywhere; }
+  /* a line's × (views.js noticeView, ChatCtx.noticeDismiss): a message's Copy's look and rules — at the line's top
+     right, the text flowing around the room kept for it, the line holding it (it grows no taller: the button reaches
+     into the line's own margins); shown with the pointer on the line or the keyboard on it */
+  .bxc-notice:has(> .bxc-acts) { display: flow-root; }
+  .bxc-notice > .bxc-acts { float: right; margin: -2px 0 -2px 8px; }
+  .bxc-notice.bxc-line > .bxc-acts { float: none; order: 1; margin: -2px 0 -2px auto; align-self: center; }
+  .bxc-nfold > summary > .bxc-acts { margin: -2px 0 -2px 8px; }
+  .bxc-notice:hover .bxc-act { opacity: 1; }
   .bxc-nfold > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
   .bxc-nfold > summary::-webkit-details-marker { display: none; }
   .bxc-nfold:not([open]) > summary .bxc-cd, .bxc-nfold[open] > summary .bxc-cr { display: none; }

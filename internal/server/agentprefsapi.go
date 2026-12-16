@@ -5,6 +5,8 @@ package server
 //
 //	GET /api/xbin/agent/prefs   the caller's preferences, defaults filled in
 //	PUT /api/xbin/agent/prefs   a JSON merge patch of them → the preferences now
+//	DELETE /api/xbin/agent/requests  every model request kept of the caller's
+//	                            agent sessions goes (D354; keepRequests off offers it)
 //
 // Both are a person's own act (partitionclass.go: PersonOnly — their
 // session, app or device; never a tile's credentials, view-as or the root
@@ -25,6 +27,20 @@ const agentPrefsDocs = "/docs/protocol/agents.md"
 func (s *Server) registerAgentPrefsAPI() {
 	s.RegisterAPI("GET /agent/prefs", s.apiAgentPrefsGet)
 	s.RegisterAPI("PUT /agent/prefs", s.apiAgentPrefsPut)
+	s.RegisterAPI("DELETE /agent/requests", s.apiAgentRequestsDelete)
+}
+
+// apiAgentRequestsDelete — DELETE /agent/requests: the model requests the
+// LLM connector kept of the caller's agent sessions, for their Diagnose
+// context (D354), deleted — every session's, running or ended; their
+// transcripts stay. The person's own act, as their preferences are.
+func (s *Server) apiAgentRequestsDelete(w http.ResponseWriter, r *http.Request) {
+	if id := s.agentPrefsPerson(w, r); id != "" {
+		if s.Term != nil {
+			s.Term.DropPersonTraces(term.HomeKey(auth.PrincipalOf(r)))
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // agentPrefsPerson is the person the request is, or "" after it answered
@@ -69,6 +85,9 @@ func (s *Server) apiAgentPrefsPut(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.Term != nil && out.Subagents != nil { // a sub-agent on their sign-in whose basis they just took away ends (D345)
 		s.Term.SubagentsChanged(id, term.SubPrefs{On: out.Subagents.On, Use: out.Subagents.Use})
+	}
+	if s.Term != nil { // their running sessions keep their model requests, or stop, at once (D354)
+		s.Term.KeepRequestsChanged(id, out.KeepRequests == nil || *out.KeepRequests)
 	}
 	WriteJSON(w, http.StatusOK, out)
 }

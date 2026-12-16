@@ -149,6 +149,9 @@ func (p *Proxy) relayHeld(ctx context.Context, w http.ResponseWriter, c Call) Ou
 			throttled, kept = true, &upRefusal{status: status, line: strconv.Itoa(status) + " " + http.StatusText(status), h: h.Clone(), body: body}
 			return true
 		}
+		if call.Observe != nil {
+			call.Observe.Try(held)
+		}
 		out := p.relayOnce(ctx, w, call)
 		if throttled {
 			continue // held: back to the gate

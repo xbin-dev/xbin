@@ -42,8 +42,10 @@
  *               context   {tile} | {screen}: what the person was looking at when they opened it — told to the page
  *                         (xbin:agent-context {tile | screen})
  *               page      the agent's page, when it is not the holder's from the state (a test's)
- *   methods     toggle(), show(view), review(kind, id), focusComposer()
- *               (review: an item of the conversation on screen is shown in the foot; anything else in the sheet or the dialog)
+ *   methods     toggle(), show(view), review(kind, id), focusComposer(), conversation(id)
+ *               (review: an item of the conversation on screen is shown in the foot; anything else in the sheet or the dialog;
+ *               conversation: open on one of the person's conversations — a notification's xbin/agent#c=<id>, D347 —
+ *               told to the page once its frame has loaded: xbin:agent-conversation {id})
  *   events      bx-agent-dock {open, width}   the shell makes room
  *               bx-agent-open-session {tile, session, page?}   a waiting tile agent: the shell opens it (page: the agent's page asked)
  *               bx-agent-new-session {tile, draft}   (cancelable) a new session of the tile's own agent, the draft in its
@@ -58,8 +60,9 @@ import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore, call } from '/vendor/agent-chrome-store.js';
+import { seenWhile } from '/vendor/inbox-seen.js';
 import { infoFor, refreshFrameInfo, frameSource, SANDBOX } from '/vendor/frame-info.js';
-import { CHOICES, DRAFT_FROM, SIGNINS_MESSAGE, clampDock, dockStart, contextMessage, dockState, handoffLink, pageMessage, dockedMessage } from '/vendor/agent-chrome-words.js';
+import { CHOICES, DRAFT_FROM, SIGNINS_MESSAGE, clampDock, dockStart, contextMessage, dockState, handoffLink, pageMessage, dockedMessage, conversationMessage } from '/vendor/agent-chrome-words.js';
 import { batch } from '/vendor/agent-start-words.js';
 import { footItems, footState, FOOT } from '/vendor/agent-foot-words.js';
 import { unsettle } from '/vendor/agent-armed.js';
@@ -69,6 +72,7 @@ import '/vendor/agent-signin.js';
 import '/vendor/bx-agent-approve.js';
 import '/vendor/bx-agent-changes.js';
 import '/vendor/bx-agent-panels.js';
+import { dockTrace, traceOver, traceItem, dockTraceKey, traceCss } from '/vendor/agent-dock-trace.js'; // Diagnose context (D355)
 
 const PREF = '/prefs/agent-dock'; // {w}: the person's width for the dock
 
@@ -83,7 +87,7 @@ export class BxAgentDock extends LitElement {
     _foot: { state: true }, // what the foot read from xbind: {kind, id, title, key, data}
   };
 
-  static styles = [chromeCss, css`
+  static styles = [chromeCss, traceCss, css`
     :host { display: none; position: relative; flex: none; height: 100%; min-height: 0; background: var(--bx-bg, #0B0C12); border-left: 1px solid var(--bx-border-strong, #666A7E); }
     :host([open]) { display: flex; flex-direction: column; }
     :host([full]) { border-left: 0; width: 100% !important; }
@@ -121,6 +125,7 @@ export class BxAgentDock extends LitElement {
     this._queue = null; // Review all: [{kind, id}] still to show, and how many it began with (D250)
     this._creating = new Map(); // a "Create the tile" allowed here: request id → {path, until} until the agent's call made it (D281)
     this._waits = null; this._asked = ''; this._foot = null; // the foot (D302)
+    this._traceOver = null; // the agent's own context debugger, framed over the window (agent-dock-trace.js, D355)
     this._aside = new Set(); // ids the person set aside: a strip, while the dock lives — nothing declined
     this._decided = new Set(); // ids decided here, kept out of the foot until xbind's lists say so too
     this._epoch = 0; this._footWas = ''; this._told = undefined; this._footFocus = false;
@@ -138,11 +143,12 @@ export class BxAgentDock extends LitElement {
     window.addEventListener('resize', this._onResize);
     this._onResize();
     call(PREF).then((r) => { if (r.ok && r.data && Number(r.data.w)) this._w = clampDock(r.data.w, window.innerWidth); });
+    this._offSeen = seenWhile(this, () => (this.open ? { source: 'wsagent' } : null)); // open and on screen: the agent's notifications are read (D347)
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._off?.();
+    this._off?.(); this._offSeen?.();
     window.removeEventListener('message', this._onMsg);
     window.removeEventListener('resize', this._onResize);
     this._dialog?.remove(); this._dialog = null;
@@ -193,6 +199,31 @@ export class BxAgentDock extends LitElement {
     this._wantFocus = false;
     frame.focus();
     frame.contentWindow.postMessage({ type: 'xbin:agent-context' }, '*');
+  }
+
+  /**
+   * conversation(id): open on the chat, the page showing one of the person's
+   * conversations (a notification's xbin/agent#c=<id>, D347) — at once when
+   * its frame has loaded, else once it has (a closed dock opened, a page
+   * still starting: its boot keeps the word, ws/dock.js). The page reads the
+   * list again when it doesn't hold it, and says it when it is gone. false:
+   * not a conversation's id.
+   */
+  conversation(id) {
+    const m = conversationMessage(id);
+    if (!m) return false;
+    this.show('chat');
+    this._sheet = null; this._queue = null; this._note = ''; // (nothing decided: the conversation, not what covered it)
+    this._conv = m;
+    this._sayConversation();
+    return true;
+  }
+
+  _sayConversation() {
+    const frame = this.renderRoot && this.renderRoot.querySelector('iframe');
+    if (!this._conv || !this._frameLoaded || !frame || !frame.contentWindow) return;
+    frame.contentWindow.postMessage(this._conv, '*');
+    this._conv = null; // told once: a later reload of the frame keeps the conversation the person moved to
   }
 
   /** show(view): open on 'chat', 'approvals', 'activity', 'prefs' or 'needs' (the tray). */
@@ -329,7 +360,7 @@ export class BxAgentDock extends LitElement {
 
   // the frame (re)loaded: what its page said before is forgotten, and it hears the foot's state (it answers with what waits)
   _loaded() {
-    this._frameLoaded = true; this._tell(); this._giveFocus();
+    this._frameLoaded = true; this._tell(); this._giveFocus(); this._sayConversation();
     this._waits = null; this._told = undefined; this._foot = null;
     this._sayDocked(false);
   }
@@ -498,7 +529,8 @@ export class BxAgentDock extends LitElement {
     if (!m) return;
     // what waits in the conversation on screen (D302): the foot shows it as xbind lists and reads it — it shows nothing in the tray
     // (the first since the frame loaded: the page hears the foot's state again — it may have missed the word sent at load)
-    if (m.type === 'waits') { if (!this._waits) this._told = undefined; this._waits = { ids: m.ids, busy: m.busy, draft: m.draft }; return; }
+    if (m.type === 'waits') { if (!this._waits) this._told = undefined; this._waits = { ids: m.ids, busy: m.busy, draft: m.draft, run: m.run || null }; return; }
+    if (m.type === 'trace') { dockTrace(this, m); return; } // the context debugger: it only shows
     if (m.type === 'review') this.review(m.kind, m.id);
     else if (m.type === 'session') {
       // a session that waits on a permission is answered here, in the tray (bx-agent-permits.js); a question, or one that waits on nothing, opens its tile
@@ -576,6 +608,7 @@ export class BxAgentDock extends LitElement {
   }
 
   _key(e) {
+    if (dockTraceKey(this, e)) return; // Ctrl/⌘+Shift+D
     if (e.key !== 'Escape') return;
     if (this._menu || this._tray) { this._menu = false; this._tray = false; e.stopPropagation(); }
   }
@@ -599,7 +632,8 @@ export class BxAgentDock extends LitElement {
         ${this.full ? nothing : html`<button class="quiet" data-close aria-label="Close the workspace agent" @click=${() => { this.open = false; }}><bx-icon name="xmark"></bx-icon></button>`}
       </header>
       ${this._menu ? html`<div class="menu" role="menu" @keydown=${this._key}>
-        ${[['approvals', 'Approvals'], ['activity', 'What my agent did'], ['prefs', 'Preferences']].map(([v, label]) => html`<button role="menuitem" data-view=${v} @click=${() => this.show(v)}>${label}</button>`)}</div>` : nothing}
+        ${[['approvals', 'Approvals'], ['activity', 'What my agent did'], ['prefs', 'Preferences'], traceItem(this)].filter(Boolean).map(([v, label]) => html`<button role="menuitem" data-view=${v}
+          @click=${() => (v === 'trace' ? dockTrace(this, { run: this._waits.run }) : this.show(v))}>${label}</button>`)}</div>` : nothing}
       <div class="body" @bx-agent-review=${(e) => { e.stopPropagation(); this.review(e.detail.kind, e.detail.id, '', true); }} @bx-agent-review-all=${(e) => { e.stopPropagation(); this.reviewAll(e.detail.items); }}
         @bx-agent-back=${() => { this._view = 'chat'; }}>
         ${this._tray ? html`<div class="tray" @keydown=${this._key}><bx-agent-needs></bx-agent-needs></div>` : nothing}
@@ -618,6 +652,7 @@ export class BxAgentDock extends LitElement {
       ${this._footView()}
       ${this._sheet ? html`<div class="over"><div class="scrim"></div>
         <bx-agent-approve .request=${this._sheet.req} .person=${this._person()} .position=${this._sheet.position} @bx-agent-done=${this._sheetDone}></bx-agent-approve></div>` : nothing}
+      ${traceOver(this)}
       <div class="sr" aria-live="polite">${live}</div>`;
   }
 }

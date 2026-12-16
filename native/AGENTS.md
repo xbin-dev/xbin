@@ -1906,6 +1906,47 @@ bx-agent-jobs.js, agent-job-card.js):
   — `AgentJobView` (the job: notes, fields, Save, Remove, last runs, each
   opening its session) in `AgentJobSheet`, and the new job's form.
 
+### The notification inbox (D347)
+
+The app's half of docs/protocol/notifications.md and native/spec/push.md
+§2.2, §4.1–§4.2 — all of it only where the workspace lists `inbox/1`:
+
+- **XbinCore `Client/Inbox.swift`** — the rows, counts, pages, the sweep's
+  answer, the `notifications` event (`AppEvent.notifications`), selectors and
+  routes (`InboxRoute`), the preferences, and `InboxMirror`: the live rows
+  reconciled by `seq` as the web's inbox-model.js does (a `reset` is a fresh
+  list). **`Client/InboxNotice.swift`** — what a push's row fields draw
+  (`InboxNotice`: interruption level, thread, subtitle), the places links
+  name (`InboxPlace`) and the banner rule (`InboxPresence`: the very
+  conversation, session, job or page), which delivered notifications a sweep
+  takes back (`InboxSweepRule`), the clearing push (`InboxClear`), the badge
+  (`InboxBadge`: rows and Needs you, each thing once), the section's grouping
+  (`InboxList`) and words. `PushPayload` reads `id`, `level`, `group`,
+  `badge`. `InboxTests` hold all of it, against push-vectors.json too.
+- **`Shared/PushDraw.swift`** — what the extension draws (and the app's
+  Debug in-app draw): AgentNoticeDraw's kinds, then the row's level, thread,
+  subtitle, `nid` and badge (`AgentNoticeStore`'s inbox adjust).
+- **`App/Model/InboxModel.swift`** — one workspace's inbox
+  (`WorkspaceModel.inbox`): the sweep, the event, open/read/dismiss/restore,
+  History, the caps; `InboxPlaces` (a surface as a place: a native view's
+  live `location.hash`); `AppModel.isAt`. **`App/Push/InboxNotifications.swift`**
+  — after each sweep the handled-elsewhere notifications go and the badge is
+  set; a tap's read; `inbox.clear`; the badge per workspace.
+- **`App/Shell/InboxSection.swift`** (Needs you's Notifications, History) and
+  **`InboxPrefsView.swift`** (Settings › Notifications › Sources: the caps,
+  unmute, quiet hours as stored).
+- **Debug hooks**: `-XbinDrawPushInApp` draws every sealed push with
+  PushDraw (any kind, not only the agent's); `-XbinInboxProbe YES` puts an
+  element `inbox-probe` over each window whose label lists the delivered
+  notifications (`title|thread|level|nid`) and `badge=<n>`: Springboard says
+  neither a thread nor an interruption level.
+- **UI tests**: `XbinInboxTests` (`XBIN_E2E_PUSH=1` for the push ones; the
+  section and caps run without): `mac-remote.sh e2e --only
+  XbinUITests/XbinInboxTests` with `XBIN_E2E_PUSH=1` and the agent template
+  (gocryptfs). The rows are made as a tile's frontend makes them (a frame
+  token of `apps/agent` or `apps/welcome`, `POST /api/xbin/notify`) and read
+  as the web reads them.
+
 ### The workspace agent away from the app (D241)
 
 What plans/wsagent/ios-stage2.md built, and where (the rules of the

@@ -46,6 +46,8 @@ func TestToolDescriptionFirstSentences(t *testing.T) {
 		"glob":         "Find files by name in the coding sandbox, at most 200 paths (relative to the working directory).",
 		"grep":         "Search file contents in the coding sandbox with a regular expression (ripgrep syntax where the sandbox has rg, else grep -E), at most 100 matches.",
 		"preview_port": "Show the human a LIVE page served by a program in your sandbox (e.g. python3 -m http.server 8000) — scripts run, in an isolated frame.",
+		"notify_user": "Notify the person this conversation belongs to — in their notification inbox and on their phone — of something they need to know while they are not watching: " +
+			"a result they asked to be told about, something a scheduled or triggered check found, a deadline.",
 	}
 	cfg := defaultConfig()
 	cfg.Class = "coding"

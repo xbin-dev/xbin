@@ -2,8 +2,10 @@
  * <bx-agent-jobs> — scheduled tile-agent jobs (D346; docs/agent-jobs.md):
  * the person's own jobs, as a dense table — name, cadence in words, next
  * run, the last outcome and its time, a switch, Run now — whose row opens
- * the job: its prompt, cadence, time zone, deployment, time limit and model
- * (changed in place, Save), and its last runs, each with its session. A
+ * the job: its prompt, cadence, time zone, deployment, time limit, model and
+ * when it notifies (D347: failures and its agent's own notify_user — a new
+ * job's default, preselected — or every run's end; changed in place, Save),
+ * and its last runs, each with its session. A
  * proposal (an agent's) shows Proposed with the needs-you mark, and Enable
  * as its one click; a job a run works on wears the working mark.
  *
@@ -11,7 +13,10 @@
  *   <bx-agent-jobs tile="apps/crm" compact>   its start page: the table alone (a row opens the tab)
  *   <bx-agent-jobs all>                       Settings › Coding agents: every tile's, a Tile column
  *
- * open="<id>" opens that job. A session's link asks the window to show it
+ * open="<id>" opens that job, and show(id) does it again (a notification's
+ * agent-jobs/<job>, D347: the tile window's open({job})) — never closing it
+ * as a row's click would; its row is scrolled into view once listed. A
+ * session's link asks the window to show it
  * (bx-agent-jobs-session, cancelable: a window that takes it calls
  * preventDefault) and else is a plain link to the tile with it. The compact
  * table asks for the tab (bx-agent-jobs-open {id?}).
@@ -24,9 +29,16 @@ import '/vendor/bx-icons.js';
 import { liveCssText } from '/vendor/bx-live.js';
 import { settingsCssText } from '/vendor/settings-css.js';
 import { jobsApi, outcomeOf, WHO_RUNS, liveClass, when, full, lastOf, openSessionHref, browserZone } from '/vendor/agent-jobs.js';
+import { seenWhile } from '/vendor/inbox-seen.js';
+import { openSessionTrace, TRACE_WORDS } from '/vendor/agent-trace.js'; // a run's session in the context debugger (D355)
 
-const FIELDS = ['name', 'cadence', 'timezone', 'deployment', 'limitMinutes', 'model', 'prompt'];
-const EMPTY = { name: '', cadence: '0 9 * * 1-5', prompt: '', deployment: '', limitMinutes: 30 };
+const FIELDS = ['name', 'cadence', 'timezone', 'deployment', 'limitMinutes', 'model', 'notify', 'prompt'];
+// a new job tells its person of failures, and when its agent tells them (D347): preselected
+const EMPTY = { name: '', cadence: '0 9 * * 1-5', prompt: '', deployment: '', limitMinutes: 30, notify: 'failures' };
+// when a job's person is told of a run (D347): its value, its words
+const NOTIFY = [['failures', 'Failures, and when its agent tells me'], ['always', 'Every run’s end']];
+// a job's field as the form edits it: what it says, else its default (a job from before D347 tells every run)
+const fieldOf = (j, k) => j[k] ?? (k === 'limitMinutes' ? 30 : k === 'notify' ? 'always' : '');
 
 export class BxAgentJobs extends LitElement {
   static properties = {
@@ -99,6 +111,9 @@ export class BxAgentJobs extends LitElement {
     .form textarea { max-width: none; min-height: 80px; font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
     .form .who { grid-column: 1 / -1; }
     a.open { color: var(--bx-link, var(--bx-accent, #8C9BFF)); }
+    button.link { min-height: 0; height: auto; margin-left: 8px; padding: 0; border: 0; background: none; color: var(--bx-link, var(--bx-accent, #8C9BFF)); cursor: pointer;
+      font: inherit; letter-spacing: inherit; }
+    button.link:hover { text-decoration: underline; }
     .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   `];
 
@@ -107,7 +122,7 @@ export class BxAgentJobs extends LitElement {
     this.tile = ''; this.all = false; this.compact = false; this.open = '';
     this.fetcher = null; this.events = null;
     this._v = null; this._err = ''; this._open = ''; this._draft = null; this._new = null; this._act = ''; this._msg = null;
-    this._run = 0;
+    this._run = 0; this._scrollTo = '';
   }
 
   get _api() { return jobsApi(this.fetcher); }
@@ -116,17 +131,41 @@ export class BxAgentJobs extends LitElement {
     super.connectedCallback();
     this._load();
     this._follow();
+    // a tile's jobs on screen, in xbin's own documents: their runs' notifications are read (D347)
+    if (!this.fetcher && !this.all) this._offSeen = seenWhile(this, () => (this.tile && this._v ? (this._v.jobs || []).map((j) => ({ source: 'xbin', tile: this.tile, group: `agent-jobs/${j.id}` })) : null));
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._offSeen?.(); this._offSeen = null;
     for (const off of this._offs || []) off();
     this._offs = [];
   }
 
   willUpdate(ch) {
     if (ch.has('tile') || ch.has('all')) { if (ch.get('tile') !== undefined || ch.get('all') !== undefined) this._load(); }
-    if (ch.has('open') && this.open && this.open !== this._open) this._openJob(this.open);
+    if (ch.has('open') && this.open) { if (this.open !== this._open) this._openJob(this.open); this._scrollTo = this.open; }
+  }
+
+  /** show(id): that job open — never closed by it — and its row scrolled into view once listed (D347). */
+  show(id) {
+    if (!id || this.compact) return;
+    if (this._open !== id) this._openJob(id);
+    this._scrollTo = String(id);
+    this.requestUpdate();
+  }
+
+  updated() {
+    const id = this._scrollTo;
+    if (!id || !this._v) return;
+    const row = this.renderRoot.querySelector(`tr.jrow[data-job="${CSS.escape(id)}"]`);
+    if (!row && this._job(id)) return; // listed, drawn on the next update
+    this._scrollTo = '';
+    if (!row) return; // not one of the person's (gone): the table as it is
+    // the tab scrolls itself (its host); elsewhere the nearest scroller brings it in
+    if (this.scrollHeight > this.clientHeight) this.scrollTop += row.getBoundingClientRect().top - this.getBoundingClientRect().top - (this.renderRoot.querySelector('thead')?.offsetHeight || 0) - 8;
+    else row.scrollIntoView({ block: 'nearest' });
+    row.focus({ preventScroll: true });
   }
 
   async _follow() {
@@ -162,8 +201,8 @@ export class BxAgentJobs extends LitElement {
     if (this._open === id) { this._open = ''; this._draft = null; return; }
     const j = this._job(id);
     this._open = id;
-    this._draft = j ? Object.fromEntries(FIELDS.map((k) => [k, j[k] ?? (k === 'limitMinutes' ? 30 : '')])) : null;
-    if (!j) this._load().then(() => { const k = this._job(id); if (k && this._open === id) this._draft = Object.fromEntries(FIELDS.map((f) => [f, k[f] ?? (f === 'limitMinutes' ? 30 : '')])); });
+    this._draft = j ? Object.fromEntries(FIELDS.map((k) => [k, fieldOf(j, k)])) : null;
+    if (!j) this._load().then(() => { const k = this._job(id); if (k && this._open === id) this._draft = Object.fromEntries(FIELDS.map((f) => [f, fieldOf(k, f)])); });
   }
 
   _ask(type, detail) {
@@ -179,7 +218,7 @@ export class BxAgentJobs extends LitElement {
     try {
       const r = await fn();
       this._msg = r.ok ? (ok ? { id, tone: 'ok', text: ok(r.data) } : null) : { id, tone: 'bad', text: r.error };
-      if (r.ok && this._open === id && r.data && r.data.id) this._draft = Object.fromEntries(FIELDS.map((k) => [k, r.data[k] ?? (k === 'limitMinutes' ? 30 : '')]));
+      if (r.ok && this._open === id && r.data && r.data.id) this._draft = Object.fromEntries(FIELDS.map((k) => [k, fieldOf(r.data, k)]));
       return r;
     } finally {
       this._act = '';
@@ -197,7 +236,7 @@ export class BxAgentJobs extends LitElement {
   _save(j) {
     const d = this._draft, patch = {};
     for (const k of FIELDS) {
-      const cur = j[k] ?? (k === 'limitMinutes' ? 30 : '');
+      const cur = fieldOf(j, k);
       const v = k === 'limitMinutes' ? Number(d[k]) || 0 : String(d[k] ?? '');
       if (v !== cur) patch[k] = v;
     }
@@ -213,13 +252,19 @@ export class BxAgentJobs extends LitElement {
 
   _create() {
     const d = this._new;
-    const body = { tile: this.tile, name: d.name, cadence: d.cadence, prompt: d.prompt, limitMinutes: Number(d.limitMinutes) || 30 };
+    const body = { tile: this.tile, name: d.name, cadence: d.cadence, prompt: d.prompt, limitMinutes: Number(d.limitMinutes) || 30, notify: d.notify };
     if (d.deployment) body.deployment = d.deployment;
     return this._do('create:', () => this._api.create(body), (v) => `${v.name}: ${v.every}, next run ${when(v.next)}.`).then((r) => { if (r && r.ok) this._new = null; });
   }
 
   _openSession(e, tile, session) {
     if (this._ask('bx-agent-jobs-session', { tile, session })) e.preventDefault();
+  }
+
+  // a run's session in the context debugger (D355): live, or — once it ended — its history; a session the debugger
+  // shows (a sub-agent of it) opens where this list's host opens sessions
+  _diagnose(j, r) {
+    openSessionTrace({ kind: 'session', id: r.session }, { title: `${j.name}: ${when(r.start)}`, show: (id) => this._ask('bx-agent-jobs-session', { tile: j.tile, session: id }) });
   }
 
   // ---- drawing ----
@@ -277,7 +322,7 @@ export class BxAgentJobs extends LitElement {
     const d = this._draft || {}, busy = this._act.endsWith(`:${j.id}`);
     const msg = this._msg && this._msg.id === j.id ? this._msg : null;
     const set = (k) => (e) => { this._draft = { ...this._draft, [k]: e.target.value }; };
-    const changed = this._draft && FIELDS.some((k) => String(this._draft[k] ?? '') !== String(j[k] ?? (k === 'limitMinutes' ? 30 : '')));
+    const changed = this._draft && FIELDS.some((k) => String(this._draft[k] ?? '') !== String(fieldOf(j, k)));
     const runs = [...(j.running ? [j.running] : []), ...(j.runs || [])];
     return html`
       ${j.state === 'proposed' ? html`<div class="note warn bx-needs-you" data-proposal><span>Proposed by xbin Agent${j.proposedIn ? html` in <a class="open" href=${openSessionHref(j.tile, j.proposedIn)} @click=${(e) => this._openSession(e, j.tile, j.proposedIn)}>its session</a>` : nothing}. It runs nothing until you enable it.</span>
@@ -292,6 +337,7 @@ export class BxAgentJobs extends LitElement {
         <label for="jd">Deployment</label><input id="jd" .value=${d.deployment ?? ''} placeholder="the default" @input=${set('deployment')}>
         <label for="jl">Time limit</label><div><input id="jl" class="short" type="number" min="1" max=${v.maxLimitMinutes || 120} .value=${String(d.limitMinutes ?? 30)} @input=${set('limitMinutes')}><span class="words">minutes</span></div>
         <label for="jm">Model</label><input id="jm" .value=${d.model ?? ''} placeholder="the workspace’s default" @input=${set('model')}>
+        <label for="jt">Notify me</label>${this._notifyPick('jt', d.notify ?? 'always', set('notify'))}
         <label for="jp">Prompt</label><textarea id="jp" .value=${d.prompt ?? ''} @input=${set('prompt')}></textarea>
         <div class="acts"><button class="primary" data-save ?disabled=${!changed || busy} @click=${() => this._save(j)}>Save</button>
           <span class="muted">${WHO_RUNS}</span><span class="grow"></span>
@@ -305,7 +351,8 @@ export class BxAgentJobs extends LitElement {
             <td class="when" title=${full(r.start)}>${when(r.start)}</td>
             <td><span class=${`bxs-chip ${o.tone}`}>${o.word}</span>${r.trigger === 'now' ? html` <span class="muted">Run now</span>` : r.trigger === 'missed' ? html` <span class="muted">missed while xbind was down</span>` : nothing}</td>
             <td class="said" title=${r.reason || r.summary || ''}>${r.reason || (r.summary || '').split('\n')[0] || html`<span class="muted">none</span>`}</td>
-            <td>${r.session ? html`<a class="open" data-session=${r.session} href=${openSessionHref(j.tile, r.session)} @click=${(e) => this._openSession(e, j.tile, r.session)}>Open</a>` : html`<span class="muted">none</span>`}</td></tr>`;
+            <td>${r.session ? html`<a class="open" data-session=${r.session} href=${openSessionHref(j.tile, r.session)} @click=${(e) => this._openSession(e, j.tile, r.session)}>Open</a>
+              <button class="link" data-diagnose=${r.session} title=${TRACE_WORDS.itemTitle} @click=${() => this._diagnose(j, r)}>${TRACE_WORDS.item}</button>` : html`<span class="muted">none</span>`}</td></tr>`;
         })}</tbody></table>` : html`<div class="muted">It hasn’t run yet.</div>`}</div>`;
   }
 
@@ -319,10 +366,17 @@ export class BxAgentJobs extends LitElement {
       <label for="np">Prompt</label><textarea id="np" .value=${d.prompt} placeholder="What each run is asked: everything a session with no memory of this needs" @input=${set('prompt')}></textarea>
       <label for="nd">Deployment</label><input id="nd" .value=${d.deployment} placeholder="the default; dev keeps its runs off what people use" @input=${set('deployment')}>
       <label for="nl">Time limit</label><div><input id="nl" class="short" type="number" min="1" max=${v.maxLimitMinutes || 120} .value=${String(d.limitMinutes)} @input=${set('limitMinutes')}><span class="muted"> minutes</span></div>
+      <label for="nt">Notify me</label>${this._notifyPick('nt', d.notify, set('notify'))}
       <div class="who muted">${WHO_RUNS}</div>
       <div class="acts"><button class="primary" data-create ?disabled=${busy || !d.name.trim() || !d.prompt.trim() || !d.cadence.trim()} @click=${() => this._create()}>Create and switch on</button>
         <button data-cancel @click=${() => { this._new = null; }}>Cancel</button></div>
     </div>`;
+  }
+
+  // when its person is told of a run (D347): one compact choice, the job's value (a new job's default) chosen
+  _notifyPick(id, value, onChange) {
+    return html`<div><select id=${id} data-notify .value=${value} @change=${onChange}>${NOTIFY.map(([k, w]) => html`<option value=${k} ?selected=${k === value}>${w}</option>`)}</select>
+      <span class="words">${value === 'always' ? 'one notification a run, however it ended' : 'its agent tells you what it finds; a quiet run tells nobody'}</span></div>`;
   }
 
   // the harness's handle (hack/ui-harness): what it shows, from its state
@@ -332,7 +386,8 @@ export class BxAgentJobs extends LitElement {
       get view() { return s._v; },
       get opened() { return s._open; },
       get message() { return s._msg; },
-      rows: () => ((s._v && s._v.jobs) || []).map((j) => ({ id: j.id, name: j.name, state: j.state, every: j.every, next: j.next || '', live: liveClass(j), last: lastOf(j)?.outcome || '' })),
+      rows: () => ((s._v && s._v.jobs) || []).map((j) => ({ id: j.id, name: j.name, state: j.state, every: j.every, next: j.next || '', live: liveClass(j), last: lastOf(j)?.outcome || '',
+        notify: fieldOf(j, 'notify') })),
       open: (id) => { if (s._open !== id) s._openJob(id); return s.updateComplete; },
       act: (id, what) => { const j = s._job(id); return what === 'run' ? s._runNow(j) : s._switch(j, what === 'on'); },
       reload: () => s._load(),

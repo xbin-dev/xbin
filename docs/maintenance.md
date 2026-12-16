@@ -1216,6 +1216,29 @@ it; when a complete example renders with errors or warnings; and when an
 vocabulary change lands with its docs: edit `vocab.js`, then regenerate
 `native/spec/vocab.json` and the page.
 
+## The trace contract (`docs/protocol/trace.md`)
+
+The agent trace's shapes (D354) are one table, `web/trace/model/shapes.js`.
+`node hack/trace-docs.mjs --write` makes three things from it: the shape
+and reference tables of `docs/protocol/trace.md` (between
+`<!-- generated:… -->` markers), the typedefs of
+`web/trace/model/schema.js`, and `sdk/acp/testdata/trace/shapes.json` (the
+table for Go and Swift tests). `hack/trace-schema.test.mjs` (`make
+js-test`) fails when any of them is stale, when the table itself does not
+hold together (a type that does not parse, a truth string without a letter
+per source, a per-kind row naming no field), when the page shows a route
+row in a fence before the route is mounted (`internal/apicheck` would read
+it as mounted), and when the kit's model layer imports anything but its
+own modules or reaches for the DOM, `Math.random` or the clock.
+`hack/trace-synth.test.mjs` holds the synthetic source
+(`web/trace/model/synth.js`) to the contract — every answer validated
+strictly, a body equal to its recipe, the scenarios where they were
+planted, the default call index for 5,000 calls under its 300,000-byte
+budget — and `sdk/acp/testdata/trace/golden.json` to what the source makes
+now (`TRACE_GOLDEN_WRITE=1 node --test hack/trace-synth.test.mjs`
+rewrites it; review the diff). So a shape changes in the table, then
+`--write`, then the golden; never in one of the generated files.
+
 ## The admin console's tabs (`workspace-template/tiles/admin`)
 
 `admin.js` is the router: the two-level nav (`GROUPS`), hash deep-links and
@@ -1589,6 +1612,35 @@ widths); the passes that opened the old menu (`gridScale`, `layoutSync`,
 `grantDismiss`, `deviceTheme`, `partitionsEntry`, `devices`, `appHelp`,
 `firstRun`, `screens`) go through the window, and `pairing` and most of
 `devices` through the devices panel as a modal (`openDevices`).
+`mobileEditor` (D348) drives the mobile screen editor through the shell's
+`testApi()` (`newMobileScreen()`, `openMobile(id)`, `mobileOpen`,
+`mobileScreens`, `orgMobile`, `mobileAddTile(path)`, `mobileEditor()` —
+the editor's own `testApi()`: `cards`, `selected`, `select(path)`,
+`width`, `scale`) and real pointers and keys on its piercing locators: it
+writes two native tiles into the workspace (a counter card that takes
+taps, a list), makes a screen from the sidebar's group, its name and
+emoji, adds tiles through the shell's picker and the sidebar, taps inside
+a live card's frame, reorders and resizes by pointer and by keys, the
+iPad width, Mobile copy, a second browser context following, an org
+screen's draft and publish, a reload, and `/xbin/mobile` with every
+`/c/shell/` request aborted and in a narrow window; it puts the layout
+back. Run it in both themes. `MOBILE_SHOTS=<dir>` also writes the review
+set (the theme in each name), with two shots at 2560 × 1440 at 1.5×.
+`inbox` (D347) drives the notification inbox against the real routes —
+a tile's own page notifies its person (`POST /api/xbin/notify` from the
+frame) — through the shell's `testApi()` (`inboxChip`, `inboxOpen`,
+`openInbox(open)`, `inbox()`, `inboxPopups()`: the panel's and the
+popups' own `testApi()`) and piercing locators (`bx-shell bx-inbox …`):
+the chip's count and popups, a row opened landing on its place, a second
+browser reading what the first shows, dismiss, History, Restore, Undo,
+levels, filters, the keyboard, Settings › Notifications, the Agent tab
+reading its session's row (the scripted agent: unisolated), `/xbin/inbox`,
+a phone, and an older xbind (the module, then the routes, routed to a
+404); it ends its agent session and drops the window's saved state, which
+a phone would draw over the next pass. `INBOX_SHOTS=<dir>` writes the
+review set (faked lists by route: empty, one row, a hundred, sticky
+popups, history, settings; 1440 and 2560 × 1440 at 1.5×, 390; both
+themes).
 `harnessAdmin` (D340) drives Workspace → Coding agents through every
 state on the backend's own example answers of `GET /agent/harnesses`
 (`hack/ui-harness/fixtures/harnesses/*.json`, written by

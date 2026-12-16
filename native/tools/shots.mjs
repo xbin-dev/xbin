@@ -7,6 +7,11 @@
 //
 //   PLAYWRIGHT_DIR=~/lcad-wasm node native/tools/shots.mjs [options]
 //
+// A card fixture (data.json `card`, D350) is drawn as its card's body on a
+// strip of a phone screen — the box xb/kit-format.js cardBox gives it, inset
+// 8, at the screen's margin, grown by whole rows at the large text size
+// (grownRows) — and every fixture's `time`s read its pinned `now`.
+//
 // Trees: native/fixtures/*/expected.json by default; when there are none,
 // the eight trees printed in the design (plans/native.md §18). Options:
 //   --fixtures <dir>    another fixtures directory (<name>/expected.json)
@@ -25,6 +30,7 @@ import { createRequire } from 'node:module';
 import { readFileSync, readdirSync, existsSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, extname, basename, resolve } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
+import { cardBox, grownRows, CARD_GRID } from '../../web/xb/kit-format.js';
 
 const ROOT = resolve(new URL('../..', import.meta.url).pathname);
 const WEB = join(ROOT, 'web');
@@ -62,6 +68,9 @@ export function designTrees() {
   return out;
 }
 
+// meta[name] = {card, now}: a fixture's card box spec and pinned clock (data.json)
+const meta = {};
+const DEFAULT_NOW = Date.parse('2026-09-21T14:13:20Z');
 function collect(o) {
   const trees = {};
   const fx = o.fixtures || join(ROOT, 'native/fixtures');
@@ -69,6 +78,10 @@ function collect(o) {
     for (const d of readdirSync(fx).sort()) {
       const f = join(fx, d, 'expected.json');
       if (existsSync(f)) trees[d] = JSON.parse(readFileSync(f, 'utf8'));
+      let data = {};
+      try { data = JSON.parse(readFileSync(join(fx, d, 'data.json'), 'utf8')); } catch { /* none */ }
+      const now = typeof data.now === 'string' ? Date.parse(data.now) : Number(data.now ?? DEFAULT_NOW);
+      meta[d] = { card: data.card ?? null, now: Number.isFinite(now) ? now : DEFAULT_NOW };
     }
   }
   for (const t of o.trees) {
@@ -139,8 +152,28 @@ async function main() {
         await page.waitForFunction(() => window.xbnFixture);
         await page.evaluate(() => window.xbnFixture.ready);
         for (const name of names) {
-          await page.setViewportSize({ width: W, height: H });
+          const m = meta[name] ?? { card: null, now: DEFAULT_NOW };
+          const box = m.card ? cardBox(m.card, W) : null;
+          // a card: its body (the box and its inset) on a strip of the screen, rows grown with large text
+          const body = box && { w: box.width + 2 * CARD_GRID.inset,
+            h: (box.rows === 'auto' ? box.height + 2 * CARD_GRID.inset
+              : (() => { const r = grownRows(box.rows, text === 'large' ? 23 / 17 : 1); return r * CARD_GRID.row + (r - 1) * CARD_GRID.gap - CARD_GRID.title; })()) };
+          await page.setViewportSize({ width: W, height: body ? body.h + 16 : H });
+          await page.evaluate((b) => window.xbnFixture.card(b), body);
+          await page.evaluate((t) => window.xbnFixture.now(t), m.now);
           await page.evaluate((t) => window.xbnFixture.load(t), trees[name]);
+          if (box?.rows === 'auto') {
+            // an "auto" card's body follows its content, up to its 8 rows
+            const h = await page.evaluate(() => {
+              const l = document.querySelector('xb-view').shadowRoot.querySelector('.loose');
+              if (!l) return 0;
+              const top = l.getBoundingClientRect().top;
+              return Math.ceil(Math.max(0, ...[...l.children].map((c) => c.getBoundingClientRect().bottom - top)) + parseFloat(getComputedStyle(l).paddingBottom));
+            });
+            body.h = Math.min(body.h, Math.max(CARD_GRID.row - CARD_GRID.title, h));
+            await page.setViewportSize({ width: W, height: body.h + 16 });
+            await page.evaluate((b) => window.xbnFixture.card(b), body);
+          }
           await page.evaluate(() => document.fonts.ready);
           await page.waitForTimeout(60);
           const file = join(out, `${name}-${scheme}-${text}.png`);

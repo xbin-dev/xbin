@@ -16,7 +16,8 @@ struct ScreenGrid: View {
     let width: CGFloat
     /// Edit mode: the editor the grid changes.
     var editor: MobileScreenEditor?
-    let open: (String) -> Void
+    /// Opens a tile at a route (`""`: its root).
+    let open: (_ path: String, _ route: String) -> Void
 
     @ScaledMetric(relativeTo: .body) private var scaledRow: CGFloat = CGFloat(MobileGrid.rowHeight)
     @State private var dragging: String?
@@ -59,9 +60,9 @@ struct ScreenGrid: View {
                       all: [(x: Double, y: Double, width: Double, height: Double)], columns: Int) -> some View {
         let tile = workspace.tile(c.path) ?? TileInfo(path: c.path)
         let isDragged = dragging == c.path
-        // SEAM (the control kit, nx/mobile-kit): the card's box — `size` (span × rows), `columns`, `frame` — is what
-        // `xbin.native.card` {span, rows, cols, width, height} tells the tile; today it hears the widget size class only.
-        TileCard(tile: tile, size: WorkspaceModel.widgetSize(size), workspace: workspace) { open(c.path) }
+        // the card's box (`xbin.native.card`, D350): its span and rows on this screen's columns, its content's size
+        TileCard(tile: tile, box: XbinCardGrid.box(span: size.span, rows: size.rows.map { .count($0) } ?? .auto, screenWidth: Double(width)),
+                 workspace: workspace) { route in open(c.path, route) }
             .allowsHitTesting(editor == nil)
             .xbinCard()
             .xbinPartTab(tile.path == "tiles/admin" ? .admin : nil)

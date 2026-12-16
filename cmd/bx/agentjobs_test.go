@@ -70,3 +70,40 @@ func TestAgentJobsCommands(t *testing.T) {
 		}
 	}
 }
+
+// covers D347 — a job's notify: add --notify sends it, notify <id> <mode>
+// PATCHes it, show says it in words.
+func TestAgentJobsNotify(t *testing.T) {
+	var asked []string
+	var bodies []map[string]any
+	job := `{"id":"ab12cd34ab12cd34","tile":"apps/x","name":"N","cadence":"@daily","every":"every day at 00:00","state":"on","notify":"always","limitMinutes":30,"runs":[]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.Method+" "+r.URL.RequestURI())
+		b, _ := io.ReadAll(r.Body)
+		var m map[string]any
+		_ = json.Unmarshal(b, &m)
+		bodies = append(bodies, m)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(job))
+	}))
+	defer srv.Close()
+	t.Setenv("XBIN_URL", srv.URL)
+	t.Setenv("XBIN_TOKEN", "t")
+	t.Setenv("XBIN_COMPONENT", "apps/x")
+	for _, args := range [][]string{{"add", "--name", "N", "--cadence", "@daily", "--notify", "always", "go"}, {"notify", "ab12cd34ab12cd34", "failures"}} {
+		if err := cmdAgentJobs(args); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	if strings.Join(asked, "\n") != "POST /api/xbin/agent/jobs\nPATCH /api/xbin/agent/jobs/ab12cd34ab12cd34" || bodies[0]["notify"] != "always" || bodies[1]["notify"] != "failures" {
+		t.Fatalf("asked %v, sent %v", asked, bodies)
+	}
+	if notifyWords("failures") != "failures, and when its agent tells you" || notifyWords("always") != "always: every run's end" {
+		t.Fatal("notifyWords")
+	}
+	for _, bad := range [][]string{{"notify", "ab12cd34ab12cd34"}, {"notify", "--x", "always"}} {
+		if err := cmdAgentJobs(bad); err == nil {
+			t.Errorf("%v: accepted", bad)
+		}
+	}
+}

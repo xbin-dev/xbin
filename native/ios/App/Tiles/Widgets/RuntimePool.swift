@@ -38,6 +38,8 @@ final class NativeRuntimePool {
     /// The fallback of each tile screen showing a runtime (by screen).
     @ObservationIgnored private var screens: [Key: [UUID: (String) -> Void]] = [:]
     @ObservationIgnored private var failedAt: [Key: Date] = [:]
+    /// The box each tile's card was last shown at (D350): a runtime starts with it.
+    @ObservationIgnored private var boxes: [Key: NativeCardBox] = [:]
     @ObservationIgnored private var memoryWarning: NSObjectProtocol?
     @ObservationIgnored private var reachable: NSObjectProtocol?
 
@@ -115,10 +117,11 @@ final class NativeRuntimePool {
 
     /// A card showing `tile`'s widget at `size` came on screen: its runtime
     /// runs — unless the tile was seen to draw no widget, or failed lately.
-    func show(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize) {
+    func show(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox? = nil) {
         let key = Key(workspace: workspace.id, tile: tile.path)
+        if let box { boxes[key] = box }
         if let rt = runtimes[key] {
-            rt.setWidgetSize(size)
+            rt.setWidgetSize(size, box: box)
         } else {
             let cache = widgets(workspace)
             guard cache.shouldProbe(tile.path) else { return }
@@ -128,6 +131,22 @@ final class NativeRuntimePool {
         // a card's runtime boots the tile's card entry when it has one (D348)
         if runtimes[key] == nil { _ = start(key, workspace, tile, size: size, surface: .card) }
         finish(evicted)
+    }
+
+    /// A kept card's action asked for a refresh (`then: "refresh"`, D350):
+    /// a live runtime refreshes; else the card's runtime starts (when the
+    /// card is on screen and the pool has room), drawing the card afresh.
+    func refresh(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox) {
+        let key = Key(workspace: workspace.id, tile: tile.path)
+        if let rt = runtimes[key] { rt.call(.refresh("action")); return }
+        failedAt[key] = nil
+        show(workspace, tile, size: size, box: box)
+        policy.hide(key)
+    }
+
+    /// The screen was pulled (D350): every live card on it refreshes.
+    func pullToRefresh(_ workspace: WorkspaceModel, tiles: [String]) {
+        for t in tiles { runtimes[Key(workspace: workspace.id, tile: t)]?.call(.refresh("pull")) }
     }
 
     /// The tile's own code said its data changed (`tile-changed`, D349): a
@@ -147,8 +166,10 @@ final class NativeRuntimePool {
     }
 
     /// The card on screen changed size: the live runtime draws for it.
-    func resize(_ workspace: WorkspaceModel, _ tile: String, size: CardSize) {
-        runtimes[Key(workspace: workspace.id, tile: tile)]?.setWidgetSize(size)
+    func resize(_ workspace: WorkspaceModel, _ tile: String, size: CardSize, box: NativeCardBox? = nil) {
+        let key = Key(workspace: workspace.id, tile: tile)
+        if let box { boxes[key] = box }
+        runtimes[key]?.setWidgetSize(size, box: box)
     }
 
     /// The card went off screen.
@@ -173,7 +194,8 @@ final class NativeRuntimePool {
 
     private func start(_ key: Key, _ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize,
                        fragment: String? = nil, surface: RuntimeSurface = .full) -> NativeTileRuntime {
-        let rt = NativeTileRuntime(workspace: workspace, tile: tile, widgetSize: size, widgets: widgets(workspace), surface: surface)
+        let rt = NativeTileRuntime(workspace: workspace, tile: tile, widgetSize: size, widgets: widgets(workspace), surface: surface,
+                                   box: boxes[key])
         rt.onFallback = { [weak self] banner in self?.failed(key, banner) }
         runtimes[key] = rt
         Self.park(rt.webView)
@@ -280,6 +302,28 @@ final class WidgetCache {
     }
 
     func shouldProbe(_ tile: String) -> Bool { store.shouldProbe(tile, now: Date()) }
+
+    /// Tiles seen to say `ready()` (D350): their kept copy gives way only at
+    /// their next `ready`, not at the first mount.
+    private var ready: Set<String> = []
+    private var readyLoaded = false
+
+    func usesReady(_ tile: String) -> Bool {
+        loadReady()
+        return ready.contains(tile)
+    }
+
+    func noteReady(_ tile: String) {
+        loadReady()
+        guard ready.insert(tile).inserted else { return }
+        UserDefaults.standard.set(Array(ready), forKey: "xbin.ready." + workspace)
+    }
+
+    private func loadReady() {
+        guard !readyLoaded else { return }
+        readyLoaded = true
+        ready = Set(UserDefaults.standard.stringArray(forKey: "xbin.ready." + workspace) ?? [])
+    }
 
     func record(_ tile: String, root: Node, version: Int, size: CardSize) {
         sizes[tile] = size

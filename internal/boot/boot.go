@@ -14,6 +14,7 @@ import (
 
 	"github.com/xbin-dev/xbin"
 	"github.com/xbin-dev/xbin/internal/agentjobs"
+	"github.com/xbin-dev/xbin/internal/agenttrace"
 	"github.com/xbin-dev/xbin/internal/apptunnel"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/branding"
@@ -86,6 +87,9 @@ type State struct {
 	AppTunnel *apptunnel.Service
 	// LLM is the LLM connector (llm.go, D226)
 	LLM *llm.Service
+	// AgentTrace keeps agent sessions' model requests through it, sealed,
+	// for their people (agenttrace.go, D354; nil without a connector)
+	AgentTrace *agenttrace.Store
 	// Signins is the coding-agent sign-in store (signins.go, D230).
 	Signins     *signins.Store
 	signinFlows *signins.Flows
@@ -207,6 +211,7 @@ var Steps = []Step{
 	{"encrypted-homes", (*State).stepEncHomes},
 	{"tile-limits", (*State).stepTileLimits},
 	{"server", (*State).stepServer},
+	{"tile-deletes", (*State).stepTileDeletes}, // open records settled before the watcher (tiledelete.go, D351)
 	{"watch", (*State).stepWatch},
 	{"always-on", (*State).stepAlwaysOn},
 	{"go-build-versions", (*State).stepGoVersions},

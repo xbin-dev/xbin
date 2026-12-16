@@ -23,18 +23,34 @@
  * that shows widgets (caps list the "widget" feature, tree.md §13): the
  * tile's widget tree is drawn as a card of that size class instead of its
  * screen (whose tree still runs, hidden).
+ * &card=<span>x<rows> (rows a number or `auto`; D348) — the same, at the
+ * size of a card on a mobile screen (xb/card-grid.js): the card's BODY, the
+ * box under the 28 pt title bar the app draws (the web editor draws it
+ * around this frame), at the top left, its content inset 8 pt, on a screen
+ * &width=<pt> wide (default 390, a phone: 4 columns). An "auto" card's box
+ * follows its content, up to 8 rows. The size class the widget is told is
+ * small for a span of 2 or less, else wide. A tile that has drawn no
+ * widget 3 s after its first tree has none: the box says so (the app
+ * shows its default card there). Framed, the page tells its parent what it
+ * drew — {type: 'xbn:card', state: 'widget' | 'none' | 'error', height}
+ * (height: the body's content in pt) — after each change: the editor
+ * (/vendor/bx-mobile-screen.js) draws the default card for none and error,
+ * and an "auto" card at the rows its content needs.
  *
  * window.xbnPreview = {view, widgetView, messages, errors, diagnostics,
- * ready, tree(), widgetTree()}:
+ * ready, tree(), widgetTree(), card}:
  * `ready` settles after the first tree is drawn, or with the first error
- * that stops the tile (a module failure, an exception before any tree).
+ * that stops the tile (a module failure, an exception before any tree);
+ * `card` is {span, rows, state} with &card=, else null.
  */
 import { attach } from '/vendor/xb-native.js';
+import { previewKit } from '/vendor/xb/preview-kit.js';
 import '/vendor/xb/render.js';
 import { SCHEMES } from '/vendor/xb/render-theme.js';
 import { appearance } from '/vendor/bx-theme.js';
 import { VOCAB, fullCaps } from '/vendor/xb/vocab.js';
 import { apiPath, assetPath, uploadMethod } from '/vendor/xb/tile-resource.js';
+import { GRID, parseCard, cardBox, widgetSizeOf, rowsHeight } from '/vendor/xb/card-grid.js';
 
 const G = globalThis;
 const on = typeof document === 'object' && document.querySelector('meta[name="xbin-native-preview"]');
@@ -43,10 +59,18 @@ const on = typeof document === 'object' && document.querySelector('meta[name="xb
 // XbinWidgetMetrics: two 177 pt columns, 12 pt margins and gap, 132 pt tall
 // on a 390 pt phone — D128).
 const WIDGET_BOX = { small: [177, 132], wide: [366, 132] };
+// How long a card waits for the tile's widget after its first tree: the
+// app's rule (docs/native.md §Widgets: a tile that has sent no widget a few
+// seconds after its first render has none).
+const NO_WIDGET_MS = 3000;
 
 function start() {
   const q = new URLSearchParams(location.search);
-  const wsize = VOCAB.widget.sizes.includes(q.get('widget')) ? q.get('widget') : '';
+  // &card= (D348): a mobile screen's card — the widget's tree in that box
+  const card = parseCard(q.get('card'));
+  const screenW = Math.min(1400, Math.max(320, Number(q.get('width')) || GRID.phone));
+  const cbox = card ? cardBox(card, screenW) : null;
+  const wsize = cbox ? widgetSizeOf(cbox.span) : VOCAB.widget.sizes.includes(q.get('widget')) ? q.get('widget') : '';
   // before the runtime starts (its first render or frame): the caps it reads
   const inj = G.xbin && typeof G.xbin.native === 'object' ? G.xbin.native : null;
   if (wsize && inj && Object.isExtensible(inj) && !inj.caps) {
@@ -73,7 +97,15 @@ function start() {
     .xbn-widget { position: fixed; left: 12px; top: 24px; border-radius: var(--bx-radius, 2px); overflow: hidden; box-shadow: ${L.shadow}; }
     html.dark .xbn-widget { box-shadow: ${D.shadow}; }
     .xbn-widget xb-view { position: absolute; inset: 0; }
-    xb-view.xbn-hidden { visibility: hidden; }`;
+    xb-view.xbn-hidden { visibility: hidden; }
+    /* a mobile screen's card body (D348): flush at the top left on the card's surface; its chrome is the app's */
+    .xbn-widget.xbn-card, html.dark .xbn-widget.xbn-card { left: 0; top: 0; box-shadow: none; border-radius: 0; }
+    @media (prefers-color-scheme: dark) { html:not(.light) .xbn-widget.xbn-card { box-shadow: none; } }
+    .xbn-card xb-view { --xb-card-inset: ${GRID.inset}px; background: var(--xb-surface); }
+    .xbn-card .xbn-none { position: absolute; inset: 0; z-index: 1; padding: ${GRID.inset}px; box-sizing: border-box; overflow: hidden;
+      background: ${L.surface}; color: ${L.muted}; font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+    html.dark .xbn-card .xbn-none { background: ${D.surface}; color: ${D.muted}; }
+    @media (prefers-color-scheme: dark) { html:not(.light) .xbn-card .xbn-none { background: ${D.surface}; color: ${D.muted}; } }`;
   document.head.append(sheet, style);
   // the scheme: &theme=, else the person's choice where they made one (the
   // document's injected meta, D184), else the system's
@@ -87,11 +119,12 @@ function start() {
   const strip = document.createElement('div');
   strip.id = 'xbn-strip';
   document.body.append(view, strip);
-  let widgetView = null;
+  let widgetView = null, cardEl = null;
   if (wsize) {
     const box = document.createElement('div');
-    box.className = 'xbn-widget';
-    [box.style.width, box.style.height] = WIDGET_BOX[wsize].map((x) => `${x}px`);
+    box.className = cbox ? 'xbn-widget xbn-card' : 'xbn-widget';
+    [box.style.width, box.style.height] = (cbox ? [cbox.bodyW, cbox.bodyH] : WIDGET_BOX[wsize]).map((x) => `${x}px`);
+    cardEl = cbox ? box : null;
     widgetView = document.createElement('xb-view');
     widgetView.theme = view.theme;
     widgetView.text = view.text;
@@ -110,6 +143,12 @@ function start() {
   let drawn = false;
   const ready = new Promise((r) => { settle = r; });
   const note = (line) => { strip.textContent = `${strip.textContent ? `${strip.textContent}\n` : ''}${line}`; };
+  // the control kit (D350): the store, actions, cards' state, a pinned clock — xb/preview-kit.js
+  let knownTiles;
+  const kit = previewKit({ q, view, widgetView, note,
+    known: () => (knownTiles ??= typeof G.xbin?.fetch === 'function' ? G.xbin.fetch('/api/xbin/components?sealed=1')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((l) => (Array.isArray(l) ? l.map((c) => c?.path).filter((x) => typeof x === 'string') : []), () => []) : Promise.resolve([])) });
 
   view.onevent = (k, type, payload, n) => G.xbn?.event(k, type, payload, n);
   view.addEventListener('xb-remount', () => G.xbn?.remount());
@@ -166,23 +205,54 @@ function start() {
         // show an approval, a change set or a session in — nothing was shown
         note(`agent: ${String(m.args?.msg?.type ?? '')} — shown by the xbin app's own chrome, not in a preview`);
         v = false;
-      } else err = `unknown call ${m.what}`;
+      } else if (m.what === 'store') v = await kit.call(m.args); // the app's store (D350), here in memory
+      else err = `unknown call ${m.what}`;
     } catch (e) { err = String(e?.message ?? e); }
     G.xbn?.resolve(m.id, v, err);
   };
+
+  // &card= (D348): what the card shows — the widget, none (the app's default
+  // card), or an error — told to the frame's parent (the editor) after each
+  // change, with the body's content height; an "auto" card's box follows it.
+  const cardInfo = card ? { span: cbox.span, rows: card.rows, state: '' } : null;
+  let noWidget = 0;
+  const cardSay = (state) => {
+    if (!cardEl) return;
+    cardInfo.state = state;
+    const loose = widgetView.renderRoot?.querySelector('.loose, .root > *');
+    const content = state === 'widget' ? Math.ceil(loose?.scrollHeight ?? 0) : 0;
+    if (card.rows === 'auto') cardEl.style.height = `${Math.max(rowsHeight(1) - GRID.title, Math.min(content || cbox.bodyH, rowsHeight(GRID.maxRows) - GRID.title))}px`;
+    cardEl.querySelector('.xbn-none')?.remove();
+    if (state !== 'widget') {
+      const none = document.createElement('div');
+      none.className = 'xbn-none';
+      none.textContent = state === 'error' ? 'Its native code failed to load: the app shows its default card.' : 'No card of its own: the app shows its default card.';
+      cardEl.append(none);
+    }
+    // to the editor (nothing secret in it), once the change is painted: it uncovers the frame then
+    if (G.parent === G) return;
+    let sent = false;
+    const send = () => { if (!sent) { sent = true; G.parent.postMessage({ type: 'xbn:card', state, height: content }, '*'); } };
+    requestAnimationFrame(() => requestAnimationFrame(send));
+    setTimeout(send, 250); // a frame the browser doesn't paint (scrolled away) says it all the same
+  };
+  const widgetDrawn = () => { clearTimeout(noWidget); noWidget = -1; widgetView.updateComplete.then(() => cardSay('widget')); };
+  const waitWidget = () => { if (cardEl && noWidget === 0) noWidget = setTimeout(() => { if (noWidget > 0) cardSay('none'); }, NO_WIDGET_MS); };
+  if (cardEl) ready.then((r) => { if (!r.ok && noWidget >= 0) { clearTimeout(noWidget); noWidget = -2; cardSay('error'); } });
 
   attach((m) => {
     messages.push(m);
     if (messages.length > 2000) messages.shift();
     switch (m.op) {
       case 'mount': case 'patch':
-        if (m.target === 'widget') { widgetView?.apply(m); break; }
+        if (m.target === 'widget') { widgetView?.apply(m); if (cardEl) widgetDrawn(); break; }
         if (m.target) break; // a tree this host does not draw
         view.apply(m);
-        if (!drawn) { drawn = true; view.updateComplete.then(() => settle({ ok: true })); }
+        if (!drawn) { drawn = true; view.updateComplete.then(() => settle({ ok: true })); waitWidget(); }
         break;
       case 'meta': if (m.title) document.title = m.title; break;
       case 'call': answer(m); break;
+      case 'cardState': case 'ready': kit.message(m); break;
       case 'error':
         errors.push(m);
         note(`${m.kind}: ${m.message}${m.where ? ` (${m.where})` : ''}`);
@@ -198,7 +268,7 @@ function start() {
 
   const tick = () => { if (!document.hidden) G.xbn?.frame(); requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
-  G.xbnPreview = { view, widgetView, messages, errors, diagnostics, ready, tree: () => view.tree, widgetTree: () => widgetView?.tree ?? null };
+  G.xbnPreview = { view, widgetView, messages, errors, diagnostics, ready, tree: () => view.tree, widgetTree: () => widgetView?.tree ?? null, card: cardInfo };
 }
 
 if (on) start();

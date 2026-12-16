@@ -26,6 +26,7 @@ agent made from the agent template binds).
 | [`tile_logs`](#tile_logs) | a backend's log: the last lines, from a generation or a time, filtered | `bx logs` |
 | [`tile_deploy`](#tile_deploy) | deploy, promote, roll back, restart; waits for the result | `bx deploy`, `bx promote`, `bx rollback` |
 | [`tile_deployment`](#tile_deployment) | add, remove, branch, reset, run a job now, the deploy log, a diff | `bx deployment …` |
+| [`notify_user`](#notify_user) | tell the session's person something, at a level: their inbox, their phone | `POST /api/xbin/notify` from its terminal |
 
 ## How an agent sees it
 
@@ -422,4 +423,55 @@ not touch what people use names a deployment (`dev`).
 
 ```json
 {"name": "Nightly deps", "cadence": "0 3 * * *", "prompt": "Check go.mod for outdated modules; update them on dev, run the tests, and report what changed.", "deployment": "dev"}
+```
+
+## notify_user
+
+Tells **the session's person** something they need to know while they are
+not watching — what a scheduled run found, a result they asked to be told
+about, a deadline (D347). It becomes a row of their [notification
+inbox](/docs/protocol/notifications.md), which their web shell and every
+device of theirs share, and — unless it is `quiet` — a push to their xbin
+app. Opening it opens **this session** (link `agent/<session>`); it joins
+the session's group in the inbox. The agent chooses the words and the
+level; nothing else:
+
+| Argument | |
+|---|---|
+| `title` | what happened, plain text (required; 80 characters, cut beyond) |
+| `body` | the one or two facts they need (400 characters) |
+| `level` | `quiet` (in the inbox, never pushed), `normal` (the default), `important` (acting late would cost them) |
+| `key` | `a–z 0–9 -`, at most 40: a later call with the same key replaces the notification instead of adding one (ref `agent:<session>:<key>`; a scheduled job's runs share theirs: `job:<job>:<key>`) |
+
+It is the session's own `POST /notify` — what `curl` with its terminal's
+`XBIN_TOKEN` could send, served in-process as that token
+([devices.md](/docs/protocol/devices.md) §Push notifications): only the
+session's person, only while they may read the tile; the tile's call limit
+(120 an hour for its terminals, per person), its deployment (a non-primary
+one never notifies) and the person's cap for the tile (they can hold it to
+normal, quiet or off) all apply as there. Offered to every session that
+holds the tile API — every coding agent, sub-agents and scheduled runs
+included; not to a code-only session (it has no token to be judged as).
+
+**Budgets**, the door's own on top of xbind's: of the calls that interrupt
+(`normal`, `important`) at most 3 in any ten minutes and 6 an hour per
+session; of `important` ones at most 2 an hour per session and 6 a day
+per person. Over a budget the call goes `quiet` — over an important one,
+`normal` — and the answer says which budget, with its numbers. A call xbind
+refused costs nothing.
+
+**The answer** says what was sent: `Sent to <person> as <level>.` or `Kept
+in <person>'s inbox as quiet…` — then, when the level is lower than asked,
+why (this budget, xbind's budget for the tile, or the person's settings) —
+or `Not sent: <why>`. Its structured content: `{sentTo, level, asked, ref}`.
+
+The server's instructions carry one sentence: use it while the person is
+not watching, a few an hour, never for progress, questions or the end of a
+turn they watch. A [scheduled job](/docs/agent-jobs.md) on `notify:
+failures` (a new job's default) tells its person nothing of a run that
+finishes quietly: its run's prompt says to call `notify_user` when what
+the job looks for is there.
+
+```json
+{"title": "ACME fell below 100", "body": "It trades at 99.20 (−4 % today).", "level": "important", "key": "acme-below-100"}
 ```

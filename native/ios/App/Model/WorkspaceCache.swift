@@ -108,11 +108,24 @@ extension WorkspaceModel {
         saveSnapshot()
     }
 
-    /// Sign-out and removal: Home's snapshot and the packs go.
+    /// Sign-out and removal: Home's snapshot, the packs and the tiles' stores go.
     func clearDeviceCache() {
         let packs = self.packs
         Task { await packs.removeAll() }
+        tileStore.removeAll()
         WorkspaceCacheDir.remove(id)
+    }
+
+    /// Tiles the person no longer sees (gone from `/components`): what the
+    /// device kept of them goes — their store (D350), their kept cards.
+    func forgetTilesGone(from old: Catalog, to new: Catalog) {
+        guard !old.tiles.isEmpty else { return }
+        let now = Set(new.tiles.map(\.path))
+        for t in old.tiles where !now.contains(t.path) {
+            tileStore.remove(t.path)
+            tileStore.remove("\(t.path)#\(whoami?.userID ?? "")")
+            NativeRuntimePool.shared.widgets(self).remove(t.path)
+        }
     }
 
     // MARK: Packs (D349)

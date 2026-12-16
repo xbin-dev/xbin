@@ -37,6 +37,7 @@ func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]w
 	// Date only (not a full timestamp) keeps the system prefix stable within a
 	// day, so prompt caching keeps hitting.
 	fmt.Fprintf(&sys, "\n\nToday's date (UTC): %s.", time.Now().UTC().Format("2006-01-02"))
+	sys.WriteString(unwatchedLine(run, cfg))       // a schedule's, watcher's or trigger's run: how to tell the person (notify.go)
 	sys.WriteString(sandboxPrompt(cfg))            // the bound sandbox; "" when none (sandbox_tools.go)
 	sys.WriteString(ag.projectPromptFor(run, cfg)) // a project's task or coordinator: # Project (project_gate.go)
 	sys.WriteString(ag.coordPromptFor(run, cfg))   // any other profile's coordinator: its block (coord_prompt.go)

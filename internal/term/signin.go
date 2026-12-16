@@ -185,6 +185,10 @@ type signinPlan struct {
 	// by "card": the person chose it for this session on its own sign-in
 	// card (a restart that named it, signinbind.go, D267)
 	by string
+	// fault: why says the sign-in failed — it expired, or the one the
+	// approval named is gone — not a choice or a rule: the session's
+	// notice about it is not one a person may hide (signinHello)
+	fault bool
 }
 
 // sessionSignin is a live session's: what it carries. secret is the
@@ -210,6 +214,9 @@ type sessionSignin struct {
 	// by "card": its person chose it on the session's own sign-in card
 	// (signinPlan.by) — kept so a restart says so again
 	by string
+	// fault: the saved sign-in failed (signinPlan.fault, or its use was
+	// refused): what the session says of it is not information alone
+	fault bool
 	// ending: a sweep or a removal is ending the session for its sign-in
 	// (endClaim) — the one that claimed it says why and counts it
 	ending bool
@@ -345,7 +352,7 @@ func (m *Manager) signinPlanFor(p auth.Principal, o openOpts, rel string, prov a
 	sg, err := m.Signins.Peek(p.UserID, prov.ID, choice)
 	if err != nil || sg == nil {
 		if pl.bound {
-			pl.why = "the saved sign-in the approval named is no longer there"
+			pl.why, pl.fault = "the saved sign-in the approval named is no longer there", true
 		}
 		return pl
 	}
@@ -358,7 +365,7 @@ func (m *Manager) signinPlanFor(p auth.Principal, o openOpts, rel string, prov a
 		pl.why = "you approved this start without trusting the source of " + pl.trust.Tile
 	}
 	if pl.why == "" && sg.Expired(time.Now()) {
-		pl.why = fmt.Sprintf("your saved sign-in %s expired on %s — sign in again", sg.Name, time.UnixMilli(sg.ExpiresAt).UTC().Format("2006-01-02"))
+		pl.why, pl.fault = fmt.Sprintf("your saved sign-in %s expired on %s — sign in again", sg.Name, time.UnixMilli(sg.ExpiresAt).UTC().Format("2006-01-02")), true
 	}
 	return pl
 }
@@ -480,7 +487,7 @@ func (m *Manager) signinTake(pl signinPlan, id, rel string, prov agent.Provider,
 		}
 		return nil, nil // no store: the session is exactly as before — nothing said, nothing noted
 	}
-	ss := &sessionSignin{user: pl.user, choice: pl.choice, held: pl.past, by: pl.by}
+	ss := &sessionSignin{user: pl.user, choice: pl.choice, held: pl.past, by: pl.by, fault: pl.fault}
 	if pl.past {
 		ss.red = newRedactor(nil) // the transcript it resumes was made on a sign-in: the shapes at least
 	}
@@ -501,7 +508,7 @@ func (m *Manager) signinTake(pl signinPlan, id, rel string, prov agent.Provider,
 	}
 	cred, err := m.Signins.Use(pl.user, prov.ID, pl.saved.ID, signins.UseFor{Tile: rel, Session: id, Origin: pl.origin})
 	if err != nil || cred == nil {
-		ss.view.Why = "your saved sign-in could not be used"
+		ss.view.Why, ss.fault = "your saved sign-in could not be used", true
 		if err != nil {
 			ss.view.Why = err.Error()
 		}
@@ -606,7 +613,7 @@ func (s *Session) signinHello(m *Manager, h acp.HelloParams) {
 	default:
 		ss.view.Source = SigninNoneYet
 	}
-	v, by := ss.view, ss.by
+	v, by, fault := ss.view, ss.by, ss.fault
 	s.mu.Unlock()
 	text := ""
 	switch {
@@ -632,7 +639,10 @@ func (s *Session) signinHello(m *Manager, h acp.HelloParams) {
 		}
 	}
 	if text != "" {
-		s.logEvent(m, agent.New(EvNotice, signinNotice{Text: text, Signin: v}))
+		// information alone, which a client may let its person hide: not a
+		// trust question, nor a sign-in that failed or expired
+		info := v.Source == SigninSaved || (!fault && (v.Trust == nil || !v.Trust.Allowed))
+		s.logEvent(m, agent.New(EvNotice, signinNotice{Text: text, Signin: v, Info: info}))
 		s.agent.note(text)
 	}
 	m.changed("rename", s) // the directory row gained its sign-in: clients re-read it
@@ -643,6 +653,7 @@ func (s *Session) signinHello(m *Manager, h acp.HelloParams) {
 type signinNotice struct {
 	Text   string        `json:"text"`
 	Signin SessionSignin `json:"signin"`
+	Info   bool          `json:"info,omitempty"` // noticeData.Info
 }
 
 // signinView is s's sign-in for its row (nil: nothing to say). s.mu held.

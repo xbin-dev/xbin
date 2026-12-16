@@ -187,7 +187,7 @@ func (b *Broker) previewTileCreate(p auth.Principal, op delegation.ChangeOp, pla
 	body := templateNewBody{Source: a.Template, Path: a.Path, Owner: owner}
 	pv := delegation.ChangePreview{Call: delegation.AdminCall{Method: http.MethodPost, Path: "/templates/new", Body: mustJSON(body)},
 		Before: mustJSON(map[string]any{"tile": nil}), BeforeText: "nothing at " + a.Path,
-		UndoByHand: "xbin doesn't delete tiles: deleting " + a.Path + " is yours to do, from the tile's own menu"}
+		UndoByHand: "xbin doesn't delete tiles: deleting " + a.Path + " is yours to do, from its tile menu (Delete…)"}
 	whose := "yours"
 	switch {
 	case strings.HasPrefix(owner, users.OwnerKindOrg+":"):

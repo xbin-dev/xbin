@@ -92,7 +92,7 @@ export const when = (ms) => (ms ? new Date(ms).toLocaleString([], { dateStyle: '
 // The icon of a tool family (model/tool-heads.js) — the web draws glyphs.
 export const FAMILY_ICON = {
   net: 'network', web: 'globe', file: 'file', code: 'code', mem: 'database', note: 'pencil', skill: 'star',
-  time: 'clock', agent: 'branch', done: 'check', ask: 'question', mcp: 'gear', box: 'terminal', other: 'wrench',
+  time: 'clock', agent: 'branch', done: 'check', ask: 'question', mcp: 'gear', box: 'terminal', notify: 'bell', other: 'wrench',
   ...ACP_NATIVE_ICON, // a coding harness's families (model/harness-heads.js)
 };
 

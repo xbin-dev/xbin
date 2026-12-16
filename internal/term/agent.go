@@ -65,30 +65,6 @@ var (
 	errLimit        = errors.New("")
 )
 
-// SessionEvent is one logged event as published on the hub (`session`
-// events on /ws/events): the event, flattened, plus whose session it is
-// and which. Owner is the events filter's hook.
-type SessionEvent struct {
-	agent.Event
-	User string `json:"user"`
-	ID   string `json:"id"`
-	// private: the session carries its person's saved sign-in (signin.go)
-	// and is theirs alone — no admin follows it.
-	private bool
-}
-
-func (e SessionEvent) Owner() string { return e.User }
-
-// PrivateSessionEvent is an event of a session that carries its person's
-// saved sign-in, for a consumer's tests of who may follow it.
-func PrivateSessionEvent(user, id string) SessionEvent {
-	return SessionEvent{User: user, ID: id, private: true}
-}
-
-// Private reports an event of a session only its person may follow: one
-// that carries their saved sign-in (signin.go).
-func (e SessionEvent) Private() bool { return e.private }
-
 // agentState is the agent half of a KindAgent session.
 type agentState struct {
 	drv      agent.Driver
@@ -445,6 +421,8 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		return nil, err
 	}
 	o.launch = &sbxLaunch{}
+	id := util.RandomToken(8) // before its LLM key: the key names the session (llmtrace.go, D354)
+	o.sessionID = id
 	if revokeTok, err = m.llmArm(&o, o.onTile(rel), &prov, revokeTok); err != nil { // the session's LLM key, ended with its token (llmhook.go)
 		revokeTok()
 		return nil, err
@@ -495,7 +473,6 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		m.sbxFail(o, o.onTile(rel), err)
 		return fail(fmt.Errorf("spawn agent host: %w", err))
 	}
-	id := util.RandomToken(8)
 	leaf := m.startLeaf(o, id, cmd.Process) // sbx.go: a VM's before the guest touches memory
 	var rl *relay.Relay
 	if postStart != nil {
@@ -518,7 +495,8 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	// the session carries, and the spawn frame's part
 	var signinSpawn *acp.SpawnSignin
 	st.signin, signinSpawn = m.signinTake(o.signin, id, rel, prov, o.llm != nil && o.llm.token != "" && o.llm.rule == sdkacp.UseConnector)
-	st.sub = o.sub.child(st) // a sub-agent: linked to its parent before it is listed (subagent.go, D345)
+	st.sub = o.sub.child(st)                                   // a sub-agent: linked to its parent before it is listed (subagent.go, D345)
+	m.traceOpen(o, s, agentProv{id: prov.ID, name: prov.Name}) // its model requests kept, or not, before its agent starts (llmtrace.go, D354)
 	if signinSpawn != nil && signinSpawn.KeyHome != nil && !m.Isolate {
 		d, rm := keyHomeDir() // isolation off: the daemon owns the key's directory, as it does the attachments'
 		signinSpawn.KeyHome.At = d
@@ -736,7 +714,9 @@ ended:
 	}
 	st.snap.close()
 	close(st.done)
-	m.noteUnsaved(s, m.saveHistory(s)) // the transcript outlives the session (history.go: read back, resume); one never saved is noted (agentended.go)
+	saved := m.saveHistory(s) // the transcript outlives the session (history.go: read back, resume)
+	m.traceClose(s, saved)    // …and so does what it sent its model, with it (llmtrace.go, D354)
+	m.noteUnsaved(s, saved)   // one never saved is noted (agentended.go)
 	onExit()
 	close(st.gone)
 	slog.Info("agent session ended", "id", s.ID, "uptime", time.Since(s.born).Round(time.Second), "exit", exitString(waitErr))
@@ -806,8 +786,8 @@ func (s *Session) logOne(m *Manager, e agent.Event) {
 	}
 	s.noteHold(m, e) // a turn opened or ended, the agent waits for the person, the queue moved (agenthold.go, D344)
 	s.hub.Touch()
-	if m.OnEvent != nil && !s.replayed(m, ev) {
-		m.OnEvent(m.tileOf(s), SessionEvent{Event: ev, User: s.homeKey, ID: s.ID, private: s.carriesSignin()})
+	if !s.replayed(m, ev) {
+		s.publish(m, ev)
 	}
 	if renamed {
 		m.changed("rename", s)

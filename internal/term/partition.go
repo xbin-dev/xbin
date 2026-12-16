@@ -233,7 +233,18 @@ func (m *Manager) adminPass(s *Session, p auth.Principal) bool {
 	// nor in one that has its person's real home (home.go): driving it is
 	// writing that home; nor in one whose home is in its person's encrypted
 	// volume (their real home or a tile home of theirs)
-	return p.IsAdmin() && (s.homeKey == HomeKey(p) || !(m.partitioned(s) || s.carriesSignin() || s.realHome() || s.home.enc != nil))
+	return p.IsAdmin() && (s.homeKey == HomeKey(p) || !(m.partitioned(s) || s.theirsAlone()))
+}
+
+// theirsAlone reports a session that is its person's alone on any tile: it
+// has their real home, a home in their encrypted volume, or carries their
+// saved sign-in. No admin has a pass into it (adminPass), and none follows
+// its events either (SessionEvent.Private): what the session's routes
+// refuse an admin, the events stream must not hand them — its log is the
+// transcript, tool output and patches. One rule for both, so they cannot
+// drift apart again.
+func (s *Session) theirsAlone() bool {
+	return s.realHome() || s.home.enc != nil || s.carriesSignin()
 }
 
 // realHomeRefusal is the refusal of an admin on another person's session
@@ -417,6 +428,9 @@ func (m *Manager) WipePartitionKey(tile, pkey string, dry bool) (PartitionTileWi
 		}
 	}
 	for _, d := range hists {
+		if !dry {
+			m.traceRemoveDir(d) // what its sessions sent their models goes with their history (llmtrace.go, D354)
+		}
 		if fi, err := os.Lstat(d); err != nil || !fi.IsDir() {
 			continue
 		}
@@ -481,6 +495,9 @@ func (m *Manager) WipePartitionTile(tile string, dry bool) (PartitionTileWipe, e
 	}
 	for _, e := range people {
 		dir := filepath.Join(parts, e.Name(), tk)
+		if !dry {
+			m.traceRemoveDir(dir) // (llmtrace.go, D354)
+		}
 		if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
 			continue
 		}

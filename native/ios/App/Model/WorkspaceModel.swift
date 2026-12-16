@@ -68,6 +68,10 @@ final class WorkspaceModel: Identifiable {
     @ObservationIgnored private(set) lazy var packs: PackLibrary = makePacks()
     /// When each screen's packs were last preloaded (D348).
     @ObservationIgnored var preloadedAt: [String: Date] = [:]
+    /// The tiles' own small stores (`xbin.native.store`, D350): per
+    /// workspace, beside its packs, out of backups; removed with them.
+    @ObservationIgnored private(set) lazy var tileStore = NativeTileStore(
+        backend: FileStoreBackend(directory: WorkspaceCacheDir.url(id).appendingPathComponent("tile-store", isDirectory: true)))
     var sessions: [TermDirectoryEntry] = [] {
         didSet { if sessions != oldValue { tileSessions = TermDirectory.byTile(sessions) } }
     }
@@ -117,6 +121,9 @@ final class WorkspaceModel: Identifiable {
     /// The person's workspace agent here (D233): its state, what waits, and
     /// everything that grants.
     @ObservationIgnored private(set) lazy var agent = WorkspaceAgentModel(workspace: self)
+    /// The person's notification inbox here (D347; InboxModel): only where
+    /// xbind lists `inbox/1`.
+    @ObservationIgnored private(set) lazy var inbox = InboxModel(workspace: self)
     /// When "reachable again" goes out (``reachableAgain(_:)``, D213).
     @ObservationIgnored private var reachable = ReachableGate()
 
@@ -250,7 +257,9 @@ final class WorkspaceModel: Identifiable {
             async let report = auth.json(APIRequest("GET", TileStatuses.path))
             async let theme = auth.send(APIRequest("GET", AppearancePref.path))
             let compsJSON = try await comps
-            catalog = Catalog(json: compsJSON)
+            let fresh = Catalog(json: compsJSON)
+            forgetTilesGone(from: catalog, to: fresh)
+            catalog = fresh
             raw.components = compsJSON
             catalogLoaded = true
             let scrJSON = try? await scr
@@ -466,12 +475,18 @@ final class WorkspaceModel: Identifiable {
                 // A tile's partition mode or switch request changed (D181):
                 // its row's marker, and whether it is paused, did too — and
                 // what the device kept of it was another partition's (D348).
-                if let self { NativeRuntimePool.shared.widgets(self).remove(tile) }
+                if let self {
+                    NativeRuntimePool.shared.widgets(self).remove(tile)
+                    self.tileStore.remove("\(tile)#\(self.whoami?.userID ?? "")")
+                }
                 if op == "mode" { self?.scheduleCatalog() }
             case .tileChanged(let tile, let keys, _, _):
                 // The tile's own code said its data changed (D349): a live
                 // runtime hears it, a kept card on screen is refreshed.
                 if let self { NativeRuntimePool.shared.tileChanged(self, tile, keys: keys) }
+            case .notifications(let n):
+                // The person's inbox moved (D347): its counts, a sweep, the phone follows.
+                self?.inbox.handle(n)
             default:
                 break
             }
@@ -489,6 +504,8 @@ final class WorkspaceModel: Identifiable {
             // …and a partition mode change (D181) — only where a row
             // carries `partition`: an older xbind's catalog isn't re-read.
             if self?.catalog.tiles.contains(where: { $0.partition != nil }) == true { self?.scheduleCatalog() }
+            // …and the inbox's rows changed meanwhile (D347).
+            self?.inbox.scheduleSweep()
             // …and a layout or arrangement written meanwhile (a `prefs`).
             Task {
                 await self?.reloadScreens(key: "layout")
@@ -551,6 +568,7 @@ final class WorkspaceModel: Identifiable {
         guard let j = try? await auth.json(APIRequest("GET", "/api/xbin/components")) else { return }
         let next = Catalog(json: j)
         guard next != catalog else { return }
+        forgetTilesGone(from: catalog, to: next)
         catalog = next
         raw.components = j
         rebuildHome()

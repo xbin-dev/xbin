@@ -140,6 +140,8 @@ func boot() *Engine {
 	}
 	agent = &Agent{db: db, repl: newReplRegistry(), toolSem: make(chan struct{}, maxToolsGlobal),
 		blobs: gatewayBlobs{}, blobCache: newBlobCache(48 << 20), needs: newNeedsPusher(xbin.NotifyUserWith)}
+	// notify_user's answer, taking notifications back, whether xbind keeps an inbox (D347; notify.go, notify_log.go)
+	agent.needs.sendResult, agent.needs.resolve, agent.needs.probe = xbin.NotifyUserResult, xbin.ResolveNotification, probeInbox
 	// partition_start.go (nothing when unpartitioned); a person's partition
 	// reads the config global keeps (conf.go), so it writes no default
 	startMode(db)

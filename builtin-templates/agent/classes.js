@@ -192,7 +192,7 @@ function formTpl(st, app, draw) {
     <div class="field"><label>Toolsets</label>${C.TOOLSETS.map((t) => html`<label class="chk"><input type="checkbox" data-ts=${t.id} .checked=${has(t.id)}
       @change=${(e) => { f.toolsets = C.toggle(f.toolsets, t.id, e.target.checked); draw(); }}> <b>${t.label}</b>
       <span class="muted">${t.hint}</span></label>`)}
-      <div class="hint">The core tools (memory, notes, finish, asking you) are in every class.</div></div>
+      <div class="hint">The core tools (memory, notes, finish, asking you, notifying you) are in every class.</div></div>
     ${mixed ? html`<div class="clsmixed">${warnIcon}<span>This class ${C.MIXED}. ${C.MIXED_WHY} Saving it asks you to confirm.</span></div>` : nothing}
     ${has('internal') ? namesTpl('mcp', 'mcpMode', C.ifaceNames(globalThis.xbin?.iface?.('mcp')), 'MCP servers') : nothing}
     ${has('sandbox') ? html`<div class="field"><label>A bound sandbox may reach</label>${C.EGRESS.map((e) => html`<label class="chk">

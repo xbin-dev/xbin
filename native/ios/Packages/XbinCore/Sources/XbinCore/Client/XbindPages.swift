@@ -25,6 +25,10 @@ public enum XbindPage: String, Sendable, Hashable, Codable, CaseIterable {
     /// only for what lives on the web: an admin's setup. Served wherever
     /// `GET /delegate/state` answers.
     case agent
+    /// The notification inbox's page (`/xbin/inbox`, D347): the web's
+    /// surface for a shell without its chip. The app has the inbox natively
+    /// (Needs you's Notifications section) — a link to this page opens that.
+    case inbox
 
     /// The page's path on the workspace's origin.
     public var path: String { "/xbin/\(rawValue)" }
@@ -37,6 +41,7 @@ public enum XbindPage: String, Sendable, Hashable, Codable, CaseIterable {
         switch self {
         case .partitions: return "Your partitions"
         case .agent: return "Workspace agent"
+        case .inbox: return "Notifications"
         }
     }
 
@@ -46,6 +51,7 @@ public enum XbindPage: String, Sendable, Hashable, Codable, CaseIterable {
         switch self {
         case .partitions: return "partitions-page/1"
         case .agent: return ""
+        case .inbox: return InboxRoute.feature
         }
     }
 
@@ -54,6 +60,7 @@ public enum XbindPage: String, Sendable, Hashable, Codable, CaseIterable {
         switch self {
         case .partitions: return "/api/xbin/partitions"
         case .agent: return "/api/xbin/delegate/state"
+        case .inbox: return "/api/xbin/whoami"
         }
     }
 

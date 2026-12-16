@@ -454,6 +454,12 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	if body.Kind != "" {
 		n.kind += "." + body.Kind
 	}
+	// a tile agent session's notify_user, through the door (door.go): it
+	// opens the session and joins its group — the person and the rest were
+	// judged above as its terminal's own POST /notify
+	if d, ok := doorOf(r, p, tile); ok {
+		n.link, grp = "agent/"+d.session, s.sessionGroup(d.session, tile)
+	}
 	if body.CollapseID != "" {
 		n.collapse = "tile:" + tile + ":" + body.CollapseID
 	}

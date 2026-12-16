@@ -1583,7 +1583,9 @@ shell's card of a paused tile and its answer to an allowed consent link it
 partitioned tile. It opens only on its own, top-level (never inside a tile or
 another page), with your own sign-in — signed out, you sign in and land
 back on it — and acts through the same API as `bx partition`: xbind judges
-each act again. The xbin app opens it from those pushes and from its
+each act again. `#tile=<path>` opens it at the switch decision that waits on
+that tile, else at its card (a notification about the tile, opened from
+the inbox: D347). The xbin app opens it from those pushes and from its
 Settings (**Your partitions**, for a person who sees a partitioned tile) in
 a view of its own, signed in through a one-shot web ticket; its tile rows
 carry the partitioned marker, and a paused tile shows **paused** and opens

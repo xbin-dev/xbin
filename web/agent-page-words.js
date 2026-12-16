@@ -64,9 +64,14 @@ export const handoffLink = (tile) => `/?tile=${encodeURIComponent(tilePath(tile)
  *                                     → {type: 'new-session', tile, draft}  (draft: plainDraft)
  *   xbin:agent-open {view}            → {type: 'open', view}  (needs | approvals | activity — never prefs)
  *   xbin:agent-open-signin {harness}  → {type: 'signin', harness}  (a coding agent's id: the chrome draws the sign-in, D230)
- *   xbin:agent-waits {ids, busy, draft}
- *                                     → {type: 'waits', ids, busy, draft}  (what waits in the conversation on screen,
- *                                       oldest first: at most WAITS_MAX ids, each once; two booleans — D302)
+ *   xbin:agent-waits {ids, busy, draft, run?}
+ *                                     → {type: 'waits', ids, busy, draft, run?}  (what waits in the conversation on screen,
+ *                                       oldest first: at most WAITS_MAX ids, each once; two booleans — D302; that
+ *                                       conversation's run when the page says it — the dock's Diagnose context opens on it, D355)
+ *   xbin:agent-trace {run | session, at?, view?}
+ *                                     → {type: 'trace', run | session, at, view}  (the context debugger, D355: on a
+ *                                       conversation of the agent's — its own page in debug mode, which the dock frames —
+ *                                       or a tile agent's session, xbind's own; at a node, a view: '' none)
  *
  * or null. Ids and a word — and a new session's draft, the person's own
  * words, kept as plain text for its composer: no other field of a message
@@ -95,10 +100,23 @@ export function pageMessage(data) {
     const ids = data.ids;
     if (!Array.isArray(ids) || ids.length > WAITS_MAX || !ids.every((x) => typeof x === 'string' && ID.test(x))) return null;
     if (typeof data.busy !== 'boolean' || typeof data.draft !== 'boolean') return null;
-    return { type: 'waits', ids: [...new Set(ids)], busy: data.busy, draft: data.draft };
+    // (the conversation on screen, for the dock's own Diagnose context — D355; an older page says none)
+    return { type: 'waits', ids: [...new Set(ids)], busy: data.busy, draft: data.draft, ...(RUN(data.run) ? { run: data.run } : {}) };
+  }
+  // the context debugger (D355): on one of the agent's conversations (its own page in debug mode, framed here), or a tile
+  // agent's session (xbind's own): it only shows
+  if (data.type === 'xbin:agent-trace') {
+    const at = typeof data.at === 'string' && TRACE_REF.test(data.at) ? data.at : '';
+    const view = typeof data.view === 'string' && /^[a-z][a-z0-9._-]{0,63}$/.test(data.view) ? data.view : '';
+    if (RUN(data.run)) return { type: 'trace', run: data.run, at, view };
+    if (typeof data.session === 'string' && SESSION.test(data.session) && data.session !== 'new') return { type: 'trace', session: data.session, at, view };
+    return null;
   }
   return null;
 }
+
+const RUN = (v) => Number.isSafeInteger(v) && v > 0;
+const TRACE_REF = /^(call|part|msg|tool|cmp|run|session|step|analysis|finding):[A-Za-z0-9._:-]{1,128}$/;
 
 /** WAITS_MAX: the most ids xbin:agent-waits may carry (a session holds at most 10 waiting requests, and its plans). */
 export const WAITS_MAX = 16;
@@ -130,4 +148,15 @@ export function contextMessage(context) {
   const tile = tilePath(context.tile);
   if (tile) return { type: 'xbin:agent-context', tile };
   return typeof context.screen === 'string' && context.screen && context.screen.length <= 200 ? { type: 'xbin:agent-context', screen: context.screen } : null;
+}
+
+/**
+ * conversationMessage(id): what the dock tells the page to show one of the
+ * person's conversations with their agent — a notification's link,
+ * xbin/agent#c=<id> (D347): xbin:agent-conversation {id}, the session's id
+ * as digits — or null for anything else.
+ */
+export function conversationMessage(id) {
+  const v = typeof id === 'number' && Number.isSafeInteger(id) && id >= 0 ? String(id) : id;
+  return typeof v === 'string' && /^[0-9]{1,15}$/.test(v) ? { type: 'xbin:agent-conversation', id: v } : null;
 }

@@ -37,6 +37,9 @@ public struct Whoami: Sendable, Equatable {
     /// `native.card` (D348): this xbind boots a tile's card entry.
     public var nativeCard: Int?
     public var readOnly: Bool
+    /// What this xbind does beyond the first version (`features`): `inbox/1`
+    /// while the notification inbox is up (D347). [] on an older one.
+    public var features: [String] { (json["features"]?.arrayValue ?? []).compactMap(\.stringValue) }
     public var json: JSONValue
 
     public init(json: JSONValue) {

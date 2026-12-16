@@ -35,6 +35,7 @@ required). JSON text frames:
 {"type":"native"}                                    // the native-runtime switch changed (D101): re-read whoami (native.runtime)
 {"type":"agent-jobs","component":"apps/crm","data":{"op":"changed","id":"3f2a…","tile":"apps/crm","owner":"alice","state":"on"}} // one of the person's scheduled jobs changed — created, edited, switched, a run started, waits for them, ended or was skipped — or (op removed) was removed (D346; its owner's sockets alone): re-read GET /agent/jobs/<id> (protocol/agent-jobs.md)
 {"type":"harnesses","data":{}}                       // the coding agents' versions changed — a check, an install's step, a switch (D339; workspace admins' own sockets): re-read GET /agent/harnesses
+{"type":"deleted-tiles","data":{"op":"deleted","id":"d…","tile":"apps/x"}} // a tile was deleted (op deleted) or restored (op restored) (D351; workspace admins' own sockets): re-read GET /tiles/deleted
 {"type":"policies"}                                  // a partitioned tiles' switch changed (PD-55; kept for clients before D180, beside workspace-settings): re-read GET /workspace-policies
 {"type":"limits","component":"apps/x"}               // a tile's limits changed — a decision, a cap hit, a new manifest ask (D203): re-read GET /limits (and /alerts); with no component: an org's ceilings, or the session limits (D320: re-read GET /limits/sessions)
 {"type":"agents","data":{"org":"finance"}}           // an org's constraints on agents changed (D229; org "": the workspace's bounds): re-read GET /agent/providers?cwd=, GET /agents/connection
@@ -158,7 +159,12 @@ path.
 
 Non-bus events go to every subscriber, except `prefs` (above), `notifications` (the person's own sockets alone, as `prefs`) and `term` and `session` events
 (D97), which reach the session's owner (`data.user`) — their signed-in browsers,
-and a shell's terminal token for the sessions on its own tile — and admins;
+and a shell's terminal token for the sessions on its own tile — and admins
+(a `session` event reaches an admin only where they have a pass into that
+session: never one that has its person's real home, a home in their
+encrypted volume or their saved sign-in — what the session's own routes
+refuse an admin, the stream doesn't carry to them; `term` events, which say
+that a session exists and its status, still do);
 never a tile (its frame token names the user it runs for, its backend's
 token no one: neither follows anybody's sessions) — re-list `GET
 /term/sessions` on a `term` one; the id and op are enough to update a tab

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-bx-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobile screens — xbin</title>
+<link rel="icon" type="image/svg+xml" href="/vendor/favicon.svg">
+<!-- the person's theme (D184): this page gets no document injection, so
+     theme-boot.js copies the xbin_theme hint cookie into the meta theme.css
+     reads — a classic script, before the stylesheet, for the first paint -->
+<script src="/vendor/theme-boot.js"></script>
+<link rel="stylesheet" href="/vendor/theme.css">
+<!-- xbind's page for the xbin app's mobile screens (/xbin/mobile[#<screen>];
+     D348): the person's mobile screens and the editor of one, for any
+     shell. Served exactly as it is here — no HTML transform — and only
+     top-level. No inline script: its CSP allows 'self' alone for script; it
+     may frame the cards' tile documents. -->
+<!-- the boot indicator's second line on a slow link (D298) -->
+<script type="module" src="/vendor/bx-boot.js"></script>
+<script type="module" src="/vendor/mobile-page.js"></script>
+</head>
+<body class="bx" style="margin: 0; background: var(--bx-bg, #0B0C12)">
+<bx-mobile-page></bx-mobile-page>
+<noscript>The mobile screens page needs JavaScript.</noscript>
+</body>
+</html>

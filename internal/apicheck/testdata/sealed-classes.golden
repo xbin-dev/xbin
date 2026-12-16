@@ -5,6 +5,7 @@
 DELETE /access-requests	handled
 DELETE /agent/history/{id}	no-tile
 DELETE /agent/jobs/{id}	no-tile
+DELETE /agent/requests	no-tile
 DELETE /agent/signins/guided/{flow}	no-tile
 DELETE /agent/signins/homes/{id}	no-tile
 DELETE /agent/signins/notice	no-tile
@@ -211,6 +212,9 @@ GET /tile-build	refused	?tile
 GET /tile-names	handled
 GET /tile-report	no-tile
 GET /tile-status	handled
+GET /tiles/delete-preview	handled
+GET /tiles/deleted	no-tile
+GET /tiles/deleted/{id}	no-tile
 GET /users	no-tile
 GET /users-directory	no-tile
 GET /users/{id}/devices	no-tile
@@ -346,6 +350,7 @@ POST /llm/v1/chat/completions	no-tile
 POST /llm/v1/responses	no-tile
 POST /login	no-tile
 POST /notifications/dismiss	no-tile
+POST /notifications/page/dismiss	no-tile
 POST /notifications/read	no-tile
 POST /notifications/restore	no-tile
 POST /notifications/{id}/read	no-tile
@@ -400,6 +405,8 @@ POST /tile-changed	no-tile
 POST /tile-names/assign	handled
 POST /tile-names/release	handled
 POST /tile-report	self	?component body.component
+POST /tiles/delete	handled
+POST /tiles/deleted/{id}/restore	no-tile
 POST /users	handled
 POST /users/{id}/invite	no-tile
 POST /vault-rekey	no-tile

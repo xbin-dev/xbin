@@ -12,6 +12,7 @@
 import { VOCAB, TOKENS } from '/vendor/xb/vocab.js';
 import { parse, isTemplate, isRepeat, isLitTemplate, nothing } from '/vendor/xb/rt-template.js';
 import { cloneJSON } from '/vendor/xb/rt-diff.js';
+import { checkAction, VALUED } from '/vendor/xb/actions.js';
 
 const PRIMS = VOCAB.prims;
 export const TEXT_PROPS = Object.fromEntries(Object.entries(PRIMS).filter(([, p]) => p.text).map(([n, p]) => [n, p.text]));
@@ -156,12 +157,18 @@ class Builder {
     const env = this.env;
     const tag = s.tag;
     const where = T.where ? `${T.where} ${s.at}` : s.at;
-    if (env.allow && !env.allow.includes(tag)) { // a widget's small vocabulary (tree.md §13)
-      env.diag('error', 'widget-tag', `<${tag}> cannot be in a widget (${env.allow.join(', ')}) — dropped`, where);
-      return;
-    }
     const spec = own(PRIMS, tag) ? PRIMS[tag] : null;
     const capsRev = this.caps.prims ? this.caps.prims[tag] : undefined;
+    if (env.allow && !env.allow.includes(tag)) { // a widget's small vocabulary (tree.md §13), a card's (§15)
+      if (spec && capsRev == null && env.kit?.includes(tag)) {
+        // a primitive of the card vocabulary (D350) this app doesn't know —
+        // an app before cards: its standard card instead (tree.md §15)
+        env.unsupported(`the app does not support <${tag}>`, where);
+        return;
+      }
+      env.diag('error', 'widget-tag', `<${tag}> cannot be in a ${env.cards ? 'card' : 'widget'} (${env.allow.join(', ')}) — dropped`, where);
+      return;
+    }
     if (!spec) {
       if (capsRev == null) {
         env.diag('error', 'unknown-tag', `<${tag}> is not a primitive of the vocabulary`, where);
@@ -231,6 +238,8 @@ class Builder {
       }
     }
 
+    if (spec) this.actions(tag, props, where);
+
     const k = this.uniq(key !== undefined && key !== null && key !== nothing ? `${P}:${str(key)}` : P);
     const node = { k, t: tag };
 
@@ -266,5 +275,22 @@ class Builder {
       }
     }
     out.push(node);
+  }
+
+  // actions(tag, props, where): a node's `action` (and a kv's rows') checked
+  // as the app will run them (D350, tree.md §14, xb/actions.js) — one kind,
+  // a call only to the tile's own API, a control's only a call; a broken one
+  // is dropped with a `bad-action` diagnostic (the app would refuse it).
+  actions(tag, props, where) {
+    const opts = { self: this.env.self ?? '', valued: VALUED.has(tag) };
+    const check = (a, at) => {
+      const c = checkAction(a, opts);
+      if (c.error) this.env.diag('warn', 'bad-action', `<${tag}> ${at}: ${c.error} — dropped`, where);
+      return !c.error;
+    };
+    if (props.action !== undefined && !check(props.action, 'action')) delete props.action;
+    if (tag === 'kv' && Array.isArray(props.rows)) {
+      props.rows.forEach((r, i) => { if (r && r.action !== undefined && !check(r.action, `rows[${i}].action`)) delete r.action; });
+    }
   }
 }

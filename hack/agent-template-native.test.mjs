@@ -184,6 +184,26 @@ test('a conversation: the transcript from the model\'s blocks, a subagent inside
   assert.equal(r.messages.filter((m) => m.op === 'meta').pop().title, 'plan the quarter');
 });
 
+// notify_user's card (D347), as the web draws it: a bell, the call read
+// from its arguments, and a chip saying what was sent, to whom, at what level
+test('notify_user\'s card says what was sent, to whom and at what level', async () => {
+  const seed = { me: ME, runs: [{ id: 1, title: 'invoices', status: 'idle', activityMs: NOW - 1000 }],
+    views: { 1: { access: 'owner', run: { id: 1, title: 'invoices', status: 'idle', rootId: 1 }, messages: [
+      msg(1, 'user', 'tell me when they are overdue'),
+      msg(2, 'assistant', '', { toolCalls: [call('n1', 'notify_user', { title: 'Three invoices are overdue', level: 'important' }),
+        call('n2', 'notify_user', { title: 'And one more' })] }),
+      msg(3, 'tool', 'Sent to alice as important. Opening it opens this conversation.', { toolCallId: 'n1', name: 'notify_user' }),
+      msg(4, 'tool', "Kept in alice's inbox as quiet: not pushed, not counted. You asked normal: you already sent 3 notifications this turn (at most 3 a turn). Opening it opens this conversation.",
+        { toolCallId: 'n2', name: 'notify_user' }),
+    ] } } };
+  const r = await run(seed, [{ snapshot: 'open' }], { state: { hash: 'c=1' } });
+  const cards = all(topScreen(r.snapshots.open), { t: 'toolcard', p: { family: 'notify' } });
+  assert.deepEqual(cards.map((c) => [c.p.title, c.p.icon, c.p.chips]), [
+    ['Notify (important): Three invoices are overdue', 'bell', [{ text: 'important → alice', tone: 'ok' }]],
+    ['Notify: And one more', 'bell', [{ text: 'quiet → alice' }]],
+  ]);
+});
+
 test('a deep link builds the stack: #c= is the list and the conversation; back returns to the list', async () => {
   const r = await run(chatSeed(), [
     { snapshot: 'open' },

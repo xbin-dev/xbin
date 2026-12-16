@@ -1031,6 +1031,13 @@ err = xbin.ResolveNotification(ctx, u, "approval-17", xbin.NotificationRead)
 - **The person decides.** They can cap your tile at normal, quiet (a muted
   tile: kept in the inbox, never pushed) or off (nothing kept: `res.ID` is
   ""), and dismiss what you send.
+- **In the web shell** it is counted on the bell in the top bar (normal
+  and important); a normal one pops up for a few seconds unless the person
+  has your tile in front, an important one stays until they open or
+  dismiss it, a quiet one raises nothing; opening it lands on your tile at
+  `Link` (docs/elements.md §The notification inbox). When the person sees
+  the thing in your tile, `ResolveNotification(…, NotificationRead)` reads
+  it there and on their phone, and its popup closes.
 - **Pushes are best-effort.** Nothing is pushed when the workspace has push
   off, the person registered no device for it, muted your tile, or has had
   too many notifications from tiles this hour (240 deliveries — one per
@@ -1716,7 +1723,9 @@ if (res.button === 'del' && res.values.confirm === 'aurora') { … }
 const win = xbin.window({ path: 'compose', title: 'New message', width: 620, height: 440 });
 win.closed.then(() => refresh());   // resolves when the window is closed
 // win.close() to close it yourself. spec.src frames a full component path
-// instead of a sub-path (subject to the same tile-access RBAC as <bx-frame>).
+// instead of a sub-path (subject to the same tile-access RBAC as <bx-frame>);
+// spec.hash opens the page at that fragment (D355).
+// xbin.window({ src: xbin.self, hash: 'debug&trace=12' })   // your own page, at #debug&trace=12
 ```
 
 `xbin.dialog` falls back to an in-frame modal when the tile isn't embedded in

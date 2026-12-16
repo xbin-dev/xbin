@@ -50,6 +50,6 @@ import Testing
         #expect(card.contains(#""surface":"card""#))
         #expect(!RuntimeScript.documentStart(caps: caps, state: nil).contains("surface"), "a whole tile's document is as before")
         #expect(RuntimeCall.open.javaScript == "xbn.open?.()")
-        #expect(RuntimeCall.changed(["orders"]).javaScript == #"xbn.changed?.(["orders"])"#)
+        #expect(RuntimeCall.changed(keys: ["orders"]).javaScript == #"xbn.changed?.({"keys":["orders"]})"#)
     }
 }

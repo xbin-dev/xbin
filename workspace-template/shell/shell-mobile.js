@@ -1,0 +1,231 @@
+/**
+ * shell-mobile.js — the xbin app's mobile screens in the shell (D348): the
+ * sidebar's Mobile screens group (shell/bx-side.js draws it from
+ * mobileSide), the editor shown in place of the canvas while one is open,
+ * New mobile screen, and the Layout menu's "Mobile copy" of a web screen
+ * (kinds never convert: the web screen stays as it is).
+ *
+ * The editor is xbind's chrome, /vendor/bx-mobile-screen.js (with
+ * /vendor/mobile-screens.js, the writer's rules, and /vendor/mobile-store.js,
+ * the org screens' drafts), imported on first use — an xbind without it (a
+ * current shell on an older xbind) leaves the group listing the screens and
+ * says so when one is opened. Its writes are the shell's own: a person's
+ * mobile screens are the layout's `_mobileScreens`, kept aside by
+ * splitScreens and saved by the shell's debounced save (so another tab and
+ * the app follow through the layout sync, layout-sync.js); an org's through
+ * PUT /screens/org, its draft in the mobileDrafts pref (never the layout's
+ * drafts.org). The open screen is in the page's URL as ?mobile=<id>, beside
+ * the route's own parameters (shell-route.js keeps unknown ones).
+ *
+ *   mobileSide(s)        the sidebar group's state: {mine, org, open, dirty}
+ *   openMobile(s, id) / closeMobile(s) / newMobile(s) / mobileCopy(s, id)
+ *   mobileView(s)        the editor, for <main> (nothing while none is open)
+ *   mobileToggle(s, path) a sidebar tile's click while it is open: the tile's card added
+ *   mobileUpdated(s)     after each update: the URL's ?mobile= once the layout is in
+ *   mobileTestApi(s)     the harness's handle (bx-shell testApi)
+ */
+import { html, nothing } from 'lit';
+import { isMobileScreen } from './modes.js';
+import { readingOrder } from './mobile-order.js';
+import { openTileItems } from './menus.js';
+import { buildPhaseOf } from './shell-kit.js';
+
+const uid = () => Math.random().toString(36).slice(2, 9);
+const MODS = ['/vendor/mobile-screens.js', '/vendor/mobile-store.js', '/vendor/bx-mobile-screen.js'];
+const OLD_XBIND = 'this xbind has no mobile screen editor: update xbind to edit mobile screens';
+
+// the vendor modules, once: {lib, store}, or false on an xbind without them
+function load(s) {
+  s._mobileMods ??= Promise.all(MODS.map((m) => import(m))).then(([lib, store]) => ({ lib, store }), () => false);
+  return s._mobileMods;
+}
+const say = (s, level, message) => s._pushToast('mobile screens', { level, message });
+const fetcher = () => window.xbin?.fetch ?? fetch;
+
+function setParam(id) {
+  const u = new URL(location.href);
+  if ((u.searchParams.get('mobile') ?? '') === id) return;
+  if (id) u.searchParams.set('mobile', id); else u.searchParams.delete('mobile');
+  history.replaceState(history.state, '', u);
+}
+
+/** mobileSide(s) → the sidebar group: the person's mobile screens, their orgs', the open one, the dirty drafts. */
+export function mobileSide(s) {
+  return { mine: s._mobileScreens ?? [], org: s._orgMobile ?? [], open: s._mobileOpen ?? '',
+    dirty: new Set(Object.entries(s._mobileDrafts ?? {}).filter(([, d]) => d.dirty).map(([id]) => id)) };
+}
+
+export async function openMobile(s, id) {
+  const m = await load(s);
+  if (!m) { say(s, 'warn', OLD_XBIND); return false; }
+  s._mobileReady = m;
+  // a save of a tile's code reloads its live card, as it reloads its window (once, for the page's life)
+  s._mobileEvents ??= window.xbin?.events?.on((e) => { if (e.type === 'reload' && e.component) s.renderRoot.querySelector('bx-mobile-screen')?.reload(e.component); }) ?? true;
+  if (!s._mobileDraftsRead) { s._mobileDraftsRead = true; s._mobileDrafts = { ...(await m.store.readDrafts(fetcher())), ...(s._mobileDrafts ?? {}) }; }
+  s._mobileOpen = id;
+  s._mobileFrom = s._active;
+  if (s._mobile) s._drawer = false;
+  setParam(id);
+  s.requestUpdate();
+  return true;
+}
+export function closeMobile(s) {
+  if (!s._mobileOpen) return;
+  s._mobileOpen = '';
+  setParam('');
+  s.requestUpdate();
+}
+
+// a person's new mobile screen in the layout, opened with its name to type
+async function addOwn(s, make) {
+  const m = await load(s);
+  if (!m) { say(s, 'warn', OLD_XBIND); return ''; }
+  const sc = make(m.lib);
+  s._mobileScreens = [...(s._mobileScreens ?? []), sc];
+  s._save();
+  s.requestUpdate();
+  await openMobile(s, sc.id);
+  s.updateComplete.then(() => s.renderRoot.querySelector('bx-mobile-screen')?.updateComplete).then(() => {
+    const n = s.renderRoot.querySelector('bx-mobile-screen')?.renderRoot.querySelector('.name');
+    n?.focus(); n?.select();
+  });
+  return sc.id;
+}
+const compOf = (s) => { const m = new Map((s._components ?? []).map((c) => [c.path, c])); return (p) => m.get(p) ?? null; };
+
+/** newMobile(s) → a new, empty mobile screen of the person's, open in the editor. */
+export const newMobile = (s) => addOwn(s, (lib) => lib.newMobileScreen({ id: uid(), name: `Mobile screen ${(s._mobileScreens ?? []).length + 1}` }));
+
+/** mobileCopy(s, id) → a mobile copy of the web screen id (personal or org, its draft if one is open): its name, its emoji, its tiles in reading order. */
+export function mobileCopy(s, id) {
+  const own = s._screens.find((x) => x.id === id), os = (s._orgScreens ?? []).find((x) => x.id === id);
+  const d = os ? s._orgDrafts?.[id] : null;
+  const web = own ?? (os && (d ? { ...os, tiles: d.tiles, arrange: d.arrange ?? os.arrange } : os));
+  if (!web || isMobileScreen(web)) return Promise.resolve('');
+  return addOwn(s, (lib) => lib.mobileCopy(web, { id: uid(), paths: readingOrder(web), compOf: compOf(s) }));
+}
+
+// ---- the editor's data and ops ----
+function common(s) {
+  return {
+    components: s._components ?? [], status: s._status ?? {}, recent: s._recent ?? [],
+    building: Object.fromEntries((s._components ?? []).map((c) => [c.path, buildPhaseOf(s._canvas?.frameFor(c.path), c)]).filter(([, p]) => p)),
+    prompts: Object.fromEntries([...(s._prompts ?? new Map())].map(([p, v]) => [p, v?.n ?? 0]).filter(([, n]) => n)),
+    whoLabel: (u) => s._whoLabel(u),
+  };
+}
+const draftOf = (s, id) => s._mobileDrafts?.[id] ?? null;
+function setDraft(s, m, id, d) {
+  const { [id]: _, ...rest } = s._mobileDrafts ?? {};
+  s._mobileDrafts = d ? { ...rest, [id]: d } : rest;
+  clearTimeout(s._mobileDraftT);
+  s._mobileDraftT = setTimeout(() => m.store.writeDraft(id, d, fetcher(), s._writer), d ? 400 : 0);
+  s.requestUpdate();
+}
+// the shell's own tile picker (menus.js "Open tile" rows: a find box, the
+// recent tiles, every other one) for the editor's Add tiles — every row
+// shown, not only once a query is typed (the menu opens with the keys in its find box)
+function pickTile(s, screen, anchor) {
+  return new Promise((resolve) => {
+    const items = openTileItems({ components: s._components, tiles: screen.tiles ?? [], recent: s._recent ?? [], showHidden: s._showHidden },
+      { openTile: (p) => resolve(p) }).map((it) => (it.quiet ? { ...it, quiet: false, ...(it.disabled ? { hint: 'on this screen' } : {}) } : it));
+    s._menu = { items, x: anchor?.left ?? 0, y: anchor?.bottom ?? 0, anchor: anchor ?? null, sheet: s._mobile, title: 'Add a tile' };
+  });
+}
+
+function own(s, m, id) {
+  const cur = () => (s._mobileScreens ?? []).find((x) => x.id === id);
+  // (the layout's mobile screens aren't a reactive property of the shell's: each write asks for its render)
+  const put = (n) => { s._mobileScreens = (s._mobileScreens ?? []).map((x) => (x.id === id ? { ...n, mode: 'mobile', parked: true } : x)); s._save(); s.requestUpdate(); };
+  return {
+    data: { ...common(s), screen: cur(), kind: 'personal', adminOrgs: [...(s._adminOrgs ?? [])] },
+    ops: {
+      edit: (fn) => { const c = cur(); if (c) put(fn(c)); },
+      meta: async (patch) => { const c = cur(); if (!c) return { ok: false }; const n = m.lib.withMeta(c, patch); if (n === c && patch.icon !== undefined) return { ok: false, message: 'One emoji, or nothing.' }; put(n); return { ok: true }; },
+      remove: async () => {
+        s._mobileScreens = (s._mobileScreens ?? []).filter((x) => x.id !== id);
+        s._side = m.lib.dropMobile({ screens: [], side: s._side }, id).side ?? s._side; // its #mobile: items in the person's folders go with it
+        closeMobile(s); s._save();
+        return { ok: true };
+      },
+      share: async (org) => { const r = await m.store.orgShare(cur(), org); if (r.ok) { s._loadShared(); return { ok: true, message: `Shared with ${org}: its members have it now.` }; } return r; },
+      pickTile: (anchor) => pickTile(s, cur(), anchor),
+      openTile: (p) => { closeMobile(s); window.dispatchEvent(new CustomEvent('bx-open-tile', { cancelable: true, detail: { tile: p } })); },
+    },
+  };
+}
+
+function org(s, m, id) {
+  const os = () => (s._orgMobile ?? []).find((x) => x.id === id);
+  const o = os(), d = draftOf(s, id), st = m.store;
+  const meta = !!(s._isAdmin || s._adminOrgs?.has(o.org));
+  return {
+    data: { ...common(s), screen: st.orgScreenOf(o, d), kind: 'org', org: st.orgView(o, d, { admin: meta, adminOrgs: [] }), adminOrgs: [] },
+    ops: {
+      edit: (fn) => { const dd = draftOf(s, id), oo = os(); if (!dd || !oo) return; setDraft(s, m, id, { ...dd, tiles: fn(st.orgScreenOf(oo, dd)).tiles, dirty: true }); },
+      meta: async (patch) => { const r = await st.orgMetaPut(os(), patch); if (r.ok) await s._loadShared(); return r; },
+      remove: async () => { const r = await st.orgDelete(os()); if (r.ok) { setDraft(s, m, id, null); closeMobile(s); await s._loadShared(); } return r; },
+      enterDraft: () => { const oo = os(); if (!oo?.canEdit || draftOf(s, id)) return; s._mobileDrafts = { ...(s._mobileDrafts ?? {}), [id]: { tiles: m.lib.withCards(oo, m.lib.cardsOf(oo, compOf(s))).tiles, baseRev: oo.rev ?? 1, dirty: false } }; s.requestUpdate(); },
+      discardDraft: () => setDraft(s, m, id, null),
+      publish: async (force = false) => {
+        const oo = os(), dd = draftOf(s, id);
+        if (!oo || !dd) return { ok: false };
+        const r = await st.orgPublish(oo, dd, force);
+        await s._loadShared();
+        if (!r.ok) return r;
+        setDraft(s, m, id, null);
+        return { ok: true, message: `Saved: everyone in ${oo.org} sees rev ${r.body.rev}.` };
+      },
+      copy: async () => { const oo = os(), dd = draftOf(s, id); await addOwn(s, (lib) => lib.newMobileScreen({ id: uid(), name: `${oo.name} (copy)`, icon: oo.icon, cards: lib.cardsOf(st.orgScreenOf(oo, dd), compOf(s)) })); return { ok: true }; },
+      pickTile: (anchor) => pickTile(s, st.orgScreenOf(os(), draftOf(s, id)), anchor),
+      openTile: (p) => { closeMobile(s); window.dispatchEvent(new CustomEvent('bx-open-tile', { cancelable: true, detail: { tile: p } })); },
+    },
+  };
+}
+
+/** mobileToggle(s, path) → true when the editor takes a sidebar tile's click: the tile's card added to the open mobile screen (selected when it is there). */
+export function mobileToggle(s, path) {
+  const ed = s._mobileOpen ? s.renderRoot.querySelector('bx-mobile-screen') : null;
+  if (!ed?.addTile) return false;
+  ed.addTile(path);
+  if (s._mobile) s._drawer = false;
+  return true;
+}
+
+/** mobileView(s) → the editor for the open mobile screen, or nothing. */
+export function mobileView(s) {
+  const id = s._mobileOpen;
+  if (!id) return nothing;
+  const m = s._mobileReady;
+  if (!m) { load(s).then((x) => { s._mobileReady = x; s.requestUpdate(); }); return html`<div class="medit-wait">Loading the editor…</div>`; }
+  const v = (s._mobileScreens ?? []).some((x) => x.id === id) ? own(s, m, id) : (s._orgMobile ?? []).some((x) => x.id === id) ? org(s, m, id) : null;
+  if (!v) return html`<div class="medit-wait">This mobile screen is gone.</div>`;
+  return html`<bx-mobile-screen class="medit" .data=${v.data} .ops=${v.ops}></bx-mobile-screen>`;
+}
+
+/** mobileUpdated(s): after each update — open the URL's ?mobile= once the layout is in; a web screen made active closes the editor. */
+export function mobileUpdated(s) {
+  if (s._mobileOpen && s._active !== s._mobileFrom) closeMobile(s);
+  if (s._mobileWant === undefined) s._mobileWant = new URLSearchParams(location.search).get('mobile') ?? '';
+  if (!s._mobileWant || !s._layoutLoaded) return;
+  const id = s._mobileWant;
+  s._mobileWant = '';
+  if ((s._mobileScreens ?? []).some((x) => x.id === id) || (s._orgMobile ?? []).some((x) => x.id === id)) openMobile(s, id);
+  else setParam('');
+}
+
+export function mobileTestApi(s) {
+  return {
+    get mobileScreens() { return s._mobileScreens ?? []; },
+    get orgMobile() { return s._orgMobile ?? []; },
+    get mobileOpen() { return s._mobileOpen ?? ''; },
+    openMobile: (id) => openMobile(s, id),
+    closeMobile: () => closeMobile(s),
+    newMobileScreen: () => newMobile(s),
+    mobileCopy: (id) => mobileCopy(s, id),
+    mobileDraft: (id) => draftOf(s, id),
+    mobileAddTile: (path) => mobileToggle(s, path), // a sidebar row's click while the editor shows
+    // the open editor's own test surface (bx-mobile-screen testApi), null while none is drawn
+    mobileEditor: () => s.renderRoot.querySelector('bx-mobile-screen')?.testApi() ?? null,
+  };
+}

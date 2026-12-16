@@ -415,6 +415,7 @@ func (b *Broker) apiAlerts(w http.ResponseWriter, r *http.Request) {
 	out = append(out, b.partitionTrustAlerts(p, admin)...) // who can change a partitioned tile's code (partitiontrust.go)
 	out = append(out, b.limitHitAlerts(p, out)...)         // tiles at a cap, sticky, live (D203; tilelimits_alerts.go)
 	out = append(out, b.nameAlerts(p, admin)...)           // directories not registered for their storage names (tilenames.go)
+	out = append(out, b.deleteAlerts(admin)...)            // deletes and restores a boot settled, failed records (tiledelete_restore.go)
 	if admin {
 		if a, bad := b.settingsAlert(); bad { // a workspace setting that can't be read (D180; policies.go)
 			out = append(out, a)
@@ -430,6 +431,7 @@ func (b *Broker) apiAlerts(w http.ResponseWriter, r *http.Request) {
 	out = append(out, b.agentLevelAlerts(p)...) // a tile's manifest asks to let agents do more: its managers decide (agentlevel.go)
 	out = append(out, b.importAlertRows(p)...)  // an imported tile's update waits for its managers, failed, or can't be checked (importnotify.go)
 	out = append(out, b.agentPageAlert(p)...)   // where the person's workspace agent is, for a shell without its chip (agentpagealert.go)
+	out = append(out, b.inboxPageAlert(p)...)   // …and their notifications, while something there matters (agentpagealert.go)
 	out = b.agentAlerts(p, out)                 // a person's agent: not the tiles whose org keeps it out (delegatelist.go)
 	out = b.decorateAlerts(p, out)              // raise actions: choices and approvers for whoever drives p (tilelimits_alerts.go)
 	server.WriteJSON(w, http.StatusOK, map[string]any{"alerts": out})

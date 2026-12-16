@@ -99,6 +99,7 @@ targets:
       - path: Shared/Keychain.swift
       - path: Shared/AgentNoticeStore.swift
       - path: Shared/AgentNoticeDraw.swift
+      - path: Shared/PushDraw.swift
     dependencies:
       - package: XbinCore
     settings:

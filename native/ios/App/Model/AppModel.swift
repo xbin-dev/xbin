@@ -265,25 +265,6 @@ final class AppModel {
         if let s = focusedScene { s.open(link: link) } else { pendingLink = link }
     }
 
-    /// Whether a foreground window shows the surface `link` names — then a
-    /// notification about it needs no banner (push.md §4.5).
-    func isShowing(app: String?, link: String) -> Bool {
-        guard let app, isActive else { return false }
-        let target = PushPayload(ws: "", kind: "", title: "", link: link).deepLink(appWorkspace: app)
-        for s in liveScenes where s.isForeground && s.selectedID == app {
-            guard let surface = s.existingNav(app)?.surface else { continue }
-            switch target {
-            case .tile(_, let t, _): if case .tile(let p, _, _) = surface, p == t { return true }
-            case .agent(_, let id): if case .agent(_, let sid) = surface, sid == id { return true }
-            case .terminal(_, let id): if case .terminal(_, let sid) = surface, sid == id { return true }
-            // The partitions page shows its notices and holds live itself.
-            case .page(_, let page): if case .page(let p) = surface, p == page { return true }
-            default: break
-            }
-        }
-        return false
-    }
-
     /// Whether a foreground window shows agent session `session` of `workspace`.
     func isShowingAgent(workspace: String, session: String) -> Bool {
         guard isActive else { return false }
@@ -298,6 +279,7 @@ final class AppModel {
     // MARK: Recents
 
     func visited(_ w: WorkspaceModel, _ s: Surface, title: String) {
+        w.inbox.visited(s) // the unread rows about exactly this place are read (D347)
         recents.removeAll { $0.workspace == w.id && $0.surface == s }
         recents.insert(Recent(workspace: w.id, surface: s, title: title, at: Date()), at: 0)
         if recents.count > 20 { recents.removeLast(recents.count - 20) }
@@ -337,6 +319,7 @@ final class AppModel {
         for w in workspaces {
             await w.agent.refresh()
             await AgentNotifications.shared.sweep(w)
+            await InboxNotifications.shared.sweep(w) // the inbox's handled-elsewhere (D347)
             AgentLiveActivity.shared.observe(w)
         }
         AgentNotifications.shared.updateBadge()

@@ -47,13 +47,28 @@ folded actions, input methods).
 (`examples/counter-go/native.js`):
 
 ```js
-import { html, render, widget, native, nothing } from '/vendor/xb-native.js';
+// examples/counter-go/native.js — the counter as a native screen for the xbin
+// app (docs/frontend-kit.md). Same endpoints as index.html: GET /count to show
+// it, POST /count then a reload to increment. The web page stays the tile's UI
+// everywhere else; this file is only loaded by the app's native runtime.
+//
+// Its card on the app's mobile screens is card.js (xbin.json "mobile"),
+// imported here so a runtime the app opened for the whole tile draws the card
+// too. `#history` is its inner screen (the card opens it): the last
+// increments, pushed over the counter.
+import { html, render, native, nothing, repeat } from '/vendor/xb-native.js';
 import { selfApi } from '/vendor/bx-kit.js';
+import './card.js';
 
-let count = null, busy = false, err = '';
+let count = null, busy = false, err = '', history = null;
+let route = location.hash.replace(/^#/, '');
 
 async function load() {
-  try { count = (await selfApi('/count')).count; err = ''; } catch (e) { err = String(e.message ?? e); }
+  try {
+    count = (await selfApi('/count')).count;
+    if (route === 'history') history = (await selfApi('/stats')).history;
+    err = '';
+  } catch (e) { err = String(e.message ?? e); }
   paint();
 }
 async function inc() {
@@ -61,26 +76,28 @@ async function inc() {
   try { await selfApi('/count', { method: 'POST' }); await load(); } catch (e) { err = String(e.message ?? e); }
   finally { busy = false; paint(); }
 }
-const paint = () => {
-  render(html`
-    <screen title="Counter" style="form">
-      <section>
-        <row title="Count" detail=${count ?? '…'} mono="detail"/>
-        <button role="primary" icon="plus" ?busy=${busy} @tap=${inc}>+1</button>
-        ${err ? html`<notice tone="danger" text=${err}/>` : nothing}
-      </section>
-    </screen>`);
-  // The card on the app's screens (docs/native.md "Widgets"): the count and a
-  // +1 — side by side when the card is wide. An app without widgets ignores it.
-  widget(html`
-    <stack axis=${native.widgetSize === 'wide' ? 'h' : 'v'} gap="s" align="center">
-      <text style="caption" tone="muted">Counter</text>
-      <text style="largeTitle">${count ?? '…'}</text>
+const counter = () => html`
+  <screen title="Counter" style="form">
+    <section>
+      <row title="Count" detail=${count ?? '…'} mono="detail"/>
       <button role="primary" icon="plus" ?busy=${busy} @tap=${inc}>+1</button>
-    </stack>`);
+      ${err ? html`<notice tone="danger" text=${err}/>` : nothing}
+    </section>
+  </screen>`;
+const paint = () => {
+  if (route !== 'history') { render(counter()); return; }
+  // the inner screen: pushed over the counter, Back pops it
+  render(html`<nav @pop=${() => { route = ''; history = null; paint(); }}>
+    ${counter()}
+    <screen title="History" style="list"><section>
+      ${history === null ? html`<progress label="loading…"/>` : !history.length ? html`<empty icon="clock" title="No increments yet"/>`
+        : repeat(history, (h) => h.at, (h) => html`<row title=${String(h.count)} subtitle=${h.by} detail=${new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} mono="title"/>`)}
+    </section></screen>
+  </nav>`);
 };
-native.on('widgetsize', paint);
-paint();   // at once: the app wants a tree before the backend answers
+addEventListener('hashchange', () => { route = location.hash.replace(/^#/, ''); load(); });
+native.on('changed', load);
+paint();   // at once: the app wants a tree before the backend answers (a cold start can take seconds)
 load();
 ```
 
@@ -88,9 +105,10 @@ That is the whole contract: import `html` and `render` from
 `/vendor/xb-native.js`, call `render()` with a template whenever your state
 changes, and talk to your backend with the same calls your page makes
 (the kit's `selfApi` calls your own API through `xbin.fetch` and returns
-the JSON). The `widget()` part is optional: the card the app shows for the
-tile on its screens (§Widgets). What the app draws is a tree of vocabulary
-nodes:
+the JSON). The `import './card.js'` is optional: the card the app shows for
+the tile on its mobile screens, drawn with the control kit (§The control
+kit) — `examples/counter-go/card.js` is a complete one. What the app draws
+is a tree of vocabulary nodes:
 
 ```json
 {"v":1,"root":{"k":"r","t":"screen","p":{"title":"Counter","style":"form"},"c":[
@@ -292,6 +310,8 @@ the value and re-render:
 | `thinking` | `toggle` {open} → `open` |
 | `toolcard` | `toggle` {open} → `open` |
 | `composer` | `input` {value}, `send` {value} → `value` |
+| `stepper` | `change` {value} → `value` |
+| `slider` | `change` {value} → `value` |
 <!-- /generated:controlled -->
 
 ## `xbin.native` — the small app API
@@ -304,7 +324,7 @@ API — each member is app UI acting on data your tile hands it.
 |---|---|
 | `xbin.native.caps` | what the app renders: `{v, renderer, app, prims: {name: rev}, features: […]}`. Previews and `bx` report the full vocabulary |
 | `xbin.native.supports(name[, rev])` | `true` when the app has primitive `name` at revision `rev` (default 1) or newer, or has the feature flag `name` |
-| `xbin.native.meta({title, icon, badge})` | the title, icon and badge the app shows for the tile in its navigator and switcher; only the given fields change, `null` clears one. `icon` is an icon name (§Icons; an unknown one shows nothing there), `badge` a count or a short word (the first 8 characters show). The app remembers the last one it saw, so the badge shows before the tile is opened again |
+| `xbin.native.meta({title, icon, badge, live})` | the title, icon and badge the app shows for the tile in its navigator and switcher; only the given fields change, `null` clears one. `icon` is an icon name (§Icons; an unknown one shows nothing there), `badge` a count or a short word (the first 8 characters show). The app remembers the last one it saw, so the badge shows before the tile is opened again. `live` (D350): the live mark on the card's title bar and the tile's bar — `work` (work goes on for it), `agent` (a coding agent works on it), `needs` (it waits for the person) — beside the words that say so, never instead of them |
 | `xbin.native.copy(text)` | the app copies `text` to the clipboard → a promise of `true` when copied |
 | `xbin.native.share({text, url, file})` | the share sheet; `file` is a path of your tile — relative, or your own `/c/<self>/…` or `/api/<self>/…`, as for an image — that the app downloads with your frame token and shares under the name its `Content-Disposition` gives, else its last path segment (an app before D208 took only a relative path, and named the file after the reference) → a promise of `true` when shared, `false` when dismissed |
 | `xbin.native.open(url)` | opens an `https:` URL outside the app — anything else rejects at once, and the app refuses unless the tile holds `cap:open-links` (ND11) |
@@ -316,6 +336,13 @@ API — each member is app UI acting on data your tile hands it.
 | `xbin.native.on('width', fn)` | `fn(width)` runs when the screen changes width class (Split View, a rotation) — re-render for it; returns a function that stops listening |
 | `xbin.native.agent(msg)` | only for the tile the app shows as the person's workspace agent (`supports('agent')`, D233): asks the app's chrome to show an approval, a change set, a session or a panel **by id** — `{type: 'xbin:agent-open-request', id}`, … (§The workspace agent's nodes) → a promise of `true` when it was shown, `false` when there was nothing to show; rejects without the feature. It decides nothing |
 | `xbin.native.on('agent', fn)` | `fn(msg)` runs when the app's chrome tells that tile something — `{type: 'xbin:agent-context', tile}` or `{…, screen}`: what the agent was opened about; returns a function that stops listening |
+| `xbin.native.card` | the box the app shows your card in (§Cards): `{span, rows, cols, width, height}` — columns of the screen's grid, rows (or `"auto"`), the screen's columns, the content's size in points; `null` where the app shows no kit cards (older apps, a screen) |
+| `xbin.native.on('card', fn)` | `fn(box)` runs when the person resizes the card or the screen changes width — lay out for it; a change of size class is a `widgetsize` too |
+| `xbin.native.ready()` | say you show real data now (§Paint from the kept copy): the app swaps the copy of your tree it kept for what you rendered, by key — nothing that didn't change moves. Once; call it after your first real render |
+| `xbin.native.cardState({state, text})` | the app draws your card in its own look: `loading` (its grey shapes), `error` or `empty` (one line, `text` or its words); `cardState(null)` shows your tree again. Only where the app shows kit cards |
+| `xbin.native.store` | your tile's small store on the device (§The store): `get(key)`, `set(key, value)`, `delete(key)`, `keys(prefix)`, all async — what you keep between runs, never secrets |
+| `xbin.native.on('changed', fn)` | `fn({keys})` runs when your backend says its data changed (§The changed signal) — reload what those keys name |
+| `xbin.native.on('refresh', fn)` | `fn({reason})` runs when the card is to refresh: `pull` (the person pulled the screen) or `action` (an action's call came back, §Actions) |
 
 `xbin.native` exists only in the runtime document (the app, and the
 previews `bx` draws); your web page does not have it.
@@ -384,6 +411,11 @@ paint();
   after its first render is taken to have none — its card is the standard
   one, and the app doesn't start the tile just for its card again for a
   day (opening the tile looks again).
+
+**Cards (D350).** An app with the control kit shows the widget as a card of
+its mobile screens: a box of the grid's columns and rows instead of two
+size classes, the kit's vocabulary, actions that work without your
+runtime — §The control kit. `widget()` is how a card draws, in both.
 
 Check it without a phone: `bx native tree <tile> --widget [--size wide]`,
 `bx preview --native <tile> --widget [--size wide]` (a picture of the card),
@@ -460,10 +492,47 @@ is never a manifest error: the tile loads as before. `screen`, `screens`
 and `files` need a native entry (they run in its runtime); without one,
 only `card` applies.
 
-What the tile is told (`xbin.native.card`, a card's box, its state marks,
-declarative actions) is the control kit's — it lands with the app's new
-screens and is documented then; until it does, a card entry draws with
-`widget()`.
+What the card entry draws with — the kit's primitives, its box
+(`xbin.native.card`), its state, the actions the app runs without the
+runtime — is §The control kit. It draws with `widget()`.
+
+### The grid and the card
+
+One description of a mobile screen's grid serves every drawer of it — the
+web editor (`/xbin/mobile`, the shell's Mobile screens), the preview's
+`&card=` (§Checking it) and the app: `/vendor/xb/card-grid.js`. All
+sizes are points.
+
+| | |
+|---|---|
+| Columns | `cols = max(4, floor(width / 96))`, rounded down to an even number, at most 12 — 4 on a 390 pt phone, 6 on a 744 pt iPad mini, 8 on an 820 pt iPad, 12 in landscape. Each column is `(width − 2·8 − (cols − 1)·8) / cols` wide: 87.5 pt on a phone, 93.5 on an iPad |
+| Rows | 44 pt; a card is 1–8 rows, or `"auto"` |
+| Gaps, margins | 8 pt between columns and rows; 8 pt at the screen's edges |
+| A card's box | `span·col + (span − 1)·8` wide, `rows·44 + (rows − 1)·8` tall; a span wider than the screen is its width. A 2 × 3 card on a phone is 183 × 148 |
+| `"auto"` | the whole width, and the rows its content needs (title bar, inset and content), up to 8 |
+| Flow | in order, never reordered: each card goes to the first place at or after the card before it — along that row, then the next row from its left — where its span and rows are free. A hole a card can't fill stays a hole |
+
+**The card** is drawn by the app (and the editor), never by the tile:
+
+- a **title bar**, 28 pt: the tile's name (its manifest's title, else the
+  last segment of its path) in 13 pt semibold, one line, then its marks —
+  a decision waiting for the person (the needs-you key and the warning
+  rule, D313), the status glyph of a `warn` or `error` status — and a
+  trailing chevron; while its backend builds or starts, the moving line on
+  the bar's top edge (`.bx-working`). The bar is the card's `panel-2`
+  colour over a 1 pt border; tapping it opens the tile.
+- the **body** under it: the tile's card (its card entry, else its
+  `widget()`), inset 8 pt, clipped, on the card's surface (`panel`); its
+  controls take taps, empty space does nothing.
+- the **default card**, for a tile without native code — and one whose
+  native code draws no card a few seconds after its first tree, or fails
+  to load: the title bar over one line, the tile's status message (its
+  glyph and colour for `warn` and `error`), else "Building…" or
+  "Starting…", else (the editor's words) what a tap does, "Opens its web
+  page". Its default size is 2 × 2; a tile with native code starts at
+  2 × 3, and a tile's `card` proposal wins over both.
+- corners 2 pt (Base Two), a 1 pt border; no icon plate, no path, no
+  "native" chip.
 
 ## Packs
 
@@ -600,13 +669,193 @@ func orders(w http.ResponseWriter, r *http.Request) {
   refreshed when visible, revalidating with `If-None-Match`, and the screen
   changes only where a refreshed tree differs. A tile that never calls it
   keeps working as now.
-- **In a tile's native code** (with the control kit, which brings the
-  per-tile store `xbin.native.store`): `cachedApi(path)` from
-  `/vendor/bx-kit.js` keeps `{etag, body}` per path in the store, sends
-  `If-None-Match` with the kept ETag, and on a `304` answers the kept body
-  marked `unchanged: true`; `xbin.native.on('changed', ({keys}) => …)`
-  hears the event for the running tile. Neither exists yet: until they
-  land, read with `xbin.fetch` and listen with `xbin.events`.
+- **In a tile's native code** (the control kit, D350):
+  `xbin.native.on('changed', ({keys}) => …)` hears the event for the
+  running tile — from the app, which follows the workspace's events, or,
+  where the app doesn't deliver it, from the document's own event stream;
+  `cachedApi(path)` from `/vendor/bx-kit.js` keeps `{etag, body}` per path
+  in the per-tile store `xbin.native.store`, sends `If-None-Match` with the
+  kept ETag, and on a `304` answers the kept body marked `unchanged: true`
+  (§The control kit → Paint from the kept copy).
+
+## The control kit
+
+The app's mobile screens show each tile as a **card** in a grid (§Mobile
+screens). The control kit (D350) is what a card is drawn with: the
+widget's primitives, the kit's own — `grid`, `group`, `stat`, `kv`,
+`meter`, `time`, `avatar`, `stepper`, `slider`, `skeleton` (§The
+vocabulary → The control kit) — and the controls that work in place, each
+able to carry an **action** the app runs itself. A card is a glance and a
+quick act: a few numbers, a state, two or three controls. Everything else
+is the tile's screen, or one of its inner screens a card opens.
+
+```js
+// card.js — the card entry ("mobile": {"screen": "./card.js"}); native.js imports it
+import { html, widget, native } from '/vendor/xb-native.js';
+import { cachedApi, peekCached } from '/vendor/bx-kit.js';
+
+let s = null;
+async function load() {
+  s = (await cachedApi('/stats')).data;   // If-None-Match with the kept ETag: a 304 costs nothing
+  paint();
+  native.ready();                          // real data: the app swaps its kept copy for this, by key
+}
+function paint() {
+  if (!s) { widget(html`<grid columns="2"><skeleton kind="stat"/><skeleton kind="chart"/></grid>`); return; }
+  const wide = (native.card?.span ?? 2) >= 4;
+  widget(html`<stack gap="s">
+    <grid columns=${wide ? 2 : 1} gap="m">
+      <stat label="Open" value=${s.open} delta=${s.delta} trend="up" deltaTone="warn" action=${{ open: 'orders' }}/>
+      ${wide ? html`<meter label="Quota" kind="ring" value=${s.used} max=${s.quota}/>` : ''}
+    </grid>
+    <stack axis="h" gap="s">
+      <button style="filled" size="s" icon="plus" action=${{ call: { path: '/orders', then: 'refresh' } }}>New</button>
+      <stepper label="Batch" value=${s.batch} min=${1} max=${50} action=${{ call: { method: 'PUT', path: '/batch' } }}/>
+    </stack>
+  </stack>`);
+}
+native.on('card', paint);       // the person made the card bigger or smaller
+native.on('changed', load);     // the backend said something changed (TileChanged)
+native.on('refresh', load);     // the screen was pulled, or an action asked for it
+const kept = await peekCached('/stats');   // paint from the kept copy at once
+if (kept) s = kept.data;
+paint();
+load();
+```
+
+### Cards
+
+- **The box.** `xbin.native.card` is `{span, rows, cols, width, height}`:
+  the columns of the screen's grid the card spans (4 on a phone, up to 12
+  on an iPad), its rows (1–8, or `"auto"`: the whole width, as tall as its
+  content up to 8 rows), the screen's columns, and the size of the content
+  in points — inside the card's 8-point inset, under the 28-point title bar
+  the app draws with the tile's name and marks (§Mobile screens). A 2 × 3
+  card on a phone is 167 × 104; a 4 × 5 one 358 × 208. `on('card')` hears a
+  new box; `widgetSize` keeps answering `small` (a span of 2 or less) or
+  `wide`. Lay out for the box — fewer things on a small card, not smaller
+  ones. The card is clipped, never scrolled.
+- **Larger text grows the card by whole rows**, as the reader's text size
+  grows its contents; the box you are told stays the one the person chose.
+- **The vocabulary** of a card is `vocab.json` `card.prims`: `stack`,
+  `text`, `icon`, `badge`, `chart`, `progress`, `button`, `row` (the
+  widget's), the kit's, and `toggle`, `picker`, `field`, `menu`, `divider`,
+  `spacer`, `notice`, `image`, `empty`, `markdown`. Anything else is
+  dropped with a `widget-tag` error (`bx lint --native` fails on it).
+- **Taps.** A card's controls take taps; empty space does nothing (the
+  title bar opens the tile). A control's `@tap` or `@change` runs in your
+  runtime while it is live; its `action` runs without it (§Actions).
+- **Its state.** `xbin.native.cardState({state: 'loading' | 'error' |
+  'empty', text})` has the app draw the card in its own look over your
+  tree — `loading` its grey shapes, never a spinner; `cardState(null)`
+  shows the tree again. `meta({live})` puts the live mark on the title bar.
+- **Where it runs.** A tile's card is its `"mobile"` `screen` entry, booted
+  alone for a card (§Mobile screens); have `native.js` import it, so a
+  runtime opened for the whole tile draws the card too. Without a card
+  entry, the card is what `widget()` draws. The app may stop the runtime
+  when the card scrolls away and draw the last tree it received meanwhile
+  — a **kept copy**, whose actions still work.
+
+### Actions
+
+`action` on a `button`, `row`, `stat` or a `kv` row runs on a tap; on a
+`toggle`, `picker`, `stepper` or `slider` it runs on a change, as a call
+carrying the new value. The app runs it itself, from the live card or a
+kept copy:
+
+| Action | What the app does |
+|---|---|
+| `{open: "orders/42"}` | opens the tile at that inner screen: its view started with `location.hash = "#orders/42"` (the deep links of §How it runs; `"mobile"` `screens` lists the ones a person can open from the card's menu too) |
+| `{web: "reports/q3.html"}` | opens the tile's web page at that path of the tile (`""`: its page) |
+| `{copy: "v2.14.0"}` | copies the text |
+| `{share: {text, url, file}}` | the share sheet; `file` a path of the tile, downloaded with its credential |
+| `{call: {method, path, body, confirm, then}}` | a request to the tile's **own API**: `POST` (the default), `PUT`, `PATCH` or `DELETE` to `path` — relative to `/api/<self>/` (`count`, `/count`) or `/api/<self>/…` itself — with `body` as JSON; a control's new value goes in the body as `value` (`{value: 22}`, or merged into an object body). `confirm {title, message, label, destructive}` asks first; `then: "refresh"` refreshes the card after a 2xx |
+
+- **Exactly one kind** per action. The runtime checks each as it renders,
+  and drops a broken one with a `bad-action` diagnostic: an unknown kind,
+  two kinds, a control's action that isn't a call, a call to anything but
+  your own API.
+- **Your own API, your own credential.** The app sends a call with your
+  tile's frame token, as your page would — **never** to another tile,
+  never to xbind's `/api/xbin/…` (so never to a route that decides: those
+  refuse a tile's credential anyway, D233), never off the workspace. A
+  backend sees an ordinary request from its tile; `xbin.Caller(r).User` is
+  the person who tapped.
+- **A JS handler wins while the runtime is live.** A node with both
+  `@tap` (or `@change`) and an `action` runs your handler while your
+  runtime runs, and the action when the card is a kept copy — keep the two
+  doing the same thing.
+- **What came back.** A live runtime that listens hears `@done {status,
+  ok, body}` (a `kv`'s with `index`) when a call returns. A failed call
+  shows on the control; on a kept copy a control whose call failed goes
+  back to its value. `then: "refresh"` reaches a live runtime as
+  `on('refresh')` (`reason: 'action'`); a kept copy is refreshed by the app.
+- **Nothing is queued.** Offline, a call's control is disabled.
+
+### Paint from the kept copy
+
+The app keeps the last tree each card and inner screen showed, and draws it
+at once when it comes back — on launch, on a screen, on a bad network —
+while the tile's runtime starts behind it. Two calls make that seamless:
+
+- **`xbin.native.ready()`** says you show real data now. Until then the
+  app applies your renders off screen; at `ready()` it swaps its kept copy
+  for your tree, matched by key — what didn't change keeps its views, and
+  an unchanged card changes nothing on screen. Call it once, after the
+  first render that shows what your backend said (a kept answer from the
+  store is real data too). A tile that never calls it is shown at its
+  first tree, as before.
+- **`cachedApi(path)`** (`/vendor/bx-kit.js`) is `selfApi` through your
+  store: it keeps `{etag, body}` per path, sends `If-None-Match` with the
+  kept ETag, and answers `{data, etag, unchanged}` — `unchanged: true` on a
+  304 or a body equal to the kept one. **`peekCached(path)`** answers the
+  kept copy alone, `{data, etag}` or `null`, with no request: paint from it
+  first. Answer reads with `xbin.JSONETag` in the backend (§The changed
+  signal) and an unchanged answer is a 304.
+
+### The store
+
+`xbin.native.store` keeps small JSON values on the device for your tile,
+between runs of its runtime — the answers `cachedApi` keeps, a draft, a
+choice:
+
+```js
+const { store } = xbin.native;
+await store.set('draft', { title: 'Q3 report', body: '…' });
+const d = await store.get('draft');          // the value, or null
+const keys = await store.keys('api:');       // the keys with that prefix, sorted
+await store.delete('draft');                 // whether it was there
+```
+
+- A key is a string of 1–200 characters (no control characters); a value
+  is JSON, at most 1 MiB; a tile's keys and values at most **5 MiB**. A
+  broken rule rejects with an `Error` whose message starts with its code:
+  `bad-key:`, `bad-value:`, `too-big:`, `full:`. Past **50 MiB** for the
+  whole workspace, the app drops the least recently used other tiles'
+  stores. Fixed numbers: the app asks nothing about free space.
+- **Never secrets**: it is plain data on the phone (as `saveState` is).
+  The app clears a tile's store when the person loses access to the tile,
+  on a partition change, when the workspace is removed and at sign-out.
+- An app that keeps no store (one before D350, a preview without one)
+  gives you a store in memory that lives as long as the runtime: your code
+  runs the same, nothing is kept.
+
+### Older apps
+
+The checks against the app's revisions stay authoritative (§Fallback):
+
+- **An app before the kit** shows widgets but no kit cards. A card that
+  uses a kit primitive, an `action`, a button's `style` or `size` there is
+  reported `unsupported` for the widget, and that app shows its standard
+  card for the tile — never half of yours; your screen is not touched.
+  Branch on `xbin.native.supports('cards')` for a card that works there
+  too — `examples/counter-go/card.js` draws the card
+  it always had.
+- **An app with an older kit** (a later prop it doesn't know) keeps showing
+  its kept copy of the card and says over it "Update the xbin app to show
+  this tile's newest card".
+- `chart` `kind="donut"` and `"stackedBar"` need the feature flags
+  `chart.donut` and `chart.stackedBar`; branch on them as for `chart.area`.
 
 ## The vocabulary
 
@@ -662,7 +911,7 @@ diagnostic (§Checking it) — the render goes on.
 | `section` | a titled group of rows, controls or content | `title`, `badge`, `footer`, `collapsible` bool, `collapsed` bool | `toggle` {collapsed} | any |
 | `stack` | a vertical or horizontal stack | `axis` v·h, `gap` *gap*, `align` start·center·end, `wrap` bool | — | any |
 | `list` (rev 2) | a lazy list | `style` plain·inset·grouped, `anchor` (rev 2+), `scrollTo` (rev 2+) | `more`, `edge` {edge, at} (rev 2+) | `row`, `section`, `empty`, `progress`, `notice` |
-| `row` | a list row; optional swipe/context actions and content | `title`, `subtitle`, `detail`, `icon` *icon*, `badge`, `tone` *tone*, `mono` title·subtitle·detail·all, `nav` bool, `selected` bool, `disabled` bool | `tap` | any |
+| `row` (rev 2) | a list row; optional swipe/context actions and content | `title`, `subtitle`, `detail`, `icon` *icon*, `badge`, `tone` *tone*, `mono` title·subtitle·detail·all, `nav` bool, `selected` bool, `disabled` bool, `action` {open, web, copy, share, call} (rev 2+) | `tap`, `done` {status, ok, body} (rev 2+) | any |
 | `actions` (rev 2) | a row's swipe actions and context menu; a row may have one per `edge` | `edge` trailing·leading (rev 2+), `full` bool (rev 2+) | — | `button` |
 | `disclosure` | a collapsible group | `title`, `open` bool | `toggle` {open} | any |
 | `tabs` | segmented tabs; only the selected tab is materialized | `selected`, `style` segmented·bar | `change` {key} | `tab`; only the selected one is built |
@@ -681,6 +930,7 @@ diagnostic (§Checking it) — the render goes on.
 - `toolbar` `place`: where its items go: the bar's trailing end (the default), its leading end, or a bottom toolbar.
 - `list` `anchor`: the key of a child (its key=, or its wire key): the view opens at it, and it keeps its place on screen when children are inserted or trimmed around it (a transcript stops following its end meanwhile).
 - `list` `scrollTo`: scroll to a child by key, or to `start`/`end`, whenever the value changes — the first value is where the view starts, not a jump (text after a # is ignored: `end#3` jumps again).
+- `row` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call.
 - `actions` `edge`: the edge its swipe actions come from: trailing (the default) or leading.
 - `actions` `full`: a full swipe runs the first button.
 - `sheet` `detents`: `full` covers the whole screen (no swipe to dismiss: give it a way out).
@@ -715,13 +965,16 @@ diagnostic (§Checking it) — the render goes on.
 | `badge` | a small square label on its tone's tint | `text`, `tone` *tone*, `pulse` bool | — | text → `text` |
 | `notice` | an inset banner | `tone` *noticeTone*, `title`, `text` | — | — |
 | `progress` | value 0…1, or absent for indeterminate | `value` number, `label` | — | — |
-| `chart` | a line, bar, area or spark chart | `kind` line·bar·area·spark, `series` [{name, points}], `x` time·number·category, `y` number·bytes·percent, `height` *height* | — | — |
+| `chart` | a line, bar, area or spark chart | `kind` line·bar·area·spark·donut·stackedBar, `series` [{name, points}], `x` time·number·category, `y` number·bytes·percent, `height` *height* | — | — |
 | `code` | monospaced text with horizontal scroll | `text`, `copy` bool, `wrap` bool | — | text → `text` |
 | `empty` | an empty state | `icon` *icon*, `title`, `text` | — | — |
 
 - `markdown` `source`: lexed by the runtime; the wire carries tokens instead.
 - `markdown` `tokens` is set by the runtime, never by a tile.
+- `chart` `kind`: `donut`: the first series' points are its slices, `[label, value]`; `stackedBar`: a bar per x (category), one segment per series.
 - `chart` `kind="area"` needs the app feature `chart.area`.
+- `chart` `kind="donut"` needs the app feature `chart.donut`.
+- `chart` `kind="stackedBar"` needs the app feature `chart.stackedBar`.
 <!-- /generated:prims-content -->
 
 ### Controls
@@ -742,16 +995,100 @@ diagnostic (§Checking it) — the render goes on.
 <!-- generated:prims-control (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
-| `button` (rev 2) | a button; `confirm` asks first, `copy` copies without a round trip | `label`, `icon` *icon*, `role` primary·secondary·destructive·plain, `disabled` bool, `busy` bool, `confirm` {title, message, label, destructive}, `copy`, `copyFormat` text·markdown (rev 2+) | `tap` | text → `label` |
-| `toggle` | an on/off switch | `label`, `value` bool, `disabled` bool | `change` {value} | — |
+| `button` (rev 3) | a button; `confirm` asks first, `copy` copies without a round trip | `label`, `icon` *icon*, `role` primary·secondary·destructive·plain, `disabled` bool, `busy` bool, `confirm` {title, message, label, destructive}, `copy`, `copyFormat` text·markdown (rev 2+), `style` filled·tinted·bordered·plain (rev 3+), `size` s·m (rev 3+), `action` {open, web, copy, share, call} (rev 3+) | `tap`, `done` {status, ok, body} (rev 3+) | text → `label` |
+| `toggle` (rev 2) | an on/off switch | `label`, `value` bool, `disabled` bool, `action` {call} (rev 2+) | `change` {value}, `done` {status, ok, body} (rev 2+) | — |
 | `field` | a text field; app-owned while focused | `label`, `value`, `kind` text·secure·number·email·url·multiline·search·date·time, `placeholder`, `hint`, `error`, `disabled` bool, `submit` | `input` {value}, `change` {value}, `submit` {value} | — |
-| `picker` | one value out of `options` | `label`, `value` string\|number\|bool, `options` [{value, label, icon}], `style` menu·segmented·inline | `change` {value} | — |
+| `picker` (rev 2) | one value out of `options` | `label`, `value` string\|number\|bool, `options` [{value, label, icon}], `style` menu·segmented·inline, `action` {call} (rev 2+) | `change` {value}, `done` {status, ok, body} (rev 2+) | — |
 | `menu` (rev 2) | a pull-down; its buttons fire, a menu inside it is a submenu | `label`, `icon` *icon* | — | `button`, `divider`, `menu` (rev 2+) |
 
 - `button` `copy`: copied natively on tap (no round trip).
 - `button` `copyFormat`: `markdown`: `copy` is a message's Markdown source, put on the pasteboard as it is, as plain text only, so a paste anywhere is the markdown (a message's Copy as Markdown; the app also draws a message's one copy action as a button by it, "Copied" after a tap); until 2026-12-16 it was put as rich text (HTML) beside its plain text; `text` (the default): as it is.
+- `button` `style`: the button's look, whatever its place: `filled` the role's colour, `tinted` its tint, `bordered` a line round it, `plain` its words alone; absent: as its place draws it (rev 2).
+- `button` `size`: `s` a compact button (a card's row of small actions); `m` (the default) the regular size.
+- `button` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call.
+- `toggle` `action`: what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`.
 - `field` `submit`: the return-key label (go, send, done, search, next).
+- `picker` `action`: what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`.
 <!-- /generated:prims-control -->
+
+### The control kit
+
+The kit's own primitives (D350, §The control kit), dense and drawn alike
+by both renderers; each is at home on a card and on a screen.
+
+- **`grid`** lays its children in 1–6 equal columns, row by row, with a
+  gap token across and down. **`group`** is an inset panel round related
+  content, with a small title; a `tone` tints it and rules its leading
+  edge.
+- **`stat`**: a number that matters — `label`, `value` large with its
+  `unit`, how it moved (`delta` in `deltaTone`, with a `trend` arrow — say
+  whether a rise is good: the tile knows), and `spark`, a few recent values
+  as a sparkline. **`kv`**: `rows` of label and value, aligned, a hairline
+  between; a row's value may be `mono` and in a `tone`, and carry an
+  `action` (copy, open, a call).
+- **`meter`**: how full — a `bar` (the default) or a `ring` — of
+  `value`/`max` (default 1), with its `label` and a figure (`detail`, else
+  the percentage), filled in a `tone`.
+- **`time`**: a moment (`at`: ms or ISO 8601) the app formats in the
+  reader's locale and keeps current: `relative` (the default: "now",
+  "4 min ago", "in 3 h", "2 d ago", the date after 6 days), `time`,
+  `date` or `datetime`, in a type role (`style`) and `tone`. A relative time
+  never needs a render to stay true.
+- **`avatar`**: a person or a thing — its picture (`src`, a path of the
+  tile, as an image's), else the initials of `name` on its tone's tint;
+  `size` `s` 24, `m` 32 (the default), `l` 44 points.
+- **`stepper`**: a number set with − and +, within `min`…`max` by `step`
+  (default 1), with a `unit`; **`slider`**: a number in `min`…`max`
+  (default 0…1) dragged, snapped to `step` when there is one, reported
+  when the finger lifts. Both report `change {value}` (a controlled
+  `value`, §Controlled props) and may carry an `action`: a call with the new
+  value.
+- **`skeleton`**: the grey shape of content still loading — `text` (its
+  `lines`), `row`, `stat`, `chart` — the house loading look (D313), never a
+  spinner.
+
+<!-- generated:prims-kit (node hack/native-docs.mjs --write) -->
+| Primitive | What | Props | Events | Children |
+|---|---|---|---|---|
+| `grid` | children in equal columns, row by row (stats side by side, a card's tiles) | `columns` number, `gap` *gap* | — | any |
+| `group` | an inset panel: a quiet surface around related content inside a card or a screen | `title`, `tone` *tone* | — | any |
+| `stat` | a number that matters: its label, the value large with a unit, how it moved, a sparkline | `label`, `value`, `unit`, `delta`, `deltaTone` *tone*, `trend` up·down·flat, `spark` [number], `action` {open, web, copy, share, call} | `tap`, `done` {status, ok, body} | — |
+| `kv` | label/value lines, aligned: a card's facts | `rows` [{label, value, mono, tone, action}] | `tap` {index}, `done` {index, status, ok, body} | — |
+| `meter` | how full: a bar or a ring with its label and figure | `value` number, `max` number, `kind` bar·ring, `label`, `detail`, `tone` *tone* | — | — |
+| `time` | a moment, formatted by the app in the reader's locale and kept current by it ("3 min ago" ticks without a render) | `at` number\|string, `format` relative·time·date·datetime, `style` *type*, `tone` *tone* | — | — |
+| `avatar` | a person or a thing: its picture, else its initials on its tint | `name`, `src`, `size` s·m·l, `tone` *tone* | — | — |
+| `stepper` | a number set with − and + (a quantity, a limit) | `label`, `value` number, `min` number, `max` number, `step` number, `unit`, `disabled` bool, `action` {call} | `change` {value}, `done` {status, ok, body} | — |
+| `slider` | a number in a range, dragged; the change is reported when the finger lifts | `label`, `value` number, `min` number, `max` number, `step` number, `unit`, `disabled` bool, `action` {call} | `change` {value}, `done` {status, ok, body} | — |
+| `skeleton` | the grey shape of content still loading — never a spinner (the house loading look, D313) | `kind` text·row·stat·chart, `lines` number | — | — |
+
+- `grid` `columns`: 1 to 6 (default 2).
+- `grid` `gap`: between cells, across and down (default s).
+- `group` `title`: a small heading inside the panel.
+- `group` `tone`: a tinted panel (its tone's tint, a rule down the leading edge).
+- `stat` `delta`: how it moved, as the tile words it ("+12%", "−3").
+- `stat` `deltaTone`: the delta's colour (a rise is not always good: the tile says).
+- `stat` `trend`: an arrow by the delta.
+- `stat` `spark`: a few recent values: a sparkline under the value.
+- `stat` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call.
+- `meter` `max`: default 1.
+- `meter` `kind`: default bar.
+- `meter` `detail`: the figure beside it (default: the percentage).
+- `meter` `tone`: the fill (default accent).
+- `time` `at`: ms since the epoch, or an ISO 8601 time.
+- `time` `format`: default relative.
+- `avatar` `name`: whose: its initials, and what VoiceOver reads.
+- `avatar` `src`: a picture of the tile's own, as an image's src.
+- `avatar` `size`: 24, 32 (the default) or 44 pt.
+- `stepper` `step`: default 1.
+- `stepper` `unit`: after the value ("°C", "GB").
+- `stepper` `action`: what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`.
+- `slider` `min`: default 0.
+- `slider` `max`: default 1.
+- `slider` `step`: absent: any value.
+- `slider` `action`: what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`.
+- `skeleton` `kind`: default text.
+- `skeleton` `lines`: text: how many lines (default 3).
+<!-- /generated:prims-kit -->
 
 ### The chat family
 
@@ -1207,10 +1544,10 @@ renderer.
 <!-- generated:tokens (node hack/native-docs.mjs --write) -->
 | Token set | Values | What | Used by |
 |---|---|---|---|
-| `tone` | `muted`, `accent`, `ok`, `warn`, `danger` | a semantic colour; the renderer picks the shade for text, icons or fills | `row tone`, `text tone`, `icon tone`, `badge tone`, `toolcard chips[].tone`, `plan tags[].tone`, `step tone`, `composer context[].tone` |
+| `tone` | `muted`, `accent`, `ok`, `warn`, `danger` | a semantic colour; the renderer picks the shade for text, icons or fills | `row tone`, `text tone`, `icon tone`, `badge tone`, `toolcard chips[].tone`, `plan tags[].tone`, `step tone`, `composer context[].tone`, `group tone`, `stat deltaTone`, `kv rows[].tone`, `meter tone`, `time tone`, `avatar tone` |
 | `noticeTone` | `info`, `muted`, `accent`, `ok`, `warn`, `danger` | `tone` plus `info`, a neutral banner | `notice tone`, `card tone` |
-| `type` | `largeTitle`, `title`, `title2`, `title3`, `headline`, `body`, `callout`, `subheadline`, `footnote`, `caption`, `caption2`, `mono` | a type role (Dynamic Type text styles on iOS, so text scales with the user's setting) | `text style` |
-| `gap` | `none` 0, `xs` 4, `s` 8, `m` 12, `l` 16, `xl` 24, `xxl` 32 | the space between a stack's children | `stack gap` |
+| `type` | `largeTitle`, `title`, `title2`, `title3`, `headline`, `body`, `callout`, `subheadline`, `footnote`, `caption`, `caption2`, `mono` | a type role (Dynamic Type text styles on iOS, so text scales with the user's setting) | `text style`, `time style` |
+| `gap` | `none` 0, `xs` 4, `s` 8, `m` 12, `l` 16, `xl` 24, `xxl` 32 | the space between a stack's children | `stack gap`, `grid gap` |
 | `height` | `xs` 48, `s` 96, `m` 160, `l` 240, `xl` 360 | the height of an image, chart or canvas | `image height`, `chart height`, `canvas height` |
 | `icon` | 77 names (Icons below) | a curated icon name; an unknown one draws a neutral placeholder | `screen suggestions[].icon`, `row icon`, `tab icon`, `icon name`, `empty icon`, `button icon`, `picker options[].icon`, `menu icon`, `toolcard icon`, `plan tags[].icon`, `composer context[].icon`, `card icon` |
 <!-- /generated:tokens -->
@@ -1267,12 +1604,16 @@ html`<chart kind=${xbin.native.supports('chart.area') ? 'area' : 'line'} series=
 |---|---|
 | `chart.area` | `<chart kind="area">` |
 | `markdown.tables` | markdown tables; without it the runtime sends each table as a `code` block of its source |
+| `chart.donut` | `<chart kind="donut">` |
+| `chart.stackedBar` | `<chart kind="stackedBar">` |
 <!-- /generated:features -->
 
-Two more names answer `supports()` without being vocabulary features — they
+More names answer `supports()` without being vocabulary features — they
 are about the messages, not a primitive: `widget` (the app shows widgets,
-§Widgets) and `agent` (the app shows this tile as the person's workspace
-agent, §The workspace agent's nodes).
+§Widgets), `cards` (it shows them as the kit's cards, with their box,
+§The control kit), `store` (it keeps `xbin.native.store`), `changed` (it
+delivers the changed signal itself) and `agent` (the app shows this tile as
+the person's workspace agent, §The workspace agent's nodes).
 
 ## Markdown
 
@@ -1331,6 +1672,11 @@ renders natively — web and iOS agree on what a document is:
   approval (your frame token is refused by every route that decides, D233).
 - **Leaving the app** (`xbin.native.open`, markdown links) takes `https:` and
   the `cap:open-links` grant, as new tabs do on the web (ND11).
+- **Actions run only on your own paths** (D350): a call to your own API
+  with your own credential, a page or file of your own — the app refuses
+  any other, and the routes that decide refuse your credential anyway. An
+  action decides nothing a person hasn't tapped.
+- **`xbin.native.store` is no place for secrets**: plain data on the phone.
 - **Images and uploads** go to and from your own paths (`/c/<self>/…`,
   `/api/<self>/…`, not a nested tile's) with your frame token — the app
   refuses any other, and so does `bx preview --native`; a
@@ -1437,6 +1783,27 @@ reference renderer draws the tile's native UI there, and
 it takes taps and typing. It is a preview of what the app draws, not a
 pixel-exact one.
 
+`&card=<span>x<rows>` (rows a number or `auto`, D348) draws the widget as a
+card of a mobile screen: the card's **body** — the box under the 28 pt
+title bar, which the app draws — at the top left, its content inset 8 pt,
+at the size §The grid and the card gives it on a phone (`&width=<pt>` for
+another screen: 820 for an iPad). An `auto` card's box follows its
+content. The widget is told the size class `small` for a span of 2 or
+less, else `wide`. A tile that has drawn no widget 3 s after its first tree
+has none: the box says so (the app shows its default card). The mobile
+screen editor frames each live card this way, with the person's access as
+`<bx-frame>` frames a tile, and hears from the frame what it drew —
+`{type: "xbn:card", state: "widget" | "none" | "error", height}` posted to
+its parent after each change (`height`: the body's content and inset, pt).
+
+The preview plays the app's half of the control kit too (D350,
+`/vendor/xb/preview-kit.js`): actions run as the app runs them (a call
+through your own credential to your own API, `then: "refresh"`), the
+store is in memory — `&store=<JSON object>` seeds it — `&now=<ISO time or
+ms>` pins the clock a `time` reads, and `&kept=1` draws the trees as a kept
+copy (actions run, handlers aren't asked). With `&widget=` and
+`&card=<span>x<rows>` the card is drawn in its box.
+
 ## Under the hood
 
 - The runtime turns each render into a tree of nodes `{k, t, p, e, c}` — key,
@@ -1447,7 +1814,14 @@ pixel-exact one.
   in the xbin repository under `native/`.
 - A widget is the same kind of tree with `"target": "widget"` on its
   messages, sent only to an app whose `caps` list the `widget` feature; the
-  app's events for it name that target.
+  app's events for it name that target. A card (D350) is the widget's tree
+  for an app that also lists `cards`, with its box in `caps.card`.
+- The kit's rules are plain modules both sides hold to: `/vendor/xb/actions.js`
+  (what an action runs and what it refuses), `/vendor/xb/store-memory.js`
+  (the store's limits), `/vendor/xb/kit-format.js` (relative times,
+  initials, meters, steppers, sliders, the card's box) — the app's Swift
+  answers the same vectors (`native/spec/*-vectors.json` in the xbin
+  repository).
 - `/vendor/xb-native.js` also exports `createRuntime` (an independent runtime
   for tests), `attach` and `applyOps` (preview hosts), `boot` and `VOCAB`.
   `boot(entry, {screen})` boots a card entry first when the app injected

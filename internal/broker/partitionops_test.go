@@ -389,9 +389,15 @@ func TestPartitionPeopleHooks(t *testing.T) {
 		t.Errorf("zed's partition isn't orphaned: %+v", rows)
 	}
 	b.Users.Delete("carol")
+	if err := os.MkdirAll(filepath.Join(root, "data", "agent-trace", "carol", "apps_x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	b.PartitionPersonDeleted("carol", "")
 	if !opsExists(filepath.Join(root, "homes/carol")) {
 		t.Error("a person who held no partitions had their home moved")
+	}
+	if opsExists(filepath.Join(root, "data", "agent-trace", "carol")) { // D354: sealed for an account that is gone
+		t.Error("a deleted person's kept model requests stayed")
 	}
 	// a partition holder whose home was migrated into an encrypted volume:
 	// homes/<id> is its kept original and stays where it is (D256); the

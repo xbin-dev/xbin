@@ -82,13 +82,25 @@ var runChecks = []check{
 			t.Fatalf("a timeout: %+v", r)
 		}
 		// TERM is ignored: KILL after the grace, the whole group — a child too
-		r = a.Run(sb.ID, map[string]any{"cmd": "trap '' TERM; sleep 30 & echo $! > " + wd + "/child; wait", "timeoutMs": 200})
-		if !r.TimedOut || r.Signal != "KILL" || r.Ms < 200+(grace*3/4).Milliseconds() {
-			t.Fatalf("TERM ignored (grace %s): %+v", grace, r)
+		// (the trap must be in place before the timeout's TERM: setUp)
+		ms := setUp(t, "the shell's trap and its child", func(ms int) string {
+			r = a.Run(sb.ID, map[string]any{"cmd": "trap '' TERM; sleep 30 & echo $! > " + wd + "/child; echo " + setUpWord + "; wait", "timeoutMs": ms})
+			return outText(r)
+		})
+		if !r.TimedOut || r.Signal != "KILL" || r.Ms < int64(ms)+(grace*3/4).Milliseconds() {
+			t.Fatalf("TERM ignored (timeout %d ms, grace %s): %+v", ms, grace, r)
 		}
 		eventually(t, 3*time.Second, "the child that ignored TERM is killed", func() bool { return a.Gone(sb.ID, wd+"/child") })
-		// a member that outlives its leader (and ignores TERM) is still killed
-		r = a.Run(sb.ID, map[string]any{"cmd": "(trap '' TERM; exec sleep 30) >/dev/null 2>&1 & echo $! > " + wd + "/orphan; sleep 30", "timeoutMs": 200})
+		// a member that outlives its leader (and ignores TERM) is still killed:
+		// the member says when its trap is in place, the leader when it wrote
+		// the member's pid — both before the timeout
+		setUp(t, "the detached member's trap and its pid file", func(ms int) string {
+			r = a.Run(sb.ID, map[string]any{"cmd": "(trap '' TERM; echo member-" + setUpWord + "; exec sleep 30 >/dev/null 2>&1) & echo $! > " + wd + "/orphan; echo " + setUpWord + "; sleep 30", "timeoutMs": ms})
+			if out := outText(r); strings.Contains(out, "member-"+setUpWord) && strings.Contains(strings.ReplaceAll(out, "member-"+setUpWord, ""), setUpWord) {
+				return out
+			}
+			return ""
+		})
 		if !r.TimedOut {
 			t.Fatalf("timedOut: %+v", r)
 		}
@@ -270,12 +282,60 @@ var execChecks = []check{
 		if _, c := a.Drain(id, y.ID); c.State != "killed" || c.Signal != "TERM" {
 			t.Fatalf("an exec's timeout: %+v", c)
 		}
-		// and KILL after the grace when TERM is ignored
-		z := a.Exec(id, map[string]any{"cmd": "trap '' TERM; sleep 30", "timeoutMs": 200})
-		if _, c := a.Drain(id, z.ID); c.State != "killed" || c.Signal != "KILL" {
+		// and KILL after the grace when TERM is ignored (its trap in place
+		// before the timeout's TERM: setUp)
+		var c Chunk
+		setUp(t, "the exec's trap", func(ms int) string {
+			z := a.Exec(id, map[string]any{"cmd": "trap '' TERM; echo " + setUpWord + "; sleep 30", "timeoutMs": ms})
+			var out string
+			out, c = a.Drain(id, z.ID)
+			return out
+		})
+		if c.State != "killed" || c.Signal != "KILL" {
 			t.Fatalf("an exec's timeout, TERM ignored: %+v", c)
 		}
 	}},
+}
+
+// setUpWord is what a timeout case's command prints once it is set up: its
+// trap in place, its pid file written.
+const setUpWord = "xb-set-up"
+
+// setUpTimeouts are the timeouts such a case is run with, shortest first.
+var setUpTimeouts = []int{200, 800, 3200, 12800}
+
+// setUp runs a case whose command must set itself up BEFORE its timeout's
+// TERM arrives — install a trap, write a pid file — and returns the timeout
+// it was set up within. A timeout counts from the command's start, and a
+// shell on a loaded host can need longer than a short one to reach its
+// first statement: the TERM then ends it as it ends any process, which
+// says nothing of the grace and the KILL the case is about (it read as "the
+// manager sent TERM and never KILL"). So run(ms) starts the command with a
+// timeout of ms and returns what it printed; the case's own assertions are
+// made of the first run that printed setUpWord — a manager that is wrong
+// fails there, whatever the timeout — and a host that cannot start a shell
+// within the longest fails the case for that reason, by name.
+func setUp(t *testing.T, what string, run func(ms int) string) int {
+	t.Helper()
+	for _, ms := range setUpTimeouts {
+		if strings.Contains(run(ms), setUpWord) {
+			return ms
+		}
+	}
+	t.Fatalf("%s was not in place within %d ms of the command's start: this host starts a shell too slowly for a timeout case", what, setUpTimeouts[len(setUpTimeouts)-1])
+	return 0
+}
+
+// outText is what a run printed, whichever way its streams were asked for.
+func outText(r RunResult) string {
+	var b strings.Builder
+	for _, o := range []*Output{r.Stdout, r.Output} {
+		if o != nil {
+			b.WriteString(o.Head)
+			b.WriteString(o.Tail)
+		}
+	}
+	return b.String()
 }
 
 // chunkHead is a chunk without its data, for a failure message.

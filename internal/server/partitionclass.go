@@ -386,6 +386,12 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /builtins/import":  GlobalOnlyRefused,
 	"POST /builtins/update":  GlobalOnlyRefused,
 	"POST /lifecycle":        GlobalOnlyRefused,
+	// deleting a tile (D351): a person's own act, never a tile's credential
+	"GET /tiles/delete-preview":        GlobalOnlyRefused,
+	"POST /tiles/delete":               GlobalOnlyRefused,
+	"GET /tiles/deleted":               GlobalOnlyRefused,
+	"GET /tiles/deleted/{id}":          GlobalOnlyRefused,
+	"POST /tiles/deleted/{id}/restore": GlobalOnlyRefused,
 
 	// ---- grants, bindings, ownership and access ----
 	"GET /grants":                   PartitionNeutral,
@@ -555,6 +561,7 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /agents/connection":                   PartitionNeutral, // ?session=: a holder page's one read, from its frame in its person's partition; the handler refuses every other tile credential
 	"GET /agent/prefs":                         PersonOnly,
 	"PUT /agent/prefs":                         PersonOnly,
+	"DELETE /agent/requests":                   PersonOnly,
 	"GET /agent/signins":                       PersonOnly, // a person's saved coding-agent sign-ins (D230)
 	"POST /agent/signins":                      PersonOnly, // a person's saved coding-agent sign-ins (D230)
 	"PUT /agent/signins/{id}":                  PersonOnly, // a person's saved coding-agent sign-ins (D230)
@@ -724,6 +731,7 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /delegate/workspace":                 GlobalOnlyRefused,
 	"PUT /delegate/workspace":                 GlobalOnlyRefused,
 	"POST /delegate/page/dismiss":             PartitionNeutral,
+	"POST /notifications/page/dismiss":        PartitionNeutral,
 	"POST /delegate/web/fetch":                PartitionNeutral,
 	"POST /delegate/mcp/call":                 PartitionNeutral,
 	"GET /delegate/mcp/servers":               PartitionNeutral,

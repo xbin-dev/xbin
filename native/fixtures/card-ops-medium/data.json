@@ -1,0 +1,31 @@
+{
+  "about": "the service health card of card-ops at full width and 3 rows (D350): its three stats in a grid and the buttons",
+  "self": "apps/checkout",
+  "card": "4x3",
+  "routes": {
+    "GET /api/apps/checkout/health": {
+      "json": {
+        "service": "checkout-api",
+        "version": "v2.14.0",
+        "region": "eu-west-1",
+        "canary": true,
+        "requests": "1.2k",
+        "reqDelta": "+8%",
+        "p95": 182,
+        "p95Delta": "+24 ms",
+        "errors": 0.004,
+        "errDelta": "±0.0",
+        "cpu": 0.62,
+        "disk": 71,
+        "diskMax": 100,
+        "onCall": "Maya Okafor",
+        "onCallSince": "2026-09-21T11:03:20Z",
+        "statusUrl": "https://status.example.com/checkout",
+        "reqTrend": "up",
+        "reqTone": "ok",
+        "p95Trend": "up",
+        "p95Tone": "warn"
+      }
+    }
+  }
+}

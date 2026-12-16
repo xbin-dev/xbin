@@ -160,8 +160,8 @@ between them only grows:
 |---|---|
 | the vocabulary (`/vendor/xb/vocab.js`) | primitives, props, events and their payloads, child rules, token sets and values, icon names, feature flags — never removed or re-meant. A new prop raises its primitive's `rev` and carries `since`; a new primitive starts at rev 1; a new value an app must support to draw names a feature flag |
 | `/vendor/xb-native.js` | its exports and what they do: `html`, `render`, `repeat`, `nothing`, the template syntax and bindings, how keys derive from template positions, `native`, `createRuntime`, `attach`, `applyOps`, `boot`, `VOCAB` |
-| `xbin.native` | `caps`, `supports`, `meta`, `copy`, `share`, `open`, `state`, `saveState` |
-| the tree and the bridge | nodes `{k, t, p, e, c}`; the `mount` and `patch` messages and their ops; the `meta`, `call`, `state`, `error` and `diag` messages; the app's calls into the runtime (`event`, `visibility`, `resolve`, `frame`, `remount`); the injected `caps` and `state`. Receivers ignore fields and messages they do not know |
+| `xbin.native` | `caps`, `supports`, `meta`, `copy`, `share`, `open`, `state`, `saveState`; since D350 also `card`, `ready`, `cardState`, `store`, `on('card' / 'changed' / 'refresh')`, `meta`'s `live` |
+| the tree and the bridge | nodes `{k, t, p, e, c}`; the `mount` and `patch` messages and their ops; the `meta`, `call`, `state`, `error` and `diag` messages; the app's calls into the runtime (`event`, `visibility`, `resolve`, `frame`, `remount`); the injected `caps` and `state`. Receivers ignore fields and messages they do not know. Since D350 also the `ready` and `cardState` messages, the `store` call, the calls `card`, `changed`, `refresh`, the caps' `cards`, `store`, `changed` and `card`, and the wire of an `action` (native/spec/tree.md §14–§17) |
 | xbind's side | the runtime document `/c/<tile>/?native=1` (and `&preview=1`), `native: {entry}` in `/api/xbin/components`, `native: {runtime: 1}` in `/api/xbin/whoami`, the manifest's `"native"` key and the `native.js` convention; since D348/D349 also `boot()`'s second argument `{screen}`, `xbn.open()`, the `"mobile"` key, packs (`?native=pack`, `?h=`, `/native/packs`, `X-XBin-Native-Pack`, the manifest's fields), `tile-changed` |
 
 - **New xbind, older app.** The runtime checks each render against the
@@ -179,6 +179,15 @@ between them only grows:
   `preview-host.js`, `fixture.html`) follows the app's look for previews and
   tests; its internals and its pictures change freely (its URLs stay served,
   rule 3).
+
+- **The control kit (D350).** Additive throughout: new primitives at rev 1,
+  `action` and button `style`/`size` behind raised revisions, chart kinds
+  behind feature flags, the card vocabulary behind the wire feature
+  `cards`. A widget an app before D350 draws keeps the vocabulary it had:
+  an old primitive outside its list is dropped as before, and only a kit
+  primitive it doesn't know is reported unsupported (that app shows its
+  standard card). A tile with `widget()` and a single `native.js` is
+  untouched.
 
 ## Mobile screens, packs and the changed signal (D348, D349)
 
@@ -235,6 +244,41 @@ between them only grows:
   `/tile-changed` are 404s: an app falls back to fetching files by URL and
   `xbin.TileChanged` returns the 404 as an error (call it best-effort).
   Nothing is written that a downgrade must undo.
+
+**The web editor (D348, its P4).** Every write it makes keeps the rules
+above — each one a check over its output, beside the frozen v0.3.79 shell,
+in `hack/mobile-screens.test.mjs`:
+
+- **Old shells** see nothing new: an edited mobile screen stays parked,
+  per-screen, with its tiles' canvas places rewritten two to a row in card
+  order (so the current app lists its cards in that order); `/xbin/mobile`,
+  xbind's page, is the editor for a shell without the sidebar's Mobile
+  screens group, and loads nothing of the shell. An org mobile screen's
+  draft lives in a prefs key of its own, `mobileDrafts`, which no shell
+  before it reads — never in the layout's `drafts.org`, which a shell would
+  fork into a web screen. A screen's emoji on a web screen is a per-screen
+  field (`icon`), kept by an old shell and shown nowhere there.
+- **The scaffold's new files are siblings** (rule 4): `shell/shell-mobile.js`
+  and `shell/mobile-order.js`, imported relatively by `bx-shell.js`,
+  `bx-side.js` and `shell-tabs.js`, which keep their names and exports.
+  The editor is xbind's (`/vendor/bx-mobile-screen.js` and what it loads),
+  imported when a mobile screen is first opened. The shell's group fold
+  state is `side.mobileFolded`, inside `side`, which every shell keeps.
+- **A current shell on an older xbind** (a downgrade) finds no
+  `/vendor/bx-mobile-screen.js`: the group still lists the mobile screens
+  (they are in the layout), and opening one says the editor needs a newer
+  xbind; nothing is written.
+- **Additive wire.** New: the page `GET /xbin/mobile` (rule 2); the modules
+  under `/vendor/` (rule 3); the preview's `&card=` and `&width=`, which an
+  older runtime document ignores; the prefs key `mobileDrafts`; one browser
+  key, `localStorage['xbin-mobile-width']` (the editor's Phone or iPad). A
+  menu whose first line is a find box (`<bx-menu>`, the editor's Add tiles)
+  opens with the keys in it, as its flyouts always did.
+- **Origins mode:** a browser opening a tile's runtime document
+  (`/c/<tile>/?native=1`, a preview) on the workspace origin is now sent to
+  the tile's own origin, as its `index.html` always was — before, it was
+  served on the workspace origin, where its modules couldn't load. The
+  app and `bx` (a header credential) are served in place, as before.
 
 ## The app tunnel and device limits (D204)
 
@@ -1078,6 +1122,36 @@ proposal. A workspace that does neither behaves as before.
   says why; it is read again at each start, and an admin's change of the
   agents policy writes it anew.
 
+## Agent sessions' model requests, kept for Diagnose context (D354)
+
+The LLM connector keeping, with each agent session, what its coding agent
+sent its model ([llm.md](/docs/llm.md#what-is-kept-of-an-agent-sessions-calls)).
+On by default; a session that keeps nothing behaves exactly as before, and
+no call is sent, held or answered otherwise with it on (the bytes the
+upstream and the client get are the same: tested).
+
+- **Additive wire.** The key grant's `session`; the connector's switch
+  `sessions.keep` (`GET/PUT /llm/config`, `GET /llm`, the host file's
+  `sessions.keep`, `bx llm sessions keep=`); the preference key
+  `keepRequests` (`GET/PUT /agent/prefs`); `DELETE /agent/requests`; the
+  trace protocol's refusal code `unavailable` (503). Old clients ignore
+  them; an agent session's connector notice gains a sentence.
+- **On disk.** New files only, beside nothing an older xbind reads:
+  `data/agent-trace/`, laid out as `data/agent-history/` is, one
+  `<session id>.trace` per session that kept something — sealed, mode
+  0600 in 0700 directories. Nothing that exists is rewritten: the history
+  files, the usage counters and the preferences are as they were.
+- **A downgrade.** An xbind before D354 never opens `data/agent-trace/`:
+  it keeps nothing new and leaves what was kept as it is — sealed — and its
+  own pruning and deletion of history entries don't reach it, so an entry
+  deleted meanwhile leaves its capture behind until the person deletes
+  what is kept (Settings, You, Coding agents) or their account goes.
+  Upgraded again, what was kept reads as before. It keeps a person's
+  `keepRequests` preference and the connector's `sessions.keep` as they
+  are, ignoring them. Nothing walks `data/agent-trace/` at a boot, a save
+  or an upgrade: a session's file is opened when the session starts or a
+  reader is admitted to it.
+
 ## The notification inbox (D347)
 
 Every notification a person gets is now also a row in their inbox, which
@@ -1090,7 +1164,25 @@ What existing senders and apps see:
   limits and the same answers, which only gain `id` and `level` (and
   `limited` past the tile's row budget, which lowers the row, never the
   push). `xbin.NotifyUserWith` sends today's bytes when the new fields are
-  empty. The agent template's notifications are rows at `normal`.
+  empty. The agent template's notifications carry their levels (what waits
+  for a person is `important`; "every task is finished" is `quiet` and no
+  longer pushed) and its models can notify their person with `notify_user`
+  (agent template API.md §Telling a person); its `xbin_call` no longer
+  reaches `POST /notify` or `POST /tile-report`.
+- **Scheduled jobs (D346) say when they notify.** A job's `notify` is
+  `always` (every run's end, as every job did) or `failures` (a failed,
+  stopped or waiting run, and what its agent tells its person with the
+  door's `notify_user`). **A job that exists keeps `always`** (its file
+  names none); a new one is `failures` unless its maker chooses. A run's
+  prompt ends with a line saying which applies. An xbind before this
+  ignores the field — every run notifies — and its next write of that job
+  drops it, so after an upgrade again the job is `always`: louder, never
+  silent.
+- **Tile agent sessions** are offered one more door tool, `notify_user`
+  ([agent-tools.md](/docs/agent-tools.md#notify_user)): its rows are the
+  tile's (`sender: tile`, kind `tile.notify`) and link the session
+  (`agent/<session>`); an old app opens that link as it opens an agent
+  session's notification.
 - **A muted tile** is a tile capped quiet: its notifications are kept in
   the person's inbox, quiet, and still never pushed (they were dropped);
   being stored, they count against the tile's 120-an-hour call limit
@@ -1100,13 +1192,63 @@ What existing senders and apps see:
   ends, scheduled jobs, partition and account notices, the workspace
   agent's — go out as before; each is also a row.
 - **An old app** ignores the payload's new fields (`id`, `level`, `group`,
-  `badge`) and taps open the same links. It gets no new kind of push.
-- **An old shell** has no inbox view; the routes are there for the next
-  one. The event type `notifications` is new; clients ignore what they
-  don't know.
+  `badge`) and taps open the same links. It gets no new kind of push: the
+  clearing push `inbox.clear` goes only to a registration that lists the
+  kind `inbox`, which an old app never did (nor does one that lists no
+  kinds).
+- **The iOS app with the inbox** uses it only where `inbox/1` is listed:
+  there it also registers the push kind `inbox` — under which xbind sends
+  `inbox.clear`, a background push naming the rows handled elsewhere —
+  reads the rows, marks an opened one read, and takes off the phone what
+  was handled elsewhere. Against an older xbind it registers, draws,
+  badges and opens exactly as before, and its sweep alone takes handled
+  rows off the phone (an older xbind accepts the kind and sends nothing).
+- **An older relay** (one whose `GET /v1/workspace` lists no `background`)
+  gets no `inbox.clear`, as it gets no `agent.clear`: the app's sweep does
+  the work.
+- **An old shell** (rule 4: the scaffold isn't rewritten at boot) has no
+  chip: the inbox is on `/xbin/inbox`, xbind's own page, which needs no
+  scaffold — the list, its filters, History and Restore, a row opening
+  its place in the workspace by link (`/?tile=…&at=…`, `&session=…`,
+  `&job=…`, `/xbin/agent?request=…`, `/xbin/agent#c=…`). Its person
+  learns of the page through one alert, as the workspace agent's page was
+  introduced (D232): `GET /alerts` carries kind `inbox-page` for them —
+  their own session, the shell they drive — while an important row is
+  unread or a row waits for them, its words naming `/xbin/inbox`, its
+  `dismiss` `/notifications/page/dismiss`. Every shell back to before the
+  baseline shows an alert's text and posts its `dismiss` route, so an old
+  shell shows it with the code it has; Dismiss ends it for that person for
+  good, and so does opening `/xbin/inbox` (the page posts the same route).
+  xbind can't tell a shell with the chip from one without — a workspace's
+  shell is its own copy — so a current shell leaves alerts of this kind
+  out (`shell/shell-inbox.js` `shownAlert`). The event type
+  `notifications` is new; clients ignore what they don't know. A shell
+  with the settings window (D341) gets xbind's Notifications rows in its
+  Notifications section, above its own Dismissed row (the window joins
+  the two: `joins` in `/vendor/settings-registry.js`); one without the
+  window keeps its small menu as it was.
+- **The scaffold's new file is a sibling**: `shell/shell-inbox.js`,
+  imported relatively by `bx-shell.js`, which keeps its name. Everything
+  it shows is xbind's (`/vendor/bx-inbox.js` and what it loads: the panel,
+  the popups, the chip's look), loaded when the shell starts. Tiles'
+  toasts (`xbin.notify`) are the shell's own, as before, and separate.
+- **A current shell on an older xbind** (a downgrade): the import of
+  `/vendor/bx-inbox.js` fails and the shell draws no chip; where the
+  module is there but the inbox isn't this person's to read — the routes
+  answer 404 (no inbox), 403 (a view of someone else) or 503 (a store
+  that couldn't open) — no chip either. The rest of the top bar is as it
+  was.
+- **The web reads what it shows.** The Agent tab with a session's
+  transcript on screen, the workspace agent's dock open, a tile's
+  Scheduled tab and `/xbin/partitions` mark the rows of what they show
+  read (`POST /notifications/read`, the person's own session): a page
+  tells xbind, which can't know what a tab shows. Two new browser keys:
+  `localStorage['xbin-inbox-filter']` (the panel's filter) and
+  `['xbin-inbox-closed']` (the popups closed in this browser).
 - **Additive wire.** New routes `/notifications…` and `/notify/resolve`,
-  the `notifications` event, `inbox/1` in `GET /devices/push` and `GET
-  /whoami` `features`, and the SDK's `NotifyUserResult`,
+  the page `GET /xbin/inbox` (rule 2) and its modules under `/vendor/`
+  (rule 3), the `notifications` event, `inbox/1` in `GET /devices/push`
+  and `GET /whoami` `features`, and the SDK's `NotifyUserResult`,
   `ResolveNotification` and `UserNotification`'s new fields (an older xbind
   ignores them; a resolve against one wraps
   `ErrNotificationsUnsupported`).
@@ -1119,6 +1261,113 @@ What existing senders and apps see:
   them, because every cap change is written there too. A tile muted or
   unmuted on the older xbind is taken over at the person's next touch after
   the upgrade. What was notified while downgraded has no row.
+
+## Hidden agent notices
+
+- **Additive wire.** A `notice` event gains `info: true` where xbin
+  writes a line that is information alone
+  ([protocol/agents.md](/docs/protocol/agents.md) → `notice`); a client
+  that doesn't know it shows the line as before. The person's `dismissed`
+  pref gains a kind, `notices` (the line's words → when), in the shell's
+  bucket ([elements.md](/docs/elements.md) `<bx-grants>` → Dismiss).
+- **Old transcripts.** Lines logged before the mark — a past session's,
+  a resumed one's replay — carry no `info` and are never hidden, nor
+  offered the ×: they show as they did.
+- **An older shell** (its own copy of `shell/shell-alerts.js`) counts the
+  new kind in its settings window's Dismissed and brings it back with
+  Show dismissed: both go over `/vendor/bx-dismiss.js`'s `KINDS`, which
+  holds it; its count chip names the kind `notices`. A current shell
+  imports nothing new from xbind's modules, so it runs on an older xbind
+  too (which neither offers nor counts the kind).
+- **Downgrading:** an older xbind's pages keep the `notices` key as they
+  read and write the pref (they keep a kind they don't know), and draw
+  every line.
+
+## Switched-off tiles leave the shell (D351)
+
+- **What an upgrade does to an existing workspace:** nothing on disk. No
+  tile's state changes, nothing is moved, no screen is rewritten.
+- **A tile that is `disabled` today leaves the shell** once the workspace
+  runs this release's shell (a new workspace at once; an existing one after
+  `bx builtin update`, which offers it): it is out of the sidebar (behind
+  *show hidden*, with `hidden` ones), out of *Open tile*, and no screen
+  draws its card. Each screen keeps its place, so enabling it brings the
+  card back where it was. It waits in the admin console (Runtime →
+  components, **enable**), where a workspace admin switches it on again;
+  its managers can from its tile menu (*show hidden*) or with `bx enable`.
+  A `hidden` tile, which only left the sidebar before, now also leaves
+  every screen. The shell's tile menu and popover offer **Disable** alone
+  (Hide is not offered any more: Disable now does what it did, and more);
+  `hidden` stays a state of the wire, of `bx hide` and of the admin console.
+- **Unchanged:** a disabled tile's terminals and agent sessions keep
+  working (nothing ends them), its API answers 409 as before, and the
+  routes, `bx enable|disable|hide|unhide` and the admin console are as they
+  were.
+- **Narrowed, in every shell, old ones and the app included:** a document
+  of a `disabled` or `hidden` tile loaded as a page or a frame is xbind's
+  own page saying it is switched off and who switches it on (409,
+  `X-XBin-Lifecycle`), where it was the tile's page, whose API calls all
+  answered 409. An older shell that still draws the card shows that page in
+  it. The tile's other files and its HTML read as a file are served as
+  before; the workspace chrome, the essential tiles under `tiles/` and the
+  system components never get the page.
+- **Downgrading:** an older xbind serves the tile's own page again, and an
+  older shell draws the card again; nothing was written that it would read.
+
+## Deleting a tile (D351)
+
+- **What an upgrade does to an existing workspace:** nothing. Nothing is
+  deleted, moved or rewritten until a tile manager deletes a tile.
+- **Additive:** the routes `GET /tiles/delete-preview`, `POST
+  /tiles/delete`, `GET /tiles/deleted`, `GET /tiles/deleted/{id}`, `POST
+  /tiles/deleted/{id}/restore`; the admin-only event `deleted-tiles`;
+  `/alerts` kind `tile-delete`; `hidden` in `GET /backups` (only when a
+  version is left out). `xbin.json` and `users.json` gain no key: a delete
+  only removes the deleted tile's own rows from them, so an older xbind's
+  rewrite of either loses nothing.
+- **The holding area** `data/deleted/` (and `.xbin/deleted/` when `.xbin`
+  is on another filesystem) is xbind's own: under `data/`, which no
+  sandbox sees and no periodic walk reads, one directory per deleted tile
+  with its record and its stores at their workspace-relative paths, and
+  `data/deleted/log.jsonl`, a line per delete, rollback and restore.
+  Nothing in it is removed by this release (the wipe is a later one's).
+- **Answers that change, and only for a deleted tile's path:** `POST
+  /restore` of a path whose tile was deleted, with no tile there since, is
+  409 naming the record (it was a restore from the archiver); `GET
+  /backups?component=` leaves out the versions sealed under a key the
+  record holds. A new tile at the path starts with nothing of the deleted
+  one — no kv bucket, vault, data, deployment or terminal state, agent
+  history, job, lifecycle row or backup key — where a tile made at a
+  removed tile's path used to inherit some of them.
+- **Downgrading:** an older xbind never reads `data/deleted/`: the held
+  tile is no tile there, nothing of it is at any path it reads, its backup
+  keys are held too (so it can't reuse them for a new tile at the path),
+  and it changes nothing in the area (`test/downgrade_tiledelete_test.go`
+  boots the previous release on a workspace holding a tile). It may make a
+  new tile at the path; this xbind then refuses that record's restore until
+  the path is free again.
+
+## Diagnose context (D355)
+
+- **Chat kit revision 8** is additive: the kit draws Diagnose, Inspect
+  request and Why? only for a host that sets `ChatCtx.diagnose`. An agent
+  template instance from before it (and any tile's chat) sets none and
+  draws exactly as before; Copy as Markdown stays its row's first button.
+- **An instance from before the debugger** has no entry anywhere and no
+  `debug/`: nothing changes for it until its template update is merged.
+  An instance with the update shows its entries only where this xbind
+  serves the debugger kit it needs (`/vendor/trace/rev.js` `TRACE` ≥ its
+  `NEEDS.trace`) and its `debug/` is there; on an older xbind a deep link
+  to its debugger says which xbind it needs. Its backend without trace
+  routes (a plain 404 on `…/trace/head`) is said as "update the template".
+- **Shells:** nothing of it is scaffold code. The tile window's tab menu,
+  the launcher's and the jobs' entries and the overlay are xbind's own
+  modules; `xbin.window`'s `spec.hash` is carried by `<bx-frame>` (an older
+  shell passes the `#` through in the path it frames, as it always did).
+- **The workspace agent's page** gains `xbin:agent-trace` and a `run` in
+  `xbin:agent-waits`; an older dock ignores both (it reads only the fields
+  it knows), and an older page sends neither: the dock's ⋯ then has no
+  Diagnose context.
 
 ## What this does *not* promise
 

@@ -40,6 +40,9 @@ type Payload struct {
 	Level string        `json:"level,omitempty"` // quiet | normal | important
 	Group *PayloadGroup `json:"group,omitempty"` // the place inside the source: the phone's thread
 	Badge *int          `json:"badge,omitempty"` // the person's inbox count in this workspace (counts.badge)
+	// Inbox is an inbox.clear's own data (inboxclear.go): the rows handled
+	// elsewhere.
+	Inbox *PayloadInbox `json:"inbox,omitempty"`
 }
 
 // PayloadGroup is a row's group as the payload carries it.

@@ -508,7 +508,7 @@ func (s *Session) sayEncHome(m *Manager, o openOpts) {
 		line = "Your home is new, and it is not encrypted yet: " + e.says + ". More: " + encHomeDocs
 	}
 	if s.kind == KindAgent {
-		s.logEvent(m, agent.New(EvNotice, noticeData{Text: line}))
+		s.logEvent(m, agent.New(EvNotice, noticeData{Text: line, Info: e.encrypted})) // (one that isn't encrypted is a warning: never hidden)
 		return
 	}
 	s.hub.Output([]byte(greyLine("[xbin] " + line)))

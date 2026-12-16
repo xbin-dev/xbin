@@ -82,9 +82,14 @@ type e2eRun struct {
 }
 
 type e2eJob struct {
-	ID, Tile, Name, State, Every, Next, By, OffWhy string
-	Running                                        *e2eRun
-	Runs                                           []e2eRun
+	ID, Tile, Name, State, Every, Next, By, OffWhy, Notify string
+	Running                                                *e2eRun
+	Runs                                                   []e2eRun
+}
+
+// e2eRow is a row of the person's notification inbox (D347).
+type e2eRow struct {
+	ID, Sender, Tile, Ref, Kind, Title, Body, Link, Level, State string
 }
 
 func TestAgentJobsEndToEnd(t *testing.T) {
@@ -149,8 +154,8 @@ func TestAgentJobsEndToEnd(t *testing.T) {
 	}
 
 	// ---- a job a person switched on runs at its time, nobody connected ----
-	j := create(map[string]any{"name": "Hello", "cadence": "@every 5s", "prompt": "hello from the schedule"})
-	if j.State != "on" || j.Every != "every 5 seconds" || j.Next == "" {
+	j := create(map[string]any{"name": "Hello", "cadence": "@every 5s", "prompt": "hello from the schedule", "notify": "always"})
+	if j.State != "on" || j.Every != "every 5 seconds" || j.Next == "" || j.Notify != "always" {
 		t.Fatalf("created: %+v", j)
 	}
 	run := ended(j.ID, 1, 2*time.Minute)
@@ -193,9 +198,54 @@ func TestAgentJobsEndToEnd(t *testing.T) {
 
 	// ---- a run that fails (Run now) ----
 	f := create(map[string]any{"name": "Fails", "cadence": "@daily", "prompt": "rpcerr"})
+	if f.Notify != "failures" {
+		t.Fatalf("a new job's notify: %+v", f)
+	}
 	d.Must(t, "POST", "/api/xbin/agent/jobs/"+f.ID+"/run", nil, 200, alice)
 	if r := ended(f.ID, 1, 2*time.Minute); r.Outcome != "failed" || !strings.Contains(r.Reason, "request budget") || r.Trigger != "now" {
 		t.Fatalf("a failing run: %+v", r)
+	}
+	// D347: on "failures" (a new job's default) a failed run writes its row in alice's inbox, under the job
+	inboxRows := func(query string) []e2eRow {
+		t.Helper()
+		var o struct{ Items []e2eRow }
+		d.Must(t, "GET", "/api/xbin/notifications?view=all&"+query, nil, 200, alice).Decode(t, &o)
+		return o.Items
+	}
+	xbindtest.Eventually(t, 30*time.Second, "the failed run's row", func() (bool, string) {
+		rows := inboxRows("group=agent-jobs/" + f.ID)
+		return len(rows) == 1 && rows[0].Title == "Scheduled job failed — jobs" && rows[0].Sender == "xbin", fmt.Sprintf("%+v", rows)
+	})
+
+	// ---- D347: a run that finishes quietly tells nobody; one whose agent calls notify_user writes its row ----
+	quiet := create(map[string]any{"name": "Quiet", "cadence": "@daily", "prompt": "nothing to report here"})
+	d.Must(t, "POST", "/api/xbin/agent/jobs/"+quiet.ID+"/run", nil, 200, alice)
+	if r := ended(quiet.ID, 1, 2*time.Minute); r.Outcome != "finished" || !strings.Contains(r.Summary, "echo: nothing to report here") {
+		t.Fatalf("a quiet run: %+v", r)
+	}
+	tells := create(map[string]any{"name": "Tells", "cadence": "@daily",
+		"prompt": `mcp notify_user {"title":"ACME is below 100","body":"It trades at 99.","level":"important","key":"acme"}`})
+	d.Must(t, "POST", "/api/xbin/agent/jobs/"+tells.ID+"/run", nil, 200, alice)
+	told := ended(tells.ID, 1, 2*time.Minute)
+	if told.Outcome != "finished" || !strings.Contains(told.Summary, "Sent to alice as important.") {
+		t.Fatalf("a run that told its person: %+v", told)
+	}
+	var mine []e2eRow
+	xbindtest.Eventually(t, 30*time.Second, "the agent's own row", func() (bool, string) {
+		mine = inboxRows("group=agent/" + told.Session)
+		return len(mine) == 1, fmt.Sprintf("%+v", mine)
+	})
+	if r := mine[0]; r.Sender != "tile" || r.Tile != tile || r.Kind != "tile.notify" || r.Level != "important" || r.Link != "agent/"+told.Session ||
+		r.Title != "ACME is below 100" || r.Ref != "job:"+tells.ID+":acme" {
+		t.Fatalf("the agent's row: %+v", r)
+	}
+	if rows := append(inboxRows("group=agent-jobs/"+quiet.ID), inboxRows("group=agent-jobs/"+tells.ID)...); len(rows) != 0 {
+		t.Fatalf("a run that finished wrote the job's own row: %+v", rows)
+	}
+	for _, p := range relay.payloads(t, devKey) {
+		if strings.HasPrefix(p.Body, "Quiet:") || strings.HasPrefix(p.Body, "Tells:") {
+			t.Fatalf("a finished run on failures pushed its end: %+v", p)
+		}
 	}
 
 	// ---- a run that asks, and is answered ----

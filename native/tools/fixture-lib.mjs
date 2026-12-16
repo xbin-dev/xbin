@@ -4,6 +4,7 @@
 // diff between two trees.
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { cardBox } from '../../web/xb/kit-format.js';
 
 export const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
 export const FIXTURES = join(ROOT, 'native/fixtures');
@@ -18,8 +19,13 @@ const own = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
 // data.json keys: what the runner (hack/xbn/node.mjs) takes, plus the
 // fixture's own. Anything else is a typo and an error.
 const RUN_KEYS = ['self', 'now', 'tz', 'locale', 'iface', 'routes', 'calls', 'dialog', 'hash'];
-const OWN_KEYS = ['about', 'caps', 'state', 'widget', 'agent', 'interactions', 'allowDiagnostics', 'expectUnsupported'];
-const STEP_KEYS = ['after', 'k', 'select', 'type', 'payload', 'n', 'target', 'bus', 'visibility', 'resolve', 'widgetSize', 'navigate', 'agent', 'note'];
+const OWN_KEYS = ['about', 'caps', 'state', 'widget', 'card', 'store', 'agent', 'interactions', 'allowDiagnostics', 'expectUnsupported', 'expectActions'];
+const STEP_KEYS = ['after', 'k', 'select', 'type', 'payload', 'n', 'target', 'bus', 'visibility', 'resolve', 'widgetSize', 'navigate', 'agent',
+  'changed', 'refresh', 'cardBox', 'note'];
+
+// A card fixture's box: a card of a mobile screen on a 390-point phone
+// (xb/kit-format.js cardBox — what the app tells the tile, tree.md §15).
+export const cardBoxOf = (spec) => cardBox(spec, 390);
 
 export function listFixtures(dir = FIXTURES) {
   if (!existsSync(dir)) return [];
@@ -54,7 +60,20 @@ export function toRun(entry, data, name = 'fixture') {
   // widget: "small" | "wide" — the fixture is the tile's WIDGET tree
   // (tree.md §13), rendered by an app that shows widgets at that size
   if (own(data, 'widget') && data.widget !== 'small' && data.widget !== 'wide') throw new Error(`${name}: data.json "widget" is "small" or "wide"`);
-  return { entry, data: run, steps: toSteps(data.interactions ?? [], name), caps: data.caps ?? undefined, state: data.state ?? null, widget: data.widget ?? false,
+  // card: "<span>x<rows>" — the fixture is the tile's CARD on a mobile screen
+  // (D350, tree.md §15): its widget tree, rendered by an app that shows the
+  // kit's cards, at that box on a phone
+  let card = null;
+  if (own(data, 'card')) {
+    if (own(data, 'widget')) throw new Error(`${name}: data.json has "card" or "widget", not both`);
+    card = cardBoxOf(data.card);
+    if (!card) throw new Error(`${name}: data.json "card" is "<span>x<rows>" (span 1–12, rows 1–8 or auto)`);
+  }
+  if (own(data, 'store') && data.store !== true && (typeof data.store !== 'object' || data.store === null || Array.isArray(data.store))) {
+    throw new Error(`${name}: data.json "store" is true or a seed object {key: value}`);
+  }
+  return { entry, data: run, steps: toSteps(data.interactions ?? [], name), caps: data.caps ?? undefined, state: data.state ?? null,
+    widget: data.widget ?? (card ? (card.span <= 2 ? 'small' : 'wide') : false), card, store: data.store ?? null,
     agent: data.agent === true }; // agent: the app shows the tile as the person's workspace agent (the wire feature, D233)
 }
 
@@ -75,7 +94,7 @@ export function toSteps(list, name = 'fixture') {
     const after = Number(it.after ?? 0);
     if (!Number.isFinite(after) || after < 0) throw new Error(`${at}.after must be a non-negative number of ms`);
     if (after > 0) steps.push({ wait: after });
-    const acts = ['k', 'select', 'bus', 'visibility', 'resolve', 'widgetSize', 'navigate', 'agent'].filter((k) => own(it, k));
+    const acts = ['k', 'select', 'bus', 'visibility', 'resolve', 'widgetSize', 'navigate', 'agent', 'changed', 'refresh', 'cardBox'].filter((k) => own(it, k));
     if (acts.includes('k') && acts.includes('select')) throw new Error(`${at}: give k or select, not both`);
     const kinds = acts.filter((k) => k !== 'select' || !acts.includes('k'));
     if (kinds.length > 1) throw new Error(`${at}: one action per interaction (got ${kinds.join(', ')})`);
@@ -102,6 +121,16 @@ export function toSteps(list, name = 'fixture') {
     } else if (own(it, 'navigate')) {
       if (typeof it.navigate !== 'string') throw new Error(`${at}.navigate is a fragment ("#c=42")`);
       steps.push({ navigate: it.navigate });
+    } else if (own(it, 'changed')) {
+      if (!it.changed || typeof it.changed !== 'object') throw new Error(`${at}.changed is {keys?: [...]} (tile-changed)`);
+      steps.push({ changed: it.changed });
+    } else if (own(it, 'refresh')) {
+      if (it.refresh !== 'pull' && it.refresh !== 'action') throw new Error(`${at}.refresh is "pull" or "action"`);
+      steps.push({ refresh: it.refresh });
+    } else if (own(it, 'cardBox')) {
+      const box = cardBoxOf(it.cardBox);
+      if (!box) throw new Error(`${at}.cardBox is "<span>x<rows>"`);
+      steps.push({ card: box });
     } else if (own(it, 'resolve')) {
       if (!Array.isArray(it.resolve)) throw new Error(`${at}.resolve is [callId, value]`);
       steps.push({ resolve: it.resolve });

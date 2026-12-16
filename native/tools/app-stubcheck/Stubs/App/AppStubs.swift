@@ -163,6 +163,13 @@ enum AppLock { static func unlock(reason: String) async -> Bool { true } }
     func updateBadge() {}
     func scheduleRefresh() {}
 }
+// the notification inbox on the phone (D347)
+@MainActor final class InboxNotifications {
+    static let shared = InboxNotifications()
+    func sweep(_ w: WorkspaceModel) async {}
+    func badge(_ w: WorkspaceModel) -> Int { 0 }
+    func probe() async -> String { "" }
+}
 @MainActor final class AgentLiveActivity {
     static let shared = AgentLiveActivity()
     func observe(_ w: WorkspaceModel) {}
@@ -189,23 +196,31 @@ struct TerminalKeyboardSettingsView: View {
     func forget(workspace id: String) {}
     func runtime(_ workspace: WorkspaceModel, _ tile: String) -> NativeTileRuntime? { nil }
     func widgets(_ workspace: WorkspaceModel) -> WidgetCache { WidgetCache() }
-    func show(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize) {}
+    func show(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox? = nil) {}
+    func refresh(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox) {}
+    func pullToRefresh(_ workspace: WorkspaceModel, tiles: [String]) {}
     func hide(_ workspace: WorkspaceModel, _ tile: String) {}
-    func resize(_ workspace: WorkspaceModel, _ tile: String, size: CardSize) {}
+    func resize(_ workspace: WorkspaceModel, _ tile: String, size: CardSize, box: NativeCardBox? = nil) {}
     func tileChanged(_ workspace: WorkspaceModel, _ tile: String, keys: [String]) {}
 }
 @MainActor final class WidgetCache {
     func snapshot(_ tile: String, size: CardSize) -> WidgetStore.Snapshot? { nil }
     func screen(_ tile: String, route: String) -> WidgetStore.Snapshot? { nil }
     func remove(_ tile: String) {}
+    func usesReady(_ tile: String) -> Bool { false }
 }
 
 // Tiles/NativeTile.swift (what TileCard reads of a live runtime)
 @MainActor final class NativeTileRuntime {
+    let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
     let widgetModel = XbinTreeModel(store: TreeStore())
     var widgetServices: XbinServices { XbinServices() }
     var lifecycle = NativeTileLifecycle()
+    var widgetCardState: NativeCardState?
+    var liveMark: String?
+    var widgetReady = false
     func retry() {}
+    func call(_ c: RuntimeCall) {}
 }
 
 // Tiles/PackHash.swift (CryptoKit's SHA-256; D349)

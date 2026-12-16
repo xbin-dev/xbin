@@ -17,6 +17,8 @@ import { html, nothing } from '/vendor/lit-all.min.js';
 import { rowView, innerView, blockView, noticeView } from '/vendor/chat/views.js';
 import { agentView } from '/vendor/chat/cards.js';
 import { blockOf, busy, ownApproval } from './model/fold.js';
+import { traceReady, onTraceReady, openDebug } from './debug-open.js'; // the context debugger (D355): kit revision 8's Diagnose, Inspect request, Why?
+import { ENTRIES } from './model/debug-menu.js';
 import { isAcp, isSubagentCall } from './model/harness-heads.js';
 import { parkBlock, ownerOf } from './model/harness-ask.js';
 import { nameOf } from './model/harness.js';
@@ -118,6 +120,17 @@ export function kitCtx(ui) {
   const toggle = ui.toggle;
   ui.toggle = (id, dflt) => { rev++; toggle(id, dflt); };
   const run = () => (page.app && page.app.session.current() ? page.app.session.current().run : null) || {};
+  // the context debugger's window (D355) about a block: a sub-agent's card on its own run; a call, a message on the
+  // conversation in view, that node selected first — an agent message's request in the inspector, or "why" asked
+  const diagnose = (b, o = {}) => {
+    const cur = run();
+    if (b.kind === 'agent') return b.ref && ENTRIES.card ? openDebug({ run: b.ref, title: b.title || '' }) : null;
+    if (!cur.id) return null;
+    if (b.kind === 'tool') return ENTRIES.card ? openDebug({ run: cur.id, at: `tool:${(b.rec && b.rec.id) || ''}`, title: cur.title || '' }) : null;
+    const msg = (b.$src && b.$src.msgId) || String(b.k).replace(/^m(?=\d+$)/, ''); // (a message's block is keyed m<its row id>)
+    return ENTRIES.message ? openDebug({ run: cur.id, at: `msg:${msg}`, view: o.at === 'why' ? 'why' : 'inspector', title: cur.title || '' }) : null;
+  };
+  onTraceReady(() => { rev++; page.paint(); }); // the entries show once this xbind is known to serve the debugger
   c = {
     get running() { return busy(run().status); },
     ended: false,
@@ -146,6 +159,8 @@ export function kitCtx(ui) {
     },
     // a subagent's card: its full session, its steps (read once it is open), why they could not be read
     openAgent: (b) => ui.act.select(b.ref),
+    // kit revision 8's entries: drawn only where the debugger can open (debug-open.js; an older xbind draws none)
+    get diagnose() { return traceReady() && (ENTRIES.card || ENTRIES.message) ? diagnose : undefined; },
     loadAgent: (b, again) => (again ? ui.act.retryRead(b.ref) : ui.act.loadChild(b.ref)),
     agentError: (b) => (b.ref && ui.readError ? ui.readError(b.ref) : ''),
     rowAttrs: (kb) => (kb.$src ? hooksOf(kb.$src, ui.isOpen) : null),

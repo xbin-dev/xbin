@@ -1,10 +1,12 @@
 // hack/ui-harness/passes/mobilescreens.js — the xbin app's screens in the web
 // shell (D348): a mobile screen the app writes into the layout pref (mode
 // "mobile", parked, an icon, each tile's mobile placement, filed as
-// #mobile:<id>) reaches the open shell and shows nowhere — no tab, no tree
-// row, not in its screens — and the shell's next save keeps it, every field
-// as written; an org's mobile screen (PUT /screens/org mode "mobile") comes
-// in orgMobile, which the shell doesn't read, so it is no tab either; a
+// #mobile:<id>) reaches the open shell and is no web screen — no tab, no
+// row in a folder, not in its screens; the sidebar's Mobile screens group
+// (P4) lists it with its emoji — and the shell's next save keeps it, every
+// field as written; an org's mobile screen (PUT /screens/org mode "mobile")
+// comes in orgMobile, never among the shell's web org screens, so it is no
+// tab either (the group lists it); a
 // layout of mobile screens alone gets a web Home beside them on the next
 // load, and both are saved. The layout as it was comes back at the end.
 const { URL, login, closeCtx, sh, waitFor, openShell, usePersonalScreen, checker, sleep } = require('../lib');
@@ -26,7 +28,10 @@ async function mobileScreens(browser) {
     tiles: [{ path: tile, x: 0, y: 0, w: 576, h: 384, mobile: { i: 0, span: 4, rows: 3 } }],
     arrange: { mobile: { v: 1 } },
   };
-  const visible = async (text) => (await page.locator(`text=${text}`).count()) > 0;
+  // a tab, or a row of the sidebar outside its Mobile screens group, naming text
+  const inTabs = async (text) => (await page.locator('.tabs .tab').filter({ hasText: text }).count()) > 0;
+  const inTree = async (text) => (await page.locator('bx-side .item:not(.mobile)').filter({ hasText: text }).count()) > 0;
+  const inGroup = async (id) => (await page.locator(`bx-side .item.mobile[data-mobile="${id}"]`).count()) > 0;
 
   // the app writes a mobile screen (and files it in a folder of its own kind)
   const side = { ...(original.side ?? {}), folders: [...(original.side?.folders ?? []), { id: 'fq7', name: 'Phone folder Q7', open: true, items: ['#mobile:mq7a'] }] };
@@ -37,7 +42,8 @@ async function mobileScreens(browser) {
   check(followed, 'the open shell followed the app\'s write (its folder shows)');
   await sleep(300);
   check(!(await sh(page, (t) => t.screens.some((s) => s.mode === 'mobile' || s.id === 'mq7a'))), 'the mobile screen is not among the shell\'s screens');
-  check(!(await visible(NAME)), 'no tab and no tree row names the mobile screen');
+  check(!(await inTabs(NAME)) && !(await inTree(NAME)), 'no tab and no row of the tree (its folder\'s #mobile: item draws none) names the mobile screen');
+  check(await inGroup('mq7a') && await page.locator('bx-side .item.mobile[data-mobile="mq7a"] .emo').textContent() === '🚦', 'the sidebar\'s Mobile screens group lists it, with its emoji');
   check(await sh(page, (t) => t.activeScreen) !== 'mq7a', 'the mobile screen is never the active one');
 
   // the shell's next save keeps it, as written
@@ -62,7 +68,8 @@ async function mobileScreens(browser) {
     await page.reload();
     await openShell(page);
     check(!(await sh(page, (t, id) => t.orgScreens.some((s) => s.id === id), orgID)), 'the shell holds no org mobile screen');
-    check(!(await visible(ORG_NAME)), 'no tab names the org mobile screen');
+    check(!(await inTabs(ORG_NAME)) && !(await inTree(ORG_NAME)), 'no tab and no tree row names the org mobile screen');
+    check(await inGroup(orgID), 'the Mobile screens group lists it');
   } else {
     check(false, 'the harness seeds an org (orgs: none)');
   }
@@ -78,7 +85,7 @@ async function mobileScreens(browser) {
   saved = await (await ctx.request.get(prefs)).json();
   check((saved.screens ?? []).some((s) => s.id === 'mq7a') && (saved.screens ?? []).some((s) => s.mode !== 'mobile'),
     `saved: the seeded web screen and the mobile one (${(saved.screens ?? []).map((s) => `${s.id}:${s.mode ?? 'canvas'}`).join(', ')})`);
-  check(!(await visible(NAME)), 'still no tab for the mobile screen');
+  check(!(await inTabs(NAME)), 'still no tab for the mobile screen');
 
   // tidy
   if (orgID) await ctx.request.delete(`${URL}/api/xbin/screens/org`, { data: { id: orgID, org } });

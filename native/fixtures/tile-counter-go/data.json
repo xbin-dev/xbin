@@ -6,7 +6,8 @@
       {"json": {"count": 41, "servedTo": "apps/counter-go"}},
       {"json": {"count": 42, "servedTo": "apps/counter-go"}}
     ],
-    "POST /api/apps/counter-go/count": {"json": {"count": 42}, "delay": 150}
+    "POST /api/apps/counter-go/count": {"json": {"count": 42}, "delay": 150},
+    "GET /api/apps/counter-go/stats": {"json": {"count": 41, "step": 1, "goal": 50, "history": [{"at": 1789999700000, "by": "Ada Lovelace", "count": 41}, {"at": 1789998800000, "by": "apps/standup", "count": 40}, {"at": 1789995200000, "by": "Ada Lovelace", "count": 39}, {"at": 1789991600000, "by": "Grace Hopper", "count": 38}]}}
   },
   "interactions": [
     {"select": "button[label=\"+1\"]", "type": "tap", "note": "busy while the POST is in flight, then the reload shows 42"},

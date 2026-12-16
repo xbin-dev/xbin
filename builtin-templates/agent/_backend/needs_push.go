@@ -27,6 +27,12 @@
 // person, refilled one per userEvery, over every run of this tile. xbind has
 // its own limits on top (per tile, per person); a refusal is logged, never
 // retried.
+//
+// Each is a row in the person's notification inbox (D347) at its level
+// (autoLevel: what waits for them is important and stays until it is
+// resolved), grouped by its conversation, and kept in notify_log so a read
+// or an answer takes it back (notify_log.go). An xbind without the inbox
+// ignores the level and the group and pushes as before.
 package main
 
 import (
@@ -52,9 +58,18 @@ const (
 )
 
 type needsPusher struct {
-	send  func(ctx context.Context, n xbin.UserNotification) error
-	grace time.Duration // wait this long, then send only if the run still needs it
-	now   func() time.Time
+	send func(ctx context.Context, n xbin.UserNotification) error
+	// sendResult, when set, sends as send does and answers what xbind made
+	// of it (xbin.NotifyUserResult: the level it stored, a budget's mark) —
+	// notify_user's answer; nil: send, with an empty result.
+	sendResult func(ctx context.Context, n xbin.UserNotification) (xbin.NotifyResult, error)
+	// resolve takes a notification back (xbin.ResolveNotification); nil:
+	// nothing is ever resolved. probe asks whether xbind keeps the inbox at
+	// all (probeInbox); nil: assumed it does.
+	resolve func(ctx context.Context, user, ref, state string) error
+	probe   func(ctx context.Context) (up, ok bool)
+	grace   time.Duration // wait this long, then send only if the run still needs it
+	now     func() time.Time
 
 	dedupeFor time.Duration // the same run+state+content is sent once in this window
 	userBurst int           // per person: at most this many at once…
@@ -63,6 +78,10 @@ type needsPusher struct {
 	mu    sync.Mutex
 	sent  map[string]time.Time  // run:state:fingerprint → when
 	users map[string]*needsRate // person → their budget
+	// what xbind said of its inbox, and when (notify_log.go hasInbox)
+	inboxAt time.Time
+	inboxUp bool
+	wg      sync.WaitGroup // background resolves
 }
 
 type needsRate struct {
@@ -90,10 +109,55 @@ func (ag *Agent) needsMoment(runID int64) {
 	time.AfterFunc(p.grace, func() { p.check(ag, runID) })
 }
 
-// needsPush is one notification to one person.
+// needsPush is one notification to one person. root is the conversation
+// it opens (0: a project's page); group and groupTitle are its place in the
+// person's inbox (the conversation, c=<root>; a project's digest:
+// proj=<id>).
 type needsPush struct {
 	state, user, title, body, link, fingerprint string
-	run                                         int64
+	run, root                                   int64
+	group, groupTitle                           string
+}
+
+// autoLevel is the inbox level of an automatic notification by its kind,
+// and whether it waits for the person (D347): a question, an approval (a
+// grant's too) and a coding agent's sign-in wait and are important; a
+// project task handed to its person or blocked on them waits at normal; a
+// turn stopped part-way, a failure, a hosted conversation paused, a
+// project's pull request ready, its task failed or its CI stuck are normal;
+// "every task is finished" is quiet (in the inbox, never pushed).
+func autoLevel(kind string) (level string, needs bool) {
+	switch kind {
+	case needQuestion, needApproval, needLogin:
+		return xbin.NotificationImportant, true
+	case needHanded, needBlocked:
+		return xbin.NotificationNormal, true
+	case pushAllDone:
+		return xbin.NotificationQuiet, false
+	}
+	return xbin.NotificationNormal, false
+}
+
+// note is n as the SDK sends it, with collapse id ref.
+func (n needsPush) note(ref string) xbin.UserNotification {
+	lvl, needs := autoLevel(n.state)
+	return xbin.UserNotification{User: n.user, Title: n.title, Body: n.body, Link: n.link, Kind: n.state, CollapseID: ref,
+		Level: lvl, Needs: needs, Group: n.group, GroupTitle: clip(n.groupTitle, 100)}
+}
+
+// deliver sends n under ref and records it (notify_log). ok: xbind took it.
+func (p *needsPusher) deliver(ag *Agent, n needsPush, ref string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	un := n.note(ref)
+	if err := p.send(ctx, un); err != nil {
+		log.Printf("notify: %s (%s) to %s: %v", ref, n.state, n.user, err)
+		return false
+	}
+	if ag != nil && ag.db != nil {
+		ag.db.logNotify(notifyRow{Ref: ref, User: n.user, Root: n.root, Run: n.run, Kind: n.state, Level: un.Level, Needs: un.Needs})
+	}
+	return true
 }
 
 // check reads the run as it is now and pushes what it needs, to whom.
@@ -102,14 +166,31 @@ func (p *needsPusher) check(ag *Agent, runID int64) {
 		if !p.admit(n) {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		err := p.send(ctx, xbin.UserNotification{User: n.user, Title: n.title, Body: n.body, Link: n.link,
-			Kind: n.state, CollapseID: fmt.Sprintf("needs:%d", n.run)})
-		cancel()
-		if err != nil {
-			log.Printf("needs push: run %d (%s) to %s: %v", n.run, n.state, n.user, err)
+		ref := fmt.Sprintf("needs:%d", n.run)
+		if !p.deliver(ag, n, ref) {
+			continue
+		}
+		if _, needs := autoLevel(n.state); needs && !ag.stillNeeds(runID, n) {
+			// answered while it went out (the status hook saw no row yet): take it back now
+			var refs []notifyRef
+			_ = ag.db.Tx(func(t *DB) error {
+				refs = t.liveRefs(`run=? AND needs=1`, runID)
+				_, err := t.q.Exec(`UPDATE notify_log SET state='resolved' WHERE run=? AND needs=1 AND state=''`, runID)
+				return err
+			})
+			p.resolveRefs(refs, xbin.NotificationResolved)
 		}
 	}
+}
+
+// stillNeeds: run still asks n.user what n says (its state).
+func (ag *Agent) stillNeeds(runID int64, n needsPush) bool {
+	for _, m := range ag.needsPushes(runID) {
+		if m.user == n.user && m.state == n.state {
+			return true
+		}
+	}
+	return false
 }
 
 // needsPushes is what run needs right now, one entry per person to tell —
@@ -212,8 +293,9 @@ func (ag *Agent) needsPushes(runID int64) []needsPush {
 	sum := sha256.Sum256([]byte(fp))
 	out := make([]needsPush, 0, len(users))
 	for _, u := range users {
-		out = append(out, needsPush{state: state, user: u, title: title, body: body, run: run.ID,
-			link: fmt.Sprintf("#c=%d", run.ID), fingerprint: hex.EncodeToString(sum[:8])})
+		out = append(out, needsPush{state: state, user: u, title: title, body: body, run: run.ID, root: root.ID,
+			link: fmt.Sprintf("#c=%d", run.ID), fingerprint: hex.EncodeToString(sum[:8]),
+			group: fmt.Sprintf("c=%d", root.ID), groupTitle: groupTitleOf(ag.db, root)})
 	}
 	return out
 }

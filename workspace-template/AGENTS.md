@@ -620,6 +620,14 @@ load();
   `xbin.native.widgetSize` (`small`/`wide`, hear changes with
   `xbin.native.on('widgetsize', fn)`). Look at it: `bx preview --native
   <tile> --widget [--size wide]` ([native.md §Widgets](/docs/native.md)).
+  Where the app shows the control kit's cards (`supports('cards')`), the
+  card may use the kit — `stat`, `kv`, `meter`, `grid`, `group`, `time`,
+  `avatar`, `stepper`, `slider`, `skeleton` — in its box
+  `xbin.native.card`, and controls with an `action` the app runs itself (a
+  call only to your own API: it works from the app's kept copy too); paint
+  from `peekCached`, revalidate with `cachedApi`, call
+  `xbin.native.ready()` once the data is real, reload on
+  `xbin.native.on('changed')` ([native.md §The control kit](/docs/native.md)).
 - **Mobile screens** (optional): `"mobile": {"screen": "./native/card.js",
   "card": {"span": 2, "rows": 3}, "screens": [{"route": "orders", "title":
   "Orders"}]}` in `xbin.json` gives the app's screens a small card entry,
@@ -628,6 +636,9 @@ load();
   files your entries import, never bundled); a computed `import()` isn't in
   it — list its targets in `"mobile": {"files": [...]}`. `bx lint --native`
   reports the pack ([native.md §Mobile screens, §Packs](/docs/native.md)).
+  See your card as the app draws it: `/c/<tile>/?native=1&preview=1&card=2x3`
+  (span × rows), or put the tile on a mobile screen in the shell (sidebar →
+  Mobile screens) — its editor shows it live, at every size you set.
 - **Fallback**: a load error, no tree in 5 s, a throwing first render or
   anything an older app lacks shows the web page instead — keep
   `index.html` working and check both.
@@ -782,8 +793,9 @@ the browser tab's title; `info`/`ok` show on the sidebar entry only.
   health matters, re-report it on startup once you've checked your deps.
 - **Reaching a person who is away** is a different channel: `xbin.NotifyUser(ctx,
   user, title, body, link)` (Go SDK; any backend runtime: `POST /api/xbin/notify`)
-  puts a row in that person's notification inbox (kept, shared by their
-  devices, dismissable, with history) and pushes to their phone through the
+  puts a row in that person's notification inbox (the bell in the web shell's
+  top bar; kept, shared by their devices, dismissable, with history) and
+  pushes to their phone through the
   xbin app — only people who can read your tile, from your backend,
   rate-limited, muteable per tile. `NotifyUserWith` sets a level (quiet: inbox
   only; normal; important, budgeted), a group, `Needs` for one that waits for

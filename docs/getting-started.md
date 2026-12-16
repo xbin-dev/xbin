@@ -122,7 +122,7 @@ roomier); a tile follows too once its page opts in with
 it — a card in the way is pushed aside (a dashed outline shows where it will
 land; back off and it stays put; cover a neighbour squarely and it steps into
 the space you left instead, swapping the two); organise work into named **screens** (the tabs at the top — add with `+`,
-double-click to rename); your whole layout is **saved per user** (server-side, so
+double-click to rename, *Emoji…* in a tab's menu to mark one); your whole layout is **saved per user** (server-side, so
 it follows you across browsers and devices). The **settings** menu in the top
 bar has a **grid scale** slider for *this browser*: it changes how large the layout renders
 on this device (a screen laid out on a 32-inch display runs at 0.7× on a
@@ -135,6 +135,13 @@ until you *Save and update for everyone*. Right-click the canvas to reopen a
 recent tile or create one, and it opens where you clicked; right-click a card (or press its ⋯) for its
 terminal, logs, source and proposals, the same workspace lines (open, create, new screen — what they open
 lands beside that tile) and, if you administer it, **Admin ▸**.
+
+The xbin app on your phone has screens of its own, **mobile screens**:
+build them in the sidebar's *Mobile screens* group (`+`, or a screen's
+*Layout ▸ Mobile copy*), each card the app's title bar over the tile's own
+card or its status line, drag to reorder and resize, with an emoji for
+the app's list ([elements.md](/docs/elements.md) §The mobile screen
+editor; `/xbin/mobile` is the same editor for any shell).
 
 ## First backend
 

@@ -9,10 +9,15 @@
 //
 //   ?tile=<tile path>&session=<session id>
 //
-// which opens the tile's terminal window on it. That part is a request, not
-// a place: it is taken once on landing and never written back (the window's
-// state isn't in the URL). Pure, no imports: hack/shell-route.test.mjs;
-// shell-route.js follows it.
+// which opens the tile's terminal window on it — or one of the viewer's
+// scheduled jobs there (D346; a notification's agent-jobs/<job> link, D347) —
+//
+//   ?tile=<tile path>&job=<job id>
+//
+// which opens its window's Scheduled tab with that job open. Those parts
+// are requests, not places: taken once on landing and never written back
+// (the window's state isn't in the URL). Pure, no imports:
+// hack/shell-route.test.mjs; shell-route.js follows it.
 
 const MAX_AT = 2048;
 const ctl = /[\u0000-\u001f\u007f]/g, hasCtl = /[\u0000-\u001f\u007f]/;
@@ -28,26 +33,29 @@ export const cleanAt = (h) => String(h ?? '').replace(/^#/, '').replace(ctl, '')
 
 // sessionId(v): a session id as a link carries it; '' for anything else.
 export const sessionId = (v) => (/^[A-Za-z0-9_-]{1,64}$/.test(String(v ?? '')) ? String(v) : '');
+// jobId(v): a scheduled job's id as a link carries it; '' for anything else.
+export const jobId = (v) => (/^[a-f0-9]{8,32}$/.test(String(v ?? '')) ? String(v) : '');
 
 // parseRoute(search) → {screen, tile, at} ('' for absent); `at` only with a
-// tile — and `session`, only when the link names one (with a tile).
+// tile — and `session` or `job`, only when the link names one (with a tile).
 export function parseRoute(search) {
   const q = new URLSearchParams(search ?? '');
   const tile = tilePath(q.get('tile'));
   const r = { screen: String(q.get('screen') ?? '').replace(ctl, '').slice(0, 128), tile, at: tile ? cleanAt(q.get('at')) : '' };
   const session = tile ? sessionId(q.get('session')) : '';
-  return session ? { ...r, session } : r;
+  const job = tile ? jobId(q.get('job')) : '';
+  return { ...r, ...(session ? { session } : {}), ...(job ? { job } : {}) };
 }
 
 // Readable values: a tile path keeps its slashes; everything a query value
 // can't hold as is (&, =, +, #, space, …) stays escaped.
 const enc = (v) => encodeURIComponent(v).replace(/%2F/gi, '/').replace(/%3A/gi, ':').replace(/%40/g, '@').replace(/%2C/gi, ',');
-const OURS = ['screen', 'tile', 'at', 'session'];
+const OURS = ['screen', 'tile', 'at', 'session', 'job'];
 
 // buildRoute(route, search) → the query string ('?…', or '' when empty) for
 // route, keeping any other parameter `search` carries, after ours. A
-// route's `session` is written only when it is given (a link to hand out:
-// the shell's own URL never carries one).
+// route's `session` or `job` is written only when it is given (a link to
+// hand out: the shell's own URL never carries one).
 export function buildRoute(r, search = '') {
   const parts = [];
   if (r?.screen) parts.push(`screen=${enc(r.screen)}`);
@@ -55,6 +63,7 @@ export function buildRoute(r, search = '') {
     parts.push(`tile=${enc(r.tile)}`);
     if (r.at) parts.push(`at=${enc(r.at)}`);
     if (sessionId(r.session)) parts.push(`session=${r.session}`);
+    if (jobId(r.job)) parts.push(`job=${r.job}`);
   }
   for (const [k, v] of new URLSearchParams(search ?? '')) if (!OURS.includes(k)) parts.push(`${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
   return parts.length ? `?${parts.join('&')}` : '';

@@ -180,6 +180,13 @@ public final class XbinTreeModel {
         node.show(prop, value)
     }
 
+    /// Puts a controlled prop's shown value back without telling the tile
+    /// (D350: a kept card's control whose action's call failed — no runtime
+    /// to say otherwise).
+    public func revert(_ key: String, _ prop: String, to value: JSONValue) {
+        nodes[key]?.show(prop, value)
+    }
+
     /// Answers a ``BridgeCall`` (copy/share/open): the value, or an error
     /// that rejects the tile's promise.
     public func resolve(_ call: BridgeCall, value: JSONValue, error: String? = nil) {

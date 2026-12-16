@@ -159,7 +159,7 @@ bx llm alias [set <alias> <model> | rm <alias>] | on | off | people admins|every
                                        the switches, calls in flight per caller,
                                        how long a rate-limited call is held
                                        (admin)
-bx llm sessions [agents=on|off] [terminals=on|off] [openai-env=on|off]
+bx llm sessions [agents=on|off] [terminals=on|off] [openai-env=on|off] [keep=on|off]
                                        what coding agents and terminals get of
                                        it (admin; no argument: print)
 bx llm usage [--month] [--from <day>] [--to <day>] [--user <id>] [--component <tile>] [--json]
@@ -465,23 +465,35 @@ bx agent jobs list [--tile p] | show <id>
                                        docs/agent-jobs.md): state, cadence in
                                        words, next run, last outcome; show:
                                        the prompt and the last runs
-bx agent jobs add --name n --cadence "0 9 * * 1-5" [--tile p] [--deployment d] [--limit min] [--model m] [--timezone z] [--off] "<prompt>"
+bx agent jobs add --name n --cadence "0 9 * * 1-5" [--tile p] [--deployment d] [--limit min] [--model m] [--timezone z] [--notify always|failures] [--off] "<prompt>"
                                        a job that runs the prompt as an xbin
                                        Agent session of yours on its cadence
                                        (5-field cron or "@every 6h"; runs at
                                        least 15 minutes apart). In a terminal
                                        — a shell's or an agent session's
                                        token — it is a PROPOSAL on that tile,
-                                       which runs nothing until you enable it
+                                       which runs nothing until you enable it.
+                                       --notify: when you are told of a run
+                                       (D347): failures (the default: failed,
+                                       stopped or waiting runs, and what its
+                                       agent tells you) or always (every
+                                       run's end)
 bx agent jobs on | off | run | remove <id>
                                        switch on (enable a proposal) · off ·
                                        run now · remove — on, off and run
                                        only signed in as yourself: never with
                                        a terminal's token
+bx agent jobs notify <id> always|failures
+                                       when you are told of its runs (D347;
+                                       signed in as yourself)
 bx cron ls                             scheduled jobs
-bx enable | disable <component>        lifecycle: pause/resume a tile (docs/overview/14-lifecycle.md)
+bx enable | disable <component>        lifecycle: pause/resume a tile (docs/overview/14-lifecycle.md):
+                                       a disabled tile leaves every screen and
+                                       listing until enabled; its terminals and
+                                       agent sessions keep working (D351)
                                        — not live reload: see bx live-reload
-bx hide | unhide <component>           hidden = disabled + out of sidebars (D42)
+bx hide | unhide <component>           hidden = disabled (D42); the shell lists
+                                       neither since D351
 bx offload <component> [--full]        archive + free local bytes (--full incl. source)
 bx backup <component>                  snapshot to the bound @archive provider;
                                        a partitioned tile's people's
@@ -1273,7 +1285,9 @@ draw; `preview` screenshots the reference renderer at 390×844 points @2x
 (`--dark`, `--large-text`, `--size WxH`; `--full` grows the picture to the
 content; without `--out` it writes a PNG in `$TMPDIR`, a new file with a
 name of its own each time, and prints the path — look at it). With `--widget` both play an app that shows widgets
-([native.md §Widgets](/docs/native.md)): `tree` prints the widget's tree
+([native.md §Widgets](/docs/native.md)) as the control kit's cards (D350,
+§The control kit: the wire feature `cards`, a 2 × 3 box small and 4 × 3
+wide): `tree` prints the widget's tree
 and `preview` pictures its card, at the size class `--size small|wide`
 names (default small; `--size small|wide` alone implies `--widget`, and
 `preview` still takes `--size WxH` for the page). `lint` adds static checks

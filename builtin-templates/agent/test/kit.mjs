@@ -76,6 +76,11 @@ export const serveKit = async (target) => {
       return existsSync(f) ? r.fulfill({ contentType: 'text/javascript', body: readFileSync(f, 'utf8') }) : r.fulfill({ status: 404, body: '' });
     });
   }
+  // the debugger kit (/vendor/trace/…, D355): the revision the page asks for once (debug-open.js), and what debug/ loads
+  await target.route('**/vendor/trace/**', (r) => {
+    const f = join(CHAT_DIR, '..', 'trace', new URL(r.request().url()).pathname.replace(/^.*\/vendor\/trace\//, ''));
+    return existsSync(f) && !f.includes('..') ? r.fulfill({ contentType: 'text/javascript', body: readFileSync(f, 'utf8') }) : r.fulfill({ status: 404, body: '' });
+  });
   if (ICONS_PATH) {
     await target.route('**/vendor/bx-icons.js', (r) =>
       r.fulfill({ contentType: 'text/javascript', body: readFileSync(ICONS_PATH, 'utf8') }));

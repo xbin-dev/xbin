@@ -161,6 +161,14 @@ struct InboxView: View {
         }
     }
 
+    /// A notification's row opened here: what a tap on the notification does
+    /// — its place, and the row read everywhere (D347).
+    private func openNotification(_ r: InboxRow, in w: WorkspaceModel) {
+        Task { await w.inbox.markOpened(r.id) }
+        scene.open(link: PushPayload(ws: "", kind: "", title: "", link: r.link).deepLink(appWorkspace: w.id))
+        dismiss()
+    }
+
     private static func result(_ verb: String, _ title: String, _ out: DelegateOutcome) -> DecideWords.Result {
         switch out {
         case .done: return .init(verb: verb, title: title, ok: true)
@@ -297,9 +305,13 @@ struct InboxView: View {
                         }
                     }
                 }
-                if app.needsYouCount == 0 {
+                if app.needsYouCount == 0 && !app.workspaces.contains(where: { $0.inbox.enabled }) {
                     ContentUnavailableView("Nothing needs you", systemImage: "checkmark.circle",
                                            description: Text("Agent permissions and questions, and what your workspace agent asks you to approve, show up here."))
+                }
+                // the notification inbox (D347): each workspace's that has one, under what needs you
+                ForEach(app.workspaces.filter { $0.inbox.enabled }) { w in
+                    InboxNotificationsSection(workspace: w, named: app.workspaces.count > 1) { r in openNotification(r, in: w) }
                 }
             }
             // the bar over a selection (D269): sticky at the list's foot while something is selected
@@ -312,7 +324,7 @@ struct InboxView: View {
             }
             .refreshable {
                 refused = [:]
-                for w in app.workspaces { await w.refreshSessions(); await w.agent.refresh() }
+                for w in app.workspaces { await w.refreshSessions(); await w.agent.refresh(); await InboxNotifications.shared.sweep(w) }
             }
             .concreteBackground()
             .navigationTitle("Needs you")
@@ -323,6 +335,7 @@ struct InboxView: View {
                     // which saved sign-in a follow-up's session carries, and which one a start's Start accepts (D268), by
                     // the person's own name for it
                     await w.agent.readSignInNames(for: w.agent.needs.map(\.signInId) + w.agent.needs.map { $0.allow?.signin?.id ?? "" })
+                    await InboxNotifications.shared.sweep(w)
                 }
             }
             .onAppear { rowArming.arm(settle: 0.4); barArming.arm(settle: 0.4) }
@@ -739,6 +752,13 @@ struct SettingsView: View {
                                 Label { Text("Workspace agent") } icon: { AgentGlyph(size: 16).foregroundStyle(XbinColor.partAgent) }
                             }
                             .accessibilityIdentifier("settings-agent-notifications")
+                        }
+                        // the notification inbox's sources and their caps, shared with the web — a muted tile's way back (D347)
+                        if w.inbox.enabled {
+                            NavigationLink { InboxPrefsView(workspace: w) } label: {
+                                Label("Sources and quiet hours", systemImage: "slider.horizontal.3")
+                            }
+                            .accessibilityIdentifier("settings-inbox-sources")
                         }
                         Button("Send a test notification") { Task { pushNote = await PushManager.shared.sendTest(w) } }
                             .disabled(PushManager.shared.relay == nil)

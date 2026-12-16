@@ -131,7 +131,7 @@ func (s *Service) APICreate(w http.ResponseWriter, r *http.Request) {
 	}
 	var b createBody
 	if err := decode(r, &b); err != nil {
-		server.WriteError(w, http.StatusBadRequest, "need {tile, name, cadence, prompt, timezone?, model?, deployment?, limitMinutes?, state?: on|off}: "+err.Error(), docs)
+		server.WriteError(w, http.StatusBadRequest, "need {tile, name, cadence, prompt, timezone?, model?, deployment?, limitMinutes?, notify?: always|failures, state?: on|off}: "+err.Error(), docs)
 		return
 	}
 	b.Tile = strings.Trim(b.Tile, "/")
@@ -188,7 +188,7 @@ func (s *Service) APIUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	var e Edit
 	if err := decode(r, &e); err != nil {
-		server.WriteError(w, http.StatusBadRequest, "need {name?, cadence?, timezone?, prompt?, model?, deployment?, limitMinutes?}: "+err.Error(), docs)
+		server.WriteError(w, http.StatusBadRequest, "need {name?, cadence?, timezone?, prompt?, model?, deployment?, limitMinutes?, notify?: always|failures}: "+err.Error(), docs)
 		return
 	}
 	v, err := s.Update(c.user, r.PathValue("id"), e)

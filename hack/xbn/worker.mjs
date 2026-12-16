@@ -1,6 +1,6 @@
 // hack/xbn/worker.mjs — runs one tile native.js in a worker thread against a
 // scripted `xbin` stub, on a virtual clock, and posts back the rendered tree.
-// Started by node.mjs (runNative); workerData: {entry, data, steps, caps, state, widget, agent}.
+// Started by node.mjs (runNative); workerData: {entry, data, steps, caps, state, widget, agent, card, store}.
 // See node.mjs for the data/steps formats.
 import { workerData, parentPort } from 'node:worker_threads';
 import { pathToFileURL } from 'node:url';
@@ -9,8 +9,11 @@ import { selectKey, findNode } from './select.mjs';
 import { VOCAB, fullCaps } from '../../web/xb/vocab.js';
 
 installHooks();
+// (after the hooks: these import /vendor/ modules)
+const { runAction, actionOf, actionEvent } = await import('/vendor/xb/actions.js');
+const { createMemoryStore } = await import('/vendor/xb/store-memory.js');
 
-const { entry, data = {}, steps = [], state, widget, agent } = workerData;
+const { entry, data = {}, steps = [], state, widget, agent, card, store } = workerData;
 // widget: the run plays an app that shows widgets (caps list the feature;
 // widgetSize is the initial size class) — the widget tree comes back too.
 const caps0 = widget ? (() => {
@@ -20,7 +23,27 @@ const caps0 = widget ? (() => {
 })() : workerData.caps;
 // agent: the run plays the app showing this tile as the person's workspace
 // agent (D233): the caps list the wire feature "agent".
-const caps = agent ? (() => { const c = caps0 ?? fullCaps(); return { ...c, features: [...new Set([...(c.features || []), 'agent'])] }; })() : caps0;
+const caps1 = agent ? (() => { const c = caps0 ?? fullCaps(); return { ...c, features: [...new Set([...(c.features || []), 'agent'])] }; })() : caps0;
+// card: the run plays an app that shows the kit's cards (D350, tree.md §15):
+// the caps list the wire features widget and card, with the card's box (and
+// the size class an app before cards would say); store (a seed object, or
+// true): the app keeps xbin.native.store — answered here from memory, seeded,
+// its contents back as r.store.
+const caps = (() => {
+  if (!card && !store) return caps1;
+  const c = caps1 ?? fullCaps();
+  const features = new Set(c.features || []);
+  const out = { ...c };
+  if (card) {
+    features.add(VOCAB.widget.feature); features.add(VOCAB.card.feature);
+    out.card = card;
+    out.widgetSize = card.span <= 2 ? 'small' : 'wide';
+  }
+  if (store) features.add('store');
+  out.features = [...features];
+  return out;
+})();
+const appStore = store ? createMemoryStore({ seed: typeof store === 'object' ? store : null }) : null;
 const own = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
 const realImmediate = setImmediate;
 let activity = 0;
@@ -178,11 +201,16 @@ const rt = xb.createRuntime({
   state,
   document: globalThis.document,
   window: globalThis,
+  self,
+  events: (cb) => globalThis.xbin.events.on(cb),
   schedule: () => { activity++; }, // settle() flushes
   post(m) {
     messages.push(m);
     activity++;
-    if (m.op === 'call' && data.calls !== false) {
+    if (m.op === 'call' && m.what === 'store' && appStore) {
+      // the app's store (tree.md §16), from memory: an answer or its error
+      appStore.handle(m.args).then((v) => rt.xbn.resolve(m.id, v), (e) => rt.xbn.resolve(m.id, null, String(e?.message ?? e)));
+    } else if (m.op === 'call' && data.calls !== false) {
       const answer = data.calls?.[m.what] ?? null;
       queueMicrotask(() => rt.xbn.resolve(m.id, answer));
     }
@@ -244,23 +272,61 @@ function keyOf(x, tgt) {
 
 // target(e): the key of a {k | select, type} event step (k: a key or a
 // matcher, keyOf), checked against the tree the app shows now — the node
-// exists and takes the event (listens to it, or the event reports one of its
-// controlled props).
+// exists and takes the event (listens to it, the event reports one of its
+// controlled props, or it carries an action the event runs).
 function target(e) {
   const root = treeOf(e.target)?.root;
   const k = e.select != null ? selectKey(root, e.select) : keyOf(e.k, e.target);
   const node = findNode(root, k);
   if (!node) throw new Error(`event ${JSON.stringify(e.type)}: no node ${JSON.stringify(k)} in the tree`);
   const rep = VOCAB.prims[node.t]?.events?.[e.type]?.reports;
-  if (!(node.e || []).includes(e.type) && !(rep && own(node.p, rep.prop))) {
+  // (or carries an action that event runs, D350: the app runs it)
+  const acts = actionOf(node, e.payload) && e.type === actionEvent(node.t);
+  if (!(node.e || []).includes(e.type) && !(rep && own(node.p, rep.prop)) && !acts) {
     throw new Error(`event ${JSON.stringify(e.type)} on ${k} (${node.t}): the node does not listen to it (e: ${JSON.stringify(node.e || [])})`);
   }
   return k;
 }
 
+// The app's half of an action (D350, tree.md §14): a user's event on a node
+// that carries an `action` and whose handler doesn't take it (the runtime is
+// live here, so a JS handler for the event wins) runs it as the app would —
+// a call to the tile's own API through the scripted routes, `done` to a
+// listener, `then: "refresh"` as xbn.refresh — and logs it in r.actions.
+const actions = [];
+async function appAction(k, type, payload, tgt, handled) {
+  const node = findNode(treeOf(tgt)?.root, k);
+  const a = actionOf(node, payload);
+  if (!a || handled || type !== actionEvent(node.t)) return;
+  activity++;
+  const value = type === 'change' ? payload?.value : undefined;
+  const log = { k, target: tgt ?? null };
+  const r = await runAction(a, {
+    self, value, valued: type === 'change',
+    fetch: (path, init) => stubFetch(path, init),
+    confirm: async () => true,
+    copy: async (text) => { log.copy = text; return true; },
+    share: async (o) => { log.share = o; return data.calls?.share ?? true; },
+    open: async (route) => { log.open = route; rt.xbn.navigate(route); },
+    web: async (path) => { log.web = path; },
+    refresh: async () => { log.refresh = true; rt.xbn.refresh('action'); },
+  });
+  actions.push({ ...log, ...r });
+  if (r.kind === 'call' && !r.refused && !r.cancelled && (node.e || []).includes('done')) {
+    const done = { status: r.status ?? 0, ok: !!r.ok, body: r.body ?? null };
+    if (node.t === 'kv') done.index = Number(payload?.index);
+    rt.xbn.event(k, 'done', done, undefined, tgt);
+  }
+}
+
 async function step(s) {
   // s.target "widget": the step acts on (or snapshots) the widget tree
-  const ev = (k, type, payload, n, tgt = s.target) => { activity++; rt.xbn.event(keyOf(k, tgt), type, payload ?? {}, n, tgt); };
+  const ev = (k, type, payload, n, tgt = s.target) => {
+    activity++;
+    const key = keyOf(k, tgt);
+    const handled = rt.xbn.event(key, type, payload ?? {}, n, tgt);
+    return appAction(key, type, payload ?? {}, tgt, handled);
+  };
   if (own(s, 'wait')) return advance(s.wait);
   if (own(s, 'snapshot')) { snapshots[s.snapshot] = treeOf(s.target); return undefined; }
   if (own(s, 'call')) {
@@ -270,15 +336,25 @@ async function step(s) {
     await setupMod[name](...args);
     return settle();
   }
-  if (own(s, 'tap')) ev(s.tap, 'tap');
-  else if (own(s, 'event')) { const e = s.event; Array.isArray(e) ? ev(...e) : ev(target({ target: s.target, ...e }), e.type, e.payload, e.n, e.target ?? s.target); }
-  else if (own(s, 'input')) ev(s.input[0], 'input', { value: s.input[1] });
+  if (own(s, 'tap')) await ev(s.tap, 'tap');
+  else if (own(s, 'event')) { const e = s.event; await (Array.isArray(e) ? ev(...e) : ev(target({ target: s.target, ...e }), e.type, e.payload, e.n, e.target ?? s.target)); }
+  else if (own(s, 'input')) await ev(s.input[0], 'input', { value: s.input[1] });
   else if (own(s, 'bus')) { const [topic, payload] = s.bus; for (const h of [...eventHandlers]) h({ type: 'bus', topic, data: payload }); activity++; }
   else if (own(s, 'visibility')) rt.xbn.visibility(s.visibility);
   else if (own(s, 'widgetSize')) { activity++; rt.xbn.widgetSize(s.widgetSize); }
   else if (own(s, 'navigate')) { activity++; rt.xbn.navigate(s.navigate); }
   else if (own(s, 'width')) { activity++; rt.xbn.width(s.width); }
   else if (own(s, 'agent')) { activity++; rt.xbn.agent(s.agent); }
+  else if (own(s, 'card')) { activity++; rt.xbn.card(s.card); }
+  else if (own(s, 'refresh')) { activity++; rt.xbn.refresh(s.refresh); }
+  else if (own(s, 'changed')) {
+    // the tile's backend said its data changed (D349): the app delivers it
+    // (caps feature `changed`), or the document's event stream does
+    activity++;
+    const d = { keys: Array.isArray(s.changed?.keys) ? s.changed.keys : [] };
+    if ((caps?.features || []).includes('changed')) rt.xbn.changed(d);
+    else for (const h of [...eventHandlers]) h({ type: 'tile-changed', component: self, data: d });
+  }
   else if (own(s, 'resolve')) rt.xbn.resolve(...s.resolve);
   else throw new Error(`unknown step ${JSON.stringify(s)}`);
   return settle();
@@ -318,5 +394,8 @@ parentPort.postMessage({
   published,
   now,
   markdown: rt.markdownStats,
+  actions,
+  store: appStore ? appStore.dump() : rt.storeDump,
+  ready: rt.readySent,
   fatal,
 });

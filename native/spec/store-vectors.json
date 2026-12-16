@@ -1,0 +1,26 @@
+{
+  "about": "xbin.native.store's rules (D350, native/spec/tree.md §16) under small limits: a step's request (the args of {op:\"call\", what:\"store\"}), its result or the code its error starts with, and the bytes the tile then uses (UTF-8 of each key plus its value's JSON text, JSON.stringify's). web/xb/store-memory.js and XbinCore NativeTileStore answer these alike (hack/xb-actions.test.mjs, NativeTileStoreTests); the real limits are key 200 characters, value 1 MiB, tile 5 MiB, workspace 50 MiB",
+  "limits": {"key":200,"value":64,"tile":160,"workspace":1000},
+  "steps": [
+    {"req":{"op":"get","key":"api:/orders"},"result":null,"used":0},
+    {"req":{"op":"set","key":"api:/orders","value":{"etag":"\"a1\"","body":[1,2]}},"result":true,"used":41},
+    {"req":{"op":"get","key":"api:/orders"},"result":{"etag":"\"a1\"","body":[1,2]},"used":41},
+    {"req":{"op":"set","key":"draft","value":"Ship it"},"result":true,"used":55},
+    {"req":{"op":"set","key":"zeta","value":null},"result":true,"used":63},
+    {"req":{"op":"keys"},"result":["api:/orders","draft","zeta"],"used":63},
+    {"req":{"op":"keys","prefix":"api:"},"result":["api:/orders"],"used":63},
+    {"req":{"op":"set","key":"big","value":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},"error":"too-big","used":63},
+    {"req":{"op":"set","key":"fill","value":"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"},"result":true,"used":129},
+    {"req":{"op":"set","key":"more","value":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"},"error":"full","used":129},
+    {"req":{"op":"delete","key":"fill"},"result":true,"used":63},
+    {"req":{"op":"set","key":"more","value":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"},"result":true,"used":99},
+    {"req":{"op":"delete","key":"missing"},"result":false,"used":99},
+    {"req":{"op":"set","key":"","value":1},"error":"bad-key","used":99},
+    {"req":{"op":"set","key":"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","value":1},"error":"bad-key","used":99},
+    {"req":{"op":"get","key":"bad\nkey"},"error":"bad-key","used":99},
+    {"req":{"op":"get","key":7},"error":"bad-key","used":99},
+    {"req":{"op":"set","key":"π","value":"ünïcödé"},"result":true,"used":114},
+    {"req":{"op":"get","key":"π"},"result":"ünïcödé","used":114},
+    {"req":{"op":"clear"},"error":"bad-op","used":114}
+  ]
+}
