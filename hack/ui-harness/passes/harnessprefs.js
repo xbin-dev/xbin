@@ -67,7 +67,7 @@ async function harnessPrefs(browser) {
   const pol0 = await get('/agents/policy');
   const tidy = async () => {
     // (every coding agent's entry: this pass and its review set write them; an earlier run's must not hide one here)
-    await put('/agent/prefs', { harness: '', lastKind: '', harnesses: Object.fromEntries(['claude', 'codex', 'gemini', 'opencode', 'fake'].map((id) => [id, null])) });
+    await put('/agent/prefs', { harness: '', lastKind: '', harnesses: Object.fromEntries(['xbin', 'claude', 'codex', 'gemini', 'opencode', 'fake'].map((id) => [id, null])) });
     await put('/agents/policy', { harnesses: null });
     await wipeSignins();
     await endSessions();
@@ -84,10 +84,16 @@ async function harnessPrefs(browser) {
     // ---- 1. the table ----
     const ids = await page.locator(`${EL} tbody[data-harness]`).evaluateAll((ts) => ts.map((t) => t.dataset.harness));
     const heads = await page.locator(`${EL} table.ht thead th`).allInnerTexts();
-    check(JSON.stringify(ids) === JSON.stringify(['claude', 'codex', 'gemini', 'opencode', 'fake']) && JSON.stringify(heads.slice(0, 4)) === JSON.stringify(['Coding agent', 'Sign-in', 'Default', 'Shown to me']),
-      `a row a coding agent, in the catalog's order; Coding agent, Sign-in, Default, Shown to me (${ids}; ${heads})`);
+    check(JSON.stringify(ids) === JSON.stringify(['xbin', 'claude', 'codex', 'gemini', 'opencode', 'fake']) && JSON.stringify(heads.slice(0, 4)) === JSON.stringify(['Coding agent', 'Sign-in', 'Default', 'Shown to me']),
+      `a row a coding agent, in the catalog's order (xbin Agent first, D342); Coding agent, Sign-in, Default, Shown to me (${ids}; ${heads})`);
     const chips = await page.locator(`${EL} [data-signin-chip]`).allInnerTexts();
-    check(chips.length === 5 && chips.every((c) => c === 'No saved sign-in'), `each with its sign-in as a chip (${chips})`);
+    // xbin Agent has no sign-in: on this workspace (no model connected) it isn't available, and says so
+    check(chips.length === 6 && chips[0] === 'Not available' && chips.slice(1).every((c) => c === 'No saved sign-in'), `each with its sign-in as a chip (${chips})`);
+    const xTitle = await page.locator(`${ROW('xbin')} [data-signin-chip]`).getAttribute('title');
+    check(/^xbin Agent runs on the workspace's language models, and none is connected: an admin connects one/.test(xTitle || ''), `its chip says why (${xTitle})`);
+    // nothing picked: the Default radio shows what xbind starts — xbin Agent unavailable here, so the first offered
+    check(await page.locator(`${ROW('claude')} input[data-default-radio]`).isChecked() && await page.locator(`${EL} input[data-default-radio]:checked`).count() === 1,
+      'nothing picked: the radio falls on xbind\'s default (Claude Code: xbin Agent can\'t run here)');
     const geo = await page.evaluate(() => {
       const r = document.querySelector('bx-shell').shadowRoot.querySelector('bx-settings').shadowRoot.querySelector('bx-harness-prefs').shadowRoot;
       return [...r.querySelectorAll('tbody tr.h')].map((tr) => ({ h: Math.round(tr.getBoundingClientRect().height), x: [...tr.children].map((c) => Math.round(c.getBoundingClientRect().left)) }));
@@ -95,7 +101,7 @@ async function harnessPrefs(browser) {
     check(geo.every((g) => g.h <= 48) && geo.every((g) => JSON.stringify(g.x) === JSON.stringify(geo[0].x)), `one line a coding agent, columns aligned (${JSON.stringify(geo)})`);
     await shot(page, `harness-prefs-table-${THEME}-1440`, { fullPage: false });
     // switched off for the workspace: last, dimmed, why, nothing to change
-    await put('/agents/policy', { harnesses: ['claude', 'codex', 'gemini', 'opencode'] });
+    await put('/agents/policy', { harnesses: ['xbin', 'claude', 'codex', 'gemini', 'opencode'] });
     await api(page, (t) => t.reload());
     await until(async () => (await page.locator(`${ROW('fake')}.off`).count()) === 1, 'fake off').catch(() => {});
     const offRow = await page.locator(ROW('fake')).evaluate((t) => ({ last: !t.nextElementSibling || t.nextElementSibling.localName !== 'tbody', cls: t.className, why: t.querySelector('[data-off]')?.textContent || '', inputs: t.querySelectorAll('input, button').length }));

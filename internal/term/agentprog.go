@@ -130,18 +130,18 @@ func (m *Manager) ConnectorOnlyWhyNot(userID, tile string, prov agent.Provider) 
 			return prov.Name + " isn't available: " + w.Why + "."
 		}
 	}
-	const where = " An admin connects one in the admin console (workspace, then LLM) or with bx llm upstream add."
+	const where = ": an admin connects one in the admin console (workspace, then LLM) or with bx llm upstream add."
 	if m.LLM == nil {
-		return prov.Name + " runs on the workspace's language models, and none is connected." + where
+		return prov.Name + " runs on the workspace's language models, and none is connected" + where
 	}
 	offer, ok := m.LLM.Offer(context.Background(), llmUser(openOpts{userID: userID}), tile, kindLaunch)
 	switch {
 	case !ok:
-		return prov.Name + " runs on the workspace's language models, and the workspace's LLM connector isn't serving." + where
+		return prov.Name + " runs on the workspace's language models, and the workspace's LLM connector isn't serving" + where
 	case !offer.Agents:
-		return prov.Name + " runs on the workspace's language models, and the LLM connector is switched off for coding agents. An admin switches it on: bx llm sessions agents=on."
+		return prov.Name + " runs on the workspace's language models, and the LLM connector is switched off for coding agents: an admin switches it on with bx llm sessions agents=on."
 	case llmWhyNot(prov, offer) != "":
-		return prov.Name + " has no model to run on: the workspace's LLM connector offers none you may use here. An admin sets one for coding agents: bx llm default set <model> --role harness."
+		return prov.Name + " has no model to run on, as the workspace's LLM connector offers none you may use here: an admin sets one for coding agents with bx llm default set <model> --role harness."
 	}
 	return ""
 }

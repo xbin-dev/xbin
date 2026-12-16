@@ -206,12 +206,12 @@ func TestXbinAgentProvidersRoute(t *testing.T) {
 		set  func()
 		want string
 	}{
-		{"no connector", func() { s.Term.LLM = nil }, "runs on the workspace's language models, and none is connected. An admin connects one in the admin console"},
-		{"the connector not serving", func() { s.Term.LLM = offerLLM{ok: false} }, "the workspace's LLM connector isn't serving. An admin"},
-		{"the connector off for coding agents", func() { s.Term.LLM = offerLLM{term.LLMOffer{Terminals: true}, true} }, "switched off for coding agents. An admin switches it on: bx llm sessions agents=on"},
+		{"no connector", func() { s.Term.LLM = nil }, "runs on the workspace's language models, and none is connected: an admin connects one in the admin console"},
+		{"the connector not serving", func() { s.Term.LLM = offerLLM{ok: false} }, "the workspace's LLM connector isn't serving: an admin"},
+		{"the connector off for coding agents", func() { s.Term.LLM = offerLLM{term.LLMOffer{Terminals: true}, true} }, "switched off for coding agents: an admin switches it on with bx llm sessions agents=on"},
 		{"no model for the person", func() {
 			s.Term.LLM = offerLLM{term.LLMOffer{Agents: true, Wires: []string{sdkacp.WireChat}}, true}
-		}, "has no model to run on: the workspace's LLM connector offers none you may use here. An admin sets one"},
+		}, "has no model to run on, as the workspace's LLM connector offers none you may use here: an admin sets one"},
 		{"no program", func() { s.Term.XbinProgram = nil }, "xbin Agent isn't available: this xbind has no program for xbin Agent."},
 		{"no build in the install", func() {
 			s.Term.XbinProgram = xbinagent.New(xbinagent.Options{Missing: "this xbin install has no build of it (/p/bin/sealed/wsagent-1 is missing) — reinstall the release bundle"})
