@@ -117,17 +117,28 @@ export const TRUTH_WORDS = Object.freeze({
 /**
  * sessionSource({kind, id}, fetch, model): the source for a session — its trace
  * routes when xbind serves them, else its event log — and the words for
- * how true it is ({source, kind: 'engine' | 'connector' | 'acp', head}).
- * Rejects with what to say when neither can be read.
+ * how true it is ({source, kind: 'engine' | 'connector' | 'acp', head, st}).
+ * A live session that is not found there any more has ended: its history
+ * (the same id) is read instead, and `st` says so. Rejects with what to say
+ * when neither can be read.
  */
 export async function sessionSource(st, f = (u, o) => globalThis.fetch(u, o), model = fromAcp) {
+  try {
+    return await sourceAt(st, f, model);
+  } catch (e) {
+    if (st.kind !== 'session' || !e || e.status !== 404) throw e;
+    return sourceAt({ ...st, kind: 'history' }, f, model);
+  }
+}
+
+async function sourceAt(st, f, model) {
   const base = traceBase(st);
   const r = await f(`${base}/head`);
   const body = await r.json().catch(() => null);
-  if (r.ok && body && body.caps) return { source: httpSource(base, { fetch: f, head: body }), kind: body.source || 'engine', head: body };
+  if (r.ok && body && body.caps) return { source: httpSource(base, { fetch: f, head: body }), kind: body.source || 'engine', head: body, st };
   const code = body && body.code;
   // xbind serves this session no trace (unsupported), or has no trace routes at all (a 404 that is no TraceError): the log
-  if (r.status === 501 || code === 'unsupported' || (r.status === 404 && !code)) return { source: await logSource(st, f, model), kind: 'acp', head: null };
+  if (r.status === 501 || code === 'unsupported' || (r.status === 404 && !code)) return { source: await logSource(st, f, model), kind: 'acp', head: null, st };
   throw new TraceRefused(r.status, body);
 }
 
@@ -187,7 +198,7 @@ const whoami = () => (me ||= fetch('/api/xbin/whoami').then((r) => (r.ok ? r.jso
  * overlay's (open.js): title, truth, fail, close.
  */
 export async function mount(el, opts, ui) {
-  const st = { kind: opts.kind === 'history' ? 'history' : 'session', id: opts.id };
+  let st = { kind: opts.kind === 'history' ? 'history' : 'session', id: opts.id };
   let got;
   try {
     [got] = await Promise.all([sessionSource(st), whoami()]);
@@ -196,6 +207,7 @@ export async function mount(el, opts, ui) {
     ui.fail(h, t, e && e.body ? e.body.error : e && e.message);
     return null;
   }
+  st = got.st || st; // (a live session that ended meanwhile is read from its history)
   const [chip, tip] = TRUTH_WORDS[got.kind] || TRUTH_WORDS.acp;
   ui.truth(chip, tip);
   if (!opts.title && got.head && got.head.title) ui.title(got.head.title);
@@ -208,7 +220,7 @@ export async function mount(el, opts, ui) {
     role: 'owner', // the session's own reader: its creator (the routes decide; caps.analyse says whether they may start one)
     truth: got.kind,
     openInHost: (ref) => {
-      if (own.openInHost && own.openInHost(ref)) return;
+      if (own.openInHost && own.openInHost(ref)) { ui.close(); return; } // the host shows it (a session's tab): the debugger steps aside
       const m = /^session:(.+)$/.exec(ref || ''); // another session (a sub-agent): its debugger in this one's place
       if (m) import('/vendor/trace/open.js').then((o) => o.openTrace({ kind: 'session', id: m[1], ctx: opts.ctx }));
     },

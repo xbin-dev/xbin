@@ -96,6 +96,7 @@ function register(P) {
   P.turnHold = require('./passes/turnhold').turnHold; // D344: held while an agent works — the status bar's "Reload held" chip with the count of changed files while the scripted agent saves, Reload now building the tile (the chip goes, the agent works on), the chip gone after the turn; the setting's row in Workspace → Coding agents, off and back on
   P.mobileScreens = require('./passes/mobilescreens').mobileScreens; // D348: the app's mobile screens in the layout pref and orgMobile — no tab, no folder row (the Mobile screens group lists them), kept on save, a web Home seeded beside a layout of them alone
   P.mobileEditor = require('./passes/mobileeditor').mobileEditor; // D348: the mobile screen editor — the sidebar group, name and emoji, the shell's picker, live and default cards, a tap in a live card, reorder and resize by pointer and keyboard, the iPad width, Mobile copy, a second context, an org screen's draft and publish, reload, /xbin/mobile without the shell
+  P.traceTile = require('./passes/tracetile').traceTile; // D355: "Diagnose context" in a tile's window (the kit stood in for, trace-standin.js) — the Agent tab's right-click and Shift+F10 menu, the overlay's grey layout within 100 ms, the event log as the source, xbind's DbgCtx, Esc and the focus back; Ctrl/⌘+Shift+D; a message's Inspect request and Why?, a Task card; Recent sessions' row and a transcript's tab; a sub-agent of xbin Agent, its card and tab; a shell's tab without it
 }
 
 module.exports = { register };

@@ -14,8 +14,8 @@
  *       `run:…`); view: a view's id; range: [a, b] of `part:<hash>`'s text.
  *       → {el, close(), closed: Promise}
  *   parseLink(hash) / linkHash(state) / linkFor(state)
- *       the deep links of /xbin/trace: #s=<session>&call=<n>&part=<hash>&range=a-b&view=<id>,
- *       #h=<history id> (the same fields after it)
+ *       the deep links of /xbin/trace: #s=<session>&call=<n>&part=<hash>&range=a-b&at=<ref>&view=<id>,
+ *       #h=<history id> (the same fields after it); at: a node to select first (msg:<id>, tool:<id>, …)
  *   isTraceKey(e)   Ctrl/⌘+Shift+D: every agent view binds it to open the debugger on the conversation in view
  *   WORDS           the words every entry says ("Diagnose context" everywhere)
  *
@@ -50,11 +50,13 @@ export const shortcutWord = (mac = /Mac|iP(hone|ad)/.test(globalThis.navigator?.
 const ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const HASH = /^[0-9a-f]{64}$/;
 const VIEW = /^[a-z][a-z0-9._-]{0,63}$/;
+const REF = /^(call|part|msg|tool|cmp|run|session|step|analysis|finding):[A-Za-z0-9._:-]{1,128}$/; // a node (docs/protocol/trace.md: <kind>:<id>)
 
 /**
  * parseLink(hash): the debugger a link names, or null — {kind: 'session' |
- * 'history', id, call: n|null, part: hash|null, range: [a, b]|null, view:
- * id|null}. A field that doesn't parse is dropped, never guessed.
+ * 'history', id, call: n|null, part: hash|null, range: [a, b]|null, at:
+ * ref|null, view: id|null}. A field that doesn't parse is dropped, never
+ * guessed.
  */
 export function parseLink(hash) {
   const q = new URLSearchParams(String(hash || '').replace(/^#/, '').replace(/\/$/, ''));
@@ -65,12 +67,13 @@ export function parseLink(hash) {
   const n = Number(q.get('call'));
   const part = (q.get('part') || '').toLowerCase();
   const r = /^(\d{1,9})-(\d{1,9})$/.exec(q.get('range') || '');
-  const view = q.get('view') || '';
+  const view = q.get('view') || '', at = q.get('at') || '';
   return {
     kind, id,
     call: Number.isInteger(n) && n > 0 ? n : null,
     part: HASH.test(part) ? part : null,
     range: r && HASH.test(part) && +r[1] <= +r[2] ? [+r[1], +r[2]] : null,
+    at: REF.test(at) ? at : null,
     view: VIEW.test(view) ? view : null,
   };
 }
@@ -81,6 +84,7 @@ export function linkHash(st) {
   if (st.call) p.push(`call=${st.call}`);
   if (st.part) p.push(`part=${st.part}`);
   if (st.part && st.range) p.push(`range=${st.range[0]}-${st.range[1]}`);
+  if (st.at) p.push(`at=${encodeURIComponent(st.at)}`);
   if (st.view) p.push(`view=${encodeURIComponent(st.view)}`);
   return p.join('&');
 }
@@ -88,8 +92,8 @@ export function linkHash(st) {
 /** linkFor(state): xbind's page on it, /xbin/trace#… */
 export const linkFor = (st) => `/xbin/trace#${linkHash(st)}`;
 
-/** atOf(state): the ref a link selects first — its call, else its part, else '' */
-export const atOf = (st) => (st && st.call ? `call:${st.call}` : st && st.part ? `part:${st.part}` : '');
+/** atOf(state): the ref a link selects first — its at, else its call, else its part, else '' */
+export const atOf = (st) => (!st ? '' : st.at ? st.at : st.call ? `call:${st.call}` : st.part ? `part:${st.part}` : '');
 
 // ---- the overlay -----------------------------------------------------------------------
 
@@ -115,6 +119,7 @@ const CSS = `
 [data-bx-trace] .grey .tabs { grid-column: 1 / 4; flex-direction: row; align-items: center; padding: 0 8px; }
 [data-bx-trace] .grey .tabs .bar { width: 72px; }
 [data-bx-trace] .grey .side { grid-row: 2 / 4; }
+[data-bx-trace] .grey .foot { grid-column: 2 / 4; }
 [data-bx-trace] .grey .main { position: relative; }
 [data-bx-trace] .grey .main .bar.wide { height: 100%; }
 [data-bx-trace] .grey .say { position: absolute; left: 16px; bottom: 16px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
@@ -123,7 +128,7 @@ const CSS = `
 [data-bx-trace] .fail b { font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); }
 [data-bx-trace] .fail p { margin: 0; color: var(--bx-muted); }
 [data-bx-trace] .fail code { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); overflow-wrap: anywhere; }
-@media (max-width: 820px) { [data-bx-trace] .grey { grid-template-columns: 1fr; grid-template-rows: 28px 1fr; } [data-bx-trace] .grey .side, [data-bx-trace] .grey .rail { display: none; } }
+@media (max-width: 820px) { [data-bx-trace] .grey { grid-template-columns: 1fr; grid-template-rows: 28px 1fr; } [data-bx-trace] .grey .side, [data-bx-trace] .grey .rail, [data-bx-trace] .grey .foot { display: none; } }
 `;
 
 let styled = null; // the document the overlay's sheet is in
@@ -144,7 +149,7 @@ function greyLayout(doc, say) {
   const box = (cls, bars, wide) => {
     const d = doc.createElement('div');
     d.className = cls;
-    for (let i = 0; i < bars; i++) { const b = doc.createElement('div'); b.className = 'bar' + (wide ? ' wide' : ''); if (!wide) b.style.width = `${40 + ((i * 37) % 55)}%`; d.append(b); }
+    for (let i = 0; i < bars; i++) { const b = doc.createElement('div'); b.className = 'bar' + (wide ? ' wide' : ''); if (!wide && cls !== 'tabs') b.style.width = `${40 + ((i * 37) % 55)}%`; d.append(b); }
     return d;
   };
   const main = box('main', 1, true);
@@ -192,7 +197,7 @@ export function openTrace(opts = {}) {
   head.append(lead, title, truth);
   if (!opts.page && opts.id) {
     const a = doc.createElement('a');
-    a.href = linkFor({ kind: opts.kind, id: opts.id, call: /^call:\d+$/.test(opts.at || '') ? +opts.at.slice(5) : null, view: opts.view || null });
+    a.href = linkFor({ kind: opts.kind, id: opts.id, at: REF.test(opts.at || '') ? opts.at : null, view: VIEW.test(opts.view || '') ? opts.view : null });
     a.target = '_blank';
     a.rel = 'noopener';
     a.dataset.newtab = '';

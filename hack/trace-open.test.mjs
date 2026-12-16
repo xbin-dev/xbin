@@ -15,15 +15,20 @@ const H = 'a'.repeat(64);
 
 test('a session link: its id and what it shows first, in the grammar\'s order', () => {
   const st = parseLink(`#s=sess-1&call=12&part=${H}&range=3-40&view=graph`);
-  assert.deepEqual(st, { kind: 'session', id: 'sess-1', call: 12, part: H, range: [3, 40], view: 'graph' });
+  assert.deepEqual(st, { kind: 'session', id: 'sess-1', call: 12, part: H, range: [3, 40], at: null, view: 'graph' });
   assert.equal(linkHash(st), `s=sess-1&call=12&part=${H}&range=3-40&view=graph`);
   assert.equal(linkFor(st), `/xbin/trace#s=sess-1&call=12&part=${H}&range=3-40&view=graph`);
   assert.equal(atOf(st), 'call:12');
+  const m = parseLink('#s=s1&at=msg%3A42&view=inspector');
+  assert.equal(m.at, 'msg:42');
+  assert.equal(atOf(m), 'msg:42', 'a node named outright comes first');
+  assert.equal(linkHash(m), 's=s1&at=msg%3A42&view=inspector');
+  assert.equal(parseLink('#s=s1&at=nope:1').at, null, 'a node of no kind the protocol has');
 });
 
 test('a past session\'s link, alone or with fields; a trailing slash a redirect left is not part of it', () => {
-  assert.deepEqual(parseLink('#h=h-claude1'), { kind: 'history', id: 'h-claude1', call: null, part: null, range: null, view: null });
-  assert.deepEqual(parseLink(`h=h1&part=${H}/`), { kind: 'history', id: 'h1', call: null, part: H, range: null, view: null });
+  assert.deepEqual(parseLink('#h=h-claude1'), { kind: 'history', id: 'h-claude1', call: null, part: null, range: null, at: null, view: null });
+  assert.deepEqual(parseLink(`h=h1&part=${H}/`), { kind: 'history', id: 'h1', call: null, part: H, range: null, at: null, view: null });
   assert.equal(atOf(parseLink(`#h=h1&part=${H}`)), `part:${H}`);
   assert.equal(linkHash({ kind: 'history', id: 'h1' }), 'h=h1');
 });
@@ -34,7 +39,7 @@ test('what doesn\'t parse is dropped, never guessed; no session, no link', () =>
   assert.equal(parseLink('#s=a b'), null, 'an id with a space');
   assert.equal(parseLink('#s=' + 'x'.repeat(129)), null, 'an id past 128');
   const st = parseLink('#s=s1&call=0&part=xyz&range=9-3&view=Graph!');
-  assert.deepEqual(st, { kind: 'session', id: 's1', call: null, part: null, range: null, view: null });
+  assert.deepEqual(st, { kind: 'session', id: 's1', call: null, part: null, range: null, at: null, view: null });
   assert.equal(parseLink(`#s=s1&range=1-2`).range, null, 'a range without its part');
   assert.equal(parseLink(`#s=s1&part=${H}&range=5-2`).range, null, 'a range backwards');
   assert.equal(parseLink(`#s=s1&part=${H.toUpperCase()}`).part, H, 'a hash in capitals is the same hash');
@@ -146,8 +151,26 @@ test('a past session\'s log comes in one answer, with its meta', async () => {
 test('a refusal or a session gone is said, never answered from the log', async () => {
   const never = () => { throw new Error('the log must not be read'); };
   for (const [status, body, head] of [[403, { error: 'not yours', code: 'forbidden' }, /may not read/], [404, { error: 'gone', code: 'not_found' }, /gone/], [410, { error: 'gone', code: 'gone' }, /gone/]]) {
-    const f = stand({ '/api/xbin/term/sessions/s1/trace/head': [status, body] });
+    // (xbind's routes are there: a past session's head is refused alike)
+    const f = stand({ '/api/xbin/term/sessions/s1/trace/head': [status, body], '/api/xbin/agent/history/s1/trace/head': [status, body] });
     await assert.rejects(sessionSource({ kind: 'session', id: 's1' }, f, never), (e) => head.test(refusal(e)[0]), `${status} ${body.code}`);
   }
   assert.match(refusal(new Error('the debugger kit\'s views are not built yet: kit revision 1 holds its contract only'))[0], /isn't built/);
+});
+
+test('a live session that ended is read from its history, the same id', async () => {
+  const f = stand({
+    '/api/xbin/term/sessions/s1/trace/head': [404, { error: 'no such session', code: 'not_found' }],
+    '/api/xbin/agent/history/s1/trace/head': [200, { ...HEAD, kind: 'history' }],
+  });
+  const got = await sessionSource({ kind: 'session', id: 's1' }, f, () => { throw new Error('no log'); });
+  assert.deepEqual(got.st, { kind: 'history', id: 's1' });
+  assert.equal(got.kind, 'engine');
+  // with no trace routes at all: the live log is gone (404), the history's is read
+  const g = stand({ '/api/xbin/agent/history/s1/events': [200, { meta: null, events: [{ seq: 1 }] }] });
+  let seen = null;
+  const got2 = await sessionSource({ kind: 'session', id: 's1' }, async (u, o) => (u.includes('/term/sessions/s1/events') ? { ok: false, status: 404, json: async () => null } : g(u, o)),
+    async () => ({ fromAcpLog: (evs, meta) => { seen = meta; return { head: () => ({}) }; } }));
+  assert.deepEqual(got2.st, { kind: 'history', id: 's1' });
+  assert.equal(seen.kind, 'history');
 });
