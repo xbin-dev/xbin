@@ -1,0 +1,26 @@
+{
+  "about": "the starter's card made wide (4 × 3): the tile's path as a fact the app copies on a tap",
+  "self": "apps/starter",
+  "card": "4x3",
+  "routes": {},
+  "calls": {
+    "copy": true
+  },
+  "interactions": [
+    {
+      "select": "kv",
+      "type": "tap",
+      "payload": {
+        "index": 0
+      },
+      "target": "widget",
+      "note": "the app copies apps/starter"
+    }
+  ],
+  "expectActions": [
+    {
+      "kind": "copy",
+      "ok": true
+    }
+  ]
+}

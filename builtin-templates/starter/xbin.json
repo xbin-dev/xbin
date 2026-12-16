@@ -6,5 +6,13 @@
     "title": "Starter",
     "description": "A blank static component — the simplest thing that shows up as a tile. Clone it and build.",
     "defaultName": "starter"
+  },
+
+  // Its card on the xbin app's mobile screens (docs/native.md "Build a
+  // card"): card.js draws it, two columns by three rows to start; a person
+  // may make it two to four columns wide and two to six rows tall.
+  "mobile": {
+    "screen": "./card.js",
+    "card": { "span": 2, "rows": 3, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": 6 } }
   }
 }

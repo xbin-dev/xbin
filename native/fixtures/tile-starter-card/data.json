@@ -1,0 +1,20 @@
+{
+  "about": "the starter template's card (card.js, D350): the smallest correct card a builder copies — drawn at once, ready(), a line of words and Open the page, an action the app runs ({web: ''}); its native.js shows the page in a canvas",
+  "self": "apps/starter",
+  "card": "2x3",
+  "routes": {},
+  "interactions": [
+    {
+      "select": "button[label=\"Open the page\"]",
+      "type": "tap",
+      "target": "widget",
+      "note": "the app opens the tile's web page"
+    }
+  ],
+  "expectActions": [
+    {
+      "kind": "web",
+      "ok": true
+    }
+  ]
+}

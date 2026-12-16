@@ -1499,7 +1499,11 @@ quiets a row validates on an older app.
   needs a background its own (`bx preview --native` draws it the same
   way); `height` sizes it. It is the one drawing escape:
   use it for the one chart the vocabulary cannot express, or a document to
-  read (below), not for the whole UI.
+  read (below), not for the whole UI — with one exception: a tile whose UI
+  is its web page but which has a card (a card entry needs a native entry,
+  §Mobile screens) shows that page, filling a `scroll` screen
+  (`<canvas src="index.html" fill/>`: the starter template's and the admin
+  console's `native.js`); an app without `fill` shows the page itself.
 
 <!-- generated:prims-escape (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
