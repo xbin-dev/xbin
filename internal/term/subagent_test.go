@@ -504,9 +504,11 @@ func TestSubagentIdleEnd(t *testing.T) {
 	case <-time.After(15 * time.Second):
 		t.Fatal("the child at rest never ended")
 	}
-	if v := s.view(t, p, id); v.State != SubEnded {
-		t.Fatalf("the child: %+v", v)
-	}
+	// The session is gone; its card says so once its watcher has taken the
+	// end — another goroutine, woken by the same close that the teardown
+	// goes on from (followChild), so "gone" does not order the two. Wait
+	// for what is asserted, as the other tests of an end do.
+	waitFor(t, "the child's card says it ended", func() bool { return s.view(t, p, id).State == SubEnded })
 	if !strings.Contains(strings.Join(noticesOf(t, cst), "\n"), "it rested") {
 		t.Fatalf("its end doesn't say why: %q", noticesOf(t, cst))
 	}
