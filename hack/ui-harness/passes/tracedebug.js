@@ -121,7 +121,7 @@ async function traceDebug(browser) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon|ERR_ABORTED|Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  page.on('response', (r) => { if (r.status() >= 400 && r.url().includes('/vendor/')) errors.push(`${r.status()} ${r.url()}`); }); // the kit's own files (the page's own calls are its own)
+  page.on('response', (r) => { if (r.status() >= 400 && r.url().includes('/vendor/') && !/\/trace\/views3d\/index\.js/.test(r.url())) errors.push(`${r.status()} ${r.url()}`); }); // the kit's own files (the page's own calls are its own; the 3D views are looked for where this xbind may have none)
   await page.goto(`${URL}${PAGE}`);
   const m = await mount(page);
   c.check(m.TRACE >= 2, `the kit's revision: ${m.TRACE}`);
