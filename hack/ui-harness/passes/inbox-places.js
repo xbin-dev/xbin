@@ -20,11 +20,16 @@
 //                 copy, as a scaffold from before it has none) shows xbind's
 //                 one alert naming /xbin/inbox, while an important row is
 //                 unread; a shell with the chip never does; Dismiss ends it
-//                 for good; another person's ends when they open /xbin/inbox.
+//                 for good; another person's ends when they open /xbin/inbox;
+//   gone          a row of a tile switched off, and of one deleted (D351):
+//                 kept and marked; the shell lands as on any row (no frame,
+//                 the route strip says why); /xbin/inbox says it in one line;
+//                 xbind's row about the delete opens the admin console at
+//                 #deleted=<id>.
 // The rows of the first three are served beside the real ones (a Playwright
 // route on GET /notifications): their shape is exact, their targets real.
 const path = require('path');
-const { URL, OUT, fs, sleep, THEME, login, closeCtx, sh, fr, waitFor, openShell, usePersonalScreen, shot } = require('../lib');
+const { URL, OUT, fs, sleep, THEME, login, closeCtx, settle, sh, fr, waitFor, openShell, usePersonalScreen, shot } = require('../lib');
 const { fakeDelegation } = require('./agentchrome');
 
 const CHIP = 'bx-shell .top button.chip.inbox';
@@ -353,4 +358,106 @@ async function pointer(browser, check) {
   } finally { await closeCtx(P.ctx, P.page); }
 }
 
-module.exports = { conversation, job, door, topBar, pointer };
+// ---- a tile switched off, a tile deleted (D351) ----
+// Two fresh tiles notify admin; one is disabled, the other deleted (POST /tiles/delete as an admin). Their rows
+// stay listed and readable, each marked beside its source — "switched off", "deleted" (an admin reads the
+// record). In the shell opening one lands as any row does: no card and no frame of the tile, the route strip
+// says why. On /xbin/inbox opening one says it in one line and stays on the page, the row read. xbind's row
+// about a deleted tile (link c/tiles/admin/#deleted=<id>, served beside the real ones) opens the admin
+// console at that fragment.
+const rowsOf = async (ctx) => { const r = await ctx.request.get(`${URL}/api/xbin/notifications?view=all&limit=500`); return r.ok() ? (await r.json()).items || [] : []; };
+const drawnOf = (page) => sh(page, (t) => t.inbox()?.drawn() ?? []);
+async function gone(browser, check) {
+  const S = await shell(browser);
+  const { ctx, page } = S;
+  const API = `${URL}/api/xbin`, sfx = Date.now().toString(36).slice(-5);
+  const DEL = `apps/ibdel${sfx}`, OFF = `apps/iboff${sfx}`;
+  let delId = '', ids = [];
+  try {
+    for (const [p, title] of [[DEL, 'Leaving tile'], [OFF, 'Resting tile']]) {
+      const r = await ctx.request.post(`${API}/create`, { data: { path: p, owner: 'user:admin', runtime: 'static', title } });
+      check(r.ok(), `${p} made (${r.status()})`);
+    }
+    const nD = await notifySelf(page, DEL, 'admin', { title: 'Quarterly numbers are in', body: 'the leaving tile says so', link: '#report/q4' });
+    const nO = await notifySelf(page, OFF, 'admin', { title: 'Backup finished', body: 'the resting tile says so', link: '#backup/7' });
+    check(nD.status === 202 && nO.status === 202, `both tiles notify admin (${nD.status}, ${nO.status})`);
+    const idD = nD.body?.id, idO = nO.body?.id;
+    ids = [idD, idO];
+    check((await ctx.request.post(`${API}/lifecycle`, { data: { component: OFF, state: 'disabled' } })).ok(), `${OFF} disabled`);
+    let del = null;
+    for (let i = 0; i < 50; i++) { del = await ctx.request.post(`${API}/tiles/delete`, { data: { tile: DEL, confirm: DEL } }); if (del.status() !== 409) break; await sleep(200); }
+    const dj = await del.json().catch(() => null);
+    delId = dj?.id || '';
+    check(del.ok() && dj?.state === 'deleted', `${DEL} deleted (${del.status()} ${JSON.stringify(dj)?.slice(0, 120)})`);
+    const kept = await rowsOf(ctx);
+    check([idD, idO].every((id) => kept.some((r) => r.id === id && (r.state === 'unread' || r.state === 'read'))), 'the rows are xbind\'s: both are still in the inbox');
+
+    // the shell's panel: listed, readable, marked
+    const admin = { id: 'n_gone_admin', ref: 'gone-admin', kind: 'tile.deleted', sender: 'xbin', source: 'xbin', tile: DEL, group: { key: `xbin/deleted/${delId}`, title: DEL },
+      title: `${DEL} was deleted`, body: 'held for 7 days: it can be restored in place', link: `c/tiles/admin/#deleted=${delId}`, level: 'normal', state: 'unread',
+      at: NOW(), created: NOW(), updated: NOW(), count: 1, seq: 990001, via: '' };
+    await serve(ctx, () => [admin]);
+    await page.goto(`${URL}/`);
+    await ready(page);
+    await page.locator(CHIP).click();
+    await page.locator(`${PANEL} .win`).waitFor();
+    const marked = await soft(until(async () => { const d = await drawnOf(page); const a = d.find((x) => x.id === idD), b = d.find((x) => x.id === idO); return a?.markShown === 'deleted' && b?.markShown === 'switched off' ? d : null; }, 'the marks'));
+    const d0 = marked || await drawnOf(page);
+    check(!!marked, `the shell's panel lists both rows: the deleted tile's marked "deleted", the switched-off one's "switched off" (${JSON.stringify(d0.filter((x) => [idD, idO].includes(x.id)))})`);
+    const rowText = await page.locator(`${PANEL} .row[data-row="${idD}"]`).innerText().catch(() => '');
+    check(rowText.includes('Quarterly numbers are in') && rowText.includes('the leaving tile says so'), `the deleted tile's row reads as it did (${rowText.replace(/\s+/g, ' ').slice(0, 120)})`);
+    check((await page.locator(`${PANEL} .sh[data-source="${DEL}"] .path`).innerText().catch(() => '')) === DEL, 'its source heading names it by its path (no title known any more)');
+    check(!(d0.find((x) => x.id === admin.id)?.mark), 'xbind\'s row about the delete leads to the admin console: no mark');
+    check(!(await page.locator(`${PANEL} .win`).innerText()).includes('·'), 'no "·" in the panel');
+    await snap(page, `inbox-gone-${THEME}`);
+    // opening them in the shell: landed as any row; no card, no frame; the route strip says why
+    const docs = [];
+    const onReq = (r) => { if (r.resourceType() === 'document' && (r.url().includes(`/c/${DEL}/`) || r.url().includes(`/c/${OFF}/`))) docs.push(r.url()); };
+    page.on('request', onReq);
+    for (const [id, p, words] of [[idD, DEL, DEL], [idO, OFF, 'switched off (disabled)']]) {
+      await openRow(page, id);
+      const msg = await soft(until(async () => { const m = await sh(page, (t) => t.routeMessage); return m && m.join(' ').includes(p) ? m : null; }, 'the route strip'));
+      check(!!msg && msg.join(' ').includes(words), `opening the row of ${p} in the shell: the route strip says why (${JSON.stringify(msg || await sh(page, (t) => t.routeMessage))})`);
+      check(!(await sh(page, (t, q) => !!t.frameFor(q) || t.openTiles.some((o) => o.path === q), p)), `no card and no frame of ${p}`);
+      check(!!(await soft(until(async () => (await rowsOf(ctx)).find((r) => r.id === id)?.state === 'read', 'read'))), 'the row is read');
+    }
+    await sleep(500);
+    page.off('request', onReq);
+    check(docs.length === 0, `no document of either tile was asked for (no 404 frame; ${docs.join(' ')})`);
+    // xbind's row about the delete: the admin console at its Deleted tiles row
+    await openRow(page, admin.id);
+    const hash = await soft(until(async () => { const h = await sh(page, (t) => t.frameFor('tiles/admin')?.hash); return h === `deleted=${delId}` ? h : null; }, 'the console at the fragment'));
+    check(!!hash, `xbind's row (c/tiles/admin/#deleted=<id>) opens the admin console at that fragment (${await sh(page, (t) => t.frameFor('tiles/admin')?.hash)})`);
+    await sh(page, (t) => t.closeTile('tiles/admin')).catch(() => {});
+    await sh(page, (t) => t.flushSave()).catch(() => {});
+
+    // /xbin/inbox: marked; opening says it in one line, the page stays
+    const P = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 900 } });
+    try {
+      await P.page.goto(`${URL}/xbin/inbox`);
+      await P.page.locator('bx-inbox[page] .win').waitFor();
+      const api = (fn, arg) => P.page.evaluate(({ f, a }) => new Function('i', 'a', `return (${f})(i, a)`)(document.querySelector('bx-inbox[page]').testApi(), a), { f: fn.toString(), a: arg ?? null });
+      const pm = await soft(until(async () => { const d = await api((i) => i.drawn()); return d.find((x) => x.id === idD)?.markShown === 'deleted' && d.find((x) => x.id === idO)?.markShown === 'switched off' ? d : null; }, 'the page\'s marks'));
+      check(!!pm, `/xbin/inbox marks them too, from its own read of the tiles (${JSON.stringify((pm || await api((i) => i.drawn())).filter((x) => [idD, idO].includes(x.id)))})`);
+      for (const [id, re] of [[idD, new RegExp(`^${DEL} was deleted on \\w{3} \\d{1,2} \\w{3} \\d{4}; it can be restored until \\w{3} \\d{1,2} \\w{3} \\d{4}\\.$`)], [idO, new RegExp(`^${OFF} is switched off \\(disabled\\): an admin enables it again`)]]) {
+        await P.page.locator(`bx-inbox[page] .row .open[data-id="${id}"]`).click();
+        await settle(P.page);
+        const note = await api((i) => i.note);
+        check(re.test(note) && new globalThis.URL(P.page.url()).pathname === '/xbin/inbox' && await P.page.locator('bx-inbox[page] [data-note]').count() === 1,
+          `opening it on the page says so in one line and stays there (${note}; ${P.page.url()})`);
+      }
+      await snap(P.page, `inbox-gone-page-${THEME}`);
+      await P.page.setViewportSize({ width: 390, height: 844 });
+      await P.page.locator(`bx-inbox[page] .row .open[data-id="${idD}"]`).click();
+      await settle(P.page);
+      check(await P.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '390 px: nothing scrolls sideways');
+      await snap(P.page, `inbox-gone-narrow-${THEME}`);
+    } finally { await closeCtx(P.ctx, P.page); }
+  } finally {
+    await ctx.request.post(`${API}/lifecycle`, { data: { component: OFF, state: 'enabled' } }).catch(() => {});
+    if (ids.length) await ctx.request.post(`${API}/notifications/dismiss`, { data: { ids } }).catch(() => {});
+    await closeCtx(ctx, page);
+  }
+}
+
+module.exports = { conversation, job, door, topBar, pointer, gone };
