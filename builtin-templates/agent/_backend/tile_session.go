@@ -339,7 +339,8 @@ func (ss *tileSession) close() {
 	}
 	ss.mu.Unlock()
 	ss.eng.Shutdown(2 * time.Second)
-	ss.ag.endSessionMCPServers(ss.root) // its stdio servers stop with it (mcp_session.go)
+	ss.ag.endSessionMCPServers(ss.root)    // its stdio servers stop with it (mcp_session.go)
+	forgetTraceStore(ss.db, 2*time.Second) // the trace of its last calls first (trace_store.go)
 	_ = ss.db.sql.Close()
 	unlockTileSession(ss.lock)
 	ss.srv.mu.Lock()
@@ -425,6 +426,7 @@ func (ss *tileSession) refreshMCP(ctx context.Context) {
 	if same {
 		return
 	}
+	tileMCPSecs(base, block) // the prompt's sections, for the trace (trace_sections.go)
 	if err := ss.updateConfig(func(c *Config) { c.System = base + block }); err == nil {
 		ss.mu.Lock()
 		ss.mcpBlock = block

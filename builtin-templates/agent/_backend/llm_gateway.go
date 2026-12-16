@@ -97,6 +97,9 @@ type wireCodec interface {
 	name() string
 	path() string
 	encode(req LLMRequest) ([]byte, error)
+	// build is encode's body with its recipe (trace_recipe.go): the bytes
+	// sent are the recipe's concatenation by construction.
+	build(req LLMRequest) (*traceBody, error)
 	parseStream(r io.Reader, emit func(LLMEvent)) (LLMReply, error)
 	parseBody(raw []byte) (LLMReply, error)
 	unsupported(code int, body string) bool
@@ -253,11 +256,17 @@ func carriesReplay(req LLMRequest, wire string) bool {
 
 // call runs one request with retries. Retrying is allowed only while nothing
 // has been produced: once an event went out the partial is surfaced as-is.
-func (g *gatewayLLM) call(ctx context.Context, base string, req LLMRequest, onEvent func(LLMEvent), w wireCodec) (LLMReply, error) {
-	body, err := w.encode(req)
+func (g *gatewayLLM) call(ctx context.Context, base string, req LLMRequest, onEvent func(LLMEvent), w wireCodec) (rep LLMReply, err error) {
+	tb, err := w.build(req) // the body, built as its recipe (trace_recipe.go)
 	if err != nil {
 		return LLMReply{}, err
 	}
+	body := tb.b
+	tc := req.Trace.begin(tb, w.name(), w.path(), req) // the capture (trace_capture.go): never fails the call
+	defer func() {
+		tc.end(rep, err)
+		rep.trace = tc
+	}()
 	var thinkStart, thinkEnd time.Time
 	emitted := false
 	emit := func(ev LLMEvent) {
@@ -278,7 +287,7 @@ func (g *gatewayLLM) call(ctx context.Context, base string, req LLMRequest, onEv
 		if attempt > 0 && !wireBackoff(ctx, attempt) {
 			break
 		}
-		rep, retry, err := g.attempt(ctx, base, req, w, body, emit)
+		rep, retry, err := g.attempt(ctx, base, req, w, body, emit, tc)
 		if err == nil {
 			rep.Wire, rep.Model = w.name(), req.Model
 			if !thinkStart.IsZero() {
@@ -314,7 +323,17 @@ func failedLLM(err error, retry bool) error {
 
 // attempt is one HTTP round trip. retry reports whether the failure is worth
 // another attempt (transport trouble, 429/5xx, a stalled stream).
-func (g *gatewayLLM) attempt(ctx context.Context, base string, req LLMRequest, w wireCodec, body []byte, emit func(LLMEvent)) (rep LLMReply, retry bool, err error) {
+func (g *gatewayLLM) attempt(ctx context.Context, base string, req LLMRequest, w wireCodec, body []byte, emit func(LLMEvent), tc *traceCall) (rep LLMReply, retry bool, err error) {
+	ti := tc.attemptStart() // the capture's (trace_capture.go): a no-op without one
+	var hdr http.Header
+	status := 0
+	defer func() {
+		failed := ""
+		if err != nil {
+			failed = err.Error()
+		}
+		tc.attemptEnd(ti, status, hdr, failed)
+	}()
 	var cctx context.Context
 	var cancel context.CancelCauseFunc
 	var idle *time.Timer
@@ -354,8 +373,10 @@ func (g *gatewayLLM) attempt(ctx context.Context, base string, req LLMRequest, w
 		return LLMReply{}, true, fmt.Errorf("llm-gw call: %w", causeOf(cctx, err))
 	}
 	defer resp.Body.Close()
+	status, hdr = resp.StatusCode, resp.Header
+	answer := tc.firstByteOf(ti, resp.Body) // when its first byte came (the capture's)
 	if resp.StatusCode != http.StatusOK {
-		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+		raw, _ := io.ReadAll(io.LimitReader(answer, 8<<10))
 		for _, f := range llmStatusHooks {
 			f(req, resp.StatusCode, raw)
 		}
@@ -383,7 +404,7 @@ func (g *gatewayLLM) attempt(ctx context.Context, base string, req LLMRequest, w
 	}
 	held, heldTries, _ := llm.ParseHeld(resp.Header.Get(llm.HeldHeader)) // how long the connector held it (D333)
 	if !req.Stream {
-		raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+		raw, err := io.ReadAll(io.LimitReader(answer, 8<<20))
 		if err != nil {
 			if ctx.Err() != nil {
 				return LLMReply{}, false, ctx.Err()
@@ -395,7 +416,7 @@ func (g *gatewayLLM) attempt(ctx context.Context, base string, req LLMRequest, w
 		return rep, false, err
 	}
 	idle.Reset(llmIdleTimeout)
-	rep, err = w.parseStream(&watchedReader{r: resp.Body, idle: idle}, emit)
+	rep, err = w.parseStream(&watchedReader{r: answer, idle: idle}, emit)
 	rep.Effort, rep.Served, rep.HeldMs, rep.HeldTries = said, served, held.Milliseconds(), heldTries
 	if err != nil {
 		if ctx.Err() != nil {

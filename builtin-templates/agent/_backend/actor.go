@@ -680,6 +680,7 @@ func (e *Engine) modelStep(ctx context.Context, ts *turnState) (LLMReply, bool) 
 	}
 	specs, own := injectSummaries(runToolSpecs(cfg, run, ts.mcp))
 	ts.own = own
+	toolSrc := toolSources(specs) // each tool's origin, by its name before the wire's (the trace's, D354)
 	msgs, specs, ts.back = wireNames(msgs, specs)
 	model := visionModelFor(ctx, cfg, msgs)
 	var reply LLMReply
@@ -691,7 +692,8 @@ func (e *Engine) modelStep(ctx context.Context, ts *turnState) (LLMReply, bool) 
 	req := LLMRequest{
 		Run: run.ID, Purpose: "turn",
 		Model: model, Msgs: msgs, Tools: specs, Stream: cfg.feature("streaming"),
-		Wire: cfg.Wire,
+		Wire: cfg.Wire, ToolSrc: toolSrc,
+		Trace: e.traceFor(run.ID, "turn"), // one chain: a turn's retry names its first call (trace_capture.go)
 	}
 	e.withEffort(ctx, &req, cfg) // the level, and whether the model reasons (llm_effort.go, D249)
 	for try := 0; ; try++ {
@@ -799,6 +801,7 @@ func (e *Engine) recordAssistant(ts *turnState, reply LLMReply, calls []toolCall
 		if reply.HeldMs > 0 || reply.HeldTries > 1 { // the connector held it for a rate limit or a slot (X-XBin-LLM-Held, D333)
 			call["heldMs"], call["heldTries"] = reply.HeldMs, reply.HeldTries
 		}
+		traceJournal(call, reply, m.ID) // cached tokens, the call's trace and the message it became (trace_capture.go)
 		t.journal(run.ID, "llm_call", call)
 		e.emitRun(t, run.ID)
 		return nil

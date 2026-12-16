@@ -312,6 +312,9 @@ type wireMsg struct {
 	// Never marshalled as-is: each wire decides whether to send it back — only
 	// to the same wire and model that produced it.
 	Replay *msgMeta `json:"-"`
+	// trace is what the trace knows of the message (trace_recipe.go): the
+	// kind and source of its text, its sections; never sent.
+	trace *msgTrace
 }
 
 // contentValue returns the wire value for stored USER message content: plain
@@ -606,6 +609,11 @@ type LLMRequest struct {
 	// (an alias's target) — set by the LLM; reasoning goes back only to the
 	// Via that produced it.
 	Via string
+	// ToolSrc is where each of Tools came from (its recipe part's source,
+	// trace_recipe.go); Trace, the capture of the call (trace_capture.go):
+	// nil when nothing records it. Neither changes what is sent.
+	ToolSrc []*traceProv `json:"-"`
+	Trace   *traceReq    `json:"-"`
 }
 
 // LLMEvent is live progress from a streaming call. Text-like events carry the
@@ -652,6 +660,14 @@ type LLMReply struct {
 	// the provider (X-XBin-LLM-Held, D333); 0 when it wasn't held.
 	HeldMs    int64 `json:",omitempty"`
 	HeldTries int   `json:",omitempty"`
+	// ResponseID is the provider's id for the answer; CachedTokens the
+	// prompt tokens it read from its cache, when it said (CachedKnown).
+	// Kept for the trace (D354) and the llm_call step; never in a golden.
+	ResponseID   string `json:"-"`
+	CachedTokens int    `json:"-"`
+	CachedKnown  bool   `json:"-"`
+	// trace is the capture of the call that answered (trace_capture.go).
+	trace *traceCall
 }
 
 // thinkEdge is the whitespace a leading <think> block came with: before it,
