@@ -893,77 +893,178 @@ reach only the live reload target — try them on `dev`, then promote.
 
 ## For coding agents
 
-The rules for an agent working on a tile, beyond the workspace `AGENTS.md`:
+A coding agent session reaches all of this through xbind's tools
+([agent-tools.md](/docs/agent-tools.md)) — `tile_status`, `tile_build`,
+`tile_logs`, `tile_deploy`, `tile_deployment` — which work in every
+network scope and are judged exactly as `bx` in the session's terminal.
+The same operations stay available as `bx` commands. The rules:
 
-- **Your saves wait for your turn's end** (D344): while you work, the
-  tile reloads and rebuilds once, when your turn ends (or you stop to ask
-  your person), not on each save. Your own calls to the tile build what
-  you saved first (`X-XBin-Build` on the answer says how it went), and `bx
-  build` builds now and prints the compiler's output, a start failure and
-  the first log lines (docs/protocol/runtime.md §Build now and the turn
-  hold).
-- **Check before you test or debug:** `bx live-reload` and `bx deployment
-  ls`. Saves reach the live reload target (nobody while `paused`); your
-  calls reach your target (`← this terminal`, `$XBIN_DEPLOYMENT`). A fix
-  that "didn't work" may simply not be running where you look.
-- **You can't switch your own target.** To call `dev`, ask the user to pick
-  `target: dev` in the terminal's tile API select (the session restarts;
-  an agent resumes its conversation). Reads work anyway: `bx status
-  <tile>+dev`, `bx logs <tile>+dev`. If bx answers "unauthorized", this
-  terminal's tile API is off.
-- **Shipping to the primary is a deliberate act.** Run `bx deploy --to main`,
-  `bx promote <tile> dev main`, `bx rollback --to main`, or `bx live-reload
-  now`/`resume` while live reload last followed the primary, only when the
-  user asked you to ship — never as part of committing, testing or tidying
-  up. Try the change on a non-primary deployment first. Without a terminal bx
-  prints what will change and stops (exit 4); `--yes` says the user asked.
-- **Don't `bx deploy --to` the live reload target**: saves already reach it,
-  and a deploy onto it pauses live reload.
-- **Branches.** A deployment with an assigned branch (`bx live-reload`
-  shows them) takes saves only while the work tree is on it: a `git
-  checkout` of another branch pauses live reload there. Say so when you
-  switch branches, and don't pass `--other-branch` unless the user asked.
-- **A large change on a tile with no other deployment:** pause live reload,
-  build and test in the terminal, and resume when done — resuming ships the
-  work tree, so only when the user asked. Leave a pause someone else made
-  (`bx live-reload` says who) unless the user asked.
-- **A new deployment starts with empty data** and secret names only. Fill it
-  with synthetic data through its own API, from a session that targets it.
-  Copying the primary's data or secret values is a tile manager's act.
+- **Check before you test or debug:** `tile_status`. Saves reach the live
+  reload target (nobody while paused); your calls reach your target ("This
+  session's calls … reach"). A fix that "didn't work" may simply not be
+  running where you look.
+- **While you work, saves wait.** A tile is held while an agent session
+  works on it (D344): saves neither rebuild nor reload it, and build once
+  when your turn ends. To run or test what you wrote before then:
+  `tile_build`. Your own calls to the tile's API build first by
+  themselves.
+- **Try a change without touching what people use:** give the tile a
+  deployment (`dev`), make live reload follow it, and test it there.
+- **Shipping to the primary is the person's decision.** A deploy, promote
+  or roll back onto the primary needs `person_asked: true`, which says the
+  person asked for it in this conversation — never as part of committing,
+  testing or tidying up. So do removing a deployment and resetting its
+  data. Without it the tool answers what would change and does nothing.
+- **Don't deploy onto the live reload target**: saves already reach it,
+  and a deploy there pauses live reload (the answer says so).
+- **You can't switch your own target.** To call `dev`, ask the person to
+  pick `target: dev` in the terminal's tile API select (the session
+  restarts; an agent resumes its conversation). Reads work anyway:
+  `tile_status deployment=dev`, `tile_logs deployment=dev`.
+- **Branches.** A deployment with an assigned branch takes saves only
+  while the work tree is on it: a `git checkout` of another branch pauses
+  live reload there. Say so when you switch branches, and don't pass
+  `other_branch` unless the person asked.
+- **A new deployment starts with empty data** and secret names only. Fill
+  it with synthetic data through its own API, from a session that targets
+  it. Copying the primary's data or secret values is a tile manager's act.
 - **Non-primary deployments read other tiles' primaries and never write to
-  them**; LLM turns through llm-gw and the agent tile's sandbox managers are
-  unavailable there.
-- **A refusal is not yours to work around** (exit 3): stop and tell the user
-  who can.
+  them**; LLM turns through llm-gw and the agent tile's sandbox managers
+  are unavailable there.
+- **A refusal is not yours to work around** — a protected primary, an
+  imported tile's `main`: stop and tell the person who can (the answer
+  says who).
 - "3 fast crashes ⇒ failed" and "status resets on restart" hold per
-  deployment; a pinned backend recovers through a deploy or a restart, not a
-  save.
-- **An imported tile** (`bx import status` says what it follows; in the
-  tile window its `main` reads `runs the import`;
-  [imported-tiles.md](/docs/imported-tiles.md)):
-  - **Edit in the editable deployment, never `main`.** `main` runs a git
-    repository's code and nobody deploys other code onto it: `bx deploy
-    --to main`, `bx promote … main`, `bx rollback --to main` and live
-    reload onto `main` are refused for everyone (`refusal: imported`).
-    That refusal is not yours to work around either.
-  - **No editable deployment yet, and the folder is empty?** `bx
-    deployment add dev --attach` fills the folder with the files `main`
-    runs, as a git repository, and adds `dev` following it. Ask before you
-    create one.
-  - **`main` changes only through the repository.** To ship a change:
-    commit it in the work tree, then `bx import upstream` sends your
-    commits to the repository as a branch and prints where to open the
-    pull request (it asks first; `--yes` says the user asked, `--dry-run`
-    and `--patch` push nothing). The change reaches `main` when it is
-    merged there and an update installs it. Say so to the user: "it runs
-    on dev; it reaches main once the pull request is merged".
-  - **A newer import:** `git fetch xbin-deploy && git merge import/main`
-    in the work tree. Do it before `bx import upstream` when `main` moved,
-    and resolve conflicts as in any merge.
-  - **A tile that was made here and follows a repository since** keeps its
-    own history: link it once with `git fetch xbin-deploy && git merge
-    --allow-unrelated-histories import/main` (the tile window says when
-    this is needed), then work as above.
+  deployment; a pinned backend recovers through a deploy or a restart
+  (`tile_deploy action=restart`), not a save.
+- **A long call answers before it ends** (in 45 s): "still running", and
+  the same call again joins it, never starting a second one.
+
+### Try a change on `dev`, without touching what people use
+
+```json
+tile_status      {}
+tile_deployment  {"action": "add", "name": "dev", "attach": true}
+```
+
+```
+Added dev at /c/apps/crm+dev/, running c:3f2a1c9 with empty data (its secrets are names only). Its build (deploy 7) is done.
+Live reload moved from main to dev: later saves reach dev only.
+```
+
+Edit, then build and check — the hold keeps your saves until you ask:
+
+```json
+tile_build  {}
+tile_logs   {"deployment": "dev", "lines": 50}
+```
+
+```
+Built and reloaded apps/crm+dev: generation 2 serves now (3s).
+```
+
+Open `/c/apps/crm+dev/` (people who write the tile can), or call its API
+from a session that targets `dev`. Everyone else still runs `main`.
+
+### When the build fails
+
+```
+The build of apps/crm+dev failed (phase build): generation 2 keeps serving.
+./main.go:41:2: undefined: handler
+Fix it and call tile_build again; more of the log: tile_logs.
+```
+
+Fix, `tile_build` again. A start failure (`phase start`) comes with the
+new generation's first log lines; `tile_logs {"since_generation": 3}` or
+`{"filter": "error"}` narrows the rest.
+
+### Ship it, when the person asks
+
+```json
+tile_deployment  {"action": "diff", "from": "main", "to": "dev"}
+tile_deploy      {"to": "main", "action": "promote", "from": "dev", "person_asked": true}
+```
+
+```
+main now runs c:9be41d2 (promoted from dev; deploy 9, ok in 4s). Open it at /c/apps/crm/.
+```
+
+Without `person_asked` the answer is `Not done: this moves code onto main,
+the primary of apps/crm, which everyone using it runs.` and the dry run's
+report: what code, whose data, who is affected.
+
+### Read why a deploy failed
+
+```
+Deploy 9 onto main failed (phase build): main keeps running c:3f2a1c9, and nothing anyone uses changed.
+Error: build failed: exit status 1
+
+The deploy's output, from main's log:
+--- deploy of c:9be41d2 failed 2026-12-16T10:05:00Z ---
+./main.go:41:2: undefined: handler
+```
+
+`tile_deployment {"action": "log", "id": 9}` shows the attempt again,
+whole.
+
+### Roll back
+
+```json
+tile_deploy  {"to": "main", "action": "rollback", "person_asked": true}
+```
+
+Back to the newest successful deploy with other code (or `checkpoint`);
+data stays as it is.
+
+### Clean up
+
+Removing `dev` deletes its data, secrets and logs: ask the person first.
+
+```json
+tile_deployment  {"action": "remove", "name": "dev", "person_asked": true}
+```
+
+If live reload followed `dev`, it pauses; `tile_status` says where saves
+go then.
+
+### A large change on a tile with no other deployment
+
+The hold already keeps your saves from people until your turn ends, and
+`tile_build` tests them. Across turns, prefer a `dev` deployment; pausing
+live reload (`bx live-reload pause`) and resuming it later ships the work
+tree to everyone, so only when the person asked. Leave a pause someone
+else made (`tile_status` says who) unless the person asked.
+
+### An imported tile
+
+An imported tile (`bx import status` says what it follows; in the tile
+window its `main` reads `runs the import`;
+[imported-tiles.md](/docs/imported-tiles.md)):
+
+- **Edit in the editable deployment, never `main`.** `main` runs a git
+  repository's code and nobody deploys other code onto it: a deploy,
+  promote or roll back onto `main` and live reload onto it are refused for
+  everyone (`refusal: imported`). That refusal is not yours to work around
+  either.
+- **No editable deployment yet, and the folder is empty?**
+  `tile_deployment {"action": "add", "name": "dev", "attach": true}` (or
+  `bx deployment add dev --attach`) fills the folder with the files `main`
+  runs, as a git repository, and adds `dev` following it. Ask before you
+  create one.
+- **`main` changes only through the repository.** To ship a change:
+  commit it in the work tree, then `bx import upstream` sends your commits
+  to the repository as a branch and prints where to open the pull request
+  (it asks first; `--yes` says the person asked, `--dry-run` and `--patch`
+  push nothing). The change reaches `main` when it is merged there and an
+  update installs it. Say so to the person: "it runs on dev; it reaches
+  main once the pull request is merged".
+- **A newer import:** `git fetch xbin-deploy && git merge import/main` in
+  the work tree. Do it before `bx import upstream` when `main` moved, and
+  resolve conflicts as in any merge.
+- **A tile that was made here and follows a repository since** keeps its
+  own history: link it once with `git fetch xbin-deploy && git merge
+  --allow-unrelated-histories import/main` (the tile window says when this
+  is needed), then work as above.
 
 ## What a checkpoint holds, and retention
 
