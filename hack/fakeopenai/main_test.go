@@ -78,7 +78,7 @@ func TestCoderKeyword(t *testing.T) {
 		t.Fatalf("hello: %+v", p)
 	}
 	// the door's xbin_docs, whatever the agent calls it (D343)
-	for _, name := range []string{"mcp__xbin__xbin_docs", "xbin_xbin_docs"} {
+	for _, name := range []string{"mcp__xbin__xbin_docs", "xbin_xbin_docs", "mcp_xbin_xbin_docs_1a2b3c4d"} {
 		if p := pick([]turn{user("call xbin docs")}, "", []string{"bash", name}); len(p.Calls) != 1 || p.Calls[0].Name != name {
 			t.Fatalf("xbin docs as %s: %+v", name, p)
 		}

@@ -38,6 +38,10 @@
 //	sandbox write
 //	             write hello.txt "hi from the agent" → "Wrote it."
 //	sandbox edit edit hello.txt hi → hello → "Edited it."
+//	sandbox write three
+//	             write three-1.txt, three-2.txt and three-3.txt, a step
+//	             each (xbin Agent's turn hold: one build at the turn's end,
+//	             D344) → "Wrote three files."
 //	sandbox find glob **/*.txt → "Found: <its first line>"
 //	sandbox cat  bash "cat hello.txt" → "Ran: <its first line>" (what write/edit left)
 //	sandbox long bash "sleep 3; echo slow done" with timeout_s 1 → it becomes a
@@ -404,6 +408,9 @@ func script(conv []turn, system string) plan {
 	}
 	if strings.Contains(lastUser, "sandbox serve") {
 		return serveScript(conv)
+	}
+	if strings.Contains(lastUser, "sandbox write three") {
+		return writeThreeScript(conv)
 	}
 	if strings.Contains(lastUser, "sandbox report") {
 		return reportScript(conv)
@@ -1259,4 +1266,25 @@ func docTourStep(conv []turn, last turn) plan {
 		}
 	}
 	return plan{Text: "Docs done: " + first + saw}
+}
+
+// writeThreeScript is "sandbox write three": a write a step, three steps,
+// then the answer.
+func writeThreeScript(conv []turn) plan {
+	n := 0
+	for i := len(conv) - 1; i >= 0 && conv[i].Role != "user"; i-- {
+		if conv[i].Role == "tool" && conv[i].Tool == "write" {
+			n++
+		}
+	}
+	if n >= 3 {
+		// past the save watcher's debounce (300 ms): the last save reaches
+		// the hold before the turn ends (one that reaches it after is
+		// driven on its own — a second reload)
+		return plan{Delay: 600 * time.Millisecond, Text: "Wrote three files."}
+	}
+	// a step 0.4 s apart: the hold's event (coalesced ~200 ms) shows the
+	// files waiting while the turn runs
+	return plan{Delay: 400 * time.Millisecond, Calls: []call{{"write", map[string]any{"path": fmt.Sprintf("three-%d.txt", n+1), "content": fmt.Sprintf("file %d\n", n+1),
+		"summary": fmt.Sprintf("Write file %d", n+1)}}}}
 }

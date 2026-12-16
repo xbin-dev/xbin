@@ -18,7 +18,7 @@ import (
 //	             offered." when the request has none of them
 //	xbin docs    xbind's xbin_docs tool from the door's MCP server (D343),
 //	             as the request names it (mcp__xbin__xbin_docs, xbin_xbin_docs,
-//	             …: any name ending in xbin_docs), with {query "deployment
+//	             mcp_xbin_xbin_docs_<hash>, …: any name holding xbin_docs), with {query "deployment
 //	             rollback"} — or, where the request offers OpenCode's Code
 //	             Mode tool execute instead (OpenCode 2.x keeps MCP tools behind
 //	             it), execute with a program calling tools["xbin"].xbin_docs —
@@ -72,6 +72,11 @@ func coderScript(conv []turn, tools []string) (plan, bool) {
 func docsScript(last turn, tools []string) plan {
 	if last.Role == "tool" {
 		return plan{Text: "Docs said: " + toolFirstLine(last.Text)}
+	}
+	for _, t := range tools {
+		if strings.Contains(t, "xbin_docs") { // the agent template's wire name carries a hash after it (mcp_xbin_xbin_docs_1a2b3c4d)
+			return plan{Calls: []call{{t, map[string]any{"query": "deployment rollback"}}}}
+		}
 	}
 	for _, t := range tools {
 		if strings.HasSuffix(t, "xbin_docs") {
