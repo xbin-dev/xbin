@@ -23,7 +23,7 @@
  */
 import { html, css, nothing, live } from 'lit';
 import '/vendor/bx-icons.js';
-import { rememberVM } from '/vendor/frame-launcher.js';
+import { rememberVM, providerName } from '/vendor/frame-launcher.js';
 import { barDeploy, titleChip, targetSelect, targetChoices } from '/vendor/frame-deploy.js';
 import { encryptionWords } from '/vendor/agent-signins.js';
 import { homeChip } from '/vendor/frame-home.js';
@@ -66,7 +66,8 @@ export function fitStatus(f) {
 export function statusBar(f) {
   const cur = f._sessions[f._active];
   const live = cur && !cur.ended && !cur.history;
-  const name = cur ? sessionLabel(cur) : '';
+  // an unnamed agent session is called by its coding agent's name ("xbin Agent"), never its id — as its tab is
+  const name = !cur ? '' : cur.kind === 'agent' && !cur.name && cur.provider ? providerName(f, cur.provider) : sessionLabel(cur);
   const fold = folded(f);
   return html`<div class="status" role="toolbar" aria-label="session settings">
     ${cur ? html`<span class=${`who${name.length > SHORT_NAME ? ' long' : ''}`} title=${`${name}: ${cur.ended ? 'this session has ended' : 'the session in view, these settings are its'}`}>
