@@ -164,6 +164,27 @@ func TestBxNative(t *testing.T) {
 		t.Fatalf("preview is not a 780x1688 PNG (%d bytes, %v)", len(png), err)
 	}
 
+	// a mobile screen's card (D348, D350): counter-go's card entry, at a box
+	// of the phone's grid; the picture is the card's body with a margin
+	out, errOut, err = run("native", "tree", "apps/counter", "--card", "2x3")
+	if err != nil || !strings.Contains(out, `"t": "stat"`) || !strings.Contains(out, `"call": {`) {
+		t.Fatalf("bx native tree --card 2x3: %v\n%s%s", err, out, errOut)
+	}
+	cardShot := filepath.Join(dir, "card.png")
+	out, errOut, err = run("preview", "--native", "apps/counter", "--card", "4x3", "--out", cardShot)
+	if err != nil || !strings.Contains(out, "the 4x3 card's body on a 390 pt screen") {
+		t.Fatalf("bx preview --card: %v\n%s%s", err, out, errOut)
+	}
+	png, err = os.ReadFile(cardShot)
+	// a 4 × 3 card on a phone: its body 374 × 120 pt under the title bar, 16 pt of page round it, @2x
+	if err != nil || len(png) < 24 || string(png[1:4]) != "PNG" ||
+		binary.BigEndian.Uint32(png[16:20]) != (374+32)*2 || binary.BigEndian.Uint32(png[20:24]) != (120+32)*2 {
+		t.Fatalf("card preview is not an 812x304 PNG (%d bytes, %v)", len(png), err)
+	}
+	if _, errOut, err = run("native", "tree", "apps/counter", "--card", "2x3", "--widget"); err == nil || !strings.Contains(errOut, "pick one") {
+		t.Fatalf("--card with --widget: %v %s", err, errOut)
+	}
+
 	// the tile's code never borrows bx's credential
 	out, errOut, err = run("native", "tree", "apps/snoop")
 	if err != nil {
@@ -181,7 +202,9 @@ func TestBxNative(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bx lint --native: %v\n%s%s", err, out, errOut)
 	}
-	for _, want := range []string{"apps/counter  (native.js)", "rendered: first tree in", "needs app primitives rev 1: button row screen section", "native coverage: 2 of ", "web only: "} {
+	// counter-go declares its card (4xauto, min 2x2): lint draws it at each box, the auto one last
+	for _, want := range []string{"apps/counter  (native.js)", "rendered: first tree in", "needs app primitives rev 1: button row screen section", "native coverage: 2 of ", "web only: ",
+		"card 2x2  ", "card 4xauto  "} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lint: no %q in\n%s", want, out)
 		}

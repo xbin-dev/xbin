@@ -29,6 +29,7 @@ type lintFinding struct {
 	Level   string `json:"level"` // ok | info | warn | error
 	Where   string `json:"where,omitempty"`
 	Message string `json:"message"`
+	soft    bool   // an error the headless run still goes ahead past (the pack's: the tile still loads)
 }
 
 // nativeComp is the slice of /api/xbin/components the native commands use.
@@ -41,12 +42,7 @@ type nativeComp struct {
 	Native      *struct {
 		Entry string `json:"entry"`
 	} `json:"native"`
-	// Mobile is the usable part of the tile's "mobile" key and what xbind
-	// left out of it (D348); absent from an xbind before it.
-	Mobile *struct {
-		Screen  string `json:"screen"`
-		Problem string `json:"problem"`
-	} `json:"mobile"`
+	Mobile *nativeMobile `json:"mobile"` // the "mobile" key's usable part (native_card.go)
 }
 
 func (c nativeComp) entry() string {
@@ -157,11 +153,13 @@ func staticLint(get fetchFn, c nativeComp) []lintFinding {
 	}
 	queue := []mod{{url: entryURL}}
 	seen := map[string]bool{entryURL: true}
+	cardURL := ""
 	if c.Mobile != nil && c.Mobile.Screen != "" { // the card entry, booted first in the same document (D348)
-		card := tileRoot + c.Mobile.Screen
-		queue, seen[card] = append(queue, mod{url: card}), true
+		cardURL = tileRoot + c.Mobile.Screen
+		queue, seen[cardURL] = append(queue, mod{url: cardURL}), true
 	}
-	checked := map[string]int{} // non-local URL → status
+	edges := map[string][]string{} // a module → the tile's modules it imports (what the card entry reaches)
+	checked := map[string]int{}    // non-local URL → status
 	modules, imports := 0, 0
 	usesRuntime := false
 	rel := func(u string) string { return strings.TrimPrefix(u, tileRoot) }
@@ -227,6 +225,7 @@ func staticLint(get fetchFn, c nativeComp) []lintFinding {
 				usesRuntime = true
 			}
 			if strings.HasPrefix(abs, tileRoot) {
+				edges[m.url] = append(edges[m.url], abs)
 				if !seen[abs] {
 					seen[abs] = true
 					queue = append(queue, mod{url: abs, from: m.url, line: imp.Line})
@@ -257,10 +256,10 @@ func staticLint(get fetchFn, c nativeComp) []lintFinding {
 	if !usesRuntime {
 		add("warn", c.entry(), "nothing imports /vendor/xb-native.js — a native UI renders with its html/render")
 	}
-	out = append(out, packFindings(get, c)...)
+	out = append(out, packFindings(get, c, reach(cardURL, edges, rel))...)
 	errs := 0
 	for _, f := range out {
-		if f.Level == "error" {
+		if f.Level == "error" && !f.soft { // the pack's are about keeping, not loading
 			errs++
 		}
 	}
@@ -369,6 +368,9 @@ func runtimeFindings(r *probeResult) []lintFinding {
 		if lvl != "error" && lvl != "warn" {
 			lvl = "info"
 		}
+		if d.Code == "bad-action" { // the runtime dropped it: the app would refuse it, the control does nothing (D350)
+			lvl = "error"
+		}
 		add(lvl, d.Where, "%s%s: %s", of(d.Target), d.Code, d.Message)
 	}
 	for _, e := range r.PageErrors {
@@ -419,6 +421,7 @@ func runtimeFindings(r *probeResult) []lintFinding {
 	if w := r.WidgetStats; w != nil {
 		add("ok", "", "widget: %d nodes, depth %d, %s", w.Nodes, w.Depth, humanBytes(w.Bytes))
 	}
+	out = append(out, cardFindings(r)...)
 	if len(r.Needs) > 0 {
 		names := make([]string, 0, len(r.Needs))
 		for k := range r.Needs {
@@ -458,13 +461,21 @@ func humanBytes(n int) string {
 // its size, what it leaves out (loaded by URL, never kept by the app) and
 // the import() calls it couldn't follow. Nothing from an xbind that serves
 // no packs.
-func packFindings(get fetchFn, c nativeComp) []lintFinding {
+//
+// For a card entry (mobile.screen, D348) it says whether the app can keep
+// it: the pack must name it as its screen and hold it — an error otherwise
+// (the card then loads by URL on every start, never from the device) — and
+// each file the card entry loads that the pack skipped is named as such.
+// cardReach: the tile files the card entry reaches (tile-relative), nil
+// without a card entry.
+func packFindings(get fetchFn, c nativeComp, cardReach map[string]bool) []lintFinding {
 	st, body, err := get("/c/" + c.Path + "/?native=pack")
 	if err != nil || st != http.StatusOK {
 		return nil
 	}
 	var m struct {
 		V       int                        `json:"v"`
+		Screen  string                     `json:"screen"`
 		Files   map[string]json.RawMessage `json:"files"`
 		Vendor  map[string]json.RawMessage `json:"vendor"`
 		Size    int64                      `json:"size"`
@@ -480,12 +491,54 @@ func packFindings(get fetchFn, c nativeComp) []lintFinding {
 		return nil
 	}
 	out := []lintFinding{{Level: "info", Message: fmt.Sprintf("pack: %d file(s), %s, and %d /vendor/ module(s) — what the app keeps by hash", len(m.Files), humanBytes(int(m.Size)), len(m.Vendor))}}
+	if scr := cardScreen(c); scr != "" {
+		_, held := m.Files[scr]
+		switch {
+		case m.Screen != scr:
+			out = append(out, lintFinding{Level: "error", soft: true, Where: scr, Message: fmt.Sprintf("the card entry is not the pack's screen (it names %q): the app can't keep the card on the device — it loads it by URL on every start", m.Screen)})
+		case !held:
+			out = append(out, lintFinding{Level: "error", soft: true, Where: scr, Message: "the card entry is not in the pack: the app can't keep the card on the device — it loads it by URL on every start (why: below)"})
+		}
+	}
 	for _, s := range m.Skipped {
+		if cardReach[s.Path] && s.Path != cardScreen(c) {
+			out = append(out, lintFinding{Level: "warn", Where: s.Path, Message: "not in the pack, and the card loads it: " + s.Why + " — a card drawn from the device waits for it on the network"})
+			continue
+		}
 		out = append(out, lintFinding{Level: "warn", Where: s.Path, Message: "not in the pack: " + s.Why})
 	}
 	for _, u := range m.Unfollowed {
 		out = append(out, lintFinding{Level: "info", Where: fmt.Sprintf("%s:%d", u.In, u.Line),
 			Message: "import() of a computed specifier: what it loads isn't in the pack — list it in xbin.json \"mobile\": {\"files\": […]}"})
+	}
+	return out
+}
+
+// cardScreen is the tile's card entry (mobile.screen), "" without one.
+func cardScreen(c nativeComp) string {
+	if c.Mobile == nil {
+		return ""
+	}
+	return c.Mobile.Screen
+}
+
+// reach: the modules from (a URL) reaches through edges, by their names
+// (name maps a URL to a tile-relative path) — from included; nil when from
+// is "".
+func reach(from string, edges map[string][]string, name func(string) string) map[string]bool {
+	if from == "" {
+		return nil
+	}
+	out := map[string]bool{}
+	stack := []string{from}
+	for len(stack) > 0 {
+		u := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if out[name(u)] {
+			continue
+		}
+		out[name(u)] = true
+		stack = append(stack, edges[u]...)
 	}
 	return out
 }

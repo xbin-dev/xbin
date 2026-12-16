@@ -1726,18 +1726,35 @@ bx native tree apps/x                             # the tree JSON, cheapest to d
 bx preview --native apps/x --data fixture.json --out /tmp/x.png   # scripted data instead of the backend
 bx native tree apps/x --widget --size wide        # the widget's tree (§Widgets)
 bx preview --native apps/x --widget --out /tmp/x-card.png         # the widget's card
+bx native tree apps/x --card 2x3                  # its card on a mobile screen (§Mobile screens)
+bx preview --native apps/x --card 4x5 --out /tmp/x-4x5.png        # the card's body, in that box
+bx preview --native apps/x --card 4xauto --width 820 --dark --out /tmp/x-ipad.png   # on an iPad
 ```
+
+`--card <span>x<rows>` draws the card in the box of that many columns and
+rows (1–8, or `auto`) of a phone's grid, or of a screen `--width` points
+wide; the preview is the card's body (under the title bar the app draws),
+and both say when what the card drew doesn't fit its box.
 
 `bx lint --native` reports the runtime's diagnostics — `unknown-tag`,
 `unknown-prop`, `unknown-event`, `bad-type`, `bad-token`, `bad-value`,
 `bad-children`, `child-rule`, `duplicate-key`, `lit-template`,
-`widget-tag`, … each with the template's file, line and tag (a finding about
-the widget starts with `widget`) — plus uncaught errors, how long the first
-tree took, the tree's and the widget's sizes and which app revision each
-primitive needs. It renders the widget at both sizes. It also lints the
-card entry's imports, warns about a part of `"mobile"` xbind left out, and
-reports the pack: its files and size, what it skips (and why) and the
-`import()` calls it couldn't follow.
+`widget-tag`, `bad-action` (an error: the app would refuse that action), …
+each with the template's file, line and tag (a finding about the widget
+starts with `widget`) — plus uncaught errors, how long the first tree took,
+the tree's and the widget's sizes and which app revision each primitive
+needs. A tile with a `"mobile"` key has its card drawn at each size it
+declares — the proposed `card` (else 2 × 3), its `min` and `max` — and
+each box says whether the card's content fits at the default text size or
+is clipped (`card 2x2  its content is 167 × 66 pt in a 167 × 52 pt
+box…`); a tile without one has its widget rendered at both size classes.
+Every `action` in the trees is checked as the app checks it, with the
+workspace's tiles (a call into a nested tile's API is refused): a refused
+one is an error naming the node. It also lints the card entry's imports,
+warns about a part of `"mobile"` xbind left out, and reports the pack: its
+files and size, what it skips (and why, and whether the card loads it), the
+`import()` calls it couldn't follow, and — an error — a card entry the pack
+doesn't hold (the app can't keep that card on the device).
 
 In a browser, open `/c/<tile>/?native=1&preview=1` (add `&theme=dark`,
 `&text=large`, or `&widget=small`/`&widget=wide` for the widget's card): the
