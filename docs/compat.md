@@ -160,8 +160,8 @@ between them only grows:
 |---|---|
 | the vocabulary (`/vendor/xb/vocab.js`) | primitives, props, events and their payloads, child rules, token sets and values, icon names, feature flags — never removed or re-meant. A new prop raises its primitive's `rev` and carries `since`; a new primitive starts at rev 1; a new value an app must support to draw names a feature flag |
 | `/vendor/xb-native.js` | its exports and what they do: `html`, `render`, `repeat`, `nothing`, the template syntax and bindings, how keys derive from template positions, `native`, `createRuntime`, `attach`, `applyOps`, `boot`, `VOCAB` |
-| `xbin.native` | `caps`, `supports`, `meta`, `copy`, `share`, `open`, `state`, `saveState` |
-| the tree and the bridge | nodes `{k, t, p, e, c}`; the `mount` and `patch` messages and their ops; the `meta`, `call`, `state`, `error` and `diag` messages; the app's calls into the runtime (`event`, `visibility`, `resolve`, `frame`, `remount`); the injected `caps` and `state`. Receivers ignore fields and messages they do not know |
+| `xbin.native` | `caps`, `supports`, `meta`, `copy`, `share`, `open`, `state`, `saveState`; since D350 also `card`, `ready`, `cardState`, `store`, `on('card' / 'changed' / 'refresh')`, `meta`'s `live` |
+| the tree and the bridge | nodes `{k, t, p, e, c}`; the `mount` and `patch` messages and their ops; the `meta`, `call`, `state`, `error` and `diag` messages; the app's calls into the runtime (`event`, `visibility`, `resolve`, `frame`, `remount`); the injected `caps` and `state`. Receivers ignore fields and messages they do not know. Since D350 also the `ready` and `cardState` messages, the `store` call, the calls `card`, `changed`, `refresh`, the caps' `cards`, `store`, `changed` and `card`, and the wire of an `action` (native/spec/tree.md §14–§17) |
 | xbind's side | the runtime document `/c/<tile>/?native=1` (and `&preview=1`), `native: {entry}` in `/api/xbin/components`, `native: {runtime: 1}` in `/api/xbin/whoami`, the manifest's `"native"` key and the `native.js` convention; since D348/D349 also `boot()`'s second argument `{screen}`, `xbn.open()`, the `"mobile"` key, packs (`?native=pack`, `?h=`, `/native/packs`, `X-XBin-Native-Pack`, the manifest's fields), `tile-changed` |
 
 - **New xbind, older app.** The runtime checks each render against the
@@ -179,6 +179,15 @@ between them only grows:
   `preview-host.js`, `fixture.html`) follows the app's look for previews and
   tests; its internals and its pictures change freely (its URLs stay served,
   rule 3).
+
+- **The control kit (D350).** Additive throughout: new primitives at rev 1,
+  `action` and button `style`/`size` behind raised revisions, chart kinds
+  behind feature flags, the card vocabulary behind the wire feature
+  `cards`. A widget an app before D350 draws keeps the vocabulary it had:
+  an old primitive outside its list is dropped as before, and only a kit
+  primitive it doesn't know is reported unsupported (that app shows its
+  standard card). A tile with `widget()` and a single `native.js` is
+  untouched.
 
 ## Mobile screens, packs and the changed signal (D348, D349)
 

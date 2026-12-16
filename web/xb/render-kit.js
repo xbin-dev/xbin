@@ -130,7 +130,7 @@ function avatar(n, cx) {
   const t = TONES.has(p.tone) ? p.tone : 'accent';
   return html`<xb-avatar data-k=${n.k} role="img" aria-label=${str(p.name) || 'avatar'}
       style=${`width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px;--av:${toneVar(t)}`}>
-    ${url ? html`<img src=${url} alt="">` : letters ? html`<span>${letters}</span>` : icon('person')}</xb-avatar>`;
+    ${letters ? html`<span>${letters}</span>` : icon('person')}${url ? html`<img src=${url} alt="" @error=${(e) => e.currentTarget.setAttribute('data-failed', '')}>` : nothing}</xb-avatar>`;
 }
 
 function stepper(n, cx) {
@@ -229,7 +229,9 @@ export const KIT_CSS = css`
 
   xb-avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden; border-radius: var(--xb-radius);
     background: color-mix(in srgb, var(--av) 16%, var(--xb-surface)); color: var(--av); font-weight: 600; letter-spacing: 0; line-height: 1; }
-  xb-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  xb-avatar { position: relative; }
+  xb-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  xb-avatar img[data-failed] { display: none; }
   xb-avatar .ic { width: 60%; height: 60%; }
 
   xb-stepper { display: flex; align-items: center; gap: 10px; min-width: 0; }
