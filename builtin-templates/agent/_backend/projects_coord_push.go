@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
@@ -64,6 +65,20 @@ func projectPushTitle(d *DB, root *Run, title string) string {
 		return title
 	}
 	return clip(p.Name, 60) + " · " + title
+}
+
+// groupTitleOf is the inbox group's title of root's conversation (D347):
+// its title, a project task's after its project's name — with a dash, as
+// xbind's own notices are titled (a new heading carries no "·").
+func groupTitleOf(d *DB, root *Run) string {
+	title := orStr(strings.TrimSpace(root.Title), fmt.Sprintf("Conversation %d", root.ID))
+	if root.Origin != originProject || !d.features || d.projectRefOf(root).isCoordinator() {
+		return title
+	}
+	if p, err := d.getProject(root.OriginID); err == nil {
+		return clip(p.Name, 60) + " — " + title
+	}
+	return title
 }
 
 // Digest pushes' kinds (the notification's kind; CollapseID

@@ -295,7 +295,7 @@ func (ag *Agent) needsPushes(runID int64) []needsPush {
 	for _, u := range users {
 		out = append(out, needsPush{state: state, user: u, title: title, body: body, run: run.ID, root: root.ID,
 			link: fmt.Sprintf("#c=%d", run.ID), fingerprint: hex.EncodeToString(sum[:8]),
-			group: fmt.Sprintf("c=%d", root.ID), groupTitle: title})
+			group: fmt.Sprintf("c=%d", root.ID), groupTitle: groupTitleOf(ag.db, root)})
 	}
 	return out
 }

@@ -111,14 +111,13 @@ type notifyTarget struct {
 // notifyTargetOf is root's notification target.
 func (ag *Agent) notifyTargetOf(root *Run) notifyTarget {
 	t := notifyTarget{root: root.ID, link: fmt.Sprintf("#c=%d", root.ID), group: fmt.Sprintf("c=%d", root.ID),
-		place: fmt.Sprintf("c%d", root.ID), groupTitle: orStr(strings.TrimSpace(root.Title), fmt.Sprintf("Conversation %d", root.ID))}
+		place: fmt.Sprintf("c%d", root.ID), groupTitle: groupTitleOf(ag.db, root)}
 	user := root.Owner
 	switch ref := ag.db.projectRefOf(root); {
 	case ref.isTask():
 		if k := ag.db.taskByRun(root.ID); k != nil && person(k.CreatedBy) {
 			user = k.CreatedBy // the task's person
 		}
-		t.groupTitle = projectPushTitle(ag.db, root, t.groupTitle)
 	case ref.isCoordinator():
 		t.link, t.group = fmt.Sprintf("#proj=%d", ref.ID), fmt.Sprintf("proj=%d", ref.ID)
 		if p, err := ag.db.getProject(ref.ID); err == nil {

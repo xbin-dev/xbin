@@ -138,7 +138,7 @@ func TestNotifyUserProjectTargets(t *testing.T) {
 	root, _ := ag.db.getRun(taskRun)
 	tgt := ag.notifyTargetOf(root)
 	if tgt.user != "alice" || tgt.link != fmt.Sprintf("#c=%d", taskRun) || tgt.group != fmt.Sprintf("c=%d", taskRun) ||
-		!strings.HasPrefix(tgt.groupTitle, "Web · ") {
+		!strings.HasPrefix(tgt.groupTitle, "Web — ") {
 		t.Fatalf("a task's target: %+v", tgt)
 	}
 	pr, err := ag.db.getProject(p.ID)
