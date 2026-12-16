@@ -75,7 +75,10 @@ function paint() {
   const yours = html`<stat label=${f ? 'Yours running' : 'Running'} value=${c.running} unit=${`of ${c.total}`}
     action=${{ open: 'mine' }}/>`;
   const create = c.write ? html`<button style="tinted" size="s" icon="plus" action=${{ open: 'new' }}>New</button>` : nothing;
-  const problem = c.problem ? html`<notice tone="danger" text=${c.problem}/>` : nothing;
+  // the backend's or the substrate's problem in its words: two lines in the danger tone (a banner of
+  // three lines doesn't fit a 3-row card beside the counts), more on a tall card
+  const problemLine = (lines) => (c.problem ? html`<stack axis="h" gap="xs" align="start"><icon name="error" tone="danger"/>
+    <text style="footnote" tone="danger" lines=${lines}>${c.problem}</text></stack>` : nothing);
   const first = c.sandboxes[0];
   const STAT = 48, BUTTONS = 30 + GAP;
   if (box.span <= 2) {
@@ -101,16 +104,16 @@ function paint() {
     : html`<grid columns="2" gap="s">${yours}<stat label="Stopped" value=${c.sandboxes.filter((s) => s.state === 'stopped').length}/></grid>`;
   const statH = f && tall ? STAT + 20 : STAT;
   const buttons = c.write;
-  const n = Math.min(c.sandboxes.length, room(box, statH + GAP + (buttons ? BUTTONS : 0) + (c.problem ? 52 : 0)));
+  const n = Math.min(c.sandboxes.length, room(box, statH + GAP + (buttons ? BUTTONS : 0) + (c.problem ? (tall ? 60 : 40) : 0)));
   const shown = c.sandboxes.slice(0, n);
   const more = c.total - shown.length;
   // the one to start or stop: the sandbox used last that can be
   const next = c.sandboxes.find((s) => s.state === 'running' || s.state === 'stopped');
   widget(html`<stack gap="s">
     ${stats}
-    ${problem}
+    ${problemLine(tall ? 3 : 2)}
     ${shown.length ? facts(shown) : !c.total ? html`<text style="footnote" tone="muted">No sandbox of yours here yet</text>` : nothing}
-    ${buttons && room(box, statH + GAP) >= 1 ? html`<stack axis="h" gap="s" align="center">
+    ${buttons && room(box, statH + GAP + (c.problem ? (tall ? 60 : 40) : 0)) >= 1 ? html`<stack axis="h" gap="s" align="center">
       ${next ? power(next) : nothing}${create}<spacer/>
       ${more > 0 && tall ? html`<button style="plain" size="s" action=${{ open: 'mine' }}>${`${more} more`}</button>` : nothing}
     </stack>` : nothing}

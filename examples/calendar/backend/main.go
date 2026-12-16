@@ -178,8 +178,9 @@ func main() {
 	}))
 
 	// POST /events/quick {title?, in?} — role: writer. An event at a time
-	// this backend picks: `in` minutes from now (5–720), else the next full
-	// or half hour at least 10 minutes away; titled `title` (default "Hold").
+	// this backend picks: `in` minutes from now (5–720), else the next free
+	// full or half hour at least 10 minutes away (one an event starts at is
+	// passed over); titled `title` (default "Hold").
 	mux.Handle("POST /events/quick", xbin.RoleFunc("writer", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Title string `json:"title"`
@@ -198,6 +199,18 @@ func main() {
 			title = "Hold"
 		}
 		start := quickStart(time.Now(), b.In)
+		// the next FREE slot: one an event already starts at is passed over (a second tap holds the next)
+		for i := 0; b.In == 0 && i < 48; i++ {
+			taken := false
+			evs, _ := dayEvents(start.Format(dayFmt))
+			for _, ev := range evs {
+				taken = taken || ev.Time == start.Format("15:04")
+			}
+			if !taken {
+				break
+			}
+			start = start.Add(30 * time.Minute)
+		}
 		add(w, r, Event{Day: start.Format(dayFmt), Time: start.Format("15:04"), Title: title})
 	}))
 

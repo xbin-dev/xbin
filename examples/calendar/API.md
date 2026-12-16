@@ -49,8 +49,9 @@ and open views refresh.
 ### POST /events/quick — role: writer
 
 Body (optional): `{"title":"…","in":30}`. An event at a time the backend
-picks: `in` minutes from now (5–720), else the next full or half hour at
-least 10 minutes away — today, or tomorrow past midnight; titled `title`
+picks: `in` minutes from now (5–720), else the next free full or half hour
+at least 10 minutes away (a slot an event already starts at is passed over,
+so a second tap holds the next) — today, or tomorrow past midnight; titled `title`
 (default `"Hold"`). Otherwise as `POST /events`. The card's **Hold next
 slot** sends it: a card drawn from a kept copy never replays a stale time.
 
