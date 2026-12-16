@@ -9,6 +9,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -42,10 +43,12 @@ func readBudgetNow() int {
 	return readBudget
 }
 
-// capResultNow bounds a tool result for the transcript (capToolResult).
-func capResultNow(s string) string {
+// capResultNow bounds a tool result for the transcript (capToolResult);
+// ctx is the tool call's (its session's state directory keeps a cut
+// result's whole text).
+func capResultNow(ctx context.Context, s string) string {
 	if tileMode() {
-		return spillResult(s)
+		return spillResult(ctx, s)
 	}
 	return capTo(s, maxToolResult)
 }
@@ -95,7 +98,7 @@ var spillSeq atomic.Int64
 
 // spillResult is s within tileResultLines and tileResultBytes: its start,
 // and a marker naming the file the whole of it was saved to.
-func spillResult(s string) string {
+func spillResult(ctx context.Context, s string) string {
 	lines := lineCount(s)
 	if lines <= tileResultLines && len(s) <= tileResultBytes {
 		return s
@@ -114,7 +117,7 @@ func spillResult(s string) string {
 	n := lineCount(shown)
 	cutLine := end < len(s) && !strings.HasSuffix(shown, "\n")
 	where := "could not be saved"
-	file, err := saveSpill(s)
+	file, err := saveSpill(ctx, s)
 	if err == nil {
 		next := n + 1
 		if cutLine {
@@ -134,12 +137,12 @@ func spillResult(s string) string {
 
 // saveSpill writes a cut result's whole text to the session's state
 // directory, keeping the newest spillKeep there.
-func saveSpill(s string) (string, error) {
+func saveSpill(ctx context.Context, s string) (string, error) {
 	e, err := localEnvNow()
 	if err != nil {
 		return "", err
 	}
-	dir, err := e.stateDir(spillDir)
+	dir, err := e.stateDir(ctx, spillDir)
 	if err != nil {
 		return "", err
 	}

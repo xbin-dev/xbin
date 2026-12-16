@@ -12,6 +12,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -67,6 +68,24 @@ func localToolsSetup(wd, stateDir string) error {
 		return nil
 	}
 	return localTools.env.setDirs(wd, stateDir)
+}
+
+// localSessionDirs, when set (tile mode's session code), names the working
+// directory and the state directory of the session a tool call belongs to —
+// ctx is the call's (runTool's) — so that one process can serve more than
+// one ACP session; "" for either keeps what localToolsSetup set.
+var localSessionDirs func(ctx context.Context) (wd, stateDir string)
+
+// dirsFor is the working directory, ~ and the state directory for a call.
+func (e *localEnv) dirsFor(ctx context.Context) (wd, home, state string) {
+	e.mu.Lock()
+	wd, home, state = e.wd, e.home, e.state
+	e.mu.Unlock()
+	if localSessionDirs != nil && ctx != nil {
+		w, st := localSessionDirs(ctx)
+		wd, state = orStr(w, wd), orStr(st, state)
+	}
+	return wd, home, state
 }
 
 // localEnvNow is the process's local environment, made with the defaults
@@ -145,11 +164,10 @@ func (e *localEnv) dirs() (wd, home string) {
 	return e.wd, e.home
 }
 
-// stateDir is the session's state directory (sub: a folder in it, made).
-func (e *localEnv) stateDir(sub string) (string, error) {
-	e.mu.Lock()
-	d := e.state
-	e.mu.Unlock()
+// stateDir is the state directory of the session ctx belongs to (sub: a
+// folder in it, made).
+func (e *localEnv) stateDir(ctx context.Context, sub string) (string, error) {
+	_, _, d := e.dirsFor(ctx)
 	if sub != "" {
 		d = filepath.Join(d, sub)
 	}

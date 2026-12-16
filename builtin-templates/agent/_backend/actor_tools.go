@@ -247,7 +247,7 @@ func (e *Engine) runOneTool(ctx context.Context, ts *turnState, tc toolCall) str
 			out = "error: " + err.Error()
 		}
 	}
-	return capToolResult(out)
+	return capResultNow(tctx, out) // capToolResult, in the call's session (toolenv_size.go)
 }
 
 func causeText(ctx context.Context) string {
@@ -423,7 +423,7 @@ func toolNames(calls []toolCall) []string {
 	return out
 }
 
-func capToolResult(s string) string { return capResultNow(s) } // tile mode: OpenCode's numbers, the rest saved to a file (toolenv_size.go)
+func capToolResult(s string) string { return capResultNow(context.Background(), s) } // tile mode: OpenCode's numbers, the rest saved to a file (toolenv_size.go)
 
 // capTo is capToolResult to n bytes (at least 1 KiB): the head and the tail,
 // the middle elided.

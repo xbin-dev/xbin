@@ -523,7 +523,8 @@ func unusableForGood(err error) bool {
 // jobOut is what reading a job's output found.
 type jobOut struct {
 	out    *shaper
-	since  int64 // read up to here
+	live   liveOut // what went to the person as it came (tile mode, toolenv.go)
+	since  int64   // read up to here
 	state  string
 	exit   *int
 	signal string
@@ -553,6 +554,7 @@ func readJob(ctx context.Context, use *sbxUse, j *sbxJob, since int64, until tim
 			r.out.skip(ch.Start - r.since) // the ring dropped them
 		}
 		r.out.write(data)
+		r.live.stream(ctx, data)
 		r.since = max(r.since, ch.End)
 		r.state, r.exit, r.signal = ch.State, ch.ExitCode, ch.Signal
 		caught := r.since >= ch.Total

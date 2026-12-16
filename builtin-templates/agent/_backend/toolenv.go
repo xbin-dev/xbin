@@ -22,6 +22,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
+	"unicode/utf8"
 )
 
 // toolEnv is what the file and command tools do where they run.
@@ -95,7 +97,7 @@ func localUse(ctx context.Context) (*sbxUse, error) {
 	if n := sbxCallOf(ctx).name; !localToolNames[n] {
 		return nil, &sbxError{Refusal: "unsupported", Msg: fmt.Sprintf("%s needs a sandbox manager, and a tile's agent works without one", orStr(n, "this tool"))}
 	}
-	wd, home := e.dirs()
+	wd, home, _ := e.dirsFor(ctx)
 	return &sbxUse{
 		Env:     e,
 		ID:      localRef,
@@ -155,4 +157,45 @@ func localToolsPrompt(cfg Config) string {
 		fmt.Sprintf("The working directory is %s — the tile's files, the ones people see: relative paths resolve against it, ~ against %s. ", wd, home) +
 		"Every bash command is a numbered job: stop one with bash_kill {job}, never pkill -f or killall (they match other jobs too); jobs lists them, and yield {until_job} sleeps until one ends. " +
 		"A result over 2000 lines or 50 KB is cut, and the whole of it is kept in a file the result names: read that with an offset, or grep it."
+}
+
+// --- a command's output, live ----------------------------------------------------
+
+// localOutputHook, when set (tile mode's ACP side), gets a command's output
+// as bash, bash_output and bash_kill read it — ctx is the tool call's — for
+// the person to watch it live: whole characters, at most localOutputLive
+// bytes a call. Nothing calls it outside tile mode.
+var localOutputHook func(ctx context.Context, chunk string)
+
+const localOutputLive = 256 << 10
+
+// liveOut is what a reading call has passed on live: what it sent, and the
+// start of a character a chunk cut in two.
+type liveOut struct {
+	sent int
+	pend []byte
+}
+
+// stream passes data on to localOutputHook.
+func (l *liveOut) stream(ctx context.Context, data []byte) {
+	if localOutputHook == nil || !tileMode() || l.sent >= localOutputLive || len(data) == 0 {
+		return
+	}
+	b := append(l.pend, data...)
+	cut := len(b)
+	if i := lastRuneStart(b); i < len(b) && !utf8.FullRune(b[i:]) {
+		cut = i
+	}
+	if room := localOutputLive - l.sent; cut > room {
+		cut = room
+		for cut > 0 && !utf8.RuneStart(b[cut]) {
+			cut--
+		}
+	}
+	l.pend = append([]byte(nil), b[cut:]...)
+	if cut == 0 {
+		return
+	}
+	l.sent += cut
+	localOutputHook(ctx, strings.ToValidUTF8(string(b[:cut]), "\uFFFD"))
 }

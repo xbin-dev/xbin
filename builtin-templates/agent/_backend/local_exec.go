@@ -218,7 +218,7 @@ func localCommand(cmd string, argv []string, cwd, wd string) (*exec.Cmd, string,
 var localRunKillAfter = 5 * time.Second
 
 func (e *localEnv) Run(ctx context.Context, _ string, req sbxRunReq) (*sbxRunResult, error) {
-	wd, _ := e.dirs()
+	wd, _, _ := e.dirsFor(ctx)
 	c, _, err := localCommand(req.Cmd, req.Argv, req.Cwd, wd)
 	if err != nil {
 		return nil, err
@@ -324,7 +324,7 @@ func (h *headTail) out() *sbxOutput {
 
 // --- background execs ------------------------------------------------------------------
 
-func (e *localEnv) ExecStart(_ context.Context, _ string, req sbxExecReq) (*sbxExec, error) {
+func (e *localEnv) ExecStart(ctx context.Context, _ string, req sbxExecReq) (*sbxExec, error) {
 	if req.TTY || req.Stdin {
 		return nil, localRefused("unsupported", "a tile's agent runs commands with no terminal and no stdin")
 	}
@@ -336,7 +336,12 @@ func (e *localEnv) ExecStart(_ context.Context, _ string, req sbxExecReq) (*sbxE
 	if x := e.byClient[req.ClientID]; req.ClientID != "" && x != nil {
 		return x.view(), nil // the same request: the same command
 	}
-	c, cwd, err := localCommand(req.Cmd, req.Argv, req.Cwd, e.wd)
+	wd, state := e.wd, e.state
+	if localSessionDirs != nil { // the session's own (the hook takes none of our locks)
+		w, st := localSessionDirs(ctx)
+		wd, state = orStr(w, wd), orStr(st, state)
+	}
+	c, cwd, err := localCommand(req.Cmd, req.Argv, req.Cwd, wd)
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +350,7 @@ func (e *localEnv) ExecStart(_ context.Context, _ string, req sbxExecReq) (*sbxE
 		env[k] = v
 	}
 	c.Env = localCommandEnv(env)
-	jobs := filepath.Join(e.state, "jobs")
+	jobs := filepath.Join(state, "jobs")
 	if err := os.MkdirAll(jobs, 0o700); err != nil {
 		return nil, &sbxError{Status: 503, Refusal: "unavailable", Msg: "the jobs folder: " + err.Error()}
 	}
@@ -430,10 +435,16 @@ func (e *localEnv) ExecStart(_ context.Context, _ string, req sbxExecReq) (*sbxE
 // lookup is exec eid of this process; old is the output an earlier process
 // of the session left under that id (both nil: no such exec).
 func (e *localEnv) lookup(eid string) (x *localExec, old *oldSpool) {
+	return e.lookupIn(context.Background(), eid)
+}
+
+// lookupIn is lookup for a call of the session ctx belongs to (whose state
+// directory an earlier process's output is in).
+func (e *localEnv) lookupIn(ctx context.Context, eid string) (x *localExec, old *oldSpool) {
+	_, _, state := e.dirsFor(ctx)
 	e.mu.Lock()
 	x = e.execs[eid]
 	ours := strings.HasPrefix(eid, "l"+e.nonce+"-")
-	state := e.state
 	e.mu.Unlock()
 	if x != nil || ours || strings.ContainsAny(eid, "/\\") || eid == "" || eid[0] == '.' {
 		return x, nil
@@ -468,8 +479,8 @@ func (e *localEnv) ExecList(_ context.Context, _ string) ([]*sbxExec, error) {
 	return out, nil
 }
 
-func (e *localEnv) ExecGet(_ context.Context, _, eid string) (*sbxExec, error) {
-	x, old := e.lookup(eid)
+func (e *localEnv) ExecGet(ctx context.Context, _, eid string) (*sbxExec, error) {
+	x, old := e.lookupIn(ctx, eid)
 	switch {
 	case x != nil:
 		return x.view(), nil
@@ -491,7 +502,7 @@ func (e *localEnv) ExecOutput(ctx context.Context, _, eid string, since int64, m
 		}
 		return strings.ToValidUTF8(string(data), "�"), "text"
 	}
-	x, old := e.lookup(eid)
+	x, old := e.lookupIn(ctx, eid)
 	if x == nil {
 		if old == nil {
 			return nil, noExec(eid)
@@ -519,12 +530,12 @@ func (e *localEnv) ExecOutput(ctx context.Context, _, eid string, since int64, m
 		State: v.State, ExitCode: v.ExitCode, Signal: v.Signal}, nil
 }
 
-func (e *localEnv) ExecSignal(_ context.Context, _, eid, signal string, group bool) error {
+func (e *localEnv) ExecSignal(ctx context.Context, _, eid, signal string, group bool) error {
 	sig := strings.TrimPrefix(strings.ToUpper(signal), "SIG")
 	if _, ok := localSignals[sig]; !ok {
 		return &sbxError{Refusal: "invalid", Msg: "signal is INT, TERM, KILL or HUP"}
 	}
-	x, old := e.lookup(eid)
+	x, old := e.lookupIn(ctx, eid)
 	switch {
 	case x != nil:
 		x.signal(sig, group) // an ended one is left alone: its group is gone

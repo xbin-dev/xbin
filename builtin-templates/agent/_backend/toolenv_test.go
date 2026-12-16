@@ -7,9 +7,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // toolSides are where the tool tests run: a fake sandbox manager, and this
@@ -503,5 +505,78 @@ func TestLocalRun(t *testing.T) {
 	t.Setenv("SHELL", "relative/sh")
 	if s := loginShell(); !filepath.IsAbs(s) || !executable(s) {
 		t.Fatalf("the login shell without $SHELL: %q", s)
+	}
+}
+
+type sessDirsKey struct{}
+
+// One process, two sessions: each call works in its session's directory,
+// keeps its job output and cut results in its session's state directory
+// (localSessionDirs), and a command's output reaches the person live
+// (localOutputHook) — whole characters, within its cap.
+func TestLocalSessionsAndLiveOutput(t *testing.T) {
+	ag := newTestAgent(t, newTestDB(t))
+	r, cfg, _ := sideRun(t, ag, "local", "two", "")
+	dirs := map[string][2]string{}
+	for _, s := range []string{"a", "b"} {
+		dirs[s] = [2]string{t.TempDir(), t.TempDir()}
+	}
+	localSessionDirs = func(ctx context.Context) (string, string) {
+		s, _ := ctx.Value(sessDirsKey{}).(string)
+		return dirs[s][0], dirs[s][1]
+	}
+	var mu sync.Mutex
+	live := map[string]string{}
+	localOutputHook = func(ctx context.Context, chunk string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !utf8.ValidString(chunk) {
+			t.Errorf("a live chunk cut a character: %q", chunk)
+		}
+		live[toolCallOf(ctx)] += chunk
+	}
+	t.Cleanup(func() { localSessionDirs, localOutputHook = nil, nil })
+	in := func(s string) context.Context { return context.WithValue(context.Background(), sessDirsKey{}, s) }
+	run := func(s, id, name string, args map[string]any) string {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(withToolCall(in(s), id), time.Duration(cfg.ToolTimeout)*time.Second)
+		defer cancel()
+		out, err := ag.runTool(ctx, r, cfg, name, args)
+		if err != nil {
+			t.Fatalf("%s %s: %v", s, name, err)
+		}
+		return out
+	}
+	if out := run("a", "a1", "bash", map[string]any{"command": "pwd; printf 'é%.0s' $(seq 1 3000)"}); !strings.HasPrefix(out, dirs["a"][0]+"\n") {
+		t.Fatalf("session a's directory: %q", out)
+	}
+	if out := run("b", "b1", "bash", map[string]any{"command": "pwd"}); !strings.HasPrefix(out, dirs["b"][0]+"\n") {
+		t.Fatalf("session b's directory: %q", out)
+	}
+	for s, n := range map[string]int{"a": 1, "b": 1} {
+		if ents, _ := os.ReadDir(filepath.Join(dirs[s][1], "jobs")); len(ents) != n {
+			t.Errorf("session %s's job output: %d files", s, len(ents))
+		}
+	}
+	mu.Lock()
+	got := live["a1"]
+	mu.Unlock()
+	if got != dirs["a"][0]+"\n"+strings.Repeat("é", 3000) {
+		t.Fatalf("live output: %d bytes", len(got))
+	}
+	// cut results go to the call's session
+	long := strings.Repeat("line\n", 3000)
+	if out := capResultNow(in("b"), long); !strings.Contains(out, filepath.Join(dirs["b"][1], spillDir)) {
+		t.Fatalf("a cut result in session b: %q", out[len(out)-200:])
+	}
+	// the live stream stops at its cap
+	var l liveOut
+	n := 0
+	localOutputHook = func(_ context.Context, chunk string) { n += len(chunk) }
+	for i := 0; i < 100; i++ {
+		l.stream(context.Background(), []byte(strings.Repeat("ü", 2000)))
+	}
+	if n > localOutputLive || n < localOutputLive-4 {
+		t.Fatalf("live bytes: %d", n)
 	}
 }
