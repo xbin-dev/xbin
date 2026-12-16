@@ -61,6 +61,11 @@ func main() {
 		log.Printf("xbin: %s: %v — refusing to serve (/docs/workspace-agent.md)", xbin.Self(), err)
 		os.Exit(3)
 	}
+	// a tile's coding agent serves no HTTP at all: it speaks ACP on its own
+	// stdio and ends with its session (tile_mode.go)
+	if tileMode() {
+		os.Exit(tileMain())
+	}
 	// Listen first, initialize second. xbind health-checks by socket-connect
 	// within 5s, and a cold start (idle-reaped process, cold page cache) can
 	// spend longer than that in openDB's schema and migration work — which

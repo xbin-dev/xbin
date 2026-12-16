@@ -48,8 +48,12 @@ func detectWsMode() error {
 	switch v := os.Getenv(wsModeEnv); v {
 	case "":
 		wsModeOn.Store(false)
+		tileModeOn.Store(false)
 	case wsModeValue:
 		wsModeOn.Store(true)
+	case tileModeValue: // a tile's coding agent, speaking ACP on stdio (tile_mode.go)
+		wsModeOn.Store(false)
+		tileModeOn.Store(true)
 	default:
 		return fmt.Errorf("%s %q is a mode this agent doesn't know", wsModeEnv, v)
 	}
