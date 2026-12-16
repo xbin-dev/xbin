@@ -24,6 +24,7 @@ import '/vendor/bx-icons.js';
 import { liveCssText } from '/vendor/bx-live.js';
 import { settingsCssText } from '/vendor/settings-css.js';
 import { jobsApi, outcomeOf, WHO_RUNS, liveClass, when, full, lastOf, openSessionHref, browserZone } from '/vendor/agent-jobs.js';
+import { seenWhile } from '/vendor/inbox-seen.js';
 
 const FIELDS = ['name', 'cadence', 'timezone', 'deployment', 'limitMinutes', 'model', 'prompt'];
 const EMPTY = { name: '', cadence: '0 9 * * 1-5', prompt: '', deployment: '', limitMinutes: 30 };
@@ -116,10 +117,13 @@ export class BxAgentJobs extends LitElement {
     super.connectedCallback();
     this._load();
     this._follow();
+    // a tile's jobs on screen, in xbin's own documents: their runs' notifications are read (D347)
+    if (!this.fetcher && !this.all) this._offSeen = seenWhile(this, () => (this.tile && this._v ? (this._v.jobs || []).map((j) => ({ source: 'xbin', tile: this.tile, group: `agent-jobs/${j.id}` })) : null));
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._offSeen?.(); this._offSeen = null;
     for (const off of this._offs || []) off();
     this._offs = [];
   }

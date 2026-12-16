@@ -58,6 +58,7 @@ import { xbinOffer, runXbin } from '/vendor/agent-commands.js';
 import { agentCss } from '/vendor/agent-css.js';
 import { FileDiffs } from '/vendor/agent-diffs.js';
 import { agentTestApi } from '/vendor/agent-testapi.js';
+import { seenWhile } from '/vendor/inbox-seen.js';
 import { queueURL, stop, takeBack } from '/vendor/agent-queue.js';
 import { agentPrefs } from '/vendor/agent-prefs.js';
 import '/vendor/agent-signin.js';
@@ -159,6 +160,9 @@ export class BxAgent extends LitElement {
     // a hidden tab folds but does not render (shouldUpdate); shown, it catches up
     this._hostRO = new ResizeObserver(() => { if (this._stale && !this._hidden()) this.requestUpdate(); });
     this._hostRO.observe(this);
+    // the transcript on screen: the session's notifications are read (D347; xbind can't know what a tab shows) —
+    // its own rows, and a scheduled run's that link here
+    this._offSeen = seenWhile(this, () => { const id = this.session || this.history; return id ? [{ source: 'xbin', group: `agent/${id}` }, { link: `agent/${id}` }] : null; });
     if (this.history) { this._loadHistory(); return; }
     this._providersP = this._loadProviders(); // for the sign-in (D178) and mode names, every path
     if (this.session) { this._open(); return; }
@@ -167,7 +171,7 @@ export class BxAgent extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._off?.(); this._offPrefs?.();
+    this._off?.(); this._offPrefs?.(); this._offSeen?.();
     document.removeEventListener('visibilitychange', this._onVisible);
     clearInterval(this._poll); this._poll = null;
     this._win.detach();
