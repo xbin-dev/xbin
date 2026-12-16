@@ -58,6 +58,14 @@ func TestHeldBatchRouting(t *testing.T) {
 	}
 	t1, t2 := time.Unix(1000, 0), time.Unix(2000, 0)
 
+	// nobody holds anything: the batch is today's, and the setting (a file)
+	// is never read on the save path (D119d)
+	asked := 0
+	tr.Enabled = func() bool { asked++; return on }
+	if got := batch(t1, "apps/x/backend/main.go", "apps/y/index.html"); len(got.events) != 2 || asked != 0 {
+		t.Fatalf("a batch with nothing held drove %+v and read the setting %d times", got, asked)
+	}
+
 	tr.Hold("apps/x", "s1", "r1", true)
 	tr.Hold("apps/paused", "s2", "r2", true)
 	got := batch(t1, "apps/x/backend/main.go", "apps/x/sub/index.html", "apps/y/index.html", "apps/paused/backend/a.go")

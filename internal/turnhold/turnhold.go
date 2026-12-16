@@ -194,7 +194,10 @@ func (t *Tracker) Hold(tile, id, ref string, on bool) {
 // only then, are its files, tile-relative — and true is answered: the
 // router drives nothing for it. Otherwise false, and the router drives it.
 func (t *Tracker) Withhold(tile string, restart bool, saved time.Time, paths func() []string) bool {
-	if t == nil || !t.enabled() || !t.holds(tile) {
+	// the in-memory question first: a save of a tile nobody holds — every
+	// save of a workspace with no agent at work — reads nothing from disk
+	// (D119d's save path), not even the setting
+	if t == nil || !t.holds(tile) || !t.enabled() {
 		return false
 	}
 	var ps []string
