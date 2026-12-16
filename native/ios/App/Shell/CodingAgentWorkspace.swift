@@ -123,14 +123,36 @@ struct DefaultMark: View {
     }
 }
 
-/// The workspace's own settings for coding agents, for an admin (D344): the
-/// turn hold's switch.
+/// The workspace's own settings for coding agents, for an admin: the turn
+/// hold's switch (D344) and scheduled jobs' (D346), each shown by an xbind
+/// that has it.
 struct WorkspaceAgentsSection: View {
     let model: CodingAgentsModel
-    let turnHold: Bool
 
     var body: some View {
         Section {
+            if let turnHold = model.turnHold { holdRow(turnHold) }
+            if let jobs = model.jobsSwitch {
+                Toggle(isOn: Binding(get: { jobs }, set: { v in Task { await model.setJobsSwitch(v) } })) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: AgentJobWords.Setting.name).font(.body.weight(.semibold))
+                        Text(verbatim: AgentJobWords.Setting.toggle).font(.subheadline)
+                        Text(verbatim: AgentJobWords.Setting.about).font(.footnote).foregroundStyle(XbinColor.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .disabled(model.busy == "agent-jobs")
+                .accessibilityIdentifier("agent-jobs-switch")
+                if let p = model.problems["agent-jobs"], !p.isEmpty {
+                    Text(verbatim: p).font(.footnote).foregroundStyle(XbinColor.danger)
+                }
+            }
+        } header: {
+            Text(verbatim: TileHoldWords.Setting.section)
+        }
+    }
+
+    @ViewBuilder private func holdRow(_ turnHold: Bool) -> some View {
             Toggle(isOn: Binding(get: { turnHold }, set: { v in Task { await model.setTurnHold(v) } })) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: TileHoldWords.Setting.name).font(.body.weight(.semibold))
@@ -144,8 +166,5 @@ struct WorkspaceAgentsSection: View {
             if let p = model.problems["turn-hold"], !p.isEmpty {
                 Text(verbatim: p).font(.footnote).foregroundStyle(XbinColor.danger).accessibilityIdentifier("agent-turn-hold-problem")
             }
-        } header: {
-            Text(verbatim: TileHoldWords.Setting.section)
-        }
     }
 }

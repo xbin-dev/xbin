@@ -576,6 +576,15 @@ final class WorkspaceModel: Identifiable {
         case .terminal(_, let session):
             open(.terminal(cwd: sessions.first { $0.id == session }?.cwd ?? "", session: session), in: nav)
         case .agent(_, let session): open(.agent(cwd: nil, session: session), in: nav)
+        case .agentJob(_, let id):
+            // a scheduled job's push (D346): the job, in its tile's Scheduled tool
+            Task {
+                if let r = try? await auth.send(AgentJobRoute.get(id)), r.isSuccess, let j = AgentJob(json: try? r.json()) {
+                    open(.sessions(tile: j.tile, show: .scheduled(id)), in: nav)
+                } else {
+                    nav.goHome()
+                }
+            }
         case .page(_, let page): openPage(page, in: nav)
         default: nav.goHome()
         }

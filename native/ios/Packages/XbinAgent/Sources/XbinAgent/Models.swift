@@ -231,6 +231,8 @@ public struct SessionInfo: JSONBacked, Sendable, Hashable, Identifiable {
     /// A sub-agent (D345): the session that started it (xbin Agent's, for
     /// the same person, through the door's agent_spawn); "" otherwise.
     public let parent: String
+    /// A scheduled job's run (D346): the job's id ("" none).
+    public let job: String
     /// It waits for its person's sign-in (D267: started by their agent, its
     /// coding agent signed out) — its brief held until they sign in.
     public let needsSignin: Bool
@@ -261,6 +263,7 @@ public struct SessionInfo: JSONBacked, Sendable, Hashable, Identifiable {
         home = h == "copy" ? "fresh" : h
         origin = json["origin"]?.string ?? ""
         parent = json["parent"]?.string ?? ""
+        job = json["job"]?.string ?? ""
         needsSignin = json["needsSignin"]?.bool ?? false
     }
 
@@ -415,6 +418,8 @@ public struct HistoryEntry: JSONBacked, Sendable, Hashable, Identifiable {
     public let origin: String
     /// A sub-agent's (D345): the session that started it ("" none).
     public let parent: String
+    /// A scheduled job's run (D346): the job's id ("" none) — listed under its job, not in Recent sessions.
+    public let job: String
 
     public init?(json: JSONValue) {
         guard let id = json["id"]?.string, !id.isEmpty else { return nil }
@@ -422,6 +427,7 @@ public struct HistoryEntry: JSONBacked, Sendable, Hashable, Identifiable {
         self.id = id
         origin = json["origin"]?.string ?? ""
         parent = json["parent"]?.string ?? ""
+        job = json["job"]?.string ?? ""
         cwd = json["cwd"]?.string ?? ""
         provider = json["provider"]?.string ?? ""
         mode = json["mode"]?.string ?? ""

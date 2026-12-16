@@ -17,7 +17,7 @@ final class AgentScreenModel {
     var sessionID: String?
     /// A past session shown read-only (its transcript from history, D345:
     /// a sub-agent that ended): nothing to follow, no composer.
-    let historyID: String?
+    private(set) var historyID: String?
     var providerID: String?
     /// The session is on the tile's fresh home (D255): its sign-in banner says where a login goes.
     var homeIsFresh = false
@@ -144,12 +144,18 @@ final class AgentScreenModel {
             startPrefs = await prefs
             if let h = historyID {
                 // a past session, read-only (a sub-agent's that ended, D345)
-                let t = try await client.historyTranscript(h)
-                cwd = cwd ?? t.meta.cwd
-                providerID = t.meta.provider
-                rows.apply(AgentWindow(events: t.events), ended: true)
+                try await loadHistory(h)
             } else if let id = sessionID {
-                let snap = try await client.session(id)
+                let snap: SessionSnapshot
+                do {
+                    snap = try await client.session(id)
+                } catch let e as AgentAPIError where e.isNotFound {
+                    // gone: its transcript from history, read-only (a sub-agent that ended, D345; a scheduled job's run, D346)
+                    guard (try? await loadHistory(id)) != nil else { throw e }
+                    historyID = id
+                    sessionID = nil
+                    return
+                }
                 cwd = snap.session.cwd
                 providerID = snap.session.provider
                 homeIsFresh = snap.session.homeIsFresh
@@ -157,7 +163,8 @@ final class AgentScreenModel {
                 attach(id)
                 if waitsForSignin { await loadSignIns() }
             } else if let cwd {
-                history = (try? await client.history(cwd: cwd)) ?? []
+                // (a scheduled job's runs are listed under their job, D346)
+                history = ((try? await client.history(cwd: cwd)) ?? []).filter { $0.job.isEmpty }
                 // Eager: the session exists before the first prompt, so the
                 // pickers and slash commands load while the user types (§13)
                 // — never for a launcher the workspace agent's view opened.
@@ -169,6 +176,14 @@ final class AgentScreenModel {
         } catch {
             self.error = workspace.describe(error)
         }
+    }
+
+    /// A past session's transcript, read-only.
+    private func loadHistory(_ id: String) async throws {
+        let t = try await client.historyTranscript(id)
+        cwd = cwd ?? t.meta.cwd
+        providerID = t.meta.provider
+        rows.apply(AgentWindow(events: t.events), ended: true)
     }
 
     /// The launcher's offer again (a change in Settings → Coding agents, D340).
@@ -847,6 +862,8 @@ struct AgentItemView: View {
                          hasContent: AgentChat.hasContent(t), onOpen: { model.detail = t }) {
                 ToolContentView(tool: t, model: model)
             }
+            // a job the agent proposed (D346): its card, Enable the one tap
+            if let id = AgentChat.jobProposal(t) { AgentJobProposalCard(workspace: model.workspace, jobID: id) }
         case .plan(let p):
             PlanView(plan: AgentChat.plan(p))
         case .permission(let p):

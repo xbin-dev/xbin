@@ -65,6 +65,8 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
     /// A sub-agent (D345): the session that started it (xbin Agent's, for
     /// the same person); "" otherwise. Lists nest it under that session.
     public var parent: String = ""
+    /// A scheduled job's run (D346): the job's id ("" none).
+    public var job: String = ""
 
     public init(id: String, cwd: String, net: String = "", label: String = "", scopes: [TermScope] = [], gpu: String = "none",
                 api: Bool = true, name: String = "", created: Date? = nil, lastActive: Date? = nil, clients: Int = 0,
@@ -227,7 +229,7 @@ public enum TermDirectory {
 
         enum K: String, CodingKey {
             case id, cwd, net, label, scopes, gpu, api, name, created, lastActive, clients, envHeld, kind, vm
-            case provider, mode, model, status, pending, questions, deployment, purpose, origin, home, needsSignin, parent
+            case provider, mode, model, status, pending, questions, deployment, purpose, origin, home, needsSignin, parent, job
         }
 
         /// `home: {mode, …}` — only the mode is read here.
@@ -252,6 +254,7 @@ public enum TermDirectory {
                 home: (((try? c.decodeIfPresent(Home.self, forKey: .home)) ?? nil)?.mode).flatMap { SessionHomeWords.known($0) } ?? "",
                 needsSignin: b(.needsSignin) ?? false)
             entry?.parent = s(.parent)
+            entry?.job = s(.job)
         }
     }
 

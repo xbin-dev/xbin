@@ -306,6 +306,7 @@ final class WorkspaceEvents {
                 for sub in sessionSubs.values { sub.cont.yield(.resync) }
                 for sub in deploySubs.values { sub.cont.yield(nil) }
                 for sub in holdSubs.values { sub.cont.yield(nil) }
+                AgentJobsFeed.post(nil, from: self)
                 for sub in prSubs.values { sub.cont.yield(()) }
             }
             if failedSinceOpen {
@@ -374,6 +375,8 @@ final class WorkspaceEvents {
         case .pr(let component, _):
             let tile = ReloadTargets.trimmed(component)
             for sub in prSubs.values where sub.tile == tile { sub.cont.yield(()) }
+        case .agentJobs(let e): // a scheduled job of the person's (D346): its lists and cards
+            AgentJobsFeed.post(e, from: self)
         case .hold(let component, let h):
             let tile = ReloadTargets.trimmed(component)
             for sub in holdSubs.values where sub.tile == tile { sub.cont.yield(h) }

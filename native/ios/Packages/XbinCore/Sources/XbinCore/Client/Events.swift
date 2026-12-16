@@ -61,6 +61,9 @@ public enum AppEvent: Sendable, Equatable {
     /// A tile's hold moved (`hold`, D344): a coding agent works on it and
     /// its saves wait, or the count of changed files, or a build now.
     case hold(component: String, hold: TileHold)
+    /// A scheduled job of the person's changed or went (`agent-jobs`, D346;
+    /// only its owner gets it).
+    case agentJobs(AgentJobsEvent)
     /// Partitioned tiles (`partitions`, D181): the tile and the event's
     /// `data.op` — `mode` (its partition mode or a switch request changed:
     /// its `/components` row's `partition` did too), `consent-needed`,
@@ -108,6 +111,9 @@ public enum AppEvent: Sendable, Equatable {
         case "deployments":
             guard !component.isEmpty, let d = j["data"], let op = d["op"]?.stringValue else { return .other(type: type) }
             return .deployments(DeploymentsEvent(component: component, op: op, data: d))
+        case "agent-jobs":
+            guard let e = AgentJobsEvent(json: j["data"], component: component) else { return .other(type: type) }
+            return .agentJobs(e)
         case "hold":
             guard !component.isEmpty else { return .other(type: type) }
             return .hold(component: component, hold: TileHold(json: j["data"]))

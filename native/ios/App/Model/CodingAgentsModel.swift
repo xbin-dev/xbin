@@ -52,6 +52,8 @@ final class CodingAgentsModel {
 
     /// The turn hold's switch (D344); nil: no row (not an admin, an xbind before it).
     var turnHold: Bool? { isAdmin ? TileHoldWords.Setting.value(workspaceSettings) : nil }
+    /// Scheduled jobs' switch (D346: `agentJobs`); nil: no row.
+    var jobsSwitch: Bool? { isAdmin ? AgentJobWords.Setting.value(workspaceSettings) : nil }
 
     func row(_ id: String) -> CodingAgentRow? { rows.first { $0.id == id } }
 
@@ -155,24 +157,28 @@ final class CodingAgentsModel {
 
     // MARK: The workspace's (an admin's)
 
-    /// The turn hold (D344): `PUT /workspace-settings {agentTurnHold}`; the answer is the state.
-    func setTurnHold(_ on: Bool) async {
+    /// The turn hold (D344): `PUT /workspace-settings {agentTurnHold}`.
+    func setTurnHold(_ on: Bool) async { await putSetting("turn-hold", TileHoldWords.Setting.patch(on)) }
+    /// Scheduled jobs (D346): `PUT /workspace-settings {agentJobs}`.
+    func setJobsSwitch(_ on: Bool) async { await putSetting("agent-jobs", AgentJobWords.Setting.patch(on)) }
+
+    /// One workspace setting, then the settings read again: what xbind keeps is the state.
+    private func putSetting(_ key: String, _ patch: JSONValue) async {
         guard busy.isEmpty else { return }
-        busy = "turn-hold"
-        problems["turn-hold"] = nil
+        busy = key
+        problems[key] = nil
         defer { busy = "" }
         do {
             let r = try await workspace.auth.send(APIRequest("PUT", "/api/xbin/workspace-settings", headers: ["Content-Type": "application/json"],
-                                                             body: Data(TileHoldWords.Setting.patch(on).jsonString.utf8)))
+                                                             body: Data(patch.jsonString.utf8)))
             guard r.isSuccess else {
-                problems["turn-hold"] = (try? r.json())?["error"]?.stringValue ?? CodingAgents.Words.unsavedChange
+                problems[key] = (try? r.json())?["error"]?.stringValue ?? CodingAgents.Words.unsavedChange
                 Haptics.failed()
                 return
             }
-            if let j = try? r.json(), TileHoldWords.Setting.value(j) != nil { workspaceSettings = j }
-            else { workspaceSettings = await get(APIRequest("GET", "/api/xbin/workspace-settings")) }
+            workspaceSettings = await get(APIRequest("GET", "/api/xbin/workspace-settings")) ?? workspaceSettings
         } catch {
-            problems["turn-hold"] = workspace.describe(error)
+            problems[key] = workspace.describe(error)
             Haptics.failed()
         }
     }

@@ -9,7 +9,7 @@ import XbinTerm
 /// The tools of a tile's sessions screen (D132). In the app "tools" means
 /// these panels — never an agent's tools.
 enum SessionsTool: String, CaseIterable, Identifiable {
-    case deployments, code, logs, prs
+    case deployments, code, logs, prs, scheduled
     var id: String { rawValue }
 
     var title: String {
@@ -18,6 +18,7 @@ enum SessionsTool: String, CaseIterable, Identifiable {
         case .code: return "Code"
         case .logs: return "Logs"
         case .prs: return "PRs"
+        case .scheduled: return "Scheduled"
         }
     }
 
@@ -27,6 +28,7 @@ enum SessionsTool: String, CaseIterable, Identifiable {
         case .code: return "Code"
         case .logs: return "Logs"
         case .prs: return "PRs"
+        case .scheduled: return "Scheduled"
         }
     }
 
@@ -36,6 +38,7 @@ enum SessionsTool: String, CaseIterable, Identifiable {
         case .code: return "curlybraces"
         case .logs: return "list.bullet.rectangle"
         case .prs: return "arrow.left.arrow.right"
+        case .scheduled: return "clock"
         }
     }
 
@@ -88,6 +91,10 @@ final class TileWorkspaceModel: SessionTabHost {
     let prs: ProposalsModel
     /// Its saves held while a coding agent works on it (D344): the bar under the tabs.
     let hold: TileHoldModel
+    /// The person's scheduled jobs on the tile (D346): the Scheduled tool.
+    let jobs: AgentJobsModel
+    /// A job the Scheduled tool opens once it shows (a push's `agent-jobs/<id>`).
+    private(set) var openJob: String?
     /// The tab last in front: its session's target is the Dev API tag.
     private(set) var lastTab: String?
 
@@ -107,6 +114,7 @@ final class TileWorkspaceModel: SessionTabHost {
         logs = LogsToolModel(workspace: workspace, tile: tile)
         prs = ProposalsModel(workspace: workspace, tile: tile)
         hold = TileHoldModel(tile: tile, workspace: workspace)
+        jobs = AgentJobsModel(workspace: workspace, tile: tile)
         tabs.sync(workspace.sessions, cwd: tile)
         apply(focus)
     }
@@ -121,7 +129,7 @@ final class TileWorkspaceModel: SessionTabHost {
         switch focus {
         case .session: apply(focus)
         case .first: if pane == .launcher { apply(focus) }
-        case .launcher, .deployments, .prs: break
+        case .launcher, .deployments, .prs, .scheduled: break
         }
         // what may start here, the rest with why not, the default marked (D229, D342)
         async let p: [AgentProvider] = (try? await workspace.agents.providers(cwd: tile, all: true)) ?? []
@@ -192,6 +200,9 @@ final class TileWorkspaceModel: SessionTabHost {
             pane = .tool(.deployments)
         case .prs:
             pane = .tool(.prs)
+        case .scheduled(let id):
+            openJob = id
+            pane = .tool(.scheduled)
         case .session(let id):
             let row = workspace.sessions.first { $0.id == id }
             guard row == nil || row?.cwd == tile else { return }
@@ -298,7 +309,8 @@ final class TileWorkspaceModel: SessionTabHost {
         // what the launcher offers: the ones the person didn't hide, their default first
         // (the row xbind marks default first, D342; the ones that can't start here said with xbind's reason)
         TileLauncher(tile: tile, providers: AgentOffer.offered(providers, savedDefault: startPrefs?.harness ?? "").map { ($0.id, $0.name) },
-                     history: history.filter { $0.cwd.isEmpty || $0.cwd == tile }.map {
+                     // (a scheduled job's runs are listed under their job, not here: D346)
+                     history: history.filter { ($0.cwd.isEmpty || $0.cwd == tile) && $0.job.isEmpty }.map {
                          TileLauncher.Past(id: $0.id, provider: $0.provider, name: $0.name, preview: $0.preview, turns: $0.turns,
                                            ended: $0.ended, loadable: $0.loadable, parent: $0.parent)
                      },
@@ -490,6 +502,8 @@ private struct TileWorkspaceBody: View {
             LogsToolView(model: model.logs, deployments: model.deploymentNames)
         case .prs:
             ProposalsToolView(model: model.prs)
+        case .scheduled:
+            TileScheduledView(model: model.jobs, openJob: model.openJob)
         }
     }
 }

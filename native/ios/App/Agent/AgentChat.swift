@@ -82,6 +82,13 @@ enum AgentChat {
                             family: t.isSubagent ? "agent" : t.kind.rawValue, state: toolState(t.status), chips: chips)
     }
 
+    /// A scheduled job an agent proposed (D346: a `schedule_propose` call
+    /// whose text names `xbin-job:<id>`): its id, for the card with Enable.
+    static func jobProposal(_ t: ToolCall) -> String? {
+        let id = AgentJobs.proposal(named: [t.title, t.name, t.label], said: t.texts() + [t.output, t.rawOutput?.compactString ?? ""])
+        return id.isEmpty ? nil : id
+    }
+
     /// What a tool card shows when opened.
     static func hasContent(_ t: ToolCall) -> Bool {
         !t.output.isEmpty || !t.diffs.isEmpty || !t.children.isEmpty || !t.texts().isEmpty || t.files != nil
