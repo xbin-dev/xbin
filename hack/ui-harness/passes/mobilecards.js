@@ -35,7 +35,9 @@ function copyDir(from, to) {
     if (e.name.startsWith('.') || e.name === 'node_modules') continue;
     const a = path.join(from, e.name), b = path.join(to, e.name);
     if (e.isDirectory()) copyDir(a, b);
-    else fs.copyFileSync(a, b);
+    // only what differs: rewriting a file the tile already has is a save — its backend restarts (a pass
+    // on a kept instance would restart them under its own checks)
+    else if (!fs.existsSync(b) || !fs.readFileSync(a).equals(fs.readFileSync(b))) fs.copyFileSync(a, b);
   }
 }
 
@@ -154,7 +156,16 @@ const frameWait = async (page, tile, re, ms = 15000) => {
 async function openEditor(browser, width, height) {
   const A = await login(browser, 'admin', 'admin', { viewport: { width, height }, deviceScaleFactor: 2 });
   await A.page.goto(`${URL}/xbin/mobile#${SCREEN}`);
-  await A.page.waitForSelector(ED, { timeout: 15000 });
+  try {
+    await A.page.waitForSelector(ED, { timeout: 15000 });
+  } catch (e) {
+    // say what the page shows instead (a screenshot, its words): a timeout alone tells nothing
+    const file = `${OUT}/mobile-cards-no-editor-${THEME}.png`;
+    await A.page.screenshot({ path: file }).catch(() => {});
+    const said = await A.page.evaluate(() => ({ url: location.href, text: document.body?.innerText?.slice(0, 400) ?? '',
+      page: !!document.querySelector('bx-mobile-page'), shadow: document.querySelector('bx-mobile-page')?.shadowRoot?.textContent?.slice(0, 400) ?? '' })).catch((x) => ({ error: String(x) }));
+    throw new Error(`/xbin/mobile#${SCREEN} drew no editor in 15 s: ${JSON.stringify(said)} (${path.basename(file)}) — ${e.message.split('\n')[0]}`);
+  }
   return A;
 }
 
@@ -232,27 +243,52 @@ async function mobileCards(browser) {
   }
 
   // ---- 2. the agent's card: the person's own, refreshed by its tile-changed ----
+  // the counts the card shows are GET /card's for this person (a kept instance may hold an earlier run's too)
+  const counts = async () => (await jsonOf(await api(P.ctx, 'GET', '/api/apps/agent/card'))) ?? {};
+  const shows = async (key, label) => { const c = await counts(); return new RegExp(`"label":"${label}","value":"${c[key]}"`).test(await widgetJSON(page, 'apps/agent')) && c; };
   check(await frameWait(page, 'apps/agent', /Which branch should I tag/), 'the agent\'s card shows the question that waits for the person');
-  check(await frameWait(page, 'apps/agent', /"label":"Running","value":"1"/), 'and one conversation running');
+  const runningNow = await until(() => shows('running', 'Running'), 15000);
+  check(!!runningNow && runningNow.running >= 1, `and what runs: as many as GET /card says (${runningNow?.running})`);
+  const needsBefore = (await counts()).needs ?? 0;
   await review(page, 'mobile-cards-phone');
   const answered = await api(P.ctx, 'POST', `/api/apps/agent/runs/${conv.question}/message`, { text: 'main' });
   check(answered.ok(), `the question answered (${answered.status()})`);
-  check(await frameWait(page, 'apps/agent', /"label":"Needs you","value":"0"/), 'the agent\'s card follows its tile-changed: nothing needs the person now (no reload)');
+  check(await frameWait(page, 'apps/agent', new RegExp(`"label":"Needs you","value":"${needsBefore - 1}"`)),
+    `the agent's card follows its tile-changed: one thing less needs the person (${needsBefore} → ${needsBefore - 1}), no reload`);
 
   // ---- 3. an action reaches the backend; tile-changed from outside ----
-  const before = (await jsonOf(await api(P.ctx, 'GET', '/api/apps/calendar/upcoming')))?.events?.length ?? -1;
+  // the holds of today and tomorrow, counted whole (GET /upcoming stops at 20: a reused instance holds more)
+  const calDay = (await jsonOf(await api(P.ctx, 'GET', '/api/apps/calendar/events')))?.day ?? new Date().toISOString().slice(0, 10);
+  const dayAfter = (d) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
+  const holds = async () => {
+    let n = 0;
+    for (const d of [calDay, dayAfter(calDay)]) n += ((await jsonOf(await api(P.ctx, 'GET', `/api/apps/calendar/events?day=${d}`)))?.events ?? []).filter((e) => e.title === 'Hold').length;
+    return n;
+  };
+  const before = await holds();
   await page.frameLocator(`${ED} iframe[data-path="apps/calendar"]`).locator('xb-view').getByRole('button', { name: /Hold next slot/ }).click();
-  const after = await until(async () => { const n = (await jsonOf(await api(P.ctx, 'GET', '/api/apps/calendar/upcoming')))?.events?.length ?? -1; return n > before && n; }, 10000);
-  check(after > before, `Hold next slot on the calendar's card: the call reached the backend (${before} → ${after} events)`);
+  const after = await until(async () => { const n = await holds(); return n > before && n; }, 10000);
+  check(after > before, `Hold next slot on the calendar's card: the call reached the backend (${before} → ${after} holds)`);
   check(await frameWait(page, 'apps/calendar', /Hold/), 'and the card shows the held slot (then: refresh)');
   // tile-changed from outside: an event POSTed past the cards — each open card that shows the calendar reads again
   const calBefore = await widgetJSON(page, 'apps/calendar'), emailBefore = await widgetJSON(page, 'apps/email');
-  const today = (await jsonOf(await api(P.ctx, 'GET', '/api/apps/calendar/events')))?.day ?? new Date().toISOString().slice(0, 10);
-  const outside = await api(P.ctx, 'POST', '/api/apps/calendar/events', { day: today, time: '23:59', title: 'Outside Q9' });
+  // the soonest moment the calendar can hold (the next event from now: every card that shows the calendar
+  // shows it first), in the backend's zone — its offset read off an event's day, time and `at`
+  const up = (await jsonOf(await api(P.ctx, 'GET', '/api/apps/calendar/upcoming')))?.events ?? [];
+  const ref = up.find((e) => e.time && e.at);
+  const offset = ref ? ref.at - Date.parse(`${ref.day}T${ref.time}:00Z`) : 0;
+  const soon = new Date(Date.now() + 2 * 60000 - offset); // two minutes on: the next event of all; the zone's wall clock, as UTC fields
+  // the cards' reads of their routes after the change (the frames' own requests): proof they read again
+  const reads = [];
+  const onReq = (q) => { if (/\/api\/apps\/(calendar\/upcoming|email\/card)/.test(q.url())) reads.push(q.url()); };
+  page.on('request', onReq);
+  const outside = await api(P.ctx, 'POST', '/api/apps/calendar/events',
+    { day: soon.toISOString().slice(0, 10), time: soon.toISOString().slice(11, 16), title: 'Outside Q9' });
   check(outside.ok(), `an event added from outside (${outside.status()})`);
   const changed = (tile, was) => until(async () => (await widgetJSON(page, tile)) !== was, 20000, 300);
-  check(!!await changed('apps/calendar', calBefore), 'the calendar\'s card read again without a reload: its backend called TileChanged');
-  check(!!await changed('apps/email', emailBefore), 'apps/email\'s too: its backend follows the calendar\'s bus and calls TileChanged');
+  check(!!await changed('apps/calendar', calBefore), `the calendar's card read again without a reload and shows the next event: its backend called TileChanged (${reads.filter((u) => /calendar/.test(u)).length} reads)`);
+  check(!!await changed('apps/email', emailBefore), `apps/email's too: its backend follows the calendar's bus and calls TileChanged (${reads.filter((u) => /email/.test(u)).length} reads)`);
+  page.off('request', onReq);
 
   // ---- 4. the other cards' own checks ----
   for (const t of TILES) if (t.check) await t.check({ page, ctx: P.ctx, check, frameOf, widgetJSON, frameWait, api, jsonOf });
