@@ -3,6 +3,7 @@ package push
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -318,7 +319,9 @@ func TestAgentSessionRows(t *testing.T) {
 	r.register(alice, "phone", "handle-alice-1")
 	ev := func(typ string, data string) agent.Event { return agent.Event{Type: typ, Data: json.RawMessage(data)} }
 	r.s.AgentEvent("alice", "s1", "apps/cal", ev(agent.EvPermissionRequest, `{"pid":"p1","toolCall":{"title":"rm -rf build"}}`))
+	r.s.Flush()
 	r.s.AgentEvent("alice", "s1", "apps/cal", ev(agent.EvElicitRequest, `{"eid":"e1","message":"Which branch?"}`))
+	r.s.Flush()
 	rows := r.rows("alice", inbox.ViewInbox)
 	if len(rows) != 2 {
 		t.Fatalf("rows: %+v", rows)
@@ -331,12 +334,14 @@ func TestAgentSessionRows(t *testing.T) {
 	}
 	r.relay.waitPushes(2)
 	r.s.AgentEvent("alice", "s1", "apps/cal", ev(agent.EvPermissionResolved, `{"pid":"p1"}`))
+	r.s.Flush()
 	if rows := r.rows("alice", inbox.ViewHistory); len(rows) != 1 || rows[0].Ref != "agent:s1:perm:p1" || rows[0].State != inbox.Resolved {
 		t.Fatalf("answered: %+v", rows)
 	}
 	// the turn ends while alice watches: born read
 	watching = true
 	r.s.AgentEvent("alice", "s1", "apps/cal", ev(agent.EvTurnEnd, `{"stopReason":"end_turn"}`))
+	r.s.Flush()
 	var turn inbox.Row
 	for _, row := range r.rows("alice", inbox.ViewInbox) {
 		if row.Kind == KindAgentTurn {
@@ -349,6 +354,7 @@ func TestAgentSessionRows(t *testing.T) {
 	// the next one, unwatched, collapses into it unread
 	watching = false
 	r.s.AgentEvent("alice", "s1", "apps/cal", ev(agent.EvTurnEnd, `{"stopReason":"error"}`))
+	r.s.Flush()
 	for _, row := range r.rows("alice", inbox.ViewInbox) {
 		if row.Kind == KindAgentTurn && (row.State != inbox.Unread || row.Count != 2 || row.ID != turn.ID) {
 			t.Fatalf("second turn: %+v", row)
@@ -361,6 +367,7 @@ func TestAgentSessionRows(t *testing.T) {
 	}
 	// the session closes: the question goes with it
 	r.s.SessionGone("alice", "s1", "apps/cal")
+	r.s.Flush()
 	for _, row := range r.rows("alice", inbox.ViewInbox) {
 		if row.Needs {
 			t.Fatalf("a closed session's question stands: %+v", row)
@@ -368,6 +375,7 @@ func TestAgentSessionRows(t *testing.T) {
 	}
 	// a turn the person cancelled raises nothing
 	r.s.AgentEvent("alice", "s2", "apps/cal", ev(agent.EvTurnEnd, `{"stopReason":"cancelled"}`))
+	r.s.Flush()
 	if rows := r.rows("alice", inbox.ViewAll); len(rows) != 3 {
 		t.Fatalf("rows after a cancel: %d", len(rows))
 	}
@@ -456,5 +464,47 @@ func TestFeatureAndForget(t *testing.T) {
 	r.s.ForgetUser("alice")
 	if rows := r.rows("alice", inbox.ViewAll); len(rows) != 0 {
 		t.Fatalf("rows outlived the account: %v", rows)
+	}
+}
+
+// A request answered within its grace makes no row; one answered after it
+// is resolved — the answer's resolve is queued after the row's write, so
+// it never runs first and leaves a question standing.
+func TestAgentRequestRowOrder(t *testing.T) {
+	r := newInboxRig(t, func(o *Options) { o.Grace = 30 * time.Millisecond })
+	ev := func(typ, data string) agent.Event { return agent.Event{Type: typ, Data: json.RawMessage(data)} }
+	// answered at once: nothing
+	r.s.AgentEvent("alice", "s1", "apps/cal", ev(agent.EvPermissionRequest, `{"pid":"quick"}`))
+	r.s.AgentEvent("alice", "s1", "apps/cal", ev(agent.EvPermissionResolved, `{"pid":"quick"}`))
+	for i := range 20 {
+		pid := fmt.Sprint("p", i)
+		r.s.AgentEvent("alice", "s1", "apps/cal", ev(agent.EvPermissionRequest, `{"pid":"`+pid+`"}`))
+		deadline := time.Now().Add(5 * time.Second)
+		for { // the grace ran out: its row is queued
+			r.s.mu.Lock()
+			n := len(r.s.held)
+			r.s.mu.Unlock()
+			if n == 0 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the grace never ran out")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		r.s.AgentEvent("alice", "s1", "apps/cal", ev(agent.EvPermissionResolved, `{"pid":"`+pid+`"}`))
+	}
+	r.s.Flush()
+	if live := r.rows("alice", inbox.ViewInbox); len(live) != 0 {
+		t.Fatalf("answered requests still stand: %+v", live)
+	}
+	hist := r.rows("alice", inbox.ViewHistory)
+	if len(hist) != 20 {
+		t.Fatalf("history: %d rows, want 20 (none for the one answered within its grace)", len(hist))
+	}
+	for _, row := range hist {
+		if row.State != inbox.Resolved {
+			t.Fatalf("row: %+v", row)
+		}
 	}
 }

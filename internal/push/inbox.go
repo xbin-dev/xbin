@@ -132,13 +132,33 @@ func xbindLevel(kind string) inbox.Level {
 }
 
 // SessionGone resolves what a closed agent session of user's on tile still
-// asked of them (its permission requests and questions).
+// asked of them (its permission requests and questions) — after the rows
+// queued before it (later).
 func (s *Service) SessionGone(user, session, tile string) {
 	if s == nil || s.o.Inbox == nil || user == "" || session == "" {
 		return
 	}
-	if _, err := s.o.Inbox.ResolveGroup(user, inbox.SenderXbin, tile, "agent/"+session, true); err != nil {
-		s.o.Log.Warn("inbox: a closed session's rows", "session", session, "err", err)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.later(func() {
+		if _, err := s.o.Inbox.ResolveGroup(user, inbox.SenderXbin, tile, "agent/"+session, true); err != nil {
+			s.o.Log.Warn("inbox: a closed session's rows", "session", session, "err", err)
+		}
+	})
+}
+
+// Flush waits until the agent sessions' rows queued so far are written
+// (tests; a no-op without an inbox).
+func (s *Service) Flush() {
+	if s == nil || s.work == nil {
+		return
+	}
+	done := make(chan struct{})
+	if s.later(func() { close(done) }) {
+		select {
+		case <-done:
+		case <-s.done:
+		}
 	}
 }
 

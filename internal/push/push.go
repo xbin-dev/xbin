@@ -159,6 +159,10 @@ type Service struct {
 	reg   *limiter
 	// POST /notify/resolve, per tile (and person for a frontend)
 	resolveLim *limiter
+	// the agent sessions' inbox rows, written in order off the event pump
+	// (later); nil without an inbox
+	work     chan func()
+	workDone chan struct{}
 
 	actReg  *limiter
 	actPush *limiter
@@ -222,6 +226,10 @@ func New(o Options) (*Service, error) {
 		resolveLim: newLimiter(Rate{PerHour: 1200, Burst: 120}, o.Now)}
 	s.snd = newSender(s)
 	st.gone = func(d []Device) { go s.registrationsGone(d) }
+	if o.Inbox != nil {
+		s.work, s.workDone = make(chan func(), 4096), make(chan struct{})
+		go s.inboxWork()
+	}
 	return s, nil
 }
 
@@ -240,6 +248,9 @@ func (s *Service) Close() {
 		ls.stopTimers()
 	}
 	s.lmu.Unlock()
+	if s.workDone != nil {
+		<-s.workDone // the rows queued are written (before the inbox closes)
+	}
 	s.snd.close()
 }
 
@@ -654,7 +665,11 @@ func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 		default:
 			title, body = "Agent stopped — "+base, "Stop reason: "+d.StopReason
 		}
-		s.agentNote(note{user: user, tile: tile, kind: KindAgentTurn, title: title, body: body, link: link, collapse: "agent:" + session + ":turn"}, session, false)
+		n := note{user: user, tile: tile, kind: KindAgentTurn, title: title, body: body, link: link, collapse: "agent:" + session + ":turn"}
+		watched := s.o.Watching != nil && s.o.Watching(user, session) // now, as it ends
+		if !s.later(func() { s.agentNote(n, session, false, watched) }) {
+			s.agentNote(n, session, false, watched)
+		}
 	}
 }
 
@@ -662,8 +677,7 @@ func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 // session's group; a turn's end born read when its person was watching),
 // then pushes it within the agent budgets. n.tile names the session's tile
 // for the row only: a tile's mute never silenced its agent sessions.
-func (s *Service) agentNote(n note, session string, needs bool) {
-	watched := !needs && s.o.Watching != nil && s.o.Watching(n.user, session)
+func (s *Service) agentNote(n note, session string, needs, watched bool) {
 	res, ref, _ := s.addRow(inbox.Note{User: n.user, Sender: inbox.SenderXbin, Tile: n.tile, Group: s.sessionGroup(session, n.tile),
 		Ref: n.collapse, Kind: n.kind, Title: n.title, Body: n.body, Link: n.link, Level: xbindLevel(n.kind), Needs: needs,
 		Read: watched, SourceTitle: "xbin"})
@@ -672,6 +686,45 @@ func (s *Service) agentNote(n note, session string, needs bool) {
 	}
 	n.tile, n.row = "", ref
 	s.agentPush(n, session)
+}
+
+// later runs fn on the inbox worker (inboxWork): the agent sessions' rows
+// are written off the event pump, which must never wait on the disk, and
+// in the order of the calls — a request's row before the resolve of its
+// answer (callers that need the order call it under s.mu). false: no
+// inbox, so no worker; the caller runs fn itself.
+func (s *Service) later(fn func()) bool {
+	if s.work == nil {
+		return false
+	}
+	select {
+	case <-s.done:
+	case s.work <- fn:
+	default:
+		s.o.Log.Warn("inbox: the agent sessions' rows are behind; one is dropped (its push too)")
+	}
+	return true
+}
+
+// inboxWork runs what later queued, one at a time, until Close; what is
+// queued then is run before it returns.
+func (s *Service) inboxWork() {
+	defer close(s.workDone)
+	for {
+		select {
+		case fn := <-s.work:
+			fn()
+		case <-s.done:
+			for {
+				select {
+				case fn := <-s.work:
+					fn()
+				default:
+					return
+				}
+			}
+		}
+	}
 }
 
 func rawID(r json.RawMessage) string {
@@ -684,7 +737,12 @@ func rawID(r json.RawMessage) string {
 
 func (s *Service) hold(id string, n note, session string, needs bool) {
 	if s.o.Grace < 0 {
-		s.agentNote(n, session, needs)
+		s.mu.Lock()
+		queued := s.later(func() { s.agentNote(n, session, needs, false) })
+		s.mu.Unlock()
+		if !queued {
+			s.agentNote(n, session, needs, false)
+		}
 		return
 	}
 	s.mu.Lock()
@@ -696,28 +754,29 @@ func (s *Service) hold(id string, n note, session string, needs bool) {
 		s.mu.Lock()
 		_, still := s.held[id]
 		delete(s.held, id)
+		queued := still && s.later(func() { s.agentNote(n, session, needs, false) }) // under s.mu: before any resolve of it
 		s.mu.Unlock()
-		if still {
-			s.agentNote(n, session, needs)
+		if still && !queued {
+			s.agentNote(n, session, needs, false)
 		}
 	})
 }
 
 // release drops a request answered within its grace, or resolves the row
-// of one answered later.
+// of one answered later (queued after the row's write: both under s.mu).
 func (s *Service) release(user, tile, id string) {
 	s.mu.Lock()
-	t := s.held[id]
-	if t != nil {
+	defer s.mu.Unlock()
+	if t := s.held[id]; t != nil {
 		t.Stop()
 		delete(s.held, id)
+		return
 	}
-	s.mu.Unlock()
-	if t == nil && s.o.Inbox != nil {
+	s.later(func() {
 		if _, err := s.o.Inbox.Resolve(user, inbox.SenderXbin, tile, []string{id}, inbox.Resolved); err != nil {
 			s.o.Log.Warn("inbox: an answered request's row", "ref", id, "err", err)
 		}
-	}
+	})
 }
 
 // agentPush applies the session and per-user agent limits (a limited agent
