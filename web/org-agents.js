@@ -11,8 +11,8 @@
  *   <bx-org-agents org="finance" pinned .pin=${org.agentsPin}>
  *       the pin itself (workspace admins)
  *   <bx-org-agents>
- *       the workspace's bounds, and whose credentials serve a coding agent
- *       (workspace admins)
+ *       the workspace's bounds, whose credentials serve a coding agent, and
+ *       whether coding agents may start sub-agents (D345) (workspace admins)
  *
  * A rule left at its default narrows nothing. The workspace's bounds show
  * beside each rule; the server enforces bounds and pin, and its refusal is
@@ -106,6 +106,7 @@ export class BxOrgAgents extends LitElement {
     const r = (!this.org ? this._policy : this.pinned ? this.pin : this.rules) ?? {};
     const mode = r.credentials === 'connector' ? 'connector-only' : r.credentials; // (the name connector-only had)
     return { workspaceAgent: r.workspaceAgent === 'off' ? 'off' : 'on', harnesses: allowOf(r.harnesses), models: allowOf(r.models), credentials: MODES.includes(mode) ? mode : 'own-first',
+      subagents: r.subagents === 'off' ? 'off' : 'on',
       web: ['ask', 'allow', 'never'].includes(r.web) ? r.web : '', mcp: ['any', 'listed', 'org', 'never'].includes(r.mcp) ? r.mcp : '' };
   }
   get _now() { return { ...this._stored, ...this._draft }; }
@@ -118,6 +119,7 @@ export class BxOrgAgents extends LitElement {
     if (!sameAllow(now.harnesses, was.harnesses)) body.harnesses = wireOf(now.harnesses);
     if (!sameAllow(now.models, was.models)) body.models = wireOf(now.models);
     if (!this.org && now.credentials !== was.credentials) body.credentials = now.credentials;
+    if (!this.org && now.subagents !== was.subagents) body.subagents = now.subagents; // D345: the workspace's alone
     if (now.web !== was.web) body.web = now.web || null; // D239: '' is no rule of its own (null puts it back)
     if (now.mcp !== was.mcp) body.mcp = now.mcp || null;
     return body;
@@ -214,6 +216,16 @@ export class BxOrgAgents extends LitElement {
               <option value="connector-first" ?selected=${now.credentials === 'connector-first'}>the LLM connector, unless a person chose their own sign-in</option>
               <option value="connector-only" ?selected=${now.credentials === 'connector-only'}>the LLM connector only — own sign-ins are not used</option>
             </select>
+          </div>
+          <span class="k">sub-agents</span>
+          <div>
+            <div class="row">
+              <select data-rule="subagents" aria-label="sub-agents" @change=${(e) => this._set({ subagents: e.target.value })}>
+                <option value="on" ?selected=${now.subagents === 'on'}>allowed — xbin Agent may start other coding agents as sub-agents, for a person who switches it on</option>
+                <option value="off" ?selected=${now.subagents === 'off'}>off — no coding agent starts sub-agents</option>
+              </select>
+            </div>
+            <div class="hint">a sub-agent is a session of its own on the same tile, for the same person; it carries their sign-in only where they chose it and opened xbin Agent themselves</div>
           </div>` : nothing}
       </div>
       ${this._err ? html`<div class="err" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
