@@ -1,0 +1,4595 @@
+{
+  "comment": "Generated from web/trace/model/shapes.js by node hack/trace-docs.mjs --write; docs/protocol/trace.md says what it means. Do not edit.",
+  "protocol": 1,
+  "truthColumns": [
+    "engine",
+    "before",
+    "connector",
+    "ACP"
+  ],
+  "truthCodes": {
+    "x": "exact",
+    "r": "reconstructed",
+    "i": "inferred",
+    "e": "estimated",
+    "a": "acp",
+    "-": "unknown"
+  },
+  "refKinds": [
+    "call",
+    "part",
+    "msg",
+    "tool",
+    "cmp",
+    "run",
+    "session",
+    "step",
+    "analysis",
+    "finding"
+  ],
+  "enums": {
+    "Truth": [
+      "exact",
+      "reconstructed",
+      "inferred",
+      "estimated",
+      "acp",
+      "unknown"
+    ],
+    "SourceKind": [
+      "engine",
+      "connector",
+      "acp"
+    ],
+    "TrajKind": [
+      "run",
+      "session",
+      "history"
+    ],
+    "TrajStatus": [
+      "running",
+      "idle",
+      "done",
+      "error",
+      "stopped"
+    ],
+    "Purpose": [
+      "turn",
+      "compact",
+      "title",
+      "judge",
+      "research",
+      "analysis",
+      "harness"
+    ],
+    "Wire": [
+      "chat",
+      "responses"
+    ],
+    "BodyWire": [
+      "client",
+      "upstream"
+    ],
+    "CallStatus": [
+      "ok",
+      "error",
+      "cancelled",
+      "running"
+    ],
+    "PartKind": [
+      "sys.base",
+      "sys.class",
+      "sys.task",
+      "sys.rule",
+      "sys.date",
+      "sys.sandbox",
+      "sys.project",
+      "sys.coord",
+      "sys.session",
+      "sys.notes",
+      "sys.skills",
+      "sys.shared",
+      "sys.summary",
+      "instr.file",
+      "mcp.instr",
+      "tool.def",
+      "msg.user",
+      "msg.assistant",
+      "msg.calls",
+      "msg.tool",
+      "msg.stub",
+      "msg.reminder",
+      "attach.image",
+      "reasoning.text",
+      "reasoning.opaque",
+      "harness.system",
+      "harness.tools",
+      "harness.item",
+      "unknown"
+    ],
+    "PartEnc": [
+      "str",
+      "json",
+      "text",
+      "b64"
+    ],
+    "PartGroup": [
+      "sys",
+      "instr",
+      "tools",
+      "user",
+      "asst",
+      "result",
+      "stub",
+      "summary",
+      "media",
+      "other"
+    ],
+    "ProvKind": [
+      "go",
+      "config",
+      "class",
+      "file",
+      "mcp",
+      "ask",
+      "memory",
+      "skill",
+      "summary",
+      "msg",
+      "live",
+      "tool",
+      "match",
+      "harness",
+      "unknown"
+    ],
+    "CompactReason": [
+      "budget",
+      "asked",
+      "idle",
+      "overflow",
+      "inferred"
+    ],
+    "WindowFrom": [
+      "listed",
+      "admin",
+      "assumed",
+      "unknown"
+    ],
+    "ToolStatus": [
+      "pending",
+      "in_progress",
+      "completed",
+      "failed",
+      "cancelled"
+    ],
+    "RunStatus": [
+      "running",
+      "waiting",
+      "idle",
+      "done",
+      "error",
+      "stopped"
+    ],
+    "StepKind": [
+      "compaction",
+      "tool",
+      "msg",
+      "approval",
+      "ask",
+      "steer",
+      "cancel",
+      "error",
+      "retry",
+      "hold",
+      "note",
+      "plan",
+      "mode",
+      "notice",
+      "turnEnd",
+      "idle",
+      "usage",
+      "cap",
+      "switch",
+      "spawn",
+      "deliver",
+      "memory"
+    ],
+    "EventKind": [
+      "msg",
+      "approval",
+      "ask",
+      "steer",
+      "cancel",
+      "error",
+      "retry",
+      "hold",
+      "note",
+      "plan",
+      "mode",
+      "notice",
+      "turnEnd",
+      "idle",
+      "usage",
+      "cap",
+      "switch",
+      "spawn",
+      "deliver",
+      "memory"
+    ],
+    "DriftCode": [
+      "prompt.build",
+      "prompt.rewritten",
+      "live.now",
+      "notes.now",
+      "skills.now",
+      "task.flags",
+      "mask.approx",
+      "rows.rewritten",
+      "image.gone",
+      "reminder.now",
+      "date.derived",
+      "tools.now",
+      "model.cached",
+      "encoding.memo",
+      "resend.hidden",
+      "downstream",
+      "calls.missing",
+      "cap.evicted",
+      "harness.hidden"
+    ],
+    "Severity": [
+      "info",
+      "warn",
+      "bad"
+    ],
+    "AnalysisKind": [
+      "overview",
+      "why"
+    ],
+    "AnalysisStatus": [
+      "queued",
+      "running",
+      "done",
+      "error",
+      "stopped"
+    ],
+    "PhaseKind": [
+      "explore",
+      "implement",
+      "verify",
+      "detour",
+      "stuck",
+      "recover",
+      "wait"
+    ],
+    "PhaseEdgeKind": [
+      "then",
+      "detour",
+      "retry",
+      "returns"
+    ],
+    "EdgeKind": [
+      "contains",
+      "replaced",
+      "summarised",
+      "masked",
+      "answers",
+      "produced",
+      "spawned",
+      "delivered",
+      "next",
+      "retries",
+      "cites"
+    ],
+    "ErrCode": [
+      "bad_request",
+      "not_found",
+      "forbidden",
+      "gone",
+      "too_large",
+      "unsupported"
+    ]
+  },
+  "unions": {
+    "RecipeEntry": {
+      "has": "lit",
+      "yes": "RecipeLit",
+      "no": "RecipePart",
+      "doc": "one entry of a request's recipe: a literal when it has `lit`, a part otherwise"
+    },
+    "Step": {
+      "by": "kind",
+      "cases": {
+        "compaction": "Compaction",
+        "tool": "ToolCall"
+      },
+      "else": "Event",
+      "doc": "one step of the timeline: a `Compaction`, a `ToolCall` (kind `tool`) or an `Event`"
+    }
+  },
+  "shapes": {
+    "Head": {
+      "group": "trajectory",
+      "truth": false,
+      "extends": "",
+      "doc": "what a trajectory is, what it holds in all, and what its source can do — the first read",
+      "fields": [
+        {
+          "name": "v",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the protocol version: 1"
+        },
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the trajectory's id: a run's, a live session's or a history entry's"
+        },
+        {
+          "name": "kind",
+          "type": "TrajKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what it is"
+        },
+        {
+          "name": "title",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what it is called"
+        },
+        {
+          "name": "agent",
+          "type": "Agent",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "who ran it"
+        },
+        {
+          "name": "source",
+          "type": "SourceKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what serves it"
+        },
+        {
+          "name": "truth",
+          "type": "Truth",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the best truth among its requests: `exact` when any request is exact, `unknown` when it has none"
+        },
+        {
+          "name": "status",
+          "type": "TrajStatus",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "where it stands"
+        },
+        {
+          "name": "t0",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "when it began, ms since the epoch; the `at` column of `calls` counts from here"
+        },
+        {
+          "name": "t1",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "when it ended; null while it runs"
+        },
+        {
+          "name": "rev",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "grows whenever anything in it changed: a reader that read everything at this rev has it all"
+        },
+        {
+          "name": "caps",
+          "type": "Caps",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what the source serves"
+        },
+        {
+          "name": "totals",
+          "type": "Totals",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what it holds in all"
+        },
+        {
+          "name": "runs",
+          "type": "Run[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its root run first, then its sub-runs in start order ([] when it is not an engine run)"
+        },
+        {
+          "name": "sessions",
+          "type": "Session[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the sub-agent and harness sessions it started, each a trajectory of its own"
+        },
+        {
+          "name": "cut",
+          "type": "bool",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "`runs` or `sessions` stop at `limits.runs`"
+        },
+        {
+          "name": "models",
+          "type": "str[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the models its calls asked for, in the order first asked"
+        },
+        {
+          "name": "window",
+          "type": "Window|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "the model's window, when known"
+        },
+        {
+          "name": "notes",
+          "type": "Drift[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what the trajectory as a whole cannot show, and why"
+        },
+        {
+          "name": "limits",
+          "type": "Limits",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the bounds this source keeps"
+        }
+      ]
+    },
+    "Agent": {
+      "group": "trajectory",
+      "truth": false,
+      "extends": "",
+      "doc": "who ran a trajectory",
+      "fields": [
+        {
+          "name": "name",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its name as the person sees it (\"xbin Agent\", \"Codex\")"
+        },
+        {
+          "name": "provider",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the provider id (`xbin`, `claude`, `codex`, `gemini`, `opencode`; `agtt` for an instance's own engine)"
+        },
+        {
+          "name": "engine",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "our engine's mode when it is ours (`agtt`, `ws`, `xbin`), else ''"
+        },
+        {
+          "name": "class",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its class (engine), '' otherwise"
+        },
+        {
+          "name": "model",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the model it was set to"
+        }
+      ]
+    },
+    "Caps": {
+      "group": "trajectory",
+      "truth": false,
+      "extends": "",
+      "doc": "what a source serves for a trajectory and its reader",
+      "fields": [
+        {
+          "name": "exact",
+          "type": "bool",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "some request is exact"
+        },
+        {
+          "name": "body",
+          "type": "bool",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "`body` answers"
+        },
+        {
+          "name": "search",
+          "type": "bool",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "`search` answers"
+        },
+        {
+          "name": "findings",
+          "type": "bool",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "`findings` answers (the deterministic detectors, run by the source)"
+        },
+        {
+          "name": "analyse",
+          "type": "bool",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "this reader may start an analysis"
+        },
+        {
+          "name": "watch",
+          "type": "bool",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "`rev` moves while it runs"
+        }
+      ]
+    },
+    "Totals": {
+      "group": "trajectory",
+      "truth": false,
+      "extends": "",
+      "doc": "what a trajectory holds in all",
+      "fields": [
+        {
+          "name": "calls",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "model calls"
+        },
+        {
+          "name": "attempts",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "times a body was sent"
+        },
+        {
+          "name": "in",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "prompt tokens"
+        },
+        {
+          "name": "out",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "completion tokens"
+        },
+        {
+          "name": "cached",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "prompt tokens read from a cache; null: not known"
+        },
+        {
+          "name": "reasoning",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "reasoning tokens"
+        },
+        {
+          "name": "cost",
+          "type": "num|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "US dollars; null: not known"
+        },
+        {
+          "name": "ms",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "time spent in model calls"
+        },
+        {
+          "name": "tools",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "tool calls"
+        },
+        {
+          "name": "compactions",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "compactions"
+        },
+        {
+          "name": "steps",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "steps of the timeline"
+        },
+        {
+          "name": "parts",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "distinct parts"
+        },
+        {
+          "name": "partBytes",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "their bytes, each counted once"
+        }
+      ]
+    },
+    "Window": {
+      "group": "trajectory",
+      "truth": false,
+      "extends": "",
+      "doc": "the model's context window",
+      "fields": [
+        {
+          "name": "tokens",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its size"
+        },
+        {
+          "name": "from",
+          "type": "WindowFrom",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "where that is from"
+        }
+      ]
+    },
+    "Limits": {
+      "group": "trajectory",
+      "truth": false,
+      "extends": "",
+      "doc": "the bounds a source keeps (LIMITS: the largest any may)",
+      "fields": [
+        {
+          "name": "answer",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "bytes of JSON in one answer"
+        },
+        {
+          "name": "calls",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "rows of a `calls` page"
+        },
+        {
+          "name": "recipe",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "recipe entries in a `call` answer"
+        },
+        {
+          "name": "hashes",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "hashes in a `parts` request"
+        },
+        {
+          "name": "partRange",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the largest `limit` of `parts`, UTF-16 units"
+        },
+        {
+          "name": "bodyRange",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the largest `limit` of `body`, bytes"
+        },
+        {
+          "name": "steps",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "items of a `steps` page"
+        },
+        {
+          "name": "hits",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "hits of a `search` page"
+        },
+        {
+          "name": "runs",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "runs, and sessions, listed in a head"
+        }
+      ]
+    },
+    "Run": {
+      "group": "trajectory",
+      "truth": true,
+      "extends": "",
+      "doc": "a run of our engine: the root, or a sub-run it started",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "its id"
+        },
+        {
+          "name": "parent",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "the run that started it; '' for the root"
+        },
+        {
+          "name": "depth",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "0 for the root"
+        },
+        {
+          "name": "class",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "its class"
+        },
+        {
+          "name": "title",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "its title as it is now"
+        },
+        {
+          "name": "origin",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "what made it ('' a person; `analysis` an analysis, which no trajectory of its target lists)"
+        },
+        {
+          "name": "status",
+          "type": "RunStatus",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "where it stands"
+        },
+        {
+          "name": "outcome",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "what it came to, in its own words"
+        },
+        {
+          "name": "link",
+          "type": "RunLink|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xx--",
+          "doc": "how it hangs on its parent"
+        },
+        {
+          "name": "spawnedBy",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "the tool call that started it; '' for the root"
+        },
+        {
+          "name": "calls",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xr--",
+          "doc": "its model calls"
+        },
+        {
+          "name": "first",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xr--",
+          "doc": "its first call's `n`; 0: none"
+        },
+        {
+          "name": "last",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xr--",
+          "doc": "its last call's `n`; 0: none"
+        }
+      ]
+    },
+    "RunLink": {
+      "group": "trajectory",
+      "truth": false,
+      "extends": "",
+      "doc": "how a sub-run hangs on its parent (the engine's link row)",
+      "fields": [
+        {
+          "name": "mode",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "how its answer comes back"
+        },
+        {
+          "name": "state",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "where the link stands"
+        },
+        {
+          "name": "label",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its label"
+        }
+      ]
+    },
+    "Session": {
+      "group": "trajectory",
+      "truth": true,
+      "extends": "",
+      "doc": "a tile agent session a trajectory started: a sub-agent, a coding agent — a trajectory of its own",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxxa",
+          "doc": "its id (its trace: `/api/xbin/term/sessions/<id>/trace/…`)"
+        },
+        {
+          "name": "provider",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxxa",
+          "doc": "its provider id"
+        },
+        {
+          "name": "parent",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxxa",
+          "doc": "the session that started it; '' when this trajectory is not a session"
+        },
+        {
+          "name": "toolCallId",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxxa",
+          "doc": "the tool call that started it"
+        },
+        {
+          "name": "tile",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxxa",
+          "doc": "the tile it runs on"
+        },
+        {
+          "name": "llm",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxxa",
+          "doc": "who serves its model calls: `connector`, `own`; '' not known"
+        },
+        {
+          "name": "title",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxxa",
+          "doc": "its title"
+        },
+        {
+          "name": "status",
+          "type": "TrajStatus",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxxa",
+          "doc": "where it stands"
+        },
+        {
+          "name": "history",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxxa",
+          "doc": "its history entry once it ended (its trace: `/api/xbin/agent/history/<id>/trace/…`); '' while it runs"
+        }
+      ]
+    },
+    "CallsReq": {
+      "group": "calls",
+      "truth": false,
+      "extends": "",
+      "doc": "a page of the call index",
+      "fields": [
+        {
+          "name": "from",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "the first call's `n` (default 1)"
+        },
+        {
+          "name": "limit",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "rows (default and largest: `limits.calls`)"
+        },
+        {
+          "name": "fields",
+          "type": "str[]?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "the columns (CALL_COLS; default: those marked default)"
+        }
+      ]
+    },
+    "CallsPage": {
+      "group": "calls",
+      "truth": false,
+      "extends": "",
+      "doc": "the call index, columnar: row i is call `from + i`",
+      "fields": [
+        {
+          "name": "from",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the first row's `n`"
+        },
+        {
+          "name": "count",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "rows on this page"
+        },
+        {
+          "name": "total",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "calls in the trajectory"
+        },
+        {
+          "name": "next",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "the next page's `from`; null: none"
+        },
+        {
+          "name": "fields",
+          "type": "str[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the columns, in the order asked"
+        },
+        {
+          "name": "cols",
+          "type": "map<num[]>",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "each column's values, `count` of them"
+        },
+        {
+          "name": "dict",
+          "type": "map<str[]>",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "for each `dict` column, the strings its values index"
+        }
+      ]
+    },
+    "CallReq": {
+      "group": "calls",
+      "truth": false,
+      "extends": "",
+      "doc": "one call, whole",
+      "fields": [
+        {
+          "name": "n",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the call"
+        },
+        {
+          "name": "from",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "the first recipe entry to serve (default 0)"
+        }
+      ]
+    },
+    "Call": {
+      "group": "calls",
+      "truth": true,
+      "extends": "",
+      "doc": "one model call: one request body, sent once or again as it was (`attempts`); a resend with another body is another call (`retryOf`)",
+      "fields": [
+        {
+          "name": "n",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "its number: 1, 2, … in the order calls began, across the trajectory's runs; never renumbered"
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "its run (engine) or session (connector)"
+        },
+        {
+          "name": "purpose",
+          "type": "Purpose",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "what it was for"
+        },
+        {
+          "name": "at",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrx-",
+          "doc": "when it began, ms since the epoch (before capture: the journal's second)"
+        },
+        {
+          "name": "ms",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "until its answer ended, all attempts"
+        },
+        {
+          "name": "ttftMs",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "x-x-",
+          "doc": "until the first byte of the answer"
+        },
+        {
+          "name": "model",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "the model asked for"
+        },
+        {
+          "name": "served",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "x-x-",
+          "doc": "the model that answered, when the connector moved it; '' the same or not known"
+        },
+        {
+          "name": "via",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "what carried it (`connector`, an upstream's name)"
+        },
+        {
+          "name": "wire",
+          "type": "Wire",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "its wire"
+        },
+        {
+          "name": "effort",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "the reasoning effort the model was sent; '' none"
+        },
+        {
+          "name": "params",
+          "type": "obj",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrx-",
+          "doc": "the request's parameters but its messages and tools (temperature, limits, stream)"
+        },
+        {
+          "name": "usage",
+          "type": "Usage",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "tokens, as the provider counted them"
+        },
+        {
+          "name": "cost",
+          "type": "num|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "eee-",
+          "doc": "US dollars: the provider's word when it gives one, else the workspace's price table"
+        },
+        {
+          "name": "status",
+          "type": "CallStatus",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrx-",
+          "doc": "how it ended (before capture only calls that answered are known)"
+        },
+        {
+          "name": "error",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "x-x-",
+          "doc": "what failed, as the provider said (8 KiB at most); '' none"
+        },
+        {
+          "name": "attempts",
+          "type": "Attempt[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "x-x-",
+          "doc": "each time its body was sent"
+        },
+        {
+          "name": "held",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "ms the connector held it for a rate limit or a slot"
+        },
+        {
+          "name": "retryOf",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "x-x-",
+          "doc": "the call it sends again with another body (a refused replay, a moved model, a turn retried); 0 none"
+        },
+        {
+          "name": "step",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "its journal step's id; '' none"
+        },
+        {
+          "name": "request",
+          "type": "Request",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrx-",
+          "doc": "what was sent"
+        },
+        {
+          "name": "upstream",
+          "type": "Request|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "--x-",
+          "doc": "what the connector sent on, when that differs"
+        },
+        {
+          "name": "response",
+          "type": "Response",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrx-",
+          "doc": "what came back"
+        }
+      ]
+    },
+    "Usage": {
+      "group": "calls",
+      "truth": true,
+      "extends": "",
+      "doc": "a call's tokens (sdk/llm Usage: `in` includes `cached`, `out` includes `reasoning`)",
+      "fields": [
+        {
+          "name": "in",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "prompt tokens"
+        },
+        {
+          "name": "out",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "completion tokens"
+        },
+        {
+          "name": "cached",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "x-x-",
+          "doc": "prompt tokens read from the provider's cache; null: not known"
+        },
+        {
+          "name": "reasoning",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "reasoning tokens"
+        }
+      ]
+    },
+    "Attempt": {
+      "group": "calls",
+      "truth": true,
+      "extends": "",
+      "doc": "one sending of a call's body",
+      "fields": [
+        {
+          "name": "at",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "x-x-",
+          "doc": "when, ms since the epoch"
+        },
+        {
+          "name": "status",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "x-x-",
+          "doc": "the HTTP status; 0: the transport failed"
+        },
+        {
+          "name": "ms",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "x-x-",
+          "doc": "how long it took"
+        },
+        {
+          "name": "ttftMs",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "x-x-",
+          "doc": "until its first byte"
+        },
+        {
+          "name": "retryAfter",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "x-x-",
+          "doc": "ms the provider asked to wait"
+        },
+        {
+          "name": "heldMs",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "x-x-",
+          "doc": "ms the connector held it"
+        },
+        {
+          "name": "error",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "x-x-",
+          "doc": "the error body or the transport's error (8 KiB at most)"
+        }
+      ]
+    },
+    "Request": {
+      "group": "calls",
+      "truth": true,
+      "extends": "",
+      "doc": "what a call sent: its body is its recipe's entries' bytes, concatenated in order",
+      "fields": [
+        {
+          "name": "truth",
+          "type": "Truth",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrx-",
+          "doc": "exact (the bytes sent, their SHA-256 checked), reconstructed, or unknown"
+        },
+        {
+          "name": "wire",
+          "type": "Wire",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "its wire"
+        },
+        {
+          "name": "path",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "the route it went to (`/llm/v1/chat/completions`)"
+        },
+        {
+          "name": "bodySha256",
+          "type": "hash",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrx-",
+          "doc": "the SHA-256 of the whole body"
+        },
+        {
+          "name": "bodyLen",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrx-",
+          "doc": "its length in bytes"
+        },
+        {
+          "name": "parts",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrx-",
+          "doc": "part entries in the whole recipe"
+        },
+        {
+          "name": "litTokens",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "eee-",
+          "doc": "tokens of its literal entries: with the part entries' `tokens` they add up to `usage.in`"
+        },
+        {
+          "name": "recipe",
+          "type": "RecipeEntry[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "xri-",
+          "doc": "entries `from` … `from + recipe.length - 1` of the recipe (connector: the bytes exact, the kinds inferred)"
+        },
+        {
+          "name": "from",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the index of `recipe[0]`"
+        },
+        {
+          "name": "next",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "the next page's `from` (CallReq.from); null: the recipe ends here"
+        },
+        {
+          "name": "total",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "entries in the whole recipe"
+        },
+        {
+          "name": "drift",
+          "type": "Drift[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "-r--",
+          "doc": "how a reconstructed request may differ from what was sent; [] when exact"
+        }
+      ]
+    },
+    "RecipePart": {
+      "group": "calls",
+      "truth": false,
+      "extends": "",
+      "doc": "a recipe entry: a part's bytes (or the slice `[s, s+len)` of them)",
+      "fields": [
+        {
+          "name": "h",
+          "type": "hash",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the part"
+        },
+        {
+          "name": "kind",
+          "type": "PartKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its kind"
+        },
+        {
+          "name": "at",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its byte offset in the body"
+        },
+        {
+          "name": "len",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the bytes it gives"
+        },
+        {
+          "name": "s",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "where in the part's bytes they start (absent: 0, the whole part when `len` is its `bytes`)"
+        },
+        {
+          "name": "tokens",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its share of `usage.in`: estimated per part, scaled to the provider's total"
+        }
+      ]
+    },
+    "RecipeLit": {
+      "group": "calls",
+      "truth": false,
+      "extends": "",
+      "doc": "a recipe entry: literal bytes (the JSON around the parts: the envelope, a message's keys, commas)",
+      "fields": [
+        {
+          "name": "lit",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the bytes, as text"
+        },
+        {
+          "name": "at",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "their byte offset in the body"
+        }
+      ]
+    },
+    "Drift": {
+      "group": "calls",
+      "truth": false,
+      "extends": "",
+      "doc": "one way something may differ from what happened (DRIFT words it)",
+      "fields": [
+        {
+          "name": "code",
+          "type": "DriftCode",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "which"
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what it means here"
+        },
+        {
+          "name": "part",
+          "type": "hash?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "the part it concerns (absent: the whole)"
+        }
+      ]
+    },
+    "Response": {
+      "group": "calls",
+      "truth": true,
+      "extends": "",
+      "doc": "what came back",
+      "fields": [
+        {
+          "name": "msg",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "the assistant message it became; '' none"
+        },
+        {
+          "name": "finish",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "the finish reason, as the provider said"
+        },
+        {
+          "name": "responseId",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "x-x-",
+          "doc": "the provider's id for it"
+        },
+        {
+          "name": "part",
+          "type": "hash|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xrx-",
+          "doc": "its text, as a part; null: none"
+        },
+        {
+          "name": "reasoning",
+          "type": "hash|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xxx-",
+          "doc": "its reasoning, as a part; null: none"
+        },
+        {
+          "name": "toolCalls",
+          "type": "str[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxx-",
+          "doc": "the tool calls it asked for (ToolCall ids)"
+        }
+      ]
+    },
+    "PartsReq": {
+      "group": "parts",
+      "truth": false,
+      "extends": "",
+      "doc": "parts by hash, their text ranged",
+      "fields": [
+        {
+          "name": "hashes",
+          "type": "hash[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "which (1 to `limits.hashes`)"
+        },
+        {
+          "name": "offset",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "where each part's text starts, UTF-16 units (default 0)"
+        },
+        {
+          "name": "limit",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "UTF-16 units of each part's text (default LIMITS.partText, largest `limits.partRange`)"
+        }
+      ]
+    },
+    "PartsAnswer": {
+      "group": "parts",
+      "truth": false,
+      "extends": "",
+      "doc": "the parts asked for, in the order asked",
+      "fields": [
+        {
+          "name": "parts",
+          "type": "Part[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "those the source holds"
+        },
+        {
+          "name": "missing",
+          "type": "hash[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "those it does not"
+        }
+      ]
+    },
+    "Part": {
+      "group": "parts",
+      "truth": true,
+      "extends": "",
+      "doc": "a piece of requests, content-addressed: one part, however many calls hold it",
+      "fields": [
+        {
+          "name": "h",
+          "type": "hash",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrxa",
+          "doc": "the SHA-256 of its bytes as sent (ACP: of its text as seen)"
+        },
+        {
+          "name": "kind",
+          "type": "PartKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxia",
+          "doc": "what it is"
+        },
+        {
+          "name": "enc",
+          "type": "PartEnc",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxxa",
+          "doc": "what its bytes are"
+        },
+        {
+          "name": "bytes",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrxa",
+          "doc": "its length in bytes"
+        },
+        {
+          "name": "units",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrxa",
+          "doc": "its text's length in UTF-16 units (0: no text)"
+        },
+        {
+          "name": "tokens",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "eeee",
+          "doc": "its tokens, estimated"
+        },
+        {
+          "name": "source",
+          "type": "Prov",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxi-",
+          "doc": "where it came from"
+        },
+        {
+          "name": "first",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrx-",
+          "doc": "the first call holding it; 0: none"
+        },
+        {
+          "name": "last",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrx-",
+          "doc": "the last call holding it; 0: none"
+        },
+        {
+          "name": "uses",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrx-",
+          "doc": "calls holding it"
+        },
+        {
+          "name": "spans",
+          "type": "int[2][]",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrx-",
+          "doc": "the calls holding it, as ranges [from, to] of `n` (at most `LIMITS.spans`; `last` ends the last)"
+        },
+        {
+          "name": "versionOf",
+          "type": "hash|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xxi-",
+          "doc": "the part it replaced from the same source (an `AGENTS.md` that changed); null none"
+        },
+        {
+          "name": "truth",
+          "type": "Truth",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its own truth"
+        },
+        {
+          "name": "text",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xrxa",
+          "doc": "its text from `offset` to `end` (absent: `b64`, or `cut`)"
+        },
+        {
+          "name": "offset",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "where the text served starts, UTF-16 units"
+        },
+        {
+          "name": "end",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "where it ends"
+        },
+        {
+          "name": "cut",
+          "type": "bool?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "its text did not fit this answer: ask for it again"
+        },
+        {
+          "name": "blob",
+          "type": "Blob|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xrx-",
+          "doc": "a `b64` part's file"
+        }
+      ]
+    },
+    "Prov": {
+      "group": "parts",
+      "truth": false,
+      "extends": "",
+      "doc": "where a part came from (PROV_FIELDS: what each kind carries)",
+      "fields": [
+        {
+          "name": "kind",
+          "type": "ProvKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "which kind of source"
+        },
+        {
+          "name": "name",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "a name: the constant, the key, the server, the skill, the provider"
+        },
+        {
+          "name": "file",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "a file: the Go source of a constant, the path of an instruction file"
+        },
+        {
+          "name": "line",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "a line in `file`"
+        },
+        {
+          "name": "id",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "an id: a class's, an ask's, a summary's, a message's"
+        },
+        {
+          "name": "sha256",
+          "type": "hash?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "the file's hash when it was read"
+        },
+        {
+          "name": "cut",
+          "type": "bool?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "a cap cut the file"
+        },
+        {
+          "name": "origin",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "a tool's: `builtin`, `mcp`, `profile`"
+        }
+      ]
+    },
+    "Blob": {
+      "group": "parts",
+      "truth": false,
+      "extends": "",
+      "doc": "the file a `b64` part sent",
+      "fields": [
+        {
+          "name": "sha256",
+          "type": "hash",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the file's hash"
+        },
+        {
+          "name": "mime",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its type"
+        },
+        {
+          "name": "size",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its bytes"
+        },
+        {
+          "name": "gone",
+          "type": "bool",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "it is no longer stored"
+        }
+      ]
+    },
+    "BodyReq": {
+      "group": "body",
+      "truth": false,
+      "extends": "",
+      "doc": "a call's body, a byte range of it",
+      "fields": [
+        {
+          "name": "n",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the call"
+        },
+        {
+          "name": "offset",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "the first byte (default 0)"
+        },
+        {
+          "name": "limit",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "bytes (default LIMITS.bodyText, largest `limits.bodyRange`)"
+        },
+        {
+          "name": "wire",
+          "type": "BodyWire?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "which body (default `client`)"
+        }
+      ]
+    },
+    "BodyAnswer": {
+      "group": "body",
+      "truth": false,
+      "extends": "",
+      "doc": "bytes `[offset, end)` of a call's body",
+      "fields": [
+        {
+          "name": "n",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the call"
+        },
+        {
+          "name": "wire",
+          "type": "BodyWire",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "which body"
+        },
+        {
+          "name": "offset",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the first byte served"
+        },
+        {
+          "name": "end",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "after the last: the source ends a range early on a character's first byte, or to keep the answer in bounds"
+        },
+        {
+          "name": "total",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the body's length"
+        },
+        {
+          "name": "sha256",
+          "type": "hash",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the whole body's SHA-256"
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the bytes, as text"
+        },
+        {
+          "name": "truth",
+          "type": "Truth",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "exact or reconstructed"
+        }
+      ]
+    },
+    "StepsReq": {
+      "group": "steps",
+      "truth": false,
+      "extends": "",
+      "doc": "a page of the timeline: what happened between and around the calls",
+      "fields": [
+        {
+          "name": "from",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "the first `seq` (default 1)"
+        },
+        {
+          "name": "limit",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "items (default 1000, largest `limits.steps`)"
+        },
+        {
+          "name": "kinds",
+          "type": "StepKind[]?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "only these kinds"
+        }
+      ]
+    },
+    "StepsPage": {
+      "group": "steps",
+      "truth": false,
+      "extends": "",
+      "doc": "steps in `seq` order",
+      "fields": [
+        {
+          "name": "from",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the `seq` asked from"
+        },
+        {
+          "name": "next",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "the next page's `from`; null: none"
+        },
+        {
+          "name": "total",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "steps in the trajectory"
+        },
+        {
+          "name": "items",
+          "type": "Step[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the steps"
+        }
+      ]
+    },
+    "StepBase": {
+      "group": "steps",
+      "truth": true,
+      "extends": "",
+      "doc": "what every step has",
+      "fields": [
+        {
+          "name": "seq",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "its place in the timeline: 1, 2, …; never renumbered"
+        },
+        {
+          "name": "at",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xraa",
+          "doc": "when, ms since the epoch (before capture: the journal's second)"
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "its run, or the session"
+        },
+        {
+          "name": "kind",
+          "type": "StepKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "what it is"
+        },
+        {
+          "name": "truth",
+          "type": "Truth",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its own truth"
+        }
+      ]
+    },
+    "Compaction": {
+      "group": "steps",
+      "truth": true,
+      "extends": "StepBase",
+      "doc": "a compaction (kind `compaction`): what it masked and folded, and what it kept",
+      "fields": [
+        {
+          "name": "seq",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "its place in the timeline: 1, 2, …; never renumbered"
+        },
+        {
+          "name": "at",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xraa",
+          "doc": "when, ms since the epoch (before capture: the journal's second)"
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "its run, or the session"
+        },
+        {
+          "name": "kind",
+          "type": "StepKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "what it is"
+        },
+        {
+          "name": "truth",
+          "type": "Truth",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its own truth"
+        },
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxia",
+          "doc": "its id"
+        },
+        {
+          "name": "step",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "its journal step's id"
+        },
+        {
+          "name": "reason",
+          "type": "CompactReason",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxii",
+          "doc": "why it ran"
+        },
+        {
+          "name": "budget",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xx--",
+          "doc": "the token budget it kept to"
+        },
+        {
+          "name": "budgetFrom",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "where the budget is from, a sentence"
+        },
+        {
+          "name": "window",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xx--",
+          "doc": "the model's window"
+        },
+        {
+          "name": "windowFrom",
+          "type": "WindowFrom|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xx--",
+          "doc": "where that is from"
+        },
+        {
+          "name": "promptTokens",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xxi-",
+          "doc": "the prompt's tokens when it ran"
+        },
+        {
+          "name": "overheadTokens",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xx--",
+          "doc": "the agent's own part of the prompt"
+        },
+        {
+          "name": "tight",
+          "type": "bool",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "the budget left less room than it should"
+        },
+        {
+          "name": "savedTokens",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xxi-",
+          "doc": "tokens masking saved"
+        },
+        {
+          "name": "summaryTokens",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xxi-",
+          "doc": "the summary's tokens"
+        },
+        {
+          "name": "masked",
+          "type": "str[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "xri-",
+          "doc": "the messages it masked (their stubs: `stubs`)"
+        },
+        {
+          "name": "folded",
+          "type": "str[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "xri-",
+          "doc": "the messages it folded into the summary"
+        },
+        {
+          "name": "stubs",
+          "type": "hash[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "xri-",
+          "doc": "the stub parts that stand for the masked messages, in their order"
+        },
+        {
+          "name": "summary",
+          "type": "hash|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xxi-",
+          "doc": "the summary, as a part"
+        },
+        {
+          "name": "summaryCall",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "x-i-",
+          "doc": "the call that wrote the summary; 0 none or not known"
+        },
+        {
+          "name": "before",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xri-",
+          "doc": "the last call before it; 0 none"
+        },
+        {
+          "name": "after",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xri-",
+          "doc": "the first call after it; 0 none yet"
+        }
+      ]
+    },
+    "ToolCall": {
+      "group": "steps",
+      "truth": true,
+      "extends": "StepBase",
+      "doc": "a tool call (kind `tool`)",
+      "fields": [
+        {
+          "name": "seq",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "its place in the timeline: 1, 2, …; never renumbered"
+        },
+        {
+          "name": "at",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xraa",
+          "doc": "when, ms since the epoch (before capture: the journal's second)"
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "its run, or the session"
+        },
+        {
+          "name": "kind",
+          "type": "StepKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "what it is"
+        },
+        {
+          "name": "truth",
+          "type": "Truth",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its own truth"
+        },
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxxa",
+          "doc": "its id"
+        },
+        {
+          "name": "call",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrx-",
+          "doc": "the model call whose answer asked for it; 0 not known"
+        },
+        {
+          "name": "name",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxxa",
+          "doc": "the tool"
+        },
+        {
+          "name": "argsHash",
+          "type": "hash",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrxa",
+          "doc": "the SHA-256 of its arguments as sent (ACP: as seen)"
+        },
+        {
+          "name": "argsPreview",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrxa",
+          "doc": "its arguments, cut to LIMITS.snippet units"
+        },
+        {
+          "name": "result",
+          "type": "hash|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xrxa",
+          "doc": "its result as a part (as the model saw it; ACP: as seen); null none yet"
+        },
+        {
+          "name": "status",
+          "type": "ToolStatus",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "how it stands"
+        },
+        {
+          "name": "ms",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "x-aa",
+          "doc": "how long it ran"
+        },
+        {
+          "name": "job",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "the sandbox job it ran as; '' none"
+        },
+        {
+          "name": "approval",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "the `seq` of its approval step; 0 none"
+        },
+        {
+          "name": "cut",
+          "type": "bool",
+          "optional": false,
+          "nullable": false,
+          "truth": "xrxa",
+          "doc": "a cap cut its result"
+        },
+        {
+          "name": "spawned",
+          "type": "ref|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "xxaa",
+          "doc": "the run or session it started"
+        }
+      ]
+    },
+    "Event": {
+      "group": "steps",
+      "truth": true,
+      "extends": "StepBase",
+      "doc": "any other step (EVENT_FIELDS: the fields each kind carries; the others are absent)",
+      "fields": [
+        {
+          "name": "seq",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "its place in the timeline: 1, 2, …; never renumbered"
+        },
+        {
+          "name": "at",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "xraa",
+          "doc": "when, ms since the epoch (before capture: the journal's second)"
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "its run, or the session"
+        },
+        {
+          "name": "kind",
+          "type": "EventKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "what happened"
+        },
+        {
+          "name": "truth",
+          "type": "Truth",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its own truth"
+        },
+        {
+          "name": "call",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "the model call it is about"
+        },
+        {
+          "name": "tool",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "the tool call it is about"
+        },
+        {
+          "name": "msg",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "the message it is about"
+        },
+        {
+          "name": "part",
+          "type": "hash?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "its text, as a part"
+        },
+        {
+          "name": "role",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "a message's role"
+        },
+        {
+          "name": "text",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "what it says"
+        },
+        {
+          "name": "ms",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "how long"
+        },
+        {
+          "name": "by",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "who"
+        },
+        {
+          "name": "reason",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "why"
+        },
+        {
+          "name": "outcome",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "what was answered"
+        },
+        {
+          "name": "from",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "what it was"
+        },
+        {
+          "name": "to",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "what it became"
+        },
+        {
+          "name": "stopReason",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "a turn's stop reason"
+        },
+        {
+          "name": "used",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "--aa",
+          "doc": "context tokens in use"
+        },
+        {
+          "name": "size",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "--aa",
+          "doc": "the context's size"
+        },
+        {
+          "name": "cost",
+          "type": "num?",
+          "optional": true,
+          "nullable": false,
+          "truth": "--aa",
+          "doc": "US dollars so far"
+        },
+        {
+          "name": "ref",
+          "type": "ref?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xxaa",
+          "doc": "the node it is about"
+        },
+        {
+          "name": "key",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "a note's key"
+        }
+      ]
+    },
+    "SearchReq": {
+      "group": "search",
+      "truth": false,
+      "extends": "",
+      "doc": "text across every part",
+      "fields": [
+        {
+          "name": "q",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what to find (1 to LIMITS.query units; case is ignored)"
+        },
+        {
+          "name": "from",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "the first hit (default 0)"
+        },
+        {
+          "name": "limit",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "hits (default 50, largest `limits.hits`)"
+        },
+        {
+          "name": "kinds",
+          "type": "PartKind[]?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "only parts of these kinds"
+        }
+      ]
+    },
+    "SearchAnswer": {
+      "group": "search",
+      "truth": false,
+      "extends": "",
+      "doc": "hits, one per place in a part",
+      "fields": [
+        {
+          "name": "q",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the query"
+        },
+        {
+          "name": "from",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the first hit's index"
+        },
+        {
+          "name": "next",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "the next page's `from`; null none"
+        },
+        {
+          "name": "total",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "hits in all; null: not counted to the end"
+        },
+        {
+          "name": "hits",
+          "type": "Hit[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the hits"
+        },
+        {
+          "name": "cut",
+          "type": "bool",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the search stopped at a bound before the end"
+        }
+      ]
+    },
+    "Hit": {
+      "group": "search",
+      "truth": false,
+      "extends": "",
+      "doc": "a place in a part's text",
+      "fields": [
+        {
+          "name": "h",
+          "type": "hash",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the part"
+        },
+        {
+          "name": "kind",
+          "type": "PartKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its kind"
+        },
+        {
+          "name": "offset",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "where the match starts, UTF-16 units"
+        },
+        {
+          "name": "end",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "where it ends"
+        },
+        {
+          "name": "snippet",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "text around it (LIMITS.snippet units at most)"
+        },
+        {
+          "name": "snippetAt",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "where the snippet starts in the part's text"
+        },
+        {
+          "name": "first",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the first call holding the part; 0 none"
+        },
+        {
+          "name": "last",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the last"
+        },
+        {
+          "name": "uses",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "calls holding it"
+        }
+      ]
+    },
+    "FindingsReq": {
+      "group": "findings",
+      "truth": false,
+      "extends": "",
+      "doc": "a page of what the deterministic detectors found",
+      "fields": [
+        {
+          "name": "from",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "the first finding (default 0)"
+        },
+        {
+          "name": "limit",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "findings (default and largest LIMITS.findings)"
+        }
+      ]
+    },
+    "FindingsAnswer": {
+      "group": "findings",
+      "truth": false,
+      "extends": "",
+      "doc": "findings, in the order of the calls they are about",
+      "fields": [
+        {
+          "name": "rev",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the `Head.rev` they were found at"
+        },
+        {
+          "name": "from",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the first's index"
+        },
+        {
+          "name": "next",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "the next page's `from`; null none"
+        },
+        {
+          "name": "items",
+          "type": "Finding[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the findings"
+        }
+      ]
+    },
+    "Finding": {
+      "group": "findings",
+      "truth": false,
+      "extends": "",
+      "doc": "something a detector found",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "stable for the same finding at a later rev"
+        },
+        {
+          "name": "detector",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the detector's id (DETECTORS; an extension's: `x.<name>`)"
+        },
+        {
+          "name": "severity",
+          "type": "Severity",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "how much it matters"
+        },
+        {
+          "name": "title",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "a line"
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what was found, with its numbers"
+        },
+        {
+          "name": "refs",
+          "type": "ref[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the nodes it is about"
+        },
+        {
+          "name": "calls",
+          "type": "int[2]|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "the calls it spans"
+        },
+        {
+          "name": "possible",
+          "type": "bool",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "a guess for the analyst to confirm, said as one"
+        },
+        {
+          "name": "data",
+          "type": "obj",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the detector's own numbers"
+        }
+      ]
+    },
+    "AnalysesReq": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "a page of the analyses of a trajectory, newest first",
+      "fields": [
+        {
+          "name": "from",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "the first (default 0)"
+        },
+        {
+          "name": "limit",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "analyses (default and largest LIMITS.analyses)"
+        }
+      ]
+    },
+    "AnalysesPage": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "analyses, newest first",
+      "fields": [
+        {
+          "name": "from",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the first's index"
+        },
+        {
+          "name": "next",
+          "type": "int|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "the next page's `from`; null none"
+        },
+        {
+          "name": "items",
+          "type": "AnalysisSummary[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the analyses"
+        }
+      ]
+    },
+    "AnalyseReq": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "start an analysis",
+      "fields": [
+        {
+          "name": "kind",
+          "type": "AnalysisKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "which"
+        },
+        {
+          "name": "target",
+          "type": "Target",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what about (`overview`: {} for all, or `calls`)"
+        },
+        {
+          "name": "question",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "the person's question (`why`; LIMITS.question units at most)"
+        },
+        {
+          "name": "model",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "the model (default: the workspace's agent model)"
+        }
+      ]
+    },
+    "AnalysisStarted": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "an analysis began",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its id"
+        },
+        {
+          "name": "status",
+          "type": "AnalysisStatus",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "where it stands"
+        }
+      ]
+    },
+    "AnalysisReq": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "one analysis, whole",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the analysis"
+        }
+      ]
+    },
+    "AnalysisSummary": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "an analysis as a list shows it",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its id"
+        },
+        {
+          "name": "kind",
+          "type": "AnalysisKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "which"
+        },
+        {
+          "name": "status",
+          "type": "AnalysisStatus",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "where it stands"
+        },
+        {
+          "name": "target",
+          "type": "Target",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what it is about"
+        },
+        {
+          "name": "question",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the question asked; '' none"
+        },
+        {
+          "name": "model",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the model that wrote it"
+        },
+        {
+          "name": "by",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "who asked"
+        },
+        {
+          "name": "at",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "when it began, ms since the epoch"
+        },
+        {
+          "name": "ms",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "how long it took"
+        },
+        {
+          "name": "cost",
+          "type": "num|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "US dollars, on the asker's quota"
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its own run or session: an analysis is a trajectory too, never part of the one it analyses"
+        },
+        {
+          "name": "error",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "why it failed; '' none"
+        }
+      ]
+    },
+    "Analysis": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "AnalysisSummary",
+      "doc": "an analysis and what it wrote",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its id"
+        },
+        {
+          "name": "kind",
+          "type": "AnalysisKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "which"
+        },
+        {
+          "name": "status",
+          "type": "AnalysisStatus",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "where it stands"
+        },
+        {
+          "name": "target",
+          "type": "Target",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what it is about"
+        },
+        {
+          "name": "question",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the question asked; '' none"
+        },
+        {
+          "name": "model",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the model that wrote it"
+        },
+        {
+          "name": "by",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "who asked"
+        },
+        {
+          "name": "at",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "when it began, ms since the epoch"
+        },
+        {
+          "name": "ms",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "how long it took"
+        },
+        {
+          "name": "cost",
+          "type": "num|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "US dollars, on the asker's quota"
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its own run or session: an analysis is a trajectory too, never part of the one it analyses"
+        },
+        {
+          "name": "error",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "why it failed; '' none"
+        },
+        {
+          "name": "overview",
+          "type": "Overview|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "kind `overview`"
+        },
+        {
+          "name": "answer",
+          "type": "Answer|null",
+          "optional": false,
+          "nullable": true,
+          "truth": "",
+          "doc": "kind `why`"
+        },
+        {
+          "name": "rounds",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "rounds its citations took: 1, or 2 after the one repair round"
+        },
+        {
+          "name": "rejected",
+          "type": "Cite[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "citations the host rejected in the last round"
+        }
+      ]
+    },
+    "Target": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "what an analysis is about: its fields narrow it ({} the whole trajectory)",
+      "fields": [
+        {
+          "name": "calls",
+          "type": "int[2]?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "a range of calls"
+        },
+        {
+          "name": "call",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "a call"
+        },
+        {
+          "name": "tool",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "a tool call"
+        },
+        {
+          "name": "msg",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "a message"
+        },
+        {
+          "name": "part",
+          "type": "hash?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "a part (with `start`, `end`: a sentence of it)"
+        },
+        {
+          "name": "start",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "UTF-16 units"
+        },
+        {
+          "name": "end",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "UTF-16 units"
+        }
+      ]
+    },
+    "Overview": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "\"Summarise this trajectory\": its phases and how they led on",
+      "fields": [
+        {
+          "name": "phases",
+          "type": "Phase[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "in order"
+        },
+        {
+          "name": "edges",
+          "type": "PhaseEdge[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "how they led on"
+        },
+        {
+          "name": "decisions",
+          "type": "Decision[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the turns it took"
+        },
+        {
+          "name": "problems",
+          "type": "Problem[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what went wrong"
+        }
+      ]
+    },
+    "Phase": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "a phase of a trajectory",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its id within the overview"
+        },
+        {
+          "name": "title",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "a few words"
+        },
+        {
+          "name": "summary",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what happened"
+        },
+        {
+          "name": "calls",
+          "type": "int[2]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the calls it spans"
+        },
+        {
+          "name": "kind",
+          "type": "PhaseKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what it was"
+        },
+        {
+          "name": "outcome",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what it came to"
+        },
+        {
+          "name": "confidence",
+          "type": "num",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "0 to 1"
+        }
+      ]
+    },
+    "PhaseEdge": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "how one phase led to another",
+      "fields": [
+        {
+          "name": "from",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "a phase's id"
+        },
+        {
+          "name": "to",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "a phase's id"
+        },
+        {
+          "name": "kind",
+          "type": "PhaseEdgeKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "how"
+        }
+      ]
+    },
+    "Decision": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "a turn the agent took",
+      "fields": [
+        {
+          "name": "call",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "where"
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what it decided"
+        },
+        {
+          "name": "cites",
+          "type": "Cite[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "why, in the request's words"
+        }
+      ]
+    },
+    "Problem": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "something that went wrong",
+      "fields": [
+        {
+          "name": "calls",
+          "type": "int[2]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "where"
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what"
+        },
+        {
+          "name": "severity",
+          "type": "Severity",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "how much it matters"
+        },
+        {
+          "name": "cites",
+          "type": "Cite[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "why, in the request's words"
+        }
+      ]
+    },
+    "Answer": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "\"Ask why\": claims, each with its citations",
+      "fields": [
+        {
+          "name": "claims",
+          "type": "Claim[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "in order"
+        }
+      ]
+    },
+    "Claim": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "one claim of an answer",
+      "fields": [
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the claim"
+        },
+        {
+          "name": "cites",
+          "type": "Cite[]",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its citations"
+        },
+        {
+          "name": "supported",
+          "type": "bool",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "at least one citation verified; false: shown as \"not supported by the request\""
+        }
+      ]
+    },
+    "Cite": {
+      "group": "analyses",
+      "truth": false,
+      "extends": "",
+      "doc": "a citation: a range of a part's text, and the words quoted from it",
+      "fields": [
+        {
+          "name": "part",
+          "type": "hash",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the part"
+        },
+        {
+          "name": "start",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "where the range starts in its text, UTF-16 units"
+        },
+        {
+          "name": "end",
+          "type": "int",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "where it ends"
+        },
+        {
+          "name": "quote",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "the words, as the analyst quoted them"
+        },
+        {
+          "name": "bytes",
+          "type": "int[2]?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "the same range in the part's bytes"
+        },
+        {
+          "name": "ok",
+          "type": "bool",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "verified: the text at the range equals `quote`, whitespace runs taken as one space"
+        },
+        {
+          "name": "fixed",
+          "type": "bool?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "the host moved the range to where the quote occurs once"
+        },
+        {
+          "name": "why",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "why it was rejected"
+        }
+      ]
+    },
+    "Edge": {
+      "group": "edges",
+      "truth": false,
+      "extends": "",
+      "doc": "a relation the kit derives from the nodes' fields (EDGES); no read serves it",
+      "fields": [
+        {
+          "name": "kind",
+          "type": "EdgeKind",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "which relation"
+        },
+        {
+          "name": "from",
+          "type": "ref",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its tail"
+        },
+        {
+          "name": "to",
+          "type": "ref",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "its head"
+        },
+        {
+          "name": "order",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "`contains`: the entry's index in the recipe"
+        },
+        {
+          "name": "at",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "`contains`: its byte offset"
+        },
+        {
+          "name": "tokens",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "`contains`: its tokens"
+        },
+        {
+          "name": "start",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "`cites`: the range's start, UTF-16 units"
+        },
+        {
+          "name": "end",
+          "type": "int?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "`cites`: its end"
+        }
+      ]
+    },
+    "TraceError": {
+      "group": "errors",
+      "truth": false,
+      "extends": "",
+      "doc": "a refused read",
+      "fields": [
+        {
+          "name": "error",
+          "type": "str",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "what is wrong, a sentence"
+        },
+        {
+          "name": "code",
+          "type": "ErrCode",
+          "optional": false,
+          "nullable": false,
+          "truth": "",
+          "doc": "which"
+        },
+        {
+          "name": "docs",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "",
+          "doc": "where to read more"
+        }
+      ]
+    }
+  },
+  "reads": [
+    {
+      "name": "head",
+      "request": "",
+      "answer": "Head"
+    },
+    {
+      "name": "calls",
+      "request": "CallsReq",
+      "answer": "CallsPage"
+    },
+    {
+      "name": "call",
+      "request": "CallReq",
+      "answer": "Call"
+    },
+    {
+      "name": "parts",
+      "request": "PartsReq",
+      "answer": "PartsAnswer"
+    },
+    {
+      "name": "body",
+      "request": "BodyReq",
+      "answer": "BodyAnswer"
+    },
+    {
+      "name": "steps",
+      "request": "StepsReq",
+      "answer": "StepsPage"
+    },
+    {
+      "name": "search",
+      "request": "SearchReq",
+      "answer": "SearchAnswer"
+    },
+    {
+      "name": "findings",
+      "request": "FindingsReq",
+      "answer": "FindingsAnswer"
+    },
+    {
+      "name": "analyses",
+      "request": "AnalysesReq",
+      "answer": "AnalysesPage"
+    },
+    {
+      "name": "analyse",
+      "request": "AnalyseReq",
+      "answer": "AnalysisStarted"
+    },
+    {
+      "name": "analysis",
+      "request": "AnalysisReq",
+      "answer": "Analysis"
+    }
+  ],
+  "limits": {
+    "answer": 1048576,
+    "calls": 5000,
+    "recipe": 4096,
+    "hashes": 64,
+    "partText": 65536,
+    "partRange": 262144,
+    "bodyText": 262144,
+    "bodyRange": 524288,
+    "steps": 2000,
+    "hits": 200,
+    "query": 256,
+    "findings": 1000,
+    "analyses": 100,
+    "question": 4000,
+    "runs": 1000,
+    "spans": 64,
+    "snippet": 240
+  },
+  "indexBudget": {
+    "calls": 5000,
+    "bytes": 300000
+  },
+  "callCols": [
+    {
+      "name": "run",
+      "kind": "dict",
+      "default": true
+    },
+    {
+      "name": "purpose",
+      "kind": "dict",
+      "default": true
+    },
+    {
+      "name": "at",
+      "kind": "int",
+      "default": true
+    },
+    {
+      "name": "ms",
+      "kind": "int",
+      "default": true
+    },
+    {
+      "name": "model",
+      "kind": "dict",
+      "default": true
+    },
+    {
+      "name": "in",
+      "kind": "int",
+      "default": true
+    },
+    {
+      "name": "out",
+      "kind": "int",
+      "default": true
+    },
+    {
+      "name": "cached",
+      "kind": "int",
+      "default": true
+    },
+    {
+      "name": "reasoning",
+      "kind": "int",
+      "default": true
+    },
+    {
+      "name": "cost",
+      "kind": "int",
+      "default": true
+    },
+    {
+      "name": "status",
+      "kind": "dict",
+      "default": true
+    },
+    {
+      "name": "tools",
+      "kind": "int",
+      "default": true
+    },
+    {
+      "name": "flags",
+      "kind": "int",
+      "default": true
+    },
+    {
+      "name": "ttft",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "held",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "attempts",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "bytes",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "parts",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "retryOf",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "served",
+      "kind": "dict",
+      "default": false
+    },
+    {
+      "name": "wire",
+      "kind": "dict",
+      "default": false
+    },
+    {
+      "name": "finish",
+      "kind": "dict",
+      "default": false
+    },
+    {
+      "name": "g.sys",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "g.instr",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "g.tools",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "g.user",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "g.asst",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "g.result",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "g.stub",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "g.summary",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "g.media",
+      "kind": "int",
+      "default": false
+    },
+    {
+      "name": "g.other",
+      "kind": "int",
+      "default": false
+    }
+  ],
+  "callFlags": {
+    "retry": 1,
+    "held": 2,
+    "attempts": 4,
+    "compacted": 8,
+    "reconstructed": 16,
+    "switched": 32,
+    "cut": 64
+  },
+  "partGroup": {
+    "sys.base": "sys",
+    "sys.class": "sys",
+    "sys.task": "sys",
+    "sys.rule": "sys",
+    "sys.date": "sys",
+    "sys.sandbox": "sys",
+    "sys.project": "sys",
+    "sys.coord": "sys",
+    "sys.session": "sys",
+    "sys.notes": "sys",
+    "sys.skills": "sys",
+    "sys.shared": "sys",
+    "sys.summary": "summary",
+    "instr.file": "instr",
+    "mcp.instr": "instr",
+    "tool.def": "tools",
+    "msg.user": "user",
+    "msg.assistant": "asst",
+    "msg.calls": "asst",
+    "msg.tool": "result",
+    "msg.stub": "stub",
+    "msg.reminder": "sys",
+    "attach.image": "media",
+    "reasoning.text": "asst",
+    "reasoning.opaque": "asst",
+    "harness.system": "sys",
+    "harness.tools": "tools",
+    "harness.item": "other",
+    "unknown": "other"
+  },
+  "eventFields": {
+    "msg": {
+      "required": [
+        "role",
+        "msg"
+      ],
+      "optional": [
+        "part",
+        "by"
+      ]
+    },
+    "approval": {
+      "required": [
+        "tool",
+        "ms",
+        "outcome"
+      ],
+      "optional": [
+        "by",
+        "text"
+      ]
+    },
+    "ask": {
+      "required": [
+        "ms",
+        "text"
+      ],
+      "optional": [
+        "outcome",
+        "by",
+        "tool"
+      ]
+    },
+    "steer": {
+      "required": [
+        "msg"
+      ],
+      "optional": [
+        "part",
+        "by"
+      ]
+    },
+    "cancel": {
+      "required": [
+        "by"
+      ],
+      "optional": []
+    },
+    "error": {
+      "required": [
+        "text"
+      ],
+      "optional": [
+        "call",
+        "tool"
+      ]
+    },
+    "retry": {
+      "required": [
+        "call",
+        "reason"
+      ],
+      "optional": [
+        "ms"
+      ]
+    },
+    "hold": {
+      "required": [
+        "call",
+        "ms"
+      ],
+      "optional": [
+        "reason"
+      ]
+    },
+    "note": {
+      "required": [
+        "text"
+      ],
+      "optional": []
+    },
+    "plan": {
+      "required": [
+        "text"
+      ],
+      "optional": []
+    },
+    "mode": {
+      "required": [
+        "from",
+        "to"
+      ],
+      "optional": [
+        "by"
+      ]
+    },
+    "notice": {
+      "required": [
+        "text"
+      ],
+      "optional": []
+    },
+    "turnEnd": {
+      "required": [
+        "stopReason"
+      ],
+      "optional": []
+    },
+    "idle": {
+      "required": [
+        "ms"
+      ],
+      "optional": []
+    },
+    "usage": {
+      "required": [
+        "used",
+        "size"
+      ],
+      "optional": [
+        "cost"
+      ]
+    },
+    "cap": {
+      "required": [
+        "reason"
+      ],
+      "optional": [
+        "call"
+      ]
+    },
+    "switch": {
+      "required": [
+        "call",
+        "reason",
+        "from",
+        "to"
+      ],
+      "optional": []
+    },
+    "spawn": {
+      "required": [
+        "ref",
+        "tool"
+      ],
+      "optional": []
+    },
+    "deliver": {
+      "required": [
+        "ref"
+      ],
+      "optional": [
+        "msg"
+      ]
+    },
+    "memory": {
+      "required": [
+        "key"
+      ],
+      "optional": [
+        "part"
+      ]
+    }
+  },
+  "provFields": {
+    "go": {
+      "required": [
+        "file",
+        "line",
+        "name"
+      ],
+      "optional": []
+    },
+    "config": {
+      "required": [
+        "name"
+      ],
+      "optional": []
+    },
+    "class": {
+      "required": [
+        "id"
+      ],
+      "optional": [
+        "name"
+      ]
+    },
+    "file": {
+      "required": [
+        "file",
+        "sha256"
+      ],
+      "optional": [
+        "cut"
+      ]
+    },
+    "mcp": {
+      "required": [
+        "name"
+      ],
+      "optional": []
+    },
+    "ask": {
+      "required": [
+        "id"
+      ],
+      "optional": []
+    },
+    "memory": {
+      "required": [
+        "name"
+      ],
+      "optional": []
+    },
+    "skill": {
+      "required": [
+        "name"
+      ],
+      "optional": []
+    },
+    "summary": {
+      "required": [
+        "id"
+      ],
+      "optional": []
+    },
+    "msg": {
+      "required": [
+        "id"
+      ],
+      "optional": [
+        "name"
+      ]
+    },
+    "live": {
+      "required": [
+        "name"
+      ],
+      "optional": []
+    },
+    "tool": {
+      "required": [
+        "name",
+        "origin"
+      ],
+      "optional": [
+        "file",
+        "line",
+        "id"
+      ]
+    },
+    "match": {
+      "required": [
+        "file",
+        "sha256"
+      ],
+      "optional": []
+    },
+    "harness": {
+      "required": [
+        "name"
+      ],
+      "optional": []
+    },
+    "unknown": {
+      "required": [],
+      "optional": []
+    }
+  },
+  "drift": [
+    "prompt.build",
+    "prompt.rewritten",
+    "live.now",
+    "notes.now",
+    "skills.now",
+    "task.flags",
+    "mask.approx",
+    "rows.rewritten",
+    "image.gone",
+    "reminder.now",
+    "date.derived",
+    "tools.now",
+    "model.cached",
+    "encoding.memo",
+    "resend.hidden",
+    "downstream",
+    "calls.missing",
+    "cap.evicted",
+    "harness.hidden"
+  ],
+  "edges": [
+    "contains",
+    "replaced",
+    "summarised",
+    "masked",
+    "answers",
+    "produced",
+    "spawned",
+    "delivered",
+    "next",
+    "retries",
+    "cites"
+  ],
+  "detectors": [
+    "tool-loop",
+    "result-cut",
+    "compaction-lost",
+    "contradicted",
+    "retry-storm",
+    "growth-no-progress",
+    "step-cap",
+    "waited",
+    "tight-compaction",
+    "window-unknown",
+    "cache-collapse",
+    "big-part",
+    "stub-reread",
+    "tool-error-repeat",
+    "switch",
+    "sub-run"
+  ]
+}
