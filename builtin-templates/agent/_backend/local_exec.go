@@ -58,12 +58,15 @@ func (x *localExec) running() bool {
 	return x.state == "running"
 }
 
+// view is the exec as the contract describes it: where it stands first,
+// its output's length after — an exec that has ended has its whole length.
 func (x *localExec) view() *sbxExec {
-	total, _, _ := x.spool.totals()
 	x.mu.Lock()
-	defer x.mu.Unlock()
-	return &sbxExec{ID: x.id, Label: x.label, Cmd: x.cmdText, Argv: append([]string{}, x.argv...), Cwd: x.cwd,
-		State: x.state, ExitCode: x.exit, Signal: x.sig, Started: x.started, Ended: x.ended, Total: total, ClientID: x.clientID}
+	v := &sbxExec{ID: x.id, Label: x.label, Cmd: x.cmdText, Argv: append([]string{}, x.argv...), Cwd: x.cwd,
+		State: x.state, ExitCode: x.exit, Signal: x.sig, Started: x.started, Ended: x.ended, ClientID: x.clientID}
+	x.mu.Unlock()
+	v.Total, _, _ = x.spool.totals()
+	return v
 }
 
 // localSignals are the signals the tools send.

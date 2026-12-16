@@ -91,6 +91,13 @@ func (e *localEnv) Stat(_ context.Context, _, path string) (*sbxStat, error) {
 }
 
 func (e *localEnv) ReadFile(_ context.Context, _, path string, offset, length, maxBytes int64) ([]byte, string, error) {
+	// a fifo or a device would hold the call (an open that waits for a
+	// writer, a read that never ends): files only
+	if fi, err := os.Stat(path); err != nil {
+		return nil, "", localFileErr(path, err)
+	} else if !fi.Mode().IsRegular() && !fi.IsDir() {
+		return nil, "", &sbxError{Refusal: "invalid", Msg: path + " isn't a regular file (" + fi.Mode().Type().String() + ")"}
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, "", localFileErr(path, err)

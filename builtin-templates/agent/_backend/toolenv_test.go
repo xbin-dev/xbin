@@ -214,6 +214,13 @@ func TestLocalToolsInTileMode(t *testing.T) {
 	if strings.Contains(p, "# Sandbox") {
 		t.Fatalf("a sandbox section in tile mode:\n%s", p)
 	}
+	// a fifo is no file to edit (an open would wait for a writer)
+	if err := syscall.Mkfifo(filepath.Join(box.Workdir, "pipe"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "pipe", "old_string": "a", "new_string": "b"}); err == nil || !strings.Contains(err.Error(), "isn't a regular file") {
+		t.Fatalf("editing a fifo: %v", err)
+	}
 	// relative paths resolve against the working directory, ~ against $HOME
 	put(t, box, "../home/note.txt", "at home\n")
 	if out := mustTool(t, ag, r, cfg, "r", "read", map[string]any{"path": "~/note.txt"}); out != "     1\tat home" {
@@ -450,5 +457,51 @@ func TestLocalSpoolSegments(t *testing.T) {
 	}
 	if st, en, d, err := o.read(4500, 100); err != nil || st != 4500 || en != 4559 || string(d) != string(all[4500:]) {
 		t.Fatalf("read as an earlier process's: %d–%d %v", st, en, err)
+	}
+}
+
+// A helper command (run and wait): argv or the login shell, its streams'
+// head and tail, its timeout (TERM, then KILL), a caller gone kills its
+// group, a missing cwd or program is refused.
+func TestLocalRun(t *testing.T) {
+	wd, _, _ := useLocalTools(t)
+	old := localRunKillAfter
+	localRunKillAfter = 300 * time.Millisecond
+	t.Cleanup(func() { localRunKillAfter = old })
+	e, _ := localEnvNow()
+	ctx := context.Background()
+	res, err := e.Run(ctx, localRef, sbxRunReq{Argv: []string{"sh", "-c", "pwd; echo err >&2; exit 4"}})
+	if err != nil || res.ExitCode == nil || *res.ExitCode != 4 || res.Stdout.Head != wd+"\n" || res.Stderr.Head != "err\n" {
+		t.Fatalf("argv: %+v %v", res, err)
+	}
+	res, err = e.Run(ctx, localRef, sbxRunReq{Cmd: "echo $0-$X", Env: map[string]string{"X": "y"}, Merge: true})
+	if err != nil || res.Output == nil || !strings.HasSuffix(res.Output.Head, "-y\n") {
+		t.Fatalf("cmd through the login shell: %+v %v", res, err)
+	}
+	res, err = e.Run(ctx, localRef, sbxRunReq{Argv: []string{"seq", "1", "100000"}, MaxOutput: 4096})
+	if err != nil || res.Stdout.Elided == 0 || !strings.HasPrefix(res.Stdout.Head, "1\n2\n") || !strings.HasSuffix(res.Stdout.Tail, "100000\n") ||
+		len(res.Stdout.Head) != 1024 || len(res.Stdout.Tail) != 3072 {
+		t.Fatalf("head and tail: head %d, tail %d, elided %d, %v", len(res.Stdout.Head), len(res.Stdout.Tail), res.Stdout.Elided, err)
+	}
+	t0 := time.Now()
+	res, err = e.Run(ctx, localRef, sbxRunReq{Argv: []string{"sh", "-c", "trap '' TERM; sleep 30 & wait"}, TimeoutMs: 200})
+	if err != nil || !res.TimedOut || res.Signal != "KILL" || time.Since(t0) > 5*time.Second {
+		t.Fatalf("a timeout: %+v %v after %s", res, err, time.Since(t0))
+	}
+	cctx, cancel := context.WithCancel(ctx)
+	time.AfterFunc(200*time.Millisecond, cancel)
+	if _, err := e.Run(cctx, localRef, sbxRunReq{Argv: []string{"sleep", "30"}}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a caller gone: %v", err)
+	}
+	if _, err := e.Run(ctx, localRef, sbxRunReq{Argv: []string{"true"}, Cwd: filepath.Join(wd, "missing")}); sbxRefusal(err) != "invalid" || !strings.Contains(err.Error(), "missing isn't a directory") {
+		t.Fatalf("a missing cwd: %v", err)
+	}
+	if _, err := e.Run(ctx, localRef, sbxRunReq{Argv: []string{"no-such-program-x7"}}); sbxRefusal(err) != "invalid" {
+		t.Fatalf("a missing program: %v", err)
+	}
+	// the login shell: $SHELL, else the passwd entry's, else /bin/sh
+	t.Setenv("SHELL", "relative/sh")
+	if s := loginShell(); !filepath.IsAbs(s) || !executable(s) {
+		t.Fatalf("the login shell without $SHELL: %q", s)
 	}
 }

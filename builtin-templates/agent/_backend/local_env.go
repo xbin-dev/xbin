@@ -178,7 +178,20 @@ func (e *localEnv) shutdown(grace time.Duration) int {
 		x.signal("KILL", true)
 		x.cutOutput() // what escaped the group can't hold the copier
 	}
-	e.wg.Wait()
+	// a leader stuck in the kernel (a hung network filesystem) takes KILL
+	// only when it comes back: the agent's exit doesn't wait for that
+	waited := make(chan struct{})
+	go func() {
+		e.wg.Wait()
+		close(waited)
+	}()
+	t := time.NewTimer(grace + 2*time.Second)
+	defer t.Stop()
+	select {
+	case <-waited:
+	case <-t.C:
+		logf("local tools: %d command(s) not reaped at shutdown", len(running))
+	}
 	return len(running)
 }
 
