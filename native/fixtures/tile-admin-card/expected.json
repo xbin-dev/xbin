@@ -1,0 +1,21 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"grid","p":{"columns":3,"gap":"s"},"c":[
+    {"k":"r.0.0","t":"stat","p":{"label":"Alerts","value":"4","delta":"3 need you","deltaTone":"danger","action":{"web":""}}},
+    {"k":"r.0.1","t":"stat","p":{"label":"Switched off","value":"2","action":{"web":"#components"}}},
+    {"k":"r.0.2","t":"stat","p":{"label":"Deleted","value":"2","delta":"held until wiped","deltaTone":"muted"}}
+  ]},
+  {"k":"r.1:disk::0","t":"stack","p":{"axis":"h","gap":"xs","align":"start"},"c":[
+    {"k":"r.1:disk::0.0","t":"icon","p":{"name":"error","tone":"danger"}},
+    {"k":"r.1:disk::0.1","t":"text","p":{"style":"footnote","lines":1,"text":"The workspace disk is 94% full: 3.1 GiB left"}}
+  ]},
+  {"k":"r.1:go-build-versions::1","t":"stack","p":{"axis":"h","gap":"xs","align":"start"},"c":[
+    {"k":"r.1:go-build-versions::1.0","t":"icon","p":{"name":"warning","tone":"warn"}},
+    {"k":"r.1:go-build-versions::1.1","t":"text","p":{"style":"footnote","lines":1,"text":"3 Go tiles build with older dependency versions"}}
+  ]},
+  {"k":"r.2","t":"stack","p":{"axis":"h","gap":"xs","align":"center"},"c":[
+    {"k":"r.2.0","t":"icon","p":{"name":"trash","tone":"muted"}},
+    {"k":"r.2.1","t":"text","p":{"style":"footnote","tone":"muted","lines":1,"text":"Next wiped: apps/old-reports"}},
+    {"k":"r.2.2","t":"spacer"},
+    {"k":"r.2.3","t":"time","p":{"at":1790345600000,"style":"footnote","tone":"muted"}}
+  ]}
+]}}
