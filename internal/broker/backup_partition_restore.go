@@ -674,6 +674,6 @@ func (b *Broker) afterPartitionRestore(t partitionBackupTarget, version string, 
 	when := time.Now().UTC().Format("2006-01-02 15:04 UTC")
 	text := fmt.Sprintf("your partition of %s was restored from a backup by %s at %s", t.c.Path, t.by, when)
 	partitionNotice(b, t.user, t.c.Path, text)
-	b.pushPerson(t.user, "tile.partition-restored", "Your data in "+t.c.Path+" was restored from a backup",
+	b.pushPerson(t.user, t.c.Path, "tile.partition-restored", "Your data in "+t.c.Path+" was restored from a backup",
 		fmt.Sprintf("By %s at %s.", t.by, when), "c/"+t.c.Path+"/", "")
 }

@@ -252,8 +252,8 @@ func (s *Service) needsYou(id, runID, sid string, on bool) {
 	s.mu.Unlock()
 	s.emit(changedOf(snap))
 	if first && s.env.Notify != nil {
-		s.env.Notify(snap.Owner, "Scheduled job needs you — "+baseOf(snap.Tile),
-			snap.Name+": its agent asks you something", "agent/"+sid, collapseOf(snap.ID, runID))
+		s.env.Notify(Notice{User: snap.Owner, Tile: snap.Tile, Job: snap.ID, JobName: snap.Name, Title: "Scheduled job needs you — " + baseOf(snap.Tile),
+			Body: snap.Name + ": its agent asks you something", Link: "agent/" + sid, Collapse: collapseOf(snap.ID, runID), Needs: true})
 	}
 }
 
@@ -312,10 +312,23 @@ func (s *Service) tellEnd(j *Job, r Run) {
 	if r.Session != "" {
 		link = "agent/" + r.Session
 	}
-	s.env.Notify(j.Owner, title+baseOf(j.Tile), clip(body, 300), link, collapseOf(j.ID, r.ID))
+	s.env.Notify(Notice{User: j.Owner, Tile: j.Tile, Job: j.ID, JobName: j.Name, Title: title + baseOf(j.Tile), Body: clip(body, 300),
+		Link: link, Collapse: collapseOf(j.ID, r.ID)})
 }
 
 func collapseOf(job, run string) string { return "agent-job:" + job + ":run:" + run }
+
+// Notice is what a job tells its owner: a run's end, a run that waits for
+// them (Needs), the job switched off. Link is workspace-relative:
+// agent/<session> for a run with a session, agent-jobs/<job> otherwise;
+// a later notice with the same Collapse replaces it (a run's end replaces
+// its "needs you").
+type Notice struct {
+	User, Tile, Job, JobName string
+	Title, Body, Link        string
+	Collapse                 string
+	Needs                    bool
+}
 
 // summaryOf is the agent's last answer, trimmed and capped.
 func summaryOf(s string) string { return clip(strings.TrimSpace(s), MaxSummary) }

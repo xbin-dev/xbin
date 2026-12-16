@@ -152,6 +152,9 @@ GET /login/methods	no-tile
 GET /logs	handled
 GET /native-runtime	no-tile
 GET /net-sets	no-tile
+GET /notifications	no-tile
+GET /notifications/counts	no-tile
+GET /notifications/prefs	no-tile
 GET /openapi.json	no-tile
 GET /orgs	no-tile
 GET /orgs/{org}/policy	no-tile
@@ -341,7 +344,12 @@ POST /llm/upstreams/{name}/test	no-tile
 POST /llm/v1/chat/completions	no-tile
 POST /llm/v1/responses	no-tile
 POST /login	no-tile
+POST /notifications/dismiss	no-tile
+POST /notifications/read	no-tile
+POST /notifications/restore	no-tile
+POST /notifications/{id}/read	no-tile
 POST /notify	no-tile
+POST /notify/resolve	no-tile
 POST /orgs	handled
 POST /owner	refused	body.tile
 POST /partitions/binds	handled
@@ -424,6 +432,7 @@ PUT /llm/quotas	no-tile
 PUT /llm/upstreams/{name}	no-tile
 PUT /native-runtime	no-tile
 PUT /net-sets/{name}	no-tile
+PUT /notifications/prefs	no-tile
 PUT /orgs/{org}/agents	no-tile
 PUT /orgs/{org}/agents/pin	no-tile
 PUT /orgs/{org}/limits	no-tile

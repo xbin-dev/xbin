@@ -1,0 +1,293 @@
+# Protocol: notifications — the inbox
+
+Part of the [protocol reference](/docs/protocol.md), which holds the
+conventions every route shares (authentication, tokens, headers) and the
+index of these topic pages. This page: the **notification inbox** xbind
+keeps for each person (D347) — the rows, their levels and states, the
+routes a person's web shell and app read and change them with, the
+`notifications` event, an app's sweep, the budgets and preferences, and
+`POST /notify/resolve`, by which a tile says one of its notifications was
+seen or no longer stands. How a tile sends one (`POST /notify`, the push
+plane): [devices.md](/docs/protocol/devices.md) §Push notifications; the
+SDK: [sdk.md](/docs/sdk.md) §Notifying a person.
+
+Every notification a person gets becomes a **row** of theirs, whether push
+is on or not and whether they have a device or not:
+
+| Sender (`sender`) | What | Link |
+|---|---|---|
+| `tile` | a tile's `POST /notify` (a backend, a frontend for its own person, a person's partition) — everything the agent template sends | `c/<tile>/<tile-relative link>` |
+| `xbin` | an agent session's permission request or question still unanswered 3 s later (`needs`), and its turn's end (kinds `agent.permission`, `agent.question`, `agent.turn`) | `agent/<session>` |
+| `xbin` | a scheduled job's run: its end, or that its agent waits (`needs`); a job switched off (kind `agent.turn`) | `agent/<session>`, or `agent-jobs/<job>` for a run without a session |
+| `xbin` | xbind's partition and account notices (`tile.partition-*`, `account.credential`) and an imported tile's update notices — these ignore the person's caps, as they ignored a mute | `xbin/partitions`, `c/<tile>/` |
+| `wsagent` | the person's workspace agent: a request or change set that waits (`agent.approval`, `agent.changeset`, `needs`), its question and its report (`agent.ask`, `agent.done`), in xbind's words | `xbin/agent#r=<id>`, `#cs=<id>`, `#c=<conversation>` |
+
+A row's `link` is exactly its push's link: workspace-relative, the one
+string the web shell and the app both open (below, *Opening a row*).
+
+Toasts (`xbin.notify`), tile status dots, alerts and the decision strip
+are not notifications and stay as they are. A non-primary deployment's
+notifications are held as would-notify and make no rows.
+
+```
+GET    /notifications                   a person, their own. ?view=inbox|history|all, ?source=, ?tile=, ?group=, ?level=, ?needs=1, ?unread=1, ?cursor=, ?limit= → {items: [row], counts, cursor?, seq}; ?since=<seq>&limit= → the sweep {items, seq, more?, reset?, counts}
+GET    /notifications/counts            a person, their own. → {unread, needs, important, badge, seq}
+POST   /notifications/read              a person, their own. {ids} | {source?, tile?, group?} | {all: true} → {changed, counts, seq}
+POST   /notifications/dismiss           a person, their own. the same selector → {changed, counts, seq}
+POST   /notifications/restore           a person, their own. the same selector (history rows) → {changed, counts, seq}
+POST   /notifications/<id>/read         a person, their own. they opened it → {row, counts, seq}; 404 not theirs
+GET    /notifications/prefs             a person, their own. → {sources, quietHours?, phoneQuiet?, caps, known}
+PUT    /notifications/prefs             a person, their own. {sources?, quietHours?, phoneQuiet?} (replaces) → as GET
+POST   /notify/resolve                  element: a tile (its backend; a frontend, terminal or person's partition for its own person). {ref | refs, user?, state?: resolved|read} → {ok: true}
+```
+
+**Who.** The person routes answer the caller's own inbox and nothing
+else: a person in their own signed-in session — a browser's, the app's
+(`Authorization: Bearer` with its device session), an enrolled device's —
+or the root token, whose rows are those of the key `owner` (the push plane's
+for it). A tile's credentials (frame, instance, terminal tokens), an admin's
+view of someone (view-as, a preview) and a person's workspace agent are
+refused (403). There is **no admin route into another person's inbox**:
+reading someone's notifications is reading their mail. A workspace whose
+inbox store can't be opened answers every route 503 (said in xbind's log);
+its notifications are pushed as before.
+
+## A row
+
+```jsonc
+{ "id": "n_0p6v3m8k4s2g000cq1x7",   // xbind's, time-ordered ("n_" + 20 of 0-9 a-v)
+  "sender": "tile",                 // tile | xbin | wsagent
+  "source": "apps/cal",             // what the caps go by: the tile for a tile's rows, else the sender
+  "tile": "apps/cal",               // the tile it is about ("" / absent: the workspace's); an agent
+                                    //   session's or job's tile for xbind's rows about them
+  "group": {"key": "c=42", "title": "Plan the offsite"},  // the place inside the source (absent: none)
+  "ref": "needs:42",                // the sender's key: a tile's collapseId, xbind's own collapse id
+  "kind": "tile.question",          // today's push kinds, unchanged
+  "title": "…", "body": "…",        // plain text: ≤ 120 / 1000 characters
+  "link": "c/apps/cal/#c=42",       // workspace-relative (below)
+  "level": "normal",                // quiet | normal | important
+  "asked": "important",             // what the sender asked, when xbind stored it lower
+  "limited": true,                  // a budget lowered it (absent: not)
+  "why": "Stored as normal: …",     // why it is at its level, with the numbers (absent: as asked)
+  "needs": true,                    // it waits for the person: a question, an approval (absent: false)
+  "expires": 1797427200,            // unix s: it goes to history by itself after it (absent: never)
+  "state": "unread",                // unread | read | dismissed | resolved | expired
+  "at": 1797420000,                 // when the state was set (unix s)
+  "via": "device:ph-7f2c",          // who set it: web | device:<id> | source | auto | limit | watch
+  "created": 1797419000, "updated": 1797420000,   // updated: the last send (collapse) or state change
+  "count": 3,                       // sends collapsed into it
+  "seq": 118 }                      // the person's change counter at its last change
+```
+
+`counts`: `{unread, needs, important, badge}` — **unread**: unread rows that
+aren't quiet; **needs**: live rows that wait for the person, read or not;
+**important**: unread important rows; **badge**: live rows that are counted
+or wait (each once) — what an app's badge shows for this workspace.
+
+**Levels.** `quiet`: in the inbox, not counted, never pushed. `normal` (the
+default, and every sender's level before D347): counted, pushed as before.
+`important`: counted and shown first; pushed like normal in this phase (an
+app will draw it time-sensitive). There is no critical level.
+
+**States.** A new row is `unread`. `read`: the person opened it, read it
+anywhere, or its source said it was seen there. `dismissed`: the person put
+it away (or xbind did: `via` auto, a read row's week; `via` limit, past the
+inbox's bound). `resolved`: its source said it no longer stands (a question
+answered, a request decided, a session closed). `expired`: its sender's
+`expires` passed. The first two are the **inbox** (live rows); the other
+three are **history**. A row that waits (`needs`) is not read away: it stays
+in the inbox, still counted in `needs` and the badge, until it is resolved
+or dismissed. Restoring a history row brings it back read, without its
+expiry. A state is the person's, shared by every device: read on the web is
+read on the phone.
+
+**Collapse.** A send with the same `(sender, tile, ref)` as an earlier row
+takes that row over — new text, link, level and group, `count` + 1, `updated`
+now, unread again, out of history too — and keeps its `id`. A tile's refs are
+its own: another tile, or xbind about the same tile, never collapses or
+resolves into them.
+
+**Lifetime.** Read rows go to history 7 days after they were read (a waiting
+row stays). History keeps rows 30 days. At most 300 live rows a person (past
+it the oldest go to history, those that wait last) and 2,000 in history
+(past it the oldest are deleted, down to 1,900). All of this runs when the
+person's inbox is touched — a send to them, a read, a change — never as a
+pass over every person. An account's rows go with the account; an id given
+again to a new account starts empty.
+
+## Listing, counting, sweeping
+
+`GET /notifications` lists newest first (by `updated`). `view`: `inbox` (the
+default: unread and read rows), `history`, `all`. Filters combine: `source`
+(a tile path, `xbin`, `wsagent`), `tile` (rows about the tile from any
+sender: a tile's own and its agent sessions' and jobs'), `group` (a group
+key), `level`, `needs=1`, `unread=1`. `limit` 100, at most 500; a page
+that isn't the last carries `cursor`, which the next call passes as
+`?cursor=` with the same filters.
+
+`GET /notifications?since=<seq>` is an **app's sweep**: every row changed
+after the cursor, in change order, each as it is now — the ones read,
+dismissed, resolved or expired elsewhere are the delivered notifications an
+app removes from the phone. `seq` is the next call's cursor; `more: true`
+says another page follows from it (`limit` 500, at most 1000). Every answer
+and every event carries the person's `seq`. `reset: true`: the cursor is
+older than rows deleted since (history's bounds), whose last change it
+never saw; `items` are then every live row, and a notification the app
+shows that isn't among them unread or waiting is gone. `since=0` is the
+first sweep.
+
+## Changing state
+
+`POST /notifications/read | dismiss | restore` take a selector: `{ids}` (at
+most 500), or filters that must all match — `{source?, tile?, group?}` — or
+`{all: true}`. Read and dismiss act on live rows, restore on history rows.
+`POST /notifications/<id>/read` is the open of one row (the web's click, the
+app's tap). Each answers `{changed, counts, seq}`; a row already in that
+state doesn't change.
+
+**Opening a row.** Open the `link`, then mark it read. The shell and the app
+already understand every form:
+
+| `link` | Web shell (shell/route.js) | App (`DeepLink`) |
+|---|---|---|
+| `c/<tile>/` `c/<tile>/#<frag>` `c/<tile>/<path>?…` | `?tile=<tile>&at=<frag>` | `xbin://<ws>/c/<tile>#<frag>` |
+| `agent/<session>` | `?tile=<row.tile>&session=<session>` (the row's `tile` is the session's) | `xbin://<ws>/agent/<session>` |
+| `xbin/agent#r=<id>` (`#cs=`, `#c=`, `#needs`) | the workspace agent's dock, or `/xbin/agent#…` | `xbin://<ws>/xbin/agent#…` |
+| `xbin/partitions` | `/xbin/partitions` | `xbin://<ws>/xbin/partitions` |
+| `agent-jobs/<job>` | the tile's (`row.tile`) jobs view | not yet: the app opens the workspace |
+
+**Watching.** An agent turn that ends while its person watches is born
+`read` (`via` watch): watching is what xbind can know — one of the person's
+own clients holds the session's event stream open (`GET
+/term/sessions/<id>/events?follow=1`: the app's session view, `bx agent
+follow`). The web's Agent tab reads its session from `/ws/events`, which
+carries all of the person's sessions, so a page showing a session marks its
+rows read itself: `POST /notifications/read {group: "agent/<session>"}`.
+
+## Groups
+
+A row's `group` is the place inside its source: what the web groups by and
+an app threads by. A tile names its own (`POST /notify` `group: {key,
+title}`: the agent template's `c=<run>`, `proj=<id>`). xbind's:
+
+| Group key | Title | Rows |
+|---|---|---|
+| `agent/<session>` | the session's name (else the tile's last part) | an agent session's requests, questions and turn ends |
+| `agent-jobs/<job>` | the job's name | a scheduled job's runs and its switch-off |
+| `xbin/agent` | "Your workspace agent" | the workspace agent's rows |
+| `xbin/partitions` | "Your partitions" | the notices that link the partitions page |
+
+## Preferences
+
+```jsonc
+{ "sources": {"apps/cal": "quiet", "apps/digest": "off", "xbin": "normal"},  // absent: all
+  "quietHours": {"from": "22:00", "to": "07:00", "tz": "Europe/Warsaw"},   // stored; pushes don't follow it yet
+  "phoneQuiet": "silent",           // how a phone shows quiet rows: none (default: not at all) | silent
+  "caps": ["all", "normal", "quiet", "off"],
+  "known": [{"source": "apps/cal", "sender": "tile", "tile": "apps/cal", "last": 1797420000, "rows": 41}] }
+```
+
+A **cap** per source: `all` (as sent; never stored), `normal` (important is
+stored as normal), `quiet` (stored quiet, never pushed), `off` (nothing is
+stored or pushed). The source of a tile's rows is the tile; of xbind's own
+rows about agent sessions and jobs `xbin`; of the workspace agent's
+`wsagent`. xbind's partition and account notices ignore caps. `known` lists
+the sources of the person's rows (inbox and history), newest first — the
+list a settings page offers caps for. `PUT` replaces the preferences (at
+most 1,000 sources) and answers as `GET`.
+
+**A muted tile is a tile capped quiet.** `GET /push/prefs` lists the tiles
+capped `quiet` or `off` as `mutedTiles`; `PUT /push/prefs {mutedTiles}` caps
+each listed tile quiet (one capped off stays off) and lifts the quiet or off
+cap of a tile it doesn't list; other caps stay. Today's mutes are taken over
+at each person's first touch, and the caps are written back to the push
+plane's own file, so an older xbind (a downgrade) reads the same mutes.
+
+## Budgets
+
+On top of the push plane's (unchanged: what reaches a phone is bounded as
+before), xbind bounds the **rows** each source stores at each level for a
+person — a source is a sender and its tile (a tile; xbind about a tile; the
+workspace agent):
+
+| | quiet | normal | important |
+|---|---|---|---|
+| one source → one person | 120 an hour | 30 an hour, 10 at once | 6 an hour, 20 a day |
+| all sources → one person | the inbox's bound | — | 40 a day |
+
+**Over a budget nothing is lost.** The row is stored a level lower —
+important → normal → quiet — and marked `limited`, with `asked` and a `why`
+naming the budget and its numbers. Past the quiet budget, a source's rows of
+the hour collapse into one quiet row, "N more from <source>", whose body is
+the latest's title. A source that goes past its important budget three times
+in a day is held to normal for the next 24 hours, and its rows say until
+when. **A sender learns only about its own budget**: `POST /notify`'s answer
+gives the level its own budgets and the person's cap for it allow, with
+`limited` when its own budget lowered it — never that the person-wide
+important budget did, which would tell it what others send.
+
+## The event
+
+```jsonc
+{"type": "notifications",
+ "data": {"op": "add", "ids": ["n_…"], "counts": {"unread": 3, "needs": 1, "important": 0, "badge": 4}, "seq": 118}}
+```
+
+After every change to a person's rows or preferences, one event to that
+person's own `/ws/events` sockets — their browsers', the app's — and nobody
+else's: never a tile's frame or backend, an admin's, view-as, or their
+workspace agent's. `op`: `add` (rows were added; others may have changed),
+`update` (a send collapsed into a row), `state` (read, dismissed, restored,
+resolved, expired, pruned), `prefs`. `ids` names the rows (at most 100;
+past that `more: true` and none: list again). A client that keeps rows
+re-reads the named ones (`?since=` its last `seq`) or the list; the counts
+are inline.
+
+## Resolve (a tile)
+
+`POST /notify/resolve {ref | refs, user?, state?}` — `refs` are the
+`collapseId`s the tile notified with (1–100). `state`: `resolved` (the
+default: the thing no longer stands — a live row goes to history) or `read`
+(it was seen at the source — an unread row is read). Only this tile's own
+rows are touched. A backend names one person, or none: then everyone it
+notified with those refs (xbind keeps who holds each ref; nobody else is
+visited). A frontend, a terminal and a person's partition resolve their own
+person's only (403 naming anyone else). Answers `{ok: true}` whatever it
+found. From a non-primary deployment: `{ok: true, suppressed: true}` (it
+made no rows); 410 for a deployment that no longer exists; 429 +
+`Retry-After` past 1,200 an hour (burst 120) per tile (per tile and person
+for a frontend). An xbind without the inbox answers 404 (no such route) —
+the SDK's `ErrNotificationsUnsupported`.
+
+xbind resolves its own: an agent session's request when it is answered (or
+the session closes), the workspace agent's request or change set when it is
+decided, withdrawn or expires anywhere. A waiting row of xbind's whose thing
+no longer waits — xbind restarted, an event was lost — is resolved at the
+person's next read (`via` source).
+
+## The push payload
+
+A push of a notification that has a row carries it, sealed with the rest
+(native/spec/push.md in the repository; `v` stays 1):
+
+```jsonc
+{ "v": 1, "ws": "…", "kind": "tile.question", "title": "…", "body": "…", "link": "c/apps/cal/#c=42", "collapseId": "…",
+  "id": "n_…",                                 // the row: POST /notifications/<id>/read on a tap
+  "level": "normal",                           // quiet | normal | important
+  "group": {"key": "c=42", "title": "…"},      // the place inside the source: the phone's thread
+  "badge": 4 }                                 // counts.badge in this workspace
+```
+
+Every field an older app reads keeps its bytes and its truncation; the new
+ones go in the room the relay's envelope leaves (the group's title first,
+then the group, the badge, the level and the id are left out when there
+is none). Which notifications are pushed is as before, except that a row
+the sender itself asked `quiet`, or one from a source the person capped
+`quiet` or `off`, isn't. Nothing is pushed when a row changes state in this
+phase: an app catches up with the sweep (foreground, background refresh).
+
+## Feature detection
+
+`GET /devices/push` → `features` and `GET /whoami` → `features` list
+`inbox/1` while the inbox is up. An older xbind lists neither and has none
+of these routes (404); its pushes carry none of the new payload fields.

@@ -2,13 +2,16 @@ package server
 
 import (
 	"fmt"
+	"log/slog"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/delegation"
+	"github.com/xbin-dev/xbin/internal/inbox"
 	"github.com/xbin-dev/xbin/internal/term"
 )
 
@@ -36,6 +39,9 @@ type AgentPush struct {
 	Kind, Title, Body, Link, Collapse string
 	Agent                             map[string]any
 	Priority                          int
+	// Row is the thing's inbox row (D347): its id, level, group and the
+	// badge ride the payload. nil: none.
+	Row *inbox.Result
 }
 
 // viaNotification is the only `via` a decision may name: the person made
@@ -84,7 +90,7 @@ func (s *Server) delegatePushFollow(user, op, id string) {
 	if s.AgentChanged != nil {
 		s.AgentChanged(user)
 	}
-	if s.AgentPush == nil || s.Delegation == nil {
+	if s.AgentPush == nil && s.Inbox == nil || s.Delegation == nil {
 		return
 	}
 	switch {
@@ -141,7 +147,11 @@ func (s *Server) dpushSendRequest(user, id string) {
 	if !found || r.State != delegation.Pending {
 		return
 	}
-	s.dpushSend(user, s.requestPush(r), r.Expires, func() { s.delegatePushFollow(user, "request", id) })
+	n := s.requestPush(r)
+	if !s.dpushRow(user, &n, r.Expires) {
+		return
+	}
+	s.dpushSend(user, n, r.Expires, func() { s.delegatePushFollow(user, "request", id) })
 }
 
 func (s *Server) dpushSendSet(user, id string) {
@@ -149,12 +159,37 @@ func (s *Server) dpushSendSet(user, id string) {
 	if !found || !cs.Open() {
 		return
 	}
-	s.dpushSend(user, s.setPush(cs), cs.Expires, func() { s.delegatePushFollow(user, "changeset", id) })
+	n := s.setPush(cs)
+	if !s.dpushRow(user, &n, cs.Expires) {
+		return
+	}
+	s.dpushSend(user, n, cs.Expires, func() { s.delegatePushFollow(user, "changeset", id) })
+}
+
+// dpushRow writes the thing's inbox row (D347) — every thing that waits
+// gets one, whatever the push budget — unless one stands for it already
+// (the thing read again by a later op). push false: nothing more to do.
+func (s *Server) dpushRow(user string, n *AgentPush, expires time.Time) (push bool) {
+	if s.Inbox == nil {
+		return s.AgentPush != nil
+	}
+	if s.Inbox.Live(user, inbox.SenderWSAgent, "", n.Collapse) {
+		return s.AgentPush != nil
+	}
+	res, err := s.Inbox.Add(inbox.Note{User: user, Sender: inbox.SenderWSAgent, Group: inbox.WSAgentGroup(), Ref: n.Collapse,
+		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Level: inbox.Normal, Needs: true, Expires: expires})
+	if err == nil && res.Stored {
+		n.Row = &res
+	}
+	return s.AgentPush != nil && (err != nil || res.Push)
 }
 
 // dpushSend sends n within the person's budget (past it: the summary,
 // later), and reads the thing again when it expires.
 func (s *Server) dpushSend(user string, n AgentPush, expires time.Time, onExpire func()) {
+	if s.AgentPush == nil {
+		return
+	}
 	if !s.dpushBudget(user, false) {
 		s.dpushSummaryLater(user)
 		return
@@ -240,8 +275,19 @@ func (s *Server) dpushSummary(user string) {
 }
 
 // dpushClear takes back the notifications of keys that stand (a held one
-// just doesn't go).
+// just doesn't go), and resolves their inbox rows.
 func (s *Server) dpushClear(user string, keys []string) {
+	if s.Inbox != nil {
+		var refs []string
+		for _, k := range keys {
+			if k != collapseSummary {
+				refs = append(refs, k)
+			}
+		}
+		if _, err := s.Inbox.Resolve(user, inbox.SenderWSAgent, "", refs, inbox.Resolved); err != nil {
+			slog.Warn("inbox: the workspace agent's rows that no longer wait", "user", user, "err", err)
+		}
+	}
 	d := &s.dpush
 	d.mu.Lock()
 	d.init()
@@ -285,6 +331,12 @@ func (s *Server) dpushSweep(user string) {
 		}
 	}
 	d.mu.Unlock()
+	// and the rows of things nothing was pushed for (no device, past the budget)
+	for _, ref := range s.Inbox.LiveRefs(user, inbox.SenderWSAgent, "") {
+		if !slices.Contains(keys, ref) {
+			keys = append(keys, ref)
+		}
+	}
 	var stale []string
 	for _, key := range keys {
 		switch {

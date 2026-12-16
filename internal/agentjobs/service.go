@@ -79,9 +79,9 @@ type Env struct {
 	XbinWhyNot func(p auth.Principal, tile string) string
 	// Sessions opens, follows and ends the runs' sessions.
 	Sessions Sessions
-	// Notify pushes to user's devices (title, body, link, collapse id):
-	// the agent sessions' push path (nil: nobody).
-	Notify func(user, title, body, link, collapse string)
+	// Notify tells a job's owner (n.User) about it: their inbox row and a
+	// push on the agent sessions' path (nil: nobody).
+	Notify func(n Notice)
 	// Changed is told what changed (the agent-jobs event; nil: nobody).
 	Changed func(Event)
 }
@@ -500,8 +500,8 @@ func (s *Service) skipLocked(j *Job, r Run, key, why string, now time.Time) (ev 
 	if off && s.env.Notify != nil {
 		owner, name, tile, id := j.Owner, j.Name, j.Tile, j.ID
 		tell = func() {
-			s.env.Notify(owner, "Scheduled job switched off — "+baseOf(tile),
-				clip(name+": skipped three times in a row — "+why, 300), "agent-jobs/"+id, "agent-job:"+id+":off")
+			s.env.Notify(Notice{User: owner, Tile: tile, Job: id, JobName: name, Title: "Scheduled job switched off — " + baseOf(tile),
+				Body: clip(name+": skipped three times in a row — "+why, 300), Link: "agent-jobs/" + id, Collapse: "agent-job:" + id + ":off"})
 		}
 	}
 	return Event{Op: "changed", ID: j.ID, Tile: j.Tile, Owner: j.Owner, State: j.State}, tell

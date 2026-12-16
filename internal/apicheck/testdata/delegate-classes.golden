@@ -153,6 +153,9 @@ GET /login/methods	refused
 GET /logs	read	audit	tile:byComponent
 GET /native-runtime	refused
 GET /net-sets	never
+GET /notifications	never
+GET /notifications/counts	never
+GET /notifications/prefs	never
 GET /openapi.json	refused
 GET /orgs	admin-read	audit
 GET /orgs/{org}/policy	never
@@ -342,7 +345,12 @@ POST /llm/upstreams/{name}/test	never
 POST /llm/v1/chat/completions	refused
 POST /llm/v1/responses	refused
 POST /login	never
+POST /notifications/dismiss	never
+POST /notifications/read	never
+POST /notifications/restore	never
+POST /notifications/{id}/read	never
 POST /notify	never
+POST /notify/resolve	never
 POST /orgs	never
 POST /owner	never
 POST /partitions/binds	never
@@ -425,6 +433,7 @@ PUT /llm/quotas	never
 PUT /llm/upstreams/{name}	never
 PUT /native-runtime	never
 PUT /net-sets/{name}	never
+PUT /notifications/prefs	never
 PUT /orgs/{org}/agents	never
 PUT /orgs/{org}/agents/pin	never
 PUT /orgs/{org}/limits	never

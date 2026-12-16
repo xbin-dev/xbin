@@ -304,7 +304,7 @@ func (b *Broker) promptConsent(userID, from, to string) {
 		b.Hub.Publish(events.Event{Type: "partitions", Component: to, Partition: string(util.UserPartition(userID)),
 			Data: personEvent{"op": "consent-needed", "from": from, "to": to}})
 	}
-	b.pushPerson(userID, "tile.partition-consent", from+" asks for your "+to+" data",
+	b.pushPerson(userID, to, "tile.partition-consent", from+" asks for your "+to+" data",
 		fmt.Sprintf("%s wants to use your data in %s. Your workspace asks you first: allow it on your partitions page (or bx partition consent %s %s) — or ignore it.", from, to, from, to),
 		consentPage, "partition-consent:"+consentKey(from, to))
 }

@@ -94,6 +94,8 @@ type partitionWiring struct {
 	// push sends one notification to user (kind, title, body, a
 	// workspace-relative link, a collapse id); nil: push is off.
 	push func(user, kind, title, body, link, collapse string)
+	// notice is push with the tile the notice is about (D347); it wins.
+	notice func(user, tile, kind, title, body, link, collapse string)
 	// deployLog writes a line in the tile's deploy log (D127); nil: none.
 	deployLog func(tile, by, via string) error
 }
@@ -114,6 +116,16 @@ func (b *Broker) SetPartitionPush(push func(user, kind, title, body, link, colla
 	w.mu.Unlock()
 }
 
+// SetPartitionNotice is SetPartitionPush with the tile each notice is about
+// ("" for an account's), for the person's inbox row (D347); it wins over
+// the push installed there.
+func (b *Broker) SetPartitionNotice(notice func(user, tile, kind, title, body, link, collapse string)) {
+	w := b.partitionWiring()
+	w.mu.Lock()
+	w.notice = notice
+	w.mu.Unlock()
+}
+
 // SetPartitionDeployLog installs the deploy log a switch writes its line in
 // (boot: the deployments plane).
 func (b *Broker) SetPartitionDeployLog(log func(tile, by, via string) error) {
@@ -123,12 +135,17 @@ func (b *Broker) SetPartitionDeployLog(log func(tile, by, via string) error) {
 	w.mu.Unlock()
 }
 
-func (b *Broker) pushPerson(user, kind, title, body, link, collapse string) {
+// pushPerson tells user one of xbind's own notices about tile ("" for an
+// account's).
+func (b *Broker) pushPerson(user, tile, kind, title, body, link, collapse string) {
 	w := b.partitionWiring()
 	w.mu.Lock()
-	push := w.push
+	push, notice := w.push, w.notice
 	w.mu.Unlock()
-	if push != nil {
+	switch {
+	case notice != nil:
+		notice(user, tile, kind, title, body, link, collapse)
+	case push != nil:
 		push(user, kind, title, body, link, collapse)
 	}
 }
@@ -576,7 +593,7 @@ func (b *Broker) afterSwitch(t wipeTarget, sum wipeSummary, person auth.Principa
 	for _, user := range sum.People {
 		text := fmt.Sprintf("%s changed how it keeps data; your data in it was deleted by %s at %s", t.Tile, t.By, when)
 		partitionNotice(b, user, t.Tile, text)
-		b.pushPerson(user, "tile.partition-deleted", t.Tile+" changed how it keeps data",
+		b.pushPerson(user, t.Tile, "tile.partition-deleted", t.Tile+" changed how it keeps data",
 			fmt.Sprintf("Your data in it was deleted by %s at %s.", t.By, when), consentPage, "") // the notice is on the partitions page
 	}
 }

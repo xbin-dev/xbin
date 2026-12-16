@@ -542,6 +542,11 @@ GET    /term/sessions/<id>/events creator or admin. ?since=<seq> → {events,
                                    from the cursor until the client or the
                                    session goes (§Agent session events); its
                                    head is sent at once, before any event.
+                                   While one of the session's person's own
+                                   clients follows it, they watch it: a turn
+                                   that ends then is born read in their
+                                   notification inbox
+                                   (protocol/notifications.md).
                                    ?before=<seq>&limit=<n> (either one) → a
                                    page instead: {events, hasOlder,
                                    nextBefore, truncated, next, last, state}

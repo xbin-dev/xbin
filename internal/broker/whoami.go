@@ -24,6 +24,13 @@ func (b *Broker) apiWhoami(w http.ResponseWriter, r *http.Request) {
 		// disabled) while an admin has turned native tile UIs off.
 		"native": nativeView(b.Users),
 	}
+	// what this xbind does beyond the first version, for a shell or the app
+	// to feature-detect: "inbox/1" while the notification inbox is up (D347)
+	if b.Features != nil {
+		if f := b.Features(); len(f) > 0 {
+			out["features"] = f
+		}
+	}
 	if b.Users != nil { // workspace tile-creation policy (D52) — owner pickers adapt to it
 		out["tileCreation"] = b.Users.TileCreation()
 		// personalTiles (D88): may THIS caller (the human behind a tile call)

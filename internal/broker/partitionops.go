@@ -456,7 +456,7 @@ func (b *Broker) apiPartitionReset(w http.ResponseWriter, r *http.Request) {
 		when := time.Now().UTC().Format("2006-01-02 15:04 UTC")
 		text := fmt.Sprintf("your data in %s was deleted by %s at %s (a partition reset)", tile, by, when)
 		b.notePartitionNotice(user, tile, "partition-reset", text)
-		b.pushPerson(user, "tile.partition-reset", tile+": your data was reset", "Deleted by "+by+" at "+when+".", "xbin/partitions", "")
+		b.pushPerson(user, tile, "tile.partition-reset", tile+": your data was reset", "Deleted by "+by+" at "+when+".", "xbin/partitions", "")
 	}
 	server.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "tile": tile, "partition": part, "deleted": sum})
 }

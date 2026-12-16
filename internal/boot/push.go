@@ -5,6 +5,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/deployments"
+	"github.com/xbin-dev/xbin/internal/inbox"
 	"github.com/xbin-dev/xbin/internal/push"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/term"
@@ -16,7 +17,13 @@ import (
 // routes answer either way, so the app and tiles never need to know.
 func (st *State) setupPush(srv *server.Server) error {
 	userStore := st.Users
+	// the people's notification inbox (inbox.go, D347): every sender below
+	// writes its row there first
+	ib := st.openInbox(srv)
+	st.Inbox = ib
 	ps, err := push.New(push.Options{
+		Inbox:    ib,
+		Watching: srv.Watching, // a turn its person watched end is born read (server agentwatch.go)
 		Dir:      filepath.Join(st.WS, "data", "push"),
 		RelayURL: st.Cfg.PushRelay, RelayKey: st.Cfg.PushRelayKey,
 		IsAdmin: st.Broker.IsAdmin,
@@ -61,16 +68,24 @@ func (st *State) setupPush(srv *server.Server) error {
 			if !ok || info.Kind != "agent" {
 				return push.SessionInfo{}, false
 			}
-			return push.SessionInfo{Owner: st.Term.Owner(id), Status: info.Status}, true
+			return push.SessionInfo{Owner: st.Term.Owner(id), Status: info.Status, Name: info.Name}, true
 		},
 		// the workspace agent's notifications and card: what waits, what runs
 		AgentBadge:   srv.AgentBadgeOf,
 		AgentPicture: func(user string) push.AgentPicture { return push.AgentPicture(srv.AgentPictureOf(user)) },
 	})
 	if err != nil {
+		if ib != nil {
+			_ = ib.Close()
+		}
 		return err
 	}
 	st.Push = ps
+	// a muted tile is a tile capped quiet: the inbox keeps push.json's mutes
+	// in step, both ways (an older xbind reads them)
+	ib.SetMirror(ps)
+	srv.Inbox = ib // the workspace agent's rows (server delegatepush.go)
+	registerInboxAPI(srv, ib)
 	// the relay deletes keys nobody uses: a daily check keeps ours (the
 	// environment's included) and says at once when it is gone
 	ps.StartKeyCheck()
@@ -82,7 +97,7 @@ func (st *State) setupPush(srv *server.Server) error {
 	// Live Activity (D241)
 	srv.AgentPush = func(user string, n server.AgentPush) (bool, bool) {
 		return ps.AgentNotice(user, push.AgentNote{Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Collapse: n.Collapse,
-			Agent: n.Agent, Priority: n.Priority})
+			Agent: n.Agent, Priority: n.Priority, Row: n.Row})
 	}
 	srv.AgentClear = ps.AgentClear
 	srv.AgentChanged = ps.AgentChanged
@@ -91,6 +106,10 @@ func (st *State) setupPush(srv *server.Server) error {
 		// partition mode acts: a switch request to the tile's managers, a
 		// wipe notice to each person whose partition went (F13a)
 		st.Broker.SetPartitionPush(ps.Notice)
+		st.Broker.SetPartitionNotice(ps.NoticeAbout) // …each the person's inbox row about its tile (D347)
+		if ib != nil {
+			st.Broker.Features = func() []string { return []string{inbox.Feature} } // GET /whoami → features
+		}
 		// signed out everywhere, disabled or deleted: the devices lose their
 		// pushes with their sessions (a deleted account's preferences go too)
 		prev := st.Broker.OnUserSignedOut
@@ -160,6 +179,7 @@ func (st *State) setupPush(srv *server.Server) error {
 			}
 			if op == "close" {
 				ps.SessionClosed(id)
+				ps.SessionGone(homeKey, id, cwd) // what it still asked of its person no longer waits (D347)
 			}
 			if op == "open" || op == "close" {
 				ps.AgentChanged(homeKey)
@@ -196,5 +216,6 @@ func (st *State) setupPush(srv *server.Server) error {
 		return out
 	}
 	srv.RegisterAPI("POST /notify", ps.NotifyHandler(st.held))
+	srv.RegisterAPI("POST /notify/resolve", ps.ResolveHandler(st.held))
 	return nil
 }

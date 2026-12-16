@@ -26,6 +26,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/harness"
 	"github.com/xbin-dev/xbin/internal/httpgz"
+	"github.com/xbin-dev/xbin/internal/inbox"
 	"github.com/xbin-dev/xbin/internal/mcpclient"
 	"github.com/xbin-dev/xbin/internal/preview"
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -84,6 +85,10 @@ type Server struct {
 	// AgentClear takes back what such notifications said: the things they
 	// were about no longer wait (decided, withdrawn, expired). nil = none.
 	AgentClear func(user string, collapses []string, badge int)
+	// Inbox is the people's notification inbox (D347, internal/inbox): the
+	// workspace agent's notices are rows there, resolved when they no
+	// longer wait (delegatepush.go). nil = none.
+	Inbox *inbox.Store
 	// AgentChanged says a person's agent picture may have changed (what
 	// waits, what runs, the switches): the push plane's Live Activity reads
 	// it again (AgentPicture). nil = nobody follows it.
@@ -124,6 +129,7 @@ type Server struct {
 	DelegationDev bool
 	delegateRT    delegateRuntime // the gate's rate limit and running calls
 	dpush         delegatePushes  // the workspace agent's notifications: held, sent, cleared (delegatepush.go)
+	watchers      agentWatchers   // who follows which agent session's events now (agentwatch.go)
 	mcpExt        mcpExtRuntime   // xbind's sessions with outside MCP servers (mcpext.go)
 	docsIx        docsIndex       // the docs search index, built at first use (docsapi.go)
 	// delegationGate is the off-switch check (SetDelegationGate, DelegationOff)

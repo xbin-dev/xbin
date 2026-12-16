@@ -33,6 +33,19 @@ type Payload struct {
 	// D241; native/spec/push.md §2): the request or set it is about, the
 	// person's count, what to take back. Sealed with the rest.
 	Agent RawJSON `json:"agent,omitempty"`
+	// The notification's inbox row (D347, docs/protocol/notifications.md),
+	// for an app that uses them; absent where xbind keeps no inbox. An
+	// older app ignores them: every field above keeps its bytes.
+	ID    string        `json:"id,omitempty"`    // the row (POST /notifications/{id}/read)
+	Level string        `json:"level,omitempty"` // quiet | normal | important
+	Group *PayloadGroup `json:"group,omitempty"` // the place inside the source: the phone's thread
+	Badge *int          `json:"badge,omitempty"` // the person's inbox count in this workspace (counts.badge)
+}
+
+// PayloadGroup is a row's group as the payload carries it.
+type PayloadGroup struct {
+	Key   string `json:"key"`
+	Title string `json:"title,omitempty"`
 }
 
 // RawJSON is a JSON value kept as its text (comparable, unlike

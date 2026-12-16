@@ -204,6 +204,11 @@ type Broker struct {
 	// it — so per-device state (its push registration) goes with its key.
 	OnDeviceRemoved func(userID, deviceID string)
 
+	// Features, if set, lists what this xbind does beyond the first version
+	// for GET /whoami's features: "inbox/1" while the notification inbox is
+	// up (D347).
+	Features func() []string
+
 	// StopBackend, if set, terminates a component's running backend now (used
 	// when the owner disables/offloads it; plans/lifecycle.md). Wired to
 	// runner.Stop by main.

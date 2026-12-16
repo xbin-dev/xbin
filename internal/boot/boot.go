@@ -28,6 +28,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/harness"
 	"github.com/xbin-dev/xbin/internal/homestore"
 	"github.com/xbin-dev/xbin/internal/imports"
+	"github.com/xbin-dev/xbin/internal/inbox"
 	ingressPkg "github.com/xbin-dev/xbin/internal/ingress"
 	"github.com/xbin-dev/xbin/internal/llm"
 	"github.com/xbin-dev/xbin/internal/proxy"
@@ -80,6 +81,7 @@ type State struct {
 	// (llmsessions.go): what a tile sandbox created with net.llm is given.
 	llmListening atomic.Pointer[string]
 	Push         *push.Service // the push plane (push.go)
+	Inbox        *inbox.Store  // the people's notification inbox (inbox.go, D347; nil: unavailable)
 	// AppTunnel is the xbin app's iroh tunnel (apptunnel.go, D204)
 	AppTunnel *apptunnel.Service
 	// LLM is the LLM connector (llm.go, D226)

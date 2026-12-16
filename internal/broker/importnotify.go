@@ -71,7 +71,7 @@ func (n importNotifier) Push(tile, kind, title, body string) {
 	ia.pushed[tile] = now
 	ia.mu.Unlock()
 	for _, user := range n.b.tileManagers(tile) {
-		n.b.pushPerson(user, kind, title, body, "c/"+tile+"/", "import:"+tile)
+		n.b.pushPerson(user, tile, kind, title, body, "c/"+tile+"/", "import:"+tile)
 	}
 }
 

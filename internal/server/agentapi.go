@@ -773,6 +773,10 @@ func (s *Server) apiAgentEvents(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusOK, map[string]any{"events": evs, "next": next, "truncated": truncated})
 		return
 	}
+	// a person's own client following the session watches it (agentwatch.go)
+	if p := auth.PrincipalOf(r); !agentDriven(p, r, s.Term.AgentToken) {
+		defer s.watchAgent(id, p)()
+	}
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)

@@ -144,7 +144,7 @@ func (d *sender) fanOut(n note) {
 	if !s.Enabled() {
 		return
 	}
-	if n.tile != "" && s.st.muted(n.user, n.tile) {
+	if n.tile != "" && s.muted(n.user, n.tile) {
 		return
 	}
 	acct, ok := s.account(n.user)
@@ -166,7 +166,7 @@ func (d *sender) fanOut(n note) {
 		if err != nil {
 			continue
 		}
-		pt, err := fit(Payload{V: 1, WS: ws, Kind: n.kind, Title: n.title, Body: n.body, Link: n.link, CollapseID: n.collapse, Agent: n.agent})
+		pt, err := fitRow(Payload{V: 1, WS: ws, Kind: n.kind, Title: n.title, Body: n.body, Link: n.link, CollapseID: n.collapse, Agent: n.agent}, n.row)
 		if err != nil {
 			continue
 		}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/inbox"
 	"github.com/xbin-dev/xbin/internal/server"
 )
 
@@ -28,6 +29,7 @@ var (
 	kindRe     = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,63}$`)
 	tileKindRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 	collapseRe = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,64}$`)
+	groupRe    = regexp.MustCompile(`^[A-Za-z0-9._:=/-]{1,64}$`)
 )
 
 func fail(w http.ResponseWriter, code int, msg string) { server.WriteError(w, code, msg, docs) }
@@ -201,13 +203,14 @@ func (s *Service) APIList(w http.ResponseWriter, r *http.Request) {
 		out = append(out, view(d, e))
 	}
 	server.WriteJSON(w, http.StatusOK, map[string]any{"workspace": s.Workspace(), "enabled": s.Enabled(), "devices": out,
-		"features": Features})
+		"features": s.features()})
 }
 
 // Features are what this xbind's push plane does beyond push.md's first
 // version, for the app to feature-detect (GET /devices/push): the
 // workspace agent's notifications, their actions' rule, its Live Activity
-// (D241).
+// (D241) — and "inbox/1" (inbox.Feature) while the notification inbox is
+// up (D347).
 var Features = []string{"agent-push/1", "agent-actions/1", "agent-activity/1"}
 
 // APIUnregister is DELETE /devices/push/{deviceId}.
@@ -223,11 +226,18 @@ func (s *Service) APIUnregister(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// APIPrefs is GET /push/prefs.
+// APIPrefs is GET /push/prefs: the muted tiles — with the inbox (D347),
+// the tiles the person capped quiet or off there.
 func (s *Service) APIPrefs(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.human(w, r)
 	if !ok {
 		return
+	}
+	if s.o.Inbox != nil {
+		if muted, err := s.o.Inbox.MutedTiles(user); err == nil {
+			server.WriteJSON(w, http.StatusOK, Prefs{MutedTiles: muted})
+			return
+		}
 	}
 	server.WriteJSON(w, http.StatusOK, s.st.prefs(user))
 }
@@ -256,6 +266,15 @@ func (s *Service) APISetPrefs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	slices.Sort(clean)
+	if s.o.Inbox != nil { // a muted tile is one capped quiet (D347): the inbox writes push.json too
+		if _, err := s.o.Inbox.SetMutedTiles(user, clean); err != nil {
+			fail(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		muted, _ := s.o.Inbox.MutedTiles(user)
+		server.WriteJSON(w, http.StatusOK, Prefs{MutedTiles: muted})
+		return
+	}
 	if err := s.st.setPrefs(user, Prefs{MutedTiles: clean}); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
@@ -327,9 +346,10 @@ func notifier(p auth.Principal) (tile, self string, ok bool) {
 	return "", "", false
 }
 
-// APINotify is POST /notify {user, title, body?, link?, kind?, collapseId?}
-// for tile backends: a notification to a person who can read the calling
-// tile. A tile's frontend may notify only the person using it.
+// APINotify is POST /notify {user, title, body?, link?, kind?, collapseId?,
+// level?, group?, expires?, needs?} for tile backends: a notification to a
+// person who can read the calling tile — their inbox row (D347) and a push.
+// A tile's frontend may notify only the person using it.
 func (s *Service) APINotify(w http.ResponseWriter, r *http.Request) { s.notify(w, r, nil) }
 
 // notify is POST /notify; h holds the notifications of a deployment that
@@ -348,15 +368,20 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 		Link       string `json:"link"`
 		Kind       string `json:"kind"`
 		CollapseID string `json:"collapseId"`
+		notifyFields
 	}
 	if decode(r, &body) != nil {
-		fail(w, http.StatusBadRequest, "need {user, title, body?, link?, kind?, collapseId?}")
+		fail(w, http.StatusBadRequest, "need {user, title, body?, link?, kind?, collapseId?, level?, group?, expires?, needs?}")
 		return
 	}
 	user := strings.TrimPrefix(strings.TrimSpace(body.User), "user:")
 	title := strings.TrimSpace(body.Title)
 	link, linkOK := tileLink(body.Link)
+	lvl, grp, exp, fieldErr := body.notifyFields.parse(s.o.Now())
 	switch {
+	case fieldErr != "":
+		fail(w, http.StatusBadRequest, fieldErr)
+		return
 	case user == "" || len(user) > 64:
 		fail(w, http.StatusBadRequest, "user: the id of the person to notify")
 		return
@@ -388,9 +413,20 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 		server.WriteJSON(w, http.StatusAccepted, map[string]any{"ok": true, "suppressed": true})
 		return
 	}
-	accepted := func() { server.WriteJSON(w, http.StatusAccepted, map[string]any{"ok": true}) }
-	// muted: nothing is sent and nothing is charged
-	if s.st.muted(user, tile) {
+	var res inbox.Result
+	accepted := func() {
+		out := map[string]any{"ok": true}
+		if res.Stored { // the row; told only what this tile's own budget and the person's cap for it made of it
+			out["id"], out["level"] = res.ID, res.Told
+			if res.ToldLimited {
+				out["limited"] = true
+			}
+		}
+		server.WriteJSON(w, http.StatusAccepted, out)
+	}
+	// muted, without an inbox: nothing is sent and nothing is charged (with
+	// one, a muted tile's notification is a quiet row: below)
+	if s.o.Inbox == nil && s.st.muted(user, tile) {
 		accepted()
 		return
 	}
@@ -420,6 +456,16 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	}
 	if body.CollapseID != "" {
 		n.collapse = "tile:" + tile + ":" + body.CollapseID
+	}
+	// the row first (D347): kept whether push is on or not; the person's
+	// cap for the tile (a mute is quiet) and the sender's own quiet decide
+	// whether it is pushed — nothing else changes what a phone gets
+	res, n.row, _ = s.addRow(inbox.Note{User: user, Sender: inbox.SenderTile, Tile: tile, Group: grp, Ref: body.CollapseID,
+		Kind: n.kind, Title: title, Body: body.Body, Link: n.link, Level: lvl, Needs: body.Needs, Expires: exp,
+		SourceTitle: tileBase(tile)})
+	if !res.Push || s.o.Inbox != nil && !res.Stored && s.muted(user, tile) {
+		accepted()
+		return
 	}
 	// nothing would reach a device: spend nothing of the person's budget
 	posts := 0

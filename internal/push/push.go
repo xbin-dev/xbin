@@ -15,6 +15,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/inbox"
 	"github.com/xbin-dev/xbin/sdk/acp"
 )
 
@@ -126,13 +127,23 @@ type Options struct {
 	// how long changes gather into one update (0 = 500 ms; tests: < 0 at
 	// once).
 	AgentIdleGrace, AgentCoalesce time.Duration
-	Log                           *slog.Logger
+	// Inbox is the people's notification inbox (D347, inbox.go): every
+	// notification's row is written there first. nil: none (pushes alone,
+	// as before).
+	Inbox *inbox.Store
+	// Watching reports whether one of user's own clients follows agent
+	// session's events right now (GET /term/sessions/{id}/events?follow=1):
+	// a turn that ends while they watch is born read in the inbox. nil:
+	// nobody watches.
+	Watching func(user, session string) bool
+	Log      *slog.Logger
 }
 
 // SessionInfo is what the push plane needs of an agent session.
 type SessionInfo struct {
 	Owner  string // the push user key (a user id, or OwnerUser)
 	Status string // starting | idle | running | waiting_permission | cancelling | error | exited
+	Name   string // its name ("" when it has none): the inbox group's title
 }
 
 // Service is the push plane of one workspace.
@@ -146,6 +157,12 @@ type Service struct {
 	sess  *limiter
 	self  *limiter
 	reg   *limiter
+	// POST /notify/resolve, per tile (and person for a frontend)
+	resolveLim *limiter
+	// the agent sessions' inbox rows, written in order off the event pump
+	// (later); nil without an inbox
+	work     chan func()
+	workDone chan struct{}
 
 	actReg  *limiter
 	actPush *limiter
@@ -205,9 +222,14 @@ func New(o Options) (*Service, error) {
 	s := &Service{o: o, st: st, held: map[string]*time.Timer{}, turns: map[string]*liveSession{}, done: make(chan struct{}), agents: map[string]*agentLive{},
 		actReg: newLimiter(o.Limits.Activities, o.Now), actPush: newLimiter(o.Limits.ActivityPush, o.Now), ended: map[string]endedRef{},
 		tile: newLimiter(o.Limits.Tile, o.Now), user: newLimiter(o.Limits.User, o.Now), agent: newLimiter(o.Limits.Agent, o.Now),
-		sess: newLimiter(o.Limits.Session, o.Now), self: newLimiter(o.Limits.Test, o.Now), reg: newLimiter(o.Limits.Register, o.Now)}
+		sess: newLimiter(o.Limits.Session, o.Now), self: newLimiter(o.Limits.Test, o.Now), reg: newLimiter(o.Limits.Register, o.Now),
+		resolveLim: newLimiter(Rate{PerHour: 1200, Burst: 120}, o.Now)}
 	s.snd = newSender(s)
 	st.gone = func(d []Device) { go s.registrationsGone(d) }
+	if o.Inbox != nil {
+		s.work, s.workDone = make(chan func(), 4096), make(chan struct{})
+		go s.inboxWork()
+	}
 	return s, nil
 }
 
@@ -226,6 +248,9 @@ func (s *Service) Close() {
 		ls.stopTimers()
 	}
 	s.lmu.Unlock()
+	if s.workDone != nil {
+		<-s.workDone // the rows queued are written (before the inbox closes)
+	}
 	s.snd.close()
 }
 
@@ -342,9 +367,14 @@ func (s *Service) badKeyHint() string {
 // device is revoked). False when it had none.
 func (s *Service) ForgetDevice(user, deviceID string) bool { return s.st.remove(user, deviceID) }
 
-// ForgetUser drops a user's registrations and preferences (the account is
-// gone).
-func (s *Service) ForgetUser(user string) { s.st.removeUser(user, true) }
+// ForgetUser drops a user's registrations and preferences, and their
+// notifications (the account is gone).
+func (s *Service) ForgetUser(user string) {
+	s.st.removeUser(user, true)
+	if err := s.o.Inbox.ForgetUser(user); err != nil {
+		s.o.Log.Warn("inbox: a deleted account's notifications", "user", user, "err", err)
+	}
+}
 
 // SignedOut drops a user's registrations and keeps their preferences
 // ("sign out everywhere", a disabled account): a device the user no longer
@@ -423,6 +453,7 @@ type note struct {
 	priority   int
 	agent      RawJSON // Payload.Agent (agent.go)
 	background bool    // a background push (agent.clear): nothing shown
+	row        *rowRef // the inbox row it is (inbox.go); nil: none
 }
 
 func kindAllowed(kinds []string, k string) bool {
@@ -439,12 +470,16 @@ func kindAllowed(kinds []string, k string) bool {
 
 // Payload size bounds: the sealed payload must fit the relay's envelope
 // limit (3200 base64url characters of ciphertext ≈ 2384 bytes of JSON).
+// The fields an older app reads are fitted to maxPlain exactly as before;
+// the inbox row's fields (D347) go in the room left up to maxSealed, and
+// are left out, the group first, when there is none.
 const (
-	maxTitle = 120  // runes
-	maxBody  = 1000 // runes
-	maxLink  = 512  // bytes
-	maxPlain = 2300 // bytes of payload JSON
-	maxAgent = 1600 // bytes of Payload.Agent
+	maxTitle  = 120  // runes
+	maxBody   = 1000 // runes
+	maxLink   = 512  // bytes
+	maxPlain  = 2300 // bytes of payload JSON
+	maxSealed = 2384 // bytes of payload JSON the relay's envelope holds (3200 base64url − the GCM tag)
+	maxAgent  = 1600 // bytes of Payload.Agent
 )
 
 func marshalPayload(p Payload) ([]byte, error) {
@@ -467,6 +502,12 @@ func cut(s string, runes int) string {
 
 // fit truncates a payload until its JSON fits maxPlain.
 func fit(p Payload) ([]byte, error) {
+	_, b, err := fitted(p)
+	return b, err
+}
+
+// fitted is fit with the payload it fitted.
+func fitted(p Payload) (Payload, []byte, error) {
 	p.Title, p.Body = cut(p.Title, maxTitle), cut(p.Body, maxBody)
 	if len(p.Agent) > maxAgent {
 		p.Agent = "" // (cannot happen with our own fields: agent.go keeps them small)
@@ -477,7 +518,7 @@ func fit(p Payload) ([]byte, error) {
 	for {
 		b, err := marshalPayload(p)
 		if err != nil || len(b) <= maxPlain {
-			return b, err
+			return p, b, err
 		}
 		switch n := utf8.RuneCountInString(p.Body); {
 		case n > 1:
@@ -487,7 +528,45 @@ func fit(p Payload) ([]byte, error) {
 		case utf8.RuneCountInString(p.Title) > 1:
 			p.Title = cut(p.Title, utf8.RuneCountInString(p.Title)*3/4)
 		default:
-			return b, nil // nothing left to cut (cannot happen with our own fields)
+			return p, b, nil // nothing left to cut (cannot happen with our own fields)
+		}
+	}
+}
+
+// fitRow is a payload fitted as before (fit) with the inbox row's fields
+// added in the room left up to maxSealed: the group's title goes first,
+// then the group, the badge, the level and the id.
+func fitRow(p Payload, r *rowRef) ([]byte, error) {
+	p.ID, p.Level, p.Group, p.Badge = "", "", nil, nil
+	p, b, err := fitted(p)
+	if err != nil || r == nil {
+		return b, err
+	}
+	p.ID, p.Level = r.id, r.level
+	if r.group != nil {
+		p.Group = &PayloadGroup{Key: r.group.Key, Title: cut(r.group.Title, 64)}
+	}
+	badge := r.badge
+	p.Badge = &badge
+	for step := 0; ; step++ {
+		out, err := marshalPayload(p)
+		if err != nil || len(out) <= maxSealed {
+			return out, err
+		}
+		switch step {
+		case 0:
+			if p.Group != nil {
+				p.Group.Title = ""
+			}
+		case 1:
+			p.Group = nil
+		case 2:
+			p.Badge = nil
+		case 3:
+			p.Level = ""
+		default:
+			p.ID = ""
+			return marshalPayload(p)
 		}
 	}
 }
@@ -514,16 +593,17 @@ func tileBase(tile string) string {
 }
 
 // AgentEvent is the ACP session hook (wired next to the /ws/events
-// publisher): a permission request, a question or a turn end becomes a push
-// to the session owner's devices. Requests wait out the grace period and
-// are dropped when answered within it. Never blocks.
+// publisher): a permission request, a question or a turn end becomes the
+// session owner's inbox row (D347) and a push to their devices. Requests
+// wait out the grace period and are dropped when answered within it; one
+// answered later resolves its row. Never blocks.
 func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 	s.activityEvent(user, session, ev)
 	switch ev.Type {
 	case agent.EvPermissionResolved, agent.EvElicitResolved:
-		// may release a held request (below)
+		// may release a held request, or resolve its row (below)
 	case agent.EvPermissionRequest, agent.EvElicitRequest, agent.EvTurnEnd:
-		if !s.Enabled() || !s.st.hasDevices(user) {
+		if s.o.Inbox == nil && (!s.Enabled() || !s.st.hasDevices(user)) {
 			return
 		}
 		if _, ok := s.account(user); !ok {
@@ -561,9 +641,9 @@ func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 			what = need.Text()
 		}
 		id := "agent:" + session + ":perm:" + rawID(d.PID)
-		s.hold(id, note{user: user, kind: KindAgentPermission, title: need.Heading() + " — " + base, body: what, link: link, collapse: id}, session)
+		s.hold(id, note{user: user, tile: tile, kind: KindAgentPermission, title: need.Heading() + " — " + base, body: what, link: link, collapse: id}, session, true)
 	case agent.EvPermissionResolved:
-		s.release("agent:" + session + ":perm:" + rawID(d.PID))
+		s.release(user, tile, "agent:"+session+":perm:"+rawID(d.PID))
 	case agent.EvElicitRequest:
 		need := acp.Need{Kind: acp.NeedQuestion}
 		msg := d.Message
@@ -571,9 +651,9 @@ func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 			msg = need.Text()
 		}
 		id := "agent:" + session + ":q:" + rawID(d.EID)
-		s.hold(id, note{user: user, kind: KindAgentQuestion, title: need.Heading() + " — " + base, body: msg, link: link, collapse: id}, session)
+		s.hold(id, note{user: user, tile: tile, kind: KindAgentQuestion, title: need.Heading() + " — " + base, body: msg, link: link, collapse: id}, session, true)
 	case agent.EvElicitResolved:
-		s.release("agent:" + session + ":q:" + rawID(d.EID))
+		s.release(user, tile, "agent:"+session+":q:"+rawID(d.EID))
 	case agent.EvTurnEnd:
 		title, body := "Agent finished — "+base, "The turn is done."
 		switch d.StopReason {
@@ -585,7 +665,65 @@ func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 		default:
 			title, body = "Agent stopped — "+base, "Stop reason: "+d.StopReason
 		}
-		s.agentPush(note{user: user, kind: KindAgentTurn, title: title, body: body, link: link, collapse: "agent:" + session + ":turn"}, session)
+		n := note{user: user, tile: tile, kind: KindAgentTurn, title: title, body: body, link: link, collapse: "agent:" + session + ":turn"}
+		watched := s.o.Watching != nil && s.o.Watching(user, session) // now, as it ends
+		if !s.later(func() { s.agentNote(n, session, false, watched) }) {
+			s.agentNote(n, session, false, watched)
+		}
+	}
+}
+
+// agentNote writes an agent session's note's row (sender xbin, the
+// session's group; a turn's end born read when its person was watching),
+// then pushes it within the agent budgets. n.tile names the session's tile
+// for the row only: a tile's mute never silenced its agent sessions.
+func (s *Service) agentNote(n note, session string, needs, watched bool) {
+	res, ref, _ := s.addRow(inbox.Note{User: n.user, Sender: inbox.SenderXbin, Tile: n.tile, Group: s.sessionGroup(session, n.tile),
+		Ref: n.collapse, Kind: n.kind, Title: n.title, Body: n.body, Link: n.link, Level: xbindLevel(n.kind), Needs: needs,
+		Read: watched, SourceTitle: "xbin"})
+	if !res.Push {
+		return
+	}
+	n.tile, n.row = "", ref
+	s.agentPush(n, session)
+}
+
+// later runs fn on the inbox worker (inboxWork): the agent sessions' rows
+// are written off the event pump, which must never wait on the disk, and
+// in the order of the calls — a request's row before the resolve of its
+// answer (callers that need the order call it under s.mu). false: no
+// inbox, so no worker; the caller runs fn itself.
+func (s *Service) later(fn func()) bool {
+	if s.work == nil {
+		return false
+	}
+	select {
+	case <-s.done:
+	case s.work <- fn:
+	default:
+		s.o.Log.Warn("inbox: the agent sessions' rows are behind; one is dropped (its push too)")
+	}
+	return true
+}
+
+// inboxWork runs what later queued, one at a time, until Close; what is
+// queued then is run before it returns.
+func (s *Service) inboxWork() {
+	defer close(s.workDone)
+	for {
+		select {
+		case fn := <-s.work:
+			fn()
+		case <-s.done:
+			for {
+				select {
+				case fn := <-s.work:
+					fn()
+				default:
+					return
+				}
+			}
+		}
 	}
 }
 
@@ -597,9 +735,14 @@ func rawID(r json.RawMessage) string {
 	return strings.Trim(string(r), `"`)
 }
 
-func (s *Service) hold(id string, n note, session string) {
+func (s *Service) hold(id string, n note, session string, needs bool) {
 	if s.o.Grace < 0 {
-		s.agentPush(n, session)
+		s.mu.Lock()
+		queued := s.later(func() { s.agentNote(n, session, needs, false) })
+		s.mu.Unlock()
+		if !queued {
+			s.agentNote(n, session, needs, false)
+		}
 		return
 	}
 	s.mu.Lock()
@@ -611,20 +754,29 @@ func (s *Service) hold(id string, n note, session string) {
 		s.mu.Lock()
 		_, still := s.held[id]
 		delete(s.held, id)
+		queued := still && s.later(func() { s.agentNote(n, session, needs, false) }) // under s.mu: before any resolve of it
 		s.mu.Unlock()
-		if still {
-			s.agentPush(n, session)
+		if still && !queued {
+			s.agentNote(n, session, needs, false)
 		}
 	})
 }
 
-func (s *Service) release(id string) {
+// release drops a request answered within its grace, or resolves the row
+// of one answered later (queued after the row's write: both under s.mu).
+func (s *Service) release(user, tile, id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if t := s.held[id]; t != nil {
 		t.Stop()
 		delete(s.held, id)
+		return
 	}
+	s.later(func() {
+		if _, err := s.o.Inbox.Resolve(user, inbox.SenderXbin, tile, []string{id}, inbox.Resolved); err != nil {
+			s.o.Log.Warn("inbox: an answered request's row", "ref", id, "err", err)
+		}
+	})
 }
 
 // agentPush applies the session and per-user agent limits (a limited agent

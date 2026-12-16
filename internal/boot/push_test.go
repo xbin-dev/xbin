@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -147,6 +148,11 @@ func TestPushInProcess(t *testing.T) {
 	if err := json.Unmarshal(pt, &p); err != nil {
 		t.Fatal(err)
 	}
+	// the notification's inbox row rides it (D347), after today's fields
+	if !strings.HasPrefix(p.ID, "n_") || p.Level != "normal" || p.Badge == nil || *p.Badge != 1 {
+		t.Fatalf("the row's fields: %+v", p)
+	}
+	p.ID, p.Level, p.Badge = "", "", nil
 	if p != (push.Payload{V: 1, WS: wsID, Kind: push.KindTile, Title: "Build green", Body: "all 12 passed", Link: "c/root/#runs/7"}) {
 		t.Fatalf("payload %+v", p)
 	}

@@ -266,7 +266,10 @@ func (f *fakeSessions) opened() []string {
 
 // --- the rest of xbind ----------------------------------------------------------
 
-type push struct{ user, title, body, link, collapse string }
+type push struct {
+	user, title, body, link, collapse string
+	n                                 Notice // the whole notice (its tile, job and needs: the inbox row's)
+}
 
 type world struct {
 	mu       sync.Mutex
@@ -323,10 +326,10 @@ func (w *world) env(ses Sessions) Env {
 			return w.xbinWhy
 		},
 		Sessions: ses,
-		Notify: func(user, title, body, link, collapse string) {
+		Notify: func(n Notice) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
-			w.pushes = append(w.pushes, push{user, title, body, link, collapse})
+			w.pushes = append(w.pushes, push{n.User, n.Title, n.Body, n.Link, n.Collapse, n})
 		},
 		Changed: func(e Event) {
 			w.mu.Lock()

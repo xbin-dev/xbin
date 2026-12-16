@@ -251,6 +251,7 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /frame-token":                 PartitionScoped, // the token names the person; the partition follows
 	"POST /path-tickets":               PartitionScoped,
 	"POST /notify":                     PartitionScoped,
+	"POST /notify/resolve":             PartitionScoped, // a person's partition resolves its person's rows only (D347)
 	"POST /term/sessions":              PartitionScoped,
 	"POST /term/sessions/{id}/restart": PartitionScoped,
 	"GET /prefs":                       PartitionScoped, // per person: refused to one naming none (partitionPersonKeyed)
@@ -665,6 +666,14 @@ var partitionClasses = map[string]PartitionClass{
 	"DELETE /devices/push/{deviceId}/activities/{session}": PartitionNeutral,
 	"GET /push/prefs":                                      PartitionNeutral,
 	"PUT /push/prefs":                                      PartitionNeutral,
+	"GET /notifications":                                   PartitionNeutral,
+	"GET /notifications/counts":                            PartitionNeutral,
+	"POST /notifications/read":                             PartitionNeutral,
+	"POST /notifications/dismiss":                          PartitionNeutral,
+	"POST /notifications/restore":                          PartitionNeutral,
+	"POST /notifications/{id}/read":                        PartitionNeutral,
+	"GET /notifications/prefs":                             PartitionNeutral,
+	"PUT /notifications/prefs":                             PartitionNeutral,
 	"POST /push/test":                                      PartitionNeutral,
 	"GET /term/sessions":                                   PartitionNeutral,
 	"PATCH /term/sessions/{id}":                            PartitionNeutral,
