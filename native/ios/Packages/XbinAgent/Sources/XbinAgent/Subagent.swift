@@ -129,11 +129,12 @@ extension AgentFrom {
     /// Who sent a message the person didn't type in this session, on its
     /// bubble (web/chat/blocks.js `fromWords`): their workspace agent (D334),
     /// xbin about a sub-agent of this session, or the session that started
-    /// this sub-agent (D345). nil: the person.
+    /// this sub-agent (D345), or their scheduled job (D346). nil: the person.
     public static func words(from: String, preset: String) -> String? {
         switch from {
         case "subagent": return "from a sub-agent of this session, sent by xbin"
         case "parent": return "from the session that started this sub-agent"
+        case "schedule": return "sent by your scheduled job" // a scheduled job's run (D346)
         case "agent": return words(preset: preset)
         default: return nil
         }

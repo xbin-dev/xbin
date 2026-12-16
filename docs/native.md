@@ -517,7 +517,7 @@ diagnostic (§Checking it) — the render goes on.
 | `menu` (rev 2) | a pull-down; its buttons fire, a menu inside it is a submenu | `label`, `icon` *icon* | — | `button`, `divider`, `menu` (rev 2+) |
 
 - `button` `copy`: copied natively on tap (no round trip).
-- `button` `copyFormat`: `markdown`: `copy` is Markdown, put on the pasteboard as rich text (HTML: headings, lists with their numbers, tables, links) beside its plain text; `text` (the default): as it is.
+- `button` `copyFormat`: `markdown`: `copy` is a message's Markdown source, put on the pasteboard as it is, as plain text only, so a paste anywhere is the markdown (a message's Copy as Markdown; the app also draws a message's one copy action as a button by it, "Copied" after a tap); until 2026-12-16 it was put as rich text (HTML) beside its plain text; `text` (the default): as it is.
 - `field` `submit`: the return-key label (go, send, done, search, next).
 <!-- /generated:prims-control -->
 
@@ -543,7 +543,13 @@ given.)
   app loads like an `image` (tap: a full-screen preview), anything else
   as a chip with its name; `queued` marks a message not yet sent. An
   `actions` child folds behind a ⋯ under the message (and its context
-  menu on the web preview), however many buttons it holds.
+  menu on the web preview), however many buttons it holds — except its
+  copy: the first `button` with a `copy` (a message's Copy as Markdown) is
+  drawn as a button of its own beside the ⋯, says "Copied" for a moment
+  after a tap, is an action of the message for VoiceOver, and stays in
+  the ⋯ as well. With `copyFormat: "markdown"` it copies the text as it
+  is, as plain text only (the app before 2026-12-16 put rich text beside
+  it).
 - **`thinking`** reads "Thinking…" while `live`, without a glyph or
   motion, and folds to "Thought for Ns" (`seconds`). **`toolcard`**: `state` is `writing`·`running`·`ok`·`error`·`canceled`;
   its children (the call's code, output, a diff, a nested `transcript` for a

@@ -59,9 +59,12 @@ struct TranscriptNodeView: View {
     }
 }
 
-/// `message`: `tap`, `link {href}`, and its `actions` folded behind a ⋯
-/// under the bubble (however many there are: a line of buttons overflows
-/// a narrow bubble).
+/// `message`: `tap`, `link {href}`, and its `actions` under the bubble: a
+/// copy action (a `button` with `copy`, a message's Copy as Markdown) drawn
+/// as a direct button with its "Copied" feedback, the rest folded behind a
+/// ⋯ (however many there are: a line of buttons overflows a narrow bubble),
+/// which lists the copy too. VoiceOver has the copy as an action of the
+/// message.
 struct MessageNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
@@ -71,11 +74,41 @@ struct MessageNodeView: View {
         let context = cx
         let n = node
         let buttons = node.children.first { $0.type == "actions" }?.children.filter { $0.type == "button" } ?? []
+        let copyAt = CopyWords.copyAction(buttons) { $0.props.string("copy") }
+        let copyNode = copyAt.map { buttons[$0] }
+        let copyIt: @MainActor (XbinNode) -> Void = { b in
+            let t = b.props.string("copy") ?? ""
+            if b.props.string("copyFormat") == "markdown" { context?.services.copyMarkdown(t) } else { context?.services.copy(t) }
+        }
+        let rest = buttons.enumerated().filter { $0.offset != copyAt }.map(\.element)
         MessageView(message: ChatMessage(id: node.key, props: node.props),
                     onLink: { url in context?.link(url, in: n) }, onTap: cx?.action(node, "tap")) {
-            if !buttons.isEmpty {
-                ActionsMenu(buttons: buttons, cx: context, confirm: confirm, label: "Message actions", compact: true)
+            if copyNode != nil || !rest.isEmpty {
+                HStack(spacing: 2) {
+                    if let c = copyNode {
+                        CopyMarkdownButton(label: c.props.nonEmpty("label") ?? CopyWords.label,
+                                           text: { c.props.string("copy") ?? "" }, copy: { _ in copyIt(c) })
+                    }
+                    if !rest.isEmpty {
+                        ActionsMenu(buttons: buttons, cx: context, confirm: confirm, label: "Message actions", compact: true)
+                    }
+                }
             }
+        }
+        .modifier(CopyAction(label: copyNode.map { $0.props.nonEmpty("label") ?? CopyWords.label }, copy: { if let c = copyNode { copyIt(c) } }))
+    }
+}
+
+/// The message's copy as a VoiceOver action of the message (nil: none).
+private struct CopyAction: ViewModifier {
+    let label: String?
+    let copy: @MainActor () -> Void
+
+    func body(content: Content) -> some View {
+        if let label {
+            content.accessibilityAction(named: Text(verbatim: label)) { copy() }
+        } else {
+            content
         }
     }
 }

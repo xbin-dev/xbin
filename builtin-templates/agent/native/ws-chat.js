@@ -30,7 +30,7 @@
 // sentences and folds the summary the agent works from ("Show the summary").
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ui, ctx, fail } from './ui.js';
-import { isOpen, setOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl } from './blocks.js';
+import { isOpen, setOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl, copyTpl } from './blocks.js';
 import { winOf, more, anchors, scrolled, edge, pillOf, jump } from './win.js';
 import { W, aboutOf, aboutLabel, agentCard, requestCard, briefCard, refusalCard, possessive, compactedLine, summarisedLine, compactedFrom, failureLines, updateMarks, updateMark } from '../ws/words.js';
 import { UPDATES } from '../ws/place.js';
@@ -331,7 +331,7 @@ function plainTpl(b, past = false) {
       // its "About …" chip, from what the backend resolved, rides above the words
       const about = aboutOf(contextOf(b));
       return html`<message role="user" text=${text} sender=${about ? aboutLabel(about) : nothing} muted=${muted(past)}>
-        <actions>${text ? html`<button icon="copy" copy=${text}>Copy</button>` : nothing}</actions></message>`;
+        <actions>${text ? copyTpl(text) : nothing}</actions></message>`;
     }
     case 'think': return thinkTpl(b, o);
     case 'assistant': return assistantTpl(b, o);

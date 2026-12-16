@@ -155,6 +155,14 @@ test('a conversation: the transcript from the model\'s blocks, a subagent inside
   assert.equal(think.p.open, false, 'finished thinking is folded');
   assert.equal(find(tr, { t: 'message', p: { role: 'assistant' } }).p.markdown, true);
   assert.ok(find(tr, { t: 'message', p: { role: 'assistant' } }).p.tokens, 'the runtime lexes its markdown');
+  // a message's Copy as Markdown (2026-12-16): the person's and the agent's, the source as plain text (copyFormat markdown)
+  for (const role of ['user', 'assistant']) {
+    const msg = find(tr, { t: 'message', p: { role } });
+    const copy = find(msg, { t: 'button', p: { label: 'Copy as Markdown' } });
+    assert.ok(copy, `the ${role}'s message has its Copy as Markdown`);
+    assert.equal(copy.p.copy, msg.p.text, 'its source, as written');
+    assert.equal(copy.p.copyFormat, 'markdown');
+  }
   const cards = all(tr, { t: 'toolcard' }).filter((c) => c.p.family !== 'notice');
   assert.deepEqual(cards.map((c) => c.p.title).slice(0, 3), ['Look up open invoices', 'Read notes.md', 'research']);
   const inv = cards[0];
@@ -253,6 +261,7 @@ test('streaming: deltas append to the answer being written', async () => {
   assert.ok(called(r, 'GET', /\/stream\?run=1&since=[^&]+&deltas=1$/).length, 'the stream asks for deltas');
   const m = find(r.snapshots.live, { t: 'message', p: { streaming: true } });
   assert.equal(m.p.text, 'Hello');
+  assert.equal(find(m, { t: 'button', p: { label: 'Copy as Markdown' } }).p.copy, 'Hello', 'an answer being written copies what has arrived');
   assert.equal(find(r.snapshots.live, { t: 'activity' }).p.text, 'Writing…');
 });
 

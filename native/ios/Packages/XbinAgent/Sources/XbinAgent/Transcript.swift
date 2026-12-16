@@ -274,7 +274,10 @@ public struct AgentTranscript: Sendable, Hashable {
     /// joined with a blank line (chat/copy.js `joinParts`) — never a
     /// thought, a call or a notice. One still being written: what has
     /// arrived. "" when no message has the id.
-    public func markdown(ofMessage id: String) -> String {
+    public func markdown(ofMessage id: String) -> String { Self.markdown(ofMessage: id, in: items) }
+
+    /// ``markdown(ofMessage:)`` over a list of items (a window's loaded ones).
+    public static func markdown(ofMessage id: String, in items: [TranscriptItem]) -> String {
         func find(_ list: [TranscriptItem]) -> ([TranscriptItem], Int)? {
             for (i, it) in list.enumerated() {
                 if it.id == id {

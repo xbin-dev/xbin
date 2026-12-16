@@ -15,7 +15,8 @@ enum ButtonPress {
         guard !p.bool("disabled"), !p.bool("busy") else { return }
         let go: @MainActor () -> Void = {
             if let text = p.string("copy") {
-                // rev 2: Markdown goes on the pasteboard as rich text too (#34)
+                // rev 2: a message's Markdown — its source as plain text only, since the owner's
+                // Copy as Markdown (2026-12-16; it was rich text, #34): a paste anywhere is the markdown
                 if p.string("copyFormat") == "markdown" { cx?.services.copyMarkdown(text) } else { cx?.services.copy(text) }
                 copied()
             }

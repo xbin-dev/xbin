@@ -20,8 +20,8 @@
  * major `v`. Rev 2 (D189) is the navigation revision: deep links, a split
  * that collapses to a stack, toolbar placement, leading/full swipes, nested
  * menus, refresh completion, search submit/scopes/suggestions, a full-screen
- * sheet, scroll anchors and edges; `button`'s rev 2 is `copyFormat` (Markdown
- * copied as rich text, #34). `canvas` rev 2 (D208) is the document reader:
+ * sheet, scroll anchors and edges; `button`'s rev 2 is `copyFormat` (a message's
+ * Markdown, #34: its source as plain text since 2026-12-16). `canvas` rev 2 (D208) is the document reader:
  * `fill`, `zoom` and `link`; `split` rev 3 (D208) is `halves`. D233 (the
  * workspace agent in the app): `card`, `connection`, and `request` and
  * `session` — two nodes a tile places by id and THE APP draws from xbind's own
@@ -224,7 +224,7 @@ const P = {
     props: { label: S, icon: tok('icon'), role: en('primary', 'secondary', 'destructive', 'plain'),
       disabled: B, busy: B, confirm: obj({ title: S, message: S, label: S, destructive: B }),
       copy: { ...S, doc: 'copied natively on tap (no round trip)' },
-      copyFormat: since(2, { ...en('text', 'markdown'), doc: '`markdown`: `copy` is Markdown, put on the pasteboard as rich text (HTML: headings, lists with their numbers, tables, links) beside its plain text; `text` (the default): as it is' }) },
+      copyFormat: since(2, { ...en('text', 'markdown'), doc: '`markdown`: `copy` is a message\'s Markdown source, put on the pasteboard as it is, as plain text only, so a paste anywhere is the markdown (a message\'s Copy as Markdown; the app also draws a message\'s one copy action as a button by it, "Copied" after a tap); until 2026-12-16 it was put as rich text (HTML) beside its plain text; `text` (the default): as it is' }) },
     events: { tap: {} }, children: NONE },
   toggle: { rev: 1, group: 'control', props: { label: S, value: B, disabled: B },
     events: { change: { payload: { value: 'bool' }, ...reports('value') } }, children: NONE },
