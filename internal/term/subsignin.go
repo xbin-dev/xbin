@@ -133,6 +133,9 @@ func subParentWhy(parent *Session) string {
 // harness prov, its person's switch on and choice what it is. user is the
 // parent's person (an account id).
 func (m *Manager) subSigninFacts(parent *Session, prov agent.Provider, on bool, choice string) subSigninIn {
+	if prov.ConnectorOnly || len(prov.Keys) == 0 { // a harness with no saved sign-in to carry (xbin Agent): the workspace's models
+		choice = SubUseConnector
+	}
 	in := subSigninIn{Harness: prov.Name, On: on, Choice: choice}
 	user, rel := parent.homeKey, m.tileOf(parent)
 	in.ConnectorWhy = m.subConnectorWhy(user, rel, prov, parent.Net)

@@ -50,6 +50,9 @@ func (s *Store) checkSubagents(a *Subagents) error {
 		}
 		switch v {
 		case SubUseSignin:
+			if prov, ok := s.lookup(id); ok && (prov.ConnectorOnly || len(prov.Keys) == 0) {
+				return fmt.Errorf("subagents.use.%s: %s runs on the workspace's models only — it has no sign-in of yours to use", id, prov.Name)
+			}
 		case SubUseConnector, "":
 			delete(a.Use, id) // the default (a harness this xbind doesn't run keeps a "signin" it was given: asked again when it does)
 		default:

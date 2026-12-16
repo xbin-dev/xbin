@@ -8,6 +8,8 @@ import (
 	"github.com/xbin-dev/xbin/internal/agenttools"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/signins"
+	"github.com/xbin-dev/xbin/internal/xbinagent"
+	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
 
 // subSigninRig is a sign-in rig (a development workspace that keeps
@@ -19,6 +21,7 @@ func subSigninRig(t *testing.T) (*subRig, *fakeSignins) {
 	r, f, _ := signinRig(t, "--require-login")
 	f.put("alice", "fake", "Personal", "CLAUDE_CODE_OAUTH_TOKEN", signins.KindSetupToken, fakeSavedToken)
 	r.m.LLM = newFakeLLM()
+	r.m.Env = func() []string { return []string{"XBIN_URL=http://127.0.0.1:1"} } // (as llmRig: where the connector is)
 	r.m.Tokens = &subTokens{}
 	s := &subRig{agentRig: r, llm: r.m.LLM.(*fakeLLM), allowed: true,
 		prefs: SubPrefs{On: true, Harness: "fake", Use: map[string]string{"fake": SubUseSignin}}}
@@ -27,18 +30,25 @@ func subSigninRig(t *testing.T) (*subRig, *fakeSignins) {
 		reg.MustRegister(tool)
 	}
 	r.m.AgentTools = reg
-	was := subParentProvider
-	subParentProvider = "fake"
-	t.Cleanup(func() { subParentProvider = was })
+	r.m.XbinProgram = xbinagent.New(xbinagent.Options{StandIn: []string{fakeBin}}) // xbin Agent's program: the scripted agent (signed in or not)
 	return s, f
 }
 
-// alicesParent opens alice's own session (her browser's) and waits for it.
-func (s *subRig) alicesParent(t *testing.T) string {
+// openXbin opens a session of xbin Agent's for p and waits for it.
+func (s *subRig) openXbin(t *testing.T, p auth.Principal, a AgentOpen) string {
 	t.Helper()
-	info := s.openLLM(t, termAdmin("alice"), AgentOpen{})
+	a.Cwd, a.Provider = "apps/x", sdkacp.XbinAgentID
+	info, code, err := s.m.OpenAgentWith(p, a)
+	if err != nil || code != 200 {
+		t.Fatalf("open: %d %v", code, err)
+	}
 	s.idle(t, info.ID)
 	return info.ID
+}
+
+// alicesParent opens alice's own session of xbin Agent (her browser's).
+func (s *subRig) alicesParent(t *testing.T) string {
+	return s.openXbin(t, termAdmin("alice"), AgentOpen{})
 }
 
 // A parent alice opened herself, on her own tile, with "my sign-in" chosen:
@@ -85,21 +95,26 @@ func TestSubagentCarriesSignin(t *testing.T) {
 // admin viewing as her: the child runs on the workspace's models, never on
 // her sign-in, and says why without naming it.
 func TestSubagentNoSigninFromAgentOrViewAs(t *testing.T) {
+	alice := termAdmin("alice")
 	for _, c := range []struct {
 		name string
-		mark func(s *Session)
+		p    auth.Principal
+		a    AgentOpen
 	}{
-		{"her workspace agent started it", func(s *Session) { s.origin = "xbin/wsagent" }},
-		{"an admin viewing as her opened it", func(s *Session) {
-			s.target.opener = auth.Principal{UserID: "alice", Via: "session", User: termAdmin("alice").User, Impersonator: "root"}
-		}},
-		{"it was started with nobody's own act", func(s *Session) { s.target.opener.Via = "schedule" }},
+		{"her workspace agent started it", alice, AgentOpen{origin: "xbin/wsagent"}}, // (as its restart by her carries it over)
+		{"an admin viewing as her opened it", auth.Principal{UserID: "alice", Via: "session", User: alice.User, Impersonator: "root"}, AgentOpen{}},
+		{"it was started with nobody's own act", auth.Principal{UserID: "alice", Via: "schedule", User: alice.User}, AgentOpen{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s, f := subSigninRig(t)
-			p := s.alicesParent(t)
-			ps, _, _ := s.m.agentOf(p)
-			c.mark(ps)
+			if c.p.ViewAs() { // view-as opens no session at all: no parent of hers comes of it (subParentWhy refuses one anyway)
+				c.a.Cwd, c.a.Provider = "apps/x", sdkacp.XbinAgentID
+				if _, code, err := s.m.OpenAgentWith(c.p, c.a); code != 403 || err == nil {
+					t.Fatalf("view-as opened a session: %d %v", code, err)
+				}
+				return
+			}
+			p := s.openXbin(t, c.p, c.a)
 			before := len(f.used())
 			text := s.tool(t, p, "agent_spawn", map[string]any{"task": "whoami", "wait_seconds": 20})
 			id := childID(t, text)

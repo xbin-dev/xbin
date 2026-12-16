@@ -12,7 +12,7 @@ package term
 // (server/agentapi.go driveOther). Nothing here goes through a token: the
 // tools are daemon-internal, as the session the frame arrived on.
 //
-// Who may start one: a session of xbin Agent's provider (subParentProvider)
+// Who may start one: a session of xbin Agent's provider (acp.XbinAgentID)
 // that is no sub-agent itself, holds the tile API (a child opens as that
 // session's own `bx agent run` would: its terminal token is the opener,
 // the session its ceiling — sessiontoken.go), whose workspace allows
@@ -39,15 +39,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/xbin-dev/xbin/internal/agent"
+	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
 
-// XbinProvider is xbin Agent's provider id (D342): the coding agent whose
-// sessions may start sub-agents.
-const XbinProvider = "xbin"
-
 // subParentProvider is the provider whose sessions are offered the
-// sub-agent tools — xbin Agent's; a test puts the scripted agent there.
-var subParentProvider = XbinProvider
+// sub-agent tools: xbin Agent's (D342).
+const subParentProvider = sdkacp.XbinAgentID
 
 // The limits on one parent's sub-agents.
 const (

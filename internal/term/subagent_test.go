@@ -14,10 +14,12 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/users"
 	"github.com/xbin-dev/xbin/internal/util"
+	"github.com/xbin-dev/xbin/internal/xbinagent"
+	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
 
-// Sub-agents end to end (D345): the scripted agent stands in for xbin
-// Agent as the parent (subParentProvider), its MCP client calls the door's
+// Sub-agents end to end (D345): the parent is an xbin Agent session whose
+// program is the scripted agent (xbinagent's stand-in), its MCP client calls the door's
 // tools (bx __agent-mcp → the real agent host → the daemon → the
 // registry), and scripted children run as sessions of their own, opened
 // by the parent's own terminal token. The workspace's connector is a fake
@@ -81,9 +83,7 @@ func newSubRig(t *testing.T) *subRig {
 		reg.MustRegister(tool)
 	}
 	r.m.AgentTools = reg
-	was := subParentProvider
-	subParentProvider = "fake"
-	t.Cleanup(func() { subParentProvider = was })
+	r.m.XbinProgram = xbinagent.New(xbinagent.Options{StandIn: []string{fakeBin}}) // xbin Agent's program: the scripted agent
 	return s
 }
 
@@ -94,11 +94,11 @@ func (s *subRig) switches() SubSwitches {
 	}
 }
 
-// parent opens a parent session (the root token's, as the rig's do) and
-// waits for it to be idle.
+// parent opens a parent session — xbin Agent, the root token's, as the
+// rig's are — and waits for it to be idle.
 func (s *subRig) parent(t *testing.T) string {
 	t.Helper()
-	info, code, err := s.m.OpenAgent(auth.Principal{Owner: true}, "apps/x", "", "fake", "", "", "", nil)
+	info, code, err := s.m.OpenAgent(auth.Principal{Owner: true}, "apps/x", "", sdkacp.XbinAgentID, "", "", "", nil)
 	if err != nil || code != 200 {
 		t.Fatalf("open: %d %v", code, err)
 	}
@@ -556,7 +556,7 @@ func TestSubagentRestartHistory(t *testing.T) {
 }
 
 // Who is offered the tools, and whose sessions they reach: only a session
-// of xbin Agent (here the scripted agent), with the tile API, no parent,
+// of xbin Agent, with the tile API, no parent,
 // the workspace's policy and the person's switch on; and only the
 // caller's own children — never another parent's child, the person's
 // other session, or another person's session.
@@ -570,14 +570,15 @@ func TestSubagentToolsAuthz(t *testing.T) {
 		}
 		return string(out)
 	}
-	base := agenttools.Session{ID: "x", Tile: "apps/x", Person: "owner", Provider: "fake", API: true}
+	base := agenttools.Session{ID: "x", Tile: "apps/x", Person: "owner", Provider: sdkacp.XbinAgentID, API: true}
 	if got := names(base); !strings.Contains(got, `"agent_spawn"`) || !strings.Contains(got, `"agent_cancel"`) {
 		t.Fatalf("xbin Agent's session: %s", got)
 	}
 	for name, sess := range map[string]agenttools.Session{
 		"another provider": {ID: "x", Tile: "apps/x", Person: "owner", Provider: "claude", API: true},
-		"a child":          {ID: "x", Tile: "apps/x", Person: "owner", Provider: "fake", API: true, Parent: "p"},
-		"no tile API":      {ID: "x", Tile: "apps/x", Person: "owner", Provider: "fake"},
+		"the scripted one": {ID: "x", Tile: "apps/x", Person: "owner", Provider: "fake", API: true},
+		"a child":          {ID: "x", Tile: "apps/x", Person: "owner", Provider: sdkacp.XbinAgentID, API: true, Parent: "p"},
+		"no tile API":      {ID: "x", Tile: "apps/x", Person: "owner", Provider: sdkacp.XbinAgentID},
 	} {
 		if got := names(sess); strings.Contains(got, "agent_") {
 			t.Fatalf("%s is offered the tools: %s", name, got)
