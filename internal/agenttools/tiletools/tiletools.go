@@ -191,7 +191,9 @@ func (t *tools) call(ctx context.Context, p auth.Principal, method, path string,
 	if err != nil {
 		return reply{status: http.StatusInternalServerError, body: []byte(`{"error":"the tool built a bad request"}`)}
 	}
-	req.RemoteAddr = "127.0.0.1:0" // xbind itself, on the session's behalf
+	// no client address: one that is nobody's (TEST-NET-1), so nothing keyed
+	// on a client's address — a loopback's trust, a warm IP — applies
+	req.RemoteAddr = "192.0.2.0:0"
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
