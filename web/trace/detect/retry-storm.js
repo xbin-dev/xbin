@@ -52,7 +52,7 @@ export const retryStorm = {
       const retries = st.filter((e) => e.kind === 'retry').length, holds = st.length - retries;
       const words = [holds ? count(holds, 'hold') : '', retries ? count(retries, 'retry', 'retries') : ''].filter(Boolean).join(' and ');
       emit({
-        key: `storm-${st[0].seq}`, severity: heldMs >= t.badHeldMs ? 'bad' : 'warn',
+        key: `storm-${st[0].seq}`, severity: heldMs >= t.badHeldMs || list.some((c) => held(c) >= t.badHeldMs) ? 'bad' : 'warn',
         title: `${words[0].toUpperCase()}${words.slice(1)} in ${dur(Math.max(1000, t1 - t0))}`,
         text: `${words} came within ${dur(Math.max(1000, t1 - t0))}${heldMs ? `, held ${dur(heldMs)} in all` : ''}${list.length ? `, around ${list.length === 1 ? `call ${list[0]}` : `calls ${list.join(', ')}`}` : ''}: ${st.map((e) => e.reason).filter(Boolean)[0] || 'the provider refused and the call was made again'}.`,
         refs: [...list.map((c) => `call:${c}`), ...st.map((e) => `step:${e.seq}`)],
