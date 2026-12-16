@@ -37,6 +37,8 @@ func cmdExtra(cmd string, args []string) error {
 		return cmdAgent(args)
 	case "__agent-host":
 		return cmdAgentHost()
+	case "__agent-mcp":
+		return cmdAgentMCP(args) // agentmcp.go
 	case "__vm-host":
 		return cmdVMHost(args)
 	case "__sbx-agent":

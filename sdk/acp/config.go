@@ -63,6 +63,10 @@ type Config struct {
 	// through authenticate is handed over, and a refusal is reported. nil:
 	// it signs in from its $HOME, as ever.
 	Credential *Credential
+	// MCPServers go to the agent with session/new and session/load (xbind:
+	// the one stdio server of its own tools, D343). nil: none — the empty
+	// list every session has always sent.
+	MCPServers []MCPServer
 }
 
 // Process is a spawned agent as the client sees it: its stdio and a way to
@@ -121,6 +125,12 @@ type ClientOptions struct {
 	// extension such as xbind's _xbin/log from its in-sandbox host — and
 	// reports whether it handled it. Runs on the read loop.
 	OnExt func(cfg Config, m *Message) bool
+	// OnExtRequest sees a request the client does not handle itself — an
+	// extension such as xbind's _xbin/mcp, a call its in-sandbox host
+	// relays — and reports whether it takes it. It runs on the read loop
+	// and must not block: it answers through reply, once, now or later
+	// from any goroutine. Not taken (or nil): method not found, as ever.
+	OnExtRequest func(cfg Config, m *Message, reply func(result any, rerr *Error)) bool
 	// InlineBudget is how many bytes of images one prompt sends inline (as
 	// image blocks the model sees); an image past it is a file only. 0 =
 	// MaxInlineImagesBytes; negative = none inline.

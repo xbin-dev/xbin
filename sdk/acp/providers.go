@@ -22,6 +22,12 @@ type Provider struct {
 	Modes       []Mode            `json:"modes"`
 	DefaultMode string            `json:"defaultMode"` // "" = whatever the agent reports current
 	Env         map[string]string `json:"-"`           // extra env the adapter wants (mode hints)
+	// MCPEnv is what the CLI needs in its environment to start the MCP
+	// servers a session names (Config.MCPServers): an embedder that passes
+	// some adds it. Gemini CLI starts none in a folder it doesn't trust
+	// (0.73.0: its MCP client manager returns before connecting, and says
+	// nothing), and xbind's sandbox already bounds the folder (D343).
+	MCPEnv map[string]string `json:"-"`
 	// SessionMeta rides session/new and session/load as _meta: per-adapter
 	// knobs the protocol has no field for (claude: the thinking display).
 	SessionMeta map[string]any `json:"-"`
@@ -256,7 +262,8 @@ var catalog = []Provider{
 		LoginCmd: "NO_BROWSER=true gemini", Bins: []string{"gemini"}, AutoMode: "autoEdit",
 		Keys:        []Key{{Env: "GEMINI_API_KEY", Label: "Gemini API key", Kind: "api-key"}},
 		LoginFiles:  []string{`$HOME/.gemini/oauth_creds.json`},
-		ApproveMode: "default", PlanMode: "plan", Reach: geminiReach},
+		ApproveMode: "default", PlanMode: "plan", Reach: geminiReach,
+		MCPEnv: map[string]string{"GEMINI_CLI_TRUST_WORKSPACE": "true"}},
 	{ID: "opencode", Name: "OpenCode", Driver: "acp", Argv: []string{"opencode", "acp"}, Login: "opencode auth login",
 		LoginCmd: "opencode auth login", Bins: []string{"opencode"},
 		// opencode 1.x's login file; 2.5.1 imports it once and keeps a
