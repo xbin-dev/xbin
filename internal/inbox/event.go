@@ -49,7 +49,7 @@ func (e Event) VisibleTo(p auth.Principal) bool {
 // view of someone (view-as, a preview) or a person's workspace agent.
 func PersonOf(p auth.Principal) (string, bool) {
 	switch {
-	case p.Component != "", p.Impersonator != "", p.Agent != "":
+	case p.Component != "", p.ViewAs(), p.Preview(), p.Agent != "":
 		return "", false
 	case p.UserID != "":
 		return p.UserID, true

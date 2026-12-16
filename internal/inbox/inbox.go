@@ -38,6 +38,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -256,8 +257,13 @@ type Options struct {
 
 // Store is the inbox. A nil *Store is a workspace without one.
 type Store struct {
-	o  Options
-	db *bolt.DB
+	o Options
+
+	// the file, opened at Open when it exists and created by the first
+	// write when it doesn't (openDB); nil until then and after Close
+	dbmu   sync.Mutex
+	dbp    atomic.Pointer[bolt.DB]
+	closed bool
 
 	bud *budgets
 
@@ -287,7 +293,10 @@ var (
 
 const schema = "1"
 
-// Open opens (creating) the store under o.Dir.
+// Open opens the store under o.Dir. An existing file is opened at once and
+// nothing is written to it (a boot changes nothing on disk); a missing one
+// is created by the first write — a workspace nobody was notified in, or
+// whose people never touched their inbox, keeps no file.
 func Open(o Options) (*Store, error) {
 	if o.Now == nil {
 		o.Now = time.Now
@@ -304,40 +313,111 @@ func Open(o Options) (*Store, error) {
 	if o.StandsEvery == 0 {
 		o.StandsEvery = 30 * time.Second
 	}
-	if err := os.MkdirAll(o.Dir, 0o700); err != nil {
+	s := &Store{o: o, bud: newBudgets(o.Budgets, o.Now), checked: map[string]time.Time{}}
+	if _, err := s.openDB(false); err != nil {
 		return nil, err
 	}
-	db, err := bolt.Open(filepath.Join(o.Dir, "inbox.db"), 0o600, &bolt.Options{Timeout: 5 * time.Second})
+	return s, nil
+}
+
+func (s *Store) path() string { return filepath.Join(s.o.Dir, "inbox.db") }
+
+// openDB is the file: nil (and no error) when it doesn't exist and create
+// is false. A file of a schema this xbind doesn't read is refused, never
+// written.
+func (s *Store) openDB(create bool) (*bolt.DB, error) {
+	if db := s.dbp.Load(); db != nil {
+		return db, nil
+	}
+	s.dbmu.Lock()
+	defer s.dbmu.Unlock()
+	if db := s.dbp.Load(); db != nil {
+		return db, nil
+	}
+	if s.closed {
+		return nil, ErrOff
+	}
+	if _, err := os.Stat(s.path()); errors.Is(err, fs.ErrNotExist) {
+		if !create {
+			return nil, nil
+		}
+		if err := os.MkdirAll(s.o.Dir, 0o700); err != nil {
+			return nil, err
+		}
+	} else if err != nil {
+		return nil, err
+	}
+	db, err := bolt.Open(s.path(), 0o600, &bolt.Options{Timeout: 5 * time.Second})
 	if err != nil {
 		return nil, err
 	}
-	err = db.Update(func(tx *bolt.Tx) error {
-		m, err := tx.CreateBucketIfNotExists(bMeta)
-		if err != nil {
-			return err
+	ready := false
+	err = db.View(func(tx *bolt.Tx) error {
+		m := tx.Bucket(bMeta)
+		if m == nil {
+			return nil
 		}
 		if v := m.Get(kSchema); v != nil && string(v) != schema {
 			return fmt.Errorf("inbox: the store is of schema %q, this xbind reads %q", v, schema)
 		}
-		if err := m.Put(kSchema, []byte(schema)); err != nil {
-			return err
-		}
-		_, err = tx.CreateBucketIfNotExists(bRefUsers)
-		return err
+		ready = m.Get(kSchema) != nil && tx.Bucket(bRefUsers) != nil
+		return nil
 	})
+	if err == nil && !ready { // a new file: its schema and top buckets, once
+		err = db.Update(func(tx *bolt.Tx) error {
+			m, err := tx.CreateBucketIfNotExists(bMeta)
+			if err != nil {
+				return err
+			}
+			if err := m.Put(kSchema, []byte(schema)); err != nil {
+				return err
+			}
+			_, err = tx.CreateBucketIfNotExists(bRefUsers)
+			return err
+		})
+	}
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
-	return &Store{o: o, db: db, bud: newBudgets(o.Budgets, o.Now), checked: map[string]time.Time{}}, nil
+	s.dbp.Store(db)
+	return db, nil
 }
 
-// Close closes the file.
+// viewDB runs fn in a read transaction; with no file yet, fn(nil): nobody
+// has rows.
+func (s *Store) viewDB(fn func(tx *bolt.Tx) error) error {
+	db, err := s.openDB(false)
+	if err != nil {
+		return err
+	}
+	if db == nil {
+		return fn(nil)
+	}
+	return db.View(fn)
+}
+
+// updateDB runs fn in a write transaction, the file created if need be.
+func (s *Store) updateDB(fn func(tx *bolt.Tx) error) error {
+	db, err := s.openDB(true)
+	if err != nil {
+		return err
+	}
+	return db.Update(fn)
+}
+
+// Close closes the file; the store answers ErrOff after.
 func (s *Store) Close() error {
 	if s == nil {
 		return nil
 	}
-	return s.db.Close()
+	s.dbmu.Lock()
+	defer s.dbmu.Unlock()
+	s.closed = true
+	if db := s.dbp.Swap(nil); db != nil {
+		return db.Close()
+	}
+	return nil
 }
 
 // ErrOff is a nil store's answer where one is needed.

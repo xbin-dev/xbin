@@ -1,0 +1,103 @@
+# Notifications: the inbox xbind keeps for each person (D347)
+
+> Status: live — phase 1 (xbind) built on `nx/inbox`; phases 2–5 to come.
+> The design choices below are the study's recommendations; the owner has
+> not confirmed them, and each is one place to change.
+
+The owner (2026-12-16): "can we add a (persistent, dismissable)
+notifications system in the webapp beyond the short popups? Mobile
+notifications - should navigate to the notification source … and dismiss
+the notification (so it doesn't appear duplicate in the web, generally open
+in one place should dismiss others, with option to see history in web)" and
+"Can agents set urgency/persistence level?"
+
+The contract is [docs/protocol/notifications.md](../docs/protocol/notifications.md);
+the builder's side is docs/sdk.md §Notifying a person; compatibility is
+docs/compat.md §The notification inbox.
+
+## D347 — every notification is a row of its person's
+
+- **The model.** One row per person per notification, owned by xbind:
+  `{id, sender: tile|xbin|wsagent, source, tile, group {key, title}, ref,
+  kind, title, body, link, level, asked, limited, why, needs, expires,
+  state, at, via, created, updated, count, seq}`. A send with the same
+  `(sender, tile, ref)` takes the row over (collapse: count + 1, unread
+  again, out of history too). States: unread → read → dismissed; resolved
+  (its source); expired (its sender's expires). Shared by every device.
+- **Levels.** quiet (inbox only, never pushed, not counted), normal (every
+  sender that exists today), important (counted, first; pushed like normal
+  until the iOS phase draws it time-sensitive). No critical level (Apple's
+  entitlement is for health and safety). One place: `inbox.ParseLevel`,
+  and `push.xbindLevel` for xbind's own senders.
+- **Every sender writes its row** before its push, whether push is on or
+  not: a tile's POST /notify (the agent template's needs, digests, failures
+  included), agent sessions' requests and questions (after their 3 s grace,
+  `needs`, resolved when answered or when the session closes) and turn
+  ends (born read while one of the person's clients follows the session's
+  events — the only "watching" xbind can see), scheduled jobs (group
+  `agent-jobs/<job>`), partition, account and import notices (caps don't
+  apply, as mutes didn't), the workspace agent's requests and change sets
+  (resolved where the in-memory take-back was; their expiry is the
+  thing's) and its holder's question and report (xbind's words).
+- **What reaches phones does not change in phase 1**: same pushes, same
+  budgets, the payload's existing fields byte for byte; the payload gains
+  `id`, `level`, `group`, `badge` after them. A row the sender asked quiet,
+  or one from a source the person capped quiet or off (a muted tile, as
+  before), isn't pushed.
+- **A muted tile is a tile capped quiet**: kept in the inbox, never pushed
+  (it was dropped). Caps per source: all, normal, quiet, off. The inbox's
+  caps and push.json's `mutedTiles` are kept in step both ways (a cap
+  written here is written there for a downgrade; a mute an older xbind
+  wrote is taken over at the person's next touch).
+- **Budgets on rows** (xbind's, on top of each sender's): per source and
+  person quiet 120/h, normal 30/h burst 10, important 6/h and 20/day; per
+  person important 40/day. Over a budget nothing is lost: the row goes a
+  level lower, limited, with a `why` naming the numbers; past the quiet
+  budget the hour's rows collapse into one "N more". Three important
+  refusals in a day hold the source to normal for 24 h. A sender is told
+  only what its own budget and the person's cap for it made of its row.
+  One place: `inbox.DefaultBudgets`.
+- **Lifetime.** Read rows go to history after 7 days (waiting rows stay);
+  history kept 30 days, at most 2,000; at most 300 live. One place:
+  `inbox.DefaultLimits`.
+- **Storage**: one bbolt file, `data/inbox/inbox.db` — the engine partition
+  mail already uses for bounded per-person boxes of small items; rows change
+  one at a time while a person holds up to 2,300, which per-person JSON
+  files (delegation, agentprefs) would rewrite whole on every send and
+  read mark. Created by the first write; opened without a write at boot;
+  nothing walks the workspace or every person — a person's rows are pruned
+  and expired when that person is touched. xbind's own waiting rows whose
+  thing no longer waits (a restart, a lost event) are resolved at the
+  person's next read (`Options.Stands`).
+- **Who reads**: the person alone, in their own session (or the root token,
+  its own); never a tile's credential, view-as, a preview, the person's
+  workspace agent; no admin route. The `notifications` event reaches the
+  person's own sockets alone.
+
+**Rejected:** per-person JSON files (above); dropping over-budget
+notifications; changing pushes in phase 1; an admin pass into someone's
+inbox; rows for the workspace agent's over-budget summary push (each thing
+has its own row); rows for requests answered within their grace; deciding
+"watching" for the web's Agent tab on the server (it can't know which
+session a tab shows: the page marks its session's rows read itself); fixing
+the general broadcast of tile events here (a wider decision: the list is in
+the phase-1 report).
+
+## Phases
+
+| Phase | What |
+|---|---|
+| P1 xbind (D347, built) | `internal/inbox`, every sender's row, `/notify` fields, `/notify/resolve`, the person's routes, prefs and caps, budgets, the event, the payload's fields, `inbox/1`, the SDK, the docs |
+| P2 web | the shell's inbox chip and panel, history, filters, settings (sources, quiet hours) — built from the protocol page alone |
+| P3 agent template | `notify_user` with levels and budgets; levels on its automatic pushes; resolve on read; the `xbin_call` side door to `/notify` closed |
+| P4 iOS | the payload's fields drawn (interruption level, thread, badge), tap → read, the sweep, the inbox section and history, settings, `agent-jobs/<id>` deep link |
+| P5 tile agents and jobs | the door's `notify_user`, a job's notify setting |
+
+## Open with the owner
+
+Three levels and no critical; muted → quiet; the budget numbers; 7 / 30
+days, 300 / 2,000 rows; a muted tile's rows counting against its 120/h call
+limit (they cost nothing before); xbind's rows about a tile capped as
+`xbin`, not by the tile; important pushed like normal until P4; governance
+notices ignoring caps; the workspace agent's approvals stored `normal`
+(iOS draws them time-sensitive today); quiet hours stored, not acted on.

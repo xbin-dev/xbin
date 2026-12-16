@@ -134,7 +134,7 @@ func (s *Store) Resolve(user, sender, tile string, refs []string, state State) (
 	// most resolves find nothing (an answered request whose row was never
 	// made): look first, write only when there is something to change
 	found := false
-	err := s.db.View(func(tx *bolt.Tx) error {
+	err := s.viewDB(func(tx *bolt.Tx) error {
 		p := s.personR(tx, user)
 		if p == nil {
 			return nil
@@ -188,7 +188,10 @@ func (s *Store) ResolveAll(sender, tile string, refs []string, state State) (int
 		return 0, nil
 	}
 	users := map[string]bool{}
-	err := s.db.View(func(tx *bolt.Tx) error {
+	err := s.viewDB(func(tx *bolt.Tx) error {
+		if tx == nil {
+			return nil
+		}
 		c := tx.Bucket(bRefUsers).Cursor()
 		for _, ref := range refs {
 			prefix := append(refKey(sender, tile, ref), 0)
@@ -223,7 +226,7 @@ func (s *Store) ResolveGroup(user, sender, tile, group string, needsOnly bool) (
 		return r.Sender == sender && r.Tile == tile && r.Group != nil && r.Group.Key == group && (r.Needs || !needsOnly)
 	}
 	found := false
-	err := s.db.View(func(tx *bolt.Tx) error {
+	err := s.viewDB(func(tx *bolt.Tx) error {
 		p := s.personR(tx, user)
 		if p == nil {
 			return nil
@@ -263,7 +266,10 @@ func (s *Store) ForgetUser(user string) error {
 	s.smu.Lock()
 	delete(s.checked, user)
 	s.smu.Unlock()
-	return s.db.Update(func(tx *bolt.Tx) error {
+	if db, err := s.openDB(false); err != nil || db == nil {
+		return err // no file: nobody has rows
+	}
+	return s.updateDB(func(tx *bolt.Tx) error {
 		if p := s.personR(tx, user); p != nil {
 			return s.dropPerson(tx, p)
 		}
@@ -294,7 +300,7 @@ func (s *Store) standsPass(user string) {
 	}
 	s.smu.Unlock()
 	var cands []Row
-	_ = s.db.View(func(tx *bolt.Tx) error {
+	_ = s.viewDB(func(tx *bolt.Tx) error {
 		p := s.personR(tx, user)
 		if p == nil {
 			return nil

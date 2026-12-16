@@ -59,6 +59,7 @@ func TestRoutesOnlyThePerson(t *testing.T) {
 		"alice's terminal":          {UserID: "alice", Component: "apps/cal", Via: "terminal"},
 		"a tile backend":            {Component: "apps/cal", Via: "instance"},
 		"an admin viewing as alice": {UserID: "alice", Impersonator: "root-admin", Via: "session"},
+		"a preview of alice":        {UserID: "alice", Impersonator: auth.PreviewViewer, Via: "session"},
 		"alice's workspace agent":   {UserID: "alice", Agent: "xbin/agent", Via: "delegate"},
 		"nobody":                    {},
 	}

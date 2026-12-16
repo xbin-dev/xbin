@@ -26,8 +26,8 @@ type agentWatchers struct {
 // root token; "" for no person (a tile's own credential).
 func watcherKey(p auth.Principal) string {
 	switch {
-	case p.Impersonator != "":
-		return "" // an admin's view of someone watches nothing of theirs
+	case p.ViewAs(), p.Preview():
+		return "" // an admin's view of someone, or xbind's own render of their view, watches nothing of theirs
 	case p.UserID != "":
 		return p.UserID
 	case p.Owner:

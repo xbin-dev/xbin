@@ -1,7 +1,10 @@
 package inbox
 
 import (
+	"bytes"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -353,7 +356,7 @@ func TestAccountRemoval(t *testing.T) {
 	if n, _ := r.s.ResolveAll(SenderTile, "apps/cal", []string{"r"}, Resolved); n != 0 {
 		t.Fatal("the index outlived the account")
 	}
-	_ = r.s.db.View(func(tx *bolt.Tx) error {
+	_ = r.s.viewDB(func(tx *bolt.Tx) error {
 		if k, _ := tx.Bucket(bRefUsers).Cursor().First(); k != nil {
 			t.Fatalf("refusers entry left: %q", k)
 		}
@@ -555,5 +558,59 @@ func TestIDsSortAndValidate(t *testing.T) {
 		if validID(bad) {
 			t.Errorf("valid %q", bad)
 		}
+	}
+}
+
+// A boot changes nothing on disk: no file until the first write, and an
+// existing file is opened, read and closed without a byte written.
+func TestOpenWritesNothing(t *testing.T) {
+	r := newStore(t, nil)
+	path := filepath.Join(r.dir, "inbox.db")
+	if _, err := r.s.Counts("alice"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.s.List("alice", Query{View: ViewAll}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.s.Since("alice", 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.s.ForgetUser("alice"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("reads made the file: %v", err)
+	}
+	r.add(Note{User: "alice", Title: "x", Ref: "r"})
+	r.s.Close()
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		s, err := Open(Options{Dir: r.dir, Now: r.c.now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.List("alice", Query{View: ViewAll}); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = s.Counts("bob")
+		s.Close()
+	}
+	after, _ := os.ReadFile(path)
+	if !bytes.Equal(before, after) {
+		t.Fatal("opening and reading the store rewrote it")
+	}
+	// a file of a newer schema is refused, and left as it is
+	s, _ := Open(Options{Dir: r.dir, Now: r.c.now})
+	_ = s.updateDB(func(tx *bolt.Tx) error { return tx.Bucket(bMeta).Put(kSchema, []byte("9")) })
+	s.Close()
+	newer, _ := os.ReadFile(path)
+	if _, err := Open(Options{Dir: r.dir}); err == nil || !strings.Contains(err.Error(), "schema") {
+		t.Fatalf("a newer schema: %v", err)
+	}
+	if got, _ := os.ReadFile(path); !bytes.Equal(got, newer) {
+		t.Fatal("a newer schema's file was written")
 	}
 }

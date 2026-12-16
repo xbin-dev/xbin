@@ -52,6 +52,9 @@ func personKey(user string) []byte { return []byte("p/" + user) }
 
 // personR opens user's bucket for reading; nil when they have none.
 func (s *Store) personR(tx *bolt.Tx, user string) *person {
+	if tx == nil {
+		return nil // no file yet
+	}
 	b := tx.Bucket(personKey(user))
 	if b == nil {
 		return nil
@@ -465,7 +468,7 @@ func (p *person) counts() (Counts, error) {
 func (s *Store) view(user string, fn func(p *person) error) error {
 	created, _ := s.account(user)
 	var stale bool
-	err := s.db.View(func(tx *bolt.Tx) error {
+	err := s.viewDB(func(tx *bolt.Tx) error {
 		p := s.personR(tx, user)
 		if p != nil {
 			need, err := p.needsPrune()
@@ -497,7 +500,7 @@ func (s *Store) view(user string, fn func(p *person) error) error {
 // person's counts at the commit.
 func (s *Store) update(user string, created int64, fn func(p *person) error) (Counts, error) {
 	var p *person
-	err := s.db.Update(func(tx *bolt.Tx) error {
+	err := s.updateDB(func(tx *bolt.Tx) error {
 		var err error
 		if p, err = s.personW(tx, user, created); err != nil {
 			return err

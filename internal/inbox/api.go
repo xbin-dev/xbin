@@ -46,7 +46,7 @@ func (s *Store) person(w http.ResponseWriter, r *http.Request) (user, via string
 	if !ok {
 		msg := "notifications are a signed-in person's own: a tile's credentials can't read or change them"
 		switch {
-		case p.Impersonator != "":
+		case p.ViewAs(), p.Preview():
 			msg = "a view of another person doesn't open their notifications"
 		case p.Agent != "":
 			msg = "a person's notifications are theirs alone: their workspace agent can't read or change them"

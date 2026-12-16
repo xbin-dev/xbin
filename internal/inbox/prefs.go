@@ -241,7 +241,7 @@ func (s *Store) Prefs(user string) (Prefs, error) {
 	}
 	var out Prefs
 	stale := false
-	err := s.db.View(func(tx *bolt.Tx) error {
+	err := s.viewDB(func(tx *bolt.Tx) error {
 		p := s.personR(tx, user)
 		if p == nil {
 			pr := Prefs{Sources: map[string]string{}}

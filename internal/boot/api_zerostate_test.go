@@ -688,6 +688,9 @@ var zsListingGoldens = []zsListing{
 	{path: "/api/xbin/whoami", as: "the owner",
 		want: `{
   "admin": true,
+  "features": [
+    "inbox/1"
+  ],
   "id": "root",
   "kind": "root",
   "name": "root (token)",
@@ -703,6 +706,9 @@ var zsListingGoldens = []zsListing{
 		want: `{
   "admin": false,
   "canCreate": null,
+  "features": [
+    "inbox/1"
+  ],
   "id": "ana",
   "kind": "user",
   "name": "",
@@ -729,6 +735,9 @@ var zsListingGoldens = []zsListing{
 	{path: "/api/xbin/whoami", as: "apps/zsnode's terminal",
 		want: `{
   "admin": false,
+  "features": [
+    "inbox/1"
+  ],
   "id": "apps/zsnode",
   "kind": "element",
   "native": {

@@ -226,7 +226,7 @@ func (s *Store) Get(user, id string) (Row, bool) {
 		return Row{}, false
 	}
 	var out *Row
-	_ = s.db.View(func(tx *bolt.Tx) error {
+	_ = s.viewDB(func(tx *bolt.Tx) error {
 		if p := s.personR(tx, user); p != nil {
 			out = p.get(id)
 		}
@@ -244,7 +244,7 @@ func (s *Store) Live(user, sender, tile, ref string) bool {
 		return false
 	}
 	live := false
-	_ = s.db.View(func(tx *bolt.Tx) error {
+	_ = s.viewDB(func(tx *bolt.Tx) error {
 		if p := s.personR(tx, user); p != nil {
 			r := p.getRef(sender, tile, ref)
 			live = r != nil && r.State.Live()
@@ -260,7 +260,7 @@ func (s *Store) LiveRefs(user, sender, tile string) []string {
 		return nil
 	}
 	var out []string
-	_ = s.db.View(func(tx *bolt.Tx) error {
+	_ = s.viewDB(func(tx *bolt.Tx) error {
 		p := s.personR(tx, user)
 		if p == nil {
 			return nil
