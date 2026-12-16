@@ -178,6 +178,7 @@ type llmSession struct {
 	rule   string // agents: what the host settles — connector | own | own-first
 	forced bool   // agents: the connector alone may serve (CredentialRule.Forced): everything fails closed
 	why    string // …and the rule that says so, for a person to read
+	only   string // …or the provider's name, when it runs on nothing else (Provider.ConnectorOnly)
 	door   bool   // reached through the LLM-only door (a session with no network), not under XBIN_URL
 	token  string
 	revoke func()
@@ -280,14 +281,23 @@ func (m *Manager) llmReach(o openOpts) bool { return !m.Isolate || o.netHost || 
 
 // credentialRule is who serves a new agent session that states choice —
 // the one place sessions ask the agents policy.
+// A provider that runs on the connector and nothing else
+// (Provider.ConnectorOnly: xbin Agent, D342) is the connector's alone,
+// whatever anyone chose: everything fails closed for it.
 func (m *Manager) credentialRule(o openOpts, rel, harness, choice string) CredentialRule {
-	if m.Credentials != nil {
-		return m.Credentials(o.userID, rel, harness, choice)
+	var cr CredentialRule
+	switch {
+	case m.Credentials != nil:
+		cr = m.Credentials(o.userID, rel, harness, choice)
+	case choice == sdkacp.UseOwn || choice == sdkacp.UseConnector:
+		cr = CredentialRule{Use: choice}
+	default:
+		cr = CredentialRule{Use: sdkacp.UseOwnFirst}
 	}
-	if choice == sdkacp.UseOwn || choice == sdkacp.UseConnector {
-		return CredentialRule{Use: choice}
+	if p, ok := agent.Lookup(harness); ok && p.ConnectorOnly {
+		cr.Use, cr.Forced = sdkacp.UseConnector, true
 	}
-	return CredentialRule{Use: sdkacp.UseOwnFirst}
+	return cr
 }
 
 // rule is what the agent host is told to settle.
@@ -337,7 +347,10 @@ func (e llmOnlyErr) Error() string   { return string(e) }
 func (e llmOnlyErr) Is(t error) bool { return t == ErrForbidden }
 func (l *llmSession) errOnly(what string) error {
 	lead := "This workspace runs coding agents on its LLM connector only"
-	if l.why != "" {
+	switch {
+	case l.only != "":
+		lead = l.only + " runs on the workspace's LLM connector only"
+	case l.why != "":
 		lead = l.why + ", so a coding agent here runs on the workspace's LLM connector only"
 	}
 	return llmOnlyErr(lead + " — and " + what)
@@ -412,6 +425,9 @@ func (m *Manager) llmArm(o *openOpts, rel string, prov *agent.Provider, revokeTo
 	if prov != nil {
 		cr := m.credentialRule(*o, rel, prov.ID, o.llmChoice)
 		l.rule, l.forced, l.why = cr.rule(), cr.Forced, cr.Reason
+		if prov.ConnectorOnly {
+			l.only = prov.Name
+		}
 	}
 	none := func(what string) (func(), error) { // the session gets nothing of the connector
 		if l.forced {

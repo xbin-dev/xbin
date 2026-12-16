@@ -55,6 +55,9 @@ func (st *State) stepHarnesses() error {
 	if st.harness.Available() && st.Term != nil {
 		st.Term.Harness = st.harness.Mount
 	}
+	if st.Term != nil {
+		st.Term.XbinProgram = st.xbinProgram() // xbin Agent's program (D342, xbinagent.go)
+	}
 	st.harness.Start()
 	return nil
 }

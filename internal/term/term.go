@@ -41,6 +41,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/termwire"
 	"github.com/xbin-dev/xbin/internal/util"
 	"github.com/xbin-dev/xbin/internal/vm"
+	"github.com/xbin-dev/xbin/internal/xbinagent"
 )
 
 // (The limits on open sessions are the governors': sesslimit.go, D320.)
@@ -180,6 +181,10 @@ type Manager struct {
 	// tile's orgs and the workspace (D229; the broker's, wired by boot). A
 	// running session is never asked again. nil ⇒ every harness may run.
 	AgentGate func(p auth.Principal, tile, harness string) error
+	// XbinProgram is xbin Agent's program (D342, agentprog.go): bound
+	// beside bx into every agent session's sandbox, run by an xbin
+	// session. nil ⇒ none: xbin Agent is unavailable.
+	XbinProgram *xbinagent.Program
 
 	// Cgroup, when set (main wires it under cgroup delegation), puts each
 	// RESTRICTED session's sandbox into a resource-limited leaf (D17d) so a
@@ -406,6 +411,7 @@ type openOpts struct {
 	homeAsk    bool              // the client asks which home first: no answer ⇒ NeedsHomeError, nothing started (D255)
 	origin     string            // "" or the sealed component opening it for its person (delegate.go)
 	byToken    string            // the TermRef of the session token opening it ("" = a person's own credential; sessiontoken.go)
+	program    sessionProgram    // an agent session's xbin Agent program (agentprog.go)
 	llmOpts                      // its hold on the LLM connector, when it gets one (llmhook.go)
 }
 
@@ -612,6 +618,7 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 	}
 	if o.kind == KindAgent { // the daemon's own bx, read-only, is the entry (agent.go)
 		binds = append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true}) // bind-ok: the daemon's own bx, located at boot beside xbind
+		binds = append(binds, o.program.binds()...)                                      // xbin Agent's program beside it (agentprog.go)
 	}
 	var hm harness.Mount // the coding agents' store, once the base is known (harness.go): held while it runs
 	dropView := func() {
@@ -657,7 +664,7 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 		// every explicit read-only extra mount (the SDK for `go build`) — a
 		// bind the sandbox itself makes must never be read-blocked, wherever
 		// it lands (the /opt/xbin/sdk regression, 2026-07-12).
-		allow := []string{homeDir, agentHostPath}
+		allow := append([]string{homeDir, agentHostPath}, o.program.allow()...)
 		for _, b := range m.ExtraBinds {
 			allow = append(allow, b.Dst)
 		}

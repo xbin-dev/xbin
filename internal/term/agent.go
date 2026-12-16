@@ -26,7 +26,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -310,6 +309,9 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 	if code, err := m.pickTarget(p, &o, tile, a.Deployment); err != nil {
 		return SessionInfo{}, code, err
 	}
+	if code, err := m.connectorOnlyGate(o, tile, prov, a.LLM); err != nil { // xbin Agent: the connector serves it, or it doesn't start (agentprog.go)
+		return SessionInfo{}, code, err
+	}
 	if code, err := m.llmGate(&o, tile, prov, a.LLM, options); err != nil { // who serves its model calls (llmhook.go)
 		return SessionInfo{}, code, err
 	}
@@ -441,6 +443,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		return nil, err
 	}
 	o.launch = &sbxLaunch{}
+	o.program = m.agentProgram(prov)                                                // xbin Agent's program, bound beside bx (agentprog.go)
 	if revokeTok, err = m.llmArm(&o, o.onTile(rel), &prov, revokeTok); err != nil { // the session's LLM key, ended with its token (llmhook.go)
 		revokeTok()
 		return nil, err
@@ -558,6 +561,9 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		agentEnv = append(agentEnv, k+"="+reach.Env[k])
 	}
 	spawn := func(ctx context.Context, cfg agent.Config) (*agent.Process, error) {
+		if err := s.waitProgram(ctx, m, prov, o.program); err != nil { // xbin Agent's: a development build, said (agentprog.go)
+			return nil, err
+		}
 		llm, err := m.llmSpawn(o, prov, cfg.Env) // the connector's environment, settled by the host (llmhook.go)
 		if err != nil {
 			return nil, err
@@ -575,7 +581,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		cfgProv.SessionMeta = reach.SessionMeta
 	}
 	cfg := agent.Config{Provider: cfgProv, Mode: mode, Options: options, ResumeID: resumeID, Cwd: start, Dirs: reach.Dirs, Env: agentEnv,
-		Argv: append(slices.Clip(prov.Argv), reach.Args...), Spawn: spawn,
+		Argv: o.program.argvFor(prov, reach.Args), Spawn: spawn,
 		Perms: st.perms, Version: Version, Log: st.logf, Meta: map[string]string{"tile": o.onTile(rel)},
 		// a session a person's workspace agent opened: its mode is the one
 		// its person approved, and no option may move it (an agent's config
