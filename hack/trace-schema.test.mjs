@@ -110,12 +110,19 @@ test('validate: the shapes, the unions, the per-kind fields', () => {
   assert.deepEqual(fieldsOf('Event').slice(0, 5).map((f) => f.name), ['seq', 'at', 'run', 'kind', 'truth']);
 });
 
-test('the kit: its revision, its extension points, createDebugger not built yet', () => {
+test('the kit: its revision, its extension points, createDebugger checks what it is given', () => {
   assert.ok(Number.isSafeInteger(TRACE) && TRACE >= 1);
   const rev = readFileSync(new URL('../web/trace/rev.js', import.meta.url), 'utf8');
   for (let n = 1; n <= TRACE; n++) assert.match(rev, new RegExp(`^ \\*\\s+${n}\\s`, 'm'), `rev.js says what revision ${n} brought`);
   assert.deepEqual(kit.HOSTS, ['xbind', 'agtt', 'ws']);
-  assert.throws(() => kit.createDebugger({}), new RegExp(kit.NOT_BUILT.slice(0, 30)));
+  assert.ok(TRACE >= 2, 'revision 2 builds the debugger');
+  assert.equal(typeof kit.NOT_BUILT, 'string', 'kept: an export is never taken away');
+  assert.throws(() => kit.createDebugger({}), /`el`/);
+  const el = { appendChild() {}, ownerDocument: {} };
+  assert.throws(() => kit.createDebugger({ el }), /`source`/);
+  assert.throws(() => kit.createDebugger({ el, source: { head() {} } }), /`host`/);
+  assert.throws(() => kit.createDebugger({ el, source: { head() {} }, host: { close() {} }, extensions: {} }), /`extensions`/);
+  assert.deepEqual(kit.VIEW_IDS, ['graph', 'inspector', 'prompts', 'findings', 'analyses']);
   const ok = { id: 'mine', views: [{ id: 'jobs', title: 'Jobs', load: async () => ({}) }],
     detectors: [{ id: 'x.slow-job', title: 'Slow job', severity: 'warn', needs: ['steps'], run: () => {} }],
     kinds: [{ kind: 'x.job', label: 'Job', token: '--bx-term-green' }], provenance: [{ match: () => true, label: () => 'mine' }],

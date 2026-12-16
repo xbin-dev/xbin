@@ -12,12 +12,15 @@
  * may wrap its source (to add fields from its own tables); the kit's own
  * code stays xbind's.
  *
- * Kit revision 1 (rev.js) holds the contract only: the typedefs below,
- * checkExt, and createDebugger's signature — which throws until the views
- * are built. The shapes are model/schema.js's.
+ * Kit revision 1 (rev.js) held the contract only. Revision 2 builds it:
+ * createDebugger mounts the `<bx-trace>` app (mount.js paints its grey
+ * layout at once and loads the app), the sources (sources/: HttpSource,
+ * SynthSource, composeSource, cachedSource, pollWatch), the model layer's
+ * index, level of detail, diff and token attribution, and the views. The
+ * shapes are model/schema.js's.
  */
-import { TRACE } from './rev.js';
 import { ENUMS, READS } from './model/shapes.js';
+import { mountDebugger } from './mount.js';
 
 /**
  * @typedef {import('./model/schema.js').Head} Head
@@ -86,6 +89,21 @@ import { ENUMS, READS } from './model/shapes.js';
  * @property {function(string): string} [link]       a deep link to a ref, for Copy link
  * @property {function(string): void} [copy]         put text on the clipboard
  * @property {function(): void} close                close the debugger
+ * @property {function(LinkState, string): void} [onState]  (rev. 2) the deep-link state moved: the state, and
+ *                                                   as text (link.js encodeState) — a host keeps its URL on it
+ * @property {number} [poll]                         (rev. 2) ms between heads while the trajectory runs, for a
+ *                                                   source that serves watch by polling (the host's hint)
+ */
+
+/**
+ * The deep-link state (rev. 2, link.js): the view in front, the call, the
+ * part, a range of its text, and any other ref selected.
+ * @typedef {object} LinkState
+ * @property {string} [view]
+ * @property {number} [call]
+ * @property {string} [part]
+ * @property {number[]} [range]                      [start, end), UTF-16 units of the part's text
+ * @property {string} [sel]                          a ref that is not the call or the part (a finding, a tool call)
  */
 
 /**
@@ -115,6 +133,22 @@ import { ENUMS, READS } from './model/shapes.js';
  * @property {function(string): void} select         select a ref: every view follows
  * @property {function(): (string|null)} selection   the ref selected now
  * @property {function(string, function(*): void): function(): void} on   'select' | 'head' | 'findings' events; returns the unsubscribe
+ *                                                   (rev. 2 adds 'index', 'steps', 'analyses', 'search', 'theme')
+ * @property {object} [calls]                        (rev. 2) the call index: model/index.js CallIndex
+ * @property {object} [steps]                        (rev. 2) the timeline: model/index.js StepIndex
+ * @property {object} [parts]                        (rev. 2) the parts read so far: sources/cache.js PartStore
+ *                                                   (`meta(h)`, `text(h)`, `ensure(hashes)`, `more(h, end)`, `on(cb)`)
+ * @property {function(number): Promise<Call>} [whole]   (rev. 2) a call with its whole recipe, cached
+ * @property {function(): Finding[]} [findings]      (rev. 2) the findings now: the source's and the detectors'
+ * @property {function(): number} [current]          (rev. 2) the call the selection is about (0 none)
+ * @property {function(): ({h: string, start: number, end: number}|null)} [range]   (rev. 2) a part's text range selected
+ * @property {function(string, {h: string, start: number, end: number}): void} [selectRange]  (rev. 2)
+ * @property {function(string): void} [show]         (rev. 2) bring a view to the front by id
+ * @property {function(string, MouseEvent, object[]=): void} [menu]  (rev. 2) the context menu of a ref, at a pointer
+ * @property {function(Part): string} [provLabel]    (rev. 2) where a part came from, in a line (ProvDefs first)
+ * @property {function(string): (KindDef|undefined)} [kind]   (rev. 2) a builder's node kind
+ * @property {function(string): string} [color]      (rev. 2) a theme token's value now (`--bx-term-blue`)
+ * @property {function(object): void} [why]         (rev. 2) open "Ask why" on a Target
  */
 
 /**
@@ -196,6 +230,7 @@ import { ENUMS, READS } from './model/shapes.js';
  * @property {TraceExt[]} [extensions]
  * @property {string} [at]                           a ref to select first (a deep link's)
  * @property {string} [view]                         the view to show first
+ * @property {LinkState|string} [state]              (rev. 2) a deep link's whole state (or its text): wins over `at` and `view`
  */
 
 /**
@@ -203,6 +238,9 @@ import { ENUMS, READS } from './model/shapes.js';
  * @property {function(string): void} select
  * @property {function(string): void} show           show a view by id
  * @property {function(): void} destroy
+ * @property {function(): void} [refresh]            (rev. 2) read the head again now (a host's event: a turn ended)
+ * @property {HTMLElement} [el]                      (rev. 2) the `<bx-trace>` element
+ * @property {Promise<void>} [ready]                 (rev. 2) the app has loaded and has the options
  */
 
 /** The hosts: xbind's chrome, an agent template instance, the workspace agent. */
@@ -211,16 +249,22 @@ export const HOSTS = Object.freeze(['xbind', 'agtt', 'ws']);
 /** Where a MenuDef may be offered. */
 export const MENU_WHERE = Object.freeze(['call', 'part', 'step', 'run', 'session', 'analysis']);
 
-export const NOT_BUILT = `the debugger kit's views are not built yet: kit revision ${TRACE} holds its contract only`;
+/** What createDebugger threw in revision 1, before the views were built (kept: exports are never taken away). */
+export const NOT_BUILT = 'the debugger kit\'s views are not built yet: kit revision 1 holds its contract only';
+
+/** The kit's own views' ids (a builder's view with one of these ids, or `replaces` one, stands in for it). */
+export const VIEW_IDS = Object.freeze(['graph', 'inspector', 'prompts', 'findings', 'analyses']);
 
 /**
- * Mount the debugger. Not built yet: it throws.
+ * Mount the debugger in `el` (it fills it): its grey layout at once, then
+ * the app. Throws when `el`, `source` or `host` (with `close`) is missing;
+ * an extension with problems (checkExt) is refused and named in the
+ * debugger, the others load. Kit revision ≥ 2 (revision 1 threw NOT_BUILT).
  * @param {DebuggerOpts} opts
  * @returns {Debugger}
  */
 export function createDebugger(opts) {
-  void opts;
-  throw new Error(NOT_BUILT);
+  return mountDebugger(opts, checkExt);
 }
 
 /**
