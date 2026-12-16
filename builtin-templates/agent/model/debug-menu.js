@@ -1,8 +1,9 @@
 // model/debug-menu.js — "Diagnose context" in this agent (D355): where its
 // entries are, what they say and what they open. The debugger itself is the
-// page in debug/ (its own window: debug/index.html, debug/boot.js, its
-// source and your extensions — API.md §Diagnose context says how to change
-// it); the kit it draws with is xbind's (/vendor/trace/…).
+// instance's own page in debug mode (#debug&trace=<run>: debug/boot.js,
+// its source and your extensions in debug/ — API.md §Diagnose context says
+// how to change it), in a window of its own; the kit it draws with is
+// xbind's (/vendor/trace/…).
 //
 // This file is yours to change, like the rest of the instance: drop an
 // entry by setting its place false in ENTRIES, reword it in DEBUG_WORDS.

@@ -1,6 +1,10 @@
 // debug/boot.js — this agent's context debugger ("Diagnose context", D355):
-// is this xbind new enough for the page, then the conversation the address
-// names (#trace=<run>&call=…&part=…&range=…&at=…&view=…, model/router.js),
+// the instance's own page in debug mode — index.html at #debug&trace=<run>
+// (&call=…&part=…&range=…&at=…&view=…, model/router.js), which the main
+// boot.js hands to start() here — so it is the tile's own document with the
+// tile's own identity (a directory of its own with an index.html would be a
+// component of its own, apps/<agent>/debug, refused the agent's API). Is
+// this xbind new enough for it, then the conversation the address names,
 // read by source.js over this instance's own backend, drawn by xbind's
 // debugger kit with your extensions (ext.js).
 //
@@ -67,6 +71,54 @@ export function needsXbind(doc, rev) {
 // a ref selected first: the address's node, else its call, else its part
 const atOf = (t) => t.at || (t.call ? `call:${t.call}` : t.part ? `part:${t.part}` : '');
 
+// the page's look until the kit draws, and what it says instead of the debugger (the theme's tokens only)
+const CSS = `
+    [hidden] { display: none !important; }
+    html, body { height: 100%; }
+    body { margin: 0; overflow: hidden; background: var(--bx-bg); color: var(--bx-text); font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); }
+    #debug { height: 100vh; display: flex; }
+    /* the grey layout until the kit draws (boot.js replaces it): tabs, the list, the graph, the inspector */
+    .grey { flex: 1; display: grid; grid-template-columns: 260px 1fr 320px; grid-template-rows: 28px 1fr 120px; gap: 1px; background: var(--bx-border); }
+    .grey > div { background: var(--bx-panel); padding: 8px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+    .grey .bar { height: 12px; background: var(--bx-panel-2); border-radius: var(--bx-radius); }
+    .grey .tabs { grid-column: 1 / 4; flex-direction: row; align-items: center; }
+    .grey .tabs .bar { width: 72px; }
+    .grey .side { grid-row: 2 / 4; }
+    .grey .foot { grid-column: 2 / 4; }
+    .grey .main .bar { flex: 1; }
+    @media (max-width: 820px) { .grey { grid-template-columns: 1fr; grid-template-rows: 28px 1fr; } .grey .side, .grey .rail, .grey .foot { display: none; } }
+    /* what the page says instead of the debugger: an older xbind, an older backend, no conversation, a refusal */
+    .say { margin: 48px auto; max-width: 640px; padding: 16px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); background: var(--bx-panel);
+           display: flex; flex-direction: column; gap: 8px; align-self: flex-start; }
+    .say b { font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); }
+    .say p { margin: 0; color: var(--bx-muted); }
+    .say code { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); overflow-wrap: anywhere; }
+    .say a { color: var(--bx-link); }
+`;
+const GREY = `<div class="grey" aria-hidden="true">
+      <div class="tabs"><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div></div>
+      <div class="side"><div class="bar" style="width: 80%"></div><div class="bar" style="width: 55%"></div><div class="bar" style="width: 70%"></div><div class="bar" style="width: 45%"></div><div class="bar" style="width: 65%"></div><div class="bar" style="width: 50%"></div></div>
+      <div class="main"><div class="bar"></div></div>
+      <div class="rail"><div class="bar" style="width: 60%"></div><div class="bar" style="width: 85%"></div><div class="bar" style="width: 40%"></div></div>
+      <div class="foot"><div class="bar" style="width: 90%"></div><div class="bar" style="width: 75%"></div></div>
+    </div>`;
+
+/** start(doc): the debug page in this document — its own look, its grey layout at once, then boot() */
+export function start(doc = document) {
+  doc.title = DEBUG_WORDS.window;
+  const style = doc.createElement('style');
+  style.textContent = CSS;
+  doc.head.append(style);
+  const main = doc.createElement('main');
+  main.id = 'debug';
+  main.setAttribute('aria-busy', 'true');
+  main.setAttribute('aria-label', DEBUG_WORDS.window);
+  main.innerHTML = GREY;
+  doc.body.className = 'bx';
+  doc.body.replaceChildren(main);
+  return boot();
+}
+
 async function boot() {
   const doc = document;
   const rev = await traceRevision();
@@ -110,4 +162,3 @@ async function boot() {
   void traceHash;
 }
 
-if (typeof document !== 'undefined' && document.getElementById('debug')) boot();

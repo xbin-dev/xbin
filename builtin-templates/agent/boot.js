@@ -118,6 +118,9 @@ export function needsXbind(doc, kit, need = NEEDS.kit) {
 }
 
 async function boot() {
+  // #debug&trace=<run>…: this page is the agent's context debugger (D355, debug/boot.js — its own window, opened by
+  // debug-open.js): nothing of the chat loads
+  if (/^#debug(&|$)/.test(location.hash)) { normalShell(document); import('./debug/boot.js').then((m) => m.start(document)).catch((e) => { throw e; }); return; }
   // a sealed path: the workspace agent's loading state at once (the kit's revision is asked meanwhile)
   const sealed = sealedSelf(document);
   const drawing = sealed

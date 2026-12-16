@@ -70,7 +70,7 @@ export const handoffLink = (tile) => `/?tile=${encodeURIComponent(tilePath(tile)
  *                                       conversation's run when the page says it — the dock's Diagnose context opens on it, D355)
  *   xbin:agent-trace {run | session, at?, view?}
  *                                     → {type: 'trace', run | session, at, view}  (the context debugger, D355: on a
- *                                       conversation of the agent's — its own debug/ page, which the dock frames —
+ *                                       conversation of the agent's — its own page in debug mode, which the dock frames —
  *                                       or a tile agent's session, xbind's own; at a node, a view: '' none)
  *
  * or null. Ids and a word — and a new session's draft, the person's own
@@ -103,7 +103,7 @@ export function pageMessage(data) {
     // (the conversation on screen, for the dock's own Diagnose context — D355; an older page says none)
     return { type: 'waits', ids: [...new Set(ids)], busy: data.busy, draft: data.draft, ...(RUN(data.run) ? { run: data.run } : {}) };
   }
-  // the context debugger (D355): on one of the agent's conversations (its own debug/ page, framed here), or a tile
+  // the context debugger (D355): on one of the agent's conversations (its own page in debug mode, framed here), or a tile
   // agent's session (xbind's own): it only shows
   if (data.type === 'xbin:agent-trace') {
     const at = typeof data.at === 'string' && TRACE_REF.test(data.at) ? data.at : '';

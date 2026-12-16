@@ -1,11 +1,12 @@
 // debug-open.js — what opens this agent's context debugger from its page
 // ("Diagnose context", D355): the debugger is the instance's own page in
-// debug/, opened as a window of its own (xbin.window, path "debug", at the
-// conversation's address #trace=<run>&…) — the tile's own document with
-// the tile's own identity, never code in xbin's chrome. Nothing of the
+// debug mode (index.html at #debug&trace=<run>&…: debug/boot.js), opened as
+// a window of its own (xbin.window {src: this tile, hash}) — the tile's own
+// document with the tile's own identity, never code in xbin's chrome. Nothing of the
 // debugger loads here: only xbind's tiny /vendor/trace/rev.js, once, to
-// know whether this xbind serves the kit debug/ needs (NEEDS_TRACE); until
-// it does, no entry shows.
+// know whether this xbind serves the kit debug/ needs (NEEDS_TRACE), and
+// debug/ext.js (data) to know the page is there; until both are, no entry
+// shows.
 //
 //   traceReady()              the debugger can open here (false until known, and on an older xbind)
 //   onTraceReady(paint)       paint again once that is known
@@ -21,16 +22,18 @@ import { parse, traceHash } from './model/router.js';
 export { ENTRIES, DEBUG_WORDS };
 
 let rev = null; // the debugger kit's revision this xbind serves (0: none), once known
+let here = false; // this instance has its debugger's code, debug/ (a builder may have taken it out: then no entry leads to a 404)
 let asked = null;
 const waiting = new Set();
 
 /** traceRevision(): TRACE of /vendor/trace/rev.js, 0 when this xbind has no debugger kit (a 404) — asked once a page */
 export function traceRevision(load) {
-  return (asked ||= askTrace(load).then((n) => { rev = n; for (const p of waiting) p(); waiting.clear(); return n; }));
+  return (asked ||= Promise.all([askTrace(load), import('./debug/ext.js').then(() => true, () => false)])
+    .then(([n, has]) => { rev = n; here = has; for (const p of waiting) p(); waiting.clear(); return n; }));
 }
 
-/** traceReady(): the debugger can open here — this xbind serves the kit debug/ is written for, and xbin.window */
-export const traceReady = () => rev != null && rev >= NEEDS_TRACE && typeof globalThis.xbin?.window === 'function';
+/** traceReady(): the debugger can open here — this xbind serves the kit debug/ is written for, this instance has debug/, and xbin.window */
+export const traceReady = () => rev != null && rev >= NEEDS_TRACE && here && typeof globalThis.xbin?.window === 'function';
 
 /** onTraceReady(paint): paint once it is known whether the debugger can open */
 export function onTraceReady(paint) {
@@ -46,7 +49,8 @@ export function openDebug(t) {
   if (!t || !t.run || typeof globalThis.xbin?.window !== 'function') return null;
   try { win?.close(); } catch { /* gone already */ }
   // as large as the workspace's window lets it be (the shell clamps it to the viewport less a margin)
-  win = globalThis.xbin.window({ path: 'debug', hash: traceHash(t), title: windowTitle(t.title || ''), width: 100000, height: 100000 });
+  // the tile's own page in debug mode (debug/boot.js): its own document, its own identity
+  win = globalThis.xbin.window({ src: globalThis.xbin.self, hash: `debug&${traceHash(t)}`, title: windowTitle(t.title || ''), width: 100000, height: 100000 });
   return win;
 }
 

@@ -12,7 +12,7 @@
  *   traceOver(dock)        the overlay while it is open: a header (what it is, close) and the frame
  *   traceItem(dock)        the dock's ⋯ item for the conversation on screen, or null (the page didn't say one)
  *   dockTraceKey(dock, e)  Ctrl/⌘+Shift+D in the dock's own chrome
- *   debugUrl(url, st)      the debug page's URL beside the page's (its frame URL: its token, its origin)
+ *   debugUrl(url, st)      the page's own URL in debug mode (its frame URL: its token, its origin)
  *
  * The dock reads nothing of the debugger: it frames a page, as it frames
  * the agent's.
@@ -21,11 +21,10 @@ import { html, nothing, css } from '/vendor/lit-all.min.js';
 import { deepActive } from '/vendor/bx-kit.js';
 import { openTrace, WORDS, isTraceKey } from '/vendor/trace/open.js';
 
-/** debugUrl(url, {run, at, view}): the sealed page's debug/ — its frame URL with debug/ after the component, its address the conversation's */
+/** debugUrl(url, {run, at, view}): the agent's own page in debug mode — its frame URL (its token, its origin) at #debug&trace=<run>&… */
 export function debugUrl(url, st) {
   const u = new URL(url, 'http://x.invalid');
-  u.pathname = u.pathname.replace(/\/?$/, '/debug/');
-  u.hash = [`trace=${st.run}`, st.at ? `at=${encodeURIComponent(st.at)}` : '', st.view ? `view=${encodeURIComponent(st.view)}` : ''].filter(Boolean).join('&');
+  u.hash = ['debug', `trace=${st.run}`, st.at ? `at=${encodeURIComponent(st.at)}` : '', st.view ? `view=${encodeURIComponent(st.view)}` : ''].filter(Boolean).join('&');
   return /^[a-z]+:\/\//i.test(url) ? u.href : u.pathname + u.search + u.hash;
 }
 
@@ -33,7 +32,10 @@ export function debugUrl(url, st) {
 export function dockTrace(d, m) {
   if (m.session) { openTrace({ kind: 'session', id: m.session, at: m.at || '', view: m.view || '' }); return; }
   if (!m.run || !d._frame) return;
-  d._traceOver = { run: m.run, at: m.at || '', view: m.view || '', from: deepActive(), url: debugUrl(d._frame.url, m) };
+  // the focus goes back where it was — to ⋯ when the dock's own menu item opened it (the menu is gone by then)
+  let from = deepActive();
+  if (from && from.closest && from.closest('.menu')) from = d.renderRoot.querySelector('[data-menu]');
+  d._traceOver = { run: m.run, at: m.at || '', view: m.view || '', from, url: debugUrl(d._frame.url, m) };
   d._menu = false;
   d.requestUpdate();
   d.updateComplete.then(() => d.renderRoot.querySelector('.trace-over [data-close]')?.focus());

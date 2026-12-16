@@ -31,7 +31,7 @@ export function openTrace(run, title = '', extra = {}) {
 
 /** traceTpl(s): the screen — the instance's debug page, its address the conversation's (model/router.js) */
 export function traceTpl(s) {
-  const src = `debug/#${traceHash({ run: s.run, at: s.at || null, view: s.view || null })}`;
+  const src = `./#debug&${traceHash({ run: s.run, at: s.at || null, view: s.view || null })}`; // the tile's own page, in debug mode (debug/boot.js)
   return html`<screen title=${DEBUG_WORDS.window} subtitle=${s.title || `run ${s.run}`}>
     <canvas src=${src} fill/>
   </screen>`;

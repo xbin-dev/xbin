@@ -17,7 +17,7 @@
 import { traceHash } from '../model/router.js';
 
 const enc = encodeURIComponent;
-const self = () => globalThis.xbin?.self || '';
+const self = () => globalThis.xbin?.self || ''; // this tile: the debugger is its own page, in debug mode
 const tileFetch = (path, opts) => globalThis.xbin.fetch(`/api/${self()}${path}`, opts);
 
 // a read's request object as its HTTP query (docs/protocol/trace.md §The read interface): arrays comma-separated, hashes as h
@@ -106,7 +106,7 @@ export function hostCtx(t, got, own = {}) {
     },
     link: (ref) => {
       const c = /^call:(\d+)$/.exec(ref || ''), p = /^part:([0-9a-f]{64})$/.exec(ref || '');
-      const hash = traceHash({ run: t.run, call: c ? +c[1] : null, part: p ? p[1] : null, at: !c && !p && ref ? ref : null });
+      const hash = traceHash({ run: t.run, call: c ? +c[1] : null, part: p ? p[1] : null, at: !c && !p && ref ? ref : null }); // (the page then opens its debugger there)
       const ws = document.querySelector('meta[name="xbin-workspace-origin"]')?.content || location.origin;
       return `${ws}/c/root/?tile=${enc(self()).replace(/%2F/gi, '/')}&at=${enc(hash)}`;
     },
