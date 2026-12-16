@@ -49,6 +49,9 @@ import Testing
         let picked = CodingAgents.rows(a, prefs: mine, signins: [], now: now)
         #expect(picked.map(\.isDefault) == [false, true, false, false] && picked[1].picked)
         #expect(CodingAgents.defaultFooter(picked, prefs: mine, prefsKnown: true).isEmpty)
+        // a hidden row never wears the mark, xbind's or not (its rows read before the hide)
+        let hiddenX = CodingAgentPrefs(json: try parse(#"{"harness":"","harnesses":{"xbin":{"hidden":true}}}"#))
+        #expect(CodingAgents.rows(a, prefs: hiddenX, signins: [], now: now).filter(\.isDefault).isEmpty)
         // the preferences unread: no default shown (the web's)
         #expect(CodingAgents.rows(a, prefs: CodingAgentPrefs(), prefsKnown: false, signins: [], now: now).filter(\.isDefault).isEmpty)
         // nothing marked (nothing can start, an xbind before D342): the old words

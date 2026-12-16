@@ -119,6 +119,8 @@ final class CodingAgentsModel {
             workspace.codingAgentsChanged += 1 // (open launchers read their offer again)
             // what the provider rows say of `hidden` follows the answer
             agents = agents.map { a in var a = a; a.hidden = now.of(a.id).hidden; return a }
+            // and xbind's `default` row with it (D342: hiding the default, or picking none, moves it)
+            if let pj = await get(DelegateRoute.providers) { agents = CodingAgent.list(pj) }
             return now
         } catch {
             problems[id] = workspace.describe(error)

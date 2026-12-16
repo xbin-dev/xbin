@@ -280,9 +280,11 @@ public enum CodingAgents {
             let h = prefs.of(a.id)
             let hidden = prefsKnown ? h.hidden : a.hidden
             let mine = signins.filter { $0.harness == a.id }
-            // the default: the person's own pick, else the row xbind says is the default (D342) — never decided here
+            // the default: the person's own pick, else the row xbind says is the default (D342) — never decided here;
+            // never a hidden one (xbind's mark is read with the rows: hiding the default leaves it on that row until
+            // they are read again)
             let picked = prefsKnown && !prefs.harness.isEmpty && prefs.harness == a.id
-            let isDefault = prefsKnown && (prefs.harness.isEmpty ? a.isDefault : !hidden && picked)
+            let isDefault = prefsKnown && !hidden && (prefs.harness.isEmpty ? a.isDefault : picked)
             return CodingAgentRow(agent: a, prefs: h, hidden: hidden, isDefault: isDefault,
                                   signIn: signIn(a, saved: signins, now: now, zone: zone),
                                   signins: mine.filter(\.isDefault) + mine.filter { !$0.isDefault }, picked: picked)
