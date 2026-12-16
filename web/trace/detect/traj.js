@@ -241,12 +241,20 @@ export class TrajModel {
    */
   async heads(hashes, units = 4096) {
     const out = new Map();
-    const need = [...new Set(hashes)].filter((h) => h);
+    const need = [];
+    for (const h of new Set(hashes)) {
+      if (!h) continue;
+      const t = this.textCache.get(h);
+      if (typeof t === 'string') out.set(h, t.slice(0, units)); else if (t === null) out.set(h, ''); else need.push(h);
+    }
     const per = Math.max(1, Math.min(this.limit('hashes'), Math.floor(LIMITS.answer / 2 / Math.max(1, units * 2))));
     for (let i = 0; i < need.length; i += per) {
       const batch = need.slice(i, i + per);
       const ans = await this.source.parts({ hashes: batch, offset: 0, limit: units });
-      for (const p of ans.parts) out.set(p.h, p.text ?? (p.cut ? ((await this.text(p.h)) || '').slice(0, units) : ''));
+      for (const p of ans.parts) {
+        if (p.text !== undefined && (p.end ?? p.text.length) >= p.units) this.textCache.set(p.h, p.text); // the whole text: text() needs no read
+        out.set(p.h, p.text ?? (p.cut ? ((await this.text(p.h)) || '').slice(0, units) : ''));
+      }
       await this.tick();
     }
     return out;

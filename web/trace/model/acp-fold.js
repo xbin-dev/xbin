@@ -213,7 +213,7 @@ export class AcpFold {
     if (DONE.has(r.status)) {
       const text = resultText(r, this.toolRaw.get(h));
       s.result = this.part('msg.tool', text);
-      s.cut = CUT.some((re) => re.test(text)) || r.outputTruncated > 0 || !!r.changed?.patch?.truncated;
+      s.cut = CUT.some((re) => re.test(text)); // a cap's own line in what the agent got (xbind's display caps — a patch's — are not the model's)
       s.ms = Math.max(0, at - s.at);
     }
   }

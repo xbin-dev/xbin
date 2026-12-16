@@ -28,9 +28,10 @@ export const contradicted = {
   async run(m, emit, t = T) {
     // the person's sentences, in order
     const said = m.steps.filter((s) => ((s.kind === 'msg' && s.role === 'user') || s.kind === 'steer') && s.part);
+    const heads = await m.heads(said.map((s) => s.part), 8192);
     const all = [];
     for (const s of said) {
-      const text = (await m.text(s.part)) || '';
+      const text = heads.get(s.part) || '';
       for (const x of sentences(text)) all.push({ step: s, text: x.text, clauses: clauses(x.text) });
     }
     const told = new Set();

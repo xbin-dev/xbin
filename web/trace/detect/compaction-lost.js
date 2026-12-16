@@ -60,8 +60,9 @@ export const compactionLost = {
       const keep = new Set(words((await m.text(c.summary)) || ''));
       for (const h of tasks) for (const w of words((await m.text(h)) || '')) keep.add(w);
       const lost = [];
+      const heads = await m.heads(folded.map((u) => u.part), 8192);
       for (const u of folded) {
-        const text = (await m.text(u.part)) || '';
+        const text = heads.get(u.part) || '';
         for (const s of sentences(text)) {
           if (!isInstruction(s.text)) continue;
           const cw = contentWords(s.text);
