@@ -406,7 +406,7 @@ func wsTileCreateTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall
 		ag.wsDryRefused(ctx, s, dry, "")
 		out := wsDryWords("To "+what, dry)
 		if dry != nil && dry.Allowed {
-			out += " The tile would be your person's; deleting it again is theirs to do, from the tile's own menu."
+			out += " The tile would be your person's; deleting it again is theirs to do, from its tile menu (Delete…)."
 		}
 		return out, nil
 	}
