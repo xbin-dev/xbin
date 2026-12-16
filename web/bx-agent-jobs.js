@@ -23,7 +23,7 @@ import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.j
 import '/vendor/bx-icons.js';
 import { liveCssText } from '/vendor/bx-live.js';
 import { settingsCssText } from '/vendor/settings-css.js';
-import { jobsApi, outcomeOf, STATE, WHO_RUNS, liveClass, when, full, lastOf, openSessionHref } from '/vendor/agent-jobs.js';
+import { jobsApi, outcomeOf, WHO_RUNS, liveClass, when, full, lastOf, openSessionHref, browserZone } from '/vendor/agent-jobs.js';
 
 const FIELDS = ['name', 'cadence', 'timezone', 'deployment', 'limitMinutes', 'model', 'prompt'];
 const EMPTY = { name: '', cadence: '0 9 * * 1-5', prompt: '', deployment: '', limitMinutes: 30 };
@@ -48,6 +48,16 @@ export class BxAgentJobs extends LitElement {
   static styles = [unsafeCSS(settingsCssText), unsafeCSS(liveCssText), css`
     :host { display: block; min-width: 0; color: var(--bx-text, #E9EAF0); font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
     :host(:not([compact]):not([all])) { height: 100%; overflow: auto; box-sizing: border-box; padding: 12px 16px; background: var(--bx-panel, #1F2028); }
+    :host { container-type: inline-size; }
+    /* a narrow window (the tile window's pop-up): the last run's time under its outcome, Run now as its icon */
+    @container (max-width: 900px) {
+      td.last .t { display: block; }
+      td.last .bxs-chip { margin-right: 0; }
+      button[data-run] .rnl { display: none; }
+      button[data-run] { padding: 0 8px; }
+      td.name { max-width: 170px; }
+      .bxs-table th, .bxs-table td { padding-right: 12px; }
+    }
     .jhead { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
     .jhead .t { font-weight: 600; }
     .jhead .grow { flex: 1; }
@@ -63,7 +73,8 @@ export class BxAgentJobs extends LitElement {
     td.name { max-width: 280px; }
     td.name .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
     td.tile { white-space: nowrap; }
-    td.when { white-space: nowrap; }
+    td.when, td.cad { white-space: nowrap; }
+    td.cad .zone { margin-left: 6px; }
     td.last { white-space: nowrap; }
     td.last .bxs-chip { margin-right: 6px; }
     .bxs-chip.bad { color: var(--bx-danger, #FF7A7A); border-color: currentColor; }
@@ -249,16 +260,16 @@ export class BxAgentJobs extends LitElement {
         @click=${() => this._openJob(j.id)} @keydown=${(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) this._openJob(j.id); }}>
       ${this.all ? html`<td class="tile mono">${j.tile}</td>` : nothing}
       <td class="name"><span class="n" title=${j.name}>${j.name}</span>${j.state === 'proposed' ? html`<span class="bxs-chip warn" data-proposed>Proposed</span>` : nothing}</td>
-      <td title=${`${j.cadence}${j.timezone ? ` (${j.timezone})` : ''}`}>${j.every}</td>
+      <td class="cad" title=${`${j.cadence}${j.timezone ? ` (${j.timezone})` : ''}`}>${j.every}${j.timezone && j.timezone !== browserZone() ? html`<span class="muted zone">${j.timezone}</span>` : nothing}</td>
       <td class="when" title=${full(j.next) || nothing}>${j.next ? when(j.next) : html`<span class="muted">none</span>`}</td>
       <td class="last" data-last=${last ? last.outcome : ''}>${j.queued && !j.running ? html`<span class="bxs-chip">Waiting its turn</span>`
-        : last ? html`<span class=${`bxs-chip ${o.tone}`}>${o.word}</span><span class="muted" title=${full(last.start)}>${when(last.start)}</span>` : html`<span class="muted">never ran</span>`}</td>
+        : last ? html`<span class=${`bxs-chip ${o.tone}`}>${o.word}</span><span class="muted t" title=${full(last.start)}>${when(last.start)}</span>` : html`<span class="muted">never ran</span>`}</td>
       ${this.compact ? nothing : html`<td class="c-on" @click=${stop}>${j.state === 'proposed'
         ? html`<button class="primary" data-enable ?disabled=${busy || !v.on} @click=${() => this._switch(j, true)}>Enable</button>`
         : html`<label class="bxs-switch" title=${j.state === 'on' ? 'switch it off' : 'switch it on'}><input type="checkbox" role="switch" data-switch .checked=${j.state === 'on'}
             ?disabled=${busy || (!v.on && j.state !== 'on')} aria-label=${`${j.name}: on`} @change=${(e) => this._switch(j, e.target.checked)}><span class="bxs-track"></span></label>`}</td>
       ${this.all ? nothing : html`<td class="c-on" @click=${stop}><button data-run ?disabled=${busy || j.state !== 'on' || !!j.running || j.queued || !v.on}
-          title=${j.state !== 'on' ? 'switch it on first' : j.running ? 'its run goes on' : 'run it now, outside its schedule'} @click=${() => this._runNow(j)}><bx-icon name="play"></bx-icon>Run now</button></td>`}`}
+          title=${j.state !== 'on' ? 'switch it on first' : j.running ? 'its run goes on' : 'run it now, outside its schedule'} aria-label="Run now" @click=${() => this._runNow(j)}><bx-icon name="play"></bx-icon><span class="rnl">Run now</span></button></td>`}`}
     </tr>`;
   }
 

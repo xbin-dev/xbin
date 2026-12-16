@@ -163,6 +163,11 @@ func jobsAdd(args []string) error {
 		}
 	}
 	body["prompt"] = strings.Join(prompt, " ")
+	if _, ok := body["timezone"]; !ok {
+		if tz := localZone(); tz != "" {
+			body["timezone"] = tz // the cadence reads in this machine's zone ($TZ), as the web page sends the browser's
+		}
+	}
 	if _, ok := body["tile"]; !ok {
 		if t := os.Getenv("XBIN_COMPONENT"); t != "" {
 			body["tile"] = t

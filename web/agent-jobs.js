@@ -115,7 +115,7 @@ export function proposalOf(b) {
   const rec = b.rec;
   const named = [rec.title, rec.name, rec.label, b.name].filter(Boolean).join(' ');
   if (!/schedule_propose/.test(named)) return '';
-  let said = typeof rec.output === 'string' ? rec.output : '';
+  let said = `${typeof rec.text === 'string' ? rec.text : ''}\n${typeof rec.output === 'string' ? rec.output : ''}`; // the kit's record: its content's text, its output
   try { said += JSON.stringify(rec.content || '') + JSON.stringify(rec.rawOutput || ''); } catch { /* (circular: nothing more to read) */ }
   if (b.result) said += String(b.result);
   const m = said.match(/xbin-job:([a-f0-9]{8,32})/);

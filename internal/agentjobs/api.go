@@ -96,7 +96,7 @@ func (s *Service) APIList(w http.ResponseWriter, r *http.Request) {
 		tile = c.tile
 	}
 	server.WriteJSON(w, http.StatusOK, listView{Jobs: s.List(c.user, tile), On: s.switchOn(), MinEvery: durWords(s.min),
-		MaxPerTile: MaxPerTile, DefaultLimit: DefaultLimit, MaxLimit: MaxLimit, Timezone: s.loc.String()})
+		MaxPerTile: MaxPerTile, DefaultLimit: DefaultLimit, MaxLimit: MaxLimit, Timezone: s.zoneName()})
 }
 
 // APIGet serves GET /agent/jobs/{id}.
@@ -311,6 +311,17 @@ func decode(r *http.Request, v any) error {
 	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxBody))
 	dec.DisallowUnknownFields()
 	return dec.Decode(v)
+}
+
+// zoneName names the zone a job without one is read in: its IANA name, or
+// — for the host's own zone, which Go knows only as "Local" — its
+// abbreviation now (CET, UTC).
+func (s *Service) zoneName() string {
+	if n := s.loc.String(); n != "Local" {
+		return n
+	}
+	n, _ := s.clock.Now().In(s.loc).Zone()
+	return n
 }
 
 // switchOn is the workspace's switch.

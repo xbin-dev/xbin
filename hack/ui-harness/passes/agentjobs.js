@@ -75,7 +75,7 @@ async function agentJobs(browser) {
     await settle(page);
     const startRows = await page.locator(`${FRAME} .launcher bx-agent-jobs[compact] tr.jrow`).count();
     check(startRows === 3, `the start page lists the 3 jobs (${startRows})`);
-    await shotEl(page, `${FRAME} .pop`, `agent-jobs-start-${THEME}`);
+    await shotEl(page, `${FRAME} .launcher bx-agent-jobs[compact]`, `agent-jobs-start-${THEME}`);
 
     // ---- 3. an xbin Agent session proposes one through the door ----
     await fr(page, TILE, (f) => f.startKind('agent', 'xbin'));
@@ -84,7 +84,7 @@ async function agentJobs(browser) {
     const card = page.locator(`${FRAME} bx-agent-job-card`).first();
     await card.locator('[data-enable]').waitFor({ timeout: 30000 }).catch(() => {});
     await settle(page);
-    const cardText = (await card.innerText().catch(() => '')).replace(/\s+/g, ' ');
+    const cardText = (await card.locator('.card').innerText().catch(() => '')).replace(/\s+/g, ' '); // (a shadow root: the host's innerText has none of it)
     check(/Morning triage/.test(cardText) && /every day at 07:30/.test(cardText) && /Proposed/.test(cardText) && /Read the new issues since yesterday\. Label each one\. List what needs a person\. …/.test(cardText) && /Enable/.test(cardText),
       `the proposal's card: name, cadence in words, the prompt's first lines, Enable (${cardText.slice(0, 220)})`);
     const enableIsDefault = await card.locator('[data-enable]').evaluate((b) => b.classList.contains('primary')).catch(() => false);
@@ -105,7 +105,8 @@ async function agentJobs(browser) {
     const pcells = (await jobsEl().locator(`tr.jrow[data-job="${proposal?.id}"]`).innerText().catch(() => '')).replace(/\s+/g, ' ');
     check(/Proposed/.test(pcells) && /Enable/.test(pcells) && /every day at 07:30/.test(pcells), `its row: Proposed, Enable (${pcells})`);
     const dcells = (await jobsEl().locator(`tr.jrow[data-job="${digest.id}"]`).innerText().catch(() => '')).replace(/\s+/g, ' ');
-    check(/Log digest/.test(dcells) && /every 6 hours/.test(dcells) && /Finished/.test(dcells) && /Run now/.test(dcells), `a job's row: cadence in words, last outcome, Run now (${dcells})`);
+    const runNow = await jobsEl().locator(`tr.jrow[data-job="${digest.id}"] button[data-run][aria-label="Run now"]`).count();
+    check(/Log digest/.test(dcells) && /every 6 hours/.test(dcells) && /Finished/.test(dcells) && runNow === 1, `a job's row: cadence in words, last outcome, Run now (${dcells}; ${runNow})`);
     const tabText = (await page.locator(`${FRAME} [role=tab][data-ref="jobs"]`).innerText().catch(() => '')).trim();
     check(tabText === 'Scheduled', `the tab is called Scheduled (${tabText})`);
     await shotEl(page, `${FRAME} .pop`, `agent-jobs-table-${THEME}`);
@@ -114,7 +115,8 @@ async function agentJobs(browser) {
     await settle(page);
     const det = (await jobsEl().locator(`tr.jdet[data-detail="${digest.id}"]`).innerText().catch(() => '')).replace(/\s+/g, ' ');
     const sessLink = await jobsEl().locator(`tr.jdet[data-detail="${digest.id}"] a[data-session]`).first().getAttribute('data-session').catch(() => '');
-    check(/Last runs/.test(det) && /Finished/.test(det) && /Run now/.test(det) && sessLink === finished?.session && /Remove/.test(det), `the job's view: its last runs, each with its session (${sessLink})`);
+    check(/last runs/i.test(det) && /Finished/.test(det) && /Run now/.test(det) && sessLink === finished?.session && /Remove/.test(det) && /Save/.test(det),
+      `the job's view: its fields, its last runs, each with its session (${sessLink}; ${det.slice(0, 200)})`);
     await shotEl(page, `${FRAME} .pop`, `agent-jobs-job-${THEME}`);
     // a run's session opens in the window, read back from history
     await jobsEl().locator(`tr.jdet[data-detail="${digest.id}"] a[data-session]`).first().click();
@@ -122,7 +124,7 @@ async function agentJobs(browser) {
     check(!!opened, 'a run\'s Open shows its session in the window');
 
     // ---- 5. Enable on the card ----
-    await page.locator(`${FRAME} [role=tab]`).filter({ hasText: 'xbin Agent' }).first().click().catch(() => {});
+    await page.locator(`${FRAME} [role=tab][data-ref^="s:"]:not(.ended)`).first().click(); // the live session's tab (the run's transcript is an ended one)
     await settle(page);
     await card.locator('[data-enable]').click();
     const on = await until(async () => { const j = await get(`/agent/jobs/${proposal.id}`); return j && j.state === 'on' ? j : null; }, 'enabled').catch(() => null);
@@ -136,7 +138,7 @@ async function agentJobs(browser) {
     await all.locator('tr.jrow').first().waitFor({ timeout: 15000 }).catch(() => {});
     await all.scrollIntoViewIfNeeded().catch(() => {});
     await settle(page);
-    const allText = (await all.innerText().catch(() => '')).replace(/\s+/g, ' ');
+    const allText = (await all.locator('table').innerText().catch(() => '')).replace(/\s+/g, ' '); // (its shadow root's table)
     check((await all.locator('tr.jrow').count()) === 4 && allText.includes(TILE) && /Tile/.test(allText), `You, Coding agents: every tile's jobs, a Tile column (${allText.slice(0, 160)})`);
     await shot(page, `agent-jobs-settings-${THEME}-1440`, { fullPage: false });
     await sh(page, (t) => t.openSettings('workspace-coding-agents'));
