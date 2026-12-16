@@ -137,6 +137,8 @@ func boundaryReqs() map[string][]boundaryReq {
 		"GET /tile-build":                 {{path: "/tile-build?tile=" + P}},
 		"POST /tile-build":                {{path: "/tile-build?tile=" + P}},
 		"POST /term/sessions":             {{body: map[string]any{"cwd": P, "kind": "agent", "provider": "claude"}}},
+		"GET /agent/jobs":                 {{path: "?tile=" + P, person: true}}, // scheduled jobs (D346): a person's, on a tile that runs an agent
+		"POST /agent/jobs":                {{body: map[string]any{"tile": P, "name": "n", "cadence": "@daily", "prompt": "p"}, person: true}},
 		"GET /checkpoints/{rest...}":      {{path: "/checkpoints/" + P + ".git/info/refs?service=git-upload-pack"}},
 		"DELETE /sandboxes/{name}":        {{path: "/sandboxes/x?tile=" + P}},
 		"POST /sandboxes/{name}/stop":     {{path: "/sandboxes/x/stop?tile=" + P}},

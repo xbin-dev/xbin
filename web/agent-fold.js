@@ -29,6 +29,7 @@
 import { newTool, foldTool } from './agent-tools.js';
 import { block, toolState, up } from './chat/blocks.js';
 import { changeSet, isPlanApproval, planText, planPath, inputCommand } from './chat/tools.js';
+import { joinParts } from './chat/copy.js';
 
 // bump b's version and its enclosing subagent cards' (their bodies render it)
 const bump = (b) => { for (let x = b; x; x = x.up) x.v++; };
@@ -371,6 +372,39 @@ export function transcriptOf(fold) {
   const login = fold.st.last && fold.st.last.login;
   if (login && login.needed) tail.push(block('signin', 'signin', { provider: login.provider || '', command: login.command || '', methods: [], device: null }));
   return { blocks, tail, plan: blocks.findLast((x) => x.kind === 'plan') || null, usage: fold.st.usage || null };
+}
+
+/**
+ * messageText(blocks, key) → the markdown of the message whose block has
+ * this key, for its Copy as Markdown (the kit's ChatCtx.markdownOf): a
+ * person's words as they sent them; the agent's text as it wrote it — the
+ * deltas of one message in order, and when the agent names its messages
+ * (`messageId`), every part of that message a thought or a call split into
+ * bubbles in that turn, joined (/vendor/chat/copy.js joinParts), never the
+ * thought, the call or a notice. '' when no message has the key. blocks: the
+ * fold's (top-level; a subagent's text is found in its call's children).
+ */
+export function messageText(blocks, key) {
+  const at = findMsg(blocks || [], key);
+  if (!at) return '';
+  const { list, i } = at, b = list[i];
+  if (b.role !== 'agent' || !b.mid) return b.text || '';
+  const same = (x) => x.kind === 'msg' && x.role === 'agent' && x.mid === b.mid;
+  const ends = (x) => x.kind === 'turn' || x.kind === 'gap' || (x.kind === 'msg' && !same(x));
+  let lo = i, hi = i;
+  for (let j = i - 1; j >= 0 && !ends(list[j]); j--) if (same(list[j])) lo = j;
+  for (let j = i + 1; j < list.length && !ends(list[j]); j++) if (same(list[j])) hi = j;
+  return joinParts(list.slice(lo, hi + 1).filter(same).map((x) => x.text || ''));
+}
+
+// the message block with this key and the list it sits in (a subagent's: its call's children)
+function findMsg(list, key) {
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i];
+    if (b.key === key) return b.kind === 'msg' ? { list, i } : null;
+    if (b.children) { const hit = findMsg(b.children, key); if (hit) return hit; }
+  }
+  return null;
 }
 
 // cached(b, slot, fn): fn()'s value, memoized on block b for its current

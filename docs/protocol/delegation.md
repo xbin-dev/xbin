@@ -3238,7 +3238,8 @@ of its own in those two modes.
 
 **What the agent's page may ask of the chrome** — `postMessage` to its
 parent; the chrome takes a message only from its own frame's window and
-reads the fields named here, as ids, and no other. An id is the shape
+reads the fields named here, as ids, and no other (but a copy's text and
+HTML, which go to the person's clipboard and nowhere else). An id is the shape
 xbind issues or the message is ignored: a request's or change set's is 24
 lowercase hex digits, a session's letters, digits, `_` and `-` (never a
 dot or a slash) — they go into URLs the chrome sends with the person's
@@ -3272,6 +3273,16 @@ xbin:agent-waits          {ids, busy,      what waits in the conversation on
                                            a draft — booleans. All of it
                                            well-formed or the message is
                                            ignored (D302)
+xbin:copy                 {id, text, html} copy to the person's clipboard, as a
+                                           tile's frame does it (protocol.md
+                                           §Tile ↔ shell messaging, D199):
+                                           within the click, the text and
+                                           HTML only ever written there, the
+                                           HTML rebuilt from the
+                                           allowlist, text/plain alone when
+                                           html is empty (a message's Copy as
+                                           Markdown); answered xbin:reply
+                                           {id, result: true|false}
 ```
 
 **Where the input is** (D302). The dock keeps the ids of

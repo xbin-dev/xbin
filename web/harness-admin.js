@@ -7,7 +7,8 @@
  * One first row — auto-update (its switch, what it does, what xbin sends
  * while it is off), Check now, when the last check was — and one for the
  * turn hold (D344: agentTurnHold, saves wait for a coding agent's turn to
- * end; shown by an xbind that has it) — then one table, a
+ * end; shown by an xbind that has it) and one for scheduled jobs (D346:
+ * agentJobs, people's scheduled tile-agent jobs run) — then one table, a
  * row a coding agent: Shown (the workspace's bound, GET/PUT /agents/policy
  * `harnesses`), the coding agent, In use (the CLI's version, "Built in" or
  * "Updated <date>"), Latest, and its state as one element (Update, Up to
@@ -161,6 +162,11 @@ export class BxHarnessAdmin extends LitElement {
     this._do('hold', () => this._f('/workspace-settings', json({ agentTurnHold: on }, 'PUT')));
   }
 
+  _jobs(e) {
+    const on = e.target.checked;
+    this._do('jobs', () => this._f('/workspace-settings', json({ agentJobs: on }, 'PUT')));
+  }
+
   _check() { this._do('check', () => this._f('/agent/harnesses/check', { method: 'POST' })); }
 
   _update(h) {
@@ -216,6 +222,16 @@ export class BxHarnessAdmin extends LitElement {
       <div class="bxs-label"><span class="bxs-name" id="ha-hold">Builds while an agent works</span><span class="bxs-about">Hold: while a coding agent works on a tile, its saves and people's wait for the end of its turn, and the tile then reloads and rebuilds once; the tile window offers Reload now. Off: every save reloads and rebuilds at once.</span></div>
       <div class="bxs-ctl" role="group" aria-labelledby="ha-hold">
         <label class="bxs-switch"><input type="checkbox" role="switch" data-turn-hold .checked=${w.agentTurnHold} ?disabled=${this._act === 'hold'} @change=${(e) => this._turnHold(e)}><span class="bxs-track"></span>Hold until the turn ends</label></div></div>`;
+  }
+
+  // scheduled jobs (D346): an xbind before them says nothing of them, and gets no row
+  _jobsRow() {
+    const w = this._ws;
+    if (!w || typeof w.agentJobs !== 'boolean') return nothing;
+    return html`<div class="bxs-row" data-setting="agent-jobs">
+      <div class="bxs-label"><span class="bxs-name" id="ha-jobs">Scheduled jobs</span><span class="bxs-about">On: people's scheduled jobs run as xbin Agent sessions of theirs at their times, on the workspace's models. Off: no job runs, and none can be created or switched on.</span></div>
+      <div class="bxs-ctl" role="group" aria-labelledby="ha-jobs">
+        <label class="bxs-switch"><input type="checkbox" role="switch" data-agent-jobs .checked=${w.agentJobs} ?disabled=${this._act === 'jobs'} @change=${(e) => this._jobs(e)}><span class="bxs-track"></span>Run scheduled jobs</label></div></div>`;
   }
 
   _state(h, v) {
@@ -310,7 +326,7 @@ export class BxHarnessAdmin extends LitElement {
     }
     const v = this._v;
     if (!v) return html`<div class="bxs-rows"><div class="bxs-block muted" role="status">Reading the coding agents' versions…</div></div>`;
-    return html`<div class="bxs-rows">${this._first(v)}${this._hold()}${this._table(v)}</div>`;
+    return html`<div class="bxs-rows">${this._first(v)}${this._hold()}${this._jobsRow()}${this._table(v)}</div>`;
   }
 
   // the harness's handle (hack/ui-harness): what the section shows, read from its state
@@ -319,6 +335,7 @@ export class BxHarnessAdmin extends LitElement {
     return {
       get view() { return s._v; },
       get turnHold() { return s._ws && typeof s._ws.agentTurnHold === 'boolean' ? s._ws.agentTurnHold : null; }, // the D344 row's switch; null: no row
+      get agentJobs() { return s._ws && typeof s._ws.agentJobs === 'boolean' ? s._ws.agentJobs : null; }, // the D346 row's switch; null: no row
       get error() { return s._err; },
       get message() { return s._msg; },
       rows: () => (s._v ? (s._v.harnesses || []).map((h) => ({ id: h.id, shown: !!h.shown, state: stateOf(h, s._v), inUse: inUse(h), latest: latestOf(h), notes: notesOf(h, s._v) })) : []),

@@ -15,5 +15,6 @@ func (st *State) agentTools() *agenttools.Registry {
 	r.MustRegister(agenttools.Docs(func() fs.FS { return st.docsFS })) // the docs served at /docs/ (stepAssets sets them)
 	st.registerTileTools(r)                                            // tile_status, tile_build, tile_logs, tile_deploy, tile_deployment (tiletools.go)
 	st.subagentTools(r)                                                // xbin Agent's sub-agents (D345, subagents.go)
+	st.jobTools(r)                                                     // schedule_propose, schedule_list, schedule_remove (D346, agentjobs.go)
 	return r
 }

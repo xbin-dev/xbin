@@ -9,11 +9,14 @@
 // copy event sets its own data, so this works in the sandboxed frame, which
 // has no clipboard API of its own.
 //
-// An answer's Copy (copyAnswer) copies the whole message: its markdown as the
-// text and its rendering as the HTML, through xbin.copy — the embedding page
-// writes the clipboard (D199) — and, on an xbind without it, a copy command
-// in the frame itself.
-import { md } from './chat-md.js';
+// A message's Copy as Markdown copies its markdown source as plain text —
+// one flavour, text/plain, so a paste anywhere (a rich editor too) is the
+// markdown, never a rendering: copyText, the chat kit's ChatCtx.copyText
+// (kit revision 7, where every message has the button), and copyAnswer, an
+// answer's Copy on an older kit (ChatCtx.copyMessage). Both go through
+// xbin.copy — the embedding page writes the clipboard (D199), and no HTML
+// is sent, so none is made — and, where that doesn't take (an xbind or a
+// page that doesn't answer it), a copy command in the frame itself.
 
 const DROP = 'button, bx-icon, svg, img, input, textarea, select, script, style, .cur, .acts, .bxc-acts';
 const KEEP = new Set(['p', 'br', 'strong', 'b', 'em', 'i', 'code', 'pre', 'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
@@ -117,11 +120,17 @@ function onCopy(e) {
 }
 document.addEventListener('copy', onCopy);
 
-// frameCopy: the copy command in the frame, its data set in the event.
-function frameCopy(text, html) {
+// frameCopy: the copy command in the frame, its data set in the event (the
+// HTML only when there is one)
+function frameCopy(text, html = '') {
   const ta = Object.assign(document.createElement('textarea'), { value: text, readOnly: true });
   ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none';
-  const set = (e) => { e.stopImmediatePropagation(); e.clipboardData.setData('text/plain', text); e.clipboardData.setData('text/html', html); e.preventDefault(); };
+  const set = (e) => {
+    e.stopImmediatePropagation();
+    e.clipboardData.setData('text/plain', text);
+    if (html) e.clipboardData.setData('text/html', html);
+    e.preventDefault();
+  };
   document.body.appendChild(ta);
   document.addEventListener('copy', set, true);
   let ok = false;
@@ -131,17 +140,25 @@ function frameCopy(text, html) {
   return ok;
 }
 
-// copyAnswer(e, text): an answer's Copy button — its markdown and its
-// rendering; the button says how it went.
-export async function copyAnswer(e, text) {
-  const btn = e.currentTarget;
-  const html = clean(document.createRange().createContextualFragment(md(text))).innerHTML;
+// copyText(text) → Promise<boolean>: a message's markdown on the clipboard,
+// text/plain alone.
+export async function copyText(text) {
+  const t = String(text ?? '');
+  if (!t) return false;
   let ok = false;
-  if (typeof globalThis.xbin?.copy === 'function') ok = await globalThis.xbin.copy({ text, html }).catch(() => false);
-  if (!ok) ok = frameCopy(text, html);
+  if (typeof globalThis.xbin?.copy === 'function') ok = await globalThis.xbin.copy({ text: t }).catch(() => false);
+  if (!ok) ok = frameCopy(t);
+  return !!ok;
+}
+
+// copyAnswer(e, text): an answer's Copy on a kit before revision 7 — its
+// markdown as plain text (copyText); the button says how it went.
+export async function copyAnswer(e, text) {
+  const btn = e && e.currentTarget;
+  const ok = await copyText(text);
   if (!btn) return ok;
-  btn.title = ok ? 'copied' : 'copy refused — select the text and press Ctrl+C';
+  btn.title = ok ? 'Copied' : 'Copy refused — select the text and press Ctrl+C';
   btn.classList.toggle('done', ok);
-  setTimeout(() => { btn.title = 'copy this answer (with its formatting)'; btn.classList.remove('done'); }, 1500);
+  setTimeout(() => { btn.title = 'Copy as Markdown'; btn.classList.remove('done'); }, 1500);
   return ok;
 }

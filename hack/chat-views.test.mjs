@@ -67,8 +67,11 @@ test('the stylesheet styles nothing outside its prefix: every rule starts at a b
   // (but the live marks it carries at its end, the workspace's own: /vendor/bx-live.js)
   const css = chatCssText.slice(0, chatCssText.length - liveCssText.length).replace(/\/\*[\s\S]*?\*\//g, '');
   let n = 0;
-  for (const m of css.matchAll(/(^|\})\s*([^{}]+)\{/g)) {
-    for (const sel of m[2].split(',').map((x) => x.trim()).filter(Boolean)) {
+  // (an at-rule may only ask what the pointer can do — a touch screen shows what a mouse shows on hover — and the rules
+  // inside it are held to the same prefix)
+  for (const m of css.matchAll(/(?:^|[{}])\s*([^{}]+?)\s*(?=\{)/g)) {
+    if (m[1].startsWith('@')) { assert.match(m[1], /^@media \((?:any-)?(?:hover|pointer): [a-z]+\)$/, `at-rule "${m[1]}": only what the pointer can do`); continue; }
+    for (const sel of m[1].split(',').map((x) => x.trim()).filter(Boolean)) {
       n++;
       assert.match(sel, /^(?:[a-z]+)?\.bxc-|^bx-chat-(?:form|composer)\b/, `selector "${sel}" would reach a host's own markup`);
     }
@@ -90,13 +93,14 @@ test('a view imports by /vendor/ URL only, and reaches no host', () => {
     assert.equal(text.match(/\b(?:a|host|el)\._[a-zA-Z]/g), null, `${f} reaches into a host element`);
     assert.ok(!/\/api\/xbin\//.test(text), `${f} calls xbind's API: the host does the sending`);
   }
-  for (const f of ['chat/css.js', 'chat/blocks.js', 'chat/tools.js', 'chat/ask.js']) assert.ok(!/lit-all|from 'lit'/.test(code(f)), `${f} stays pure`);
+  for (const f of ['chat/css.js', 'chat/blocks.js', 'chat/tools.js', 'chat/ask.js', 'chat/copy.js']) assert.ok(!/lit-all|from 'lit'/.test(code(f)), `${f} stays pure`);
+  assert.ok(!/^import /m.test(code('chat/copy.js')), 'chat/copy.js imports nothing: a reducer (agent-fold.js) loads it in node');
 });
 
 test('every kind of the model has a view, and the kit says its revision', () => {
   const views = code('chat/views.js');
   for (const kind of model.KINDS) assert.match(views, new RegExp(`case '${kind}':`), `blockView draws ${kind}`);
-  assert.equal(KIT, 6);
+  assert.equal(KIT, 7);
   assert.match(src('chat/rev.js'), /\n \* {3}3 {2}the views/);
   assert.match(src('chat/rev.js'), /\n \* {3}5 {2}a plan in the host's words/);
   assert.match(src('chat/rev.js'), /\n \* {3}6 {2}xbin's own slash commands/);

@@ -38,7 +38,9 @@
 // backend asked — once the kit is known to be there — GET /ws/state, which
 // answers its mode. A normal instance is asked nothing more than before.
 // The workspace agent's page needs `ws` (revision 5: a plan and a question
-// in the host's words); it ships with xbind, so the two always match.
+// in the host's words; 7: a message's Copy as Markdown, views.js copyView,
+// on the person's messages it draws itself); it ships with xbind, so the
+// two always match.
 //
 // While it starts. On a sealed path the page is the workspace agent's until
 // the backend says otherwise, and a first start takes seconds — xbind holds
@@ -55,7 +57,7 @@
 //     loading state says what each try that didn't decide met.
 // At any other path none of this happens: nothing is hidden, nothing more
 // is loaded, and the shell is the page as before.
-export const NEEDS = Object.freeze({ kit: 4, ws: 5, xbind: 'v0.3.80' });
+export const NEEDS = Object.freeze({ kit: 4, ws: 7, xbind: 'v0.3.80' });
 
 // What xbin's chrome said before the page listened: the dock tells a workspace agent's page what it was opened about
 // (xbin:agent-context) once, when its frame has loaded — and ws/page.js is asked for only after /ws/state answered, later

@@ -26,6 +26,7 @@ import { loadDeployIfShown, launchBanner, launchTarget, targetQuery, targetRefus
 import { mountedFrames } from '/vendor/events-socket.js';
 import { plainDraft, DRAFT_FROM } from '/vendor/agent-chrome-words.js';
 import { splitHidden, openHarnessSettings, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
+import '/vendor/bx-agent-jobs.js'; // the start page's Scheduled table (D346)
 
 const prefs = makeStore();
 // the person changed what they are offered (the settings window's Coding agents): every launcher draws again
@@ -284,7 +285,7 @@ export function launcherItems(f) {
     items.push({ label: HIDDEN.fold, icon: 'eye-slash', hint: `${hidden.length}`, items: [...hidden.map((p) => ({ label: p.name, icon: 'agent', action: () => f._startKind('agent', p.id) })),
       { kind: 'sep' }, { label: HIDDEN.settings, icon: 'settings', action: () => openHarnessSettings() }] });
   }
-  const recent = (f._history || []).slice(0, 8);
+  const recent = (f._history || []).filter((r) => !r.job).slice(0, 8); // a scheduled job's runs are under its job (D346)
   if (recent.length) {
     items.push({ kind: 'sep' });
     items.push({ label: 'Recent sessions', items: recent.map((r) => ({ label: rowTitle(r), hint: `${provName(f, r.provider)} · ${ago(r.ended)}`, action: () => openHistory(f, r) })) });
@@ -301,7 +302,7 @@ export function launcher(f) {
   const vm = wantVM(f);
   const card = (label, sub, onClick, icon, id) => html`<button class="lcard" data-provider=${id || nothing} @click=${onClick}>
     <span class="lname">${icon ? html`<bx-icon name=${icon}></bx-icon>` : nothing}${label}</span>${sub ? html`<span class="lsub">${sub}</span>` : nothing}</button>`;
-  const recent = (f._history || []).slice(0, 8);
+  const recent = (f._history || []).filter((r) => !r.job).slice(0, 8); // a scheduled job's runs are under its job (D346)
   const target = launchTarget(f) ? ` ${launchTarget(f)}` : ''; // what a new session calls (10-ux §2.7); '' in the zero state
   const agentCard = (p) => card(p.name, (vm ? 'coding agent, in a VM' : 'coding agent') + target + (llmHint(p) ? ` · ${llmHint(p)}` : ''), () => f._startKind('agent', p.id), 'agent', p.id);
   return html`<div class="launcher">
@@ -326,6 +327,7 @@ export function launcher(f) {
     ${notOffered(f.src).length ? html`<div class="lnot" role="note">
       ${notOffered(f.src).map((p) => html`<div><b>${p.name}</b> isn’t offered here: ${p.unavailable}</div>`)}
     </div>` : nothing}
+    <bx-agent-jobs class="ljobs" tile=${f.src} compact @bx-agent-jobs-open=${(e) => { f._jobOpen = e.detail?.id || ''; f.open({ layout: 'jobs' }); }}></bx-agent-jobs>
     ${recent.length ? html`<div class="lrecent">
       <div class="lhead">Recent sessions</div>
       ${recent.map((r) => html`<div class="lrow">
@@ -381,6 +383,7 @@ export const launcherCss = css`
     font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .launcher .lnot b { color: var(--bx-text, #E9EAF0); font-weight: 600; }
   .launcher .lrecent { display: flex; flex-direction: column; gap: 6px; width: min(460px, 100%); }
+  .launcher .ljobs { width: min(640px, 100%); }
   .launcher .lrow { display: flex; align-items: center; gap: 8px; }
   .launcher .lopen { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; padding: 6px 10px;
     border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028);

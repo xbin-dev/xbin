@@ -48,6 +48,9 @@ var wsSettingsList = []wsSetting{
 	{"agent-turn-hold", "agentTurnHold", "Coding agents",
 		"while a coding agent works on a tile, its saves (and people's) wait for the end of its turn to reload and rebuild it, once (bx build builds now)",
 		"every save reloads and rebuilds the tile at once, while an agent works too"},
+	{"agent-jobs", "agentJobs", "Coding agents",
+		"people's scheduled tile-agent jobs run as xbin Agent sessions of theirs at their times (bx agent jobs)",
+		"no scheduled job runs, and none can be created or switched on"},
 }
 
 const policiesRoute = "/api/xbin/workspace-policies"

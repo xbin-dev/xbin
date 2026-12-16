@@ -103,6 +103,7 @@ const PASSES = {
   tilePrompts: {}, grantDismiss: {}, deviceTheme: {}, focusAnchor: {}, blocks: {},
   termHome: { on: ['plain', 'iso'] },
   richCopy: {}, tiled: {}, ideMove: {}, agentDocs: {}, codePanels: {}, tileIde: {},
+  copyMarkdown: { on: ['plain', 'light'] }, // a message's Copy as Markdown, in both themes
   codeEdit: { on: ['plain', 'light'] },
   limitsCaps: { needs: ['bigdisk'], skips: { plain: [
     /a real cap hit \(an OOM needs cgroup delegation/, // never here: test/limits drives the real OOM and quota path
@@ -169,6 +170,7 @@ const PASSES = {
   ]])) },
   tileAgentNote: { on: ['plain', 'light'] }, // D301: the agent note and the loading bar (the scripted agent: unisolated)
   turnHold: { on: ['plain', 'light'] }, // D344: the hold's chip, Reload now, the setting's row (the scripted agent: unisolated)
+  agentJobs: { on: ['plain'] }, // D346: scheduled jobs — the start page's table, Run now, a proposal's card and Enable, the Scheduled tab, a job's view, both settings sections (the scripted agent: unisolated)
   importMoved: { on: ['plain', 'light'] }, // D297: a repository that moved, real backend (gitremote.js rename/take)
   bootIndicator: {}, // D298: the boot indicator (dark and light inside the pass)
   agentIdle: { on: ['plain', 'iso'], parts: { plain: ['faked'], iso: ['real'] } }, // D327: the preference faked unisolated; the real holder isolated

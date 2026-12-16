@@ -697,3 +697,22 @@ func TestFitAndLinks(t *testing.T) {
 		t.Error("prefix match must stop at a dot")
 	}
 }
+
+// covers D346 — a scheduled job's run is told as an agent session's turn
+// is (kind agent.turn), once per run: the collapse id names the run, so a
+// "needs you" and the end it is followed by are one notification.
+func TestAgentRunNotice(t *testing.T) {
+	r := newRig(t, nil)
+	r.register(alice, "phone", "handle-alice-1")
+	r.s.AgentRun("alice", "Scheduled job finished — cal", "Nightly: all green", "agent/s1", "agent-job:j1:run:r1")
+	got := r.relay.waitPushes(1)
+	p := r.open(got[0])
+	if p.Kind != KindAgentTurn || p.Title != "Scheduled job finished — cal" || p.Body != "Nightly: all green" || p.Link != "agent/s1" || p.CollapseID != "agent-job:j1:run:r1" {
+		t.Fatalf("payload %+v", p)
+	}
+	r.s.AgentRun("bob", "x", "y", "agent/s2", "agent-job:j2:run:r2") // no device: nothing
+	r.s.AgentRun("", "x", "y", "agent/s2", "agent-job:j2:run:r2")    // (both refused before anything is queued)
+	if n := len(r.relay.pushes()); n != 1 {
+		t.Fatalf("%d pushes", n)
+	}
+}

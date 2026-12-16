@@ -14,7 +14,9 @@
 //	            mcpServers): it starts it as an agent starts a stdio server
 //	            (the command and args, exactly its env — none, as Codex),
 //	            sends initialize (2025-06-18), notifications/initialized and
-//	            tools/list, and tools/call with <json> when a tool is named;
+//	            tools/list, and tools/call with <json> when a tool is named —
+//	            a tool call of its own then (title mcp__<server>__<tool>,
+//	            rawInput <json>, completed or failed with the answer);
 //	            a chunk a server: "mcp <name>: server=<its name> protocol=<rev>
 //	            tools=<a,b> instructions=<n> | <tool>: [error ]<text>" (its
 //	            first 4000 bytes; "mcp: no servers" when it has none)

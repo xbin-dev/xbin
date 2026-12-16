@@ -35,7 +35,7 @@ func TestWorkspaceSettingsRoutes(t *testing.T) {
 	}
 	const api = "/api/xbin/workspace-settings"
 
-	if c, b := do(bob, "GET", api, ""); c != 200 || b != `{"agentTurnHold":true,"baseAutoUpdate":true,"credentialResetConfirm":false,"harnessAutoUpdate":false,"imports":{"mode":"auto","wait":"24h","every":"24h"},"partitionConsent":false}` {
+	if c, b := do(bob, "GET", api, ""); c != 200 || b != `{"agentJobs":true,"agentTurnHold":true,"baseAutoUpdate":true,"credentialResetConfirm":false,"harnessAutoUpdate":false,"imports":{"mode":"auto","wait":"24h","every":"24h"},"partitionConsent":false}` {
 		t.Fatalf("a fresh workspace: %d %s", c, b)
 	}
 	if c, b := do(alice, "GET", "/ws/term/env?cwd=apps/x", ""); c != 200 || !strings.Contains(b, `"baseAutoUpdate":true`) {
@@ -57,11 +57,11 @@ func TestWorkspaceSettingsRoutes(t *testing.T) {
 	}
 	ch, cancel := s.Hub.Subscribe(func(e events.Event) bool { return e.Type == "workspace-settings" || e.Type == "policies" })
 	defer cancel()
-	if c, b := do(alice, "PUT", api, `{"baseAutoUpdate":false}`); c != 200 || b != `{"agentTurnHold":true,"baseAutoUpdate":false,"credentialResetConfirm":false,"harnessAutoUpdate":false,"imports":{"mode":"auto","wait":"24h","every":"24h"},"partitionConsent":false}` {
+	if c, b := do(alice, "PUT", api, `{"baseAutoUpdate":false}`); c != 200 || b != `{"agentJobs":true,"agentTurnHold":true,"baseAutoUpdate":false,"credentialResetConfirm":false,"harnessAutoUpdate":false,"imports":{"mode":"auto","wait":"24h","every":"24h"},"partitionConsent":false}` {
 		t.Fatalf("PUT off: %d %s", c, b)
 	}
 	// published before the answer: open terminal windows re-read /ws/term/env
-	if got := drain(ch); len(got) != 1 || got[0].Type != "workspace-settings" || mustJSONString(got[0].Data) != `{"agentTurnHold":true,"baseAutoUpdate":false,"changed":["baseAutoUpdate"],"harnessAutoUpdate":false}` {
+	if got := drain(ch); len(got) != 1 || got[0].Type != "workspace-settings" || mustJSONString(got[0].Data) != `{"agentJobs":true,"agentTurnHold":true,"baseAutoUpdate":false,"changed":["baseAutoUpdate"],"harnessAutoUpdate":false}` {
 		t.Fatalf("the events of a base auto-update write: %+v", got)
 	}
 	if raw, _ := os.ReadFile(file); !strings.Contains(string(raw), `"newerKey"`) || !strings.Contains(string(raw), `"baseAutoUpdate": false`) {
@@ -78,7 +78,7 @@ func TestWorkspaceSettingsRoutes(t *testing.T) {
 	if c, b := do(alice, "PUT", api, `{"imports":{"mode":"notify","wait":"72h0m0s"}}`); c != 200 || !strings.Contains(b, `"imports":{"mode":"notify","wait":"72h","every":"24h"}`) {
 		t.Fatalf("PUT imports: %d %s", c, b)
 	}
-	if got := drain(ch); len(got) != 1 || mustJSONString(got[0].Data) != `{"agentTurnHold":true,"baseAutoUpdate":false,"changed":["imports"],"harnessAutoUpdate":false}` {
+	if got := drain(ch); len(got) != 1 || mustJSONString(got[0].Data) != `{"agentJobs":true,"agentTurnHold":true,"baseAutoUpdate":false,"changed":["imports"],"harnessAutoUpdate":false}` {
 		t.Fatalf("the events of an imports write: %+v", got)
 	}
 	if c, b := do(alice, "PUT", api, `{"imports":{"wait":"1d"}}`); c != 400 || !strings.Contains(b, "wait must be a duration from 0s to 720h") {
@@ -93,7 +93,7 @@ func TestWorkspaceSettingsRoutes(t *testing.T) {
 		t.Fatalf("PUT partitionConsent: %d %s", c, b)
 	}
 	if got := drain(ch); len(got) != 2 || got[0].Type != "workspace-settings" || got[1].Type != "policies" ||
-		mustJSONString(got[0].Data) != `{"agentTurnHold":true,"baseAutoUpdate":false,"changed":["partitionConsent"],"harnessAutoUpdate":false}` || got[1].Data != nil {
+		mustJSONString(got[0].Data) != `{"agentJobs":true,"agentTurnHold":true,"baseAutoUpdate":false,"changed":["partitionConsent"],"harnessAutoUpdate":false}` || got[1].Data != nil {
 		t.Fatalf("the events of a partitioned tiles' write: %+v", got)
 	}
 	if c, b := do(bob, "GET", "/api/xbin/workspace-policies", ""); c != 200 || b != `{"credentialResetConfirm":false,"partitionConsent":true,"schema":1}` {
@@ -110,7 +110,7 @@ func TestWorkspaceSettingsRoutes(t *testing.T) {
 	_ = json.Unmarshal([]byte(b), &view)
 	errs, _ := view["errors"].(map[string]any)
 	if c != 200 || view["baseAutoUpdate"] != false || view["partitionConsent"] != true || view["credentialResetConfirm"] != false ||
-		!strings.Contains(view["error"].(string), "data/workspace-settings.json") || len(errs) != 6 || view["harnessAutoUpdate"] != false || view["agentTurnHold"] != false ||
+		!strings.Contains(view["error"].(string), "data/workspace-settings.json") || len(errs) != 7 || view["harnessAutoUpdate"] != false || view["agentTurnHold"] != false || view["agentJobs"] != false ||
 		!strings.Contains(errs["partitionConsent"].(string), "an admin must fix") {
 		t.Fatalf("GET of a broken file as a person: %d %s", c, b)
 	}
@@ -220,7 +220,7 @@ func TestWorkspacePoliciesAlias(t *testing.T) {
 	}
 	// partial: an absent key is left alone; the unified GET reads it
 	callAs(s.apiWorkspacePoliciesPut, owner, "PUT", "/workspace-policies", `{"credentialResetConfirm":true}`)
-	if w := callAs(s.apiWorkspaceSettingsGet, bob, "GET", "/workspace-settings", ""); strings.TrimSpace(w.Body.String()) != `{"agentTurnHold":true,"baseAutoUpdate":true,"credentialResetConfirm":true,"harnessAutoUpdate":false,"imports":{"mode":"auto","wait":"24h","every":"24h"},"partitionConsent":true}` {
+	if w := callAs(s.apiWorkspaceSettingsGet, bob, "GET", "/workspace-settings", ""); strings.TrimSpace(w.Body.String()) != `{"agentJobs":true,"agentTurnHold":true,"baseAutoUpdate":true,"credentialResetConfirm":true,"harnessAutoUpdate":false,"imports":{"mode":"auto","wait":"24h","every":"24h"},"partitionConsent":true}` {
 		t.Fatalf("the unified GET after two alias PUTs: %s", w.Body)
 	}
 	for _, body := range []string{`{}`, `{"partitionConsent":"yes"}`, `{"partitionConsent":true,"other":1}`, `{"schema":1}`, `{"baseAutoUpdate":false}`, `nope`} {
@@ -228,7 +228,7 @@ func TestWorkspacePoliciesAlias(t *testing.T) {
 			t.Errorf("PUT %s = %d, want 400", body, w.Code)
 		}
 	}
-	if st, _ := s.Settings.Load(); st != (wssettings.Settings{BaseAutoUpdate: true, PartitionConsent: true, CredentialResetConfirm: true, AgentTurnHold: true, Imports: wssettings.DefaultImports()}) {
+	if st, _ := s.Settings.Load(); st != (wssettings.Settings{BaseAutoUpdate: true, PartitionConsent: true, CredentialResetConfirm: true, AgentTurnHold: true, AgentJobs: true, Imports: wssettings.DefaultImports()}) {
 		t.Fatalf("a refused PUT changed the settings: %+v", st)
 	}
 	// a switch that can't be read: the alias answers 500 — the reason for

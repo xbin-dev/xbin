@@ -19,6 +19,10 @@
 //     coding agent works on a tile, its saves wait for the turn's end to
 //     reload and rebuild it (internal/turnhold). On by default; off, every
 //     save reloads and rebuilds at once, as before.
+//   - coding agents: agentJobs (D346) — people's scheduled tile-agent jobs
+//     run (internal/agentjobs). On by default; off, nothing runs and
+//     nothing can be created or switched on. Unreadable, it reads off:
+//     nothing is started on a guess.
 //
 // Each setting has a default for when its key is absent, so a missing (or
 // empty) file is every default. A write replaces only the keys it sets and
@@ -86,6 +90,9 @@ const (
 	// (and a person's) wait for the turn's end to reload and rebuild it
 	// (D344, internal/turnhold).
 	KeyAgentTurnHold = "agentTurnHold"
+	// KeyAgentJobs: people's scheduled tile-agent jobs run (D346,
+	// internal/agentjobs).
+	KeyAgentJobs = "agentJobs"
 	// keyPoliciesSum: the SHA-256 (hex) of the data/workspace-policies.json
 	// this file holds the switches of — as last imported or written (D180).
 	keyPoliciesSum = "policiesFileSha256"
@@ -112,12 +119,13 @@ type Settings struct {
 	CredentialResetConfirm bool           `json:"credentialResetConfirm"`
 	HarnessAutoUpdate      bool           `json:"harnessAutoUpdate"`
 	AgentTurnHold          bool           `json:"agentTurnHold"`
+	AgentJobs              bool           `json:"agentJobs"`
 	Imports                ImportDefaults `json:"imports"`
 }
 
 // Defaults is what a missing key means.
 func Defaults() Settings {
-	return Settings{BaseAutoUpdate: true, AgentTurnHold: true, Imports: DefaultImports()}
+	return Settings{BaseAutoUpdate: true, AgentTurnHold: true, AgentJobs: true, Imports: DefaultImports()}
 }
 
 // Patch is a partial update: each present key replaces its setting, an
@@ -129,6 +137,7 @@ type Patch struct {
 	CredentialResetConfirm *bool           `json:"credentialResetConfirm"`
 	HarnessAutoUpdate      *bool           `json:"harnessAutoUpdate"`
 	AgentTurnHold          *bool           `json:"agentTurnHold"`
+	AgentJobs              *bool           `json:"agentJobs"`
 	Imports                *ImportDefaults `json:"imports"`
 }
 
@@ -162,6 +171,8 @@ var all = []Setting{
 		val: func(s *Settings) *bool { return &s.HarnessAutoUpdate }, set: func(p *Patch) **bool { return &p.HarnessAutoUpdate }},
 	{Key: KeyAgentTurnHold, Name: "agent-turn-hold", Group: GroupAgents, Default: true,
 		val: func(s *Settings) *bool { return &s.AgentTurnHold }, set: func(p *Patch) **bool { return &p.AgentTurnHold }},
+	{Key: KeyAgentJobs, Name: "agent-jobs", Group: GroupAgents, Default: true,
+		val: func(s *Settings) *bool { return &s.AgentJobs }, set: func(p *Patch) **bool { return &p.AgentJobs }},
 }
 
 // All is every setting, in the order the console and bx show them.
@@ -314,6 +325,14 @@ func (s *Store) HarnessAutoUpdate() bool {
 func (s *Store) AgentTurnHold() bool {
 	st, _ := s.Load()
 	return st.AgentTurnHold
+}
+
+// AgentJobs is the scheduled jobs' switch as the scheduler reads it at
+// every run (D346): off while it can't be read — nothing is started, nor
+// switched on, on a guess.
+func (s *Store) AgentJobs() bool {
+	st, _ := s.Load()
+	return st.AgentJobs
 }
 
 // BaseAutoUpdate is the base auto-update setting as a session's start

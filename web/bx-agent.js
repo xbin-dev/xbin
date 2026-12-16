@@ -46,7 +46,7 @@ import '/vendor/bx-md.js'; // the markdown highlighter up front: the kit's rende
 import { diffHTML, langFor } from '/vendor/bx-code.js';
 import { onEvent } from '/vendor/events-socket.js';
 import { Transcript, PAGE_LIMIT } from '/vendor/agent-pages.js';
-import { blockOf, llmHint, llmLabel } from '/vendor/agent-fold.js';
+import { blockOf, llmHint, llmLabel, messageText } from '/vendor/agent-fold.js';
 import { block } from '/vendor/chat/blocks.js';
 import { rowsView, activityView, usageView } from '/vendor/chat/views.js';
 import { signinView } from '/vendor/chat/asks.js';
@@ -64,6 +64,7 @@ import '/vendor/agent-signin.js';
 import { signinChip, savedHint, homeLoginNote } from '/vendor/agent-signins.js';
 import { splitHidden, onPrefsChanged } from '/vendor/harness-hidden.js';
 import { hiddenLine } from '/vendor/harness-hidden-line.js';
+import { jobOther } from '/vendor/agent-job-card.js'; // a proposed scheduled job's card under its tool call (D346)
 
 // localStorage: the trust question a person answered "Start without my sign-in" on a tile — kept so the card
 // doesn't ask at every start; a question that changed (another owner, someone new) is asked again
@@ -748,7 +749,10 @@ export class BxAgent extends LitElement {
       fileDiff: (b, set, c) => a._fileDiff(b, set, c),
       openAgent: (b) => a.dispatchEvent(new CustomEvent('bx-agent-open', { detail: { id: String(b.ref) }, bubbles: true })), // a sub-agent's card: its session (D345)
       signin: () => (a._signinFill ? a._signinFill() : null),
+      // a message's Copy as Markdown: the whole message, its parts a call split included (the kit writes the clipboard)
+      markdownOf: (b) => messageText(a._tx.blocks(), Number(b.k)),
       repaint: () => a.requestUpdate(),
+      other(b, depth) { return jobOther(b, this, depth); }, // the door's schedule_propose: its card, Enable (D346)
     };
   }
 

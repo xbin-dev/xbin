@@ -1,0 +1,344 @@
+/**
+ * <bx-agent-jobs> — scheduled tile-agent jobs (D346; docs/agent-jobs.md):
+ * the person's own jobs, as a dense table — name, cadence in words, next
+ * run, the last outcome and its time, a switch, Run now — whose row opens
+ * the job: its prompt, cadence, time zone, deployment, time limit and model
+ * (changed in place, Save), and its last runs, each with its session. A
+ * proposal (an agent's) shows Proposed with the needs-you mark, and Enable
+ * as its one click; a job a run works on wears the working mark.
+ *
+ *   <bx-agent-jobs tile="apps/crm">           the tile window's Scheduled tab
+ *   <bx-agent-jobs tile="apps/crm" compact>   its start page: the table alone (a row opens the tab)
+ *   <bx-agent-jobs all>                       Settings › Coding agents: every tile's, a Tile column
+ *
+ * open="<id>" opens that job. A session's link asks the window to show it
+ * (bx-agent-jobs-session, cancelable: a window that takes it calls
+ * preventDefault) and else is a plain link to the tile with it. The compact
+ * table asks for the tab (bx-agent-jobs-open {id?}).
+ *
+ * It reads again on the agent-jobs and workspace-settings events; nothing
+ * polls. testApi(): the view, its rows, open(id), act(id, what), whenIdle().
+ */
+import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
+import '/vendor/bx-icons.js';
+import { liveCssText } from '/vendor/bx-live.js';
+import { settingsCssText } from '/vendor/settings-css.js';
+import { jobsApi, outcomeOf, WHO_RUNS, liveClass, when, full, lastOf, openSessionHref, browserZone } from '/vendor/agent-jobs.js';
+
+const FIELDS = ['name', 'cadence', 'timezone', 'deployment', 'limitMinutes', 'model', 'prompt'];
+const EMPTY = { name: '', cadence: '0 9 * * 1-5', prompt: '', deployment: '', limitMinutes: 30 };
+
+export class BxAgentJobs extends LitElement {
+  static properties = {
+    tile: { type: String },
+    all: { type: Boolean },
+    compact: { type: Boolean },
+    open: { type: String },
+    fetcher: { attribute: false },
+    events: { attribute: false },
+    _v: { state: true },     // GET /agent/jobs (null: loading)
+    _err: { state: true },   // why it can't be read
+    _open: { state: true },  // the job opened (id)
+    _draft: { state: true }, // the opened job's fields as edited
+    _new: { state: true },   // the new job's fields (null: no form)
+    _act: { state: true },   // the action under way: '<what>:<id>'
+    _msg: { state: true },   // {id?, tone, text}
+  };
+
+  static styles = [unsafeCSS(settingsCssText), unsafeCSS(liveCssText), css`
+    :host { display: block; min-width: 0; color: var(--bx-text, #E9EAF0); font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
+    :host(:not([compact]):not([all])) { height: 100%; overflow: auto; box-sizing: border-box; padding: 12px 16px; background: var(--bx-panel, #1F2028); }
+    :host { container-type: inline-size; }
+    /* a narrow window (the tile window's pop-up): the last run's time under its outcome, Run now as its icon */
+    @container (max-width: 900px) {
+      td.last .t { display: block; }
+      td.last .bxs-chip { margin-right: 0; }
+      button[data-run] .rnl { display: none; }
+      button[data-run] { padding: 0 8px; }
+      td.name { max-width: 170px; }
+      .bxs-table th, .bxs-table td { padding-right: 12px; }
+    }
+    .jhead { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+    .jhead .t { font-weight: 600; }
+    .jhead .grow { flex: 1; }
+    .muted { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+    .note { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 8px; padding: 6px 10px; border: 1px solid var(--bx-border, #33353F);
+      border-radius: var(--bx-radius, 2px); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+    .note.warn { border-color: var(--bx-warn, #F2994A); background: var(--bx-warn-bg, #382F2C); }
+    .note.bad { border-color: var(--bx-danger, #FF7A7A); color: var(--bx-danger, #FF7A7A); }
+    .note.ok { color: var(--bx-ok, #A3CF5E); }
+    tr.jrow { cursor: pointer; }
+    tr.jrow:hover td { background: var(--bx-hover, #2A2B34); }
+    tr.jrow.on td { background: var(--bx-panel-2, #262730); }
+    td.name { max-width: 280px; }
+    td.name .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+    td.tile { white-space: nowrap; }
+    td.when, td.cad { white-space: nowrap; }
+    td.cad .zone { margin-left: 6px; }
+    td.last { white-space: nowrap; }
+    td.last .bxs-chip { margin-right: 6px; }
+    .bxs-chip.bad { color: var(--bx-danger, #FF7A7A); border-color: currentColor; }
+    th.c-on, td.c-on { width: 1%; white-space: nowrap; }
+    tr.jdet > td { padding: 0 0 12px; background: var(--bx-panel-2, #262730); }
+    .det { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; align-items: center; padding: 10px 12px 0; }
+    .det label { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+    .det input, .det textarea { box-sizing: border-box; width: 100%; max-width: 520px; }
+    .det input.short { max-width: 120px; }
+    .det textarea { max-width: none; min-height: 96px; resize: vertical; font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
+    .det .words { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); margin-left: 8px; }
+    .det .acts, .form .acts { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+    .det .acts .grow, .form .acts .grow { flex: 1; }
+    button.danger { color: var(--bx-danger, #FF7A7A); }
+    .runs { margin: 12px 12px 0; }
+    .runs .h { margin: 0 0 4px; font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
+    .runs td.said { max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .form { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; align-items: center; margin: 0 0 12px; padding: 10px 12px;
+      border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
+    .form label { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+    .form input, .form textarea { box-sizing: border-box; width: 100%; max-width: 520px; }
+    .form textarea { max-width: none; min-height: 80px; font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
+    .form .who { grid-column: 1 / -1; }
+    a.open { color: var(--bx-link, var(--bx-accent, #8C9BFF)); }
+    .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  `];
+
+  constructor() {
+    super();
+    this.tile = ''; this.all = false; this.compact = false; this.open = '';
+    this.fetcher = null; this.events = null;
+    this._v = null; this._err = ''; this._open = ''; this._draft = null; this._new = null; this._act = ''; this._msg = null;
+    this._run = 0;
+  }
+
+  get _api() { return jobsApi(this.fetcher); }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._load();
+    this._follow();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    for (const off of this._offs || []) off();
+    this._offs = [];
+  }
+
+  willUpdate(ch) {
+    if (ch.has('tile') || ch.has('all')) { if (ch.get('tile') !== undefined || ch.get('all') !== undefined) this._load(); }
+    if (ch.has('open') && this.open && this.open !== this._open) this._openJob(this.open);
+  }
+
+  async _follow() {
+    const on = (e) => {
+      if (!e || !e.type) return;
+      if (e.type === 'agent-jobs' && (this.all || !e.data || e.data.tile === this.tile)) this._load();
+      else if (e.type === 'workspace-settings') this._load();
+    };
+    this._offs = [];
+    if (typeof this.events === 'function') { this._offs.push(this.events(on)); return; }
+    try {
+      const es = await import('/vendor/events-socket.js');
+      if (!this.isConnected) return;
+      this._offs.push(es.onEvent(on), es.onReconnect(() => this._load()));
+    } catch { /* no socket: every act reads again */ }
+  }
+
+  // read the list; a later read wins
+  async _load() {
+    const run = ++this._run;
+    const r = await this._api.list(this.all ? '' : this.tile);
+    if (run !== this._run) return;
+    if (!r.ok) { this._err = r.status === 404 ? 'This xbind keeps no scheduled jobs: it is older than them.' : r.error; return; }
+    this._err = '';
+    this._v = r.data;
+    if (this._open && !(r.data.jobs || []).some((j) => j.id === this._open)) { this._open = ''; this._draft = null; }
+  }
+
+  _job(id) { return ((this._v && this._v.jobs) || []).find((j) => j.id === id) || null; }
+
+  _openJob(id) {
+    if (this.compact) { this._ask('bx-agent-jobs-open', { id }); return; }
+    if (this._open === id) { this._open = ''; this._draft = null; return; }
+    const j = this._job(id);
+    this._open = id;
+    this._draft = j ? Object.fromEntries(FIELDS.map((k) => [k, j[k] ?? (k === 'limitMinutes' ? 30 : '')])) : null;
+    if (!j) this._load().then(() => { const k = this._job(id); if (k && this._open === id) this._draft = Object.fromEntries(FIELDS.map((f) => [f, k[f] ?? (f === 'limitMinutes' ? 30 : '')])); });
+  }
+
+  _ask(type, detail) {
+    const ev = new CustomEvent(type, { bubbles: true, composed: true, cancelable: true, detail: { tile: this.tile, ...detail } });
+    return !this.dispatchEvent(ev); // true: someone took it
+  }
+
+  // run one act; its answer is said, the list read again
+  async _do(key, fn, ok) {
+    if (this._act) return;
+    this._act = key;
+    const id = key.split(':')[1] || '';
+    try {
+      const r = await fn();
+      this._msg = r.ok ? (ok ? { id, tone: 'ok', text: ok(r.data) } : null) : { id, tone: 'bad', text: r.error };
+      if (r.ok && this._open === id && r.data && r.data.id) this._draft = Object.fromEntries(FIELDS.map((k) => [k, r.data[k] ?? (k === 'limitMinutes' ? 30 : '')]));
+      return r;
+    } finally {
+      this._act = '';
+      await this._load();
+    }
+  }
+
+  _switch(j, on) {
+    return this._do(`switch:${j.id}`, () => (on ? this._api.on(j.id) : this._api.off(j.id)),
+      (v) => (on ? `${v.name} is on: next run ${when(v.next) || 'when its cadence comes'}.` : `${v.name} is off.`));
+  }
+
+  _runNow(j) { return this._do(`run:${j.id}`, () => this._api.run(j.id), (v) => `${v.name} runs now.`); }
+
+  _save(j) {
+    const d = this._draft, patch = {};
+    for (const k of FIELDS) {
+      const cur = j[k] ?? (k === 'limitMinutes' ? 30 : '');
+      const v = k === 'limitMinutes' ? Number(d[k]) || 0 : String(d[k] ?? '');
+      if (v !== cur) patch[k] = v;
+    }
+    if (!Object.keys(patch).length) return null;
+    return this._do(`save:${j.id}`, () => this._api.update(j.id, patch), () => 'Saved.');
+  }
+
+  async _remove(j) {
+    if (!window.confirm(`Remove the scheduled job “${j.name}”?${j.running ? ' Its run is ended with it.' : ''}`)) return;
+    await this._do(`remove:${j.id}`, () => this._api.remove(j.id), null);
+    if (this._open === j.id) { this._open = ''; this._draft = null; }
+  }
+
+  _create() {
+    const d = this._new;
+    const body = { tile: this.tile, name: d.name, cadence: d.cadence, prompt: d.prompt, limitMinutes: Number(d.limitMinutes) || 30 };
+    if (d.deployment) body.deployment = d.deployment;
+    return this._do('create:', () => this._api.create(body), (v) => `${v.name}: ${v.every}, next run ${when(v.next)}.`).then((r) => { if (r && r.ok) this._new = null; });
+  }
+
+  _openSession(e, tile, session) {
+    if (this._ask('bx-agent-jobs-session', { tile, session })) e.preventDefault();
+  }
+
+  // ---- drawing ----
+
+  render() {
+    if (this._err && !this._v) return html`<div class="note bad" role="status"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>`;
+    const v = this._v;
+    if (!v) return html`<div class="muted" role="status">Reading the scheduled jobs…</div>`;
+    const jobs = v.jobs || [];
+    if (this.compact && !jobs.length) return nothing;
+    const top = this._msg && !this._msg.id ? this._msg : null;
+    return html`
+      <div class="jhead">
+        <span class="t">${this.all ? 'Your scheduled jobs' : 'Scheduled'}</span>${jobs.length ? html`<span class="bxs-chip">${jobs.length}</span>` : nothing}
+        <span class="grow"></span>
+        ${this.compact ? html`<button data-open-tab @click=${() => this._ask('bx-agent-jobs-open', {})}>All scheduled jobs</button>`
+          : !this.all ? html`<button class="primary" data-new ?disabled=${!v.on || !!this._new} title=${v.on ? 'a prompt xbin Agent runs here on a schedule' : 'scheduled jobs are switched off for this workspace'}
+              @click=${() => { this._new = { ...EMPTY }; }}><bx-icon name="plus"></bx-icon>New job</button>` : nothing}
+      </div>
+      ${!v.on ? html`<div class="note warn" role="status" data-switched-off><bx-icon name="warning"></bx-icon><span>Scheduled jobs are switched off for this workspace: nothing runs, and no job can be created or switched on. A workspace admin turns them on in Settings, Workspace, Coding agents.</span></div>` : nothing}
+      ${top ? html`<div class=${`note ${top.tone}`} role="status">${top.text}</div>` : nothing}
+      ${this._new ? this._form(v) : nothing}
+      ${jobs.length ? this._table(v, jobs) : html`<div class="muted" data-empty>${this.all ? 'You have no scheduled jobs. A tile’s window makes one under Scheduled, and xbin Agent can propose one.' : 'No scheduled jobs of yours here. New job makes one, and xbin Agent can propose one when you ask it to do something on a schedule.'}</div>`}`;
+  }
+
+  _table(v, jobs) {
+    const cols = (this.all ? 1 : 0) + (this.compact ? 4 : 6);
+    return html`<table class="bxs-table" aria-label="Scheduled jobs">
+      <thead><tr>${this.all ? html`<th>Tile</th>` : nothing}<th>Name</th><th>Cadence</th><th>Next run</th><th>Last</th>${this.compact ? nothing : html`<th class="c-on">On</th>${this.all ? nothing : html`<th class="c-on"><span class="vh">Run now</span></th>`}`}</tr></thead>
+      <tbody>${jobs.map((j) => [this._row(v, j), !this.compact && this._open === j.id ? html`<tr class="jdet" data-detail=${j.id}><td colspan=${this.all ? cols - 1 : cols}>${this._detail(v, j)}</td></tr>` : nothing])}</tbody>
+    </table>`;
+  }
+
+  _row(v, j) {
+    const last = lastOf(j), o = last ? outcomeOf(last.outcome) : null, busy = this._act.endsWith(`:${j.id}`);
+    const stop = (e) => e.stopPropagation();
+    return html`<tr class=${`jrow ${liveClass(j)} ${this._open === j.id ? 'on' : ''}`} data-job=${j.id} data-state=${j.state} tabindex="0"
+        @click=${() => this._openJob(j.id)} @keydown=${(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) this._openJob(j.id); }}>
+      ${this.all ? html`<td class="tile mono">${j.tile}</td>` : nothing}
+      <td class="name"><span class="n" title=${j.name}>${j.name}</span>${j.state === 'proposed' ? html`<span class="bxs-chip warn" data-proposed>Proposed</span>` : nothing}</td>
+      <td class="cad" title=${`${j.cadence}${j.timezone ? ` (${j.timezone})` : ''}`}>${j.every}${j.timezone && j.timezone !== browserZone() ? html`<span class="muted zone">${j.timezone}</span>` : nothing}</td>
+      <td class="when" title=${full(j.next) || nothing}>${j.next ? when(j.next) : html`<span class="muted">none</span>`}</td>
+      <td class="last" data-last=${last ? last.outcome : ''}>${j.queued && !j.running ? html`<span class="bxs-chip">Waiting its turn</span>`
+        : last ? html`<span class=${`bxs-chip ${o.tone}`}>${o.word}</span><span class="muted t" title=${full(last.start)}>${when(last.start)}</span>` : html`<span class="muted">never ran</span>`}</td>
+      ${this.compact ? nothing : html`<td class="c-on" @click=${stop}>${j.state === 'proposed'
+        ? html`<button class="primary" data-enable ?disabled=${busy || !v.on} @click=${() => this._switch(j, true)}>Enable</button>`
+        : html`<label class="bxs-switch" title=${j.state === 'on' ? 'switch it off' : 'switch it on'}><input type="checkbox" role="switch" data-switch .checked=${j.state === 'on'}
+            ?disabled=${busy || (!v.on && j.state !== 'on')} aria-label=${`${j.name}: on`} @change=${(e) => this._switch(j, e.target.checked)}><span class="bxs-track"></span></label>`}</td>
+      ${this.all ? nothing : html`<td class="c-on" @click=${stop}><button data-run ?disabled=${busy || j.state !== 'on' || !!j.running || j.queued || !v.on}
+          title=${j.state !== 'on' ? 'switch it on first' : j.running ? 'its run goes on' : 'run it now, outside its schedule'} aria-label="Run now" @click=${() => this._runNow(j)}><bx-icon name="play"></bx-icon><span class="rnl">Run now</span></button></td>`}`}
+    </tr>`;
+  }
+
+  _detail(v, j) {
+    const d = this._draft || {}, busy = this._act.endsWith(`:${j.id}`);
+    const msg = this._msg && this._msg.id === j.id ? this._msg : null;
+    const set = (k) => (e) => { this._draft = { ...this._draft, [k]: e.target.value }; };
+    const changed = this._draft && FIELDS.some((k) => String(this._draft[k] ?? '') !== String(j[k] ?? (k === 'limitMinutes' ? 30 : '')));
+    const runs = [...(j.running ? [j.running] : []), ...(j.runs || [])];
+    return html`
+      ${j.state === 'proposed' ? html`<div class="note warn bx-needs-you" data-proposal><span>Proposed by xbin Agent${j.proposedIn ? html` in <a class="open" href=${openSessionHref(j.tile, j.proposedIn)} @click=${(e) => this._openSession(e, j.tile, j.proposedIn)}>its session</a>` : nothing}. It runs nothing until you enable it.</span>
+          <button class="primary" data-enable ?disabled=${busy || !v.on} @click=${() => this._switch(j, true)}>Enable</button></div>` : nothing}
+      ${j.offWhy && j.state === 'off' ? html`<div class="note warn" data-off-why>Switched off by xbin after three skips in a row: ${j.offWhy}</div>` : nothing}
+      ${j.running && j.running.outcome === 'needs-you' ? html`<div class="note warn bx-needs-you" data-waits>Its run waits for you: <a class="open" href=${openSessionHref(j.tile, j.running.session)} @click=${(e) => this._openSession(e, j.tile, j.running.session)}>open its session</a> and answer there.</div>` : nothing}
+      ${msg ? html`<div class=${`note ${msg.tone}`} role="status">${msg.text}</div>` : nothing}
+      <div class="det">
+        <label for="jn">Name</label><input id="jn" .value=${d.name ?? ''} maxlength="80" @input=${set('name')}>
+        <label for="jc">Cadence</label><div><input id="jc" class="mono" style="max-width:240px" .value=${d.cadence ?? ''} @input=${set('cadence')}><span class="words">${j.every}</span></div>
+        <label for="jz">Time zone</label><input id="jz" .value=${d.timezone ?? ''} placeholder=${v.timezone || 'xbind’s'} @input=${set('timezone')}>
+        <label for="jd">Deployment</label><input id="jd" .value=${d.deployment ?? ''} placeholder="the default" @input=${set('deployment')}>
+        <label for="jl">Time limit</label><div><input id="jl" class="short" type="number" min="1" max=${v.maxLimitMinutes || 120} .value=${String(d.limitMinutes ?? 30)} @input=${set('limitMinutes')}><span class="words">minutes</span></div>
+        <label for="jm">Model</label><input id="jm" .value=${d.model ?? ''} placeholder="the workspace’s default" @input=${set('model')}>
+        <label for="jp">Prompt</label><textarea id="jp" .value=${d.prompt ?? ''} @input=${set('prompt')}></textarea>
+        <div class="acts"><button class="primary" data-save ?disabled=${!changed || busy} @click=${() => this._save(j)}>Save</button>
+          <span class="muted">${WHO_RUNS}</span><span class="grow"></span>
+          <button class="danger" data-remove ?disabled=${busy} @click=${() => this._remove(j)}><bx-icon name="trash"></bx-icon>Remove</button></div>
+      </div>
+      <div class="runs"><div class="h">Last runs</div>${runs.length ? html`<table class="bxs-table" aria-label="Last runs">
+        <thead><tr><th>Started</th><th>Outcome</th><th>Why or summary</th><th>Session</th></tr></thead>
+        <tbody>${runs.map((r) => {
+          const o = outcomeOf(r.outcome);
+          return html`<tr data-run-row=${r.id} class=${r.outcome === 'needs-you' ? 'bx-needs-you' : r.outcome === 'running' ? 'bx-working agent' : ''}>
+            <td class="when" title=${full(r.start)}>${when(r.start)}</td>
+            <td><span class=${`bxs-chip ${o.tone}`}>${o.word}</span>${r.trigger === 'now' ? html` <span class="muted">Run now</span>` : r.trigger === 'missed' ? html` <span class="muted">missed while xbind was down</span>` : nothing}</td>
+            <td class="said" title=${r.reason || r.summary || ''}>${r.reason || (r.summary || '').split('\n')[0] || html`<span class="muted">none</span>`}</td>
+            <td>${r.session ? html`<a class="open" data-session=${r.session} href=${openSessionHref(j.tile, r.session)} @click=${(e) => this._openSession(e, j.tile, r.session)}>Open</a>` : html`<span class="muted">none</span>`}</td></tr>`;
+        })}</tbody></table>` : html`<div class="muted">It hasn’t run yet.</div>`}</div>`;
+  }
+
+  _form(v) {
+    const d = this._new, busy = this._act === 'create:';
+    const set = (k) => (e) => { this._new = { ...this._new, [k]: e.target.value }; };
+    return html`<div class="form" data-new-form>
+      <label for="nn">Name</label><input id="nn" .value=${d.name} maxlength="80" placeholder="Nightly dependency check" @input=${set('name')}>
+      <label for="nc">Cadence</label><div><input id="nc" class="mono" style="max-width:240px" .value=${d.cadence} @input=${set('cadence')}>
+        <span class="muted">5-field cron (minute hour day month weekday) or @every 6h; at least ${v.minEvery || '15 minutes'} apart</span></div>
+      <label for="np">Prompt</label><textarea id="np" .value=${d.prompt} placeholder="What each run is asked: everything a session with no memory of this needs" @input=${set('prompt')}></textarea>
+      <label for="nd">Deployment</label><input id="nd" .value=${d.deployment} placeholder="the default; dev keeps its runs off what people use" @input=${set('deployment')}>
+      <label for="nl">Time limit</label><div><input id="nl" class="short" type="number" min="1" max=${v.maxLimitMinutes || 120} .value=${String(d.limitMinutes)} @input=${set('limitMinutes')}><span class="muted"> minutes</span></div>
+      <div class="who muted">${WHO_RUNS}</div>
+      <div class="acts"><button class="primary" data-create ?disabled=${busy || !d.name.trim() || !d.prompt.trim() || !d.cadence.trim()} @click=${() => this._create()}>Create and switch on</button>
+        <button data-cancel @click=${() => { this._new = null; }}>Cancel</button></div>
+    </div>`;
+  }
+
+  // the harness's handle (hack/ui-harness): what it shows, from its state
+  testApi() {
+    const s = this;
+    return {
+      get view() { return s._v; },
+      get opened() { return s._open; },
+      get message() { return s._msg; },
+      rows: () => ((s._v && s._v.jobs) || []).map((j) => ({ id: j.id, name: j.name, state: j.state, every: j.every, next: j.next || '', live: liveClass(j), last: lastOf(j)?.outcome || '' })),
+      open: (id) => { if (s._open !== id) s._openJob(id); return s.updateComplete; },
+      act: (id, what) => { const j = s._job(id); return what === 'run' ? s._runNow(j) : s._switch(j, what === 'on'); },
+      reload: () => s._load(),
+      whenIdle: () => s.updateComplete,
+    };
+  }
+}
+
+if (!customElements.get('bx-agent-jobs')) customElements.define('bx-agent-jobs', BxAgentJobs);

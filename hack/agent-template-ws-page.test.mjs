@@ -700,7 +700,7 @@ test('boot: the workspace page only when the backend says so; the normal page ot
   await pageMode(async (u) => { urls.push(u); return { status: 404, ok: false, text: async () => '' }; }, 'xbin/wsagent', nowait);
   assert.deepEqual(urls, ['/api/xbin/wsagent/ws/state']);
   assert.equal(NEEDS.kit, 4, 'the normal page needs no newer kit');
-  assert.equal(NEEDS.ws, 5);
+  assert.equal(NEEDS.ws, 7, 'the workspace agent\'s page draws a message\'s Copy as Markdown itself (views.js copyView)');
   // by default (a caller that asks nothing more) the asking is bounded: four tries, then the normal page
   const waits = [];
   assert.equal(await pageMode(async () => { throw new Error('down'); }, 'xbin/wsagent', async (ms) => { waits.push(ms); }), 'normal');
