@@ -729,7 +729,8 @@ POST   /tiles/delete                 a tile manager. body {tile, confirm,
                                      otherwise). wipe: "now" — a workspace
                                      admin only (403), with confirmWipe the
                                      path again (409 {error, confirmWipe}) —
-                                     records the wipe due at once. → {id,
+                                     records the wipe due at once — never
+                                     on a plan's line (403). → {id,
                                      tile, state: deleted, wipesAt, wipeNow,
                                      unbound: {bindings, grants}, moved: [the
                                      paths moved], kept: [what stays
@@ -748,7 +749,12 @@ GET    /tiles/deleted                a workspace admin (every record) or a
                                      managers when it was deleted (theirs).
                                      {deleted: [{id, tile, state: deleting |
                                      deleted | restoring | failed, at, by:
-                                     {user?, owner?, via}, committed,
+                                     {user?, owner?, via, plan?: {set, line,
+                                     agent}} (plan: the act was a line of
+                                     the person's workspace agent's plan
+                                     they approved — protocol/delegation.md
+                                     §Lines that disable or delete a tile),
+                                     committed,
                                      wipesAt, wipeNow, owner, unbound, kept,
                                      partitions, backupKeys, stores, error?,
                                      restoreError?}], unreadable?: {id:
