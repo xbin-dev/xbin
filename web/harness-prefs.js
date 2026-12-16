@@ -121,6 +121,7 @@ export class BxHarnessPrefs extends LitElement {
     if (!this._sig) return html`<p class="bxs-note">Your saved sign-ins could not be read here.</p>`;
     const not = whyNot(this._sig);
     if (!this._sig.available) return html`<p class="bxs-note" data-signins-why>${not}</p>`;
+    if (r.row.connectorOnly) return html`<p class="bxs-note" data-signins-none>${r.name} has no sign-in: it runs on the workspace's language models, metered to you.${r.row.unavailable ? html` Not available now: ${r.row.unavailable}` : ''}</p>`; // xbin Agent (D342)
     if (!h) return html`<p class="bxs-note" data-signins-none>xbind keeps no sign-in for ${r.name}: it signs in on each tile${r.row.login ? html`, with <code>${r.row.login}</code> in a terminal there` : ''}.</p>`;
     const sm = this._sm, busy = !!this._busy, now = Date.now(), list = h.signins || [];
     const adding = sm.adding === r.id;
@@ -209,7 +210,7 @@ export class BxHarnessPrefs extends LitElement {
         ${r.off ? html`<td class="c-wide off-why" colspan=${withVer ? 3 : 3}><span class="muted" data-off>${OFF_WORDS}</span></td><td class="c-x"></td>` : html`
         <td class="c-wide" data-label="Sign-in"><span class="bxs-chip ${chip.tone} ${chip.needs ? 'bx-needs-you' : ''}" data-signin-chip title=${chip.title || nothing}>${chip.tone === 'ok' ? html`<bx-icon name="ok"></bx-icon>` : chip.tone === 'warn' ? html`<bx-icon name="warning"></bx-icon>` : nothing}${chip.text}</span></td>
         <td class="c-dflt c-wide" data-label="Default"><input type="radio" name="hp-default" data-default-radio .checked=${r.isDefault} ?disabled=${ro || r.hidden}
-          aria-label=${`Start ${r.name} by default`} title=${r.hidden ? `Show ${r.name} to make it your default` : `New sessions start ${r.name} unless you pick another`}
+          aria-label=${`Start ${r.name} by default`} title=${r.hidden ? `Show ${r.name} to make it your default` : r.isDefault && !r.picked ? `New sessions start ${r.name}: xbin's default while you have picked none` : `New sessions start ${r.name} unless you pick another`}
           @change=${() => this._put(`dflt:${r.id}`, { harness: r.id }, r.id)}></td>
         <td class="c-mine c-wide" data-label="Shown to me"><label class="bxs-switch"><input type="checkbox" role="switch" data-mine .checked=${!r.hidden} ?disabled=${ro}
           aria-label=${`Offer ${r.name} to me`} @change=${(e) => this._hide(r, e.target.checked)}><span class="bxs-track"></span></label></td>

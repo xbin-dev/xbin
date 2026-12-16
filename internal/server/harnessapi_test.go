@@ -113,10 +113,16 @@ func TestHarnessRoutes(t *testing.T) {
 	}
 	c, b := do("GET", "", "")
 	var v harness.View
-	if err := json.Unmarshal([]byte(b), &v); c != 200 || err != nil || !v.Available || len(v.Harnesses) != 4 {
+	if err := json.Unmarshal([]byte(b), &v); c != 200 || err != nil || !v.Available || len(v.Harnesses) != 5 || v.Harnesses[0].PartOf != harness.PartOfXbin {
 		t.Fatalf("GET: %d %s", c, b)
 	}
-	cl := v.Harnesses[0]
+	if c, b := do("POST", "/xbin/update", ""); c != 409 || !strings.Contains(b, "part of xbin") { // xbin Agent (D342)
+		t.Fatalf("update xbin Agent: %d %s", c, b)
+	}
+	if c, b := do("POST", "/xbin/use", `{"release":"builtin"}`); c != 409 || !strings.Contains(b, "part of xbin") {
+		t.Fatalf("switch xbin Agent: %d %s", c, b)
+	}
+	cl := v.Harnesses[1]
 	if cl.ID != "claude" || cl.Name != "Claude Code" || !cl.Shown || cl.Active.Source != "builtin" ||
 		cl.Builtin.Packages[1] != (harness.PkgVer{Name: "@anthropic-ai/claude-code", Version: "2.1.280"}) || cl.Releases == nil {
 		t.Fatalf("claude: %+v", cl)

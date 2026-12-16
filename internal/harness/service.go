@@ -59,6 +59,9 @@ type Config struct {
 	// Cgroup is xbind's delegated cgroup (nil: none): each install runs in
 	// a leaf of its own, capped (install.go).
 	Cgroup Cgroup
+	// Xbind is the running xbind's version: what a coding agent that is
+	// part of xbin runs (xbin Agent, D342; xbind.go).
+	Xbind string
 
 	// cat replaces the catalog: this package's tests only (never a setting).
 	cat []Harness
@@ -76,6 +79,7 @@ type Service struct {
 	cg              Cgroup
 	changedHook     func()
 	unavailable     string // "" available
+	xbind           string // the running xbind's version (xbind.go)
 
 	mmu       sync.Mutex
 	manifests map[string]map[string]string // each base's own versions, by its path (bases.go)
@@ -109,7 +113,7 @@ type Service struct {
 // New is the service cfg describes; Start begins its work.
 func New(cfg Config) *Service {
 	s := &Service{dir: filepath.Clean(cfg.Dir), bx: cfg.Bx, rootfs: cfg.Rootfs, cat: Catalog(), index: cfg.Index,
-		now: cfg.Now, provider: cfg.Provider, autoUpdate: cfg.AutoUpdate, shown: cfg.Shown, changedHook: cfg.Changed, cg: cfg.Cgroup,
+		now: cfg.Now, provider: cfg.Provider, autoUpdate: cfg.AutoUpdate, shown: cfg.Shown, changedHook: cfg.Changed, cg: cfg.Cgroup, xbind: cfg.Xbind,
 		runner: confine.Run, kick: make(chan struct{}, 1), booted: make(chan struct{}), kept: layers.Kept}
 	if cfg.cat != nil {
 		s.cat = cfg.cat
@@ -505,6 +509,9 @@ func (s *Service) setPhase(p string) {
 // harness's packages are looked up again first, and an install runs even
 // for versions that failed before (the admin's "Try again").
 func (s *Service) Update(id string) error {
+	if s != nil && isOwn(id) {
+		return ErrPartOfXbin
+	}
 	if !s.Available() {
 		return ErrUnavailable
 	}
@@ -685,6 +692,9 @@ func (s *Service) failed(ctx context.Context, j job, reason string, made bool) {
 
 // Use makes rel ("builtin" or a kept release's id) id's active release.
 func (s *Service) Use(id, rel string) error {
+	if s != nil && isOwn(id) {
+		return ErrPartOfXbin
+	}
 	if !s.Available() {
 		return ErrUnavailable
 	}
@@ -747,6 +757,9 @@ func (s *Service) DismissAlert() bool {
 // read it — its CLI's version: the active release's unless the image
 // carries it, else the image's; "" when unknown or unavailable.
 func (s *Service) Version(id string) string {
+	if s != nil && isOwn(id) {
+		return s.xbind // part of xbin: xbind's own, store or no store (xbind.go)
+	}
 	if !s.Available() {
 		return ""
 	}

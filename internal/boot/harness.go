@@ -38,7 +38,7 @@ func (st *State) stepHarnesses() error {
 	brk := st.Broker
 	st.harness = harness.New(harness.Config{
 		Dir: dir, Rootfs: st.rootfs, Bx: bx, Isolated: st.Cfg.Isolate,
-		Index: ix, IndexErr: ixErr,
+		Index: ix, IndexErr: ixErr, Xbind: st.Cfg.Version, // xbin Agent's version (D342)
 		AutoUpdate: st.settings.HarnessAutoUpdate,
 		// "shown workspace-wide" is the workspace's bound on harnesses (GET/PUT /agents/policy)
 		Shown: func(id string) bool {
