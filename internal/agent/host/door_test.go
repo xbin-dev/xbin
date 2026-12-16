@@ -459,3 +459,80 @@ func TestDoorRefusesAnOpenDirectory(t *testing.T) {
 		t.Fatalf("the log line: %s", said)
 	}
 }
+
+// A client's notifications/cancelled stops the one call it names, at the
+// daemon too (_xbin/mcp-cancel naming the host's id for it), and no answer
+// is sent for it; its other calls, and another client's call under the
+// same id, go on. A cancel of an id nobody runs, or one that names no
+// request (an object, null), does nothing; a second call under an id that
+// still runs is refused.
+func TestDoorClientCancelsOneCall(t *testing.T) {
+	r := newDoorRig(t, "")
+	a, b := r.dial(t), r.dial(t)
+	hostIDs := map[string]json.RawMessage{} // "<client>:<id>" → the host's id
+	for _, c := range []struct {
+		mc   *mcpClient
+		name string
+		id   string
+	}{{a, "a", "1"}, {a, "a", `"two"`}, {b, "b", "1"}} {
+		c.mc.req(t, c.id, "tools/call", `{"name":"slow"}`)
+		hostIDs[c.name+":"+c.id] = r.until(t, isMCP).ID
+	}
+	a.req(t, "1", "tools/call", `{"name":"again"}`)
+	if m := a.answer(t, "1"); m.Error == nil || !strings.Contains(m.Error.Message, "already running") {
+		t.Fatalf("a second call under a running id: %+v", m)
+	}
+	for _, junk := range []string{
+		`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":99}}`,
+		`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":{"id":1}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":null}}`,
+		`{"jsonrpc":"2.0","method":"notifications/cancelled"}`,
+		`{"jsonrpc":"2.0","method":"notifications/progress","params":{"requestId":1}}`,
+	} {
+		_, _ = a.c.Write([]byte(junk + "\n"))
+	}
+	r.none(t, 300*time.Millisecond, func(m *acp.Message) bool { return m.Method == acp.MXbinMCPCancel })
+
+	_, _ = a.c.Write([]byte(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1,"reason":"user pressed esc"}}` + "\n"))
+	cancel := r.until(t, func(m *acp.Message) bool { return m.Method == acp.MXbinMCPCancel })
+	var cp acp.MCPCancelParams
+	if json.Unmarshal(cancel.Params, &cp) != nil || string(cp.ID) != string(hostIDs["a:1"]) {
+		t.Fatalf("the cancel names %s, want %s", cancel.Params, hostIDs["a:1"])
+	}
+	r.none(t, 300*time.Millisecond, func(m *acp.Message) bool { return m.Method == acp.MXbinMCPCancel })
+	// the daemon answers all three: the cancelled one's answer goes nowhere
+	for _, k := range []string{"a:1", `a:"two"`, "b:1"} {
+		r.send(t, &acp.Message{ID: hostIDs[k], Result: json.RawMessage(`{"for":"` + strings.ReplaceAll(k, `"`, `'`) + `"}`)})
+	}
+	if m := a.answer(t, `"two"`); string(m.Result) != `{"for":"a:'two'"}` {
+		t.Fatalf("a's other call: %+v", m)
+	}
+	if m := b.answer(t, "1"); string(m.Result) != `{"for":"b:1"}` {
+		t.Fatalf("b's call under the same id: %+v", m)
+	}
+	time.Sleep(100 * time.Millisecond)
+	a.mu.Lock()
+	got := a.got["1"]
+	a.mu.Unlock()
+	if got != nil && got.Result != nil {
+		t.Fatalf("the cancelled call was answered: %+v", got)
+	}
+	// its id is free again
+	a.req(t, "1", "tools/list", "")
+	call := r.until(t, isMCP)
+	r.send(t, &acp.Message{ID: call.ID, Result: json.RawMessage(`{"tools":[]}`)})
+	deadline := time.After(5 * time.Second)
+	for {
+		a.mu.Lock()
+		m := a.got["1"]
+		a.mu.Unlock()
+		if m != nil && string(m.Result) == `{"tools":[]}` {
+			break
+		}
+		select {
+		case <-a.ch:
+		case <-deadline:
+			t.Fatal("no answer to the id used again")
+		}
+	}
+}

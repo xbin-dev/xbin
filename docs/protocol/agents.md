@@ -872,9 +872,10 @@ which starts none in a folder it doesn't trust, gets
 
 A call travels: the agent's MCP client (stdio, JSON-RPC 2.0, a message a
 line) → `bx __agent-mcp`, which relays `initialize`, `tools/list` and
-`tools/call`, answers `ping` itself, drops notifications and answers any
-other method "method not found" (a 2026 client's `server/discover` probe
-among them: it then initializes) → the session's agent host, over a unix
+`tools/call`, answers `ping` itself, drops notifications but one and
+answers any other method "method not found" (a 2026 client's
+`server/discover` probe among them: it then initializes) → the session's
+agent host, over a unix
 socket (`0600`, in a `0700` directory under the sandbox's own `/tmp` that
 the host makes, the peer's uid checked) → the daemon, as a request of the
 host's own on the session's ACP pipe:
@@ -883,7 +884,7 @@ host's own on the session's ACP pipe:
 |---|---|---|
 | `_xbin/spawn` `{…, mcpSock}` | daemon → host | where the host listens; it listens before it starts the agent |
 | `_xbin/mcp` `{method, params}` | host → daemon, request | one MCP call; `method` is `initialize`, `tools/list` or `tools/call`; its id is the host's own (`"_xbin/mcp/<n>"`); the answer is the MCP result, or a JSON-RPC error |
-| `_xbin/mcp-cancel` `{id}` | host → daemon | that call's client went away, or its time ran out: what runs for it is cancelled |
+| `_xbin/mcp-cancel` `{id}` | host → daemon | that call's client went away or cancelled it, or its time ran out: what runs for it is cancelled |
 
 Who can call what:
 
@@ -902,6 +903,12 @@ Who can call what:
   tool's text is cut at 512 KiB, saying so); 8 calls run at once per
   session (16 at the daemon) and one runs at most 15 minutes, cancelled
   when its client disconnects.
+- **A client may cancel one call.** The one notification that passes is
+  MCP's `notifications/cancelled`: the relay rebuilds it from its
+  `requestId` alone (a string or a number; anything else names no
+  request), and the host cancels that call of the same client — sending
+  `_xbin/mcp-cancel`, as when its client goes away — and sends no answer
+  for it. A client's second call under an id that still runs is refused.
 - **A tool's failure is its answer.** An unknown tool, one the session
   isn't offered, bad arguments, the tool's error or crash: an MCP result
   with `isError`, never a protocol error, and the session goes on.
