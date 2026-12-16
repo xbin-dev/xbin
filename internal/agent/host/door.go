@@ -13,7 +13,10 @@ package host
 // The rules that keep the door from being more than that:
 //   - only initialize, tools/list and tools/call reach the daemon; anything
 //     else on the socket is answered "method not found" here, notifications
-//     are dropped, and nothing on the socket is ever sent to the agent;
+//     are dropped — but one: notifications/cancelled, whose request id (and
+//     nothing else) names a call of the same connection to cancel, as its
+//     client going away would — and nothing on the socket is ever sent to
+//     the agent;
 //   - the host's requests take ids of its own namespace (hostID): an agent
 //     request under such an id is refused (agentLoop), so the daemon's
 //     answers to the host (taken in daemonLoop) are never the agent's, and
@@ -213,7 +216,8 @@ func peerRefused(c *net.UnixConn) string {
 }
 
 // serveConn is one MCP client: its requests in, the answers out, in any
-// order; when it goes, what it still waits on is cancelled.
+// order; when it goes, what it still waits on is cancelled, and a call it
+// cancels (notifications/cancelled) is cancelled alone.
 func (d *door) serveConn(c *net.UnixConn) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
@@ -228,6 +232,8 @@ func (d *door) serveConn(c *net.UnixConn) {
 		defer wmu.Unlock()
 		_ = acp.Encode(c, m)
 	}
+	var lmu sync.Mutex
+	live := map[string]context.CancelFunc{} // this client's calls in flight, by its request id
 	r := bufio.NewReaderSize(c, 64<<10)
 	for {
 		line, err := readLine(r, maxDoorLine)
@@ -238,11 +244,36 @@ func (d *door) serveConn(c *net.UnixConn) {
 			return
 		}
 		var m acp.Message
-		if json.Unmarshal(line, &m) != nil || !m.IsRequest() {
-			continue // a notification, an answer, a line that is no frame: nothing to relay
+		if json.Unmarshal(line, &m) != nil {
+			continue // a line that is no frame: nothing to relay
+		}
+		if m.Method == mcpCancelled && !m.IsRequest() {
+			// the client gave up on one of its calls: that call alone stops,
+			// here and at the daemon (call's _xbin/mcp-cancel); its id is all
+			// that is read of the notification
+			if id, ok := cancelledID(m.Params); ok {
+				lmu.Lock()
+				stop := live[doorCallKey(id)]
+				lmu.Unlock()
+				if stop != nil {
+					stop()
+				}
+			}
+			continue
+		}
+		if !m.IsRequest() {
+			continue // another notification, an answer: nothing to relay
 		}
 		if !doorMethods[m.Method] {
 			write(&acp.Message{ID: m.ID, Error: &acp.Error{Code: acp.ErrNotFound, Message: "method not found: " + m.Method}})
+			continue
+		}
+		key := doorCallKey(m.ID)
+		lmu.Lock()
+		_, dup := live[key]
+		lmu.Unlock()
+		if dup {
+			write(&acp.Message{ID: m.ID, Error: &acp.Error{Code: acp.ErrInvalidReq, Message: "a call with this id is already running"}})
 			continue
 		}
 		select {
@@ -252,13 +283,23 @@ func (d *door) serveConn(c *net.UnixConn) {
 				Message: fmt.Sprintf("too many xbin tool calls at once (%d): wait for one to finish", maxDoorCalls)}})
 			continue
 		}
+		callCtx, stop := context.WithCancel(ctx)
+		lmu.Lock()
+		live[key] = stop
+		lmu.Unlock()
 		wg.Add(1)
 		go func(m acp.Message) {
 			defer wg.Done()
 			defer func() { <-d.calls }()
-			res, rerr := d.call(ctx, m.Method, m.Params)
-			if ctx.Err() != nil {
-				return // the client is gone: nobody to answer
+			defer func() {
+				lmu.Lock()
+				delete(live, key)
+				lmu.Unlock()
+				stop()
+			}()
+			res, rerr := d.call(callCtx, m.Method, m.Params)
+			if callCtx.Err() != nil {
+				return // the client is gone, or cancelled it: nobody wants the answer (MCP: none is sent)
 			}
 			if rerr != nil {
 				write(&acp.Message{ID: m.ID, Error: rerr})
@@ -267,6 +308,17 @@ func (d *door) serveConn(c *net.UnixConn) {
 			write(&acp.Message{ID: m.ID, Result: res})
 		}(m)
 	}
+}
+
+// doorCallKey is a client's request id as its connection's live map knows
+// it: a string id by its value (however it was escaped), a number as
+// written.
+func doorCallKey(id json.RawMessage) string {
+	var s string
+	if json.Unmarshal(id, &s) == nil {
+		return "s:" + s
+	}
+	return "r:" + strings.TrimSpace(string(id))
 }
 
 // call is one _xbin/mcp request to the daemon, under an id of the host's
