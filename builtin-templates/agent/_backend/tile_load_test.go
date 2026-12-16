@@ -481,3 +481,29 @@ func TestTileACPStepCap(t *testing.T) {
 		t.Fatalf("after the cap: %q", stop)
 	}
 }
+
+// TestTileWindowWhenXbindGaveNone: xbind's list names the model without a
+// window (its connector hadn't read the upstream's list yet) — the
+// session's window comes from the connector's own list, as its usage
+// update says, instead of an assumed budget for the session's life.
+func TestTileWindowWhenXbindGaveNone(t *testing.T) {
+	tileTest(t)
+	f := newTileFakeModel(t, func(r *tileReq) tileReply { return tileReply{Text: "hi"} })
+	env := tileTestEnv(t, f)
+	env.LLMModel = "m1"
+	env.LLMModels = []acp.ConnectorModel{{ID: "m1"}, {ID: "m2", Context: 64000}}
+	h, err := startTile(t, env, t.TempDir(), tileStart{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, from, end := h.prompt("hello")
+	var usage map[string]any
+	for _, st := range h.ofType(from, end+1, acp.EvStatus) {
+		if u, ok := st["usage"].(map[string]any); ok {
+			usage = u
+		}
+	}
+	if usage == nil || usage["size"] != float64(128000) {
+		t.Fatalf("usage %v: the window isn't the connector's", usage)
+	}
+}

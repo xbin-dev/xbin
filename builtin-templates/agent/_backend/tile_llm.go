@@ -94,6 +94,45 @@ func tileEnvModels() ([]catalogModel, bool) {
 	return out, true
 }
 
+// tileFillWindows completes xbind's list where it leaves a model's window
+// out (listModels). xbind can't tell an upstream that doesn't say one from
+// one whose list it couldn't read in the seconds it waits, so the
+// connector's own list — which says which (described: false) — fills
+// those models in (asked again as the catalog ages: a session doesn't keep
+// an assumed budget for its life on a window the connector learns a minute
+// later, D332); while that can't be read, their windows aren't known yet.
+// The list stays xbind's: its models, in its order.
+func tileFillWindows(env []catalogModel, conn []catalogModel, connErr error) []catalogModel {
+	no := false
+	out := append([]catalogModel(nil), env...)
+	for i := range out {
+		if out[i].ContextWindow > 0 {
+			continue
+		}
+		if connErr != nil {
+			out[i].Described = &no
+			continue
+		}
+		for _, c := range conn {
+			if c.ID == out[i].ID {
+				out[i].ContextWindow, out[i].WindowFrom, out[i].Described, out[i].AliasOf = c.ContextWindow, c.WindowFrom, c.Described, c.AliasOf
+				break
+			}
+		}
+	}
+	return out
+}
+
+// tileEnvComplete: every model of xbind's list carries its window.
+func tileEnvComplete(ms []catalogModel) bool {
+	for _, m := range ms {
+		if m.ContextWindow <= 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // newTileLLM is the engine's model in tile mode: the gateway client over
 // the connector.
 func newTileLLM() LLM {

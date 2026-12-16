@@ -289,7 +289,8 @@ func TestTileACPCancel(t *testing.T) {
 		}
 		return tileReply{Text: "fine"}
 	})
-	h, err := startTile(t, tileTestEnv(t, f), t.TempDir(), tileStart{})
+	env, cwd := tileTestEnv(t, f), t.TempDir()
+	h, err := startTile(t, env, cwd, tileStart{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,6 +330,44 @@ func TestTileACPCancel(t *testing.T) {
 	last := f.calls("turn")
 	if r := last[len(last)-1]; !r.has("(interrupted by the owner)") {
 		t.Fatalf("the interrupted call's result isn't in the transcript")
+	}
+	// the message after a stopped turn says so to the model, once and at its
+	// place (a real model carried the stopped task on); the next one doesn't
+	stoppedBefore := func(r *tileReq, text string) bool {
+		for _, m := range r.Msgs {
+			if s := stripReminder(msgText(m)); m["role"] == "user" && strings.HasSuffix(s, text) {
+				return strings.HasPrefix(s, tileStoppedNote+"\n")
+			}
+		}
+		t.Fatalf("no user message %q in the request", text)
+		return false
+	}
+	if r := last[len(last)-1]; !stoppedBefore(r, "hi again") || !stoppedBefore(r, "hi") {
+		t.Fatalf("the messages after a cancel don't carry xbin's note: %v", r.Msgs)
+	}
+	h.prompt("and now")
+	last = f.calls("turn")
+	if r := last[len(last)-1]; stoppedBefore(r, "and now") || !stoppedBefore(r, "hi again") {
+		t.Fatalf("a message after a turn that ended by itself carries the note, or the earlier one lost it: %v", r.Msgs)
+	}
+	// the person's own words, as a resumed session replays them
+	sid, _ := h.c.Session()
+	h.close()
+	h2, err := startTile(t, env, cwd, tileStart{resume: sid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var said []string
+	for _, e := range h2.events() {
+		var d map[string]any
+		_ = json.Unmarshal(e.Data, &d)
+		if e.Type == acp.EvMessageDelta && d["role"] == "user" {
+			s, _ := d["text"].(string)
+			said = append(said, s)
+		}
+	}
+	if txt := strings.Join(said, "|"); !strings.Contains(txt, "hi again") || strings.Contains(txt, "xbin:") {
+		t.Fatalf("the replayed prompts: %q", txt)
 	}
 }
 

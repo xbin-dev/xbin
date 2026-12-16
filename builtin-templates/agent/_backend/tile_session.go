@@ -87,6 +87,7 @@ type tileSession struct {
 	mu        sync.Mutex
 	turnOpen  bool
 	cancelled bool
+	stopped   bool               // the person stopped the last turn: the next prompt says so (tileStoppedNote)
 	cancelCh  chan struct{}      // closed by cancel() (one per turn)
 	waiting   map[*tileCall]bool // requests waiting on the person
 	rules     map[string]bool    // allowed for this session (tile_perm.go)
@@ -387,10 +388,14 @@ func (ss *tileSession) prompt(ctx context.Context, params json.RawMessage) (any,
 	ss.turnOpen, ss.cancelled = true, false
 	ss.cancelCh = make(chan struct{})
 	cancelCh := ss.cancelCh
+	body := inboxBody{Text: text, Files: files, Source: "human"}
+	if ss.stopped {
+		body.Stopped, ss.stopped = tileStoppedNote, false
+	}
 	ss.mu.Unlock()
 	ss.firstTitle(text)
 	ss.refreshMCP(ctx)
-	if _, _, err := ss.ag.queue(ss.root, inboxUser, inboxBody{Text: text, Files: files, Source: "human"}, ""); err != nil {
+	if _, _, err := ss.ag.queue(ss.root, inboxUser, body, ""); err != nil {
 		ss.mu.Lock()
 		ss.turnOpen = false
 		ss.mu.Unlock()
@@ -540,7 +545,7 @@ func (ss *tileSession) cancel() {
 		ss.mu.Unlock()
 		return
 	}
-	ss.cancelled = true
+	ss.cancelled, ss.stopped = true, true
 	close(ss.cancelCh)
 	asks := ss.pendingAsks()
 	ss.mu.Unlock()
@@ -553,6 +558,25 @@ func (ss *tileSession) cancel() {
 	}
 	ss.eng.Signal(ss.root, errInterrupt)
 	ss.kickTurn()
+}
+
+// tileStoppedNote is what the model reads before the person's next message
+// once they stopped a turn: the stopped work isn't theirs to carry on with
+// (a real model, told nothing, finished the cancelled task in the next turn —
+// it waited two minutes on a job the cancelled turn had started), and jobs
+// started in the background outlive the turn.
+const tileStoppedNote = "[xbin: the person stopped your previous turn before it finished. Don't carry on with what it was doing unless this message asks for it again. Commands you started in the background are still running: jobs lists them, bash_kill stops one.]"
+
+// tileStoppedLine is a user message's stopped note ("" none).
+func tileStoppedLine(m *Message) string {
+	if m == nil || m.Role != "user" || len(m.Meta) == 0 || !strings.Contains(string(m.Meta), `"stopped"`) {
+		return ""
+	}
+	var meta msgMeta
+	if json.Unmarshal(m.Meta, &meta) != nil {
+		return ""
+	}
+	return meta.Stopped
 }
 
 func (ss *tileSession) pendingAsks() []*tileCall {

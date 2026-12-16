@@ -200,7 +200,7 @@ func TestSubagentSpawnWait(t *testing.T) {
 	p := s.parent(t)
 	text := s.tool(t, p, "agent_spawn", map[string]any{"task": "hello there", "label": "Greeter", "wait_seconds": 20})
 	id := childID(t, text)
-	if !strings.Contains(text, `"Greeter" (Fake agent (tests)): It finished turn 1.`) && !strings.Contains(text, "It finished turn 1.") {
+	if !strings.Contains(text, `"Greeter" (Fake agent (tests)): It finished turn 1.`) {
 		t.Fatalf("the answer: %q", text)
 	}
 	if !strings.Contains(text, "Runs on: the workspace's models") || !strings.Contains(text, "Its answer:\necho: hello there") || !strings.Contains(text, "Files its turn changed: not known") {

@@ -326,11 +326,8 @@ func (s *Service) upstreamModels(ctx context.Context, u effUpstream) ownList {
 		cancel()
 		for i, m := range u.Models {
 			out[i] = sdkllm.Model{ID: m, Object: "model"}
-			for _, o := range own.models {
-				if o.ID == m {
-					out[i].Created, out[i].Extra = o.Created, o.Extra
-					break
-				}
+			if o, ok := ownModel(own.models, m); ok {
+				out[i].Created, out[i].Extra = o.Created, o.Extra
 			}
 		}
 		res := ownList{models: out, good: own.good, noAnswer: own.noAnswer}
@@ -340,6 +337,28 @@ func (s *Service) upstreamModels(ctx context.Context, u effUpstream) ownList {
 		return res
 	}
 	return s.upstreamOwn(ctx, u)
+}
+
+// ownModel is the upstream's own object for a configured model name: the
+// one of that id, else the one whose aliases member names it — a gateway
+// that lists a model under a dated id with the plain name as its alias
+// ({"id": "deepseek/deepseek-v4.1-flash-1214", "aliases":
+// ["deepseek/deepseek-v4.1-flash"], "context_length": 1048576}) still says
+// the configured name's window (D332: never an assumed budget on a model
+// whose provider lists one).
+func ownModel(list []sdkllm.Model, name string) (sdkllm.Model, bool) {
+	for _, o := range list {
+		if o.ID == name {
+			return o, true
+		}
+	}
+	for _, o := range list {
+		var aliases []string
+		if json.Unmarshal(o.Extra["aliases"], &aliases) == nil && slices.Contains(aliases, name) {
+			return o, true
+		}
+	}
+	return sdkllm.Model{}, false
 }
 
 // upstreamOwn is the upstream's own model list, cached: the last good one

@@ -47,6 +47,7 @@ import (
 
 type sessionEvent struct {
 	Seq  uint64
+	TS   int64 // when xbind logged it (unix ms)
 	Type string
 	Data map[string]any
 }

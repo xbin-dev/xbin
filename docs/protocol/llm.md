@@ -213,7 +213,10 @@ GET    /llm/v1/models              a caller. {object: "list", data: [{id,
                                    "admin" (the upstream's windows table,
                                    which wins) | "upstream" (the
                                    upstream's own object, whichever member
-                                   said it — it stays as written); neither
+                                   said it — it stays as written; a
+                                   configured name the upstream lists
+                                   only in a model's aliases member takes
+                                   that model's object); neither
                                    member when nothing says one. described:
                                    false — never true, absent in every
                                    other case — on a model of an upstream

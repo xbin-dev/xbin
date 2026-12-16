@@ -51,7 +51,10 @@ type inboxBody struct {
 	// deciding, and xbin withdrew it before the message was queued (a
 	// workspace agent's session only; ws_instead.go, D335).
 	Instead []wsInstead `json:"instead,omitempty"`
-	Approve bool        `json:"approve,omitempty"`
+	// Stopped is xbin's line for the turn before this message, which the
+	// person stopped (a tile agent's session/cancel; tile_session.go).
+	Stopped string `json:"stopped,omitempty"`
+	Approve bool   `json:"approve,omitempty"`
 	// Park is the park a verdict answers (pendingState.Park): applied to
 	// that park only, and dropped once it is gone.
 	Park string `json:"park,omitempty"`

@@ -60,8 +60,21 @@ func TestTileEnvModels(t *testing.T) {
 	if w := modelWindow(context.Background(), "a"); w.Tokens != 200000 {
 		t.Fatalf("window %+v", w)
 	}
-	if w := modelWindow(context.Background(), "b"); w.From != windowAssumed {
+	// listed without a window, and the connector's own list can't be read:
+	// not known yet (xbind can't tell "doesn't say" from "wasn't read")
+	if w := modelWindow(context.Background(), "b"); w.From != windowUnknown {
 		t.Fatalf("a model listed without a window: %+v", w)
+	}
+	// once the connector's list answers, it fills the window in
+	f.mu.Lock()
+	f.models = `{"object":"list","data":[{"id":"a","contextWindow":1000},{"id":"b","contextWindow":64000,"contextWindowFrom":"upstream"}]}`
+	f.mu.Unlock()
+	dropCatalog()
+	if w := modelWindow(context.Background(), "b"); w.Tokens != 64000 {
+		t.Fatalf("b's window from the connector: %+v", w)
+	}
+	if w := modelWindow(context.Background(), "a"); w.Tokens != 200000 {
+		t.Fatalf("a's window is xbind's, not the connector's: %+v", w)
 	}
 }
 

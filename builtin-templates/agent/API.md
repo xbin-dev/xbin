@@ -4835,7 +4835,10 @@ OpenAI base, ending in `/v1`), `XBIN_LLM_KEY` (sent as a bearer token to
 that URL and nowhere else), `XBIN_LLM_MODEL` (the default model's id;
 optional: else the first of the list) and `XBIN_LLM_MODELS` (a JSON list
 of `{id, name, context, output}`; optional: else `GET <XBIN_LLM_URL>/models`,
-whose `contextWindow` sizes the budget); and the session's sandbox
+whose `contextWindow` sizes the budget — asked too for the models whose
+`context` the list leaves out, since xbind can't tell an upstream that
+doesn't say one from one it couldn't read in time: their windows come from
+there, and are not known yet while it can't be read); and the session's sandbox
 variables: `XBIN_COMPONENT` (the tile), `XBIN_WORKSPACE` (where instruction
 files stop), `XBIN_DEPLOYMENT`, `XBIN_TOKEN` (present: the session has the
 tile's API), `SHELL`. A session in network scope `none` is told by its
@@ -4875,7 +4878,7 @@ the system prompt, under the server's name, from the next turn on.
 | `session/new` | `{cwd, mcpServers}` → `{sessionId, modes, configOptions}`; no model connected: an error whose message says so and where an admin connects one |
 | `session/load` | `{sessionId, cwd, mcpServers}`: the stored conversation streamed back as the updates a live turn produced (below; a prompt's text as `user_message_chunk`), then `{modes, configOptions}`. A turn the earlier process was in the middle of is cancelled first; what waited in its inbox is dropped. Unknown id: `-32002` with a sentence |
 | `session/prompt` | `{sessionId, prompt}` → `{stopReason}` once the turn is over. Text; an embedded resource as its text under its path; a resource link as the file's name and path; an image as a file of the conversation, shown to a model that sees images |
-| `session/cancel` | notification: the engine's interrupt (every tool still running answered "interrupted"); queued steers dropped; open questions and permission requests withdrawn → `stopReason: "cancelled"` |
+| `session/cancel` | notification: the engine's interrupt (every tool still running answered "interrupted"); queued steers dropped; open questions and permission requests withdrawn → `stopReason: "cancelled"`. The next prompt reaches the model with xbin's line before it: the person stopped the previous turn, not to be carried on unless asked again, and jobs started in the background still run (the transcript shows the person's words alone) |
 | `_session/steering` | `{sessionId, prompt}` → `{outcome: "injected"}` (queued for the turn's next step boundary, or answered in the same turn when it came as the turn ended), or `{outcome: "promptRequired", reason: "noRunningTurn"}` with no turn running |
 | `session/set_mode` | `auto` — "Work without asking" (the default, D312) — or `ask` — "Ask before changes" |
 | `session/set_config_option` | `model` (category `model`: the connector's models) or `effort` (category `thought_level`: `default`, then `none` … `max`) → `{configOptions}`; applies from the next turn. `session/set_model {modelId}` is the same as `model` |
