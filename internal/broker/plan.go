@@ -59,9 +59,10 @@ const (
 )
 
 // PlanKinds lists the kinds a plan may hold: the admin kinds, a tile's
-// creation and a tile agent's start.
+// creation and a tile agent's start — and a tile switched off or deleted,
+// which only a plan holds (tileline.go, D353).
 func PlanKinds() []string {
-	return append([]string{ChangeTileCreate, ChangeAgentStart, ChangeTileImport}, ChangeKinds()...)
+	return append([]string{ChangeTileCreate, ChangeAgentStart, ChangeTileImport, ChangeTileDisable, ChangeTileDelete}, ChangeKinds()...)
 }
 
 // planClamp stands for the workspace agent in a principal a line is judged

@@ -6209,6 +6209,36 @@ here: cut from the old end, never reword.
     leaves out; age and its work factor; no GPG recipient; the person's
     restricted view of a record; the 410 page for a deleted tile's path.
 
+- **D353 — The workspace agent may propose disabling or deleting a tile;
+  only its person's approval of that one line does it** (2026-12-16; the
+  owner: "make those possible to be proposed by workspace agent (with very
+  red, danger danger danger wrapped around approval dialog)"; the full
+  entry: [tile-delete.md](tile-delete.md)).
+  - **Decided.** Two plan line kinds, `tile.disable {tile}` and
+    `tile.delete {tile}`. Each is xbind's description and words until the
+    person approves that line on xbin's own review, which is framed red
+    with DANGER bands. The line is never preticked and is chosen only by
+    its own confirmation — the path typed, or a tick naming the tile —
+    always with a recent sign-in, only from a client that draws the kind
+    (a set holding one undecided is approved by no other client, whatever
+    is chosen of it), and only as it reads now: a preview that moved is
+    shown anew and asked again, nothing applied. xbind then makes the act
+    as that person, through the routes their own click uses, so who may
+    is those routes' rule; the delete and lifecycle routes still refuse
+    every delegate. The record and the audit lines name the plan's line.
+    The agent reads the outcome and where it is undone, never xbind's
+    facts of the tile. The push says what is asked and offers Review only.
+  - **Why.** It is the one path by which a model's words can lead to a
+    tile being deleted: every step that turns words into an act is the
+    person's own, exact and current, and a habit click lands on Decline.
+  - **Rejected.** A `tile.enable` undo kind (undo is by hand); asking
+    admins to delete a tile the person does not manage; amber for a
+    disable; a separate approve per danger line; letting an older client
+    apply the other lines past a line it cannot draw.
+  - **Mine, not confirmed by the owner:** at most one `tile.delete` a
+    plan; never a tile the same plan makes; "wipe now" is neither a kind
+    nor a field.
+
 - **D354 — The agent trajectory model, its truth per source, and capture**
   (2026-12-16; the owner: "build a deep diagnostic agent context UI …
   ability to show at each message how each llm request looked like"; the

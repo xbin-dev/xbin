@@ -2,8 +2,8 @@
 
 > Status: **live** — phases 0 and 1 of the tile-lifecycle programme are
 > built on branch `nx/tile-delete`, the wipe (D352) on `nx/tile-wipe`, the
-> surfaces on `nx/tile-ui`; the workspace agent's proposals (D353) are a
-> later phase. The decision text
+> surfaces on `nx/tile-ui`, the workspace agent's proposals (D353) on
+> `nx/tile-agent`. The decision text
 > below is this stream's; the coordinator folds it into `DECISIONS.md` at
 > merge (then this page keeps the design and drops the definitions).
 
@@ -59,11 +59,22 @@ approval.
   "mine"`). People are told through their inbox at the delete, a day
   before, on the 24-hour wait, on a failure and after the wipe. Details:
   §The wipe below.
-- **D353 — The workspace agent proposes `tile.disable` and `tile.delete`
-  (phase 4; not built in this stream).** xbind's own words, the whole
-  approval framed red, never preticked, the path typed, step-up always;
-  "wipe now" is no kind. This stream refuses the delete routes to every
-  delegate (`dNever(neverDelete)`).
+- **D353 — The workspace agent may propose disabling or deleting a tile;
+  only its person's approval of that line does it.** Two plan line kinds,
+  `tile.disable {tile}` and `tile.delete {tile}` — words until the person
+  approves the line on xbin's own review, inside a red frame with hazard
+  bands saying DANGER ("very red, danger danger danger wrapped around
+  approval dialog", the owner); then xbind makes the act as that person
+  through the routes their own click uses (`POST /lifecycle`, `POST
+  /tiles/delete` with the path they typed), so who may is the routes'
+  rule. The delete and lifecycle routes still refuse every delegate. Such a
+  line is never preticked and is chosen only by its own confirmation (the
+  path typed; a tick naming the tile for a disable), always with a recent
+  sign-in, never from a notification or a quick allow, never asked of an
+  admin; a moved preview is described anew and asked again. A plan deletes
+  at most one tile (the coordinator's default), never one it makes; "wipe
+  now" is no kind and no field. Details: §The workspace agent's lines,
+  below.
 
 ## Where it lives, and why
 
@@ -175,6 +186,50 @@ recorded manager` (list, read, restore); `wipe: "now"` asks `IsAdmin` and a
 second typed confirmation. The gates before the handler say the same: the
 delegate class `dNever(neverDelete)`, the deployment class `PrimaryOnly`,
 the partition class `GlobalOnlyRefused`. `TestDeleteWhoMay` is the table.
+
+## The workspace agent's lines (D353)
+
+Phase 4 of the programme. Built in `internal/delegation/tileline.go` (the
+kinds, `TileOf`, the plan line's context), the broker's `tileline.go` (the
+two previews, from the delete's own preview and the lifecycle's facts),
+the server's `changeset_danger.go` (the plan's rules, the approve's rules,
+the fresh preview, the act with the plan line on its context, what the
+agent reads), and on the web `agent-danger-words.js` (the rules and words)
+and `agent-danger.js` (the frame) in `bx-agent-changes.js`.
+
+- **Who:** a line on a tile the person manages (its user-owner, the owning
+  org's admin) is personal; on another's tile, for a workspace admin, an
+  admin's line; for anyone else blocked with the route's refusal — never
+  `needsAdmin`, so never sent to the admins: deleting someone else's tile
+  is not a thing a person asks the admins for through their agent.
+- **Refused as a proposal (400):** a system component, a workspace agent,
+  the chrome and the essential tiles; arguments beyond `{tile}`; a second
+  `tile.delete`; one tile twice; a tile the same plan creates or imports,
+  or one inside or around it, whichever line comes first (a blocked
+  creation counts: `PlanTargetOf` reads its path from its arguments).
+- **Blocked:** the delete's own refusals, a tile switched off already (a
+  disable), a tile not there or hidden from the person (one sentence).
+- **The approve:** `confirm {"<n>": "<tile>"}` for each chosen line (409
+  `confirm` otherwise — an approve-all included, nothing applied), the
+  step-up always, `knows` naming the kind while the set holds such a line
+  undecided whatever is chosen of it (an older client can't approve past
+  a line it can't draw), and the line described again: moved → stored as
+  now, 409 `changed` + `danger`, nothing applied. At apply each line is
+  previewed once more (stale, failed with the route's words).
+- **The record:** `by` is the person, `by.plan {set, line, agent}`; the
+  person's log row carries `ticket` and `line`; the daemon's audit line
+  `plan`, `line`, `agent`. A delete line's `out` is `{id, tile, wipesAt}`.
+- **The agent** reads the line, its reason, its outcome, `out` and
+  `undoByHand` — never xbind's facts of the tile. Its prompt: such a line
+  only when the person asked for the tile to go, never as a fix.
+- **The review (web):** the frame (border, hazard bands top and bottom,
+  static), the headline, xbind's facts, the agent's reason; no tick on the
+  line; the path typed (a disable: "Yes, disable …"); the red button on the
+  last such line, left, disabled (out of the Tab order) until confirmed,
+  armed after 600 ms, never Enter's; Decline at the foot's end, the
+  primary, and Enter's action from anywhere but a field or a control; a
+  quiet "Apply N other changes — not this" that never takes a danger line;
+  the results stay open and say where the tile is restored.
 
 ## Choices made here
 

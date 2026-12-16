@@ -484,6 +484,33 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `wiped`. A deleted tile's page answers 410, "deleted on <date>"
   (`X-XBin-Lifecycle: deleted`), for as long as its record stands and no
   tile is at its path.
+- workspace agent: **your agent can propose switching a tile off or
+  deleting it, and only you can do it** (D353). A plan's `tile.disable
+  {tile}` or `tile.delete {tile}` line is xbind's own description — for a
+  delete: what stops, every binding and grant unbound, who loses access,
+  that it is held 7 days and restorable from the admin console's deleted
+  tiles or `bx tile restore` — with your agent's reason shown as its own.
+  xbin's review frames it in red with DANGER bands; the line is never
+  ticked: you type the tile's path (for a disable: "Yes, disable …") and
+  press its red button, which Enter never presses; Decline is the default.
+  A recent sign-in always. It runs as you, through the same checks as the
+  tile menu; nothing else approves it — not Apply, a standing approval, a
+  notification, the agent's own page. If what it would do changed since it
+  was proposed, nothing is applied and the review asks again. A plan
+  deletes at most one tile, never one it also creates, and your agent can
+  never propose a wipe. Its notification says what is asked and offers
+  Review only. The iOS app has the same review
+  ([workspace-agent.md](/docs/workspace-agent.md#disabling-or-deleting-a-tile),
+  [protocol/delegation.md](/docs/protocol/delegation.md), "Lines that
+  disable or delete a tile").
+- delegation API: `POST /delegate/changesets/{id}/approve` takes `confirm:
+  {"<n>": "<tile>"}` for a chosen `tile.disable`/`tile.delete` line (409
+  `{confirm}` without it; 409 `{changed, danger: true}` when the line reads
+  otherwise now); `knows` gains both kinds, and a set holding one undecided
+  is approved only by a client that names it; a log row gains `line`; an
+  `agent.changeset` push gains `changeset.danger`; a deleted tile's record
+  gains `by.plan`. theme: `--bx-danger-ink`, `--bx-hazard-dark`,
+  `--bx-hazard-ink`.
 - docs, vendor: **the agent trace protocol and the "Diagnose context"
   kit's contract** (D354, D355) —
   [protocol/trace.md](/docs/protocol/trace.md): the trajectory model, how

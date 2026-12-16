@@ -659,6 +659,8 @@ export const PAIRS = [
   ['--bx-title-text', '--bx-titlebar', T, BOTH], ['--bx-title-text', '--bx-titlebar-active', T, BOTH], ['--bx-title-text-inactive', '--bx-titlebar', T, BOTH],
   ['--bx-window-border', '--bx-bg', UI, ['Night']], ['--bx-window-border-active', '--bx-bg', UI, BOTH],
   ['--bx-close-hover-ink', '--bx-close-hover', T, BOTH], ['--bx-elevated-ink', '--bx-elevated-bg', T, BOTH],
+  // an act that destroys (D353): text on a danger fill, the hazard band's word on its dark, its two stripes told apart
+  ['--bx-danger-ink', '--bx-danger', T, BOTH], ['--bx-hazard-ink', '--bx-hazard-dark', T, BOTH], ['--bx-danger', '--bx-hazard-dark', UI, BOTH],
   ...['keyword', 'string', 'number', 'comment', 'function', 'type', 'attr', 'builtin', 'deletion', 'addition'].flatMap((s) =>
     ['--bx-code-bg', '--bx-panel-2', '--bx-selection', '--bx-diff-add-bg', '--bx-diff-del-bg', '--bx-diff-hunk-bg'].map((bg) => [`--bx-syn-${s}`, bg, T, BOTH])),
   ['--bx-diff-add', '--bx-diff-add-bg', T, BOTH], ['--bx-diff-del', '--bx-diff-del-bg', T, BOTH], ['--bx-diff-hunk', '--bx-diff-hunk-bg', T, BOTH],
