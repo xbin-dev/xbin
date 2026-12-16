@@ -57,6 +57,15 @@ func TestHeldBatchRouting(t *testing.T) {
 		return out
 	}
 	t1, t2 := time.Unix(1000, 0), time.Unix(2000, 0)
+	// a save made now: after any release before it (one seen before a
+	// release is what that release already read, and is not driven again)
+	now := func() time.Time {
+		for was := time.Now(); ; {
+			if n := time.Now(); n.After(was) {
+				return n
+			}
+		}
+	}
 
 	// nobody holds anything: the batch is today's, and the setting (a file)
 	// is never read on the save path (D119d)
@@ -100,7 +109,11 @@ func TestHeldBatchRouting(t *testing.T) {
 	// the setting off: a held tile's batch is driven at once
 	on = false
 	tr.Hold("apps/x", "s1", "r1", true)
-	if got := batch(t1, "apps/x/backend/main.go"); !reflect.DeepEqual(got.events, []string{lrReloadEv("apps/x")}) || !reflect.DeepEqual(got.changed, []string{"apps/x@main"}) {
+	// a save seen before the release above was read by it: not driven again
+	if got := batch(t1, "apps/x/backend/main.go"); len(got.events) != 0 || len(got.changed) != 0 {
+		t.Fatalf("a batch saved before the release drove %+v", got)
+	}
+	if got := batch(now(), "apps/x/backend/main.go"); !reflect.DeepEqual(got.events, []string{lrReloadEv("apps/x")}) || !reflect.DeepEqual(got.changed, []string{"apps/x@main"}) {
 		t.Fatalf("with the setting off a held tile's batch drove %+v", got)
 	}
 	tr.Hold("apps/x", "s1", "r1", false)
@@ -114,7 +127,7 @@ func TestHeldBatchRouting(t *testing.T) {
 		t.Fatal(err)
 	}
 	tr.Hold("apps/x", "s1", "r1", true)
-	batch(t1, "apps/x/native.js")
+	batch(now(), "apps/x/native.js")
 	changed = nil
 	tr.Hold("apps/x", "s1", "r1", false)
 	if evs := lrDrain(t, ch); !reflect.DeepEqual(evs, []string{lrReloadEv("apps/x")}) || len(changed) != 0 {
