@@ -39,9 +39,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   agents shows it as "Part of xbin" and "Workspace models".
 - agents policy: a harness list stored before a coding agent existed
   allows it — xbin Agent is shown in existing workspaces without anyone's
-  earlier choices changing; `users.json` gains `agentCatalog`; an empty
-  list stays empty. Agent preferences: `credentials: "own"` is refused for
-  xbin Agent.
+  earlier choices changing; an empty list stays empty. The record of which
+  coding agents the stored lists know, and the workspace's sub-agents
+  switch, are kept in `data/agents-policy.json`, beside `users.json`
+  (which an older xbind rewrites whole), so a downgrade and upgrade keep
+  an admin's "off" and a list that leaves xbin Agent out; unreadable,
+  sub-agents are off and no coding agent is added to a stored list
+  ([compat.md](/docs/compat.md)). Agent preferences: `credentials: "own"`
+  is refused for xbin Agent.
 - agents: **every coding agent session gets one MCP server from xbind**,
   `xbin` (`bx __agent-mcp`), named in its `session/new` and `session/load`
   for every provider (D343). It works in every network scope, `none`

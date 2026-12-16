@@ -5678,9 +5678,20 @@ here: cut from the old end, never reword.
     row) and clients take it. Where no model is connected it is listed as
     unavailable with one sentence that says what an admin does, and the
     pick is what it was. A harness list stored before a coding agent
-    existed allows it (`users.json` `agentCatalog` records what the
-    catalog had; an empty list stays empty): xbin Agent is shown in
-    existing workspaces, and leaving it out afterwards is a choice.
+    existed allows it (the record of what the catalog had is kept; an
+    empty list stays empty): xbin Agent is shown in existing workspaces,
+    and leaving it out afterwards is a choice. That record, and the
+    workspace's sub-agents switch (D345), live in
+    `data/agents-policy.json`, owned by the users store and written
+    before `users.json`: an xbind of v0.3.98 or older rewrites
+    `users.json` whole from the keys it knows, and both facts were lost
+    that way in the permissive direction (found by the batch's
+    verification with v0.3.98's own binary). Neither file can widen what
+    the other narrows; unreadable, the file fails closed (sub-agents off,
+    no coding agent added to a stored list); it keeps keys it does not
+    know, and its catalog never shrinks. Rejected for it: the workspace
+    settings file (the users store needs the catalog at load, before that
+    store exists, and two writers on one file); copies in both files.
   - **Where it is deliberately absent.** `acp.Providers()` stays the four
     CLIs on the image's PATH (`acp.Catalog()` is every entry): agent
     template and coding-sandbox instances already in workspaces are
