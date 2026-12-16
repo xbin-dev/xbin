@@ -89,6 +89,31 @@ final class InboxNotifications {
         return .newData
     }
 
+    #if DEBUG
+    /// The UI tests' reading of the phone (`-XbinInboxProbe YES`): each
+    /// delivered notification as `title|thread|level|nid`, one a line, then
+    /// `badge=<the count the app sets>`. A simulator's Springboard doesn't
+    /// say a notification's thread or interruption level.
+    func probe() async -> String {
+        let notes: [String] = await withCheckedContinuation { (c: CheckedContinuation<[String], Never>) in
+            UNUserNotificationCenter.current().getDeliveredNotifications { notes in
+                c.resume(returning: notes.map { n in
+                    let ct = n.request.content
+                    let level: String
+                    switch ct.interruptionLevel {
+                    case .passive: level = "passive"
+                    case .timeSensitive: level = "timeSensitive"
+                    case .critical: level = "critical"
+                    default: level = "active"
+                    }
+                    return "\(ct.title)|\(ct.threadIdentifier)|\(level)|\(ct.userInfo["nid"] as? String ?? "")"
+                })
+            }
+        }
+        return (notes.sorted() + ["badge=\(AgentBadge.total(AgentNoticeStore.counts(group: group)))"]).joined(separator: "\n")
+    }
+    #endif
+
     static func delivered() async -> [InboxDelivered] {
         await withCheckedContinuation { (c: CheckedContinuation<[InboxDelivered], Never>) in
             UNUserNotificationCenter.current().getDeliveredNotifications { notes in

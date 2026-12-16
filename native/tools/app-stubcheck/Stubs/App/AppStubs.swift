@@ -168,6 +168,7 @@ enum AppLock { static func unlock(reason: String) async -> Bool { true } }
     static let shared = InboxNotifications()
     func sweep(_ w: WorkspaceModel) async {}
     func badge(_ w: WorkspaceModel) -> Int { 0 }
+    func probe() async -> String { "" }
 }
 @MainActor final class AgentLiveActivity {
     static let shared = AgentLiveActivity()

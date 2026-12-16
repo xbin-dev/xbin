@@ -154,7 +154,8 @@ already understand every form:
 | `agent/<session>` | `?tile=<row.tile>&session=<session>` (the row's `tile` is the session's) | `xbin://<ws>/agent/<session>` |
 | `xbin/agent#r=<id>` (`#cs=`, `#c=`, `#needs`) | the workspace agent's dock, or `/xbin/agent#…` | `xbin://<ws>/xbin/agent#…` |
 | `xbin/partitions` | `/xbin/partitions` | `xbin://<ws>/xbin/partitions` |
-| `agent-jobs/<job>` | the tile's (`row.tile`) jobs view | not yet: the app opens the workspace |
+| `agent-jobs/<job>` | the tile's (`row.tile`) jobs view | `xbin://<ws>/agent-jobs/<job>`: the tile's Scheduled tool on that job |
+| `xbin/inbox` | `/xbin/inbox` | `xbin://<ws>/xbin/inbox`: Needs you's Notifications |
 
 **Watching.** An agent turn that ends while its person watches is born
 `read` (`via` watch): watching is what xbind can know — one of the person's
@@ -163,6 +164,10 @@ own clients holds the session's event stream open (`GET
 follow`). The web's Agent tab reads its session from `/ws/events`, which
 carries all of the person's sessions, so a page showing a session marks its
 rows read itself: `POST /notifications/read {group: "agent/<session>"}`.
+The iOS app does the same for the places its windows show (a session, a
+job, a tile at a fragment: the rows whose `link` names exactly that place,
+by `ids`), and holds a foreground banner back only at that place
+(native/spec/push.md §4).
 
 ## Groups
 

@@ -214,3 +214,27 @@ struct InboxHistoryView: View {
         .task { await inbox.loadHistory() }
     }
 }
+
+#if DEBUG
+/// The UI tests' probe (`-XbinInboxProbe YES`, Debug builds only): an
+/// element whose label is what the phone holds — each delivered
+/// notification's title, thread, interruption level and row, and the badge
+/// (InboxNotifications.probe) — read again every second.
+struct InboxProbe: View {
+    static var asked: Bool { UserDefaults.standard.bool(forKey: "XbinInboxProbe") }
+    @State private var text = ""
+
+    var body: some View {
+        Text(verbatim: text.isEmpty ? "-" : text).font(.system(size: 2)).opacity(0.02).frame(width: 4, height: 4)
+            .allowsHitTesting(false)
+            .accessibilityLabel(Text(verbatim: text.isEmpty ? "-" : text))
+            .accessibilityIdentifier("inbox-probe")
+            .task {
+                while !Task.isCancelled {
+                    text = await InboxNotifications.shared.probe()
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                }
+            }
+    }
+}
+#endif

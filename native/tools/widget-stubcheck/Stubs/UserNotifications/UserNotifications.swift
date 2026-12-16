@@ -26,16 +26,22 @@ public final class UNNotificationSound: NSObject, @unchecked Sendable {
 public class UNNotificationContent: NSObject, @unchecked Sendable {
     public var userInfo: [AnyHashable: Any] { [:] }
     public var threadIdentifier: String { "" }
+    public var title: String { "" }
+    public var interruptionLevel: UNNotificationInterruptionLevel { .active }
 }
 
 public final class UNMutableNotificationContent: UNNotificationContent, @unchecked Sendable {
-    public var title = ""
+    public var mutableTitle = ""
+    override public var title: String { get { mutableTitle } set { mutableTitle = newValue } }
     public var subtitle = ""
     public var body = ""
     public var badge: NSNumber?
     public var sound: UNNotificationSound?
     public var categoryIdentifier = ""
-    public var interruptionLevel: UNNotificationInterruptionLevel = .active
+    public var mutableInterruptionLevel: UNNotificationInterruptionLevel = .active
+    override public var interruptionLevel: UNNotificationInterruptionLevel {
+        get { mutableInterruptionLevel } set { mutableInterruptionLevel = newValue }
+    }
     public var relevanceScore: Double = 0
     public var mutableUserInfo: [AnyHashable: Any] = [:]
     override public var userInfo: [AnyHashable: Any] { get { mutableUserInfo } set { mutableUserInfo = newValue } }

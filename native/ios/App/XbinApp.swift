@@ -20,6 +20,9 @@ struct XbinApp: App {
             RootView(target: $target)
                 .environment(model)
                 .tint(XbinColor.accent)
+                #if DEBUG
+                .overlay(alignment: .topLeading) { if InboxProbe.asked { InboxProbe() } } // the UI tests' probe (D347)
+                #endif
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
