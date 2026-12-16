@@ -61,6 +61,9 @@ in some `expected.json` — or when this README's index misses a fixture.
 | `hash` | the fragment the runtime document is loaded with — a deep link (`#t=t-2`) the tile reads from `location.hash` as it starts |
 | `state` | the blob the app kept (`xbin.native.state`, default `null`) |
 | `widget` | `"small"` / `"wide"`: the fixture is the tile's **widget** tree (native/spec/tree.md §13), rendered by an app that shows widgets at that size class — `expected.json` holds the widget tree, which renderers draw as a card of that size |
+| `card` | `"<span>x<rows>"` (rows 1–8 or `auto`): the fixture is the tile's **card** on a mobile screen (D350, native/spec/tree.md §15), rendered by an app that shows the kit's cards (caps `widget` and `cards`, the box `xb/kit-format.js` `cardBox` gives a 390-point phone) — `expected.json` holds the card's tree, which renderers draw as that card's body (grown by whole rows at large text sizes) |
+| `store` | `true` or a seed `{key: value}`: the app keeps `xbin.native.store` (caps `store`), answered from memory — the run's final store is kept in the result |
+| `expectActions` | what the app must have run for the interactions (D350, tree.md §14): `[{kind, ok, status?, refresh?, copy?, open?, …}]`, each matched in order against the actions the runner ran — a user's event on a node with an `action` its own handler didn't take |
 | `agent` | `true`: the app shows the tile as the person's **workspace agent** (D233) — its caps list the wire feature `agent`, so `xbin.native.agent(msg)` sends its call (answered from `calls.agent`) and an `agent` interaction reaches `xbin.native.on('agent')` |
 | `interactions` | the script, below |
 | `allowDiagnostics` | diagnostic codes this fixture expects (e.g. `["duplicate-key"]`) |
@@ -106,6 +109,16 @@ final tree is taken after the last.
   - `agent`: `{"type": "xbin:agent-context", "tile": "apps/orders"}` — the
     app's chrome tells the workspace agent's view something (`xbn.agent`;
     heard only with `"agent": true`).
+  - `changed`: `{"keys": ["orders"]}` — the tile's backend said its data
+    changed (`tile-changed`, D349): heard by `xbin.native.on('changed')`;
+  - `refresh`: `"pull"` / `"action"` — the card is to refresh
+    (`xbin.native.on('refresh')`);
+  - `cardBox`: `"4x3"` — the app shows the card at another box
+    (`xbn.card`: `xbin.native.on('card')`).
+
+  An event on a node with an `action` (D350) that its handler doesn't take
+  is run as the app runs it (`xb/actions.js`): a call through the scripted
+  routes to the tile's own API, `done` to a listener, `then: "refresh"`.
 
   An event with `"target": "widget"` is on the widget tree (its `k`/`select`
   name a widget node).
@@ -202,8 +215,22 @@ the fixtures, `expected.json` and the renderers in one change
 | `tile-webhooks` | the shipped `builtin-tiles/webhooks/native.js` (§18.5): a `fragment` of a `nav` and the reveal-once secret `sheet`; a hook's detail screen rotates its secret |
 | `tile-devbox` | a frozen copy of the retired devbox tile's `native.js` (§18.6): `tabs` with a lazily materialized keys tab, the toolbar's Add sheet, swipe actions with confirm, pull to refresh |
 | `tile-prometheus-viewer` | the shipped `builtin-tiles/prometheus-viewer/native.js` (§18.7, with the page's `prom.js`): two sources after three scrapes — disclosures per metric, rates, sparklines, a failing source |
-| `widget-counter` | a **widget** (`"widget": "small"`): the shipped counter's card — the count and a `+1` tapped on the card itself |
+| `widget-counter` | a **widget** (`"widget": "small"`): the shipped counter's card (its `card.js`) in an app before the control kit (`caps`) — the card it always had: the count and a `+1` tapped on the card itself |
 | `widget-wide` | a **widget** (`"widget": "wide"`): a deploy pipeline's card using every widget primitive — row, progress, icon, text, badge, a spark `chart` shown only when wide, a button — after Promote from the card |
+| `card-stepper` | a thermostat's **card** (`"card": "2x2"`, D350): painted from the kept copy in the per-tile store (`store`, `cachedApi`, a 304), `ready()`; a stepper whose change is a declarative call the app sends to the tile's own API, then a refresh |
+| `card-ops` | a service's health card, full width and rows `auto`: `stat`s in a `grid` (trends, delta tones, `open` and `web` actions), `meter` bar and ring, the on-call `avatar` and `time`, `kv` facts with actions (copy, a confirmed DELETE), `button` `style`s and `size` s — Restart confirmed and refreshed by the app, Version copied (`expectActions`) |
+| `card-ops-medium` | the same card at full width, 3 rows: its stats and buttons |
+| `card-ops-small` | the same card at one column, 3 rows: one stat (its `open` run by the app) and the CPU meter |
+| `card-controls` | a home's card, full width, 6 rows: `toggle`, segmented `picker`, `slider`, `stepper` and buttons in place, each a declarative call (PUT, PATCH with its own body, POST then refresh), heard back with `@done`; one refused (409) |
+| `card-controls-small` | the same card at one column, 4 rows: toggle, stepper, a small filled button |
+| `card-people` | an on-call rota's card, full width, 6 rows: avatars (a picture, initials, three sizes), times (datetime, date, time), facts with actions (copied, a confirmed page heard back), `stat`s (a JS `@tap` that wins while live; a call heard back), a `row` that acknowledges and refreshes |
+| `card-people-small` | the same card at one column, 3 rows; the phone copied from the card |
+| `card-charts` | a cloud bill's card, full width, 6 rows: a stat beside a `chart` `donut` and a `stackedBar` (behind their feature flags), a file `share`d from the card |
+| `card-loading` | a card whose backend is slow: `skeleton` in every kind — the house grey, never a spinner — and `cardState('loading')` |
+| `kit-gallery` | the control kit on a full screen: every token of every kit prop (tones, type roles, gaps, sizes, kinds, styles), `@change` steppers and sliders, disabled ones, a `kv` row the tile answers (`@tap`) |
+| `old-app-kit` | an app released before D350 (`caps`: no kit, `button` rev 2, `row`/`toggle`/`picker` rev 1, widgets but no `cards`) shows `card-ops`' card, written without `supports()`: each kit primitive, `action` and button `style`/`size` is reported `unsupported` for the widget — that app shows its standard card |
+| `tile-counter-card` | the shipped `examples/counter-go/card.js` (D350) at its proposed size, full width and `auto`: the count with its sparkline, the goal as a ring, +1, the goal stepper and the step slider as calls, the last increment, earlier ones opening History, Reset confirmed |
+| `tile-counter-card-small` | the same card made small (one column, 3 rows): the count and +1; its stat opens History |
 | `tile-chat` | the shipped `builtin-tiles/chat/native.js` (§18.8, with the page's `chat-core.js`): a question answered with an MCP tool call — the toolcard, timed thinking, streamed markdown |
 | `tile-sandbox-terminal` | the shipped `builtin-tiles/sandbox-terminal/native.js` (D121, with the page's `sbxterm.js`): sandboxes grouped by manager, a pushed detail screen with its ssh command and a running terminal (End behind the swipe, confirmed), and "Open in the browser" copying the link when the app may not open it — the view opens no terminal (a D96 difference) |
 | `tile-sandbox-terminal-keys` | the same `native.js`, its keys screen as a manager of the tile sees it: your keys, the host key, your live SSH sessions, the address people use, and everyone's keys — one revoked behind the swipe (confirmed), the list read again |

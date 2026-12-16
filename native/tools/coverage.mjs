@@ -12,6 +12,10 @@
 //   token icon=<v>, height=<v>  every icon and height token, anywhere
 //   child <parent>><child>    every child a restricted parent allows (list>notice)
 //   md    <what>              every markdown token shape (native/spec/tree.md §11)
+//   action <path>             every field and value of an `action` (D350) — one
+//                             schema the app runs the same way wherever it sits,
+//                             so its fields are covered once anywhere; each
+//                             primitive's own `action` prop still per primitive
 //
 // Props the runtime sets (`tokens`) or replaces (markdown `source`) are not
 // required; their markdown is.
@@ -33,9 +37,15 @@ const MD_REQUIRED = [
 const NOT_ON_WIRE = new Set(['markdown.source']);
 
 const types = (sch) => [].concat(sch?.type ?? []);
+// an `action` prop (or an array item's field): the shared schema of tree.md §14
+const isAction = (path) => path === 'action' || path.endsWith('.action');
 
 function requireProp(req, vocab, prim, path, sch) {
   req.add(`prop ${prim}.${path}`);
+  if (isAction(path) && sch.shape) {
+    for (const [f, fs] of Object.entries(sch.shape)) requireShared(req, f, fs);
+    return;
+  }
   if (sch.enum) for (const v of sch.enum) req.add(`value ${prim}.${path}=${v}`);
   if (sch.token) {
     if (PER_PROP_TOKENS.has(sch.token)) for (const v of vocab.tokens[sch.token]) req.add(`value ${prim}.${path}=${v}`);
@@ -45,6 +55,22 @@ function requireProp(req, vocab, prim, path, sch) {
   if (t.length === 1 && t[0] === 'bool') req.add(`value ${prim}.${path}=true`);
   if (sch.shape) for (const [f, fs] of Object.entries(sch.shape)) requireProp(req, vocab, prim, `${path}.${f}`, fs);
   if (sch.of?.shape) for (const [f, fs] of Object.entries(sch.of.shape)) requireProp(req, vocab, prim, `${path}[].${f}`, fs);
+}
+
+function requireShared(req, path, sch) {
+  req.add(`action ${path}`);
+  if (sch.enum) for (const v of sch.enum) req.add(`action ${path}=${v}`);
+  const t = types(sch);
+  if (t.length === 1 && t[0] === 'bool') req.add(`action ${path}=true`);
+  if (sch.shape) for (const [f, fs] of Object.entries(sch.shape)) requireShared(req, `${path}.${f}`, fs);
+}
+
+function seeShared(seen, path, sch, v) {
+  if (v === undefined || v === null || !sch) return;
+  seen.add(`action ${path}`);
+  if (typeof v === 'string' && sch.enum) seen.add(`action ${path}=${v}`);
+  if (v === true && types(sch).length === 1) seen.add(`action ${path}=true`);
+  if (sch.shape && typeof v === 'object' && !Array.isArray(v)) for (const [f, fs] of Object.entries(sch.shape)) seeShared(seen, `${path}.${f}`, fs, v[f]);
 }
 
 // required(vocab) → the Set of coverage items the vocabulary defines.
@@ -65,6 +91,10 @@ export function required(vocab) {
 function seeProp(seen, vocab, prim, path, sch, v) {
   if (v === undefined || v === null || !sch) return;
   seen.add(`prop ${prim}.${path}`);
+  if (isAction(path) && sch.shape && typeof v === 'object' && !Array.isArray(v)) {
+    for (const [f, fs] of Object.entries(sch.shape)) seeShared(seen, f, fs, v[f]);
+    return;
+  }
   if (Array.isArray(v)) {
     for (const x of v) {
       if (sch.of?.shape && x && typeof x === 'object') {
