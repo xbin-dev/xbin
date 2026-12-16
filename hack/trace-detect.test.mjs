@@ -15,6 +15,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { synth } from '../web/trace/model/synth.js';
 import { validate } from '../web/trace/model/validate.js';
 import { DETECTORS as IDS, READS } from '../web/trace/model/shapes.js';
@@ -39,18 +40,23 @@ test('the registry is the contract\'s, every def has its shape, every number say
   for (const k of Object.keys(T)) assert.match(src, new RegExp(`/\\*\\*[^*]*(?:\\*(?!/)[^*]*)*\\*/\\n\\s+${k}:`), `T.${k} has its reason in a comment`);
 });
 
-test('the detectors are pure: relative imports only, no DOM, no clock, no crypto.subtle', () => {
+test('the detectors are pure and small: relative imports only, no DOM, no clock, no crypto.subtle; 60 KB gzipped', () => {
   const dir = new URL('../web/trace/detect/', import.meta.url);
   const files = readdirSync(dir).filter((f) => f.endsWith('.js'));
   assert.ok(files.length >= 20);
+  let gz = 0;
   for (const f of [...files.map((x) => `detect/${x}`), 'model/cite.js', 'model/from-acp.js', 'model/acp-fold.js', 'model/infer.js']) {
     const src = readFileSync(new URL(`../web/trace/${f}`, import.meta.url), 'utf8');
+    gz += gzipSync(src).length;
     for (const m of src.matchAll(/^\s*(?:import|export)\b[^'"]*?from\s+'([^']+)'/gm)) assert.match(m[1], /^\.\.?\//, `${f} imports ${m[1]}: relative only`);
     const code = src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
     const hit = /\b(?:document|window|customElements|localStorage|sessionStorage)\s*\.|\bMath\.random\s*\(|\bDate\.now\s*\(|\bnew Date\(\s*\)|crypto\.subtle|lit-all/.exec(code);
     assert.ok(!hit, `${f} stays pure: ${hit?.[0]}`);
     assert.ok(src.split('\n').length < 1000, `${f} under 1,000 lines`);
   }
+  // they load with the findings view (and fromAcpLog with an event-log source), never on first paint
+  assert.ok(gz <= 60 * 1024, `the analysis modules are ${gz} bytes gzipped, over 60 KB`);
+  console.log(`# the analysis modules: ${gz} bytes gzipped (file by file)`);
 });
 
 test('the planted scenarios are found, with their nodes, and nothing else (engine)', async () => {
