@@ -170,6 +170,12 @@ type Mode struct {
 	Explicit bool   `json:"explicit,omitempty"`
 }
 
+// XbinAgentID is xbin Agent's provider id (D342): the catalog's first
+// entry, whose program is the host's own (HostProgram) and which runs on a
+// host's LLM connector alone (ConnectorOnly). Code that treats xbin Agent
+// apart from the other coding agents names it by this constant.
+const XbinAgentID = "xbin"
+
 var catalog = []Provider{
 	// xbin Agent (D342): the agent template's engine — the workspace
 	// agent's own build — started in tile mode (XBIN_AGENT_MODE=tile): one
@@ -185,7 +191,7 @@ var catalog = []Provider{
 	// what it opens in outside one, and a person's "Always approve"
 	// (ApproveMode). It keeps its sessions in the person's home
 	// (~/.local/state/xbin-agent/) and reopens them (session/load).
-	{ID: "xbin", Name: "xbin Agent", Driver: "acp", Argv: []string{"xbin-agent"},
+	{ID: XbinAgentID, Name: "xbin Agent", Driver: "acp", Argv: []string{"xbin-agent"},
 		Modes:       []Mode{{ID: "auto", Name: "Work without asking"}, {ID: "ask", Name: "Ask before changes"}},
 		DefaultMode: "ask", AutoMode: "auto", ApproveMode: "ask",
 		Env:         map[string]string{"XBIN_AGENT_MODE": "tile"},

@@ -28,8 +28,8 @@ func TestXbinAgentInTheCatalog(t *testing.T) {
 			t.Errorf("%s: HostProgram %v, ConnectorOnly %v", p.ID, p.HostProgram, p.ConnectorOnly)
 		}
 	}
-	if p, ok := Lookup("xbin"); !ok || p.Name != "xbin Agent" {
-		t.Fatalf("Lookup(xbin): %+v %v", p, ok)
+	if p, ok := Lookup(XbinAgentID); !ok || p.Name != "xbin Agent" || XbinAgentID != "xbin" {
+		t.Fatalf("Lookup(XbinAgentID): %+v %v", p, ok)
 	}
 	c := Catalog()
 	c[0].Name = "changed"

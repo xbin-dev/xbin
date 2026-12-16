@@ -12,6 +12,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/auth"
+	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
 
 // apiAgentProviders lists what this daemon can run — with ?cwd=<tile>, what
@@ -127,7 +128,7 @@ func defaultProvider(rows []providerRow, saved string) string {
 		}
 	}
 	for _, r := range rows {
-		if r.ID == "xbin" && can(r) && !r.Hidden {
+		if r.ID == sdkacp.XbinAgentID && can(r) && !r.Hidden {
 			return r.ID
 		}
 	}

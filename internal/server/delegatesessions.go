@@ -698,8 +698,8 @@ func defaultHarness(hs []startHarness, llm map[string]*term.ProviderLLM) string 
 			return h.ID
 		}
 	}
-	if slices.ContainsFunc(hs, func(h startHarness) bool { return h.ID == "xbin" }) {
-		return "xbin"
+	if slices.ContainsFunc(hs, func(h startHarness) bool { return h.ID == sdkacp.XbinAgentID }) {
+		return sdkacp.XbinAgentID
 	}
 	for _, h := range hs {
 		if row := llm[h.ID]; (h.SignIn == "own" || h.SignInOffered) && (row == nil || !row.Forced) {
