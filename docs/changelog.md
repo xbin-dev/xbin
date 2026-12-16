@@ -335,6 +335,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   sets the caps shared with the web; a muted tile is Quiet and All unmutes
   it. Against an older xbind the app is unchanged. The app also registers
   the push kind `inbox` (`inbox.clear`; native/spec/push.md §4.1).
+- push: **a notification read, dismissed or resolved elsewhere leaves the
+  phone without the app being opened** (D347) — xbind sends `inbox.clear`,
+  a background push naming the rows that left unread (read or dismissed on
+  the web or another device, read or resolved at their source, expired),
+  with the badge after the change, to each registration whose kinds list
+  `inbox` — never to the device that made the change — where the relay
+  lists background pushes: at most one every 30 s per device, with up to
+  24 rows; one bulk "Mark all read" is one push. Best-effort (iOS rations
+  background pushes): the app's sweep remains the mechanism
+  ([protocol/notifications.md](/docs/protocol/notifications.md), "The push
+  payload").
 - screens: **mobile screens** (D348) — an org screen may be a mobile
   screen (`PUT /screens/org {mode:"mobile"}`), the xbin app's own list;
   `GET /screens` returns these in `orgMobile`, never in `org`; a web
