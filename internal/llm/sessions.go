@@ -38,6 +38,12 @@ type Sessions struct {
 	// pair most tools read (default off: a tool that reads the key and not
 	// the base URL sends the key to OpenAI).
 	OpenAIEnv *bool `json:"openaiEnv,omitempty"`
+	// Keep: agent sessions' model requests through the connector are kept,
+	// sealed, with each session for its person's Diagnose context (default
+	// on; D354, capture.go). Off: nothing of any session is kept from then
+	// on, whatever people prefer — each person's own switch is their agent
+	// preferences' keepRequests.
+	Keep *bool `json:"keep,omitempty"`
 }
 
 // sessionsInForce are the switches as merged.
@@ -45,6 +51,7 @@ type sessionsInForce struct {
 	Agents    bool `json:"agents"`
 	Terminals bool `json:"terminals"`
 	OpenAIEnv bool `json:"openaiEnv"`
+	Keep      bool `json:"keep"`
 }
 
 // lay puts one source's say over f; lock marks each member it sets (the
@@ -62,6 +69,10 @@ func (f *sessionsInForce) lay(s Sessions, lock func(path string)) {
 		f.OpenAIEnv = *s.OpenAIEnv
 		lock("sessions.openaiEnv")
 	}
+	if s.Keep != nil {
+		f.Keep = *s.Keep
+		lock("sessions.keep")
+	}
 }
 
 // sessionsBody is PUT /llm/config's sessions member.
@@ -69,6 +80,7 @@ type sessionsBody struct {
 	Agents    *bool `json:"agents"`
 	Terminals *bool `json:"terminals"`
 	OpenAIEnv *bool `json:"openaiEnv"`
+	Keep      *bool `json:"keep"`
 }
 
 // apply writes b into next, each member unless hold says the host has it.
@@ -88,6 +100,10 @@ func (b *sessionsBody) apply(next *Settings, snap *snapshot, hold func(path stri
 		v := *b.OpenAIEnv
 		next.Sessions.OpenAIEnv = &v
 	}
+	if b.Keep != nil && !hold("sessions.keep", *b.Keep == snap.sessions.Keep) {
+		v := *b.Keep
+		next.Sessions.Keep = &v
+	}
 }
 
 // RoleHarness is the role whose model coding harnesses default to
@@ -105,10 +121,12 @@ type OfferModel struct {
 // person on one tile would get it.
 type SessionOffer struct {
 	// Agents: agent sessions are offered the connector; Terminals and
-	// OpenAIEnv the terminal switches.
+	// OpenAIEnv the terminal switches; Keep: an agent session's model
+	// requests are kept for its person (Sessions.Keep).
 	Agents    bool
 	Terminals bool
 	OpenAIEnv bool
+	Keep      bool
 	// Model is the default model for a coding harness, as
 	// "<upstream>/<model>" ("" when the workspace set none and no upstream
 	// lists one); Models every model the person may use.
@@ -132,7 +150,7 @@ func (s *Service) Offer(ctx context.Context, user, component string, models bool
 	if ready(snap) != nil {
 		return SessionOffer{}, false
 	}
-	o := SessionOffer{Agents: snap.sessions.Agents, Terminals: snap.sessions.Terminals, OpenAIEnv: snap.sessions.OpenAIEnv}
+	o := SessionOffer{Agents: snap.sessions.Agents, Terminals: snap.sessions.Terminals, OpenAIEnv: snap.sessions.OpenAIEnv, Keep: snap.sessions.Keep}
 	c := Caller{User: user, Component: component, Via: "key"}
 	if u, m, err := snap.resolve(pseudoUpstream + "/" + RoleHarness); err == nil && !s.refusedByPolicy(c, u, m) {
 		o.Model = publicName(u, m)

@@ -83,6 +83,21 @@ public struct XbinFixturePreview: View {
 #Preview("tile-webhooks") { XbinFixturePreview("tile-webhooks") }
 #Preview("widget-counter") { XbinFixturePreview("widget-counter") }
 #Preview("widget-wide") { XbinFixturePreview("widget-wide") }
+// the control kit (D350): its cards and its gallery
+#Preview("card-charts") { XbinFixturePreview("card-charts") }
+#Preview("card-controls") { XbinFixturePreview("card-controls") }
+#Preview("card-controls-small") { XbinFixturePreview("card-controls-small") }
+#Preview("card-loading") { XbinFixturePreview("card-loading") }
+#Preview("card-ops") { XbinFixturePreview("card-ops") }
+#Preview("card-ops-medium") { XbinFixturePreview("card-ops-medium") }
+#Preview("card-ops-small") { XbinFixturePreview("card-ops-small") }
+#Preview("card-people") { XbinFixturePreview("card-people") }
+#Preview("card-people-small") { XbinFixturePreview("card-people-small") }
+#Preview("card-stepper") { XbinFixturePreview("card-stepper") }
+#Preview("kit-gallery") { XbinFixturePreview("kit-gallery") }
+#Preview("old-app-kit") { XbinFixturePreview("old-app-kit") }
+#Preview("tile-counter-card") { XbinFixturePreview("tile-counter-card") }
+#Preview("tile-counter-card-small") { XbinFixturePreview("tile-counter-card-small") }
 #Preview("workspace-agent") { XbinFixturePreview("workspace-agent") }
 #Preview("workspace-agent-empty") { XbinFixturePreview("workspace-agent-empty") }
 #Preview("workspace-agent-starting") { XbinFixturePreview("workspace-agent-starting") }

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en" data-bx-theme="auto">
+<head>
+<meta charset="utf-8">
+<title>trace3d lab</title>
+<link rel="stylesheet" href="/vendor/theme.css">
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap: 8px; padding: 8px; box-sizing: border-box; }
+  .slot { min-width: 0; min-height: 0; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); overflow: hidden; }
+</style>
+</head>
+<body class="bx">
+<script type="module">
+// The trace3d lab (hack/ui-harness/passes/trace3d.js): the creative views
+// mounted on synth() with a stand-in ViewApi — what the kit gives a view,
+// built to kit.js's typedef. ?view=volume|influence|state|all &calls &seed
+// &scenarios=a,b &flavor=engine|connector|acp &captureFrom
+import { synth } from '/vendor/trace/model/synth.js';
+import { VIEWS3D } from '/vendor/trace/views3d/index.js';
+
+const q = new URLSearchParams(location.search);
+const opts = { seed: +(q.get('seed') || 1), calls: +(q.get('calls') || 200), flavor: q.get('flavor') || 'engine' };
+if (q.get('scenarios')) opts.scenarios = q.get('scenarios').split(',');
+if (q.get('captureFrom')) opts.captureFrom = +q.get('captureFrom');
+const t0 = performance.now();
+const src = synth(opts);
+const built = performance.now() - t0;
+const head = await src.head();
+
+const handles = new Map();
+const log = [];
+let sel = null;
+const subs = { select: new Set(), head: new Set(), findings: new Set() };
+const api = {
+  source: src, head,
+  ctx: { id: 'xbind', me: 'lab', role: 'owner', close() {} },
+  select(ref) { sel = ref; log.push(ref); for (const h of handles.values()) h.select(ref); for (const f of subs.select) f(ref); },
+  selection: () => sel,
+  on(ev, f) { subs[ev].add(f); return () => subs[ev].delete(f); },
+};
+
+const want = q.get('view') || 'all';
+const defs = VIEWS3D.filter((v) => want === 'all' || v.id === want);
+document.body.style.setProperty('--cols', String(defs.length));
+const mounted = {};
+for (const d of defs) {
+  const slot = document.createElement('div');
+  slot.className = 'slot';
+  slot.dataset.view = d.id;
+  document.body.appendChild(slot);
+  const t = performance.now();
+  const mod = await d.load();
+  const loadMs = performance.now() - t;
+  const h = mod.mount(slot, api);
+  handles.set(d.id, h);
+  mounted[d.id] = { loadMs, mountedAt: t };
+}
+window.lab = { src, api, handles, log, mounted, built, head, planted: src.planted };
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>

@@ -13,6 +13,13 @@
  * person's access (/c/<tile>/?native=1&preview=1&card=<span>x<rows>, the
  * frame and its token as <bx-frame> gets them: frame-info.js), or the
  * default card (the tile's status line) for a tile without native code.
+ * A tile switched off after it was placed (disabled or hidden, D351) keeps
+ * its place and is a static card that says so, never a frame — enabling it
+ * brings the live card back where it was; one that is no longer a component
+ * at all (deleted, or not readable by this person) likewise, with when it
+ * was deleted and until when it can be restored where the host knows its
+ * record (data.deleted). Both stay movable and removable; no picker offers
+ * a switched-off tile.
  * Around that the editor's own handles: drag a card by its title bar to
  * reorder, its corner to resize (snapping to columns and rows, within the
  * tile's range), its corner button to remove; the bar's emoji and name, the
@@ -30,6 +37,8 @@
  *         building     {path: phase}; prompts {path: n} (decisions waiting, the host's)
  *         adminOrgs    orgs the person may share a screen to; recent: tile paths, newest first
  *         whoLabel     (id) → a person's label
+ *         deleted      GET /tiles/deleted's records, where the host has them (an admin's,
+ *                      a tile manager's): a card whose tile is gone says when
  *   ops:  edit(fn)     fn(screen) → screen: tiles, order, sizes (an org screen: its draft)
  *         meta({name?, icon?}) → Promise<{ok, message?}>   remove() → Promise
  *         enterDraft() discardDraft() publish() copy() share(org) → Promise<{ok, message}>
@@ -44,7 +53,7 @@ import { liveCssText } from '/vendor/bx-live.js';
 import { dragPointer } from '/vendor/bx-kit.js';
 import { infoFor, frameSource } from '/vendor/frame-info.js';
 import { GRID, colsFor, colWidth, flow, cellBox, screenHeight, snapSpan, snapRows, cardParam, rowsFor } from '/vendor/xb/card-grid.js';
-import { cardsOf, cardRange, clampCard, moveCard, resizeCard, removeCard, addCard, withCards, validIcon, screenIcon, cleanName } from '/vendor/mobile-screens.js';
+import { cardsOf, cardRange, clampCard, moveCard, resizeCard, removeCard, addCard, withCards, validIcon, screenIcon, cleanName, switchedOff, deletedRecord, cardKind, cardWords } from '/vendor/mobile-screens.js';
 import { mobileCssText } from '/vendor/mobile-screen-css.js';
 import { pickerTpl, pickerKey, pickerRows } from '/vendor/mobile-picker.js';
 
@@ -146,8 +155,12 @@ export class BxMobileScreen extends LitElement {
     if (Math.abs(k - this._scale) > 0.005) this._scale = k;
   }
 
+  // what a card's tile is now: listed, switched off, or no longer a component (mobile-screens.js cardKind)
+  _kindOf(path) { const comp = this._comp(path); return cardKind(comp, comp ? null : deletedRecord(this.data?.deleted, path)); }
+
   // ---- live cards: each tile's native runtime document, framed as <bx-frame> frames a tile ----
-  _liveOf(c) { const comp = this._comp(c.path); return !!comp?.native && !comp.chrome; }
+  // (never a switched-off tile's: its documents are xbind's "switched off" page)
+  _liveOf(c) { const comp = this._comp(c.path); return !!comp?.native && !comp.chrome && !switchedOff(comp); }
   _frameKey(c) { return `${cardParam({ span: this._spanNow(c), rows: c.rows })}|${this._W}|${this._frames.get(c.path)?.nonce ?? 0}`; }
   _wantFrames() {
     const cards = this._cards;
@@ -197,7 +210,7 @@ export class BxMobileScreen extends LitElement {
     this._addPath(path);
   }
   /** reload(path): the card's frame loads again (the tile's code changed). */
-  reload(path) { const cur = this._frames.get(path); if (cur) { this._frames.set(path, { ...cur, nonce: (cur.nonce ?? 0) + 1 }); this.requestUpdate(); } }
+  reload(path) { const cur = this._frames.get(path); if (cur && this._liveOf({ path })) { this._frames.set(path, { ...cur, nonce: (cur.nonce ?? 0) + 1 }); this.requestUpdate(); } }
 
   // ---- edits ----
   _edit(fn) { if (this._editable) this.ops?.edit?.((s) => fn(s)); }
@@ -224,7 +237,10 @@ export class BxMobileScreen extends LitElement {
     this._pick = { x: anchor?.left ?? 80, y: (anchor?.bottom ?? 80) + 4, q: '', at: 0 };
     this.updateComplete.then(() => this.renderRoot.querySelector('.pick input')?.focus());
   }
+  // (never a switched-off tile's card, whoever offered it: an older shell's own picker still lists one)
   _addPath(p) {
+    const off = switchedOff(this._comp(p));
+    if (off) { this._sayLine({ text: `${tileTitle(p, this._comp(p))} is switched off (${off}): an admin enables it again in the admin console.` }, 6000); return; }
     this._edit((s) => addCard(s, p, this._compOf));
     this._sel = p;
     this._sayLine({ text: `Added ${tileTitle(p, this._comp(p))}.` });
@@ -361,13 +377,15 @@ export class BxMobileScreen extends LitElement {
   }
 
   // ---- drawing ----
-  _titleBar(c, comp) {
+  _titleBar(c, comp, k) {
     const path = c.path, st = this.data?.status?.[path], phase = this.data?.building?.[path] ?? '';
     const needs = Number(this.data?.prompts?.[path] ?? 0);
     const level = st?.level && st.level !== 'ok' ? st.level : '';
+    const mark = k.kind === 'off' ? ['power', 'switched off'] : k.kind === 'gone' && k.at ? ['trash', 'deleted'] : null;
     return html`<div class="tb ${phase ? 'bx-working' : ''} ${needs ? 'bx-needs-you' : ''}" @pointerdown=${(e) => this._dragStart(e, path)}
         title=${this._editable ? 'drag to move; its corner resizes' : ''}>
       <span class="tn">${tileTitle(path, comp)}</span>
+      ${mark ? html`<span class="mk" title=${cardWords(k).head}><bx-icon name=${mark[0]} label=${mark[1]}></bx-icon></span>` : nothing}
       ${phase ? html`<span class="sr">working: ${phase === 'starting' ? 'starting' : 'building'}</span>` : nothing}
       ${needs ? html`<span class="mk warn" title=${`${needs} waiting for you`}><bx-icon name="key" label=${`${needs} waiting for you`}></bx-icon></span>` : nothing}
       ${level ? html`<span class="mk ${level}" title=${`${STATUS_WORD[level] ?? level}: ${st.message ?? ''}`}><bx-icon name=${STATUS_ICON[level] ?? 'info'} label=${STATUS_WORD[level] ?? level}></bx-icon></span>` : nothing}
@@ -377,7 +395,6 @@ export class BxMobileScreen extends LitElement {
   // the default card: the tile's status line, "Building…", or what a tap does
   _defaultBody(path, comp, why = '') {
     const st = this.data?.status?.[path], phase = this.data?.building?.[path] ?? '';
-    if (!comp) return html`<div class="dc wait"><span class="t">Not available to you: this tile is gone or not shared with you.</span></div>`;
     if (st?.message) {
       const lv = STATUS_ICON[st.level] ? st.level : 'info';
       return html`<div class="dc st-${lv}">${lv !== 'ok' && lv !== 'info' ? html`<bx-icon name=${STATUS_ICON[lv]} label=${STATUS_WORD[lv]}></bx-icon>` : nothing}<span class="t">${st.message}</span></div>`;
@@ -385,9 +402,16 @@ export class BxMobileScreen extends LitElement {
     if (phase) return html`<div class="dc"><span class="t">${phase === 'starting' ? 'Starting…' : 'Building…'}</span></div>`;
     return html`<div class="dc wait" title=${why}><span class="t">Opens its web page.</span></div>`;
   }
+  // a card that draws no tile: switched off, or no longer a component — static, in the editor's look, never a frame
+  // (as many whole lines as its body holds: the meta font's 16 px)
+  _deadBody(k, path, h) {
+    const w = cardWords(k), lines = Math.max(1, Math.floor((h - GRID.title - 2 * GRID.inset - 2) / 16));
+    return html`<div class="dc dead" data-dead=${k.kind} title=${`${path}: ${w.line}`} style="--m-lines:${lines}"><span class="t"><b>${w.head}</b>${w.rest}</span></div>`;
+  }
   // a live card: its frame, under a grey loading line until it says what it
   // drew (the frame stays drawn, so its runtime gets its animation frames)
-  _body(c, comp) {
+  _body(c, comp, k, h) {
+    if (k.kind !== 'tile') return this._deadBody(k, c.path, h);
     if (!this._liveOf(c)) return this._defaultBody(c.path, comp, 'the default card: this tile has no native code');
     const fr = this._frames.get(c.path), none = fr?.state === 'none' || fr?.state === 'error';
     return html`${fr?.f ? html`<iframe data-path=${c.path} class=${none ? 'off' : ''} src=${fr.f.url} title=${`${tileTitle(c.path, comp)}: its card`}
@@ -400,16 +424,17 @@ export class BxMobileScreen extends LitElement {
     setTimeout(() => { const cur = this._frames.get(path); if (cur?.key === key && cur.state === 'loading') { this._frames.set(path, { ...cur, state: 'none' }); this.requestUpdate(); } }, 10000);
   }
   _card(c, at, k, n) {
-    const comp = this._comp(c.path), b = cellBox(at, this._W), d = this._drag, z = this._size;
+    const comp = this._comp(c.path), b = cellBox(at, this._W), d = this._drag, z = this._size, kind = this._kindOf(c.path);
     const lifted = d?.path === c.path, sizing = z?.path === c.path, sel = this._sel === c.path;
     const pos = lifted ? { ...b, x: d.x, y: d.y } : b;
     const tab = (this._sel ? sel : k === 0) ? 0 : -1;
-    return html`<div class="card ${sel ? 'sel' : ''} ${lifted ? 'lift' : ''} ${sizing ? 'sizing' : ''}" data-path=${c.path} tabindex=${tab} role="listitem" aria-posinset=${k + 1} aria-setsize=${n}
+    const dead = kind.kind !== 'tile' ? `, ${cardWords(kind).head.toLowerCase()}` : '';
+    return html`<div class="card ${sel ? 'sel' : ''} ${lifted ? 'lift' : ''} ${sizing ? 'sizing' : ''} ${dead ? 'dead' : ''}" data-path=${c.path} tabindex=${tab} role="listitem" aria-posinset=${k + 1} aria-setsize=${n}
         style="left:${pos.x}px;top:${pos.y}px;width:${b.w}px;height:${b.h}px"
-        aria-label=${`${tileTitle(c.path, comp)}, ${sizeWords(c)}, card ${k + 1} of ${n}`}
+        aria-label=${`${tileTitle(c.path, comp)}${dead}, ${sizeWords(c)}, card ${k + 1} of ${n}`}
         @focus=${() => { this._sel = c.path; }} @keydown=${(e) => this._cardKey(e, c.path)}>
-      ${this._titleBar(c, comp)}
-      <div class="cb">${this._body(c, comp)}</div>
+      ${this._titleBar(c, comp, kind)}
+      <div class="cb">${this._body(c, comp, kind, b.h)}</div>
       ${this._editable ? html`
         <button class="rm" tabindex="-1" title="remove from this screen" aria-label=${`remove ${tileTitle(c.path, comp)}`} @click=${() => this._remove(c.path)}><bx-icon name="xmark"></bx-icon></button>
         <div class="rs" title="drag to resize" @pointerdown=${(e) => this._resizeStart(e, c.path)}></div>` : nothing}
@@ -474,8 +499,10 @@ export class BxMobileScreen extends LitElement {
   }
   _cardPanel(c, drawn) {
     const comp = this._comp(c.path), range = cardRange(comp), i = drawn.cards.indexOf(c), n = drawn.cards.length;
-    const ed = this._editable, cols = this._cols, rowsNow = this._rowsNow(c), fr = this._frames.get(c.path);
-    const kind = !comp ? 'Not available to you.' : !this._liveOf(c) ? 'The default card: its title bar and status line. A tap opens its web page.'
+    const ed = this._editable, cols = this._cols, rowsNow = this._rowsNow(c), fr = this._frames.get(c.path), k = this._kindOf(c.path);
+    const dead = k.kind !== 'tile';
+    const kind = dead ? `${cardWords(k).line} Its place on this screen is kept${k.kind === 'off' ? ': enabling it brings its card back here.' : ' until you remove it.'}`
+      : !this._liveOf(c) ? 'The default card: its title bar and status line. A tap opens its web page.'
       : fr?.state === 'none' ? 'Its native code draws no card: the app shows the default card.' : fr?.state === 'error' ? 'Its native code failed to load here: the app shows the default card.'
         : 'Live: the tile\'s own card, drawn by its native code with your access.';
     const rangeWords = comp?.mobile?.card ? `The tile allows ${range.minSpan}–${Math.min(range.maxSpan, GRID.maxSpan)} columns and ${range.onlyAuto ? 'only a height that follows its content' : `${range.minRows}–${range.maxRows} rows${range.auto ? ', or its content\'s height' : ''}`}.`
@@ -483,7 +510,7 @@ export class BxMobileScreen extends LitElement {
     const set = (size) => this._resize(c.path, clampCard({ ...c, ...size }, range));
     return html`
       <div><h3>${tileTitle(c.path, comp)}</h3><div class="path mono">${c.path}</div></div>
-      <div><div class="lbl">Card</div><div class="note">${kind}</div></div>
+      <div><div class="lbl">Card</div><div class="note" data-card-note=${k.kind}>${kind}</div></div>
       <div><div class="lbl">Size</div>
         <div class="row step"><button aria-label="narrower" title="narrower (Shift+Left)" ?disabled=${!ed || c.span <= range.minSpan} @click=${() => set({ span: Math.min(c.span, cols) - 1 })}><bx-icon name="minus"></bx-icon></button>
           <span class="v" data-span=${c.span}>${Math.min(c.span, cols)} of ${cols} columns</span>
@@ -499,16 +526,18 @@ export class BxMobileScreen extends LitElement {
           <button ?disabled=${!ed || i >= n - 1} title="Alt+Right" @click=${() => this._move(c.path, i + 1)}>Move later</button>
           <span class="note">${i + 1} of ${n}</span></div></div>
       <div class="row">
-        <button @click=${() => (this.ops?.openTile ? this.ops.openTile(c.path) : window.open(`/c/${c.path}/`, '_blank', 'noopener'))}><bx-icon name="popout"></bx-icon>Open the tile</button>
+        <button ?disabled=${dead} title=${dead ? cardWords(k).head : ''} @click=${() => (this.ops?.openTile ? this.ops.openTile(c.path) : window.open(`/c/${c.path}/`, '_blank', 'noopener'))}><bx-icon name="popout"></bx-icon>Open the tile</button>
         ${ed ? html`<button class="danger" @click=${() => this._remove(c.path)}><bx-icon name="xmark"></bx-icon>Remove</button>` : nothing}
       </div>`;
   }
   _screenPanel(drawn) {
     const n = drawn.cards.length, W = this._W, cols = this._cols, live = drawn.cards.filter((c) => this._liveOf(c)).length;
+    const kinds = drawn.cards.map((c) => this._kindOf(c.path).kind), off = kinds.filter((x) => x === 'off').length, gone = kinds.filter((x) => x === 'gone').length;
+    const dead = [off ? `${off} switched off` : '', gone ? `${gone} no longer in this workspace` : ''].filter(Boolean).join(', ');
     const orgs = this.data?.adminOrgs ?? [], org = orgs.includes(this._shareOrg) ? this._shareOrg : orgs[0];
     return html`
       <div><div class="lbl">This screen</div>
-        <div class="note">${n ? `${n} ${n === 1 ? 'tile' : 'tiles'}, ${live} with a card of its own.` : 'No tiles yet.'} A card's title bar opens the tile on the phone; its body is the tile's.</div></div>
+        <div class="note">${n ? `${n} ${n === 1 ? 'tile' : 'tiles'}, ${live} with a card of its own${dead ? `; ${dead}` : ''}.` : 'No tiles yet.'} A card's title bar opens the tile on the phone; its body is the tile's.</div></div>
       <div><div class="lbl">The grid</div><div class="metrics">
         <span>Width</span><b>${W} pt, ${cols} columns of ${colWidth(W).toFixed(1).replace(/\.0$/, '')} pt</b>
         <span>Rows</span><b>${GRID.row} pt, 1–${GRID.maxRows} to a card</b>
@@ -569,8 +598,13 @@ export class BxMobileScreen extends LitElement {
       // the cards as drawn: order, size, place (pt, from the grid's top left) and what the body shows
       get cards() {
         const d = el._drawn();
-        return d.cards.map((c, i) => ({ path: c.path, span: c.span, rows: c.rows, col: d.at[i].col, row: d.at[i].row, ...cellBox(d.at[i], el._W),
-          live: el._liveOf(c), state: el._liveOf(c) ? (el._frames.get(c.path)?.state ?? 'loading') : 'default' }));
+        return d.cards.map((c, i) => {
+          const k = el._kindOf(c.path);
+          // state: a live card's (loading | widget | none | error), default, or — a card that draws no tile — off | gone
+          return { path: c.path, span: c.span, rows: c.rows, col: d.at[i].col, row: d.at[i].row, ...cellBox(d.at[i], el._W),
+            live: el._liveOf(c), state: k.kind !== 'tile' ? k.kind : el._liveOf(c) ? (el._frames.get(c.path)?.state ?? 'loading') : 'default',
+            ...(k.kind !== 'tile' ? { words: cardWords(k).line, deleted: !!k.at } : {}) };
+        });
       },
       get selected() { return el._sel; },
       select: (path) => { el._sel = path; el._focusCard(path); },

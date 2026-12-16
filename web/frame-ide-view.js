@@ -55,6 +55,7 @@ import { assistHost, registerInline } from '/vendor/frame-assist.js';
 import { infoFor } from '/vendor/frame-info.js';
 import { importEditable } from '/vendor/frame-import.js';
 import { tabNeeds } from '/vendor/frame-agent-note.js';
+import { tabMenu, isMenuKey } from '/vendor/agent-trace.js'; // a tab's menu: Rename, Diagnose context (D355), End session or Close
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
 const TAB_H = 29; // a pane's tab strip: 28 px and its edge
@@ -263,7 +264,7 @@ function tabInfo(f, ref) {
     const sub = !!t?.parent, needs = t?.id && !t.ended ? tabNeeds(f, t.id) : '';
     return { label: name, icon: t?.kind === 'agent' ? 'agent' : 'terminal', ended: !!t?.ended, sub,
       note: needs ? 'needs you' : byAgent ? 'your agent' : undefined, mark: needs ? 'bx-needs-you' : '',
-      title: `${name}${t?.ended ? ' (ended)' : ''}${byAgent ? ' — started by your agent' : ''}${sub ? ' — a sub-agent of another session here' : ''}${needs === 'child' ? ' — a sub-agent of it needs you' : needs ? ' — it needs you' : ''} — double-click to rename · drag to another pane, or to a pane's edge to split` };
+      title: `${name}${t?.ended ? ' (ended)' : ''}${byAgent ? ' — started by your agent' : ''}${sub ? ' — a sub-agent of another session here' : ''}${needs === 'child' ? ' — a sub-agent of it needs you' : needs ? ' — it needs you' : ''} — double-click to rename, right-click for its menu · drag to another pane, or to a pane's edge to split` };
   }
   if (ref.startsWith('f:')) {
     // the editor's word for a file that needs a look: unsaved, saving, conflict, not saved, proposed (D286);
@@ -308,6 +309,7 @@ function tabTpl(f, id, p, ref, on = p.active === ref) {
       @click=${() => activateTab(f, id, ref)}
       @keydown=${(e) => tabKey(f, e, id, p, ref)}
       @dblclick=${() => { if (i >= 0) f._renameTerm(i); }}
+      @contextmenu=${(e) => tabMenu(f, e, ref, tabActs(f, info))}
       @auxclick=${(e) => { if (e.button === 1) { e.preventDefault(); closeRef(f, ref); } }}
       @dragstart=${(e) => dragStart(f, e, ref, id)} @dragend=${() => dragEnd(f)}>
     ${info.sub ? html`<span class="sublead" aria-hidden="true">↳</span>` : nothing}<bx-icon name=${info.icon}></bx-icon><span class="lbl">${info.label}</span>${info.note ? html`<span class="note" data-note=${info.mark ? 'needs' : nothing}>${info.note}</span>` : nothing}
@@ -316,9 +318,13 @@ function tabTpl(f, id, p, ref, on = p.active === ref) {
   </div>`;
 }
 
+// what a tab's menu does (agent-trace.js tabMenu): the window's own rename and close
+const tabActs = (f, info) => ({ rename: (i) => f._renameTerm(i), close: (r) => closeRef(f, r), label: info.label });
+
 // a tab strip's keys (the ARIA tabs pattern): ←/→, Home and End move along
-// it, choosing as they go; Enter or Space chooses
+// it, choosing as they go; Enter or Space chooses; the menu key (Shift+F10) opens the tab's menu
 function tabKey(f, e, id, p, ref) {
+  if (isMenuKey(e)) return tabMenu(f, e, ref, tabActs(f, tabInfo(f, ref)));
   const i = p.tabs.indexOf(ref);
   const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: p.tabs.length - 1 }[e.key];
   if (e.key === 'Enter' || e.key === ' ') activateTab(f, id, ref);

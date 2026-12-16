@@ -99,6 +99,12 @@ func (s *Service) apiCall(path string) http.HandlerFunc {
 			ref.write(w)
 			return
 		}
+		// an agent session's call is kept for its person when its session is
+		// captured (capture.go): beside the relay, never in its way
+		rec := s.capturing(snap, c, path, body, req.Model, time.Now())
+		w = rec.writer(w)
+		defer func() { rec.end(time.Now(), r.Context().Err() != nil) }()
+		plane := rec.plane(s.plane)
 		u, model, err := snap.resolve(req.Model)
 		if err != nil {
 			var me *modelError
@@ -164,7 +170,7 @@ func (s *Service) apiCall(path string) http.HandlerFunc {
 			// only once such a call has worked: a refusal alone is something a caller can provoke.
 			translate, probed := u.ResponsesVia == ViaChat, false
 			if !translate && !s.wires.isChatOnly(t, model, start) {
-				res := s.plane.Relay(r.Context(), w, Call{Target: t, Path: path, Body: out, Header: h, Sink: usageSink, Answer: answer, Withhold: routeMissing, Hold: hold})
+				res := plane.Relay(r.Context(), w, Call{Target: t, Path: path, Body: out, Header: h, Sink: usageSink, Answer: answer, Withhold: routeMissing, Hold: hold})
 				if !res.Withheld {
 					s.account(c, u, model, name, res, len(out))
 					s.logCall(c, name, res, s.now().Sub(start))
@@ -186,7 +192,7 @@ func (s *Service) apiCall(path string) http.HandlerFunc {
 				s.log.Info("llm: upstream refused the reasoning sent back to this model; this caller's translated calls send none until reset",
 					"upstream", u.Name, "model", model, "field", field, "user", c.User, "component", c.Component)
 			}}
-			res, sent, ok := ResponsesViaChatWith(r.Context(), s.plane, w, t, body, req.Model, model, h, answer, xo)
+			res, sent, ok := ResponsesViaChatWith(r.Context(), plane, w, t, body, req.Model, model, h, answer, xo)
 			if d := w.Header().Get(DroppedHeader); d != "" {
 				// what a client's Responses calls lose on this upstream, in the log once per kind of loss
 				if _, said := s.droppedSaid.LoadOrStore(u.Name+"\x00"+d, true); !said && s.droppedKinds.Add(1) <= 64 {
@@ -203,7 +209,7 @@ func (s *Service) apiCall(path string) http.HandlerFunc {
 			}
 			return
 		}
-		res := s.plane.Relay(r.Context(), w, Call{Target: t, Path: path, Body: out, Header: h, Sink: usageSink, Answer: answer, Hold: hold})
+		res := plane.Relay(r.Context(), w, Call{Target: t, Path: path, Body: out, Header: h, Sink: usageSink, Answer: answer, Hold: hold})
 		s.account(c, u, model, name, res, len(out))
 		s.logCall(c, name, res, s.now().Sub(start))
 	}

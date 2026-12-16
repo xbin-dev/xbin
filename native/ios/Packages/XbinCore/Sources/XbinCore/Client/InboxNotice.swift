@@ -216,9 +216,10 @@ public enum InboxSweepRule {
 
 /// A background push that names rows handled elsewhere (kind
 /// `inbox.clear`; its `inbox` member `{v: 1, ids, seq?}`, the payload's
-/// `badge`). xbind doesn't send it yet (the app registers kind `inbox` only
-/// where `inbox/1` is listed): the app takes those notifications off the
-/// phone and sets the badge. At most `maxIDs` are read.
+/// `badge`; xbind names at most 24, one push every 30 s per device). The
+/// app registers kind `inbox` only where `inbox/1` is listed; it takes
+/// those notifications off the phone and sets the badge. At most `maxIDs`
+/// are read.
 public struct InboxClear: Sendable, Equatable {
     public static let kind = "inbox.clear"
     public static let maxIDs = 64

@@ -58,5 +58,12 @@
  *      alone; /vendor/chat/copy.js (messageMarkdown, joinParts,
  *      copyMarkdown, COPY_WORDS); ChatCtx.markdownOf and copyText — and
  *      ChatCtx.copyMessage is no longer called
+ *   8  the context debugger's entries ("Diagnose context", D355), drawn
+ *      where the host has it (ChatCtx.diagnose(block, {at})): a sub-agent's
+ *      card (cards.js agentView, and a subagent call's) carries Diagnose
+ *      (at 'context'); an agent's message carries Inspect request (at
+ *      'request') and Why? (at 'why') after its Copy, in the same row and
+ *      its rules (views.js copyView); cards.js DIAGNOSE_WORDS. A host that
+ *      doesn't set diagnose draws as before
  */
-export const KIT = 7;
+export const KIT = 8;

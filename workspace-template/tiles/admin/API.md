@@ -53,8 +53,20 @@ The router (`admin.js`, `GROUPS`) and one element per tab under `tabs/`
   any request, people's metadata rows — never what a partition holds —,
   Keep / Switch…, reviewed code only, limits, stop / reset / restore of a
   person's partition, personal-bind records, orphans and their purge, the
-  mode history; docs/partitions.md §Operating people's partitions), *backup*,
-  *cron*. The sandboxes tab labels a person's partition instance, their
+  mode history; docs/partitions.md §Operating people's partitions),
+  *deleted tiles* (D351: every deleted tile xbind holds until its wipe —
+  the tile, who deleted it and when, the wipe's date with a countdown, its
+  state: scheduled, waiting 24 hours after a start that found it overdue,
+  wiping, failed with why; **Restore** in place, then the bindings and
+  grants the delete unbound as a ticked checklist re-applied in one click;
+  **Download…** the recovery archive — an optional password with
+  *Generate*, shown once, never kept by xbin; a GPG key where the route
+  takes one — through the browser's own download; **Postpone…** 1–30
+  days; **Wipe now…**, the red confirmation with the path typed; live
+  through `deleted-tiles`; `#deleted=<id>` opens one; docs/protocol/tiles.md
+  §Deleting a tile), *backup*, *cron*. The components list's *lifecycle*
+  filter (and its *switched off* count) finds the disabled and hidden tiles
+  the shell no longer lists, each with **enable**. The sandboxes tab labels a person's partition instance, their
   sessions (without names) and their terminal disks.
 - **user management** — users, sign-in (SSO, tokens), browser sessions,
   organisations (and the workspace policy ceiling and defaults),

@@ -5,7 +5,9 @@
  * its place as a link: the workspace at the tile, the session, the
  * workspace agent's page — in this tab, or another with the browser's own
  * keys. The title carries the unread count: "(3) Notifications — xbin".
- * Opening it ends the alert that points an older shell here.
+ * Opening it ends the alert that points an older shell here. Under 600 px
+ * the panel takes the phone's layout (`full`: Read all and Dismiss all
+ * beside the filters, the header's buttons as icons), as the shell's does.
  */
 import '/vendor/bx-inbox.js';
 import { inboxStore } from '/vendor/inbox-client.js';
@@ -19,3 +21,9 @@ store.subscribe(() => {
 // for them again — the alert's own Dismiss route (docs/protocol/notifications.md §A shell without the chip). An
 // older xbind has no such route (404): nothing to end.
 fetch('/api/xbin/notifications/page/dismiss', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+
+// a phone: the panel's phone layout, nothing wider than the window
+const narrow = matchMedia('(max-width: 600px)');
+const fit = () => document.querySelector('bx-inbox[page]')?.toggleAttribute('full', narrow.matches);
+narrow.addEventListener('change', fit);
+fit();

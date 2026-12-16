@@ -71,7 +71,7 @@ export const chatCssText = `
      it moves nothing when it shows and is never part of a selection. What a copy came to is said beside the button,
      over the message's edge, for a moment */
   .bxc-msg.bxc-agent { position: relative; display: flow-root; }
-  .bxc-acts { display: flex; position: relative; z-index: 1; user-select: none; -webkit-user-select: none; }
+  .bxc-acts { display: flex; gap: 4px; position: relative; z-index: 1; user-select: none; -webkit-user-select: none; }
   .bxc-msg.bxc-agent > .bxc-acts { float: right; margin: 0 0 0 8px; }
   .bxc-user .bxc-bubble > .bxc-acts { position: absolute; top: 0; right: calc(100% + 4px); }
   .bxc-user.bxc-other .bxc-bubble > .bxc-acts { right: auto; left: calc(100% + 4px); }
@@ -82,8 +82,9 @@ export const chatCssText = `
   .bxc-acts .bxc-act:hover, .bxc-acts .bxc-act:focus-visible { color: var(--bx-text, #E9EAF0); border-color: var(--bx-border-strong, #666A7E); background: var(--bx-panel, #1F2028); }
   /* where nothing hovers it is always there, and a finger's reach around it takes the tap (none of the text moves for it) */
   @media (hover: none) { .bxc-acts .bxc-act { opacity: 1; position: relative; } .bxc-acts .bxc-act::after { content: ""; position: absolute; inset: -6px; } }
-  .bxc-acts[data-copied="done"] .bxc-act, .bxc-acts[data-copied="done"] .bxc-cpw { color: var(--bx-ok, #A3CF5E); }
-  .bxc-acts[data-copied="refused"] .bxc-act, .bxc-acts[data-copied="refused"] .bxc-cpw { color: var(--bx-warn, #F2994A); }
+  /* (the copy's word is the Copy's alone: a message's Inspect request and Why? beside it, revision 8, keep their look) */
+  .bxc-acts[data-copied="done"] .bxc-act:not([data-diagnose]), .bxc-acts[data-copied="done"] .bxc-cpw { color: var(--bx-ok, #A3CF5E); }
+  .bxc-acts[data-copied="refused"] .bxc-act:not([data-diagnose]), .bxc-acts[data-copied="refused"] .bxc-cpw { color: var(--bx-warn, #F2994A); }
   .bxc-cpw { position: absolute; top: 0; right: calc(100% + 4px); white-space: nowrap; padding: 0 6px; font: ${F.meta}; line-height: 18px;
     border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); }
   .bxc-cpw:empty { display: none; }

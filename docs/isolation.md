@@ -844,6 +844,11 @@ trust.
   (`data/vault/.barrier.json`) belong in every backup together — losing the
   vault's passphrase or its key file loses the homes
   ([install.md](install.md#backups)).
+- **Sealed outside the home, like saved sign-ins:** what a coding agent
+  of theirs sent its model through the workspace's LLM connector, kept
+  with each agent session for their Diagnose context
+  (`data/agent-trace/`, encrypted under a key the vault derives for them:
+  [llm.md](/docs/llm.md#what-is-kept-of-an-agent-sessions-calls)).
 - **What stays unencrypted outside the home**, about the same person, even
   when their home is encrypted:
   - a coding agent's **transcripts** — what you and the agent wrote, the

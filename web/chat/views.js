@@ -17,7 +17,10 @@
  *   activityView, usageView the line under a running transcript, the usage
  *                           badge
  *   copyView(block, ctx)    a message's Copy as Markdown: by every message,
- *                           the person's and the agent's (copy.js)
+ *                           the person's and the agent's (copy.js); after
+ *                           it on the agent's, where the host has the
+ *                           context debugger (ChatCtx.diagnose), Inspect
+ *                           request and Why?
  *   noticeView(block, ctx)  a line of the host's, with its × where the host
  *                           lets its reader hide it (ChatCtx.noticeDismiss)
  *
@@ -31,7 +34,7 @@ import '/vendor/bx-icons.js';
 import { mdInto, mdEpoch } from '/vendor/chat/md.js';
 import { usageBadge, fromWords } from '/vendor/chat/blocks.js';
 import { headline } from '/vendor/chat/tools.js';
-import { toolView, agentView, changesView, planView, diffEpoch } from '/vendor/chat/cards.js';
+import { toolView, agentView, changesView, planView, diffEpoch, DIAGNOSE_WORDS } from '/vendor/chat/cards.js';
 import { permView, askView, signinView } from '/vendor/chat/asks.js';
 import { messageMarkdown, copyMarkdown, COPY_WORDS } from '/vendor/chat/copy.js';
 
@@ -154,7 +157,17 @@ const SHOWN_MS = { done: 1500, refused: 3000 }; // how long the button says how 
 export function copyView(b, ctx = {}) {
   if (!messageMarkdown(b)) return nothing;
   return html`<span class="bxc-acts"><button class="bxc-act" type="button" title=${COPY_WORDS.label} aria-label=${COPY_WORDS.label}
-    @click=${(e) => copyOne(e.currentTarget, b, ctx)}><bx-icon name="copy"></bx-icon></button><span class="bxc-cpw" role="status"></span></span>`;
+    @click=${(e) => copyOne(e.currentTarget, b, ctx)}><bx-icon name="copy"></bx-icon></button>${b.kind === 'assistant' && ctx.diagnose ? diagnoseActs(b, ctx) : nothing}<span class="bxc-cpw" role="status"></span></span>`;
+}
+
+// an agent's message's two entries into the context debugger (revision 8, ChatCtx.diagnose): what the model was sent
+// when it wrote this, and why it did — after the Copy (the row's first button stays the Copy), in the same row and its rules (shown with the pointer on the
+// message or the keyboard on a button, always where nothing hovers, never part of a selection)
+function diagnoseActs(b, ctx) {
+  const go = (e, at) => { e.preventDefault(); e.stopPropagation(); ctx.diagnose(b, { at }); };
+  return html`<button class="bxc-act" type="button" data-diagnose="request" title=${DIAGNOSE_WORDS.inspectTitle} aria-label=${DIAGNOSE_WORDS.inspect}
+    @click=${(e) => go(e, 'request')}><bx-icon name="code"></bx-icon></button><button class="bxc-act" type="button" data-diagnose="why" title=${DIAGNOSE_WORDS.whyTitle} aria-label=${DIAGNOSE_WORDS.why}
+    @click=${(e) => go(e, 'why')}><bx-icon name="question"></bx-icon></button>`;
 }
 
 async function copyOne(btn, b, ctx) {

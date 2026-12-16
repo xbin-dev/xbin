@@ -17,7 +17,8 @@ import (
 
 // meter.go — what was used (docs/llm.md "Usage"): counters per UTC day,
 // person, component and model. Only counts: never a prompt, an answer or a
-// model's output.
+// model's output (an agent session's calls are kept apart, with the
+// session: capture.go).
 //
 // The store is one JSON file per UTC month, data/llm/usage/<YYYY-MM>.json
 // — {schema, month, rows: [{day, user, component, model, requests, …}]} —

@@ -2,10 +2,11 @@
 // in a page (D347, docs/protocol/notifications.md): the person's live rows
 // as xbind last said them, reconciled from the list, the sweep
 // (?since=<seq>) and the `notifications` event; their counts, filters and
-// grouping; where a row's link leads; which rows raise a popup. Pure, no
-// imports and no DOM, so hack/inbox-model.test.mjs runs it under node
-// (`make js-test`); the wire is inbox-client.js, the views bx-inbox.js and
-// inbox-popups.js.
+// grouping; where a row's link leads, and what a row whose tile is switched
+// off or deleted says (D351); which rows raise a popup. Pure — no DOM, one
+// import as pure (tile-delete-words.js: its dates) — so
+// hack/inbox-model.test.mjs runs it under node (`make js-test`); the wire is
+// inbox-client.js, the views bx-inbox.js and inbox-popups.js.
 //
 // Reconciliation. Every row carries `seq`, the person's change counter at
 // its last change, and every answer and event the person's counter now. A
@@ -15,6 +16,8 @@
 // `reset` (its cursor was older than rows deleted since) lists every live
 // row: a held row it doesn't list, and that nothing newer has changed, is
 // gone.
+
+import { dateWords } from './tile-delete-words.js'; // (pure, as this module is: node runs both)
 
 export const LIVE = new Set(['unread', 'read']);
 export const HISTORY = new Set(['dismissed', 'resolved', 'expired']);
@@ -379,6 +382,63 @@ export function targetOf(row) {
   if (m && m[1] === 'partitions' && !frag && goodTile(tile)) return { kind: 'page', page: m[1], href: `/xbin/partitions#tile=${enc(tile)}` };
   if (m) return { kind: 'page', page: m[1], href: `/xbin/${m[1]}${frag ? `#${enc(frag)}` : ''}` };
   return { kind: 'none', href: '' };
+}
+
+// ---- a row whose tile the person can't reach now (D351) ----
+//
+// A row stays the person's whatever happens to its tile (rows are xbind's):
+// a deleted tile's history stays readable. What changes is where it leads.
+// The host knows the tiles: tileState(path) → null (listed, or not known
+// yet) | {state: 'disabled' | 'hidden'} (switched off) | {state: 'gone',
+// at?, wipesAt?, wiping?} (no longer a component — deleted, or not readable
+// by this person; from its deleted record where the host holds one: goneOf).
+
+const OFF = ['disabled', 'hidden', 'gone'];
+
+/** tileReach(tile, tileState) → null, or {tile, state, at, wipesAt}: the tile when tileState says it is switched off or gone. */
+export function tileReach(tile, tileState) {
+  if (!tile || typeof tileState !== 'function') return null;
+  let s = null;
+  try { s = tileState(tile); } catch { s = null; }
+  if (!s || !OFF.includes(s.state)) return null;
+  return { tile, state: s.state, at: typeof s.at === 'string' ? s.at : '', wipesAt: typeof s.wipesAt === 'string' ? s.wipesAt : '', wiping: !!s.wiping };
+}
+
+/** goneOf(record) → a tileState answer for a tile that is no longer a component: its GET /tiles/deleted record's dates (null: none known). */
+export function goneOf(rec) {
+  if (!rec) return { state: 'gone' };
+  return { state: 'gone', at: rec.committed || rec.at || '', wipesAt: (rec.wipe && rec.wipe.at) || rec.wipesAt || '', wiping: !!(rec.wipe && rec.wipe.state === 'wiping') };
+}
+
+/**
+ * reachOf(row, tileState) → null, or {tile, state, at, wipesAt, opens}: the
+ * tile a row is about — its link's (a tile, a session, a job) or, for a
+ * link to one of xbind's pages, the row's own `tile` — when it is switched
+ * off or gone. opens: opening the row would land on that tile (not on
+ * xbind's page, which says what it says about it).
+ */
+export function reachOf(row, tileState) {
+  const t = targetOf(row);
+  const tile = t.kind === 'tile' || t.kind === 'session' || t.kind === 'jobs' ? t.tile
+    : t.kind === 'page' ? String((row && row.tile) || '').replace(/^\/+|\/+$/g, '') : '';
+  const r = tileReach(tile, tileState);
+  return r ? { ...r, opens: t.kind !== 'page' } : null;
+}
+
+/**
+ * reachWords(reach) → {mark, line}: the small mark beside the row's source
+ * — "deleted" (its record known), "no longer here", "switched off" — and
+ * the line a page says instead of opening it (the dates as every surface
+ * of a delete says them: tile-delete-words.js dateWords).
+ */
+export function reachWords(r) {
+  if (!r) return { mark: '', line: '' };
+  if (r.state === 'gone') {
+    const on = dateWords(r.at), until = r.wiping ? '' : dateWords(r.wipesAt);
+    if (on) return { mark: 'deleted', line: `${r.tile} was deleted on ${on}${until ? `; it can be restored until ${until}` : ''}.` };
+    return { mark: 'no longer here', line: `${r.tile} is no longer in this workspace, or isn't shared with you.` };
+  }
+  return { mark: 'switched off', line: `${r.tile} is switched off (${r.state}): an admin enables it again in the admin console. Its terminals and agent sessions keep working.` };
 }
 
 /** placeOf(row): the read selector of the place a row is about, for "already there" — {source, tile?, group?}. */

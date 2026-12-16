@@ -1,0 +1,23 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"grid","p":{"columns":3},"c":[
+    {"k":"r.0.0","t":"stat","p":{"label":"Requests","value":"0.9k","unit":"/min","delta":"−18%","trend":"down","deltaTone":"muted","action":{"open":"traffic"}}},
+    {"k":"r.0.1","t":"stat","p":{"label":"p95","value":"141","unit":"ms","delta":"−41 ms","trend":"down","deltaTone":"ok","action":{"web":"latency.html"}}},
+    {"k":"r.0.2","t":"stat","p":{"label":"Errors","value":"0.2","unit":"%","delta":"−0.2","trend":"flat","deltaTone":"muted"}}
+  ]},
+  {"k":"r.1","t":"grid","p":{"columns":2,"gap":"m"},"c":[
+    {"k":"r.1.0","t":"meter","p":{"label":"CPU","value":0.31,"tone":"accent"}},
+    {"k":"r.1.1","t":"meter","p":{"label":"Disk","kind":"ring","value":71,"max":100,"detail":"71 of 100 GB","tone":"warn"}}
+  ]},
+  {"k":"r.2","t":"stack","p":{"axis":"h","gap":"xs","align":"center"},"c":[
+    {"k":"r.2.0","t":"avatar","p":{"name":"Maya Okafor","size":"s","tone":"ok"}},
+    {"k":"r.2.1","t":"text","p":{"style":"footnote","lines":1,"text":"Maya Okafor on call"}},
+    {"k":"r.2.2","t":"spacer"},
+    {"k":"r.2.3","t":"time","p":{"at":"2026-09-21T11:03:20Z","style":"footnote","tone":"muted"}}
+  ]},
+  {"k":"r.3","t":"kv","p":{"rows":[{"label":"Version","value":"v2.14.0","mono":true,"action":{"copy":"v2.14.0"}},{"label":"Region","value":"eu-west-1"},{"label":"Canary","value":"on","tone":"accent","action":{"call":{"method":"DELETE","path":"/canary","confirm":{"title":"Stop the canary?","label":"Stop"},"then":"refresh"}}}]}},
+  {"k":"r.4","t":"stack","p":{"axis":"h","gap":"s"},"c":[
+    {"k":"r.4.0","t":"button","p":{"style":"bordered","size":"s","role":"destructive","icon":"refresh","action":{"call":{"path":"/restart","confirm":{"title":"Restart checkout-api?","message":"Requests in flight are retried by the load balancer.","label":"Restart","destructive":true},"then":"refresh"}},"label":"Restart"}},
+    {"k":"r.4.1","t":"button","p":{"style":"tinted","size":"s","icon":"share","action":{"share":{"text":"checkout-api status","url":"https://status.example.com/checkout"}},"label":"Share"}},
+    {"k":"r.4.2","t":"button","p":{"style":"plain","size":"s","icon":"doc","action":{"web":"logs.html"},"label":"Logs"}}
+  ]}
+]}}

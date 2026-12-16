@@ -1,6 +1,14 @@
 {
   // A minimal Go-backend component: one counter, reader/writer roles.
   "runtime": "go",
+  // Its card on the xbin app's mobile screens (docs/native.md §Mobile
+  // screens, §The control kit): card.js, full width, as tall as it needs;
+  // a person may make it smaller. #history is an inner screen the card opens.
+  "mobile": {
+    "screen": "./card.js",
+    "card": { "span": 4, "rows": "auto", "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": "auto" } },
+    "screens": [ { "route": "history", "title": "History", "icon": "clock" } ]
+  },
   "expose": {
     "roles": {
       "reader": "Read the counter value",

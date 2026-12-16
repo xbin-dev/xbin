@@ -59,6 +59,10 @@ const (
 	Gone        = "gone"
 	TooLarge    = "too_large"
 	Unsupported = "unsupported"
+	// Unavailable: the source can't serve the read now — the workspace's
+	// vault is sealed and what it reads is sealed under it — ask again
+	// later (503).
+	Unavailable = "unavailable"
 )
 
 // Error is a refused read (the TraceError shape).
@@ -88,6 +92,8 @@ func (e *Error) HTTPStatus() int {
 		return http.StatusRequestEntityTooLarge
 	case Unsupported:
 		return http.StatusNotImplemented
+	case Unavailable:
+		return http.StatusServiceUnavailable
 	}
 	return http.StatusInternalServerError
 }
