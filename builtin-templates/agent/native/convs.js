@@ -21,6 +21,7 @@ import { kidsWords } from '../model/harness-child.js';
 import { newChat, rev2, compact } from './nav.js';
 import { publishes } from '../model/homes.js';
 import { openPublish, newShareTpl, newShareBody } from './homes.js'; // a person's partition (two homes)
+import { nativeTraceReady, openTrace } from './debug.js'; // Diagnose context (D355): the row's item, the debug page's screen
 
 const GLYPH = { ask: ['waiting for you', 'accent'], error: ['failed', 'danger'], spin: ['working', 'muted'], unfinished: ['not finished', 'warn'] };
 // the Shared view — in a person's partition, the shared space's (model/partition.js, model/homes.js)
@@ -147,7 +148,7 @@ function rowTpl(r, withMatch) {
 // actionsTpl: a row's menu as its swipe actions and context menu — with an
 // app of rev 2, Pin swipes in from the leading edge (a full swipe pins).
 function actionsTpl(r) {
-  const items = rowMenu(r, { publish: true });
+  const items = rowMenu(r, { publish: true, trace: nativeTraceReady() });
   if (!rev2('actions')) return html`<actions>${repeat(items, (i) => i.action, (i) => itemTpl(i, r))}</actions>`;
   const lead = items.filter((i) => i.action === 'pin');
   return html`<actions edge="leading" full>${repeat(lead, (i) => i.action, (i) => itemTpl(i, r))}</actions>
@@ -166,6 +167,7 @@ function itemTpl(i, r) {
     }}>${i.label}</button>`;
     case 'archive': return html`<button icon="archive" @tap=${guard(() => app.actions.archive(app.convs, r))}>${i.label}</button>`;
     case 'unfinished': return html`<button icon="check" @tap=${guard(() => app.actions.dismissUnfinished(r.id))}>${i.label}</button>`;
+    case 'diagnose': return html`<button icon="chart" @tap=${() => openTrace(r.id, title)}>${i.label}</button>`;
     case 'delete': return html`<button icon="trash" role="destructive" confirm=${{ title: `Delete "${title}" and its history?`, label: 'Delete', destructive: true }}
       @tap=${guard(async () => { await app.actions.deleteRun(r.id); app.convs.remove(r.id); if (app.root === r.id) app.home(); })}>${i.label}</button>`;
     case 'leave': return html`<button icon="xmark" role="destructive" confirm=${{ title: `Leave "${title}"?`, label: 'Leave', destructive: true }}

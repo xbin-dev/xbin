@@ -159,7 +159,7 @@ bx llm alias [set <alias> <model> | rm <alias>] | on | off | people admins|every
                                        the switches, calls in flight per caller,
                                        how long a rate-limited call is held
                                        (admin)
-bx llm sessions [agents=on|off] [terminals=on|off] [openai-env=on|off]
+bx llm sessions [agents=on|off] [terminals=on|off] [openai-env=on|off] [keep=on|off]
                                        what coding agents and terminals get of
                                        it (admin; no argument: print)
 bx llm usage [--month] [--from <day>] [--to <day>] [--user <id>] [--component <tile>] [--json]

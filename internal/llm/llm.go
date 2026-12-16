@@ -16,8 +16,11 @@
 //   - The data plane sits behind one interface, Connector (plane.go): the
 //     in-daemon streaming proxy today.
 //
-// It interprets no model output, logs no request or response body and no
-// key, and only ever calls URLs that configuration names.
+// It logs no request or response body and no key, keeps no bodies of its
+// own, and only ever calls URLs that configuration names. An agent
+// session's calls are handed, once they ended, to the sink that keeps them
+// with that session, sealed, for its person alone (capture.go, D354;
+// internal/agenttrace): beside the relay, never in its way.
 package llm
 
 import (
@@ -127,6 +130,9 @@ type Service struct {
 	// noReplay: the upstreams' models found to refuse the reasoning a translated call sends back (translate.go)
 	noReplay     replayMemo
 	droppedKinds atomic.Int32
+	// capture keeps agent sessions' calls for their people (capture.go;
+	// nil: nothing is kept)
+	capture atomic.Pointer[sinkBox]
 
 	flightMu sync.Mutex
 	flight   map[string]int           // caller → its calls in flight (serve.go)

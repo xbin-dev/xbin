@@ -24,7 +24,8 @@ export function sessionsView(s, act) {
   const row = (x) => {
     const w = sessionRow(x, now);
     const on = x.id === s.current;
-    return html`<li class="wsp-srow ${on ? 'on' : ''}" role="option" aria-selected=${on ? 'true' : 'false'} data-session=${x.id}>
+    return html`<li class="wsp-srow ${on ? 'on' : ''}" role="option" aria-selected=${on ? 'true' : 'false'} data-session=${x.id}
+        @contextmenu=${act.diagnose ? (e) => { e.preventDefault(); act.diagnose(x.id); } : null}>
       ${s.renaming === x.id ? html`<input class="wsp-rename" aria-label="the session’s name" .value=${w.name}
           @keydown=${(e) => { if (e.key === 'Enter') act.rename(x.id, e.target.value); if (e.key === 'Escape') { e.stopPropagation(); act.renaming(null); } }}
           @blur=${(e) => act.rename(x.id, e.target.value)}>`
@@ -41,6 +42,7 @@ export function sessionsView(s, act) {
       <button class="quiet" ?disabled=${!cur} @click=${() => act.renaming(s.current)}>Rename</button>
       ${cur && cur.archivedAt ? html`<button class="quiet" @click=${() => act.archive(cur.id, false)}>Restore</button>`
         : html`<button class="quiet" ?disabled=${!cur || cur.main} title=${cur && cur.main ? 'Main is always here: it can be renamed, not archived' : ''} @click=${() => act.archive(cur.id, true)}>Archive</button>`}
+      ${act.diagnose ? html`<button class="quiet" data-diagnose ?disabled=${!cur} title="Diagnose context: the context debugger on this session" @click=${() => act.diagnose(s.current)}>Diagnose</button>` : nothing}
     </div>
     ${s.err ? html`<div class="wsc-err" role="alert">${s.err}</div>` : nothing}
     <p class="wsp-foot">${W.sessionsFoot}</p>

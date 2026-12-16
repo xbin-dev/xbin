@@ -36,6 +36,7 @@ import { ownerOf } from './model/harness-ask.js';
 import { signIn } from './model/terminals.js';
 import { findHarness } from './model/harness.js';
 import { access } from './model/rules.js';
+import { traceReady, openDebug, ENTRIES as DEBUG_AT, DEBUG_WORDS } from './debug-open.js'; // Diagnose context on the child's run (D355)
 
 ext.register({
   block: (b, ui, depth) => (b.k === 'agent' && isHarnessChild(b) ? cardTpl(b, ui, depth) : null),
@@ -183,6 +184,7 @@ function cardTpl(b, ui, depth, opts = {}) {
     ${open ? bodyTpl(b, ui, depth, c) : nothing}
     ${c.id ? html`<div class="hkact">
       <button class="lnk" data-act="open" title="its own chat" @click=${() => ui.act.select(c.id)}>Open<bx-icon name="popout"></bx-icon></button>
+      ${traceReady() && DEBUG_AT.child ? html`<button class="lnk" data-act="diagnose" title=${DEBUG_WORDS.itemTitle} @click=${() => openDebug({ run: c.id, title: `${c.name}: ${c.title}` })}>${DEBUG_WORDS.top}</button>` : nothing}
       ${talk && c.can.stop ? html`<button class="lnk" data-act="stop" title=${stopWords(c)} ?disabled=${!!x.busy} @click=${() => stop(c)}>Stop</button>` : nothing}
       ${talk && c.can.cancel ? html`<button class="lnk" data-act="cancel" ?disabled=${!!x.busy} @click=${() => cancel(c)}>Cancel</button>` : nothing}
       ${talk && c.can.message ? html`<button class="lnk" data-act="message" @click=${() => { x.msg = !x.msg; x.note = ''; x.err = ''; repaint(); }}>Message</button>` : nothing}

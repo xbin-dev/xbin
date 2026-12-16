@@ -404,3 +404,28 @@ func TestXbinAgentPrefs(t *testing.T) {
 		t.Fatalf("hiding it, the default: %+v %v", p, err)
 	}
 }
+
+// covers D354 — keepRequests: on by default, off when the person says so,
+// back on with true or null; any other value is refused.
+func TestKeepRequests(t *testing.T) {
+	s := New(t.TempDir())
+	if !s.KeepRequests("kim") {
+		t.Fatal("not on by default")
+	}
+	if _, err := s.Update("kim", []byte(`{"keepRequests": false}`)); err != nil {
+		t.Fatal(err)
+	}
+	if s.KeepRequests("kim") || !s.KeepRequests("lee") {
+		t.Fatal("off is kim's alone")
+	}
+	if _, err := s.Update("kim", []byte(`{"keepRequests": null}`)); err != nil || !s.KeepRequests("kim") {
+		t.Fatalf("null: %v", err)
+	}
+	if _, err := s.Update("kim", []byte(`{"keepRequests": "no"}`)); err == nil {
+		t.Fatal("a string was taken")
+	}
+	var nilStore *Store
+	if !nilStore.KeepRequests("kim") {
+		t.Fatal("a nil store is on")
+	}
+}

@@ -87,7 +87,7 @@ export const ENUMS = Object.freeze({
   PhaseKind: [['explore', 'implement', 'verify', 'detour', 'stuck', 'recover', 'wait'], 'what a phase of an overview was'],
   PhaseEdgeKind: [['then', 'detour', 'retry', 'returns'], 'how one phase led to another'],
   EdgeKind: [['contains', 'replaced', 'summarised', 'masked', 'answers', 'produced', 'spawned', 'delivered', 'next', 'retries', 'cites'], 'a relation between nodes (Edge, EDGES)'],
-  ErrCode: [['bad_request', 'not_found', 'forbidden', 'gone', 'too_large', 'unsupported'], 'why a read was refused'],
+  ErrCode: [['bad_request', 'not_found', 'forbidden', 'gone', 'too_large', 'unsupported', 'unavailable'], 'why a read was refused; `unavailable`: the source cannot serve it now (the workspace vault is sealed), ask again later'],
 });
 
 /** Which group of a call's context stack each part kind is drawn in. */

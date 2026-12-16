@@ -8,7 +8,10 @@
  * while it is off), Check now, when the last check was — and one for the
  * turn hold (D344: agentTurnHold, saves wait for a coding agent's turn to
  * end; shown by an xbind that has it) and one for scheduled jobs (D346:
- * agentJobs, people's scheduled tile-agent jobs run) — then one table, a
+ * agentJobs, people's scheduled tile-agent jobs run) and one for keeping
+ * agent sessions' model requests for their people (D354: the LLM
+ * connector's sessions.keep, GET/PUT /llm/config; shown where the
+ * connector says it, read-only where the host's file sets it) — then one table, a
  * row a coding agent: Shown (the workspace's bound, GET/PUT /agents/policy
  * `harnesses`), the coding agent, In use (the CLI's version, "Built in" or
  * "Updated <date>"), Latest, and its state as one element (Update, Up to
@@ -36,6 +39,7 @@ import { harnessCssText } from '/vendor/harness-css.js';
 import {
   AUTO, NONE_SHOWN, checkedWords, stateOf, working, inUse, latestOf, notesOf, olderWords, busyWords, sources, pkgCols, keptWords, shownValue, full, PART_OF,
 } from '/vendor/harness-words.js';
+import { KEEP_WS, wsKeep } from '/vendor/keep-requests.js';
 
 const API = '/api/xbin';
 const ICON = { bad: 'error', warn: 'warning', info: 'info', ok: 'ok' };
@@ -54,6 +58,7 @@ export class BxHarnessAdmin extends LitElement {
     _err: { state: true },         // why it can't be read: {status, text}
     _pol: { state: true },         // GET /agents/policy
     _ws: { state: true },          // GET /workspace-settings (agentTurnHold, D344)
+    _lc: { state: true },          // GET /llm/config: the connector's sessions.keep (D354)
     _open: { state: true },        // the ids opened
     _msg: { state: true },         // {id?, tone, text}: what an action came to
     _act: { state: true },         // the action on its way: 'auto' | 'check' | 'update:<id>' | 'use:<id>' | 'shown:<id>'
@@ -64,7 +69,7 @@ export class BxHarnessAdmin extends LitElement {
   constructor() {
     super();
     this.fetcher = null; this.events = null; this.poll = 0; this.settings = null;
-    this._v = null; this._err = null; this._pol = null; this._ws = null; this._open = new Set(); this._msg = null; this._act = '';
+    this._v = null; this._err = null; this._pol = null; this._ws = null; this._lc = null; this._open = new Set(); this._msg = null; this._act = '';
     this._run = 0;
   }
 
@@ -102,9 +107,10 @@ export class BxHarnessAdmin extends LitElement {
   async _load(policy = true) {
     const run = ++this._run;
     try {
-      const [r, p, ws] = await Promise.all([this._f('/agent/harnesses'), policy || !this._pol ? this._f('/agents/policy').catch(() => null) : null,
-        this._f('/workspace-settings').catch(() => null)]);
+      const [r, p, ws, lc] = await Promise.all([this._f('/agent/harnesses'), policy || !this._pol ? this._f('/agents/policy').catch(() => null) : null,
+        this._f('/workspace-settings').catch(() => null), this._f('/llm/config').catch(() => null)]);
       if (run !== this._run) return;
+      this._lc = lc && lc.ok ? await lc.json().catch(() => null) : null;
       if (p && p.ok) this._pol = await p.json().catch(() => this._pol);
       if (ws && ws.ok) this._ws = await ws.json().catch(() => this._ws);
       if (!r.ok) {
@@ -165,6 +171,22 @@ export class BxHarnessAdmin extends LitElement {
   _jobs(e) {
     const on = e.target.checked;
     this._do('jobs', () => this._f('/workspace-settings', json({ agentJobs: on }, 'PUT')));
+  }
+
+  // the connector's sessions.keep (D354): its own route, its own answer
+  async _keepWs(e) {
+    const box = e.target, on = box.checked;
+    if (this._act) { box.checked = !on; return; }
+    this._act = 'keep'; this._msg = null;
+    try {
+      const r = await this._f('/llm/config', json({ sessions: { keep: on } }, 'PUT'));
+      const b = await r.json().catch(() => ({}));
+      if (r.ok) this._lc = b && b.sessions ? b : { ...this._lc, sessions: { ...(this._lc || {}).sessions, keep: on } };
+      else { box.checked = !on; this._msg = { tone: 'bad', text: b.error || `That didn't work (${r.status}).` }; }
+    } catch {
+      box.checked = !on;
+      this._msg = { tone: 'bad', text: 'xbind could not be reached. Check the connection and try again.' };
+    } finally { this._act = ''; }
   }
 
   _check() { this._do('check', () => this._f('/agent/harnesses/check', { method: 'POST' })); }
@@ -232,6 +254,18 @@ export class BxHarnessAdmin extends LitElement {
       <div class="bxs-label"><span class="bxs-name" id="ha-jobs">Scheduled jobs</span><span class="bxs-about">On: people's scheduled jobs run as xbin Agent sessions of theirs at their times, on the workspace's models. Off: no job runs, and none can be created or switched on.</span></div>
       <div class="bxs-ctl" role="group" aria-labelledby="ha-jobs">
         <label class="bxs-switch"><input type="checkbox" role="switch" data-agent-jobs .checked=${w.agentJobs} ?disabled=${this._act === 'jobs'} @change=${(e) => this._jobs(e)}><span class="bxs-track"></span>Run scheduled jobs</label></div></div>`;
+  }
+
+  // keeping agent sessions' model requests (D354): an xbind or a connector that says nothing of it gets no row
+  _keepRow() {
+    const lc = this._lc, keep = wsKeep(lc);
+    if (keep === null) return nothing;
+    const locks = lc.locks || {}, lock = (locks['sessions.keep'] || locks['*'] || {}).locked;
+    return html`<div class="bxs-row" data-setting="keep-requests">
+      <div class="bxs-label"><span class="bxs-name" id="ha-keep">${KEEP_WS.name}</span><span class="bxs-about">${KEEP_WS.about}</span></div>
+      <div class="bxs-ctl" role="group" aria-labelledby="ha-keep">
+        <label class="bxs-switch"><input type="checkbox" role="switch" data-keep-ws .checked=${keep} ?disabled=${!!lock || this._act === 'keep'} @change=${(e) => this._keepWs(e)}><span class="bxs-track"></span>${KEEP_WS.label}</label>
+        ${lock ? html`<span class="bxs-chip" data-keep-host>${KEEP_WS.host}</span>` : nothing}</div></div>`;
   }
 
   _state(h, v) {
@@ -326,7 +360,7 @@ export class BxHarnessAdmin extends LitElement {
     }
     const v = this._v;
     if (!v) return html`<div class="bxs-rows"><div class="bxs-block muted" role="status">Reading the coding agents' versions…</div></div>`;
-    return html`<div class="bxs-rows">${this._first(v)}${this._hold()}${this._jobsRow()}${this._table(v)}</div>`;
+    return html`<div class="bxs-rows">${this._first(v)}${this._hold()}${this._jobsRow()}${this._keepRow()}${this._table(v)}</div>`;
   }
 
   // the harness's handle (hack/ui-harness): what the section shows, read from its state

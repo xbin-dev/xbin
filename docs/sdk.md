@@ -1723,7 +1723,9 @@ if (res.button === 'del' && res.values.confirm === 'aurora') { … }
 const win = xbin.window({ path: 'compose', title: 'New message', width: 620, height: 440 });
 win.closed.then(() => refresh());   // resolves when the window is closed
 // win.close() to close it yourself. spec.src frames a full component path
-// instead of a sub-path (subject to the same tile-access RBAC as <bx-frame>).
+// instead of a sub-path (subject to the same tile-access RBAC as <bx-frame>);
+// spec.hash opens the page at that fragment (D355).
+// xbin.window({ src: xbin.self, hash: 'debug&trace=12' })   // your own page, at #debug&trace=12
 ```
 
 `xbin.dialog` falls back to an in-frame modal when the tile isn't embedded in

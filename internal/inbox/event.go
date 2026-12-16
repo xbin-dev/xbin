@@ -4,10 +4,12 @@ package inbox
 // §Event): after every change to a person's rows or preferences, one event
 // to that person's own /ws/events sockets — never a tile's, an admin's,
 // view-as or their workspace agent's (VisibleTo; the server's event filter
-// asks it, server.go eventFilter).
+// asks it, server.go eventFilter). And the rows a change took off unread,
+// to the push plane's hook (OnCleared): its clearing push.
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/events"
@@ -62,8 +64,60 @@ func PersonOf(p auth.Principal) (string, bool) {
 // OwnerUser is the root token's person (the push plane's key for it).
 const OwnerUser = "owner"
 
+// Cleared is what one committed change took off a person's phones (D347:
+// the push plane's inbox.clear, native/spec/push.md §4.1): their rows that
+// left unread — read, dismissed, resolved or expired — and may have been
+// pushed, never one the change itself added; and their badge and seq after
+// it. A row deleted from history left unread before, so pruning adds none.
+type Cleared struct {
+	User  string
+	Rows  []ClearedRow // in id (creation) order, each once
+	Badge int          // counts.badge after the change
+	Seq   uint64       // the person's seq after the change
+}
+
+// ClearedRow is one row of a Cleared and who changed it (Row.Via):
+// device:<id> when an enrolled device's session did — that device knows.
+type ClearedRow struct{ ID, Via string }
+
+// OnCleared sets the hook that hears, after each committed change that
+// took rows off unread, what it took (nil: none). It runs on the change's
+// own path — a route calls it before it answers — so it must not block or
+// do I/O: the push plane hands the change to a worker of its own.
+func (s *Store) OnCleared(fn func(Cleared)) {
+	if s == nil {
+		return
+	}
+	if fn == nil {
+		s.cleared.Store(nil)
+		return
+	}
+	s.cleared.Store(&fn)
+}
+
+// tellCleared calls the OnCleared hook with what p's transaction took off
+// unread.
+func (s *Store) tellCleared(p *person) {
+	fn := s.cleared.Load()
+	if fn == nil || len(p.cleared) == 0 {
+		return
+	}
+	rows := make([]ClearedRow, 0, len(p.cleared))
+	for _, c := range p.cleared {
+		if !slices.Contains(p.added, c.ID) {
+			rows = append(rows, c)
+		}
+	}
+	slices.SortStableFunc(rows, func(a, b ClearedRow) int { return strings.Compare(a.ID, b.ID) })
+	rows = slices.CompactFunc(rows, func(a, b ClearedRow) bool { return a.ID == b.ID })
+	if len(rows) > 0 {
+		(*fn)(Cleared{User: p.user, Rows: rows, Badge: p.final.Badge, Seq: p.m.Seq})
+	}
+}
+
 // announce publishes what a committed transaction changed.
 func (s *Store) announce(p *person) {
+	s.tellCleared(p)
 	if s.o.Hub == nil {
 		return
 	}

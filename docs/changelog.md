@@ -335,6 +335,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   sets the caps shared with the web; a muted tile is Quiet and All unmutes
   it. Against an older xbind the app is unchanged. The app also registers
   the push kind `inbox` (`inbox.clear`; native/spec/push.md §4.1).
+- push: **a notification read, dismissed or resolved elsewhere leaves the
+  phone without the app being opened** (D347) — xbind sends `inbox.clear`,
+  a background push naming the rows that left unread (read or dismissed on
+  the web or another device, read or resolved at their source, expired),
+  with the badge after the change, to each registration whose kinds list
+  `inbox` — never to the device that made the change — where the relay
+  lists background pushes: at most one every 30 s per device, with up to
+  24 rows; one bulk "Mark all read" is one push. Best-effort (iOS rations
+  background pushes): the app's sweep remains the mechanism
+  ([protocol/notifications.md](/docs/protocol/notifications.md), "The push
+  payload").
 - screens: **mobile screens** (D348) — an org screen may be a mobile
   screen (`PUT /screens/org {mode:"mobile"}`), the xbin app's own list;
   `GET /screens` returns these in `orgMobile`, never in `org`; a web
@@ -448,6 +459,43 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   xbin cannot see. `infer.js`: a harness's own compaction read from two of
   its requests. The protocol's `ask` event may carry `ref` (a sub-agent's
   wait for its person).
+- agent sessions, agent template, workspace agent: **"Diagnose context"
+  on every agent** (D355) — right-click (or Shift+F10) a tile window's tab
+  for a menu with Rename…, Diagnose context and End session or Close; the
+  context debugger is also on Recent sessions, scheduled job runs,
+  sub-agent cards and tabs, and Ctrl/⌘+Shift+D; `/xbin/trace#s=<session>`
+  (`#h=<history id>`) opens it as a page of its own. The chat kit's
+  revision 8 adds `ChatCtx.diagnose`: Diagnose on sub-agent cards, and
+  Inspect request and Why? beside a message's Copy as Markdown (a host
+  that does not set it renders as before). The agent template has its own
+  context debugger — its page at `#debug&trace=<run>`, opened from the
+  conversation's row menu, the title, projects, workflows, coding-agent
+  cards, messages and the shortcut — which builders extend in
+  `debug/ext.js` and `debug/source.js`. The workspace agent has it in its
+  ⋯, its sessions popover, its messages and the dock's ⋯. Nothing of the
+  debugger loads until it is opened. `xbin.window` gains `spec.hash`
+  ([elements.md](/docs/elements.md), "Diagnose context").
+- LLM connector, agent sessions: **what a coding agent sends its model is
+  kept with its session, for its person alone** (D354) — an agent session
+  whose coding agent runs on the workspace's LLM connector (Codex,
+  OpenCode, …) keeps, with the session, exactly what it sent and what the
+  connector sent on, with each call's attempts, timing and answer, for
+  "Diagnose context". It is sealed under a key the vault derives for that
+  person's account; only they read it, signed in as themselves — no
+  admin, no view-as, no tile's or session's credential; it is deleted
+  with the session's history entry and is at most 64 MiB a session. While
+  the vault is sealed nothing is written and nothing can be read; a
+  workspace without a vault keeps nothing. On by default: Settings → You
+  → Coding agents switches it off for you and offers to delete what was
+  kept (`keepRequests` in `/agent/prefs`, `DELETE
+  /api/xbin/agent/requests`); Settings → Workspace → Coding agents, `bx
+  llm sessions keep=off` or the host file's `sessions.keep` switches it
+  off for everyone. xbin Agent keeps its own. The connector itself still
+  keeps no bodies ([llm.md](/docs/llm.md), "What is kept of an agent
+  session's calls"). Additive: `KeyGrant.session`; `sessions.keep` in
+  `GET/PUT /llm/config`; the trace refusal `unavailable` (503). An agent
+  session's id now exists before its LLM key, and every connector call
+  made with a session's key is attributed to exactly that session.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

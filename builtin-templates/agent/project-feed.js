@@ -33,9 +33,22 @@ import { projectFeed, feedWords, COORD_EMPTY } from './model/project-feed.js';
 import { can } from './model/projects.js';
 import { blocksTpl } from './chat-cards.js';
 import { TIPS } from './model/project-overview.js';
+import { traceReady, openDebug, ENTRIES as DEBUG_AT, DEBUG_WORDS } from './debug-open.js';
+import { projectHome } from './model/project-api.js';
 
 const feed = () => projectFeed(ctx.app);
 const ago = (ms) => (ms ? new Date(ms).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '');
+
+/**
+ * diagnoseBtn(pv, pr): the coordinator's Diagnose — its context debugger
+ * (D355): its conversation, with the task runs it started — once its run
+ * is known; a project in this page's own backend (the debugger's window reads there).
+ */
+export function diagnoseBtn(pv, pr) {
+  const run = pr && pr.run && pr.run.id;
+  if (!run || !DEBUG_AT.project || !traceReady() || projectHome(pv.id) !== '') return nothing;
+  return html`<button class="btn ghost btnsm" id="pcoord-diagnose" title=${DEBUG_WORDS.itemTitle} @click=${() => openDebug({ run, title: `${pv.name || 'project'}: coordinator` })}>${DEBUG_WORDS.top}</button>`;
+}
 
 /** coordCardTpl(p, pv): the coordinator card (participants of a project with tasks). */
 export function coordCardTpl(p, pv) {
@@ -51,6 +64,7 @@ export function coordCardTpl(p, pv) {
       ${st && st.word ? html`<span class="pcst" id="pcoord-state" data-tone=${st.tone}>${st.tone === 'run' ? html`<span class="spin"></span>` : nothing}${st.word}</span>` : nothing}
       <span style="flex:1"></span>
       <button class="btn ghost btnsm" id="pcoord-open" title="its whole conversation" ?disabled=${!!c.busy} @click=${open}>${c.busy === 'open' ? 'Opening…' : html`Open<bx-icon name="popout"></bx-icon>`}</button>
+      ${diagnoseBtn(pv, pr)}
       <span class="muted small pcabout">your agent for this project: it makes tasks, follows them and tells you what needs you — it never merges or answers a task's question for you</span></div>
     ${pr.shown ? previewTpl(pv, pr, f, open) : nothing}
     ${c.busy === 'send' ? html`<div class="muted small" id="pcoord-note">Sending…</div>`

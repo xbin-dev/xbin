@@ -44,7 +44,7 @@ import { can } from './model/projects.js';
 import { projectFeed, COORD_EMPTY } from './model/project-feed.js';
 import { projectOverview, coordWords, goalWords, wakeTip, fmtTokens, TIPS, CHAT } from './model/project-overview.js';
 import { blocksTpl } from './chat-cards.js';
-import { coordComposer } from './project-feed.js';
+import { coordComposer, diagnoseBtn } from './project-feed.js';
 import { draftOf, setDraft } from './page-composer.js';
 import { syncTips } from './tooltips.js';
 
@@ -148,6 +148,7 @@ export function coordSecTpl(p, pv, it) {
       ${st.key === 'working' && pr.run ? html`<button class="btn ghost btnsm" id="pcoord-stop" data-tip=${TIPS.stop} ?disabled=${!!c.busy}
         @click=${() => stop(pv.id, job)}>${c.busy === 'stop' ? 'Stopping…' : 'Stop'}</button>` : nothing}
       <button class="btn ghost btnsm" id="pcoord-open" data-tip=${TIPS.open} ?disabled=${!!c.busy} @click=${open}>${c.busy === 'open' ? 'Opening…' : html`Open chat<bx-icon name="popout"></bx-icon>`}</button>
+      ${diagnoseBtn(pv, pr)}
     </div>
     ${goalTpl(pv.id, it.data, pr)}
     ${chatTpl(pv, pr, f, open, short)}

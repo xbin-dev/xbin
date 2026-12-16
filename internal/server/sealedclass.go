@@ -794,6 +794,7 @@ var sealedRules = map[string]SealedRule{
 	"POST /llm/keys/{id}/renew":                {Class: SealedNoTile},
 	"GET /agent/prefs":                         {Class: SealedNoTile},
 	"PUT /agent/prefs":                         {Class: SealedNoTile},
+	"DELETE /agent/requests":                   {Class: SealedNoTile},
 	"GET /agent/signins":                       {Class: SealedNoTile},
 	"POST /agent/signins":                      {Class: SealedNoTile},
 	"PUT /agent/signins/{id}":                  {Class: SealedNoTile},

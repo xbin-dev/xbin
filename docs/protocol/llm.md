@@ -318,7 +318,7 @@ GET    /llm                        any authenticated caller. The connector as
                                    people, host (a deployment file is in
                                    force), defaults: {model?, roles},
                                    sessions: {agents, terminals,
-                                   openaiEnv} (what coding agents and
+                                   openaiEnv, keep} (what coding agents and
                                    terminals get, below), user?,
                                    component?, admin?, quota?: {user, orgs?,
                                    limits: [Limit], workspace: [Limit],
@@ -430,7 +430,7 @@ GET    /llm/config                 admin. The configuration in force, the
                                    waiting, until?, probing?}], source:
                                    admin|host, locked, reason?}], defaults:
                                    {model?, roles}, aliases, quotas,
-                                   sessions: {agents, terminals, openaiEnv},
+                                   sessions: {agents, terminals, openaiEnv, keep},
                                    locks, concurrency, rateLimitHold, host: {active,
                                    lockAll?, error?}, vault: open | sealed |
                                    locked | plaintext, problems,
@@ -441,7 +441,7 @@ GET    /llm/config                 admin. The configuration in force, the
                                    defaults.model, defaults.roles.<role>,
                                    aliases.<alias>, concurrency,
                                    rateLimitHold, sessions.agents | terminals |
-                                   openaiEnv, quotas.workspace | default |
+                                   openaiEnv | keep, quotas.workspace | default |
                                    users | orgs, and "*" when it locks all —
                                    to {locked: true, reason: "set by your
                                    host"}. concurrency: calls one caller may
@@ -465,7 +465,7 @@ PUT    /llm/config                 admin. {enabled?, people?: admins |
                                    (0: the default, 16), rateLimitHold?:
                                    seconds, at most 600 (0: the default,
                                    180; negative: off), sessions?:
-                                   {agents?, terminals?, openaiEnv?}} —
+                                   {agents?, terminals?, openaiEnv?, keep?}} —
                                    only what is
                                    named changes; "" removes a role, an
                                    alias or the default; the alias "*"
@@ -482,7 +482,12 @@ PUT    /llm/config                 admin. {enabled?, people?: admins |
                                    they also get
                                    OPENAI_BASE_URL and OPENAI_API_KEY
                                    (default false) — llm.md §Coding agents
-                                   and terminals. → the view. 400 invalid; 409 {error, locked: [<path>…],
+                                   and terminals; keep: whether agent
+                                   sessions' model requests are kept,
+                                   sealed, for their people's Diagnose
+                                   context (default true; off: nobody's
+                                   from then on — llm.md §What is kept of
+                                   an agent session's calls, D354). → the view. 400 invalid; 409 {error, locked: [<path>…],
                                    reason} when a named setting is the
                                    host's (a locked setting sent back
                                    unchanged passes)
