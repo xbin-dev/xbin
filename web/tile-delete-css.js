@@ -16,7 +16,7 @@ const F = {
   text: 'var(--bx-text, #E9EAF0)', muted: 'var(--bx-muted, #A3A6B6)', subtle: 'var(--bx-subtle, #8E91A2)',
   border: 'var(--bx-border, #33353F)', strong: 'var(--bx-border-strong, #666A7E)', hover: 'var(--bx-hover, #2A2B34)',
   accent: 'var(--bx-accent, #8C9BFF)', accentHover: 'var(--bx-accent-hover, #A9B4FF)', ink: 'var(--bx-accent-ink, #0B0C12)',
-  link: 'var(--bx-link, #8C9BFF)', code: 'var(--bx-code-bg, #15161D)',
+  link: 'var(--bx-link, #8C9BFF)', code: 'var(--bx-code-bg, #16171D)',
   danger: 'var(--bx-danger, #FF7A7A)', dangerBg: 'var(--bx-danger-bg, #3A2B32)', dangerInk: 'var(--bx-close-hover-ink, #0B0C12)',
   ok: 'var(--bx-ok, #A3CF5E)', okBg: 'var(--bx-ok-bg, #2F352E)', warn: 'var(--bx-warn, #F2994A)', warnBg: 'var(--bx-warn-bg, #382F2C)',
   r: 'var(--bx-radius, 2px)', ctl: 'var(--bx-control-h, 28px)', scrim: 'var(--bx-scrim, rgba(0, 0, 0, 0.55))',
