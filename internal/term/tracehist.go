@@ -96,6 +96,11 @@ func (m *Manager) HistoryTrace(p auth.Principal, h HistoryScope, id string) (tra
 		}
 		return nil, unsupportedTrace(prov.Name)
 	}
+	// xbin Agent's own trace: its person's, reading as themselves — the rule
+	// of the live session's (ownsTrace), and of the connector's capture
+	if !asThemselves(p) || h.Home != HomeKey(p) {
+		return nil, notTheirsTrace()
+	}
 	if meta.ACPSessionID == "" {
 		return nil, tracewire.Errorf(tracewire.Gone, "this session never opened a conversation of its own: nothing was sent to a model")
 	}

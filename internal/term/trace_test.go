@@ -126,6 +126,11 @@ func TestTraceAccess(t *testing.T) {
 		"the owner token":           {auth.Principal{Owner: true}, tracewire.Unsupported},
 		"an admin viewing as carol": {auth.Principal{UserID: "carol", Via: "session", User: carol.User, Impersonator: "root"}, tracewire.Unsupported},
 		"carol, her level revoked":  {member("carol"), tracewire.Forbidden},
+		// a credential a sandbox holds is not carol reading as herself: her own
+		// terminal's or agent session's token on the tile may drive the session
+		// (bx agent), and reads none of what its model was sent
+		"carol's terminal or agent-session token": {auth.Principal{UserID: "carol", Via: "terminal", Component: "apps/x", User: carol.User}, tracewire.Unsupported},
+		"a channel nobody knows":                  {auth.Principal{UserID: "carol", Via: "carrier-pigeon", User: carol.User}, tracewire.Unsupported},
 	} {
 		if _, terr := r.m.SessionTrace(ctx, id, c.p); terr == nil || terr.Code != c.code {
 			t.Errorf("%s: %v, want %s", name, terr, c.code)
@@ -196,6 +201,16 @@ func TestXbinAgentTraceHistory(t *testing.T) {
 	}
 	if _, terr := m.HistoryTrace(auth.Principal{UserID: "carol", Via: "session", User: carol.User, Impersonator: "root"}, HistoryOf(carol), hid); terr == nil || terr.Code != tracewire.Forbidden {
 		t.Errorf("view-as: %v", terr)
+	}
+	// her own terminal's or agent session's token reads her history's list, never what a past session's model was sent
+	tok := auth.Principal{UserID: "carol", Via: "terminal", Component: "apps/x", User: carol.User}
+	// (refused before the trace is looked at — the history's own home rule
+	// hides the entry from it — or as not theirs: either way no source)
+	if src, terr := m.HistoryTrace(tok, HistoryOf(tok), hid); src != nil || terr == nil || terr.Code != tracewire.NotFound && terr.Code != tracewire.Unsupported {
+		t.Fatalf("a terminal token reading a past session's trace: %v (source %v), want a refusal", terr, src != nil)
+	}
+	if liveReaders(m) != 0 {
+		t.Fatal("a refused reader started the trace reader")
 	}
 	src, terr := m.HistoryTrace(carol, HistoryOf(carol), hid)
 	if terr != nil {
@@ -315,5 +330,40 @@ func TestXbinAgentTracePartitioned(t *testing.T) {
 	}
 	if _, terr := m.HistoryTrace(termAdmin("root"), HistoryOf(termAdmin("root")), hist[0].ID); terr == nil || terr.Code != tracewire.NotFound {
 		t.Fatalf("an admin's history scope: %v", terr)
+	}
+}
+
+// Who reads as themselves: a person signed in, or the root token — and no
+// credential a sandbox holds, no agent acting for a person, no view-as, no
+// channel this code does not know.
+func TestAsThemselves(t *testing.T) {
+	u := &users.User{ID: "carol", Role: users.RoleUser}
+	for name, c := range map[string]struct {
+		p    auth.Principal
+		want bool
+	}{
+		"a browser session":          {auth.Principal{UserID: "carol", Via: "session", User: u}, true},
+		"a device":                   {auth.Principal{UserID: "carol", Via: "device", User: u}, true},
+		"the app":                    {auth.Principal{UserID: "carol", Via: "app", User: u}, true},
+		"the root token (cookie)":    {auth.Principal{Owner: true, Via: "cookie"}, true},
+		"the root token (bearer)":    {auth.Principal{Owner: true, Via: "bearer"}, true},
+		"the dev mode's owner":       {auth.Principal{Owner: true, Via: "dev"}, true},
+		"a terminal token":           {auth.Principal{UserID: "carol", Via: "terminal", Component: "apps/x", User: u}, false},
+		"a terminal token, no tile":  {auth.Principal{UserID: "carol", Via: "terminal", User: u}, false},
+		"a tile's frame":             {auth.Principal{UserID: "carol", Via: "frame", Component: "apps/x", User: u}, false},
+		"a tile's backend":           {auth.Principal{Via: "instance", Component: "apps/x"}, false},
+		"an LLM key":                 {auth.Principal{UserID: "carol", Via: "llm", User: u}, false},
+		"her workspace agent":        {auth.Principal{UserID: "carol", Via: "delegate", Agent: "xbin/agent", User: u}, false},
+		"a scheduled delivery":       {auth.Principal{Via: "cron", Component: "xbin/cron"}, false},
+		"view-as":                    {auth.Principal{UserID: "carol", Via: "session", User: u, Impersonator: "root"}, false},
+		"a session naming nobody":    {auth.Principal{Via: "session"}, false},
+		"a bearer that is no owner":  {auth.Principal{UserID: "carol", Via: "bearer", User: u}, false},
+		"no channel at all":          {auth.Principal{UserID: "carol", User: u}, false},
+		"the zero principal":         {auth.Principal{}, false},
+		"an owner without a channel": {auth.Principal{Owner: true}, false},
+	} {
+		if got := asThemselves(c.p); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
 	}
 }

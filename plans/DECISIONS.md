@@ -6179,6 +6179,26 @@ here: cut from the old end, never reword.
     (`web/trace/model/shapes.js`), from which the page, the typedefs and
     the Go and Swift fixture are generated; `internal/tracewire` is the Go
     seam every server meets at.
+  - **The engine's capture, as built.** Both wires build the request
+    body as its recipe — the envelope, each message's parts, each tool's
+    JSON, the closing — so the bytes sent ARE the recipe's concatenation;
+    a golden test holds the builders to the old encoders over the whole
+    wire corpus, and a second test, which needs no corpus, sets every
+    member of every request struct by reflection and holds the builders to
+    encoding/json's bytes — a field added to a struct later fails it until
+    the builder writes it. Recipes are stored as edits against the run's
+    previous call; one writer per database hashes, deflates and writes off
+    the call's path, so capture adds no measurable time and can fail
+    without failing a call. The reminder is a part of its own, so a tool
+    result is never stored twice. xbin Agent serves its trace over ACP
+    and, for an ended session, from its own program run read-only in the
+    session's sandbox — nothing reads a person's data as xbind. One rule
+    decides who reads what a session's model was sent, whichever kept it:
+    its person, signed in as themselves (`asThemselves`,
+    `agenttrace.MayRead`). Rejected: storing bodies whole; re-marshalling
+    a request to record it; a Go port of the reads' validator kept by
+    hand (it is checked against the golden file). **Mine, not confirmed
+    by the owner:** 256 MiB a conversation.
   - **The connector's capture, as built.** Captures are sealed per
     account through the workspace's vault — an HKDF subkey labelled
     `agent-trace/<user>/<account stamp>`, AES-256-GCM per frame bound to

@@ -1482,12 +1482,15 @@ answer is the source's, relayed as it came (never shaped again) and never
 past `limits.answer` (413 `too_large` otherwise). Every refusal is a
 `TraceError` with its code's status. A person's workspace agent reads none
 of it (the delegation cap: what a session's model was sent is its person's
-to inspect). A connector capture is narrower still: its session's own
-person, signed in as themselves — not the creator's terminal or agent
-token, not an admin, not view-as ([The connector's
-capture](#the-connectors-capture)); any other reader the route admits is
-answered `unsupported` for such a session, and the debugger draws its event
-log, which follows the session's own rule.
+to inspect). What a session's model was sent — xbin Agent's own trace and
+a connector capture alike — is read by one rule: its session's own
+person, signed in as themselves (a browser's session, a device's, the
+app's, or the root token for its own) — not the person's terminal or
+agent-session token (code that runs beside an agent does not read what the
+agent was sent), not a tile's frame or backend, not an admin, not view-as
+([The connector's capture](#the-connectors-capture)); any other reader the
+route admits is answered `unsupported` for such a session, and the
+debugger draws its event log, which follows the session's own rule.
 
 ```
 GET    /term/sessions/<id>/trace/<read>

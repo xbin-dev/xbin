@@ -71,7 +71,29 @@ func (m *Manager) MayTrace(id string, p auth.Principal) *tracewire.Error {
 // terminal level on its tile, as themselves: never through an admin's
 // pass, never viewing as them.
 func (m *Manager) ownsTrace(s *Session, p auth.Principal) bool {
-	return !p.ViewAs() && !p.ReadOnly() && s.homeKey == HomeKey(p) && p.CanTerminalTileVia(m.tileOf(s))
+	return asThemselves(p) && s.homeKey == HomeKey(p) && p.CanTerminalTileVia(m.tileOf(s))
+}
+
+// asThemselves reports a person reading as themselves: signed in — a
+// browser's session, a device's, the app's — or the root token (the
+// owner's cookie or bearer, the dev mode's). Never a credential a sandbox
+// holds (a terminal's or an agent session's token, a tile's frame or
+// backend, an LLM key), never a person's workspace agent, never view-as.
+// It is the rule of who reads what a session's model was sent, whichever
+// kept it: the connector's capture has it too (agenttrace.MayRead) — an
+// agent does not read what was sent to it, nor does the code that runs
+// beside it. A channel this does not know is refused.
+func asThemselves(p auth.Principal) bool {
+	if p.Component != "" || p.Agent != "" || p.ViewAs() || p.ReadOnly() {
+		return false
+	}
+	switch p.Via {
+	case "session", "device", "app":
+		return p.UserID != "" && !p.Owner
+	case "cookie", "bearer", "dev":
+		return p.Owner
+	}
+	return false
 }
 
 // notTheirsTrace: the route admits the reader, the capture is not theirs.
