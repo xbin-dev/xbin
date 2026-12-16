@@ -24,6 +24,7 @@ import { pageCss } from '/vendor/partitions-css.js';
 import '/vendor/bx-icons.js';
 import { headerSection, credentialsSection, decisionsSection, partitionsSection } from '/vendor/partitions-sections.js';
 import { consentsSection, bindsSection, noticesSection, ledgerSection } from '/vendor/partitions-more.js';
+import { loadDeleted, deletedSection, deletedSheet } from '/vendor/partitions-deleted.js'; // your data in deleted tiles (D351)
 
 const q = encodeURIComponent;
 const F = (u, i) => fetch(u, i); // the person's own session (same-origin cookie)
@@ -35,6 +36,8 @@ export class BxPartitionsPage extends LitElement {
     _loadErr: { state: true },
     _decided: { state: true },
     _credDecided: { state: true },
+    _deleted: { state: true },    // deleted tiles holding your partition (partitions-deleted.js)
+    _mineSheet: { state: true },  // the one whose download sheet is open
   };
 
   static styles = pageCss;
@@ -58,7 +61,7 @@ export class BxPartitionsPage extends LitElement {
     this.reload();
     // what changes a person's view: their partitions' events (state, notices,
     // consent prompts, mode changes of tiles they read) and the policies
-    this._offs.push(onEvent((e) => { if (e?.type === 'partitions' || e?.type === 'policies') this.soon(); }));
+    this._offs.push(onEvent((e) => { if (e?.type === 'partitions' || e?.type === 'policies' || e?.type === 'deleted-tiles') this.soon(); }));
     this._offs.push(onReconnect(() => this.soon()));
     this._offs.push(seenWhile(this, () => ({ source: 'xbin', group: 'xbin/partitions' }))); // the page on screen: its notices are read (D347)
     const onHash = () => this.requestUpdate();
@@ -81,7 +84,7 @@ export class BxPartitionsPage extends LitElement {
 
   async reload() {
     try {
-      this._m = await loadPage(F);
+      [this._m, this._deleted] = await Promise.all([loadPage(F), loadDeleted(F)]);
       this._loadErr = '';
     } catch (e) {
       this._loadErr = String(e?.message || e);
@@ -294,11 +297,12 @@ export class BxPartitionsPage extends LitElement {
       ${credentialsSection(this, m)}
       ${decisionsSection(this, m)}
       ${partitionsSection(this, m)}
+      ${deletedSection(this, this._deleted)}
       ${consentsSection(this, m)}
       ${bindsSection(this, m)}
       ${noticesSection(this, m)}
       ${ledgerSection(this, m)}
-    </main>`;
+    </main>${deletedSheet(this)}`;
   }
 }
 
