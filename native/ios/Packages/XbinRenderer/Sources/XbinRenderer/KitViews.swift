@@ -78,6 +78,8 @@ struct StatNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
     @Environment(\.xbinConfirm) private var confirm
+    /// Beside other things it keeps its own width (a chart beside it gets the rest).
+    @Environment(\.xbinInHStack) private var inHStack
     @State private var running = false
 
     var body: some View {
@@ -107,7 +109,8 @@ struct StatNodeView: View {
                 XbinChart(model: spark).frame(height: 20).padding(.top, 3).accessibilityHidden(true)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: inHStack ? nil : .infinity, alignment: .leading)
+        .fixedSize(horizontal: inHStack, vertical: false)
         .modifier(Busy(on: running))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: [p.nonEmpty("label"), XbinKit.figure(p.raw["value"], unit: p.string("unit")), p.nonEmpty("delta")]
@@ -517,6 +520,7 @@ struct XbinDonut: View {
             }
             .font(.footnote)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "donut chart: " + slices.map { "\($0.label) \(ChartFormat.y(model.y, $0.value))" }.joined(separator: ", ")))

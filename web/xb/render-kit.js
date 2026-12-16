@@ -33,7 +33,7 @@ function group(n, cx) {
     ${p.title ? html`<div class="g-title">${p.title}</div>` : nothing}${cx.kids(n, 'free')}</xb-group>`;
 }
 
-// a sparkline of a stat's recent values, in the delta's tone (accent without one)
+// a sparkline of a stat's recent values, in the accent (the app's spark chart's colour)
 function spark(values, t) {
   const v = (Array.isArray(values) ? values : []).filter((x) => typeof x === 'number' && Number.isFinite(x));
   if (v.length < 2) return nothing;
@@ -56,7 +56,7 @@ function stat(n, cx) {
     ${p.label ? html`<div class="st-label">${p.label}</div>` : nothing}
     <div class="st-row"><span class="st-value">${str(p.value)}</span>${p.unit ? html`<span class="st-unit">${p.unit}</span>` : nothing}${busy ? spinner('st-spin') : nothing}</div>
     ${p.delta || p.trend ? html`<div class=${cls('st-delta', tone(p.deltaTone || 'muted'))}>${TREND[p.trend] ? icon(TREND[p.trend], 'st-tr') : nothing}${p.delta ? html`<span>${p.delta}</span>` : nothing}</div>` : nothing}
-    ${spark(p.spark, p.deltaTone)}
+    ${spark(p.spark, 'accent')}
   </xb-stat>`;
 }
 
