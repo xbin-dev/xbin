@@ -210,7 +210,9 @@ export class BxMenu extends LitElement {
       // A menu opened from inside a tile's iframe: pull keyboard focus out of
       // the frame so Escape / arrows reach the menu, not the tile document.
       if (this._opener?.tagName === 'IFRAME') { try { this._opener.blur(); } catch { /* fine */ } }
-      this.renderRoot.querySelector('.panel.main, .sheet')?.focus({ preventScroll: true });
+      // a menu that leads with a find box (the mobile editor's Add tiles, D348) opens with the keys in it, as a flyout's does
+      const main = this.renderRoot.querySelector('.panel.main, .sheet');
+      ((this._level()[0]?.kind === 'input' ? main?.querySelector('.q') : null) ?? main)?.focus({ preventScroll: true });
     });
   }
   disconnectedCallback() {

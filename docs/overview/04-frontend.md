@@ -185,6 +185,16 @@ What the shell provides:
   strip under the screen tabs says who saved a shared screen last; members can hide or
   reorder org tabs and *copy to my screens*; org admins rename from the
   tab and can replace an org screen with a personal one.
+- **Mobile screens** (D348) — the xbin app's screens are built here too:
+  the sidebar's *Mobile screens* group lists them (and the organisations'),
+  each with its emoji, and opens one in an editor that draws the phone's
+  grid as the app will — each card the app's title bar over the tile's own
+  card, live, or its status line — with drag to reorder, corners that snap
+  to columns and rows, keys for every action and an iPad width. A web
+  screen's *Layout ▸ Mobile copy* makes a new mobile screen of its tiles
+  (the web screen stays). Every screen, web or mobile, may carry one emoji.
+  `/xbin/mobile` is the same editor for any shell ([elements.md](/docs/elements.md)
+  §The mobile screen editor).
 - **The sidebar** — the openable-tile list from `GET /api/xbin/components`,
   which the server already filters to the caller's *readable* tiles (chrome
   excepted) — visibility is enforced server-side, the shell just renders

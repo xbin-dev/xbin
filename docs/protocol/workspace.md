@@ -59,6 +59,10 @@ DELETE /prefs/<key>               remove it
                                    And `editor` {autosave: false} turns
                                    the tile window's autosave off for the
                                    person (D286; absent: on).
+                                   `mobileDrafts` {v: 1, org: {<id>:
+                                   {tiles, arrange?, baseRev}}} holds the
+                                   person's unsaved drafts of org mobile
+                                   screens (D348, §Mobile screens).
                                    Only chrome writes that bucket —
                                    a tile's PUT lands in its own)
 ```
@@ -193,13 +197,55 @@ The rules a writer keeps, each checked against a v0.3.79 shell
   `mobile` (added by a web shell, or an older app) follows the ordered
   ones at a default size. Removing a tile from `tiles` removes its card.
 
-The current shell keeps mobile screens aside — never a tab, a tree row or a
-canvas — and writes them back untouched (`shell/modes.js` `splitScreens`,
-`joinScreens`); a layout holding only mobile screens gets a web Home beside
-them. A screen's `icon` (web or mobile) is one emoji, the rule above; a
-reader shows a value that isn't one as no icon (`shell/modes.js`
-`screenIcon`). The app lists only mobile screens (empty until the person
-makes one).
+The current shell keeps mobile screens aside — never a tab, a row of a
+folder or a canvas — and writes them back untouched (`shell/modes.js`
+`splitScreens`, `joinScreens`); a layout holding only mobile screens gets a
+web Home beside them. A screen's `icon` (web or mobile) is one emoji, the
+rule above; a reader shows a value that isn't one as no icon
+(`shell/modes.js` `screenIcon`). The app lists only mobile screens (empty
+until the person makes one).
+
+**The web editor** (`/vendor/bx-mobile-screen.js`, in the shell's Mobile
+screens group and on xbind's page `/xbin/mobile#<id>`,
+[core.md](/docs/protocol/core.md)) writes by these rules, each one a check
+in `hack/mobile-screens.test.mjs` (`web/mobile-screens.js`
+`writerProblems`):
+
+- **Every edit rewrites the screen's `tiles` in card order**: `mobile`
+  `{i, span, rows}` with `i` from 0, every other field of an entry kept
+  (unknown ones too, inside `mobile` as well), and the canvas place of
+  the k-th card `x = (k mod 2)·576, y = ⌊k/2⌋·384, w = 576, h = 384` — so
+  a client that reads the screen as a canvas (an app before mobile
+  screens) lists the cards in their order. A card never floats.
+- **A size within the tile's range**: `span` and `rows` stay inside its
+  manifest's `mobile.card` `min` and `max` (none: 1–12, 1–8 or `"auto"`);
+  `"auto"` only where `max.rows` is `"auto"` or absent. A tile's first
+  size is its proposal (`mobile.card`), else 2 × 3 with native code, 2 × 2
+  without.
+- **A mobile copy** of a web screen (the shell's Layout menu, the page's
+  From a web screen) is a new screen: a new id, the web screen's name and
+  emoji, its tiles in reading order (the shell's, by its mode — top to
+  bottom then left to right on the canvas, the rows of Document, the
+  split tree of Tiled; the page's by the canvas place), each at its first
+  size. The web screen is not written.
+- **`/xbin/mobile` writes read-modify-write**: each save reads the layout
+  pref again and puts back only the mobile screens it changed (and, for a
+  deleted one, its `#mobile:` items), with `X-Prefs-Writer`; the shell's
+  own saves are its whole layout, as ever. A layout without a web screen
+  gets the Home (the workspace default's tiles the person may read, its
+  mode and arrange) before its first mobile screen, `active` naming it.
+- **An org mobile screen's draft** is the person's, in the root bucket's
+  `mobileDrafts` pref (§Preferences): `{v: 1, org: {<id>: {tiles,
+  arrange?, baseRev}}}`, only dirty drafts, written read-modify-write per
+  id. It is published as D55's are — `PUT /screens/org {id, org, tiles,
+  rev: baseRev}`, a 409 offering to reload theirs or overwrite — and its
+  name and emoji are meta-only (`{id, org, name?, icon?}`, the org's
+  admins'). A person's screen is shared with an org they administer as a
+  new one: `PUT /screens/org {org, name, icon?, mode: "mobile", tiles,
+  arrange}`.
+- The shell keeps whether its Mobile screens group is folded in the
+  layout's `side.mobileFolded` (inside `side`, which every shell keeps
+  whole).
 
 
 ## Branding, native runtime, workspace settings, chrome, defaults

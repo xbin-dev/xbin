@@ -1450,6 +1450,83 @@ html`<bx-harness-prefs></bx-harness-prefs>`         // xbin's own documents only
 | writes | `PUT /agent/prefs` (`harness`, `harnesses.<id>.{hidden, mode, model, credentials, options}`), the sign-in routes; after each write it refreshes the page's preferences store (`/vendor/agent-prefs.js`) and fires the window event `bx-agent-prefs` `{prefs}`, on which the page's launchers draw again |
 | `testApi()` | `rows()` (each coding agent's `hidden`, `isDefault`, `off`, `version`, `signin`), `prefs`, `message`, `open(id)`, `reload()` |
 
+## The mobile screen editor (shell chrome, D348)
+
+The xbin app's screens are **mobile screens**, built on the web
+([native.md](/docs/native.md) §Mobile screens has the grid and the card;
+[protocol/workspace.md](/docs/protocol/workspace.md) §Mobile screens the
+data and the writer's rules). Their editor is one element,
+`<bx-mobile-screen>`: xbind's own chrome, served at
+`/vendor/bx-mobile-screen.js`, in two places —
+
+- **the shell**: the sidebar's **Mobile screens** group (the first in the
+  tree, folded per person) lists the person's mobile screens and their
+  organisations', each with its emoji (else the phone glyph); a click shows
+  the screen in the editor in place of the canvas (no tab is selected; a
+  tab's click goes back), `+` makes one, and a tile's row clicked while the
+  editor shows adds its card. A web screen's Layout menu (its tab's menu,
+  the canvas menu) has **Mobile copy**: a new mobile screen with that
+  screen's tiles in reading order — kinds never convert, the web screen
+  stays as it is. A screen's tab menu has **Emoji…** for web screens too:
+  the emoji shows before its name in the tabs and the sidebar. The open
+  mobile screen is in the page's URL as `?mobile=<id>`. A shell on an xbind
+  without the editor lists the screens and says so when one is opened.
+- **`/xbin/mobile#<id>`**, xbind's page
+  ([protocol/core.md](/docs/protocol/core.md)): the person's mobile screens
+  and their organisations' in a list (a menu under 720 px), New screen,
+  From a web screen, and the editor — for any shell, an old one included,
+  and the link the app's "Edit on the web" opens. It loads nothing of the
+  shell.
+
+What it draws: the bar — the screen's emoji (one emoji: anything else is
+refused, said in the bar) and name, the width (**Phone**, 390 pt, 4
+columns; **iPad**, 820 pt, 8; remembered per browser), **Add tiles**,
+**Delete** (it asks first); an org screen's strip — who shared it and
+**Edit layout**, or the draft's **Discard** and **Save and update for
+everyone** (D55; a newer revision offers **Reload theirs** and **Overwrite
+with mine**); the device — the app's grid, its column guides, each card the
+app's title bar over its body; and the inspector beside it — the selected
+card (what its body is, its size with steppers within the tile's range,
+"Height follows its content", its place, Open the tile, Remove) or the
+screen (its grid's measures, Share with an organisation, the keys).
+
+A **live card** — a tile with native code — is the tile's own runtime
+document in a sandboxed frame,
+`/c/<tile>/?native=1&preview=1&card=<span>x<rows>&width=<pt>`, framed as
+`<bx-frame>` frames the tile (frame-info.js: its sandbox tokens, a
+bootstrap frame token minted with the person's session, or its own origin
+under `--tile-assets=origins`; never chrome): it runs with the person's
+access and takes taps. It shows "Loading its card…" until the frame says
+it drew (`xbn:card`, [native.md](/docs/native.md) §Checking it), and the
+default card when it draws none or fails. A tile without native code is
+the default card. A save of the tile's code reloads its card. The cards
+keep one DOM order whatever their order on the screen, so a move never
+reloads a frame.
+
+Gestures and keys: drag a card by its title bar to move it (the others
+reflow; the place it lands is outlined; Escape cancels), its corner to
+resize it (it snaps to columns and rows within the tile's range; a chip
+says the size), its corner button to remove it. On a focused card: the
+arrow keys move the focus, **Alt + arrows** move the card earlier or
+later, **Shift + Left/Right** narrower or wider, **Shift + Up/Down**
+shorter or taller, **Delete** removes it and **Ctrl + Z** (or the bar's
+Undo) puts it back. Every action has a button too.
+
+```js
+html`<bx-mobile-screen .data=${{ screen, kind: 'personal', components, status }} .ops=${{ edit, meta, remove }}></bx-mobile-screen>`
+```
+
+| Property | |
+|---|---|
+| `data` | `screen` (as shown: an org screen with its draft applied), `kind` (`personal` \| `org`), `org` (`{org, rev, updatedBy, updatedAt, canEdit, canMeta, draft, newer}`), `components` (`GET /components`), `status`, `building`, `prompts`, `adminOrgs`, `recent`, `whoLabel(id)` |
+| `ops` | `edit(fn)` (fn(screen) → screen), `meta({name?, icon?})`, `remove()`, `enterDraft()`, `discardDraft()`, `publish(force)`, `copy()`, `share(org)` — each → `{ok, message?}`; `pickTile(anchor, onScreen)` → a path (the host's picker; without it the element's own), `openTile(path)` |
+| `width` | `phone` \| `ipad` |
+| methods | `addTile(path)`, `reload(path)`, `testApi()` (`cards` — order, size, place, `state` — `selected`, `select(path)`, `card(path)`, `frame(path)`, `width`, `setWidth`, `scale`) |
+
+The element holds no layout: each host keeps the writer's rules
+(`/vendor/mobile-screens.js`; the page's store is `/vendor/mobile-store.js`,
+the shell's `shell/shell-mobile.js`).
+
 ## Status & notifications
 
 A tile tells the workspace how it's doing over a small self-scoped channel; the

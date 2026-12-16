@@ -159,3 +159,202 @@ test('a v0.3.79 shell\'s view of org screens never holds a mobile one: they come
   const sh = new OldShell(orgScreens).load(layout());
   assert.deepEqual(sh._tabList().filter((t) => t.kind === 'org').map((t) => t.id), ['o1']);
 });
+
+// ---- the writer (web/mobile-screens.js): what the editor and /xbin/mobile write (P4) ----
+import * as W from '../web/mobile-screens.js';
+import { readingOrder } from '../workspace-template/shell/mobile-order.js';
+
+const comps = new Map([
+  ['apps/deploys', { path: 'apps/deploys', native: { entry: 'native.js' }, mobile: { card: { span: 4, rows: 3, min: { span: 2, rows: 2 }, max: { span: 4, rows: 6 } } } }],
+  ['apps/counter', { path: 'apps/counter', native: { entry: 'native.js' } }],
+  ['apps/notes', { path: 'apps/notes' }],
+  ['apps/list', { path: 'apps/list', native: { entry: 'native.js' }, mobile: { card: { span: 4, rows: 'auto', min: { span: 4, rows: 'auto' } } } }],
+]);
+const compOf = (p) => comps.get(p) ?? null;
+const home = () => ({ id: 'h1', name: 'Home', tiles: [{ path: 'apps/notes', x: 0, y: 0, w: 576, h: 384 }] });
+// a layout as the editor leaves it: built only through the writer's functions
+function edited() {
+  let l = {};
+  let s = W.newMobileScreen({ id: 'mA', name: 'Ops', icon: '🚦' });
+  for (const p of ['apps/deploys', 'apps/counter', 'apps/notes']) s = W.addCard(s, p, compOf);
+  s = W.moveCard(s, 'apps/notes', 0, compOf);
+  s = W.resizeCard(s, 'apps/counter', { span: 3, rows: 4 }, compOf);
+  l = W.putMobile(l, s, home);
+  l = W.putMobile(l, W.newMobileScreen({ id: 'mB', name: 'Phone' }), home);
+  l.side = { width: 224, collapsed: false, folders: [{ id: 'f', name: 'F', items: [W.mobileItem('mA'), 'apps/notes'] }] };
+  return l;
+}
+
+test('every rule of the protocol page holds for what the editor writes (writerProblems is empty)', () => {
+  const l = edited();
+  assert.deepEqual(W.writerProblems(l), []);
+  assert.deepEqual(l.screens.map((s) => s.id), ['h1', 'mA', 'mB'], 'the first mobile screen of an empty layout gets the web Home before it');
+  assert.equal(l.active, 'h1', 'active names the web Home, never a mobile screen');
+  for (const s of W.mobileOf(l)) {
+    assert.equal(s.mode, 'mobile');
+    assert.equal(s.parked, true, 'parked: a shell before D348 shows it in no tab');
+    assert.deepEqual(s.arrange, { mobile: { v: 1 } });
+  }
+  assert.deepEqual(Object.keys(l).filter((k) => !W.LAYOUT_KEYS.includes(k)), [], 'per-screen fields only: nothing new at the top level');
+});
+
+test('each rule, broken on purpose, is caught', () => {
+  const ok = edited();
+  const broken = (fn) => { const l = structuredClone(ok); fn(l); return W.writerProblems(l); };
+  assert.match(broken((l) => { l.mobileFolders = []; }).join(), /top-level key mobileFolders/);
+  assert.match(broken((l) => { delete l.screens[1].parked; }).join(), /parked/);
+  assert.match(broken((l) => { l.active = 'mA'; }).join(), /active names the mobile screen/);
+  assert.match(broken((l) => { l.screens = l.screens.filter((s) => s.mode === 'mobile'); }).join(), /mobile screens alone/);
+  assert.match(broken((l) => { l.side.folders[0].items.push('#screen:mA'); }).join(), /#mobile:<id>/);
+  assert.match(broken((l) => { l.drafts = { org: { mA: { tiles: [] } } }; }).join(), /drafts\.org/);
+  assert.match(broken((l) => { l.screens[1].tiles[0].mobile.i = 5; }).join(), /mobile\.i/);
+  assert.match(broken((l) => { delete l.screens[1].tiles[0].x; }).join(), /canvas place/);
+  assert.match(broken((l) => { l.screens[1].icon = 'Ops'; }).join(), /not one emoji/);
+  assert.match(W.writerProblems({ screens: [home()], drafts: { org: { o9: {} } } }, { orgMobileIds: ['o9'] }).join(), /drafts\.org holds o9/);
+});
+
+test('a v0.3.79 shell meets what the editor wrote: shows it nowhere, keeps every field on its save', () => {
+  const l = edited();
+  const sh = new OldShell().load(structuredClone(l));
+  assert.deepEqual(sh._visibleTabs().map((t) => t.id), ['h1'], 'its tabs: the web Home alone');
+  assert.equal(sh._screen.id, 'h1', 'its canvas draws the web Home');
+  assert.deepEqual(sh.treeScreens(['apps/notes']), ['apps/notes'], 'its tree: no row for a #mobile: item');
+  const saved = sh.save();
+  assert.deepEqual(saved.screens.filter((s) => s.mode === 'mobile'), W.mobileOf(l), 'every mobile screen, every field, in order');
+  assert.deepEqual(saved.side.folders[0].items, l.side.folders[0].items, 'the #mobile: item is kept');
+  assert.deepEqual(W.writerProblems(saved), [], 'and what it saved still keeps every rule');
+  // the current shell reads that save back with nothing lost, and writes it back as it came
+  const { web, mobile } = splitScreens(saved.screens);
+  assert.deepEqual(joinScreens(web, mobile), saved.screens);
+});
+
+test('an org mobile screen\'s draft lives in the mobileDrafts pref, never the layout\'s drafts.org (which a shell forks into web screens)', () => {
+  assert.equal(W.DRAFTS_PREF, 'mobileDrafts');
+  let v = W.withDraftEntry(null, 'o1', { tiles: [{ path: 'apps/x', mobile: { i: 0, span: 2, rows: 3 } }], baseRev: 3, dirty: true });
+  v = W.withDraftEntry(v, 'o2', { tiles: [], baseRev: 1 });
+  assert.deepEqual(Object.keys(W.draftsOf(v)), ['o1', 'o2']);
+  assert.equal(W.draftsOf(v).o1.baseRev, 3);
+  assert.deepEqual(Object.keys(W.draftsOf(W.withDraftEntry(v, 'o1', null))), ['o2'], 'a published or discarded draft goes, the others stay');
+  assert.deepEqual(W.draftsOf({ org: { bad: { tiles: 'x', baseRev: 1 }, nobase: { tiles: [] } } }), {}, 'a malformed entry is not a draft');
+  // the layout an editor of an org screen writes is untouched by its draft
+  const l = edited();
+  assert.equal(l.drafts, undefined);
+  assert.deepEqual(new OldShell().load(l).save().drafts, { org: {}, folders: {} });
+});
+
+test('the cards: ordered by mobile.i, then tiles without a placement at their default size; a path once', () => {
+  const s = { id: 'm', mode: 'mobile', parked: true, tiles: [
+    { path: 'apps/notes' },                                                 // added by a web shell: no placement
+    { path: 'apps/counter', mobile: { i: 1, span: 3, rows: 2 } },
+    { path: 'apps/deploys', mobile: { i: 0, span: 4, rows: 3 } },
+    { path: 'apps/counter', mobile: { i: 0, span: 1, rows: 1 } },          // a duplicate: the first stands
+    { path: 'apps/list' },
+  ] };
+  assert.deepEqual(W.cardsOf(s, compOf).map((c) => [c.path, c.span, c.rows, c.placed]),
+    [['apps/deploys', 4, 3, true], ['apps/counter', 3, 2, true], ['apps/notes', 2, 2, false], ['apps/list', 4, 'auto', false]]);
+  assert.deepEqual(W.defaultCard(compOf('apps/counter')), { span: 2, rows: 3 }, 'native code, no proposal: today\'s small widget');
+  assert.deepEqual(W.defaultCard(compOf('apps/notes')), { span: 2, rows: 2 }, 'no native code: the default card');
+  assert.deepEqual(W.defaultCard(null), { span: 2, rows: 2 });
+  assert.deepEqual(W.defaultCard(compOf('apps/deploys')), { span: 4, rows: 3 }, 'the manifest\'s proposal');
+});
+
+test('withCards writes the order, the sizes and a canvas place two to a row, and keeps what it doesn\'t know', () => {
+  const s = { id: 'm', name: 'M', mode: 'mobile', parked: true, tiles: [
+    { path: 'a', x: 9, y: 9, w: 9, h: 9, float: { x: 1, y: 1, w: 1, h: 1 }, note: 'kept', mobile: { i: 1, span: 2, rows: 2, theme: 'kept too' } },
+    { path: 'b' }] };
+  const n = W.withCards(s, [{ path: 'b', span: 4, rows: 1 }, { path: 'a', span: 2, rows: 'auto' }, { path: 'c', span: 1, rows: 1 }]);
+  assert.deepEqual(n.tiles.map((t) => [t.path, t.x, t.y, t.w, t.h]), [['b', 0, 0, 576, 384], ['a', 576, 0, 576, 384], ['c', 0, 384, 576, 384]]);
+  assert.deepEqual(n.tiles[1].mobile, { i: 1, span: 2, rows: 'auto', theme: 'kept too' });
+  assert.equal(n.tiles[1].note, 'kept');
+  assert.equal(n.tiles[1].float, undefined, 'a card never floats');
+  assert.equal(s.tiles[0].x, 9, 'the screen given is not changed');
+});
+
+test('add, move, resize and remove a card; sizes stay in the tile\'s range', () => {
+  let s = W.newMobileScreen({ id: 'm', name: 'M' });
+  s = W.addCard(s, 'apps/notes', compOf);
+  s = W.addCard(s, 'apps/deploys', compOf);
+  s = W.addCard(s, 'apps/notes', compOf);
+  assert.deepEqual(W.cardsOf(s, compOf).map((c) => c.path), ['apps/notes', 'apps/deploys'], 'a tile is on a screen once');
+  s = W.moveCard(s, 'apps/deploys', 0, compOf);
+  assert.deepEqual(W.cardsOf(s, compOf).map((c) => c.path), ['apps/deploys', 'apps/notes']);
+  s = W.moveCard(s, 'apps/deploys', 99, compOf);
+  assert.deepEqual(W.cardsOf(s, compOf).map((c) => c.path), ['apps/notes', 'apps/deploys'], 'a move past the end is the end');
+  s = W.resizeCard(s, 'apps/deploys', { span: 1, rows: 8 }, compOf);
+  assert.deepEqual(W.cardsOf(s, compOf).find((c) => c.path === 'apps/deploys'), { path: 'apps/deploys', span: 2, rows: 6, placed: true }, 'within min 2×2 and max 4×6');
+  s = W.resizeCard(s, 'apps/deploys', { rows: 'auto' }, compOf);
+  assert.equal(W.cardsOf(s, compOf).find((c) => c.path === 'apps/deploys').rows, 6, '"auto" is not in its range (max 6 rows): its most');
+  s = W.resizeCard(s, 'apps/notes', { span: 4, rows: 'auto' }, compOf);
+  assert.equal(W.cardsOf(s, compOf)[0].rows, 'auto', 'no range: "auto" is allowed');
+  s = W.addCard(s, 'apps/list', compOf);
+  s = W.resizeCard(s, 'apps/list', { span: 4, rows: 3 }, compOf);
+  assert.equal(W.cardsOf(s, compOf).find((c) => c.path === 'apps/list').rows, 'auto', 'min rows "auto": only its content\'s height');
+  s = W.removeCard(s, 'apps/notes', compOf);
+  assert.deepEqual(W.cardsOf(s, compOf).map((c) => c.path), ['apps/deploys', 'apps/list']);
+  assert.deepEqual(s.tiles.map((t) => t.mobile.i), [0, 1], 'i stays 0…n−1');
+  const r = W.cardRange(compOf('apps/deploys'));
+  assert.deepEqual(r, { minSpan: 2, maxSpan: 4, minRows: 2, maxRows: 6, auto: false, onlyAuto: false });
+  assert.deepEqual(W.cardRange(null), { minSpan: 1, maxSpan: 12, minRows: 1, maxRows: 8, auto: true, onlyAuto: false });
+});
+
+test('a screen\'s name and emoji: an emoji is one emoji (the rule of modes.js screenIcon), "" clears it', () => {
+  const s = W.newMobileScreen({ id: 'm', name: 'M', icon: '🚦' });
+  assert.equal(s.icon, '🚦');
+  assert.equal(W.newMobileScreen({ id: 'm', name: 'M', icon: 'nope' }).icon, undefined);
+  assert.equal(W.withMeta(s, { icon: '📦' }).icon, '📦');
+  assert.equal(W.withMeta(s, { icon: '' }).icon, undefined);
+  assert.equal(W.withMeta(s, { icon: 'xx' }), s, 'refused: the screen as it was');
+  assert.equal(W.withMeta(s, { name: '  Deploys \u0007 ' }).name, 'Deploys');
+  assert.equal(W.withMeta(s, { name: '   ' }).name, 'M', 'a blank name is no rename');
+  for (const v of ['🚦', '📦', '☀️', '👍🏽', '🧑‍💻', '🏳️‍🌈', '🇵🇱', '🏴󠁧󠁢󠁳󠁣󠁴󠁿', '1️⃣', '#⃣', '', 'a', 'Ops', '🚦🚦', ' 🚦', '‍🚦', '🇵', '<b>', 7, null]) {
+    assert.equal(W.validIcon(v), screenIcon({ icon: v }), `the editor and the shell agree on ${JSON.stringify(v)}`);
+  }
+});
+
+test('a mobile copy is a new screen: the web screen\'s name, emoji and tiles in reading order; the web screen untouched', () => {
+  const web = { id: 'w1', name: 'Ops desk', icon: '🧰', mode: 'tiled', tiles: [
+    { path: 'apps/notes', x: 0, y: 0, w: 576, h: 384 }, { path: 'apps/deploys', x: 576, y: 0, w: 576, h: 384 }, { path: 'apps/counter', x: 0, y: 384, w: 576, h: 384 }],
+  arrange: { tiling: { a: { leaf: 'apps/counter' }, b: { a: { leaf: 'apps/notes' }, b: { leaf: 'apps/deploys' }, dir: 'v', r: 0.5 }, dir: 'h', r: 0.5 } } };
+  const before = structuredClone(web);
+  const paths = readingOrder(web);
+  assert.deepEqual(paths, ['apps/counter', 'apps/notes', 'apps/deploys'], 'Tiled reads its split tree');
+  const m = W.mobileCopy(web, { id: 'mc', paths, compOf });
+  assert.deepEqual(web, before, 'kinds never convert: the web screen is as it was');
+  assert.equal(m.id, 'mc');
+  assert.equal(m.name, 'Ops desk');
+  assert.equal(m.icon, '🧰');
+  assert.equal(m.mode, 'mobile');
+  assert.equal(m.parked, true);
+  assert.deepEqual(W.cardsOf(m, compOf).map((c) => [c.path, c.span, c.rows]), [['apps/counter', 2, 3], ['apps/notes', 2, 2], ['apps/deploys', 4, 3]]);
+  assert.deepEqual(W.writerProblems(W.putMobile({ screens: [web], active: 'w1' }, m, home)), []);
+  assert.deepEqual(W.mobileCopy(web, { id: 'x', paths: ['a', 'a', '', null, 'b'] }).tiles.map((t) => t.path), ['a', 'b'], 'a path once');
+});
+
+test('reading order follows the screen\'s mode', () => {
+  const t = (path, x, y, extra = {}) => ({ path, x, y, w: 576, h: 384, ...extra });
+  const tiles = [t('c', 0, 384), t('b', 576, 0), t('a', 0, 0), t('f', 0, 0, { float: { x: 1, y: 1, w: 1, h: 1 } })];
+  assert.deepEqual(readingOrder({ tiles }), ['a', 'b', 'c', 'f'], 'Canvas: top to bottom, left to right, floats last');
+  assert.deepEqual(readingOrder({ mode: 'fixed', tiles: [t('a', 0, 0, { fixed: { x: 0, y: 480, w: 576, h: 384 } }), t('b', 576, 0, { fixed: { x: 0, y: 0, w: 576, h: 384 } })] }), ['b', 'a'],
+    'Fixed width: the places in its 48 columns');
+  assert.deepEqual(readingOrder({ mode: 'doc', tiles: [t('a', 0, 0, { doc: { row: 1, col: 0, cols: 1 } }), t('b', 0, 0, { doc: { row: 0, col: 0, cols: 1 } })] }), ['b', 'a'],
+    'Document: its rows');
+  assert.deepEqual(readingOrder({ tiles: [t('a', 0, 0), t('a', 9, 9)] }), ['a']);
+  assert.deepEqual(readingOrder(null), []);
+});
+
+test('putMobile and dropMobile keep the rest of the layout as another writer left it', () => {
+  const l = { screens: [home()], active: 'h1', side: { width: 300, folders: [{ id: 'f', items: ['#mobile:mA', 'x'] }] }, tabOrder: ['h1'], recent: ['x'], hiddenOrg: { o: true }, drafts: { org: {}, folders: {} } };
+  const a = W.putMobile(l, W.newMobileScreen({ id: 'mA', name: 'A' }), home);
+  assert.deepEqual({ ...a, screens: undefined }, { ...l, screens: undefined });
+  const b = W.putMobile(a, { ...W.mobileOf(a)[0], name: 'A2' }, home);
+  assert.deepEqual(b.screens.map((s) => s.name), ['Home', 'A2'], 'replaced in place');
+  const c = W.dropMobile(b, 'mA');
+  assert.deepEqual(c.screens.map((s) => s.id), ['h1']);
+  assert.deepEqual(c.side.folders[0].items, ['x'], 'its #mobile: item goes with it');
+  assert.equal(c.side.width, 300);
+  assert.deepEqual(W.putMobile({ screens: [], active: 'gone' }, W.newMobileScreen({ id: 'm', name: 'M' }), home).active, 'h1');
+  const h = W.homeScreen('hh', { tiles: [{ path: 'apps/a', x: 0, y: 0, w: 1, h: 1 }, { path: 'apps/secret' }], mode: 'tiled', arrange: { tiling: { leaf: 'apps/a' } } }, new Set(['apps/a']));
+  assert.deepEqual(h, { id: 'hh', name: 'Home', tiles: [{ path: 'apps/a', x: 0, y: 0, w: 1, h: 1 }], mode: 'tiled', arrange: { tiling: { leaf: 'apps/a' } } },
+    'Home seeds from the workspace default: the tiles this person may read, its mode and arrange');
+  assert.deepEqual(W.homeScreen('hh', null), { id: 'hh', name: 'Home', tiles: [] });
+});

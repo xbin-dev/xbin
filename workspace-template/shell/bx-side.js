@@ -24,12 +24,16 @@ import { sideCss, statusCss, prbCss, partCss } from './shell-css.js';
 import { flaggedIn, promptWords } from './prompts.js';
 import { titleOf, iconOf, nameOf } from '/vendor/tile-meta.js';
 import { hasIcon } from '/vendor/bx-icons.js';
+import { screenIcon } from './modes.js';
 
 // The tree's row icons — drawn glyphs (/vendor/bx-icons.js), never emoji or
 // font glyphs, so they look the same everywhere: a tile is an app (a
 // window), a screen a grid of cards.
 const APP_ICON = html`<bx-icon name="window"></bx-icon>`;
 const SCREEN_ICON = html`<bx-icon name="grid"></bx-icon>`;
+// a screen's own emoji (D348) where it has one, else the glyph
+const iconOf_ = (sc, glyph = SCREEN_ICON) => (screenIcon(sc) ? html`<span class="emo">${screenIcon(sc)}</span>` : glyph);
+const PHONE_ICON = html`<bx-icon name="device"></bx-icon>`;
 const caret = (open) => html`<bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon>`;
 
 export class BxSide extends LitElement {
@@ -411,7 +415,7 @@ export class BxSide extends LitElement {
            @dragstart=${(e) => { e.dataTransfer.setData('application/bx-screen', id);
              e.dataTransfer.setData('application/bx-orgscreen', id); e.dataTransfer.effectAllowed = 'move'; e.stopPropagation(); }}
            @click=${() => this._a.openOrgScreen?.(id)}>
-        <span class="sic">${SCREEN_ICON}</span>
+        <span class="sic">${iconOf_(s)}</span>
         <span class="sname">${s.name}</span>
         ${dirty ? html`<bx-icon class="dirty" name="pencil" label="unsaved draft"></bx-icon>` : nothing}
         ${folderId ? html`<span class="ob">${s.org}</span>` : nothing}
@@ -429,11 +433,48 @@ export class BxSide extends LitElement {
       <div class="item screen ${this._s.active === id ? 'on' : ''}" style="padding-left:${12 + depth * 12}px"
            title=${`screen "${s.name}" — click to open${s.parked ? ' (parked)' : ''}`}
            @click=${() => this._a.openScreen?.(id)}>
-        <span class="sic">${SCREEN_ICON}</span>
+        <span class="sic">${iconOf_(s)}</span>
         <span class="sname">${s.name}</span>
         ${s.parked ? html`<span class="pk">parked</span>` : nothing}
         <button class="xt" title="remove from tree" aria-label="remove from the tree" @click=${(e) => { e.stopPropagation(); this._a.removeScreenFromTree?.(id); }}><bx-icon name="xmark"></bx-icon></button>
       </div>`;
+  }
+
+  // The xbin app's mobile screens (D348): a group of their own at the top —
+  // the person's, then their organisations' — each with its emoji (else the
+  // phone glyph); a click opens it in the editor in place of the canvas, +
+  // makes a new one. Folded with side.mobileFolded (a person's, kept by
+  // every shell). Never a tab, never in a folder here: the app files its
+  // screens as #mobile:<id>, which this tree leaves where they are.
+  _mobileGroup() {
+    const m = this._s.mobile;
+    if (!m) return nothing;
+    const rows = [...m.mine.map((sc) => [sc, '']), ...m.org.map((sc) => [sc, sc.org])].filter(([sc]) => this._sideMatch(sc.name));
+    if (this._q.trim() && !rows.length) return nothing;
+    const folded = !!this._s.side?.mobileFolded && !this._q.trim();
+    const n = m.mine.length + m.org.length;
+    return html`
+      <div class="group owner mobile" role="button" tabindex="0" aria-expanded=${folded ? 'false' : 'true'}
+           title="the xbin app's screens: what your phone shows, built here — click to fold"
+           @click=${() => this._a.saveSide?.({ mobileFolded: !folded })}
+           @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._a.saveSide?.({ mobileFolded: !folded }); } }}>
+        <span class="tri">${caret(!folded)}</span><span class="gl">mobile screens</span>
+        <span class="n">${n}</span>
+        <button class="pen new" title="new mobile screen" aria-label="new mobile screen"
+          @click=${(e) => { e.stopPropagation(); this._a.newMobile?.(); }} @keydown=${(e) => e.stopPropagation()}><bx-icon name="plus"></bx-icon></button>
+      </div>
+      ${folded ? nothing : rows.map(([sc, org]) => html`
+        <div class="item screen mobile ${m.open === sc.id ? 'on' : ''}" data-mobile=${sc.id} role="button" tabindex="0" style="padding-left:24px"
+             title=${`mobile screen "${sc.name}"${org ? ` (${org})` : ''}: click to edit it`}
+             @click=${() => this._a.openMobile?.(sc.id)}
+             @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._a.openMobile?.(sc.id); } }}>
+          <span class="sic">${iconOf_(sc, PHONE_ICON)}</span>
+          <span class="sname">${sc.name}</span>
+          ${m.dirty?.has(sc.id) ? html`<bx-icon class="dirty" name="pencil" label="unsaved draft"></bx-icon>` : nothing}
+          ${org ? html`<span class="ob">${org}</span>` : nothing}
+        </div>`)}
+      ${!folded && !n ? html`<div class="item screen mobile none" style="padding-left:24px" @click=${() => this._a.newMobile?.()}>
+          <span class="sic">${PHONE_ICON}</span><span class="sname">None yet: make one</span></div>` : nothing}`;
   }
 
   render() {
@@ -470,6 +511,7 @@ export class BxSide extends LitElement {
           </select>
         </div>` : nothing}
         <div class="side-scroll">
+          ${this._mobileGroup()}
           ${this._childFolders(null, top).map((f) => this._folderTemplate(f, 0, top))}
           ${this._sectionsTemplate()}
           ${s.hiddenCount ? html`<button class="hidtoggle"

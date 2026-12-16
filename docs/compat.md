@@ -227,6 +227,41 @@ between them only grows:
   `xbin.TileChanged` returns the 404 as an error (call it best-effort).
   Nothing is written that a downgrade must undo.
 
+**The web editor (D348, its P4).** Every write it makes keeps the rules
+above — each one a check over its output, beside the frozen v0.3.79 shell,
+in `hack/mobile-screens.test.mjs`:
+
+- **Old shells** see nothing new: an edited mobile screen stays parked,
+  per-screen, with its tiles' canvas places rewritten two to a row in card
+  order (so the current app lists its cards in that order); `/xbin/mobile`,
+  xbind's page, is the editor for a shell without the sidebar's Mobile
+  screens group, and loads nothing of the shell. An org mobile screen's
+  draft lives in a prefs key of its own, `mobileDrafts`, which no shell
+  before it reads — never in the layout's `drafts.org`, which a shell would
+  fork into a web screen. A screen's emoji on a web screen is a per-screen
+  field (`icon`), kept by an old shell and shown nowhere there.
+- **The scaffold's new files are siblings** (rule 4): `shell/shell-mobile.js`
+  and `shell/mobile-order.js`, imported relatively by `bx-shell.js`,
+  `bx-side.js` and `shell-tabs.js`, which keep their names and exports.
+  The editor is xbind's (`/vendor/bx-mobile-screen.js` and what it loads),
+  imported when a mobile screen is first opened. The shell's group fold
+  state is `side.mobileFolded`, inside `side`, which every shell keeps.
+- **A current shell on an older xbind** (a downgrade) finds no
+  `/vendor/bx-mobile-screen.js`: the group still lists the mobile screens
+  (they are in the layout), and opening one says the editor needs a newer
+  xbind; nothing is written.
+- **Additive wire.** New: the page `GET /xbin/mobile` (rule 2); the modules
+  under `/vendor/` (rule 3); the preview's `&card=` and `&width=`, which an
+  older runtime document ignores; the prefs key `mobileDrafts`; one browser
+  key, `localStorage['xbin-mobile-width']` (the editor's Phone or iPad). A
+  menu whose first line is a find box (`<bx-menu>`, the editor's Add tiles)
+  opens with the keys in it, as its flyouts always did.
+- **Origins mode:** a browser opening a tile's runtime document
+  (`/c/<tile>/?native=1`, a preview) on the workspace origin is now sent to
+  the tile's own origin, as its `index.html` always was — before, it was
+  served on the workspace origin, where its modules couldn't load. The
+  app and `bx` (a header credential) are served in place, as before.
+
 ## The app tunnel and device limits (D204)
 
 - **Additive.** Nothing changes for an app or a shell until an admin turns

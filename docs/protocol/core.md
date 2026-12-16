@@ -305,6 +305,13 @@ GET  /c/<component-path>/?native=1
                                  fatal). Auth, CSP sandbox, headers and the
                                  frame-token rule as the tile's index.html
                                  (another tile fetching it gets no token);
+                                 under --tile-assets=origins a browser
+                                 navigating to it on the workspace origin
+                                 (a frame: the mobile screen editor's live
+                                 cards, D348) is sent on to the tile's own
+                                 origin with its query, as index.html is,
+                                 while a client with a header credential
+                                 (the app, bx) is served in place;
                                  404 with the reason
                                  when the tile has no native entry (trusted
                                  chrome never has one); 410 with the reason
@@ -619,6 +626,25 @@ GET  /xbin/settings               the settings page (D341,
                                  window; a shell's own sections live in
                                  the shell. Headers, sign-in and /vendor/
                                  as /xbin/partitions
+GET  /xbin/mobile                 the mobile screens page (D348,
+                                 docs/elements.md §The mobile screen
+                                 editor): xbind's own static page —
+                                 web/mobile.html as shipped, no
+                                 transform — the person's mobile screens
+                                 (the xbin app's) and their orgs', and
+                                 the editor of one: its cards live in
+                                 sandboxed frames of each tile's native
+                                 runtime document (&preview=1&card=),
+                                 writing the layout pref and /screens/org
+                                 with the signed-in person's session
+                                 (workspace.md §Mobile screens);
+                                 #<screen> shows one and follows the one
+                                 shown. The surface for a shell without
+                                 mobile screens, and for the app's "Edit
+                                 on the web". Headers and sign-in as
+                                 /xbin/partitions, its CSP as
+                                 /xbin/agent's (it frames tile
+                                 documents); /vendor/mobile.html is 404
 ANY  /api/<component-path>/<p>   → component backend (see below)
 ANY  /api/xbin/<p>              → xbind's own API (protocol.md §xbind API)
 ANY  /api/~<ticket>/<p>         → a path ticket's prefix of one tile's API
