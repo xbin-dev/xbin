@@ -21,8 +21,10 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // acpMCPServer is one entry of ACP's mcpServers: a stdio server {name,
@@ -331,6 +333,52 @@ func mcpSessionName(name string) error {
 }
 
 // --- reaching them ------------------------------------------------------------------------
+
+// mcpStdioWaitMax bounds a session stdio server's call that asks to wait:
+// xbind's `xbin` tools wait up to 10 minutes (their wait_seconds) for a
+// build, a deploy, a log line — and a minute's margin.
+var mcpStdioWaitMax = 11 * time.Minute
+
+const mcpStdioWaitMargin = time.Minute
+
+// toolTimeoutFor is one tool call's timeout (0: none): the configured tool
+// timeout, or — for a tool of a session's stdio server (tile mode) whose
+// arguments ask it to wait (wait_seconds) — that wait and a minute, up to
+// mcpStdioWaitMax, when that is longer. The engine applies it (runOneTool);
+// a call stopped by it, or by its turn, tells the server
+// (notifications/cancelled).
+func (ag *Agent) toolTimeoutFor(ctx context.Context, run *Run, cfg Config, name string, args map[string]any) time.Duration {
+	base := time.Duration(max(cfg.ToolTimeout, 0)) * time.Second
+	wait := mcpWaitSeconds(args["wait_seconds"])
+	if base == 0 || wait <= 0 || run == nil || !tileMode() || !strings.HasPrefix(name, "mcp:") {
+		return base
+	}
+	server := mcpServerOf(name)
+	for _, s := range ag.mcpServersIn(withMCPConversation(ctx, rootOf(run)), cfg) {
+		if s.Name == server {
+			if s.stdio == nil {
+				return base
+			}
+			return max(base, min(time.Duration(wait*float64(time.Second))+mcpStdioWaitMargin, mcpStdioWaitMax))
+		}
+	}
+	return base
+}
+
+// mcpWaitSeconds reads a wait_seconds argument: a number, or a numeral.
+func mcpWaitSeconds(v any) float64 {
+	switch n := v.(type) {
+	case float64:
+		return n
+	case json.Number:
+		f, _ := n.Float64()
+		return f
+	case string:
+		f, _ := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		return f
+	}
+	return 0
+}
 
 type mcpConvKey struct{}
 

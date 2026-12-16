@@ -1985,7 +1985,9 @@ TMPDIR`, the `XDG_*` directories, `IN_SANDBOX IS_SANDBOX`, the proxy
 variables, `SSL_CERT_FILE SSL_CERT_DIR`) and nothing else: the session's
 credentials stay here, and a server that needs one is given it by name. It
 starts at the conversation's first tool discovery; calls run at once, each
-with the tool timeout, and one stopped early sends `notifications/cancelled`;
+with the tool timeout — or, when its arguments ask it to wait (`wait_seconds`,
+as xbind's `xbin` tools take: up to 10 minutes), that wait and a minute, 11
+minutes at most — and one stopped early sends `notifications/cancelled`;
 `notifications/tools/list_changed` has its tools listed again; its
 `instructions` are kept for the prompt. Its stderr goes to the log, 64 KiB a
 process. One that dies, or won't start, is started once more at its next use

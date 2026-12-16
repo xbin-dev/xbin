@@ -331,6 +331,51 @@ func TestMCPStdioCancelAndTimeout(t *testing.T) {
 	}
 }
 
+// A session stdio server's call that asks to wait (wait_seconds: xbind's
+// tools wait up to 10 minutes) gets that wait and a minute past the tool
+// timeout, 11 minutes at most; one that doesn't — and every other tool —
+// keeps the tool timeout. Through the engine's own call path.
+func TestMCPStdioWaitSecondsTimeout(t *testing.T) {
+	f := newStdioFixture(t, fakeEntry(t, "fake", "ok"), acpMCPServer{Type: "http", Name: "web", URL: "https://mcp.example/mcp"})
+	f.cfg.ToolTimeout = 1
+	ts := &turnState{run: f.run, cfg: f.cfg, root: f.root}
+	run := func(args string) string {
+		var tc toolCall
+		tc.ID, tc.Type = "c1", "function"
+		tc.Function.Name, tc.Function.Arguments = "mcp:fake:slow", args
+		return f.ag.eng.runOneTool(context.Background(), ts, tc)
+	}
+	if out := run(`{"ms":1500,"wait_seconds":5}`); out != "slept 1500" {
+		t.Fatalf("a call asked to wait 5 s, under a 1 s tool timeout: %q", out)
+	}
+	if out := run(`{"ms":1500}`); out != "error: tool timed out after 1s" {
+		t.Fatalf("a call not asked to wait: %q", out)
+	}
+	ctx := context.Background()
+	for _, c := range []struct {
+		name string
+		args map[string]any
+		want time.Duration
+	}{
+		{"mcp:fake:slow", map[string]any{"wait_seconds": 600.0}, 11 * time.Minute},
+		{"mcp:fake:slow", map[string]any{"wait_seconds": 3600.0}, 11 * time.Minute},
+		{"mcp:fake:slow", map[string]any{"wait_seconds": "30"}, 90 * time.Second},
+		{"mcp:fake:slow", map[string]any{}, time.Second},
+		{"mcp:web:slow", map[string]any{"wait_seconds": 600.0}, time.Second},   // a session's HTTP server
+		{"mcp:other:slow", map[string]any{"wait_seconds": 600.0}, time.Second}, // no such server
+		{"file_list", map[string]any{"wait_seconds": 600.0}, time.Second},
+	} {
+		if got := f.ag.toolTimeoutFor(ctx, f.run, f.cfg, c.name, c.args); got != c.want {
+			t.Errorf("%s %v: %v, want %v", c.name, c.args, got, c.want)
+		}
+	}
+	tileModeOn.Store(false)
+	defer tileModeOn.Store(true)
+	if got := f.ag.toolTimeoutFor(ctx, f.run, f.cfg, "mcp:fake:slow", map[string]any{"wait_seconds": 600.0}); got != time.Second {
+		t.Errorf("outside tile mode: %v", got)
+	}
+}
+
 // A server that dies mid-call fails that call (never retried) and is started
 // again at its next use, once; dying again, it is down for the session.
 func TestMCPStdioDiesAndRestartsOnce(t *testing.T) {
