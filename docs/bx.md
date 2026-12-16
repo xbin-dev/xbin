@@ -242,7 +242,8 @@ bx settings [ls] [--json] | set <name> on|off… | set --<name>[=true|false]…
                                        topic: terminals (base-auto-update),
                                        partitioned tiles (partition-consent,
                                        credential-reset-confirm), coding agents
-                                       (harness-auto-update, D339); set: admin
+                                       (harness-auto-update, D339;
+                                       agent-turn-hold, D344); set: admin
 bx harness [list] [--json] | check | update <id> [--no-wait] | use <id> builtin|<release> | auto on|off
                                        the coding agents' versions (D339,
                                        docs/harnesses.md): what runs — built
@@ -265,6 +266,21 @@ bx logs [-f] <component>               backend logs (tail -f style with -f);
                                        tile deployment's log; on a partitioned
                                        tile --global (the global instance's) or
                                        --user <id> (a person's shared log)
+bx build [<tile>] [--json]             build and reload a tile now, and wait
+                                       (D344): built — its generation, the time,
+                                       its first log lines — or why not: the
+                                       phase (build | start) and the compiler's
+                                       or the start's words; the generation
+                                       before it keeps serving. Default: this
+                                       terminal's tile. A tile a coding agent
+                                       works on stays held (its saves wait for
+                                       the turn's end; what waited is built).
+                                       Exit 1 when the build failed, 3 refused,
+                                       6 an xbind without it. Who may: who may
+                                       reload it now (terminal level, the tile's
+                                       own terminal and agent sessions;
+                                       docs/protocol/runtime.md §Build now and
+                                       the turn hold)
 bx live-reload [<tile>] [--json]       where saves go: live reload's target or
                                        paused (by whom, when), what each
                                        deployment runs (docs/tile-deployments.md)

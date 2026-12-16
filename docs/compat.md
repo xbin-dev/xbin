@@ -933,6 +933,47 @@ LLM connector only.
   the first row it is offered opens it where it can run, as the server's
   default does.
 
+## Held while an agent works
+
+D344. While a coding agent works on a tile — from the moment it takes a
+prompt until its turn ends, it stops to ask its person, or its session
+ends — the tile's frames reload and its backend rebuilds **once, at the end
+of the turn**, instead of on each save; nothing happens at a turn's end that
+saved nothing. A person's own saves while an agent works on the tile wait
+too: the tile window's status bar says *Reload held* with the number of
+changed files and offers **Reload now**, one click. Nothing else changes:
+
+- **Every save is still seen.** The rescan, grants and manifest handling,
+  `deps` and go.work run on each save as before; only the frames' `reload`
+  and the rebuild wait, and when they come they are today's events
+  (`reload`, `build-start`, `build-ok`/`build-error`, or `deployments` op
+  `reload`/`build` for a non-primary live reload target), once. A tile
+  nobody's agent works on, a tile whose live reload a person paused, and
+  every save of a workspace with no coding-agent sessions behave byte for
+  byte as before.
+- **An agent's own calls see its new code.** A session that holds its tile
+  and calls that tile with its own token (`/api/<tile>/…`) gets what it
+  saved built first; the answer gains `X-XBin-Build` (and, after a failed
+  build, `X-XBin-Build-Error`) — new response headers, absent on every
+  other answer. A failed build serves the generation before it, as a failed
+  save always did.
+- **Additive wire.** New routes `GET`/`POST /api/xbin/tile-build` (the
+  tile's hold; build now, with a structured result), a new event type
+  (`hold`), a new optional field `hold` on `/tile-status` (absent while the
+  tile isn't held), a new workspace setting `agentTurnHold` in `GET
+  /workspace-settings` and its event (old consoles and `bx settings` list
+  the settings they know), and `bx build` (rule 6). Old clients that ignore
+  the event still get the `reload` at the turn's end.
+- **The setting.** `agentTurnHold` (on by default; `bx settings set
+  agent-turn-hold off`, or the settings window's Workspace → Coding agents)
+  restores the old behaviour: every save reloads and rebuilds at once,
+  while an agent works too, and what was held is built at once. Unreadable,
+  it reads off. An xbind before D344 keeps the key in the settings file and
+  never reads it.
+- **Nothing to migrate or clean up.** The hold lives in memory beside the
+  save router: no file, no record, no checkpoint; a restart ends the
+  sessions and the holds with them. A downgrade loses nothing.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

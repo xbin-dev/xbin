@@ -371,6 +371,9 @@ func (l *llmSession) errOnly(what string) error {
 // sign-in or the connector can't serve it (403: the rule stands, the
 // session doesn't open). The int is the refusal's HTTP status.
 func (m *Manager) llmGate(o *openOpts, rel string, prov agent.Provider, choice string, options map[string]string) (int, error) {
+	if code, err := m.connectorOnlyGate(*o, rel, prov, choice); err != nil { // xbin Agent: the connector serves it, or it doesn't start (agentprog.go)
+		return code, err
+	}
 	switch choice {
 	case "", sdkacp.UseOwn, sdkacp.UseConnector:
 	default:
@@ -425,6 +428,9 @@ func (m *Manager) llmGate(o *openOpts, rel string, prov agent.Provider, choice s
 // the connector may serve and can't have it: it doesn't start (the caller
 // revokes the token).
 func (m *Manager) llmArm(o *openOpts, rel string, prov *agent.Provider, revokeTok func()) (func(), error) {
+	if prov != nil {
+		o.program = m.agentProgram(*prov) // xbin Agent's program, bound beside bx (agentprog.go)
+	}
 	if rel == "" || o.purpose != "" {
 		return revokeTok, nil
 	}

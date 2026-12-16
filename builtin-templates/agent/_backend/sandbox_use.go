@@ -12,6 +12,7 @@ import (
 // sbxUse is a sandbox a conversation's tool may work in, right now.
 type sbxUse struct {
 	Conn    *sbxConn       // its manager, called for the person who bound it (Sbx-User)
+	Env     toolEnv        // where the file and command tools run: nil = Conn; this machine in tile mode (toolenv.go, D342)
 	ID      string         // the sandbox's id at the manager
 	Binding SandboxBinding // as the conversation stores it
 	Box     *sbxSandbox    // the sandbox as the manager just described it
@@ -47,7 +48,13 @@ type sbxUse struct {
 // config (a subagent's is its own copy; the calling run is the context's
 // sbxCall). Errors are *sbxError, in words a model can act on (and a
 // refusal for programs).
+//
+// In tile mode (D342) there is no binding and no manager: the tools work on
+// the machine the process runs on, inside the tile's sandbox — localUse.
 func (ag *Agent) sandboxUse(ctx context.Context, root int64, cfg Config, ref string) (*sbxUse, error) {
+	if tileMode() {
+		return localUse(ctx)
+	}
 	var b SandboxBinding
 	switch {
 	case ref == "" && cfg.Sandbox == nil:

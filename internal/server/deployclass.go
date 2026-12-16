@@ -118,6 +118,11 @@ var routeClasses = map[string]RouteClass{
 	"GET /frame-token":        DeploymentScoped,
 	"POST /path-tickets":      DeploymentScoped,
 	"GET /sandboxes":          DeploymentScoped,
+	// a tile's hold and its build now (D344): judged as reload now
+	// (MayBuildNow), refusing instance and frame principals of every
+	// deployment; it builds what live reload follows
+	"GET /tile-build":  DeploymentScoped,
+	"POST /tile-build": DeploymentScoped,
 	// a session's target (11-contract §7.4): the handler applies its gates
 	"POST /term/sessions":              DeploymentScoped,
 	"POST /term/sessions/{id}/restart": DeploymentScoped,

@@ -5,7 +5,9 @@
  * in their own session (docs/protocol/harnesses.md).
  *
  * One first row — auto-update (its switch, what it does, what xbin sends
- * while it is off), Check now, when the last check was — then one table, a
+ * while it is off), Check now, when the last check was — and one for the
+ * turn hold (D344: agentTurnHold, saves wait for a coding agent's turn to
+ * end; shown by an xbind that has it) — then one table, a
  * row a coding agent: Shown (the workspace's bound, GET/PUT /agents/policy
  * `harnesses`), the coding agent, In use (the CLI's version, "Built in" or
  * "Updated <date>"), Latest, and its state as one element (Update, Up to
@@ -50,6 +52,7 @@ export class BxHarnessAdmin extends LitElement {
     _v: { state: true },           // GET /agent/harnesses (null: loading)
     _err: { state: true },         // why it can't be read: {status, text}
     _pol: { state: true },         // GET /agents/policy
+    _ws: { state: true },          // GET /workspace-settings (agentTurnHold, D344)
     _open: { state: true },        // the ids opened
     _msg: { state: true },         // {id?, tone, text}: what an action came to
     _act: { state: true },         // the action on its way: 'auto' | 'check' | 'update:<id>' | 'use:<id>' | 'shown:<id>'
@@ -60,7 +63,7 @@ export class BxHarnessAdmin extends LitElement {
   constructor() {
     super();
     this.fetcher = null; this.events = null; this.poll = 0; this.settings = null;
-    this._v = null; this._err = null; this._pol = null; this._open = new Set(); this._msg = null; this._act = '';
+    this._v = null; this._err = null; this._pol = null; this._ws = null; this._open = new Set(); this._msg = null; this._act = '';
     this._run = 0;
   }
 
@@ -98,9 +101,11 @@ export class BxHarnessAdmin extends LitElement {
   async _load(policy = true) {
     const run = ++this._run;
     try {
-      const [r, p] = await Promise.all([this._f('/agent/harnesses'), policy || !this._pol ? this._f('/agents/policy').catch(() => null) : null]);
+      const [r, p, ws] = await Promise.all([this._f('/agent/harnesses'), policy || !this._pol ? this._f('/agents/policy').catch(() => null) : null,
+        this._f('/workspace-settings').catch(() => null)]);
       if (run !== this._run) return;
       if (p && p.ok) this._pol = await p.json().catch(() => this._pol);
+      if (ws && ws.ok) this._ws = await ws.json().catch(() => this._ws);
       if (!r.ok) {
         const b = await r.json().catch(() => ({}));
         this._err = { status: r.status, text: b.error || `GET /api/xbin/agent/harnesses answered ${r.status}` };
@@ -151,6 +156,11 @@ export class BxHarnessAdmin extends LitElement {
     this._do('auto', () => this._f('/workspace-settings', json({ harnessAutoUpdate: on }, 'PUT')));
   }
 
+  _turnHold(e) {
+    const on = e.target.checked;
+    this._do('hold', () => this._f('/workspace-settings', json({ agentTurnHold: on }, 'PUT')));
+  }
+
   _check() { this._do('check', () => this._f('/agent/harnesses/check', { method: 'POST' })); }
 
   _update(h) {
@@ -196,6 +206,16 @@ export class BxHarnessAdmin extends LitElement {
         <label class="bxs-switch"><input type="checkbox" role="switch" data-auto .checked=${!!v.autoUpdate} ?disabled=${this._act === 'auto'} @change=${(e) => this._auto(e)}><span class="bxs-track"></span>${AUTO.label}</label>
         <button data-check ?disabled=${checking || !!this._act} @click=${() => this._check()}>${checking ? AUTO.checking : AUTO.check}</button>
         <span class="bxs-note bxs-num" data-checked title=${full(v.checkedAt) || nothing}>${checkedWords(v)}</span></div></div>`;
+  }
+
+  // the turn hold (D344): an xbind before it says nothing of it, and gets no row
+  _hold() {
+    const w = this._ws;
+    if (!w || typeof w.agentTurnHold !== 'boolean') return nothing;
+    return html`<div class="bxs-row" data-setting="agent-turn-hold">
+      <div class="bxs-label"><span class="bxs-name" id="ha-hold">Builds while an agent works</span><span class="bxs-about">Hold: while a coding agent works on a tile, its saves and people's wait for the end of its turn, and the tile then reloads and rebuilds once; the tile window offers Reload now. Off: every save reloads and rebuilds at once.</span></div>
+      <div class="bxs-ctl" role="group" aria-labelledby="ha-hold">
+        <label class="bxs-switch"><input type="checkbox" role="switch" data-turn-hold .checked=${w.agentTurnHold} ?disabled=${this._act === 'hold'} @change=${(e) => this._turnHold(e)}><span class="bxs-track"></span>Hold until the turn ends</label></div></div>`;
   }
 
   _state(h, v) {
@@ -290,7 +310,7 @@ export class BxHarnessAdmin extends LitElement {
     }
     const v = this._v;
     if (!v) return html`<div class="bxs-rows"><div class="bxs-block muted" role="status">Reading the coding agents' versions…</div></div>`;
-    return html`<div class="bxs-rows">${this._first(v)}${this._table(v)}</div>`;
+    return html`<div class="bxs-rows">${this._first(v)}${this._hold()}${this._table(v)}</div>`;
   }
 
   // the harness's handle (hack/ui-harness): what the section shows, read from its state
@@ -298,6 +318,7 @@ export class BxHarnessAdmin extends LitElement {
     const s = this;
     return {
       get view() { return s._v; },
+      get turnHold() { return s._ws && typeof s._ws.agentTurnHold === 'boolean' ? s._ws.agentTurnHold : null; }, // the D344 row's switch; null: no row
       get error() { return s._err; },
       get message() { return s._msg; },
       rows: () => (s._v ? (s._v.harnesses || []).map((h) => ({ id: h.id, shown: !!h.shown, state: stateOf(h, s._v), inUse: inUse(h), latest: latestOf(h), notes: notesOf(h, s._v) })) : []),

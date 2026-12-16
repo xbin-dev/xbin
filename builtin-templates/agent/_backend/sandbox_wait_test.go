@@ -5,6 +5,8 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -12,22 +14,35 @@ import (
 
 // The command reaches its shell through the environment, so a pkill -f in
 // it can't match the job's own shell; its exec is labelled with the job.
-func TestPkillDoesNotKillItsOwnJob(t *testing.T) {
+func TestPkillDoesNotKillItsOwnJob(t *testing.T) { forSides(t, testPkillDoesNotKillItsOwnJob) }
+
+func testPkillDoesNotKillItsOwnJob(t *testing.T, side string) {
 	ag := newTestAgent(t, newTestDB(t))
-	m := bindSbx(t, "apps/cs")["apps/cs"]
-	r, cfg, box := sbxRun(t, ag, "self", "none")
+	r, cfg, box := sideRun(t, ag, side, "self", "none")
+	// (the pkill runs on this machine, under the fake manager too: a marker no
+	// other process's command line can hold — not even the shell that started
+	// this test)
+	marker := fmt.Sprintf("marker-%x-%d", time.Now().UnixNano(), os.Getpid())
 	out := mustTool(t, ag, r, cfg, "c1", "bash", map[string]any{
-		"command": "echo before; pkill -f marker-q7z; echo after marker-q7z", "force": true})
-	if !strings.Contains(out, "before\nafter marker-q7z\n[exit 0 · ") {
+		"command": "m=" + marker + "; echo before; pkill -f $m; echo after $m", "force": true})
+	if !strings.Contains(out, "before\nafter "+marker+"\n[exit 0 · ") {
 		t.Fatalf("the job killed itself: %q", out)
 	}
-	conn, _ := sbxDial("apps/cs", "")
+	var conn toolEnv
+	if side == "manager" {
+		conn, _ = sbxDial("apps/cs", "")
+	} else {
+		conn, _ = localEnvNow()
+	}
 	execs, _ := conn.ExecList(context.Background(), box.ID)
-	if len(execs) != 1 || execs[0].Cmd != jobShellCmd || !strings.HasPrefix(execs[0].Label, "agent · job 1 · echo before; pkill") {
+	if len(execs) != 1 || execs[0].Cmd != jobShellCmd || !strings.HasPrefix(execs[0].Label, "agent · job 1 · m="+marker+"; echo before; pkill") {
 		t.Fatalf("the exec: %+v", execs[0])
 	}
-	for _, c := range m.Calls() {
-		if c.Method == "POST" && strings.HasSuffix(c.Path, "/execs") && (!strings.Contains(c.Body, `"AGENT_JOB_CMD":"echo before`) || !strings.Contains(c.Body, `"PYTHONUNBUFFERED":"1"`)) {
+	if side == "local" {
+		return // (its environment: TestLocalToolsInTileMode)
+	}
+	for _, c := range testManagers[0].Calls() {
+		if c.Method == "POST" && strings.HasSuffix(c.Path, "/execs") && (!strings.Contains(c.Body, `"AGENT_JOB_CMD":"m=`+marker+`; echo before`) || !strings.Contains(c.Body, `"PYTHONUNBUFFERED":"1"`)) {
 			t.Fatalf("the start: %s", c.Body)
 		}
 	}
@@ -46,9 +61,14 @@ func TestKillByNameGuard(t *testing.T) {
 			t.Errorf("killsByName(%q) = %v", cmd, got)
 		}
 	}
-	ag := newTestAgent(t, newTestDB(t))
-	bindSbx(t, "apps/cs")
-	r, cfg, _ := sbxRun(t, ag, "guard", "none")
+	forSides(t, func(t *testing.T, side string) {
+		ag := newTestAgent(t, newTestDB(t))
+		r, cfg, _ := sideRun(t, ag, side, "guard", "none")
+		testKillByNameGuard(t, ag, r, cfg)
+	})
+}
+
+func testKillByNameGuard(t *testing.T, ag *Agent, r *Run, cfg Config) {
 	mustTool(t, ag, r, cfg, "c1", "bash", map[string]any{"command": "sleep 30 # the server", "background": true})
 	out := mustTool(t, ag, r, cfg, "c2", "bash", map[string]any{"command": "pkill -f 'the server'"})
 	if !strings.HasPrefix(out, "not run: stop jobs with bash_kill") || !strings.Contains(out, "force:true") ||
@@ -64,11 +84,12 @@ func TestKillByNameGuard(t *testing.T) {
 
 // bash_kill says how the job ended and shows what it wrote last; the signal
 // is kept, and jobs and bash_output say it later.
-func TestBashKillReportsTheTail(t *testing.T) {
+func TestBashKillReportsTheTail(t *testing.T) { forSides(t, testBashKillReportsTheTail) }
+
+func testBashKillReportsTheTail(t *testing.T, side string) {
 	ag := newTestAgent(t, newTestDB(t))
-	bindSbx(t, "apps/cs")
 	shortGrace(t)
-	r, cfg, _ := sbxRun(t, ag, "tail", "none")
+	r, cfg, _ := sideRun(t, ag, side, "tail", "none")
 	mustTool(t, ag, r, cfg, "c1", "bash", map[string]any{"command": "for i in $(seq 1 2000); do echo line $i; done; echo last words; sleep 30", "background": true})
 	waitFor(t, "its output", func() bool {
 		out := mustTool(t, ag, r, cfg, "p", "bash_output", map[string]any{"job": 1, "offset": 0})
@@ -104,11 +125,12 @@ func TestBashKillReportsTheTail(t *testing.T) {
 }
 
 // jobs lists the running and the ended, newest first.
-func TestJobsTool(t *testing.T) {
+func TestJobsTool(t *testing.T) { forSides(t, testJobsTool) }
+
+func testJobsTool(t *testing.T, side string) {
 	ag := newTestAgent(t, newTestDB(t))
-	bindSbx(t, "apps/cs")
 	shortGrace(t)
-	r, cfg, _ := sbxRun(t, ag, "jobs", "none")
+	r, cfg, _ := sideRun(t, ag, side, "jobs", "none")
 	if out := mustTool(t, ag, r, cfg, "c0", "jobs", nil); !strings.HasPrefix(out, "no jobs yet") {
 		t.Fatalf("none: %q", out)
 	}
@@ -127,11 +149,12 @@ func TestJobsTool(t *testing.T) {
 
 // A wait cut short by the tool call's time limit says so; the default wait
 // doesn't.
-func TestClippedWaitsAreStated(t *testing.T) {
+func TestClippedWaitsAreStated(t *testing.T) { forSides(t, testClippedWaitsAreStated) }
+
+func testClippedWaitsAreStated(t *testing.T, side string) {
 	ag := newTestAgent(t, newTestDB(t))
-	bindSbx(t, "apps/cs")
 	shortGrace(t)
-	r, cfg, _ := sbxRun(t, ag, "clip", "none")
+	r, cfg, _ := sideRun(t, ag, side, "clip", "none")
 	short := cfg
 	short.ToolTimeout = 4 // minus the 3 s margin: about a second
 	out := mustTool(t, ag, r, short, "c1", "bash", map[string]any{"command": "sleep 30", "timeout_s": 60})
@@ -157,16 +180,29 @@ func TestClippedWaitsAreStated(t *testing.T) {
 }
 
 // An interrupted bash keeps what the command wrote, and names the job.
-func TestInterruptedBashKeepsItsOutput(t *testing.T) {
+func TestInterruptedBashKeepsItsOutput(t *testing.T) { forSides(t, testInterruptedBashKeepsItsOutput) }
+
+func testInterruptedBashKeepsItsOutput(t *testing.T, side string) {
 	ag := newTestAgent(t, newTestDB(t))
 	useGlobalAgent(t, ag)
-	m := bindSbx(t, "apps/cs")["apps/cs"]
 	shortGrace(t)
-	r, _, box := sbxRun(t, ag, "partial", "none")
+	r, _, box := sideRun(t, ag, side, "partial", "none")
 	f := fakeOf(ag)
 	f.on(forRun(r.ID, lastUser("go")), callTools(tc("b1", "bash", `{"command":"echo partial-out; sleep 30"}`))).once()
 	send(t, ag, r.ID, "go")
-	waitFor(t, "the output read", func() bool { return m.count("GET", "/sbx/sandboxes/"+box.ID+"/execs/e1/output") > 1 })
+	waitFor(t, "the output read", func() bool {
+		if side == "manager" {
+			return testManagers[0].count("GET", "/sbx/sandboxes/"+box.ID+"/execs/e1/output") > 1
+		}
+		j, err := ag.db.job(r.ID, 1)
+		if err != nil || j.Exec == "" {
+			return false
+		}
+		e, _ := localEnvNow()
+		x, _ := e.lookup(j.Exec)
+		total, _, _ := x.spool.totals()
+		return total >= int64(len("partial-out\n"))
+	})
 	if w := serve(handleInterrupt, "POST", "/runs/x/interrupt", r.ID, nil, ""); w.Code != 200 {
 		t.Fatalf("interrupt: %d %s", w.Code, w.Body)
 	}
@@ -183,12 +219,13 @@ func TestInterruptedBashKeepsItsOutput(t *testing.T) {
 
 // A run yielding while its job runs wakes when the job ends — not at its
 // timer; until_job waits for one job, and one that ended returns at once.
-func TestYieldWakesWhenItsJobEnds(t *testing.T) {
+func TestYieldWakesWhenItsJobEnds(t *testing.T) { forSides(t, testYieldWakesWhenItsJobEnds) }
+
+func testYieldWakesWhenItsJobEnds(t *testing.T, side string) {
 	ag := newTestAgent(t, newTestDB(t))
 	useGlobalAgent(t, ag)
-	bindSbx(t, "apps/cs")
 	shortGrace(t)
-	r, _, _ := sbxRun(t, ag, "yield", "none")
+	r, _, _ := sideRun(t, ag, side, "yield", "none")
 	f := fakeOf(ag)
 	f.on(forRun(r.ID, lastUser("build")), callTools(tc("b1", "bash", `{"command":"sleep 0.5; echo built","background":true}`))).once()
 	f.on(forRun(r.ID, lastIs("tool", "started job 1")), callTools(tc("y1", "yield", `{"seconds":3600}`))).once()

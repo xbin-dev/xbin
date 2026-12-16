@@ -87,6 +87,7 @@ function register(P) {
   P.xbinAgent = require('./passes/xbinagent').xbinAgent; // D342: xbin Agent, the default coding agent — first and default in the providers and the launcher, a session from the launcher's default in tile mode on the connector, history and resume, its rows in Settings (You, Workspace), unavailable with why and the default falling back
   P.harnessReal = require('./passes/harnessreal').harnessReal; // D339/D340: the real store on the fixture harness (isoharness) — opening it checks, Update through installing and the release's check to Updated, the person's version, Use built-in, a version whose check fails
   P.agentIdle = require('./passes/agentidle').agentIdle; // D327: "Summarise a conversation after it has rested" in the workspace agent's Preferences — six hours by default, a pick saved and read back, an API's own value as it is; [faked] 1280 and 430, dark and light; [real] a pick through a reload to xbind and the agent's backend (HARNESS_ISOLATE=1)
+  P.turnHold = require('./passes/turnhold').turnHold; // D344: held while an agent works — the status bar's "Reload held" chip with the count of changed files while the scripted agent saves, Reload now building the tile (the chip goes, the agent works on), the chip gone after the turn; the setting's row in Workspace → Coding agents, off and back on
 }
 
 module.exports = { register };

@@ -91,6 +91,7 @@ type state struct {
 	cur       *instance
 	building  bool
 	phase     string        // while building (D196): "compile", then "starting" once spawned and waiting for health
+	failedIn  string        // the phase the last build failed in ("" after one that didn't): BuildNow's result (buildnow.go)
 	buildDone chan struct{} // closed when in-flight build settles
 	lastErr   error         // sticky build/crash error until next change
 	dirty     bool          // changed since last successful build

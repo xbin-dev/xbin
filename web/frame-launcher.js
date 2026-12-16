@@ -18,6 +18,7 @@
  * still starts it, and leads to the setting.
  */
 import { html, css, nothing } from 'lit';
+import { loadHold } from '/vendor/frame-hold.js';
 import { uid, makeStore } from '/vendor/term-sessions.js';
 import { llmHint } from '/vendor/agent-fold.js';
 import { agentPrefs } from '/vendor/agent-prefs.js';
@@ -76,6 +77,7 @@ export function loadTileState(f) {
   agentPrefs().load().then(() => { if (f.isConnected) f.requestUpdate(); }); // the launcher's "last" entry (D229)
   agentProviders().then((all) => { _catalog = all; });
   loadDeployIfShown(f); // the live reload state: the chip, the offer, the banner below
+  loadHold(f); // saves held while a coding agent works: the status bar's chip (D344)
 }
 
 // wantVM: whether a new session on this tile starts in a VM sandbox — the

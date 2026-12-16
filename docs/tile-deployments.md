@@ -895,6 +895,13 @@ reach only the live reload target — try them on `dev`, then promote.
 
 The rules for an agent working on a tile, beyond the workspace `AGENTS.md`:
 
+- **Your saves wait for your turn's end** (D344): while you work, the
+  tile reloads and rebuilds once, when your turn ends (or you stop to ask
+  your person), not on each save. Your own calls to the tile build what
+  you saved first (`X-XBin-Build` on the answer says how it went), and `bx
+  build` builds now and prints the compiler's output, a start failure and
+  the first log lines (docs/protocol/runtime.md §Build now and the turn
+  hold).
 - **Check before you test or debug:** `bx live-reload` and `bx deployment
   ls`. Saves reach the live reload target (nobody while `paused`); your
   calls reach your target (`← this terminal`, `$XBIN_DEPLOYMENT`). A fix

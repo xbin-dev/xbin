@@ -1719,7 +1719,9 @@ under `[xbin: the tool also returned N blocks that are not text …]`:
 
 The bytes never reach the model's context as base64. A result whose content
 is all text is unchanged; `structuredContent` is shown (clipped to 4 KiB)
-only when no text block is there to carry it.
+only when no text block is there to carry it. A result marked `isError` (the
+tool's own failure) reaches the model as any failed tool's does: `error: `
+and the same text.
 
 ### The task and compaction (D133)
 
@@ -1868,7 +1870,8 @@ size. `message_get {seq, offset?}` returns one message in full, 12000
 characters a page. Notes: `memory_set` (8000 characters at most),
 `memory_get`, `memory_delete`.
 
-MCP tool lists are cached per server and persisted: a list younger than 5
+MCP tool lists — every page of `tools/list` its `nextCursor` leads to, 32 at
+most — are cached per server and persisted: a list younger than 5
 minutes is used as is, an older one is used at once and refreshed in the
 background, and only a server never listed before is waited for —
 concurrently, 5 s at most each. A run is marked `running` before any of this;
@@ -1960,6 +1963,43 @@ The two never share a connection.
 | `POST /mcp/servers/{sid}/refresh` | anyone who sees it | — | `{server}`: its tools listed again now |
 | `POST /mcp/servers/{sid}/rpc` | a person's own partition (its backend, which offers the server only in conversations whose class lists it), at the global instance — **404** to anyone else, a manager's or a person's page included | `{method: "initialize" \| "tools/list" \| "tools/call", params?, session?}` | `{result, session}`; **409** `{error, signin: true}` when it waits for a sign-in |
 
+### A tile session's MCP servers (tile mode, D342)
+
+In tile mode (`XBIN_AGENT_MODE=tile`: this backend as a tile's coding agent,
+an ACP agent on its own stdio) the session's ACP client — xbind — passes MCP
+servers in `session/new` and `session/load`: stdio ones `{name, command,
+args, env: [{name, value}]}` and streamable-HTTP ones `{type: "http", name,
+url, headers: [{name, value}]}` (the old SSE transport is refused). They
+belong to that session's conversation, after the servers above, which they
+never replace (one named like one of those is left out); their tools are
+`mcp:<name>:<tool>` under the same class rules, and their results read as
+above. `session/load` gives the set again: a stdio server given unchanged
+keeps its process.
+
+A stdio server is a program this process starts — no shell; the command and
+arguments as given; in the session's directory; in a process group of its
+own that gets SIGKILL if this process dies — speaking JSON-RPC one message
+per line. Its environment is the client's `env` on top of a short list from
+this process (`HOME LOGNAME PATH SHELL TERM USER LANG LC_ALL LC_CTYPE TZ
+TMPDIR`, the `XDG_*` directories, `IN_SANDBOX IS_SANDBOX`, the proxy
+variables, `SSL_CERT_FILE SSL_CERT_DIR`) and nothing else: the session's
+credentials stay here, and a server that needs one is given it by name. It
+starts at the conversation's first tool discovery; calls run at once, each
+with the tool timeout — or, when its arguments ask it to wait (`wait_seconds`,
+as xbind's `xbin` tools take: up to 10 minutes), that wait and a minute, 11
+minutes at most — and one stopped early sends `notifications/cancelled`;
+`notifications/tools/list_changed` has its tools listed again; its
+`instructions` are kept for the prompt. Its stderr goes to the log, 64 KiB a
+process. One that dies, or won't start, is started once more at its next use
+(a call it died during is never retried); failing again it is down for the
+session and each call says why — with its exit status and last stderr. One
+that ran 5 minutes earns its restart back. The session's end stops it: stdin
+closed, then SIGTERM, then SIGKILL to its group, 2 s apart.
+
+Only in tile mode: anywhere else a stdio server would be this backend
+running a program named by data, so nothing — `config.mcp`, a route, a tool
+— can name one, and the transport refuses to start one.
+
 ### Threads, schedules and grants (D111)
 
 Four tools let a conversation's agent look at its automations and what they
@@ -2009,7 +2049,7 @@ conversation no person owns.
 
 Feature key `files` (on by default). A per-run file store held in sqlite, not on
 disk: `file_write` · `file_read` (whole file, or a line range with
-`offset`/`limit`) · `file_edit` (exact-string replace) · `file_list` ·
+`offset`/`limit`) · `file_edit` (exact-string replace, with the coding tool `edit`'s loose matches when the exact text isn't there) · `file_list` ·
 `file_info` · `file_diff` · `render_html` · `file_view` (an image — see
 Attachments). They touch only this
 run's private rows — no egress, no other component — so they are offered in
@@ -2385,7 +2425,7 @@ attached ones — built from the binding alone, so it changes on a rebind only
 | `jobs` | `{limit? (12)}` | the conversation's jobs, newest first — the running ones asked of their sandboxes first — one line each: `job 3 · running · 2m14s so far · <command> (in <cwd>)`, `job 2 · killed by TERM · ran 12s · ended 5m ago · …` |
 | `read` | `{path, offset?, limit? (2000)}` | numbered lines (`cat -n` style), within ~14 KiB, saying what it left out; a file up to 256 KiB is read whole and sliced, a larger one ranged with `sed -n`; a binary file (a NUL or non-UTF-8 near its start) gets a hint instead. A symlink is followed to its file (a relative target against the link's directory; at most 40 links) |
 | `write` | `{path, content}` | replaces the file atomically (the contract's `PUT …/files/content`), creating missing directories. It replaces what is at `path`: a symlink there becomes the file (write the target to write through it) |
-| `edit` | `{path, old_string, new_string, replace_all?}` | `file_edit`'s exact-string replacement (the same rules, one shared implementation) on a sandbox file of up to 4 MiB, written back with `ifMatch` = the etag it read; a `precondition` refusal (the file changed meanwhile) is retried once from a fresh read. A symlink is followed as `read` follows it: the target is edited, the link stays. The result shows the changed lines, numbered |
+| `edit` | `{path, old_string, new_string, replace_all?}` | `file_edit`'s replacement (the same rules, one shared implementation) on a sandbox file of up to 4 MiB, written back with `ifMatch` = the etag it read; a `precondition` refusal (the file changed meanwhile) is retried once from a fresh read. A symlink is followed as `read` follows it: the target is edited, the link stays. The result shows the changed lines, numbered. `old_string` must appear exactly once (or every occurrence is replaced with `replace_all`). Exact text first; only when that finds nothing (D342), in order: the file's CRLF line endings read as LF, typographic quotes, dashes and spaces read as plain ones, trailing whitespace ignored line by line — each a range of the file as it is, the new text given the region's line endings (CRLF stays CRLF) and put in as written; a loose match must be unique too, and the answer says how it matched (`1 replacement, matched with trailing whitespace ignored`). A miss says the edit looks already applied when `new_string` (20 characters or more) is in the file, else shows the closest lines, numbered as `read` shows them |
 | `ls` | `{path?}` | a directory (≤ 500 entries): subdirectories first, with `/`; files with their size; symlinks with their target |
 | `glob` | `{pattern, path?}` | files by name, relative to the working directory, sorted, at most 200: `**` spans directories, a pattern without `/` matches names at any depth, `{a,b}` alternates. The listing is the sandbox's own `rg --files` (which honours `.gitignore`) or `find` (skipping `.git` and `node_modules`) — at most 20 000 files — matched here |
 | `grep` | `{pattern, path?, glob?, ignore_case?}` | `path:line: text` lines, at most 100 (then how many more), text clipped at 300 characters: `rg` where the sandbox has it (its regex syntax), else `grep -rE`; skips `.git` and binary files |
@@ -2394,6 +2434,31 @@ attached ones — built from the binding alone, so it changes on a rebind only
 | `browser_check` | `{target, wait_ms? (1000, ≤ 20000), screenshots_ms? ([wait_ms], ≤ 4), viewport? {width, height}, script?}` | loads a page in a headless Chromium **inside the sandbox** and returns raw facts (below). A side effect when the sandbox has egress |
 | `sandbox_copy` | `{from: {sandbox?, path}, to: {sandbox?, path}}` | between the conversation's attached sandboxes (a ref or a unique name; default the active one), or within one: a directory is tar-streamed (`GET …/tar` into `PUT …/tar`; both managers need `tar`) and its **contents** land in `to.path`; a file goes through the file routes (mode kept) to `to.path`, or into it when it is a directory. The source streams as the destination's request body, so a failure names the side that failed: `reading "a":/p failed: …` (the source's refusal, or its stream cut short — the destination may hold a partial copy) or `writing "b":/q failed: …`. Offered when more than one sandbox is attached |
 | `sandbox_info` | `{}` | every attached sandbox as its manager describes it now (active or attached, state, egress, image, manager, cwd, workdir, home, user, caps, the manager's caps and whether a live preview works — or why it is unavailable) and the conversation's latest 15 jobs |
+
+**In tile mode** (D342: the backend as a tile's coding agent,
+`XBIN_AGENT_MODE=tile`, inside the tile's sandbox as the session's person)
+there is no sandbox manager and nothing is bound: a class with the `sandbox`
+toolset gets `bash`, `bash_output`, `bash_kill`, `jobs`, `read`, `write`,
+`edit`, `ls`, `glob` and `grep`, working on the machine the process runs on —
+files by direct I/O (a write is a temporary file renamed into place, the
+file's mode kept), commands as local processes through the person's login
+shell (`$SHELL -lc`; bash when that isn't a POSIX shell), no TTY, each in a
+process group of its own, with the
+session's environment, the variables above and `AGENT=1`. Paths are
+absolute, relative to the working directory (the tile's), or `~/…`; the
+tools that need a manager (`sandbox_*`, `browser_check`, `preview_port`) are
+neither offered nor run. A job's combined output goes to
+`<state>/jobs/<exec>.out` (its latest 8–16 MiB), so it is read after its call
+and after a restart; the jobs a session leaves running are stopped (TERM,
+then KILL, by group) when it ends, and a resumed session reports them as
+ended with it. Results follow OpenCode's limits instead of the ones above:
+2,000 lines or 50 KiB (a command: a 250-line head and the rest of the room
+for its tail); a cut result says which lines were cut and names the file the
+whole of it is in — the job's output file, the file read, or
+`<state>/tool-output/tool-<time>-<n>.txt` (the newest 64 kept) for anything
+else — and how to read the rest (`read` with an offset, or `grep`). `<state>`
+is the session's own folder under `~/.local/state/xbin-agent/` (the
+person's home).
 
 **`browser_check`** (D136). The target is a sandbox path (a directory:
 its `index.html`), `session:<file>` (copied to

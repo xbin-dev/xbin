@@ -521,7 +521,7 @@ func (e *Engine) turn(a *actor, run *Run, v *verdict) {
 		}
 	}
 
-	ts.mcp = e.ag.mcpTools(ctx, cfg)
+	ts.mcp = e.ag.mcpTools(withMCPConversation(ctx, ts.root), cfg) // with its session's servers (tile mode: mcp_session.go)
 	if ctx.Err() != nil {
 		return
 	}

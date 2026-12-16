@@ -74,6 +74,7 @@ import { deepActive, clampBox, dragWindow, anchorBox, anchorOffsets, followBox }
 import { makeStore, tabsFrom, activeIndex, uid, visibleRows, newest } from '/vendor/term-sessions.js';
 import { titlebar, titlebarCss } from '/vendor/frame-titlebar.js';
 import { agentProviders, reloadProviders, rememberKind, launcherItems, launcherCss, loadEnvStatus, loadTileState, restartAgent, wantVM, openSession, openNew, askOpenSession } from '/vendor/frame-launcher.js';
+import { onHoldEvent } from '/vendor/frame-hold.js';
 import { emptyIde } from '/vendor/frame-ide.js';
 import { ideBody, ideCss, ideSync, ideRestore, idePref, ideHasTabs, ideLayout, openLayout, revealTabs } from '/vendor/frame-ide-view.js';
 import { statusCss, fitStatus } from '/vendor/frame-status.js';
@@ -449,6 +450,7 @@ export class BxFrame extends LitElement {
     if (e.type === 'deployments') return onDeployEvent(this, e); // every one: a frame of <tile>+<name> hears its tile's (frame-deploy.js)
     if (e.type === 'workspace-settings') return loadEnvStatus(this); // base auto-update on/off: what the chooser says (D175)
     if (e.type === 'agents') return reloadProviders(this); // the harnesses this tile's orgs allow changed (D229)
+    if (onHoldEvent(this, e)) return; // saves wait for a coding agent's turn: the status bar's chip (D344, frame-hold.js)
     if (!e.component) return;
     if (onBuildEvent(this, e)) return; // build-start, backend-starting, build-ok/error (D196, frame-build.js)
     const mine = e.component === this.src || e.component.startsWith(this.src + '/');
