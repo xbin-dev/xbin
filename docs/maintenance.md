@@ -1589,6 +1589,20 @@ widths); the passes that opened the old menu (`gridScale`, `layoutSync`,
 `grantDismiss`, `deviceTheme`, `partitionsEntry`, `devices`, `appHelp`,
 `firstRun`, `screens`) go through the window, and `pairing` and most of
 `devices` through the devices panel as a modal (`openDevices`).
+`mobileEditor` (D348) drives the mobile screen editor through the shell's
+`testApi()` (`newMobileScreen()`, `openMobile(id)`, `mobileOpen`,
+`mobileScreens`, `orgMobile`, `mobileAddTile(path)`, `mobileEditor()` —
+the editor's own `testApi()`: `cards`, `selected`, `select(path)`,
+`width`, `scale`) and real pointers and keys on its piercing locators: it
+writes two native tiles into the workspace (a counter card that takes
+taps, a list), makes a screen from the sidebar's group, its name and
+emoji, adds tiles through the shell's picker and the sidebar, taps inside
+a live card's frame, reorders and resizes by pointer and by keys, the
+iPad width, Mobile copy, a second browser context following, an org
+screen's draft and publish, a reload, and `/xbin/mobile` with every
+`/c/shell/` request aborted and in a narrow window; it puts the layout
+back. Run it in both themes. `MOBILE_SHOTS=<dir>` also writes the review
+set (the theme in each name), with two shots at 2560 × 1440 at 1.5×.
 `harnessAdmin` (D340) drives Workspace → Coding agents through every
 state on the backend's own example answers of `GET /agent/harnesses`
 (`hack/ui-harness/fixtures/harnesses/*.json`, written by
