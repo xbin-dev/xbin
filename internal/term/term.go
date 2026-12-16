@@ -27,6 +27,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/agenttools"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/delegation"
@@ -180,6 +181,10 @@ type Manager struct {
 	// tile's orgs and the workspace (D229; the broker's, wired by boot). A
 	// running session is never asked again. nil ⇒ every harness may run.
 	AgentGate func(p auth.Principal, tile, harness string) error
+
+	// AgentTools answers every agent session's MCP calls (D343,
+	// agentdoor.go); nil: the door's server answers that there are none.
+	AgentTools *agenttools.Registry
 
 	// Cgroup, when set (main wires it under cgroup delegation), puts each
 	// RESTRICTED session's sandbox into a resource-limited leaf (D17d) so a

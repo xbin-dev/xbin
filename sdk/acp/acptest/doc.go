@@ -9,6 +9,15 @@
 // Scripts, by the first match in this order (a word matches anywhere in
 // the prompt's text, a prefix only at its start):
 //
+//	mcp [<tool> <json>]  (a prefix) the MCP client of each server the
+//	            session was given (session/new's or session/load's
+//	            mcpServers): it starts it as an agent starts a stdio server
+//	            (the command and args, exactly its env — none, as Codex),
+//	            sends initialize (2025-06-18), notifications/initialized and
+//	            tools/list, and tools/call with <json> when a tool is named;
+//	            a chunk a server: "mcp <name>: server=<its name> protocol=<rev>
+//	            tools=<a,b> instructions=<n> | <tool>: [error ]<text>" ("mcp:
+//	            no servers" when it has none)
 //	fakeacp-steps: <cmd> ||| <cmd> …  (anywhere in the prompt; the rest of
 //	            that line) a coding agent's work in an asking mode: for each
 //	            command an execute tool_call and a session/request_permission
