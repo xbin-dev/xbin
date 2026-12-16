@@ -82,6 +82,7 @@ import { followRoute, routeUpdated, routeBar } from './shell-route.js'; // the p
 import { followAgent, agentChip, agentDock, agentTileItems, shownAlert } from './shell-agent.js'; // the workspace agent: its chip, and xbind's dock beside the canvas (D232)
 import { firstRun, afterFirstRun } from './shell-first-run.js'; // the first-run sheet: xbind's, over the shell (D237)
 import { newTileDialog } from './shell-import.js'; // the create dialog's tabs: a blank tile, or Import from git (D290)
+import { followInbox, inboxChip, inboxLayer, inboxTestApi } from './shell-inbox.js'; // the notification inbox: xbind's chip, panel and popups (D347)
 
 // Convert a legacy column-based tile ({col, height}) to a fixed-grid tile
 // ({x,y,w,h}); tiles already in grid form pass through. Old columns become grid
@@ -240,6 +241,7 @@ export class BxShell extends LitElement {
     this._offFront = onWindowFront((key) => { this._front = key; });
     this._offRoute = followRoute(this); // ?screen=&tile=&at= — landed on once the layout is in
     this._offAgent = followAgent(this); // the workspace agent's chip (shell-agent.js)
+    this._offInbox = followInbox(this); // the notification inbox's chip (shell-inbox.js)
     afterFirstRun(this); // back from the first-run sheet: its mark cleared, nothing opens by itself (D276)
     // Narrow-screen layout: switch to the mobile shell (off-canvas sidebar,
     // stacked tiles) under 820px. matchMedia so it flips live on rotate/resize.
@@ -286,7 +288,7 @@ export class BxShell extends LitElement {
     clearInterval(this._alertTimer);
     window.removeEventListener('blur', this._onBlur);
     window.removeEventListener('focusin', this._onBlur);
-    this._offFront?.(); this._offRoute?.(); this._offAgent?.(); this._offSettings?.();
+    this._offFront?.(); this._offRoute?.(); this._offAgent?.(); this._offSettings?.(); this._offInbox?.();
     window.removeEventListener('keydown', this._onKey);
     this._mq?.removeEventListener('change', this._onMq);
     clearTimeout(this._staleTimer);
@@ -1549,6 +1551,7 @@ export class BxShell extends LitElement {
       ...blockTestApi(s), // blocks(), addBlock(kind, at), editBlock(id), blockMenuItems(id) (D192)
       ...tiledTestApi(s), // tiling(): the Tiled screen's tree as drawn (D193)
       ...settingsTestApi(s), // openSettings(section?), closeSettings(), settingsKind, settingsWindow(), gridScale, setGridScale (D341)
+      ...inboxTestApi(s), // inboxChip, inboxOpen, openInbox(open), inbox(), inboxPopups() (D347)
     };
   }
 
@@ -1573,8 +1576,8 @@ export class BxShell extends LitElement {
           @click=${() => { this._drawer = !this._drawer; }}><bx-icon name="menu"></bx-icon></button>` : nothing}
         ${brandLogo(this)}
         ${this._mobile ? html`<span class="spacer"></span>` : tabStrip(this)}
-        ${agentChip(this)}
-        ${settingsChip(this)}${settingsLayer(this)}
+        ${inboxChip(this)}${agentChip(this)}
+        ${settingsChip(this)}${settingsLayer(this)}${inboxLayer(this)}
         <a class="chip" href="/docs/" target="_blank">docs</a>
         <a class="chip" href="/logout" @click=${(e) => { e.preventDefault(); fetch('/logout', { method: 'POST' }).then(() => location.reload()); }}>sign out</a>
       </div>
