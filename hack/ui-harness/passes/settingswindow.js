@@ -43,7 +43,8 @@ const { fakeDelegation } = require('./agentchrome');
 const WIN = 'bx-shell bx-settings';
 const CHIP = 'bx-shell .top button.chip.settings';
 const ITEM = (id) => `${WIN} nav button.item[data-id="${id}"]`;
-const OWN = ['coding-agents', 'sign-ins', 'workspace-coding-agents', 'admin-console']; // xbind's own sections here (no workspace agent in the seed)
+// xbind's own sections here (no workspace agent in the seed); Notifications is xbind's joined by the shell's (D347)
+const OWN = ['coding-agents', 'sign-ins', 'notifications', 'workspace-coding-agents', 'admin-console'];
 const YOU = ['appearance', 'account', 'devices', 'coding-agents', 'sign-ins', 'notifications', 'screen'];
 const WORKSPACE = ['workspace-coding-agents', 'admin-console'];
 

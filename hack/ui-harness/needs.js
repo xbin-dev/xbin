@@ -169,6 +169,7 @@ const PASSES = {
     /the tiles' own sign-ins list: this xbind answers GET \/imports\/signins\?all=1 with the workspace's alone/, // until the daemon names every tile's to an admin (F1)
   ]])) },
   tileAgentNote: { on: ['plain', 'light'] }, // D301: the agent note and the loading bar (the scripted agent: unisolated)
+  inbox: { on: ['plain', 'light'] }, // D347: the web inbox against the real routes (the Agent tab's step: the scripted agent, unisolated)
   turnHold: { on: ['plain', 'light'] }, // D344: the hold's chip, Reload now, the setting's row (the scripted agent: unisolated)
   agentJobs: { on: ['plain'] }, // D346: scheduled jobs — the start page's table, Run now, a proposal's card and Enable, the Scheduled tab, a job's view, both settings sections (the scripted agent: unisolated)
   importMoved: { on: ['plain', 'light'] }, // D297: a repository that moved, real backend (gitremote.js rename/take)
