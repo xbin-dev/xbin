@@ -1273,7 +1273,9 @@ draw; `preview` screenshots the reference renderer at 390×844 points @2x
 (`--dark`, `--large-text`, `--size WxH`; `--full` grows the picture to the
 content; without `--out` it writes a PNG in `$TMPDIR`, a new file with a
 name of its own each time, and prints the path — look at it). With `--widget` both play an app that shows widgets
-([native.md §Widgets](/docs/native.md)): `tree` prints the widget's tree
+([native.md §Widgets](/docs/native.md)) as the control kit's cards (D350,
+§The control kit: the wire feature `cards`, a 2 × 3 box small and 4 × 3
+wide): `tree` prints the widget's tree
 and `preview` pictures its card, at the size class `--size small|wide`
 names (default small; `--size small|wide` alone implies `--widget`, and
 `preview` still takes `--size WxH` for the page). `lint` adds static checks
