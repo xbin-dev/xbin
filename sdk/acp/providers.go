@@ -107,6 +107,19 @@ type Provider struct {
 	// Confined renders the provider as it is there); nil: they don't.
 	// Shared: read-only.
 	InSandbox *InSandbox `json:"-"`
+	// HostProgram: its program is the host's own build, not a CLI on an
+	// image's PATH. Argv[0] only names it: the host puts its own program
+	// in its place (xbind binds the release's build into the session's
+	// sandbox, D342), and its version is the host's. Providers leaves such
+	// an entry out — a tile that runs coding agents in sandboxes of its own
+	// has no such program to run — and Catalog has it.
+	HostProgram bool `json:"hostProgram,omitempty"`
+	// ConnectorOnly: it runs on a host's LLM connector and on nothing else.
+	// It has no sign-in of any kind (no Login, Signin, Mint, Keys or
+	// LoginFiles) and its Connector is not Additive: a host serves every
+	// session of it by the connector, or doesn't start it — it is
+	// unavailable wherever the connector can't serve the person.
+	ConnectorOnly bool `json:"connectorOnly,omitempty"`
 }
 
 // Key is one environment variable a CLI takes a credential from.
@@ -152,6 +165,26 @@ type Mode struct {
 }
 
 var catalog = []Provider{
+	// xbin Agent (D342): the agent template's engine — the workspace
+	// agent's own build — started in tile mode (XBIN_AGENT_MODE=tile): one
+	// ACP agent on its stdio, inside the tile's sandbox like the others. Its
+	// program is the host's (HostProgram): xbind binds the release's build
+	// into the session's sandbox and starts it alone, with no arguments. It
+	// runs on the workspace's models only (ConnectorOnly): the connector's
+	// address, the session's key, the default model and the models with
+	// their context windows reach it in its environment (xbinConnector). Its
+	// two modes: auto works through a task without asking — what a session
+	// in a confined sandbox opens in (InSandbox, D312: the sandbox bounds
+	// what it reaches) — and ask, a permission request before each change:
+	// what it opens in outside one, and a person's "Always approve"
+	// (ApproveMode). It keeps its sessions in the person's home
+	// (~/.local/state/xbin-agent/) and reopens them (session/load).
+	{ID: "xbin", Name: "xbin Agent", Driver: "acp", Argv: []string{"xbin-agent"},
+		Modes:       []Mode{{ID: "auto", Name: "Work without asking"}, {ID: "ask", Name: "Ask before changes"}},
+		DefaultMode: "ask", AutoMode: "auto", ApproveMode: "ask",
+		Env:         map[string]string{"XBIN_AGENT_MODE": "tile"},
+		HostProgram: true, ConnectorOnly: true, Connector: xbinConnector,
+		InSandbox: &InSandbox{DefaultMode: "auto"}},
 	// No CLAUDE_CODE_REMOTE in Env (D178): it made the adapter offer its
 	// full-screen `--cli` sign-in, and it puts Claude Code itself — which
 	// inherits the adapter's env — in Anthropic's own remote-session mode
@@ -257,10 +290,30 @@ var catalog = []Provider{
 		SafeModes: []string{"build", "plan"}},
 }
 
-// Providers is the catalog of adapters this package knows, in display
-// order: claude, codex, gemini, opencode. A fresh slice each call; the
-// entries' slices and maps are shared — treat them as read-only.
-func Providers() []Provider { return append([]Provider(nil), catalog...) }
+// Catalog is every provider this package knows, in display order: xbin
+// (xbin Agent, whose program is the host's own: HostProgram), claude,
+// codex, gemini, opencode. A host that runs its own build of xbin Agent —
+// xbind — offers from it. A fresh slice each call; the entries' slices and
+// maps are shared — treat them as read-only.
+func Catalog() []Provider { return append([]Provider(nil), catalog...) }
+
+// Providers is the catalog's coding-agent CLIs that run from an image's
+// PATH, in display order: claude, codex, gemini, opencode — what a tile
+// that runs coding agents in sandboxes of its own (a sandbox manager, the
+// agent template's coding agents) offers. An entry whose program is the
+// host's (HostProgram: xbin Agent) is left out: no image carries it, so a
+// tile built against this SDK offers nothing it can't run, as before D342.
+// A fresh slice each call; the entries' slices and maps are shared — treat
+// them as read-only.
+func Providers() []Provider {
+	out := make([]Provider, 0, len(catalog))
+	for _, p := range catalog {
+		if !p.HostProgram {
+			out = append(out, p)
+		}
+	}
+	return out
+}
 
 // Fake is the scripted test agent (hack/fakeacp, sdk/acp/acptest) as a
 // provider, run as argv: id "fake", modes ask, auto and yolo (explicit),
@@ -321,7 +374,9 @@ func Fake(argv []string) Provider {
 	return p
 }
 
-// Lookup finds a provider of the catalog by id.
+// Lookup finds a provider of the catalog by id — any of Catalog's, xbin
+// included (a consumer that runs CLIs from an image's PATH checks
+// HostProgram before it starts one).
 func Lookup(id string) (Provider, bool) {
 	for _, p := range catalog {
 		if p.ID == id {
