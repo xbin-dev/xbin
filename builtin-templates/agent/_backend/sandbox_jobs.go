@@ -535,7 +535,8 @@ type jobOut struct {
 // waiting, skipping what the tail can't hold).
 func readJob(ctx context.Context, use *sbxUse, j *sbxJob, since int64, until time.Time) (*jobOut, error) {
 	r := &jobOut{out: newShaper(), since: since, state: "running"}
-	r.out.tile.file, r.out.tile.from0 = spoolName(use.env(), j.Exec), since == 0 // where a cut's whole output is (tile mode, toolenv_size.go)
+	r.out.tile.from0 = since == 0
+	defer func() { r.out.tile.file = spoolName(use.env(), j.Exec) }() // where a cut's whole output is now (tile mode, toolenv_size.go)
 	late := 0
 	for {
 		waitMs := 0

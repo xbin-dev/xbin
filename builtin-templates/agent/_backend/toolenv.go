@@ -186,16 +186,21 @@ func (l *liveOut) stream(ctx context.Context, data []byte) {
 	if i := lastRuneStart(b); i < len(b) && !utf8.FullRune(b[i:]) {
 		cut = i
 	}
+	capped := false
 	if room := localOutputLive - l.sent; cut > room {
-		cut = room
+		cut, capped = room, true
 		for cut > 0 && !utf8.RuneStart(b[cut]) {
 			cut--
 		}
 	}
 	l.pend = append([]byte(nil), b[cut:]...)
+	if capped { // the cap: nothing more goes live in this call
+		l.sent, l.pend = localOutputLive, nil
+	} else {
+		l.sent += cut
+	}
 	if cut == 0 {
 		return
 	}
-	l.sent += cut
 	localOutputHook(ctx, strings.ToValidUTF8(string(b[:cut]), "\uFFFD"))
 }

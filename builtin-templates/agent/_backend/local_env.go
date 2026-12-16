@@ -194,6 +194,10 @@ func (e *localEnv) shutdown(grace time.Duration) int {
 	}
 	for _, x := range running {
 		x.signal("KILL", true)
+	}
+	drain := time.Now().Add(300 * time.Millisecond) // the output still in the pipe reaches the spool
+	for _, x := range running {
+		x.awaitGroup(drain)
 		x.cutOutput() // what escaped the group can't hold the copier
 	}
 	// a leader stuck in the kernel (a hung network filesystem) takes KILL
@@ -269,6 +273,26 @@ func loginShell() string {
 		}
 	})
 	return passwdShellOnce.path
+}
+
+// posixShells are login shells that run a POSIX command line (bash's tool
+// sends one); for any other (fish, nushell, csh …) jobs run under bash, else
+// sh.
+var posixShells = map[string]bool{"sh": true, "bash": true, "dash": true, "zsh": true, "ksh": true, "mksh": true, "ash": true, "busybox": true, "yash": true}
+
+// jobShell is the shell a command line runs in: the login shell when it is
+// a POSIX one.
+func jobShell() string {
+	s := loginShell()
+	if posixShells[filepath.Base(s)] {
+		return s
+	}
+	for _, b := range []string{"/bin/bash", "/usr/bin/bash"} {
+		if executable(b) {
+			return b
+		}
+	}
+	return "/bin/sh"
 }
 
 func executable(p string) bool {

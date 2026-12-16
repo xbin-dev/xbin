@@ -31,6 +31,8 @@ const (
 	tileBashHeadLines = 250 // … and its lines; the footer and markers fit under the result's
 	tileBashTailLines = tileResultLines - tileBashHeadLines - 50
 
+	tileResultSlack = 8 // lines a tool's own footer and markers may add to its 2,000 (read's "[… offset=2001]")
+
 	spillDir  = "tool-output"
 	spillKeep = 64 // cut results kept per session, the newest
 )
@@ -100,7 +102,7 @@ var spillSeq atomic.Int64
 // and a marker naming the file the whole of it was saved to.
 func spillResult(ctx context.Context, s string) string {
 	lines := lineCount(s)
-	if lines <= tileResultLines && len(s) <= tileResultBytes {
+	if lines <= tileResultLines+tileResultSlack && len(s) <= tileResultBytes+tileResultSlack*256 {
 		return s
 	}
 	end := afterLines([]byte(s), tileResultLines)
@@ -203,6 +205,7 @@ func (t *tileShape) count(p []byte) {
 // more lines than a result may and, once anything is cut, to whole lines
 // (what they drop counts as elided).
 func (t *tileShape) lines(head, tail []byte, elided int64) ([]byte, []byte, int64) {
+	tailAtLine := false // the tail starts at a line's start
 	if bytes.Count(head, []byte{'\n'})+bytes.Count(tail, []byte{'\n'}) > tileBashHeadLines+tileBashTailLines {
 		if k := afterLines(head, tileBashHeadLines); k < len(head) {
 			elided += int64(len(head) - k)
@@ -210,7 +213,7 @@ func (t *tileShape) lines(head, tail []byte, elided int64) ([]byte, []byte, int6
 		}
 		if k := lastLinesFrom(tail, tileBashTailLines); k > 0 {
 			elided += int64(k)
-			tail = tail[k:]
+			tail, tailAtLine = tail[k:], true
 		}
 	}
 	if elided == 0 {
@@ -220,7 +223,7 @@ func (t *tileShape) lines(head, tail []byte, elided int64) ([]byte, []byte, int6
 		elided += int64(len(head) - k - 1)
 		head = head[:k+1]
 	}
-	if k := bytes.IndexByte(tail, '\n'); k >= 0 && k+1 < len(tail) {
+	if k := bytes.IndexByte(tail, '\n'); !tailAtLine && k >= 0 && k+1 < len(tail) {
 		elided += int64(k + 1) // it began inside the cut
 		tail = tail[k+1:]
 	}

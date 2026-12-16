@@ -162,7 +162,11 @@ func (e *localEnv) WriteFile(_ context.Context, _, path string, body io.Reader, 
 	}
 	// the new content first, beside the file (a rename never crosses a
 	// filesystem); the check and the rename after it are one step
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	base := filepath.Base(path)
+	if len(base) > 64 { // a name near the filesystem's 255 bytes must still have a temporary one
+		base = strings.ToValidUTF8(base[:64], "")
+	}
+	tmp, err := os.CreateTemp(dir, "."+base+".tmp-*")
 	if err != nil {
 		return nil, localFileErr(path, err)
 	}

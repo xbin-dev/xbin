@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -553,7 +554,18 @@ func TestLocalSessionsAndLiveOutput(t *testing.T) {
 	if out := run("b", "b1", "bash", map[string]any{"command": "pwd"}); !strings.HasPrefix(out, dirs["b"][0]+"\n") {
 		t.Fatalf("session b's directory: %q", out)
 	}
-	for s, n := range map[string]int{"a": 1, "b": 1} {
+	// the same call id in both sessions: a command each, each session's listing its own
+	run("a", "same", "bash", map[string]any{"command": "echo in-a"})
+	if out := run("b", "same", "bash", map[string]any{"command": "echo in-b"}); !strings.HasPrefix(out, "in-b\n") {
+		t.Fatalf("session b's own command under a call id session a used: %q", out)
+	}
+	e, _ := localEnvNow()
+	for s, n := range map[string]int{"a": 2, "b": 2} {
+		if l, _ := e.ExecList(in(s), localRef); len(l) != n {
+			t.Errorf("session %s lists %d commands", s, len(l))
+		}
+	}
+	for s, n := range map[string]int{"a": 2, "b": 2} {
 		if ents, _ := os.ReadDir(filepath.Join(dirs[s][1], "jobs")); len(ents) != n {
 			t.Errorf("session %s's job output: %d files", s, len(ents))
 		}
@@ -578,5 +590,78 @@ func TestLocalSessionsAndLiveOutput(t *testing.T) {
 	}
 	if n > localOutputLive || n < localOutputLive-4 {
 		t.Fatalf("live bytes: %d", n)
+	}
+}
+
+// What the review found (D342): a command that closed its output waits for
+// its end without spinning; a group emptied by an escaped child is never
+// signalled again, and stopping the job ends it; a fish login shell runs
+// jobs under bash; read's 2,000 lines and its footer aren't cut again.
+func TestLocalEdges(t *testing.T) {
+	ag := newTestAgent(t, newTestDB(t))
+	shortGrace(t)
+	r, cfg, box := sideRun(t, ag, "local", "edges", "")
+	cpu := func() time.Duration {
+		var ru syscall.Rusage
+		_ = syscall.Getrusage(syscall.RUSAGE_SELF, &ru)
+		return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
+	}
+	c0, t0 := cpu(), time.Now()
+	out := mustTool(t, ag, r, cfg, "c1", "bash", map[string]any{"command": "echo before; exec >&- 2>&-; sleep 1.5", "timeout_s": 10})
+	if !strings.HasPrefix(out, "before\n[exit 0 · ") || time.Since(t0) < 1400*time.Millisecond {
+		t.Fatalf("closed output: %q after %s", out, time.Since(t0))
+	}
+	if used := cpu() - c0; used > 700*time.Millisecond {
+		t.Fatalf("waiting on a command with its output closed used %s of CPU", used)
+	}
+	// an escaped child holds the output: the job runs; stopping it ends it
+	pidFile := filepath.Join(box.Workdir, "escaped.pid")
+	mustTool(t, ag, r, cfg, "c2", "bash", map[string]any{"command": "setsid sleep 30 & echo $! > " + pidFile + "; echo left", "timeout_s": 1})
+	t.Cleanup(func() {
+		if b, err := os.ReadFile(pidFile); err == nil {
+			var pid int
+			if _, err := fmt.Sscan(string(b), &pid); err == nil && pid > 1 {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+	})
+	x := localExecOf(t, ag, r.ID, 2)
+	waitFor(t, "its leader to be reaped", func() bool {
+		select {
+		case <-x.reaped:
+			return true
+		default:
+			return false
+		}
+	})
+	if !x.running() {
+		t.Fatal("the job ended while something held its output")
+	}
+	if out := mustTool(t, ag, r, cfg, "k2", "bash_kill", map[string]any{"job": 2}); !strings.Contains(out, "[job 2 stopped · exit 0]") {
+		t.Fatalf("stopping it: %q", out)
+	}
+	x.mu.Lock()
+	gone := x.groupGone
+	x.mu.Unlock()
+	if !gone {
+		t.Fatal("its empty group is still signalled")
+	}
+	// read's whole page and its footer go out as they are
+	put(t, box, "words.txt", lines(3000, "w%d"))
+	page := mustTool(t, ag, r, cfg, "r", "read", map[string]any{"path": "words.txt"})
+	if capToolResult(page) != page || !strings.HasSuffix(page, "read with offset=2001]") {
+		t.Fatalf("a full page was cut again: %q", page[len(page)-120:])
+	}
+	// a login shell that isn't POSIX: jobs run under bash (or sh)
+	fish := filepath.Join(t.TempDir(), "fish")
+	if err := os.WriteFile(fish, []byte("#!/bin/sh\nexit 9\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", fish)
+	if s := jobShell(); filepath.Base(s) == "fish" {
+		t.Fatalf("a fish login shell runs jobs: %s", s)
+	}
+	if out := mustTool(t, ag, r, cfg, "c3", "bash", map[string]any{"command": "for i in 1 2; do echo $i; done"}); !strings.HasPrefix(out, "1\n2\n[exit 0") {
+		t.Fatalf("under a fish login shell: %q", out)
 	}
 }

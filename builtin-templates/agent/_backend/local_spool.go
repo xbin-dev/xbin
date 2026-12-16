@@ -107,16 +107,21 @@ func (s *localSpool) close() {
 	s.notify()
 }
 
-// wait waits until there is something past since, the stream ends, or
-// until; a ctx that ends first is its error.
-func (s *localSpool) wait(ctx context.Context, since int64, until time.Time) error {
+// wait waits until there is something past since, the command has ended
+// (done), or until; a ctx that ends first is its error. The stream closing
+// alone doesn't end the wait: a command that closed its output keeps
+// running until its leader is reaped.
+func (s *localSpool) wait(ctx context.Context, since int64, until time.Time, done <-chan struct{}) error {
 	for {
 		s.mu.Lock()
-		if since < s.total || s.closed {
+		if since < s.total {
 			s.mu.Unlock()
 			return nil
 		}
 		ch := s.ch
+		if s.closed {
+			ch = nil // nothing more will come: only the end, or the time
+		}
 		s.mu.Unlock()
 		d := time.Until(until)
 		if d <= 0 {
@@ -125,6 +130,9 @@ func (s *localSpool) wait(ctx context.Context, since int64, until time.Time) err
 		t := time.NewTimer(d)
 		select {
 		case <-ch:
+		case <-done:
+			t.Stop()
+			return nil
 		case <-t.C:
 		case <-ctx.Done():
 			t.Stop()

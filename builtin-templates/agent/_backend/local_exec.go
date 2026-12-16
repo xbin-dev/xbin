@@ -16,6 +16,7 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -31,6 +32,7 @@ import (
 type localExec struct {
 	e        *localEnv
 	id       string
+	sess     string // the state directory of the session that started it (its listing is that session's)
 	label    string
 	cmdText  string
 	argv     []string
@@ -44,12 +46,13 @@ type localExec struct {
 	done     chan struct{} // closed once it has ended
 	timer    *time.Timer   // its timeoutMs (nil: none)
 
-	mu       sync.Mutex
-	state    string // running | exited | killed
-	exit     *int
-	sig      string
-	ended    int64
-	timedOut bool
+	mu        sync.Mutex
+	groupGone bool   // its leader was reaped and nothing was left in its group: never signalled again
+	state     string // running | exited | killed
+	exit      *int
+	sig       string
+	ended     int64
+	timedOut  bool
 }
 
 func (x *localExec) running() bool {
@@ -129,6 +132,16 @@ func (x *localExec) signal(sig string, group bool) {
 		if !group {
 			return // the process alone is gone
 		}
+		x.mu.Lock()
+		gone := x.groupGone || errors.Is(syscall.Kill(-x.pid, 0), syscall.ESRCH)
+		x.groupGone = gone
+		x.mu.Unlock()
+		if gone {
+			// what still holds its output left its group: it is no longer
+			// this command, which ends here
+			x.cutOutput()
+			return
+		}
 		if x.e.pidTaken(x) {
 			return
 		}
@@ -198,7 +211,7 @@ func localCommand(cmd string, argv []string, cwd, wd string) (*exec.Cmd, string,
 	case cmd == "" && len(argv) == 0:
 		return nil, "", localRefused("invalid", "cmd or argv is required")
 	case cmd != "":
-		argv = []string{loginShell(), "-lc", cmd}
+		argv = []string{jobShell(), "-lc", cmd}
 	}
 	if cwd == "" {
 		cwd = wd
@@ -328,18 +341,15 @@ func (e *localEnv) ExecStart(ctx context.Context, _ string, req sbxExecReq) (*sb
 	if req.TTY || req.Stdin {
 		return nil, localRefused("unsupported", "a tile's agent runs commands with no terminal and no stdin")
 	}
+	wd, _, state := e.dirsFor(ctx)       // the session's own (its hook runs with none of our locks held)
+	key := state + "\x00" + req.ClientID // client ids are numbered per session's database
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed {
 		return nil, &sbxError{Status: 409, Refusal: "state", Msg: "the agent is ending: no new commands"}
 	}
-	if x := e.byClient[req.ClientID]; req.ClientID != "" && x != nil {
+	if x := e.byClient[key]; req.ClientID != "" && x != nil {
 		return x.view(), nil // the same request: the same command
-	}
-	wd, state := e.wd, e.state
-	if localSessionDirs != nil { // the session's own (the hook takes none of our locks)
-		w, st := localSessionDirs(ctx)
-		wd, state = orStr(w, wd), orStr(st, state)
 	}
 	c, cwd, err := localCommand(req.Cmd, req.Argv, req.Cwd, wd)
 	if err != nil {
@@ -377,11 +387,11 @@ func (e *localEnv) ExecStart(ctx context.Context, _ string, req sbxExecReq) (*sb
 		unspool()
 		return nil, localRefused("invalid", "%s can't start: %v", c.Path, err)
 	}
-	x := &localExec{e: e, id: id, label: req.Label, cmdText: req.Cmd, argv: req.Argv, cwd: cwd, clientID: req.ClientID,
+	x := &localExec{e: e, id: id, sess: state, label: req.Label, cmdText: req.Cmd, argv: req.Argv, cwd: cwd, clientID: req.ClientID,
 		started: nowMs(), pid: c.Process.Pid, spool: spool, pipe: r, reaped: make(chan struct{}), done: make(chan struct{}), state: "running"}
 	e.execs[id] = x
 	if req.ClientID != "" {
-		e.byClient[req.ClientID] = x
+		e.byClient[key] = x
 	}
 	copied := make(chan struct{})
 	e.wg.Add(2)
@@ -404,6 +414,11 @@ func (e *localEnv) ExecStart(ctx context.Context, _ string, req sbxExecReq) (*sb
 	go func() { // the waiter: its leader, then its output's end
 		defer e.wg.Done()
 		_ = c.Wait()
+		if errors.Is(syscall.Kill(-x.pid, 0), syscall.ESRCH) { // (at once: its number is not yet anyone else's)
+			x.mu.Lock()
+			x.groupGone = true
+			x.mu.Unlock()
+		}
 		close(x.reaped)
 		<-copied
 		code, sig := exitOf(c.ProcessState)
@@ -462,11 +477,14 @@ func noExec(eid string) error {
 	return &sbxError{Refusal: "not-found", Msg: "no command " + eid}
 }
 
-func (e *localEnv) ExecList(_ context.Context, _ string) ([]*sbxExec, error) {
+func (e *localEnv) ExecList(ctx context.Context, _ string) ([]*sbxExec, error) {
+	_, _, sess := e.dirsFor(ctx)
 	e.mu.Lock()
 	execs := make([]*localExec, 0, len(e.execs))
 	for _, x := range e.execs {
-		execs = append(execs, x)
+		if x.sess == sess {
+			execs = append(execs, x)
+		}
 	}
 	e.mu.Unlock()
 	sort.Slice(execs, func(i, j int) bool {
@@ -515,7 +533,7 @@ func (e *localEnv) ExecOutput(ctx context.Context, _, eid string, since int64, m
 		return &sbxChunk{Start: start, End: end, Total: old.total, RingStart: old.first * spoolSeg, Data: d, Encoding: enc, State: "lost"}, nil
 	}
 	waitMs = max(0, min(waitMs, 30000))
-	if err := x.spool.wait(ctx, since, time.Now().Add(time.Duration(waitMs)*time.Millisecond)); err != nil {
+	if err := x.spool.wait(ctx, since, time.Now().Add(time.Duration(waitMs)*time.Millisecond), x.done); err != nil {
 		return nil, err
 	}
 	// where it stands first, its bytes after: an answer that says it ended
@@ -565,9 +583,35 @@ func (e *localEnv) spoolOf(eid string) string {
 // — before the first turn; without it each is found ended when first asked
 // about. Returns how many.
 func localJobsResumed(d *DB) int {
-	res, err := d.q.Exec(`UPDATE sandbox_jobs SET state='lost', ended_ms=? WHERE ref=? AND state IN ('starting','running')`, nowMs(), localRef)
+	rows, err := d.q.Query(`SELECT root_id, job, exec_id FROM sandbox_jobs WHERE ref=? AND state IN ('starting','running')`, localRef)
 	if err != nil {
 		return 0
 	}
-	return int(rowsAffected(res))
+	type row struct {
+		root int64
+		job  int
+		exec string
+	}
+	var left []row
+	for rows.Next() {
+		var r row
+		if rows.Scan(&r.root, &r.job, &r.exec) == nil {
+			left = append(left, r)
+		}
+	}
+	rows.Close()
+	e, _ := localEnvNow()
+	n := 0
+	for _, r := range left {
+		if e != nil && r.exec != "" {
+			if x, _ := e.lookup(r.exec); x != nil && x.running() {
+				continue // this process runs it: the session was opened again here
+			}
+		}
+		res, err := d.q.Exec(`UPDATE sandbox_jobs SET state='lost', ended_ms=? WHERE root_id=? AND job=? AND state IN ('starting','running')`, nowMs(), r.root, r.job)
+		if err == nil {
+			n += int(rowsAffected(res))
+		}
+	}
+	return n
 }
