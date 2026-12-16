@@ -1,0 +1,428 @@
+// Package inbox is the notification inbox xbind keeps for each person
+// (D347, docs/protocol/notifications.md). Every notification a person gets
+// becomes a row of theirs: a tile's POST /notify, an agent session's
+// permission request, question or turn end, a scheduled job's run, the
+// workspace agent's notices, xbind's own partition and account notices. A
+// row persists, has a level (quiet, normal, important) and a state —
+// unread, read, dismissed, or resolved or expired — that every device of
+// the person shares: read on the web is read on the phone.
+//
+// The store is one bbolt file, data/inbox/inbox.db, xbind's own (no sandbox
+// mounts data/, D78). bbolt because the repo already keeps its other
+// bounded, per-person boxes of small items in it (partition mail,
+// internal/broker partitionmail.go), and because rows change one at a time
+// — a send, a collapse, a read — while a person holds up to 2,300 of them:
+// the per-person JSON files of delegation and agentprefs would rewrite all
+// of them on every notification and every read mark. Opening the file is
+// one mmap: nothing walks the workspace or every person at boot, and a
+// person's rows are read, pruned and expired only when that person's inbox
+// is touched (an add, a read, a state change).
+//
+//	meta            {schema}
+//	p/<user>        a person: meta (their counters and the account stamp),
+//	                prefs, and the buckets live, hist (rows by id: ids sort
+//	                in creation order), refs ((sender, tile, ref) → id) and
+//	                seq (change counter → id, for an app's sweep)
+//	refusers        sender \0 tile \0 ref \0 user — who holds a row of a
+//	                ref, so a tile's backend can resolve it for everyone who
+//	                got it without visiting every person
+//
+// A store that can't be opened leaves xbind without the inbox (said in its
+// log): every sender goes on as before (pushes are unchanged), and the
+// inbox routes answer 503. A nil *Store is that: every method is a no-op.
+package inbox
+
+import (
+	"crypto/rand"
+	"encoding/base32"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unicode/utf8"
+
+	bolt "go.etcd.io/bbolt"
+
+	"github.com/xbin-dev/xbin/internal/events"
+)
+
+// Feature is the feature word of the inbox (GET /devices/push → features,
+// GET /whoami → features): an app or shell that sees it uses the routes.
+const Feature = "inbox/1"
+
+// Docs is the protocol page every refusal points at.
+const Docs = "/docs/protocol/notifications.md"
+
+// Level is how much a notification asks of the person.
+type Level string
+
+const (
+	Quiet     Level = "quiet"     // in the inbox, not counted, never pushed
+	Normal    Level = "normal"    // counted; today's push (every existing sender's level)
+	Important Level = "important" // counted, first in the list; a push like normal's in phase 1
+)
+
+// ParseLevel reads a sender's level ("" is normal).
+func ParseLevel(s string) (Level, bool) {
+	switch Level(s) {
+	case "", Normal:
+		return Normal, true
+	case Quiet, Important:
+		return Level(s), true
+	}
+	return "", false
+}
+
+func (l Level) rank() int {
+	switch l {
+	case Quiet:
+		return 0
+	case Important:
+		return 2
+	}
+	return 1
+}
+
+// State is where a row is in its life.
+type State string
+
+const (
+	Unread    State = "unread"
+	Read      State = "read"
+	Dismissed State = "dismissed" // by the person (or xbind past a bound: via auto | limit)
+	Resolved  State = "resolved"  // its source said it no longer stands
+	Expired   State = "expired"   // its sender's expires passed
+)
+
+// Live reports a row in the inbox (unread or read); the others are history.
+func (s State) Live() bool { return s == Unread || s == Read }
+
+// Senders: who wrote a row.
+const (
+	SenderTile    = "tile"    // a tile's backend or frontend (POST /notify)
+	SenderXbin    = "xbin"    // xbind's own: agent sessions, scheduled jobs, partition and account notices
+	SenderWSAgent = "wsagent" // the person's workspace agent, in xbind's words (D241)
+)
+
+// Via: who changed a row's state.
+const (
+	ViaWeb    = "web"    // the person, from a browser (or any login that is not a device's)
+	ViaSource = "source" // the sender (POST /notify/resolve, xbind's own senders)
+	ViaAuto   = "auto"   // xbind: a read row's week, an expiry
+	ViaLimit  = "limit"  // xbind: past the live bound
+	ViaWatch  = "watch"  // born read: the person was watching (an agent turn's end)
+)
+
+// Group is the place inside the source a row belongs to — a conversation,
+// an agent session, a job — what the web groups by and the phone threads.
+type Group struct {
+	Key   string `json:"key"`
+	Title string `json:"title,omitempty"`
+}
+
+// WSAgentGroup is the workspace agent's rows' group (sender wsagent).
+func WSAgentGroup() *Group { return &Group{Key: "xbin/agent", Title: "Your workspace agent"} }
+
+// Row is one notification of one person, as the routes answer it. Times
+// are unix seconds.
+type Row struct {
+	ID     string `json:"id"`
+	Sender string `json:"sender"`
+	// Source is the key the person's caps use (GET /notifications/prefs):
+	// the tile for a tile's rows, else the sender ("xbin", "wsagent").
+	Source string `json:"source"`
+	Tile   string `json:"tile,omitempty"`
+	Group  *Group `json:"group,omitempty"`
+	Ref    string `json:"ref,omitempty"`
+	Kind   string `json:"kind"`
+	Title  string `json:"title"`
+	Body   string `json:"body,omitempty"`
+	Link   string `json:"link,omitempty"`
+	Level  Level  `json:"level"`
+	// Asked is the sender's level when xbind stored the row lower, Why
+	// says why and with what numbers; Limited marks a budget's lowering
+	// (the person's own cap isn't one).
+	Asked   Level  `json:"asked,omitempty"`
+	Limited bool   `json:"limited,omitempty"`
+	Why     string `json:"why,omitempty"`
+	Needs   bool   `json:"needs,omitempty"`
+	Expires int64  `json:"expires,omitempty"`
+	State   State  `json:"state"`
+	At      int64  `json:"at"`            // when the state was set
+	Via     string `json:"via,omitempty"` // web | device:<id> | source | auto | limit | watch
+	Created int64  `json:"created"`
+	Updated int64  `json:"updated"`
+	Count   int    `json:"count"` // sends collapsed into it
+	Seq     uint64 `json:"seq"`   // the person's change counter at its last change
+}
+
+// counted reports a row the unread count holds: unread, and not quiet.
+func (r *Row) counted() bool { return r.State == Unread && r.Level != Quiet }
+
+// wants reports a row that wants the person: counted, or waiting on them.
+func (r *Row) wants() bool { return r.counted() || r.Needs && r.State.Live() }
+
+// Note is what a sender hands Add.
+type Note struct {
+	User    string
+	Sender  string
+	Tile    string
+	Group   *Group
+	Ref     string // a later note with the same (sender, tile, ref) replaces the row
+	Kind    string
+	Title   string
+	Body    string
+	Link    string
+	Level   Level // "" = normal
+	Needs   bool
+	Expires time.Time
+	// Read: born read (a turn the person watched end); Via says why.
+	Read bool
+	// Governance: the person's caps don't apply (partition and account
+	// notices, which ignore a tile's mute today).
+	Governance bool
+	// SourceTitle names the source in xbind's words ("N more from …").
+	SourceTitle string
+}
+
+// Result is what Add did.
+type Result struct {
+	// Stored: a row holds it. False when the person turned the source
+	// off (Off), and on a nil store.
+	Stored bool
+	Off    bool
+	ID     string
+	Level  Level // the row's
+	Group  *Group
+	// Told and ToldLimited are what the sender is told: the person's cap
+	// for it and its own budgets — never what other senders spent of the
+	// person's (a person-wide cap lowers Level, not Told).
+	Told        Level
+	ToldLimited bool
+	// Push: the push plane may send it. Phase 1 keeps every push as it
+	// was: false only for a row the sender itself asked quiet, a source
+	// the person capped quiet or off (a muted tile, as before), and Off.
+	Push   bool
+	Counts Counts
+}
+
+// Counts are a person's numbers.
+type Counts struct {
+	Unread    int `json:"unread"`    // unread rows that aren't quiet
+	Needs     int `json:"needs"`     // live rows that wait for the person
+	Important int `json:"important"` // unread important rows
+	// Badge is what an app's badge shows: live rows that are counted or
+	// wait for the person (each once).
+	Badge int `json:"badge"`
+}
+
+// Limits bound a person's rows.
+type Limits struct {
+	Live       int           // rows in the inbox (300); past it the oldest go to history (via limit)
+	History    int           // rows in history (2000); past it the oldest are deleted
+	ReadTTL    time.Duration // a read row goes to history after it (7 days); needs rows stay
+	HistoryTTL time.Duration // a history row is deleted after it (30 days)
+}
+
+// DefaultLimits are D347's.
+var DefaultLimits = Limits{Live: 300, History: 2000, ReadTTL: 7 * 24 * time.Hour, HistoryTTL: 30 * 24 * time.Hour}
+
+// Options configure a Store.
+type Options struct {
+	Dir     string // data/inbox
+	Now     func() time.Time
+	Hub     *events.Hub // the notifications event (nil: none)
+	Limits  Limits
+	Budgets Budgets
+	// Account answers whether user is an account rows may be kept for, and
+	// when it was created: rows kept before that belong to an earlier
+	// account with the id and go (nil: every user, created 0).
+	Account func(user string) (created int64, ok bool)
+	// Stands answers whether xbind's own waiting row r still waits (its
+	// session still asks, its request is still pending); known false: no
+	// opinion. Asked on a person's reads, at most every StandsEvery, for
+	// their live needs rows of senders xbin and wsagent: what a restart or
+	// a lost event left standing is resolved then (nil: never asked).
+	Stands      func(user string, r Row) (stands, known bool)
+	StandsEvery time.Duration // 0 = 30 s
+	Log         *slog.Logger
+}
+
+// Store is the inbox. A nil *Store is a workspace without one.
+type Store struct {
+	o  Options
+	db *bolt.DB
+
+	bud *budgets
+
+	mirror atomic.Pointer[mirrorBox]
+
+	idmu   sync.Mutex
+	lastMs int64
+	ctr    uint32
+
+	smu     sync.Mutex
+	checked map[string]time.Time // user → last Stands pass
+
+	decoded atomic.Int64 // rows decoded since Open (tests: nothing at boot)
+}
+
+var (
+	bMeta     = []byte("meta")
+	bRefUsers = []byte("refusers")
+	bLive     = []byte("live")
+	bHist     = []byte("hist")
+	bRefs     = []byte("refs")
+	bSeq      = []byte("seq")
+	kSchema   = []byte("schema")
+	kMeta     = []byte("meta")
+	kPrefs    = []byte("prefs")
+)
+
+const schema = "1"
+
+// Open opens (creating) the store under o.Dir.
+func Open(o Options) (*Store, error) {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Log == nil {
+		o.Log = slog.Default()
+	}
+	if o.Limits == (Limits{}) {
+		o.Limits = DefaultLimits
+	}
+	if o.Budgets == (Budgets{}) {
+		o.Budgets = DefaultBudgets
+	}
+	if o.StandsEvery == 0 {
+		o.StandsEvery = 30 * time.Second
+	}
+	if err := os.MkdirAll(o.Dir, 0o700); err != nil {
+		return nil, err
+	}
+	db, err := bolt.Open(filepath.Join(o.Dir, "inbox.db"), 0o600, &bolt.Options{Timeout: 5 * time.Second})
+	if err != nil {
+		return nil, err
+	}
+	err = db.Update(func(tx *bolt.Tx) error {
+		m, err := tx.CreateBucketIfNotExists(bMeta)
+		if err != nil {
+			return err
+		}
+		if v := m.Get(kSchema); v != nil && string(v) != schema {
+			return fmt.Errorf("inbox: the store is of schema %q, this xbind reads %q", v, schema)
+		}
+		if err := m.Put(kSchema, []byte(schema)); err != nil {
+			return err
+		}
+		_, err = tx.CreateBucketIfNotExists(bRefUsers)
+		return err
+	})
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Store{o: o, db: db, bud: newBudgets(o.Budgets, o.Now), checked: map[string]time.Time{}}, nil
+}
+
+// Close closes the file.
+func (s *Store) Close() error {
+	if s == nil {
+		return nil
+	}
+	return s.db.Close()
+}
+
+// ErrOff is a nil store's answer where one is needed.
+var ErrOff = errors.New("the notification inbox is unavailable on this xbind (its store could not be opened: see xbind's log)")
+
+var b32 = base32.HexEncoding.WithPadding(base32.NoPadding)
+
+// newID is a row id: "n_" and 20 base32hex characters of 48 bits of
+// milliseconds, 16 of a counter and 32 random — ids sort in creation order.
+func (s *Store) newID() string {
+	s.idmu.Lock()
+	ms := s.o.Now().UnixMilli()
+	if ms <= s.lastMs {
+		ms = s.lastMs
+		s.ctr++
+		if s.ctr > 0xffff {
+			ms++
+			s.ctr = 0
+		}
+	} else {
+		s.ctr = 0
+	}
+	s.lastMs = ms
+	ctr := s.ctr
+	s.idmu.Unlock()
+	var b [12]byte
+	binary.BigEndian.PutUint64(b[:8], uint64(ms)<<16|uint64(ctr))
+	_, _ = rand.Read(b[8:])
+	return "n_" + strings.ToLower(b32.EncodeToString(b[:]))
+}
+
+// validID reports a well-formed row id.
+func validID(id string) bool {
+	if len(id) != 22 || !strings.HasPrefix(id, "n_") {
+		return false
+	}
+	for _, c := range id[2:] {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'v') {
+			return false
+		}
+	}
+	return true
+}
+
+// Caps on a row's text (the push payload's, internal/push).
+const (
+	maxTitle      = 120 // runes
+	maxBody       = 1000
+	maxLink       = 512 // bytes
+	maxKind       = 64
+	maxRef        = 160
+	maxGroupKey   = 64
+	maxGroupTitle = 120
+)
+
+// clean drops control characters but newlines and tabs, and cuts s to n runes.
+func clean(s string, n int) string {
+	s = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		if r < 0x20 || r == 0x7f || r == ' ' || r == ' ' {
+			return -1
+		}
+		return r
+	}, s)
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:n-1]) + "…"
+}
+
+// oneLine is clean for a title: no line breaks.
+func oneLine(s string, n int) string {
+	return clean(strings.Join(strings.Fields(strings.ReplaceAll(s, "\t", " ")), " "), n)
+}
+
+// SourceOf is the key a row's caps go by: the tile for a tile's rows, else
+// the sender — one place to change (D347: xbind's rows about a tile, its
+// agent sessions and jobs, are capped as "xbin", as a tile's mute never
+// silenced its agent sessions).
+func SourceOf(sender, tile string) string {
+	if sender == SenderTile {
+		return tile
+	}
+	return sender
+}
