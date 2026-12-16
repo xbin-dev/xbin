@@ -2402,7 +2402,8 @@ toolset gets `bash`, `bash_output`, `bash_kill`, `jobs`, `read`, `write`,
 `edit`, `ls`, `glob` and `grep`, working on the machine the process runs on —
 files by direct I/O (a write is a temporary file renamed into place, the
 file's mode kept), commands as local processes through the person's login
-shell (`$SHELL -lc`), no TTY, each in a process group of its own, with the
+shell (`$SHELL -lc`; bash when that isn't a POSIX shell), no TTY, each in a
+process group of its own, with the
 session's environment, the variables above and `AGENT=1`. Paths are
 absolute, relative to the working directory (the tile's), or `~/…`; the
 tools that need a manager (`sandbox_*`, `browser_check`, `preview_port`) are
