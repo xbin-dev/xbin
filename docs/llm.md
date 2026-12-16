@@ -171,15 +171,17 @@ know which wire a provider has.
 
   | of the request | what happens |
   |---|---|
-  | `instructions`, `input` (messages with text; images in user messages; function and custom tool calls and their outputs), function tools, `tool_choice` (`auto`, `none`, `required`, one function, `allowed_tools` — only those tools are offered), `parallel_tool_calls`, `max_output_tokens`, `temperature`, `top_p`, `seed`, `user`, `top_logprobs` (with `logprobs`), `text.format` (JSON object or schema) | translated |
+  | `instructions`, `input` (messages with text; images in user messages; function and custom tool calls and their outputs, calls into a namespace among them), function tools, tool namespaces, `tool_choice` (`auto`, `none`, `required`, one function, `allowed_tools` — only those tools are offered), `parallel_tool_calls`, `max_output_tokens`, `temperature`, `top_p`, `seed`, `user`, `top_logprobs` (with `logprobs`), `text.format` (JSON object or schema) | translated |
   | `reasoning.effort` | `reasoning_effort`, mapped onto the model's own levels when something describes it (§Reasoning effort); dropped, named, for a model without reasoning; as it came for any other |
   | a `custom` (free-form) tool | a function tool with one string argument, `input`; its call comes back as a `custom_tool_call` |
+  | a `namespace` of tools — Codex offers each MCP server's tools so (xbind's own, `mcp__xbin`, among them: [agent-tools.md](/docs/agent-tools.md)), and its own sub-agent and goal tools | each function or custom tool in it is a chat function named `<namespace>__<tool>` (`mcp__xbin__xbin_docs`) — or, when that name is taken (by a plain tool of the request, by another namespace's tool) or is no chat function name (over 64 characters, a character outside `A-Z a-z 0-9 _ -`), the same shortened (the namespace first), cleaned, and ended with `_` and 8 hex digits of a hash; plain tools keep their names, and the same tools get the same names in every request. A call the model makes to one comes back as the namespace's: the tool's own `name` and its `namespace`, in a `function_call` (a `custom_tool_call` for a free-form tool); such a call sent again in `input` goes to the upstream under the name its tool has. The namespaces' descriptions (an MCP server's instructions) are sent once, in a system message after the system messages the conversation begins with (the instructions, a leading developer message), for the namespaces whose tools are offered, and each tool's description begins with `[tool group <namespace>]`. `tool_choice` and `allowed_tools` name such a tool by its `name` and `namespace`. A tool in a namespace that is neither a function nor a custom tool (a namespace in a namespace, a hosted tool) is dropped, named `tools.namespace.<type>`; a namespace with no tools sends nothing. Chat takes at most 128 functions: tools of namespaces past that are left out — those marked `defer_loading` first, then the last listed, never the one `tool_choice` names — named `tools.namespace.overflow` (plain tools are never left out) |
+  | `defer_loading` on a function | not applied: the function is offered like any other (chat has no tool search; a `tool_search` tool is dropped, named) |
   | an image in a tool's output | follows the tool messages in a user message that names the call (a chat tool message carries text only) |
   | `previous_response_id`, `conversation`, `prompt` (stored prompt) | **refused** — OpenAI's own service: send the conversation in `input` |
   | a hosted tool the caller **requires** (`tool_choice` of a hosted type; `required`, or `allowed_tools` in mode `required`, with no function tool left) | **refused** |
   | content chat can't carry: an item reference, a file (`input_file`, an image by file id), an image outside a user message, content that is neither a string nor a list of parts | **refused** |
   | `truncation: "auto"` | not applied (dropped, named); when the request then is over the model's context the refusal is `400 xbin_llm_translate` and says so, with the upstream's sentence |
-  | hosted tools merely offered (`web_search`, `file_search`, `local_shell`, `mcp`, `image_generation`, the code interpreter …) | dropped, named `tools.<type>` |
+  | hosted tools merely offered (`web_search`, `file_search`, `local_shell`, `mcp`, `image_generation`, `tool_search`, the code interpreter …) | dropped, named `tools.<type>` |
   | `metadata`, `include`, `store: true`, `reasoning.summary`, `text.verbosity`, `prompt_cache_key`, `service_tier`, `max_tool_calls`, `safety_identifier`, `stream_options`, and any field this table doesn't list | dropped, named |
   | a `reasoning` item in `input` that this translation made of the same upstream's same model's answer (its id `rs_<tag>_…`, a summary and nothing else) | sent back: `reasoning_content` on the assistant message after it (D249) — unless the model's record says `"replay": "never"` |
   | any other `reasoning` item — a provider's own (encrypted), another model's, another upstream's (the same model id elsewhere is not the same model) | dropped, named `input.reasoning` |
@@ -222,7 +224,8 @@ know which wire a provider has.
   every caller, and changes nothing else.
 - **Of the answer**: streamed text, reasoning text (as a reasoning
   summary), tool calls — several in one answer, also from a provider that
-  numbers every call `0` and tells them apart by id — a refusal
+  numbers every call `0` and tells them apart by id; a call into a
+  namespace with its `namespace` — a refusal
   (`message.refusal` → a `refusal` content part, `response.refusal.delta`),
   and usage, cached and reasoning tokens included. The response object
   echoes the request's `tools` and `parallel_tool_calls`. Metering reads

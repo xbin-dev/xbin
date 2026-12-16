@@ -86,6 +86,10 @@ func TestCoderKeyword(t *testing.T) {
 	if p := pick([]turn{user("xbin docs"), {Role: "assistant"}, {Role: "tool", Text: "16 page(s) hold all of\nmore"}}, "", nil); p.Text != "Docs said: 16 page(s) hold all of" {
 		t.Fatalf("the docs answer: %q", p.Text)
 	}
+	// Codex heads an MCP tool's output with its wall time
+	if p := pick([]turn{user("xbin docs"), {Role: "assistant"}, {Role: "tool", Text: "Wall time: 0.0261 seconds\nOutput:17 page(s) hold all of\nmore"}}, "", nil); p.Text != "Docs said: 17 page(s) hold all of" {
+		t.Fatalf("the docs answer through Codex: %q", p.Text)
+	}
 	if p := pick([]turn{user("xbin docs")}, "", []string{"bash", "execute"}); len(p.Calls) != 1 || p.Calls[0].Name != "execute" ||
 		!strings.Contains(fmt.Sprint(p.Calls[0].Args), `tools["xbin"]["xbin_docs"]`) {
 		t.Fatalf("through execute: %+v", p)
