@@ -11,8 +11,8 @@
 //     with an error the model corrects, after the cheap repairs;
 //   - tileToolOutput: a running command's output, live, for the tool
 //     environment (ta/toolenv) to call;
-//   - tileMCPServers: the client's MCP servers for the engine's MCP client
-//     (ta/mcp-stdio);
+//   - mcpServers: the client's MCP servers as the session's own
+//     (mcp_session.go), and their instructions in the prompt;
 //   - tileBlobs: the bytes of a prompt's images, beside the session's
 //     database.
 package main
@@ -26,7 +26,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // --- what a call is, in ACP --------------------------------------------------------
@@ -394,6 +393,18 @@ func tileCallArgs(ts *turnState, tc toolCall) (args map[string]any, bad string) 
 			break
 		}
 	}
+	if spec == nil && strings.HasPrefix(name, "mcp:") {
+		// an MCP tool this turn's list doesn't have (its server's list
+		// changed since): its server says whether it exists
+		args, err := lenientArgs(tc.Function.Arguments)
+		if err != "" {
+			return nil, fmt.Sprintf("the arguments of this %s call aren't a JSON object (%s): call it again with a JSON object of its parameters", name, err)
+		}
+		if !ts.own[name] {
+			delete(args, summaryParam)
+		}
+		return args, ""
+	}
 	if spec == nil {
 		var names []string
 		for _, s := range runToolSpecs(ts.cfg, ts.run, ts.mcp) {
@@ -611,91 +622,43 @@ func tileToolOutput(ctx context.Context, chunk string) {
 	ss.tr.output(id, chunk)
 }
 
-// tileMCPWaitMax is the longest an MCP tool may ask to wait (its
-// wait_seconds: xbind's door builds and deploys that way).
-const tileMCPWaitMax = 600
-
-// tileToolTimeout is a call's time limit: the config's — but in tile mode
-// an MCP tool that asks to wait (wait_seconds) gets that long and 15 s
-// more, at most tileMCPWaitMax and 15 s. Outside tile mode the config's.
-func tileToolTimeout(cfg Config, name string, args map[string]any) int {
-	if !tileMode() || !strings.HasPrefix(name, "mcp:") || cfg.ToolTimeout <= 0 {
-		return cfg.ToolTimeout
-	}
-	w := min(toInt(args["wait_seconds"]), tileMCPWaitMax)
-	return max(cfg.ToolTimeout, w+15)
-}
-
-// tileMCPInstructions is what each of a session's MCP servers answered
-// initialize with as its instructions, by server name — the rules for its
-// tools (xbind's "xbin" server: a few hundred to about 2,000 characters),
-// which the system prompt carries under the server's name. nil: none known.
-// TODO(merge): ta/mcp-stdio keeps a server's initialize answer; point this
-// at it (expected: start or reuse each server's session, bounded by ctx,
-// and return its instructions).
-var tileMCPInstructions func(ctx context.Context, ag *Agent, servers []MCPServer) map[string]string
-
 // tileMCPMax bounds one server's instructions in the prompt.
 const tileMCPMax = 8 << 10
 
-// tileMCPBlock is the system prompt's section of MCP servers'
-// instructions ("" when none has any).
-func tileMCPBlock(ctx context.Context, ag *Agent, servers []MCPServer) string {
-	if tileMCPInstructions == nil || len(servers) == 0 {
-		return ""
-	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	got := tileMCPInstructions(ctx, ag, servers)
-	names := make([]string, 0, len(got))
-	for n, text := range got {
-		if strings.TrimSpace(text) != "" {
-			names = append(names, n)
-		}
-	}
-	if len(names) == 0 {
-		return ""
-	}
-	sort.Strings(names)
+// tileMCPBlock is the system prompt's section of the session's MCP
+// servers' instructions — the rules for their tools (xbind's "xbin"
+// server: a few hundred to about 2,000 characters), under each server's
+// name; "" when none sent any.
+func tileMCPBlock(ins []mcpInstructions) string {
 	var b strings.Builder
-	b.WriteString("\n\n# MCP servers\nWhat each MCP server says of its tools (their names start with mcp_<server>_).")
-	for _, n := range names {
-		text := strings.TrimSpace(got[n])
+	for _, in := range ins {
+		text := strings.TrimSpace(in.Text)
+		if text == "" {
+			continue
+		}
 		if len(text) > tileMCPMax {
 			text = strings.ToValidUTF8(text[:tileMCPMax], "") + "…"
 		}
-		fmt.Fprintf(&b, "\n\n## %s\n%s", n, text)
+		fmt.Fprintf(&b, "\n\n## %s\n%s", in.Server, text)
 	}
-	return b.String()
+	if b.Len() == 0 {
+		return ""
+	}
+	return "\n\n# MCP servers\nWhat each MCP server says of its tools (their names start with mcp_<server>_)." + b.String()
 }
 
-// tileMCPServers turns the client's mcpServers (session/new and
+// mcpServers registers the client's mcpServers (session/new and
 // session/load: stdio {name, command, args, env} and http {type:"http",
-// name, url, headers}) into the engine's MCP servers. Until the stdio
-// transport is in, an http server works and a stdio one is logged as not
-// available.
-// TODO(merge): ta/mcp-stdio adds the stdio transport and a constructor
-// from such a spec — expected `mcpServerFromSpec(raw json.RawMessage)
-// (MCPServer, error)`; this body becomes a loop over it.
-func tileMCPServers(raw []json.RawMessage) []MCPServer {
-	var out []MCPServer
-	for _, r := range raw {
-		var s struct {
-			Type, Name, URL, Command string
-			Headers                  []struct{ Name, Value string }
-		}
-		if json.Unmarshal(r, &s) != nil || s.Name == "" {
-			continue
-		}
-		if s.Type != "http" || s.URL == "" {
-			logf("tile: MCP server %q (stdio: %s) is not available in this build", s.Name, s.Command)
-			continue
-		}
-		h := map[string]string{}
-		for _, kv := range s.Headers {
-			h[kv.Name] = kv.Value
-		}
-		out = append(out, MCPServer{Name: s.Name, URL: s.URL, Headers: h})
+// name, url, headers}) as the session's own (mcp_session.go): they start
+// at the conversation's first tool discovery, their tools are named
+// mcp:<server>:<tool>, and they end with the session. An entry that can't
+// be used is logged; the rest still register.
+func (ss *tileSession) mcpServers(raw []json.RawMessage) {
+	b, _ := json.Marshal(raw)
+	if raw == nil {
+		b = []byte("[]")
 	}
-	return out
+	if err := ss.ag.setSessionMCPServers(ss.root, ss.cwd, b); err != nil {
+		logf("tile: session %s: %v", ss.id, err)
+	}
 }

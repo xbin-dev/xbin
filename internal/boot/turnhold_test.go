@@ -1,0 +1,140 @@
+package boot
+
+import (
+	"reflect"
+	"slices"
+	"sort"
+	"testing"
+	"time"
+
+	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/turnhold"
+)
+
+// covers D344 — the save router with the turn hold: a held tile's batch is
+// remembered, not driven (its nested tile and every other tile are driven as
+// today); a paused tile is untouched (its notice, nothing held); the last
+// holder letting go drives the batch once, through routeBatch, with the
+// last save's time; the setting off drives everything at once.
+func TestHeldBatchRouting(t *testing.T) {
+	ws := testWS(t)
+	lrWriteFiles(t, ws, map[string]string{
+		"apps/x/xbin.json":         `{"runtime":"go"}`,
+		"apps/x/backend/main.go":   `package main`,
+		"apps/x/sub/xbin.json":     `{"runtime":"static"}`,
+		"apps/x/sub/index.html":    `<p>sub</p>`,
+		"apps/y/xbin.json":         `{"runtime":"static"}`,
+		"apps/y/index.html":        `<p>y</p>`,
+		"apps/paused/xbin.json":    `{"runtime":"go"}`,
+		"apps/paused/backend/a.go": `package main`,
+	})
+	reg, err := registry.Open(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := &lrGate{lr: map[string]string{"apps/paused": ""}}
+	hub := events.NewHub()
+	ch, cancel := hub.Subscribe(nil)
+	defer cancel()
+	on := true
+	var changed []string
+	var savedAt []time.Time
+	note := func(c *registry.Component, dep string, saved time.Time) {
+		changed = append(changed, c.Path+"@"+dep)
+		savedAt = append(savedAt, saved)
+	}
+	tr := &turnhold.Tracker{Enabled: func() bool { return on }}
+	tr.Release = func(tile string, w turnhold.Withheld) { releaseHeld(reg, gate, hub, note, tile, w) }
+	batch := func(saved time.Time, paths ...string) lrOut {
+		t.Helper()
+		changed, savedAt = nil, nil
+		reload, restart := changedComponents(reg, paths)
+		routeBatch(reload, restart, gate, hub, func(c *registry.Component, dep string) { note(c, dep, saved) }, heldBatch(tr, reg, paths, saved))
+		out := lrOut{events: lrDrain(t, ch), changed: slices.Clone(changed), moved: slices.Sorted(slices.Values(gate.moved))}
+		sort.Strings(out.changed)
+		gate.moved = nil
+		return out
+	}
+	t1, t2 := time.Unix(1000, 0), time.Unix(2000, 0)
+
+	// nobody holds anything: the batch is today's, and the setting (a file)
+	// is never read on the save path (D119d)
+	asked := 0
+	tr.Enabled = func() bool { asked++; return on }
+	if got := batch(t1, "apps/x/backend/main.go", "apps/y/index.html"); len(got.events) != 2 || asked != 0 {
+		t.Fatalf("a batch with nothing held drove %+v and read the setting %d times", got, asked)
+	}
+
+	tr.Hold("apps/x", "s1", "r1", true)
+	tr.Hold("apps/paused", "s2", "r2", true)
+	got := batch(t1, "apps/x/backend/main.go", "apps/x/sub/index.html", "apps/y/index.html", "apps/paused/backend/a.go")
+	want := lrOut{events: []string{lrReloadEv("apps/x/sub"), lrReloadEv("apps/y")}, changed: []string{"apps/x/sub@main", "apps/y@main"}, moved: []string{"apps/paused"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("a batch with apps/x held drove\n  %+v\nwant\n  %+v", got, want)
+	}
+	if st := tr.StatusOf("apps/x"); !st.Held || st.Changed != 1 || !reflect.DeepEqual(st.Paths, []string{"backend/main.go"}) {
+		t.Fatalf("apps/x's hold: %+v", st)
+	}
+	if st := tr.StatusOf("apps/paused"); st.Changed != 0 {
+		t.Fatalf("a paused tile's save was withheld: %+v", st)
+	}
+	// a second save: still nothing driven for apps/x
+	if got := batch(t2, "apps/x/xbin.json"); len(got.events) != 0 || len(got.changed) != 0 {
+		t.Fatalf("a second save of a held tile drove %+v", got)
+	}
+	// the turn ends: one reload, one rebuild, the last save's time
+	changed, savedAt = nil, nil
+	tr.Hold("apps/x", "s1", "r1", false)
+	if evs := lrDrain(t, ch); !reflect.DeepEqual(evs, []string{lrReloadEv("apps/x")}) {
+		t.Fatalf("the release published %q", evs)
+	}
+	if !reflect.DeepEqual(changed, []string{"apps/x@main"}) || !savedAt[0].Equal(t2) {
+		t.Fatalf("the release rebuilt %q at %v", changed, savedAt)
+	}
+	// the paused tile's session ends: nothing to drive
+	tr.Hold("apps/paused", "s2", "r2", false)
+	if evs := lrDrain(t, ch); len(evs) != 0 {
+		t.Fatalf("a paused tile's let-go published %q", evs)
+	}
+	// the setting off: a held tile's batch is driven at once
+	on = false
+	tr.Hold("apps/x", "s1", "r1", true)
+	if got := batch(t1, "apps/x/backend/main.go"); !reflect.DeepEqual(got.events, []string{lrReloadEv("apps/x")}) || !reflect.DeepEqual(got.changed, []string{"apps/x@main"}) {
+		t.Fatalf("with the setting off a held tile's batch drove %+v", got)
+	}
+	tr.Hold("apps/x", "s1", "r1", false)
+	if evs := lrDrain(t, ch); len(evs) != 0 {
+		t.Fatalf("a let-go with the setting off published %q", evs)
+	}
+	// a native-only change held and released: a reload, no rebuild
+	on = true
+	lrWriteFiles(t, ws, map[string]string{"apps/x/xbin.json": `{"runtime":"go","native":{"entry":"native.js"}}`, "apps/x/native.js": `export {}`})
+	if err := reg.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	tr.Hold("apps/x", "s1", "r1", true)
+	batch(t1, "apps/x/native.js")
+	changed = nil
+	tr.Hold("apps/x", "s1", "r1", false)
+	if evs := lrDrain(t, ch); !reflect.DeepEqual(evs, []string{lrReloadEv("apps/x")}) || len(changed) != 0 {
+		t.Fatalf("a held native-only change released %q, rebuilt %q", evs, changed)
+	}
+}
+
+// One-line header values: whitespace runs collapse, nothing unprintable,
+// bounded.
+func TestOneLine(t *testing.T) {
+	for in, want := range map[string]string{
+		"main.go:3:1: syntax error\n\tunexpected }": "main.go:3:1: syntax error unexpected }",
+		"  é\x00x  ": "??x",
+		"":           "",
+	} {
+		if got := oneLine(in, 300); got != want {
+			t.Errorf("oneLine(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := oneLine("aaaaaaaaaa", 4); got != "aaaa" {
+		t.Errorf("bounded: %q", got)
+	}
+}

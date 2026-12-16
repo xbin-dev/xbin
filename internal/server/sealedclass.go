@@ -353,6 +353,8 @@ var sealedRules = map[string]SealedRule{
 	"GET /git/log":                         {Class: SealedRefused, Query: []string{"component"}, What: "it has no source to read: its code is the xbin release's"},
 	"GET /owner/preview":                   {Class: SealedRefused, Query: []string{"tile"}, What: "it has no owner: workspace admins manage it"},
 	"GET /term-net":                        {Class: SealedRefused, Query: []string{"tile"}, What: "it has no terminal"},
+	"GET /tile-build":                      {Class: SealedRefused, Query: []string{"tile"}, What: "it always runs the xbin release's code: nothing of it builds"},
+	"POST /tile-build":                     {Class: SealedRefused, Query: []string{"tile"}, What: "it always runs the xbin release's code: nothing of it builds"},
 	"POST /bindings":                       {Class: SealedRefused, Body: []string{"provider", "providers"}, What: "it is never the provider of a binding"},
 	"POST /builtins/import":                {Class: SealedRefused, Body: []string{"path"}, What: "nothing is created under xbin/"},
 	"POST /builtins/update":                {Class: SealedRefused, Body: []string{"id"}, What: "it is updated with xbin itself"},

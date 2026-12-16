@@ -66,7 +66,7 @@ var tileFeatures = map[string]bool{"recall": true, "streaming": true, "vision": 
 
 // tileConfig is a new session's config: the tile class, its system prompt,
 // its model.
-func tileConfig(system, model string, mcp []MCPServer) Config {
+func tileConfig(system, model string) Config {
 	c := defaultConfig()
 	c.setClass(tileClassState().list[0], true)
 	c.System = system
@@ -74,7 +74,6 @@ func tileConfig(system, model string, mcp []MCPServer) Config {
 	c.Features = tileFeatures
 	c.Deny = append([]string(nil), tileDeny...)
 	c.Subagents = false
-	c.MCP = mcp
 	return c
 }
 

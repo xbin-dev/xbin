@@ -5,8 +5,8 @@
 // parks for approval on the engine's own machinery (actor_tools.go
 // parkApproval: the whole step, one park id), and the session asks the
 // person through the client, one session/request_permission per writing
-// call, with allow once, allow for this session (by the call's kind; an
-// MCP tool by its name) and reject. The verdict goes back as the park's
+// call, with allow once, allow for this session (by the call's kind for
+// write, edit and bash; any other tool by its name) and reject. The verdict goes back as the park's
 // approve row; the calls rejected ride in it (inboxBody.Reject), and the
 // engine answers each of those with a refusal the model reads and acts
 // on, while the rest of the step runs. In mode auto nothing asks (D312:
@@ -34,9 +34,9 @@ import (
 var tileWrites = map[string]bool{"write": true, "edit": true, "bash": true}
 
 // tileMCPReadOnly says whether an MCP tool declared itself read-only
-// (its readOnlyHint). nil: none says so, and every MCP tool asks.
-// TODO(merge): ta/mcp-stdio keeps the tools' annotations; point this at
-// them (expected: a lookup by the tool's "mcp:<server>:<tool>" name).
+// (its readOnlyHint). nil: none says so, and every MCP tool asks — the MCP
+// client keeps no tool annotations yet; when it does, this is the lookup
+// (by the tool's "mcp:<server>:<tool>" name).
 var tileMCPReadOnly func(ag *Agent, name string) bool
 
 // tileRuleKey is what "allow for this session" remembers a call by: its

@@ -92,6 +92,9 @@ type tileSession struct {
 	rules     map[string]bool    // allowed for this session (tile_perm.go)
 	models    []tileModel
 	closed    bool
+	// the system prompt as rendered for this process (tileSystemPrompt) and
+	// the MCP servers' section it carries now (refreshMCP)
+	basePrompt, mcpBlock string
 }
 
 func newTileSessionID() string {
@@ -126,8 +129,8 @@ func (s *tileServer) sessionNew(ctx context.Context, params json.RawMessage) (an
 		return nil, &acp.Error{Code: acp.CodeInternal, Message: err.Error()}
 	}
 	ss.models = models
-	mcp := tileMCPServers(p.MCPServers)
-	cfg := tileConfig(tileSystemPrompt(s.env, cwd)+tileMCPBlock(ctx, ss.ag, mcp), def, mcp)
+	ss.basePrompt = tileSystemPrompt(s.env, cwd)
+	cfg := tileConfig(ss.basePrompt, def)
 	run, err := ss.ag.startRunOpts(runOpts{Title: "New session", Hold: true, Cfg: cfg,
 		Stamp: runStamp{Visibility: visPrivate, TeamRole: roleViewer, Origin: originTile, TitleSrc: "clip"}})
 	if err == nil {
@@ -140,6 +143,7 @@ func (s *tileServer) sessionNew(ctx context.Context, params json.RawMessage) (an
 		return nil, &acp.Error{Code: acp.CodeInternal, Message: "starting the session: " + err.Error()}
 	}
 	ss.mode.Store(tileModeAuto)
+	ss.mcpServers(p.MCPServers) // the session's own (tile_tools.go)
 	if aerr := s.register(ss); aerr != nil {
 		return nil, aerr
 	}
@@ -181,7 +185,7 @@ func (s *tileServer) sessionLoad(ctx context.Context, params json.RawMessage) (a
 	}
 	ss.models = models
 	ss.tr.quiet = true // what settling the conversation does is said by the replay, in order
-	if err := ss.reopen(ctx, s.env, cwd, tileMCPServers(p.MCPServers)); err != nil {
+	if err := ss.reopen(s.env, cwd, p.MCPServers); err != nil {
 		ss.close()
 		return nil, &acp.Error{Code: acp.CodeInternal, Message: "reopening the session: " + err.Error()}
 	}
@@ -261,7 +265,7 @@ func (s *tileServer) open(id, cwd string, fresh bool) (*tileSession, error) {
 // waited in its inbox dropped — nobody's prompt is open for it), its
 // config renewed for this process (the prompt for this environment, this
 // build's profile, the client's MCP servers), its mode and session rules.
-func (ss *tileSession) reopen(ctx context.Context, env tileEnv, cwd string, mcp []MCPServer) error {
+func (ss *tileSession) reopen(env tileEnv, cwd string, mcp []json.RawMessage) error {
 	root, err := strconv.ParseInt(ss.db.getSetting(setTileRoot), 10, 64)
 	if err != nil {
 		return fmt.Errorf("the database names no conversation")
@@ -284,7 +288,8 @@ func (ss *tileSession) reopen(ctx context.Context, env tileEnv, cwd string, mcp 
 		return err
 	}
 	model := cfg.Pick
-	cfg = tileConfig(tileSystemPrompt(env, cwd)+tileMCPBlock(ctx, ss.ag, mcp), model, mcp)
+	ss.basePrompt = tileSystemPrompt(env, cwd)
+	cfg = tileConfig(ss.basePrompt, model)
 	if old, _ := ss.db.runConfig(root); old.Effort != "" {
 		cfg.Effort = old.Effort
 	}
@@ -296,6 +301,7 @@ func (ss *tileSession) reopen(ctx context.Context, env tileEnv, cwd string, mcp 
 		ss.mode.Store(tileModeAsk)
 	}
 	ss.loadRules()
+	ss.mcpServers(mcp)
 	return nil
 }
 
@@ -332,6 +338,7 @@ func (ss *tileSession) close() {
 	}
 	ss.mu.Unlock()
 	ss.eng.Shutdown(2 * time.Second)
+	ss.ag.endSessionMCPServers(ss.root) // its stdio servers stop with it (mcp_session.go)
 	_ = ss.db.sql.Close()
 	unlockTileSession(ss.lock)
 	ss.srv.mu.Lock()
@@ -382,6 +389,7 @@ func (ss *tileSession) prompt(ctx context.Context, params json.RawMessage) (any,
 	cancelCh := ss.cancelCh
 	ss.mu.Unlock()
 	ss.firstTitle(text)
+	ss.refreshMCP(ctx)
 	if _, _, err := ss.ag.queue(ss.root, inboxUser, inboxBody{Text: text, Files: files, Source: "human"}, ""); err != nil {
 		ss.mu.Lock()
 		ss.turnOpen = false
@@ -390,6 +398,33 @@ func (ss *tileSession) prompt(ctx context.Context, params json.RawMessage) (any,
 	}
 	ss.kickTurn()
 	return map[string]any{"stopReason": ss.runTurn(ctx, cancelCh)}, nil
+}
+
+// refreshMCP brings the prompt's MCP section up to date before a turn: a
+// discovery (bounded; the turn's own then finds it done) starts the
+// session's servers and so reads their instructions, and the
+// conversation's config takes the section when it changed — the turn
+// reads the config at its start.
+func (ss *tileSession) refreshMCP(ctx context.Context) {
+	cfg, err := ss.db.runConfig(ss.root)
+	if err != nil {
+		return
+	}
+	dctx, cancel := context.WithTimeout(withMCPConversation(ctx, ss.root), 30*time.Second)
+	ss.ag.mcpTools(dctx, cfg)
+	cancel()
+	block := tileMCPBlock(ss.ag.sessionMCPInstructions(ss.root))
+	ss.mu.Lock()
+	base, same := ss.basePrompt, block == ss.mcpBlock
+	ss.mu.Unlock()
+	if same {
+		return
+	}
+	if err := ss.updateConfig(func(c *Config) { c.System = base + block }); err == nil {
+		ss.mu.Lock()
+		ss.mcpBlock = block
+		ss.mu.Unlock()
+	}
 }
 
 // firstTitle names a conversation by its first prompt until the titler

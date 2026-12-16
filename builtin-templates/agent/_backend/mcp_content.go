@@ -129,6 +129,9 @@ func (ag *Agent) mcpResultText(ctx context.Context, run *Run, cfg Config, server
 	if body == "" {
 		return foot
 	}
+	if tileMode() { // a tile agent caps its results later, at 2,000 lines or 50 KiB with a spill file (toolenv_size.go): not twice
+		return body + "\n\n" + foot
+	}
 	return capTo(body, maxToolResult-len(foot)-256) + "\n\n" + foot
 }
 

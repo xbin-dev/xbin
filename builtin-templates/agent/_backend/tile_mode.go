@@ -22,7 +22,8 @@
 // tool call looks like in ACP, the todo tool, the repair of malformed
 // calls; tile_perm.go "Ask before changes" and questions to the person;
 // tile_llm.go the connector as the engine's model; tile_prompt.go the
-// coding prompt, the environment block and the instruction files.
+// coding prompt, the environment block and the instruction files;
+// tile_local.go the sessions over the local file and command tools.
 //
 // Outside tile mode nothing here is reachable.
 package main

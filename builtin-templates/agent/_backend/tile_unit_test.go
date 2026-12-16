@@ -224,17 +224,6 @@ func TestTilePlanAndAsk(t *testing.T) {
 	}
 }
 
-func TestTileMCPServers(t *testing.T) {
-	raw := []json.RawMessage{
-		json.RawMessage(`{"name":"xbin","command":"/opt/xbin/bin/bx","args":["__agent-mcp"],"env":[]}`),
-		json.RawMessage(`{"type":"http","name":"docs","url":"http://example.invalid/mcp","headers":[{"name":"Authorization","value":"Bearer k"}]}`),
-	}
-	got := tileMCPServers(raw)
-	if len(got) != 1 || got[0].Name != "docs" || got[0].Headers["Authorization"] != "Bearer k" {
-		t.Fatalf("%+v", got)
-	}
-}
-
 // TestTileBearer: the session's key goes to the connector and nowhere else.
 func TestTileBearer(t *testing.T) {
 	var seen []string
@@ -257,38 +246,14 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 var _ = acp.ProtocolVersion
 
-// TestTileMCPInstructions: an MCP server's instructions reach the prompt
-// under its name; an MCP call that waits gets its time.
+// TestTileMCPInstructions: MCP servers' instructions reach the prompt
+// under each server's name.
 func TestTileMCPInstructions(t *testing.T) {
-	tileTest(t)
-	tileModeOn.Store(true)
-	tileMCPInstructions = func(ctx context.Context, _ *Agent, servers []MCPServer) map[string]string {
-		return map[string]string{servers[0].Name: "Build with tile_build; ship only when asked.", "quiet": " "}
-	}
-	got := tileMCPBlock(context.Background(), nil, []MCPServer{{Name: "xbin"}})
+	got := tileMCPBlock([]mcpInstructions{{Server: "xbin", Text: "Build with tile_build; ship only when asked."}, {Server: "quiet", Text: " "}})
 	if !strings.Contains(got, "# MCP servers") || !strings.Contains(got, "## xbin\nBuild with tile_build; ship only when asked.") || strings.Contains(got, "## quiet") {
 		t.Fatalf("block:\n%s", got)
 	}
-	if tileMCPBlock(context.Background(), nil, nil) != "" {
-		t.Fatal("a block with no servers")
-	}
-	cfg := Config{ToolTimeout: 120}
-	for _, c := range []struct {
-		name string
-		args map[string]any
-		want int
-	}{
-		{"mcp:xbin:tile_build", map[string]any{"wait_seconds": 300.0}, 315},
-		{"mcp:xbin:tile_build", map[string]any{"wait_seconds": 5000.0}, 615},
-		{"mcp:xbin:tile_status", nil, 120},
-		{"bash", map[string]any{"wait_seconds": 300.0}, 120},
-	} {
-		if got := tileToolTimeout(cfg, c.name, c.args); got != c.want {
-			t.Errorf("%s %v: %d, want %d", c.name, c.args, got, c.want)
-		}
-	}
-	tileModeOn.Store(false)
-	if got := tileToolTimeout(cfg, "mcp:xbin:tile_build", map[string]any{"wait_seconds": 300.0}); got != 120 {
-		t.Fatalf("outside tile mode: %d", got)
+	if tileMCPBlock(nil) != "" {
+		t.Fatal("a block with no instructions")
 	}
 }

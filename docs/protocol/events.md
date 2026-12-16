@@ -27,6 +27,9 @@ required). JSON text frames:
 {"type":"backend-retry","component":"apps/thing",     // D242: after a build-error, xbind will start it again (the primary's;
  "data":{"attempt":2,"of":3,"at":"2026-11-16T10:42:13Z","inSec":60}} //   a deployment's is in its status row): build-start follows when it does
 {"type":"build-ok","component":"apps/thing"}
+{"type":"hold","component":"apps/thing",             // D344: the tile's hold moved — a coding agent works on it (held), the files saved
+ "data":{"held":true,"changed":3,"sessions":1}}      //   and not built since (changed), the sessions working, building: a build now runs;
+                                                     //   to the tile's readers, coalesced (protocol/runtime.md §Build now and the turn hold)
 {"type":"grants"}                                    // grant table changed
 {"type":"branding"}                                  // the workspace title/icon changed (D76): re-read GET /branding
 {"type":"native"}                                    // the native-runtime switch changed (D101): re-read whoami (native.runtime)
@@ -46,7 +49,7 @@ required). JSON text frames:
 {"type":"partitions","component":"apps/x",                         // to the person's own session, app or device only:
  "data":{"op":"notice","notice":{"id":"…","at":"…","kind":"partition-deleted|partition-reset|credential","tile":"apps/x","text":"…","hold":"…"}}}
 {"type":"app-tunnel"}                                // the app tunnel's settings, its sidecar's state or a pairing changed (D204): an admin console re-reads GET /app-tunnel, a pairing dialog its GET /devices/pairing/<id>
-{"type":"workspace-settings","data":{"baseAutoUpdate":false,"changed":["baseAutoUpdate"],"harnessAutoUpdate":false}} // an admin changed workspace settings (D175, D180, D339): base auto-update and the coding agents' auto-update as they apply, and the keys the write set (every socket hears it: no partitioned tiles' switch and no imports value rides it — re-read GET /workspace-settings); a terminal window re-reads GET /ws/term/env
+{"type":"workspace-settings","data":{"agentTurnHold":true,"baseAutoUpdate":false,"changed":["baseAutoUpdate"],"harnessAutoUpdate":false}} // an admin changed workspace settings (D175, D180, D339, D344): base auto-update, the coding agents' auto-update and the turn hold as they apply, and the keys the write set (every socket hears it: no partitioned tiles' switch and no imports value rides it — re-read GET /workspace-settings); a terminal window re-reads GET /ws/term/env
 {"type":"bus","topic":"res:<scope>/<name>/<topic>","data":…}
 {"type":"status","component":"apps/thing",           // a tile reported its condition
  "data":{"level":"error","message":"…","ts":1785…,"transient":false}}

@@ -301,7 +301,7 @@ A tool is one more entry of `tools`: its name (`a–z`, `0–9`, `_`, `-`), a de
 },
 ```
 
-The backend rebuilds on save; `tools/list` names the tool at once. A tool that needs data, another tile or the internet needs what any backend does: a resource, a grant in `uses`, a `net` binding.
+The backend rebuilds on save (while a coding agent works on the tile, at the end of its turn — `bx build` builds now, and the agent's own calls to its tile build first); `tools/list` names the tool at once. A tool that needs data, another tile or the internet needs what any backend does: a resource, a grant in `uses`, a `net` binding.
 
 ## Checking it
 

@@ -85,7 +85,7 @@ func lrRoute(t *testing.T, reload map[string]*registry.Component, restart map[st
 	var out lrOut
 	routeBatch(reload, restart, gate, hub, func(c *registry.Component, dep string) {
 		out.changed = append(out.changed, c.Path+"@"+dep)
-	})
+	}, nil)
 	out.events = lrDrain(t, ch)
 	sort.Strings(out.changed)
 	if g, ok := gate.(*lrGate); ok {
@@ -275,7 +275,7 @@ func TestReloadPlanBranches(t *testing.T) {
 	defer cancel()
 	var changed []string
 	rebuild := func(c *registry.Component, dep string) { changed = append(changed, c.Path+"@"+dep) }
-	routeBatch(lrComps("apps/a", "apps/b", "apps/c"), lrSet("apps/a", "apps/b"), g, hub, rebuild)
+	routeBatch(lrComps("apps/a", "apps/b", "apps/c"), lrSet("apps/a", "apps/b"), g, hub, rebuild, nil)
 	if got := lrDrain(t, ch); !reflect.DeepEqual(got, []string{lrReloadEv("apps/b"), lrReloadEv("apps/c")}) {
 		t.Errorf("before the check: events %v", got)
 	}
@@ -445,7 +445,7 @@ func BenchmarkWatchBatch(b *testing.B) {
 	b.Run("gated", func(b *testing.B) {
 		for b.Loop() {
 			reload, restart := changedComponents(reg, paths)
-			routeBatch(reload, restart, dp, hub, nopDep)
+			routeBatch(reload, restart, dp, hub, nopDep, nil)
 		}
 	})
 }
