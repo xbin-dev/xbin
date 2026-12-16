@@ -118,27 +118,40 @@ func TestBuildAgentViews(t *testing.T) {
 }
 
 // covers D349 — a single native.js is a one-file pack (plus the runtime's
-// /vendor/ modules), with no change to the tile: examples/calendar.
-// examples/counter-go's native.js imports its card entry (D350): two files,
-// the same with the card entry named as the screen.
+// /vendor/ modules), with no change to the tile: a tile of the shape
+// examples/calendar had before its card (a native.js importing /vendor/
+// modules only).
+// The examples' native.js import their card entries (D350): counter-go,
+// calendar and email are two files each, the same with the card entry
+// named as the screen.
 func TestBuildCounterGo(t *testing.T) {
-	cal, _ := buildDir(t, filepath.Join(repoRoot(t), "examples", "calendar"), "apps/calendar", Input{Entry: "native.js"})
-	if len(cal.Files) != 1 || cal.Files["native.js"].H == "" {
-		t.Fatalf("calendar pack files = %v, want native.js alone", cal.Files)
+	one := filepath.Join(t.TempDir(), "apps", "one")
+	writeFiles(t, one, map[string]string{
+		"native.js":  "import { html, render } from '/vendor/xb-native.js';\nimport { selfApi } from '/vendor/bx-kit.js';\nrender(html`<screen title=\"One\"/>`);\n",
+		"index.html": "<!doctype html><p>one</p>",
+	})
+	m1, _ := buildDir(t, one, "apps/one", Input{Entry: "native.js"})
+	if len(m1.Files) != 1 || m1.Files["native.js"].H == "" {
+		t.Fatalf("one-file pack files = %v, want native.js alone", m1.Files)
 	}
-	dir := filepath.Join(repoRoot(t), "examples", "counter-go")
-	for _, in := range []Input{{Entry: "native.js"}, {Entry: "native.js", Screen: "card.js"}} {
-		m, _ := buildDir(t, dir, "apps/counter", in)
-		if len(m.Files) != 2 || m.Files["native.js"].H == "" || m.Files["card.js"].H == "" {
-			t.Fatalf("counter-go pack files (%+v) = %v, want native.js and card.js", in, m.Files)
+	if _, ok := m1.Vendor["/vendor/bx-kit.js"]; !ok {
+		t.Error("one-file pack: no /vendor/bx-kit.js")
+	}
+	for _, ex := range []string{"counter-go", "calendar", "email"} {
+		dir := filepath.Join(repoRoot(t), "examples", ex)
+		for _, in := range []Input{{Entry: "native.js"}, {Entry: "native.js", Screen: "card.js"}} {
+			m, _ := buildDir(t, dir, "apps/"+ex, in)
+			if len(m.Files) != 2 || m.Files["native.js"].H == "" || m.Files["card.js"].H == "" {
+				t.Fatalf("%s pack files (%+v) = %v, want native.js and card.js", ex, in, m.Files)
+			}
+			if len(m.Skipped) != 0 || len(m.Unfollowed) != 0 {
+				t.Errorf("%s: skipped %v, unfollowed %v", ex, m.Skipped, m.Unfollowed)
+			}
+			if _, ok := m.Vendor["/vendor/xb-native.js"]; !ok {
+				t.Errorf("%s: no /vendor/xb-native.js", ex)
+			}
+			t.Logf("%s: %d tile files, %d /vendor/ files, %d KB", ex, len(m.Files), len(m.Vendor), sizeKB(m.Vendor))
 		}
-		if len(m.Skipped) != 0 || len(m.Unfollowed) != 0 {
-			t.Errorf("skipped %v, unfollowed %v", m.Skipped, m.Unfollowed)
-		}
-		if _, ok := m.Vendor["/vendor/xb-native.js"]; !ok {
-			t.Error("no /vendor/xb-native.js")
-		}
-		t.Logf("counter-go: %d tile files, %d /vendor/ files, %d KB", len(m.Files), len(m.Vendor), sizeKB(m.Vendor))
 	}
 }
 

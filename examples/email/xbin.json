@@ -1,8 +1,19 @@
 {
   "runtime": "go",
+  // Its card on the xbin app's mobile screens (docs/native.md §Mobile
+  // screens, §The control kit): card.js — today's events read from
+  // apps/calendar (or the grant it waits for) and whether the IMAP password
+  // is set; four columns by four rows, two columns at the least. native.js
+  // is its native screen, the same facts as index.html.
+  "mobile": {
+    "screen": "./card.js",
+    "card": { "span": 4, "rows": 4, "min": { "span": 2, "rows": 3 }, "max": { "span": 6, "rows": "auto" } }
+  },
   "uses": [
     // Cross-scope: these show up as pending grants until the owner approves
     // (root page panel, or: bx grant apps/email apps/calendar:reader).
+    // The bus grant also lets the backend follow apps/calendar's events
+    // (a push subscription), so its card refreshes when the calendar changes.
     { "target": "apps/calendar",         "role": "reader" },
     { "target": "res:apps/calendar/bus", "role": "reader" }
   ]

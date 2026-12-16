@@ -1,0 +1,100 @@
+{
+  "about": "examples/email's card made small (2 × 3) in today's app (no kept store; tile-changed on the document's event stream): today's count and next event read from apps/calendar, the password set; an event created in apps/calendar reaches the backend on its bus, whose TileChanged reloads the card",
+  "self": "apps/email",
+  "card": "2x3",
+  "routes": {
+    "GET /api/apps/email/card": [
+      {
+        "json": {
+          "imap": {
+            "configured": true
+          },
+          "calendar": {
+            "state": "ok",
+            "day": "2026-09-21",
+            "events": [
+              {
+                "id": "2026-09-21/1789900000000000000",
+                "day": "2026-09-21",
+                "time": "09:30",
+                "title": "Standup",
+                "at": 1789983000000
+              },
+              {
+                "id": "2026-09-21/1789900001000000000",
+                "day": "2026-09-21",
+                "time": "15:00",
+                "title": "Design review",
+                "at": 1790002800000
+              },
+              {
+                "id": "2026-09-21/1789900002000000000",
+                "day": "2026-09-21",
+                "time": "16:00",
+                "title": "1:1 with Ana",
+                "at": 1790006400000
+              }
+            ]
+          }
+        },
+        "headers": {
+          "ETag": "\"c1\""
+        }
+      },
+      {
+        "json": {
+          "imap": {
+            "configured": true
+          },
+          "calendar": {
+            "state": "ok",
+            "day": "2026-09-21",
+            "events": [
+              {
+                "id": "2026-09-21/1789900000000000000",
+                "day": "2026-09-21",
+                "time": "09:30",
+                "title": "Standup",
+                "at": 1789983000000
+              },
+              {
+                "id": "2026-09-21/1790000000123000000",
+                "day": "2026-09-21",
+                "time": "14:30",
+                "title": "Call the bank",
+                "at": 1790001000000
+              },
+              {
+                "id": "2026-09-21/1789900001000000000",
+                "day": "2026-09-21",
+                "time": "15:00",
+                "title": "Design review",
+                "at": 1790002800000
+              },
+              {
+                "id": "2026-09-21/1789900002000000000",
+                "day": "2026-09-21",
+                "time": "16:00",
+                "title": "1:1 with Ana",
+                "at": 1790006400000
+              }
+            ]
+          }
+        },
+        "headers": {
+          "ETag": "\"c2\""
+        }
+      }
+    ]
+  },
+  "interactions": [
+    {
+      "changed": {
+        "keys": [
+          "today"
+        ]
+      },
+      "note": "apps/calendar published events/created; the backend's push subscription called TileChanged"
+    }
+  ]
+}

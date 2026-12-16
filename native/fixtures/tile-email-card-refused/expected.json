@@ -1,0 +1,6 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"group","p":{"title":"Today in apps/calendar","tone":"warn"},"c":[
+    {"k":"r.0.0","t":"text","p":{"style":"footnote","text":"Waiting for the owner to approve apps/email reading apps/calendar (the grants panel, or bx grant apps/email apps/calendar:reader)."}}
+  ]},
+  {"k":"r.1","t":"kv","p":{"rows":[{"label":"IMAP password","value":"Set","tone":"ok","action":{"web":""}}]}}
+]}}
