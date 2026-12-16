@@ -37,7 +37,7 @@ func TestAgentPrefsRoutes(t *testing.T) {
 		h.ServeHTTP(w, withCookie(method, "/api/xbin/agent/prefs", body, sid))
 		return w.Code, strings.TrimSpace(w.Body.String())
 	}
-	const defaults = `{"harness":"","lastKind":"","harnesses":{},"agentSessions":{"start":"ask"}}`
+	const defaults = `{"harness":"","lastKind":"","harnesses":{},"agentSessions":{"start":"ask"},"subagents":{"on":false}}`
 	if c, b := do(alice, "GET", ""); c != 200 || b != defaults {
 		t.Fatalf("defaults: %d %s", c, b)
 	}
@@ -118,5 +118,31 @@ func TestAgentPrefsRoutes(t *testing.T) {
 		if w.Code != 403 {
 			t.Errorf("%s reached the handler: %d %s", name, w.Code, w.Body.String())
 		}
+	}
+}
+
+// D345: a person's sub-agent switches through the same route — off by
+// default, a merge patch like the rest, "signin" refused for a coding agent
+// that runs on the workspace's models only, "connector" the default (kept
+// as no key).
+func TestAgentPrefsSubagents(t *testing.T) {
+	h, s := prefsServer(t)
+	alice := s.Auth.NewSession("alice", "")
+	do := func(method, body string) (int, string) {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, withCookie(method, "/api/xbin/agent/prefs", body, alice))
+		return w.Code, strings.TrimSpace(w.Body.String())
+	}
+	if c, b := do("PUT", `{"subagents":{"on":true,"use":{"claude":"signin","codex":"connector"}}}`); c != 200 || !strings.Contains(b, `"subagents":{"on":true,"use":{"claude":"signin"}}`) {
+		t.Fatalf("on, claude on her sign-in: %d %s", c, b)
+	}
+	if c, b := do("PUT", `{"subagents":{"use":{"xbin":"signin"}}}`); c != 400 || !strings.Contains(b, "runs on the workspace's models only") {
+		t.Fatalf("xbin Agent on a sign-in: %d %s", c, b)
+	}
+	if c, b := do("PUT", `{"subagents":{"use":{"claude":"mine"}}}`); c != 400 || !strings.Contains(b, "subagents.use.claude: ") {
+		t.Fatalf("a word it doesn't know: %d %s", c, b)
+	}
+	if c, b := do("PUT", `{"subagents":{"on":false,"use":{"claude":null}}}`); c != 200 || !strings.Contains(b, `"subagents":{"on":false}`) {
+		t.Fatalf("off: %d %s", c, b)
 	}
 }

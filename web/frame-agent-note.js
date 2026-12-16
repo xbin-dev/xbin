@@ -105,6 +105,7 @@ function apply(s, rows, asked) {
     if (!e) s.rows.set(r.id, (e = { id: r.id, ackTurn: Number(r.turn) || 0, turn: Number(r.turn) || 0, seenBusy: false, state: '', hidden: '', at: 0, last: '' }));
     e.provider = r.provider || '';
     e.origin = r.origin || '';
+    e.parent = r.parent || ''; // a sub-agent of that session (D345): its parent's tab says it needs you too
     if (typeof r.last === 'string') e.last = r.last;
     if (!(e.at > asked)) patch(e, r); // a status event newer than this listing keeps its word
     const early = s.unknown.get(r.id); // its status came before this listing knew it
@@ -199,6 +200,16 @@ function names() {
   });
 }
 const nameOf = (id) => catalog?.get(id) || id || 'A coding agent';
+
+// tabNeeds(f, id): whether the session's tab says "needs you" (D345) — 'self'
+// when it waits for its person, 'child' when a sub-agent of it does, ''
+// otherwise — from what the note knows (the person's own sessions here).
+export function tabNeeds(f, id) {
+  const s = storeFor(f), waits = (e) => e && (e.state === 'answer' || e.state === 'signin');
+  if (waits(s.rows.get(id))) return 'self';
+  for (const e of s.rows.values()) if (e.parent === id && waits(e)) return 'child';
+  return '';
+}
 
 // ---- the hooks bx-frame calls ----
 

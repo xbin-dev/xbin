@@ -20,8 +20,11 @@ to download from xbin's source.
 
 A **coding agent session** (the Agent tab, `bx agent run`) reads them
 without the network too: xbind gives every such session an MCP server,
-`xbin`, whose `xbin_docs` tool lists, reads and searches these pages
-(`/docs/agent-tools.md`).
+`xbin`, whose `xbin_docs` tool lists, reads and searches these pages, and
+whose tile tools — `tile_status`, `tile_build`, `tile_logs`,
+`tile_deploy`, `tile_deployment` — do what `bx status`, `bx build`, `bx
+logs`, `bx deploy` and `bx deployment` do, with the same rights, in every
+network scope (`/docs/agent-tools.md`). Prefer them to `bx` in a session.
 
 **After an xbind upgrade** (or when a previously-working API starts failing),
 read [`/docs/changelog.md`](/docs/changelog.md): builder-visible changes land
@@ -49,9 +52,9 @@ tile deployments (see §Tile deployments) — and **no JS build step — ever**
 (plain ES modules + import maps). While a coding agent works on a tile (a
 turn of yours runs), its saves wait: the tile reloads and rebuilds once,
 when the turn ends. Your own calls to the tile (`/api/<tile>/…` with your
-`$XBIN_TOKEN`) build what you saved first; `bx build` builds now and prints
-the compiler's output, a start failure and the first log lines
-(docs/protocol/runtime.md §Build now and the turn hold).
+`$XBIN_TOKEN`) build what you saved first; `tile_build` (or `bx build`)
+builds now and answers the compiler's output, a start failure and the
+first log lines (docs/protocol/runtime.md §Build now and the turn hold).
 
 ## Terminal environment
 
@@ -229,7 +232,10 @@ developers can change that per tile:
   is what everyone and everything else reaches; the others are only at
   `/c/<tile>+<name>/`.
 
-Check before you test or debug:
+Check before you test or debug — in a coding agent session `tile_status`
+says both, and `tile_deploy` / `tile_deployment` move code and manage
+deployments (worked sequences: `/docs/tile-deployments.md` §For coding
+agents):
 
 ```sh
 bx live-reload        # where saves go ("main — every save reaches everyone (no deployments)" = none)
@@ -259,7 +265,8 @@ bx deployment ls      # names, primary ("(protected)"), code, status; "← this 
   now` while live reload last followed the primary, only when the user asked
   you to ship — never as part of committing, testing or tidying up. Try the
   change on a non-primary deployment first. Without a terminal bx prints what
-  will change and stops (exit 4); `--yes` says the user asked.
+  will change and stops (exit 4); `--yes` says the user asked — for the
+  tools, `person_asked: true`.
 - **A large change on a tile that has no non-primary deployment:** pause live
   reload (`bx live-reload pause`), build and test in the terminal, and resume
   when done. Resuming, like `bx live-reload now`, ships the work tree to

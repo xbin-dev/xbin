@@ -173,6 +173,7 @@ export function tabsFrom(server, local) {
       vm: s.vm ?? !!was?.vm,
       name: s.name || '', scopes: s.scopes ?? was?.scopes ?? null, label: s.label || '',
       ...(s.origin ? { origin: s.origin } : {}), // "agent": the person's workspace agent started it (D229)
+      ...(s.parent ? { parent: s.parent } : {}), // a sub-agent of that session (D345): its tab sits after its parent's
       ...((s.home ?? was?.home) ? { home: s.home ?? was.home } : {}), // which home it mounts: theirs, or the tile's fresh home (D255)
       baseOutdated: !!was?.baseOutdated,
       ...(was?.run ? { run: was.run } : {}),

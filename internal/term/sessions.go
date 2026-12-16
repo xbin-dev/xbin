@@ -75,6 +75,9 @@ type SessionInfo struct {
 	// fresh here" on a tile whose source its person has not trusted.
 	// Absent where xbind decides nothing (no rule wired).
 	Home *SessionHome `json:"home,omitempty"`
+	// Parent is set by xbind only: the session that started this one as its
+	// sub-agent (subagent.go, D345); absent on every other session.
+	Parent string `json:"parent,omitempty"`
 	// Job is set by xbind only: the scheduled job this session is a run of
 	// (D346, GET /agent/jobs/<id>); absent on every other session.
 	Job      string `json:"job,omitempty"`
@@ -113,6 +116,7 @@ func (s *Session) info() SessionInfo {
 		si.LLM, si.LLMOffered = st.llmServes(), st.llmOffered()
 		si.Pending = st.perms.Count()
 		si.Questions = len(st.drv.PendingElicitations())
+		si.Parent = s.parentID()
 	}
 	return si
 }

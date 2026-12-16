@@ -121,6 +121,10 @@ type Prefs struct {
 	// (D334; nudge.go): nil — never set — and true are yes, the default;
 	// false is no, and xbind refuses the agent's every preset.
 	Nudge *bool `json:"nudge,omitempty"`
+	// Subagents is whether xbin Agent may start other coding agents as
+	// sub-agents in their sessions, and what each one's run on (D345;
+	// subagents.go). Never nil once read: off by default.
+	Subagents *Subagents `json:"subagents,omitempty"`
 }
 
 // file is Prefs on disk, with whose they are — and what a newer xbind
@@ -137,7 +141,7 @@ type file struct {
 }
 
 // fileKeys are the top-level keys file knows; any other is extra.
-var fileKeys = map[string]bool{"harness": true, "lastKind": true, "harnesses": true, "agentSessions": true, "idleCompact": true, "nudge": true, "person": true}
+var fileKeys = map[string]bool{"harness": true, "lastKind": true, "harnesses": true, "agentSessions": true, "idleCompact": true, "nudge": true, "subagents": true, "person": true}
 
 func (p Prefs) filled() Prefs {
 	if p.Harnesses == nil {
@@ -279,12 +283,13 @@ func (s *Store) Get(userID string) Prefs {
 	return s.own(userID, f)
 }
 
-// own is f's preferences as userID's: another person's AgentSessions (the
-// id was reused) are not theirs.
+// own is f's preferences as userID's: another person's AgentSessions and
+// Subagents (the id was reused) are not theirs.
 func (s *Store) own(userID string, f file) Prefs {
 	p := f.Prefs
 	if stamp := s.stamp(userID); stamp < 0 || f.Person != stamp {
 		p.AgentSessions = AgentSessions{}
+		p.Subagents = nil // a standing acceptance too (D345): never another person's
 	}
 	return s.sane(p.filled())
 }
@@ -305,6 +310,7 @@ func (s *Store) sane(p Prefs) Prefs {
 	if p.Harness != "" && p.Harnesses[p.Harness].Hidden {
 		p.Harness = "" // the default is never a hidden one (D340): a file written by hand, or by another rule
 	}
+	p.Subagents = s.saneSubagents(p.Subagents)
 	a := &p.AgentSessions
 	if _, ok := s.lookup(a.Harness); a.Harness != "" && !ok {
 		a.Harness = ""
@@ -353,9 +359,9 @@ func (s *Store) Update(userID string, patch []byte) (Prefs, error) {
 	}
 	for k := range pm {
 		switch k {
-		case "harness", "lastKind", "harnesses", "agentSessions", "idleCompact", "nudge":
+		case "harness", "lastKind", "harnesses", "agentSessions", "idleCompact", "nudge", "subagents":
 		default:
-			return Prefs{}, fmt.Errorf("unknown key %q (harness, lastKind, harnesses, agentSessions, idleCompact, nudge)", k)
+			return Prefs{}, fmt.Errorf("unknown key %q (harness, lastKind, harnesses, agentSessions, idleCompact, nudge, subagents)", k)
 		}
 	}
 	s.mu.Lock()
@@ -566,7 +572,7 @@ func (s *Store) check(p *Prefs) error {
 		return err
 	}
 	p.IdleCompact = v
-	return nil
+	return s.checkSubagents(p.Subagents)
 }
 
 // RememberTile keeps ts as userID's choice for tile (D250: "Remember for

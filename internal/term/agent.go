@@ -142,6 +142,7 @@ type agentState struct {
 	pubWait   bool                // wait as last handed to OnStatus (agentstatus.go); under mu
 	exit      *agentExit          // how its process ended, for a start that failed (agentstart.go)
 	hold      turnHold            // its hold on its tile while it works (agenthold.go, D344)
+	sub       *subNode            // its place among sub-agents: a parent's children, a child's parent (subagent.go, D345); under subMu
 	job       string              // the scheduled job it is a run of (AgentOpen.Job, D346), fixed at start
 
 	// titled: the session's name is its coding agent's own title (set below
@@ -213,7 +214,8 @@ type AgentOpen struct {
 	// replaces: a restart — the session it ends first; admitted by the
 	// restart itself, or xbind's own (sessiontoken.go)
 	replaces *Session
-	Job      string // the scheduled job it is a run of (internal/agentjobs, D346): xbind's scheduler sets it, never a request
+	sub      *subOpen // a sub-agent's start: its parent, what it runs on (subagent.go, D345)
+	Job      string   // the scheduled job it is a run of (internal/agentjobs, D346): xbind's scheduler sets it, never a request
 }
 
 // OpenAgentWith is OpenAgent with the sandbox pickers.
@@ -517,6 +519,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	// the session carries, and the spawn frame's part
 	var signinSpawn *acp.SpawnSignin
 	st.signin, signinSpawn = m.signinTake(o.signin, id, rel, prov, o.llm != nil && o.llm.token != "" && o.llm.rule == sdkacp.UseConnector)
+	st.sub = o.sub.child(st) // a sub-agent: linked to its parent before it is listed (subagent.go, D345)
 	if signinSpawn != nil && signinSpawn.KeyHome != nil && !m.Isolate {
 		d, rm := keyHomeDir() // isolation off: the daemon owns the key's directory, as it does the attachments'
 		signinSpawn.KeyHome.At = d

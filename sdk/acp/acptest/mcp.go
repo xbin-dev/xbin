@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,9 +35,24 @@ func mcpServersOf(list []any) []acp.MCPServer {
 // (its command and args, exactly its env), then initialize,
 // notifications/initialized, tools/list and, when the prompt names a tool
 // ("mcp <tool> <json arguments>"), tools/call — said as one chunk a
-// server.
+// server. "mcp-cancel <ms> <tool> <json>" cancels the call that many
+// milliseconds after sending it (MCP's notifications/cancelled) and says
+// whether an answer came anyway.
 func (f *fake) mcpTurn(text string) {
+	var cancelAfter time.Duration
 	rest := strings.TrimSpace(strings.TrimPrefix(text, "mcp"))
+	if r, ok := strings.CutPrefix(rest, "-cancel "); ok {
+		ms, more, _ := strings.Cut(strings.TrimSpace(r), " ")
+		n, err := strconv.Atoi(ms)
+		if err != nil || n < 0 {
+			f.say("mcp-cancel: want mcp-cancel <ms> <tool> <json>")
+			return
+		}
+		cancelAfter, rest = time.Duration(n)*time.Millisecond, strings.TrimSpace(more)
+		if cancelAfter == 0 {
+			cancelAfter = time.Millisecond
+		}
+	}
 	tool, args, _ := strings.Cut(rest, " ")
 	if strings.TrimSpace(args) == "" {
 		args = "{}"
@@ -50,7 +66,7 @@ func (f *fake) mcpTurn(text string) {
 	}
 	for i, s := range servers {
 		if tool == "" {
-			f.say(mcpClient(s, tool, json.RawMessage(args)))
+			f.say(mcpClient(s, tool, json.RawMessage(args), cancelAfter))
 			continue
 		}
 		// a named tool's call is a tool call of the agent's, as Claude Code
@@ -60,7 +76,7 @@ func (f *fake) mcpTurn(text string) {
 		var raw any
 		_ = json.Unmarshal([]byte(args), &raw)
 		f.update(map[string]any{"sessionUpdate": acp.UpToolCall, "toolCallId": id, "title": "mcp__" + s.Name + "__" + tool, "kind": "other", "status": "in_progress", "rawInput": raw})
-		said := mcpClient(s, tool, json.RawMessage(args))
+		said := mcpClient(s, tool, json.RawMessage(args), cancelAfter)
 		answer, status := said, "completed"
 		if _, a, ok := strings.Cut(said, " | "+tool+": "); ok {
 			answer = a
@@ -74,11 +90,16 @@ func (f *fake) mcpTurn(text string) {
 	}
 }
 
+// mcpTextMax is how much of a tool's text the script says.
+const mcpTextMax = 4000
+
 // mcpClient runs one server through a client's first calls and says what
 // they answered: "mcp <name>: server=<its name> protocol=<rev>
-// tools=<a,b> instructions=<n> | <tool>: [error ]<text>".
-func mcpClient(s acp.MCPServer, tool string, args json.RawMessage) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+// tools=<a,b> instructions=<n> | <tool>: [error ]<text>" (the text's first
+// mcpTextMax bytes). With cancelAfter, the call is cancelled then: "|
+// <tool>: cancelled (no answer)", or "answered after cancel: …".
+func mcpClient(s acp.MCPServer, tool string, args json.RawMessage, cancelAfter time.Duration) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	cmd := exec.Command(s.Command, s.Args...)
 	cmd.Env = []string{} // exactly its env, as Codex starts one (nil would be ours)
@@ -145,16 +166,40 @@ func mcpClient(s acp.MCPServer, tool string, args json.RawMessage) string {
 		} `json:"content"`
 		IsError bool `json:"isError"`
 	}
-	if err := c.CallCtx(ctx, "tools/call", map[string]any{"name": tool, "arguments": args}, &res); err != nil {
+	prefix := ""
+	if cancelAfter > 0 {
+		id := json.RawMessage(`"cancel-me"`)
+		answered := c.Expect(id)
+		p, _ := json.Marshal(map[string]any{"name": tool, "arguments": args})
+		if err := c.Send(&acp.Message{ID: id, Method: "tools/call", Params: p}); err != nil {
+			return said + " | " + tool + ": send: " + err.Error()
+		}
+		time.Sleep(cancelAfter)
+		_ = c.Notify("notifications/cancelled", map[string]any{"requestId": "cancel-me", "reason": "the script cancels it"})
+		select {
+		case m, ok := <-answered:
+			if !ok || m == nil {
+				return said + " | " + tool + ": cancelled (the server went away)"
+			}
+			if m.Error != nil {
+				return said + " | " + tool + ": answered after cancel: rpc error: " + m.Error.Message
+			}
+			_ = json.Unmarshal(m.Result, &res)
+			prefix = "answered after cancel: "
+		case <-time.After(2 * time.Second):
+			return said + " | " + tool + ": cancelled (no answer)"
+		}
+	} else if err := c.CallCtx(ctx, "tools/call", map[string]any{"name": tool, "arguments": args}, &res); err != nil {
 		return said + " | " + tool + ": rpc error: " + err.Error()
 	}
 	text := ""
 	if len(res.Content) > 0 {
 		text = res.Content[0].Text
 	}
-	if len(text) > 1200 {
-		text = text[:1200]
+	if len(text) > mcpTextMax {
+		text = text[:mcpTextMax]
 	}
+	text = prefix + text
 	if res.IsError {
 		text = "error " + text
 	}

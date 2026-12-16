@@ -181,3 +181,23 @@ test('a tab never opens over the Assistant while its pane is in focus: beside it
   const behind = openAway(activate(openTab(openTab(emptyIde(), 'assist'), 'f:b.go'), 'p1', 'f:b.go'), 'f:c.go', 'assist');
   assert.equal(shape(behind), 'p1*[assist f:b.go (f:c.go)]');
 });
+
+// D345: a sub-agent's tab goes right after its parent's — after the
+// parent's earlier sub-agents — in the parent's pane, whichever pane is in
+// focus; a session without a parent goes to the focused pane as ever.
+test('sync puts a sub-agent after its parent', () => {
+  let ide = sync(emptyIde(), ['s:a', 's:b']);
+  ide = split(ide, 'p1', 'row'); // (the active tab moves into the new pane)
+  const pa = paneOf(ide, 's:a');
+  const other = Object.keys(ide.panes).find((id) => id !== pa);
+  ide = { ...ide, focus: other };
+  const was = [...ide.panes[pa].tabs];
+  const after = { 's:c1': 's:a', 's:c2': 's:a' };
+  ide = sync(ide, ['s:a', 's:b', 's:c1'], undefined, after);
+  const at = was.indexOf('s:a');
+  const want = [...was.slice(0, at + 1), 's:c1', ...was.slice(at + 1)];
+  assert.deepEqual(ide.panes[pa].tabs, want);
+  ide = sync(ide, ['s:a', 's:b', 's:c1', 's:c2', 's:d'], undefined, after);
+  assert.deepEqual(ide.panes[pa].tabs, [...was.slice(0, at + 1), 's:c1', 's:c2', ...was.slice(at + 1)]);
+  assert.ok(ide.panes[other].tabs.includes('s:d') && !ide.panes[other].tabs.includes('s:c2'), 'a session without a parent: the focused pane');
+});

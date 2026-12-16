@@ -119,6 +119,33 @@ step — and its **saved sign-ins**: Make default, Rename, Remove, Add a
 sign-in ([agent-signins.md](agent-signins.md)). The coding agents the
 workspace switched off are listed last, dimmed, with why.
 
+## Sub-agents
+
+Under the table, **Let xbin Agent start other coding agents** (D345) —
+off by default, one click to switch on — lets xbin Agent, in the sessions
+you open, start the other coding agents as sub-agents: sessions of their
+own on the same tile, for you ([agent-tools.md](agent-tools.md#sub-agents-agent_spawn-agent_message-agent_status-agent_cancel)).
+Beside it, a line per coding agent you are shown says what its
+sub-agents run on, chosen there and then:
+
+| | |
+|---|---|
+| **Workspace models** | the workspace's LLM connector (the default) — where it can serve that coding agent for you; else the sub-agent doesn't start, and xbin Agent is told why |
+| **My sign-in** | your saved sign-in for it — only where xbin Agent was opened by you yourself (not by your workspace agent or a schedule) and a session of yours of that coding agent there would get it ([agent-signins.md](agent-signins.md#sub-agents-of-xbin-agent)); otherwise the workspace's models, where they serve |
+
+xbin Agent's own line says **Workspace models**: it has no sign-in. A line
+says when the choice can't hold (no saved sign-in, models that can't
+serve it). **Default** is the coding agent a sub-agent starts on when
+xbin Agent names none; **The first that can run** (the default) takes the
+catalog's order, xbin Agent last, never one you hid. Switching sub-agents
+off, or choosing Workspace models for a coding agent, ends the sub-agents
+running on your sign-in. The workspace's admins can switch sub-agents off
+for everyone (the workspace's agent rules, `sub-agents`); your switch then
+shows off, with why.
+
+The same is `subagents` in your agent preferences (`GET/PUT
+/agent/prefs`: [protocol/agents.md](/docs/protocol/agents.md#agent-preferences)).
+
 ## Older images after an xbin upgrade
 
 Each sandbox runs, per coding agent, the newer of its own image's version

@@ -149,6 +149,8 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
  *   blocks: ChatBlock[]|null,   // its transcript; null: not loaded (the view asks ChatCtx.loadAgent once opened)
  *   tail?: ChatBlock[],         // what it waits on a person for (a perm, an ask), drawn on its card
  *   provider?: string,          // a coding agent's name, when one drives it
+ *   peek?: string,              // a line of its answer for its folded card ('' none)
+ *   needs?: string,             // with state approval: what it waits on its person for, in the host's words (default: "needs approval")
  * }} AgentBlock
  */
 
@@ -386,8 +388,10 @@ export function toolState(rec, hint = '') {
 const fmtN = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
 /** fromWords(b): who sent a prompt the person didn't type themselves, on its bubble (D334: `from`, `preset`; D346: a scheduled job's). */
-export const fromWords = (b) => (b.from === 'schedule' ? 'sent by your scheduled job'
-  : b.preset ? `xbin’s ${b.preset} words, sent by your workspace agent` : 'sent by your workspace agent');
+export const fromWords = (b) => (b.from === 'subagent' ? 'from a sub-agent of this session, sent by xbin'
+  : b.from === 'parent' ? 'from the session that started this sub-agent'
+    : b.from === 'schedule' ? 'sent by your scheduled job'
+      : b.preset ? `xbin’s ${b.preset} words, sent by your workspace agent` : 'sent by your workspace agent');
 
 /**
  * usageBadge(usage): a Transcript's usage as a badge's words — {text: "ctx

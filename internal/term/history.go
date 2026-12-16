@@ -94,6 +94,9 @@ type HistoryMeta struct {
 	// conversation is there. Absent before D271, and where no store decided
 	// it. Kept in the file only: the routes leave it out.
 	HomeKept string `json:"homeKept,omitempty"`
+	// Parent is the session that started this one as its sub-agent, and
+	// Label the words it was given (D345, subagent.go); absent otherwise.
+	Parent string `json:"parent,omitempty"`
 	// ResumeGone is never kept: the routes say with it why a resume would
 	// not find the coding agent's copy of the conversation now
 	// (Manager.ResumeGone).
@@ -166,7 +169,7 @@ func (m *Manager) saveHistory(s *Session) bool {
 		Created: born.UTC().Format(time.RFC3339), Ended: time.Now().UTC().Format(time.RFC3339),
 		Turns: turns, Preview: firstPrompt(evs), ACPSessionID: acpID, Loadable: loadable && acpID != "",
 		Deployment: s.target.Deployment, Origin: originOf(s.origin), Agent: s.origin,
-		Signin: s.carriesSignin(), Home: s.historyHome(), HomeKept: s.homeKept(), Job: st.job,
+		Signin: s.carriesSignin(), Home: s.historyHome(), HomeKept: s.homeKept(), Parent: s.parentID(), Job: st.job,
 	}, Events: evs}
 	dir := m.sessionHistoryDir(s)
 	if err := os.MkdirAll(dir, 0o755); err != nil {

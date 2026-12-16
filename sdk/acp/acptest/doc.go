@@ -18,9 +18,11 @@
 //	            a tool call of its own then (title mcp__<server>__<tool>,
 //	            rawInput <json>, completed or failed with the answer);
 //	            a chunk a server: "mcp <name>: server=<its name> protocol=<rev>
-//	            tools=<a,b> instructions=<n> | <tool>: [error ]<text>" (the
-//	            text at most 1,200 bytes; "mcp:
-//	            no servers" when it has none)
+//	            tools=<a,b> instructions=<n> | <tool>: [error ]<text>" (its
+//	            first 4000 bytes; "mcp: no servers" when it has none)
+//	mcp-cancel <ms> <tool> <json>  the same, its tools/call cancelled <ms>
+//	            after it was sent (notifications/cancelled): "| <tool>:
+//	            cancelled (no answer)", or "answered after cancel: …"
 //	fakeacp-steps: <cmd> ||| <cmd> …  (anywhere in the prompt; the rest of
 //	            that line) a coding agent's work in an asking mode: for each
 //	            command an execute tool_call and a session/request_permission

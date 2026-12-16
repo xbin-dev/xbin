@@ -5,11 +5,13 @@ package host
 // MCP server on stdio (JSON-RPC 2.0, one message per line) that knows
 // nothing itself. It relays initialize, tools/list and tools/call over the
 // session's door socket (door.go) to the agent host, which asks the daemon;
-// it answers ping itself, drops notifications, and answers anything else
-// "method not found" — the 2026 clients' server/discover probe among them,
-// on which they fall back to initialize. The socket's path is an argument
-// because an agent may start its MCP servers with a stripped environment
-// (Codex does).
+// it answers ping itself, and answers anything else "method not found" —
+// the 2026 clients' server/discover probe among them, on which they fall
+// back to initialize. Of the notifications one passes, rebuilt from its
+// request id alone: notifications/cancelled, so a call the client gave up
+// on stops at the daemon (the host cancels it, door.go); every other is
+// dropped. The socket's path is an argument because an agent may start its
+// MCP servers with a stripped environment (Codex does).
 
 import (
 	"bufio"
@@ -88,7 +90,18 @@ func Relay(args []string, in io.Reader, out, errw io.Writer) int {
 				continue
 			}
 			switch {
-			case !m.IsRequest(): // a notification (initialized, cancelled, …) or an answer: nothing to do
+			case m.Method == mcpCancelled && !m.IsRequest():
+				// the one notification that passes: rebuilt from its
+				// request id, nothing else of what the client sent
+				if id, ok := cancelledID(m.Params); ok {
+					smu.Lock()
+					err := encodeCancelled(c, id)
+					smu.Unlock()
+					if err != nil {
+						return
+					}
+				}
+			case !m.IsRequest(): // any other notification (initialized, progress, …) or an answer: nothing to do
 			case m.Method == "ping":
 				reply(&acp.Message{ID: m.ID, Result: json.RawMessage("{}")})
 			case doorMethods[m.Method]:
@@ -109,4 +122,37 @@ func Relay(args []string, in io.Reader, out, errw io.Writer) int {
 		fmt.Fprintln(errw, "xbin MCP server: the session's agent host closed the connection")
 	}
 	return 0
+}
+
+// mcpCancelled is MCP's notification that a client no longer wants the
+// answer to one of its requests: params {requestId, reason?}.
+const mcpCancelled = "notifications/cancelled"
+
+// cancelledID is a notifications/cancelled's request id: a JSON string or
+// number, as MCP's ids are; anything else names no request.
+func cancelledID(params json.RawMessage) (json.RawMessage, bool) {
+	var p struct {
+		RequestID json.RawMessage `json:"requestId"`
+	}
+	if json.Unmarshal(params, &p) != nil || len(p.RequestID) == 0 || len(p.RequestID) > 256 {
+		return nil, false
+	}
+	var v any
+	if json.Unmarshal(p.RequestID, &v) != nil {
+		return nil, false
+	}
+	switch v.(type) {
+	case string, float64:
+		return p.RequestID, true
+	}
+	return nil, false
+}
+
+// encodeCancelled writes a notifications/cancelled naming id, and nothing
+// else.
+func encodeCancelled(w io.Writer, id json.RawMessage) error {
+	p, _ := json.Marshal(struct {
+		RequestID json.RawMessage `json:"requestId"`
+	}{id})
+	return acp.Encode(w, &acp.Message{Method: mcpCancelled, Params: p})
 }

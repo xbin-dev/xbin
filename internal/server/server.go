@@ -406,23 +406,9 @@ func (s *Server) authed(next http.Handler) http.Handler {
 			http.Error(w, "unauthorized — sign in at /login", http.StatusUnauthorized)
 			return
 		}
-		// An admin viewing as a user reads everything the user reads and
-		// changes nothing (impersonate.go).
-		if p.ReadOnly() && !readOnlyAllowed(r, p) {
-			refuseReadOnly(w, r)
-			return
+		if s.admit(w, r, p) {
+			next.ServeHTTP(w, r.WithContext(auth.WithPrincipal(r.Context(), p)))
 		}
-		if s.sealedViewAs(r, p) { // a view-as session opens nothing of a sealed component (sealed.go)
-			refuseSealedViewAs(w, r)
-			return
-		}
-		// A sealed component's page holds a viewer's token: its own backend
-		// and nothing of xbind's or another tile's (sealed.go).
-		if SealedViewer(p) && !s.sealedViewerAllowed(r, p) {
-			refuseSealedViewer(w, r, p)
-			return
-		}
-		next.ServeHTTP(w, r.WithContext(auth.WithPrincipal(r.Context(), p)))
 	})
 }
 

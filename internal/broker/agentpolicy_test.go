@@ -623,3 +623,32 @@ func TestAgentBriefAllowed(t *testing.T) {
 		}
 	}
 }
+
+// D345: the workspace's "coding agents may start sub-agents" — on by
+// default, set by PUT /agents/policy {subagents}, kept with the bounds, an
+// org's rules never name it.
+func TestAgentPolicySubagents(t *testing.T) {
+	fx := agentFixture(t)
+	ps := fx.principals()
+	if code, body := fx.agents(ps["root2"], "GET", "/agents/policy", "", nil); code != 200 || !strings.Contains(body, `"subagents":"on"`) {
+		t.Fatalf("the default: %d %s", code, body)
+	}
+	if code, body := fx.agents(ps["root2"], "PUT", "/agents/policy", `{"subagents":"off"}`, nil); code != 200 || !strings.Contains(body, `"subagents":"off"`) {
+		t.Fatalf("off: %d %s", code, body)
+	}
+	if !fx.b.Users.WorkspaceAgents().Subagents.IsOff() {
+		t.Fatal("not kept")
+	}
+	if code, body := fx.agents(ps["root2"], "PUT", "/agents/policy", `{"credentials":"connector-first"}`, nil); code != 200 || !strings.Contains(body, `"subagents":"off"`) {
+		t.Fatalf("another key keeps it: %d %s", code, body)
+	}
+	if code, body := fx.agents(ps["root2"], "PUT", "/agents/policy", `{"subagents":"maybe"}`, nil); code != 400 || !strings.Contains(body, `subagents: `) {
+		t.Fatalf("a word it doesn't know: %d %s", code, body)
+	}
+	if code, body := fx.agents(ps["root2"], "PUT", "/agents/policy", `{"subagents":null}`, nil); code != 200 || !strings.Contains(body, `"subagents":"on"`) {
+		t.Fatalf("null puts it back: %d %s", code, body)
+	}
+	if code, body := fx.agents(ps["root"], "PUT", "/orgs/sales/agents", `{"subagents":"off"}`, map[string]string{"org": "sales"}); code != 400 || !strings.Contains(body, "unknown key") {
+		t.Fatalf("an org's rules: %d %s", code, body)
+	}
+}
