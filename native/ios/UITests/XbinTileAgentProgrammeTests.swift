@@ -243,6 +243,25 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
             shot(e, "12-subagents")
         }
 
+        // the workspace's policy off (D345): the switch is off for everyone, disabled, and says why
+        if !policyOff {
+            _ = try await s.send("PUT", "/api/xbin/agents/policy", json: ["subagents": "off"])
+            addTeardownBlock { _ = try? await s.send("PUT", "/api/xbin/agents/policy", json: ["subagents": "on"]) }
+            e.app.terminate()
+            e.launch()
+            e.ensureWorkspace()
+            e.goHome()
+            openCodingAgents(e)
+            let off = e.app.switches.matching(identifier: "subagents-on").firstMatch
+            reveal(e, off)
+            XCTAssertFalse(off.isEnabled, "the workspace's policy is off: the switch can't be turned")
+            XCTAssertEqual(off.value as? String, "0", "and is off, whatever the person chose")
+            XCTAssertTrue(any(e, "subagents-about").label.hasPrefix("Your workspace doesn't let coding agents start sub-agents"),
+                          any(e, "subagents-about").label)
+            shot(e, "14-subagents-policy-off")
+            _ = try await s.send("PUT", "/api/xbin/agents/policy", json: ["subagents": "on"])
+        }
+
         // the admin's turn hold (D344)
         if let hold {
             let sw = e.app.switches.matching(identifier: "agent-turn-hold").firstMatch
