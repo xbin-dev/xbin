@@ -129,7 +129,7 @@ function classFormTpl(s) {
       <picker label="Who may use it" style="menu" value=${f.who}
         options=${[{ value: 'everyone', label: 'everyone' }, { value: 'managers', label: 'the agent\'s managers' }]} @change=${set('who', true)}/>
     </section>
-    <section title="Toolsets" footer="The core tools (memory, notes, finish, asking you) are in every class.">
+    <section title="Toolsets" footer="The core tools (memory, notes, finish, asking you, notifying you) are in every class.">
       ${repeat(C.TOOLSETS, (t) => t.id, (t) => html`<toggle label=${`${t.label} — ${t.hint}`} value=${has(t.id)}
         @change=${(e) => { f.toolsets = C.toggle(f.toolsets, t.id, e.value); ctx.paint(); }}/>`)}
     </section>

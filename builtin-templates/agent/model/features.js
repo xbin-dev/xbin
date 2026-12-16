@@ -355,7 +355,7 @@ export const DIFFERENCES = {
   web: {
     'ws.chrome.panels': 'on the web these three are in the dock\'s own header, above the page\'s frame (bx-agent-dock.js): the page has no menu entry for what the chrome already shows',
     'ws.replies.ask': 'the web\'s question card shows its choices as full-width rows right above the composer; a second row of the same choices would repeat it',
-    'needs.push': 'a web page does not receive pushes: the backend sends Needs-you to the person\'s xbin app (POST /api/xbin/notify), which opens the conversation in the native view',
+    'needs.push': 'a web page does not receive pushes: the backend notifies the person (POST /api/xbin/notify) — a row of their inbox, which xbin\'s web shell shows, and a push to their xbin app, which opens the conversation in the native view',
     'composer.dictation': 'the browser and the OS dictate into any text box; the tile adds no control of its own',
     'composer.attach.camera': 'the browser\'s file picker offers the camera and the photo library itself',
     'link.back': 'the web page draws the conversation list beside the open conversation, and its panes beside both: there is nothing to go back to — its address is replaced, not pushed, so a reload comes back to where you were',

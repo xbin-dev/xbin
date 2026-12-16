@@ -33,11 +33,13 @@ const seed = {
             call('c1', 'xbin_call', { method: 'GET', path: '/api/apps/books/invoices', summary: 'Look up open invoices' }),
             call('c2', 'file_read', { path: 'notes.md' }),
             call('s1', 'subagent_spawn', { task: 'research vendor prices', label: 'research' }),
+            call('n1', 'notify_user', { title: 'Three invoices are overdue', level: 'important' }),
           ],
         }),
         msg(3, 'tool', 'HTTP 200\n[3 invoices]', { toolCallId: 'c1', name: 'xbin_call' }),
         msg(4, 'tool', '(running…)', { toolCallId: 'c2', name: 'file_read' }),
         msg(5, 'tool', '(waiting for subagent #2…)', { toolCallId: 's1', name: 'subagent_spawn' }),
+        msg(20, 'tool', 'Sent to alice as important. Opening it opens this conversation.', { toolCallId: 'n1', name: 'notify_user' }),
       ],
       links: [{ id: 1, parentId: 1, childId: 2, toolCallId: 's1', mode: 'fg', state: 'running', label: 'research', phase: 'working',
         child: { id: 2, title: 'research', status: 'running', parentId: 1, llmCalls: 1 } }],
@@ -78,6 +80,10 @@ const heads = await page.$$eval('.acard, .tcard', (els) => els.map((e) => e.quer
 ok('a tool card is headed by the model\'s summary', heads.includes('Look up open invoices'), heads.join(' | '));
 ok('…or by a reading of its arguments', heads.includes('Read notes.md'), heads.join(' | '));
 ok('a running call shows it', !!(await page.$('.tcard.running .bxc-spin')));
+// notify_user's card (D347): what was sent, to whom, at what level — the chip read from its answer
+const notify = await page.$eval('.tcard[data-tool="notify_user"]', (e) => ({ fam: e.dataset.fam, text: e.textContent }));
+ok('notify_user\'s card is a notification\'s', notify.fam === 'notify' && notify.text.includes('Notify (important): Three invoices are overdue'), JSON.stringify(notify));
+ok('…and says it was sent to alice, as important', notify.text.includes('important → alice'), notify.text);
 ok('a subagent is a card in the session, open while it works', !!(await page.$('.acard.running.on')));
 await page.waitForSelector('.acard .bxc-children .tcard .bxc-title', { timeout: 5000 }).catch(() => {}); // its view is read once the card is open
 const nested = await page.$$eval('.acard .bxc-children .tcard .bxc-title', (els) => els.map((e) => e.textContent));
