@@ -28,6 +28,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/server"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // maxBody bounds a request body (a prompt is at most MaxPrompt).
@@ -88,6 +89,9 @@ func (s *Service) APIList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tile := strings.Trim(r.URL.Query().Get("tile"), "/")
+	if sealedTile(w, tile) {
+		return
+	}
 	if c.tile != "" {
 		if tile != "" && tile != c.tile {
 			server.WriteError(w, http.StatusForbidden, "a terminal's token reads its own tile's jobs only", docs)
@@ -131,6 +135,9 @@ func (s *Service) APICreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Tile = strings.Trim(b.Tile, "/")
+	if sealedTile(w, b.Tile) {
+		return
+	}
 	by, in := ByPerson, ""
 	switch {
 	case c.tile != "": // a terminal's token: a proposal on its own tile, as the door's tool makes one
@@ -268,6 +275,17 @@ func (s *Service) APIRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	server.WriteJSON(w, http.StatusOK, map[string]any{"removed": id})
+}
+
+// sealedTile refuses a sealed component named as a job's tile (it runs no
+// tile agent) — here, where the work is done, whatever the route gate said
+// first (server/sealedclass.go). true: answered.
+func sealedTile(w http.ResponseWriter, tile string) bool {
+	if tile == "" || !util.SealedPath(tile) {
+		return false
+	}
+	server.WriteError(w, http.StatusBadRequest, util.SealedRefusal(tile, "it runs no tile agent, so no scheduled job"), server.SealedDocs)
+	return true
 }
 
 // docs is where a refusal points.
