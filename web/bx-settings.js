@@ -132,7 +132,11 @@ export class BxSettings extends LitElement {
       const edit = this._edit = { t, v: t.value };
       t.addEventListener('change', () => { edit.v = t.value; });
     };
-    this._mo = new MutationObserver(() => { if (this._q && !this._moQueued) { this._moQueued = true; requestAnimationFrame(() => { this._moQueued = false; this._match(); }); } });
+    // a row a section draws after the filter matched (its data read late) is filtered as it is drawn: in the
+    // observer's own callback, a microtask after the change — before any frame, and before any reader. Waiting for
+    // the next animation frame left it unfiltered meanwhile, and painted it for a frame when it was drawn inside one
+    // (D347: settingsWindow@light, 2026-12-16). _match changes attributes only, which this observer doesn't watch
+    this._mo = new MutationObserver(() => { if (this._q) this._match(); });
     const self = this;
     this._api = { get me() { return self._who; }, get page() { return self.page; }, close: () => self.close(), show: (id) => self.show(id) };
   }
