@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"sort"
@@ -182,16 +183,14 @@ type agentRunOpts struct {
 }
 
 // parseAgentRun reads `run`'s flags: --tile (default: this terminal's
-// tile), --provider (default: $XBIN_AGENT_PROVIDER or claude), --mode,
+// tile), --provider (default: $XBIN_AGENT_PROVIDER, else the one xbind
+// says a start that names none opens on: agentDefault), --mode,
 // --model (a model the agent offers), --option k=v (any setting the agent
 // advertises: effort, fast, …; repeatable), --net, --name, --vm, --llm
 // (connector | own: who serves its model calls where the workspace has an
 // LLM connector); the rest is the prompt.
 func parseAgentRun(args []string) (agentRunOpts, error) {
 	o := agentRunOpts{tile: os.Getenv("XBIN_COMPONENT"), provider: os.Getenv("XBIN_AGENT_PROVIDER"), options: map[string]string{}}
-	if o.provider == "" {
-		o.provider = "claude"
-	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if !isFlag(a) {
@@ -255,6 +254,9 @@ func cmdAgentRun(args []string) error {
 		Mode     string `json:"mode"`
 		Cwd      string `json:"cwd"`
 	}
+	if o.provider == "" {
+		o.provider = agentDefault(o.tile)
+	}
 	body := map[string]any{"cwd": o.tile, "kind": "agent", "provider": o.provider, "mode": o.mode, "net": o.net, "name": o.name, "vm": o.vm}
 	if len(o.options) > 0 {
 		body["options"] = o.options
@@ -270,6 +272,25 @@ func cmdAgentRun(args []string) error {
 		return err
 	}
 	return agentFollow(info.ID, 0, true)
+}
+
+// agentDefault is the coding agent a start on tile that names none opens
+// on, as xbind says it (GET /agent/providers' `default`, D342: the
+// person's saved default, else xbin Agent where it can start, else the
+// first offered) — claude from an xbind that says none.
+func agentDefault(tile string) string {
+	var rows []struct {
+		ID      string `json:"id"`
+		Default bool   `json:"default"`
+	}
+	if apiJSON("GET", "/api/xbin/agent/providers?cwd="+url.QueryEscape(tile), nil, &rows) == nil {
+		for _, r := range rows {
+			if r.Default {
+				return r.ID
+			}
+		}
+	}
+	return "claude"
 }
 
 func agentPrompt(id, text string) error {

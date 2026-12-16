@@ -407,10 +407,13 @@ bx homes status                        where each person's home is kept:
                                        to hand a file to its person and how
                                        to remove one; encrypted homes of
                                        deleted accounts
-bx agent run [--tile p] [--provider claude|codex|gemini|opencode] [--mode m] [--model m] [--option id=v] [--net s] [--vm] [--llm connector|own] "<prompt>"
+bx agent run [--tile p] [--provider xbin|claude|codex|gemini|opencode] [--mode m] [--model m] [--option id=v] [--net s] [--vm] [--llm connector|own] "<prompt>"
                                        an AGENT SESSION on a tile: the coding
                                        agent runs in the tile's sandbox, its
-                                       stream lands here (D74); --vm: in a VM
+                                       stream lands here (D74); no --provider:
+                                       the one xbind says is the default
+                                       (xbin Agent where it can run, D342);
+                                       --vm: in a VM
                                        sandbox, root in its own kernel (D89);
                                        --llm: the workspace's LLM connector or
                                        your own sign-in serves it (default:
@@ -1192,7 +1195,11 @@ effort, whatever it advertises — are shown on the `[ready]` line
 (`[ready] mode default · model default · effort default`); pick one at
 start with `--model sonnet` / `--option effort=high`, or change it mid-session
 with `bx agent set <id> model sonnet` (applies to the next turn).
-`XBIN_AGENT_PROVIDER` sets the default provider (else `claude`). A session's
+`XBIN_AGENT_PROVIDER` sets the default provider; without it `bx agent run`
+starts the one xbind says a start that names none opens on — your saved
+default coding agent, else xbin Agent where it can run, else the first the
+tile offers (GET /agent/providers' `default`, D342; `claude` from an xbind
+older than that). A session's
 transcript outlives it: once it took a prompt and ended (or the daemon
 stopped), `bx agent history` lists it — `resumable` when the agent can reopen
 its own session, else `read-only` — and `bx agent resume <past-id>
