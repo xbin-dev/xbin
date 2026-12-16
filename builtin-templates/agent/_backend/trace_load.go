@@ -111,17 +111,17 @@ type traceChunk struct {
 	firstN, lastN  int64
 }
 
-const traceChunkCols = `id, sha256, len, units, enc, z, bytes, kind, src, first_n, last_n`
+const traceChunkCols = `id, sha256, len, units, enc, z, bytes, kind, src, first_n, last_n, bytes IS NULL`
 
 func scanTraceChunk(sc interface{ Scan(...any) error }, withBytes bool) (*traceChunk, error) {
 	c := &traceChunk{}
-	var z int
+	var z, gone int
 	var raw []byte
-	if err := sc.Scan(&c.id, &c.sha, &c.len, &c.units, &c.enc, &z, &raw, &c.kind, &c.src, &c.firstN, &c.lastN); err != nil {
+	if err := sc.Scan(&c.id, &c.sha, &c.len, &c.units, &c.enc, &z, &raw, &c.kind, &c.src, &c.firstN, &c.lastN, &gone); err != nil {
 		return nil, err
 	}
 	c.z = z != 0
-	c.gone = raw == nil
+	c.gone = gone != 0
 	if withBytes && raw != nil {
 		if c.z {
 			b, err := inflate(raw)
@@ -140,7 +140,7 @@ func (d *DB) traceChunks(ids []int64, withBytes bool) (map[int64]*traceChunk, er
 	out := map[int64]*traceChunk{}
 	cols := traceChunkCols
 	if !withBytes {
-		cols = strings.Replace(cols, "bytes", "CASE WHEN bytes IS NULL THEN NULL ELSE X'' END", 1)
+		cols = strings.Replace(cols, "bytes,", "NULL,", 1) // its bytes not read; bytes IS NULL still says gone
 	}
 	for len(ids) > 0 {
 		k := min(len(ids), 400)

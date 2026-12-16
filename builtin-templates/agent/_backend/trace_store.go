@@ -558,6 +558,14 @@ func (s *traceStore) nextCall(t *DB, root int64) (int64, error) {
 	if err := t.q.QueryRow(`SELECT COALESCE(MAX(n),0)+1 FROM trace_req WHERE root_id=?`, root).Scan(&n); err != nil {
 		return 0, err
 	}
+	if n == 1 {
+		// the trajectory's first captured call: the calls before capture (its
+		// llm_call steps, none naming a trace) keep 1…k (trace_reads.go)
+		var k int64
+		_ = t.q.QueryRow(`SELECT count(*) FROM steps s JOIN runs r ON r.id=s.run_id
+			WHERE (r.id=?1 OR r.root_id=?1) AND s.kind='llm_call' AND json_extract(s.detail, '$.trace') IS NULL`, root).Scan(&k)
+		n += k
+	}
 	return n, nil
 }
 
