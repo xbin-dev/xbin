@@ -23,6 +23,30 @@ import Foundation
 // Every edit works on the stored JSON (read fresh), so what another client
 // wrote — drafts, recents, the sidebar, a newer app's fields — stays.
 
+/// What a placed card stands for now (D348): its tile, listed and running;
+/// switched off in the workspace (disabled, hidden, archived) — drawn as a
+/// static card that never loads its code; or gone (or not shared with the
+/// person) — drawn saying so.
+public enum MobileCardKind: Sendable, Equatable {
+    case tile(TileInfo)
+    case switchedOff(TileInfo)
+    case gone
+
+    public init(path: String, catalog: Catalog) {
+        guard let t = catalog[path] else { self = .gone; return }
+        self = t.isListed ? .tile(t) : .switchedOff(t)
+    }
+
+    /// The card's words when it isn't a running tile (the web editor's).
+    public var words: String? {
+        switch self {
+        case .tile: return nil
+        case .switchedOff: return "Switched off: this tile is off in the workspace."
+        case .gone: return "Not available to you: this tile is gone or not shared with you."
+        }
+    }
+}
+
 /// A card on a mobile screen.
 public struct MobileCard: Sendable, Hashable, Identifiable {
     public var path: String

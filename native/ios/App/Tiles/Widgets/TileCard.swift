@@ -28,6 +28,8 @@ struct TileCard: View {
     /// Opens the tile at a route (`""`: its root) — the bar, the default
     /// body, a card's `open` action (an inner screen).
     let open: (String) -> Void
+    /// Opens the tile's web page at a sub-path and fragment (a card's `web` action).
+    var web: (_ sub: String, _ fragment: String?) -> Void = { _, _ in }
 
     /// On screen as far as the pool knows (appeared and scrolled into view).
     @State private var shown = false
@@ -133,7 +135,7 @@ struct TileCard: View {
     /// The card's services with its actions run by the app (D350).
     private func services(refresh: @escaping @MainActor () -> Void, base: XbinServices) -> XbinServices {
         var s = base
-        let runner = CardActionRunner(workspace: workspace, tile: tile.path, open: open, refresh: refresh)
+        let runner = CardActionRunner(workspace: workspace, tile: tile.path, open: open, refresh: refresh, web: web)
         s.action = { req in await runner.run(req) }
         return s
     }

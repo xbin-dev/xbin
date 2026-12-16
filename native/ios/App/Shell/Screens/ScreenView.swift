@@ -125,9 +125,9 @@ struct ScreenView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             let cards = editor?.cards ?? s.cards
                             if cards.isEmpty, editor == nil { empty(s) }
-                            ScreenGrid(workspace: workspace, cards: cards, width: geo.size.width, editor: editor) { path, route in
-                                workspace.open(.tile(path, fragment: route.isEmpty ? nil : route), in: nav)
-                            }
+                            ScreenGrid(workspace: workspace, cards: cards, width: geo.size.width, editor: editor,
+                                       open: { path, route in workspace.open(.tile(path, fragment: route.isEmpty ? nil : route), in: nav) },
+                                       web: { path, sub, f in workspace.open(.tile(path, sub: sub, fragment: f), in: nav) })
                             if editor != nil { editFooter(s) }
                         }
                     }
@@ -170,6 +170,11 @@ struct ScreenView: View {
             footerButton("Name and emoji…", "character.cursor.ibeam") { naming = true }
             footerButton(editor?.asList == true ? "Edit on the grid" : "Edit as a list", editor?.asList == true ? "square.grid.2x2" : "list.bullet") {
                 editor?.asList.toggle()
+            }
+            if workspace.whoami?.nativeCard != nil {
+                // the web's mobile screen editor at this screen (D348): the cards' previews, sizes by the keyboard
+                footerButton("Edit on the web", "safari") { workspace.openPage(.mobile, fragment: s.id, in: nav) }
+                    .accessibilityIdentifier("edit-on-web")
             }
             if s.kind == .personal {
                 footerButton("Delete screen", "trash", role: .destructive) { confirmDelete = true }

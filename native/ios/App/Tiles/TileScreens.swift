@@ -19,7 +19,8 @@ struct TileScreen: View {
     var body: some View {
         let info = Self.info(workspace, path)
         VStack(spacing: 0) {
-            switch forcedWeb != nil ? TileSurface.web : workspace.surfaceWhenKnown(for: info) {
+            // a sub-path is a page of the tile (a card's `web` action, D350): the native view has none
+            switch forcedWeb != nil || !subpath.isEmpty ? TileSurface.web : workspace.surfaceWhenKnown(for: info) {
             case .native?:
                 // A deep link's fragment reaches the native view too (D189).
                 NativeTileScreen(workspace: workspace, tile: info, fragment: fragment) { reason in forcedWeb = reason }

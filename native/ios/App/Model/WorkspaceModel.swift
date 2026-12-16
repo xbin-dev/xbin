@@ -45,6 +45,8 @@ final class WorkspaceModel: Identifiable {
     /// Which of xbind's own pages this workspace serves (D181), as far as
     /// its feature list said; absent = not asked yet.
     private(set) var pages: [XbindPage: XbindPageAvailability] = [:]
+    /// Where a page opens next (the mobile page: `#<screen>`, D348).
+    @ObservationIgnored private var pageFragments: [XbindPage: String] = [:]
     /// Home has loaded once (screens can say "gone" rather than "loading") —
     /// from the device's snapshot or the network (D348).
     var homeLoaded = false
@@ -71,7 +73,7 @@ final class WorkspaceModel: Identifiable {
     /// The tiles' own small stores (`xbin.native.store`, D350): per
     /// workspace, beside its packs, out of backups; removed with them.
     @ObservationIgnored private(set) lazy var tileStore = NativeTileStore(
-        backend: FileStoreBackend(directory: WorkspaceCacheDir.url(id).appendingPathComponent("tile-store", isDirectory: true)))
+        backend: FileStoreBackend(directory: WorkspaceCacheDir.tileStore(id)))
     var sessions: [TermDirectoryEntry] = [] {
         didSet { if sessions != oldValue { tileSessions = TermDirectory.byTile(sessions) } }
     }
@@ -475,10 +477,7 @@ final class WorkspaceModel: Identifiable {
                 // A tile's partition mode or switch request changed (D181):
                 // its row's marker, and whether it is paused, did too — and
                 // what the device kept of it was another partition's (D348).
-                if let self {
-                    NativeRuntimePool.shared.widgets(self).remove(tile)
-                    self.tileStore.remove("\(tile)#\(self.whoami?.userID ?? "")")
-                }
+                self?.forgetDeviceData(tile)
                 if op == "mode" { self?.scheduleCatalog() }
             case .tileChanged(let tile, let keys, _, _):
                 // The tile's own code said its data changed (D349): a live
@@ -647,7 +646,8 @@ final class WorkspaceModel: Identifiable {
     /// signed in (XbindPageScreen) — once the workspace says it serves it.
     /// One that doesn't (an older xbind) or can't say now opens the
     /// workspace, as an app that doesn't know the link does.
-    func openPage(_ page: XbindPage, in nav: WorkspaceNav) {
+    func openPage(_ page: XbindPage, fragment: String? = nil, in nav: WorkspaceNav) {
+        pageFragments[page] = fragment
         Task {
             if await availability(of: page) == .served {
                 open(.page(page), in: nav)
@@ -686,11 +686,12 @@ final class WorkspaceModel: Identifiable {
     /// the plain page (XbindPageTicket).
     func pageDestination(_ page: XbindPage) async -> XbindPageTicket.Outcome {
         do {
-            let r = try await auth.send(WebTicket.request(next: page.path))
+            let fragment = pageFragments[page]
+            let r = try await auth.send(WebTicket.request(next: page.next(fragment: fragment)))
             // The view opens it where requests go (a tunnel's forwarder, D204):
             // a ticket xbind built on the signed origin moves there.
             let at = try await transport.ready()
-            return XbindPageTicket.outcome(r, origin: at, signedOrigin: record.signedOrigin, page: page)
+            return XbindPageTicket.outcome(r, origin: at, signedOrigin: record.signedOrigin, page: page, fragment: fragment)
         } catch {
             return .failed(describe(error))
         }

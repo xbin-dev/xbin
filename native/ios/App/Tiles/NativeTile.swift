@@ -41,10 +41,9 @@ final class NativeTileRuntime: NSObject {
     var widgetCardState: NativeCardState?
     /// The live mark the tile asked for (`meta({live})`, D350): `work`, `agent`, `needs`.
     var liveMark: String?
-    /// The tile said its card, or its view, shows real data now (`ready()`,
-    /// D350): a kept copy gives way only then, for a tile that says it.
+    /// The tile said it shows real data now (`ready()`, D350; once per
+    /// runtime): a kept card gives way only then, for a tile that says it.
     var widgetReady = false
-    var mainReady = false
     /// The card's box (`xbin.native.card`).
     private(set) var cardBox: NativeCardBox
     var title: String?
@@ -95,7 +94,8 @@ final class NativeTileRuntime: NSObject {
 
     init(workspace: WorkspaceModel, tile: TileInfo, widgetSize: CardSize, widgets: WidgetCache, surface: RuntimeSurface = .full,
          box: NativeCardBox? = nil) {
-        cardBox = box ?? CardActionRunner.box(widgetSize)
+        let cardBox = box ?? CardActionRunner.box(widgetSize)
+        self.cardBox = cardBox
         self.workspace = workspace
         self.surface = surface
         self.tile = tile
@@ -107,7 +107,6 @@ final class NativeTileRuntime: NSObject {
         widgetModel = XbinTreeModel(store: store.widget ?? TreeStore())
         hatches = TileHatches(workspace: workspace, tile: tile)
         let config = WebTileController.configuration(for: workspace, bridge: false)
-        // D350: the widget is drawn as a kit card in today's card box (CardActionRunner.box)
         // D350: the widget is drawn as a kit card in the card's box; the app keeps the tile's store and delivers tile-changed
         var caps = XbinVocabulary.caps(app: AppInfo.version, renderer: "ios").withCard(cardBox).withStoreAndChanged()
         // The screen's width class until a screen shows the tile and says
@@ -321,8 +320,10 @@ final class NativeTileRuntime: NSObject {
             if liveMark != store.meta.live { liveMark = store.meta.live }
             workspace.tileMeta.set(tile.path, store.meta)
         case .ready:
-            mainReady = true
+            widgetReady = true
             widgets.noteReady(tile.path)
+        case .cardState(let c):
+            widgetCardState = c
         case .failed(let f):
             fail(.store(f))
         case .state(let v):
@@ -343,11 +344,6 @@ final class NativeTileRuntime: NSObject {
         switch event {
         case .tree:
             if let root = widget.tree.root { widgets.record(tile.path, root: root, version: widget.version ?? 1, size: widgetSize) }
-        case .ready:
-            widgetReady = true
-            widgets.noteReady(tile.path)
-        case .cardState(let c):
-            widgetCardState = c
         case .failed(let f):
             print("xbin native \(tile.path) widget: \(f)")
             guard widgetRemounts > 0 else { return }
@@ -434,8 +430,7 @@ final class NativeTileRuntime: NSObject {
         if c.what == BridgeCall.agentWhat { performAgent(c); return }
         if c.what == BridgeCall.storeWhat {
             // xbin.native.store (D350): the tile's own small store, kept by the app per workspace (and partition)
-            let scope = tile.isPartitioned ? "\(tile.path)#\(workspace.whoami?.userID ?? "")" : tile.path
-            switch workspace.tileStore.handle(c.args, scope: scope) {
+            switch workspace.tileStore.handle(c.args, scope: workspace.storeScope(tile.path, partitioned: tile.isPartitioned)) {
             case .success(let v): call(.resolve(id: c.id, value: v))
             case .failure(let e): call(.resolve(id: c.id, value: .null, error: e.message))
             }

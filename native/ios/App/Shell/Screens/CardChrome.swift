@@ -113,6 +113,35 @@ struct DefaultCardBody: View {
     }
 }
 
+/// A placed card whose tile is switched off in the workspace, or gone (or
+/// not shared with the person): its name in a quiet bar and the reason —
+/// nothing loads, nothing opens (D348).
+struct StaticCard: View {
+    let title: String
+    let words: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .padding(.horizontal, MobileGrid.inset)
+                .frame(maxWidth: .infinity, minHeight: MobileGrid.titleBar, maxHeight: MobileGrid.titleBar, alignment: .leading)
+                .background(XbinColor.surface2)
+                .accessibilityAddTraits(.isHeader)
+            Text(verbatim: words)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(MobileGrid.inset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .opacity(0.8)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("static-card")
+    }
+}
+
 /// The title bar's word for a card that shows a kept copy (taps on it do
 /// nothing until the tile runs): a clock and "kept", the age for VoiceOver.
 struct KeptMark: View {

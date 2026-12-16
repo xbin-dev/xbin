@@ -39,6 +39,22 @@ enum WorkspaceCacheDir {
         return u
     }
 
+    /// The tiles' stores (`xbin.native.store`, D350): inside the workspace's
+    /// directory (out of backups), readable after the phone's first unlock
+    /// — a card refreshed in the background still reads it.
+    static func tileStore(_ workspace: String) -> URL {
+        let u = url(workspace).appendingPathComponent("tile-store", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: u.path) {
+            #if os(iOS)
+            let attrs: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+            #else
+            let attrs: [FileAttributeKey: Any] = [:]
+            #endif
+            try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true, attributes: attrs)
+        }
+        return u
+    }
+
     static func remove(_ workspace: String) {
         try? FileManager.default.removeItem(at: root.appendingPathComponent(workspace.replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "..", with: "_"), isDirectory: true))
@@ -121,11 +137,22 @@ extension WorkspaceModel {
     func forgetTilesGone(from old: Catalog, to new: Catalog) {
         guard !old.tiles.isEmpty else { return }
         let now = Set(new.tiles.map(\.path))
-        for t in old.tiles where !now.contains(t.path) {
-            tileStore.remove(t.path)
-            tileStore.remove("\(t.path)#\(whoami?.userID ?? "")")
-            NativeRuntimePool.shared.widgets(self).remove(t.path)
-        }
+        for t in old.tiles where !now.contains(t.path) { forgetDeviceData(t.path) }
+    }
+
+    /// What the device kept of `tile` — its kept cards and screens, its
+    /// store in either scope — goes: the tile left, or its partitions
+    /// changed and what was kept was another partition's.
+    func forgetDeviceData(_ tile: String) {
+        NativeRuntimePool.shared.widgets(self).remove(tile)
+        tileStore.remove(tile)
+        tileStore.remove(storeScope(tile, partitioned: true))
+    }
+
+    /// The scope a tile's store answers in (`xbin.native.store`, D350): the
+    /// tile's path, and the person's partition on a partitioned tile.
+    func storeScope(_ tile: String, partitioned: Bool) -> String {
+        partitioned ? "\(tile)#user:\(whoami?.userID ?? "")" : tile
     }
 
     // MARK: Packs (D349)
@@ -185,7 +212,7 @@ extension WorkspaceModel {
         let now = Date()
         if let last = preloadedAt[s.id], now.timeIntervalSince(last) < 60 { return }
         preloadedAt[s.id] = now
-        let tiles = s.tiles.filter { p in catalog[p].map { surfaceKind(for: $0) == .native } ?? false }
+        let tiles = s.tiles.filter { p in catalog[p].map { $0.isListed && surfaceKind(for: $0) == .native } ?? false }
         guard !tiles.isEmpty else { return }
         let auth = self.auth
         await packs.preload(tiles: tiles) { path in try await auth.send(APIRequest("GET", path)) }

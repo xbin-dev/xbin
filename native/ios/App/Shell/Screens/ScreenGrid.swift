@@ -18,6 +18,8 @@ struct ScreenGrid: View {
     var editor: MobileScreenEditor?
     /// Opens a tile at a route (`""`: its root).
     let open: (_ path: String, _ route: String) -> Void
+    /// Opens a tile's web page at a sub-path and fragment (a card's `web` action).
+    var web: (_ path: String, _ sub: String, _ fragment: String?) -> Void = { _, _, _ in }
 
     @ScaledMetric(relativeTo: .body) private var scaledRow: CGFloat = CGFloat(MobileGrid.rowHeight)
     @State private var dragging: String?
@@ -44,6 +46,18 @@ struct ScreenGrid: View {
         // (no identifier on the grid itself: one set on a container reaches every card in it, and each card has its own)
     }
 
+    /// The box a card's tree is told (`xbin.native.card`, D350): its span
+    /// and rows (grown with the text, as its frame is — XbinCardGrid's
+    /// rule), the screen's columns, and its content's size: the frame the
+    /// grid gives it, under the title bar, inside the inset.
+    private func box(_ size: CardSpan, frame: (x: Double, y: Double, width: Double, height: Double), columns: Int) -> NativeCardBox {
+        let scale = Double(scaledRow) / MobileGrid.rowHeight
+        let rows: NativeCardBox.Rows = size.rows.map { .count(XbinCardGrid.grownRows($0, textScale: scale)) } ?? .auto
+        return NativeCardBox(span: size.span, rows: rows, cols: columns,
+                             width: max(0, frame.width - 2 * MobileGrid.inset),
+                             height: max(0, frame.height - MobileGrid.titleBar - 2 * MobileGrid.inset))
+    }
+
     /// A card's size while it is being resized (the handle's steps), else its own.
     private func previewSize(_ c: MobileCard, columns: Int) -> CardSpan {
         let s = workspace.cardSize(c)
@@ -61,8 +75,16 @@ struct ScreenGrid: View {
         let tile = workspace.tile(c.path) ?? TileInfo(path: c.path)
         let isDragged = dragging == c.path
         // the card's box (`xbin.native.card`, D350): its span and rows on this screen's columns, its content's size
-        TileCard(tile: tile, box: XbinCardGrid.box(span: size.span, rows: size.rows.map { .count($0) } ?? .auto, screenWidth: Double(width)),
-                 workspace: workspace) { route in open(c.path, route) }
+        Group {
+            let kind = MobileCardKind(path: c.path, catalog: workspace.catalog)
+            if case .tile = kind {
+                TileCard(tile: tile, box: box(size, frame: frame, columns: columns), workspace: workspace,
+                         open: { route in open(c.path, route) }, web: { sub, f in web(c.path, sub, f) })
+            } else {
+                // switched off, or gone: a static card that loads nothing (D348)
+                StaticCard(title: tile.title, words: kind.words ?? "")
+            }
+        }
             .allowsHitTesting(editor == nil)
             .xbinCard()
             .xbinPartTab(tile.path == "tiles/admin" ? .admin : nil)

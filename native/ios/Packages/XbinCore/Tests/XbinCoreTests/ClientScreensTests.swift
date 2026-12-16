@@ -52,7 +52,12 @@ import Testing
         #expect(mine.folders[0].children.map(\.name) == ["Nested"] && mine.folders[0].children[0].screens.map(\.id) == ["s3"])
         #expect(home.screen("s1")?.tiles == ["apps/b", "apps/a"])              // its cards' order (mobile.i), not reading order
         #expect(home.screen("s1")?.icon == "🏠" && home.screen("s3")?.icon == nil) // an icon that isn't one emoji: none
-        #expect(home.screen("s2")?.tiles == ["tiles/admin"])                   // what the user can't open: gone
+        // every placed card stays: one switched off or gone is drawn as what it is
+        #expect(home.screen("s2")?.tiles == ["tiles/admin", "gone/offloaded"])
+        #expect(MobileCardKind(path: "gone/offloaded", catalog: Self.catalog) == .switchedOff(Self.catalog["gone/offloaded"]!))
+        #expect(MobileCardKind(path: "apps/nope", catalog: Self.catalog) == .gone)
+        #expect(MobileCardKind(path: "apps/a", catalog: Self.catalog) == .tile(Self.catalog["apps/a"]!))
+        #expect(MobileCardKind.gone.words?.hasPrefix("Not available to you") == true)
         #expect(home.screen("w1") == nil && home.screen("ow") == nil)          // web screens: never on Home
         // Orgs in whoami's order; an org's folder set files its own mobile screens only.
         let eng = home.sections[2]

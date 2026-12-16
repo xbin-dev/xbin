@@ -182,6 +182,38 @@ final class XbinMobileScreensTests: XCTestCase {
         e.shot("mobile-13-back")
     }
 
+    /// A tile switched off in the workspace (disabled) keeps its place on
+    /// the screen as a static card that says so and loads nothing; Edit
+    /// mode's "Edit on the web" opens the web's editor of the screen
+    /// (`/xbin/mobile#<id>`), signed in.
+    @MainActor
+    func test06SwitchedOffCardAndEditOnTheWeb() async throws {
+        let e = try E2E(self)
+        try await e.server.seedScreens()
+        _ = try await e.server.send("POST", "/api/xbin/lifecycle", json: ["component": "apps/welcome", "state": "disabled"])
+        let server = e.server
+        addTeardownBlock { _ = try? await server.send("POST", "/api/xbin/lifecycle", json: ["component": "apps/welcome", "state": "enabled"]) }
+        do {
+            e.launch()
+            e.ensureWorkspace()
+            e.openScreen()
+            let off = e.app.descendants(matching: .any).matching(identifier: "static-card").firstMatch
+            XCTAssertTrue(off.waitForExistence(timeout: 30), "the switched-off tile's card stays on the screen")
+            XCTAssertTrue(off.label.contains("Switched off"), "it says so: \(off.label)")
+            XCTAssertFalse(e.cardBar("apps/welcome").exists, "no title bar to open it by")
+            XCTAssertTrue(e.cardBar("apps/counter").waitForExistence(timeout: 10), "the others as they were")
+            e.shot("mobile-30-switched-off")
+            e.app.buttons["Edit"].tap()
+            let web = element(e, "edit-on-web")
+            XCTAssertTrue(web.waitForExistence(timeout: 10), "Edit on the web, in Edit mode")
+            web.tap()
+            XCTAssertTrue(e.app.navigationBars["Mobile screens"].waitForExistence(timeout: 20)
+                          || e.app.staticTexts["Mobile screens"].waitForExistence(timeout: 5), "the web's mobile screens page")
+            XCTAssertTrue(e.app.webViews.firstMatch.waitForExistence(timeout: 30), "in a web view, signed in")
+            e.shot("mobile-31-edit-on-web")
+        }
+    }
+
     /// The new surfaces light and dark (iPhone and iPad alike): Home with
     /// a screen, the grid, edit mode, the name and emoji sheet.
     @MainActor

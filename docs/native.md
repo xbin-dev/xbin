@@ -484,7 +484,10 @@ panel at their route — `xbin://<workspace>/c/<tile>#<route>` does the
 same. A runtime the app starts for a card boots the card entry; opening the
 tile imports the full entry into that same runtime. The app keeps what each
 card and each opened route last showed and draws it at once next time,
-marked as a kept copy, while the runtime starts underneath.
+marked as a kept copy, while the runtime starts underneath; a kept kit card
+still runs its actions (§Actions). A screen's Edit mode offers **Edit on
+the web**: the web's editor of that screen, `/xbin/mobile#<screen>`, opened
+signed in.
 
 A part that can't be used is left out — the rest stands — and said in
 `/api/xbin/components`' `mobile.problem` and by `bx lint --native`. The key
@@ -531,6 +534,14 @@ sizes are points.
   "Starting…", else (the editor's words) what a tap does, "Opens its web
   page". Its default size is 2 × 2; a tile with native code starts at
   2 × 3, and a tile's `card` proposal wins over both.
+- in the app, a card whose tile is **switched off** in the workspace
+  (disabled, hidden or archived) stays where it was placed, as a static
+  card: its name, and
+  "Switched off: this tile is off in the workspace." It loads nothing and
+  opens nothing; the app lists the tile nowhere else, and its pickers don't
+  offer it. A tile **gone** from the workspace, or not shared with the
+  person, says "Not available to you: this tile is gone or not shared with
+  you." Either card comes back as it was when its tile does.
 - corners 2 pt (Base Two), a 1 pt border; no icon plate, no path, no
   "native" chip.
 

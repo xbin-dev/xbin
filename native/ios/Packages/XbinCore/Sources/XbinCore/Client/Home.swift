@@ -61,8 +61,11 @@ public struct HomeModel: Sendable, Equatable {
             s.cards = s.cards.filter { visible.contains($0.path) }
             return s
         }
-        let personal = layout.mobile.map(seen)
-        let org = shared.orgMobile.map(seen)
+        // A mobile screen keeps every card placed on it: one whose tile is
+        // switched off, or gone (or not shared with the person), is drawn as
+        // what it is (MobileCardKind), never dropped from the screen.
+        let personal = layout.mobile
+        let org = shared.orgMobile
         let personalByID = Dictionary(personal.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let orgByID = Dictionary(org.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
 
