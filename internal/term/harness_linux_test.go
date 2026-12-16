@@ -229,9 +229,14 @@ func TestTermHarnessPerBase(t *testing.T) {
 		strings.Contains(out, prefix) || !strings.Contains(out, "NONE-ON-PATH") || !strings.Contains(out, harnessRel) {
 		t.Fatalf("the session on the current image runs the release it carries (or doesn't see the store):\n%s", out)
 	}
-	v := svc.View()
-	if v.Harnesses[0].Active.Source != "builtin" || v.Harnesses[0].Active.Packages[1].Version != "9.9.9" || v.Harnesses[0].OlderImages != 0 {
-		t.Fatalf("the view of the current image: %+v", v.Harnesses[0])
+	var claude harness.HarnessView // by id: the view's first row is xbin Agent's (D342), part of xbin
+	for _, hv := range svc.View().Harnesses {
+		if hv.ID == "claude" {
+			claude = hv
+		}
+	}
+	if claude.Active.Source != "builtin" || len(claude.Active.Packages) < 2 || claude.Active.Packages[1].Version != "9.9.9" || claude.OlderImages != 0 {
+		t.Fatalf("the view of the current image: %+v", claude)
 	}
 }
 

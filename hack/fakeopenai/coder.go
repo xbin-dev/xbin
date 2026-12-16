@@ -25,6 +25,12 @@ import (
 //	             then "Docs said: <its output's first line>" (past Codex's
 //	             "Wall time: …" header on an MCP tool's output); "No xbin_docs
 //	             tool offered: <the request's tools>" without either
+//	tile build fix
+//	             the door's tile_build (any name holding tile_build); after
+//	             a failed build an edit of backend/main.go turning
+//	             `"not an int"` into 42, then tile_build again → "First
+//	             build: <its first line>\nCompiler: <its first line naming
+//	             main.go>\nSecond build: <its first line>" (buildFixScript)
 
 // shellMarker is what the scripted command prints.
 const shellMarker = "connector-tool-ok"
@@ -40,6 +46,9 @@ func coderScript(conv []turn, tools []string) (plan, bool) {
 	}
 	if strings.Contains(lastUser, "xbin docs") {
 		return docsScript(last, tools), true
+	}
+	if strings.Contains(lastUser, "tile build fix") {
+		return buildFixScript(conv, tools), true
 	}
 	if !strings.Contains(lastUser, "shell echo") {
 		return plan{}, false
@@ -100,4 +109,53 @@ func toolFirstLine(text string) string {
 	}
 	line, _, _ := strings.Cut(text, "\n")
 	return line
+}
+
+// buildFixScript is the "tile build fix" turn (D343, D344; the verification
+// pass's TestXbinAgentBuildFixThroughTheDoor): the door's tile_build, as the
+// request names it (mcp_xbin_tile_build_<hash>, mcp__xbin__tile_build, …);
+// after a failed build an edit of backend/main.go turning `"not an int"`
+// into 42, then tile_build again → "First build: <its first line>\n
+// Compiler: <the first line naming main.go>\nSecond build: <its first
+// line>"; "No tile_build tool offered: <the request's tools>" without one.
+func buildFixScript(conv []turn, tools []string) plan {
+	name := ""
+	for _, t := range tools {
+		if strings.Contains(t, "tile_build") {
+			name = t
+			break
+		}
+	}
+	if name == "" {
+		return plan{Text: "No tile_build tool offered: " + strings.Join(tools, ",")}
+	}
+	var builds []string // this turn's tile_build answers, oldest first
+	edited := false
+	for i := len(conv) - 1; i >= 0 && conv[i].Role != "user"; i-- {
+		switch {
+		case conv[i].Role != "tool":
+		case strings.Contains(conv[i].Tool, "tile_build"):
+			builds = append([]string{conv[i].Text}, builds...)
+		case conv[i].Tool == "edit":
+			edited = true
+		}
+	}
+	build := plan{Calls: []call{{name, map[string]any{}}}}
+	switch {
+	case len(builds) == 0:
+		return build
+	case len(builds) == 1 && !edited:
+		return plan{Calls: []call{{"edit", map[string]any{"path": "backend/main.go", "old_string": `"not an int"`, "new_string": "42",
+			"summary": "Fix the constant"}}}}
+	case len(builds) == 1:
+		return build
+	}
+	compiler := ""
+	for _, l := range strings.Split(builds[0], "\n") {
+		if strings.Contains(l, "main.go") {
+			compiler = strings.TrimSpace(l)
+			break
+		}
+	}
+	return plan{Text: "First build: " + toolFirstLine(builds[0]) + "\nCompiler: " + compiler + "\nSecond build: " + toolFirstLine(builds[1])}
 }

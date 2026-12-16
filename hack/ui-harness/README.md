@@ -40,7 +40,12 @@ variable already in the environment wins). Nothing else is set by hand:
   leased the way `test/portlease` leases them (an flock'ed file per port in
   `/tmp/xbindtest-ports-<uid>`) and checked free, so a Go test or a second
   `--all` beside this one never shares one. `HARNESS_PORTS_AVOID=a,b` skips
-  blocks holding ports this machine keeps for something else.
+  blocks holding ports this machine keeps for something else. A range inside
+  the kernel's ephemeral one (`ip_local_port_range`, 32768–60999 by default)
+  shares its ports with every outgoing connection: a run waits for a free
+  block (up to 2 minutes), and an instance that lost a port of its block
+  before binding it (`bind: address already in use` in its `xbind.log` or
+  `fakeopenai.log`) boots again on another block, up to four times.
 - **The binaries are built once** per run (xbind, bx, the fakes, `bin/sealed`
   and the sealedfixture xbind when a run needs them), under a lock a second
   run waits on. A need the runner can't meet (no rootfs, no gocryptfs, no
