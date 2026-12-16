@@ -3,8 +3,8 @@ import XCTest
 /// Tile widgets on the phone's screens (D125, native/spec/tree.md §13), end
 /// to end on a simulator against the e2e xbind (native/AGENTS.md → "Mac
 /// mini"): the native counter (examples/counter-go) draws its widget on the
-/// screen's card — the count and a +1 — and the +1 on the card increments
-/// it without opening the tile.
+/// screen's card under the app's title bar — the count and a +1 — and the
+/// +1 on the card increments it without opening the tile; the bar opens it.
 final class XbinWidgetTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -40,8 +40,8 @@ final class XbinWidgetTests: XCTestCase {
         XCTAssertTrue(e.app.buttons["Edit"].exists, "still on the screen: the +1 was the widget's")
         e.shot("widgets-01-counter-after")
 
-        // Anywhere else on the card opens the tile, its runtime already warm.
-        card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        // The card's title bar opens the tile (D348), its runtime already warm.
+        e.cardBar("apps/counter").tap()
         let row = e.app.descendants(matching: .any).matching(NSPredicate(
             format: "label == %@ OR (label BEGINSWITH %@ AND label ENDSWITH %@)", "Count, \(before + 1)", "Count", ", \(before + 1)"
         )).firstMatch

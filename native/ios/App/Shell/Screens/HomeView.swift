@@ -4,12 +4,14 @@ import XbinCore
 import XbinRenderer
 import XbinTerm
 
-/// Home, a workspace's first panel (plans/native.md §4, D125, D128): the
-/// workspace's own icon and title on top, what needs you, then its screens
-/// only — Mine, each org, Workspace, inside their folders as the web
-/// sidebar files them (HomeModel) — and search and "All tiles" at the
-/// bottom, in compact single-line rows. A screen opens as the next panel;
-/// "New screen" adds a personal one to the layout the web shell uses too.
+/// Home, a workspace's first panel (plans/native.md §4, D125, D128, D348):
+/// the workspace's own icon and title on top, what needs you, then the
+/// app's OWN screens — mobile screens, never the web's: Mine, each org,
+/// inside their folders as the web sidebar files them (HomeModel), each
+/// with its emoji — and "All tiles" and search at the bottom, in compact
+/// single-line rows. A screen opens as the next panel. After the update a
+/// person has none: "No screens on this phone yet." with **New screen** and
+/// **From a web screen…** (a copy; the web screen stays as it is).
 /// Terminals and agents are reached through their tiles (a row's or card's
 /// long press) and the inbox.
 struct HomeView: View {
@@ -21,6 +23,7 @@ struct HomeView: View {
     @State private var collapsed: Set<String> = []
     @State private var naming = false
     @State private var newName = ""
+    @State private var copying = false
     @State private var problem: String?
 
     var body: some View {
@@ -41,20 +44,31 @@ struct HomeView: View {
                     Section {
                         ForEach(s.folders) { f in folder(f, depth: 0) }
                         ForEach(s.screens) { screenRow($0) }
-                        if s.id == "mine" { newScreenButton }
+                        if s.id == "mine" {
+                            newScreenButton
+                            fromWebButton
+                        }
                     } header: { Text(verbatim: s.title) }
                 }
-                if canAddScreens, !workspace.home.sections.contains(where: { $0.id == "mine" }) {
-                    Section { newScreenButton } header: { Text("Mine") } footer: {
-                        if workspace.homeLoaded, workspace.home.screens.isEmpty {
-                            Text("Screens gather tiles as cards — the same screens the workspace shows on the web.")
+                if canAddScreens, !workspace.home.sections.contains(where: { $0.id == "mine" }), workspace.homeLoaded {
+                    Section {
+                        if workspace.home.isEmpty {
+                            Text("No screens on this phone yet.")
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("home-empty")
                         }
+                        newScreenButton
+                        fromWebButton
+                    } header: {
+                        Text("Screens")
+                    } footer: {
+                        Text("Screens here are this app's own: build them from your tiles, or copy one of your web screens. The web keeps its screens.")
                     }
                 }
                 if workspace.loading, !workspace.homeLoaded {
                     HStack { Spacer(); ProgressView(); Spacer() }
                 }
-                if let e = workspace.lastError, workspace.signInProblem == nil {
+                if let e = workspace.lastError, workspace.signInProblem == nil, !workspace.offline {
                     Section { Label { Text(verbatim: e) } icon: { Image(systemName: XbinGlyphs.symbol("error")) }.foregroundStyle(XbinColor.danger) }
                 }
                 Section {
@@ -81,7 +95,12 @@ struct HomeView: View {
             Button("Cancel", role: .cancel) {}
             Button("Create") { Task { await addScreen() } }
         } message: {
-            Text("A screen of your own, on the web too.")
+            Text("A screen of this app's own. Its emoji can be set from its Edit.")
+        }
+        .sheet(isPresented: $copying) {
+            FromWebScreenSheet(workspace: workspace) { web in
+                Task { await copy(web) }
+            }
         }
         .alert("Couldn't make the screen", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK", role: .cancel) {}
@@ -102,18 +121,38 @@ struct HomeView: View {
     @ViewBuilder private var newScreenButton: some View {
         if canAddScreens {
             Button {
-                newName = "Screen \(workspace.layout.screens.count + 1)"
+                newName = "Screen \(workspace.home.screens.count + 1)"
                 naming = true
             } label: {
                 Label("New screen", systemImage: "plus")
             }
             .compactRow()
+            .accessibilityIdentifier("home-new-screen")
+        }
+    }
+
+    @ViewBuilder private var fromWebButton: some View {
+        if canAddScreens, !workspace.home.webScreens.isEmpty {
+            Button { copying = true } label: {
+                Label("From a web screen…", systemImage: "rectangle.on.rectangle")
+            }
+            .compactRow()
+            .accessibilityIdentifier("home-from-web")
         }
     }
 
     private func addScreen() async {
         do {
-            let id = try await workspace.addScreen(name: newName)
+            let id = try await workspace.addMobileScreen(name: newName)
+            nav.openScreen(id)
+        } catch {
+            problem = workspace.describe(error)
+        }
+    }
+
+    private func copy(_ web: ScreenInfo) async {
+        do {
+            let id = try await workspace.copyWebScreen(web)
             nav.openScreen(id)
         } catch {
             problem = workspace.describe(error)
@@ -124,7 +163,8 @@ struct HomeView: View {
         ScreenRow(workspace: workspace, screen: s)
     }
 
-    /// A folder and what it files, open unless the user folded it.
+    /// A folder and what it files, open unless the user folded it — its
+    /// emoji, as the web sidebar shows it.
     private func folder(_ f: HomeModel.Folder, depth: Int) -> AnyView {
         AnyView(DisclosureGroup(isExpanded: Binding(get: { !collapsed.contains(f.id) }, set: { open in
             if open { collapsed.remove(f.id) } else { collapsed.insert(f.id) }
@@ -132,9 +172,61 @@ struct HomeView: View {
             ForEach(f.children) { c in folder(c, depth: depth + 1) }
             ForEach(f.screens) { screenRow($0) }
         } label: {
-            Label { Text(verbatim: f.name).lineLimit(1) } icon: { Image(systemName: "folder") }
+            Label {
+                Text(verbatim: f.name).lineLimit(1)
+            } icon: {
+                if let icon = f.icon { Text(verbatim: icon) } else { Image(systemName: "folder") }
+            }
         }
         .compactRow())
+    }
+}
+
+/// "From a web screen…" (D348): the person's web screens (their own, their
+/// orgs', the workspace's seed screen while they have none), those they had
+/// arranged for the phone before marked so; a pick makes a mobile COPY with
+/// a new id — sizes and order from that arrangement where there is one —
+/// and the web screen, and the old arrangement, stay as they are.
+struct FromWebScreenSheet: View {
+    let workspace: WorkspaceModel
+    let pick: (ScreenInfo) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(workspace.home.webScreens) { s in
+                        Button {
+                            pick(s)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 8) {
+                                if let icon = s.icon { Text(verbatim: icon) } else {
+                                    Image(systemName: "macwindow").foregroundStyle(XbinColor.muted)
+                                }
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(verbatim: s.name).foregroundStyle(.primary).lineLimit(1)
+                                    if workspace.arrangedOnPhone(s) {
+                                        Text("Arranged on your phone").font(.caption).foregroundStyle(XbinColor.accent)
+                                    }
+                                }
+                                Spacer(minLength: 4)
+                                Text(verbatim: "\(s.tiles.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                                    .accessibilityLabel(Text("\(s.tiles.count) tiles"))
+                            }
+                        }
+                        .accessibilityIdentifier("web-screen:\(s.id)")
+                    }
+                } footer: {
+                    Text("Makes a copy for this app, with the same tiles. The web screen stays as it is.")
+                }
+            }
+            .concreteBackground()
+            .navigationTitle("From a web screen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
     }
 }
 
@@ -155,20 +247,36 @@ private struct WorkspaceHeader: View {
     }
 }
 
-/// A screen on Home or in All tiles: its name, its card count; opens it.
+/// A mobile screen on Home (D348): its emoji (a phone glyph when it has
+/// none), its name, how many of its tiles wait for the person (the needs-you
+/// look), its card count; opens it.
 struct ScreenRow: View {
     let workspace: WorkspaceModel
     let screen: ScreenInfo
     @Environment(WorkspaceNav.self) private var nav
 
     var body: some View {
+        let waiting = screen.tiles.filter { (workspace.tileSessions[$0]?.needsYou ?? 0) > 0 }.count
         Button { nav.openScreen(screen.id) } label: {
             HStack(spacing: 8) {
-                Label { Text(verbatim: screen.name).lineLimit(1) } icon: {
-                    Image(systemName: "square.grid.2x2").foregroundStyle(XbinColor.muted)
+                Label {
+                    Text(verbatim: screen.name).lineLimit(1)
+                } icon: {
+                    if let icon = screen.icon {
+                        Text(verbatim: icon)
+                    } else {
+                        Image(systemName: "iphone").foregroundStyle(XbinColor.muted)
+                    }
                 }
                 Spacer(minLength: 4)
-                let n = workspace.cards(for: screen).count
+                if waiting > 0 {
+                    Text(verbatim: "\(waiting)").font(.caption.monospacedDigit().bold())
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(XbinColor.warn.opacity(0.18), in: .xbinPlate)
+                        .overlay(alignment: .leading) { Rectangle().fill(XbinColor.warn).frame(width: 2) }
+                        .accessibilityLabel(Text("\(waiting) need you"))
+                }
+                let n = screen.tiles.count
                 Text(verbatim: "\(n)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                     .accessibilityLabel(Text("\(n) tiles"))
                 Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -437,6 +545,17 @@ struct TileMenu: View {
                         Text(verbatim: s.title)
                         Text(verbatim: s.statusLine)
                         Image(systemName: s.kind == .shell ? "apple.terminal" : s.needsYou ? "exclamationmark.bubble" : XbinGlyphs.symbol("agent"))
+                    }
+                }
+            }
+        }
+        // The tile's inner screens (D348, its manifest's mobile.screens): each a panel at its route.
+        let inner = workspace.surfaceKind(for: tile) == .native ? tile.innerScreens : []
+        if !inner.isEmpty {
+            Section {
+                ForEach(inner) { sc in
+                    Button(sc.title, systemImage: sc.icon.flatMap { XbinIcons.symbols[$0] } ?? "rectangle.portrait") {
+                        pick(.tile(tile.path, fragment: sc.route))
                     }
                 }
             }

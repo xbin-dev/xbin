@@ -86,7 +86,7 @@ final class SceneModel: Identifiable {
         selectedID = id
         showSwitcher = false
         app.selectedInScene(id)
-        if w.whoami == nil { Task { await w.refresh() } }
+        if w.needsFirstRefresh { Task { await w.refresh() } }
     }
 
     /// ⌘1…⌘9.

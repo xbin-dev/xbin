@@ -1,11 +1,12 @@
 import XCTest
 
-/// The phone's screens and panels (plans/native.md §4, D125), end to end on
-/// a simulator against the e2e xbind (native/AGENTS.md → "Mac mini"): Home
-/// lists the account's screens (a layout seeded as the web shell writes
-/// it), a screen shows its tiles as cards, a tile opens as the next panel;
-/// edge swipes go back and forward, a short one only peeks; Edit reorders,
-/// resizes and hides into the account's own `mobile-screens` pref; + Create
+/// The phone's screens and panels (plans/native.md §4, D125, D348), end to
+/// end on a simulator against the e2e xbind (native/AGENTS.md → "Mac mini"):
+/// Home lists the account's mobile screens (a layout seeded as the app
+/// writes it), a screen shows its tiles as cards on the column grid, a tile
+/// opens as the next panel; edge swipes go back and forward, a short one
+/// only peeks; Edit reorders, resizes and removes cards into the layout
+/// pref's mobile screen; + Create
 /// tile makes a tile and opens it on "What should this tile be?", whose
 /// agent (the fake one) answers the prompt; a chrome tile opens in the app's
 /// web view, signed in by a web ticket; the terminal's keyboard follows a
@@ -114,8 +115,10 @@ final class XbinScreensTests: XCTestCase {
         XCTAssertTrue(heading.waitForExistence(timeout: 10), "forward from the panels' own edge")
     }
 
-    /// Edit: the third card to the top, one card wide, one hidden; Done
-    /// saves it in the account's mobile-screens pref, and a new launch
+    /// Edit on the grid (D348): apps/wide dragged by its bar onto the
+    /// welcome card's place, the counter's corner dragged two columns
+    /// wider, the welcome card removed; Done writes the mobile screen's
+    /// cards into the layout pref (each card's place), and a new launch
     /// shows the screen that way.
     @MainActor
     func test02EditReorderSavedAndRestored() async throws {
@@ -126,45 +129,53 @@ final class XbinScreensTests: XCTestCase {
         e.openScreen()
         XCTAssertTrue(e.card("apps/welcome").waitForExistence(timeout: 20))
         e.app.buttons["Edit"].tap()
-        let wideRow = e.app.cells.containing(.staticText, identifier: "Wide").firstMatch
-        let welcomeRow = e.app.cells.containing(.staticText, identifier: "Welcome").firstMatch
-        XCTAssertTrue(wideRow.waitForExistence(timeout: 10) && welcomeRow.exists, "the editor's rows")
+        let wideGrip = e.app.descendants(matching: .any).matching(identifier: "card-grip:apps/wide").firstMatch
+        XCTAssertTrue(wideGrip.waitForExistence(timeout: 10), "edit mode: the cards' grips")
         e.shot("screens-02-edit")
 
-        // Reorder: apps/wide's handle dragged onto the first row.
-        let handle = wideRow.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reorder")).firstMatch
-        let grip = handle.exists ? handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                                 : wideRow.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5))
-        grip.press(forDuration: 0.6, thenDragTo: welcomeRow.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.2)))
-        // The counter wide; the welcome page hidden from this phone.
-        let counterRow = e.app.cells.containing(.staticText, identifier: "Counter").firstMatch
-        counterRow.buttons["Wide"].tap()
-        e.app.buttons["Hide Welcome"].tap()
-        XCTAssertTrue(e.app.staticTexts["Hidden on this phone"].waitForExistence(timeout: 5), "the hidden tile listed to show again")
+        // Reorder: apps/wide's bar dragged onto the welcome card.
+        let welcome = e.card("apps/welcome")
+        wideGrip.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 0.3, thenDragTo: welcome.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        XCTAssertTrue(e.until(5) { e.card("apps/wide").frame.minY < e.card("apps/counter").frame.minY },
+                      "apps/wide first: \(e.card("apps/wide").frame) vs \(e.card("apps/counter").frame)")
+        // Resize: the counter's corner two columns to the right.
+        let handle = e.app.descendants(matching: .any).matching(identifier: "card-resize:apps/counter").firstMatch
+        let column = e.card("apps/counter").frame.width / 2
+        let start = handle.exists ? handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                                  : e.card("apps/counter").coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.95))
+        start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: column * 2, dy: 0)))
+        // Remove: the welcome card's badge.
+        e.app.buttons.matching(identifier: "card-remove:apps/welcome").firstMatch.tap()
+        XCTAssertTrue(e.until(5) { !e.card("apps/welcome").exists }, "the welcome card removed")
         e.shot("screens-02-edited")
         e.app.buttons["Done"].tap()
 
-        await e.eventually("the arrangement in the mobile-screens pref", timeout: 20) {
-            let a = try await e.server.arrangement(E2EServer.screenID)
-            return a.map(\.path) == ["apps/wide", "apps/counter"] && a.map(\.size) == ["small", "wide"]
+        await e.eventually("the cards in the layout pref", timeout: 20) {
+            let c = try await e.server.mobileCards(E2EServer.screenID)
+            return c.map(\.path) == ["apps/wide", "apps/counter"] && c[1].span == 4
         }
-        XCTAssertFalse(e.card("apps/welcome").exists, "the hidden tile's card is gone")
+        let stored = try await e.server.mobileScreens().first { $0["id"] as? String == E2EServer.screenID }
+        XCTAssertEqual(stored?["parked"] as? Bool, true, "still parked (an old shell shows it nowhere)")
+        let legacy = try await e.server.pref("mobile-screens")
+        XCTAssertNil(legacy, "the old phone arrangement isn't written")
+        XCTAssertFalse(e.card("apps/welcome").exists, "the removed tile's card is gone")
         e.shot("screens-02-saved")
 
-        // A new launch: the same arrangement.
+        // A new launch: the same screen.
         e.app.terminate()
         e.launch()
         e.openScreen()
         let wide = e.card("apps/wide"), counter = e.card("apps/counter")
-        XCTAssertTrue(wide.waitForExistence(timeout: 30) && counter.exists, "the arranged cards after a relaunch")
-        XCTAssertFalse(e.card("apps/welcome").exists, "still hidden")
+        XCTAssertTrue(wide.waitForExistence(timeout: 30) && counter.exists, "the cards after a relaunch")
+        XCTAssertFalse(e.card("apps/welcome").exists, "still removed")
         XCTAssertTrue(wide.frame.minY < counter.frame.minY, "apps/wide first: \(wide.frame) vs \(counter.frame)")
-        XCTAssertTrue(counter.frame.width > wide.frame.width * 1.6, "the counter wide: \(counter.frame) vs \(wide.frame)")
+        XCTAssertTrue(counter.frame.width > column * 3, "the counter four columns wide: \(counter.frame)")
         e.shot("screens-02-restored")
     }
 
-    /// + Create tile: a name → the tile exists, on the screen (the web
-    /// layout's and the phone's) → "What should this tile be?" → a prompt
+    /// + Create tile: a name → the tile exists, a card on the mobile screen
+    /// → "What should this tile be?" → a prompt
     /// to the fake agent, which answers it in the new tile's session.
     @MainActor
     func test03CreateTileAndBuildIt() async throws {
@@ -189,12 +200,8 @@ final class XbinScreensTests: XCTestCase {
         XCTAssertTrue(chooser.waitForExistence(timeout: 30), "the new tile opens on the build chooser")
         let components = try await e.server.components()
         XCTAssertTrue(components.contains(path), "\(path) created: \(components)")
-        let layout = try await e.server.pref("layout") as? [String: Any]
-        let screen = (layout?["screens"] as? [[String: Any]])?.first { $0["id"] as? String == E2EServer.screenID }
-        XCTAssertTrue(((screen?["tiles"] as? [[String: Any]]) ?? []).contains { $0["path"] as? String == path },
-                      "on the personal screen's web layout too")
-        await e.eventually("on the phone's arrangement", timeout: 15) {
-            try await e.server.arrangement(E2EServer.screenID).contains { $0.path == path }
+        await e.eventually("a card on the mobile screen", timeout: 15) {
+            try await e.server.mobileCards(E2EServer.screenID).contains { $0.path == path }
         }
 
         let prompt = e.element("Describe what it should do and show…", in: e.app.textViews)

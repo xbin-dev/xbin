@@ -1,0 +1,218 @@
+import SwiftUI
+import XbinCore
+import XbinRenderer
+
+/// A mobile screen's cards on the column grid (D348, ``MobileGrid``):
+/// columns about 96 points wide — 4 on a phone, more in landscape and on
+/// an iPad — rows of 44 points growing with the text size, 8-point margins
+/// and gaps, each card `span` columns by `rows` rows, placed in order as
+/// CSS Grid places them (the web's editor draws the same grid). In edit
+/// mode a card is dragged to reorder, its corner handle resizes it in grid
+/// steps within its tile's range, its badge removes it; VoiceOver gets the
+/// same as actions (and the list editor, ScreenListEditor).
+struct ScreenGrid: View {
+    let workspace: WorkspaceModel
+    let cards: [MobileCard]
+    let width: CGFloat
+    /// Edit mode: the editor the grid changes.
+    var editor: MobileScreenEditor?
+    let open: (String) -> Void
+
+    @ScaledMetric(relativeTo: .body) private var scaledRow: CGFloat = CGFloat(MobileGrid.rowHeight)
+    @State private var dragging: String?
+    @State private var drag: CGSize = .zero
+    @State private var resizing: String?
+    @State private var stretch: CGSize = .zero
+
+    private var rowHeight: CGFloat { CGFloat(MobileGrid.rowHeight(textScale: Double(scaledRow) / MobileGrid.rowHeight)) }
+    private var columns: Int { MobileGrid.columns(width: Double(width)) }
+
+    var body: some View {
+        let cols = columns
+        let sizes = cards.map { previewSize($0, columns: cols) }
+        let placed = MobileGrid.place(sizes, columns: cols)
+        let frames = placed.map { MobileGrid.frame($0, columns: cols, width: Double(width), rowHeight: Double(rowHeight)) }
+        let height = MobileGrid.height(rows: MobileGrid.rowCount(placed), rowHeight: Double(rowHeight))
+        MobileGridLayout(frames: frames.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) },
+                         size: CGSize(width: width, height: CGFloat(height))) {
+            ForEach(Array(cards.enumerated()), id: \.element.id) { i, c in
+                card(c, size: sizes[i], frame: frames[i], all: frames, columns: cols)
+            }
+        }
+        .accessibilityIdentifier("screen-grid")
+    }
+
+    /// A card's size while it is being resized (the handle's steps), else its own.
+    private func previewSize(_ c: MobileCard, columns: Int) -> CardSpan {
+        let s = workspace.cardSize(c)
+        guard resizing == c.path else { return MobileGrid.fitted(s, columns: columns) }
+        let cw = MobileGrid.columnWidth(columns: columns, width: Double(width)) + MobileGrid.gap
+        let dSpan = Int((Double(stretch.width) / cw).rounded())
+        let dRows = Int((Double(stretch.height) / (Double(rowHeight) + MobileGrid.gap)).rounded())
+        return MobileGrid.fitted(MobileGrid.resized(s, dSpan: dSpan, dRows: dRows, proposal: workspace.tile(c.path)?.mobile?.card,
+                                                    columns: columns), columns: columns)
+    }
+
+    @ViewBuilder
+    private func card(_ c: MobileCard, size: CardSpan, frame: (x: Double, y: Double, width: Double, height: Double),
+                      all: [(x: Double, y: Double, width: Double, height: Double)], columns: Int) -> some View {
+        let tile = workspace.tile(c.path) ?? TileInfo(path: c.path)
+        let isDragged = dragging == c.path
+        TileCard(tile: tile, size: WorkspaceModel.widgetSize(size), workspace: workspace) { open(c.path) }
+            .allowsHitTesting(editor == nil)
+            .xbinCard()
+            .xbinPartTab(tile.path == "tiles/admin" ? .admin : nil)
+            .overlay { if editor != nil { editChrome(c, size: size, tile: tile, columns: columns, frame: frame, all: all) } }
+            .offset(x: isDragged ? drag.width : 0, y: isDragged ? drag.height : 0)
+            .zIndex(isDragged || resizing == c.path ? 1 : 0)
+            .scaleEffect(isDragged ? 1.03 : 1)
+            .shadow(color: .black.opacity(isDragged ? 0.25 : 0), radius: 8)
+            .contextMenu { if editor == nil { TileMenu(workspace: workspace, tile: tile) { s in openSurface(s) } } }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text(verbatim: CardTitleBar.title(workspace.tileMeta[tile.path], tile)))
+            .accessibilityValue(Text(verbatim: editor == nil ? "" : CardSizeWords.words(size)))
+            .modifier(EditActions(editor: editor, path: c.path, size: workspace.cardSize(c),
+                                  proposal: tile.mobile?.card, columns: columns))
+            .accessibilityIdentifier("card:\(c.path)")
+    }
+
+    /// A long press's menu opens a tile's surfaces (sessions, an inner screen).
+    @Environment(WorkspaceNav.self) private var nav
+    private func openSurface(_ s: Surface) { workspace.open(s, in: nav) }
+
+    /// Edit mode's chrome on a card: its size in grid units; the title bar
+    /// is the grip a drag reorders by (the rest of the screen still
+    /// scrolls); the remove badge; the resize handle.
+    @ViewBuilder
+    private func editChrome(_ c: MobileCard, size: CardSpan, tile: TileInfo, columns: Int,
+                            frame: (x: Double, y: Double, width: Double, height: Double),
+                            all: [(x: Double, y: Double, width: Double, height: Double)]) -> some View {
+        ZStack(alignment: .top) {
+            Rectangle().fill(XbinColor.accent.opacity(0.06))
+            Text(verbatim: "\(size.span) × \(size.rows.map { "\($0)" } ?? "auto")")
+                .font(.caption.monospacedDigit().weight(.semibold))
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(XbinColor.surface, in: .xbinPlate)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityHidden(true)
+            HStack {
+                Spacer()
+                Image(systemName: "line.3.horizontal").font(.caption.weight(.bold)).foregroundStyle(XbinColor.accent)
+                    .padding(.trailing, 26)
+            }
+            .frame(height: MobileGrid.titleBar)
+            .background(XbinColor.accent.opacity(0.10))
+            .contentShape(Rectangle())
+            .gesture(reorder(c, frame: frame, all: all))
+            .accessibilityHidden(true)
+            .accessibilityIdentifier("card-grip:\(c.path)")
+        }
+        .overlay(alignment: .topLeading) {
+            Button { withAnimation(.snappy) { editor?.remove(c.path) } } label: {
+                Image(systemName: "minus.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .red)
+                    .font(.title3).background(Circle().fill(.white).padding(3))
+            }
+            .buttonStyle(.plain)
+            .offset(x: -8, y: -8)
+            .accessibilityLabel(Text("Remove \(tile.title)"))
+            .accessibilityIdentifier("card-remove:\(c.path)")
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(XbinColor.onAccent)
+                .frame(width: 26, height: 26)
+                .background(XbinColor.accent, in: .xbinPlate)
+                .padding(4)
+                .contentShape(Rectangle())
+                .gesture(resize(c, columns: columns))
+                .accessibilityHidden(true)
+                .accessibilityIdentifier("card-resize:\(c.path)")
+        }
+    }
+
+    /// Drag a card to another card's place: it takes that place, the rest move up or down.
+    private func reorder(_ c: MobileCard, frame: (x: Double, y: Double, width: Double, height: Double),
+                         all: [(x: Double, y: Double, width: Double, height: Double)]) -> some Gesture {
+        DragGesture(minimumDistance: 2)
+            .onChanged { v in
+                if dragging != c.path { dragging = c.path }
+                drag = v.translation
+            }
+            .onEnded { v in
+                let p = CGPoint(x: frame.x + frame.width / 2 + Double(v.translation.width),
+                                y: frame.y + frame.height / 2 + Double(v.translation.height))
+                if let target = Self.target(p, frames: all) {
+                    withAnimation(.snappy) { editor?.move(c.path, to: target) }
+                }
+                dragging = nil
+                drag = .zero
+            }
+    }
+
+    /// The card under `p`, else the nearest by its centre.
+    static func target(_ p: CGPoint, frames: [(x: Double, y: Double, width: Double, height: Double)]) -> Int? {
+        if let i = frames.firstIndex(where: { p.x >= $0.x && p.x <= $0.x + $0.width && p.y >= $0.y && p.y <= $0.y + $0.height }) { return i }
+        return frames.indices.min { a, b in
+            let (fa, fb) = (frames[a], frames[b])
+            let da = pow(fa.x + fa.width / 2 - p.x, 2) + pow(fa.y + fa.height / 2 - p.y, 2)
+            let db = pow(fb.x + fb.width / 2 - p.x, 2) + pow(fb.y + fb.height / 2 - p.y, 2)
+            return da < db
+        }
+    }
+
+    /// The corner handle: columns and rows in grid steps, within the tile's range.
+    private func resize(_ c: MobileCard, columns: Int) -> some Gesture {
+        DragGesture(minimumDistance: 2)
+            .onChanged { v in
+                if resizing != c.path { resizing = c.path }
+                stretch = v.translation
+            }
+            .onEnded { _ in
+                let next = previewSize(c, columns: columns)
+                withAnimation(.snappy) { editor?.setSize(c.path, next) }
+                resizing = nil
+                stretch = .zero
+            }
+    }
+}
+
+/// Places a grid's cards where ``MobileGrid`` says, one frame each, in order.
+struct MobileGridLayout: Layout {
+    let frames: [CGRect]
+    let size: CGSize
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { size }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for i in subviews.indices where i < frames.count {
+            let f = frames[i]
+            subviews[i].place(at: CGPoint(x: bounds.minX + f.minX, y: bounds.minY + f.minY), anchor: .topLeading,
+                              proposal: ProposedViewSize(width: f.width, height: f.height))
+        }
+    }
+}
+
+/// VoiceOver's way through edit mode: move a card, size it, remove it.
+private struct EditActions: ViewModifier {
+    let editor: MobileScreenEditor?
+    let path: String
+    let size: CardSpan
+    let proposal: CardProposal?
+    let columns: Int
+
+    func body(content: Content) -> some View {
+        if let editor {
+            content
+                .accessibilityAction(named: Text("Move earlier")) { editor.move(path, by: -1) }
+                .accessibilityAction(named: Text("Move later")) { editor.move(path, by: 1) }
+                .accessibilityAction(named: Text("Wider")) { editor.setSize(path, MobileGrid.resized(size, dSpan: 1, proposal: proposal, columns: columns)) }
+                .accessibilityAction(named: Text("Narrower")) { editor.setSize(path, MobileGrid.resized(size, dSpan: -1, proposal: proposal, columns: columns)) }
+                .accessibilityAction(named: Text("Taller")) { editor.setSize(path, MobileGrid.resized(size, dRows: 1, proposal: proposal, columns: columns)) }
+                .accessibilityAction(named: Text("Shorter")) { editor.setSize(path, MobileGrid.resized(size, dRows: -1, proposal: proposal, columns: columns)) }
+                .accessibilityAction(named: Text("Remove")) { editor.remove(path) }
+        } else {
+            content
+        }
+    }
+}

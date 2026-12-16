@@ -1,32 +1,34 @@
 import Foundation
 
-// The app's Home (plans/native.md §4, D125): the first level lists screens
-// only, by section as the web sidebar groups them —
+// The app's Home (plans/native.md §4, D125; D348): the first level lists
+// the app's OWN screens — mobile screens, never the web's — by section as
+// the web sidebar groups them:
 //
-// - **Mine**: the user's own screens (the `layout` pref), inside the
-//   personal folders they are filed in (`side.folders` items `#screen:<id>`,
-//   and `#orgscreen:<id>` for an org screen filed there too); the rest at
+// - **Mine**: the person's mobile screens (the `layout` pref's screens with
+//   `mode: "mobile"`), inside the personal folders filing them (`#mobile:<id>`;
+//   an org's mobile screen filed there by `#orgscreen:<id>`); the rest at
 //   the section's top.
-// - **one per org** (named from `whoami.orgs`): the org's shared screens,
-//   inside the org's shared folder set when it files them.
-// - **Workspace**: the workspace default screen — only while the user has
-//   no screen of their own, as the web shell seeds their first screen from
-//   it (a copy they then own) — and the `ws` folder set's screens.
+// - **one per org** (named from `whoami.orgs`): the org's mobile screens
+//   (`orgMobile`), inside the org's shared folder set when it files them.
 //
-// A screen lists the tiles the user can see (the catalog), in the layout's
-// reading order. Folders that hold no screen (only tiles) stay out: tiles
-// are found by search and "All tiles".
+// Web screens and the workspace's seed screen are not on Home: they are
+// what "From a web screen…" copies (``webScreens``). After the update a
+// person has no mobile screen, and Home says so. A screen lists the tiles
+// the person can see (the catalog), in its cards' order. Folders that hold
+// no screen stay out: tiles are found by search and "All tiles".
 
 public struct HomeModel: Sendable, Equatable {
     public struct Folder: Sendable, Equatable, Identifiable {
         public var id: String
         public var name: String
+        /// The folder's emoji, as the web sidebar shows it (nil: none).
+        public var icon: String?
         public var screens: [ScreenInfo]
         public var children: [Folder]
     }
 
     public struct Section: Sendable, Equatable, Identifiable {
-        /// `mine`, `org:<id>`, `workspace`.
+        /// `mine`, `org:<id>`.
         public var id: String
         public var title: String
         public var folders: [Folder]
@@ -38,12 +40,17 @@ public struct HomeModel: Sendable, Equatable {
     public static let defaultScreenID = "default"
 
     public var sections: [Section]
-    /// Every screen once, in Home's order (Mine, then orgs, then Workspace).
+    /// Every mobile screen once, in Home's order (Mine, then orgs).
     public var screens: [ScreenInfo]
+    /// The web screens a mobile one may be copied from ("From a web
+    /// screen…"): the person's, the orgs', and the workspace default while
+    /// the person has none of their own (what their web shell then shows).
+    public var webScreens: [ScreenInfo]
 
-    public init(sections: [Section] = [], screens: [ScreenInfo] = []) {
+    public init(sections: [Section] = [], screens: [ScreenInfo] = [], webScreens: [ScreenInfo] = []) {
         self.sections = sections
         self.screens = screens
+        self.webScreens = webScreens
     }
 
     public init(catalog: Catalog, layout: PersonalLayout, shared: SharedScreens, whoami: Whoami?) {
@@ -51,17 +58,21 @@ public struct HomeModel: Sendable, Equatable {
         func seen(_ s: ScreenInfo) -> ScreenInfo {
             var s = s
             s.tiles = s.tiles.filter { visible.contains($0) }
+            s.cards = s.cards.filter { visible.contains($0.path) }
             return s
         }
-        let personal = layout.screens.map(seen)
-        let org = shared.org.map(seen)
+        let personal = layout.mobile.map(seen)
+        let org = shared.orgMobile.map(seen)
         let personalByID = Dictionary(personal.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let orgByID = Dictionary(org.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
 
         /// The screen an item names, if it names one that exists.
         func resolve(_ item: String, personalItems: Bool) -> ScreenInfo? {
             if item.hasPrefix("#orgscreen:") { return orgByID[String(item.dropFirst("#orgscreen:".count))] }
-            if personalItems, item.hasPrefix("#screen:") { return personalByID[String(item.dropFirst("#screen:".count))] }
+            if item.hasPrefix(MobileLayout.folderPrefix) {
+                let id = String(item.dropFirst(MobileLayout.folderPrefix.count))
+                return personalItems ? personalByID[id] : orgByID[id]
+            }
             return nil
         }
         /// The folder tree under `parent`, keeping only folders that hold a
@@ -76,14 +87,14 @@ public struct HomeModel: Sendable, Equatable {
                 let children = tree(folders, parent: f.id, personalItems: personalItems, filed: &filed, depth: depth + 1)
                 guard !screens.isEmpty || !children.isEmpty else { continue }
                 for s in screens { filed.insert(s.id) }
-                out.append(Folder(id: f.id, name: f.name, screens: screens, children: children))
+                out.append(Folder(id: f.id, name: f.name, icon: f.icon, screens: screens, children: children))
             }
             return out
         }
 
         var sections: [Section] = []
         var all: [ScreenInfo] = []
-        func add(_ s: ScreenInfo) { if !all.contains(where: { $0.id == s.id }) { all.append(s) } }
+        func add(_ s: ScreenInfo) { if !all.contains(where: { $0.id == s.id && $0.kind == s.kind }) { all.append(s) } }
 
         // Mine.
         var filedMine = Set<String>()
@@ -111,21 +122,15 @@ public struct HomeModel: Sendable, Equatable {
             Self.walk(folders) { add($0) }
             screens.forEach(add)
         }
-
-        // Workspace.
-        var wsScreens: [ScreenInfo] = []
-        if personal.isEmpty, let d = shared.workspaceDefault {
-            wsScreens.append(seen(ScreenInfo(id: Self.defaultScreenID, name: "Home", kind: .workspaceDefault, tiles: d)))
-        }
-        var filedWS = Set<String>()
-        let wsFolders = tree(shared.folders["ws"] ?? [], parent: nil, personalItems: false, filed: &filedWS)
-        if !wsScreens.isEmpty || !wsFolders.isEmpty {
-            sections.append(Section(id: "workspace", title: "Workspace", folders: wsFolders, screens: wsScreens))
-            wsScreens.forEach(add)
-            Self.walk(wsFolders) { add($0) }
-        }
         self.sections = sections
         self.screens = all
+
+        // What "From a web screen…" offers.
+        var web = layout.screens.map(seen) + shared.org.map(seen)
+        if layout.screens.isEmpty, let d = shared.workspaceDefault {
+            web.insert(seen(ScreenInfo(id: Self.defaultScreenID, name: "Home", kind: .workspaceDefault, tiles: d)), at: 0)
+        }
+        webScreens = web
     }
 
     private static func walk(_ folders: [Folder], _ f: (ScreenInfo) -> Void) {
@@ -145,6 +150,9 @@ public struct HomeModel: Sendable, Equatable {
     }
 
     public func screen(_ id: String) -> ScreenInfo? { screens.first { $0.id == id } }
+
+    /// Whether the person has any mobile screen (Home's empty state when not).
+    public var isEmpty: Bool { screens.isEmpty }
 
     /// The screen a tile sits on, for where "back" goes from it: `current`
     /// when it's there, else the first screen (Home's order) that has it;

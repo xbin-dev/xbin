@@ -1,0 +1,5 @@
+{
+  // A static tile whose native view takes a minute to draw, for the UI
+  // tests (XbinMobileScreensTests, D348): the app must say "Still loading"
+  // and offer the web page, never open it by itself.
+}

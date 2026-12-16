@@ -587,7 +587,7 @@ struct NativeTileScreen: View {
     /// The tile's own menu: in the bar's ⋯, or at the end of the tile's first screen's ⋯ (XbinHostMenu).
     private var hostMenu: XbinHostMenu {
         let place = tileMenu
-        return XbinHostMenu(items: [
+        let base: [XbinHostMenu.Item] = [
             .init("Reload", systemImage: "arrow.clockwise") { runtime?.reload() },
             .init("Open as web page", systemImage: "globe") {
                 AppSettings.setForcesWeb(workspace.id, tile.path, true)
@@ -600,7 +600,16 @@ struct NativeTileScreen: View {
             .init("New session…", systemImage: "plus.rectangle.on.rectangle") {
                 workspace.open(.sessions(tile: tile.path, show: .launcher), in: nav)
             },
-        ], merged: { on in if place.merged != on { place.merged = on } })
+        ]
+        // the tile's inner screens (D348): its view at that route
+        let ws = workspace
+        let path = tile.path
+        let window = nav
+        let inner: [XbinHostMenu.Item] = tile.innerScreens.map { sc in
+            let symbol = sc.icon.flatMap { XbinIcons.symbols[$0] } ?? "rectangle.portrait"
+            return XbinHostMenu.Item(sc.title, systemImage: symbol) { ws.open(.tile(path, fragment: sc.route), in: window) }
+        }
+        return XbinHostMenu(items: base + inner, merged: { on in if place.merged != on { place.merged = on } })
     }
 
     var body: some View {

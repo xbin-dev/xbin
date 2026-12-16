@@ -322,12 +322,17 @@ previews `bx` draws); your web page does not have it.
 
 ## Widgets
 
-The app's screens show each tile as a card in a two-column grid. A tile
-with a native UI can draw its own card — a **widget** — with `widget()`,
-the twin of `render()`: same templates, events and keys, its own tree. It is
-a glance and a quick action (a count and a +1, a deploy's progress and a
-Promote), not a second app: a tap on the card anywhere but a button or a
-tappable row opens the tile.
+The app's mobile screens (§Mobile screens) show each tile as a card on a
+column grid, under a title bar the app draws — the tile's name (its
+`meta({title})`, else its title), its status, badge and sessions, the one
+"working" or "needs you" mark — and a tap on that bar opens the tile. A
+tile with a native UI can draw the card's body — a **widget** — with
+`widget()`, the twin of `render()`: same templates, events and keys, its own
+tree. It is a glance and a quick action (a count and a +1, a deploy's
+progress and a Promote), not a second app: its buttons and tappable rows
+take their taps, and the rest of the body takes none (only the bar
+navigates). A tile without a widget gets the default card: the bar and its
+status line, which opens the tile wherever it is tapped.
 
 ```js
 import { html, render, widget, native } from '/vendor/xb-native.js';
@@ -351,14 +356,16 @@ native.on('widgetsize', paint);   // the user made the card wide or small
 paint();
 ```
 
-- **Sizes.** `small` is one column of the grid (about 177 × 132 pt, the
-  widget's own box about 157 × 112), `wide` both (about 366 × 132 pt).
-  `xbin.native.widgetSize` is the current one;
-  `xbin.native.on('widgetsize', fn)` tells you when it changes. The card is
-  drawn at that fixed size, clipped — no scrolling, no screen chrome — so
-  keep it to a few lines. A reader's larger text size grows the card with
-  the text (about 179 pt tall at the largest non-accessibility size), so
-  the same lines still fit.
+- **Sizes.** A card is `span` columns by `rows` rows of the grid
+  (§Mobile screens; what your manifest proposes, adjusted by the person).
+  `xbin.native.widgetSize` is `small` for a card one or two columns wide and
+  `wide` for a wider one; `xbin.native.on('widgetsize', fn)` tells you when
+  it changes. On a 390-point phone (4 columns of about 88 pt, 8-pt gaps,
+  rows of 44 pt) a 2 × 3 card's widget box is about 167 × 104 pt (the card
+  less the 28-pt title bar and an 8-pt inset), a 4 × 3 one 366 × 104. The
+  body is drawn at that fixed size, clipped — no scrolling, no screen
+  chrome — so keep it to a few lines. A reader's larger text size grows the
+  rows with the text, so the same lines still fit.
 - **Vocabulary.** A widget may use `stack`, `text`, `icon`, `badge`,
   `chart`, `progress`, `button` and `row`. Anything else is dropped from the
   widget with a `widget-tag` error (`bx lint --native` fails on it).
@@ -366,12 +373,13 @@ paint();
   your handler — and belong to the tree they were rendered in: a widget's
   button never runs a screen handler, nor the reverse.
 - **Older apps.** An app that doesn't show widgets never receives the tree:
-  `widget()` does nothing there and the card is the standard one (icon,
-  title, badge, status). `xbin.native.supports('widget')` says which you
-  have — you need not branch on it.
+  `widget()` does nothing there and the card is the standard one (title,
+  badge, status). `xbin.native.supports('widget')` says which you have —
+  you need not branch on it.
 - **Keep it cheap.** The app may run your runtime just for the card while
   the tile is closed, and stop it when the card scrolls away; it shows the
-  last widget it received meanwhile. Render the widget from state you
+  last widget it received meanwhile, marked as a kept copy, taking no taps
+  until the runtime runs again. Render the widget from state you
   already have, at once: a tile that has sent no widget a few seconds
   after its first render is taken to have none — its card is the standard
   one, and the app doesn't start the tile just for its card again for a
@@ -430,6 +438,21 @@ rows. The tile says how it wants to show there with the manifest's
   by a computed `import()` (§Packs). A path ending in `/` lists that
   directory's files (never `node_modules`, never hidden names; 512 entries
   for all of them together). At most 64.
+
+**How the app draws them** (D348). Cards are placed in order as CSS
+Grid's sparse auto-placement places them (`grid-auto-flow: row`: each at
+the first place at or after the previous card's row where it fits, so a
+short card may sit beside a tall one and nothing is reordered), with 8-pt
+margins and gaps; the web's editor draws the same grid. A card the person
+hasn't sized gets the size its tile proposes, else 2 × 3 when the tile draws
+its own card and 2 × 2 for the default card (its title bar and status
+line); a span wider than the screen's columns takes its width. A tile's
+inner screens are offered in its long press and its ⋯ menu, and open as a
+panel at their route — `xbin://<workspace>/c/<tile>#<route>` does the
+same. A runtime the app starts for a card boots the card entry; opening the
+tile imports the full entry into that same runtime. The app keeps what each
+card and each opened route last showed and draws it at once next time,
+marked as a kept copy, while the runtime starts underneath.
 
 A part that can't be used is left out — the rest stands — and said in
 `/api/xbin/components`' `mobile.problem` and by `bx lint --native`. The key

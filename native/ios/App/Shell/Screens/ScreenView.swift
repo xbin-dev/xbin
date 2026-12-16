@@ -2,58 +2,58 @@ import SwiftUI
 import XbinCore
 import XbinRenderer
 
-/// A screen on the phone, the second panel (plans/native.md §4, D125): its
-/// tiles as cards in two columns — small (one) or wide (both) — in the
-/// user's phone arrangement (MobileScreens' merge rule). A card is the
-/// tile's own widget when it draws one, else the standard card (TileCard);
-/// a tap opens the tile as the next panel, a tap on a widget's own control
-/// goes to the widget. Edit: reorder, small/wide, hide from this phone,
-/// add a tile, create one.
+/// A mobile screen, the second panel (D125, D348): its tiles as cards on
+/// the column grid (ScreenGrid) — each with the app's title bar, the
+/// tile's own card under it when it draws one. Edit: drag a card's bar to
+/// reorder it, its corner to resize it, its badge to remove it; add a tile
+/// or create one; the screen's name and emoji; the same as a list (the
+/// accessible path). On an iPad the screens are a sidebar beside the grid.
+/// Every write keeps the rules of docs/protocol/workspace.md §Mobile
+/// screens (WorkspaceModel.saveCards).
 struct ScreenView: View {
     let workspace: WorkspaceModel
     let screenID: String
 
     @Environment(WorkspaceNav.self) private var nav
     @Environment(\.panelActive) private var active
-    /// Taller with larger text (D128).
-    @XbinCardHeight private var cardHeight
-    @State private var editor: ScreenEditor?
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var editor: MobileScreenEditor?
     @State private var problem: String?
+    @State private var adding = false
+    @State private var creating = false
+    @State private var naming = false
+    @State private var confirmDelete = false
     /// An iPhone Duo's vertical bar holds the bar's items (D200).
     @State private var verticalBar = false
 
-    // A card's height (`cardHeight`): a wide one is as tall, twice as wide
-    // (D128: compact; and it grows with large text).
-    // D348: 8-point margins and gaps, the app's own title bar over each card.
-    static let spacing: CGFloat = MobileGrid.gap
-    static let corner: CGFloat = XbinWidgetMetrics.cornerRadius
-
     private var screen: ScreenInfo? { workspace.home.screen(screenID) }
+    /// The person may change it: their own, or an org's they may edit.
+    private var editable: Bool { screen.map { $0.kind == .personal || $0.canEdit } ?? false }
 
     var body: some View {
-        Group {
-            if let s = screen {
-                if let editor {
-                    ScreenEditorView(workspace: workspace, screen: s, editor: editor, done: { save(editor) })
-                } else {
-                    grid(s)
-                }
-            } else if !workspace.homeLoaded {
-                ProgressView().controlSize(.large)
-            } else {
-                ContentUnavailableView("This screen is gone", systemImage: "square.dashed",
-                                       description: Text("It was removed, or you no longer see it."))
+        HStack(spacing: 0) {
+            if sizeClass == .regular, !workspace.home.isEmpty {
+                ScreensSidebar(workspace: workspace, current: screenID)
+                    .frame(width: 260)
+                Rectangle().fill(XbinColor.border).frame(width: 1)
             }
+            main
         }
         .navigationTitle(Text(verbatim: screen?.name ?? "Screen"))
         .trackVerticalBar($verticalBar)
         .toolbar {
-            if let s = screen {
+            ToolbarItem(placement: .principal) {
+                HStack(spacing: 6) {
+                    if let icon = screen?.icon { Text(verbatim: icon).accessibilityHidden(true) }
+                    Text(verbatim: screen?.name ?? "Screen").font(.headline).lineLimit(1)
+                    if let m = workspace.refreshMark { RefreshMark(state: m) }
+                }
+            }
+            if let s = screen, editable {
                 ToolbarItem(placement: .primaryAction) {
                     // The vertical bar is one glyph wide: Done's word reached
-                    // its capsule's edges there (2026-11-30) and a larger
-                    // text size would spill it, as Back's name did — a glyph
-                    // there, the word for VoiceOver.
+                    // its capsule's edges there (2026-11-30) — a glyph there,
+                    // the word for VoiceOver.
                     if let editor {
                         Button { save(editor) } label: {
                             if verticalBar { Image(systemName: "checkmark") } else { Text("Done") }
@@ -61,10 +61,7 @@ struct ScreenView: View {
                         .fontWeight(.semibold)
                         .accessibilityLabel(Text("Done"))
                     } else {
-                        Button {
-                            self.editor = ScreenEditor(screen: s, cards: workspace.cards(for: s),
-                                                       hidden: workspace.mobile.hidden(for: s.id, screenTiles: s.tiles))
-                        } label: {
+                        Button { startEditing(s) } label: {
                             if verticalBar { Image(systemName: "pencil") } else { Text("Edit") }
                         }
                         .accessibilityLabel(Text("Edit"))
@@ -79,207 +76,181 @@ struct ScreenView: View {
         } message: {
             Text(verbatim: problem ?? "")
         }
+        .sheet(isPresented: $adding) {
+            AddTileSheet(workspace: workspace, excluded: Set((editor?.cards ?? screen?.cards ?? []).map(\.path))) { p in
+                guard let s = screen else { return }
+                let e = startEditing(s)
+                withAnimation { e.add(p, size: workspace.defaultCardSize(p)) }
+            }
+        }
+        .sheet(isPresented: $creating) {
+            if let s = screen {
+                CreateTileSheet(workspace: workspace, screen: s) { path in
+                    // On this screen, saved, and open on "What should this be?".
+                    let e = startEditing(s)
+                    e.add(path, size: workspace.defaultCardSize(path))
+                    save(e)
+                    nav.open(.build(tile: path), on: s.id)
+                }
+            }
+        }
+        .sheet(isPresented: $naming) {
+            if let s = screen {
+                ScreenNameSheet(title: "Name and emoji", name: s.name, icon: s.icon) { name, icon in
+                    Task {
+                        do { try await workspace.renameScreen(s, name: name, icon: icon) } catch { problem = workspace.describe(error) }
+                    }
+                }
+            }
+        }
+        .confirmationDialog("Delete this screen?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete screen", role: .destructive) { deleteScreen() }
+        } message: {
+            Text("Its tiles stay in the workspace; only this phone screen goes. Web screens are not touched.")
+        }
     }
 
-    private func save(_ e: ScreenEditor) {
+    @ViewBuilder private var main: some View {
+        if let s = screen {
+            if let editor, editor.asList {
+                VStack(spacing: 0) {
+                    ScreenListEditor(workspace: workspace, editor: editor, columns: MobileGrid.maxSpan)
+                    editFooter(s).padding(.bottom, 8)
+                }
+            } else {
+                GeometryReader { geo in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            let cards = editor?.cards ?? s.cards
+                            if cards.isEmpty, editor == nil { empty(s) }
+                            ScreenGrid(workspace: workspace, cards: cards, width: geo.size.width, editor: editor) { path in
+                                workspace.open(.tile(path), in: nav)
+                            }
+                            if editor != nil { editFooter(s) }
+                        }
+                    }
+                    .background(XbinColor.background)
+                    .refreshable { await workspace.refresh() }
+                }
+            }
+        } else if !workspace.homeLoaded {
+            ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ContentUnavailableView("This screen is gone", systemImage: "square.dashed",
+                                   description: Text("It was removed, or you no longer see it."))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func empty(_ s: ScreenInfo) -> some View {
+        ContentUnavailableView {
+            Label("No tiles here", systemImage: "square.grid.2x2")
+        } description: {
+            Text(editable ? "Add tiles to this screen, or create one." : "Nothing on this screen yet.")
+        } actions: {
+            if editable {
+                Button("Add tiles") { adding = true }.xbinPrimary()
+            }
+        }
+        .padding(.top, 60)
+    }
+
+    /// Edit mode's actions under the grid.
+    private func editFooter(_ s: ScreenInfo) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Rectangle().fill(XbinColor.border).frame(height: 1).padding(.vertical, 8)
+            footerButton("Add tiles", "plus.square.on.square") { adding = true }
+            footerButton("Create tile", "plus") { creating = true }
+            footerButton("Name and emoji…", "character.cursor.ibeam") { naming = true }
+            footerButton(editor?.asList == true ? "Edit on the grid" : "Edit as a list", editor?.asList == true ? "square.grid.2x2" : "list.bullet") {
+                editor?.asList.toggle()
+            }
+            if s.kind == .personal {
+                footerButton("Delete screen", "trash", role: .destructive) { confirmDelete = true }
+            }
+        }
+        .padding(.horizontal, MobileGrid.margin)
+        .padding(.bottom, 24)
+    }
+
+    private func footerButton(_ title: LocalizedStringKey, _ symbol: String, role: ButtonRole? = nil,
+                              action: @escaping () -> Void) -> some View {
+        Button(role: role, action: action) {
+            Label(title, systemImage: symbol).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+    }
+
+    @discardableResult
+    private func startEditing(_ s: ScreenInfo) -> MobileScreenEditor {
+        if let editor { return editor }
+        // every card with the size it shows now: what Done writes
+        let e = MobileScreenEditor(screen: s, cards: s.cards.map { MobileCard(path: $0.path, size: workspace.cardSize($0)) })
+        editor = e
+        return e
+    }
+
+    private func save(_ e: MobileScreenEditor) {
         editor = nil
+        let before = e.screen.cards.map { MobileCard(path: $0.path, size: workspace.cardSize($0)) }
+        guard e.cards != before || e.screen.cards.contains(where: { $0.size == nil }) else { return }
         Task {
             do {
-                try await workspace.saveArrangement(e.screen.id, cards: e.cards, hidden: e.hidden)
+                try await workspace.saveCards(e.screen, e.cards)
             } catch {
                 problem = workspace.describe(error)
             }
         }
     }
 
-    // MARK: The grid
-
-    @ViewBuilder private func grid(_ s: ScreenInfo) -> some View {
-        let cards = workspace.cards(for: s)
-        ScrollView {
-            if cards.isEmpty {
-                ContentUnavailableView {
-                    Label("No tiles here", systemImage: "square.grid.2x2")
-                } description: {
-                    Text("Edit the screen to add tiles, or create one.")
-                } actions: {
-                    Button("Edit") { editor = ScreenEditor(screen: s, cards: [], hidden: workspace.mobile.hidden(for: s.id, screenTiles: s.tiles)) }
-                        .xbinPrimary()
-                }
-                .padding(.top, 60)
-            }
-            LazyVStack(spacing: Self.spacing) {
-                ForEach(Self.rows(cards)) { row in
-                    HStack(spacing: Self.spacing) {
-                        ForEach(row.cards) { c in card(c) }
-                        if row.cards.count == 1, row.cards[0].size == .small { Color.clear.frame(maxWidth: .infinity) }
-                    }
-                    .frame(height: cardHeight + MobileGrid.titleBar)
-                }
-            }
-            .padding(MobileGrid.margin)
-        }
-        .background(XbinColor.background)
-        .refreshable { await workspace.refresh() }
-    }
-
-    @ViewBuilder private func card(_ c: MobileScreens.Card) -> some View {
-        let tile = workspace.tile(c.path) ?? TileInfo(path: c.path)
-        TileCard(tile: tile, size: c.size, workspace: workspace) { workspace.open(.tile(c.path), in: nav) }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // A Base Two card: the panel, square corners, a hairline edge;
-            // the admin console's card carries the yellow part tab, as the
-            // web canvas's does (product-ui 3).
-            .xbinCard()
-            .xbinPartTab(tile.path == "tiles/admin" ? .admin : nil)
-            .contentShape(RoundedRectangle(cornerRadius: Self.corner, style: .circular))
-            .contextMenu { TileMenu(workspace: workspace, tile: tile) { workspace.open($0, in: nav) } }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text(verbatim: tile.title))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { workspace.open(.tile(c.path), in: nav) }
-            .accessibilityIdentifier("card:\(c.path)")
-    }
-
-    /// Cards in rows of two columns, in order: two small ones share a row,
-    /// a wide one has its own (a small one before it stays alone).
-    struct Row: Identifiable {
-        var cards: [MobileScreens.Card]
-        var id: String { cards.map(\.path).joined(separator: "|") }
-    }
-
-    static func rows(_ cards: [MobileScreens.Card]) -> [Row] {
-        var rows: [Row] = []
-        var pending: MobileScreens.Card?
-        for c in cards {
-            if c.size == .wide {
-                if let p = pending { rows.append(Row(cards: [p])); pending = nil }
-                rows.append(Row(cards: [c]))
-            } else if let p = pending {
-                rows.append(Row(cards: [p, c]))
-                pending = nil
-            } else {
-                pending = c
+    private func deleteScreen() {
+        guard let s = screen else { return }
+        editor = nil
+        Task {
+            do {
+                try await workspace.deleteScreen(s)
+                nav.goHome()
+            } catch {
+                problem = workspace.describe(error)
             }
         }
-        if let p = pending { rows.append(Row(cards: [p])) }
-        return rows
     }
 }
 
-/// A screen being edited: the cards in order with their sizes, and what is
-/// kept off this phone.
-@MainActor
-@Observable
-final class ScreenEditor {
-    let screen: ScreenInfo
-    var cards: [MobileScreens.Card]
-    var hidden: [String]
-
-    init(screen: ScreenInfo, cards: [MobileScreens.Card], hidden: [String]) {
-        self.screen = screen
-        self.cards = cards
-        self.hidden = hidden
-    }
-
-    func hide(_ path: String) {
-        cards.removeAll { $0.path == path }
-        // A tile of the screen stays hidden; one added on the phone just goes.
-        if screen.tiles.contains(path), !hidden.contains(path) { hidden.append(path) }
-    }
-
-    func show(_ path: String) {
-        hidden.removeAll { $0 == path }
-        if !cards.contains(where: { $0.path == path }) { cards.append(MobileScreens.Card(path: path)) }
-    }
-
-    func add(_ path: String) { show(path) }
-
-    func setSize(_ path: String, _ size: CardSize) {
-        if let i = cards.firstIndex(where: { $0.path == path }) { cards[i].size = size }
-    }
-}
-
-/// Edit mode: the cards as a list — drag to reorder, small or wide, hide;
-/// then + Add tile (one that exists) and + Create tile.
-struct ScreenEditorView: View {
+/// An iPad's screens beside the grid (D348): the same rows as Home's, the
+/// screen shown marked; a tap shows another.
+struct ScreensSidebar: View {
     let workspace: WorkspaceModel
-    let screen: ScreenInfo
-    @Bindable var editor: ScreenEditor
-    let done: () -> Void
-
-    @Environment(WorkspaceNav.self) private var nav
-    @State private var adding = false
-    @State private var creating = false
+    let current: String
 
     var body: some View {
         List {
-            Section {
-                ForEach(editor.cards) { c in row(c) }
-                    .onMove { editor.cards.move(fromOffsets: $0, toOffset: $1) }
-            } header: {
-                Text("On this phone")
-            } footer: {
-                Text("Drag to reorder. Hiding a tile takes it off this phone's screen only.")
-            }
-            if !editor.hidden.isEmpty {
-                Section("Hidden on this phone") {
-                    ForEach(editor.hidden, id: \.self) { p in
-                        HStack {
-                            Text(verbatim: workspace.tile(p)?.title ?? TileInfo.humanize(p)).foregroundStyle(.secondary)
-                            Spacer()
-                            Button("Show") { withAnimation { editor.show(p) } }.buttonStyle(.borderless)
-                        }
-                    }
-                }
-            }
-            Section {
-                // (Rows in edit mode don't take taps: borderless buttons do.)
-                Button { adding = true } label: { wideLabel("Add tile", "plus.square.on.square") }
-                Button { creating = true } label: { wideLabel("Create tile", "plus") }
-            }
-            .buttonStyle(.borderless)
-        }
-        .environment(\.editMode, .constant(.active))
-        .sheet(isPresented: $adding) {
-            AddTileSheet(workspace: workspace, excluded: Set(editor.cards.map(\.path))) { p in
-                withAnimation { editor.add(p) }
+            ForEach(workspace.home.sections) { s in
+                Section {
+                    ForEach(s.folders) { f in folder(f) }
+                    ForEach(s.screens) { row($0) }
+                } header: { Text(verbatim: s.title) }
             }
         }
-        .sheet(isPresented: $creating) {
-            CreateTileSheet(workspace: workspace, screen: screen) { path in
-                // On this screen, saved, and open on "What should this be?".
-                editor.add(path)
-                done()
-                nav.open(.build(tile: path), on: screen.id)
-            }
-        }
+        .compactList()
+        .accessibilityIdentifier("screens-sidebar")
     }
 
-    private func wideLabel(_ title: LocalizedStringKey, _ symbol: String) -> some View {
-        Label(title, systemImage: symbol).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+    private func folder(_ f: HomeModel.Folder) -> AnyView {
+        AnyView(Group {
+            HStack(spacing: 4) {
+                if let icon = f.icon { Text(verbatim: icon) } else { Image(systemName: "folder").foregroundStyle(.secondary) }
+                Text(verbatim: f.name).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .accessibilityAddTraits(.isHeader)
+            ForEach(f.children) { c in folder(c) }
+            ForEach(f.screens) { row($0) }
+        })
     }
 
-    private func row(_ c: MobileScreens.Card) -> some View {
-        let title = workspace.tile(c.path)?.title ?? TileInfo.humanize(c.path)
-        return HStack(spacing: 10) {
-            Button { withAnimation { editor.hide(c.path) } } label: {
-                Image(systemName: "minus.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .red).font(.title3)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(Text("Hide \(title)"))
-            Text(verbatim: title).lineLimit(1)
-            Spacer(minLength: 4)
-            Picker(selection: Binding(get: { c.size }, set: { editor.setSize(c.path, $0) })) {
-                Text("Small").tag(CardSize.small)
-                Text("Wide").tag(CardSize.wide)
-            } label: {
-                Text("Size of \(title)")
-            }
-            .pickerStyle(.segmented)
-            .fixedSize()
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: title))
+    private func row(_ s: ScreenInfo) -> some View {
+        ScreenRow(workspace: workspace, screen: s)
+            .listRowBackground(s.id == current ? XbinColor.accent.opacity(0.14) : Color.clear)
+            .accessibilityAddTraits(s.id == current ? .isSelected : [])
     }
 }

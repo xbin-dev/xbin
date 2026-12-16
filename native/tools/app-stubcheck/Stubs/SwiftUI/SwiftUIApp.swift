@@ -339,3 +339,10 @@ public struct ViewDimensions {
 extension LayoutSubview {
     public func dimensions(in proposal: ProposedViewSize) -> ViewDimensions { ViewDimensions() }
 }
+
+// Stepper (the mobile screen's list editor, D348): the SDK's
+// init(label:onIncrement:onDecrement:onEditingChanged:).
+public struct Stepper<Label: View>: _Leaf {
+    public init(@ViewBuilder label: () -> Label, onIncrement: (() -> Void)?, onDecrement: (() -> Void)?,
+                onEditingChanged: @escaping (Bool) -> Void = { _ in }) {}
+}

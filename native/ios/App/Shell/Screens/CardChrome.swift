@@ -23,44 +23,45 @@ struct CardTitleBar: View {
         let needsYou = (sessions?.needsYou ?? 0) > 0
         let agentWorking = (sessions?.busy ?? 0) > 0
         let working = !needsYou && (agentWorking || workspace.building[tile.path] != nil)
-        Button(action: open) {
-            HStack(spacing: 6) {
-                Text(verbatim: Self.title(meta, tile))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(XbinColor.text)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: 4)
-                if let badge = meta?.badge { TileBadge(text: badge) }
-                if let sessions, !sessions.isEmpty { SessionsBadge(sessions: sessions) }
-                if tile.isPaused { PausedBadge() }
-                if tile.isPartitioned { PartitionMark(size: 8) }
-                if let status { StatusDot(status: status) }
-                Image(systemName: "chevron.forward")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, MobileGrid.inset)
-            .frame(maxWidth: .infinity, minHeight: MobileGrid.titleBar, maxHeight: MobileGrid.titleBar, alignment: .leading)
-            .background(needsYou ? XbinColor.warn.opacity(0.14) : XbinColor.surface2)
-            .overlay(alignment: .top) {
-                if needsYou {
-                    Rectangle().fill(XbinColor.warn).frame(height: 2)
-                } else if working {
-                    WorkingLine(color: agentWorking ? XbinColor.partAgent : XbinColor.accent)
-                }
-            }
-            .overlay(alignment: .bottom) { Rectangle().fill(XbinColor.border).frame(height: 1) }
-            .contentShape(Rectangle())
+        HStack(spacing: 6) {
+            // the bar's name: its button for VoiceOver (the marks beside it are elements of their own)
+            Text(verbatim: Self.title(meta, tile))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(XbinColor.text)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .accessibilityLabel(Text(verbatim: Self.title(meta, tile)))
+                .accessibilityValue(Text(verbatim: Self.spoken(status: status, badge: meta?.badge, sessions: sessions, working: working,
+                                                               needsYou: needsYou, tile: tile)))
+                .accessibilityHint(Text("Opens the tile"))
+                .accessibilityAddTraits([.isHeader, .isButton])
+                .accessibilityAction { open() }
+                .accessibilityIdentifier("card-bar:\(tile.path)")
+            Spacer(minLength: 4)
+            if let badge = meta?.badge { TileBadge(text: badge) }
+            if let sessions, !sessions.isEmpty { SessionsBadge(sessions: sessions) }
+            if tile.isPaused { PausedBadge() }
+            if tile.isPartitioned { PartitionMark(size: 8, label: tile.partition?.markTitle) }
+            if let status { StatusDot(status: status) }
+            Image(systemName: "chevron.forward")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: Self.title(meta, tile)))
-        .accessibilityValue(Text(verbatim: Self.spoken(status: status, badge: meta?.badge, sessions: sessions, working: working,
-                                                       needsYou: needsYou, tile: tile)))
-        .accessibilityHint(Text("Opens the tile"))
-        .accessibilityAddTraits([.isHeader, .isButton])
-        .accessibilityIdentifier("card-bar:\(tile.path)")
+        .padding(.horizontal, MobileGrid.inset)
+        .frame(maxWidth: .infinity, minHeight: MobileGrid.titleBar, maxHeight: MobileGrid.titleBar, alignment: .leading)
+        .background(needsYou ? XbinColor.warn.opacity(0.14) : XbinColor.surface2)
+        .overlay(alignment: .top) {
+            if needsYou {
+                Rectangle().fill(XbinColor.warn).frame(height: 2).accessibilityHidden(true)
+            } else if working {
+                WorkingLine(color: agentWorking ? XbinColor.partAgent : XbinColor.accent)
+            }
+        }
+        .overlay(alignment: .bottom) { Rectangle().fill(XbinColor.border).frame(height: 1).accessibilityHidden(true) }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
+        .accessibilityElement(children: .contain)
     }
 
     /// The name on the bar: what the tile calls itself now (its meta), else

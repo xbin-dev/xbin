@@ -56,6 +56,12 @@ final class WorkspaceModel: Identifiable {
     var offline = false
     /// When the snapshot Home was painted from was taken (nil: none).
     var paintedAt: Date?
+    /// A refresh has started since launch: what a snapshot painted is read
+    /// again once at least (``needsFirstRefresh``).
+    @ObservationIgnored private(set) var refreshedOnce = false
+    /// Nothing read from the network yet this launch (whoami may come from
+    /// the device's snapshot, D348).
+    var needsFirstRefresh: Bool { whoami == nil || !refreshedOnce }
     /// The answers Home is built from, as they came: what the snapshot keeps.
     @ObservationIgnored var raw = HomeRaw()
     /// The workspace's packs of native code on the device (D349).
@@ -148,7 +154,10 @@ final class WorkspaceModel: Identifiable {
     /// The transport a record gets when none is given: its tunnel when it
     /// has one (D204), else its server.
     static func transport(for record: WorkspaceRecord, secrets: TunnelSecrets?) -> any WorkspaceTransport {
-        TunnelManager.shared.transport(for: record, secrets: secrets) ?? DirectTransport(origin: record.server)
+        #if DEBUG
+        if UnreachableTransport.on { return UnreachableTransport(publicOrigin: record.server) }
+        #endif
+        return TunnelManager.shared.transport(for: record, secrets: secrets) ?? DirectTransport(origin: record.server)
     }
 
     /// Whether requests go through the workspace's tunnel.
@@ -217,6 +226,7 @@ final class WorkspaceModel: Identifiable {
     /// user's layout and the branding. Errors land in `lastError` /
     /// `signInProblem`; what loaded stays.
     func refresh() async {
+        refreshedOnce = true
         loading = true
         defer { loading = false }
         do {
@@ -297,7 +307,12 @@ final class WorkspaceModel: Identifiable {
 
     func rebuildHome() {
         home = HomeModel(catalog: catalog, layout: layout, shared: shared, whoami: whoami)
-        navigator = NavigatorModel(catalog: catalog, layout: layout, shared: shared, whoami: whoami)
+        // All tiles: the web sidebar's tree of tiles — its web screens are the web's, not the app's (D348)
+        var tilesOnly = layout
+        tilesOnly.screens = []
+        var sharedTiles = shared
+        sharedTiles.org = []
+        navigator = NavigatorModel(catalog: catalog, layout: tilesOnly, shared: sharedTiles, whoami: whoami)
         homeLoaded = true
     }
 
@@ -318,43 +333,11 @@ final class WorkspaceModel: Identifiable {
         return try? r.json()
     }
 
-    // MARK: Screens (D125)
+    // MARK: Screens (D125, D348: the app's own mobile screens — MobileScreensModel.swift)
 
-    func tilesOnPhone(_ s: ScreenInfo) -> [String] { cards(for: s).map(\.path) }
-
-    /// A screen's cards on this phone (the merge rule).
-    func cards(for s: ScreenInfo) -> [MobileScreens.Card] {
-        mobile.cards(for: s.id, screenTiles: s.tiles, visible: { self.catalog[$0]?.isListed == true })
-    }
-
-    /// Saves how screen `id` is arranged on this phone: the pref as stored
-    /// now (the screens another client arranged, and keys a newer app
-    /// wrote, kept), this screen replaced.
-    func saveArrangement(_ id: String, cards: [MobileScreens.Card], hidden: [String]) async throws {
-        let r = try await auth.send(APIRequest("GET", MobileScreens.path))
-        guard r.status == 200 || r.status == 404 else { throw APIError(r) }
-        let stored = r.status == 200 ? try? r.json() : nil
-        var next = MobileScreens(json: stored)
-        next.set(id, cards: cards, hidden: hidden)
-        mobile = next
-        _ = try await auth.call(LayoutPref.put(MobileScreens.path, next.merged(into: stored, screen: id), writer: AppSettings.installID))
-    }
-
-    /// "+ New screen": a personal screen in the layout pref (read fresh,
-    /// every field kept). Its id.
-    func addScreen(name: String) async throws -> String {
-        let r = try await auth.send(APIRequest("GET", LayoutPref.path))
-        guard r.status == 200 || r.status == 404 else { throw APIError(r) }
-        let stored = r.status == 200 ? try r.json() : nil
-        let id = LayoutPref.newScreenID()
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let next = LayoutPref.addingScreen(id: id, name: trimmed.isEmpty ? LayoutPref.nextScreenName(stored) : trimmed,
-                                           to: stored, seed: shared.workspaceDefaultTiles)
-        _ = try await auth.call(LayoutPref.put(LayoutPref.path, next, writer: AppSettings.installID))
-        layout = PersonalLayout(json: next)
-        rebuildHome()
-        return id
-    }
+    /// The tiles a mobile screen shows, in its cards' order (where "back"
+    /// goes from a tile).
+    func tilesOnPhone(_ s: ScreenInfo) -> [String] { s.tiles }
 
     /// Creates a tile (`POST /api/xbin/create`) and, for a personal screen
     /// `onScreen`, places it on the screen's web layout too (org screens
@@ -369,7 +352,8 @@ final class WorkspaceModel: Identifiable {
             catalog = Catalog(json: comps)
             raw.components = comps
         }
-        if let id = onScreen, home.screen(id)?.kind == .personal,
+        // (a web screen of the person's only: a mobile screen places its new card itself, MobileScreenEditor)
+        if let id = onScreen, let s = home.screen(id), s.kind == .personal, !s.isMobile,
            let r = try? await auth.send(APIRequest("GET", LayoutPref.path)), r.status == 200,
            let next = LayoutPref.adding(tile: path, toScreen: id, in: try? r.json()) {
             if (try? await auth.call(LayoutPref.put(LayoutPref.path, next, writer: AppSettings.installID))) != nil {

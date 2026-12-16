@@ -10,68 +10,80 @@ import Testing
         TileInfo(path: $0, state: $0.hasPrefix("gone/") ? "offloaded" : "")
     })
 
-    /// Mine: personal screens inside the personal folders filing them
-    /// (nested, `#screen:` and `#orgscreen:`), the rest on top; each org
-    /// named from whoami, its screens inside its shared folder set; the
-    /// workspace default only while the user has no screen.
+    /// Mine: the person's MOBILE screens inside the personal folders filing
+    /// them (`#mobile:`, an org's by `#orgscreen:`), the rest on top; each
+    /// org named from whoami, its mobile screens (orgMobile) inside its
+    /// shared folder set; web screens and the workspace default never on
+    /// Home (D348) — they are what "From a web screen…" offers.
     @Test func homeTreeFromLayoutScreensAndWhoami() {
+        let m = { (path: String, i: Int) -> JSONValue in ["path": .string(path), "x": 0, "y": 0, "mobile": ["i": .int(Int64(i)), "span": 2, "rows": 3]] }
         let layout = PersonalLayout(json: [
             "screens": [
-                ["id": "s1", "name": "Home", "tiles": [["path": "apps/b", "x": 576, "y": 0], ["path": "apps/a", "x": 0, "y": 0]]],
-                ["id": "s2", "name": "Ops", "tiles": [["path": "tiles/admin"], ["path": "gone/offloaded"]]],
-                ["id": "s3", "name": "Deep", "tiles": []],
+                ["id": "w1", "name": "Desk", "tiles": [["path": "apps/b", "x": 576, "y": 0], ["path": "apps/a", "x": 0, "y": 0]]],
+                ["id": "s1", "name": "Home", "icon": "🏠", "mode": "mobile", "parked": true, "tiles": [m("apps/b", 0), m("apps/a", 1)]],
+                ["id": "s2", "name": "Ops", "mode": "mobile", "parked": true, "tiles": [m("tiles/admin", 0), m("gone/offloaded", 1)]],
+                ["id": "s3", "name": "Deep", "icon": "not one", "mode": "mobile", "parked": true, "tiles": []],
             ],
             "side": ["folders": [
-                ["id": "f1", "name": "Work", "items": ["#screen:s2", "apps/c", "#orgscreen:o1", "#screen:nope"]],
-                ["id": "f2", "name": "Nested", "parent": "f1", "items": ["#screen:s3"]],
-                ["id": "f3", "name": "Tiles only", "items": ["apps/d"]],
+                ["id": "f1", "name": "Work", "icon": "💼", "items": ["#mobile:s2", "apps/c", "#orgscreen:o1", "#mobile:nope", "#screen:w1"]],
+                ["id": "f2", "name": "Nested", "parent": "f1", "items": ["#mobile:s3"]],
+                ["id": "f3", "name": "Tiles only", "items": ["apps/d", "#screen:w1"]],
             ]],
         ])
+        #expect(layout.screens.map(\.id) == ["w1"] && layout.mobile.map(\.id) == ["s1", "s2", "s3"])
+        let mob = { (id: String, org: String, name: String, path: String) -> JSONValue in
+            ["id": .string(id), "org": .string(org), "name": .string(name), "mode": "mobile", "tiles": [m(path, 0)]]
+        }
         let shared = SharedScreens(json: [
             "default": ["tiles": [["path": "apps/d"]]],
-            "org": [["id": "o1", "org": "eng", "name": "Eng board", "tiles": [["path": "apps/c"]]],
-                    ["id": "o2", "org": "eng", "name": "Eng filed", "tiles": []],
-                    ["id": "o3", "org": "ops", "name": "Ops wall", "tiles": [["path": "apps/a"]]]],
-            "folders": ["org:eng": ["folders": [["id": "e1", "name": "Boards", "items": ["#orgscreen:o2", "#orgscreen:o3", "apps/a"]]]]],
+            "org": [["id": "ow", "org": "eng", "name": "Eng web board", "tiles": [["path": "apps/c"]]]],
+            "orgMobile": [mob("o1", "eng", "Eng board", "apps/c"), mob("o2", "eng", "Eng filed", "apps/a"), mob("o3", "ops", "Ops wall", "apps/a")],
+            "folders": ["org:eng": ["folders": [["id": "e1", "name": "Boards", "items": ["#orgscreen:o2", "#orgscreen:o3", "#orgscreen:ow", "apps/a"]]]]],
         ])
+        #expect(shared.org.map(\.id) == ["ow"] && shared.orgMobile.map(\.id) == ["o1", "o2", "o3"])
         let who = Whoami(json: ["id": "alice", "orgs": [["id": "ops", "name": "Operations"], ["id": "eng", "name": "Engineering"]]])
         let home = HomeModel(catalog: Self.catalog, layout: layout, shared: shared, whoami: who)
         #expect(home.sections.map(\.id) == ["mine", "org:ops", "org:eng"])
         #expect(home.sections.map(\.title) == ["Mine", "Operations", "Engineering"])
         let mine = home.sections[0]
         #expect(mine.screens.map(\.name) == ["Home"])                          // s2, s3 are filed
-        #expect(mine.folders.map(\.name) == ["Work"])                          // "Tiles only" holds no screen
-        #expect(mine.folders[0].screens.map(\.id) == ["s2", "o1"])              // a stale #screen dropped
+        #expect(mine.folders.map(\.name) == ["Work"] && mine.folders[0].icon == "💼") // "Tiles only" holds no mobile screen
+        #expect(mine.folders[0].screens.map(\.id) == ["s2", "o1"])              // a stale #mobile: and a web #screen: dropped
         #expect(mine.folders[0].children.map(\.name) == ["Nested"] && mine.folders[0].children[0].screens.map(\.id) == ["s3"])
-        #expect(home.screen("s1")?.tiles == ["apps/a", "apps/b"])              // reading order
+        #expect(home.screen("s1")?.tiles == ["apps/b", "apps/a"])              // its cards' order (mobile.i), not reading order
+        #expect(home.screen("s1")?.icon == "🏠" && home.screen("s3")?.icon == nil) // an icon that isn't one emoji: none
         #expect(home.screen("s2")?.tiles == ["tiles/admin"])                   // what the user can't open: gone
-        // Orgs in whoami's order; an org's folder set files its own screens only.
+        #expect(home.screen("w1") == nil && home.screen("ow") == nil)          // web screens: never on Home
+        // Orgs in whoami's order; an org's folder set files its own mobile screens only.
         let eng = home.sections[2]
         #expect(eng.folders.map(\.name) == ["Boards"] && eng.folders[0].screens.map(\.id) == ["o2"])
         #expect(eng.screens.map(\.id) == ["o1"])
         #expect(home.sections[1].screens.map(\.id) == ["o3"])
         // Every screen once, in Home's order.
         #expect(home.screens.map(\.id) == ["s2", "o1", "s3", "s1", "o3", "o2"])
+        // What "From a web screen…" offers: the person's web screens, the orgs'.
+        #expect(home.webScreens.map(\.id) == ["w1", "ow"])
 
-        // No screen of one's own: the workspace default, as the web seeds it.
-        let fresh = HomeModel(catalog: Self.catalog, layout: PersonalLayout(), shared: shared, whoami: Whoami(json: ["id": "bob"]))
-        #expect(fresh.sections.map(\.id) == ["org:eng", "org:ops", "workspace"]) // orgs not in whoami: by first screen
-        #expect(fresh.sections.last?.screens.map(\.id) == [HomeModel.defaultScreenID])
-        #expect(fresh.screen("default")?.kind == .workspaceDefault && fresh.screen("default")?.tiles == ["apps/d"])
+        // After the update: no mobile screen of one's own — an empty Home
+        // (orgs' mobile screens only), and the workspace default offered to copy.
+        let fresh = HomeModel(catalog: Self.catalog, layout: PersonalLayout(), shared: SharedScreens(json: ["default": ["tiles": [["path": "apps/d"]]]]),
+                              whoami: Whoami(json: ["id": "bob"]))
+        #expect(fresh.sections.isEmpty && fresh.isEmpty)
+        #expect(fresh.webScreens.map(\.id) == [HomeModel.defaultScreenID] && fresh.webScreens[0].tiles == ["apps/d"])
         #expect(HomeModel(catalog: Self.catalog, layout: PersonalLayout(), shared: SharedScreens(), whoami: nil).sections.isEmpty)
     }
 
     /// Where "back" goes from a tile: the screen it was opened from when it
     /// is there, else the first that has it, else Home.
     @Test func theScreenATileSitsOn() {
-        let layout = PersonalLayout(json: ["screens": [["id": "s1", "name": "A", "tiles": [["path": "apps/a"]]],
-                                                       ["id": "s2", "name": "B", "tiles": [["path": "apps/a"], ["path": "apps/b"]]]]])
+        let layout = PersonalLayout(json: ["screens": [["id": "s1", "name": "A", "mode": "mobile", "tiles": [["path": "apps/a"]]],
+                                                       ["id": "s2", "name": "B", "mode": "mobile", "tiles": [["path": "apps/a"], ["path": "apps/b"]]],
+                                                       ["id": "w", "name": "Web", "tiles": [["path": "apps/c"]]]]])
         let home = HomeModel(catalog: Self.catalog, layout: layout, shared: SharedScreens(), whoami: nil)
         #expect(home.screenID(containing: "apps/a", preferring: "s2") == "s2")
         #expect(home.screenID(containing: "apps/a", preferring: nil) == "s1")
         #expect(home.screenID(containing: "apps/b", preferring: "s1") == "s2")
-        #expect(home.screenID(containing: "apps/c", preferring: "s1") == nil)
-        // The phone arrangement counts (a tile added on the phone only).
+        #expect(home.screenID(containing: "apps/c", preferring: "s1") == nil)   // only a web screen has it: Home
         #expect(home.screenID(containing: "apps/c", preferring: nil, tiles: { $0.id == "s2" ? $0.tiles + ["apps/c"] : $0.tiles }) == "s2")
     }
 
