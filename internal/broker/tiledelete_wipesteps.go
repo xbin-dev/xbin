@@ -201,7 +201,7 @@ func (b *Broker) wipeStep(ctx context.Context, rec *tiledelete.Record, sp wipeSt
 			}
 		}
 		if !sh.Viable {
-			return "not overwritten: " + sh.Why, nil
+			return "not overwritten, only unlinked: " + sh.Why, nil
 		}
 		n, skipped, err := tiledelete.Overwrite(ctx, root, sp.target)
 		if err != nil {

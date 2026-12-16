@@ -483,6 +483,7 @@ func (b *Broker) adminConsoleOf(p auth.Principal) bool {
 }
 
 func (b *Broker) publishDeleted(op string, rec *tiledelete.Record) {
+	b.dropDeletedIndex() // every change of a record is published: the paths' index is read again (tiledelete_index.go)
 	b.Hub.Publish(events.Event{Type: "deleted-tiles", Data: deletedEvent{Op: op, ID: rec.ID, Tile: rec.Tile, console: b.adminConsoleOf}})
 }
 

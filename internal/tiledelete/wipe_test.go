@@ -345,8 +345,8 @@ func TestViabilityWords(t *testing.T) {
 		if ok != c.ok || !strings.Contains(why, c.says) {
 			t.Errorf("%s: %v %q", fsWords(c.magic), ok, why)
 		}
-		if !ok && !strings.Contains(why, "unlinked, not overwritten") {
-			t.Errorf("%s: doesn't say what was done: %q", fsWords(c.magic), why)
+		if strings.Contains(why, "unlinked") && !ok {
+			t.Errorf("%s: the reason says what is done (the step does): %q", fsWords(c.magic), why)
 		}
 	}
 	// the host's own scratch: whatever it is, it says it in words

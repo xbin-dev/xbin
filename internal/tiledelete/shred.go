@@ -78,9 +78,6 @@ func fsWords(magic int64) string {
 	return fmt.Sprintf("a filesystem of type %#x", magic)
 }
 
-// unlinkedOnly is what the record says of files only unlinked.
-const unlinkedOnly = "files unlinked, not overwritten"
-
 // viability decides from a filesystem's magic number and, for ext4 and
 // xfs, whether its disk spins (rotational: nil when it couldn't be told)
 // and whether it is a loop device.
@@ -89,25 +86,25 @@ func viability(magic int64, rotational *bool, loop bool) (bool, string) {
 	switch magic {
 	case magicExt, magicXFS:
 	case magicBtrfs, magicBcachefs, magicZFS:
-		return false, name + " is copy-on-write: an overwrite lands in new blocks and the old ones (and any snapshot's or reflink's) stay — " + unlinkedOnly
+		return false, name + " is copy-on-write: an overwrite lands in new blocks and the old ones (and any snapshot's or reflink's) stay"
 	case magicF2FS, magicNilfs:
-		return false, name + " is log-structured: an overwrite lands in new blocks — " + unlinkedOnly
+		return false, name + " is log-structured: an overwrite lands in new blocks"
 	case magicTmpfs, magicRamfs:
-		return false, name + " is memory: unlinking frees it, and nothing of it outlives a reboot — " + unlinkedOnly
+		return false, name + " is memory: unlinking frees it, and nothing of it outlives a reboot"
 	case magicOverlay, magicFUSE:
-		return false, name + ": the filesystem beneath decides where a write lands — " + unlinkedOnly
+		return false, name + ": the filesystem beneath decides where a write lands"
 	case magicCeph, magicNFS, magicSMB2, magicCIFS:
-		return false, name + " is a network filesystem: its servers decide where a write lands, and replicas or snapshots keep the old data — " + unlinkedOnly
+		return false, name + " is a network filesystem: its servers decide where a write lands, and replicas or snapshots keep the old data"
 	default:
-		return false, name + ": not one where an overwrite is known to reach a file's blocks — " + unlinkedOnly
+		return false, name + ": not one where an overwrite is known to reach a file's blocks"
 	}
 	switch {
 	case loop:
-		return false, name + " on a loop device: the file it lives in decides where a write lands — " + unlinkedOnly
+		return false, name + " on a loop device: the file it lives in decides where a write lands"
 	case rotational == nil:
-		return false, name + " on a disk xbind can't tell spins: an overwrite on a solid-state disk lands elsewhere — " + unlinkedOnly
+		return false, name + " on a disk xbind can't tell spins: an overwrite on a solid-state disk lands elsewhere"
 	case !*rotational:
-		return false, name + " on a solid-state disk: its controller remaps blocks, so an overwrite lands elsewhere — " + unlinkedOnly
+		return false, name + " on a solid-state disk: its controller remaps blocks, so an overwrite lands elsewhere"
 	}
 	why := name + " on a local spinning disk: every file with no other link overwritten once with zeros before it is unlinked"
 	if magic == magicXFS {
@@ -154,7 +151,7 @@ func Combined(sh []Shred) (bool, string) {
 			return s.Viable, s.Why
 		}
 		if i > 0 {
-			why += "; "
+			why += ";"
 		}
 		why += s.Hold + ": " + s.Why
 	}

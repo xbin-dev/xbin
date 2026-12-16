@@ -3,6 +3,7 @@ package broker
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -395,5 +396,39 @@ func TestAdminConsoleFrameDrives(t *testing.T) {
 	}
 	if got := post(f.b.apiTileWipe, adm, "wipe", `{"confirm":"`+delTile+`"}`); got != 202 {
 		t.Fatalf("wipe through the console: %d", got)
+	}
+}
+
+// covers D352 — the deleted page's index: a deleted tile's path (and what
+// is under it) while its record stands and no tile is there; a new tile at
+// the path, a restore, a wipe end it — read again after each change, not
+// per request.
+func TestDeletedTileAt(t *testing.T) {
+	f := newWipeFx(t)
+	if _, _, ok := f.b.DeletedTileAt(delTile + "/index.html"); ok {
+		t.Fatal("a standing tile is deleted")
+	}
+	code, out := f.delete(f.admin(), `{"tile":"`+delTile+`","confirm":"`+delTile+`"}`)
+	if code != 200 {
+		t.Fatal(code)
+	}
+	id := out["id"].(string)
+	tile, at, ok := f.b.DeletedTileAt(delTile + "/sub/page.html")
+	if !ok || tile != delTile || at.IsZero() {
+		t.Fatalf("after the delete: %q %v %v", tile, at, ok)
+	}
+	if _, _, ok := f.b.DeletedTileAt(delTwin + "/index.html"); ok {
+		t.Error("the neighbour, whose path shares its beginning, is deleted")
+	}
+	if code, _ := f.restore(f.admin(), id); code != 200 {
+		t.Fatal("restore")
+	}
+	if _, _, ok := f.b.DeletedTileAt(delTile); ok {
+		t.Error("a restored tile is deleted")
+	}
+	id = f.deleteNow()
+	f.b.runWipe(context.Background(), id)
+	if _, _, ok := f.b.DeletedTileAt(delTile); ok {
+		t.Error("a wiped tile's page stays")
 	}
 }

@@ -864,6 +864,13 @@ GET    /tiles/deleted/{id}/archive/{ticket}
                                      whole).
 ```
 
+A person's document request for a deleted tile's path (`GET /c/<path>/`,
+a page of it, as a page or a frame) while its record stands and no tile is
+there is xbind's own page: **410**, `X-XBin-Lifecycle: deleted`, saying it
+was deleted and when — nothing of who did it or what it held, no script.
+Its other files answer 404 as before; a new tile at the path serves its
+own.
+
 A password never travels in a URL and is never logged: it is posted to
 `POST …/archive`, kept in xbind's memory with its link for 60 seconds at
 most, and gone once the download ends.

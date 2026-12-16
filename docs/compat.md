@@ -1320,8 +1320,8 @@ What existing senders and apps see:
   is on another filesystem) is xbind's own: under `data/`, which no
   sandbox sees and no periodic walk reads, one directory per deleted tile
   with its record and its stores at their workspace-relative paths, and
-  `data/deleted/log.jsonl`, a line per delete, rollback and restore.
-  Nothing in it is removed by this release (the wipe is a later one's).
+  `data/deleted/log.jsonl`, a line per delete, rollback, restore and wipe.
+  A record is removed only by its wipe (below) or by its restore.
 - **Answers that change, and only for a deleted tile's path:** `POST
   /restore` of a path whose tile was deleted, with no tile there since, is
   409 naming the record (it was a restore from the archiver); `GET
@@ -1337,6 +1337,36 @@ What existing senders and apps see:
   boots the previous release on a workspace holding a tile). It may make a
   new tile at the path; this xbind then refuses that record's restore until
   the path is free again.
+- **The wipe (D352).** What an upgrade does to records an earlier build
+  of this release left: a record is wiped when its time comes — 7 days
+  after its delete, at once when an admin asks, later when one postpones
+  it — and **a record that was already due when xbind starts waits 24
+  hours from that start**, its admins and managers told: an upgrade, a
+  restart after a long stop, or a host snapshot restored never wipes
+  anything at once. Additive: the routes `POST /tiles/deleted/{id}/wipe`,
+  `…/postpone`, `…/archive` and `GET …/archive/{ticket}`; the record's
+  state `wiping` and its fields `wipe` and `postponed` (a record of state
+  `wiping` is refused for every act an older build knows — restore,
+  archive); `wipe`, `archive` and `postponed` in `GET /tiles/deleted`, and
+  the records a person whose partition data they hold now sees there;
+  the `deleted-tiles` event's ops `wiping`, `grace`, `postponed`,
+  `wipe-failed`, `wiped`; `/alerts` kind `tile-wipe`; the inbox kinds
+  `tile.deleted`, `tile.deleted-mine`, `tile.wipe-soon`, `tile.wipe-grace`,
+  `tile.wipe-failed`, `tile.wiped` (sender `xbin`, group
+  `xbin/deleted/<id>`); `data/vault/.backup-keys/erased.json` gains a
+  tombstone per wiped backup key, as a key erase always wrote; the area's
+  log gains `wiped` lines with `deleted`, `began`, `destroyed` and
+  `shred`. `POST /tiles/delete {wipe: "now"}` now begins the wipe (it
+  recorded it due before, and a restore of it worked until a wipe ran).
+  The test knob `XBIN_TEST_WIPE_CLOCK` shifts the wipe service's clock and
+  is for tests only. **Narrowed:** a person's page or frame request for a
+  deleted tile's path, while its record stands and no tile is there, is
+  xbind's 410 page saying it was deleted (`X-XBin-Lifecycle: deleted`)
+  where it was a 404; an older shell that still draws the card shows it. **Downgrading:** an older xbind never wipes and never
+  reads `data/deleted/` — a record it meets waits, `wiping` ones included,
+  and nothing in the area changes (`TestDowngradeWipingTile`); back on
+  this release, a wipe a crash or a downgrade cut short goes on forward,
+  and one that fell due meanwhile waits its 24 hours from the start.
 - **The surfaces (phase 3).** An **older shell has no Delete…**: its tile
   menu offers Disable as before, and a workspace that keeps it deletes from
   the admin console and `bx` — both new with this release, the console's

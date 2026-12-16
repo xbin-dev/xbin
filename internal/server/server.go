@@ -88,6 +88,11 @@ type Server struct {
 	// AgentClear takes back what such notifications said: the things they
 	// were about no longer wait (decided, withdrawn, expired). nil = none.
 	AgentClear func(user string, collapses []string, badge int)
+	// DeletedTile answers whether path is a deleted tile's (the tile's own
+	// path or under it) that no tile stands at now, and when it was
+	// deleted: its documents are xbind's own 410 page (deletedpage.go,
+	// D352). nil = none.
+	DeletedTile func(path string) (tile string, at time.Time, ok bool)
 	// Inbox is the people's notification inbox (D347, internal/inbox): the
 	// workspace agent's notices are rows there, resolved when they no
 	// longer wait (delegatepush.go). nil = none.

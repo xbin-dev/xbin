@@ -19,7 +19,7 @@ const loopMajor = 7
 func probeViability(abs string) (bool, string) {
 	var sf unix.Statfs_t
 	if err := unix.Statfs(abs, &sf); err != nil {
-		return false, "its filesystem couldn't be read (" + err.Error() + ") — " + unlinkedOnly
+		return false, "its filesystem couldn't be read (" + err.Error() + ")"
 	}
 	magic := int64(sf.Type)
 	if magic != magicExt && magic != magicXFS {
