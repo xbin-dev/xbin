@@ -696,6 +696,14 @@ var sealedRules = map[string]SealedRule{
 	"POST /agent/harnesses/{id}/update":   {Class: SealedNoTile},
 	"POST /agent/harnesses/{id}/use":      {Class: SealedNoTile},
 	"POST /agent/harnesses/alert/dismiss": {Class: SealedNoTile},
+	"GET /agent/jobs":                     {Class: SealedRefused, Query: []string{"tile"}, What: "it runs no tile agent, so no scheduled job"},
+	"POST /agent/jobs":                    {Class: SealedRefused, Body: []string{"tile"}, What: "it runs no tile agent, so no scheduled job"},
+	"GET /agent/jobs/{id}":                {Class: SealedNoTile},
+	"PATCH /agent/jobs/{id}":              {Class: SealedNoTile},
+	"DELETE /agent/jobs/{id}":             {Class: SealedNoTile},
+	"POST /agent/jobs/{id}/on":            {Class: SealedNoTile},
+	"POST /agent/jobs/{id}/off":           {Class: SealedNoTile},
+	"POST /agent/jobs/{id}/run":           {Class: SealedNoTile},
 	// ---- people's workspace agents (delegation, D228) ----
 	// A person's agent acts on tiles. A request, a change set and the audit
 	// name calls by method and URL path, judged when the call runs (the
