@@ -223,8 +223,18 @@ function drawRecipe(G, l, Y, base, n, a, w, call) {
   const { ctx, C } = G;
   let cum = 0, y0 = base;
   const cached = call.usage?.cached ?? 0;
+  // the JSON around the parts: the literals' tokens in proportion to their bytes, drawn in their place
+  let litBytes = 0;
+  for (const e of call.request.recipe) if (!e.h) litBytes += e.lit?.length || 0;
+  const perByte = litBytes ? (call.request.litTokens || 0) / litBytes : 0;
   for (const e of call.request.recipe) {
-    if (!e.h) continue;
+    if (!e.h) {
+      cum += (e.lit?.length || 0) * perByte;
+      const y1 = Y(cum);
+      if (y0 - y1 > 0) { ctx.fillStyle = C.g.other; ctx.fillRect(a, y1, w, y0 - y1); }
+      y0 = y1;
+      continue;
+    }
     cum += e.tokens || 0;
     const y1 = Y(cum);
     const h = y0 - y1;
@@ -480,6 +490,7 @@ function drawEvents(G, l) {
   ctx.textBaseline = 'middle';
   let lastLabel = -Infinity;
   const at = new Map(); // events at the same pixel go side by side
+  const labels = []; // drawn after every mark, so no mark covers one
   for (const e of M.events) {
     const s = e.s;
     const x0 = Math.round(px(G, e.u));
@@ -510,9 +521,16 @@ function drawEvents(G, l) {
       case 'memory': ctx.fillRect(x - 3, mid - 3, 6, 6); break;
       default: ctx.beginPath(); ctx.arc(x, mid, 3, 0, Math.PI * 2); ctx.fill();
     }
-    if (label && x > lastLabel + 8) { ctx.fillText(label, Math.max(x, x1) + 6, mid); lastLabel = Math.max(x, x1) + 6 + ctx.measureText(label).width; }
+    if (label) labels.push([x0, Math.max(x, x1) + 6, label, col]);
     if (G.sel === `step:${s.seq}`) { ctx.strokeStyle = C.focus; ctx.lineWidth = 2; ctx.strokeRect(x - 7, l.y + 1, Math.max(14, x1 - x + 8), l.h - 2); ctx.lineWidth = 1; }
     G.hits.push({ x0: x - 6, y0: l.y, x1: Math.max(x1, x) + 6, y1: l.y + l.h, ref: `step:${s.seq}`, kind: 'step', item: s, prio: 1 });
+  }
+  for (const [x0, lx0, label, col] of labels) {
+    const n = at.get(x0) || 1;
+    const lx = Math.max(lx0, G.view.k >= 12 ? x0 + (n - 1) * 11 + 8 : lx0); // past the last mark at its place
+    if (lx <= lastLabel + 8) continue;
+    tag(ctx, C, label, lx, mid - 8, col);
+    lastLabel = lx + ctx.measureText(label).width;
   }
 }
 function diamond(ctx, x, y, r) { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill(); }
