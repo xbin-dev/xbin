@@ -191,6 +191,9 @@ func (o openOpts) startDir(tileDir, homeDir string) string {
 // person's own on a partitioned tile (PD-22), else its directory's
 // (dirLayer: the tile's own, or a directory's inside it).
 func (m *Manager) sessionLayer(o openOpts, rel string) string {
+	if o.traceRead { // a trace reader holds no layer: an ephemeral upper, so no session is kept off its own (tracehist.go)
+		return ""
+	}
 	if o.part.key != "" {
 		return partLayerKey(o.part.tile, o.part.key)
 	}

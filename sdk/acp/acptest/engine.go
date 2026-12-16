@@ -50,6 +50,8 @@ type fake struct {
 	asks      int             // perm2's requests so far (their ids: "perm2-<n>")
 	// mcpServers: the session's, from session/new or session/load (mcp.go)
 	mcpServers []acp.MCPServer
+
+	golden traceGolden // --trace's answers (trace.go)
 }
 
 func newFake(o Options) *fake {
@@ -71,6 +73,12 @@ func newFake(o Options) *fake {
 }
 
 func (f *fake) onRequest(m *acp.Message) (any, *acp.Error) {
+	if strings.HasPrefix(m.Method, acp.MTracePrefix) { // trace.go
+		return f.traceRead(m)
+	}
+	if f.traceMode() && m.Method != acp.MInitialize { // the read-only trace mode serves nothing else
+		return nil, &acp.Error{Code: acp.CodeMethodNotFound, Message: "method not found: " + m.Method}
+	}
 	switch m.Method {
 	case acp.MInitialize:
 		f.clientCaps(m.Params)

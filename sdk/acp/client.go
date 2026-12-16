@@ -38,6 +38,7 @@ type Client struct {
 	keyHanded   bool           // the host's API key was offered to the agent through authenticate (credential.go)
 	loadable    bool           // the agent advertised loadSession: its session id can be reopened later
 	steering    bool           // the agent advertised _session/steering (steer.go)
+	traceV      int            // the trace extension's version it advertised (_meta.trace.v; traceext.go)
 	moreDirs    bool           // the agent advertised additionalDirectories: Config.Dirs go with session/new and session/load
 	authMethods []AuthMethod   // how it signs in (auth.go)
 	initialized bool           // initialize answered: Authenticate may open the session

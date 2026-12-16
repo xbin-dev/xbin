@@ -62,6 +62,9 @@ func (m *Manager) personLimit(p auth.Principal) int {
 // admitSession is the limits' answer to o's new session on tile: nil, or
 // the refusal wrapped in errLimit (the API's 409; a terminal socket's 400).
 func (m *Manager) admitSession(o *openOpts, tile string) error {
+	if o.traceRead { // no session: a past session's trace reader, bounded on its own (tracehist.go)
+		return nil
+	}
 	if r := m.limitRefusal(o.userID, o.homeKey, tile, nil); r != nil {
 		return fmt.Errorf("%w%w", r, errLimit)
 	}

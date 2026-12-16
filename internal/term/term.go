@@ -40,6 +40,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/sandbox/relay"
 	"github.com/xbin-dev/xbin/internal/sbx"
 	"github.com/xbin-dev/xbin/internal/termwire"
+	"github.com/xbin-dev/xbin/internal/tracewire"
 	"github.com/xbin-dev/xbin/internal/util"
 	"github.com/xbin-dev/xbin/internal/vm"
 )
@@ -183,6 +184,12 @@ type Manager struct {
 	// running session is never asked again. nil ⇒ every harness may run.
 	AgentGate func(p auth.Principal, tile, harness string) error
 
+	// ConnectorTrace is the trace of a session (live, or by its history id)
+	// whose model calls the workspace's LLM connector captured (D354): its
+	// tracewire.Source, ok false when it keeps none. nil ⇒ none is kept for
+	// any session (trace.go).
+	ConnectorTrace func(sessionID string) (tracewire.Source, bool)
+
 	// AgentTools answers every agent session's MCP calls (D343,
 	// agentdoor.go); nil: the door's server answers that there are none.
 	AgentTools *agenttools.Registry
@@ -254,6 +261,7 @@ type Manager struct {
 	opens    tokenOpens             // the limits on what session tokens open (sessiontoken.go)
 	copies   homeCopies             // the fresh homes of people on tiles they haven't trusted (homefresh.go)
 	ended    endedSessions          // agent sessions that ended this boot leaving no transcript (agentended.go)
+	traces   traceReaders           // past sessions' trace readers (tracehist.go, D354)
 	// judged counts the sweeps of running sessions (HomeSweep, the sign-in
 	// sweep and ends): a session whose plan was made under an earlier count
 	// is judged again when it registers (home.go registered)
@@ -410,6 +418,7 @@ type openOpts struct {
 	purpose    string            // "" or PurposeSignin: a guided sign-in's shell (purpose.go)
 	home       homePlan          // which home it mounts: the person's, or the tile's fresh home (home.go; openOptsFor)
 	homeAsk    bool              // the client asks which home first: no answer ⇒ NeedsHomeError, nothing started (D255)
+	traceRead  bool              // a past session's trace reader (tracehist.go): no session, no persistent layer, outside the session limits
 	origin     string            // "" or the sealed component opening it for its person (delegate.go)
 	byToken    string            // the TermRef of the session token opening it ("" = a person's own credential; sessiontoken.go)
 	llmOpts                      // its hold on the LLM connector, when it gets one (llmhook.go)

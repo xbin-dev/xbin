@@ -39,6 +39,7 @@ func (c *Client) handshake() error {
 	c.moreDirs = init.AgentCapabilities != nil && init.AgentCapabilities.SessionCapabilities != nil &&
 		init.AgentCapabilities.SessionCapabilities.AdditionalDirectories != nil
 	c.steering = steeringSupported(init.Meta)
+	c.traceV = TraceVersion(init.Meta)
 	c.authMethods = init.AuthMethods
 	c.initialized = true
 	c.mu.Unlock()
