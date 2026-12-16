@@ -41,6 +41,12 @@ type nativeComp struct {
 	Native      *struct {
 		Entry string `json:"entry"`
 	} `json:"native"`
+	// Mobile is the usable part of the tile's "mobile" key and what xbind
+	// left out of it (D348); absent from an xbind before it.
+	Mobile *struct {
+		Screen  string `json:"screen"`
+		Problem string `json:"problem"`
+	} `json:"mobile"`
 }
 
 func (c nativeComp) entry() string {
@@ -109,6 +115,9 @@ func staticLint(get fetchFn, c nativeComp) []lintFinding {
 	if c.ManifestErr != "" {
 		add("error", "xbin.json", "%s", c.ManifestErr)
 	}
+	if c.Mobile != nil && c.Mobile.Problem != "" { // left out, never a broken tile (D348)
+		add("warn", "xbin.json", "mobile: %s", c.Mobile.Problem)
+	}
 	// &preview=1: the same document plus the preview host's meta and import
 	// (nothing the checks below read) — and served while an admin has
 	// turned native UIs off for the workspace (410 without it), so lint
@@ -148,6 +157,10 @@ func staticLint(get fetchFn, c nativeComp) []lintFinding {
 	}
 	queue := []mod{{url: entryURL}}
 	seen := map[string]bool{entryURL: true}
+	if c.Mobile != nil && c.Mobile.Screen != "" { // the card entry, booted first in the same document (D348)
+		card := tileRoot + c.Mobile.Screen
+		queue, seen[card] = append(queue, mod{url: card}), true
+	}
 	checked := map[string]int{} // non-local URL → status
 	modules, imports := 0, 0
 	usesRuntime := false
@@ -244,6 +257,7 @@ func staticLint(get fetchFn, c nativeComp) []lintFinding {
 	if !usesRuntime {
 		add("warn", c.entry(), "nothing imports /vendor/xb-native.js — a native UI renders with its html/render")
 	}
+	out = append(out, packFindings(get, c)...)
 	errs := 0
 	for _, f := range out {
 		if f.Level == "error" {
@@ -438,4 +452,40 @@ func humanBytes(n int) string {
 		return fmt.Sprintf("%d B", n)
 	}
 	return fmt.Sprintf("%.1f KiB", float64(n)/1024)
+}
+
+// packFindings reports the tile's native pack (D349, docs/native.md §Packs):
+// its size, what it leaves out (loaded by URL, never kept by the app) and
+// the import() calls it couldn't follow. Nothing from an xbind that serves
+// no packs.
+func packFindings(get fetchFn, c nativeComp) []lintFinding {
+	st, body, err := get("/c/" + c.Path + "/?native=pack")
+	if err != nil || st != http.StatusOK {
+		return nil
+	}
+	var m struct {
+		V       int                        `json:"v"`
+		Files   map[string]json.RawMessage `json:"files"`
+		Vendor  map[string]json.RawMessage `json:"vendor"`
+		Size    int64                      `json:"size"`
+		Skipped []struct {
+			Path, Why string
+		} `json:"skipped"`
+		Unfollowed []struct {
+			In   string `json:"in"`
+			Line int    `json:"line"`
+		} `json:"unfollowed"`
+	}
+	if json.Unmarshal(body, &m) != nil || m.V != 1 {
+		return nil
+	}
+	out := []lintFinding{{Level: "info", Message: fmt.Sprintf("pack: %d file(s), %s, and %d /vendor/ module(s) — what the app keeps by hash", len(m.Files), humanBytes(int(m.Size)), len(m.Vendor))}}
+	for _, s := range m.Skipped {
+		out = append(out, lintFinding{Level: "warn", Where: s.Path, Message: "not in the pack: " + s.Why})
+	}
+	for _, u := range m.Unfollowed {
+		out = append(out, lintFinding{Level: "info", Where: fmt.Sprintf("%s:%d", u.In, u.Line),
+			Message: "import() of a computed specifier: what it loads isn't in the pack — list it in xbin.json \"mobile\": {\"files\": […]}"})
+	}
+	return out
 }

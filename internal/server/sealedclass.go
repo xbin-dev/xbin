@@ -539,6 +539,7 @@ var sealedRules = map[string]SealedRule{
 	"GET /ingress-routes":                                  {Class: SealedNoTile},
 	"GET /login/methods":                                   {Class: SealedNoTile},
 	"GET /native-runtime":                                  {Class: SealedNoTile},
+	"GET /native/packs":                                    {Class: SealedHandled, What: "each tile is answered as GET /c/<tile>/?native=pack answers the caller"},
 	"GET /net-sets":                                        {Class: SealedNoTile},
 	"GET /openapi.json":                                    {Class: SealedNoTile},
 	"GET /orgs":                                            {Class: SealedNoTile},
@@ -630,6 +631,7 @@ var sealedRules = map[string]SealedRule{
 	"POST /login":                                          {Class: SealedNoTile},
 	"POST /notify":                                         {Class: SealedNoTile},
 	"POST /notify/resolve":                                 {Class: SealedNoTile},
+	"POST /tile-changed":                                   {Class: SealedNoTile}, // the caller's own tile; a sealed one's backend alone (obs/changed.go)
 	"POST /partitions/credential-confirm":                  {Class: SealedNoTile},
 	"POST /partitions/mail":                                {Class: SealedNoTile},
 	"POST /partitions/mail/ack":                            {Class: SealedNoTile},

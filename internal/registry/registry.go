@@ -107,6 +107,10 @@ type Manifest struct {
 	// app UI): a tile-relative module path, or false to opt out of the
 	// native.js convention. Never a manifest error (native.go).
 	Native *NativeOpt `json:"native,omitempty"`
+	// Mobile is how the tile shows on the xbin app's mobile screens (D348,
+	// D349; mobile.go): its card entry and size, inner screens, pack files.
+	// Never a manifest error; what can't be used is the native problem.
+	Mobile *MobileSpec `json:"mobile,omitempty"`
 
 	// Interfaces are typed capability slots this component REQUESTS; the owner
 	// binds each to a provider (plans/interfaces.md). Provides are slots it offers
@@ -355,6 +359,9 @@ type Component struct {
 	// declared entry was not usable (native.go). Resolved at scan time.
 	Native    string
 	NativeErr string
+	// Mobile is the usable part of the manifest's "mobile" key (mobile.go),
+	// resolved with Native; nil when it has none.
+	Mobile *MobileInfo
 
 	// Tile deployments (in memory only). The registry's own component
 	// describes the tile's primary and leaves Deployment and CodeRoot empty;
@@ -408,6 +415,7 @@ type WorkTreeScan struct {
 	HasIndex  bool
 	Native    string
 	NativeErr string
+	Mobile    *MobileInfo
 }
 
 // WorkTreeManifest is the manifest the tile's work tree declares: c.Manifest,
@@ -432,6 +440,7 @@ type PinnedCode struct {
 	HasIndex    bool
 	Native      string
 	NativeErr   string
+	Mobile      *MobileInfo
 	// Scope is the checkpoint's scope.json, its resource names checked; nil
 	// when the checkpoint has none. Rescan composes it into the tile's scope
 	// while the tile roots one (D127n).

@@ -93,6 +93,24 @@ func (c *Component) NativeEntryName() string {
 	return p
 }
 
+// MobileScreenName is the tile-relative file the manifest's mobile card
+// entry names — whether or not it exists; "" when it names none usable.
+func (c *Component) MobileScreenName() string {
+	m := c.Manifest.Mobile
+	if m == nil || m.Invalid != "" || !rawPresentJSON(m.Screen) {
+		return ""
+	}
+	var decl string
+	if json.Unmarshal(m.Screen, &decl) != nil {
+		return ""
+	}
+	p, err := CleanNativeEntry(decl)
+	if err != nil {
+		return ""
+	}
+	return p
+}
+
 // nativeDeclared reports whether the manifest names the entry explicitly
 // (as opposed to the native.js convention).
 func (c *Component) nativeDeclared() bool {
@@ -106,8 +124,15 @@ func (c *Component) nativeDeclared() bool {
 // Conservative where a backend might read the file after all: an entry that
 // is only the native.js convention (not declared) under a node backend (it
 // could import it) or a go backend built from the tile root (it could embed
-// it) still restarts, as every file edit always has.
+// it) still restarts, as every file edit always has. The mobile card entry
+// ("mobile": {"screen": …}, D349) is always declared, so it is native-only
+// like a declared entry. Nothing else is — not the modules the entries
+// import, not mobile.files: a backend may read those, and nothing proves it
+// doesn't.
 func (c *Component) NativeOnlyChange(rel string) bool {
+	if card := c.MobileScreenName(); card != "" && path.Clean(rel) == card && card != c.backendEntryFile() && c.NativeEntryName() != "" {
+		return true
+	}
 	name := c.NativeEntryName()
 	if name == "" || path.Clean(rel) != name || name == c.backendEntryFile() {
 		return false

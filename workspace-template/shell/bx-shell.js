@@ -72,7 +72,7 @@ import { alertsTpl, loadDismissals } from './shell-alerts.js'; // banners, dismi
 import { followSettings, settingsChip, settingsLayer, shareToOrg, settingsTestApi } from './shell-settings.js'; // the settings window (xbind's) and the shell's sections in it (D341)
 import { tabStrip, revealActiveTab, addScreen, closeScreen, hideOrgTab, screenMode, setScreenMode, layoutItems, orgMeta } from './shell-tabs.js'; // the screen tabs, in the top bar (D187)
 import { writeRich } from '/vendor/copy-rich.js'; // a tile's selection copied with its HTML (D199)
-import { layoutFields } from './modes.js'; // a screen's mode and arrange travel with its copies (D193)
+import { layoutFields, splitScreens, joinScreens } from './modes.js'; // a screen's mode and arrange travel with its copies (D193); the app's screens kept aside (D348)
 import { tiledToggle, tiledMenu, tiledTestApi } from './shell-tiled.js'; // the Tiled mode's tree, from the shell's ends (D193)
 import { docRows, placeNew, placeAfter, setCols, rowOf, step, setHeight } from './doc-layout.js';
 import { placeFixed } from './fixed-layout.js';
@@ -480,11 +480,14 @@ export class BxShell extends LitElement {
           [id, { tiles: gridMigrate(d.tiles ?? []), blocks: d.blocks, baseRev: d.baseRev ?? 1, dirty: true, name: d.name, ...layoutFields(d) }]));
         this._folderDrafts = Object.fromEntries(Object.entries(dr.folders ?? {}).map(([scope, d]) =>
           [scope, { folders: Array.isArray(d.folders) ? d.folders : [], baseRev: d.baseRev ?? 0, dirty: true }]));
-        if (Array.isArray(l?.screens) && l.screens.length) {
+        // The xbin app's screens (D348) are kept aside, untouched, and written back on every save.
+        const { web, mobile } = splitScreens(l?.screens);
+        this._mobileScreens = mobile;
+        if (web.length) {
           // Migrate any old column-based layout to the fixed grid on load.
-          this._screens = l.screens.map((s) => ({ ...s, tiles: gridMigrate(s.tiles ?? []) }));
-          const known = l.screens.some((s) => s.id === l.active) || (this._orgScreens ?? []).some((s) => s.id === l.active);
-          this._active = known ? l.active : l.screens[0].id;
+          this._screens = web.map((s) => ({ ...s, tiles: gridMigrate(s.tiles ?? []) }));
+          const known = web.some((s) => s.id === l.active) || (this._orgScreens ?? []).some((s) => s.id === l.active);
+          this._active = known ? l.active : web[0].id;
           // Never leave a parked / hidden screen active (it isn't in the tab bar).
           const vis = this._visibleTabs();
           if (vis.length && !vis.some((t) => t.id === this._active)) this._active = vis[0].id;
@@ -551,7 +554,7 @@ export class BxShell extends LitElement {
     };
     return (window.xbin?.fetch(`/api/xbin/prefs/${LAYOUT_PREF}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Prefs-Writer': this._writer },
-      body: JSON.stringify({ screens: this._screens, active: this._active, side: this._side,
+      body: JSON.stringify({ screens: joinScreens(this._screens, this._mobileScreens), active: this._active, side: this._side,
         tabOrder: this._tabOrder, hiddenOrg: this._hiddenOrg, recent: this._recent, drafts }),
     }) ?? Promise.resolve()).catch(() => { /* best-effort; retried on next change */ });
   }

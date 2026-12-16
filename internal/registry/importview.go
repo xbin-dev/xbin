@@ -61,7 +61,7 @@ func importTile(imp, wt Manifest) Manifest {
 // tree's scan of its directory, pc the version its primary runs, valid
 // whether the work tree holds a manifest that parses (or a page alone).
 func composeImported(wt *Component, pc *PinnedCode, valid bool) *Component {
-	c := &Component{Path: wt.Path, Dir: wt.Dir, HasIndex: pc.HasIndex, Native: pc.Native, NativeErr: pc.NativeErr,
+	c := &Component{Path: wt.Path, Dir: wt.Dir, HasIndex: pc.HasIndex, Native: pc.Native, NativeErr: pc.NativeErr, Mobile: pc.Mobile,
 		Imported: true, Unfilled: !pc.Seeded, WorkTree: &WorkTreeScan{}}
 	tile := pc.Manifest
 	switch {
@@ -75,7 +75,7 @@ func composeImported(wt *Component, pc *PinnedCode, valid bool) *Component {
 		c.addErr(keptNotice)
 	default:
 		c.ManifestErr = wt.ManifestErr
-		c.WorkTree = &WorkTreeScan{Manifest: wt.Manifest, HasIndex: wt.HasIndex, Native: wt.Native, NativeErr: wt.NativeErr}
+		c.WorkTree = &WorkTreeScan{Manifest: wt.Manifest, HasIndex: wt.HasIndex, Native: wt.Native, NativeErr: wt.NativeErr, Mobile: wt.Mobile}
 		tile = importTile(pc.Manifest, wt.Manifest)
 	}
 	c.Manifest = composeManifest(tile, pc.Manifest, pc.Manifest)

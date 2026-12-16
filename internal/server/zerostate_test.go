@@ -149,6 +149,8 @@ func (w *assetWS) zsRender(label string, rec *httptest.ResponseRecorder) string 
 			switch k {
 			case "Last-Modified":
 				v = "<mtime>"
+			case "X-Xbin-Native-Pack":
+				v = "<pack>" // the pack's hash follows the tile's files and xbind's /vendor/ (D349): new beside the document, which is unchanged
 			case "Set-Cookie":
 				if name, rest, ok := strings.Cut(v, "="); ok {
 					_, attrs, _ := strings.Cut(rest, ";")
@@ -370,6 +372,7 @@ Cache-Control: no-store
 Content-Security-Policy: sandbox allow-scripts allow-forms allow-modals allow-downloads
 Content-Type: text/html; charset=utf-8
 X-Content-Type-Options: nosniff
+X-Xbin-Native-Pack: <pack>
 
 <!doctype html>
 <html><head>
@@ -393,6 +396,7 @@ Cache-Control: no-store
 Content-Security-Policy: sandbox allow-scripts allow-forms allow-modals allow-downloads
 Content-Type: text/html; charset=utf-8
 X-Content-Type-Options: nosniff
+X-Xbin-Native-Pack: <pack>
 
 <!doctype html>
 <html><head>
@@ -644,6 +648,7 @@ Cache-Control: no-store
 Content-Security-Policy: sandbox allow-scripts allow-forms allow-modals allow-downloads
 Content-Type: text/html; charset=utf-8
 X-Content-Type-Options: nosniff
+X-Xbin-Native-Pack: <pack>
 
 <!doctype html>
 <html><head>
@@ -669,6 +674,7 @@ Cache-Control: no-store
 Content-Security-Policy: sandbox allow-scripts allow-forms allow-modals allow-downloads
 Content-Type: text/html; charset=utf-8
 X-Content-Type-Options: nosniff
+X-Xbin-Native-Pack: <pack>
 
 <!doctype html>
 <html><head>
@@ -984,6 +990,7 @@ Cache-Control: no-store
 Content-Security-Policy: sandbox allow-scripts allow-forms allow-modals allow-downloads allow-same-origin; frame-ancestors 'self' http://xbin.localhost:9260
 Content-Type: text/html; charset=utf-8
 X-Content-Type-Options: nosniff
+X-Xbin-Native-Pack: <pack>
 
 <!doctype html>
 <html><head>

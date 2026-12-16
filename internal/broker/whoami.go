@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/nativepack"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/users"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -198,13 +199,17 @@ func (b *Broker) userOrgsView(u *users.User) []users.OrgMembership {
 	return out
 }
 
-// nativeView is whoami's native object: {runtime: 1}, or {runtime: 0,
-// disabled: true} while the workspace switch is off (users.Store).
+// nativeView is whoami's native object: {runtime: 1, packs: 1, card: 1},
+// or {runtime: 0, disabled: true} while the workspace switch is off
+// (users.Store). packs: this xbind serves native packs — ?native=pack,
+// files by ?h=, GET /native/packs, the X-XBin-Native-Pack header (D349);
+// card: runtime documents boot a tile's mobile card entry with boot()'s
+// second argument (D348).
 func nativeView(st *users.Store) map[string]any {
 	if st != nil && st.NativeRuntimeDisabled() {
 		return map[string]any{"runtime": 0, "disabled": true}
 	}
-	return map[string]any{"runtime": server.NativeRuntimeVersion}
+	return map[string]any{"runtime": server.NativeRuntimeVersion, "packs": nativepack.Version, "card": 1}
 }
 
 // VaultLocked reports a vault that has a barrier and is sealed: resources

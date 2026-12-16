@@ -85,8 +85,12 @@ GET    /whoami                    any. caller identity + permissions; for
                                    {admin, orgs:[…]} in full — the element's
                                    own privilege is unchanged either way.
                                    Every caller also gets native:
-                                   {runtime: 1} — this xbind serves native
-                                   runtime documents (/c/<tile>/?native=1)
+                                   {runtime: 1, packs: 1, card: 1} — this
+                                   xbind serves native runtime documents
+                                   (/c/<tile>/?native=1), native packs
+                                   (D349: ?native=pack, ?h=, GET
+                                   /native/packs, X-XBin-Native-Pack) and
+                                   boots a tile's card entry (D348)
                                    — or {runtime: 0, disabled: true} while
                                    an admin has turned native tile UIs off
                                    (PUT /native-runtime): the app opens

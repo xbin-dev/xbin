@@ -12,6 +12,13 @@
 //   tiled   Tiled — one tile fills the screen, each next one splits a tile's
 //           space in two (bspwm-like, D193); the tree is arrange.tiling
 //           (tiling.js), the view shell-tiled.js
+//   mobile  a screen of the xbin app's (D348), not a web screen at all: the
+//           shell keeps it aside — never a tab, a tree row or a canvas —
+//           and writes it back untouched on every save (splitScreens /
+//           joinScreens below). It carries parked: true, so a shell from
+//           before D348, which reads it as a canvas, shows it nowhere and
+//           keeps it. Org mobile screens come in GET /screens' orgMobile,
+//           which this shell doesn't read. Its editor is not this view's.
 // Any other value reads as the canvas, so a screen saved by a newer shell
 // still shows. Switching never rewrites the tiles: each mode reads its own
 // fields, so switching back shows that mode exactly as it was.
@@ -57,4 +64,31 @@ export function withDocWidth(a, w, pane = Infinity) {
   delete n.docWidth;
   if (w > 0 && w < pane - 16) n.docWidth = Math.max(DOC_MIN_W, Math.round(w));
   return n;
+}
+
+// ---- the xbin app's screens (D348) ----
+export const MOBILE = 'mobile';
+// isMobileScreen(screen): a screen of the xbin app's, never drawn here.
+export const isMobileScreen = (s) => s?.mode === MOBILE;
+// splitScreens(list) → {web, mobile}: the layout pref's screens as the shell
+// holds them — the web ones it shows, the app's it keeps aside — each in
+// its order.
+export function splitScreens(list) {
+  const all = Array.isArray(list) ? list : [];
+  return { web: all.filter((s) => !isMobileScreen(s)), mobile: all.filter(isMobileScreen) };
+}
+// joinScreens(web, mobile): what a save writes — every web screen, then
+// every one of the app's, untouched.
+export const joinScreens = (web, mobile) => [...(web ?? []), ...(mobile ?? [])];
+
+// screenIcon(screen) → its emoji, or '' when it has none or a value that
+// isn't one emoji (at most SCREEN_ICON_MAX bytes): a pictograph with its
+// presentation selector, skin tone, tags and joined pictographs, a flag, a
+// keycap — the rule xbind applies to org screens (broker ValidScreenIcon).
+export const SCREEN_ICON_MAX = 32;
+const ICON_PART = '\\p{Extended_Pictographic}[\\uFE0E\\uFE0F]?[\\u{1F3FB}-\\u{1F3FF}]?(?:[\\u{E0020}-\\u{E007E}]+\\u{E007F})?'; // theme-ok: code points of the emoji rule (skin tones, tags), never an emoji in the UI
+const ICON_RE = new RegExp(`^(?:\\p{Regional_Indicator}{2}|[#*0-9]\\uFE0F?\\u20E3|${ICON_PART}(?:\\u200D${ICON_PART})*)$`, 'u');
+export function screenIcon(s) {
+  const i = s?.icon;
+  return typeof i === 'string' && i !== '' && new TextEncoder().encode(i).length <= SCREEN_ICON_MAX && ICON_RE.test(i) ? i : '';
 }

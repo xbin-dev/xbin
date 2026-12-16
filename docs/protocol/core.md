@@ -321,7 +321,44 @@ GET  /c/<component-path>/?native=1
                                  with /components' native;
                                  /c/<tile>+<name>/?native=1 from deployment
                                  <name>'s own code, for the principals that
-                                 may open its documents
+                                 may open its documents. A tile whose
+                                 manifest's "mobile" key names a card entry
+                                 (screen, D348) gets boot("./<entry>",
+                                 {"screen": "./<card>"}) instead — a tile
+                                 without one gets the same bytes as before.
+                                 Every answer carries X-XBin-Native-Pack:
+                                 <sha256>, the current pack (below) — a
+                                 header, never in the HTML
+GET  /c/<component-path>/?native=pack
+                                 the tile's native pack (D349, docs/native.md
+                                 §Packs): JSON {v: 1, pack, entry, screen?,
+                                 files: {<tile-relative path>: {h, size,
+                                 type}}, vendor: {/vendor/<name>: {h, size,
+                                 type}}, size, card?, screens?, skipped?:
+                                 [{path, why}], unfollowed?: [{in, line}]}
+                                 — the files its runtime document loads,
+                                 named by SHA-256 (lowercase hex); pack is
+                                 the hash of this canonical JSON with pack
+                                 empty, also its ETag and its
+                                 X-XBin-Native-Pack header (private,
+                                 no-cache: If-None-Match → 304). Gated,
+                                 resolved and answered (404, 410, the
+                                 deployment URL /c/<tile>+<name>/
+                                 ?native=pack) exactly as ?native=1. Built
+                                 on request from the files the entries
+                                 reach, never at boot, upgrade or save
+GET  /c/<component-path>/<file>?h=<sha256>
+                                 a tile file by hash (D349): the plane's
+                                 usual gates and headers, then the file is
+                                 read whole (≤ 2 MiB), hashed and served
+                                 only if its bytes hash to h — private,
+                                 max-age=31536000, immutable, ETag "<h>"
+                                 (no-store where the plane keeps nothing:
+                                 a tile's own origin, the asset-token
+                                 plane, which also take ?h=) — else 409
+                                 {error, pack: "changed"} with none of the
+                                 file: fetch ?native=pack again. h not 64
+                                 lowercase hex digits: 400
 GET  /c/~<asset-token>/<component-path>/<file>
                                  tokens mode only: the asset-token plane the
                                  injected <base> points at (docs/elements.md
@@ -454,6 +491,11 @@ GET  /c/~<asset-token>/<component-path>/<file>
                                  session cookie is __Host-xbin_session on
                                  https and *.localhost (xbin_session is then
                                  not read).
+GET  /vendor/<file>?h=<sha256>   a /vendor/ file by hash (a native pack's,
+                                 D349): public, max-age=31536000,
+                                 immutable when h is its SHA-256, else 409
+                                 {error, pack: "changed"}; h not 64
+                                 lowercase hex digits: 400
 GET  /vendor/<file>              core elements + vendored libs (lit, xterm…);
                                  UNAUTHENTICATED — shipped xbind code, and
                                  sandboxed tile frames load it credential-less.

@@ -64,9 +64,11 @@ DELETE /prefs/<key>               remove it
 ```
 GET    /screens                   signed-in. {default: {tiles,blocks?,
                                    mode?,arrange?}|null,
-                                   org: [{id,org,name,edit,mode?,tiles,
-                                   blocks?,arrange?,rev,updatedBy,
+                                   org: [{id,org,name,icon?,edit,mode?,
+                                   tiles,blocks?,arrange?,rev,updatedBy,
                                    updatedAt,canEdit}],
+                                   orgMobile: [… the same shape, mode
+                                   "mobile"],
                                    folders: {"ws":
                                    {folders,rev,updatedBy,updatedAt,canEdit},
                                    "org:<id>": {…}}} — the ws default
@@ -76,12 +78,16 @@ GET    /screens                   signed-in. {default: {tiles,blocks?,
                                    ws-admins: every org) (D37/D55). A
                                    person's workspace agent reads it
                                    without the tiles, and the folder
-                                   items, whose org keeps it out (D228)
+                                   items, whose org keeps it out (D228).
+                                   The orgs' mobile screens (D348, the
+                                   xbin app's) come in orgMobile — a field
+                                   older clients ignore — never in org, the
+                                   list every shell and app before draws
 PUT    /screens/default           ws-admin. {tiles, blocks?, mode?,
                                    arrange?} — the seed screen new users
                                    start from (opaque; its mode and
                                    arrange seed theirs, D193)
-PUT    /screens/org               {id?,org,name?,edit?,mode?,tiles?,
+PUT    /screens/org               {id?,org,name?,icon?,edit?,mode?,tiles?,
                                    blocks?,arrange?,rev?,force?}
                                    — create (no id; org admin) → {ok,id,
                                    rev:1,…}; a tiles update follows the
@@ -90,13 +96,27 @@ PUT    /screens/org               {id?,org,name?,edit?,mode?,tiles?,
                                    revision it was based on: stale → 409
                                    {error, rev, screen} unless force:true;
                                    no rev = legacy overwrite. No tiles =
-                                   meta-only (name/edit/mode; org admin),
-                                   which never bumps the revision (D55).
+                                   meta-only (name/icon/edit/mode; org
+                                   admin), which never bumps the revision
+                                   (D55).
                                    mode: "canvas"|"fixed"|"doc"|"tiled",
                                    how the shell arranges the screen
-                                   (D187, D193; anything else → 400);
-                                   absent in GET = canvas, and a PUT
-                                   without it keeps the stored one.
+                                   (D187, D193), or "mobile": a screen of
+                                   the xbin app's (D348), listed in
+                                   orgMobile; anything else → 400. Absent
+                                   in GET = canvas, and a PUT without it
+                                   keeps the stored one. A web screen
+                                   never becomes a mobile one, nor back
+                                   (400: make a new screen — a mobile
+                                   copy); web modes switch freely.
+                                   icon: one emoji (a pictograph with its
+                                   selector, skin tone, tags and joins, a
+                                   flag or a keycap; ≤ 32 bytes; anything
+                                   else → 400), "" clears, absent keeps —
+                                   on any screen, web or mobile (D348).
+                                   A mobile screen's tiles are the shell's
+                                   shape too, each entry's placement in
+                                   `mobile` {i, span, rows} (below).
                                    blocks: the screen's headings and text
                                    (D192) — a JSON array, the shell's
                                    shape [{id,kind,text,level?,x,y,w,h,
@@ -123,6 +143,60 @@ PUT    /screens/folders           {scope:"ws"|"org:<id>", folders:[…], rev,
                                    first save; stale → 409 {error, rev,
                                    folders}; folders:[] clears (D55)
 ```
+
+### Mobile screens (D348)
+
+A **mobile screen** is a screen of the xbin app's — its own list, not the
+web's. It is a screen with `"mode": "mobile"`, stored where screens live:
+
+- **A person's own**: an entry of `screens` in their `layout` pref (the
+  shell's bucket, `PUT /api/xbin/prefs/layout`), written read-modify-write
+  with every other field kept, as the app writes it today. Shape:
+
+  ```jsonc
+  { "id": "k3x9q2a", "name": "Ops", "icon": "🚦",
+    "mode": "mobile",
+    "parked": true,               // REQUIRED: a shell from before D348 then shows it nowhere
+    "tiles": [                    // membership, in the shell's shape: x/y/w/h kept canvas-valid
+      { "path": "apps/deploys", "x": 0, "y": 0, "w": 576, "h": 384,
+        "mobile": { "i": 0, "span": 4, "rows": 3 } } ],   // order, columns, rows ("auto" too)
+    "arrange": { "mobile": { "v": 1 } } }                   // screen-level options, reserved
+  ```
+
+- **An org's**: an org screen made with `mode: "mobile"` (above), returned
+  in `orgMobile`; its drafts follow D55 — but never under the layout pref's
+  `drafts.org`, whose dirty entries a shell forks into personal web screens
+  when the org screen isn't in `org`.
+
+The rules a writer keeps, each checked against a v0.3.79 shell
+(`hack/mobile-screens.test.mjs`):
+
+- **Per-screen fields only.** A shell from before D348 loads `layout`,
+  keeps every field of every screen and every tile, and writes back only
+  the top-level keys it knows (`screens, active, side, tabOrder, hiddenOrg,
+  recent, drafts`): nothing of a mobile screen lives at the top level.
+- **`parked: true`**, so an old shell lists it in no tab (it reads the
+  unknown mode as a canvas); never `active`.
+- **Never a layout of mobile screens alone**: an old shell with no tab to
+  fall back on draws the active one as a canvas. A writer adding the first
+  screen to an empty layout seeds the web "Home" first (the workspace
+  default's tiles), as the app's "New screen" does.
+- **Filed as `#mobile:<id>`** in a folder's `items`, never `#screen:<id>`:
+  an old shell lists a `#screen:` item as a tab in its tree, and opening it
+  there un-parks it. An item it doesn't know is not a component, so it is
+  kept and shown nowhere.
+- **Placement in `tiles[].mobile`**: `i` orders the cards; a tile without
+  `mobile` (added by a web shell, or an older app) follows the ordered
+  ones at a default size. Removing a tile from `tiles` removes its card.
+
+The current shell keeps mobile screens aside — never a tab, a tree row or a
+canvas — and writes them back untouched (`shell/modes.js` `splitScreens`,
+`joinScreens`); a layout holding only mobile screens gets a web Home beside
+them. A screen's `icon` (web or mobile) is one emoji, the rule above; a
+reader shows a value that isn't one as no icon (`shell/modes.js`
+`screenIcon`). The app lists only mobile screens (empty until the person
+makes one).
+
 
 ## Branding, native runtime, workspace settings, chrome, defaults
 
@@ -373,4 +447,19 @@ PUT    /defaults                  admin/xbin:users. each present key
                                    replaces that setting wholesale (absent
                                    = untouched); default orgs must exist.
                                    → the resulting defaults
+GET    /native/packs?tiles=<a>,<b>,<tile>+<deployment>
+                                   authenticated; 1–64 tiles. {packs:
+                                   {<tile>: <sha256>}, errors: {<tile>:
+                                   {status, error}}} — the current native
+                                   pack (D349, docs/native.md §Packs) of
+                                   each tile, answered exactly as GET
+                                   /c/<tile>/?native=pack would answer the
+                                   caller (the same gates; <tile>+<name>: that
+                                   deployment's, under a deployment URL's
+                                   gate): one request for a whole screen of
+                                   the xbin app. A tile without a native
+                                   entry, or one the caller can't read, is an
+                                   error with the plane's status. Computes a
+                                   pack only when none is computed for the
+                                   tile's current code
 ```

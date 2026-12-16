@@ -152,6 +152,7 @@ GET /llm/v1/models	refused
 GET /login/methods	refused
 GET /logs	read	audit	tile:byComponent
 GET /native-runtime	refused
+GET /native/packs	refused
 GET /net-sets	never
 GET /notifications	never
 GET /notifications/counts	never
@@ -396,6 +397,7 @@ POST /term/sessions/{id}/prompt	act	tile:bySession
 POST /term/sessions/{id}/queue	act	tile:bySession
 POST /term/sessions/{id}/restart	never
 POST /tile-build	refused
+POST /tile-changed	never
 POST /tile-names/assign	never
 POST /tile-names/release	never
 POST /tile-report	never

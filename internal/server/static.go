@@ -144,7 +144,7 @@ func (s *Server) handleComponentStatic(w http.ResponseWriter, r *http.Request) {
 	// A native runtime document (?native=1 on a tile's directory URL) is
 	// generated, not a file — authorized above exactly like index.html, in
 	// every asset mode.
-	if nativeRuntimeRequest(r) && s.serveNativeRoute(w, r, cleaned) {
+	if (nativeRuntimeRequest(r) || nativePackRequest(r)) && s.serveNativeRoute(w, r, cleaned) {
 		return
 	}
 	if pinned {
@@ -212,7 +212,7 @@ func (s *Server) handleComponentStatic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.inertNonDocument(w, r, owner, comp)
-	serveTileFile(w, r, path.Base(name), fi, f, true) // revalidated (D299)
+	s.serveCodeFile(w, r, owner, name, path.Base(name), fi, f, true) // revalidated (D299); by hash with ?h= (D349)
 }
 
 // tileReadRefused is the /c/ plane's read gate for owner's files, which

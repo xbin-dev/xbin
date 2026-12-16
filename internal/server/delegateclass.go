@@ -498,6 +498,7 @@ var delegateClasses = map[string]delegateRow{
 	"POST /notify":                     dNever(neverData),
 	"POST /notify/resolve":             dNever(neverData),
 	"POST /tile-report":                dNever(neverData),
+	"POST /tile-changed":               dNever(neverData), // a tile's own signal (D349)
 	"POST /partitions/mail":            dNever(neverData),
 	"GET /partitions/mail":             dNever(neverData),
 	"POST /partitions/mail/ack":        dNever(neverData),
@@ -606,6 +607,7 @@ var delegateClasses = map[string]delegateRow{
 	"GET /homes":                      dNo(noNotYet),
 	"GET /term-net":                   dNo(noNotYet),
 	"GET /native-runtime":             dNo(noNotYet),
+	"GET /native/packs":               dNo(noNotYet), // the xbin app's code cache (D349)
 	"GET /chrome":                     dNo(noNotYet),
 	"GET /branding":                   dNo(noNotYet),
 	"GET /workspace-policies":         dNo(noNotYet),

@@ -40,6 +40,8 @@ const fontImmutable = "public, max-age=31536000, immutable"
 // theme.css writes in each url() — is immutable: a reload draws the theme's
 // faces from the cache without a round trip, so text doesn't swap faces on
 // every load (D184). Any other ?v= is answered like a request without one.
+// A file asked for by its whole hash, ?h=<sha256> (a native pack's, D349),
+// is immutable when that is its hash and a 409 "pack changed" otherwise.
 func (s *Server) handleVendor(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/vendor/")
 	if name == "" || strings.Contains(name, "..") || topLevelPage(name) {
@@ -56,6 +58,17 @@ func (s *Server) handleVendor(w http.ResponseWriter, r *http.Request) {
 			ct = "application/octet-stream"
 		}
 		sum := s.vendorSum(p, b)
+		if want := r.URL.Query().Get("h"); want != "" { // by hash (a native pack's file, D349)
+			if !packHashOK(want) {
+				http.Error(w, "h must be the file's SHA-256, 64 lowercase hex digits (docs/native.md §Packs)", http.StatusBadRequest)
+				return
+			}
+			if want != sum {
+				s.packCache().HealVendor(name, sum)
+				writePackChanged(w)
+				return
+			}
+		}
 		h := w.Header()
 		h.Set("Content-Type", ct)
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -69,6 +82,8 @@ func (s *Server) handleVendor(w http.ResponseWriter, r *http.Request) {
 		}
 		if v := r.URL.Query().Get("v"); v != "" && strings.HasPrefix(p, "vendor/fonts/") && v == FontVersion(sum) {
 			h.Set("Cache-Control", fontImmutable)
+		} else if r.URL.Query().Get("h") == sum {
+			h.Set("Cache-Control", fontImmutable) // its address names its bytes: kept for good (D349)
 		} else {
 			h.Set("Cache-Control", "no-cache")
 		}

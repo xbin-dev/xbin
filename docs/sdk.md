@@ -1443,6 +1443,35 @@ routes do the same by polling. Who may attach is as for a terminal
 person's partition, where the manager applies them to that person — and
 attaching takes the exec's stdin from whoever held it.
 
+
+## Saying your data changed, and ETags (D349)
+
+`xbin.TileChanged(ctx, keys...)` tells the people who show this tile that
+its data changed (`POST /api/xbin/tile-changed`): the xbin app refreshes the
+tile's cards and open views on it instead of polling. `keys` say what
+changed in your own words (at most 32, each up to 128 characters); none means
+anything may have. Call it after every write that changes what the tile
+shows — xbind sends at most one event a second for the tile and merges the
+rest. In a person's partition it reaches that person alone.
+
+`xbin.JSONETag(w, r, v)` answers a GET with `v` as JSON under a strong ETag
+of its bytes and `Cache-Control: private, no-cache`; a request whose
+`If-None-Match` names it gets `304 Not Modified` and no body. xbind passes
+both headers through, so a client that keeps the answer pays a round trip
+but no bytes when nothing changed.
+
+```go
+mux.HandleFunc("GET /orders", func(w http.ResponseWriter, r *http.Request) {
+	xbin.JSONETag(w, r, store.Orders())
+})
+mux.HandleFunc("POST /orders", func(w http.ResponseWriter, r *http.Request) {
+	// … save …
+	_ = xbin.TileChanged(r.Context(), "orders")
+})
+```
+
+[native.md §The changed signal](/docs/native.md) says what the app does with
+both.
 ## node backend (no SDK needed)
 
 The contract is just "HTTP on a unix socket + a couple of env vars", so a

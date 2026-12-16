@@ -389,6 +389,7 @@ func (sc *scan) build(rel string, tr tileRead, kept string) {
 	c.HasIndex = tr.hasIndex
 	if hasManifest || c.HasIndex {
 		c.Native, c.NativeErr = c.resolveNative()
+		c.Mobile = c.resolveMobile(c.Native)
 		sc.comps[rel] = c
 	}
 	if pc, ok := sc.r.pinnedPrimary(rel); ok {

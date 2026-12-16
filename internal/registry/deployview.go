@@ -77,6 +77,7 @@ func ReadCheckpoint(root string) (*PinnedCode, error) {
 	}
 	probe := &Component{Manifest: pc.Manifest, CodeRoot: root}
 	pc.Native, pc.NativeErr = probe.resolveNative()
+	pc.Mobile = probe.resolveMobile(pc.Native)
 
 	b, err = readBeneath(root, "scope.json")
 	switch {
@@ -168,6 +169,7 @@ func composeManifest(tile, inbound, code Manifest) Manifest {
 		VM:       code.VM,
 		Inject:   code.Inject,
 		Native:   code.Native,
+		Mobile:   code.Mobile, // the card runs in the native runtime: the running code's (D348)
 		// what the tile calls itself (D194): its running code's, as its native UI is
 		Title: code.Title,
 		Icon:  code.Icon,
@@ -233,8 +235,8 @@ func composePinned(wt *Component, pc *PinnedCode, valid bool) *Component {
 		return composeImported(wt, pc, valid)
 	}
 	c := &Component{Path: wt.Path, Dir: wt.Dir, ManifestErr: wt.ManifestErr,
-		HasIndex: pc.HasIndex, Native: pc.Native, NativeErr: pc.NativeErr,
-		WorkTree: &WorkTreeScan{Manifest: wt.Manifest, HasIndex: wt.HasIndex, Native: wt.Native, NativeErr: wt.NativeErr}}
+		HasIndex: pc.HasIndex, Native: pc.Native, NativeErr: pc.NativeErr, Mobile: pc.Mobile,
+		WorkTree: &WorkTreeScan{Manifest: wt.Manifest, HasIndex: wt.HasIndex, Native: wt.Native, NativeErr: wt.NativeErr, Mobile: wt.Mobile}}
 	tile := wt.Manifest
 	if !valid {
 		c.Kept, tile = true, pc.Manifest
@@ -338,13 +340,13 @@ func (r *Registry) View(c *Component, code ViewCode) (*Component, error) {
 	if code.Tree == "" {
 		ws := c.WorkTree
 		if ws == nil { // the primary follows the work tree: c is its scan
-			ws = &WorkTreeScan{Manifest: c.Manifest, HasIndex: c.HasIndex, Native: c.Native, NativeErr: c.NativeErr}
+			ws = &WorkTreeScan{Manifest: c.Manifest, HasIndex: c.HasIndex, Native: c.Native, NativeErr: c.NativeErr, Mobile: c.Mobile}
 		}
 		if primary {
 			inbound = ws.Manifest
 		}
 		v.Manifest = composeManifest(ws.Manifest, inbound, ws.Manifest)
-		v.HasIndex, v.Native, v.NativeErr = ws.HasIndex, ws.Native, ws.NativeErr
+		v.HasIndex, v.Native, v.NativeErr, v.Mobile = ws.HasIndex, ws.Native, ws.NativeErr, ws.Mobile
 	} else {
 		pc, err := r.views.checkpoint(c.Path, code.Tree, code.Root)
 		if err != nil {
@@ -358,7 +360,7 @@ func (r *Registry) View(c *Component, code ViewCode) (*Component, error) {
 		}
 		v.Manifest = composeManifest(c.Manifest, inbound, pc.Manifest)
 		v.Manifest.Uses = unionUses(c.Manifest.Uses, pc.Manifest.Uses)
-		v.HasIndex, v.Native, v.NativeErr = pc.HasIndex, pc.Native, pc.NativeErr
+		v.HasIndex, v.Native, v.NativeErr, v.Mobile = pc.HasIndex, pc.Native, pc.NativeErr, pc.Mobile
 		v.CodeRoot = code.Root
 	}
 	return r.views.putView(key, v), nil
@@ -372,8 +374,9 @@ func viewInputs(c *Component) [sha256.Size]byte {
 		HasIndex, Kept                             bool
 		Manifest                                   Manifest
 		WorkTree                                   *WorkTreeScan
-		Imported, Unfilled                         bool `json:",omitempty"`
-	}{c.Dir, c.Scope, c.ManifestErr, c.Native, c.NativeErr, c.HasIndex, c.Kept, c.Manifest, c.WorkTree, c.Imported, c.Unfilled})
+		Imported, Unfilled                         bool        `json:",omitempty"`
+		Mobile                                     *MobileInfo `json:",omitempty"`
+	}{c.Dir, c.Scope, c.ManifestErr, c.Native, c.NativeErr, c.HasIndex, c.Kept, c.Manifest, c.WorkTree, c.Imported, c.Unfilled, c.Mobile})
 	return sha256.Sum256(b)
 }
 

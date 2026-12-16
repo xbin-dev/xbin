@@ -54,6 +54,12 @@ required). JSON text frames:
 {"type":"bus","topic":"res:<scope>/<name>/<topic>","data":…}
 {"type":"status","component":"apps/thing",           // a tile reported its condition
  "data":{"level":"error","message":"…","ts":1785…,"transient":false}}
+{"type":"tile-changed","component":"apps/thing",     // D349: the tile's own code said its data changed (POST /tile-changed);
+ "data":{"keys":["orders"],"deployment":"dev"}}      //   keys absent: anything may have; deployment only for a non-primary one's.
+                                                     //   Audience (explicit): who can read the tile (write, for a non-primary
+                                                     //   deployment's) and the tile's own principals of that deployment, never
+                                                     //   another tile's; with "partition" (a person's partition's) that person
+                                                     //   alone. One a second per tile, deployment and partition (merged)
 {"type":"term","component":"apps/thing",             // a terminal session of yours was
  "data":{"op":"open|close|rename","id":"…","user":"…"}} // opened/ended/renamed (D73): re-list
 {"type":"term","component":"apps/thing",             // an agent session of yours changed state:

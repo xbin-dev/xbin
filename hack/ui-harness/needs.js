@@ -100,6 +100,7 @@ const PASSES = {
   appearance: { on: ['plain', 'light'] },
   themeCanary: { on: ['plain', 'light'] },
   docMode: {}, topbarMenu: {}, fixedGrid: {}, termTheme: {}, themeCompat: {}, buildState: {},
+  mobileScreens: {}, // D348
   tilePrompts: {}, grantDismiss: {}, deviceTheme: {}, focusAnchor: {}, blocks: {},
   termHome: { on: ['plain', 'iso'] },
   richCopy: {}, tiled: {}, ideMove: {}, agentDocs: {}, codePanels: {}, tileIde: {},

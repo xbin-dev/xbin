@@ -151,6 +151,7 @@ GET /llm/v1/models	no-tile
 GET /login/methods	no-tile
 GET /logs	handled
 GET /native-runtime	no-tile
+GET /native/packs	handled
 GET /net-sets	no-tile
 GET /notifications	no-tile
 GET /notifications/counts	no-tile
@@ -395,6 +396,7 @@ POST /term/sessions/{id}/prompt	no-tile
 POST /term/sessions/{id}/queue	no-tile
 POST /term/sessions/{id}/restart	no-tile
 POST /tile-build	refused	?tile
+POST /tile-changed	no-tile
 POST /tile-names/assign	handled
 POST /tile-names/release	handled
 POST /tile-report	self	?component body.component

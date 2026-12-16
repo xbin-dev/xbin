@@ -36,10 +36,21 @@ GET    /components                 any. [{path, scope, runtime, hasIndex,
                                    the tile's grants unlock — cap:open-links
                                    → allow-popups allow-popups-to-escape-
                                    sandbox, ND11; bx-frame appends them),
-                                   native? ({entry}: the tile's native app
-                                   UI module, tile-relative — its runtime
-                                   document is /c/<path>/?native=1; absent
-                                   when none, and on chrome),
+                                   native? ({entry, pack?}: the tile's
+                                   native app UI module, tile-relative —
+                                   its runtime document is /c/<path>/
+                                   ?native=1 — and its current pack's hash
+                                   once xbind has computed it (D349; never
+                                   computed for this listing); absent when
+                                   none, and on chrome),
+                                   mobile? ({screen?, card?, screens?,
+                                   files?, problem?}: the usable part of the
+                                   manifest's "mobile" key — the card entry,
+                                   the card size {span, rows, min?, max?}
+                                   (rows "auto" or 1–8), inner screens
+                                   [{route, title, icon?}], pack files —
+                                   and what was left out, in words (D348);
+                                   absent when the manifest has none),
                                    origin? (--tile-assets=origins only: the
                                    tile's own origin, e.g.
                                    https://t-<id>.tiles.example.com — bx-frame
@@ -702,4 +713,32 @@ POST   /tile-report                      element (self) or owner (?component=).
                                          later under the same id. Cleared when
                                          that partition's instance restarts
                                          or the tile's code rebuilds
+POST   /tile-changed                     element (self): the tile's own backend,
+                                         frame or terminal (a sealed component's
+                                         backend only; anyone else 403). body
+                                         {keys?: ["…"]} (≤ 32 keys, each 1–128
+                                         characters of text) → {ok, queued}.
+                                         The calling tile's data changed (D349):
+                                         publishes a `tile-changed` event
+                                         {keys?, deployment?} (protocol/events.md)
+                                         to the people who can read the tile and
+                                         the tile's own principals of the same
+                                         deployment — never another tile's. A
+                                         client that keeps the tile's answers
+                                         (the xbin app's cards, docs/native.md
+                                         §The changed signal) refreshes on it
+                                         instead of polling; no keys means
+                                         anything may have changed. From a user
+                                         partition's credentials the event
+                                         carries partition and reaches that
+                                         person alone; from a non-primary
+                                         deployment's it names the deployment and
+                                         reaches who may open it (write on the
+                                         tile) and its own principals. One event
+                                         a second per tile, deployment and
+                                         partition: calls inside the second are
+                                         merged — keys united, none past 32 —
+                                         and sent when it ends (queued: true);
+                                         the last change is never dropped.
+                                         Stores nothing. SDK xbin.TileChanged
 ```

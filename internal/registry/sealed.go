@@ -114,6 +114,7 @@ func (r *Registry) addSealed(comps map[string]*Component, scopes map[string]*Sco
 		}
 		c.HasIndex = regularFile(filepath.Join(sc.Dir, "index.html"))
 		c.Native, c.NativeErr = c.resolveNative()
+		c.Mobile = c.resolveMobile(c.Native)
 		comps[sc.Path] = c
 		sm := &ScopeManifest{}
 		if sc.Scope != nil {

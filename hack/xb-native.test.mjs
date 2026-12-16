@@ -917,6 +917,32 @@ test('boot() reports a module that fails to load as {op:"error",kind:"module"}',
   assert.equal(got[0].kind, 'module');
 });
 
+test('boot(entry, {screen}) boots the card entry first only for a runtime the app opened for a card (D348)', async () => {
+  const mod = (name) => `data:text/javascript,globalThis.__boot=(globalThis.__boot||[]).concat(${JSON.stringify(name)})`;
+  try {
+    // an app that says nothing (every app before D348): the full entry, as ever
+    globalThis.__boot = [];
+    const xb = await import(`${XB}?fresh=bootcard1`);
+    await xb.boot(mod('full'), { screen: mod('card') });
+    assert.deepEqual(globalThis.__boot, ['full']);
+    assert.equal(await globalThis.xbn.open(), false, 'no card runtime: open() does nothing');
+    // a card runtime: the card entry, then the full entry once on open()
+    globalThis.__boot = [];
+    globalThis.xbin = { native: { surface: 'card', caps: {} } };
+    const xc = await import(`${XB}?fresh=bootcard2`);
+    await xc.boot(mod('full2'), { screen: mod('card2') });
+    assert.deepEqual(globalThis.__boot, ['card2']);
+    assert.equal(await globalThis.xbn.open(), true);
+    assert.equal(await globalThis.xbn.open(), true, 'twice: once');
+    assert.deepEqual(globalThis.__boot, ['card2', 'full2']);
+    // a card runtime for a tile without a card entry: the full entry
+    globalThis.__boot = [];
+    const xd = await import(`${XB}?fresh=bootcard3`);
+    await xd.boot(mod('full3'));
+    assert.deepEqual(globalThis.__boot, ['full3']);
+  } finally { delete globalThis.xbin; delete globalThis.__boot; }
+});
+
 // ── the vocabulary ───────────────────────────────────────────────────────────
 test('native/spec/vocab.json is the JSON export of web/xb/vocab.js', () => {
   const file = new URL('../native/spec/vocab.json', import.meta.url);
