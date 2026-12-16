@@ -127,7 +127,7 @@ export const DRIFT = Object.freeze({
 export const EVENT_FIELDS = Object.freeze({
   msg: [['role', 'msg'], ['part', 'by'], 'a message entered the transcript: `role` user | assistant | thought, `msg` its id, `part` its text when held, `by` who sent it'],
   approval: [['tool', 'ms', 'outcome'], ['by', 'text'], 'a permission request: `tool` the call it was for, `ms` how long it waited, `outcome` the option taken, `by` who answered'],
-  ask: [['ms', 'text'], ['outcome', 'by', 'tool'], 'a question to the person: `text` what was asked, `ms` how long it waited, `outcome` the answer\'s word'],
+  ask: [['ms', 'text'], ['outcome', 'by', 'tool', 'ref'], 'a question to the person: `text` what was asked, `ms` how long it waited, `outcome` the answer\'s word; `ref` a sub-agent session (`session:…`) whose wait for its person (a question, an approval, a sign-in) this is, in its parent\'s timeline'],
   steer: [['msg'], ['part', 'by'], 'a message taken into the running turn'],
   cancel: [['by'], [], 'the turn was cancelled: `by` who'],
   error: [['text'], ['call', 'tool'], 'an error: `text`, `call` when a model call failed'],
@@ -775,22 +775,22 @@ export const SHAPES = Object.freeze({
 
 /** The built-in detectors' ids (a Finding's `detector`), in the study's order. */
 export const DETECTORS = Object.freeze({
-  'tool-loop': 'the same tool with the same arguments ≥3 times within 6 calls, an A-B-A-B alternation, or the same result ≥3 times',
-  'result-cut': 'a tool result a cap cut, and the next calls did not read the rest',
-  'compaction-lost': 'a compaction folded a person\'s message without its ask, cut a pinned request, or dropped an instruction-like sentence',
-  contradicted: 'an instruction possibly contradicted later',
+  'tool-loop': 'the same tool with the same arguments and the same result ≥3 times within 6 calls, an A-B-A-B alternation of such calls, or the same result (200 bytes or more) to other arguments ≥3 times within 6 calls',
+  'result-cut': 'a tool result a cap cut, and the next 3 calls did not read the rest',
+  'compaction-lost': 'a compaction folded a person\'s instruction ("never", "always", "must", …) that neither its summary nor the pinned task holds (bad for a prohibition), or the task block\'s caps cut a pinned request',
+  contradicted: 'an instruction possibly contradicted later: a later sentence of the person\'s negating its key phrase, or a note set to ≥3 different values',
   'retry-storm': '≥3 retries or holds within 5 minutes, more than 3 attempts, or more than 60 s held',
-  'growth-no-progress': 'the prompt grew ≥30% over calls that changed nothing',
+  'growth-no-progress': 'the prompt grew ≥30% (and ≥4,000 tokens) over ≥6 calls between which no new tool result and no message came',
   'step-cap': 'a turn stopped at its step cap',
   waited: 'an approval or a question waited more than 10 minutes',
-  'tight-compaction': 'a tight compaction, or two within 2 calls',
-  'window-unknown': 'the window was assumed or not known',
+  'tight-compaction': 'a tight compaction, or two within 2 calls (but a second one the person asked for)',
+  'window-unknown': 'our engine\'s window was assumed or not known',
   'cache-collapse': 'cached tokens fell to about 0 after a stable prefix: names the earliest part that changed',
-  'big-part': 'one part over 30% of a prompt',
-  'stub-reread': 'a masked message read again and again',
-  'tool-error-repeat': 'the same tool error again and again',
+  'big-part': 'one part over 30% of a prompt of ≥8,000 tokens',
+  'stub-reread': 'a masked message read back ≥3 times',
+  'tool-error-repeat': 'the same tool error ≥3 times',
   switch: 'the model, the wire or the reasoning replay changed mid-run',
-  'sub-run': 'a sub-run never delivered; a sub-agent stuck on its person',
+  'sub-run': 'a sub-run never delivered; a sub-agent that failed before it delivered, or waited on its person more than 10 minutes',
 });
 
 /** The read interface: each read's request and answer shapes. */

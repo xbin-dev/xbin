@@ -72,6 +72,17 @@ export async function runFixture(fx) {
     for (const w of want) if (!got.includes(w)) problems.push(`expected unsupported "${w}" — not reported`);
     for (const g of got) if (!want.includes(g)) problems.push(`unsupported "${g}" — not in expectUnsupported`);
   }
+  // expectActions: what the app must have run for the fixture's taps (D350,
+  // tree.md §14) — each {kind, …} matched in order against r.actions
+  if (fx.data.expectActions) {
+    const want = fx.data.expectActions;
+    const got = r.actions ?? [];
+    if (got.length !== want.length) problems.push(`actions: expected ${want.length}, the app ran ${got.length}: ${JSON.stringify(got)}`);
+    want.forEach((w, i) => {
+      const g = got[i] ?? {};
+      for (const [k, v] of Object.entries(w)) if (JSON.stringify(g[k]) !== JSON.stringify(v)) problems.push(`actions[${i}].${k}: expected ${JSON.stringify(v)}, got ${JSON.stringify(g[k])}`);
+    });
+  }
   for (const d of r.diagnostics) {
     if (d.level === 'info' || allow.has(d.code)) continue;
     problems.push(`diagnostic ${d.level} ${d.code}: ${d.message}${d.where ? ` (${d.where})` : ''}`);

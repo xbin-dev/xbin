@@ -54,6 +54,11 @@ public final class TreeStore {
     /// version) or the runtime reported a fatal error. While set, everything
     /// but a mount is ignored; the app shows the web tile.
     public private(set) var failure: TreeStoreFailure?
+    /// The tile said it shows real data (`xbin.native.ready()`, D350; tree.md
+    /// §17). A tile that never says so is shown at its first mount.
+    public private(set) var isReady = false
+    /// The card's state the tile asked for (`cardState`, D350), nil: none.
+    public private(set) var cardState: NativeCardState?
 
     public var isMounted: Bool { !tree.isEmpty }
 
@@ -202,6 +207,18 @@ public final class TreeStore {
             let e = TreeStoreEvent.call(c)
             emit(e)
             return e
+        case .ready:
+            guard !isReady else { return nil }
+            isReady = true
+            emit(.ready)
+            return .ready
+        case .cardState(let c):
+            let next = c.state == nil ? nil : c
+            guard next != cardState else { return nil }
+            cardState = next
+            let e = TreeStoreEvent.cardState(next)
+            emit(e)
+            return e
         case .widget, .unknown:
             return nil // (a widget message was routed above)
         }
@@ -229,8 +246,25 @@ public final class TreeStore {
         meta = NativeMeta()
         lastRuntimeError = nil
         failure = nil
+        isReady = false
+        cardState = nil
         revision += 1
         emit(.reset(revision: revision))
+    }
+
+    /// Shows `root` (D350's paint-from-cache, tree.md §17): the tree a live
+    /// runtime has when it says ``isReady``, adopted by the store that shows
+    /// the kept copy — as a patch of the differences by key
+    /// (``TreeDiff/ops(from:to:)``), so what didn't change keeps its views
+    /// and an unchanged tree changes nothing (no event, nil). A tree with
+    /// another root key or type, or an empty store, is mounted instead.
+    @discardableResult
+    public func adopt(_ root: Node, version: Int = 1) -> TreeStoreEvent? {
+        guard let shown = tree.root, failure == nil, let ops = TreeDiff.ops(from: shown, to: root) else {
+            return apply(.mount(version: version, root: root, n: nil))
+        }
+        guard !ops.isEmpty else { return nil }
+        return apply(.patch(ops, n: nil))
     }
 }
 
@@ -255,6 +289,10 @@ public enum TreeStoreEvent: Sendable, Equatable {
     case failed(TreeStoreFailure)
     /// ``TreeStore/reset()`` cleared the store.
     case reset(revision: Int)
+    /// The tile said it shows real data (``TreeStore/isReady``, D350).
+    case ready
+    /// The card's state changed (``TreeStore/cardState``; nil: cleared).
+    case cardState(NativeCardState?)
 }
 
 /// Why a native view failed.

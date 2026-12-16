@@ -261,9 +261,9 @@ async function planWordsCheck(f, check) {
   const tpl = /"title":\s*"([^"]+)"/.exec(read('builtin-templates/starter/xbin.json'))[1];
   const F = { create: 'Create the tile %s from the template %s — %s', start: 'Start a tile agent in %s — %s, %s', mode: 'in its mode %q', bind: 'Bind %s to %s%s', head: '%d of %d changes applied',
     effect: 'applies once %s declares the slot %s; nothing is bound until then' }; // (a slot wait's first effect: plan_slotwait.go slotWaitWords)
-  const byHand = (p) => `xbin doesn't delete tiles: deleting ${p} is yours to do, from the tile's own menu`;
+  const byHand = (p) => `xbin doesn't delete tiles: deleting ${p} is yours to do, from its tile menu (Delete…)`;
   const lits = [[planGo, `"${F.create}"`], [planGo, 'whose := "yours"'], [planGo, 'BeforeText: "nothing at " + a.Path'], [planGo, '"a new tile, "+whose'],
-    [planGo, 'tpl = t.Title + " (" + a.Template + ")"'], [planGo, 'UndoByHand: "xbin doesn\'t delete tiles: deleting " + a.Path + " is yours to do, from the tile\'s own menu"'],
+    [planGo, 'tpl = t.Title + " (" + a.Template + ")"'], [planGo, 'UndoByHand: "xbin doesn\'t delete tiles: deleting " + a.Path + " is yours to do, from its tile menu (Delete…)"'],
     [startGo, `"${F.start}"`], [startGo, `"${F.mode}"`], [startGo, 'pv.Line += ", which acts without asking"'], [csGo, `"${F.bind}"`], [csGo, 'slot := body.Component + "\'s " + body.Slot'],
     [csGo, 'return "not bound"'], [notifyGo, `"${F.head}"`],
     // a binding line that waits for its own tile (D279): its after, its first effect, the card's word; its Change… at the end of the After row (D280)

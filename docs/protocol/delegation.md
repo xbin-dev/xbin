@@ -3394,7 +3394,15 @@ waited then, and the agent withdraws them before that turn — any other
 `xbin:agent-docked` disarms that; an older page ignores the field), and
 `{type: "xbin:agent-context", tile}`
 or `{…, screen}` when the dock was opened about a tile or a screen — once
-the frame has loaded, and when it changes. A shell opens it about a tile
+the frame has loaded, and when it changes — and `{type:
+"xbin:agent-conversation", id}` (the session's id, digits) when a
+notification of the workspace agent's (`xbin/agent#c=<id>`) was opened:
+the page shows that conversation as a pick in its switcher does, reading
+its list again when it doesn't hold it, and opens the switcher saying so
+when it is gone (D347). The dock (`conversation(id)`) says it once the
+frame has loaded, and once only; the page's boot keeps the word until the
+page listens. `/xbin/agent` takes a notification's link as it is —
+`#r=<id>`, `#cs=<id>`, `#needs`, `#c=<id>` — beside its query forms. A shell opens it about a tile
 from the chip (the window in front) and from a tile's menu, **Ask my agent
 about this tile** — shown where the chip is, and not before setup or while
 workspace agents are off.

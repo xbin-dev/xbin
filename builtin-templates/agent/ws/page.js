@@ -442,7 +442,7 @@ function chatTpl(v) {
  */
 export function testApi() {
   return { sel: held ? null : S.sel, view: S.view, pop: S.pop, context: S.context, sessions: S.sessions.map((s) => s.id), offline: !!offline(), updating: S.updating, said: S.said,
-    docked: S.docked, waits: store.waits().map((w) => w.id), loading: held,
+    docked: S.docked, waits: store.waits().map((w) => w.id), loading: held, sessionsErr: S.ses.err,
     // what the next message takes the place of: the person chose to write instead of deciding (D335)
     instead: store.insteadIds(),
     // the strip's tile agents (D313): how many wait for the person, how many work, and their ids (those that wait first)
@@ -465,7 +465,7 @@ export function mount(doc = document) {
   globalThis.addEventListener('resize', narrow);
   doc.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.pop) closePop(); });
   doc.addEventListener('pointerdown', (e) => { if (S.pop && !e.target.closest('.wsp-pop, .wsp-strip button')) closePop(); });
-  dock.listen(store.onContext, globalThis.window, store.signinsChanged, onDocked);
+  dock.listen(store.onContext, globalThis.window, store.signinsChanged, onDocked, store.showConversation); // (a notification's conversation: D347)
   // xbind's own events (a request decided, a change set, the switches), and the tick of running times (ws/store.js)
   store.wire();
   globalThis.wsAgentPage = { testApi };

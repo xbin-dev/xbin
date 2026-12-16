@@ -333,9 +333,13 @@ const goodId = (v) => /^[A-Za-z0-9_-]{1,64}$/.test(v);
  * targetOf(row) → where opening it goes, for the shell and as a link:
  *   {kind: 'tile', tile, at}          c/<tile>/…: the tile, its page at the link's fragment
  *   {kind: 'session', tile, session}  agent/<session>: the session on its tile (the row's)
- *   {kind: 'wsagent', review?, view?} xbin/agent#r= | #cs= | #needs | #c=: the workspace agent's dock
- *   {kind: 'jobs', tile, job}         agent-jobs/<job>: the tile's scheduled jobs
- *   {kind: 'page', page}              xbin/<page>: one of xbind's own pages
+ *   {kind: 'wsagent', review?, view?, conversation?}
+ *                                     xbin/agent#r= | #cs= | #needs | #c=: the workspace agent's dock, on the
+ *                                     request, the change set, Needs you, or that conversation (D347)
+ *   {kind: 'jobs', tile, job}         agent-jobs/<job>: the tile's Scheduled tab, that job open (the shell's
+ *                                     ?tile=&job= link)
+ *   {kind: 'page', page}              xbin/<page>: one of xbind's own pages (the partitions page at the row's
+ *                                     tile's card)
  *   {kind: 'none'}                    nothing to open
  * each with `href`: the same place as a URL a plain page follows.
  */
@@ -357,19 +361,22 @@ export function targetOf(row) {
     if (!goodTile(tile)) return { kind: 'none', href: '' };
     return { kind: 'session', tile, session: m[1], href: `/?tile=${enc(tile)}&session=${m[1]}` };
   }
-  m = /^agent-jobs\/([A-Za-z0-9_.:-]{1,128})$/.exec(path);
+  m = /^agent-jobs\/([a-f0-9]{8,32})$/.exec(path); // (a job's id as xbind mints it, and the shell's link takes it: route.js jobId)
   if (m) {
     if (!goodTile(tile)) return { kind: 'none', href: '' };
-    return { kind: 'jobs', tile, job: m[1], href: `/?tile=${enc(tile)}` };
+    return { kind: 'jobs', tile, job: m[1], href: `/?tile=${enc(tile)}&job=${m[1]}` };
   }
   if (path === 'xbin/agent') {
     const kv = /^(r|cs|c)=([A-Za-z0-9_-]{1,64})$/.exec(frag);
     if (kv && kv[1] === 'r') return { kind: 'wsagent', review: ['request', kv[2]], href: `/xbin/agent?request=${kv[2]}` };
     if (kv && kv[1] === 'cs') return { kind: 'wsagent', review: ['changeset', kv[2]], href: `/xbin/agent?changes=${kv[2]}` };
+    if (kv && kv[1] === 'c' && /^[0-9]{1,15}$/.test(kv[2])) return { kind: 'wsagent', conversation: kv[2], href: `/xbin/agent#c=${kv[2]}` };
     if (frag === 'needs') return { kind: 'wsagent', view: 'needs', href: '/xbin/agent?view=needs' };
     return { kind: 'wsagent', href: '/xbin/agent' };
   }
   m = /^xbin\/([a-z][a-z0-9-]{0,40})$/.exec(path);
+  // (the partitions page at the card of the tile a notice is about: its #tile=, partitions-page.js)
+  if (m && m[1] === 'partitions' && !frag && goodTile(tile)) return { kind: 'page', page: m[1], href: `/xbin/partitions#tile=${enc(tile)}` };
   if (m) return { kind: 'page', page: m[1], href: `/xbin/${m[1]}${frag ? `#${enc(frag)}` : ''}` };
   return { kind: 'none', href: '' };
 }

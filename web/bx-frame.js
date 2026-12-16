@@ -723,14 +723,18 @@ export class BxFrame extends LitElement {
   // once it has ended — and resolves whether it was found (D229).
   // open({session: "new", draft?}) shows a new session's launcher with the
   // person's words to go in its composer, unsent (openNew; resolves true).
-  // open({job}) shows the Scheduled tab with that job of the viewer's open.
+  // open({job}) shows the Scheduled tab with that job of the viewer's open —
+  // once the window's saved layout is restored, which would put back its own
+  // tabs over the Scheduled one (a link's tile whose card was just made).
   open(layout) {
     const want = layout && typeof layout === 'object' ? { ...layout } : { layout };
-    if (want.job) { this._jobOpen = String(want.job); want.layout = 'jobs'; } // (an agent-jobs/<job> link, D347)
+    if (want.job) { this._jobOpen = String(want.job); want.layout = ''; } // (an agent-jobs/<job> link, D347)
     if (!this._termOpen) this._toggleTerm();
     else this.fitToViewport(); // already open: make sure it can be seen
     if (want.layout) openLayout(this, want.layout);
     this.updateComplete.then(() => this._front());
+    if (want.job) return (this._restoring || Promise.resolve()).catch(() => { }).then(() => { openLayout(this, 'jobs'); return this.updateComplete; })
+      .then(() => { this.renderRoot.querySelector('bx-agent-jobs:not([compact])')?.show?.(this._jobOpen); return true; }); // (show: the same job again)
     if (want.session === 'new') return openNew(this, want.draft);
     if (want.session) return openSession(this, want.session).then((ok) => { if (ok) openLayout(this, 'term'); return ok; });
   }

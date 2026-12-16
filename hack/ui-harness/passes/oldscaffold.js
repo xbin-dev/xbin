@@ -24,6 +24,9 @@
 //     /xbin/llm, xbind's own page, works beside the old scaffold;
 //     /xbin/agent — the workspace agent's chrome (D232) — likewise, and the
 //     old shell shows no chip for it;
+//   - the notification inbox (D347): with an important notification unread,
+//     the old shell (no bell) shows xbind's alert naming /xbin/inbox, and its
+//     dismiss, posted by the old shell, ends it;
 //   - the old admin console opens and lists both tiles;
 //   - the theme (D184): with the admin's light theme on a light system the
 //     old root, shell and admin console, which never opted in, stay Night;
@@ -188,6 +191,13 @@ async function oldScaffold(browser) {
     const real = ((await (await api('GET', '/alerts')).json().catch(() => ({}))).alerts ?? []).find((x) => x.kind === 'llm-setup');
     check(!real || real.message === LLM_SETUP.message, `the setup alert's words are the ones this pass serves when it can't arm it (${real?.message ?? 'not armed: the connector was configured before'})`);
 
+    // ---- an important notification for admin: xbind's one alert naming /xbin/inbox, for a shell without the bell (D347) ----
+    await A.page.goto(`${URL}/c/apps/pinned/`);
+    await A.page.waitForFunction(() => !!(window.xbin && window.xbin.fetch), null, { timeout: 20000, polling: 100 });
+    const told = await A.page.evaluate(async () => (await window.xbin.fetch('/api/xbin/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user: 'admin', title: 'Contract expires today', body: 'sign before 17:00', level: 'important' }) })).status);
+    check(told === 202, `an important notification for admin (${told})`);
+
     // ---- the old shell ----
     sc.swap();
     S = await login(browser, 'admin', 'admin', { colorScheme: 'light' });
@@ -222,7 +232,18 @@ async function oldScaffold(browser) {
     const agent = (await alerts.allInnerTexts()).find((x) => x.includes('Your workspace agent is on')) || '';
     check(await S.page.locator('bx-shell button.chip.agent').count() === 0 && agent.includes('/xbin/agent') && (!realAgent || realAgent.message === AGENT_PAGE.message),
       `${OLD}'s shell has no workspace agent chip: its banner shows the alert that names /xbin/agent — ${realAgent ? 'xbind\'s own: the admin has an agent' : 'served: nobody has an agent here'} (${agent.slice(0, 200)})`);
+    // the notification inbox (D347): this shell has no bell; xbind's own alert names /xbin/inbox — shown, and ended by
+    // its dismiss, with the code this shell has
+    const pointer = S.page.locator('bx-shell .alerts .alert', { hasText: '/xbin/inbox' });
+    await until(async () => (await pointer.count()) === 1, 'the alert naming /xbin/inbox', 20000).catch(() => {});
+    const ptext = (await pointer.count()) ? await pointer.innerText() : '';
+    check(await S.page.locator('bx-shell .top button.chip.inbox').count() === 0 && /Notifications wait for you/.test(ptext),
+      `${OLD}'s shell has no bell: its banner shows xbind's alert naming /xbin/inbox (${ptext.slice(0, 200)})`);
     await shot(S.page, 'old-scaffold-shell');
+    if (await pointer.count()) await pointer.locator('button.dismiss').click();
+    const ended = await until(async () => !(((await (await api('GET', '/alerts')).json().catch(() => ({}))).alerts ?? []).some((x) => x.kind === 'inbox-page')) && (await pointer.count()) === 0,
+      'the alert ended', 15000).catch(() => false);
+    check(!!ended, `…its dismiss, posted by ${OLD}'s shell, ends it for good (GET /alerts no longer carries it)`);
     const scheme = (f) => f.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bx-scheme').trim() || 'none');
     const rootScheme = await scheme(S.page.mainFrame());
     check(rootScheme === 'dark', `${OLD}'s root page and shell stay Night under the admin's light theme on a light system (--bx-scheme ${rootScheme})`);

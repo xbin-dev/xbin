@@ -212,6 +212,9 @@ GET /tile-build	read	tile:byTileQuery
 GET /tile-names	never
 GET /tile-report	read
 GET /tile-status	read	tile:byComponent
+GET /tiles/delete-preview	never
+GET /tiles/deleted	never
+GET /tiles/deleted/{id}	never
 GET /users	never
 GET /users-directory	never
 GET /users/{id}/devices	never
@@ -347,6 +350,7 @@ POST /llm/v1/chat/completions	refused
 POST /llm/v1/responses	refused
 POST /login	never
 POST /notifications/dismiss	never
+POST /notifications/page/dismiss	never
 POST /notifications/read	never
 POST /notifications/restore	never
 POST /notifications/{id}/read	never
@@ -401,6 +405,8 @@ POST /tile-changed	never
 POST /tile-names/assign	never
 POST /tile-names/release	never
 POST /tile-report	never
+POST /tiles/delete	never
+POST /tiles/deleted/{id}/restore	never
 POST /users	never
 POST /users/{id}/invite	never
 POST /vault-rekey	never

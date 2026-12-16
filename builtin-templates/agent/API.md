@@ -4807,6 +4807,7 @@ whole contract):
 | `xbin:open-session {session, tile}` | page → chrome | show a tile agent's session in its tile's window (`xbin.openSession`, D229) |
 | `xbin:open-session {session: "new", tile, draft}` | page → chrome | a redirect's "Hand this to <tile>'s own agent": a new session of the tile's own agent with a draft — the person's request as the page holds it (at most 8000 characters, plain text); xbin's chrome shows it labelled as text the agent's page suggests, for the person to read and edit, never as their own words — the tile's window opens on a new session's launcher, and the draft waits in the composer of the coding agent the person picks; nothing is started or sent by the message. A shell from before this gets a plain link to the tile |
 | `xbin:agent-context {tile}` \| `{screen}` | chrome → page | what the dock was opened about: the composer's context chip, one tap to remove, sent with the next message only, as its `context` field (`POST /runs/{id}/message {text, context}`) — the person's words stay their own; the chip above a sent message is drawn from the `context` the backend answers back |
+| `xbin:agent-conversation {id}` | chrome → page | show this conversation (a session's id, as digits): a notification's `xbin/agent#c=<id>` was opened (D347). Shown as a pick in the switcher shows it; said before the first session is shown (`boot.js` keeps it), it is the first one shown; one begun since the list was read is read again; one that isn't the person's, or is gone, opens the switcher saying so |
 
 A message in is taken only from the framing window, and read strictly (a
 path, a short name). Paused, the composer takes nothing ("Resume to send a
@@ -4888,8 +4889,12 @@ notice and sends nothing. There is no Allow, Deny, Pause or Resume in the
 view's tree, and it never uses the vocabulary's `approval` card.
 
 Addresses the app may open the view with, or navigate to (`#…`):
-`s=<session id>`, `about=<tile path>` and `screen=<name>` (the context
-chip), `scope`, `models`, `sessions`, `notebook`, `can`.
+`s=<session id>`, `c=<session id>` (a notification's: the push link's own
+fragment, `xbin/agent#c=<id>` — the first one shown when the view opens on
+it, the list read again when it began since, the sessions shown saying it
+is gone; the app may also say `xbin:agent-conversation {id}` through
+`xbin.native.on('agent', …)`), `about=<tile path>` and `screen=<name>`
+(the context chip), `scope`, `models`, `sessions`, `notebook`, `can`.
 
 **An older app.** Every node of this vocabulary is asked for first
 (`xbin.native.supports`), and has a fallback: a waiting request is a notice

@@ -47,6 +47,32 @@ import { addItems } from './blocks.js';
 // Lifecycle predicates over a /components entry (shared with the sidebar).
 export const offloaded = (c) => c?.state === 'offloaded' || c?.state === 'offloaded-full';
 export const hidden = (c) => c?.state === 'hidden';
+// unlisted: a tile that is switched off — disabled, or hidden (D42) — is out
+// of every listing the shell draws, for everyone: the sidebar (behind its
+// show-hidden toggle), Open tile ▸ and the screens' cards. Its terminals and
+// agent sessions keep working, and an admin enables it again in the admin
+// console (the owner's ruling of 2026-12-16, D351). A screen keeps its place
+// (shownTiles, keepUnlisted): enabling brings the card back where it was.
+export const unlisted = (c) => c?.state === 'disabled' || c?.state === 'hidden';
+const unlistedPaths = (components) => new Set((components ?? []).filter(unlisted).map((c) => c.path));
+// shownTiles(tiles, components): a screen's tiles as drawn — an unlisted
+// tile's left out, kept in the screen.
+export function shownTiles(tiles, components) {
+  const off = unlistedPaths(components);
+  return off.size ? (tiles ?? []).filter((o) => !off.has(o.path)) : (tiles ?? []);
+}
+// keepUnlisted(next, cur, components): a change the canvas made — the whole
+// array of what it draws — with the screen's unlisted tiles (cur) kept as
+// they are, so a move or a close of another card never drops them.
+export function keepUnlisted(next, cur, components) {
+  const off = unlistedPaths(components);
+  if (!off.size) return next;
+  const drawn = new Set((next ?? []).map((o) => o.path));
+  return [...(next ?? []), ...(cur ?? []).filter((o) => off.has(o.path) && !drawn.has(o.path))];
+}
+// What the shell says when a tile is switched off (its tile menu, its
+// popover and the admin console ask the same).
+export const disableQuestion = (path) => `Disable ${path}? It stops now and leaves everyone's screens; an admin enables it again in the admin console. Its terminals and agent sessions keep working.`;
 
 // ---- tile deployments (docs/tile-deployments.md) ----
 // Optional: an xbind without them sends none of this, and every menu is
@@ -177,7 +203,7 @@ export function workspaceItems(s, a) {
 // screen yet, and every other readable tile behind the filter.
 export function openTileItems(s, a) {
   const readable = (s.components ?? []).filter((c) => c.path !== 'root' && !c.template && !offloaded(c)
-    && !(hidden(c) && !s.showHidden));
+    && !unlisted(c));
   const byPath = new Map(readable.map((c) => [c.path, c]));
   const open = new Set((s.tiles ?? []).map((o) => o.path));
   const recent = (s.recent ?? []).filter((p) => byPath.has(p) && !open.has(p)).slice(0, 5);
@@ -226,7 +252,11 @@ export function tileMenuItems(path, s, a) {
     { icon: 'code', label: 'source', title: 'code browser + review', action: () => a.frameOpen(path, 'code') },
     { icon: 'diff', label: 'proposals', badge: s.prs?.[path] || null, title: 'change proposals from other tiles', action: () => a.frameOpen(path, 'prs') },
   ] }, { kind: 'sep' }];
-  if (open) {
+  if (unlisted(c)) {
+    // switched off: no screen draws its card, so there is none to open or
+    // close (its place on a screen is kept); its panels — terminals
+    // included — still open, and Admin ▸ enables it (D351)
+  } else if (open) {
     items.push({ icon: 'xmark', label: 'Close on this screen', disabled: !s.canMutate, hint: s.canMutate ? '' : 'view mode',
       action: () => a.toggle(path) });
     items.push({ icon: tile?.float ? 'maximize' : 'restore', label: tile?.float ? 'Pin to the grid' : 'Unpin into a window',
@@ -255,18 +285,16 @@ export function tileMenuItems(path, s, a) {
 }
 
 // Admin ▸ (D24; a submenu since D247): the lifecycle lines, then the
-// admin window's sections.
+// admin window's sections. Disable takes a tile out of every listing
+// (unlisted), as Hide did, so Hide is offered no more; a hidden tile is
+// still offered Unhide.
 function adminItems(path, c, state, a) {
   const items = [];
   if (state !== 'enabled') {
     items.push({ icon: 'play', label: state === 'hidden' ? 'Unhide' : 'Enable', action: () => a.lifecycle(path, 'enabled') });
   } else {
     items.push({ icon: 'pause', label: 'Disable', danger: true,
-      action: () => a.confirm(`Disable ${path}? Its backend stops now.`) && a.lifecycle(path, 'disabled') });
-  }
-  if (state !== 'hidden' && !offloaded(c)) {
-    items.push({ icon: 'eye-slash', label: 'Hide', danger: true,
-      action: () => a.confirm(`Hide ${path}? It is disabled and drops out of sidebars until unhidden.`) && a.lifecycle(path, 'hidden') });
+      action: () => a.confirm(disableQuestion(path)) && a.lifecycle(path, 'disabled') });
   }
   items.push({ kind: 'sep' });
   for (const [sec, label] of [['access', 'Access…'], ['runtime', 'Runtime…'], ['vault', 'Vault…'], ['grants', 'Roles & grants…'],

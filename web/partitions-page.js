@@ -61,6 +61,9 @@ export class BxPartitionsPage extends LitElement {
     this._offs.push(onEvent((e) => { if (e?.type === 'partitions' || e?.type === 'policies') this.soon(); }));
     this._offs.push(onReconnect(() => this.soon()));
     this._offs.push(seenWhile(this, () => ({ source: 'xbin', group: 'xbin/partitions' }))); // the page on screen: its notices are read (D347)
+    const onHash = () => this.requestUpdate();
+    addEventListener('hashchange', onHash);
+    this._offs.push(() => removeEventListener('hashchange', onHash));
   }
 
   disconnectedCallback() {
@@ -258,6 +261,20 @@ export class BxPartitionsPage extends LitElement {
       if (res.ok) this.clear('bind:new');
       return res.ok ? { done: 'Removed.' } : { err: errorText(res) };
     });
+  }
+
+  // #tile=<path> (a notification about that tile, D347): the switch decision that waits on it, else its partition's
+  // card, once drawn, scrolled to the top and focused — on load, and when the address changes
+  updated() {
+    const want = new URLSearchParams(location.hash.slice(1)).get('tile');
+    if (!want || !this._m || this._shownTile === location.hash) return;
+    const of = (sel, key) => [...this.renderRoot.querySelectorAll(sel)].find((c) => c.dataset[key] === want);
+    const card = of('.card[data-decide]', 'decide') || of('.card[data-tile]', 'tile');
+    if (!card) return;
+    this._shownTile = location.hash;
+    card.tabIndex = -1;
+    card.scrollIntoView({ block: 'start' });
+    card.focus({ preventScroll: true });
   }
 
   // The harness drives the page through this (hack/ui-harness: no private members).

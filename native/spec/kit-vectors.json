@@ -1,0 +1,68 @@
+{
+  "about": "what the control kit computes from its props (D350): web/xb/kit-format.js and XbinRendererModel Kit.swift answer these alike (hack/xb-kit.test.mjs, KitTests)",
+  "relative": [
+    {"at": 1790000000000, "now": 1790000000000, "words": "now"},
+    {"at": 1789999990000, "now": 1790000000000, "words": "now"},
+    {"at": 1789999956000, "now": 1790000000000, "words": "now"},
+    {"at": 1789999955000, "now": 1790000000000, "words": "1 min ago"},
+    {"at": 1789999911000, "now": 1790000000000, "words": "1 min ago"},
+    {"at": 1789999909000, "now": 1790000000000, "words": "2 min ago"},
+    {"at": 1789997331000, "now": 1790000000000, "words": "44 min ago"},
+    {"at": 1789997301000, "now": 1790000000000, "words": "45 min ago"},
+    {"at": 1789997300000, "now": 1790000000000, "words": "1 h ago"},
+    {"at": 1789994660000, "now": 1790000000000, "words": "1 h ago"},
+    {"at": 1789994540000, "now": 1790000000000, "words": "2 h ago"},
+    {"at": 1789920860000, "now": 1790000000000, "words": "22 h ago"},
+    {"at": 1789920800000, "now": 1790000000000, "words": "1 d ago"},
+    {"at": 1789870340000, "now": 1790000000000, "words": "2 d ago"},
+    {"at": 1789442000000, "now": 1790000000000, "words": "6 d ago"},
+    {"at": 1789434800000, "now": 1790000000000, "words": null},
+    {"at": 1787408000000, "now": 1790000000000, "words": null},
+    {"at": 1790000030000, "now": 1790000000000, "words": "now"},
+    {"at": 1790000300000, "now": 1790000000000, "words": "in 5 min"},
+    {"at": 1790010800000, "now": 1790000000000, "words": "in 3 h"},
+    {"at": 1790172800000, "now": 1790000000000, "words": "in 2 d"},
+    {"at": "2026-09-21T14:03:20Z", "now": 1790000000000, "words": "10 min ago"},
+    {"at": "not a time", "now": 1790000000000, "words": null}
+  ],
+  "initials": [
+    {"name": "Ada Lovelace", "initials": "AL"},
+    {"name": "grace", "initials": "G"},
+    {"name": "  Jean-Luc   Picard ", "initials": "JP"},
+    {"name": "", "initials": ""},
+    {"name": "Łukasz Nowak", "initials": "ŁN"},
+    {"name": "ops team on call", "initials": "OC"},
+    {"name": "x", "initials": "X"}
+  ],
+  "fraction": [
+    {"value": 0.62, "max": null, "fraction": 0.62, "percent": "62%"},
+    {"value": 3.1, "max": 5, "fraction": 0.62, "percent": "62%"},
+    {"value": 7, "max": 5, "fraction": 1, "percent": "100%"},
+    {"value": -1, "max": 5, "fraction": 0, "percent": "0%"},
+    {"value": 1, "max": 0, "fraction": 0, "percent": "0%"},
+    {"value": null, "max": 5, "fraction": 0, "percent": "0%"}
+  ],
+  "step": [
+    {"value": 2, "dir": 1, "min": 0, "max": 10, "next": 3, "can": true},
+    {"value": 10, "dir": 1, "max": 10, "next": 10, "can": false},
+    {"value": 0.2, "dir": 1, "step": 0.1, "next": 0.3, "can": true},
+    {"value": 0, "dir": -1, "min": 0, "next": 0, "can": false},
+    {"value": null, "dir": 1, "min": 5, "next": 6, "can": true},
+    {"value": 1.5, "dir": -1, "step": 0.5, "min": 0, "next": 1, "can": true}
+  ],
+  "snap": [
+    {"value": 0.337, "step": 0.1, "snapped": 0.3},
+    {"value": 72, "min": 0, "max": 100, "step": 5, "snapped": 70},
+    {"value": 73, "min": 0, "max": 100, "step": 5, "snapped": 75},
+    {"value": 150, "max": 100, "snapped": 100},
+    {"value": -3, "snapped": 0},
+    {"value": 0.5, "snapped": 0.5}
+  ],
+  "figure": [
+    {"value": 21, "unit": "°C", "figure": "21 °C"},
+    {"value": 40, "unit": "%", "figure": "40%"},
+    {"value": 3, "unit": "", "figure": "3"},
+    {"value": 0.30000000000000004, "unit": "GB", "figure": "0.3 GB"},
+    {"value": "1.2k", "unit": "req/s", "figure": "1.2k req/s"}
+  ]
+}

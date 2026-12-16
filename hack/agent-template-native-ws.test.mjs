@@ -261,6 +261,23 @@ test('the context chip: what the app says the view was opened about, sent with t
   assert.equal(find(junk.tree, { t: 'composer' }).p.context, undefined);
 });
 
+test('a notification\'s conversation (D347): the address c=<id> opens the view on it, the app\'s word switches to it, one that is gone opens the sessions', async () => {
+  const views = (r) => sent(r, 'GET', /\/runs\/\d+\/view/).map((c) => +/\/runs\/(\d+)\//.exec(c.url)[1]);
+  const prefs = (r) => sent(r, 'PUT', /\/ws\/prefs$/).map((c) => JSON.parse(c.body).lastSession);
+  // opened on it (the push link's own fragment): the first session shown, the last one never read
+  const opened = await run(talking(), [], { data: { hash: 'c=2' } });
+  assert.ok(views(opened).length > 0 && views(opened).every((id) => id === 2), JSON.stringify(views(opened)));
+  assert.deepEqual(prefs(opened), [2]);
+  // the app's word while the view is up: as a pick does
+  const said = await run(talking(), [{ call: ['agent', { type: 'xbin:agent-conversation', id: '2' }] }, { wait: 200 }]);
+  assert.deepEqual(prefs(said), [1, 2]);
+  // gone: the list read again, nothing switched, the sessions shown with the reason
+  const gone = await run(talking(), [{ call: ['agent', { type: 'xbin:agent-conversation', id: '99' }] }, { wait: 200 }]);
+  assert.deepEqual(prefs(gone), [1]);
+  assert.equal(sent(gone, 'GET', /\/ws\/sessions$/).length, 2, 'read again before it is called gone');
+  assert.ok(json(gone.tree).includes('The conversation that notification was about is gone'), 'the reason, where the sessions are');
+});
+
 // a brief that waits, a redirect that waits
 const briefSeed = () => {
   const cards = fresh(CARDS);

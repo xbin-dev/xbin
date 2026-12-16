@@ -1,0 +1,14 @@
+{
+  "about": "a cloud bill's card at full width, 6 rows (D350): a stat beside a donut of the spend by service (chart.donut), the last weeks stacked by service (chart.stackedBar), and the month's file shared from the card (the app downloads it with the tile's credential)",
+  "self": "apps/bill",
+  "card": "4x6",
+  "routes": {
+    "GET /api/apps/bill/bill": {"json": {"total": "$4,210", "delta": "+12%", "month": "September", "export": "exports/2026-09.csv",
+      "byService": [["Compute", 2210], ["Storage", 980], ["Network", 640], ["Other", 380]],
+      "weeks": [
+        {"name": "Compute", "points": [["W35", 480], ["W36", 510], ["W37", 560], ["W38", 660]]},
+        {"name": "Storage", "points": [["W35", 220], ["W36", 230], ["W37", 250], ["W38", 280]]},
+        {"name": "Network", "points": [["W35", 130], ["W36", 150], ["W37", 170], ["W38", 190]]}
+      ]}}
+  }
+}

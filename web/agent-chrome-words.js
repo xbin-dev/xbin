@@ -976,7 +976,7 @@ export { sessionModes, notOffered, MODE_DEFAULT } from './agent-prefs.js';
 
 // ---- what the page may ask of the dock: its own module, re-exported (agent-page-words.js) ------------------
 
-export { DRAFT_MAX, DRAFT_FROM, plainDraft, handoffLink, pageMessage, SIGNINS_MESSAGE, PAGE_VIEWS, contextMessage, WAITS_MAX, dockedMessage } from './agent-page-words.js';
+export { DRAFT_MAX, DRAFT_FROM, plainDraft, handoffLink, pageMessage, SIGNINS_MESSAGE, PAGE_VIEWS, contextMessage, WAITS_MAX, dockedMessage, conversationMessage } from './agent-page-words.js';
 
 /**
  * dockStart(viewport): the dock's width for a person who never set one —

@@ -18,7 +18,7 @@ documented in exactly one of them:
 | [protocol/orgs.md](/docs/protocol/orgs.md) | `/orgs`, `/permission-sets`, `/net-sets`, `/owner`, `/access…`, `/users-directory`, `/policy`, `/agents/policy`, `/partitions/limits`, `/limits` |
 | [protocol/grants.md](/docs/protocol/grants.md) | `/auth-overview`, `/grants`, `/bindings`, `/iface-instances`, `/ingress…` |
 | [protocol/workspace.md](/docs/protocol/workspace.md) | `/prefs`, `/screens`, `/branding`, `/native-runtime`, `/workspace-settings`, `/workspace-policies`, `/chrome`, `/defaults` |
-| [protocol/tiles.md](/docs/protocol/tiles.md) | `/components`, `/tile-assets`, `/create`, `/clone`, `/builtins`, `/templates`, `/lifecycle`, `/tile-report` |
+| [protocol/tiles.md](/docs/protocol/tiles.md) | `/components`, `/tile-assets`, `/create`, `/clone`, `/builtins`, `/templates`, `/lifecycle`, `/tiles/delete`, `/tiles/deleted`, `/tile-report` |
 | [protocol/code.md](/docs/protocol/code.md) | `/code/…`, `/git/…`, change proposals (`/code/prs`, `/code/pr`) |
 | [protocol/imports.md](/docs/protocol/imports.md) | `/imports…`: a tile imported from a git repository; what the API answers for one |
 | [protocol/runtime.md](/docs/protocol/runtime.md) | `/status`, `/backends`, `/runtime`, `/gpus`, `/go-build-versions`, `/vm`, `/sandboxes?tile=`, `/tile-status`, `/term-net`, `/logs`, `/alerts` |

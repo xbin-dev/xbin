@@ -1,0 +1,55 @@
+{
+  "about": "examples/counter-go's card (D350) made small by its person, one column of two and 3 rows: the count and +1; its stat opens the History screen",
+  "self": "apps/counter-go",
+  "card": "2x3",
+  "routes": {
+    "GET /api/apps/counter-go/stats": {
+      "json": {
+        "count": 41,
+        "step": 1,
+        "goal": 50,
+        "history": [
+          {
+            "at": 1789999700000,
+            "by": "Ada Lovelace",
+            "count": 41
+          },
+          {
+            "at": 1789998800000,
+            "by": "apps/standup",
+            "count": 40
+          },
+          {
+            "at": 1789995200000,
+            "by": "Ada Lovelace",
+            "count": 39
+          },
+          {
+            "at": 1789991600000,
+            "by": "Grace Hopper",
+            "count": 38
+          }
+        ]
+      }
+    },
+    "GET /api/apps/counter-go/count": {
+      "json": {
+        "count": 41
+      }
+    }
+  },
+  "interactions": [
+    {
+      "select": "stat",
+      "type": "tap",
+      "target": "widget"
+    }
+  ],
+  "expectActions": [
+    {
+      "kind": "open",
+      "ok": true,
+      "open": "history"
+    }
+  ]
+}

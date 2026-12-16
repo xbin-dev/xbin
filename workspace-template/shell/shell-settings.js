@@ -174,9 +174,9 @@ export function closeSettings(shell) {
 
 export function settingsChip(shell) {
   const open = !!shell._settingsOpen;
-  return html`<button class="chip settings ${open ? 'on' : ''}" title="your settings: appearance, account, devices, sign-ins" aria-haspopup="dialog"
+  return html`<button class="chip settings glyph ${open ? 'on' : ''}" title="your settings: appearance, account, devices, sign-ins" aria-haspopup="dialog"
     aria-expanded=${open ? 'true' : 'false'} @pointerenter=${() => loadWindow(shell)}
-    @click=${() => (open ? closeSettings(shell) : openSettings(shell))}>settings</button>`;
+    @click=${() => (open ? closeSettings(shell) : openSettings(shell))}><bx-icon class="alone" name="settings"></bx-icon><span class="lbl phone-sr">settings</span></button>`;
 }
 
 // ---- the shell's sections ----

@@ -1,0 +1,27 @@
+{
+  "about": "an on-call rota's card at full width, 6 rows (D350): avatars (a picture, initials on their tints, three sizes), times in the reader's format (datetime, date, time), facts with actions (copied, a confirmed page heard back), stats (a JS @tap that wins while live; a call heard back), a row that acknowledges and refreshes",
+  "self": "apps/oncall",
+  "card": "4x6",
+  "routes": {
+    "GET /api/apps/oncall/rota": [
+      {"json": {"now": {"name": "Maya Okafor", "photo": "avatars/maya.png", "phone": "+44 20 7946 0958", "until": "2026-09-22T09:00:00Z"}, "open": 2, "handover": "Sep 20",
+        "next": [{"name": "Lee Chen", "tone": "accent", "from": "2026-09-22T09:00:00Z"}, {"name": "Priya Raman", "tone": "ok", "from": "2026-09-23T09:00:00Z"}, {"name": "Tom Hughes", "tone": "warn", "from": "2026-09-24T09:00:00Z"}]}},
+      {"json": {"now": {"name": "Maya Okafor", "photo": "avatars/maya.png", "phone": "+44 20 7946 0958", "until": "2026-09-22T09:00:00Z"}, "open": 0, "handover": "Sep 20",
+        "next": [{"name": "Lee Chen", "tone": "accent", "from": "2026-09-22T09:00:00Z"}, {"name": "Priya Raman", "tone": "ok", "from": "2026-09-23T09:00:00Z"}, {"name": "Tom Hughes", "tone": "warn", "from": "2026-09-24T09:00:00Z"}]}}
+    ],
+    "POST /api/apps/oncall/page": {"json": {"paged": true}},
+    "PATCH /api/apps/oncall/handover": {"json": {"ok": true}},
+    "POST /api/apps/oncall/ack": {"json": {"ok": true}}
+  },
+  "interactions": [
+    {"select": "kv", "type": "tap", "payload": {"index": 1}, "target": "widget", "note": "the page: confirmed, sent, heard back"},
+    {"select": "stat[label=\"Open pages\"]", "type": "tap", "target": "widget", "note": "the tile's own handler wins: no action runs"},
+    {"select": "stat[label=\"Last handover\"]", "type": "tap", "target": "widget"},
+    {"select": "row[title=Acknowledge]", "type": "tap", "target": "widget"}
+  ],
+  "expectActions": [
+    {"kind": "call", "ok": true, "status": 200},
+    {"kind": "call", "ok": true, "status": 200},
+    {"kind": "call", "ok": true, "status": 200, "refresh": true}
+  ]
+}

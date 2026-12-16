@@ -1,0 +1,7 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.1","t":"stack","p":{"axis":"h","gap":"s"},"c":[
+    {"k":"r.1.0","t":"button","p":{"style":"bordered","size":"s","role":"destructive","icon":"refresh","action":{"call":{"path":"/restart","confirm":{"title":"Restart checkout-api?","message":"Requests in flight are retried by the load balancer.","label":"Restart","destructive":true},"then":"refresh"}},"label":"Restart"}},
+    {"k":"r.1.1","t":"button","p":{"style":"tinted","size":"s","icon":"share","action":{"share":{"text":"checkout-api status","url":"https://status.example.com/checkout"}},"label":"Share"}},
+    {"k":"r.1.2","t":"button","p":{"style":"plain","size":"s","icon":"doc","action":{"web":"logs.html"},"label":"Logs"}}
+  ]}
+]}}

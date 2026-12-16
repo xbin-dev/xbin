@@ -3,7 +3,11 @@
 A **component** is a directory. It becomes visible to xbin when it contains
 an `index.html` (a view), a `xbin.json` (a manifest), or both. Its
 workspace-relative path *is* its identity — `mv` renames it, `cp -r` forks
-it, `rm -r` deletes it. There is no registry beyond the filesystem. A tile's
+it. Deleting it is a tile manager's act (`POST /api/xbin/tiles/delete`,
+[protocol/tiles.md](/docs/protocol/tiles.md) §Deleting a tile): everything
+xbind keeps of it is held aside and the path is free; a directory removed
+by hand (`rm -r`) leaves that state behind, keyed by its path. There is no
+registry beyond the filesystem. A tile's
 deployments ([tile-deployments.md](/docs/tile-deployments.md)) share its
 path and its principal; they are never components of their own.
 
@@ -1331,7 +1335,9 @@ an element with class `bxs-row` (or the attribute `data-bxs-row`), in the
 section's light DOM or its open shadow roots — to those whose words hold
 every word typed; a section none of whose rows does is shown whole when its
 own title, line or `terms` do, and otherwise hidden and dimmed in the
-navigation. Esc closes the window, after it has taken back what was typed
+navigation. A row a section draws while the filter is on (its data read
+late) is filtered as it is drawn — before any frame paints it, and before
+any script reads it. Esc closes the window, after it has taken back what was typed
 and not yet saved (the filter's text, a field's); the arrow keys, Home and
 End move in the navigation; Tab stays inside; focus goes back to what had
 it. The last section shown is remembered per browser
@@ -1564,10 +1570,16 @@ bolt; quiet: a dashed square), the title, one line of the body, a count
 when later sends collapsed into it, its age, and Dismiss. **Opening** a
 row reads it everywhere and lands on its place through the shell's link
 grammar: `c/<tile>/#<frag>` the tile, its page at the fragment (`?tile=&at=`);
-`agent/<session>` the session in the tile's window; `xbin/agent#r=…`,
-`#cs=…`, `#needs` the workspace agent's dock on the request, the change
-set or Needs you; `agent-jobs/<job>` the tile's Scheduled tab;
-`xbin/<page>` xbind's page. Filters: All, Unread, Needs you, Important,
+`agent/<session>` the session in the tile's window (a tile agent's
+`notify_user` too: the tile's row, under the tile, the session its place);
+`xbin/agent#r=…`, `#cs=…`, `#needs` the workspace agent's dock on the
+request, the change set or Needs you; `xbin/agent#c=…` the dock on that
+conversation (`conversation(id)`: told to the agent's page once its frame
+has loaded, whether the dock was closed, open on another conversation, or
+its page still starting); `agent-jobs/<job>` the tile's Scheduled tab with
+that job open, its row scrolled into view (`?tile=&job=`); `xbin/<page>`
+xbind's page (`/xbin/partitions` at the tile's card when the notice names
+one). Filters: All, Unread, Needs you, Important,
 and a source. Read all and Dismiss all act on what is shown (everything,
 or the filter's rows); a source's heading reads, mutes (caps it Quiet)
 or dismisses it, a place's heading dismisses it; dismissing many can be

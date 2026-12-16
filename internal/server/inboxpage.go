@@ -23,6 +23,47 @@ const (
 	inboxPageFile = "inbox.html" // in the web assets (xbin.WebFS)
 )
 
+// A shell without the inbox's chip (a scaffold from before it: the
+// workspace keeps its copy until `bx builtin update`) learns of the page
+// through one alert a person, as the workspace agent's page was introduced
+// (agentpage.go, D232): GET /alerts carries kind inbox-page — the person's
+// own session, the shell they drive — and its message names /xbin/inbox in
+// words, all such a shell reads of an alert; its Dismiss posts the route.
+// xbind can't tell a shell with the chip from one without (a workspace's
+// shell is its own copy, and a shell with the chip leaves the alert out by
+// itself), so the alert is raised only while it matters: the person has an
+// unread important row, or one that waits for them — and never again once
+// they opened /xbin/inbox (the page posts the same route as it loads) or
+// dismissed it (D347).
+const (
+	InboxPageAlertKind    = "inbox-page"
+	InboxPageDismissRoute = "/notifications/page/dismiss"
+	inboxPageAlertMessage = "Notifications wait for you: something important, or something that needs your answer. " +
+		"Every notification you get is at " + InboxPagePath + " — what waits for you first, then each tile, with 30 days of history. Dismiss this once you know the way"
+)
+
+// InboxPageNotice is the alert's message for user, a person; ok false when
+// they get none: no inbox here, they found the page already, or nothing
+// important or waiting is unread (the broker's GET /alerts asks, and judges
+// who the person behind a request is).
+func (s *Server) InboxPageNotice(user string) (message string, ok bool) {
+	if user == "" || s.Inbox == nil || s.Inbox.PointerDone(user) {
+		return "", false
+	}
+	c, err := s.Inbox.Counts(user)
+	if err != nil || (c.Important == 0 && c.Needs == 0) {
+		return "", false
+	}
+	return inboxPageAlertMessage, true
+}
+
+// InboxPageSeen ends the alert for user, for good (the broker's POST
+// /notifications/page/dismiss: the alert's Dismiss, and the page itself as
+// it loads).
+func (s *Server) InboxPageSeen(user string) error {
+	return s.Inbox.EndPointer(user)
+}
+
 // handleInboxPage serves the page to any signed-in principal: the page
 // itself holds nothing of anyone's (the routes it reads answer the person's
 // own inbox alone).

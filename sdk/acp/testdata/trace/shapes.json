@@ -4301,7 +4301,8 @@
       "optional": [
         "outcome",
         "by",
-        "tool"
+        "tool",
+        "ref"
       ]
     },
     "steer": {

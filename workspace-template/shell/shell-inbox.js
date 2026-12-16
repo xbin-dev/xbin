@@ -17,13 +17,16 @@
  *   inboxLayer(shell)   the panel (on a narrow screen, the page under the top
  *                       bar) and the popups under the chip
  *   openInbox(shell, open = true)
+ *   shownAlert(a)       false for the alert that names /xbin/inbox (a shell
+ *                       without this chip shows it)
  *   inboxTestApi(shell) the harness's handle (bx-shell's testApi)
  *
  * Opening a row lands where its link says (docs/protocol/notifications.md
  * §Opening a row): c/<tile>/#<frag> — the tile, its page at the fragment;
  * agent/<session> — the session in the tile's window; xbin/agent#… — the
- * workspace agent's dock, on the request, the change set or Needs you;
- * agent-jobs/<job> — the tile's Scheduled tab; xbin/<page> — xbind's page.
+ * workspace agent's dock, on the request, the change set, Needs you or the
+ * conversation (#c=); agent-jobs/<job> — the tile's Scheduled tab with
+ * that job open (?tile=&job=); xbin/<page> — xbind's page.
  * What the person can't reach says so in the strip a link's does.
  */
 import { html, nothing } from 'lit';
@@ -60,6 +63,13 @@ function atSource(shell, t) {
   return false;
 }
 
+/**
+ * shownAlert(a): false for the one alert that only names /xbin/inbox (kind
+ * inbox-page, D347) — it is for shells without this chip, which show it by
+ * the code every shell has (GET /alerts' message and Dismiss).
+ */
+export const shownAlert = (a) => !a || a.kind !== 'inbox-page';
+
 export function openInbox(shell, open = true) {
   const ib = shell._inbox;
   if (!ib?.store) return;
@@ -79,7 +89,6 @@ function closeInbox(shell, how) {
 function land(shell, e) {
   const { target: t } = e.detail || {};
   if (!t) return;
-  const listed = (p) => shell._components.some((c) => c.path === p);
   switch (t.kind) {
     case 'tile':
       shell._routeWant = { screen: '', tile: t.tile, at: t.at ? t.at : null }; // shell-route.js lands, or says why it can't
@@ -87,9 +96,8 @@ function land(shell, e) {
     case 'session':
       shell._routeWant = { screen: '', tile: t.tile, at: null, session: t.session };
       break;
-    case 'jobs':
-      if (listed(t.tile)) shell._frameOpen(t.tile, 'jobs');
-      else shell._routeWant = { screen: '', tile: t.tile, at: null };
+    case 'jobs': // as the shell's own ?tile=&job= link: the tile's window, its Scheduled tab, the job open (route.js)
+      shell._routeWant = { screen: '', tile: t.tile, at: null, job: t.job };
       break;
     case 'wsagent': {
       if (!shell._agent?.words) return; // no dock in this shell: the link (/xbin/agent…)
@@ -98,6 +106,7 @@ function land(shell, e) {
         if (!dock) return;
         if (t.review) dock.review?.(t.review[0], t.review[1]);
         else if (t.view) dock.show?.(t.view);
+        else if (t.conversation) dock.conversation?.(t.conversation); // that conversation (D347)
       });
       break;
     }
