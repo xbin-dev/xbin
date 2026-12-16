@@ -41,7 +41,22 @@ test('dock: the messages out carry ids only, and only ids that are ids', () => {
   // a coding agent's sign-in (D230): its id out, and nothing of a sign-in ever in
   assert.deepEqual(dock.openSignin('claude'), { type: 'xbin:agent-open-signin', harness: 'claude' });
   for (const bad of ['', 'Claude Code', '../x', null]) assert.equal(dock.openSignin(bad), null, String(bad));
-  assert.deepEqual(Object.values(dock.MSG).sort(), ['xbin:agent-context', 'xbin:agent-docked', 'xbin:agent-open-changeset', 'xbin:agent-open-request', 'xbin:agent-open-signin', 'xbin:agent-signins', 'xbin:agent-waits', 'xbin:open-session']);
+  assert.deepEqual(Object.values(dock.MSG).sort(), ['xbin:agent-context', 'xbin:agent-conversation', 'xbin:agent-docked', 'xbin:agent-open-changeset', 'xbin:agent-open-request', 'xbin:agent-open-signin', 'xbin:agent-signins', 'xbin:agent-waits', 'xbin:open-session']);
+});
+
+test('dock: the conversation the chrome names (a notification\'s #c=<id>, D347) is read strictly, from the chrome alone, and kept when it came early', () => {
+  assert.equal(dock.conversationOf({ type: 'xbin:agent-conversation', id: '1099511627790' }), 1099511627790);
+  assert.equal(dock.conversationOf({ type: 'xbin:agent-conversation', id: 42 }), 42);
+  for (const bad of [null, 'x', { type: 'xbin:agent-conversation' }, { type: 'xbin:agent-conversation', id: 'k9' }, { type: 'xbin:agent-conversation', id: '-1' },
+    { type: 'xbin:agent-conversation', id: '1234567890123456' }, { type: 'xbin:agent-conversation', id: 1.5 }, { type: 'xbin:agent-context', id: '7' }]) assert.equal(dock.conversationOf(bad), null, JSON.stringify(bad));
+  const handlers = [], parent = {}, got = [];
+  const win = { parent, wsEarlyConversation: { type: 'xbin:agent-conversation', id: '9' }, addEventListener: (t, h) => handlers.push(h), removeEventListener: () => {} };
+  dock.listen((c) => got.push(['context', c]), win, null, null, (id) => got.push(['conversation', id]));
+  assert.deepEqual(got, [['conversation', 9]], 'what boot.js kept before the page listened is taken first');
+  assert.equal(win.wsEarlyConversation, null, '…once');
+  handlers[0]({ source: {}, data: { type: 'xbin:agent-conversation', id: '7' } });
+  handlers[0]({ source: parent, data: { type: 'xbin:agent-conversation', id: '7' } });
+  assert.deepEqual(got, [['conversation', 9], ['conversation', 7]], 'from the framing window alone, and never read as a context');
 });
 
 test('dock: what waits here is told as xbind\'s ids and two booleans; what the chrome shows is read strictly (D302)', () => {

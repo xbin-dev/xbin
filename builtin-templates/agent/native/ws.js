@@ -35,6 +35,9 @@
 //
 // Addresses (the fragment the app opens the view with, or navigates to):
 //   #s=<session id>     that session in view
+//   #c=<session id>     the same, a notification's (xbin/agent#c=<id>, D347): the
+//                       first one shown when the view opens on it, the list read
+//                       again when it began since, the switcher saying it is gone
 //   #about=<tile path>  the composer's context chip (as xbin:agent-context {tile})
 //   #screen=<name>      …about a screen
 //   #scope · #models    the scope panel, or its models
@@ -201,6 +204,8 @@ try {
   native.on('agent', (m) => {
     const c = dock.contextOf(m);
     if (c) { store.onContext(c); return; }
+    const v = dock.conversationOf(m); // a notification's conversation (xbin:agent-conversation, D347)
+    if (v != null) { store.showConversation(v); return; }
     const d = dock.dockedOf(m);
     if (d) store.onInstead(d);
   });
@@ -221,11 +226,16 @@ doc?.addEventListener?.('visibilitychange', () => {
   store.opened();
 });
 
+// convOf(hash): the conversation a notification's address names (c=<id>, the push link's own fragment: D347), or null
+const convOf = (hash) => dock.conversationOf({ type: dock.MSG.conversation, id: new URLSearchParams(String(hash || '').replace(/^#/, '')).get('c') });
+
 // link: an address of the view (the header lists them)
 async function link(hash) {
   const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
   const S = store.S;
   if (q.has('s')) { const id = Number(q.get('s')); if (S.sessions.some((x) => x.id === id) && id !== S.sel) await store.select(id); }
+  const conv = convOf(hash);
+  if (conv != null) await store.showConversation(conv); // (read again when the list doesn't hold it; said when it is gone)
   if (q.has('about')) { const c = dock.contextOf({ type: dock.MSG.context, tile: q.get('about') }); if (c) store.onContext(c); }
   if (q.has('screen')) { const c = dock.contextOf({ type: dock.MSG.context, screen: q.get('screen') }); if (c) store.onContext(c); }
   if (q.has('scope')) await store.openScope({});
@@ -250,6 +260,7 @@ function takeOver() {
 cmds.bind(store, paint);
 paint();
 store.wire();
+{ const c0 = convOf(globalThis.location?.hash); if (c0 != null) store.showConversation(c0); } // opened on one: boot shows it first
 store.boot()
   .catch((e) => { if (!store.S.err) store.S.err = String((e && e.message) || e || 'Your agent could not start.'); })
   .then(takeOver)
