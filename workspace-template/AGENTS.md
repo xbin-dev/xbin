@@ -620,6 +620,14 @@ load();
   `xbin.native.widgetSize` (`small`/`wide`, hear changes with
   `xbin.native.on('widgetsize', fn)`). Look at it: `bx preview --native
   <tile> --widget [--size wide]` ([native.md §Widgets](/docs/native.md)).
+  Where the app shows the control kit's cards (`supports('cards')`), the
+  card may use the kit — `stat`, `kv`, `meter`, `grid`, `group`, `time`,
+  `avatar`, `stepper`, `slider`, `skeleton` — in its box
+  `xbin.native.card`, and controls with an `action` the app runs itself (a
+  call only to your own API: it works from the app's kept copy too); paint
+  from `peekCached`, revalidate with `cachedApi`, call
+  `xbin.native.ready()` once the data is real, reload on
+  `xbin.native.on('changed')` ([native.md §The control kit](/docs/native.md)).
 - **Mobile screens** (optional): `"mobile": {"screen": "./native/card.js",
   "card": {"span": 2, "rows": 3}, "screens": [{"route": "orders", "title":
   "Orders"}]}` in `xbin.json` gives the app's screens a small card entry,
