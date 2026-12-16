@@ -335,6 +335,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   sets the caps shared with the web; a muted tile is Quiet and All unmutes
   it. Against an older xbind the app is unchanged. The app also registers
   the push kind `inbox` (`inbox.clear`; native/spec/push.md §4.1).
+- push: **a notification read, dismissed or resolved elsewhere leaves the
+  phone without the app being opened** (D347) — xbind sends `inbox.clear`,
+  a background push naming the rows that left unread (read or dismissed on
+  the web or another device, read or resolved at their source, expired),
+  with the badge after the change, to each registration whose kinds list
+  `inbox` — never to the device that made the change — where the relay
+  lists background pushes: at most one every 30 s per device, with up to
+  24 rows; one bulk "Mark all read" is one push. Best-effort (iOS rations
+  background pushes): the app's sweep remains the mechanism
+  ([protocol/notifications.md](/docs/protocol/notifications.md), "The push
+  payload").
 - screens: **mobile screens** (D348) — an org screen may be a mobile
   screen (`PUT /screens/org {mode:"mobile"}`), the xbin app's own list;
   `GET /screens` returns these in `orgMobile`, never in `org`; a web
@@ -405,6 +416,41 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `GET /backups` leaves out a deleted tile's versions (`hidden`); `POST
   /restore` of a deleted tile's path with no tile there is 409. Event
   `deleted-tiles` (admins); alerts kind `tile-delete`.
+- shell: **a tile's menu has Admin ▸ Delete…** for its managers (D351).
+  xbind's dialog shows what the delete does — or why this tile cannot be
+  deleted — before anything is typed: what stops, every binding and grant
+  unbound both ways by name, what is held until the wipe's date, people's
+  data, what is never held. It asks for the path typed; the red button is
+  never focused and never answers Enter. A workspace admin may tick "Wipe
+  now instead of in 7 days", with the path typed a second time.
+  Afterwards the card leaves every screen, its place kept, and a notice
+  offers **Undo** (a restore in place, with the bindings and grants
+  re-applied) for as long as the record stands.
+- admin console: **runtime → deleted tiles** (D351) — every held tile
+  with its wipe's date, countdown and state; Restore, with the unbound
+  bindings and grants ticked to re-apply in one click; Download… the
+  recovery archive, with an optional password (Generate, shown once, never
+  kept by xbin) or a GPG key where offered; Postpone…; Wipe now…. Live
+  through `deleted-tiles`, which also reaches the console's frame when an
+  admin drives it; `#deleted=<id>` opens one record. The components
+  list's lifecycle filter and "switched off" count find the tiles the
+  shell no longer lists.
+- partitions: Your partitions lists deleted tiles that hold your data,
+  each with **Download my data** until its wipe (D351).
+- bx: `bx tile delete <tile> [--wipe-now] [--yes <tile>] [--dry-run]
+  [--json]` shows the preview, then asks for the path typed (exit 4 with
+  no terminal and no `--yes`); `bx tile deleted`, `restore <id|tile>`
+  (re-applies bindings and grants; `--no-rebind`), `wipe`, `postpone
+  --days N`, `archive [-o] [--password-file|--generate-password]
+  [--gpg-key-file] [--mine]` — never a password on a command line — and
+  `bx tile disable|enable`. A route an older xbind lacks exits 6 with
+  "does not offer … yet" ([bx.md](/docs/bx.md), "Deleting a tile").
+- mobile screens, notifications: the mobile screen editor's picker leaves
+  out switched-off tiles; a card whose tile was switched off after it was
+  placed is drawn as switched off in its place, never a frame, and a tile
+  no longer in the workspace says so. An inbox row whose tile is switched
+  off or deleted stays listed and readable, marked, and says what happened
+  instead of opening a missing page (D351).
 - docs, vendor: **the agent trace protocol and the "Diagnose context"
   kit's contract** (D354, D355) —
   [protocol/trace.md](/docs/protocol/trace.md): the trajectory model, how
@@ -413,6 +459,101 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   and three transports. `/vendor/trace/` (kit revision 1): the shapes as
   one table and typedefs, a validator, a synthetic trajectory source for
   testing views, detectors and sources, and the extension points' types.
+- native: **the control kit** (D350) — tiles draw rich, interactive cards
+  on the xbin app's mobile screens. New primitives `grid`, `group`,
+  `stat`, `kv`, `meter`, `time` (kept current by the app), `avatar`,
+  `stepper`, `slider`, `skeleton`; `button` `style` and `size`; `chart`
+  kinds `donut` and `stackedBar` (features `chart.donut`,
+  `chart.stackedBar`) ([native.md](/docs/native.md), "The control kit").
+  **Actions the app runs itself:** `action` on `button`, `row`, `toggle`,
+  `picker`, `stat`, `kv` rows, `stepper`, `slider` — `open` an inner
+  screen, `web`, `copy`, `share`, or `call` the tile's own API with its
+  own credential (never another tile, never xbind's API) — so a card
+  drawn from the app's kept copy still works; a JS handler wins while the
+  runtime is live; `@done` reports a call. **Cards, `ready()`, a store:**
+  `xbin.native.card` (the card's box, `on('card')`), `cardState()`,
+  `meta({live})`, `ready()` (the app swaps its kept copy for your tree by
+  key), `on('changed')` (the `tile-changed` signal), `on('refresh')`,
+  `xbin.native.store` (5 MiB a tile, never secrets); `/vendor/bx-kit.js`
+  gains `cachedApi()` and `peekCached()`. `examples/counter-go` has a card
+  entry using the whole kit. Previews play an app with kit cards
+  (`&store=`, `&now=`, `&kept=1`). Not breaking: a tile with `widget()`
+  and one `native.js` renders as before on every app, and an app from
+  before the kit shows its standard card for a kit card.
+- vendor, docs: **the "Diagnose context" kit's analysis modules** (D354,
+  D356) — `/vendor/trace/detect/`: sixteen deterministic detectors (a tool
+  loop, a result cut by a cap and never read on, a compaction that lost an
+  instruction, a cache collapse, a retry storm and the rest) and
+  `runDetectors`, each rule and threshold stated in
+  [protocol/trace.md](/docs/protocol/trace.md); a detector that cannot
+  know on a source says so instead of guessing.
+  `/vendor/trace/model/cite.js`: the citation check, normative in the
+  protocol page ("Citation checks") with vectors for other languages
+  (`sdk/acp/testdata/trace/cites.json`). `from-acp.js`: a tile agent
+  session's event log as a trajectory, for coding agents whose requests
+  xbin cannot see. `infer.js`: a harness's own compaction read from two of
+  its requests. The protocol's `ask` event may carry `ref` (a sub-agent's
+  wait for its person).
+- agent sessions, agent template, workspace agent: **"Diagnose context"
+  on every agent** (D355) — right-click (or Shift+F10) a tile window's tab
+  for a menu with Rename…, Diagnose context and End session or Close; the
+  context debugger is also on Recent sessions, scheduled job runs,
+  sub-agent cards and tabs, and Ctrl/⌘+Shift+D; `/xbin/trace#s=<session>`
+  (`#h=<history id>`) opens it as a page of its own. The chat kit's
+  revision 8 adds `ChatCtx.diagnose`: Diagnose on sub-agent cards, and
+  Inspect request and Why? beside a message's Copy as Markdown (a host
+  that does not set it renders as before). The agent template has its own
+  context debugger — its page at `#debug&trace=<run>`, opened from the
+  conversation's row menu, the title, projects, workflows, coding-agent
+  cards, messages and the shortcut — which builders extend in
+  `debug/ext.js` and `debug/source.js`. The workspace agent has it in its
+  ⋯, its sessions popover, its messages and the dock's ⋯. Nothing of the
+  debugger loads until it is opened. `xbin.window` gains `spec.hash`
+  ([elements.md](/docs/elements.md), "Diagnose context").
+- LLM connector, agent sessions: **what a coding agent sends its model is
+  kept with its session, for its person alone** (D354) — an agent session
+  whose coding agent runs on the workspace's LLM connector (Codex,
+  OpenCode, …) keeps, with the session, exactly what it sent and what the
+  connector sent on, with each call's attempts, timing and answer, for
+  "Diagnose context". It is sealed under a key the vault derives for that
+  person's account; only they read it, signed in as themselves — no
+  admin, no view-as, no tile's or session's credential; it is deleted
+  with the session's history entry and is at most 64 MiB a session. While
+  the vault is sealed nothing is written and nothing can be read; a
+  workspace without a vault keeps nothing. On by default: Settings → You
+  → Coding agents switches it off for you and offers to delete what was
+  kept (`keepRequests` in `/agent/prefs`, `DELETE
+  /api/xbin/agent/requests`); Settings → Workspace → Coding agents, `bx
+  llm sessions keep=off` or the host file's `sessions.keep` switches it
+  off for everyone. xbin Agent keeps its own. The connector itself still
+  keeps no bodies ([llm.md](/docs/llm.md), "What is kept of an agent
+  session's calls"). Additive: `KeyGrant.session`; `sessions.keep` in
+  `GET/PUT /llm/config`; the trace refusal `unavailable` (503). An agent
+  session's id now exists before its LLM key, and every connector call
+  made with a session's key is attributed to exactly that session.
+- vendor: **"Diagnose context" gains three creative views** (D355),
+  loaded only when opened, each with a 2D drawing that is the default
+  under reduced motion or without WebGL2 — **Context volume** (calls ×
+  place in the prompt × part group: WHERE a request changed and what that
+  did to the provider's cache; a compaction is a visible cliff), **State
+  path** (each call's state as a MinHash signature; it opens on a
+  recurrence plot where a tool loop is a bright square, with the projected
+  2D and 3D path beside it) and **Influence** (the prompt sentences the
+  analyses cite and the actions they may have driven).
+  `/vendor/trace/views3d/index.js` exports them as `VIEWS3D`;
+  `/vendor/trace/gl/` is the debugger's own WebGL2 renderer (instanced
+  bars, ribbons, lines and points, picking, an orbit camera with keys, DOM
+  labels, colours from the theme's tokens), which an extension's own view
+  may draw with ([frontend-kit.md](/docs/frontend-kit.md), "The
+  debugger's creative views and their renderer"). 66 KB gzipped in all.
+- sdk/sandboxcontract: the suite's timeout cases (`run/timeout`,
+  `execs/idempotent-timeout`) no longer fail a correct manager on a loaded
+  host. They are about what follows a TERM that is ignored — the grace,
+  the KILL, the whole group — and a shell that had not reached its `trap`
+  within the 200 ms timeout was ended by that TERM and read as "KILL never
+  came". Each such command now says when it is set up, and the case runs it
+  with a longer timeout (200 ms, then up to 12.8 s) until it was; what is
+  asserted is unchanged, and a manager that sends no KILL fails as before.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

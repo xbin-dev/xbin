@@ -9,9 +9,15 @@ import (
 //
 //	bx tile ls                        list builtin tiles
 //	bx tile import <name> [as <path>] install one into the workspace
+//
+// and deleting a tile: bx tile delete|deleted|restore|wipe|postpone|archive
+// and disable|enable (tiledelete.go).
 func cmdTile(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: bx tile ls | import <name> [as <path>]")
+		return fmt.Errorf("usage: bx tile ls | import <name> [as <path>] | delete | deleted | restore | wipe | postpone | archive | disable | enable")
+	}
+	if f, ok := tileCmds[args[0]]; ok { // tiledelete.go
+		return f(args[1:])
 	}
 	switch args[0] {
 	case "ls":

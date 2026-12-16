@@ -6061,6 +6061,32 @@ here: cut from the old end, never reword.
   - **Rejected.** Bundling or any rewrite (no build step, ever); packs
     computed at save time; every pack file treated as native-only.
 
+- **D350 — The native control kit: cards of the kit, actions the app runs**
+  (2026-12-16; the owner: "Build a whole set of prebuilt controls for
+  non-web rendering which may be useful for xbin tiles to build those more
+  widgety layouts, incl interactive/buttons … allow tiles to put content
+  into their mobile screen tiles (native) … mobile should always
+  paint-from-cache instantly … native code … should be able to have a form
+  of localstorage"; the full entry, with what was rejected:
+  [mobile-kit.md](mobile-kit.md)).
+  - **Decided.** Tiles draw rich interactive cards with a `kit` group of
+    primitives. An `action` is data the app runs itself — open an inner
+    screen, the web page, copy, share, or a call to the tile's OWN API
+    with the tile's own credential — so a card the app drew from its kept
+    copy still works with no runtime; while the runtime is live, a JS
+    handler wins. A card is the widget tree under the wire feature
+    `cards`, with a box. `ready()` lets the app swap its kept copy for the
+    runtime's tree by key, so a card paints from the copy at once and
+    changes only where the data did. `xbin.native.store` is a per-tile
+    store with fixed quotas (5 MiB a tile, 50 MiB a workspace). One spec,
+    two renderers, held level by shared vectors and fixtures; the grid a
+    card's box is cut from has one definition on the web
+    (`/vendor/xb/card-grid.js`).
+  - **Rejected.** An action language with conditions or chaining; actions
+    that reach another tile or xbind (a deciding route refuses a tile's
+    credential in any case, and a test holds it); a separate card tree;
+    probing free space for the store's size; a shimmering skeleton.
+
 - **D351 — Deleting a tile: the holding area, unbinding, restore**
   (2026-12-16; the owner: "add tile disable, delete … delete - by default
   disables tile and unbinds related tiles, related data wipe is scheduled
@@ -6102,8 +6128,29 @@ here: cut from the old end, never reword.
     console's frame deleting; re-applying bindings on a restore; Disable
     as an alias of `hidden` (existing `disabled` tiles and the wire stay
     as they are).
+  - **The surfaces, as built.** A tile's managers delete it from its tile
+    menu, **Admin ▸ Delete…**, never offered for the chrome and the
+    essential tiles. The dialog is xbind's own (`/vendor/bx-tile-delete.js`),
+    so an older xbind's shell says it is not offered. It reads the preview
+    and shows, before anything can be typed, the refusal with what to do,
+    or the plan; the path is typed; the red button is never focused,
+    never answers Enter, and takes Space or a click only once it has been
+    seen. An admin may tick wipe now, typing the path twice. The deleter
+    gets a notice with Undo while the record stands. The admin console's
+    **runtime → deleted tiles** shows each record and its acts: Restore,
+    then a preselected checklist of the bindings and grants to re-apply
+    and one button; the recovery archive's sheet (an optional password
+    with Generate, shown once and never kept; the password in the POST
+    body alone; the browser's own download through a one-time link);
+    Postpone; Wipe now, a red confirmation with the path typed. The
+    components list's "switched off" filter is where a disabled tile is
+    found again. `bx tile …` does the same from a terminal, with no
+    password ever on a command line.
   - **Mine, not confirmed by the owner:** a tile's managers may delete
-    (not admins alone); the path is free at once.
+    (not admins alone); the path is free at once; Undo re-applies the
+    bindings and grants without a checklist where the console's Restore
+    asks; only the deleter gets the notice; a generated archive password
+    is 150 bits of Crockford base32.
 
 - **D354 — The agent trajectory model, its truth per source, and capture**
   (2026-12-16; the owner: "build a deep diagnostic agent context UI …
@@ -6132,6 +6179,30 @@ here: cut from the old end, never reword.
     (`web/trace/model/shapes.js`), from which the page, the typedefs and
     the Go and Swift fixture are generated; `internal/tracewire` is the Go
     seam every server meets at.
+  - **The connector's capture, as built.** Captures are sealed per
+    account through the workspace's vault — an HKDF subkey labelled
+    `agent-trace/<user>/<account stamp>`, AES-256-GCM per frame bound to
+    the session, the key derived per batch and never cached — so a sealed
+    vault stops both capture and reading at once, and a later account
+    under the same id reads nothing of an earlier one's. Files sit beside
+    the history tree (`data/agent-trace/…`) and share every one of its
+    deletion paths; a deletion is a directory operation, never a walk, and
+    the mapping from a history directory can never name the capture
+    tree's own root. Bodies are split on raw bytes into whole-message
+    recipes, never re-marshalled. Capture runs beside the relay and after
+    the call, through a sink that never blocks; the bytes the upstream and
+    the client receive are identical with it on or off. Reading needs the
+    session's own person, signed in as themselves (`ConnectorTraceAdmit`):
+    an admin's pass, view-as, a tile's, a session's or an LLM key's
+    credential, a workspace agent and a scheduled run read none. Rejected:
+    caching a person's key for the session (it would keep working while
+    the vault is sealed); a flat by-id layout (deleting one person's would
+    need a walk); a secret held only while the person is signed in (none
+    exists, and unattended sessions could not be captured). Not done:
+    sealing the existing agent-history files (a separate decision: it
+    changes existing data and what a downgrade sees). **Mine, not
+    confirmed by the owner:** on by default; 64 MiB a session; where the
+    switches live.
 
 - **D355 — The debugger kit: one shared codebase, three hosts** (2026-12-16;
   the owner: "as other agent stuff, shared codebase but eg for AgTT still
@@ -6144,6 +6215,19 @@ here: cut from the old end, never reword.
     xbind's chrome for tile agent sessions, an agent-template instance's
     own editable `debug/` page, and the sealed workspace agent's. It is
     loaded only when opened.
+  - **The entries, as built.** The agent template's debugger is its own
+    `index.html` in a debug mode (`#debug&trace=<run>`), opened with
+    `xbin.window({src: xbin.self, hash})`, with the builder's code in
+    `debug/` — not a `debug/index.html`: a directory holding an
+    `index.html` is a component of its own, whose frame token the tile's
+    API refuses. The sealed workspace agent's dock frames its page the
+    same way. For a tile agent session xbind's host reads the trace
+    routes and, where a session has none, builds the trajectory from the
+    event log with the kit's reducer, labelled "As xbind saw it over ACP";
+    a refusal is shown as one and never answered from the log. Entries are
+    gated on the kit's revision and on `debug/` being there, so none leads
+    to a refusal the UI already knew. Copy as Markdown stays a message's
+    first action.
 
 - **D356 — The analyst: a class of our own engine, and citations the host
   verifies** (2026-12-16; the owner: "ask why this agent did this thing at

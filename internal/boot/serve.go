@@ -188,6 +188,9 @@ func (st *State) serve(ctx context.Context) error {
 		// SIGKILL has kept them; with no entry, a session that was cut off is one nothing can resume (D271)
 		st.Term.FlushAgents()
 	}
+	if st.AgentTrace != nil {
+		st.AgentTrace.Shutdown(5 * time.Second) // the last calls kept, the sessions' ends noted (D354)
+	}
 	st.stopImports()   // imported tiles' checks and fetches end, before anything an install uses stops (imports.go)
 	st.stopAgentJobs() // the scheduler: no run starts once the sessions were flushed (agentjobs.go)
 	st.stopHarness()   // the coding agents' installs end too: what one left is cleaned at the next boot (harness.go)

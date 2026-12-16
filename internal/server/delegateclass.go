@@ -752,6 +752,7 @@ var delegateClasses = map[string]delegateRow{
 	"PUT /agent-levels":                        dNever(neverAgentRules),
 	"GET /agent/prefs":                         dNo(noAgentRules),
 	"PUT /agent/prefs":                         dNever(neverAgentRules),
+	"DELETE /agent/requests":                   dNever(neverAgentRules),
 	"GET /agent/signins":                       dNo(noSignins),
 	"POST /agent/signins":                      dNever(neverSignins),
 	"PUT /agent/signins/{id}":                  dNever(neverSignins),

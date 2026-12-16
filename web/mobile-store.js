@@ -15,6 +15,7 @@
  *   orgView(os, draft, me)   an org mobile screen as the editor's data.org
  *   orgPublish(os, draft, force) / orgMetaPut(os, patch) / orgDelete(os) / orgShare(screen, org) → {ok, message, body?}
  *   readDrafts(fetcher) / writeDraft(id, draft, fetcher, writer)   the mobileDrafts pref
+ *   readDeleted(fetcher)      GET /tiles/deleted's records ([] for anyone it gives none)
  *   class MobileStore         the page's: load(), subscribe(fn), and the ops the editor takes
  */
 import { DRAFTS_PREF, isMobileScreen, putMobile, dropMobile, homeScreen, mobileOf, newMobileScreen, withMeta, draftsOf, withDraftEntry, mobileCopy, withCards, cardsOf } from './mobile-screens.js';
@@ -76,10 +77,28 @@ export async function writeDraft(id, d, fetcher = fetch, writer = '') {
   } catch { /* the draft stays in this tab; the next change writes it again */ }
 }
 
+// ---- deleted tiles (D351) ----
+/**
+ * readDeleted(fetcher) → GET /tiles/deleted's records: a card whose tile is
+ * no longer a component says when it was deleted and until when it can be
+ * restored. Only a workspace admin (every record) and the people recorded
+ * as a tile's managers get any; anyone else an empty list or 403, an xbind
+ * from before it 404/405 — all of them [].
+ */
+export async function readDeleted(fetcher = fetch) {
+  try {
+    const r = await fetcher('/api/xbin/tiles/deleted', { credentials: 'same-origin' });
+    if (!r?.ok) return [];
+    const d = await r.json();
+    return Array.isArray(d?.deleted) ? d.deleted : [];
+  } catch { return []; }
+}
+
 // ---- the page's store ----
 export class MobileStore {
   constructor() {
     this.layout = null; this.components = []; this.status = {}; this.building = {}; this.org = []; this.def = null; this.who = null;
+    this.deleted = []; this._goneKey = '';
     this.drafts = {}; this.loaded = false; this.error = '';
     this._subs = new Set(); this._pending = new Map(); this._writer = `mobile-${uid()}`; this._saveTimer = 0; this._busy = () => false;
     this.onTileReload = null;
@@ -99,7 +118,21 @@ export class MobileStore {
     await Promise.all([this._who(), this._components(), this._screens(), this._layout(), this._status(), readDrafts().then((d) => { this.drafts = d; })]);
     this.loaded = true;
     this._changed();
+    this._gone();
     if (!this._off) this._follow();
+  }
+  // the deleted records, read only while a screen holds a tile that is no longer a component — again when that set
+  // changes, or (force) when a tile was deleted or restored
+  async _gone(force = false) {
+    const have = new Set(this.components.map((c) => c.path));
+    const tiles = [...this.screens, ...this.org, ...Object.values(this.drafts)].flatMap((s) => (Array.isArray(s?.tiles) ? s.tiles : []));
+    const key = [...new Set(tiles.map((t) => t?.path).filter((p) => p && !have.has(p)))].sort().join('\n');
+    if (key === this._goneKey && !force) return;
+    this._goneKey = key;
+    const list = key ? await readDeleted() : [];
+    if (key !== this._goneKey) return; // asked again since
+    this.deleted = list;
+    this._changed();
   }
   async _get(url) { try { const r = await fetch(url); return r.ok ? await r.json() : null; } catch { return null; } }
   async _who() { this.who = await this._get('/api/xbin/whoami'); }
@@ -125,7 +158,9 @@ export class MobileStore {
         if (e.data?.key === DRAFTS_PREF) readDrafts().then((d) => { this.drafts = { ...d, ...Object.fromEntries(Object.entries(this.drafts).filter(([, x]) => x.held)) }; this._changed(); });
       }
       if (e.type === 'users') Promise.all([this._who(), this._screens()]).then(() => this._changed());
-      if (e.type === 'reload' || e.type === 'grants') { this._components().then(() => this._changed()); if (e.type === 'reload' && e.component) this.onTileReload?.(e.component); }
+      // (a card is reloaded once the tiles are read again: a lifecycle change's reload never loads a frame of a tile switched off)
+      if (e.type === 'reload' || e.type === 'grants') this._components().then(() => { this._changed(); this._gone(); if (e.type === 'reload' && e.component) this.onTileReload?.(e.component); });
+      if (e.type === 'deleted-tiles') this._components().then(() => { this._changed(); this._gone(true); }); // (an admin's: a tile deleted or restored)
       if (e.type === 'status' && e.component && !e.data?.transient) {
         const d = e.data || {}, next = { ...this.status };
         if ((!d.level || d.level === 'ok') && !d.message) delete next[e.component]; else next[e.component] = { level: d.level, message: d.message || '' };
@@ -186,7 +221,7 @@ export class MobileStore {
   // ---- the editor's data and ops for one screen (personal or org) ----
   view(id) {
     const own = this.screens.find((s) => s.id === id);
-    const common = { components: this.components, status: this.status, building: this.building, recent: this.recent,
+    const common = { components: this.components, status: this.status, building: this.building, recent: this.recent, deleted: this.deleted,
       whoLabel: (u) => (!u ? 'someone' : u === this.who?.id ? 'you' : u) };
     if (own) return { data: { ...common, screen: own, kind: 'personal', adminOrgs: this.adminOrgs }, ops: this._personalOps(id) };
     const os = this.org.find((s) => s.id === id);

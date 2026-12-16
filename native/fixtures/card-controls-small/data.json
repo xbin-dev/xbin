@@ -1,0 +1,11 @@
+{
+  "about": "the home card of card-controls at one column of two, 4 rows (D350): the toggle, the stepper and a small filled button; the porch light switched off from the card",
+  "self": "apps/home",
+  "card": "2x4",
+  "routes": {
+    "GET /api/apps/home/home": {"json": {"porch": true, "mode": "eco", "dimmer": 60, "fan": 2}},
+    "PUT /api/apps/home/lights/porch": {"status": 204}
+  },
+  "interactions": [{"select": "toggle", "type": "change", "payload": {"value": false}, "target": "widget"}],
+  "expectActions": [{"kind": "call", "ok": true, "status": 204}]
+}

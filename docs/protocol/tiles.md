@@ -971,7 +971,9 @@ as before).
 
 The admin-only event `deleted-tiles` `{op: deleted | restored | wiping |
 grace | postponed | wipe-failed | wiped, id, tile}` reaches workspace
-admins' own sockets; the tile's frames get the bare `reload`, and `grants`
+admins' own sockets and the admin console's frame an admin drives (its
+Deleted tiles tab follows it; never a non-admin's console, a terminal's
+frame or view-as); the tile's frames get the bare `reload`, and `grants`
 and `users` follow the unbinding.
 
 People are told through their inbox (sender `xbin`, group
@@ -984,7 +986,18 @@ important), when a wipe waits its 24 hours after a start
 important, waiting on them; resolved once the wipe ends) and after it
 (`tile.wiped`); each person whose partition data it holds at the delete
 (`tile.deleted-mine`, link `xbin/partitions`, the row's tile the deleted
-one: the page lands on its card, where they download theirs) and after the wipe.
+one: the page lands on its card, where they download theirs) and after the
+wipe.
+
+Where people do it (the surfaces, D351): the shell's tile menu, **Admin ▸
+Delete…** (its managers; the plan from the preview before anything is
+typed, the path typed, and for a workspace admin *Wipe now instead of in 7
+days* with the path typed again), then a notice with **Undo** — a restore
+that re-applies every offered binding and grant as the person — for as
+long as the record stands; the admin console's **runtime → deleted
+tiles** (`#deleted=<id>` opens a record: the link of xbind's inbox rows
+about it); `bx tile delete | deleted | restore | wipe | postpone |
+archive` ([bx.md](/docs/bx.md) §Deleting a tile).
 
 ## Tile reports
 

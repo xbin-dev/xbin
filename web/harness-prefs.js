@@ -19,7 +19,11 @@
  * agents" — one switch, off by default — and per coding agent what its
  * sub-agents run on (your sign-in, or the workspace's models: the
  * default), with the coding agent a sub-agent starts on when none is
- * named (subagent-words.js).
+ * named (subagent-words.js). Then "Keep my agent sessions' model requests
+ * for Diagnose context" (D354, keep-requests.js): on by default; off
+ * offers, in one click, to delete what was kept (DELETE /agent/requests);
+ * disabled, with why, where the workspace keeps none (GET /llm
+ * sessions.keep).
  *
  * testApi(): rows(), subagents(), open(id), whenIdle().
  */
@@ -33,6 +37,7 @@ import { signinsApi, kindWords, dayWords, expiryWords, whyNot, nextStep } from '
 import { agentPrefs, credentialsChoice } from '/vendor/agent-prefs.js';
 import { announcePrefs } from '/vendor/harness-hidden.js';
 import { SUB, subPrefsOf, subRows } from '/vendor/subagent-words.js';
+import { KEEP, keepOn, keepPatch, wsKeep } from '/vendor/keep-requests.js';
 import '/vendor/bx-agent-jobs.js'; // every tile's scheduled jobs of yours, under the coding agents (D346)
 
 const API = '/api/xbin';
@@ -46,6 +51,8 @@ export class BxHarnessPrefs extends LitElement {
     _provs: { state: true }, _prefs: { state: true }, _sig: { state: true }, _pol: { state: true },
     _err: { state: true }, _open: { state: true }, _msg: { state: true }, _busy: { state: true },
     _sm: { state: true }, // the sign-ins' own state: {renaming, removing, adding}
+    _llm: { state: true }, // GET /llm: the workspace's sessions.keep (D354)
+    _keepAsk: { state: true }, // keeping was just switched off: offer to delete what is kept
   };
 
   static styles = [unsafeCSS(settingsCssText), unsafeCSS(liveCssText), unsafeCSS(harnessCssText), css`
@@ -61,7 +68,7 @@ export class BxHarnessPrefs extends LitElement {
     super();
     this.settings = null;
     this._provs = null; this._prefs = undefined; this._sig = null; this._pol = null;
-    this._err = ''; this._open = new Set(); this._msg = null; this._busy = ''; this._sm = {};
+    this._err = ''; this._open = new Set(); this._msg = null; this._busy = ''; this._sm = {}; this._llm = null; this._keepAsk = false;
     this.api = signinsApi();
     this._run = 0; this._writes = 0;
   }
@@ -79,7 +86,7 @@ export class BxHarnessPrefs extends LitElement {
 
   async _load() {
     const run = ++this._run, wrote = this._writes;
-    const [pv, pf, sg, pol] = await Promise.all([get('/agent/providers'), get('/agent/prefs'), get('/agent/signins'), get('/agents/policy')]);
+    const [pv, pf, sg, pol, llm] = await Promise.all([get('/agent/providers'), get('/agent/prefs'), get('/agent/signins'), get('/agents/policy'), get('/llm')]);
     if (run !== this._run) return;
     if (!pv.ok) { this._err = pv.status ? `The coding agents could not be read (${pv.status}).` : 'xbind could not be reached. Check the connection and try again.'; return; }
     this._err = '';
@@ -87,6 +94,7 @@ export class BxHarnessPrefs extends LitElement {
     if (wrote === this._writes) this._prefs = pf.ok ? pf.body : null; // null: this session keeps none (view-as, a preview); a write since answered newer
     this._sig = sg.ok ? sg.body : null;
     this._pol = pol.ok ? pol.body : null;
+    this._llm = llm.ok ? llm.body : null;
   }
 
   // one write of the preferences (a merge patch); the table shows what xbind answered, and the page's launchers follow
@@ -251,7 +259,7 @@ export class BxHarnessPrefs extends LitElement {
         ${rows.map((r) => this._row(r, withVer, span))}
       </table>` : html`<p class="bxs-note">This workspace runs no coding agent.</p>`}
       <p class="bxs-note">Hidden from you: your launchers leave it out, under Hidden by you. Starting it still works, and a session already running on it goes on.</p>
-    </div>${rows.length ? this._subagents(rows) : nothing}${this._prefs === null ? nothing : html`<div class="bxs-block" data-setting="agent-jobs"><bx-agent-jobs all></bx-agent-jobs></div>`}</div>`;
+    </div>${rows.length ? this._subagents(rows) : nothing}${this._keep()}${this._prefs === null ? nothing : html`<div class="bxs-block" data-setting="agent-jobs"><bx-agent-jobs all></bx-agent-jobs></div>`}</div>`;
   }
 
   // ---- sub-agents (D345) ----
@@ -282,9 +290,47 @@ export class BxHarnessPrefs extends LitElement {
     </div>`;
   }
 
+  // ---- keeping sessions' model requests (D354) ----
+
+  async _keepSet(on) {
+    const patch = keepPatch(this._prefs, on);
+    if (!patch) return;
+    this._keepAsk = false;
+    if (await this._put('keep', patch, 'keep') && !on) this._keepAsk = true;
+  }
+
+  async _keepDrop() {
+    this._busy = 'keep:drop'; this._msg = null;
+    try {
+      const r = await fetch(`${API}/agent/requests`, { method: 'DELETE', credentials: 'same-origin' });
+      const b = r.ok ? null : await r.json().catch(() => null);
+      this._msg = r.ok ? { id: 'keep', tone: 'ok', text: KEEP.deleted } : { id: 'keep', tone: 'bad', text: (b && b.error) || `They couldn't be deleted (${r.status}).` };
+      if (r.ok) this._keepAsk = false;
+    } catch {
+      this._msg = { id: 'keep', tone: 'bad', text: 'xbind could not be reached. Check the connection and try again.' };
+    } finally { this._busy = ''; }
+  }
+
+  _keep() {
+    if (this._prefs === null) return nothing; // (view-as: the person's own setting)
+    const ws = wsKeep(this._llm), off = ws === false, on = keepOn(this._prefs), ro = !this._prefs || !!this._busy;
+    const msg = this._msg && this._msg.id === 'keep' ? this._msg : null;
+    return html`<div class="bxs-block" data-setting="keep-requests">
+      <div class="bxs-row">
+        <div class="bxs-label"><span class="bxs-name" id="hp-keep">${KEEP.name}</span><span class="bxs-about" data-keep-about>${off ? KEEP.offWorkspace : KEEP.about}</span></div>
+        <div class="bxs-ctl"><label class="bxs-switch"><input type="checkbox" role="switch" data-keep aria-labelledby="hp-keep" .checked=${on && !off} ?disabled=${ro || off}
+          @change=${(e) => this._keepSet(e.target.checked)}><span class="bxs-track"></span></label></div></div>
+      ${this._keepAsk && !on ? html`<div class="why info" role="status" data-keep-ask><bx-icon name="info"></bx-icon><span>${KEEP.offSaid} ${KEEP.ask}</span>
+        <button class="primary" data-keep-delete autofocus ?disabled=${!!this._busy} @click=${() => this._keepDrop()}>${KEEP.deleteWord}</button>
+        <button class="quiet" data-keep-leave ?disabled=${!!this._busy} @click=${() => { this._keepAsk = false; }}>${KEEP.leaveWord}</button></div>` : nothing}
+      ${msg ? html`<div class="why ${msg.tone}" role="status"><bx-icon name=${ICON[msg.tone] || 'info'}></bx-icon><span>${msg.text}</span></div>` : nothing}
+    </div>`;
+  }
+
   testApi() {
     const s = this;
     return {
+      get keep() { return { on: keepOn(s._prefs), workspace: wsKeep(s._llm), asking: s._keepAsk }; },
       subagents: () => (s._provs ? subRows({ rows: personRows({ providers: s._provs, prefs: s._prefs, policy: s._pol }), prefs: s._prefs, signins: s._sig }) : []),
       get sub() { return subPrefsOf(s._prefs); },
       rows: () => (s._provs ? personRows({ providers: s._provs, prefs: s._prefs, policy: s._pol }).map((r) => ({ id: r.id, hidden: r.hidden, isDefault: r.isDefault, off: r.off, version: r.version,

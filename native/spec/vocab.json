@@ -207,7 +207,9 @@
  },
  "features": [
   "chart.area",
-  "markdown.tables"
+  "markdown.tables",
+  "chart.donut",
+  "chart.stackedBar"
  ],
  "prims": {
   "fragment": {
@@ -492,7 +494,7 @@
    }
   },
   "row": {
-   "rev": 1,
+   "rev": 2,
    "group": "structure",
    "doc": "a list row; optional swipe/context actions and content",
    "props": {
@@ -533,10 +535,102 @@
     },
     "disabled": {
      "type": "bool"
+    },
+    "action": {
+     "type": "object",
+     "shape": {
+      "open": {
+       "type": "string",
+       "doc": "an inner screen of the tile: its route (the view's location.hash without #)"
+      },
+      "web": {
+       "type": "string",
+       "doc": "the tile's web page at this path of the tile (`reports/q3.html`, `#billing`; \"\" its page)"
+      },
+      "copy": {
+       "type": "string",
+       "doc": "this text to the clipboard"
+      },
+      "share": {
+       "type": "object",
+       "shape": {
+        "text": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        },
+        "file": {
+         "type": "string"
+        }
+       },
+       "doc": "the share sheet; `file` a path of the tile, downloaded with its credential"
+      },
+      "call": {
+       "type": "object",
+       "shape": {
+        "method": {
+         "type": "string",
+         "enum": [
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE"
+         ],
+         "doc": "the HTTP method (default POST)"
+        },
+        "path": {
+         "type": "string",
+         "doc": "the tile's OWN API only: relative to /api/<self>/ (`count`, `/count`) or /api/<self>/… itself — never another tile's, never xbind's; anything else is refused"
+        },
+        "body": {
+         "type": "json",
+         "doc": "sent as JSON; a control's call carries its new value as the body's `value`"
+        },
+        "confirm": {
+         "type": "object",
+         "shape": {
+          "title": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "label": {
+           "type": "string"
+          },
+          "destructive": {
+           "type": "bool"
+          }
+         },
+         "doc": "the app asks first"
+        },
+        "then": {
+         "type": "string",
+         "enum": [
+          "refresh"
+         ],
+         "doc": "`refresh`: after a 2xx the card refreshes (a live runtime hears `on('refresh')`)"
+        }
+       },
+       "doc": "a request the app sends with the tile's own credential"
+      }
+     },
+     "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call",
+     "since": 2
     }
    },
    "events": {
-    "tap": {}
+    "tap": {},
+    "done": {
+     "payload": {
+      "status": "number",
+      "ok": "bool",
+      "body": "json"
+     },
+     "doc": "a `call` action came back (a live runtime only)",
+     "since": 2
+    }
    },
    "children": {
     "any": true
@@ -968,11 +1062,16 @@
       "line",
       "bar",
       "area",
-      "spark"
+      "spark",
+      "donut",
+      "stackedBar"
      ],
      "features": {
-      "area": "chart.area"
-     }
+      "area": "chart.area",
+      "donut": "chart.donut",
+      "stackedBar": "chart.stackedBar"
+     },
+     "doc": "`donut`: the first series' points are its slices, `[label, value]`; `stackedBar`: a bar per x (category), one segment per series"
     },
     "series": {
      "type": "array",
@@ -1066,7 +1165,7 @@
    }
   },
   "button": {
-   "rev": 2,
+   "rev": 3,
    "group": "control",
    "text": "label",
    "props": {
@@ -1121,17 +1220,129 @@
      ],
      "doc": "`markdown`: `copy` is a message's Markdown source, put on the pasteboard as it is, as plain text only, so a paste anywhere is the markdown (a message's Copy as Markdown; the app also draws a message's one copy action as a button by it, \"Copied\" after a tap); until 2026-12-16 it was put as rich text (HTML) beside its plain text; `text` (the default): as it is",
      "since": 2
+    },
+    "style": {
+     "type": "string",
+     "enum": [
+      "filled",
+      "tinted",
+      "bordered",
+      "plain"
+     ],
+     "doc": "the button's look, whatever its place: `filled` the role's colour, `tinted` its tint, `bordered` a line round it, `plain` its words alone; absent: as its place draws it (rev 2)",
+     "since": 3
+    },
+    "size": {
+     "type": "string",
+     "enum": [
+      "s",
+      "m"
+     ],
+     "doc": "`s` a compact button (a card's row of small actions); `m` (the default) the regular size",
+     "since": 3
+    },
+    "action": {
+     "type": "object",
+     "shape": {
+      "open": {
+       "type": "string",
+       "doc": "an inner screen of the tile: its route (the view's location.hash without #)"
+      },
+      "web": {
+       "type": "string",
+       "doc": "the tile's web page at this path of the tile (`reports/q3.html`, `#billing`; \"\" its page)"
+      },
+      "copy": {
+       "type": "string",
+       "doc": "this text to the clipboard"
+      },
+      "share": {
+       "type": "object",
+       "shape": {
+        "text": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        },
+        "file": {
+         "type": "string"
+        }
+       },
+       "doc": "the share sheet; `file` a path of the tile, downloaded with its credential"
+      },
+      "call": {
+       "type": "object",
+       "shape": {
+        "method": {
+         "type": "string",
+         "enum": [
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE"
+         ],
+         "doc": "the HTTP method (default POST)"
+        },
+        "path": {
+         "type": "string",
+         "doc": "the tile's OWN API only: relative to /api/<self>/ (`count`, `/count`) or /api/<self>/… itself — never another tile's, never xbind's; anything else is refused"
+        },
+        "body": {
+         "type": "json",
+         "doc": "sent as JSON; a control's call carries its new value as the body's `value`"
+        },
+        "confirm": {
+         "type": "object",
+         "shape": {
+          "title": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "label": {
+           "type": "string"
+          },
+          "destructive": {
+           "type": "bool"
+          }
+         },
+         "doc": "the app asks first"
+        },
+        "then": {
+         "type": "string",
+         "enum": [
+          "refresh"
+         ],
+         "doc": "`refresh`: after a 2xx the card refreshes (a live runtime hears `on('refresh')`)"
+        }
+       },
+       "doc": "a request the app sends with the tile's own credential"
+      }
+     },
+     "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call",
+     "since": 3
     }
    },
    "events": {
-    "tap": {}
+    "tap": {},
+    "done": {
+     "payload": {
+      "status": "number",
+      "ok": "bool",
+      "body": "json"
+     },
+     "doc": "a `call` action came back (a live runtime only)",
+     "since": 3
+    }
    },
    "children": {
     "none": true
    }
   },
   "toggle": {
-   "rev": 1,
+   "rev": 2,
    "group": "control",
    "props": {
     "label": {
@@ -1142,6 +1353,62 @@
     },
     "disabled": {
      "type": "bool"
+    },
+    "action": {
+     "type": "object",
+     "shape": {
+      "call": {
+       "type": "object",
+       "shape": {
+        "method": {
+         "type": "string",
+         "enum": [
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE"
+         ],
+         "doc": "the HTTP method (default POST)"
+        },
+        "path": {
+         "type": "string",
+         "doc": "the tile's OWN API only: relative to /api/<self>/ (`count`, `/count`) or /api/<self>/… itself — never another tile's, never xbind's; anything else is refused"
+        },
+        "body": {
+         "type": "json",
+         "doc": "sent as JSON; a control's call carries its new value as the body's `value`"
+        },
+        "confirm": {
+         "type": "object",
+         "shape": {
+          "title": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "label": {
+           "type": "string"
+          },
+          "destructive": {
+           "type": "bool"
+          }
+         },
+         "doc": "the app asks first"
+        },
+        "then": {
+         "type": "string",
+         "enum": [
+          "refresh"
+         ],
+         "doc": "`refresh`: after a 2xx the card refreshes (a live runtime hears `on('refresh')`)"
+        }
+       },
+       "doc": "a request the app sends with the tile's own credential"
+      }
+     },
+     "doc": "what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`",
+     "since": 2
     }
    },
    "events": {
@@ -1152,6 +1419,15 @@
      "reports": {
       "prop": "value"
      }
+    },
+    "done": {
+     "payload": {
+      "status": "number",
+      "ok": "bool",
+      "body": "json"
+     },
+     "doc": "a `call` action came back (a live runtime only)",
+     "since": 2
     }
    },
    "children": {
@@ -1231,7 +1507,7 @@
    }
   },
   "picker": {
-   "rev": 1,
+   "rev": 2,
    "group": "control",
    "props": {
     "label": {
@@ -1273,6 +1549,62 @@
       "segmented",
       "inline"
      ]
+    },
+    "action": {
+     "type": "object",
+     "shape": {
+      "call": {
+       "type": "object",
+       "shape": {
+        "method": {
+         "type": "string",
+         "enum": [
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE"
+         ],
+         "doc": "the HTTP method (default POST)"
+        },
+        "path": {
+         "type": "string",
+         "doc": "the tile's OWN API only: relative to /api/<self>/ (`count`, `/count`) or /api/<self>/… itself — never another tile's, never xbind's; anything else is refused"
+        },
+        "body": {
+         "type": "json",
+         "doc": "sent as JSON; a control's call carries its new value as the body's `value`"
+        },
+        "confirm": {
+         "type": "object",
+         "shape": {
+          "title": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "label": {
+           "type": "string"
+          },
+          "destructive": {
+           "type": "bool"
+          }
+         },
+         "doc": "the app asks first"
+        },
+        "then": {
+         "type": "string",
+         "enum": [
+          "refresh"
+         ],
+         "doc": "`refresh`: after a 2xx the card refreshes (a live runtime hears `on('refresh')`)"
+        }
+       },
+       "doc": "a request the app sends with the tile's own credential"
+      }
+     },
+     "doc": "what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`",
+     "since": 2
     }
    },
    "events": {
@@ -1283,6 +1615,15 @@
      "reports": {
       "prop": "value"
      }
+    },
+    "done": {
+     "payload": {
+      "status": "number",
+      "ok": "bool",
+      "body": "json"
+     },
+     "doc": "a `call` action came back (a live runtime only)",
+     "since": 2
     }
    },
    "children": {
@@ -2215,6 +2556,655 @@
     "none": true
    }
   },
+  "grid": {
+   "rev": 1,
+   "group": "kit",
+   "doc": "children in equal columns, row by row (stats side by side, a card's tiles)",
+   "props": {
+    "columns": {
+     "type": "number",
+     "doc": "1 to 6 (default 2)"
+    },
+    "gap": {
+     "type": "string",
+     "token": "gap",
+     "doc": "between cells, across and down (default s)"
+    }
+   },
+   "events": {},
+   "children": {
+    "any": true
+   }
+  },
+  "group": {
+   "rev": 1,
+   "group": "kit",
+   "doc": "an inset panel: a quiet surface around related content inside a card or a screen",
+   "props": {
+    "title": {
+     "type": "string",
+     "doc": "a small heading inside the panel"
+    },
+    "tone": {
+     "type": "string",
+     "token": "tone",
+     "doc": "a tinted panel (its tone's tint, a rule down the leading edge)"
+    }
+   },
+   "events": {},
+   "children": {
+    "any": true
+   }
+  },
+  "stat": {
+   "rev": 1,
+   "group": "kit",
+   "doc": "a number that matters: its label, the value large with a unit, how it moved, a sparkline",
+   "props": {
+    "label": {
+     "type": "string"
+    },
+    "value": {
+     "type": "string"
+    },
+    "unit": {
+     "type": "string"
+    },
+    "delta": {
+     "type": "string",
+     "doc": "how it moved, as the tile words it (\"+12%\", \"−3\")"
+    },
+    "deltaTone": {
+     "type": "string",
+     "token": "tone",
+     "doc": "the delta's colour (a rise is not always good: the tile says)"
+    },
+    "trend": {
+     "type": "string",
+     "enum": [
+      "up",
+      "down",
+      "flat"
+     ],
+     "doc": "an arrow by the delta"
+    },
+    "spark": {
+     "type": "array",
+     "of": {
+      "type": "number"
+     },
+     "doc": "a few recent values: a sparkline under the value"
+    },
+    "action": {
+     "type": "object",
+     "shape": {
+      "open": {
+       "type": "string",
+       "doc": "an inner screen of the tile: its route (the view's location.hash without #)"
+      },
+      "web": {
+       "type": "string",
+       "doc": "the tile's web page at this path of the tile (`reports/q3.html`, `#billing`; \"\" its page)"
+      },
+      "copy": {
+       "type": "string",
+       "doc": "this text to the clipboard"
+      },
+      "share": {
+       "type": "object",
+       "shape": {
+        "text": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        },
+        "file": {
+         "type": "string"
+        }
+       },
+       "doc": "the share sheet; `file` a path of the tile, downloaded with its credential"
+      },
+      "call": {
+       "type": "object",
+       "shape": {
+        "method": {
+         "type": "string",
+         "enum": [
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE"
+         ],
+         "doc": "the HTTP method (default POST)"
+        },
+        "path": {
+         "type": "string",
+         "doc": "the tile's OWN API only: relative to /api/<self>/ (`count`, `/count`) or /api/<self>/… itself — never another tile's, never xbind's; anything else is refused"
+        },
+        "body": {
+         "type": "json",
+         "doc": "sent as JSON; a control's call carries its new value as the body's `value`"
+        },
+        "confirm": {
+         "type": "object",
+         "shape": {
+          "title": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "label": {
+           "type": "string"
+          },
+          "destructive": {
+           "type": "bool"
+          }
+         },
+         "doc": "the app asks first"
+        },
+        "then": {
+         "type": "string",
+         "enum": [
+          "refresh"
+         ],
+         "doc": "`refresh`: after a 2xx the card refreshes (a live runtime hears `on('refresh')`)"
+        }
+       },
+       "doc": "a request the app sends with the tile's own credential"
+      }
+     },
+     "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call"
+    }
+   },
+   "events": {
+    "tap": {},
+    "done": {
+     "payload": {
+      "status": "number",
+      "ok": "bool",
+      "body": "json"
+     },
+     "doc": "a `call` action came back (a live runtime only)"
+    }
+   },
+   "children": {
+    "none": true
+   }
+  },
+  "kv": {
+   "rev": 1,
+   "group": "kit",
+   "doc": "label/value lines, aligned: a card's facts",
+   "props": {
+    "rows": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "label": {
+        "type": "string"
+       },
+       "value": {
+        "type": "string"
+       },
+       "mono": {
+        "type": "bool"
+       },
+       "tone": {
+        "type": "string",
+        "token": "tone"
+       },
+       "action": {
+        "type": "object",
+        "shape": {
+         "open": {
+          "type": "string",
+          "doc": "an inner screen of the tile: its route (the view's location.hash without #)"
+         },
+         "web": {
+          "type": "string",
+          "doc": "the tile's web page at this path of the tile (`reports/q3.html`, `#billing`; \"\" its page)"
+         },
+         "copy": {
+          "type": "string",
+          "doc": "this text to the clipboard"
+         },
+         "share": {
+          "type": "object",
+          "shape": {
+           "text": {
+            "type": "string"
+           },
+           "url": {
+            "type": "string"
+           },
+           "file": {
+            "type": "string"
+           }
+          },
+          "doc": "the share sheet; `file` a path of the tile, downloaded with its credential"
+         },
+         "call": {
+          "type": "object",
+          "shape": {
+           "method": {
+            "type": "string",
+            "enum": [
+             "POST",
+             "PUT",
+             "PATCH",
+             "DELETE"
+            ],
+            "doc": "the HTTP method (default POST)"
+           },
+           "path": {
+            "type": "string",
+            "doc": "the tile's OWN API only: relative to /api/<self>/ (`count`, `/count`) or /api/<self>/… itself — never another tile's, never xbind's; anything else is refused"
+           },
+           "body": {
+            "type": "json",
+            "doc": "sent as JSON; a control's call carries its new value as the body's `value`"
+           },
+           "confirm": {
+            "type": "object",
+            "shape": {
+             "title": {
+              "type": "string"
+             },
+             "message": {
+              "type": "string"
+             },
+             "label": {
+              "type": "string"
+             },
+             "destructive": {
+              "type": "bool"
+             }
+            },
+            "doc": "the app asks first"
+           },
+           "then": {
+            "type": "string",
+            "enum": [
+             "refresh"
+            ],
+            "doc": "`refresh`: after a 2xx the card refreshes (a live runtime hears `on('refresh')`)"
+           }
+          },
+          "doc": "a request the app sends with the tile's own credential"
+         }
+        },
+        "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call"
+       }
+      }
+     }
+    }
+   },
+   "events": {
+    "tap": {
+     "payload": {
+      "index": "number"
+     }
+    },
+    "done": {
+     "payload": {
+      "index": "number",
+      "status": "number",
+      "ok": "bool",
+      "body": "json"
+     }
+    }
+   },
+   "children": {
+    "none": true
+   }
+  },
+  "meter": {
+   "rev": 1,
+   "group": "kit",
+   "doc": "how full: a bar or a ring with its label and figure",
+   "props": {
+    "value": {
+     "type": "number"
+    },
+    "max": {
+     "type": "number",
+     "doc": "default 1"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "bar",
+      "ring"
+     ],
+     "doc": "default bar"
+    },
+    "label": {
+     "type": "string"
+    },
+    "detail": {
+     "type": "string",
+     "doc": "the figure beside it (default: the percentage)"
+    },
+    "tone": {
+     "type": "string",
+     "token": "tone",
+     "doc": "the fill (default accent)"
+    }
+   },
+   "events": {},
+   "children": {
+    "none": true
+   }
+  },
+  "time": {
+   "rev": 1,
+   "group": "kit",
+   "doc": "a moment, formatted by the app in the reader's locale and kept current by it (\"3 min ago\" ticks without a render)",
+   "props": {
+    "at": {
+     "type": [
+      "number",
+      "string"
+     ],
+     "doc": "ms since the epoch, or an ISO 8601 time"
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "relative",
+      "time",
+      "date",
+      "datetime"
+     ],
+     "doc": "default relative"
+    },
+    "style": {
+     "type": "string",
+     "token": "type"
+    },
+    "tone": {
+     "type": "string",
+     "token": "tone"
+    }
+   },
+   "events": {},
+   "children": {
+    "none": true
+   }
+  },
+  "avatar": {
+   "rev": 1,
+   "group": "kit",
+   "doc": "a person or a thing: its picture, else its initials on its tint",
+   "props": {
+    "name": {
+     "type": "string",
+     "doc": "whose: its initials, and what VoiceOver reads"
+    },
+    "src": {
+     "type": "string",
+     "doc": "a picture of the tile's own, as an image's src"
+    },
+    "size": {
+     "type": "string",
+     "enum": [
+      "s",
+      "m",
+      "l"
+     ],
+     "doc": "24, 32 (the default) or 44 pt"
+    },
+    "tone": {
+     "type": "string",
+     "token": "tone"
+    }
+   },
+   "events": {},
+   "children": {
+    "none": true
+   }
+  },
+  "stepper": {
+   "rev": 1,
+   "group": "kit",
+   "doc": "a number set with − and + (a quantity, a limit)",
+   "props": {
+    "label": {
+     "type": "string"
+    },
+    "value": {
+     "type": "number"
+    },
+    "min": {
+     "type": "number"
+    },
+    "max": {
+     "type": "number"
+    },
+    "step": {
+     "type": "number",
+     "doc": "default 1"
+    },
+    "unit": {
+     "type": "string",
+     "doc": "after the value (\"°C\", \"GB\")"
+    },
+    "disabled": {
+     "type": "bool"
+    },
+    "action": {
+     "type": "object",
+     "shape": {
+      "call": {
+       "type": "object",
+       "shape": {
+        "method": {
+         "type": "string",
+         "enum": [
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE"
+         ],
+         "doc": "the HTTP method (default POST)"
+        },
+        "path": {
+         "type": "string",
+         "doc": "the tile's OWN API only: relative to /api/<self>/ (`count`, `/count`) or /api/<self>/… itself — never another tile's, never xbind's; anything else is refused"
+        },
+        "body": {
+         "type": "json",
+         "doc": "sent as JSON; a control's call carries its new value as the body's `value`"
+        },
+        "confirm": {
+         "type": "object",
+         "shape": {
+          "title": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "label": {
+           "type": "string"
+          },
+          "destructive": {
+           "type": "bool"
+          }
+         },
+         "doc": "the app asks first"
+        },
+        "then": {
+         "type": "string",
+         "enum": [
+          "refresh"
+         ],
+         "doc": "`refresh`: after a 2xx the card refreshes (a live runtime hears `on('refresh')`)"
+        }
+       },
+       "doc": "a request the app sends with the tile's own credential"
+      }
+     },
+     "doc": "what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`"
+    }
+   },
+   "events": {
+    "change": {
+     "payload": {
+      "value": "number"
+     },
+     "reports": {
+      "prop": "value"
+     }
+    },
+    "done": {
+     "payload": {
+      "status": "number",
+      "ok": "bool",
+      "body": "json"
+     },
+     "doc": "a `call` action came back (a live runtime only)"
+    }
+   },
+   "children": {
+    "none": true
+   }
+  },
+  "slider": {
+   "rev": 1,
+   "group": "kit",
+   "doc": "a number in a range, dragged; the change is reported when the finger lifts",
+   "props": {
+    "label": {
+     "type": "string"
+    },
+    "value": {
+     "type": "number"
+    },
+    "min": {
+     "type": "number",
+     "doc": "default 0"
+    },
+    "max": {
+     "type": "number",
+     "doc": "default 1"
+    },
+    "step": {
+     "type": "number",
+     "doc": "absent: any value"
+    },
+    "unit": {
+     "type": "string"
+    },
+    "disabled": {
+     "type": "bool"
+    },
+    "action": {
+     "type": "object",
+     "shape": {
+      "call": {
+       "type": "object",
+       "shape": {
+        "method": {
+         "type": "string",
+         "enum": [
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE"
+         ],
+         "doc": "the HTTP method (default POST)"
+        },
+        "path": {
+         "type": "string",
+         "doc": "the tile's OWN API only: relative to /api/<self>/ (`count`, `/count`) or /api/<self>/… itself — never another tile's, never xbind's; anything else is refused"
+        },
+        "body": {
+         "type": "json",
+         "doc": "sent as JSON; a control's call carries its new value as the body's `value`"
+        },
+        "confirm": {
+         "type": "object",
+         "shape": {
+          "title": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "label": {
+           "type": "string"
+          },
+          "destructive": {
+           "type": "bool"
+          }
+         },
+         "doc": "the app asks first"
+        },
+        "then": {
+         "type": "string",
+         "enum": [
+          "refresh"
+         ],
+         "doc": "`refresh`: after a 2xx the card refreshes (a live runtime hears `on('refresh')`)"
+        }
+       },
+       "doc": "a request the app sends with the tile's own credential"
+      }
+     },
+     "doc": "what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`"
+    }
+   },
+   "events": {
+    "change": {
+     "payload": {
+      "value": "number"
+     },
+     "reports": {
+      "prop": "value"
+     }
+    },
+    "done": {
+     "payload": {
+      "status": "number",
+      "ok": "bool",
+      "body": "json"
+     },
+     "doc": "a `call` action came back (a live runtime only)"
+    }
+   },
+   "children": {
+    "none": true
+   }
+  },
+  "skeleton": {
+   "rev": 1,
+   "group": "kit",
+   "doc": "the grey shape of content still loading — never a spinner (the house loading look, D313)",
+   "props": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "text",
+      "row",
+      "stat",
+      "chart"
+     ],
+     "doc": "default text"
+    },
+    "lines": {
+     "type": "number",
+     "doc": "text: how many lines (default 3)"
+    }
+   },
+   "events": {},
+   "children": {
+    "none": true
+   }
+  },
   "terminal": {
    "rev": 1,
    "group": "escape",
@@ -2288,5 +3278,46 @@
    "button",
    "row"
   ]
+ },
+ "card": {
+  "feature": "cards",
+  "prims": [
+   "stack",
+   "text",
+   "icon",
+   "badge",
+   "chart",
+   "progress",
+   "button",
+   "row",
+   "grid",
+   "group",
+   "stat",
+   "kv",
+   "meter",
+   "time",
+   "avatar",
+   "stepper",
+   "slider",
+   "skeleton",
+   "toggle",
+   "picker",
+   "field",
+   "menu",
+   "divider",
+   "spacer",
+   "notice",
+   "image",
+   "empty",
+   "markdown"
+  ],
+  "rows": {
+   "min": 1,
+   "max": 8
+  },
+  "span": {
+   "min": 1,
+   "max": 12
+  }
  }
 }

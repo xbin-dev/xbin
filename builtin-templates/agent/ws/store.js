@@ -307,7 +307,8 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     const running = !!(v && busy(v.run.status));
     if (S.awaitTurn && (running || answered(S.awaitTurn.users))) S.awaitTurn = false; // (the run says it from here)
     const queued = v ? session.queued().length > 0 : false; // (a message queued for when the turn ends starts the next one)
-    return { ids: waits().map((w) => w.id), busy: running || queued || S.sending || !!S.awaitTurn, draft: !!String(S.drafts.get(S.sel) || '').trim() };
+    return { ids: waits().map((w) => w.id), busy: running || queued || S.sending || !!S.awaitTurn, draft: !!String(S.drafts.get(S.sel) || '').trim(),
+      run: v && v.run ? Number(v.run.id) || null : null }; // the conversation on screen: the chrome's Diagnose context opens on it (D355)
   }
   // the agent answered after the person's newest message: the transcript holds more of their messages than `users`, and the
   // last line is not theirs

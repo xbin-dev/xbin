@@ -93,6 +93,7 @@ func (st *State) setupLLM(srv *server.Server) error {
 		st.Term.Credentials = st.agentCredentials
 		st.Term.LLMDoor = st.llmSock // a session with no network reaches the connector through it alone
 	}
+	st.setupAgentTrace(svc) // sessions' model requests kept, sealed, for their people (agenttrace.go, D354)
 	// the agents policy's two questions of the connector (D229): can this
 	// harness run on it, and what is this model (its upstream, private?)
 	brk.AgentConnector, brk.AgentModels = llmSessions{svc}.agentConnector, llmSessions{svc}.agentModel

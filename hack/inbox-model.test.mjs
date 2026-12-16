@@ -261,3 +261,64 @@ test('ago: a short age, then the date', () => {
   assert.match(ago(now - 400 * 86400, now), /2025$/);
   assert.equal(ago(0, now), '');
 });
+
+// ---- a row whose tile is switched off or no longer in the workspace (D351) ----
+import { reachOf, tileReach, reachWords, goneOf } from '../web/inbox-model.js';
+import { dateWords } from '../web/tile-delete-words.js';
+import { parseRoute } from '../workspace-template/shell/route.js';
+
+test('xbind\'s row about a deleted tile opens the admin console at its Deleted tiles row: a fragment with "="', () => {
+  const id = 'd20261216T101500Z-0a1b2c3d';
+  const r = cleanRow(row({ sender: 'xbin', source: 'xbin', tile: 'apps/gone', group: { key: `xbin/deleted/${id}`, title: 'apps/gone' }, link: `c/tiles/admin/#deleted=${id}` }));
+  const t = targetOf(r);
+  assert.deepEqual(t, { kind: 'tile', tile: 'tiles/admin', at: `deleted=${id}`, href: `/?tile=tiles/admin&at=deleted%3D${id}` }, 'the link\'s tile, not the row\'s (the deleted one)');
+  assert.deepEqual(parseRoute(t.href.slice(1)), { screen: '', tile: 'tiles/admin', at: `deleted=${id}` }, 'the shell\'s link grammar reads it back whole');
+  // the admin console is there: no mark, and opening it lands as any tile link does
+  const ts = (p) => (p === 'apps/gone' ? { state: 'gone' } : null);
+  assert.equal(reachOf(r, ts), null);
+});
+
+test('a row\'s tile switched off or gone: the tile its link leads to, the mark, and what opening it says', () => {
+  const states = { 'apps/off': { state: 'disabled' }, 'apps/hid': { state: 'hidden' }, 'apps/gone': { state: 'gone' },
+    'apps/del': { state: 'gone', at: '2026-12-14T09:00:00Z', wipesAt: '2026-12-21T09:00:00Z' }, 'apps/on': null };
+  const ts = (p) => states[p] ?? null;
+  const at = (link, tile, extra = {}) => reachOf(cleanRow(row({ link, tile, source: tile, ...extra })), ts);
+  assert.equal(at('c/apps/on/#x', 'apps/on'), null, 'a listed tile: nothing');
+  assert.deepEqual(at('c/apps/off/#lead/4', 'apps/off'), { tile: 'apps/off', state: 'disabled', at: '', wipesAt: '', wiping: false, opens: true });
+  assert.equal(at('c/apps/hid/', 'apps/hid').state, 'hidden');
+  assert.deepEqual(at('c/apps/del/#a=1', 'apps/del'), { tile: 'apps/del', state: 'gone', at: '2026-12-14T09:00:00Z', wipesAt: '2026-12-21T09:00:00Z', wiping: false, opens: true });
+  assert.equal(at('agent/s_9', 'apps/gone', { sender: 'xbin', source: 'xbin' }).tile, 'apps/gone', 'a session on a gone tile (xbind\'s row)');
+  assert.equal(at('agent-jobs/0a1b2c3d4e5f6071', 'apps/off', { sender: 'xbin', source: 'xbin' }).state, 'disabled', 'a job of a switched-off tile');
+  assert.deepEqual(at('xbin/partitions', 'apps/gone', { sender: 'xbin', source: 'xbin' }), { tile: 'apps/gone', state: 'gone', at: '', wipesAt: '', wiping: false, opens: false },
+    'a notice about a deleted tile\'s partitions: marked, but it opens xbind\'s page, which says what it says');
+  assert.equal(at('xbin/agent#needs', '', { sender: 'wsagent', source: 'wsagent' }), null, 'nothing of a tile');
+  assert.equal(reachOf(cleanRow(row({ link: 'c/apps/gone/', tile: 'apps/gone' })), null), null, 'no host state (an older shell): nothing is said');
+  assert.equal(reachOf(cleanRow(row({ link: 'c/apps/gone/', tile: 'apps/gone' })), () => { throw new Error('x'); }), null, 'a host that throws: nothing');
+  assert.equal(tileReach('apps/on', ts), null);
+  assert.equal(tileReach('', ts), null);
+  assert.equal(tileReach('apps/x', () => ({ state: 'enabled' })), null, 'only the three states count');
+
+  // the dates as every surface of a delete says them (tile-delete-words.js dateWords: "Mon 14 Dec 2026")
+  assert.deepEqual(reachWords(at('c/apps/del/', 'apps/del')), { mark: 'deleted', line: `apps/del was deleted on ${dateWords('2026-12-14T09:00:00Z')}; it can be restored until ${dateWords('2026-12-21T09:00:00Z')}.` });
+  assert.match(reachWords(at('c/apps/del/', 'apps/del')).line, /^apps\/del was deleted on \w{3} 1[34] Dec 2026; it can be restored until \w{3} 2[01] Dec 2026\.$/);
+  assert.deepEqual(reachWords(at('c/apps/gone/', 'apps/gone')), { mark: 'no longer here', line: 'apps/gone is no longer in this workspace, or isn\'t shared with you.' });
+  assert.deepEqual(reachWords(at('c/apps/off/', 'apps/off')),
+    { mark: 'switched off', line: 'apps/off is switched off (disabled): an admin enables it again in the admin console. Its terminals and agent sessions keep working.' });
+  assert.equal(reachWords({ tile: 'apps/del', state: 'gone', at: '2026-12-14T09:00:00Z', wipesAt: '2026-12-21T09:00:00Z', wiping: true }).line,
+    `apps/del was deleted on ${dateWords('2026-12-14T09:00:00Z')}.`, 'a wipe running: no restore offered');
+  assert.deepEqual(reachWords(null), { mark: '', line: '' });
+  // a host's record → its answer: the commit's time, the wipe's own once it has one
+  assert.deepEqual(goneOf(null), { state: 'gone' });
+  assert.deepEqual(goneOf({ at: 'a', committed: 'c', wipesAt: 'w', wipe: { at: 'w2', state: 'wiping' } }), { state: 'gone', at: 'c', wipesAt: 'w2', wiping: true });
+  assert.deepEqual(goneOf({ at: 'a', wipesAt: 'w' }), { state: 'gone', at: 'a', wipesAt: 'w', wiping: false });
+});
+
+test('a deleted tile\'s rows stay listed, grouped under it, titled by its path, and filtered as any other', () => {
+  const rows = [row({ source: 'apps/gone', tile: 'apps/gone', link: 'c/apps/gone/#x', group: { key: 'k', title: 'Lead 4' } }), row({ source: 'apps/gone', tile: 'apps/gone', state: 'read' })].map(cleanRow);
+  const ib = new Inbox();
+  ib.applyList({ items: rows, counts: countsOf(rows), seq: 99 });
+  assert.equal(ib.live().length, 2, 'nothing drops a row whose tile is gone');
+  const g = groupRows(ib.live(), { titleOf: () => '' });
+  assert.deepEqual(g.sources.map((s) => [s.source, s.title, s.tile]), [['apps/gone', 'gone', 'apps/gone']], 'no title known: its last part (the heading shows the path beside it)');
+  assert.equal(filterRows(ib.live(), { filter: 'unread' }).length, 1);
+});

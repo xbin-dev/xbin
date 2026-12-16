@@ -30,12 +30,13 @@ import XbinCore
 
     @Test func everyPrimitiveIsDispatched() throws {
         let src = try source("XbinTreeView.swift")
-        let groups = ["structure", "content", "controls", "chat"].map { literals(src, set: $0) }
+        let groups = ["structure", "content", "controls", "chat", "kit"].map { literals(src, set: $0) }
         let all = groups.reduce(Set<String>()) { $0.union($1) }
         #expect(all == Set(XbinVocabulary.primitives.keys), "missing \(Set(XbinVocabulary.primitives.keys).subtracting(all).sorted()), extra \(all.subtracting(XbinVocabulary.primitives.keys).sorted())")
         #expect(groups.map(\.count).reduce(0, +) == all.count, "a primitive is in two groups")
         // Each group's switch names every member but its default branch.
-        for (group, view) in [(groups[0], "StructureNode"), (groups[1], "ContentNode"), (groups[2], "ControlNode"), (groups[3], "ChatNode")] {
+        for (group, view) in [(groups[0], "StructureNode"), (groups[1], "ContentNode"), (groups[2], "ControlNode"), (groups[3], "ChatNode"),
+                              (groups[4], "KitNode")] {
             guard let start = src.range(of: "private struct \(view): View {"),
                   let end = src.range(of: "\n}\n", range: start.upperBound..<src.endIndex) else {
                 Issue.record("\(view) not found")

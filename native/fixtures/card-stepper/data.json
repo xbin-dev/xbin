@@ -1,0 +1,17 @@
+{
+  "about": "a thermostat's 2×2 card (D350): painted from the kept copy in the per-tile store, revalidated (a 304), ready(); the stepper's change is a declarative call the app sends to the tile's own API, then a refresh brings the new target",
+  "self": "apps/heat",
+  "card": "2x2",
+  "store": {"api:/target": {"etag": "\"t1\"", "body": {"target": 21.5}}},
+  "routes": {
+    "GET /api/apps/heat/target": [
+      {"status": 304, "headers": {"ETag": "\"t1\""}},
+      {"json": {"target": 22}, "headers": {"ETag": "\"t2\""}}
+    ],
+    "PUT /api/apps/heat/target": {"json": {"ok": true}}
+  },
+  "interactions": [
+    {"select": "stepper", "type": "change", "payload": {"value": 22}, "target": "widget", "note": "+ on the card: the app PUTs {value: 22}, then refreshes"}
+  ],
+  "expectActions": [{"kind": "call", "ok": true, "status": 200, "refresh": true}]
+}

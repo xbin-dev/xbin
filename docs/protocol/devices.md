@@ -455,7 +455,10 @@ edge, collapse `partition-consent:<from>→<to>`), all linking
 (`agent.approval`, `agent.changeset`, `agent.ask`, `agent.done` — one a
 thing, its words xbind's, never the agent's, the request's own fields
 sealed with them; and the background `agent.clear` that takes them back:
-§The workspace agent's notifications below). `xbin/partitions`
+§The workspace agent's notifications below); and, with the inbox, the
+background `inbox.clear` that names rows read or put away elsewhere, to
+registrations listing `inbox` (protocol/notifications.md §The push
+payload). `xbin/partitions`
 is the partitions page, `GET /xbin/partitions`, where
 managers decide and people consent (an app that doesn't know the link
 opens the workspace; `tile.partition-reset` and `account.credential` link

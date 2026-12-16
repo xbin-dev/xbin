@@ -21,16 +21,19 @@
  * card on the app's screens, from a small vocabulary, at the size class
  * xbin.native.widgetSize ("small" | "wide"; xbin.native.on('widgetsize', fn)
  * hears it change) — and does nothing in an app that shows no widgets.
+ * In an app that shows the cards of its mobile screens (D350) the widget is
+ * the tile's card: the control kit's vocabulary, its box xbin.native.card
+ * (on('card')), cardState(), and actions the app runs without the runtime.
  * `xbin.native` (caps, supports, meta, copy, share, open, state, saveState,
- * widgetSize, width, on, agent) is the small app API; it is also exported here as
- * `native`. The vocabulary is /vendor/xb/vocab.js; the wire contract the app
+ * widgetSize, width, card, on, agent, ready, cardState, store) is the small
+ * app API; it is also exported here as `native`. The vocabulary is /vendor/xb/vocab.js; the wire contract the app
  * implements is native/spec/tree.md in the xbin repository.
  *
  * Transports: the app's WKScriptMessageHandler `xbn` (messages posted as
  * JSON strings); otherwise a preview host that called attach(post) or set
  * globalThis.xbnHost = {post}; otherwise messages queue until attach().
  * The app talks back through globalThis.xbn = {event, visibility, resolve,
- * frame, remount, widgetSize, navigate, width, agent, open}. createRuntime({post}) makes an independent runtime (node, tests);
+ * frame, remount, widgetSize, navigate, width, agent, open, card, changed, refresh}. createRuntime({post}) makes an independent runtime (node, tests);
  * with {global: true} it becomes the one render() and globalThis.xbn use.
  *
  * FROZEN once shipped: the exports, the vocabulary and the wire format change
@@ -72,7 +75,9 @@ function current$() {
     const inj = injected();
     install(makeRuntime({ post: transport, caps: inj?.caps, state: inj?.state,
       document: typeof G.document === 'object' ? G.document : null,
-      window: G.location ? G : null }));
+      window: G.location ? G : null,
+      self: typeof G.xbin?.self === 'string' ? G.xbin.self : '',
+      events: typeof G.xbin?.events?.on === 'function' ? (cb) => G.xbin.events.on(cb) : null }));
     listenForErrors();
   }
   return current;
@@ -113,8 +118,12 @@ export const native = {
   saveState: (obj) => current$().native.saveState(obj),
   get widgetSize() { return current$().native.widgetSize; },
   get width() { return current$().native.width; },
+  get card() { return current$().native.card; },
+  get store() { return current$().native.store; },
   on: (type, fn) => current$().native.on(type, fn),
   agent: (msg) => current$().native.agent(msg),
+  ready: () => current$().native.ready(),
+  cardState: (o) => current$().native.cardState(o),
 };
 
 // globalThis.xbn — how the app calls in (callAsyncJavaScript):
@@ -128,6 +137,9 @@ export const native = {
 //   xbn.width('compact'|'regular')   the screen changed width class (xbin.native.width)
 //   xbn.agent({type, …})             the app's chrome tells the workspace agent's view something (D233)
 //   xbn.open()                       a runtime booted for its card (boot's opts.screen): import the full entry now (D348)
+//   xbn.card({span, rows, cols, width, height})   the card's box changed (D350)
+//   xbn.changed({keys})              the tile's backend said its data changed (tile-changed, D349)
+//   xbn.refresh('pull'|'action')     the card is to refresh: a pull on the screen, an action's call
 G.xbn = {
   event: (k, type, payload, n, target) => current$().xbn.event(k, type, payload, n, target),
   visibility: (s) => current$().xbn.visibility(s),
@@ -139,6 +151,9 @@ G.xbn = {
   width: (w) => current$().xbn.width(w),
   agent: (msg) => current$().xbn.agent(msg),
   open: () => openFull(),
+  card: (box) => current$().xbn.card(box),
+  changed: (data) => current$().xbn.changed(data),
+  refresh: (reason) => current$().xbn.refresh(reason),
 };
 
 let listening = false;

@@ -169,6 +169,13 @@ func (r *Row) counted() bool { return r.State == Unread && r.Level != Quiet }
 // wants reports a row that wants the person: counted, or waiting on them.
 func (r *Row) wants() bool { return r.counted() || r.Needs && r.State.Live() }
 
+// pushable reports a row the push plane may have pushed: any but a quiet
+// one — the sender's own quiet and the person's quiet cap are never pushed
+// — unless a budget lowered it to quiet, which is pushed as before (drawn
+// quiet). A quiet cap and a budget on the same row can't be told apart
+// here: such a row counts as pushed (a device ignores ids it doesn't hold).
+func (r *Row) pushable() bool { return r.Level != Quiet || r.Limited && r.Asked != "" }
+
 // Note is what a sender hands Add.
 type Note struct {
 	User    string
@@ -275,6 +282,8 @@ type Store struct {
 
 	smu     sync.Mutex
 	checked map[string]time.Time // user → last Stands pass
+
+	cleared atomic.Pointer[func(Cleared)] // OnCleared's hook (event.go)
 
 	decoded atomic.Int64 // rows decoded since Open (tests: nothing at boot)
 }

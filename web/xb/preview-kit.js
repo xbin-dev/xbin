@@ -1,0 +1,100 @@
+/**
+ * xb/preview-kit.js — the preview host's half of the control kit (D350,
+ * native/spec/tree.md §14–§17): the browser plays the app for a tile's
+ * cards and actions. xb/preview-host.js calls previewKit() as it starts
+ * (before the tile's entry runs) and hands it the runtime's messages and
+ * `store` calls.
+ *
+ *   - the store: the app's (caps list `store`), kept in memory here and
+ *     seeded from `&store=<JSON object>` or window.xbnPreviewSeed.store
+ *     (bx preview's fixture data); xbnPreviewKit.store.dump() shows it
+ *   - actions: a node's `action` runs as the app runs it (xb/actions.js) —
+ *     a call through xbin.fetch (the tile's own credential) to the tile's
+ *     own API only, `then: "refresh"` as xbn.refresh, open as a deep link
+ *     (xbn.navigate, after xbn.open() for a runtime booted for its card),
+ *     web in a new tab, copy to the clipboard; share has no sheet here
+ *   - cards: with a widget (&widget=, or the editor's &card=) the caps list
+ *     the wire feature `cards` and the card's box ({span, rows, cols, width,
+ *     height} on a phone, or `&width=`: &card='s, else 2 × 3 small and
+ *     4 × 3 wide) — `bx preview`/`lint`/`native tree --widget` play the
+ *     newest app; cardState messages are drawn on the card
+ *   - `&now=<ISO time | ms>` pins the clock a `time` reads; `&kept=1` draws
+ *     the trees as a kept copy (view.live = false: actions run, handlers
+ *     aren't asked)
+ *
+ * window.xbnPreviewKit = {store, actions, cardStates, ready}: what happened.
+ */
+import { VOCAB, fullCaps } from '/vendor/xb/vocab.js';
+import { runAction } from '/vendor/xb/actions.js';
+import { createMemoryStore } from '/vendor/xb/store-memory.js';
+import { cardBox, atMs } from '/vendor/xb/kit-format.js';
+
+const G = globalThis;
+
+export function previewKit({ q, view, widgetView = null, note = () => {}, known = async () => [] }) {
+  // the caps the runtime reads at its first render: the app keeps the store,
+  // and with &card= shows kit cards in that box
+  const inj = G.xbin && typeof G.xbin.native === 'object' ? G.xbin.native : null;
+  const width = Math.min(1400, Math.max(320, Number(q.get('width')) || 390));
+  const box = q.get('card') ? cardBox(q.get('card'), width) : null;
+  if (inj && Object.isExtensible(inj)) {
+    const c = inj.caps ?? fullCaps();
+    const features = new Set(c.features || []);
+    features.add('store');
+    // a preview plays the newest app: a widget is a kit card (its box from
+    // &card=, else the size class's: small 2 × 3, wide 4 × 3)
+    let card = null;
+    if (features.has(VOCAB.widget.feature)) {
+      features.add(VOCAB.card.feature);
+      card = box ?? cardBox(c.widgetSize === 'wide' ? '4x3' : '2x3', width);
+    }
+    inj.caps = { ...c, features: [...features], ...(card ? { card } : {}) };
+  }
+
+  let seed = G.xbnPreviewSeed?.store ?? null;
+  try { if (q.get('store')) seed = JSON.parse(q.get('store')); } catch { note('&store= is not JSON: the store starts empty'); }
+  const store = createMemoryStore({ seed: seed && typeof seed === 'object' && !Array.isArray(seed) ? seed : null });
+
+  const pinned = atMs(/^\d+$/.test(q.get('now') ?? '') ? Number(q.get('now')) : q.get('now'));
+  const kept = q.get('kept') === '1';
+  const kit = { store, actions: [], cardStates: [], ready: false };
+
+  const onaction = async (n, action, { value }) => {
+    const self = String(G.xbin?.self ?? '');
+    const r = await runAction(action, {
+      self, known: await known(), value, valued: value !== undefined,
+      fetch: (path, init) => G.xbin.fetch(path, init),
+      confirm: async (c) => (typeof view.confirm === 'function' ? view.confirm({ label: c.label, ...c }) : true),
+      copy: (text) => view.oncopy?.(text) ?? false,
+      share: (o) => { note(`share: ${JSON.stringify(o)} — the xbin app shows its share sheet; a preview has none`); return false; },
+      open: async (route) => { await G.xbn?.open?.(); G.xbn?.navigate?.(route); },
+      web: (path) => { G.open(path, '_blank', 'noopener'); },
+      refresh: () => { G.xbn?.refresh?.('action'); },
+    });
+    kit.actions.push({ k: n.k, action, result: r });
+    if (r.refused) note(`action refused: ${r.error}`);
+    else if (r.kind === 'call' && !r.ok && !r.cancelled) note(`action: ${r.status ? `the call answered ${r.status}` : r.error}`);
+    return r;
+  };
+  for (const v of [view, widgetView]) {
+    if (!v) continue;
+    v.onaction = onaction;
+    if (pinned !== null) v.now = pinned;
+    if (kept) v.live = false;
+  }
+
+  // the runtime's messages the kit cares about; true when handled
+  kit.message = (m) => {
+    if (m.op === 'cardState') {
+      kit.cardStates.push(m);
+      if (widgetView) widgetView.cardState = m.state ? { state: m.state, text: m.text ?? '' } : null;
+      return true;
+    }
+    if (m.op === 'ready') { kit.ready = true; return true; }
+    return false;
+  };
+  // a {op:"call", what:"store"}: the answer, or throws (its message is the error)
+  kit.call = (args) => store.handle(args);
+  G.xbnPreviewKit = kit;
+  return kit;
+}

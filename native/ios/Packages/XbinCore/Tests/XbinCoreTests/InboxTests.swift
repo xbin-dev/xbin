@@ -104,6 +104,15 @@ import Testing
         let many = PushPayload(ws: "w", kind: "inbox.clear", title: "", inbox: ["v": 1, "ids": .array((0..<100).map { .string("n_\($0)") })])
         #expect(InboxClear(many)?.ids.count == InboxClear.maxIDs)
     }
+
+    /// The clearing push as xbind sends it (native/spec/push-vectors.json):
+    /// it names the rows of the vectors above, with the badge and seq.
+    @Test func clearingPushVector() throws {
+        let p = try payload("inbox clear, background")
+        let c = try #require(InboxClear(p))
+        #expect(c.ids == ["n_0p6v3m8k4s2g000cq1x7", "n_0p6v3m8k4s2g000cq1x9"] && c.seq == 120 && p.badge == 1)
+        #expect(p.id == "" && p.level == nil && p.group == nil && p.userInfo["nid"] == nil)
+    }
 }
 
 @Suite struct InboxWireTests {

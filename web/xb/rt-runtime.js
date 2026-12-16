@@ -17,6 +17,10 @@
  *                  that hears its `hashchange`; default: none — no deep links)
  *   log            false: no console lines for diagnostics and errors (they
  *                  are messages either way)
+ *   self           the tile's path (xbin.self): actions are checked against it
+ *   events(cb)     subscribe to the document's event stream (xbin.events.on)
+ *                  → an unsubscribe function; on('changed') listens there
+ *                  when the app doesn't deliver `tile-changed` itself
  *
  * Two trees (targets): the main one — render(), the tile's screen — and,
  * when the app's caps list the feature "widget", the widget — widget(), a
@@ -24,11 +28,20 @@
  * Each has its own shadow, handlers, keys and message counter `n`; widget
  * messages carry target:"widget" (tree.md §13). Without the feature,
  * widget() does nothing and nothing about the main tree changes.
+ *
+ * The control kit (D350, tree.md §14–§17): with the wire feature `card` the
+ * widget is a card of a mobile screen — the card vocabulary (VOCAB.card), its
+ * box (xbin.native.card, xbn.card), its state (cardState); `store` — the app
+ * keeps xbin.native.store (otherwise it lives in memory here); `changed` —
+ * the app delivers `tile-changed` (xbn.changed; otherwise on('changed')
+ * listens to the document's own event stream). ready() and on('refresh')
+ * need no feature.
  */
 import { VOCAB, fullCaps } from '/vendor/xb/vocab.js';
 import { buildTree } from '/vendor/xb/rt-build.js';
 import { diff, cloneJSON } from '/vendor/xb/rt-diff.js';
 import { MarkdownCache } from '/vendor/xb/rt-markdown.js';
+import { createMemoryStore, checkKey, jsonText } from '/vendor/xb/store-memory.js';
 
 const own = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
 export const TREE_V = 1;
@@ -38,6 +51,30 @@ const WIDTHS = ['compact', 'regular'];
 // The wire feature an app lists for the one tile it shows as the person's
 // workspace agent (tree.md §8) — like `widget`, not a vocabulary feature.
 const AGENT_FEATURE = 'agent';
+// D350's wire features (tree.md §8): the app shows kit cards, keeps the
+// per-tile store, delivers `tile-changed` itself.
+const CARD_FEATURE = VOCAB.card.feature;
+const STORE_FEATURE = 'store';
+const CHANGED_FEATURE = 'changed';
+// cardState's states, and meta's live marks (D313)
+const CARD_STATES = ['loading', 'error', 'empty'];
+const LIVE_MARKS = ['work', 'agent', 'needs'];
+
+// normalizeCard(c) → a card's box {span, rows, cols?, width?, height?} with
+// what is valid in c, or null (tree.md §15).
+export function normalizeCard(c) {
+  if (!c || typeof c !== 'object') return null;
+  const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  const span = int(c.span, VOCAB.card.span.min, VOCAB.card.span.max) ? c.span : null;
+  const rows = c.rows === 'auto' || int(c.rows, VOCAB.card.rows.min, VOCAB.card.rows.max) ? c.rows : null;
+  if (span == null || rows == null) return null;
+  const out = { span, rows };
+  if (int(c.cols, 1, 64)) out.cols = c.cols;
+  for (const f of ['width', 'height']) if (typeof c[f] === 'number' && Number.isFinite(c[f]) && c[f] >= 0) out[f] = c[f];
+  return out;
+}
+// The size class an app before cards tells a widget of a card that wide.
+const sizeOfSpan = (span) => (span <= 2 ? 'small' : 'wide');
 
 // Which props each primitive's events report (controlled state), from the vocabulary.
 const REPORTED = {};
@@ -53,6 +90,8 @@ export function normalizeCaps(c) {
     prims: { ...c.prims }, features: Array.isArray(c.features) ? [...c.features] : [] };
   if (VOCAB.widget.sizes.includes(c.widgetSize)) out.widgetSize = c.widgetSize;
   if (WIDTHS.includes(c.width)) out.width = c.width;
+  const card = normalizeCard(c.card);
+  if (card) out.card = card;
   return out;
 }
 
@@ -70,6 +109,8 @@ export function createRuntime(opts = {}) {
   const doc = opts.document || null;
   const win = opts.window || null;
   const log = opts.log !== false && typeof console !== 'undefined';
+  const self = typeof opts.self === 'string' ? opts.self : '';
+  const subscribe = typeof opts.events === 'function' ? opts.events : null;
   let state = opts.state === undefined ? null : cloneJSON(opts.state);
 
   const md = new MarkdownCache();
@@ -88,8 +129,20 @@ export function createRuntime(opts = {}) {
   const main = target(null);
   const wdg = target('widget');
   const widgetOn = caps.features.includes(VOCAB.widget.feature);
+  // D350: the widget is a card of a mobile screen (the card vocabulary, a box)
+  const cardOn = widgetOn && caps.features.includes(CARD_FEATURE);
   const targetOf = (t) => (t === undefined || t === null || t === '' ? main : t === 'widget' && widgetOn ? wdg : null);
-  let widgetSize = caps.widgetSize ?? VOCAB.widget.sizes[0];
+  let card = cardOn ? caps.card ?? null : null;
+  let widgetSize = caps.widgetSize ?? (card ? sizeOfSpan(card.span) : VOCAB.widget.sizes[0]);
+  const cardListeners = new Set();
+  const changedListeners = new Set();
+  const refreshListeners = new Set();
+  let unsubscribeEvents = null;
+  let readySent = false;
+  // the store: the app's (the wire feature `store`), else this runtime's memory
+  const storeOn = caps.features.includes(STORE_FEATURE);
+  const memoryStore = storeOn ? null : createMemoryStore();
+  const changedOn = caps.features.includes(CHANGED_FEATURE);
   const sizeListeners = new Set();
   let width = caps.width ?? null; // null: the app doesn't say (an older app, a preview)
   const widthListeners = new Set();
@@ -137,9 +190,12 @@ export function createRuntime(opts = {}) {
     if (e?.stack) m.stack = String(e.stack);
     send(m);
   }
-  const env = { caps, diag, unsupported, md };
-  // the widget's own markdown cache: a build evicts what it did not touch
-  const widgetEnv = { ...env, md: new MarkdownCache(), allow: VOCAB.widget.prims };
+  const env = { caps, diag, unsupported, md, self };
+  // the widget's own markdown cache: a build evicts what it did not touch;
+  // its vocabulary is a card's with the `card` feature, else rev 1's list —
+  // where a kit primitive the app doesn't know is unsupported (§15)
+  const widgetEnv = { ...env, md: new MarkdownCache(), allow: cardOn ? VOCAB.card.prims : VOCAB.widget.prims,
+    kit: VOCAB.card.prims, cards: cardOn };
 
   function renderTo(T, v) {
     T.value = v;
@@ -328,6 +384,61 @@ export function createRuntime(opts = {}) {
     return agentListeners.size > 0;
   }
 
+  // fire(set, value, what): each listener, an error reported as uncaught.
+  function fire(set, value, what) {
+    for (const fn of [...set]) {
+      try {
+        const r = fn(value);
+        if (r && typeof r.then === 'function') r.then(null, (e) => fail('uncaught', e, `${what} listener`));
+      } catch (e) { fail('uncaught', e, `${what} listener`); }
+    }
+    return set.size > 0;
+  }
+
+  // xbn.card(box) — the app shows the card at another box (D350, §15): the
+  // tile hears on('card'); a change of size class is a `widgetsize` too.
+  function setCard(box) {
+    if (!cardOn) return false;
+    const b = normalizeCard(box);
+    if (!b || JSON.stringify(b) === JSON.stringify(card)) return false;
+    card = b;
+    fire(cardListeners, cloneJSON(b), 'card');
+    setWidgetSize(sizeOfSpan(b.span));
+    return true;
+  }
+
+  // xbn.changed({keys}) — the tile's backend said its data changed (the
+  // `tile-changed` event, D349; tree.md §17); the tile hears on('changed').
+  const changedData = (d) => ({ keys: Array.isArray(d?.keys) ? d.keys.filter((k) => typeof k === 'string').slice(0, 32) : [] });
+  const changed = (d) => fire(changedListeners, changedData(d), 'changed');
+  // Without the app's delivery, the document's own event stream (a preview,
+  // an app before D350 — which has no xbn.changed to call).
+  function listenForChanged() {
+    if (changedOn || unsubscribeEvents || !subscribe) return;
+    try {
+      unsubscribeEvents = subscribe((e) => {
+        if (e?.type === 'tile-changed' && (!self || e.component === self)) changed(e.data);
+      }) || (() => {});
+    } catch { unsubscribeEvents = null; }
+  }
+
+  // xbn.refresh(reason) — the card (or the screen of cards) is to refresh:
+  // the person pulled the screen, or an action's call asked for it (§14).
+  const refresh = (reason) => fire(refreshListeners, { reason: reason === 'action' ? 'action' : 'pull' }, 'refresh');
+
+  // The store (§16): the app's through {op:"call", what:"store"}, else memory.
+  const storeCall = (req) => (storeOn ? call('store', req) : memoryStore.handle(req));
+  const store = {
+    get(key) { try { checkKey(key); } catch (e) { return Promise.reject(e); } return storeCall({ op: 'get', key }); },
+    set(key, value) {
+      let text;
+      try { checkKey(key); text = jsonText(value); } catch (e) { return Promise.reject(e); }
+      return storeCall({ op: 'set', key, value: JSON.parse(text) }).then(() => undefined);
+    },
+    delete(key) { try { checkKey(key); } catch (e) { return Promise.reject(e); } return storeCall({ op: 'delete', key }).then((x) => x === true); },
+    keys(prefix = '') { return storeCall({ op: 'keys', prefix: String(prefix ?? '') }).then((x) => (Array.isArray(x) ? x : [])); },
+  };
+
   const native = {
     caps,
     get state() { return state; },
@@ -336,14 +447,42 @@ export function createRuntime(opts = {}) {
     // the screen's horizontal size class: "compact" (a phone) | "regular"
     // (an iPad) — null when the app doesn't say
     get width() { return width; },
-    // on('widgetsize' | 'width' | 'agent', fn(value)) → an unsubscribe function
+    // the card's box {span, rows, cols, width, height} (D350) — null where
+    // the app shows this tile's widget as no card of the kit (or none)
+    get card() { return card ? cloneJSON(card) : null; },
+    // on('widgetsize' | 'width' | 'agent' | 'card' | 'changed' | 'refresh', fn(value)) → an unsubscribe function
     on(type, fn) {
-      const set = type === 'widgetsize' ? sizeListeners : type === 'width' ? widthListeners : type === 'agent' ? agentListeners : null;
-      if (!set) throw new Error(`xbin.native.on: unknown event ${JSON.stringify(type)} (widgetsize, width, agent)`);
+      const set = { widgetsize: sizeListeners, width: widthListeners, agent: agentListeners, card: cardListeners,
+        changed: changedListeners, refresh: refreshListeners }[type];
+      if (!set) throw new Error(`xbin.native.on: unknown event ${JSON.stringify(type)} (widgetsize, width, agent, card, changed, refresh)`);
       if (typeof fn !== 'function') throw new Error('xbin.native.on: the listener must be a function');
       set.add(fn);
-      return () => { set.delete(fn); };
+      if (type === 'changed') listenForChanged();
+      return () => {
+        set.delete(fn);
+        if (type === 'changed' && !set.size && unsubscribeEvents) { try { unsubscribeEvents(); } catch { /* gone */ } unsubscribeEvents = null; }
+      };
     },
+    // ready(): the tile shows real data now (D350, §17) — the app swaps a
+    // kept copy for the trees rendered so far (a diff by key: what didn't
+    // change doesn't move). Once per runtime; pending renders go first.
+    ready() {
+      if (readySent) return;
+      readySent = true;
+      flush();
+      send({ op: 'ready' });
+    },
+    // cardState({state, text}): the app draws the card in its own look for
+    // `loading`, `error` or `empty` (with `text`), over the tile's tree;
+    // null or {} clears it. Only where the app shows kit cards.
+    cardState(o = {}) {
+      if (!cardOn) return;
+      const st = o && typeof o === 'object' ? o.state : o;
+      const m = { op: 'cardState', state: CARD_STATES.includes(st) ? st : null };
+      if (m.state && o && typeof o.text === 'string' && o.text) m.text = o.text.slice(0, 200);
+      send(m);
+    },
+    store,
     supports(name, rev = 1) {
       if (own(caps.prims, name)) return caps.prims[name] >= rev;
       return caps.features.includes(name);
@@ -351,6 +490,8 @@ export function createRuntime(opts = {}) {
     meta(m = {}) {
       const o = { op: 'meta' };
       for (const f of ['title', 'icon', 'badge']) if (m[f] !== undefined) o[f] = m[f] === null ? null : String(m[f]);
+      // the live mark on the card's title bar and the tile's bar (D313, D350)
+      if (m.live !== undefined) o.live = LIVE_MARKS.includes(m.live) ? m.live : null;
       send(o);
     },
     copy: (text) => call('copy', { text: String(text ?? '') }),
@@ -405,6 +546,9 @@ export function createRuntime(opts = {}) {
     width: setWidth,
     navigate,
     agent: agentMessage,
+    card: setCard,
+    changed,
+    refresh,
   };
 
   return {
@@ -413,6 +557,9 @@ export function createRuntime(opts = {}) {
     get widgetTree() { return wdg.tree ? { v: TREE_V, root: cloneJSON(wdg.tree) } : null; },
     get pending() { return main.pending || wdg.pending; },
     get visibility() { return visibility; },
+    get readySent() { return readySent; },
+    // the memory store's contents (tests), null when the app keeps the store
+    get storeDump() { return memoryStore ? memoryStore.dump() : null; },
     get markdownStats() { return { ...md.stats }; },
     // uncaught(e, where): report an error thrown outside a render or handler.
     uncaught: (e, where) => fail('uncaught', e, where),

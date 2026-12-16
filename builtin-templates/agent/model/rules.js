@@ -10,6 +10,7 @@ import { publishes } from './homes.js';
 import { hostingOf } from './hosted.js';
 import { idleCompacted, idleSpan } from './idle.js';
 import { keepsHome, barredWhy, BARRED_WORDS } from './harness-homes.js';
+import { debugItem } from './debug-menu.js';
 
 // access: what you may do in a conversation (its view's `access`: owner |
 // system | participant | viewer; absent from an older backend = everything).
@@ -266,6 +267,9 @@ export function shareStatus(v, row) {
 // A person's own conversation in their partition is shared by a copy —
 // offered where the view can publish one (opts.publish: the web) — except
 // a coding agent's, which stays there (model/harness-homes.js keepsHome).
+// Whoever sees the row may open its context debugger (Diagnose context,
+// D355), where the view can show it (opts.trace: the web's debug-open.js
+// traceReady, the native view's canvas) — model/debug-menu.js.
 export function rowMenu(r, opts = {}) {
   const own = r.access === 'owner' || r.access === 'system';
   const items = [];
@@ -276,6 +280,8 @@ export function rowMenu(r, opts = {}) {
   items.push({ label: r.archivedAt ? 'Unarchive' : 'Archive', action: 'archive' });
   // the judge's "not finished" (D198): whoever may talk to it takes it down
   if (r.unfinished && (own || r.access === 'participant')) items.push({ label: 'Mark as finished', action: 'unfinished' });
+  const diag = debugItem('row', opts.trace);
+  if (diag) items.push(diag);
   if (own) items.push({ label: 'Delete', action: 'delete', cls: 'rm' });
   else if (r.mine) items.push({ label: 'Leave', action: 'leave', cls: 'rm' });
   return items;

@@ -68,6 +68,13 @@ console's workspace → **coding agents** tab — the same element:
 - **The first row**: the **Auto-update** switch, what it does (and that,
   off, xbin asks the registries only when an admin opens this section or
   presses Check now), **Check now**, and when everything was last checked.
+- **Model requests of agent sessions** (D354), where the LLM connector
+  says it: **Keep for Diagnose context**, on by default — each coding
+  agent's model requests through the connector kept with its session, for
+  that session's person alone (no admin reads them), deleted with it.
+  Off: nobody's is kept from then on. The connector's `sessions.keep`
+  ([llm.md](llm.md#what-is-kept-of-an-agent-sessions-calls)); where the
+  host's file sets it, shown with **Set by your host** and not changeable.
 - **One table, a coding agent a line**:
 
   | Column | |
@@ -145,6 +152,20 @@ shows off, with why.
 
 The same is `subagents` in your agent preferences (`GET/PUT
 /agent/prefs`: [protocol/agents.md](/docs/protocol/agents.md#agent-preferences)).
+
+## Keeping your sessions' model requests
+
+Below it, **Keep my agent sessions' model requests for Diagnose context**
+(D354) — on by default: what Codex, OpenCode and the other coding agents
+on the workspace's models send their model is kept with each session,
+exactly as sent, sealed, for you alone — no admin reads it — and deleted
+with the session ([llm.md](llm.md#what-is-kept-of-an-agent-sessions-calls)).
+xbin Agent keeps its own. Switched off, a session you start keeps nothing,
+your running ones stop keeping, and the settings offer, in one click, to
+delete what was kept (**Delete them**; **Keep them** leaves it). Where the
+workspace keeps none (Settings → Workspace → **Coding agents**: **Model
+requests of agent sessions**, or `bx llm sessions keep=off`), your switch
+shows off, with why. The same is `keepRequests` in your agent preferences.
 
 ## Older images after an xbin upgrade
 

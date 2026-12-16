@@ -100,10 +100,21 @@ test('a view imports by /vendor/ URL only, and reaches no host', () => {
 test('every kind of the model has a view, and the kit says its revision', () => {
   const views = code('chat/views.js');
   for (const kind of model.KINDS) assert.match(views, new RegExp(`case '${kind}':`), `blockView draws ${kind}`);
-  assert.equal(KIT, 7);
+  assert.equal(KIT, 8);
   assert.match(src('chat/rev.js'), /\n \* {3}3 {2}the views/);
   assert.match(src('chat/rev.js'), /\n \* {3}5 {2}a plan in the host's words/);
   assert.match(src('chat/rev.js'), /\n \* {3}6 {2}xbin's own slash commands/);
+  assert.match(src('chat/rev.js'), /\n \* {3}8 {2}the context debugger's entries/);
+});
+
+test('revision 8: the context debugger\'s entries are drawn only for a host that sets ChatCtx.diagnose', () => {
+  const views = code('chat/views.js'), cards = code('chat/cards.js');
+  // a message's Inspect request and Why?: an agent's message, a host with diagnose; a card's Diagnose likewise
+  assert.match(views, /b\.kind === 'assistant' && ctx\.diagnose \? diagnoseActs\(b, ctx\) : nothing/);
+  assert.equal((cards.match(/ctx\.diagnose(?: && b\.ref)? \? diagnoseButton\(b, ctx\) : nothing/g) || []).length, 2, 'a sub-conversation\'s card and a subagent call\'s');
+  for (const at of ['request', 'why']) assert.match(views, new RegExp(`go\\(e, '${at}'\\)`), `Inspect request / Why? say at '${at}'`);
+  assert.match(cards, /ctx\.diagnose\(b, \{ at: 'context' \}\)/);
+  assert.match(src('chat/blocks.js'), /@property \{\(block: ChatBlock, opts: \{at: 'context'\|'request'\|'why'\}\) => void\} \[diagnose\]/);
 });
 
 test('/vendor/agent-cards.js and /vendor/agent-css.js keep their names', () => {

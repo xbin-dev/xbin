@@ -45,10 +45,11 @@ type person struct {
 
 	rows    []*Row // the live rows once loaded (loadLive), kept in step by save/del
 	loaded  bool
-	added   []string // ids this transaction added
-	changed []string // ids whose state or content changed
-	op      string   // the event's op ("" = by what changed)
-	final   Counts   // the counts at commit (the event's)
+	added   []string     // ids this transaction added
+	changed []string     // ids whose state or content changed
+	cleared []ClearedRow // rows that left unread (event.go: the clearing push)
+	op      string       // the event's op ("" = by what changed)
+	final   Counts       // the counts at commit (the event's)
 }
 
 func personKey(user string) []byte { return []byte("p/" + user) }
@@ -310,7 +311,13 @@ func (p *person) setState(r *Row, st State, via string) error {
 	if st.Live() {
 		r.Expires = 0 // restored: it no longer expires by itself
 	}
-	return p.save(r, was)
+	if err := p.save(r, was); err != nil {
+		return err
+	}
+	if was == Unread && st != Unread && r.pushable() {
+		p.cleared = append(p.cleared, ClearedRow{ID: r.ID, Via: via})
+	}
+	return nil
 }
 
 // needsPrune reports what prune would change, read only: so a read that

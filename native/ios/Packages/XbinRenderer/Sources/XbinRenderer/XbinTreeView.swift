@@ -55,6 +55,16 @@ extension View {
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    /// A tile's card on a mobile screen (D350): the card body's 8-point
+    /// inset around an ``XbinTreeView`` drawn with
+    /// ``XbinRenderOptions/card``, filling the body under the app's title
+    /// bar (``XbinCardGrid/bodySize(_:)``). The title bar, the card's
+    /// frame, its fill and its accessibility container are the app's.
+    public func xbinCardInset() -> some View {
+        padding(XbinCardGrid.inset)
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+    }
+
     /// A tile's widget as a phone screen's card, as the app's grid draws
     /// one: its inset, the card's height and background, clipped to the
     /// card's rounded shape. The width is the grid's (one column, or both).
@@ -186,6 +196,10 @@ struct NodeView: View {
         "transcript", "message", "thinking", "toolcard", "approval", "question", "plan", "diff", "activity",
         "step", "composer", "card", "connection", "request", "session",
     ]
+    // the control kit (D350, KitViews.swift)
+    static let kit: Set<String> = [
+        "grid", "group", "stat", "kv", "meter", "time", "avatar", "stepper", "slider", "skeleton",
+    ]
 
     var body: some View {
         let t = node.type
@@ -197,6 +211,8 @@ struct NodeView: View {
             ControlNode(node: node)
         } else if Self.chat.contains(t) {
             ChatNode(node: node)
+        } else if Self.kit.contains(t) {
+            KitNode(node: node)
         } else {
             UnknownNodeView(node: node)
         }
@@ -294,6 +310,25 @@ private struct ChatNode: View {
         case "request": TrustedNodeView(node: node)
         case "session": TrustedNodeView(node: node)
         default: ComposerNodeView(node: node)
+        }
+    }
+}
+
+private struct KitNode: View {
+    let node: XbinNode
+
+    var body: some View {
+        switch node.type {
+        case "grid": GridNodeView(node: node)
+        case "group": GroupNodeView(node: node)
+        case "stat": StatNodeView(node: node)
+        case "kv": KVNodeView(node: node)
+        case "meter": MeterNodeView(node: node)
+        case "time": TimeNodeView(node: node)
+        case "avatar": AvatarNodeView(node: node)
+        case "stepper": StepperNodeView(node: node)
+        case "slider": SliderNodeView(node: node)
+        default: SkeletonNodeView(node: node)
         }
     }
 }

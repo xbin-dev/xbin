@@ -17,6 +17,15 @@ extension Button where Label == SwiftUI.Label<Text, Image> {
     @_disfavoredOverload public init<S: StringProtocol>(_ title: S, systemImage: String, action: @escaping () -> Void) {}
 }
 
+// The control kit's slider (D350).
+public struct Slider<Label: View, ValueLabel: View>: _Leaf {}
+extension Slider where Label == EmptyView, ValueLabel == EmptyView {
+    public init<V>(value: Binding<V>, in bounds: ClosedRange<V> = 0...1, onEditingChanged: @escaping (Bool) -> Void = { _ in })
+        where V: BinaryFloatingPoint, V.Stride: BinaryFloatingPoint {}
+    public init<V>(value: Binding<V>, in bounds: ClosedRange<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in })
+        where V: BinaryFloatingPoint, V.Stride: BinaryFloatingPoint {}
+}
+
 public struct Toggle<Label: View>: _Leaf {
     public init(isOn: Binding<Bool>, @ViewBuilder label: () -> Label) {}
 }

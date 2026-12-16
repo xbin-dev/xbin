@@ -565,6 +565,7 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /agents/connection":                   PartitionNeutral, // ?session=: a holder page's one read, from its frame in its person's partition; the handler refuses every other tile credential
 	"GET /agent/prefs":                         PersonOnly,
 	"PUT /agent/prefs":                         PersonOnly,
+	"DELETE /agent/requests":                   PersonOnly,
 	"GET /agent/signins":                       PersonOnly, // a person's saved coding-agent sign-ins (D230)
 	"POST /agent/signins":                      PersonOnly, // a person's saved coding-agent sign-ins (D230)
 	"PUT /agent/signins/{id}":                  PersonOnly, // a person's saved coding-agent sign-ins (D230)

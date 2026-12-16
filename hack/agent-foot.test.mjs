@@ -31,6 +31,13 @@ test('xbin:agent-waits: ids, and two booleans — all of it well-formed or none 
     { type: 'xbin:agent-waits', ids: Array.from({ length: W.WAITS_MAX + 1 }, (_, i) => i.toString(16).padStart(24, '0')), busy: false, draft: false },
   ]) assert.equal(W.pageMessage(bad), null, JSON.stringify(bad).slice(0, 120));
   assert.equal(W.pageMessage({ type: 'xbin:agent-waits', ids: Array.from({ length: W.WAITS_MAX }, (_, i) => i.toString(16).padStart(24, '0')), busy: false, draft: false }).ids.length, W.WAITS_MAX);
+  // the conversation on screen (D355): a run id or nothing
+  assert.equal(W.pageMessage({ type: 'xbin:agent-waits', ids: [], busy: false, draft: false, run: 7 }).run, 7);
+  assert.equal('run' in W.pageMessage({ type: 'xbin:agent-waits', ids: [], busy: false, draft: false, run: '7' }), false);
+  // the context debugger: a run or a session, a node and a view that are ids; nothing else read
+  assert.deepEqual(W.pageMessage({ type: 'xbin:agent-trace', run: 3, at: 'msg:9', view: 'why', html: '<b>' }), { type: 'trace', run: 3, at: 'msg:9', view: 'why' });
+  assert.deepEqual(W.pageMessage({ type: 'xbin:agent-trace', session: 'abc', at: 'x:1' }), { type: 'trace', session: 'abc', at: '', view: '' });
+  for (const bad of [{ type: 'xbin:agent-trace' }, { type: 'xbin:agent-trace', run: -1 }, { type: 'xbin:agent-trace', session: 'new' }, { type: 'xbin:agent-trace', session: '../x' }]) assert.equal(W.pageMessage(bad), null, JSON.stringify(bad));
   // what the dock says back: a boolean, and the caret's hand-over — never anything the page could show as xbin's
   assert.deepEqual(W.dockedMessage(true), { type: 'xbin:agent-docked', expanded: true });
   assert.deepEqual(W.dockedMessage(false, true), { type: 'xbin:agent-docked', expanded: false, focus: true });
