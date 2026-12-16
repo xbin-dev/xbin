@@ -26,8 +26,13 @@ async function mount(page, o = {}) {
     const { SynthSource } = await import('/vendor/trace/sources/synth.js');
     const kit = await import('/vendor/trace/kit.js');
     let t = performance.now();
-    const src = SynthSource({ seed: 7, calls: o.calls || 5000, budget: o.budget || 40000, scale: o.scale || 1, fail: o.fail || {} });
+    const src = SynthSource({ seed: 7, calls: o.calls || 5000, budget: o.budget || 40000, scale: o.scale || 1, fail: o.fail || {}, flavor: o.flavor || 'engine' });
     const synthMs = performance.now() - t;
+    if (o.noFindings) { // a source that runs no detectors itself: the kit runs the built-in ones
+      const head = src.head;
+      src.head = async () => { const h = await head(); return { ...h, caps: { ...h.caps, findings: false } }; };
+      src.caps = { ...src.caps, findings: false };
+    }
     try { src.sync.parts({ hashes: [src.sync.call({ n: 1 }).request.recipe.find((e) => e.h).h] }); } catch { /* a refusing source */ } // the synthetic source's own index, built before the clock starts
     window.__state = [];
     const host = { id: 'xbind', me: 'admin', role: 'owner', close() { window.__closed = true; }, link: (r) => `#sel=${r}`, copy: (s) => { window.__copied = s; },
@@ -287,9 +292,63 @@ async function traceDebug(browser) {
     await closeCtx(ctx, page);
   }
 
+  // ---- the built-in detectors in the browser; the event log only; Why? on a source that does not analyse ----
+  {
+    const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 900 } });
+    await page.goto(`${URL}${PAGE}`);
+    await mount(page, { calls: 1200, noFindings: true });
+    await until(page, (t) => t.phase === 'ready' && t.findings > 0 && !document.querySelector('bx-trace').dbg.detecting, null, 'the detectors run in the browser', 20000);
+    const kf = await page.evaluate(() => document.querySelector('bx-trace').dbg.findings.map((f) => `${f.from}:${f.detector}`));
+    c.check(kf.length > 0 && kf.every((x) => x.startsWith('kit:')) && kf.some((x) => x === 'kit:tool-loop'), `a source that runs no detectors: the kit ran the built-in ones (${kf.length} findings: ${[...new Set(kf)].slice(0, 6).join(', ')})`);
+    await run(page, `t.show('findings');`);
+    await sleep(400);
+    await page.screenshot({ path: path.join(dir, 'detectors-in-browser.png') });
+    await closeCtx(ctx, page);
+  }
+  {
+    const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 900 } });
+    await page.goto(`${URL}${PAGE}`);
+    await mount(page, { calls: 600, flavor: 'acp', noFindings: true });
+    await until(page, (t) => t.phase === 'ready' && document.querySelector('bx-trace').dbg.skipped.length > 0 && !document.querySelector('bx-trace').dbg.detecting, null, 'the event log only', 20000);
+    const ac = await page.evaluate(() => { const d = document.querySelector('bx-trace').dbg; return { calls: d.calls.count, steps: d.steps.list.length, skipped: d.skipped.length, why: d.skipped[0]?.why, truth: d.head.truth }; });
+    c.check(ac.calls === 0 && ac.steps > 0 && ac.skipped > 0, `an event-log-only trajectory: ${ac.steps} steps, no calls, ${ac.skipped} detectors not run ("${ac.why}"), truth ${ac.truth}`);
+    await run(page, `t.show('findings');`);
+    await sleep(500);
+    const words = await page.evaluate(() => document.querySelector('bx-trace').shadowRoot.querySelector('.vw[data-view=findings]').shadowRoot.textContent);
+    c.check(/Not run here/.test(words), 'the Findings view says which detectors could not know here');
+    await page.screenshot({ path: path.join(dir, 'event-log-only.png') });
+    await run(page, `t.show('inspector');`);
+    await sleep(300);
+    const iw = await page.evaluate(() => document.querySelector('bx-trace').shadowRoot.querySelector('.vw[data-view=inspector]').shadowRoot.textContent);
+    c.check(/No request was seen/.test(iw), 'the Request view says no request was seen');
+    await closeCtx(ctx, page);
+  }
+  {
+    const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 900 } });
+    await page.goto(`${URL}${PAGE}`);
+    await mount(page, { calls: 200, fail: { analyse: 'unsupported' } });
+    await until(page, (t) => t.phase === 'ready' && t.views.inspector && !t.views.inspector.loading && t.view('inspector')?.loaded, null, 'ready (analyse refused)');
+    const why = page.locator('bx-trace .vw[data-view=inspector] .hd button', { hasText: 'Why?' });
+    await why.click();
+    await until(page, (t) => t.active.side === 'analyses' && t.views.analyses && !t.views.analyses.loading, null, 'the Analyses view');
+    await sleep(300);
+    const box = page.locator('bx-trace .vw[data-view=analyses] textarea');
+    await box.fill('Why did it run the whole suite?');
+    await page.locator('bx-trace .vw[data-view=analyses] button', { hasText: 'Ask why' }).click();
+    await sleep(500);
+    const aw = await page.evaluate(() => document.querySelector('bx-trace').shadowRoot.querySelector('.vw[data-view=analyses]').shadowRoot.textContent.replace(/\s+/g, ' '));
+    c.check(/About call 200/.test(aw) && /not served for this trajectory yet/.test(aw), `Why? from the request: the question is about its call, and a source that does not analyse says so ("${(aw.match(/Analyses are not served[^.]*/) || [''])[0]}")`);
+    await page.screenshot({ path: path.join(dir, 'why-unsupported.png') });
+    await closeCtx(ctx, page);
+  }
+
   // ---- the screenshot set ------------------------------------------------------------------
   for (const size of [[2560, 1440, 1.5], [1440, 900, 1]]) for (const theme of ['dark', 'light']) await scenarioShots(browser, dir, size, theme, c);
-  if (process.env.TRACE_SHOTS) { fs.mkdirSync(process.env.TRACE_SHOTS, { recursive: true }); for (const f of fs.readdirSync(dir)) fs.copyFileSync(path.join(dir, f), path.join(process.env.TRACE_SHOTS, f)); }
+  if (process.env.TRACE_SHOTS) { // a passing --all run's directory is removed: the evidence is copied out
+    fs.mkdirSync(process.env.TRACE_SHOTS, { recursive: true });
+    for (const f of fs.readdirSync(dir)) fs.copyFileSync(path.join(dir, f), path.join(process.env.TRACE_SHOTS, f));
+    fs.copyFileSync(path.join(OUT, 'traceDebug.txt'), path.join(process.env.TRACE_SHOTS, 'traceDebug.txt'));
+  }
   log(`traceDebug: screenshots in ${dir}`);
   c.done();
 }
