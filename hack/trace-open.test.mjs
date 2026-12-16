@@ -1,0 +1,153 @@
+// hack/trace-open.test.mjs — what opens "Diagnose context" (D355): the deep
+// links of /xbin/trace (web/trace/open.js parseLink, linkHash, atOf), its
+// shortcut, and xbind's host wiring (web/trace/hosts/xbind.js): a read's
+// route and query, a refusal as kit.js types it, and which source a session
+// gets — its trace routes, or its event log where xbind serves no trace —
+// with a stand-in fetch. Run by `make js-test`. The overlay itself (its grey
+// layout, Esc, the focus going back) is driven by hack/ui-harness
+// (traceTile).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseLink, linkHash, linkFor, atOf, isTraceKey, shortcutWord, WORDS } from '../web/trace/open.js';
+import { queryOf, pathOf, httpSource, sessionSource, traceBase, refusal, TraceRefused, TRUTH_WORDS } from '../web/trace/hosts/xbind.js';
+
+const H = 'a'.repeat(64);
+
+test('a session link: its id and what it shows first, in the grammar\'s order', () => {
+  const st = parseLink(`#s=sess-1&call=12&part=${H}&range=3-40&view=graph`);
+  assert.deepEqual(st, { kind: 'session', id: 'sess-1', call: 12, part: H, range: [3, 40], view: 'graph' });
+  assert.equal(linkHash(st), `s=sess-1&call=12&part=${H}&range=3-40&view=graph`);
+  assert.equal(linkFor(st), `/xbin/trace#s=sess-1&call=12&part=${H}&range=3-40&view=graph`);
+  assert.equal(atOf(st), 'call:12');
+});
+
+test('a past session\'s link, alone or with fields; a trailing slash a redirect left is not part of it', () => {
+  assert.deepEqual(parseLink('#h=h-claude1'), { kind: 'history', id: 'h-claude1', call: null, part: null, range: null, view: null });
+  assert.deepEqual(parseLink(`h=h1&part=${H}/`), { kind: 'history', id: 'h1', call: null, part: H, range: null, view: null });
+  assert.equal(atOf(parseLink(`#h=h1&part=${H}`)), `part:${H}`);
+  assert.equal(linkHash({ kind: 'history', id: 'h1' }), 'h=h1');
+});
+
+test('what doesn\'t parse is dropped, never guessed; no session, no link', () => {
+  assert.equal(parseLink(''), null);
+  assert.equal(parseLink('#call=3'), null);
+  assert.equal(parseLink('#s=a b'), null, 'an id with a space');
+  assert.equal(parseLink('#s=' + 'x'.repeat(129)), null, 'an id past 128');
+  const st = parseLink('#s=s1&call=0&part=xyz&range=9-3&view=Graph!');
+  assert.deepEqual(st, { kind: 'session', id: 's1', call: null, part: null, range: null, view: null });
+  assert.equal(parseLink(`#s=s1&range=1-2`).range, null, 'a range without its part');
+  assert.equal(parseLink(`#s=s1&part=${H}&range=5-2`).range, null, 'a range backwards');
+  assert.equal(parseLink(`#s=s1&part=${H.toUpperCase()}`).part, H, 'a hash in capitals is the same hash');
+  assert.equal(atOf(null), '');
+});
+
+test('an id with characters a URL escapes comes back the same', () => {
+  const st = { kind: 'session', id: 'a:b.c_d-e' };
+  assert.equal(parseLink('#' + linkHash(st)).id, 'a:b.c_d-e');
+});
+
+test('the shortcut is Ctrl/⌘+Shift+D and nothing else held', () => {
+  assert.ok(isTraceKey({ key: 'D', shiftKey: true, ctrlKey: true }));
+  assert.ok(isTraceKey({ key: 'D', shiftKey: true, metaKey: true }));
+  assert.ok(isTraceKey({ key: 'Ð', code: 'KeyD', shiftKey: true, ctrlKey: true }), 'a layout whose D is another letter');
+  assert.ok(!isTraceKey({ key: 'D', shiftKey: true, ctrlKey: true, altKey: true }));
+  assert.ok(!isTraceKey({ key: 'd', ctrlKey: true }), 'without Shift: the browser\'s bookmark');
+  assert.ok(!isTraceKey({ key: 'D', shiftKey: true }));
+  assert.ok(!isTraceKey(null));
+  assert.equal(shortcutWord(true), '⌘⇧D');
+  assert.equal(shortcutWord(false), 'Ctrl+Shift+D');
+  assert.equal(WORDS.item, 'Diagnose context');
+});
+
+test('a read\'s route and query: arrays comma-separated, hashes as h, the number in the path', () => {
+  assert.equal(pathOf('head'), '/head');
+  assert.equal(pathOf('calls', { from: 1, limit: 500, fields: ['n', 'in'] }), '/calls?from=1&limit=500&fields=n,in');
+  assert.equal(pathOf('call', { n: 12, from: 4096 }), '/call/12?from=4096');
+  assert.equal(pathOf('body', { n: 3, offset: 0, limit: 1024, wire: 'upstream' }), '/body/3?offset=0&limit=1024&wire=upstream');
+  assert.equal(pathOf('parts', { hashes: [H, 'b'.repeat(64)], offset: 10 }), `/parts?h=${H},${'b'.repeat(64)}&offset=10`);
+  assert.equal(pathOf('search', { q: 'a & b', kinds: ['tool.def'] }), '/search?q=a%20%26%20b&kinds=tool.def');
+  assert.equal(pathOf('analysis', { id: 'an/1' }), '/analyses/an%2F1');
+  assert.equal(pathOf('analyse', { kind: 'why' }), '/analyses');
+  assert.equal(queryOf({ a: null, b: undefined }), '');
+  assert.equal(traceBase({ kind: 'session', id: 's 1' }), '/api/xbin/term/sessions/s%201/trace');
+  assert.equal(traceBase({ kind: 'history', id: 'h1' }), '/api/xbin/agent/history/h1/trace');
+});
+
+// a fetch answering from a table: path → [status, body]
+function stand(table, log = []) {
+  return async (u, o) => {
+    log.push([o && o.method || 'GET', u, o && o.body]);
+    const hit = table[u] ?? table[u.split('?')[0]];
+    const [status, body] = hit || [404, null];
+    return { ok: status >= 200 && status < 300, status, json: async () => { if (body == null) throw new Error('not JSON'); return body; } };
+  };
+}
+
+const HEAD = { v: 1, id: 's1', kind: 'session', source: 'engine', rev: 3, caps: { exact: true, body: true, search: true, findings: true, analyse: true, watch: true } };
+
+test('a session xbind serves a trace for: its routes, its caps from the head, analyse posted as JSON', async () => {
+  const log = [];
+  const f = stand({ '/api/xbin/term/sessions/s1/trace/head': [200, HEAD], '/api/xbin/term/sessions/s1/trace/analyses': [200, { id: 'a1', status: 'queued' }] }, log);
+  const got = await sessionSource({ kind: 'session', id: 's1' }, f, () => { throw new Error('the log is not read'); });
+  assert.equal(got.kind, 'engine');
+  assert.deepEqual(got.source.caps, HEAD.caps);
+  assert.deepEqual(await got.source.analyse({ kind: 'why', target: { msg: 'm1' }, question: 'why?' }), { id: 'a1', status: 'queued' });
+  const post = log.find((x) => x[0] === 'POST');
+  assert.equal(post[1], '/api/xbin/term/sessions/s1/trace/analyses');
+  assert.deepEqual(JSON.parse(post[2]), { kind: 'why', target: { msg: 'm1' }, question: 'why?' });
+  assert.equal(TRUTH_WORDS[got.kind][0], 'Exact: the requests as sent');
+});
+
+test('a refused read rejects with the TraceError as its body, and its status', async () => {
+  const err = { error: 'no call 9', code: 'not_found' };
+  const src = httpSource('/x/trace', { fetch: stand({ '/x/trace/call/9': [404, err] }) });
+  await assert.rejects(src.call({ n: 9 }), (e) => e instanceof TraceRefused && e.status === 404 && e.body.code === 'not_found' && e.message === 'no call 9');
+  const plain = httpSource('/x/trace', { fetch: stand({}) });
+  await assert.rejects(plain.head(), (e) => e.status === 404 && e.body === null);
+});
+
+test('xbind serves this session no trace (501, or no trace routes at all): the event log, as xbind saw it over ACP', async () => {
+  const events = [{ seq: 1, type: 'prompt' }, { seq: 2, type: 'message' }, { seq: 3, type: 'idle' }];
+  for (const head of [[501, { error: 'only its event log', code: 'unsupported' }], [404, null]]) {
+    const log = [];
+    const f = stand({
+      '/api/xbin/term/sessions/s1/trace/head': head,
+      '/api/xbin/term/sessions/s1/events': [200, null], // replaced below by the paging stand-in
+    }, log);
+    let page = 0;
+    const paged = async (u, o) => {
+      if (u.startsWith('/api/xbin/term/sessions/s1/events?since=')) {
+        log.push(['GET', u]);
+        const since = +u.split('=')[1];
+        const got = page++ === 0 ? events.slice(0, 2) : since === 2 ? events.slice(2) : [];
+        return { ok: true, status: 200, json: async () => ({ events: got, next: since + got.length }) };
+      }
+      return f(u, o);
+    };
+    let given = null;
+    const model = async () => ({ fromAcpLog: (evs, meta) => { given = { evs, meta }; return { caps: { exact: false }, head: () => ({ v: 1, source: 'acp' }), calls: () => ({ total: 0 }) }; } });
+    const got = await sessionSource({ kind: 'session', id: 's1' }, paged, model);
+    assert.equal(got.kind, 'acp');
+    assert.deepEqual(given.evs.map((e) => e.seq), [1, 2, 3], `every event, a page at a time (${head[0]})`);
+    assert.deepEqual(given.meta, { id: 's1', kind: 'session', meta: null });
+    assert.deepEqual(await got.source.head(), { v: 1, source: 'acp' }, 'a model that answers at once is a source of promises');
+    assert.ok(got.source.calls() instanceof Promise);
+    assert.equal(TRUTH_WORDS.acp[0], 'As xbind saw it over ACP');
+  }
+});
+
+test('a past session\'s log comes in one answer, with its meta', async () => {
+  const f = stand({ '/api/xbin/agent/history/h1/trace/head': [501, { error: 'x', code: 'unsupported' }], '/api/xbin/agent/history/h1/events': [200, { meta: { provider: 'claude' }, events: [{ seq: 1 }] }] });
+  let given = null;
+  await sessionSource({ kind: 'history', id: 'h1' }, f, async () => ({ fromAcpLog: (evs, meta) => { given = meta; return { head: () => ({}) }; } }));
+  assert.deepEqual(given, { id: 'h1', kind: 'history', meta: { provider: 'claude' } });
+});
+
+test('a refusal or a session gone is said, never answered from the log', async () => {
+  const never = () => { throw new Error('the log must not be read'); };
+  for (const [status, body, head] of [[403, { error: 'not yours', code: 'forbidden' }, /may not read/], [404, { error: 'gone', code: 'not_found' }, /gone/], [410, { error: 'gone', code: 'gone' }, /gone/]]) {
+    const f = stand({ '/api/xbin/term/sessions/s1/trace/head': [status, body] });
+    await assert.rejects(sessionSource({ kind: 'session', id: 's1' }, f, never), (e) => head.test(refusal(e)[0]), `${status} ${body.code}`);
+  }
+  assert.match(refusal(new Error('the debugger kit\'s views are not built yet: kit revision 1 holds its contract only'))[0], /isn't built/);
+});
