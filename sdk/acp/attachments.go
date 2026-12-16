@@ -39,6 +39,10 @@ type Prompt struct {
 	// sets them from what it knows, never from a request's body.
 	From   string
 	Preset string
+	// Child is the session a message from xbind is about — a sub-agent's
+	// result in its parent's conversation (From "subagent", D345): the
+	// echo's "child". Never to the agent either.
+	Child string
 }
 
 // echoOf is the transcript's echo of p (message.delta, role user).
@@ -49,6 +53,9 @@ func echoOf(p Prompt) map[string]any {
 	}
 	if p.Preset != "" {
 		echo["preset"] = p.Preset
+	}
+	if p.Child != "" {
+		echo["child"] = p.Child
 	}
 	return echo
 }

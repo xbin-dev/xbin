@@ -74,8 +74,11 @@ type SessionInfo struct {
 	// unsandboxed?, confined?, trust?, docs} — "home: yours", or "home:
 	// fresh here" on a tile whose source its person has not trusted.
 	// Absent where xbind decides nothing (no rule wired).
-	Home     *SessionHome `json:"home,omitempty"`
-	personal bool         // a person's session on a partitioned tile (Personal)
+	Home *SessionHome `json:"home,omitempty"`
+	// Parent is set by xbind only: the session that started this one as its
+	// sub-agent (subagent.go, D345); absent on every other session.
+	Parent   string `json:"parent,omitempty"`
+	personal bool   // a person's session on a partitioned tile (Personal)
 }
 
 // Personal reports a person's session on a partitioned tile — in their
@@ -109,6 +112,7 @@ func (s *Session) info() SessionInfo {
 		si.LLM, si.LLMOffered = st.llmServes(), st.llmOffered()
 		si.Pending = st.perms.Count()
 		si.Questions = len(st.drv.PendingElicitations())
+		si.Parent = s.parentID()
 	}
 	return si
 }
