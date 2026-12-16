@@ -36,10 +36,21 @@ GET    /components                 any. [{path, scope, runtime, hasIndex,
                                    the tile's grants unlock — cap:open-links
                                    → allow-popups allow-popups-to-escape-
                                    sandbox, ND11; bx-frame appends them),
-                                   native? ({entry}: the tile's native app
-                                   UI module, tile-relative — its runtime
-                                   document is /c/<path>/?native=1; absent
-                                   when none, and on chrome),
+                                   native? ({entry, pack?}: the tile's
+                                   native app UI module, tile-relative —
+                                   its runtime document is /c/<path>/
+                                   ?native=1 — and its current pack's hash
+                                   once xbind has computed it (D349; never
+                                   computed for this listing); absent when
+                                   none, and on chrome),
+                                   mobile? ({screen?, card?, screens?,
+                                   files?, problem?}: the usable part of the
+                                   manifest's "mobile" key — the card entry,
+                                   the card size {span, rows, min?, max?}
+                                   (rows "auto" or 1–8), inner screens
+                                   [{route, title, icon?}], pack files —
+                                   and what was left out, in words (D348);
+                                   absent when the manifest has none),
                                    origin? (--tile-assets=origins only: the
                                    tile's own origin, e.g.
                                    https://t-<id>.tiles.example.com — bx-frame
