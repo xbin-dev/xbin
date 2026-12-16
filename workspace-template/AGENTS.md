@@ -41,7 +41,12 @@ hardcoded strings in code) and registers the copy as its own component.
 Saving any file live-reloads the frontend and rebuilds/swaps the backend.
 There is no deploy step — unless the tile has paused live reload or has
 tile deployments (see §Tile deployments) — and **no JS build step — ever**
-(plain ES modules + import maps).
+(plain ES modules + import maps). While a coding agent works on a tile (a
+turn of yours runs), its saves wait: the tile reloads and rebuilds once,
+when the turn ends. Your own calls to the tile (`/api/<tile>/…` with your
+`$XBIN_TOKEN`) build what you saved first; `bx build` builds now and prints
+the compiler's output, a start failure and the first log lines
+(docs/protocol/runtime.md §Build now and the turn hold).
 
 ## Terminal environment
 
@@ -434,8 +439,9 @@ Embedding other components:
 (`bx-frame`/`bx-grants` are importable via `import '/vendor/bx-frame.js'`
 etc.; `import { xbinApi, jbody, esc } from '/vendor/bx-kit.js'` is the helper
 kit — docs/frontend-kit.md lists every module a tile may import, always by
-absolute URL, never a bare specifier.) Frames live-reload on save; backend
-build errors overlay the frame with compiler output until the next good save.
+absolute URL, never a bare specifier.) Frames live-reload on save (at the
+end of a coding agent's turn while one works on the tile); backend build
+errors overlay the frame with compiler output until the next good save.
 
 **Theme & shell.** The workspace look is Base Two (D183, D184): Concrete
 Night (dark) and Concrete Day (light), dense, square 2px corners, defined by CSS

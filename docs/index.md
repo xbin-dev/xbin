@@ -11,7 +11,9 @@ These pages are how to build in it, for people and for the coding agents
 that work in its terminals. They call the folder you build a *tile* (or
 *component*): a directory with an `index.html` and, if it needs one, a
 backend that rebuilds when you save (unless the tile paused live reload:
-[tile-deployments.md](/docs/tile-deployments.md)). Tiles call each other
+[tile-deployments.md](/docs/tile-deployments.md); while a coding agent
+works on it, once at the end of its turn: [compat.md](/docs/compat.md#held-while-an-agent-works)).
+Tiles call each other
 through roles they are granted and share storage the workspace provides;
 the mental model below has the rest. How a tile should look and read is
 [design.md](/docs/design.md).

@@ -806,6 +806,16 @@ every tile they can read, as one workspace agent session would see them:
 
 ## Agent session events
 
+**A working session holds its tile** (D344). From the moment a session
+takes a prompt (or its agent runs a turn of its own: a detached turn) until
+the turn's `turn.end`, a `waiting_permission` status (a permission request
+or a question; the answer holds again) or the session's end, the tile's
+saves neither reload its frames nor rebuild its backend: they wait for the
+end of the turn, and a turn that ends with messages queued keeps holding
+into the next. Nothing in the session's own events changes; the tile's
+`hold` event, `GET /api/xbin/tile-build` and `/tile-status`'s `hold` say it
+([runtime.md](/docs/protocol/runtime.md) §Build now and the turn hold).
+
 An agent session's log (`GET /term/sessions/<id>/events`) and its live
 `session` events carry the same entries: `{seq, ts, type, data}` — `seq`
 from 1 per session, `ts` unix milliseconds. A client renders from the
