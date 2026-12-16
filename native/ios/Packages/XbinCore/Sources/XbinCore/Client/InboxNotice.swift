@@ -90,6 +90,8 @@ public enum InboxPlace: Sendable, Hashable {
     case tile(String, fragment: String)
     /// `agent/<session>`.
     case session(String)
+    /// `term/<session>` (no notification links one today; a link may).
+    case terminal(String)
     /// `agent-jobs/<job>`.
     case job(String)
     /// `xbin/<page>` (the inbox itself: `xbin/inbox`).
@@ -103,6 +105,7 @@ public enum InboxPlace: Sendable, Hashable {
         switch PushPayload(ws: "", kind: "", title: "", link: link).deepLink(appWorkspace: "w") {
         case .tile(_, let t, let f): self = .tile(t, fragment: Self.normal(f))
         case .agent(_, let s): self = .session(s)
+        case .terminal(_, let s): self = .terminal(s)
         case .agentJob(_, let j): self = .job(j)
         case .page(_, let p): self = .page(p)
         case .workspaceAgent(_, let r): self = .workspaceAgent(r)
@@ -127,13 +130,16 @@ public struct InboxShown: Sendable, Equatable {
     public var tile: String?
     public var hash: String?
     public var session: String?
+    public var terminal: String?
     public var job: String?
     public var page: XbindPage?
 
-    public init(tile: String? = nil, hash: String? = nil, session: String? = nil, job: String? = nil, page: XbindPage? = nil) {
+    public init(tile: String? = nil, hash: String? = nil, session: String? = nil, terminal: String? = nil, job: String? = nil,
+                page: XbindPage? = nil) {
         self.tile = tile
         self.hash = hash
         self.session = session
+        self.terminal = terminal
         self.job = job
         self.page = page
     }
@@ -151,6 +157,7 @@ public enum InboxPresence {
             guard let st = shown.tile, st == t else { return false }
             return f.isEmpty || InboxPlace.normal(shown.hash) == f
         case .session(let s): return shown.session == s
+        case .terminal(let s): return shown.terminal == s
         case .job(let j): return shown.job == j
         case .page(let p): return shown.page == p
         case .workspaceAgent, .workspace: return false

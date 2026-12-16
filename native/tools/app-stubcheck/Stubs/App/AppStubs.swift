@@ -163,6 +163,12 @@ enum AppLock { static func unlock(reason: String) async -> Bool { true } }
     func updateBadge() {}
     func scheduleRefresh() {}
 }
+// the notification inbox on the phone (D347)
+@MainActor final class InboxNotifications {
+    static let shared = InboxNotifications()
+    func sweep(_ w: WorkspaceModel) async {}
+    func badge(_ w: WorkspaceModel) -> Int { 0 }
+}
 @MainActor final class AgentLiveActivity {
     static let shared = AgentLiveActivity()
     func observe(_ w: WorkspaceModel) {}
@@ -199,6 +205,7 @@ struct TerminalKeyboardSettingsView: View {
 
 // Tiles/NativeTile.swift (what TileCard reads of a live runtime)
 @MainActor final class NativeTileRuntime {
+    let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
     let widgetModel = XbinTreeModel(store: TreeStore())
     var widgetServices: XbinServices { XbinServices() }
 }

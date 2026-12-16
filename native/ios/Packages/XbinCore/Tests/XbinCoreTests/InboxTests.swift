@@ -260,6 +260,7 @@ import Testing
         #expect(InboxPlace(link: "c/apps/cal/#d%3D1") == .tile("apps/cal", fragment: "d=1"))
         #expect(InboxPlace(link: "agent/s-1a2b") == .session("s-1a2b"))
         #expect(InboxPlace(link: "agent-jobs/j_7") == .job("j_7"))
+        #expect(InboxPlace(link: "term/t1") == .terminal("t1"))
         #expect(InboxPlace(link: "xbin/agent#r=0123456789abcdef01234567") == .workspaceAgent(.request("0123456789abcdef01234567")))
         #expect(InboxPlace(link: "xbin/agent#cs=0123456789abcdef01234567") == .workspaceAgent(.changeset("0123456789abcdef01234567")))
         #expect(InboxPlace(link: "xbin/agent#c=12") == .workspaceAgent(.conversation("12")))
@@ -291,6 +292,7 @@ import Testing
         #expect(InboxPresence.isAt(.session("s1"), InboxShown(session: "s1")) && !InboxPresence.isAt(.session("s1"), InboxShown(session: "s2")))
         #expect(InboxPresence.isAt(.job("j"), InboxShown(tile: "apps/w", job: "j")) && !InboxPresence.isAt(.job("j"), InboxShown(tile: "apps/w")))
         #expect(InboxPresence.isAt(.page(.partitions), InboxShown(page: .partitions)))
+        #expect(InboxPresence.isAt(.terminal("t1"), InboxShown(terminal: "t1")) && !InboxPresence.isAt(.terminal("t1"), InboxShown(session: "t1")))
         #expect(!InboxPresence.isAt(.workspaceAgent(.needs), InboxShown()) && !InboxPresence.isAt(.workspace, InboxShown(tile: "x")))
     }
 

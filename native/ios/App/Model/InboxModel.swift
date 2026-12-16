@@ -1,0 +1,290 @@
+import Foundation
+import Observation
+import WebKit
+import XbinCore
+
+/// The person's notification inbox in one workspace (D347;
+/// docs/protocol/notifications.md): the live rows as xbind last said them
+/// (XbinCore's InboxMirror, read with the device's session), kept current by
+/// the sweep — on every activation, on background refresh, and whenever the
+/// `notifications` event says the inbox moved past what the app holds —
+/// history on demand, the person's preferences, and their acts: open, read,
+/// dismiss, restore, a cap. Only where the workspace lists `inbox/1`
+/// (`GET /whoami` or `GET /devices/push`): against an older xbind nothing
+/// here is asked and the app is what it was.
+///
+/// What a sweep does to the phone — the delivered notifications handled
+/// elsewhere taken back, the badge — is App/Push/InboxNotifications.swift.
+@MainActor
+@Observable
+final class InboxModel {
+    @ObservationIgnored private unowned let workspace: WorkspaceModel
+    private(set) var mirror = InboxMirror()
+    /// History rows read so far (dismissed, resolved, expired), newest first.
+    private(set) var history: [InboxRow] = []
+    private(set) var historyCursor = ""
+    private(set) var historyLoaded = false
+    var prefs: InboxPrefs?
+    /// What the last change or read couldn't do, in words ("" none).
+    var problem = ""
+    /// `GET /devices/push` listed `inbox/1` (PushManager reads it there).
+    var listedByPush = false
+    @ObservationIgnored private var sweeping = false
+    @ObservationIgnored private var again = false
+    @ObservationIgnored private var scheduled: Task<Void, Never>?
+
+    init(workspace: WorkspaceModel) {
+        self.workspace = workspace
+    }
+
+    /// The workspace has the inbox (`inbox/1`).
+    var enabled: Bool { listedByPush || workspace.whoami?.features.contains(InboxRoute.feature) == true }
+
+    /// The live rows, newest first.
+    var live: [InboxRow] { mirror.live }
+
+    /// What Needs you lists for this workspace, as the inbox's rows name it.
+    var needs: Set<InboxNeed> {
+        var s = Set(workspace.needsYou.map { InboxNeed.session($0.id) })
+        for n in workspace.agent.needs {
+            switch n.kind {
+            case .request: s.insert(.request(n.id))
+            case .changeset: s.insert(.changeset(n.id))
+            case .retry: s.insert(.other("retry:" + n.id))
+            }
+        }
+        return s
+    }
+
+    /// The rows the inbox section shows (not those Needs you lists above it).
+    var shown: [InboxRow] { InboxList.shown(live, needs: needs) }
+
+    /// This workspace's badge: the inbox and Needs you, each thing once
+    /// (InboxBadge); Needs you alone where there is no inbox or it was
+    /// never read.
+    var badge: Int {
+        guard enabled, mirror.loaded else { return workspace.needsYouCount }
+        return InboxBadge.count(rows: mirror.rows.values, needs: needs)
+    }
+
+    // MARK: Reading
+
+    /// Reads what changed since the app's cursor — the whole list the first
+    /// time (and after a sweep's `reset`, which lists every live row) — until
+    /// xbind says nothing more follows. Returns when it began (nil: no
+    /// inbox, or it failed): delivered notifications older than that whose
+    /// row isn't live were handled elsewhere.
+    @discardableResult
+    func sweep() async -> Date? {
+        guard enabled else { return nil }
+        if sweeping { again = true; return nil }
+        sweeping = true
+        defer { sweeping = false }
+        var began: Date?
+        repeat {
+            again = false
+            let start = Date()
+            if await (mirror.loaded ? readChanges() : readAll()) { began = start } else { return nil }
+        } while again
+        return began
+    }
+
+    private func readAll() async -> Bool {
+        var items: [InboxRow] = []
+        var cursor = ""
+        var first: InboxPage?
+        for _ in 0..<4 { // 300 live rows at most: one page of 500 holds them
+            guard let j = try? await workspace.auth.json(InboxRoute.list(view: "inbox", cursor: cursor, limit: 500)),
+                  let page = InboxPage(json: j) else { return false }
+            if first == nil { first = page }
+            items += page.items
+            cursor = page.cursor
+            if cursor.isEmpty { break }
+        }
+        guard let first else { return false }
+        mirror.apply(list: items, counts: first.counts, seq: first.seq)
+        return true
+    }
+
+    private func readChanges() async -> Bool {
+        for _ in 0..<10 {
+            guard let j = try? await workspace.auth.json(InboxRoute.sweep(since: mirror.seq)),
+                  let s = InboxSweep(json: j) else { return false }
+            mirror.apply(sweep: s)
+            if !s.more { return true }
+        }
+        return true
+    }
+
+    /// The `notifications` event: the counts, and a sweep when it says more
+    /// than the app holds (soon, once for a burst).
+    func handle(_ e: InboxEvent) {
+        guard enabled else { return }
+        mirror.apply(counts: e.counts, seq: e.seq)
+        if e.seq > mirror.seq || e.more || e.op == "prefs" { scheduleSweep(prefs: e.op == "prefs") }
+    }
+
+    /// A sweep shortly (the events socket reconnected, an event): then the
+    /// phone follows it.
+    func scheduleSweep(prefs reread: Bool = false) {
+        guard enabled else { return }
+        if reread, prefs != nil { Task { await loadPrefs() } }
+        guard scheduled == nil else { return }
+        scheduled = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard let self else { return }
+            self.scheduled = nil
+            await InboxNotifications.shared.sweep(self.workspace)
+        }
+    }
+
+    // MARK: Acting
+
+    /// The person opened the row (a notification's tap, a row here): read
+    /// everywhere — the web's popup closes, its count drops.
+    func markOpened(_ id: String) async {
+        guard enabled, PushPayload.isRowID(id) else { return }
+        mirror.local([id], read: true)
+        if let j = try? await workspace.auth.json(InboxRoute.readOne(id)), let c = InboxRoute.counts(of: j) {
+            mirror.apply(counts: c.counts, seq: c.seq)
+            if let row = j["row"].flatMap(InboxRow.init(json:)) { mirror.put(row) }
+        }
+        await InboxNotifications.shared.sweep(workspace)
+    }
+
+    enum Change: String { case read, dismiss, restore }
+
+    /// Read, dismiss or restore what `sel` names: drawn at once, xbind's
+    /// word after.
+    func change(_ op: Change, _ sel: InboxSelector) async {
+        guard enabled else { return }
+        problem = ""
+        if case .ids(let ids) = sel, op != .restore { mirror.local(ids, read: op == .read) }
+        let req: APIRequest
+        switch op {
+        case .read: req = InboxRoute.read(sel)
+        case .dismiss: req = InboxRoute.dismiss(sel)
+        case .restore: req = InboxRoute.restore(sel)
+        }
+        do {
+            let j = try await workspace.auth.json(req)
+            if let c = InboxRoute.counts(of: j) { mirror.apply(counts: c.counts, seq: c.seq) }
+        } catch {
+            problem = workspace.describe(error)
+        }
+        if op == .restore || (historyLoaded && op == .dismiss) { await loadHistory() }
+        await InboxNotifications.shared.sweep(workspace)
+    }
+
+    /// History, newest first: the first page, or the next with `more`.
+    func loadHistory(more: Bool = false) async {
+        guard enabled else { return }
+        let cursor = more ? historyCursor : ""
+        guard let j = try? await workspace.auth.json(InboxRoute.list(view: "history", cursor: cursor, limit: 100)),
+              let page = InboxPage(json: j) else {
+            problem = "History couldn't be read."
+            return
+        }
+        let rows = page.items.filter { !$0.isLive }
+        history = more ? history + rows.filter { r in !history.contains { $0.id == r.id } } : rows
+        historyCursor = page.cursor
+        historyLoaded = true
+    }
+
+    func loadPrefs() async {
+        guard enabled else { return }
+        guard let j = try? await workspace.auth.json(InboxRoute.prefs), let p = InboxPrefs(json: j) else {
+            problem = "Your notification settings couldn't be read."
+            return
+        }
+        prefs = p
+    }
+
+    /// A source's cap (`all` lifts one — a muted tile's way back). xbind
+    /// keeps the push plane's muted tiles in step (protocol page §A muted
+    /// tile is a tile capped quiet).
+    func setCap(_ source: String, _ cap: String) async {
+        guard enabled, let p = prefs else { return }
+        problem = ""
+        let next = p.setting(source, cap: cap)
+        prefs = next
+        do {
+            let j = try await workspace.auth.json(InboxRoute.setPrefs(next))
+            if let saved = InboxPrefs(json: j) { prefs = saved }
+        } catch {
+            prefs = p
+            problem = workspace.describe(error)
+        }
+    }
+
+    /// The window opened a place (RootView → AppModel.visited): the unread
+    /// rows about exactly that place are read — the person is looking at
+    /// what they said.
+    func visited(_ s: Surface) {
+        guard enabled, mirror.loaded else { return }
+        Task {
+            // (the place it was opened at: a native view takes a moment to move to a link's place)
+            let shown = await InboxPlaces.shown(s, in: workspace, live: false)
+            let ids = InboxPresence.unreadAt(shown, in: mirror.rows.values)
+            guard !ids.isEmpty else { return }
+            await change(.read, .ids(ids))
+        }
+    }
+
+    /// The person is looking at a place a window of theirs shows (the app
+    /// in front): the unread rows about it are read — what arrived there
+    /// while they were away, and what arrives while they look (its banner
+    /// was held back). The web's chrome does the same for its places.
+    func readWhereShown() async {
+        guard enabled, mirror.loaded else { return }
+        var ids: [String] = []
+        for s in AppModel.shared.liveScenes where s.isForeground && s.selectedID == workspace.id {
+            guard let surface = s.existingNav(workspace.id)?.surface else { continue }
+            ids += InboxPresence.unreadAt(await InboxPlaces.shown(surface, in: workspace), in: mirror.rows.values)
+        }
+        guard !ids.isEmpty else { return }
+        await change(.read, .ids(Array(Set(ids))))
+    }
+}
+
+/// Where a window is, as the inbox's rules read it (XbinCore InboxShown).
+@MainActor
+enum InboxPlaces {
+    /// A surface's place: a native tile view's live hash (the agent
+    /// template keeps it at its place, `c=102`), else the fragment it was
+    /// opened at; the agent session; the scheduled job its sessions screen
+    /// shows; xbind's page. `live` false: the place it was opened at.
+    static func shown(_ s: Surface, in w: WorkspaceModel, live: Bool = true) async -> InboxShown {
+        switch s {
+        case .tile(let path, _, let fragment):
+            var hash = fragment
+            if live, let rt = NativeRuntimePool.shared.runtime(w, path),
+               let h = try? await rt.webView.callAsyncJavaScript("return location.hash", arguments: [:], in: nil, contentWorld: .page) as? String {
+                hash = h
+            }
+            return InboxShown(tile: path, hash: hash)
+        case .agent(_, let session?): return InboxShown(session: session)
+        case .terminal(_, let session?): return InboxShown(terminal: session)
+        case .sessions(_, .scheduled(let job?)): return InboxShown(job: job)
+        case .page(let p): return InboxShown(page: p)
+        // a terminal, a tile's sessions screen, the build chooser: not the tile's own place
+        case .agent, .terminal, .sessions, .build: return InboxShown()
+        }
+    }
+}
+
+extension AppModel {
+    /// Whether a foreground window shows exactly the place `link` names in
+    /// workspace `app` — then a notification about it needs no banner
+    /// (push.md §4 step 5): the same conversation, session, job or page —
+    /// a tile-wide notification at its tile — never merely the same tile.
+    func isAt(app: String?, link: String) async -> Bool {
+        guard let app, isActive, let w = workspace(app) else { return false }
+        let place = InboxPlace(link: link)
+        for s in liveScenes where s.isForeground && s.selectedID == app {
+            guard let surface = s.existingNav(app)?.surface else { continue }
+            if InboxPresence.isAt(place, await InboxPlaces.shown(surface, in: w)) { return true }
+        }
+        return false
+    }
+}

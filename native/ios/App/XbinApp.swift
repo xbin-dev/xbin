@@ -90,31 +90,33 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         -> UNNotificationPresentationOptions {
         let info = notification.request.content.userInfo
         #if DEBUG
-        // The UI tests (D241): a simulator's simctl push doesn't wake the
-        // Notification Service Extension, so with -XbinDrawPushInApp the app
-        // opens xbind's sealed push itself and draws it with the extension's
-        // own code (Shared/AgentNoticeDraw.swift), under the push's identifier.
+        // The UI tests (D241, D347): a simulator's simctl push doesn't wake
+        // the Notification Service Extension, so with -XbinDrawPushInApp the
+        // app opens xbind's sealed push itself and draws it with the
+        // extension's own code (Shared/PushDraw.swift), under the push's
+        // identifier.
         if UserDefaults.standard.bool(forKey: "XbinDrawPushInApp"), info["xbin"] != nil {
             let opened = PushOpen.open(userInfo: info, group: AppInfo.sharedKeychainGroup)
             NSLog("xbin-push: a sealed push in front, opened: %@", opened.map { $0.payload.kind } ?? "no")
             if let opened {
                 let content = UNMutableNotificationContent()
-                if AgentNoticeDraw.agent(opened.payload, appWorkspace: opened.appWorkspace, group: AppInfo.sharedKeychainGroup, into: content) {
-                    content.sound = .default
-                    do {
-                        try await center.add(UNNotificationRequest(identifier: "drawn." + notification.request.identifier, content: content, trigger: nil))
-                    } catch {
-                        NSLog("xbin-push: drawing it failed: %@", String(describing: error))
-                    }
-                    return []
+                content.sound = .default
+                let ws = opened.appWorkspace
+                let title = await MainActor.run { AppModel.shared.workspace(ws)?.title }
+                PushDraw.draw(opened.payload, appWorkspace: opened.appWorkspace, title: title, group: AppInfo.sharedKeychainGroup, into: content)
+                do {
+                    try await center.add(UNNotificationRequest(identifier: "drawn." + notification.request.identifier, content: content, trigger: nil))
+                } catch {
+                    NSLog("xbin-push: drawing it failed: %@", String(describing: error))
                 }
+                return []
             }
         }
         #endif
         let app = info["app"] as? String
         let link = info["link"] as? String ?? ""
-        let showing = await MainActor.run { AppDelegate.isShowing(app: app, link: link) }
-        if showing { return [] }
+        // only at the very place: the same conversation, session or job — not merely the same tile (D347)
+        if await AppDelegate.isAt(app: app, link: link) { return [] }
         Task { @MainActor in await AppModel.shared.workspace(app ?? "")?.refreshSessions() }
         return [.banner, .list, .sound]
     }
@@ -139,6 +141,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let done = MainThreadCompletion(completionHandler)
         Task { @MainActor in
             defer { done.call() }
+            // opened: its inbox row is read everywhere (D347)
+            InboxNotifications.shared.opened(info: strings, action: action)
             if await AgentNotifications.shared.handle(info: strings, action: action, text: text, identifier: identifier) { return }
             guard let w = AppModel.shared.workspace(app) else { return }
             if action == "mute", link.hasPrefix("c/") {
@@ -155,11 +159,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
     }
 
-    /// Whether a foreground window already shows what the notification is
+    /// Whether a foreground window is at the very place the notification is
     /// about (any window: each has its own workspace and surface).
-    @MainActor static func isShowing(app: String?, link: String) -> Bool {
-        guard UIApplication.shared.applicationState == .active else { return false }
-        return AppModel.shared.isShowing(app: app, link: link)
+    @MainActor static func isAt(app: String?, link: String) async -> Bool {
+        await InboxNotifications.shared.isAt(app: app, link: link)
     }
 }
 

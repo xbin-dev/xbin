@@ -57,7 +57,10 @@ public final class UNNotificationRequest: NSObject, @unchecked Sendable {
 
 public final class UNNotification: NSObject, @unchecked Sendable {
     public var request: UNNotificationRequest { UNNotificationRequest() }
+    public var date: Date { Date() }
 }
+
+public let UNNotificationDefaultActionIdentifier = "com.apple.UNNotificationDefaultActionIdentifier"
 
 public class UNNotificationAction: NSObject, @unchecked Sendable {
     public init(identifier: String, title: String, options: UNNotificationActionOptions = []) {}

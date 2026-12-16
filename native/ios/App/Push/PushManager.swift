@@ -179,8 +179,14 @@ final class PushManager {
     }
 
     /// The kinds `w`'s registration asks for: every agent kind unless the
-    /// person turned one off for that workspace (D241, AgentNotifyPrefs).
-    func kinds(_ w: WorkspaceModel) -> [String] { AgentNotifications.shared.prefs(w).kinds(base: Self.kinds) }
+    /// person turned one off for that workspace (D241, AgentNotifyPrefs) —
+    /// and, where the workspace has the notification inbox (D347), `inbox`:
+    /// the background push that names rows handled elsewhere
+    /// (`inbox.clear`), which xbind doesn't send yet. Never on an older
+    /// xbind: its registration stays what it was.
+    func kinds(_ w: WorkspaceModel) -> [String] {
+        AgentNotifications.shared.prefs(w).kinds(base: Self.kinds) + (w.inbox.enabled ? [InboxRoute.pushKind] : [])
+    }
 
     /// Push is set up for the workspace (a relay, a token, a handle):
     /// Live Activities there get push tokens.
@@ -195,6 +201,7 @@ final class PushManager {
         let dev = deviceID(w)
         var st = state(w.id)
         let listed = try? await w.auth.json(APIRequest("GET", PushAPI.registrations))
+        if InboxRoute.supported(PushAPI.features(listed)) { w.inbox.listedByPush = true }
         let server: PushStatus? = listed.map(PushStatus.init(json:))
         let wanted = kinds(w)
         let plan = PushMaintenance.plan(state: st, apnsToken: token, relay: relay.origin, publicKey: key, kinds: wanted,

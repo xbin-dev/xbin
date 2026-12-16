@@ -1,0 +1,63 @@
+import Foundation
+import UserNotifications
+import XbinCore
+
+/// What the Notification Service Extension draws for an opened payload —
+/// the workspace agent's kinds through AgentNoticeDraw (D241), everything
+/// else from xbind's own text — and, where the push carries its inbox row
+/// (D347; push.md §2), the row's part: the interruption level from its
+/// level (important → time-sensitive, normal → active, quiet → passive and
+/// silent; never critical), the thread per source and group, the subtitle
+/// with the tile and the workspace, the row's id in `userInfo` (`nid`: a
+/// tap reads it, the sweep takes it back by it), and the badge summed
+/// across workspaces. Shared with the app only so its Debug UI tests run
+/// this very code on xbind's real sealed pushes (a simulator's `simctl
+/// push` doesn't wake the extension).
+enum PushDraw {
+    /// Fills `content` for `p` of app workspace `appWorkspace` (`title`: the
+    /// app's name for it).
+    static func draw(_ p: PushPayload, appWorkspace: String, title: String?, group: String?, into content: UNMutableNotificationContent) {
+        let agent = AgentNoticeDraw.agent(p, appWorkspace: appWorkspace, group: group, into: content)
+        if !agent {
+            content.title = p.title
+            content.body = p.body
+            // per source and group where the push carries its row; else per
+            // workspace, and xbind's notices linking one of its pages in a
+            // group of their own, with that page's actions (D181)
+            content.threadIdentifier = p.threadID
+            content.categoryIdentifier = p.category
+            var info = p.userInfo
+            info["app"] = appWorkspace
+            content.userInfo = info
+        } else if !p.id.isEmpty {
+            var info = content.userInfo
+            info["nid"] = p.id
+            content.userInfo = info
+        }
+        let look = InboxNotice.look(p, workspaceTitle: title)
+        let subtitle = agent ? (title ?? "") : look.subtitle
+        if !subtitle.isEmpty { content.subtitle = subtitle }
+        if p.level != nil {
+            // the workspace agent's approvals stay time-sensitive (D241) whatever level xbind stored
+            let was: InboxInterruption = content.interruptionLevel == .timeSensitive ? .timeSensitive : .active
+            let i = agent ? InboxNotice.max(was, look.interruption) : look.interruption
+            content.interruptionLevel = Self.level(i)
+            content.relevanceScore = InboxNotice.relevance(i)
+            if i == .passive { content.sound = nil }
+        }
+        if let b = p.badge {
+            // xbind's count for this workspace, as the app last reconciled it
+            // with Needs you, with the other workspaces' last counts
+            let n = InboxBadge.adjusted(server: b, adjust: AgentNoticeStore.inboxAdjust(appWorkspace, group: group))
+            content.badge = NSNumber(value: AgentNoticeStore.setCount(n, for: appWorkspace, group: group))
+        }
+    }
+
+    static func level(_ i: InboxInterruption) -> UNNotificationInterruptionLevel {
+        switch i {
+        case .passive: return .passive
+        case .active: return .active
+        case .timeSensitive: return .timeSensitive
+        }
+    }
+}
