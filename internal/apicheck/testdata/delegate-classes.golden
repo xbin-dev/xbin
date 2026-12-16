@@ -61,6 +61,10 @@ GET /agent-levels	refused
 GET /agent/harnesses	refused
 GET /agent/history	read
 GET /agent/history/{id}/events	read	tile:byHistory
+GET /agent/history/{id}/trace/analyses/{aid}	refused
+GET /agent/history/{id}/trace/body/{n}	refused
+GET /agent/history/{id}/trace/call/{n}	refused
+GET /agent/history/{id}/trace/{read}	refused
 GET /agent/jobs	never
 GET /agent/jobs/{id}	never
 GET /agent/prefs	refused
@@ -208,6 +212,10 @@ GET /term/sessions/{id}	read	tile:bySession
 GET /term/sessions/{id}/diff	read	audit	tile:bySession
 GET /term/sessions/{id}/events	read	tile:bySession
 GET /term/sessions/{id}/log	read	audit	tile:bySession
+GET /term/sessions/{id}/trace/analyses/{aid}	refused
+GET /term/sessions/{id}/trace/body/{n}	refused
+GET /term/sessions/{id}/trace/call/{n}	refused
+GET /term/sessions/{id}/trace/{read}	refused
 GET /tile-assets	refused
 GET /tile-build	read	tile:byTileQuery
 GET /tile-names	never
@@ -240,6 +248,7 @@ POST /agent/harnesses/alert/dismiss	never
 POST /agent/harnesses/check	never
 POST /agent/harnesses/{id}/update	never
 POST /agent/harnesses/{id}/use	never
+POST /agent/history/{id}/trace/analyses	refused
 POST /agent/jobs	never
 POST /agent/jobs/{id}/off	never
 POST /agent/jobs/{id}/on	never
@@ -401,6 +410,7 @@ POST /term/sessions/{id}/permissions/{pid}	never
 POST /term/sessions/{id}/prompt	act	tile:bySession
 POST /term/sessions/{id}/queue	act	tile:bySession
 POST /term/sessions/{id}/restart	never
+POST /term/sessions/{id}/trace/analyses	refused
 POST /tile-build	refused
 POST /tile-changed	never
 POST /tile-names/assign	never

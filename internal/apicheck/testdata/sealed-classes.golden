@@ -60,6 +60,10 @@ GET /agent-levels	handled
 GET /agent/harnesses	no-tile
 GET /agent/history	handled
 GET /agent/history/{id}/events	no-tile
+GET /agent/history/{id}/trace/analyses/{aid}	no-tile
+GET /agent/history/{id}/trace/body/{n}	no-tile
+GET /agent/history/{id}/trace/call/{n}	no-tile
+GET /agent/history/{id}/trace/{read}	no-tile
 GET /agent/jobs	refused	?tile
 GET /agent/jobs/{id}	no-tile
 GET /agent/prefs	no-tile
@@ -207,6 +211,10 @@ GET /term/sessions/{id}	no-tile
 GET /term/sessions/{id}/diff	no-tile
 GET /term/sessions/{id}/events	no-tile
 GET /term/sessions/{id}/log	no-tile
+GET /term/sessions/{id}/trace/analyses/{aid}	no-tile
+GET /term/sessions/{id}/trace/body/{n}	no-tile
+GET /term/sessions/{id}/trace/call/{n}	no-tile
+GET /term/sessions/{id}/trace/{read}	no-tile
 GET /tile-assets	handled
 GET /tile-build	refused	?tile
 GET /tile-names	handled
@@ -239,6 +247,7 @@ POST /agent/harnesses/alert/dismiss	no-tile
 POST /agent/harnesses/check	no-tile
 POST /agent/harnesses/{id}/update	no-tile
 POST /agent/harnesses/{id}/use	no-tile
+POST /agent/history/{id}/trace/analyses	no-tile
 POST /agent/jobs	refused	body.tile
 POST /agent/jobs/{id}/off	no-tile
 POST /agent/jobs/{id}/on	no-tile
@@ -400,6 +409,7 @@ POST /term/sessions/{id}/permissions/{pid}	no-tile
 POST /term/sessions/{id}/prompt	no-tile
 POST /term/sessions/{id}/queue	no-tile
 POST /term/sessions/{id}/restart	no-tile
+POST /term/sessions/{id}/trace/analyses	no-tile
 POST /tile-build	refused	?tile
 POST /tile-changed	no-tile
 POST /tile-names/assign	handled

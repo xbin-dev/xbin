@@ -1,7 +1,8 @@
 package acp
 
 // The ACP v1 subset (sdk/acp types.go), re-exported, and xbind's own
-// frames daemon ⇄ host (_xbin/*), which never reach an agent.
+// frames daemon ⇄ host (_xbin/*), which never reach an agent — but the
+// trace reads xbind sends xbin Agent (MXbinTracePrefix, D354).
 
 import (
 	"encoding/json"
@@ -45,12 +46,15 @@ const (
 	UpConfigOption     = sdkacp.UpConfigOption
 	UpSessionInfo      = sdkacp.UpSessionInfo
 	UpUsage            = sdkacp.UpUsage
-	// xbin's own, daemon ⇄ host (never reaches the agent):
-	XbinPrefix  = "_xbin/" // the daemon ⇄ host vocabulary: never the agent's to send, or to receive
-	MXbinSpawn  = "_xbin/spawn"
-	MXbinHello  = "_xbin/hello"
-	MXbinLog    = "_xbin/log"
-	MXbinAttach = "_xbin/attach" // a prompt's file, dropped inside the sandbox by the host (a request)
+	// xbin's own, daemon ⇄ host (never reaches the agent) — but for
+	// MXbinTracePrefix's methods: daemon → agent, which the host passes on
+	// as any request of the daemon's (D354; host/trace_test.go)
+	XbinPrefix       = "_xbin/"            // the daemon ⇄ host vocabulary: never the agent's to send
+	MXbinTracePrefix = sdkacp.MTracePrefix // xbin Agent's trace reads (_xbin/trace/<read>): the one _xbin/ request an agent receives
+	MXbinSpawn       = "_xbin/spawn"
+	MXbinHello       = "_xbin/hello"
+	MXbinLog         = "_xbin/log"
+	MXbinAttach      = "_xbin/attach" // a prompt's file, dropped inside the sandbox by the host (a request)
 	// host → daemon (door.go, D343): one MCP call the session's agent made
 	// on xbind's server (`bx __agent-mcp`), a request of the host's own;
 	// and, a notification, that such a call's caller went away

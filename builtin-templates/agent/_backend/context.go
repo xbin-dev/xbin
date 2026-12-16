@@ -30,24 +30,29 @@ func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]w
 	if err != nil {
 		return nil, err
 	}
-	var sys strings.Builder
-	sys.WriteString(ag.coordSystemFor(run, cfg)) // cfg.System, or a coordinator profile's as this build words it (coord_prompt.go)
-	sys.WriteString(ownTagSafe(taskBlock(asks))) // D133: verbatim, before anything the model wrote
-	sys.WriteString("\n\n" + reminderRule)
+	// Each piece is a section of the trace (trace_sections.go, D354): its
+	// kind and where it came from, by offset — the text is as it always was.
+	var sys sysSecs
+	base := ag.coordSystemFor(run, cfg) // cfg.System, or a coordinator profile's as this build words it (coord_prompt.go)
+	sys.addSplit(base, baseSecs(run, cfg, base))
+	sys.add("sys.task", askProv(asks), ownTagSafe(taskBlock(asks))) // D133: verbatim, before anything the model wrote
+	sys.add("sys.rule", goProv("reminderRule"), "\n\n"+reminderRule)
 	// Date only (not a full timestamp) keeps the system prefix stable within a
 	// day, so prompt caching keeps hitting.
-	fmt.Fprintf(&sys, "\n\nToday's date (UTC): %s.", time.Now().UTC().Format("2006-01-02"))
-	sys.WriteString(unwatchedLine(run, cfg))       // a schedule's, watcher's or trigger's run: how to tell the person (notify.go)
-	sys.WriteString(sandboxPrompt(cfg))            // the bound sandbox; "" when none (sandbox_tools.go)
-	sys.WriteString(ag.projectPromptFor(run, cfg)) // a project's task or coordinator: # Project (project_gate.go)
-	sys.WriteString(ag.coordPromptFor(run, cfg))   // any other profile's coordinator: its block (coord_prompt.go)
-	sys.WriteString(ownTagSafe(notesBlock(mem)))   // sorted: the same bytes every call
+	sys.add("sys.date", goProv("traceDateLine"), traceDateLine(time.Now()))
+	sys.add("sys.rule", goProv("unwatchedLine"), unwatchedLine(run, cfg))                            // a schedule's, watcher's or trigger's run: how to tell the person (notify.go)
+	sys.add("sys.sandbox", &traceProv{Kind: "live", Name: "sandbox"}, sandboxPrompt(cfg))            // the bound sandbox; "" when none (sandbox_tools.go)
+	sys.add("sys.project", &traceProv{Kind: "live", Name: "project"}, ag.projectPromptFor(run, cfg)) // a project's task or coordinator: # Project (project_gate.go)
+	sys.add("sys.coord", &traceProv{Kind: "live", Name: "coord"}, ag.coordPromptFor(run, cfg))       // any other profile's coordinator: its block (coord_prompt.go)
+	sys.add("sys.notes", &traceProv{Kind: "memory", Name: "notes"}, ownTagSafe(notesBlock(mem)))     // sorted: the same bytes every call
 	if cfg.feature("skills") {
 		if skills := ag.db.visibleSkills(ag.scopeOf(run, cfg)); len(skills) > 0 {
-			sys.WriteString("\n\n# Skills (call skill_view to load one's full steps)\n")
+			var b strings.Builder
+			b.WriteString(traceSkillsHead)
 			for _, s := range skills {
-				fmt.Fprintf(&sys, "- %s: %s\n", s.Name, s.Description)
+				fmt.Fprintf(&b, "- %s: %s\n", s.Name, s.Description)
 			}
+			sys.add("sys.skills", &traceProv{Kind: "skill", Name: "list"}, b.String())
 		}
 	}
 	live, err := ag.db.messages(run.ID, true)
@@ -62,14 +67,13 @@ func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]w
 		shared = len(senders) > 1 || (run.Owner != "" && !senders[run.Owner])
 	}
 	if shared {
-		sys.WriteString("\n\nThis conversation is shared: each person's message starts with [their id].")
+		sys.add("sys.shared", goProv("traceSharedLine"), traceSharedLine)
 	}
 	if run.Summary != "" {
-		sys.WriteString("\n\n# Summary of earlier conversation\n")
-		sys.WriteString(ownTagSafe(run.Summary))
+		sys.add("sys.summary", ag.summaryProv(run), traceSummaryHead+ownTagSafe(run.Summary))
 	}
 
-	out := []wireMsg{{Role: "system", Content: sys.String()}}
+	out := []wireMsg{{Role: "system", Content: sys.b.String(), trace: &msgTrace{kind: "sys.base", src: &traceProv{Kind: "config", Name: "system"}, secs: sys.secs}}}
 	pos := make([]int, len(live))
 	var jobs map[string]int
 	lastID := int64(0) // the newest message the model sees
@@ -81,7 +85,8 @@ func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]w
 		pos[i] = len(out)
 		lastID = m.ID
 		var content any = m.Content
-		if m.Masked && m.Role == "tool" {
+		stub := m.Masked && m.Role == "tool"
+		if stub {
 			if jobs == nil {
 				jobs = ag.db.jobsByCall(run.ID, live)
 			}
@@ -109,7 +114,7 @@ func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]w
 		}
 		// xbin's own tags in anything that is not xbin's — a tool's result, a tile agent's words, a person's
 		// paste — are defused here, where every message passes: only the reminder below is the reminder
-		wm := wireMsg{Role: m.Role, Content: ownTagSafeContent(content), Name: m.Name, ToolCallID: m.ToolCallID}
+		wm := wireMsg{Role: m.Role, Content: ownTagSafeContent(content), Name: m.Name, ToolCallID: m.ToolCallID, trace: msgTraceOf(m, stub)}
 		if m.ToolCalls != "" {
 			_ = json.Unmarshal([]byte(m.ToolCalls), &wm.ToolCalls)
 		}

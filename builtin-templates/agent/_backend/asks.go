@@ -349,27 +349,36 @@ func withReminder(msgs []wireMsg, text string) []wireMsg {
 	last := msgs[i]
 	switch last.Role {
 	case "user", "tool":
+		// the trace keeps the message and the reminder apart (trace_recipe.go):
+		// the stored message's part is the same in every request
 		switch c := last.Content.(type) {
 		case string:
 			last.Content = c + text
+			last.trace = last.trace.withPlain(last.Role, len(c))
 		case nil:
 			last.Content = strings.TrimLeft(text, "\n")
+			last.trace = &msgTrace{kind: "msg.reminder", src: reminderProv()}
 		case json.RawMessage:
 			var parts []json.RawMessage
 			if last.Role == "user" && json.Unmarshal(c, &parts) == nil {
 				last.Content = partsOf(parts, strings.TrimLeft(text, "\n"), nil)
+				last.trace = last.trace.withRemPart(last.Role)
 			} else {
-				last.Content = asText(c) + text
+				t := asText(c)
+				last.Content = t + text
+				last.trace = last.trace.withPlain(last.Role, len(t))
 			}
 		default:
-			last.Content = asText(c) + text
+			t := asText(c)
+			last.Content = t + text
+			last.trace = last.trace.withPlain(last.Role, len(t))
 		}
 		out := make([]wireMsg, len(msgs))
 		copy(out, msgs)
 		out[i] = last
 		return out
 	}
-	return append(msgs, wireMsg{Role: "user", Content: strings.TrimLeft(text, "\n")})
+	return append(msgs, wireMsg{Role: "user", Content: strings.TrimLeft(text, "\n"), trace: &msgTrace{kind: "msg.reminder", src: reminderProv()}})
 }
 
 // stripReminder removes a reminder from a text (tests and the fake model).

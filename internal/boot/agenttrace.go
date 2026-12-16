@@ -35,6 +35,7 @@ func (st *State) setupAgentTrace(svc *llm.Service) {
 	if st.Term != nil {
 		st.Term.LLMCapture = traceAdapter{store}
 		st.Term.KeepRequests = st.agentPrefs().KeepRequests // the person's own switch (agent prefs keepRequests)
+		st.Term.ConnectorTrace = store.Source               // a session's capture for the trace routes, once ConnectorTraceAdmit admitted the reader
 	}
 }
 

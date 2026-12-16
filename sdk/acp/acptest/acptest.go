@@ -49,6 +49,9 @@ type Options struct {
 	// RefuseMode (--refuse-mode): session/set_mode is refused — an agent
 	// that won't be put in the mode asked for.
 	RefuseMode bool
+	// Trace (--trace=<path>): the trace extension (trace.go), its answers
+	// the engine trajectory of the golden file at path.
+	Trace string
 	// Getenv is the environment the scripts read: HOME (where .fakeacp/
 	// lives, and what env reports) and FAKE_API_KEY. nil = os.Getenv.
 	Getenv func(string) string
@@ -156,6 +159,10 @@ func ParseArgs(args []string) Options {
 			}
 		case "refuse-mode":
 			o.RefuseMode = on
+		case "trace":
+			if hasVal {
+				o.Trace = val
+			}
 		case "device-ms":
 			if !hasVal && i+1 < len(args) {
 				if _, err := strconv.Atoi(args[i+1]); err == nil {
