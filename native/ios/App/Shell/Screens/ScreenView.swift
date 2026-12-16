@@ -71,6 +71,8 @@ struct ScreenView: View {
         }
         // Leaving the panel mid-edit (a swipe back) keeps the edit.
         .onChange(of: active) { _, now in if !now, let editor { save(editor) } }
+        // The code of the tiles on it, before they are opened (D348; not in Low Data Mode, per Settings).
+        .task(id: screen?.tiles ?? []) { if let s = screen { await workspace.preload(s) } }
         .alert("Couldn't save the screen", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {

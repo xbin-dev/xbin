@@ -192,9 +192,12 @@ struct TerminalKeyboardSettingsView: View {
     func show(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize) {}
     func hide(_ workspace: WorkspaceModel, _ tile: String) {}
     func resize(_ workspace: WorkspaceModel, _ tile: String, size: CardSize) {}
+    func tileChanged(_ workspace: WorkspaceModel, _ tile: String, keys: [String]) {}
 }
 @MainActor final class WidgetCache {
     func snapshot(_ tile: String, size: CardSize) -> WidgetStore.Snapshot? { nil }
+    func screen(_ tile: String, route: String) -> WidgetStore.Snapshot? { nil }
+    func remove(_ tile: String) {}
 }
 
 // Tiles/NativeTile.swift (what TileCard reads of a live runtime)

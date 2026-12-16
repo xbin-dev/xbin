@@ -89,6 +89,8 @@ final class NativeRuntimePool {
         let rt: NativeTileRuntime
         if let live = runtimes[key] {
             rt = live
+            // a runtime a card started imports the tile's full entry now (D348)
+            live.openFull()
             if let fragment, !fragment.isEmpty { live.navigate(fragment) }
         } else {
             rt = start(key, workspace, tile, size: widgets(workspace).lastSize(tile.path) ?? .small, fragment: fragment)
@@ -123,8 +125,25 @@ final class NativeRuntimePool {
             if let t = failedAt[key], Date().timeIntervalSince(t) < Self.failureBackoff { return }
         }
         let evicted = policy.show(key)
-        if runtimes[key] == nil { _ = start(key, workspace, tile, size: size) }
+        // a card's runtime boots the tile's card entry when it has one (D348)
+        if runtimes[key] == nil { _ = start(key, workspace, tile, size: size, surface: .card) }
         finish(evicted)
+    }
+
+    /// The tile's own code said its data changed (`tile-changed`, D349): a
+    /// live runtime hears it (SEAM, the control kit: `xbin.native.on('changed')`);
+    /// a card on screen whose runtime isn't live starts it — its kept copy
+    /// is stale — when there is room.
+    func tileChanged(_ workspace: WorkspaceModel, _ tile: String, keys: [String]) {
+        let key = Key(workspace: workspace.id, tile: tile)
+        if let rt = runtimes[key] {
+            rt.tileChanged(keys)
+        } else if policy.isShown(key), let info = workspace.tile(tile) {
+            let evicted = policy.show(key)
+            policy.hide(key)
+            _ = start(key, workspace, info, size: widgets(workspace).lastSize(tile) ?? .small, surface: .card)
+            finish(evicted)
+        }
     }
 
     /// The card on screen changed size: the live runtime draws for it.
@@ -153,8 +172,8 @@ final class NativeRuntimePool {
     // MARK: -
 
     private func start(_ key: Key, _ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize,
-                       fragment: String? = nil) -> NativeTileRuntime {
-        let rt = NativeTileRuntime(workspace: workspace, tile: tile, widgetSize: size, widgets: widgets(workspace))
+                       fragment: String? = nil, surface: RuntimeSurface = .full) -> NativeTileRuntime {
+        let rt = NativeTileRuntime(workspace: workspace, tile: tile, widgetSize: size, widgets: widgets(workspace), surface: surface)
         rt.onFallback = { [weak self] banner in self?.failed(key, banner) }
         runtimes[key] = rt
         Self.park(rt.webView)
@@ -235,6 +254,23 @@ final class WidgetCache {
     func snapshot(_ tile: String, size: CardSize) -> WidgetStore.Snapshot? {
         _ = revision
         return store.snapshot(tile, size: size)
+    }
+
+    /// What `tile`'s full view last showed when opened at `route` (D348).
+    func screen(_ tile: String, route: String) -> WidgetStore.Snapshot? {
+        _ = revision
+        return store.screen(tile, route: route)
+    }
+
+    func recordScreen(_ tile: String, route: String, root: Node, version: Int) {
+        guard store.recordScreen(tile, route: route, root: root, version: version, at: Date()) else { return }
+        changed()
+    }
+
+    /// Everything kept of `tile` (its partition changed: another person's data).
+    func remove(_ tile: String) {
+        store.remove(tile)
+        changed()
     }
 
     /// The size `tile`'s widget was last drawn at (a new runtime starts

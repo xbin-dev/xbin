@@ -66,6 +66,8 @@ final class WorkspaceModel: Identifiable {
     @ObservationIgnored var raw = HomeRaw()
     /// The workspace's packs of native code on the device (D349).
     @ObservationIgnored private(set) lazy var packs: PackLibrary = makePacks()
+    /// When each screen's packs were last preloaded (D348).
+    @ObservationIgnored var preloadedAt: [String: Date] = [:]
     var sessions: [TermDirectoryEntry] = [] {
         didSet { if sessions != oldValue { tileSessions = TermDirectory.byTile(sessions) } }
     }
@@ -460,10 +462,16 @@ final class WorkspaceModel: Identifiable {
                 // The person's delegation changed (D233): the agent's chrome
                 // reads again what the event names.
                 self?.agent.handle(d)
-            case .partitions(_, "mode"):
+            case .partitions(let tile, let op) where op == "mode" || op == "state":
                 // A tile's partition mode or switch request changed (D181):
-                // its row's marker, and whether it is paused, did too.
-                self?.scheduleCatalog()
+                // its row's marker, and whether it is paused, did too — and
+                // what the device kept of it was another partition's (D348).
+                if let self { NativeRuntimePool.shared.widgets(self).remove(tile) }
+                if op == "mode" { self?.scheduleCatalog() }
+            case .tileChanged(let tile, let keys, _, _):
+                // The tile's own code said its data changed (D349): a live
+                // runtime hears it, a kept card on screen is refreshed.
+                if let self { NativeRuntimePool.shared.tileChanged(self, tile, keys: keys) }
             default:
                 break
             }

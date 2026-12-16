@@ -409,8 +409,16 @@ public enum RuntimeCall: Sendable, Equatable {
     /// list ``NativeCaps/agentFeature``. A runtime older than the call has
     /// no such function: it does nothing.
     case agent(JSONValue)
-
-    /// The call expression, e.g. `xbn.event("r.0.1","tap",{})`.
+    /// `xbn.open()` — a runtime the app opened for a card (its document's
+    /// `xbin.native.surface = 'card'`, D348) imports the tile's full entry
+    /// now: the person opened the tile. Once; a runtime opened whole, or
+    /// older than the call, does nothing.
+    case open
+    /// `xbn.changed(keys)` — the tile's backend said its data changed (the
+    /// `tile-changed` event, D349). SEAM (the control kit, nx/mobile-kit):
+    /// `xbin.native.on('changed', fn)` defines it; a runtime without it does
+    /// nothing (the tile hears the event through `xbin.events` itself).
+    case changed([String])
     public var javaScript: String {
         switch self {
         case .event(let k, let t, let p, let n, let target):
@@ -439,6 +447,10 @@ public enum RuntimeCall: Sendable, Equatable {
             return "xbn.width?.(\(JSONValue.string(w.rawValue).jsLiteral()))"
         case .agent(let msg):
             return "xbn.agent?.(\(msg.jsLiteral()))"
+        case .open:
+            return "xbn.open?.()"
+        case .changed(let keys):
+            return "xbn.changed?.(\(JSONValue.array(keys.map { .string($0) }).jsLiteral()))"
         }
     }
 
@@ -454,8 +466,10 @@ public enum RuntimeScript {
     /// (`xbin-client.js` carries `native` over into the frozen `xbin`
     /// object). `state` is the blob the tile last saved (``TreeStore/savedState``),
     /// or nil.
-    public static func documentStart(caps: NativeCaps, state: JSONValue?) -> String {
-        let xbin: JSONValue = ["native": ["caps": caps.json, "state": state ?? .null]]
+    public static func documentStart(caps: NativeCaps, state: JSONValue?, surface: RuntimeSurface = .full) -> String {
+        var native: [String: JSONValue] = ["caps": caps.json, "state": state ?? .null]
+        if surface == .card { native["surface"] = "card" }
+        let xbin: JSONValue = ["native": .object(native)]
         return "window.xbin = \(xbin.jsLiteral(htmlSafe: true));"
     }
 
@@ -467,9 +481,17 @@ public enum RuntimeScript {
     /// the tile saved LAST, not the one the screen opened with (tree.md
     /// §state), or a reload would bring the old state back and the tile's
     /// next save would overwrite the newer one.
-    public static func startScripts(caps: NativeCaps, state: JSONValue?) -> [String] {
-        [documentStart(caps: caps, state: state), TileBridge.userScript]
+    public static func startScripts(caps: NativeCaps, state: JSONValue?, surface: RuntimeSurface = .full) -> [String] {
+        [documentStart(caps: caps, state: state, surface: surface), TileBridge.userScript]
     }
+}
+
+/// What a runtime document was opened for (D348): the tile's card on a
+/// screen — a tile with a card entry (`mobile.screen`) imports only that,
+/// until ``RuntimeCall/open`` — or the whole tile.
+public enum RuntimeSurface: String, Sendable, Equatable {
+    case full
+    case card
 }
 
 /// The horizontal size class a native view is drawn at (`xbin.native.width`).

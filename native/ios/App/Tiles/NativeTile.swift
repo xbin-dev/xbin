@@ -69,13 +69,23 @@ final class NativeTileRuntime: NSObject {
     @ObservationIgnored var agentHost: AgentHost?
     /// What the chrome told the view before its first tree.
     @ObservationIgnored private var pendingAgentMessage: JSONValue?
+    /// What the document was opened for (D348): a card (the tile's card
+    /// entry first) or the whole tile.
+    @ObservationIgnored private(set) var surface: RuntimeSurface
+    /// The route its full view was opened at (`""`: the root) — the key of
+    /// the tree the device keeps for it (WidgetCache.screen).
+    @ObservationIgnored private(set) var route = ""
+    @ObservationIgnored private var keeping: Task<Void, Never>?
+    /// Opened whole before its card's document had loaded: `xbn.open()` then.
+    @ObservationIgnored private var pendingOpen = false
 
     /// How long after the tile's first mount a runtime that sent no widget
     /// counts as one without (its cards then stay standard for a day).
     static let widgetGrace: Duration = .seconds(3)
 
-    init(workspace: WorkspaceModel, tile: TileInfo, widgetSize: CardSize, widgets: WidgetCache) {
+    init(workspace: WorkspaceModel, tile: TileInfo, widgetSize: CardSize, widgets: WidgetCache, surface: RuntimeSurface = .full) {
         self.workspace = workspace
+        self.surface = surface
         self.tile = tile
         self.widgetSize = widgetSize
         self.widgets = widgets
@@ -94,7 +104,7 @@ final class NativeTileRuntime: NSObject {
         isAgent = workspace.agent.isHolder(tile.path)
         if isAgent { caps = caps.withAgent() }
         self.caps = caps
-        Self.install(RuntimeScript.startScripts(caps: caps, state: saved), in: config.userContentController)
+        Self.install(RuntimeScript.startScripts(caps: caps, state: saved, surface: surface), in: config.userContentController)
         config.preferences.inactiveSchedulingPolicy = .none
         webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: config)
         super.init()
@@ -121,6 +131,7 @@ final class NativeTileRuntime: NSObject {
     /// Loads the runtime document — with a deep link's `fragment`, which the
     /// tile reads from `location.hash` as it starts (D189).
     func start(fragment: String? = nil) {
+        if let fragment { route = TileScheme.hash(fragment).replacingOccurrences(of: "#", with: "", options: .anchored) }
         guard let url = TileScheme.runtimeURL(workspace: workspace.id, tile: tile.path, fragment: fragment) else {
             fail(.loadFailed("bad tile path"))
             return
@@ -187,8 +198,26 @@ final class NativeTileRuntime: NSObject {
         lifecycle = NativeTileLifecycle()
         codeProgress = nil
         hatches.reloadPages()
-        Self.install(RuntimeScript.startScripts(caps: caps, state: store.savedState), in: webView.configuration.userContentController)
+        Self.install(RuntimeScript.startScripts(caps: caps, state: store.savedState, surface: surface), in: webView.configuration.userContentController)
         start()
+    }
+
+    /// The person opened the tile whose card started this runtime: the
+    /// tile's full entry now (`xbn.open()`, D348), and a reload from now on
+    /// is the whole tile's.
+    func openFull() {
+        guard surface == .card, !stopped else { return }
+        surface = .full
+        Self.install(RuntimeScript.startScripts(caps: caps, state: store.savedState, surface: .full), in: webView.configuration.userContentController)
+        if lifecycle.phase == .live || lifecycle.documentLoaded { call(.open) } else { pendingOpen = true }
+    }
+
+    /// The tile's backend said its data changed (`tile-changed`, D349).
+    /// SEAM (the control kit, nx/mobile-kit): `xbin.native.on('changed')`
+    /// hears it; a runtime without it ignores the call.
+    func tileChanged(_ keys: [String]) {
+        guard !stopped, lifecycle.phase == .live else { return }
+        call(.changed(keys))
     }
 
     // MARK: App → runtime
@@ -212,6 +241,7 @@ final class NativeTileRuntime: NSObject {
         #if DEBUG
         NSLog("xbin-nav runtime %@ navigate %@ live %@", tile.path, fragment, String(lifecycle.phase == .live))
         #endif
+        route = TileScheme.hash(fragment).replacingOccurrences(of: "#", with: "", options: .anchored)
         if lifecycle.phase == .live { call(.navigate(fragment)) } else { pendingNavigate = fragment }
     }
 
@@ -257,6 +287,7 @@ final class NativeTileRuntime: NSObject {
             lifecycle.mounted()
             hatches.prune(store.tree)
             probeWidget()
+            keepScreen()
             if let f = pendingNavigate {
                 pendingNavigate = nil
                 call(.navigate(f))
@@ -295,6 +326,20 @@ final class NativeTileRuntime: NSObject {
             call(.remount(.widget))
         default:
             break
+        }
+    }
+
+    /// Keeps what the full view shows (D348: painted at once the next time
+    /// the tile opens at this route, while its runtime starts) — a moment
+    /// after it last changed, not on every patch. A card's runtime that never
+    /// opened its full entry keeps nothing.
+    private func keepScreen() {
+        guard surface == .full, !isAgent else { return }
+        keeping?.cancel()
+        keeping = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, !Task.isCancelled, !self.stopped, let root = self.store.tree.root else { return }
+            self.widgets.recordScreen(self.tile.path, route: self.route, root: root, version: self.store.version ?? 1)
         }
     }
 
@@ -495,6 +540,10 @@ extension NativeTileRuntime: WKNavigationDelegate, WKScriptMessageHandler {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         lifecycle.loaded(at: Date())
+        if pendingOpen {
+            pendingOpen = false
+            call(.open)
+        }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
@@ -522,7 +571,8 @@ extension NativeTileRuntime: WKNavigationDelegate, WKScriptMessageHandler {
         guard !stopped else { return }
         if lifecycle.crashed() {
             store.reset()
-            Self.install(RuntimeScript.startScripts(caps: caps, state: store.savedState), in: webView.configuration.userContentController)
+            Self.install(RuntimeScript.startScripts(caps: caps, state: store.savedState, surface: surface),
+                         in: webView.configuration.userContentController)
             start()
         } else {
             fallBack()
@@ -584,6 +634,13 @@ struct NativeTileScreen: View {
     /// Whether the tile's own first screen holds this screen's ⋯ items.
     @State private var tileMenu = TileMenuPlace()
 
+    /// What the tile's view last showed at this route (D348): painted at
+    /// once while its runtime starts underneath.
+    private var kept: WidgetStore.Snapshot? {
+        let route = fragment.map { TileScheme.hash($0).replacingOccurrences(of: "#", with: "", options: .anchored) } ?? ""
+        return NativeRuntimePool.shared.widgets(workspace).screen(tile.path, route: route)
+    }
+
     /// The tile's own menu: in the bar's ⋯, or at the end of the tile's first screen's ⋯ (XbinHostMenu).
     private var hostMenu: XbinHostMenu {
         let place = tileMenu
@@ -626,10 +683,10 @@ struct NativeTileScreen: View {
                         .overlay(alignment: .bottom) { AttachStatusView(flow: rt.hatches.attach) }
                 } else if let why = rt.lifecycle.unreachable {
                     // (D348) what the device kept, with Retry — never the web page, which would fail the same way
-                    ProgressView().controlSize(.large).opacity(0)
+                    KeptScreen(snapshot: kept)
                         .overlay(alignment: .bottom) { UnreachableBar(message: why) { rt.retry() } }
                 } else {
-                    NativeLoadingView(workspace: workspace, runtime: rt) {
+                    NativeLoadingView(workspace: workspace, runtime: rt, kept: kept) {
                         fallBack("")
                     }
                 }
@@ -699,32 +756,6 @@ struct NativeTileScreen: View {
         }
         .sheet(isPresented: Binding(get: { runtime?.shareItems != nil }, set: { if !$0 { runtime?.shareItems = nil } })) {
             ShareSheet(items: runtime?.shareItems ?? [])
-        }
-    }
-}
-
-/// A native tile loading (D348): the spinner, and once nothing has shown
-/// for ``NativeTileLifecycle/stuckAfter`` the stuck bar — why, and the web
-/// page for this visit if the person wants it. Nothing opens by itself.
-struct NativeLoadingView: View {
-    let workspace: WorkspaceModel
-    let runtime: NativeTileRuntime
-    /// The web page for this visit (the person's tap).
-    let openWeb: () -> Void
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            let lc = runtime.lifecycle
-            ZStack(alignment: .bottom) {
-                ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
-                if lc.isStuck(at: ctx.date, keptShown: false) {
-                    StuckBar(reason: NativeStuckReason.pick(online: NetworkWatch.shared.online, documentLoaded: lc.documentLoaded,
-                                                            waited: lc.waited(at: ctx.date), download: runtime.codeProgress,
-                                                            build: workspace.building[runtime.tile.path]),
-                             openWeb: openWeb)
-                        .transition(.opacity)
-                }
-            }
         }
     }
 }

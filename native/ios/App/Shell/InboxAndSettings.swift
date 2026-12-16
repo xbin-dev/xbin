@@ -630,6 +630,7 @@ struct SettingsView: View {
     @State private var predict = AppSettings.predictMode
     @State private var relay = AppSettings.pushRelay
     @State private var nativeViews = !AppSettings.nativeViewsOff
+    @State private var preload = PreloadSetting.current
     @State private var haptics = AppSettings.haptics
     @State private var handoff = AppSettings.handoff
     @State private var liveActivities = LiveActivities.enabled
@@ -765,6 +766,12 @@ struct SettingsView: View {
                     if let gate = app.runtimeGate, gate != .user {
                         Text(verbatim: gate.explanation).font(.footnote).foregroundStyle(.secondary)
                     }
+                    // D348: the code of the tiles on the screen shown, fetched before they are opened
+                    Picker("Preload code", selection: $preload) {
+                        ForEach(PreloadSetting.allCases) { Text(verbatim: $0.title).tag($0) }
+                    }
+                    .onChange(of: preload) { _, v in PreloadSetting.current = v }
+                    .accessibilityIdentifier("settings-preload")
                     Toggle("Haptics", isOn: $haptics)
                         .onChange(of: haptics) { _, v in AppSettings.haptics = v }
                     Toggle("Handoff", isOn: $handoff)

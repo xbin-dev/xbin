@@ -156,7 +156,25 @@ extension WorkspaceModel {
     /// The marks Home and the screens show (D348): "Refreshing" while what
     /// they painted is read again, "Offline" when it couldn't be.
     var refreshMark: RefreshMark.State? {
-        if offline { return .offline }
+        if offline || !NetworkWatch.shared.online { return .offline }
         return loading && homeLoaded ? .refreshing : nil
+    }
+
+    // MARK: Preloading (D348)
+
+    /// The packs of the native tiles on screen `s`, fetched before they are
+    /// opened — one `GET /native/packs`, then only the files the device
+    /// lacks — unless the person's setting or the network says not now
+    /// (Low Data Mode, an expensive path: ``PreloadSetting``). At most once
+    /// a minute per screen.
+    func preload(_ s: ScreenInfo) async {
+        guard packsServed, NetworkWatch.shared.mayPreload else { return }
+        let now = Date()
+        if let last = preloadedAt[s.id], now.timeIntervalSince(last) < 60 { return }
+        preloadedAt[s.id] = now
+        let tiles = s.tiles.filter { p in catalog[p].map { surfaceKind(for: $0) == .native } ?? false }
+        guard !tiles.isEmpty else { return }
+        let auth = self.auth
+        await packs.preload(tiles: tiles) { path in try await auth.send(APIRequest("GET", path)) }
     }
 }
