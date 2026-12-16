@@ -89,6 +89,7 @@ export class BxTrace extends LitElement {
       source: opts.source, host: opts.host,
       kinds: exts.flatMap((e) => e.kinds || []), provenance: exts.flatMap((e) => e.provenance || []), menus: exts.flatMap((e) => e.menus || []),
       detectors: exts.flatMap((e) => e.detectors || []),
+      extras: this._extras(),
     });
     this.dbg.t.open = this._openedAt;
     const st = typeof opts.state === 'string' ? decodeState(opts.state) : opts.state || {};
@@ -105,17 +106,17 @@ export class BxTrace extends LitElement {
     });
     d.on('head', () => { for (const v of this._views.values()) { try { v.handle?.update?.(); } catch (e) { console.error(e); } } });
     d.on('phase', (p) => { if (p === 'ready') this._onReady(); });
-    this._wireDetectors(d);
     d.load();
     this._tick++;
   }
 
-  async _wireDetectors(d) {
-    try {
-      const [det, verify] = await Promise.all([DEFAULTS.detectors(), DEFAULTS.verifyCites()]);
-      if (verify) d.verifyCites = verify;
-      if (det && typeof det.run === 'function') { d.detectors = [...(det.defs || []), ...d.detectors]; d.runDetectors = det.run; }
-    } catch (e) { console.warn('bx-trace: the built-in detectors did not load', e); }
+  /** The defaults' detectors and citation check (defaults.js), each loaded on its own: one that fails leaves the other. */
+  async _extras() {
+    const [det, cite] = await Promise.all([
+      DEFAULTS.detectors().catch((e) => { console.warn('bx-trace: the built-in detectors did not load', e); return null; }),
+      DEFAULTS.citeCheck().catch((e) => { console.warn('bx-trace: the citation check did not load', e); return null; }),
+    ]);
+    return { builtins: det?.defs || [], run: det?.run || null, cite };
   }
 
   _viewDefs(exts) {

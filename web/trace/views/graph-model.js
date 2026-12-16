@@ -56,7 +56,12 @@ export function buildModel(api, o) {
     const t1 = t0 + Math.max(0, tool?.ms ?? 0);
     const u0 = tool?.call ? x.u1(tool.call) : x.timeU(t0);
     const u1 = Math.max(u0 + 0.5, x.timeU(t1));
-    sessions.push({ id: s.id, ref, title: s.title || s.id, provider: s.provider, status: s.status, llm: s.llm, u0, u1, tool: tool?.id || s.toolCallId });
+    // a sub-agent's wait for its person, told in this timeline (an `ask` naming the session): drawn on its row
+    const waits = steps.of('ask').filter((e) => e.ref === ref).map((e) => {
+      const a = x.timeU(e.at - head.t0);
+      return { s: e, u0: a, u1: x.mode === 'time' && e.ms > 0 ? Math.max(a, x.timeU(e.at - head.t0 + e.ms)) : a };
+    });
+    sessions.push({ id: s.id, ref, title: s.title || s.id, provider: s.provider, status: s.status, llm: s.llm, u0, u1: Math.max(u1, ...waits.map((w) => w.u1 + 0.5)), tool: tool?.id || s.toolCallId, waits });
   }
 
   // tools: their column's middle; loops as clusters
@@ -71,6 +76,7 @@ export function buildModel(api, o) {
   const events = [];
   for (const s of steps.list) {
     if (!EVENT_LANE.has(s.kind) && !s.kind.startsWith('x.')) continue;
+    if (s.kind === 'ask' && s.ref && s.ref.startsWith('session:')) continue; // drawn on its session's row
     const a = steps.anchor(s, calls);
     let u;
     if (x.mode === 'time' || !calls.count) u = x.timeU(s.at - head.t0);

@@ -619,3 +619,84 @@ test('words', () => {
   assert.equal(groupOf('x.unknown-kind'), 'other');
   assert.equal(FLAG.compacted, 8);
 });
+
+// ---- the model stream's pieces, as the kit calls them (defaults.js) ---------------------
+
+test('the built-in detectors run in the browser for a source that runs none; skipped and errors are kept', async () => {
+  const { DETECTORS, runDetectors } = await import('../web/trace/detect/index.js');
+  const s = SynthSource({ seed: 7, calls: 400 });
+  const silent = { ...s, caps: { ...s.caps, findings: false }, head: async () => { const h = await s.head(); return { ...h, caps: { ...h.caps, findings: false } }; } };
+  const bad = { id: 'x.boom', title: 'Boom', severity: 'warn', needs: ['calls'], run: async () => { throw new Error('boom'); } };
+  const d = new Dbg({ source: silent, host: { close() {} }, detectors: [bad], extras: { builtins: DETECTORS, run: runDetectors } });
+  await d.load();
+  for (let i = 0; i < 400 && (d.detecting || !d.detectErrors.length); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(d.findings.length > 0 && d.findings.every((f) => f.from === 'kit'), 'found in the browser');
+  const loop = s.planted.find((p) => p.scenario === 'loop');
+  assert.ok(d.findings.some((f) => f.detector === 'tool-loop' && f.refs.includes(`tool:${loop.tools[0]}`)), 'the planted loop');
+  assert.deepEqual(d.detectErrors.map((e) => e.id), ['x.boom'], 'a detector that throws is named; the others ran');
+  d.destroy();
+  // a source with findings of its own: only an extension's detectors run here
+  let ran = 0;
+  const mine = { id: 'x.mine', title: 'Mine', severity: 'info', needs: ['calls'], run: (m, emit) => { ran++; emit({ refs: ['call:3'], text: 'three', calls: [3, 3], key: 'k' }); } };
+  const e = new Dbg({ source: SynthSource({ seed: 7, calls: 200 }), host: { close() {} }, detectors: [mine], extras: { builtins: DETECTORS, run: runDetectors } });
+  await e.load();
+  for (let i = 0; i < 400 && (e.detecting || !ran); i++) await new Promise((r) => setTimeout(r, 10));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(ran, 1);
+  assert.ok(e.findings.some((f) => f.detector === 'x.mine' && f.from === 'kit'));
+  assert.ok(e.findings.filter((f) => f.from === 'kit').every((f) => f.detector === 'x.mine'), 'the built-in ones are the source\'s');
+  e.destroy();
+  // the event log only: what cannot be known is skipped, and said
+  const acp = SynthSource({ seed: 7, calls: 200, flavor: 'acp' });
+  const a = new Dbg({ source: { ...acp, head: async () => { const h = await acp.head(); return { ...h, caps: { ...h.caps, findings: false } }; } }, host: { close() {} }, extras: { builtins: DETECTORS, run: runDetectors } });
+  await a.load();
+  for (let i = 0; i < 400 && (a.detecting || !a.skipped.length); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(a.skipped.length > 0 && a.skipped.every((x) => x.id && x.why), `skipped, with why: ${JSON.stringify(a.skipped[0])}`);
+  a.destroy();
+});
+
+test('an analysis\'s citations are checked again on display', async () => {
+  const { verifyCites, partReader } = await import('../web/trace/model/cite.js');
+  const s = SynthSource({ seed: 7, calls: 64, scale: 0.1, budget: 6000 });
+  const d = new Dbg({ source: s, host: { close() {} }, extras: { builtins: [], run: null, cite: { verifyCites, partReader } } });
+  await d.load();
+  const why = await d.readAnalysis('a2');
+  const cl = why.answer.claims;
+  assert.ok(cl[0].supported && cl[0].cites[0].ok, 'a quote at its range: verified');
+  assert.ok(cl[1].supported, 'a quote found once: moved there');
+  assert.equal(cl[2].supported, false, 'a claim with no verified citation: not supported');
+  assert.deepEqual(why.rejected.map((c) => c.quote), ['run every test twice'], 'the analysis\'s own rejections kept');
+  const ov = await d.readAnalysis('a1');
+  assert.ok(ov.overview.problems.every((p) => p.cites.every((c) => c.ok)));
+  assert.ok(d.cites.get(cl[0].cites[0].part)?.some((c) => c.ok), 'its range is marked where the part is shown');
+  d.destroy();
+});
+
+test('a tile session known from its event log: composeSource over fromAcpLog', async () => {
+  const { fromAcpLog } = await import('../web/trace/model/from-acp.js');
+  const dir = new URL('../sdk/acp/testdata/transcripts/', import.meta.url);
+  const fx = JSON.parse(readFileSync(new URL('permission.json', dir), 'utf8'));
+  const refused = async () => { throw new TraceFail({ error: 'no capture for this session', code: 'unsupported' }, 501); };
+  const trace = { caps: {}, head: refused, calls: refused, call: refused, parts: refused, steps: refused, search: refused, findings: refused, analyses: async () => ({ from: 0, next: null, items: [] }) };
+  const src = composeSource({ trace, log: async () => fx.events, fromLog: (ev) => fromAcpLog(ev, { provider: 'claude', ended: true }) });
+  const d = new Dbg({ source: src, host: { close() {} } });
+  await d.load();
+  assert.equal(d.phase, 'ready');
+  assert.equal(d.calls.count, 0);
+  assert.ok(d.steps.list.length > 0, 'its timeline');
+  assert.ok(d.steps.of('approval').length + d.steps.of('tool').length > 0, 'its tool calls and approvals');
+  assert.equal(src.servedBy, 'log');
+  d.destroy();
+});
+
+test('a sub-agent\'s wait for its person is drawn on its session\'s row', () => {
+  const idx = indexOf(BIG);
+  const st = stepsOf(BIG);
+  const head = BIG.sync.head();
+  const sess = head.sessions[0];
+  const spawn = st.of('spawn').find((s) => s.ref === `session:${sess.id}`);
+  st.add({ items: [{ seq: 99999, at: spawn.at + 5000, run: 'r1', kind: 'ask', truth: 'exact', ms: 900000, text: 'May I push?', ref: `session:${sess.id}` }] });
+  const M = buildModel({ calls: idx, steps: st, head }, { mode: 'calls' });
+  assert.equal(M.sessions[0].waits.length, 1);
+  assert.ok(!M.events.some((e) => e.s.seq === 99999), 'not in the events lane: on the session\'s row');
+});

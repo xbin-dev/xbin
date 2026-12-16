@@ -3,7 +3,10 @@
  * one selection they follow (/vendor/trace/store.js, D355; kit revision 2).
  * No lit, no DOM.
  *
- *   const dbg = new Dbg({source, host, kinds, provenance, menus, runDetectors, detectors});
+ *   const dbg = new Dbg({source, host, kinds, provenance, menus, detectors, extras});
+ *     extras: a Promise of {builtins, run, cite} — the built-in detectors and their runner
+ *     (/vendor/trace/detect/index.js DETECTORS, runDetectors) and the citation check
+ *     (/vendor/trace/model/cite.js {verifyCites, partReader}); defaults.js says where from
  *   dbg.on('index' | 'steps' | 'head' | 'select' | 'findings' | 'analyses' | 'search' | 'phase', cb)
  *   await dbg.load()        // head, then the call index and the timeline in pages
  *   dbg.select('call:12')   dbg.callOf(ref)   dbg.refresh()
@@ -14,7 +17,10 @@
  * index's first page (a trajectory with no calls: the timeline's first);
  * the rest streams in, each page an event. Findings — the source's, and
  * the in-browser detectors' when the host handed a runner — and analyses
- * come after.
+ * come after. The built-in detectors run in the browser only where the
+ * source runs none itself (its findings are theirs); an extension's own
+ * (`x.<name>`) always do. What a detector could not know (`skipped`) and
+ * what failed (`errors`) are kept beside the findings.
  */
 import { cachedSource } from './sources/cache.js';
 import { CallIndex, StepIndex, INDEX_FIELDS } from './model/index.js';
@@ -25,7 +31,7 @@ import { refParts } from './words.js';
 const now = () => globalThis.performance?.now?.() ?? 0;
 
 export class Dbg {
-  constructor({ source, host, kinds = [], provenance = [], menus = [], detectors = [], runDetectors = null, verifyCites = null }) {
+  constructor({ source, host, kinds = [], provenance = [], menus = [], detectors = [], extras = null }) {
     this.src = cachedSource(source);
     this.parts = this.src.store;
     this.host = host;
@@ -46,9 +52,12 @@ export class Dbg {
     this.kinds = new Map(kinds.map((k) => [k.kind, k]));
     this.provs = provenance;
     this.menus = menus;
-    this.detectors = detectors;
-    this.runDetectors = runDetectors;
-    this.verifyCites = verifyCites;
+    this.detectors = detectors; // an extension's own
+    this.extras = Promise.resolve(extras).catch(() => null);
+    this.runDetectors = null; // the runner, once extras resolved
+    this.skipped = []; // [{id, why}]: detectors that could not know on this source
+    this.detectErrors = []; // [{id, error}]
+    this.detecting = null; // {done, total, detector} while the detectors run
     this.search = { q: '', hits: [], mask: null, busy: false, total: 0, error: '' };
     this._subs = new Map();
     this._dead = false;
@@ -164,18 +173,33 @@ export class Dbg {
         }
       } catch (e) { this.findingsError = e?.body?.error || e?.message; }
     }
+    const served = this.head.caps?.findings && !this.findingsError;
     this.findings = sortFindings([...out.values()]);
     this.emit('findings', this.findings);
-    if (typeof this.runDetectors === 'function' && this.detectors.length) {
-      try {
-        await this.runDetectors(this.src, this.detectors, (f) => {
-          const def = this.detectors.find((d) => d.id === f.detector);
-          put({ ...f, detector: f.detector || def?.id || 'x.unknown', severity: f.severity || def?.severity, title: f.title || def?.title }, 'kit');
-          this.findings = sortFindings([...out.values()]);
-          this.emit('findings', this.findings);
-        });
-      } catch (e) { this.findingsError = `the detectors stopped: ${e?.message || e}`; this.emit('findings', this.findings); }
+    const ex = await this.extras;
+    if (this._dead) return;
+    this.runDetectors = typeof ex?.run === 'function' ? ex.run : null;
+    // the source's findings are the built-in detectors': run them here only for a source that runs none
+    const defs = [...(served ? [] : ex?.builtins || []), ...this.detectors];
+    if (!this.runDetectors || !defs.length) {
+      if (this.detectors.length && !this.runDetectors) this.skipped = this.detectors.map((d) => ({ id: d.id, why: 'this xbind\'s kit has no detector runner' }));
+      this.emit('findings', this.findings);
+      return;
     }
+    this.detecting = { done: 0, total: defs.length, detector: '' };
+    this.emit('findings', this.findings);
+    try {
+      const r = await this.runDetectors(this.src, defs, (f) => {
+        const def = defs.find((d) => d.id === f.detector);
+        put({ ...f, detector: f.detector || def?.id || 'x.unknown', severity: f.severity || def?.severity, title: f.title || def?.title }, 'kit');
+        this.findings = sortFindings([...out.values()]);
+        this.emit('findings', this.findings);
+      }, { progress: (p) => { if (p.phase === 'detect') { this.detecting = { done: p.done, total: p.total, detector: p.detector || '' }; this.emit('findings', this.findings); } } });
+      this.skipped = r?.skipped || [];
+      this.detectErrors = r?.errors || [];
+    } catch (e) { this.findingsError = `the detectors stopped: ${e?.message || e}`; }
+    this.detecting = null;
+    this.emit('findings', this.findings);
   }
 
   async _loadAnalyses() {
@@ -199,8 +223,15 @@ export class Dbg {
   async readAnalysis(id) {
     let a;
     try { a = await this.src.analysis({ id }); } catch (e) { return null; }
-    if (typeof this.verifyCites === 'function') {
-      try { a = (await this.verifyCites(a, this.src)) || a; } catch { /* shown as the analysis says */ }
+    const cite = (await this.extras)?.cite;
+    if (cite?.verifyCites && cite.partReader && a.status === 'done') {
+      // checked again on display (D356): each citation against the request it is of — a decision's call, a problem's first,
+      // the question's target — the range moved where the quote occurs once, else shown as not supported
+      const hashesOf = async (n) => { if (!n) return []; try { const c = await this.src.whole(n); return c.request.recipe.filter((e) => e.h).map((e) => e.h); } catch { return []; } };
+      try {
+        const r = await cite.verifyCites(a, cite.partReader(this.src), { request: (it, path) => hashesOf(path.startsWith('decisions') ? it.call : path.startsWith('problems') ? it.calls?.[0] : a.target?.call) });
+        a = { ...r.answer, rejected: a.rejected || [], checked: r.rejected.length };
+      } catch { /* shown as the analysis says */ }
     }
     this.analysis.set(id, a);
     const add = (c, text) => {

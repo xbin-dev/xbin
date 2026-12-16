@@ -383,6 +383,13 @@ function drawSessions(G, l) {
     const label = `${s.provider}: ${s.title}${s.llm === 'own' ? ' (its own sign-in)' : ''}`;
     ctx.fillText(fit(ctx, label, Math.max(140, b - a - 8)), a + 4, y + 8);
     G.hits.push({ x0: a, y0: y, x1: Math.max(b, a + ctx.measureText(label).width + 8), y1: y + 16, ref: s.ref, kind: 'session', item: s });
+    for (const w of s.waits || []) {
+      const wa = px(G, w.u0), wb = Math.max(wa + 6, px(G, w.u1));
+      ctx.fillStyle = C.warn;
+      ctx.fillRect(wa, y + 12, wb - wa, 4);
+      if (w.s.ms >= 60000) { ctx.fillStyle = C.warn; ctx.fillText(`waits for its person ${dur(w.s.ms)}`, wb + 4, y + 8); }
+      G.hits.push({ x0: wa - 2, y0: y, x1: wb + 2, y1: y + 16, ref: `step:${w.s.seq}`, kind: 'step', item: w.s, prio: 2 });
+    }
   });
 }
 

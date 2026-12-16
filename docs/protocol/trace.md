@@ -9,8 +9,10 @@ a trajectory serves, and the three transports it travels on, with the same
 shapes on all three.
 
 > **Status: the contract of phases being built.** The shapes on this page
-> and the debugger kit's model layer (`/vendor/trace/…`, kit revision 1,
-> D355) are served by this xbind. **The routes and ACP methods below arrive
+> and the debugger kit (`/vendor/trace/…`, D355: revision 1 its model
+> layer, revision 2 the debugger itself — `createDebugger`, `<bx-trace>`,
+> its sources and views, [frontend-kit.md](/docs/frontend-kit.md) §The
+> debugger kit) are served by this xbind. **The routes and ACP methods below arrive
 > with D354**: none is mounted yet, so they are listed in tables here, not
 > as route rows; each moves into a route block of its page (and
 > `internal/server/openapi.go`) in the change that mounts it. Until then an

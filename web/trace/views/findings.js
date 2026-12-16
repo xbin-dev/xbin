@@ -24,6 +24,9 @@ const CSS = `
 .f .tx { color: var(--bx-muted); }
 .f.on .tx { color: var(--bx-selection-text); }
 .f .refs { display: flex; gap: 4px 10px; flex-wrap: wrap; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+.grp.skip h4 { color: var(--bx-subtle); }
+.sk { display: flex; gap: 10px; padding: 4px 12px 4px 17px; border-bottom: 1px solid var(--bx-border); color: var(--bx-muted); }
+.sk code { color: var(--bx-text); white-space: nowrap; }
 `;
 
 export function mount(el, api) {
@@ -55,7 +58,9 @@ export function mount(el, api) {
     const sel = api.selection();
     const parts = all.flatMap((f) => f.refs.filter((r) => r.startsWith('part:')).map((r) => r.slice(5)));
     if (parts.length) api.parts.ensure(parts.slice(0, 200));
-    const errs = [api.dbg?.findingsError].filter(Boolean);
+    const d = api.dbg || {};
+    const errs = [d.findingsError, ...(d.detectErrors || []).map((e) => `The detector ${e.id} failed: ${e.error}`)].filter(Boolean);
+    const skipped = d.skipped || [];
     let k = -1;
     render(html`
       <div class="bar">
@@ -66,6 +71,7 @@ export function mount(el, api) {
         <span class="sp"></span><span class="m">${shown.length} of ${all.length}</span>
         <span class="m"><kbd>n</kbd> next</span>
       </div>
+      ${d.detecting ? html`<div class="note bx-working" role="status">Running the detectors: ${d.detecting.done} of ${d.detecting.total}${d.detecting.detector ? `, ${d.detecting.detector}` : ''}</div>` : nothing}
       ${errs.map((e) => html`<div class="err">${e}</div>`)}
       <div class="scroll" data-keys="own" @keydown=${key}>
         ${!all.length ? html`<div class="empty"><b>${api.head?.caps?.findings || api.dbg?.runDetectors ? 'Nothing found' : 'No detectors ran'}</b>${api.head?.caps?.findings || api.dbg?.runDetectors
@@ -86,6 +92,8 @@ export function mount(el, api) {
             </div>`;
           })}</div>`;
         })}
+        ${skipped.length ? html`<div class="grp skip"><h4>Not run here <span>${skipped.length}</span></h4>
+          ${skipped.map((x) => html`<div class="sk"><code>${x.id}</code><span>${x.why}</span></div>`)}</div>` : nothing}
       </div>`, v);
   }
   function key(e) {
