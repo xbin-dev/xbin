@@ -723,6 +723,7 @@ var delegateClasses = map[string]delegateRow{
 	"POST /notifications/{id}/read":                        dNever(neverInbox),
 	"GET /notifications/prefs":                             dNever(neverInbox),
 	"PUT /notifications/prefs":                             dNever(neverInbox),
+	"POST /notifications/page/dismiss":                     dNever(neverInbox),
 	"POST /push/test":                                      dNever(neverAccount),
 
 	// ---- the agent rules themselves (D229) and the LLM connector (D226) ----
