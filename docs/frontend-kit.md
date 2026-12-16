@@ -222,9 +222,14 @@ It has three layers, and a page can stop at any of them:
    plain 404: it predates the debugger); `fetch` may also be an `api`-style
    function that resolves to the answer. `SynthSource(opts)` — `synth()` as
    a source, with `latency`, `fail: {read: code}` and `bump()` for tests.
-   `composeSource({trace, log, fromLog})` — the trace routes first, and the
-   session's event log under the reads they refuse as `unsupported` (the
-   host hands the reducer: the model's `fromAcpLog`). `cachedSource(src)` —
+   `composeSource({trace, log, fromLog, merge})` — the trace routes first,
+   and the session's event log under the reads they refuse as
+   `unsupported` (the host hands the reducer: the model's `fromAcpLog`); for
+   a capture of the LLM connector (`merge`: `'auto'` by its head's
+   `source`, or `true`) the log's steps beside the capture's — the
+   approvals, questions, plans and turn ends only the log holds, a tool
+   call matched by its id (`mergeSteps`), the log's numbered from
+   1,000,000. `cachedSource(src)` —
    what the debugger reads through: parts' text kept once a page (they are
    content-addressed), their metadata per source, read in batches of
    `limits.hashes`, a text read on in ranges as a view asks; whole calls
@@ -274,7 +279,20 @@ extension's own always; the Findings view lists what a detector could not
 know on this source, `skipped`, and what failed) and `citeCheck()` (an
 analysis's citations checked again on display, each against the request
 it is of: `model/cite.js`) — each a lazy import, so nothing loads before
-the debugger opens.
+the debugger opens. It also infers a connector capture's compactions —
+its steps hold none of the harness's own — from successive requests where
+the prompt shrank (`compactionInference()`: `model/infer.js`), drawn as
+dashed folds marked inferred; and imports the 3D views where this xbind has
+them (`views3d()`: `views3d/index.js`, an absent module tolerated).
+
+**What the hosts pass**: `createDebugger({el, source, host, extensions, at,
+view, range, state})`. `at` is a ref to select first; one the source does
+not hold (a message id of another source) opens the debugger with nothing
+selected and no error. `view` is a view's id, or `why`: the Analyses view,
+asking about `at`. `range` is `[a, b]` of `at`'s part text (`part:<hash>`),
+marked. `state` (a deep link's, `link.js`) wins over the three. A host's
+`DbgCtx.truth` (`engine`, `connector`, `acp`) is the truth chip's word
+where the trajectory's own says nothing.
 
 ### Worked example: a view and a detector of an agent template's own
 

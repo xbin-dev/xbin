@@ -1223,9 +1223,15 @@ every view follows it. The deep-link state — the view, the call, the part,
 a range of its text, another ref — is read from `createDebugger({state})`
 and told to the host as it moves (`DbgCtx.onState(state, text)`, the text
 `view=inspector&call=12&part=…&range=67-117`; `/vendor/trace/link.js`
-encodes and decodes it). Errors say what to do: a backend from before the
-debugger ("update its template"), a trajectory the reader may not read, one
-deleted, a connection lost (Try again). Colours are the theme's tokens,
+encodes and decodes it). A host's `at` the source does not hold opens it
+with nothing selected; `view: 'why'` opens Analyses asking about `at`.
+Errors say what to do: a backend from before the debugger ("update its
+template"), a trajectory the reader may not read, one deleted, a sealed
+vault (`unavailable`: "ask again once the vault is unsealed"), a connection
+lost (Try again). A session through the LLM connector shows its capture
+and its event log together (the approvals, waits and turn ends are the
+log's), its compactions read from its requests and drawn dashed, marked
+inferred. Colours are the theme's tokens,
 read again when the appearance changes; motion follows
 `prefers-reduced-motion`. `testApi()` is the harness's view of it
 (`hack/ui-harness/passes/tracedebug.js`).
