@@ -231,3 +231,30 @@ func TestAssistKeyword(t *testing.T) {
 		t.Fatalf("a ws: line answers first: %+v", p)
 	}
 }
+
+// The "tile build fix" turn (coder.go): tile_build, an edit after its
+// failure, tile_build again, then both answers read back.
+func TestBuildFixKeyword(t *testing.T) {
+	user := turn{Role: "user", Text: "tile build fix"}
+	tools := []string{"edit", "mcp_xbin_tile_build_1a2b3c4d"}
+	if p := pick([]turn{user}, "", tools); len(p.Calls) != 1 || p.Calls[0].Name != tools[1] {
+		t.Fatalf("the first step: %+v", p)
+	}
+	failed := turn{Role: "tool", Tool: tools[1], Text: "The build of apps/xb failed (phase build): no generation serves.\n./main.go:10:18: cannot use \"not an int\"\nFix it"}
+	conv := []turn{user, {Role: "assistant"}, failed}
+	if p := pick(conv, "", tools); len(p.Calls) != 1 || p.Calls[0].Name != "edit" || p.Calls[0].Args["new_string"] != "42" {
+		t.Fatalf("after the failed build: %+v", p)
+	}
+	conv = append(conv, turn{Role: "assistant"}, turn{Role: "tool", Tool: "edit", Text: "Edited backend/main.go"})
+	if p := pick(conv, "", tools); len(p.Calls) != 1 || p.Calls[0].Name != tools[1] {
+		t.Fatalf("after the edit: %+v", p)
+	}
+	conv = append(conv, turn{Role: "assistant"}, turn{Role: "tool", Tool: tools[1], Text: "Built and reloaded apps/xb: generation 1 serves now (2s)."})
+	want := "First build: The build of apps/xb failed (phase build): no generation serves.\nCompiler: ./main.go:10:18: cannot use \"not an int\"\nSecond build: Built and reloaded apps/xb: generation 1 serves now (2s)."
+	if p := pick(conv, "", tools); p.Text != want {
+		t.Fatalf("the answer: %q", p.Text)
+	}
+	if p := pick([]turn{user}, "", []string{"edit"}); p.Text != "No tile_build tool offered: edit" {
+		t.Fatalf("no tile_build: %+v", p)
+	}
+}
