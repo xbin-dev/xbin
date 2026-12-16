@@ -156,8 +156,8 @@ export { validate, parseType, fieldsOf, checkTable } from './validate.js';
  */
 
 /**
- * ErrCode: why a read was refused.
- * @typedef {'bad_request'|'not_found'|'forbidden'|'gone'|'too_large'|'unsupported'} ErrCode
+ * ErrCode: why a read was refused; `unavailable`: the source cannot serve it now (the workspace vault is sealed), ask again later.
+ * @typedef {'bad_request'|'not_found'|'forbidden'|'gone'|'too_large'|'unsupported'|'unavailable'} ErrCode
  */
 
 /**

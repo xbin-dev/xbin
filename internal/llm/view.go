@@ -92,7 +92,7 @@ type ConfigView struct {
 	RateLimitHold int `json:"rateLimitHold"`
 	// Locks maps a setting's path (enabled, people, upstreams.<name>,
 	// defaults.model, defaults.roles.<role>, aliases.<alias>, concurrency, rateLimitHold,
-	// sessions.agents|terminals|openaiEnv,
+	// sessions.agents|terminals|openaiEnv|keep,
 	// quotas.workspace|default|users|orgs; "*" when the host locks every
 	// setting) to its lock.
 	Locks    map[string]Lock `json:"locks"`

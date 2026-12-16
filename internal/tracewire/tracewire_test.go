@@ -34,7 +34,7 @@ func TestMatchesTheContract(t *testing.T) {
 	if err := json.Unmarshal(c.Enums["ErrCode"], &codes); err != nil {
 		t.Fatalf("ErrCode: %v: %s", err, c.Enums["ErrCode"])
 	}
-	want := map[string]int{BadRequest: 400, Forbidden: 403, NotFound: 404, Gone: 410, TooLarge: 413, Unsupported: 501}
+	want := map[string]int{BadRequest: 400, Forbidden: 403, NotFound: 404, Gone: 410, TooLarge: 413, Unsupported: 501, Unavailable: 503}
 	if len(codes) != len(want) {
 		t.Fatalf("codes: the contract has %v", codes)
 	}

@@ -193,7 +193,9 @@ answers one shape:
 - **Refusals** answer a `TraceError`: on HTTP with the status of its code
   (`bad_request` 400, `forbidden` 403, `not_found` 404, `gone` 410,
   `too_large` 413, `unsupported` 501 — a read this source does not serve,
-  such as `body` of a trajectory known only from its event log); over ACP
+  such as `body` of a trajectory known only from its event log —,
+  `unavailable` 503 — a source that can't serve now: a coding agent's
+  capture while the workspace's vault is sealed); over ACP
   as a JSON-RPC error whose `data` is the `TraceError` (code -32602 for
   `bad_request`, -32000 otherwise).
 
@@ -1391,7 +1393,7 @@ A refused read.
 | `PhaseKind` | `explore` `implement` `verify` `detour` `stuck` `recover` `wait` | what a phase of an overview was |
 | `PhaseEdgeKind` | `then` `detour` `retry` `returns` | how one phase led to another |
 | `EdgeKind` | `contains` `replaced` `summarised` `masked` `answers` `produced` `spawned` `delivered` `next` `retries` `cites` | a relation between nodes (Edge, EDGES) |
-| `ErrCode` | `bad_request` `not_found` `forbidden` `gone` `too_large` `unsupported` | why a read was refused |
+| `ErrCode` | `bad_request` `not_found` `forbidden` `gone` `too_large` `unsupported` `unavailable` | why a read was refused; `unavailable`: the source cannot serve it now (the workspace vault is sealed), ask again later |
 <!-- /generated:enums -->
 
 ## Transports

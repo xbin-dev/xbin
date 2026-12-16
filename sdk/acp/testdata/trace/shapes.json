@@ -287,7 +287,8 @@
       "forbidden",
       "gone",
       "too_large",
-      "unsupported"
+      "unsupported",
+      "unavailable"
     ]
   },
   "unions": {

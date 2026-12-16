@@ -127,6 +127,9 @@ type Service struct {
 	// noReplay: the upstreams' models found to refuse the reasoning a translated call sends back (translate.go)
 	noReplay     replayMemo
 	droppedKinds atomic.Int32
+	// capture keeps agent sessions' calls for their people (capture.go;
+	// nil: nothing is kept)
+	capture atomic.Pointer[sinkBox]
 
 	flightMu sync.Mutex
 	flight   map[string]int           // caller → its calls in flight (serve.go)
