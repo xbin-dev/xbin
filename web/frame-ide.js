@@ -17,6 +17,7 @@
 //   c:<rev>   a commit's changes
 //   pr:<n>    a change proposal
 //   deploy    the tile's Deployments
+//   jobs      the person's scheduled jobs on the tile (D346)
 //   assist    the tile's Assistant (D287): opened beside the pane in focus
 //             (openBeside), and the tabs it or a list opens go beside it
 //             rather than over it (openAway)
@@ -38,7 +39,7 @@ const isPane = (n) => !!n && typeof n.pane === 'string';
 
 export const isSession = (ref) => typeof ref === 'string' && ref.startsWith('s:');
 export const sessionRef = (t) => (t?.ref ? `s:${t.ref}` : null);
-const REF_RE = /^(s:[\w-]{1,64}|f:.{1,1024}|w:.{1,1024}|c:[0-9a-fA-F]{4,64}|pr:\d{1,9}|deploy|assist)$/;
+const REF_RE = /^(s:[\w-]{1,64}|f:.{1,1024}|w:.{1,1024}|c:[0-9a-fA-F]{4,64}|pr:\d{1,9}|deploy|jobs|assist)$/;
 
 export function emptyIde() {
   return { tree: { pane: 'p1' }, panes: { p1: { tabs: [], active: null } }, focus: 'p1', side: null, dock: { open: false, h: DOCK_H }, n: 2 };
@@ -302,7 +303,7 @@ export function rects(tree) {
 
 // ---- the window pref ----
 
-const saveable = (ref) => !isSession(ref) && ref !== 'deploy';
+const saveable = (ref) => !isSession(ref) && ref !== 'deploy' && ref !== 'jobs';
 // toPref(ide, idOf) → the pref's `ide`: sessions by server id (idOf(ref) →
 // id, or null: a past session's, one still starting — not saved).
 export function toPref(ide, idOf) {

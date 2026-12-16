@@ -55,7 +55,7 @@ func cmdExtra(cmd string, args []string) error {
 
 func cmdAgent(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: bx agent run|send|unqueue|permit|attach|ls|stop|set|history|resume|connection … (docs/bx.md)")
+		return errors.New("usage: bx agent run|send|unqueue|permit|attach|ls|stop|set|history|resume|connection|jobs … (docs/bx.md)")
 	}
 	switch args[0] {
 	case "connection": // what a workspace agent session is connected to (D229; orgagents.go)
@@ -80,8 +80,10 @@ func cmdAgent(args []string) error {
 		return cmdAgentStop(args[1:])
 	case "set":
 		return cmdAgentSet(args[1:])
+	case "jobs": // scheduled tile-agent jobs (agentjobs.go, D346)
+		return cmdAgentJobs(args[1:])
 	}
-	return fmt.Errorf("bx agent: unknown subcommand %q (run|send|unqueue|permit|attach|ls|stop|set|history|resume|connection)", args[0])
+	return fmt.Errorf("bx agent: unknown subcommand %q (run|send|unqueue|permit|attach|ls|stop|set|history|resume|connection|jobs)", args[0])
 }
 
 // cmdAgentHistory lists the caller's past agent sessions — the transcripts

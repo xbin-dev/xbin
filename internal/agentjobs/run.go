@@ -1,0 +1,329 @@
+package agentjobs
+
+// run.go — a run from its slot to its end. Its checks are made again when
+// its turn comes (start.go); the run is written down (Covered, Running)
+// before its session opens; then its session's log is followed:
+//
+//   - its agent asking the person something (a permission request, a
+//     question) makes the run "needs you" — the owner is told once — until
+//     the person answers in the session;
+//   - its time limit (the job's, 30 minutes by default) cancels the turn,
+//     and ends the session if the turn hasn't ended CancelWait later;
+//   - the turn's end is the outcome: finished (the agent's last answer is
+//     the summary), failed (with the reason), stopped (its time limit, or
+//     a person);
+//   - the session is then ended — its transcript stays in the tile's
+//     history like any session's — and the owner gets one push.
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/xbin-dev/xbin/internal/agent"
+)
+
+// launch runs q in a goroutine of its own (Close waits a little for them;
+// a run's session ends with xbind, and the next start says so).
+func (s *Service) launch(q queued) {
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		s.runOne(q)
+	}()
+}
+
+func (s *Service) runOne(q queued) {
+	if h := s.beforeRun; h != nil {
+		h(q.id)
+	}
+	s.mu.Lock()
+	launched := func() { s.launches--; s.cond.Broadcast() } // under s.mu
+	delete(s.starting, q.id)                                // written down below, or skipped: Running, or Covered, says so from here
+	j := s.jobs[q.id]
+	if j == nil {
+		launched()
+		s.mu.Unlock()
+		s.Kick()
+		return
+	}
+	now := s.clock.Now().UTC()
+	p, key, why := s.admit(j) // again, now: what it waited for may have changed
+	if why != "" {
+		if q.trigger != TriggerNow {
+			s.cover(j, q.due, now)
+		}
+		ev, tell := s.skipLocked(j, Run{Trigger: q.trigger, Due: q.due}, key, why, now)
+		launched()
+		s.mu.Unlock()
+		s.emit(ev)
+		tell()
+		s.Kick()
+		return
+	}
+	run := Run{ID: newID(), Trigger: q.trigger, Due: q.due, Start: now, Outcome: OutcomeRunning}
+	if q.trigger != TriggerNow {
+		s.cover(j, q.due, now)
+	}
+	j.Running, j.Skips, j.SkipKey, j.Updated = &run, 0, "", now
+	s.save(j) // before its session opens: a due time is never run twice
+	a := &active{run: run}
+	s.active[j.ID] = a
+	snap := j.clone()
+	s.mu.Unlock()
+	s.emit(changedOf(snap))
+	s.log.Info("agent job run starts", "job", snap.ID, "tile", snap.Tile, "owner", snap.Owner, "run", run.ID, "trigger", q.trigger)
+
+	sid, why := s.openRun(s.ctx, p, snap)
+	limit := time.Duration(snap.Limit) * time.Minute
+	limitT := s.clock.NewTimer(limit) // set before the run counts as launched: a test's clock moves only after (Settle)
+
+	s.mu.Lock()
+	a.session = sid
+	if j := s.jobs[q.id]; j != nil && j.Running != nil && j.Running.ID == run.ID && sid != "" {
+		j.Running.Session = sid
+		s.save(j)
+	}
+	run.Session = sid
+	launched()
+	s.mu.Unlock()
+	if why != "" {
+		limitT.Stop()
+		s.finish(q.id, run.ID, OutcomeFailed, why, "")
+		return
+	}
+	s.emit(Event{Op: "changed", ID: snap.ID, Tile: snap.Tile, Owner: snap.Owner, State: snap.State})
+	s.watch(q.id, run.ID, sid, limitT, limit)
+}
+
+func changedOf(j *Job) Event {
+	return Event{Op: "changed", ID: j.ID, Tile: j.Tile, Owner: j.Owner, State: j.State}
+}
+
+// watch follows the run's session to its turn's end; limitT fires at its
+// time limit.
+func (s *Service) watch(id, runID, sid string, limitT Timer, limit time.Duration) {
+	ses := s.env.Sessions
+	var cursor uint64
+	var answer strings.Builder
+	var failWhy string
+	needs, byLimit := false, false
+	defer limitT.Stop()
+	var killC <-chan time.Time // after the limit's cancel: when the session is ended regardless
+	var killT Timer
+	defer func() {
+		if killT != nil {
+			killT.Stop()
+		}
+	}()
+	end := func(outcome, why string) {
+		ses.Kill(sid) // the session ends; its transcript goes to history (term.Manager's teardown)
+		s.finish(id, runID, outcome, why, summaryOf(answer.String()))
+	}
+	limitWords := func() string {
+		w := "it reached its time limit of " + durWords(limit)
+		if needs {
+			w += " while it waited for you"
+		}
+		return w
+	}
+	ended := false
+	for {
+		next, done, err := ses.AgentWait(sid)
+		if err != nil {
+			ended = true
+		}
+		var evs []agent.Event
+		if err == nil {
+			evs, cursor, _, _ = ses.AgentEvents(sid, cursor)
+		}
+		for _, e := range evs {
+			switch e.Type {
+			case agent.EvMessageDelta:
+				var d struct{ Role, Text, Parent string }
+				if json.Unmarshal(e.Data, &d) == nil && d.Role != "user" && d.Parent == "" && answer.Len() < 2*MaxSummary {
+					answer.WriteString(d.Text)
+				}
+			case agent.EvToolCall:
+				var d struct{ Parent string }
+				if json.Unmarshal(e.Data, &d) == nil && d.Parent == "" {
+					answer.Reset() // its answer is what it says after its last step
+				}
+			case agent.EvStatus:
+				var d struct{ Status, Detail string }
+				if json.Unmarshal(e.Data, &d) == nil && d.Status == agent.StatusError && d.Detail != "" {
+					failWhy = d.Detail
+				}
+			case agent.EvPermissionRequest, agent.EvElicitRequest:
+				needs = true
+				s.needsYou(id, runID, sid, true)
+			case agent.EvPermissionResolved, agent.EvElicitResolved:
+				if info, ok := ses.Info(sid); !ok || info.Pending+info.Questions == 0 {
+					s.needsYou(id, runID, sid, false)
+				}
+			case agent.EvTurnEnd:
+				var d struct {
+					StopReason string `json:"stopReason"`
+					Error      string `json:"error"`
+				}
+				_ = json.Unmarshal(e.Data, &d)
+				switch d.StopReason {
+				case "end_turn", "":
+					end(OutcomeFinished, "")
+				case "max_tokens", "max_turn_requests":
+					end(OutcomeFinished, "its agent stopped early: "+d.StopReason)
+				case "cancelled":
+					if byLimit {
+						end(OutcomeStopped, limitWords())
+					} else {
+						end(OutcomeStopped, "a person stopped it")
+					}
+				default:
+					why := d.Error
+					if why == "" {
+						why = failWhy
+					}
+					if why == "" {
+						why = "its turn ended with an error (" + d.StopReason + ")"
+					}
+					end(OutcomeFailed, why)
+				}
+				return
+			}
+		}
+		if ended && s.ctx.Err() != nil {
+			return // xbind stops: its session ended with it, which the next start says (New)
+		}
+		if ended {
+			why := "its session ended before its turn did"
+			switch {
+			case byLimit:
+				s.finish(id, runID, OutcomeStopped, limitWords(), summaryOf(answer.String()))
+				return
+			case failWhy != "":
+				why += ": " + failWhy
+			}
+			s.finish(id, runID, OutcomeFailed, why, summaryOf(answer.String()))
+			return
+		}
+		select {
+		case <-next:
+		case <-done:
+			ended = true // the last events are read once more above
+		case <-limitT.C():
+			byLimit = true
+			_ = ses.AgentCancel(sid)
+			killT = s.clock.NewTimer(s.cfg.CancelWait)
+			killC = killT.C()
+		case <-killC:
+			ses.Kill(sid)
+			killC = nil
+		case <-s.ctx.Done():
+			return // xbind stops: the session ends with it, and the next start says so (New)
+		}
+	}
+}
+
+// needsYou marks the run as waiting for its person (on) or working again;
+// the first time a run waits, its owner is told.
+func (s *Service) needsYou(id, runID, sid string, on bool) {
+	s.mu.Lock()
+	j := s.jobs[id]
+	if j == nil || j.Running == nil || j.Running.ID != runID {
+		s.mu.Unlock()
+		return
+	}
+	first := on && !j.Running.NeedsYou
+	want := OutcomeRunning
+	if on {
+		want = OutcomeNeedsYou
+	}
+	if j.Running.Outcome == want {
+		s.mu.Unlock()
+		return
+	}
+	j.Running.Outcome = want
+	if on {
+		j.Running.NeedsYou = true
+	}
+	j.Updated = s.clock.Now().UTC()
+	s.save(j)
+	snap := j.clone()
+	s.mu.Unlock()
+	s.emit(changedOf(snap))
+	if first && s.env.Notify != nil {
+		s.env.Notify(snap.Owner, "Scheduled job needs you — "+baseOf(snap.Tile),
+			snap.Name+": its agent asks you something", "agent/"+sid, collapseOf(snap.ID, runID))
+	}
+}
+
+// finish ends the run runID of job id: its outcome on the job, its slot
+// free, the owner told.
+func (s *Service) finish(id, runID, outcome, why, summary string) {
+	if s.ctx.Err() != nil {
+		return // xbind stops: the run stays written down, and the next start ends it (New)
+	}
+	s.mu.Lock()
+	if a := s.active[id]; a != nil && a.run.ID == runID {
+		delete(s.active, id)
+	}
+	j := s.jobs[id]
+	var snap *Job
+	var r Run
+	if j != nil && j.Running != nil && j.Running.ID == runID {
+		r = *j.Running
+		r.End, r.Outcome, r.Reason, r.Summary = s.clock.Now().UTC(), outcome, clip(why, MaxReason), summary
+		j.Running = nil
+		j.addRun(r)
+		j.Updated = r.End
+		s.save(j)
+		snap = j.clone()
+	}
+	s.cond.Broadcast()
+	s.mu.Unlock()
+	if snap != nil {
+		s.log.Info("agent job run ended", "job", id, "run", runID, "outcome", outcome, "why", why)
+		s.emit(changedOf(snap))
+		s.tellEnd(snap, r)
+	}
+	s.Kick() // a queued run takes the slot
+}
+
+// tellEnd is the run's one push: how it ended. (A run that waited for its
+// person was told under the same collapse id: this replaces it.)
+func (s *Service) tellEnd(j *Job, r Run) {
+	if s.env.Notify == nil {
+		return
+	}
+	title, body := "Scheduled job finished — ", j.Name
+	switch r.Outcome {
+	case OutcomeFinished:
+		if line := firstLine(r.Summary); line != "" {
+			body += ": " + line
+		}
+	case OutcomeFailed:
+		title, body = "Scheduled job failed — ", j.Name+": "+r.Reason
+	case OutcomeStopped:
+		title, body = "Scheduled job stopped — ", j.Name+": "+r.Reason
+	default:
+		return
+	}
+	link := "agent-jobs/" + j.ID
+	if r.Session != "" {
+		link = "agent/" + r.Session
+	}
+	s.env.Notify(j.Owner, title+baseOf(j.Tile), clip(body, 300), link, collapseOf(j.ID, r.ID))
+}
+
+func collapseOf(job, run string) string { return "agent-job:" + job + ":run:" + run }
+
+// summaryOf is the agent's last answer, trimmed and capped.
+func summaryOf(s string) string { return clip(strings.TrimSpace(s), MaxSummary) }
+
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = strings.TrimSpace(s[:i])
+	}
+	return clip(s, 200)
+}

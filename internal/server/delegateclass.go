@@ -169,6 +169,7 @@ const (
 	neverData       = "a tile's stores and registrations are the tile's: an agent reads and writes a tile's data through the tile's API"
 	neverApprove    = "approving, pausing and the agent's own log are the person's: their agent asks, they answer"
 	neverAgentRules = "what a person's agent may do without asking is the person's to set, never the agent's"
+	neverJobs       = "a scheduled job is the person's: a tile agent may propose one, and the person enables, changes and runs it themselves"
 	neverSignins    = "a person's saved coding-agent sign-ins are made, changed and removed by the person: xbind puts one into a session it starts, and no agent is handed one"
 )
 
@@ -763,6 +764,14 @@ var delegateClasses = map[string]delegateRow{
 	"POST /agent/harnesses/{id}/update":        dNever(neverAdmin),
 	"POST /agent/harnesses/{id}/use":           dNever(neverAdmin),
 	"POST /agent/harnesses/alert/dismiss":      dNever(neverAdmin),
+	"GET /agent/jobs":                          dNever(neverJobs), // scheduled tile-agent jobs (D346)
+	"POST /agent/jobs":                         dNever(neverJobs),
+	"GET /agent/jobs/{id}":                     dNever(neverJobs),
+	"PATCH /agent/jobs/{id}":                   dNever(neverJobs),
+	"DELETE /agent/jobs/{id}":                  dNever(neverJobs),
+	"POST /agent/jobs/{id}/on":                 dNever(neverJobs),
+	"POST /agent/jobs/{id}/off":                dNever(neverJobs),
+	"POST /agent/jobs/{id}/run":                dNever(neverJobs),
 	"GET /llm/v1/models":                       dNo(noLLM),
 	"POST /llm/v1/chat/completions":            dNo(noLLM),
 	"POST /llm/v1/responses":                   dNo(noLLM),

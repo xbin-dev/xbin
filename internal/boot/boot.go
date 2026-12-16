@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin"
-	"github.com/xbin-dev/xbin/internal/agentprefs"
+	"github.com/xbin-dev/xbin/internal/agentjobs"
 	"github.com/xbin-dev/xbin/internal/apptunnel"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/branding"
@@ -145,6 +145,7 @@ type State struct {
 	// at shutdown (stopHarnessKick ends its settings follower).
 	harness         *harness.Service
 	stopHarnessKick func()
+	jobs            atomic.Pointer[agentjobs.Service] // scheduled tile-agent jobs (agentjobs.go, D346)
 }
 
 // Step is one named stage of a boot. Steps run in list order; the order is
@@ -208,6 +209,7 @@ var Steps = []Step{
 	{"always-on", (*State).stepAlwaysOn},
 	{"go-build-versions", (*State).stepGoVersions},
 	{"imported-tiles", (*State).stepImports},
+	{"agent-jobs", (*State).stepAgentJobs},
 }
 
 // Run boots the workspace described by cfg and serves it until ctx is done
@@ -857,23 +859,6 @@ func (st *State) stepIngress() error {
 	return nil
 }
 
-// agentPrefs is the people's agent preferences store (D229): a person's
-// "my workspace agent may start sessions" is theirs only while the account
-// is the one that set it (its creation stamp).
-func (st *State) agentPrefs() *agentprefs.Store {
-	ap := agentprefs.New(st.WS)
-	if us := st.Users; us != nil {
-		ap.Person = func(id string) (int64, bool) {
-			u, ok := us.Get(id)
-			if !ok || u.Disabled {
-				return 0, false
-			}
-			return u.Created, true
-		}
-	}
-	return ap
-}
-
 func (st *State) stepServer() error {
 	srv := &server.Server{
 		Reg: st.Reg, Auth: st.Auth, Hub: st.Hub, Term: st.Term,
@@ -946,6 +931,7 @@ func (st *State) stepServer() error {
 	st.setupSignins(srv)    // people's saved coding-agent sign-ins (signins.go, D230)
 	st.setupHarness(srv)    // the coding agents' managed versions: routes, event, alert (harness.go, D339)
 	st.setupTurnHold(srv)   // tiles held while an agent works: the router's hold, build now, build first (turnhold.go, D344)
+	st.setupAgentJobs(srv)  // scheduled tile-agent jobs: routes, event, pushes (agentjobs.go, D346)
 	st.wireSealedDefaults() // a sealed component's slot may default to the connector (sealeddefaults.go)
 	st.Server = srv
 	return nil

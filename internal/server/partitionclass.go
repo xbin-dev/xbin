@@ -507,6 +507,14 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /agent/harnesses/{id}/update":      GlobalOnlyRefused,
 	"POST /agent/harnesses/{id}/use":         GlobalOnlyRefused,
 	"POST /agent/harnesses/alert/dismiss":    GlobalOnlyRefused,
+	"GET /agent/jobs":                        PartitionNeutral, // scheduled tile-agent jobs (D346): a person's; a terminal's token lists and proposes on its tile
+	"POST /agent/jobs":                       PartitionNeutral,
+	"GET /agent/jobs/{id}":                   PartitionNeutral,
+	"DELETE /agent/jobs/{id}":                PartitionNeutral,
+	"PATCH /agent/jobs/{id}":                 PersonOnly, // what a job runs, and that it runs: the person's own acts (agentjobs personOwn too)
+	"POST /agent/jobs/{id}/on":               PersonOnly,
+	"POST /agent/jobs/{id}/off":              PersonOnly,
+	"POST /agent/jobs/{id}/run":              PersonOnly,
 	"DELETE /push/config":                    GlobalOnlyRefused,
 	"GET /push/devices":                      GlobalOnlyRefused,
 	"DELETE /push/devices/{user}":            GlobalOnlyRefused,

@@ -64,8 +64,29 @@ func (f *fake) mcpTurn(text string) {
 		f.say("mcp: no servers")
 		return
 	}
-	for _, s := range servers {
-		f.say(mcpClient(s, tool, json.RawMessage(args), cancelAfter))
+	for i, s := range servers {
+		if tool == "" {
+			f.say(mcpClient(s, tool, json.RawMessage(args), cancelAfter))
+			continue
+		}
+		// a named tool's call is a tool call of the agent's, as Claude Code
+		// shows one (title mcp__<server>__<tool>, its arguments, the
+		// server's answer as the call's content) — then the line said
+		id := fmt.Sprintf("mcp-%d", i)
+		var raw any
+		_ = json.Unmarshal([]byte(args), &raw)
+		f.update(map[string]any{"sessionUpdate": acp.UpToolCall, "toolCallId": id, "title": "mcp__" + s.Name + "__" + tool, "kind": "other", "status": "in_progress", "rawInput": raw})
+		said := mcpClient(s, tool, json.RawMessage(args), cancelAfter)
+		answer, status := said, "completed"
+		if _, a, ok := strings.Cut(said, " | "+tool+": "); ok {
+			answer = a
+		}
+		if strings.HasPrefix(answer, "error ") || strings.HasPrefix(answer, "rpc error") {
+			status = "failed"
+		}
+		f.update(map[string]any{"sessionUpdate": acp.UpToolCallUpdate, "toolCallId": id, "status": status,
+			"content": []map[string]any{{"type": "content", "content": acp.ContentBlock{Type: "text", Text: answer}}}})
+		f.say(said)
 	}
 }
 

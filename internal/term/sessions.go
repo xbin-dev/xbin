@@ -77,7 +77,10 @@ type SessionInfo struct {
 	Home *SessionHome `json:"home,omitempty"`
 	// Parent is set by xbind only: the session that started this one as its
 	// sub-agent (subagent.go, D345); absent on every other session.
-	Parent   string `json:"parent,omitempty"`
+	Parent string `json:"parent,omitempty"`
+	// Job is set by xbind only: the scheduled job this session is a run of
+	// (D346, GET /agent/jobs/<id>); absent on every other session.
+	Job      string `json:"job,omitempty"`
 	personal bool   // a person's session on a partitioned tile (Personal)
 }
 
@@ -107,6 +110,7 @@ func (s *Session) info() SessionInfo {
 	if st := s.agent; st != nil {
 		st.mu.Lock()
 		si.Kind, si.Provider, si.Mode, si.Model, si.Status = KindAgent, st.provider.ID, st.mode, st.model, st.status
+		si.Job = st.job // a scheduled job's run (D346)
 		si.NeedsSignin = st.waitsSigninLocked(s.origin)
 		st.mu.Unlock()
 		si.LLM, si.LLMOffered = st.llmServes(), st.llmOffered()

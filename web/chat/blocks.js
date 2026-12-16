@@ -82,7 +82,7 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
  *   kind: 'user', text: string, files?: ChatFile[],
  *   sender?: string,     // who sent it, when the host knows ('' the reader themself or unknown)
  *   steered?: boolean,   // taken into the running turn rather than starting one
- *   from?: string,       // 'agent': the person's workspace agent sent it (a coding-agent session's transcript, D334)
+ *   from?: string,       // 'agent': the person's workspace agent sent it (a coding-agent session's transcript, D334); 'schedule': their scheduled job (D346)
  *   preset?: string,     // …in xbin's own preset words: their name ('resume', 'report')
  *   ref?: string|number, // the host's handle of the message (to resolve its files)
  * }} UserBlock
@@ -387,10 +387,11 @@ export function toolState(rec, hint = '') {
 
 const fmtN = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
-/** fromWords(b): who sent a prompt the person didn't type themselves, on its bubble (D334: `from`, `preset`). */
+/** fromWords(b): who sent a prompt the person didn't type themselves, on its bubble (D334: `from`, `preset`; D346: a scheduled job's). */
 export const fromWords = (b) => (b.from === 'subagent' ? 'from a sub-agent of this session, sent by xbin'
   : b.from === 'parent' ? 'from the session that started this sub-agent'
-    : b.preset ? `xbin’s ${b.preset} words, sent by your workspace agent` : 'sent by your workspace agent');
+    : b.from === 'schedule' ? 'sent by your scheduled job'
+      : b.preset ? `xbin’s ${b.preset} words, sent by your workspace agent` : 'sent by your workspace agent');
 
 /**
  * usageBadge(usage): a Transcript's usage as a badge's words — {text: "ctx
