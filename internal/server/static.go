@@ -133,6 +133,11 @@ func (s *Server) handleComponentStatic(w http.ResponseWriter, r *http.Request) {
 	if s.servePartitionSwitchPage(w, r, owner, cleaned) {
 		return
 	}
+	// A switched-off tile (disabled, hidden): its documents are xbind's own
+	// page saying so, and who switches it on (disabledpage.go, D351).
+	if s.serveDisabledPage(w, r, owner, cleaned) {
+		return
+	}
 	// The bare URL serves the owner's primary: its work tree below, as
 	// always, or its pinned checkpoint (deployserve.go); nothing when that
 	// code can't be served.

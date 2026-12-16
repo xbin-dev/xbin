@@ -182,8 +182,8 @@ export function fmtDur(s) {
 // data) is said.
 export async function setLifecycle(path, state) {
   const ask = {
-    disabled: `Disable ${path}? Its backend stops now.`,
-    hidden: `Hide ${path}? It is disabled and drops out of sidebars until unhidden.`,
+    disabled: `Disable ${path}? It stops now and leaves everyone's screens; it is enabled again here. Its terminals and agent sessions keep working.`,
+    hidden: `Hide ${path}? It is disabled: it stops now and leaves everyone's screens until unhidden here. Its terminals and agent sessions keep working.`,
     // offload removes local bytes (after archiving)
     offloaded: `Offload ${path}? Its data will be archived, then removed locally.`,
     'offloaded-full': `Offload ${path}? Its data + source will be archived, then removed locally.`,

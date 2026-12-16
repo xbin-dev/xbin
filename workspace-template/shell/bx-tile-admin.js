@@ -27,7 +27,7 @@ import { capInfo } from '/vendor/bx-allow.js';
 
 import { xbinApi as api, jbody } from '/vendor/bx-kit.js';
 import { followDeployments, onDeployChange, deployState, loadDeployState, deployChip, openDeployments } from './shell-kit.js';
-import { deploySummary, deployCheckpoint } from './menus.js';
+import { deploySummary, deployCheckpoint, disableQuestion } from './menus.js';
 import '/vendor/bx-limits.js'; // the limits section: <bx-limits view="section"> (D203)
 
 export class BxTileAdmin extends LitElement {
@@ -226,10 +226,7 @@ export class BxTileAdmin extends LitElement {
         ${st !== 'enabled' ? html`<button class="act go" ?disabled=${this._busy}
           @click=${() => set('enabled')}>${st === 'hidden' ? 'unhide' : 'enable'}</button>` : nothing}
         ${st === 'enabled' ? html`<button class="act rm" ?disabled=${this._busy}
-          @click=${() => confirm(`Disable ${this.path}? Its backend stops now.`) && set('disabled')}>disable</button>` : nothing}
-        ${st !== 'hidden' && st !== 'offloaded' && st !== 'offloaded-full' ? html`<button class="act rm" ?disabled=${this._busy}
-          title="disabled + removed from sidebars until unhidden (D42)"
-          @click=${() => confirm(`Hide ${this.path}? It is disabled and drops out of sidebars until unhidden.`) && set('hidden')}>hide</button>` : nothing}
+          @click=${() => confirm(disableQuestion(this.path)) && set('disabled')}>disable</button>` : nothing}
         <span class="muted meta">offload lives in the admin tile</span>
       </span></div>`;
   }

@@ -44,7 +44,7 @@
  */
 import { html, nothing } from 'lit';
 import { frontWindow } from './zorder.js';
-import { offloaded } from './menus.js';
+import { offloaded, unlisted } from './menus.js';
 import { parseRoute, buildRoute, sameRoute, validTile, cleanAt, sessionId } from './route.js';
 
 // followRoute(shell) → stop: take the page's URL as the place to land on once
@@ -110,6 +110,7 @@ function applyRoute(s, r) {
     const c = validTile(r.tile) ? s._components.find((x) => x.path === r.tile) : null;
     if (!c) msgs.push(`The tile ${r.tile} doesn’t exist, or you don’t have access to it — ask its owner or a workspace admin.`);
     else if (offloaded(c)) msgs.push(`The tile ${r.tile} is offloaded (archived): it opens again once an admin restores it.`);
+    else if (unlisted(c)) msgs.push(`The tile ${r.tile} is switched off (${c.state}): it is on no screen until an admin enables it again in the admin console. Its terminals and agent sessions keep working.`);
     else {
       const holds = (t) => tilesOf(s, t).some((o) => o.path === r.tile);
       const here = s._tabList().find((t) => t.id === s._active);

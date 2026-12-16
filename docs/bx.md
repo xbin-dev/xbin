@@ -479,9 +479,13 @@ bx agent jobs on | off | run | remove <id>
                                        only signed in as yourself: never with
                                        a terminal's token
 bx cron ls                             scheduled jobs
-bx enable | disable <component>        lifecycle: pause/resume a tile (docs/overview/14-lifecycle.md)
+bx enable | disable <component>        lifecycle: pause/resume a tile (docs/overview/14-lifecycle.md):
+                                       a disabled tile leaves every screen and
+                                       listing until enabled; its terminals and
+                                       agent sessions keep working (D351)
                                        — not live reload: see bx live-reload
-bx hide | unhide <component>           hidden = disabled + out of sidebars (D42)
+bx hide | unhide <component>           hidden = disabled (D42); the shell lists
+                                       neither since D351
 bx offload <component> [--full]        archive + free local bytes (--full incl. source)
 bx backup <component>                  snapshot to the bound @archive provider;
                                        a partitioned tile's people's

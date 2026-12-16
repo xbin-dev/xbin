@@ -57,6 +57,23 @@ friendly one:
 - The grants panel skips offloaded components' `uses` (they make no live
   requests), and a component held by encryption (below) is treated like
   disabled at spawn.
+- **A switched-off tile leaves the shell** (D351, the owner's ruling of
+  2026-12-16): a `disabled` or `hidden` tile is out of every listing the
+  shell draws — the sidebar (behind its *show hidden* toggle), *Open tile*
+  and every screen's card — for everyone. A screen keeps the tile's place,
+  so enabling it brings its card back where it was. It waits in the admin
+  console (Runtime → components, with **enable**), where a workspace admin
+  switches it on again; its managers can from its tile menu too (the
+  sidebar's *show hidden*), or with `bx enable`. Its **terminals and agent
+  sessions keep working** — that is how a tile is repaired — and are not
+  ended by the disable. A document of the tile loaded directly (a bookmark,
+  *Open full page*, an older shell or the app still drawing its card) is
+  xbind's own page saying it is switched off and who switches it on again
+  (409, `X-XBin-Lifecycle`; its scripts, styles and other files are served
+  as before). The workspace chrome, the essential tiles under `tiles/` and
+  the system components never get that page. `hidden` (D42) now reads the same in the shell, so
+  the shell offers Disable alone; the state, `bx hide` and the admin
+  console keep it.
 - **A manager tile's sandboxes stop too** (D120): disabling, hiding or
   offloading a tile that runs tile sandboxes stops them, their state kept.
   Removing the tile altogether stops them the same way at the next rescan

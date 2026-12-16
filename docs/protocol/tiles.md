@@ -661,6 +661,18 @@ POST   /lifecycle                  admin, the tile's user-owner, or an
                                    backup's data couldn't come back.
 ```
 
+While a tile is `disabled` or `hidden`, a document of it — what a browser
+loads as a page or a frame (`Sec-Fetch-Dest` document or iframe; without
+Fetch Metadata, a directory URL or an `.html` file under a person's login
+or the tile's own frame), at its bare URL or any of its deployments' — is
+xbind's own page instead of the tile's: **409**, `X-XBin-Lifecycle:
+<state>`, no-store, a sandbox CSP with no script, saying the tile is
+switched off, that its terminals and agent sessions keep working, and who
+switches it on again (D351). Its other files, and its HTML read as a file
+(a fetch, a bearer, a code grant), are served as before. The workspace
+chrome (`root`, `shell`), the essential tiles under `tiles/` and the
+system components (`xbin/…`) never get the page.
+
 ## Tile reports
 
 ```

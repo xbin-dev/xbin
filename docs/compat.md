@@ -1022,6 +1022,37 @@ proposal. A workspace that does neither behaves as before.
   says why; it is read again at each start, and an admin's change of the
   agents policy writes it anew.
 
+## Switched-off tiles leave the shell (D351)
+
+- **What an upgrade does to an existing workspace:** nothing on disk. No
+  tile's state changes, nothing is moved, no screen is rewritten.
+- **A tile that is `disabled` today leaves the shell** once the workspace
+  runs this release's shell (a new workspace at once; an existing one after
+  `bx builtin update`, which offers it): it is out of the sidebar (behind
+  *show hidden*, with `hidden` ones), out of *Open tile*, and no screen
+  draws its card. Each screen keeps its place, so enabling it brings the
+  card back where it was. It waits in the admin console (Runtime →
+  components, **enable**), where a workspace admin switches it on again;
+  its managers can from its tile menu (*show hidden*) or with `bx enable`.
+  A `hidden` tile, which only left the sidebar before, now also leaves
+  every screen. The shell's tile menu and popover offer **Disable** alone
+  (Hide is not offered any more: Disable now does what it did, and more);
+  `hidden` stays a state of the wire, of `bx hide` and of the admin console.
+- **Unchanged:** a disabled tile's terminals and agent sessions keep
+  working (nothing ends them), its API answers 409 as before, and the
+  routes, `bx enable|disable|hide|unhide` and the admin console are as they
+  were.
+- **Narrowed, in every shell, old ones and the app included:** a document
+  of a `disabled` or `hidden` tile loaded as a page or a frame is xbind's
+  own page saying it is switched off and who switches it on (409,
+  `X-XBin-Lifecycle`), where it was the tile's page, whose API calls all
+  answered 409. An older shell that still draws the card shows that page in
+  it. The tile's other files and its HTML read as a file are served as
+  before; the workspace chrome, the essential tiles under `tiles/` and the
+  system components never get the page.
+- **Downgrading:** an older xbind serves the tile's own page again, and an
+  older shell draws the card again; nothing was written that it would read.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

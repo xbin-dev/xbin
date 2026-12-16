@@ -214,6 +214,8 @@ func (w *assetWS) zsDocs(mode string) string {
 		doc("GET /c/apps/shop/admin/ as ana (a nested component)", "/c/apps/shop/admin/", ana)
 		doc("GET /c/apps/shop/admin+dev/ as the owner", "/c/apps/shop/admin+dev/", w.zsOwner())
 		doc("GET /c/c++/ as ana", "/c/c++/", ana)
+		// apps/raw is disabled in the fixture: since D351 its document is
+		// xbind's switched-off page (409), a compat change docs/compat.md names
 		doc("GET /c/apps/raw/ as ana (inject:false)", "/c/apps/raw/", ana)
 		doc("GET /c/shell/ as ana (chrome)", "/c/shell/", ana)
 		if mode == TileAssetsTokens {
@@ -549,16 +551,63 @@ X-Content-Type-Options: nosniff
 <script type="module" src="/vendor/xbin-client.js"></script>
 <title>t</title></head><body>t</body></html>
 == GET /c/apps/raw/ as ana (inject:false)
-200
-Accept-Ranges: bytes
+409
 Cache-Control: no-store
-Content-Length: 72
-Content-Security-Policy: sandbox allow-scripts allow-forms allow-modals allow-downloads
+Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; sandbox
 Content-Type: text/html; charset=utf-8
-Last-Modified: <mtime>
 X-Content-Type-Options: nosniff
+X-Xbin-Lifecycle: disabled
 
-<!doctype html><html><head><title>t</title></head><body>t</body></html>
+<!doctype html>
+<html lang="en" data-bx-theme="auto"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/vendor/theme.css">
+<title>tile switched off</title>
+<style>
+body.bx{box-sizing:border-box;min-height:100vh;margin:0;padding:16px;display:flex;align-items:center;justify-content:center;
+  background:var(--bx-bg);color:var(--bx-text);font:var(--bx-font); letter-spacing:var(--bx-tracking-ui)}
+.plate{box-sizing:border-box;width:min(360px,100%);margin:0;background:var(--bx-panel);
+  border:1px solid var(--bx-border-strong);border-top:3px solid var(--bx-text);border-radius:var(--bx-radius)}
+.plate.wide{width:min(480px,100%)}
+.logo{display:flex;align-items:center;gap:12px;margin:0;padding:14px 20px;border-bottom:1px solid var(--bx-border);
+  color:var(--bx-text);font:var(--bx-font-hero);letter-spacing:var(--bx-tracking-hero);overflow-wrap:anywhere}
+.logo img.mark{flex:none;width:32px;height:32px;object-fit:contain;border-radius:var(--bx-radius)}
+.logo svg.lockup{display:block;flex:none;width:auto;height:32px}
+.logo svg.wordmark{display:block;flex:none;width:auto;height:24px}
+.notice .logo{padding:12px 20px;font:var(--bx-font-heading); letter-spacing:var(--bx-tracking-heading);font-weight:800}
+.notice .logo svg.lockup{height:24px}
+.notice .logo svg.wordmark{height:18px}
+.main{padding:16px 20px 20px}
+.main>:first-child{margin-top:0}
+.main>:last-child{margin-bottom:0}
+h1{margin:0 0 8px;font:var(--bx-font-title); letter-spacing:var(--bx-tracking-ui);overflow-wrap:anywhere}
+h1.status{display:flex;align-items:flex-start;gap:8px}
+h1.status svg.ico{margin-top:3px}
+p{margin:8px 0;overflow-wrap:anywhere}
+.muted{color:var(--bx-muted)}
+a{color:var(--bx-link)}
+b,strong{font-weight:600}
+code{padding:0 4px;background:var(--bx-code-bg);border:1px solid var(--bx-border);border-radius:var(--bx-radius);
+  color:var(--bx-text);font:var(--bx-font-code); letter-spacing:var(--bx-tracking-code);overflow-wrap:anywhere}
+label{display:block;margin:12px 0 4px;font:var(--bx-font-ui); letter-spacing:var(--bx-tracking-ui);font-weight:600}
+.bx input:not([type=hidden]),.bx select{width:100%}
+.bx button{width:100%;margin-top:16px}
+svg.ico{flex:none;width:16px;height:16px}
+.ico.error{color:var(--bx-danger)}
+.ico.warning{color:var(--bx-warn)}
+.ico.ok{color:var(--bx-ok)}
+.ico.info{color:var(--bx-info)}
+.alert{display:flex;align-items:flex-start;gap:8px;margin:12px 0;padding:8px 10px;border-radius:var(--bx-radius);
+  background:var(--bx-info-bg);color:var(--bx-text)}
+.alert[hidden]{display:none}
+.alert svg.ico{margin-top:1px}
+.alert.error{background:var(--bx-danger-bg)}
+.alert.warning{background:var(--bx-warn-bg)}
+.alert.ok{background:var(--bx-ok-bg)}
+
+.who{color:var(--bx-muted)}
+</style></head><body class="bx">
+<div class="plate wide notice" role="alert"><div class="logo"><svg class="lockup" viewBox="0 0 3174 1024" role="img" aria-label="xbin"><title>xbin</title><rect class="m-tile" width="1024" height="1024" fill="#1F3DFF"/><path class="m-b" fill="#FFFFFF" fill-rule="evenodd" d="M128 128H288V448C304 404 356 376 440 376C572 376 672 482 672 640C672 798 572 904 440 904C356 904 308 884 288 856V896H128ZM288 576C288 536 336 512 416 512C500 512 544 556 544 640C544 724 500 768 416 768C336 768 288 744 288 704Z"/><path class="m-x" fill="#FFD000" d="M640 128H728L768 189L808 128H896L812 256L896 384H808L768 323L728 384H640L724 256Z"/><path class="m-w" fill="currentColor" transform="translate(1280 896) scale(0.969697)" d="M0 0 174 -264 1 -528H186L273 -334H292L379 -528H564L390 -264L565 0H381L292 -196H273L186 0Z M913.3 14Q863.3 14 825.8 -5Q788.3 -24 764.8 -62Q741.3 -100 733.3 -156H714.3L711.3 0H579.3V-259V-720H740.3V-545Q740.3 -521 736.8 -494.5Q733.3 -468 727.8 -439Q722.3 -410 716.3 -377H739.3Q753.3 -431 776.3 -467Q799.3 -503 833.8 -521.5Q868.3 -540 915.3 -540Q981.3 -540 1029.8 -506Q1078.3 -472 1105.3 -409.5Q1132.3 -347 1132.3 -260Q1132.3 -176 1105.8 -114.5Q1079.3 -53 1030.3 -19.5Q981.3 14 913.3 14ZM853.3 -116Q886.3 -116 911.3 -134.5Q936.3 -153 949.8 -186.5Q963.3 -220 963.3 -265Q963.3 -311 950.3 -343.5Q937.3 -376 913.8 -394Q890.3 -412 857.3 -412Q835.3 -412 816.8 -404Q798.3 -396 784.3 -382Q770.3 -368 760.3 -350.5Q750.3 -333 745.3 -313.5Q740.3 -294 740.3 -275V-254Q740.3 -233 746.3 -209Q752.3 -185 765.8 -164Q779.3 -143 800.8 -129.5Q822.3 -116 853.3 -116Z M1184.8 0V-528H1345.8V0ZM1265.8 -602Q1219.8 -602 1195.3 -621.5Q1170.8 -641 1170.8 -677Q1170.8 -715 1195.3 -734.5Q1219.8 -754 1265.8 -754Q1312.8 -754 1337.3 -734.5Q1361.8 -715 1361.8 -678Q1361.8 -641 1337.3 -621.5Q1312.8 -602 1265.8 -602Z M1425.2 0V-318V-528H1555.2L1557.2 -373H1577.2Q1590.2 -429 1614.2 -467Q1638.2 -505 1675.2 -523.5Q1712.2 -542 1762.2 -542Q1855.2 -542 1903.7 -477Q1952.2 -412 1952.2 -270V0H1790.2V-252Q1790.2 -334 1766.7 -371.5Q1743.2 -409 1697.2 -409Q1659.2 -409 1634.7 -386Q1610.2 -363 1598.2 -325Q1586.2 -287 1586.2 -240V0Z"/></svg></div><div class="main"><h1 class="status"><svg class="ico warning" role="img" aria-label="Warning" viewBox="0 0 16 16" width="16" height="16" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter" stroke-miterlimit="10"><path d="M7.75 2L14.25 13.25H1.25zM7.75 6.25v3.25"/><rect x="7" y="10.5" width="1.5" height="1.5" fill="currentColor" stroke="none"/></svg>apps/raw is switched off</h1><p><code>apps/raw</code> is <b>disabled</b>: its backend is stopped, and it is on no one's screen. Its terminals and agent sessions keep working.</p><p class="who">Who switches it on again: a workspace admin — in the admin console (Runtime → components: Enable), or with <code>bx enable apps/raw</code>.</p></div></div></body></html>
 == GET /c/shell/ as ana (chrome)
 200
 Cache-Control: no-store
@@ -826,16 +875,63 @@ X-Content-Type-Options: nosniff
 <script type="module" src="/vendor/xbin-client.js"></script>
 <title>t</title></head><body>t</body></html>
 == GET /c/apps/raw/ as ana (inject:false)
-200
-Accept-Ranges: bytes
+409
 Cache-Control: no-store
-Content-Length: 72
-Content-Security-Policy: sandbox allow-scripts allow-forms allow-modals allow-downloads
+Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; sandbox
 Content-Type: text/html; charset=utf-8
-Last-Modified: <mtime>
 X-Content-Type-Options: nosniff
+X-Xbin-Lifecycle: disabled
 
-<!doctype html><html><head><title>t</title></head><body>t</body></html>
+<!doctype html>
+<html lang="en" data-bx-theme="auto"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/vendor/theme.css">
+<title>tile switched off</title>
+<style>
+body.bx{box-sizing:border-box;min-height:100vh;margin:0;padding:16px;display:flex;align-items:center;justify-content:center;
+  background:var(--bx-bg);color:var(--bx-text);font:var(--bx-font); letter-spacing:var(--bx-tracking-ui)}
+.plate{box-sizing:border-box;width:min(360px,100%);margin:0;background:var(--bx-panel);
+  border:1px solid var(--bx-border-strong);border-top:3px solid var(--bx-text);border-radius:var(--bx-radius)}
+.plate.wide{width:min(480px,100%)}
+.logo{display:flex;align-items:center;gap:12px;margin:0;padding:14px 20px;border-bottom:1px solid var(--bx-border);
+  color:var(--bx-text);font:var(--bx-font-hero);letter-spacing:var(--bx-tracking-hero);overflow-wrap:anywhere}
+.logo img.mark{flex:none;width:32px;height:32px;object-fit:contain;border-radius:var(--bx-radius)}
+.logo svg.lockup{display:block;flex:none;width:auto;height:32px}
+.logo svg.wordmark{display:block;flex:none;width:auto;height:24px}
+.notice .logo{padding:12px 20px;font:var(--bx-font-heading); letter-spacing:var(--bx-tracking-heading);font-weight:800}
+.notice .logo svg.lockup{height:24px}
+.notice .logo svg.wordmark{height:18px}
+.main{padding:16px 20px 20px}
+.main>:first-child{margin-top:0}
+.main>:last-child{margin-bottom:0}
+h1{margin:0 0 8px;font:var(--bx-font-title); letter-spacing:var(--bx-tracking-ui);overflow-wrap:anywhere}
+h1.status{display:flex;align-items:flex-start;gap:8px}
+h1.status svg.ico{margin-top:3px}
+p{margin:8px 0;overflow-wrap:anywhere}
+.muted{color:var(--bx-muted)}
+a{color:var(--bx-link)}
+b,strong{font-weight:600}
+code{padding:0 4px;background:var(--bx-code-bg);border:1px solid var(--bx-border);border-radius:var(--bx-radius);
+  color:var(--bx-text);font:var(--bx-font-code); letter-spacing:var(--bx-tracking-code);overflow-wrap:anywhere}
+label{display:block;margin:12px 0 4px;font:var(--bx-font-ui); letter-spacing:var(--bx-tracking-ui);font-weight:600}
+.bx input:not([type=hidden]),.bx select{width:100%}
+.bx button{width:100%;margin-top:16px}
+svg.ico{flex:none;width:16px;height:16px}
+.ico.error{color:var(--bx-danger)}
+.ico.warning{color:var(--bx-warn)}
+.ico.ok{color:var(--bx-ok)}
+.ico.info{color:var(--bx-info)}
+.alert{display:flex;align-items:flex-start;gap:8px;margin:12px 0;padding:8px 10px;border-radius:var(--bx-radius);
+  background:var(--bx-info-bg);color:var(--bx-text)}
+.alert[hidden]{display:none}
+.alert svg.ico{margin-top:1px}
+.alert.error{background:var(--bx-danger-bg)}
+.alert.warning{background:var(--bx-warn-bg)}
+.alert.ok{background:var(--bx-ok-bg)}
+
+.who{color:var(--bx-muted)}
+</style></head><body class="bx">
+<div class="plate wide notice" role="alert"><div class="logo"><svg class="lockup" viewBox="0 0 3174 1024" role="img" aria-label="xbin"><title>xbin</title><rect class="m-tile" width="1024" height="1024" fill="#1F3DFF"/><path class="m-b" fill="#FFFFFF" fill-rule="evenodd" d="M128 128H288V448C304 404 356 376 440 376C572 376 672 482 672 640C672 798 572 904 440 904C356 904 308 884 288 856V896H128ZM288 576C288 536 336 512 416 512C500 512 544 556 544 640C544 724 500 768 416 768C336 768 288 744 288 704Z"/><path class="m-x" fill="#FFD000" d="M640 128H728L768 189L808 128H896L812 256L896 384H808L768 323L728 384H640L724 256Z"/><path class="m-w" fill="currentColor" transform="translate(1280 896) scale(0.969697)" d="M0 0 174 -264 1 -528H186L273 -334H292L379 -528H564L390 -264L565 0H381L292 -196H273L186 0Z M913.3 14Q863.3 14 825.8 -5Q788.3 -24 764.8 -62Q741.3 -100 733.3 -156H714.3L711.3 0H579.3V-259V-720H740.3V-545Q740.3 -521 736.8 -494.5Q733.3 -468 727.8 -439Q722.3 -410 716.3 -377H739.3Q753.3 -431 776.3 -467Q799.3 -503 833.8 -521.5Q868.3 -540 915.3 -540Q981.3 -540 1029.8 -506Q1078.3 -472 1105.3 -409.5Q1132.3 -347 1132.3 -260Q1132.3 -176 1105.8 -114.5Q1079.3 -53 1030.3 -19.5Q981.3 14 913.3 14ZM853.3 -116Q886.3 -116 911.3 -134.5Q936.3 -153 949.8 -186.5Q963.3 -220 963.3 -265Q963.3 -311 950.3 -343.5Q937.3 -376 913.8 -394Q890.3 -412 857.3 -412Q835.3 -412 816.8 -404Q798.3 -396 784.3 -382Q770.3 -368 760.3 -350.5Q750.3 -333 745.3 -313.5Q740.3 -294 740.3 -275V-254Q740.3 -233 746.3 -209Q752.3 -185 765.8 -164Q779.3 -143 800.8 -129.5Q822.3 -116 853.3 -116Z M1184.8 0V-528H1345.8V0ZM1265.8 -602Q1219.8 -602 1195.3 -621.5Q1170.8 -641 1170.8 -677Q1170.8 -715 1195.3 -734.5Q1219.8 -754 1265.8 -754Q1312.8 -754 1337.3 -734.5Q1361.8 -715 1361.8 -678Q1361.8 -641 1337.3 -621.5Q1312.8 -602 1265.8 -602Z M1425.2 0V-318V-528H1555.2L1557.2 -373H1577.2Q1590.2 -429 1614.2 -467Q1638.2 -505 1675.2 -523.5Q1712.2 -542 1762.2 -542Q1855.2 -542 1903.7 -477Q1952.2 -412 1952.2 -270V0H1790.2V-252Q1790.2 -334 1766.7 -371.5Q1743.2 -409 1697.2 -409Q1659.2 -409 1634.7 -386Q1610.2 -363 1598.2 -325Q1586.2 -287 1586.2 -240V0Z"/></svg></div><div class="main"><h1 class="status"><svg class="ico warning" role="img" aria-label="Warning" viewBox="0 0 16 16" width="16" height="16" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter" stroke-miterlimit="10"><path d="M7.75 2L14.25 13.25H1.25zM7.75 6.25v3.25"/><rect x="7" y="10.5" width="1.5" height="1.5" fill="currentColor" stroke="none"/></svg>apps/raw is switched off</h1><p><code>apps/raw</code> is <b>disabled</b>: its backend is stopped, and it is on no one's screen. Its terminals and agent sessions keep working.</p><p class="who">Who switches it on again: a workspace admin — in the admin console (Runtime → components: Enable), or with <code>bx enable apps/raw</code>.</p></div></div></body></html>
 == GET /c/shell/ as ana (chrome)
 200
 Cache-Control: no-store
