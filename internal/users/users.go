@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/xbin-dev/xbin/internal/agentpolicy"
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"os"
 	"path/filepath"
@@ -334,6 +335,7 @@ func Open(dataDir string) (*Store, error) {
 		ChromeTiles        []string                  `json:"chromeTiles"`
 		DeviceLimit        int                       `json:"deviceLimit"`
 		Agents             *WorkspaceAgents          `json:"agents"`
+		AgentCatalog       []string                  `json:"agentCatalog"`
 		RetiredIDs         map[string]RetiredID      `json:"retiredIds"`
 	}
 	if err := json.Unmarshal(b, &doc); err != nil {
@@ -366,6 +368,7 @@ func Open(dataDir string) (*Store, error) {
 	if doc.Agents != nil {
 		s.agents = doc.Agents.normalized()
 	}
+	s.withNewHarnesses(doc.AgentCatalog) // a coding agent the stored lists predate is allowed by them (D342)
 	s.retired = doc.RetiredIDs
 	if s.owners == nil {
 		s.owners = map[string]string{}
@@ -689,6 +692,9 @@ func (s *Store) persistLocked() error {
 	}
 	if !s.agents.isZero() {
 		doc["agents"] = s.agents
+	}
+	if s.harnessListed() {
+		doc["agentCatalog"] = agentpolicy.CatalogHarnesses() // what the lists know (orgagents.go withNewHarnesses)
 	}
 	if len(s.retired) > 0 {
 		doc["retiredIds"] = s.retired
