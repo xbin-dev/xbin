@@ -55,6 +55,32 @@ func TestContract(t *testing.T) {
 	sandboxcontract.Run(t, tg)
 }
 
+// TestContractSlowShell is the suite against a manager on a loaded host: a
+// shell that installs a trap reaches its first statement 400 ms late, after
+// a 200 ms timeout has sent its TERM. The suite's timeout cases are about
+// what follows a TERM that is IGNORED — the grace, the KILL, the group —
+// and must not read a shell that TERM ended before its trap as a manager
+// that never sent KILL (they did, about one full run in several on a busy
+// machine: "TERM ignored (grace 200ms): {Signal:TERM}"). They run the
+// command again with a longer timeout until it says it was set up
+// (sandboxcontract's setUp), and then assert the same things.
+func TestContractSlowShell(t *testing.T) {
+	_, tg := newFake(t, func(m *fsbManager) {
+		m.LLM = "http://10.0.2.2:4180/v1"
+		m.SlowStart = func(cmd string) time.Duration {
+			if strings.Contains(cmd, "trap '' TERM") {
+				return 400 * time.Millisecond
+			}
+			return 0
+		}
+	})
+	tg.Fresh, tg.Skip = nil, map[string]string{}
+	for _, s := range []string{"hello", "sandboxes", "partitions", "user-partitions", "people", "lifecycle", "tty", "stdio", "files", "tar", "snapshots", "ports", "llm", "caps"} {
+		tg.Skip[s] = "TestContract runs it; this one is the timeout cases' of run and execs"
+	}
+	sandboxcontract.Run(t, tg)
+}
+
 // TestContractNoLLM is the suite's llm section against a reference manager
 // from before the capability: it offers none, refuses the member, and its
 // sandboxes claim no connector.

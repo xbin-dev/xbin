@@ -939,6 +939,110 @@ same numbering as the tiles'), `level` 1–3 on a heading (default 2). A
 reader that knows only `tiles` sees the screen as before; one that
 rewrites a layout keeps every field it doesn't know, `blocks` included.
 
+## The debugger's creative views and their renderer
+
+"Diagnose context" (D355, [protocol/trace.md](/docs/protocol/trace.md))
+has three views beyond its graph, each a `ViewDef` of the kit
+(`/vendor/trace/kit.js`), and the small WebGL2 renderer they are drawn
+with — the kit's own, no third-party library. Nothing of either loads
+until a view's tab is first opened: a debugger imports only
+`/vendor/trace/views3d/index.js` (a few hundred bytes), whose `VIEWS3D`
+are the three defs, each `load()` an `import()` of its module. The 3D code
+is under 300 KB gzipped in all (about 65 KB today) and draws its first
+frame of a 5,000-call trajectory within 400 ms of being opened (the UI
+harness's `trace3d` pass checks both).
+
+| View (`id`) | What it shows | Its 2D drawing |
+|---|---|---|
+| Context volume (`volume`) | x = a run's calls, y = the place in the prompt (token offset), z = a sheet per part group; a part is a ribbon across the calls that hold it in place. A veil in front covers what the provider read from its cache; a red frame marks a request that changed early (everything above was sent anew — a note rewritten near the start kills the cache); compactions, notes written, model switches, holds, sub-runs and the parts findings name are marked where they are. | a heat map, calls × offset |
+| Influence (`influence`) | sentences of the prompt (instruction files, system sections, notes, the person's words) between the analyses' explanations that cite them (verified citations only) and the agent's actions that were made while they were in context and share rare words with the action's arguments (found with no model, said as "possible") | the default: a force layout of our own |
+| State path (`state`) | each call's state — the recent conversation and the tool calls it answers — as a MinHash signature, projected by PCA in a module worker and joined in order: progress moves on, a loop stands still, a compaction jumps | a recurrence plot, calls × calls: a loop is a bright square on the diagonal — the drawing this view opens on (the projected path is an overview beside it) |
+
+Each view also says, in an element of its own, what its source lacks
+(an event-log-only trajectory has no requests: the volume draws the
+context size the agent reported, the state path a state per tool call),
+lists what stands out without a model beside the drawing, and follows the
+selection of the other views (`api.select`). The 2D drawing is the default
+under `prefers-reduced-motion` and where there is no WebGL2. Keys: ←/→ move
+along the calls, ↑/↓ the layer (a part group, what "alike" means, a kind
+of node), `[` `]` the previous or next change, Shift+arrows turn the
+camera (and pan a 2D drawing), Ctrl+arrows pan the camera, `+` `−` zoom,
+`0` resets, `V` switches the drawing, Enter selects, Escape clears.
+
+### The renderer: `/vendor/trace/gl/`
+
+| Module | Gives |
+|---|---|
+| `renderer.js` | `hasWebGL2()`; `createRenderer(canvas, {camera, clear, onFrame, onLost, onRestored})` → `null` without WebGL2, else `{set(name, layer), remove(name), show(name, on), draw(), pick(x, y), project(p), ray(x, y), sync(), size(), stats(), setClear(rgba), loseContext(), restoreContext(), destroy()}`; `packer(kind, n)` → `{push(…), count, data()}` |
+| `camera.js` | `createCamera({target, distance, yaw, pitch, fov, reduced})` (orbit, pan, zoom, `fit(points, aspect)`, `reset()`, a glide unless `reduced`); `attachControls(el, camera, {change, click, hover})` (drag orbits, Shift-drag or the right button pans, the wheel or a pinch zooms; a click is not a drag); `cameraKey(event, camera, height)` — the shared camera keys |
+| `overlay.js` | `createLabels(stage)` → `{set(items), place(project, w, h)}`: DOM labels in the UI's fonts, the most important placed first and none over another, slid inside the stage at its edges |
+| `colors.js` | `readPalette(el)` — every colour a view paints with, read from the theme's tokens at runtime (read it again on `onAppearance()`); `GROUPS` (each part group's token and words, for a legend); `rgba8`, `mix`, `css` |
+| `math.js` | column-major 4×4 matrices, `project`, `ray`, `hitZ` |
+
+A layer is one kind of instance in one buffer, drawn in `order`:
+
+| `kind` | An instance (`packer(kind).push(…)`) | For |
+|---|---|---|
+| `trap` | `x0, y0, h0, x1, y1, h1, z, rgba` — a quad in the plane z between the edge (x0, y0…y0+h0) and (x1, y1…y1+h1) | a bar, a ribbon, a fold |
+| `line` | `x0, y0, z0, x1, y1, z1, width (CSS px), rgba` | an edge, an axis, a path |
+| `point` | `x, y, z, size (CSS px), shape (0 disc, 1 square, 2 ring), rgba` | a node, a mark |
+
+and takes `blend` (premultiplied alpha), `depthTest`, `depthWrite`,
+`pickable` (default true) and `pickPad` (CSS px added around lines and
+points for picking). `pick(x, y)` renders the ids once, offscreen, and
+returns `{layer, index}` of the instance under the point — the index is
+the order `push` gave it. The frame loop draws only when asked (`draw()`)
+or while the camera glides, then stops. A lost context is said through
+`onLost` and restored by itself: the layers are kept on the CPU and
+uploaded again before `onRestored`.
+
+### A view of your own with it
+
+An extension's view (`TraceExt.views`, an id the kit does not use) mounts
+the same way — keep its module behind `load()`:
+
+```js
+// my-view.js — the calls' prompt sizes as bars (a sketch: the kit's views are the full pattern)
+import { createRenderer, packer, hasWebGL2 } from '/vendor/trace/gl/renderer.js';
+import { createCamera, attachControls, cameraKey } from '/vendor/trace/gl/camera.js';
+import { createLabels } from '/vendor/trace/gl/overlay.js';
+import { readPalette, rgba8 } from '/vendor/trace/gl/colors.js';
+import { onAppearance } from '/vendor/bx-theme.js';
+
+export function mount(el, api) {
+  const canvas = el.appendChild(document.createElement('canvas'));
+  canvas.style.cssText = 'width: 100%; height: 100%; display: block';
+  if (!hasWebGL2() || matchMedia('(prefers-reduced-motion: reduce)').matches) { /* draw a 2D fallback, and say so */ }
+  let pal = readPalette(el);
+  const camera = createCamera({ target: [1, 0.5, 0], distance: 3 });
+  const labels = createLabels(el);
+  const r = createRenderer(canvas, { camera, clear: pal.bg, onFrame: () => labels.place((p) => r.project(p), r.size().w, r.size().h) });
+  const off = attachControls(canvas, camera, {
+    change: () => r.draw(),
+    click: (x, y) => { const hit = r.pick(x, y); if (hit) api.select(`call:${hit.index + 1}`); },
+  });
+  async function paint() {
+    const page = await api.source.calls({ fields: ['in'] });
+    const max = Math.max(1, ...page.cols.in), bars = packer('trap', page.count);
+    page.cols.in.forEach((t, i) => bars.push(i * 0.01, 0, t / max, i * 0.01 + 0.008, 0, t / max, 0, rgba8(pal.blue)));
+    r.set('bars', { kind: 'trap', data: bars.data(), count: bars.count });
+    labels.set([{ p: [0, 1.05, 0], text: `${Math.round(max / 1000)}k tokens`, cls: 'tick' }]);
+  }
+  paint();
+  const offTheme = onAppearance(() => { pal = readPalette(el); r.setClear(pal.bg); paint(); });
+  el.addEventListener('keydown', (e) => { if (cameraKey(e, camera, canvas.clientHeight)) r.draw(); });
+  return { select() {}, update: paint, destroy() { offTheme(); off(); r.destroy(); labels.destroy(); canvas.remove(); } };
+}
+```
+
+What the kit's own views keep to, and a builder's should: every colour
+from `readPalette` (no literal colour, `make theme-check`), a 2D drawing
+that is the default under reduced motion and without WebGL2, a line that
+says what the picture means and how to read it, a note when the source
+lacks what the view needs (draw nothing misleading), the keyboard, and a
+level of detail that keeps 5,000 calls interactive (the volume reads at
+most 400 requests of a lane, coarse to fine, and says so).
+
 ## Rules
 
 - **URLs are frozen.** A module served today stays at its path; a helper

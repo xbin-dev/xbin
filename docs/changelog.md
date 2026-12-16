@@ -496,6 +496,29 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `GET/PUT /llm/config`; the trace refusal `unavailable` (503). An agent
   session's id now exists before its LLM key, and every connector call
   made with a session's key is attributed to exactly that session.
+- vendor: **"Diagnose context" gains three creative views** (D355),
+  loaded only when opened, each with a 2D drawing that is the default
+  under reduced motion or without WebGL2 — **Context volume** (calls ×
+  place in the prompt × part group: WHERE a request changed and what that
+  did to the provider's cache; a compaction is a visible cliff), **State
+  path** (each call's state as a MinHash signature; it opens on a
+  recurrence plot where a tool loop is a bright square, with the projected
+  2D and 3D path beside it) and **Influence** (the prompt sentences the
+  analyses cite and the actions they may have driven).
+  `/vendor/trace/views3d/index.js` exports them as `VIEWS3D`;
+  `/vendor/trace/gl/` is the debugger's own WebGL2 renderer (instanced
+  bars, ribbons, lines and points, picking, an orbit camera with keys, DOM
+  labels, colours from the theme's tokens), which an extension's own view
+  may draw with ([frontend-kit.md](/docs/frontend-kit.md), "The
+  debugger's creative views and their renderer"). 66 KB gzipped in all.
+- sdk/sandboxcontract: the suite's timeout cases (`run/timeout`,
+  `execs/idempotent-timeout`) no longer fail a correct manager on a loaded
+  host. They are about what follows a TERM that is ignored — the grace,
+  the KILL, the whole group — and a shell that had not reached its `trap`
+  within the 200 ms timeout was ended by that TERM and read as "KILL never
+  came". Each such command now says when it is set up, and the case runs it
+  with a longer timeout (200 ms, then up to 12.8 s) until it was; what is
+  asserted is unchanged, and a manager that sends no KILL fails as before.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
