@@ -511,6 +511,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   labels, colours from the theme's tokens), which an extension's own view
   may draw with ([frontend-kit.md](/docs/frontend-kit.md), "The
   debugger's creative views and their renderer"). 66 KB gzipped in all.
+- sdk/sandboxcontract: the suite's timeout cases (`run/timeout`,
+  `execs/idempotent-timeout`) no longer fail a correct manager on a loaded
+  host. They are about what follows a TERM that is ignored — the grace,
+  the KILL, the whole group — and a shell that had not reached its `trap`
+  within the 200 ms timeout was ended by that TERM and read as "KILL never
+  came". Each such command now says when it is set up, and the case runs it
+  with a longer timeout (200 ms, then up to 12.8 s) until it was; what is
+  asserted is unchanged, and a manager that sends no KILL fails as before.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
