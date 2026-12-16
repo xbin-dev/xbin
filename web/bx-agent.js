@@ -46,7 +46,7 @@ import '/vendor/bx-md.js'; // the markdown highlighter up front: the kit's rende
 import { diffHTML, langFor } from '/vendor/bx-code.js';
 import { onEvent } from '/vendor/events-socket.js';
 import { Transcript, PAGE_LIMIT } from '/vendor/agent-pages.js';
-import { blockOf, llmHint, llmLabel } from '/vendor/agent-fold.js';
+import { blockOf, llmHint, llmLabel, messageText } from '/vendor/agent-fold.js';
 import { block } from '/vendor/chat/blocks.js';
 import { rowsView, activityView, usageView } from '/vendor/chat/views.js';
 import { signinView } from '/vendor/chat/asks.js';
@@ -747,6 +747,8 @@ export class BxAgent extends LitElement {
         : window.confirm(text)),
       fileDiff: (b, set, c) => a._fileDiff(b, set, c),
       signin: () => (a._signinFill ? a._signinFill() : null),
+      // a message's Copy as Markdown: the whole message, its parts a call split included (the kit writes the clipboard)
+      markdownOf: (b) => messageText(a._tx.blocks(), Number(b.k)),
       repaint: () => a.requestUpdate(),
     };
   }

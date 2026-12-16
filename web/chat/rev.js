@@ -53,5 +53,10 @@
  *      its rules: the menu, what a draft runs, who runs a name, a name
  *      picked, /help); <bx-chat-composer xbinCommands noun agentName>,
  *      its 'bx-chat-command' event and say()
+ *   7  a Copy as Markdown by every message, the person's and the agent's
+ *      (views.js copyView): the message's markdown source as text/plain
+ *      alone; /vendor/chat/copy.js (messageMarkdown, joinParts,
+ *      copyMarkdown, COPY_WORDS); ChatCtx.markdownOf and copyText — and
+ *      ChatCtx.copyMessage is no longer called
  */
-export const KIT = 6;
+export const KIT = 7;

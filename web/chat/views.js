@@ -16,6 +16,8 @@
  *                           agent asks in asks.js
  *   activityView, usageView the line under a running transcript, the usage
  *                           badge
+ *   copyView(block, ctx)    a message's Copy as Markdown: by every message,
+ *                           the person's and the agent's (copy.js)
  *
  * Rows are template functions, not elements: a selection spans them, a host
  * measures them as the scroller's direct children (/vendor/chat/window.js),
@@ -29,6 +31,7 @@ import { usageBadge, fromWords } from '/vendor/chat/blocks.js';
 import { headline } from '/vendor/chat/tools.js';
 import { toolView, agentView, changesView, planView, diffEpoch } from '/vendor/chat/cards.js';
 import { permView, askView, signinView } from '/vendor/chat/asks.js';
+import { messageMarkdown, copyMarkdown, COPY_WORDS } from '/vendor/chat/copy.js';
 
 /**
  * mdLive(text, block): markdown rendered into the element it sits on, a
@@ -109,24 +112,71 @@ function fileChip(b, f, ctx) {
  */
 export function userView(b, ctx) {
   const other = !!b.sender && !!ctx.me && b.sender !== ctx.me;
-  return html`<div class="bxc-msg bxc-user ${other ? 'bxc-other' : ''}">${other ? html`<div class="bxc-who">${b.sender}</div>` : nothing}<div class="bxc-bubble">${b.text ? html`<div class="bxc-text">${b.text}</div>` : nothing}${b.files?.length
+  return html`<div class="bxc-msg bxc-user ${other ? 'bxc-other' : ''}">${other ? html`<div class="bxc-who">${b.sender}</div>` : nothing}<div class="bxc-bubble">${copyView(b, ctx)}${b.text ? html`<div class="bxc-text">${b.text}</div>` : nothing}${b.files?.length
     ? html`<div class="bxc-att ${b.text ? 'bxc-below' : ''}">${b.files.map((f) => fileChip(b, f, ctx))}</div>` : nothing}${b.steered ? html`<span class="bxc-steer">taken in mid-turn</span>` : nothing}${b.from === 'agent'
     ? html`<span class="bxc-steer" data-from="agent" data-preset=${b.preset || nothing}>${fromWords(b)}</span>` : nothing}</div></div>`;
 }
 
 /**
  * assistantView(b, ctx): a message of the agent's, markdown (it may still
- * be growing); where the host copies one (ChatCtx.copyMessage), a Copy that
- * shows with the pointer.
+ * be growing), with its Copy as Markdown (copyView).
  */
 export function assistantView(b, ctx) {
-  return html`<div class="bxc-msg bxc-agent"><div class="bxc-bubble bxc-md" ${mdLive(b.text, b)}></div>${ctx.copyMessage ? html`<div class="bxc-acts">
-    <button class="bxc-act" title="copy this answer (with its formatting)" aria-label="copy this answer" @click=${(e) => ctx.copyMessage(b, e)}><bx-icon name="copy"></bx-icon></button></div>` : nothing}</div>`;
+  return html`<div class="bxc-msg bxc-agent">${copyView(b, ctx)}<div class="bxc-bubble bxc-md" ${mdLive(b.text, b)}></div></div>`;
 }
 
-/** draftView(b): the answer being written, before its block exists: a message with a still cursor at its end. */
-export function draftView(b) {
-  return html`<div class="bxc-msg bxc-agent bxc-draft"><div class="bxc-bubble bxc-md bxc-cursor" ${mdLive(b.text, b)}></div></div>`;
+/** draftView(b, ctx): the answer being written, before its block exists: a message with a still cursor at its end (and its Copy: what has arrived). */
+export function draftView(b, ctx = {}) {
+  return html`<div class="bxc-msg bxc-agent bxc-draft">${copyView(b, ctx)}<div class="bxc-bubble bxc-md bxc-cursor" ${mdLive(b.text, b)}></div></div>`;
+}
+
+// ---- a message's Copy as Markdown (copy.js) -------------------------------------------------
+
+const SHOWN_MS = { done: 1500, refused: 3000 }; // how long the button says how the copy went
+
+/**
+ * copyView(b, ctx): a message's Copy as Markdown — one small button by every
+ * message (the person's, the agent's, one still being written; nothing for
+ * one without text), its action row: beside the agent's text at its top
+ * right, beside the person's bubble on the open side. It is shown with the
+ * pointer on the message or the keyboard on the button, always where
+ * nothing hovers (a touch screen; css.js), takes no room of the text when it
+ * appears and is never part of a selection. A click puts the message's
+ * markdown source on the clipboard as plain text — the host's reading of
+ * the whole message (ChatCtx.markdownOf: its parts a call split), else the
+ * block's own text (copy.js messageMarkdown) — through the host's writer
+ * (ChatCtx.copyText), else copy.js copyMarkdown; then the button says how
+ * that went in its place: a check and "Copied" for a second and a half, or
+ * that the clipboard refused.
+ */
+export function copyView(b, ctx = {}) {
+  if (!messageMarkdown(b)) return nothing;
+  return html`<span class="bxc-acts"><button class="bxc-act" type="button" title=${COPY_WORDS.label} aria-label=${COPY_WORDS.label}
+    @click=${(e) => copyOne(e.currentTarget, b, ctx)}><bx-icon name="copy"></bx-icon></button><span class="bxc-cpw" role="status"></span></span>`;
+}
+
+async function copyOne(btn, b, ctx) {
+  const text = (ctx.markdownOf && ctx.markdownOf(b)) || messageMarkdown(b);
+  let ok = false;
+  try { ok = !!(await (ctx.copyText ? ctx.copyText(text) : copyMarkdown(text))); } catch { /* refused */ }
+  copied(btn, ok);
+}
+
+// the word in the button's place, and back after a moment (a second click starts it again). Set on the elements
+// themselves, never through the template: the row is not drawn again for it, and a row drawn again keeps it
+function copied(btn, ok) {
+  const box = btn.parentElement, word = box && box.querySelector('.bxc-cpw'), icon = btn.firstElementChild; // (the glyph)
+  if (!box) return;
+  clearTimeout(box.bxcCopied);
+  const show = (how) => {
+    if (how) box.dataset.copied = how; else delete box.dataset.copied;
+    btn.classList.toggle('done', how === 'done'); // (the hook an instance's styles may have: `.bxc-act.done`)
+    if (icon) icon.setAttribute('name', how === 'done' ? 'check' : how ? 'warning' : 'copy');
+    if (word) word.textContent = how === 'done' ? COPY_WORDS.done : how ? COPY_WORDS.refused : '';
+    btn.title = how === 'refused' ? COPY_WORDS.refusedTitle : COPY_WORDS.label;
+  };
+  show(ok ? 'done' : 'refused');
+  box.bxcCopied = setTimeout(() => show(''), ok ? SHOWN_MS.done : SHOWN_MS.refused);
 }
 
 const took = (ms) => { const s = Math.max(1, Math.round(ms / 1000)); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`; };
