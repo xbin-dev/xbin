@@ -453,6 +453,11 @@ func (ss *tileSession) runTurn(ctx context.Context, cancelCh chan struct{}) stri
 					asked = key
 					ss.askPermissions(tctx, run, p)
 				}
+			case p.Kind == "approval": // a grant only a conversation's owner allows: none here — refused, never waited on
+				if key := "g:" + p.Park; key != asked {
+					asked = key
+					_, _, _ = ss.ag.queue(ss.root, inboxApprove, inboxBody{Approve: false, Park: p.Park}, "")
+				}
 			case p.Kind == "":
 				call := ss.askCall()
 				if key := "q:" + call.ID; key != asked {

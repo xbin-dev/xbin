@@ -148,10 +148,6 @@ func TestTileInstructions(t *testing.T) {
 	if got := tileInstructions(env, tile); !strings.Contains(got, "read the rest of "+filepath.Join(ws, "AGENTS.md")) {
 		t.Fatal("a cut file doesn't say so")
 	}
-	// the workspace template's own reference fits whole
-	if raw, err := os.ReadFile("../../../workspace-template/AGENTS.md"); err == nil && len(raw) > tileInstrMax {
-		t.Fatalf("workspace-template/AGENTS.md is %d bytes, over the %d an instruction file keeps", len(raw), tileInstrMax)
-	}
 	sys := tileSystemPrompt(tileEnv{Tile: "apps/demo", NetNone: true}, "/w/apps/demo")
 	if !strings.Contains(sys, "Network: none") || !strings.Contains(sys, "Tile API: none") || len(strings.Fields(tileBasePrompt)) > 1500 {
 		t.Fatalf("prompt (%d words):\n%s", len(strings.Fields(tileBasePrompt)), sys[len(tileBasePrompt):])

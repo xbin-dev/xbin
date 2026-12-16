@@ -61,6 +61,9 @@ func tileMode() bool { return tileModeOn.Load() }
 // it can't start.
 func tileMain() int {
 	log.SetOutput(os.Stderr) // stdout carries ACP frames and nothing else
+	// read (detectWsMode): the commands this agent runs don't inherit it — an
+	// agent template built and run in the sandbox would start as a tile agent
+	_ = os.Unsetenv(wsModeEnv)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	return tileServe(ctx, os.Stdin, os.Stdout, readTileEnv(os.Getenv))

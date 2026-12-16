@@ -33,7 +33,11 @@ func tileMainIfAgent() {
 	if err := detectWsMode(); err != nil || !tileMode() {
 		os.Exit(3)
 	}
-	os.Exit(tileMain())
+	code := tileMain()
+	if os.Getenv(wsModeEnv) != "" {
+		code = 4 // a command the agent ran would have inherited the mode
+	}
+	os.Exit(code)
 }
 
 // lockedBuf is a buffer two goroutines write.
