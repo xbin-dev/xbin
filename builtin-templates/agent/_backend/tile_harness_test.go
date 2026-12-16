@@ -36,6 +36,11 @@ func tileTest(t *testing.T) {
 		tileClassStore.Store(nil)
 		tileExtraTools = nil
 		tileMCPReadOnly = nil
+		localToolsShutdown(time.Second)
+		localTools.mu.Lock()
+		localTools.env = nil
+		localTools.mu.Unlock()
+		localSessionDirs, localOutputHook = nil, nil
 		dropCatalog()
 	})
 }

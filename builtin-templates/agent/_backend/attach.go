@@ -337,6 +337,14 @@ func shownImages(c toolCall, content string) []string {
 			}
 		}
 		return out
+	case "read": // a tile agent's read of an image (tile_local.go): named as file_view names it
+		if !tileMode() || !strings.HasPrefix(content, fileViewOK) {
+			return nil
+		}
+		key, _, _ := strings.Cut(content[len(fileViewOK):], " (")
+		if p, err := normReplPath(key); err == nil {
+			return []string{p}
+		}
 	case "browser_check":
 		for _, line := range strings.Split(content, "\n") {
 			if rest, ok := strings.CutPrefix(line, browserShotsLead); ok {

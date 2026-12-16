@@ -600,8 +600,8 @@ func jsonKind(v any) string {
 // stdout and stderr, as it comes) to the person: a tool_call_update with
 // _meta.terminal_output_delta, which xbind's client renders live
 // (sdk/acp toolmeta.go). ctx is the tool's (runTool's): it names the call
-// (toolCallOf) and its session. Nothing outside tile mode.
-// TODO(merge): ta/toolenv's local bash calls this as output arrives.
+// (toolCallOf) and its session. Nothing outside tile mode. The local
+// commands call it as their output arrives (localOutputHook, tile_local.go).
 func tileToolOutput(ctx context.Context, chunk string) {
 	ss := tileSessOf(ctx)
 	id := toolCallOf(ctx)

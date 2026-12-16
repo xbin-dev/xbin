@@ -52,9 +52,10 @@ func tileClassState() *classState {
 
 // tileDeny are the tools of the tile class a tile agent never has: no
 // xbin_call (xbind's own tools come through its MCP server), no visible
-// notes or sleeps, no schedules, skills or chat replies, nothing of the
-// session files or of other sandboxes.
-var tileDeny = []string{"xbin_call", "note", "yield", "schedule", "unschedule", "skill_manage", "skills_list", "skill_view",
+// notes, no schedules, skills or chat replies, nothing of the session files
+// or of other sandboxes. yield stays: it waits for a job (until_job) within
+// the turn, the ACP prompt open meanwhile.
+var tileDeny = []string{"xbin_call", "note", "schedule", "unschedule", "skill_manage", "skills_list", "skill_view",
 	"attach_to_reply", "state_changed", "sandbox_upload", "sandbox_download", "sandbox_copy", "sandbox_info", "sandbox_create",
 	"preview_port"}
 
@@ -98,8 +99,7 @@ Saving a file normally reloads the tile's page and rebuilds its backend; while y
 - Independent tool calls can go in one step (several reads or searches at once); calls that depend on each other go one after another.
 
 # Tools
-- read, write, edit, ls, glob, grep work on files: paths are relative to the working directory, absolute, or ~/… . edit replaces exact text; include enough surrounding lines to make it unique.
-- bash runs a shell command in the sandbox, with no terminal and no input: use non-interactive flags. A long command keeps running as a numbered job; bash_output reads it, bash_kill stops it, jobs lists them. Start servers and watchers with background:true, and stop them when you are done with them.
+- The file and command tools are described under "Files and commands" below. edit replaces exact text: include enough surrounding lines to make it unique. Commands have no terminal and no input: use non-interactive flags. Start servers and watchers with background:true, and stop them when you are done with them.
 - web_fetch and web_search reach the internet when this session's network allows it.
 - memory_set keeps a short note for this conversation through compaction; recall and message_get find earlier parts of it.
 - Tools whose names start with mcp_ come from MCP servers; those of xbin's own server (mcp_xbin_…) are how you build, check and deploy the tile when it offers them.

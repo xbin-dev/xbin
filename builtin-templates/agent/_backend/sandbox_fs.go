@@ -177,6 +177,9 @@ func sbxRead(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 			return "", err
 		}
 		if looksBinary(data) {
+			if s, ok := tileReadImage(ctx, use, p, at, int64(len(data)), data); ok { // a tile agent shows its model an image (tile_local.go)
+				return s, nil
+			}
 			return binaryHint(p, int64(len(data))), nil
 		}
 		lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
@@ -192,6 +195,9 @@ func sbxRead(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 		return "", err
 	}
 	if looksBinary(head) {
+		if s, ok := tileReadImage(ctx, use, p, at, st.Size, head); ok {
+			return s, nil
+		}
 		return binaryHint(p, st.Size), nil
 	}
 	res, err := use.env().Run(ctx, use.ID, sbxRunReq{Argv: []string{"sed", "-n", fmt.Sprintf("%d,%dp", offset, offset+limit-1), at},

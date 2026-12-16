@@ -78,12 +78,14 @@ func TestTileACPTurn(t *testing.T) {
 		}
 	}
 	tools := strings.Join(r.Tools, ",")
-	for _, want := range []string{"todo", "ask_user", "memory_set", "recall", "finish", "web_fetch"} {
+	for _, want := range []string{"todo", "ask_user", "memory_set", "recall", "finish", "web_fetch", "yield",
+		"read", "write", "edit", "ls", "glob", "grep", "bash", "bash_output", "bash_kill", "jobs"} {
 		if !strings.Contains(","+tools+",", ","+want+",") {
 			t.Errorf("tool %s not offered (%s)", want, tools)
 		}
 	}
-	for _, no := range []string{"xbin_call", "note", "yield", "subagent_spawn", "schedule", "file_read", "repl_eval", "thread_list"} {
+	for _, no := range []string{"xbin_call", "note", "subagent_spawn", "schedule", "file_read", "repl_eval", "thread_list",
+		"browser_check", "sandbox_upload", "sandbox_create", "preview_port"} {
 		if strings.Contains(","+tools+",", ","+no+",") {
 			t.Errorf("tool %s offered to a tile agent", no)
 		}

@@ -148,6 +148,7 @@ func tileServe(ctx context.Context, in io.Reader, out io.Writer, env tileEnv) in
 		return 2
 	}
 	tileSetup(env)
+	tileLocalStart(env) // the file and command tools, here (tile_local.go)
 	pruneTileState(env.StateDir, time.Now())
 	return newTileServer(ctx, in, out, env).serve()
 }

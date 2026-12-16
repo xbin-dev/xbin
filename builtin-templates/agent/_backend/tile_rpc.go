@@ -85,6 +85,7 @@ func (s *tileServer) serve() int {
 	for _, ss := range sessions {
 		ss.close()
 	}
+	tileLocalStop() // no command outlives its agent (tile_local.go)
 	waitGroupFor(&s.wg, 5*time.Second)
 	s.out.close(2 * time.Second)
 	return 0

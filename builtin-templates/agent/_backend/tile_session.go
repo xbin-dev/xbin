@@ -70,16 +70,6 @@ func tileSessOf(ctx context.Context) *tileSession {
 	return s
 }
 
-// tileCwdOf is the working directory of the ACP session ctx belongs to
-// ("" outside tile mode) — where a tile agent's file and command tools
-// resolve relative paths (ta/toolenv: TODO(merge) read it there).
-func tileCwdOf(ctx context.Context) string {
-	if s := tileSessOf(ctx); s != nil {
-		return s.cwd
-	}
-	return ""
-}
-
 type tileSession struct {
 	srv  *tileServer
 	id   string
@@ -194,6 +184,9 @@ func (s *tileServer) sessionLoad(ctx context.Context, params json.RawMessage) (a
 	if err := ss.reopen(ctx, s.env, cwd, tileMCPServers(p.MCPServers)); err != nil {
 		ss.close()
 		return nil, &acp.Error{Code: acp.CodeInternal, Message: "reopening the session: " + err.Error()}
+	}
+	if n := localJobsResumed(ss.db); n > 0 { // what the earlier process left running ended with it (local_exec.go)
+		log.Printf("xbin agent: %d job(s) of the earlier process are recorded as ended", n)
 	}
 	if aerr := s.register(ss); aerr != nil {
 		return nil, aerr
