@@ -177,6 +177,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   a miss shows the closest lines or says the edit looks already applied.
   An MCP tool result marked `isError` now reaches the model as a failed
   tool, and `tools/list` follows `nextCursor` — for every MCP server.
+- llm: a model configured by a name the provider lists only as an alias
+  (`deepseek/deepseek-v4.1-flash`, listed as `…-1214` with `aliases`) now
+  takes that model's context window: xbin Agent and the workspace agent no
+  longer fall back to an assumed budget on such a model
+  ([llm.md](/docs/llm.md)).
+- xbin Agent: after you stop a turn, your next message tells the agent
+  the turn was stopped (and that background jobs it started still run),
+  so it doesn't carry the stopped work on; a model whose window xbind's
+  list leaves out gets it from the connector's own list instead of an
+  assumed budget for the whole session.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
