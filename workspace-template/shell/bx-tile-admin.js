@@ -36,6 +36,7 @@ export class BxTileAdmin extends LitElement {
     section: { type: String },  // a section to open + scroll to (lifecycle|access|runtime|limits|deployments|vault|grants|interfaces|backup|cron)
     noTitle: { type: Boolean, attribute: 'no-title' }, // the host's window chrome already names the tile
     _ov: { state: true },       // this tile's /auth-overview slice (state, roles, uses)
+    _lc: { state: true },       // its lifecycle state, from /auth-overview or (a tile manager who isn't a workspace admin) its /components row
     _grants: { state: true },   // {grants, pending} filtered to this tile
     _binds: { state: true },    // /bindings (full — options need all providers)
     _orgs: { state: true },     // /orgs (the owning org's network sets drive the net picker, D54)
@@ -159,6 +160,17 @@ export class BxTileAdmin extends LitElement {
       if (deployState(this.path) !== undefined) loadDeployState(this.path);
       this._ov = ov.forbidden ? { forbidden: true }
         : ((ov.components ?? []).find((c) => c.path === this.path) ?? {});
+      // /auth-overview is workspace admins'; POST /lifecycle also takes the
+      // tile's user-owner and its owning org's admins (D24), who read the
+      // state from the tile's row in /components (absent = enabled)
+      let lc = ov.forbidden ? undefined : (this._ov.state ?? 'enabled');
+      if (ov.forbidden) {
+        const comps = await api('/components').catch(() => null);
+        if (gen !== this._loadGen) return;
+        const row = Array.isArray(comps) ? comps.find((c) => c.path === this.path) : undefined;
+        if (row) lc = row.state ?? 'enabled';
+      }
+      this._lc = lc;
       const mine = (g) => g.from === this.path || g.target === this.path ||
         g.target.startsWith(this.path + ':') || g.target.startsWith('res:' + this.path + '/');
       this._grants = grants.forbidden ? grants : {
@@ -205,8 +217,8 @@ export class BxTileAdmin extends LitElement {
   // ---- sections ----
 
   _lifecycle() {
-    if (this._ov?.forbidden) return html`<div class="sec muted">workspace-admin only</div>`;
-    const st = this._ov?.state ?? 'enabled';
+    if (this._lc === undefined) return html`<div class="sec muted">${this._ov?.forbidden ? 'not readable here' : '…'}</div>`;
+    const st = this._lc;
     const set = (state) => this._do(() => api('/lifecycle', { method: 'POST', ...jbody({ component: this.path, state }) }));
     return html`<div class="sec">
       <span class="pill ${st === 'enabled' ? 'on' : 'off'}"><bx-icon name=${st === 'enabled' ? 'ok' : 'pause'}></bx-icon>${st}</span>
@@ -587,12 +599,12 @@ export class BxTileAdmin extends LitElement {
   }
 
   render() {
-    const st = this._ov?.state ?? 'enabled';
+    const st = this._lc ?? 'enabled';
     const ds = deployState(this.path), pinned = deploySummary(null, ds)?.pinned;
     return html`
       <div class="hd">
         ${this.noTitle ? nothing : html`<span class="t">${this.path}</span>`}
-        ${this._ov?.forbidden ? nothing
+        ${this._lc === undefined ? nothing
           : html`<span class="st pill ${st === 'enabled' ? 'on' : 'off'}"><bx-icon name=${st === 'enabled' ? 'ok' : 'pause'}></bx-icon>${st}</span>`}
         ${pinned ? html`<span class="pill" data-pinned title=${deployChip(null, ds)?.title ?? ''}>${deployCheckpoint(ds) ? `pinned to ${deployCheckpoint(ds)}` : 'pinned'}</span>` : nothing}
         <button class="act" title="reload" aria-label="reload" @click=${() => { this._rt = null; this._loadCore(); }}><bx-icon name="refresh"></bx-icon></button>

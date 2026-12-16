@@ -99,6 +99,12 @@ async function personalPlane(browser) {
     check(pop.some(([v, dis]) => v === 'personal' && !dis) && pop.some(([v, dis, t]) => v === 'host' && dis && /outside your allowance/.test(t)),
       `the tile popover: personal offered, host "outside your allowance" (${JSON.stringify(pop.map(([v, dis]) => [v, dis]))})`);
     check(await d.page.locator('.admin-pop bx-tile-admin [data-readonly]').count() === 0, 'the popover is not read-only for the owner');
+    // its lifecycle section is the owner's too (POST /lifecycle takes a tile
+    // manager), though /auth-overview, where an admin's reads the state, isn't
+    await waitSel(d.page, '.admin-pop bx-tile-admin details[data-sec="lifecycle"] button.rm');
+    const lc = await d.page.locator('.admin-pop bx-tile-admin details[data-sec="lifecycle"]').innerText();
+    check(/enabled/.test(lc) && /disable/.test(lc) && !/workspace-admin only/.test(lc),
+      `the popover's lifecycle section offers disable to the tile's owner, who isn't a workspace admin (${JSON.stringify(lc)})`);
     await shot(d.page, 'personal-plane-popover', { fullPage: false });
     await sh(d.page, (t) => t.closeAdminWindow());
     r = await aj(d.ctx, 'POST', '/bindings', { component: 'apps/dev1-notes', slot: 'net', provider: 'internet' });
