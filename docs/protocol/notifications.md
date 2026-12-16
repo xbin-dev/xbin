@@ -16,9 +16,10 @@ is on or not and whether they have a device or not:
 
 | Sender (`sender`) | What | Link |
 |---|---|---|
-| `tile` | a tile's `POST /notify` (a backend, a frontend for its own person, a person's partition) — everything the agent template sends | `c/<tile>/<tile-relative link>` |
+| `tile` | a tile's `POST /notify` (a backend, a frontend for its own person, a person's partition) — everything the agent template sends, its model's `notify_user` too | `c/<tile>/<tile-relative link>` |
+| `tile` | a tile agent session's `notify_user` through the door (D347; [agent-tools.md](/docs/agent-tools.md#notify_user)): that session's terminal's own `POST /notify`, to its person, kind `tile.notify`, in the session's group | `agent/<session>` |
 | `xbin` | an agent session's permission request or question still unanswered 3 s later (`needs`), and its turn's end (kinds `agent.permission`, `agent.question`, `agent.turn`) | `agent/<session>` |
-| `xbin` | a scheduled job's run: its end, or that its agent waits (`needs`); a job switched off (kind `agent.turn`) | `agent/<session>`, or `agent-jobs/<job>` for a run without a session |
+| `xbin` | a scheduled job's run: its end — every run's on `notify: always`, a failed or stopped one's (and one that waited) on `failures` — or that its agent waits (`needs`); a job switched off (kind `agent.turn`) | `agent/<session>`, or `agent-jobs/<job>` for a run without a session |
 | `xbin` | xbind's partition and account notices (`tile.partition-*`, `account.credential`) and an imported tile's update notices — these ignore the person's caps, as they ignored a mute | `xbin/partitions`, `c/<tile>/` |
 | `wsagent` | the person's workspace agent: a request or change set that waits (`agent.approval`, `agent.changeset`, `needs`), its question and its report (`agent.ask`, `agent.done`), in xbind's words | `xbin/agent#r=<id>`, `#cs=<id>`, `#c=<conversation>` |
 
@@ -154,7 +155,7 @@ already understand every form:
 | `agent/<session>` | `?tile=<row.tile>&session=<session>` (the row's `tile` is the session's) | `xbin://<ws>/agent/<session>` |
 | `xbin/agent#r=<id>` (`#cs=`, `#c=`, `#needs`) | the workspace agent's dock, or `/xbin/agent#…` | `xbin://<ws>/xbin/agent#…` |
 | `xbin/partitions` | `/xbin/partitions` | `xbin://<ws>/xbin/partitions` |
-| `agent-jobs/<job>` | the tile's (`row.tile`) jobs view | not yet: the app opens the workspace |
+| `agent-jobs/<job>` | `?tile=<row.tile>&job=<job>`: the tile's window on Scheduled, the job open (a request taken on landing, like `session`) | not yet: the app opens the workspace |
 
 **Watching.** An agent turn that ends while its person watches is born
 `read` (`via` watch): watching is what xbind can know — one of the person's
@@ -172,7 +173,7 @@ title}`: the agent template's `c=<run>`, `proj=<id>`). xbind's:
 
 | Group key | Title | Rows |
 |---|---|---|
-| `agent/<session>` | the session's name (else the tile's last part) | an agent session's requests, questions and turn ends |
+| `agent/<session>` | the session's name (else the tile's last part) | an agent session's requests, questions and turn ends — and its own `notify_user` rows (sender `tile`) |
 | `agent-jobs/<job>` | the job's name | a scheduled job's runs and its switch-off |
 | `xbin/agent` | "Your workspace agent" | the workspace agent's rows |
 | `xbin/partitions` | "Your partitions" | the notices that link the partitions page |

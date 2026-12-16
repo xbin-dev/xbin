@@ -723,8 +723,10 @@ export class BxFrame extends LitElement {
   // once it has ended — and resolves whether it was found (D229).
   // open({session: "new", draft?}) shows a new session's launcher with the
   // person's words to go in its composer, unsent (openNew; resolves true).
+  // open({job}) shows the Scheduled tab with that job of the viewer's open.
   open(layout) {
-    const want = layout && typeof layout === 'object' ? layout : { layout };
+    const want = layout && typeof layout === 'object' ? { ...layout } : { layout };
+    if (want.job) { this._jobOpen = String(want.job); want.layout = 'jobs'; } // (an agent-jobs/<job> link, D347)
     if (!this._termOpen) this._toggleTerm();
     else this.fitToViewport(); // already open: make sure it can be seen
     if (want.layout) openLayout(this, want.layout);
