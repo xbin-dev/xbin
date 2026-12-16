@@ -69,10 +69,10 @@ function pretty(t) { try { return JSON.stringify(JSON.parse(t), null, 2); } catc
 export function diffTab(I) {
   const D = I.diff;
   const call = I.call;
-  const prev = I.api.calls.stepInRun(call.n, -1);
+  const prev = I.api.calls.before(call.n);
   const pick = html`<div class="bar">
     <span class="lbl">Against</span>
-    <button class="ib" ?disabled=${!prev} aria-pressed=${D.vs === prev ? 'true' : 'false'} @click=${() => I.setDiff(prev)}>the call before (${prev || 'none'})</button>
+    <button class="ib" ?disabled=${!prev} aria-pressed=${D.vs === prev ? 'true' : 'false'} @click=${() => I.setDiff(prev)}>the ${I.api.calls.str('purpose', prev) || ''} call before (${prev || 'none'})</button>
     <label class="m">call <input type="number" min="1" max=${I.api.calls.count} .value=${String(D.vs || '')} @change=${(e) => I.setDiff(Number(e.target.value))} style="width:84px"></label>
     ${D.ms ? html`<span class="m">${Math.round(D.ms)} ms</span>` : nothing}
   </div>`;

@@ -373,7 +373,8 @@ export function mount(el, api) {
   }
   function paintLegend() {
     render(html`${GROUPS.map((g) => html`<span><i class="sw" style="background:var(${GROUP_TOKENS[g]})"></i>${GROUP_WORDS[g]}</span>`)}
-      <span><i class="sw" style="background:var(--bx-text)"></i>cached prefix (a column's left edge)</span>
+      <span><i class="sw" style="background:var(--bx-muted)"></i>cached prefix (a column's left edge)</span>
+      <span><i class="sw" style="background:var(--bx-muted);opacity:.4"></i>faint: a call for something else (the summariser, the titler)</span>
       <span><i class="sw" style="background:var(--bx-warn)"></i>compaction</span>
       <span><i class="sw" style="background:var(--bx-danger)"></i>error, cap</span>
       <span><i class="sw" style="background:var(--bx-accent)"></i>search hit, sub-run, switch</span>`, legend);

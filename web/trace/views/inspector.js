@@ -72,7 +72,7 @@ export function mount(el, api) {
       paint();
       requestAnimationFrame(() => { if (I.n === n && I.openMs === null) I.openMs = performance.now() - I.t0; });
       if (I.tab === 'wire') loadWire();
-      if (I.tab === 'diff') setDiff(api.calls.stepInRun(n, -1));
+      if (I.tab === 'diff') setDiff(api.calls.before(n));
     } catch (e) {
       if (I.n !== n) return;
       I.err = e?.body?.code === 'unsupported' ? 'This trajectory is known from its event log only: the request was not seen.' : e?.body?.error || e?.message || String(e);
@@ -83,7 +83,7 @@ export function mount(el, api) {
   function setTab(t) {
     I.tab = t;
     if (t === 'wire') loadWire();
-    if (t === 'diff' && !I.diff.vs && I.call) setDiff(api.calls.stepInRun(I.call.n, -1));
+    if (t === 'diff' && !I.diff.vs && I.call) setDiff(api.calls.before(I.call.n));
     paint();
   }
 

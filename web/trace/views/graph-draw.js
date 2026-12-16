@@ -139,6 +139,8 @@ function drawMain(G, l) {
   const k = G.view.k;
   const recipes = G.recipes;
   const paths = GROUPS.map(() => new Path2D());
+  const faint = GROUPS.map(() => new Path2D()); // calls made for something else than the run's turns (the summariser, the titler): drawn faint
+  const turnIx = new Set(['turn', 'harness'].map((w) => M.calls.words('purpose').indexOf(w)).filter((i) => i >= 0));
   const cachedP = new Path2D(), errP = new Path2D(), hitP = new Path2D(), cacheLine = new Path2D();
   const segs = [];
   for (const n of reps) {
@@ -150,6 +152,7 @@ function drawMain(G, l) {
     const rc = recipes?.get(n);
     if (rc && w >= 10) segs.push([n, a, w, rc]);
     else if (M.hasGroups) {
+      const into = turnIx.size && !turnIx.has(M.calls.ixOf('purpose', n)) ? faint : paths;
       let cum = 0, y0 = base;
       for (let gi = 0; gi < GROUPS.length; gi++) {
         // `other` last: the group's own parts and the JSON around every part (in − the rest)
@@ -157,7 +160,7 @@ function drawMain(G, l) {
         if (t <= 0) continue;
         cum += t;
         const y1 = Y(cum);
-        if (y0 - y1 >= 0.35) paths[gi].rect(a, y1, w, y0 - y1);
+        if (y0 - y1 >= 0.35) into[gi].rect(a, y1, w, y0 - y1);
         y0 = y1;
       }
     } else if (inn > 0) paths[1].rect(a, Y(inn), w, base - Y(inn));
@@ -169,8 +172,11 @@ function drawMain(G, l) {
     if (G.search && G.search[n]) hitP.rect(a, base + 0, w, 2);
   }
   GROUPS.forEach((g, gi) => { ctx.fillStyle = C.g[g]; ctx.fill(paths[gi]); });
+  ctx.globalAlpha = 0.4;
+  GROUPS.forEach((g, gi) => { ctx.fillStyle = C.g[g]; ctx.fill(faint[gi]); });
+  ctx.globalAlpha = 1;
   for (const s of segs) drawRecipe(G, l, Y, base, ...s);
-  ctx.fillStyle = C.text; ctx.globalAlpha = 0.7; ctx.fill(cachedP); ctx.globalAlpha = 1;
+  ctx.fillStyle = C.muted; ctx.globalAlpha = 0.9; ctx.fill(cachedP); ctx.globalAlpha = 1;
   if (cacheLine.started) { ctx.strokeStyle = C.text; ctx.globalAlpha = 0.7; ctx.lineWidth = 1; ctx.stroke(cacheLine); ctx.globalAlpha = 1; }
   ctx.fillStyle = C.danger;
   ctx.fill(errP);

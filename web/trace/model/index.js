@@ -144,6 +144,18 @@ export class CallIndex {
     return j >= 0 && j < list.length ? list[j] : 0;
   }
 
+  /**
+   * The call to compare n with: the one before it in its run made for the
+   * same purpose (a turn's call before, not the summariser's in between),
+   * within 64 calls; else the call before in its run; 0 none.
+   */
+  before(n) {
+    const p = this.str('purpose', n);
+    let m = n;
+    for (let i = 0; i < 64; i++) { m = this.stepInRun(m, -1); if (!m) break; if (this.str('purpose', m) === p) return m; }
+    return this.stepInRun(n, -1);
+  }
+
   /** The last call that began at or before t (ms after Head.t0) — of `run` when given; 0 none. */
   atTime(t, run) {
     const at = this._num.get('at');

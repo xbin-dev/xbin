@@ -67,8 +67,8 @@ export const viewCss = [unsafeCSS(viewCssText), unsafeCSS(scrollCssText), unsafe
 
 /** The colour of each group of the context stack: a theme token each (blue, magenta, cyan, green, yellow first). */
 export const GROUP_TOKENS = Object.freeze({
-  tools: '--bx-term-magenta', sys: '--bx-term-blue', instr: '--bx-term-bright-blue', summary: '--bx-syn-builtin', stub: '--bx-term-bright-black',
-  user: '--bx-term-green', asst: '--bx-term-cyan', result: '--bx-term-yellow', media: '--bx-syn-attr', other: '--bx-border',
+  tools: '--bx-term-magenta', sys: '--bx-term-blue', instr: '--bx-term-bright-blue', summary: '--bx-syn-builtin', stub: '--bx-syn-comment',
+  user: '--bx-term-green', asst: '--bx-term-cyan', result: '--bx-term-yellow', media: '--bx-syn-attr', other: '--bx-border-strong',
 });
 
 /** A root's styles as `<style>` text (for a shadow root a view makes itself). */
