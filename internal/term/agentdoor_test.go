@@ -151,3 +151,46 @@ func TestAgentDoorWithoutTools(t *testing.T) {
 		t.Fatalf("no registry: %q", said)
 	}
 }
+
+// The door's setup per kind of session: isolated, the socket under the
+// sandbox's own /tmp and the bound bx (nothing made on the host); not,
+// xbind's bx and a 0700 directory the session's cleanup removes. Either
+// way the provider's MCPEnv joins the agent's environment, sorted.
+func TestOpenDoorSetup(t *testing.T) {
+	m := NewManager(t.TempDir(), nil)
+	m.BxPath = "/host/bin/bx"
+	prov := agent.Provider{ID: "gemini", MCPEnv: map[string]string{"B_VAR": "2", "A_VAR": "1"}}
+
+	m.Isolate = true
+	s := &Session{ID: "0123abcd", agent: &agentState{}}
+	d := m.openDoor(s, prov)
+	if d.sock != "/tmp/xbin-door-0123abcd/mcp.sock" || len(d.servers) != 1 || d.servers[0].Command != agentHostPath ||
+		strings.Join(d.servers[0].Args, " ") != "__agent-mcp --sock /tmp/xbin-door-0123abcd/mcp.sock" || s.agent.doorDir != "" || s.cleanup != nil {
+		t.Fatalf("isolated: %+v, dir %q", d, s.agent.doorDir)
+	}
+	if strings.Join(d.env, " ") != "A_VAR=1 B_VAR=2" {
+		t.Fatalf("env: %q", d.env)
+	}
+
+	m.Isolate = false
+	t.Setenv("TMPDIR", t.TempDir())
+	s = &Session{ID: "0123abcd", agent: &agentState{}}
+	d = m.openDoor(s, prov)
+	dir := filepath.Dir(d.sock)
+	if d.servers[0].Command != "/host/bin/bx" || s.agent.doorDir != dir || len(d.sock) > 107 {
+		t.Fatalf("not isolated: %+v, dir %q", d, s.agent.doorDir)
+	}
+	if fi, err := os.Stat(dir); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("its directory: %v %v", fi, err)
+	}
+	s.cleanup()
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("the cleanup left %s: %v", dir, err)
+	}
+	// no bx to name: no server, the session runs without
+	m.BxPath = ""
+	s = &Session{ID: "x", agent: &agentState{}}
+	if d := m.openDoor(s, prov); len(d.servers) != 0 || d.sock != "" || d.call == nil || s.agent.doorDir != "" {
+		t.Fatalf("no bx: %+v", d)
+	}
+}

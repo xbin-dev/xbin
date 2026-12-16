@@ -821,7 +821,11 @@ resumed and restarted session) — the tools it offers are
 the agent host is (with isolation off: xbind's `bx` beside it, and the
 socket in a fresh `xbin-door-*` directory of xbind's temporary directory,
 removed with the session). It needs no token and no network: it works in
-every network scope, `none` included.
+every network scope, `none` included. What an agent needs in its
+environment to start the servers it is given comes with it: Gemini CLI,
+which starts none in a folder it doesn't trust, gets
+`GEMINI_CLI_TRUST_WORKSPACE=true` (its consequences:
+[agent-tools.md](/docs/agent-tools.md#how-an-agent-sees-it)).
 
 A call travels: the agent's MCP client (stdio, JSON-RPC 2.0, a message a
 line) → `bx __agent-mcp`, which relays `initialize`, `tools/list` and

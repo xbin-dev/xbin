@@ -108,3 +108,21 @@ func TestOnExtRequestSeam(t *testing.T) {
 		t.Fatalf("without the seam: %v", err)
 	}
 }
+
+// What a CLI needs to start the MCP servers it is given: Gemini starts
+// none in a folder it doesn't trust; the others need nothing.
+func TestMCPEnv(t *testing.T) {
+	for _, p := range Providers() {
+		got := p.MCPEnv
+		switch p.ID {
+		case "gemini":
+			if len(got) != 1 || got["GEMINI_CLI_TRUST_WORKSPACE"] != "true" {
+				t.Errorf("gemini's MCPEnv: %v", got)
+			}
+		default:
+			if len(got) != 0 {
+				t.Errorf("%s's MCPEnv: %v", p.ID, got)
+			}
+		}
+	}
+}

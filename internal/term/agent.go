@@ -559,6 +559,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	for _, k := range sortedKeys(reach.Env) {
 		agentEnv = append(agentEnv, k+"="+reach.Env[k])
 	}
+	agentEnv = append(agentEnv, door.env...) // what it needs to start xbind's MCP server (agentdoor.go)
 	spawn := func(ctx context.Context, cfg agent.Config) (*agent.Process, error) {
 		llm, err := m.llmSpawn(o, prov, cfg.Env) // the connector's environment, settled by the host (llmhook.go)
 		if err != nil {

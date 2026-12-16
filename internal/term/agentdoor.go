@@ -29,10 +29,12 @@ import (
 const doorSockName = "mcp.sock"
 
 // agentDoor is one session's door: where its host listens, the server
-// session/new names, and the Door that answers the host's calls.
+// session/new names, what the agent needs in its environment to start it
+// (the provider's MCPEnv), and the Door that answers the host's calls.
 type agentDoor struct {
 	sock    string          // the socket as the host sees it ("" = no door)
 	servers []acp.MCPServer // Config.MCPServers: the one server, or none
+	env     []string        // added to the agent's environment with the server
 	call    acp.Door        // answers _xbin/mcp for this session
 }
 
@@ -43,13 +45,18 @@ type agentDoor struct {
 // xbind's log.
 func (m *Manager) openDoor(s *Session, prov agent.Provider) agentDoor {
 	d := agentDoor{call: s.doorCall(m, prov)}
-	bx := agentHostPath
+	bx := agentHostPath // bound into every agent sandbox, as the host is
+	if !m.Isolate {
+		bx = m.BxPath
+	}
+	if bx == "" {
+		return d
+	}
 	if m.Isolate {
 		// the sandbox's own /tmp, a tmpfs that dies with it: the host makes
 		// the directory, 0700, and removes it
 		d.sock = filepath.Join("/tmp", "xbin-door-"+s.ID, doorSockName)
 	} else {
-		bx = m.BxPath
 		dir, err := doorDir()
 		if err != nil {
 			slog.Warn("agent session: no directory for xbin's tools; the session runs without them", "id", s.ID, "err", err)
@@ -65,10 +72,10 @@ func (m *Manager) openDoor(s *Session, prov agent.Provider) agentDoor {
 			_ = os.RemoveAll(dir)
 		}
 	}
-	if bx == "" {
-		return agentDoor{call: d.call}
-	}
 	d.servers = []acp.MCPServer{{Name: agenttools.ServerName, Command: bx, Args: []string{"__agent-mcp", "--sock", d.sock}, Env: []acp.EnvVar{}}}
+	for _, k := range sortedKeys(prov.MCPEnv) {
+		d.env = append(d.env, k+"="+prov.MCPEnv[k])
+	}
 	return d
 }
 

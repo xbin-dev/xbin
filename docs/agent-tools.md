@@ -21,11 +21,22 @@ agent made from the agent template binds).
 Nothing is configured: xbind names the server in the session's start
 (ACP's `session/new` and `session/load`), so it is there in every new,
 resumed and restarted session, beside whatever MCP servers the agent's own
-settings in your `$HOME` add. Each agent shows its tools under its own
-naming — Claude Code as `mcp__xbin__xbin_docs`, others as `xbin_docs` under
-a server `xbin` — and the server's instructions (what this server is, and
-the rules of each tool offered) reach the model where the agent passes MCP
-instructions on.
+settings in your `$HOME` add. Each agent presents the tools to its model
+its own way, with the server's instructions (what this server is, and the
+rules of each tool offered):
+
+| Agent | The tools, to its model |
+|---|---|
+| Claude Code | `mcp__xbin__xbin_docs`, … |
+| Codex | a tool namespace `mcp__xbin` holding `xbin_docs`, …, described by the instructions |
+| Gemini CLI | its MCP tools, by name |
+| OpenCode | behind its Code Mode tool `execute`, as `tools["xbin"].xbin_docs(…)`; the instructions in its system prompt |
+
+Gemini CLI starts no MCP server in a folder it doesn't trust, so xbind
+starts it with `GEMINI_CLI_TRUST_WORKSPACE=true`: the tile is trusted, as
+the sandbox already bounds it. That also has Gemini read the tile's own
+`.gemini/` settings, `GEMINI.md`, hooks and skills, and take the mode it is
+given — untrusted, it refuses every mode but `default`.
 
 Which tools a session has follows from the session: a tool that needs the
 tile API is offered only to a session that has it (`api` on). The server's
