@@ -36,31 +36,31 @@ struct InboxNotificationsSection: View {
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 2, trailing: 16))
                     .listRowSeparator(.hidden, edges: .bottom)
                 ForEach(src.groups) { g in
-                    if !g.title.isEmpty {
-                        // a line over its rows, not a row of its own height
-                        Text(verbatim: g.title).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
-                            .lineLimit(1).padding(.leading, 22)
-                            .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 16))
-                            .listRowSeparator(.hidden)
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("inbox-group:\(src.source)/\(g.key)")
-                    }
                     ForEach(g.rows) { r in
-                        Button { open(r) } label: { InboxRowView(row: r) }
-                            .tint(.primary)
-                            .swipeActions(edge: .trailing) {
-                                Button(InboxWords.dismiss, role: .destructive) {
-                                    Task { await inbox.change(.dismiss, .ids([r.id])) }
-                                }
+                        // the group's title rides on its first row (a row of its own would take a row's height)
+                        VStack(alignment: .leading, spacing: 2) {
+                            if r.id == g.rows.first?.id, !g.title.isEmpty {
+                                Text(verbatim: g.title).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
+                                    .lineLimit(1).padding(.leading, 22)
+                                    .accessibilityAddTraits(.isHeader)
+                                    .accessibilityIdentifier("inbox-group:\(src.source)/\(g.key)")
                             }
-                            .swipeActions(edge: .leading) {
-                                if r.isUnread {
-                                    Button(InboxWords.markRead) { Task { await inbox.change(.read, .ids([r.id])) } }.tint(XbinColor.accent)
-                                }
+                            Button { open(r) } label: { InboxRowView(row: r) }
+                                .tint(.primary)
+                                .accessibilityAction(named: Text(InboxWords.dismiss)) { Task { await inbox.change(.dismiss, .ids([r.id])) } }
+                                .accessibilityValue(Text(verbatim: InboxWords.spoken(r)))
+                                .accessibilityIdentifier("inbox-row:\(r.id)")
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button(InboxWords.dismiss, role: .destructive) {
+                                Task { await inbox.change(.dismiss, .ids([r.id])) }
                             }
-                            .accessibilityAction(named: Text(InboxWords.dismiss)) { Task { await inbox.change(.dismiss, .ids([r.id])) } }
-                            .accessibilityValue(Text(verbatim: InboxWords.spoken(r)))
-                            .accessibilityIdentifier("inbox-row:\(r.id)")
+                        }
+                        .swipeActions(edge: .leading) {
+                            if r.isUnread {
+                                Button(InboxWords.markRead) { Task { await inbox.change(.read, .ids([r.id])) } }.tint(XbinColor.accent)
+                            }
+                        }
                     }
                 }
             }
