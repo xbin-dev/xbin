@@ -136,7 +136,8 @@ func (s *tileServer) sessionNew(ctx context.Context, params json.RawMessage) (an
 		return nil, &acp.Error{Code: acp.CodeInternal, Message: err.Error()}
 	}
 	ss.models = models
-	cfg := tileConfig(tileSystemPrompt(s.env, cwd), def, tileMCPServers(p.MCPServers))
+	mcp := tileMCPServers(p.MCPServers)
+	cfg := tileConfig(tileSystemPrompt(s.env, cwd)+tileMCPBlock(ctx, ss.ag, mcp), def, mcp)
 	run, err := ss.ag.startRunOpts(runOpts{Title: "New session", Hold: true, Cfg: cfg,
 		Stamp: runStamp{Visibility: visPrivate, TeamRole: roleViewer, Origin: originTile, TitleSrc: "clip"}})
 	if err == nil {
@@ -190,7 +191,7 @@ func (s *tileServer) sessionLoad(ctx context.Context, params json.RawMessage) (a
 	}
 	ss.models = models
 	ss.tr.quiet = true // what settling the conversation does is said by the replay, in order
-	if err := ss.reopen(s.env, cwd, tileMCPServers(p.MCPServers)); err != nil {
+	if err := ss.reopen(ctx, s.env, cwd, tileMCPServers(p.MCPServers)); err != nil {
 		ss.close()
 		return nil, &acp.Error{Code: acp.CodeInternal, Message: "reopening the session: " + err.Error()}
 	}
@@ -267,7 +268,7 @@ func (s *tileServer) open(id, cwd string, fresh bool) (*tileSession, error) {
 // waited in its inbox dropped — nobody's prompt is open for it), its
 // config renewed for this process (the prompt for this environment, this
 // build's profile, the client's MCP servers), its mode and session rules.
-func (ss *tileSession) reopen(env tileEnv, cwd string, mcp []MCPServer) error {
+func (ss *tileSession) reopen(ctx context.Context, env tileEnv, cwd string, mcp []MCPServer) error {
 	root, err := strconv.ParseInt(ss.db.getSetting(setTileRoot), 10, 64)
 	if err != nil {
 		return fmt.Errorf("the database names no conversation")
@@ -290,7 +291,7 @@ func (ss *tileSession) reopen(env tileEnv, cwd string, mcp []MCPServer) error {
 		return err
 	}
 	model := cfg.Pick
-	cfg = tileConfig(tileSystemPrompt(env, cwd), model, mcp)
+	cfg = tileConfig(tileSystemPrompt(env, cwd)+tileMCPBlock(ctx, ss.ag, mcp), model, mcp)
 	if old, _ := ss.db.runConfig(root); old.Effort != "" {
 		cfg.Effort = old.Effort
 	}

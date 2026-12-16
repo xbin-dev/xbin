@@ -26,6 +26,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // --- what a call is, in ACP --------------------------------------------------------
@@ -608,6 +609,64 @@ func tileToolOutput(ctx context.Context, chunk string) {
 		return
 	}
 	ss.tr.output(id, chunk)
+}
+
+// tileMCPWaitMax is the longest an MCP tool may ask to wait (its
+// wait_seconds: xbind's door builds and deploys that way).
+const tileMCPWaitMax = 600
+
+// tileToolTimeout is a call's time limit: the config's — but in tile mode
+// an MCP tool that asks to wait (wait_seconds) gets that long and 15 s
+// more, at most tileMCPWaitMax and 15 s. Outside tile mode the config's.
+func tileToolTimeout(cfg Config, name string, args map[string]any) int {
+	if !tileMode() || !strings.HasPrefix(name, "mcp:") || cfg.ToolTimeout <= 0 {
+		return cfg.ToolTimeout
+	}
+	w := min(toInt(args["wait_seconds"]), tileMCPWaitMax)
+	return max(cfg.ToolTimeout, w+15)
+}
+
+// tileMCPInstructions is what each of a session's MCP servers answered
+// initialize with as its instructions, by server name — the rules for its
+// tools (xbind's "xbin" server: a few hundred to about 2,000 characters),
+// which the system prompt carries under the server's name. nil: none known.
+// TODO(merge): ta/mcp-stdio keeps a server's initialize answer; point this
+// at it (expected: start or reuse each server's session, bounded by ctx,
+// and return its instructions).
+var tileMCPInstructions func(ctx context.Context, ag *Agent, servers []MCPServer) map[string]string
+
+// tileMCPMax bounds one server's instructions in the prompt.
+const tileMCPMax = 8 << 10
+
+// tileMCPBlock is the system prompt's section of MCP servers'
+// instructions ("" when none has any).
+func tileMCPBlock(ctx context.Context, ag *Agent, servers []MCPServer) string {
+	if tileMCPInstructions == nil || len(servers) == 0 {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	got := tileMCPInstructions(ctx, ag, servers)
+	names := make([]string, 0, len(got))
+	for n, text := range got {
+		if strings.TrimSpace(text) != "" {
+			names = append(names, n)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	sort.Strings(names)
+	var b strings.Builder
+	b.WriteString("\n\n# MCP servers\nWhat each MCP server says of its tools (their names start with mcp_<server>_).")
+	for _, n := range names {
+		text := strings.TrimSpace(got[n])
+		if len(text) > tileMCPMax {
+			text = strings.ToValidUTF8(text[:tileMCPMax], "") + "…"
+		}
+		fmt.Fprintf(&b, "\n\n## %s\n%s", n, text)
+	}
+	return b.String()
 }
 
 // tileMCPServers turns the client's mcpServers (session/new and

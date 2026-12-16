@@ -256,3 +256,39 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 var _ = acp.ProtocolVersion
+
+// TestTileMCPInstructions: an MCP server's instructions reach the prompt
+// under its name; an MCP call that waits gets its time.
+func TestTileMCPInstructions(t *testing.T) {
+	tileTest(t)
+	tileModeOn.Store(true)
+	tileMCPInstructions = func(ctx context.Context, _ *Agent, servers []MCPServer) map[string]string {
+		return map[string]string{servers[0].Name: "Build with tile_build; ship only when asked.", "quiet": " "}
+	}
+	got := tileMCPBlock(context.Background(), nil, []MCPServer{{Name: "xbin"}})
+	if !strings.Contains(got, "# MCP servers") || !strings.Contains(got, "## xbin\nBuild with tile_build; ship only when asked.") || strings.Contains(got, "## quiet") {
+		t.Fatalf("block:\n%s", got)
+	}
+	if tileMCPBlock(context.Background(), nil, nil) != "" {
+		t.Fatal("a block with no servers")
+	}
+	cfg := Config{ToolTimeout: 120}
+	for _, c := range []struct {
+		name string
+		args map[string]any
+		want int
+	}{
+		{"mcp:xbin:tile_build", map[string]any{"wait_seconds": 300.0}, 315},
+		{"mcp:xbin:tile_build", map[string]any{"wait_seconds": 5000.0}, 615},
+		{"mcp:xbin:tile_status", nil, 120},
+		{"bash", map[string]any{"wait_seconds": 300.0}, 120},
+	} {
+		if got := tileToolTimeout(cfg, c.name, c.args); got != c.want {
+			t.Errorf("%s %v: %d, want %d", c.name, c.args, got, c.want)
+		}
+	}
+	tileModeOn.Store(false)
+	if got := tileToolTimeout(cfg, "mcp:xbin:tile_build", map[string]any{"wait_seconds": 300.0}); got != 120 {
+		t.Fatalf("outside tile mode: %d", got)
+	}
+}

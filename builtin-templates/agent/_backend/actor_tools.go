@@ -238,9 +238,10 @@ func (e *Engine) runOneTool(ctx context.Context, ts *turnState, tc toolCall) str
 		}
 	}
 	tctx := ctx
-	if cfg.ToolTimeout > 0 {
+	limit := tileToolTimeout(cfg, tc.Function.Name, args) // cfg.ToolTimeout, but for a tile agent's MCP call that waits (tile_tools.go)
+	if limit > 0 {
 		var cancel context.CancelFunc
-		tctx, cancel = context.WithTimeout(ctx, time.Duration(cfg.ToolTimeout)*time.Second)
+		tctx, cancel = context.WithTimeout(ctx, time.Duration(limit)*time.Second)
 		defer cancel()
 	}
 	out, err := e.ag.runTool(withSbxTurn(withToolCall(tctx, tc.ID), ts.sbx), ts.run, cfg, tc.Function.Name, args)
@@ -252,7 +253,7 @@ func (e *Engine) runOneTool(ctx context.Context, ts *turnState, tc toolCall) str
 		case ctx.Err() != nil:
 			out = "(" + causeText(ctx) + ")"
 		case tctx.Err() == context.DeadlineExceeded:
-			out = fmt.Sprintf("error: tool timed out after %ds", cfg.ToolTimeout)
+			out = fmt.Sprintf("error: tool timed out after %ds", limit)
 		default:
 			out = "error: " + err.Error()
 		}
