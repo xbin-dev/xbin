@@ -2017,7 +2017,7 @@ func TestBxRefusalMessages(t *testing.T) {
 				f.on(dlGet, 200, prot.json()).on("POST /api/xbin/term/sessions", 403, `{"error":"`+sessionWhy+`","docs":"/docs/auth.md"}`)
 			}, code: exitRefused,
 			reqs: []string{"GET /api/xbin/deployments?tile=apps%2Fx",
-				`POST /api/xbin/term/sessions?deployment=main {"cwd":"apps/x","kind":"agent","mode":"","name":"","net":"","provider":"claude","vm":false}`},
+				`POST /api/xbin/term/sessions?deployment=main {"cwd":"apps/x","kind":"agent","mode":"","name":"","net":"","provider":"","vm":false}`},
 			err: []string{"bx: " + sessionWhy + protectedHint + "\n"}},
 		{name: "an existing command: the hint, exit 1", env: []string{"XBIN_COMPONENT=apps/x"}, args: []string{"vault", "set", "apps/x", "K", "v"},
 			fake: func(f *dlFake) {
@@ -2200,7 +2200,7 @@ func TestBxDeploymentRequests(t *testing.T) {
 	}
 
 	// bx agent run --deployment: the target asked for, the echo checked.
-	session := `{"cwd":"apps/x","kind":"agent","mode":"","name":"","net":"","provider":"claude","vm":false}`
+	session := `{"cwd":"apps/x","kind":"agent","mode":"","name":"","net":"","provider":"","vm":false}`
 	for _, c := range []dlCase{
 		{name: "agent run --deployment", args: []string{"agent", "run", "--tile", "apps/x", "--deployment", "dev", "fix", "it"}, code: -1,
 			fake: func(f *dlFake) {
@@ -2224,7 +2224,7 @@ func TestBxDeploymentRequests(t *testing.T) {
 			},
 			// the qualified reading first (D127j: tile= and deployment=), then, finding no record, the tile's own name
 			reqs: []string{"GET /api/xbin/deployments?deployment=ideas&tile=notes", "GET /api/xbin/deployments?tile=notes%2Bideas",
-				`POST /api/xbin/term/sessions {"cwd":"notes+ideas","kind":"agent","mode":"","name":"","net":"","provider":"claude","vm":false}`,
+				`POST /api/xbin/term/sessions {"cwd":"notes+ideas","kind":"agent","mode":"","name":"","net":"","provider":"","vm":false}`,
 				`POST /api/xbin/term/sessions/s9/prompt {"text":"hi"}`}},
 		{name: "agent run --deployment, no echo", args: []string{"agent", "run", "--tile", "apps/x", "--deployment", "dev", "fix"},
 			fake: func(f *dlFake) {

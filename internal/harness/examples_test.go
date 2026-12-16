@@ -57,7 +57,7 @@ func TestWriteExamples(t *testing.T) {
 	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
 	advance := func(d time.Duration) { mu.Lock(); now = now.Add(d); mu.Unlock() }
 	auto := false
-	s := New(Config{Dir: filepath.Join(t.TempDir(), "harness"), Rootfs: rootfs, Bx: "/opt/xbin/bin/bx", Isolated: true,
+	s := New(Config{Dir: filepath.Join(t.TempDir(), "harness"), Rootfs: rootfs, Bx: "/opt/xbin/bin/bx", Isolated: true, Xbind: "0.3.99",
 		Index: Index{NPM: reg.URL, GitHub: reg.URL, Client: reg.Client()}, Now: clock,
 		AutoUpdate: func() bool { mu.Lock(); defer mu.Unlock(); return auto },
 		Shown:      func(id string) bool { return id != "opencode" }}) // the workspace's bound leaves OpenCode out
@@ -119,7 +119,7 @@ func TestWriteExamples(t *testing.T) {
 	}
 
 	// 1. unavailable: no isolation
-	un := New(Config{Dir: filepath.Join(t.TempDir(), "h"), Rootfs: rootfs})
+	un := New(Config{Dir: filepath.Join(t.TempDir(), "h"), Rootfs: rootfs, Xbind: "0.3.99"})
 	b, _ := json.MarshalIndent(un.View(), "", "  ")
 	if err := os.WriteFile(filepath.Join(out, "unavailable.json"), append(b, '\n'), 0o644); err != nil {
 		t.Fatal(err)
@@ -137,7 +137,7 @@ func TestWriteExamples(t *testing.T) {
 	if err := s.Update("claude"); err != nil {
 		t.Fatal(err)
 	}
-	for deadline := time.Now().Add(10 * time.Second); s.View().Harnesses[0].State != "installing"; time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(10 * time.Second); harnessOf(s.View(), "claude").State != "installing"; time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("never installing")
 		}
@@ -167,7 +167,7 @@ func TestWriteExamples(t *testing.T) {
 	}
 	wait()
 	write("managed-previous-kept.json")
-	if h := s.View().Harnesses[0]; h.Active.Source != "managed" || len(h.Releases) != 2 {
+	if h := harnessOf(s.View(), "claude"); h.Active.Source != "managed" || len(h.Releases) != 2 {
 		t.Fatalf("claude: %+v", h)
 	}
 
@@ -194,7 +194,7 @@ func TestWriteExamples(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s = New(Config{Dir: filepath.Join(t.TempDir(), "harness"), Rootfs: up, Bx: "/opt/xbin/bin/bx", Isolated: true,
+	s = New(Config{Dir: filepath.Join(t.TempDir(), "harness"), Rootfs: up, Bx: "/opt/xbin/bin/bx", Isolated: true, Xbind: "0.3.99",
 		Index: Index{NPM: reg.URL, GitHub: reg.URL, Client: reg.Client()}, Now: clock,
 		AutoUpdate: func() bool { return false }, Shown: func(id string) bool { return id != "opencode" }})
 	defer s.Close()
@@ -220,8 +220,18 @@ func TestWriteExamples(t *testing.T) {
 	wait()
 	write("older-images.json")
 	v := s.View()
-	if c, g := v.Harnesses[0], v.Harnesses[2]; c.Active.Source != "builtin" || len(c.Releases) != 1 || !c.Releases[0].Active || c.UpdateScope != "" ||
+	if c, g := harnessOf(v, "claude"), harnessOf(v, "gemini"); c.Active.Source != "builtin" || len(c.Releases) != 1 || !c.Releases[0].Active || c.UpdateScope != "" ||
 		g.UpdateScope != ScopeOlder || g.OlderImages != 1 || !g.Update {
 		t.Fatalf("older images: claude %+v, gemini %+v", c, g)
 	}
+}
+
+// harnessOf is v's row of id (the zero row for none).
+func harnessOf(v View, id string) HarnessView {
+	for _, h := range v.Harnesses {
+		if h.ID == id {
+			return h
+		}
+	}
+	return HarnessView{}
 }

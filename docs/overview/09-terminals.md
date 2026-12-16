@@ -584,8 +584,9 @@ in like a `gpu:*` backend grant.
 An **agent session** is a terminal session whose sandbox runs a coding
 agent instead of a shell. Same mounts, same per-user `$HOME`, same tile
 token and network scope — but the entry is xbind's own `bx __agent-host`,
-which spawns the provider's CLI (Claude Code through `claude-agent-acp`,
-Codex through `codex-acp`, `gemini --acp`, `opencode acp`) and speaks the
+which spawns the provider's CLI (xbin Agent — xbind's own program, below —
+Claude Code through `claude-agent-acp`, Codex through `codex-acp`, `gemini
+--acp`, `opencode acp`) and speaks the
 Agent Client Protocol (ACP, JSON-RPC over the process's stdio) between it
 and xbind. There is no PTY: xbind sends prompts, receives typed updates
 (message and thought deltas, plans, tool calls, permission requests) and
@@ -609,6 +610,27 @@ agents advertise it, and Claude Code and OpenCode are verified end to end; an
 agent that cannot offers a fresh start instead). On a partitioned tile the
 transcript is kept with the person's partition instead (the same listing
 shows it), and goes when a partition mode switch deletes the tile's data.
+
+**xbin Agent** (D342) is xbin's own coding agent and the one a session
+starts by default wherever it can run (a start that names no coding agent:
+the person's saved default, else xbin Agent, else the first the tile offers
+— `GET /api/xbin/agent/providers` marks it `default`). Its program is the
+workspace agent's own build, which xbind ships beside itself: every agent
+session's sandbox gets it read-only beside `bx` (`/opt/xbin/bin/xbin-agent`;
+a VM sandbox's guest mounts it the same way), and an xbin session runs it
+alone, with `XBIN_AGENT_MODE=tile` — so it runs whatever base image a
+tile's sandbox is pinned to, and its version is xbind's. It runs on the
+workspace's LLM connector and nothing else, with no sign-in; where the
+connector can't serve the person it is listed unavailable with why. Its two
+modes: **Work without asking** (`auto`, what a session opens in inside a
+sandbox, D312) and **Ask before changes** (`ask`: a permission request
+before each change — what it opens in without isolation, and a person's
+"Always approve"). It keeps its conversations in the person's home
+(`~/.local/state/xbin-agent/`) and resumes them. A development xbind
+(`--dev`, `--no-auth`) with no release build compiles it once, through the
+runner as it compiles the workspace agent (in a throwaway sandbox under
+isolation), keeps it under `.xbin/build/xbin-agent/`, and a session that
+starts meanwhile says so and waits.
 
 **Whose models.** By default the CLI signs in from the session's `$HOME`
 (a login done once in a terminal, or the Agent tab's guided sign-in). Where

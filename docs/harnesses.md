@@ -7,6 +7,15 @@ bring each one up to its latest version without waiting for an xbin
 release, and go back with one click (D339). The routes are in
 [protocol/harnesses.md](protocol/harnesses.md).
 
+**xbin Agent** (D342) is the fifth, and the one a session starts by
+default wherever it can run: xbin's own agent, the workspace agent's build
+started as a tile's coding agent. It is part of xbin — xbind binds its own
+build into the session's sandbox, so its version is xbind's and it updates
+when xbin does — and it runs on the workspace's language models (the LLM
+connector) only, with no sign-in of any kind. Its row here says **Part of
+xbin** and has nothing to install or go back to; its **Shown** switch
+works like every row's.
+
 ## What an admin does
 
 Everything here is a workspace admin's, in their own session: the
@@ -40,7 +49,11 @@ device login — not in a tile terminal, whose token is the tile's).
 - **Shown workspace-wide.** Which coding agents people are offered is the
   workspace's bound on harnesses (`GET/PUT /api/xbin/agents/policy`,
   `harnesses`): one left out is not offered, and its sessions are refused.
-  The admin section edits it with one switch per coding agent.
+  The admin section edits it with one switch per coding agent. A list an
+  admin (or an org's) wrote before a coding agent existed made no choice
+  about it, so it shows the new one — xbin Agent is shown in a workspace
+  whose list predates it — until someone switches it off; a list that
+  shows nothing stays so.
 
 Each person can also hide a coding agent from what they are offered
 (their own settings, `agent/prefs`): that changes what their launchers
@@ -61,9 +74,9 @@ console's workspace → **coding agents** tab — the same element:
   |---|---|
   | Shown | the workspace's bound: off, nobody is offered it and its sessions are refused. The row dims and says "Not shown", and stays updatable. Switching the last one off is allowed, and the section says what it means |
   | Coding agent | its name |
-  | In use | what a new session on the current image runs: the CLI's version, and **Built in** or **Updated** with the day |
+  | In use | what a new session on the current image runs: the CLI's version, and **Built in** or **Updated** with the day — for xbin Agent, xbind's version and **Part of xbin** |
   | Latest | the last check's version, or "unknown" (the state says why: **Not checked yet**, **Couldn't check**) |
-  | State | one of: **Update**; **Up to date**; the working mark with **Installing 2.1.350**, **Checking 2.1.350** (its check in a sandbox with no network) or **Checking for updates**; **Failed** and **Try again**; **Up to date here** and **Update N older images**, when this image already runs the latest and only sandboxes still on older images would get it |
+  | State | one of: **Update**; **Up to date**; **Updates with xbin** (xbin Agent: its Latest says "with xbin"); the working mark with **Installing 2.1.350**, **Checking 2.1.350** (its check in a sandbox with no network) or **Checking for updates**; **Failed** and **Try again**; **Up to date here** and **Update N older images**, when this image already runs the latest and only sandboxes still on older images would get it |
 
   Under a row, a line where a sentence is needed for that row alone: why
   an install failed, why the last check couldn't read the registry,
@@ -93,8 +106,8 @@ agent the workspace shows a line —
 |---|---|
 | Coding agent | its name; **Hidden from you** when you switched it off |
 | Version | what a new session of it runs (shown where xbind knows it) |
-| Sign-in | how it signs in for you: **Saved:** your default saved sign-in, **Sign in again** (refused or expired), **LLM connector** (the workspace's serves it), **Needs a sign-in**, **No saved sign-in**, or **Signs in on each tile** (xbind keeps none for it) |
-| Default | the one a new agent session starts with (one radio group; the launcher's last pick also sets it) |
+| Sign-in | how it signs in for you: **Saved:** your default saved sign-in, **Sign in again** (refused or expired), **LLM connector** (the workspace's serves it), **Needs a sign-in**, **No saved sign-in**, or **Signs in on each tile** (xbind keeps none for it); for xbin Agent, **Workspace models** — or **Not available** with why (no model connected, or none you may use) |
+| Default | the one a new agent session starts with (one radio group; the launcher's last pick also sets it). While you have picked none, it shows the one xbind starts: xbin Agent where it can run for you, else the first the workspace offers you |
 | Shown to me | off: your launchers leave it out — the tile window's cards and **+** menu fold it under **Hidden by you**, the Agent tab names it on a line under its picker, the workspace agent's Preferences and approvals list it under **Hidden by you** — and it can't be your default (hiding the default clears it). Starting it still works; a session running on it goes on |
 
 A row opens to what a new session of it starts with — **Mode** (its

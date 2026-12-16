@@ -11,7 +11,7 @@ func TestParseAgentRun(t *testing.T) {
 	t.Setenv("XBIN_COMPONENT", "apps/here")
 	t.Setenv("XBIN_AGENT_PROVIDER", "")
 	o, err := parseAgentRun([]string{"--mode", "plan", "list", "the", "files"})
-	if err != nil || o.tile != "apps/here" || o.provider != "claude" || o.mode != "plan" || strings.Join(o.rest, " ") != "list the files" {
+	if err != nil || o.tile != "apps/here" || o.provider != "" || o.mode != "plan" || strings.Join(o.rest, " ") != "list the files" { // (none named: xbind's default, agentDefault)
 		t.Fatalf("%+v %v", o, err)
 	}
 	o, err = parseAgentRun([]string{"--tile", "apps/x", "-p", "opencode", "--net", "none", "--name", "n", "hi"})

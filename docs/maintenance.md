@@ -1698,7 +1698,11 @@ journeyAgent` runs them with no harness xbind up. The step tables land in
 (`JOURNEY_SHOTS`). The scripted coding agent is planted in the tile it
 works in (`XBIN_AGENT_FAKE` names a path inside it, which the tile's
 sandbox sees) and copies `fixtures/journey-dice` into place where a real
-one would write the server. `journeyAgent` plays the one-plan path (D238)
+one would write the server. It is also xbin Agent's program there
+(`XBIN_AGENT_PROGRAM`, D342: xbind runs that command instead of its own
+build of the agent — the plain harness's `run.sh` sets it too), so a
+start that names no coding agent, which opens xbin Agent wherever a model
+is connected, runs a script and not the template's tile mode. `journeyAgent` plays the one-plan path (D238)
 and asserts it: one prompt, no single request filed, xbin's review of the
 plan — the lines' words, which start ticked, what needs what, the opt-in
 offered on the review — applied in one go, the agent's own check of the

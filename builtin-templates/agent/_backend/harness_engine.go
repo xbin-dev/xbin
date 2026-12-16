@@ -498,7 +498,7 @@ func harnessIn(u *sbxUse, id string) (acp.Provider, bool) {
 		}
 		return acp.Provider{ID: id, Name: harnessName(id)}, false
 	}
-	if _, ok := acp.Lookup(id); ok {
+	if p, ok := acp.Lookup(id); ok && !p.HostProgram { // an image's CLI, never xbin Agent (D342: validHarness)
 		return harnessProvider(id, nil), true
 	}
 	return acp.Provider{ID: id, Name: id}, false

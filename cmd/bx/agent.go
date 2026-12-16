@@ -184,16 +184,15 @@ type agentRunOpts struct {
 }
 
 // parseAgentRun reads `run`'s flags: --tile (default: this terminal's
-// tile), --provider (default: $XBIN_AGENT_PROVIDER or claude), --mode,
+// tile), --provider (default: $XBIN_AGENT_PROVIDER, else none: xbind
+// starts the coding agent a start that names none opens on — xbin Agent
+// where it can run, D342), --mode,
 // --model (a model the agent offers), --option k=v (any setting the agent
 // advertises: effort, fast, …; repeatable), --net, --name, --vm, --llm
 // (connector | own: who serves its model calls where the workspace has an
 // LLM connector); the rest is the prompt.
 func parseAgentRun(args []string) (agentRunOpts, error) {
 	o := agentRunOpts{tile: os.Getenv("XBIN_COMPONENT"), provider: os.Getenv("XBIN_AGENT_PROVIDER"), options: map[string]string{}}
-	if o.provider == "" {
-		o.provider = "claude"
-	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if !isFlag(a) {

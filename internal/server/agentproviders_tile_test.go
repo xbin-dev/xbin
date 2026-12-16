@@ -55,7 +55,7 @@ func TestAgentProvidersFollowTheTile(t *testing.T) {
 	// &all=1: the rest stay, each with the reason a launcher shows
 	withAll := get(alice, "?cwd=apps/x&all=1")
 	if ids(withAll) != "claude,codex,gemini,opencode" || strings.Count(withAll, `"unavailable":"Finance allows these coding agents only: claude, codex (not gemini)"`) != 2 ||
-		strings.Contains(get(alice, "?cwd=apps/x"), "unavailable") || strings.Contains(get(bob, "?cwd=apps/x&all=1"), "unavailable") {
+		strings.Contains(get(alice, "?cwd=apps/x"), "unavailable") || strings.Contains(get(bob, "?cwd=apps/x&all=1"), "Finance") {
 		t.Errorf("all=1: %s", withAll)
 	}
 	s.Term.AgentGate = func(auth.Principal, string, string) error { return why }

@@ -43,7 +43,7 @@
 import { html, css, nothing, repeat } from 'lit';
 import '/vendor/bx-icons.js';
 import { dragPointer, clampBox } from '/vendor/bx-kit.js';
-import { launcher, handoff, resumeHistory, restartAgent } from '/vendor/frame-launcher.js';
+import { launcher, handoff, resumeHistory, restartAgent, providerName } from '/vendor/frame-launcher.js';
 import { hasLayout } from '/vendor/frame-deploy.js';
 import { sessionTarget } from '/vendor/deploy-state.js';
 import { layoutToPref, uid } from '/vendor/term-sessions.js';
@@ -250,7 +250,7 @@ const base = (p) => p.slice(p.lastIndexOf('/') + 1) || p;
 function tabInfo(f, ref) {
   if (M.isSession(ref)) {
     const t = f._sessions[sessionAt(f, ref)];
-    const name = t ? sessionLabel(t) : '…';
+    const name = !t ? '…' : t.kind === 'agent' && !t.name && t.provider ? providerName(f, t.provider) : sessionLabel(t); // an unnamed agent tab: its coding agent's name ("xbin Agent"), not its id
     const byAgent = t?.origin === 'agent'; // the person's workspace agent opened it (D229)
     return { label: name, icon: t?.kind === 'agent' ? 'agent' : 'terminal', ended: !!t?.ended, note: byAgent ? 'your agent' : undefined,
       title: `${name}${t?.ended ? ' (ended)' : ''}${byAgent ? ' — started by your agent' : ''} — double-click to rename · drag to another pane, or to a pane's edge to split` };

@@ -10,10 +10,11 @@ func TestAsksIsTheAskAndPlanModesOnly(t *testing.T) {
 	// load into the session (opencode 1.18.32, D250 review M2). Codex: none either where its own sandbox works —
 	// read-only runs a command that only reads unasked, workspace-write and agent edit and run in its directory
 	// (codex-acp 2.15.0's mode table, D312)
-	asks := map[string][]string{"claude": {"default", "plan"}, "codex": {}, "gemini": {"default", "plan"}, "opencode": {}}
+	// xbin Agent (D342): ask requests a permission before each change, auto works through a task unasked
+	asks := map[string][]string{"claude": {"default", "plan"}, "codex": {}, "gemini": {"default", "plan"}, "opencode": {}, "xbin": {"ask"}}
 	acts := map[string][]string{"claude": {"acceptEdits", "auto", "bypassPermissions"}, "codex": {"read-only", "workspace-write", "agent", "agent-full-access"},
-		"gemini": {"autoEdit", "yolo"}, "opencode": {"build", "plan"}}
-	for _, p := range Providers() {
+		"gemini": {"autoEdit", "yolo"}, "opencode": {"build", "plan"}, "xbin": {"auto"}}
+	for _, p := range Catalog() {
 		if _, known := asks[p.ID]; !known {
 			t.Errorf("%s: a shipped harness this test doesn't know — say which of its modes ask before every edit and command", p.ID)
 		}
@@ -49,8 +50,8 @@ func TestAsksIsTheAskAndPlanModesOnly(t *testing.T) {
 // ask mode, else the plan mode, else the first of AskModes — and none for
 // OpenCode or Codex (D250 review M2; D312).
 func TestAskingMode(t *testing.T) {
-	want := map[string]string{"claude": "default", "codex": "", "gemini": "default", "opencode": ""}
-	for _, p := range Providers() {
+	want := map[string]string{"claude": "default", "codex": "", "gemini": "default", "opencode": "", "xbin": "ask"}
+	for _, p := range Catalog() {
 		if got := p.AskingMode(); got != want[p.ID] {
 			t.Errorf("%s: %q, want %q", p.ID, got, want[p.ID])
 		}
@@ -63,8 +64,8 @@ func TestAskingMode(t *testing.T) {
 // The mode a session works in without stopping to ask (D251): the default
 // of one a person's workspace agent starts — never a bypass mode.
 func TestWorkMode(t *testing.T) {
-	want := map[string]string{"claude": "auto", "codex": "agent", "gemini": "autoEdit", "opencode": ""}
-	for _, p := range Providers() {
+	want := map[string]string{"claude": "auto", "codex": "agent", "gemini": "autoEdit", "opencode": "", "xbin": "auto"}
+	for _, p := range Catalog() {
 		if got := p.WorkMode(); got != want[p.ID] {
 			t.Errorf("%s: work mode %q, want %q", p.ID, got, want[p.ID])
 		}

@@ -113,10 +113,16 @@ func TestHarnessRoutes(t *testing.T) {
 	}
 	c, b := do("GET", "", "")
 	var v harness.View
-	if err := json.Unmarshal([]byte(b), &v); c != 200 || err != nil || !v.Available || len(v.Harnesses) != 4 {
+	if err := json.Unmarshal([]byte(b), &v); c != 200 || err != nil || !v.Available || len(v.Harnesses) != 5 || v.Harnesses[0].PartOf != harness.PartOfXbin {
 		t.Fatalf("GET: %d %s", c, b)
 	}
-	cl := v.Harnesses[0]
+	if c, b := do("POST", "/xbin/update", ""); c != 409 || !strings.Contains(b, "part of xbin") { // xbin Agent (D342)
+		t.Fatalf("update xbin Agent: %d %s", c, b)
+	}
+	if c, b := do("POST", "/xbin/use", `{"release":"builtin"}`); c != 409 || !strings.Contains(b, "part of xbin") {
+		t.Fatalf("switch xbin Agent: %d %s", c, b)
+	}
+	cl := v.Harnesses[1]
 	if cl.ID != "claude" || cl.Name != "Claude Code" || !cl.Shown || cl.Active.Source != "builtin" ||
 		cl.Builtin.Packages[1] != (harness.PkgVer{Name: "@anthropic-ai/claude-code", Version: "2.1.280"}) || cl.Releases == nil {
 		t.Fatalf("claude: %+v", cl)
@@ -203,12 +209,20 @@ func TestProvidersVersionAndHidden(t *testing.T) {
 		}
 		return rows
 	}
-	rows := get(withCookie("GET", "/api/xbin/agent/providers", "", bob))
-	if rows[0]["id"] != "claude" || rows[0]["version"] != "2.1.280" || rows[0]["hidden"] != nil {
-		t.Fatalf("claude: %v", rows[0])
+	of := func(rows []map[string]any, id string) map[string]any {
+		for _, r := range rows {
+			if r["id"] == id {
+				return r
+			}
+		}
+		return nil
 	}
-	if _, has := rows[1]["version"]; has { // codex: the base says nothing
-		t.Fatalf("codex: %v", rows[1])
+	rows := get(withCookie("GET", "/api/xbin/agent/providers", "", bob))
+	if c := of(rows, "claude"); c["version"] != "2.1.280" || c["hidden"] != nil {
+		t.Fatalf("claude: %v", c)
+	}
+	if _, has := of(rows, "codex")["version"]; has { // codex: the base says nothing
+		t.Fatalf("codex: %v", of(rows, "codex"))
 	}
 	if _, err := s.AgentPrefs.Update("bob", []byte(`{"harness":"gemini","harnesses":{"gemini":{"hidden":true}}}`)); err != nil {
 		t.Fatal(err)
@@ -217,8 +231,8 @@ func TestProvidersVersionAndHidden(t *testing.T) {
 		t.Fatalf("hiding the default: %+v", p)
 	}
 	rows = get(withCookie("GET", "/api/xbin/agent/providers", "", bob))
-	if rows[2]["id"] != "gemini" || rows[2]["hidden"] != true || rows[0]["hidden"] != nil {
-		t.Fatalf("hidden: %v / %v", rows[2], rows[0])
+	if g, c := of(rows, "gemini"), of(rows, "claude"); g["hidden"] != true || c["hidden"] != nil {
+		t.Fatalf("hidden: %v / %v", g, c)
 	}
 	// the tile window's launcher and the Agent tab (web/frame-launcher.js,
 	// web/bx-agent.js) call it with the page's own fetch from the shell —
@@ -226,7 +240,7 @@ func TestProvidersVersionAndHidden(t *testing.T) {
 	// ?cwd=<tile>&all=1: they get hidden too
 	s.Term.TileAt = func(rel string) (string, bool) { return "apps/x", rel == "apps/x" }
 	rows = get(withCookie("GET", "/api/xbin/agent/providers?cwd=apps/x&all=1", "", bob))
-	if len(rows) < 3 || rows[2]["id"] != "gemini" || rows[2]["hidden"] != true {
+	if g := of(rows, "gemini"); g == nil || g["hidden"] != true {
 		t.Fatalf("the launcher's call: %v", rows)
 	}
 	w := httptest.NewRecorder()

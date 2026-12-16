@@ -21,8 +21,12 @@ type View struct {
 
 // HarnessView is one harness.
 type HarnessView struct {
-	ID       string        `json:"id"`
-	Name     string        `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// PartOf "xbin": a coding agent whose version is xbind's own (xbin
+	// Agent, D342): its one package is xbind, nothing is looked up,
+	// installed or switched for it (xbind.go); "" for the others.
+	PartOf   string        `json:"partOf,omitempty"`
 	Shown    bool          `json:"shown"` // the workspace's bound allows it (GET/PUT /agents/policy)
 	Builtin  PackagesView  `json:"builtin"`
 	Active   ActiveView    `json:"active"`
@@ -52,7 +56,7 @@ type PackagesView struct {
 // the image carries the active release at least as new (the release is
 // then still kept for older images, and still active in state).
 type ActiveView struct {
-	Source      string   `json:"source"`      // builtin | managed
+	Source      string   `json:"source"`      // builtin | managed | xbind (part of xbin: SourceXbind)
 	Release     string   `json:"release"`     // the release's id ("" built in)
 	InstalledAt string   `json:"installedAt"` // RFC 3339 ("" built in)
 	Packages    []PkgVer `json:"packages"`
@@ -88,7 +92,10 @@ func (s *Service) View() View {
 	if s == nil {
 		return View{Reason: "this xbind keeps no coding-agent versions", Harnesses: []HarnessView{}}
 	}
-	v := View{Available: s.Available(), AutoUpdate: s.autoOn(), Reason: s.unavailable, Harnesses: []HarnessView{}}
+	v := View{Available: s.Available(), AutoUpdate: s.autoOn(), Reason: s.unavailable, Harnesses: s.ownViews()} // part of xbin first (xbind.go)
+	if v.Harnesses == nil {
+		v.Harnesses = []HarnessView{}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := s.st
