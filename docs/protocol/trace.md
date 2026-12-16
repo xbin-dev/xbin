@@ -1491,13 +1491,16 @@ log, which follows the session's own rule.
 
 ```
 GET    /term/sessions/<id>/trace/<read>
-                                   its own person, at terminal level on
-                                   its tile (MayDrive's rule) — never an
-                                   admin's pass into another person's
-                                   session (403), never view-as (403),
-                                   and never by who may see its live
-                                   events; another person's session is
-                                   404. <read>: head | calls | parts |
+                                   who may drive the session (MayDrive,
+                                   as its /events: 403 as that refuses;
+                                   another person's session 404); its
+                                   captured requests are its own
+                                   person's alone (xbin Agent's: at
+                                   terminal level on its tile, as
+                                   themselves) — any other reader the
+                                   route admits (an admin's pass,
+                                   view-as) gets 501 unsupported, never
+                                   the capture. <read>: head | calls | parts |
                                    steps | search | findings | analyses,
                                    the request object as the query
                                    (?from=&limit=&fields=&h=&offset=

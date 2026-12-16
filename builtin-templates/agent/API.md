@@ -5082,7 +5082,10 @@ the system prompt, under the server's name, from the next turn on.
 | `session/set_config_option` | `model` (category `model`: the connector's models) or `effort` (category `thought_level`: `default`, then `none` … `max`) → `{configOptions}`; applies from the next turn. `session/set_model {modelId}` is the same as `model` |
 
 **Updates** (`session/update`): `agent_message_chunk` and
-`agent_thought_chunk` as the model streams; `tool_call` `{toolCallId,
+`agent_thought_chunk` as the model streams, each with its answer's
+`messageId` (the key it streams under from its first byte and its row
+keeps, `meta.key`; a replayed message without one: its row id) — the id
+the trace names the answer by (D354); `tool_call` `{toolCallId,
 title, kind, status: "pending", rawInput, locations, name}` when the model
 wrote the call — `kind` `read` (read, ls, message_get), `edit` (write,
 edit), `execute` (bash, bash_output, bash_kill, jobs), `search` (glob, grep,
