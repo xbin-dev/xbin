@@ -3,5 +3,5 @@
     {"k":"r.1.0.0","t":"stat","p":{"label":"Needs you","value":"2","action":{"open":"c=39"}}},
     {"k":"r.1.0.1","t":"stat","p":{"label":"Running","value":"3","action":{"open":"c=45"}}}
   ]},
-  {"k":"r.2","t":"row","p":{"title":"Migrate the bill…","action":{"open":"c=39"}}}
+  {"k":"r.2","t":"row","p":{"title":"Migrate the bil…","action":{"open":"c=39"}}}
 ]}}

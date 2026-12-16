@@ -61,7 +61,7 @@ const H = { row2: 62, row1: 44, head: 44, gap: 8, notice: 48 };
 
 // one line of words, at most n characters: a row's lines are clipped here,
 // so a row is one line tall or two, never three (the kit's row has no line
-// limit of its own); n follows the card's width (about 7.6 points a character)
+// limit of its own); n follows the card's width (about 8 points a character)
 let fit = 40;
 const line = (s, n = fit) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
 
@@ -93,7 +93,7 @@ function paint() {
   const c = card;
   const b = box();
   // the characters a row's line holds: the content's width less the row's insets (and its glyph, on a wide card)
-  fit = Math.max(12, Math.floor(((Number(b.width) || (b.span <= 2 ? 167 : 358)) - (b.span <= 2 ? 36 : 64)) / 7.6));
+  fit = Math.max(12, Math.floor(((Number(b.width) || (b.span <= 2 ? 167 : 358)) - (b.span <= 2 ? 36 : 64)) / 8));
   const live = c.needs ? 'needs' : c.running ? 'work' : null;
   if (live !== shownLive) { shownLive = live; try { native.meta({ live }); } catch { /* an app before live marks */ } }
   const halted = c.halted ? html`<notice tone="warn" text="Halted: every run of this agent is stopped."/>` : nothing;
