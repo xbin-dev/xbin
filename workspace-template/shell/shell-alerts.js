@@ -10,8 +10,10 @@
 //   - the settings' Notifications section (shell-settings.js, D341):
 //     what the person dismissed, a count of each kind, and "Show dismissed
 //     (N)", which brings back everything: banners, grant requests,
-//     interfaces to bind and limit prompts (the strip itself has no restore
-//     line, so it can vanish entirely);
+//     interfaces to bind, limit prompts and the Agent tab's notices (the
+//     strip itself has no restore line, so it can vanish entirely). The
+//     kinds are bx-dismiss.js KINDS: one this file has no words for is
+//     counted and brought back all the same;
 //   - a banner about a cap (D203: out of memory, at the disk quota, a
 //     sandbox refused) carries `action`, decorated for this person by
 //     xbind: its +25 / +50 / +100 % raises — the ones they may approve and
@@ -123,17 +125,23 @@ export function dismissedCount(s) {
   return d ? KINDS.reduce((n, k) => n + Object.keys(d[k] || {}).length, 0) : 0;
 }
 
+// restoreAll(d) → d with every kind of dismissal shown again (KINDS: the
+// new ones too); what else the pref holds is kept.
+export const restoreAll = (d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, KINDS.includes(k) ? {} : v]));
+
 // dismissedRow(shell): the way back — nothing when there is nothing dismissed.
 export function dismissedRow(s) {
   const n = dismissedCount(s);
   if (!n) return nothing;
   return html`<button type="button" class="restore-all" data-restore-all
-    title="show the warnings, grant requests, interfaces to bind and limit prompts you dismissed again"
-    @click=${() => dismissalStore().change((d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, KINDS.includes(k) ? {} : v])))}>Show dismissed (${n})</button>`;
+    title="show the warnings, grant requests, interfaces to bind, limit prompts and agent notices you dismissed again"
+    @click=${() => dismissalStore().change(restoreAll)}>Show dismissed (${n})</button>`;
 }
 
-// the kinds a person dismisses, as the count chips say them
-const KIND_WORDS = { alerts: ['warning', 'warnings'], grants: ['grant request', 'grant requests'], bindings: ['interface to bind', 'interfaces to bind'], limits: ['limit prompt', 'limit prompts'] };
+// the kinds a person dismisses, as the count chips say them (notices: xbin's
+// informational lines in the Agent tab)
+const KIND_WORDS = { alerts: ['warning', 'warnings'], grants: ['grant request', 'grant requests'], bindings: ['interface to bind', 'interfaces to bind'], limits: ['limit prompt', 'limit prompts'],
+  notices: ['agent notice', 'agent notices'] };
 
 // notificationsRows(shell): the settings' Notifications section — a row:
 // what dismissing does, a chip for each kind's count, the way back.

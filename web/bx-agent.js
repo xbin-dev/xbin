@@ -66,6 +66,7 @@ import { splitHidden, onPrefsChanged } from '/vendor/harness-hidden.js';
 import { hiddenLine } from '/vendor/harness-hidden-line.js';
 import { jobOther } from '/vendor/agent-job-card.js'; // a proposed scheduled job's card under its tool call (D346)
 import { draftKey, loadDraft, saveDraft } from '/vendor/agent-draft.js'; // the unsent words, kept per session in this browser
+import { agentNotices } from '/vendor/agent-notices.js'; // "Don't show this again" on xbin's informational lines
 
 // localStorage: the trust question a person answered "Start without my sign-in" on a tile — kept so the card
 // doesn't ask at every start; a question that changed (another owner, someone new) is asked again
@@ -130,6 +131,7 @@ export class BxAgent extends LitElement {
     this._bags = new Map(); // block key → what a widget of its card keeps (a form's values)
     // the files' diffs the reader opened (D210); a load lands on the block's row
     this._diffs = new FileDiffs({ onLoad: (o) => this._touch(o.block || { k: String(o.key) }) });
+    this._notices = agentNotices(() => this.requestUpdate(), () => this.renderRoot?.querySelector('bx-chat-composer')?.focus());
     this._ctx = this._makeCtx();
     this._providers = null;
     this._provider = '';
@@ -156,6 +158,7 @@ export class BxAgent extends LitElement {
     super.connectedCallback();
     this._off = onEvent((e) => this._live(e));
     this._offPrefs = onPrefsChanged(() => this.requestUpdate()); // the person changed what they are offered (D340)
+    this._notices.connect(); // the lines the person hid (agent-notices.js)
     document.addEventListener('visibilitychange', this._onVisible);
     // a hidden tab folds but does not render (shouldUpdate); shown, it catches up
     this._hostRO = new ResizeObserver(() => { if (this._stale && !this._hidden()) this.requestUpdate(); });
@@ -170,7 +173,7 @@ export class BxAgent extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._syncDraft(); // (a keystroke whose update had not run yet)
-    this._off?.(); this._offPrefs?.();
+    this._off?.(); this._offPrefs?.(); this._notices.disconnect();
     document.removeEventListener('visibilitychange', this._onVisible);
     clearInterval(this._poll); this._poll = null;
     this._win.detach();
@@ -768,7 +771,7 @@ export class BxAgent extends LitElement {
       feedbackHint: 'Tell the agent what to change (optional — sent as your next message)',
       isOpen: (b, slot, dflt) => !!dflt || a._opened.has(b.k + ':' + slot),
       setOpen: (b, slot, open) => { if (open) a._openSlot(b, slot); }, // (a fold the reader closed keeps its body: opening it again is instant)
-      rev: (b) => a._ui.get(b.k) || 0,
+      rev: (b) => (b.kind === 'notice' ? `${a._ui.get(b.k) || 0}:${a._notices.epoch}` : a._ui.get(b.k) || 0), // (a notice: what the person hid, too)
       state: (b) => a._bag(b),
       // an option's answer; a plan kept with a word: the word goes in as the next message
       permit: (b, ans) => (b.plan && ans.verdict === 'reject' ? a._rejectPlan(b.pid, ans.optionId, ans.feedback) : a._permit(b.pid, ans.decision || null, ans.optionId)),
@@ -782,6 +785,7 @@ export class BxAgent extends LitElement {
       signin: () => (a._signinFill ? a._signinFill() : null),
       // a message's Copy as Markdown: the whole message, its parts a call split included (the kit writes the clipboard)
       markdownOf: (b) => messageText(a._tx.blocks(), Number(b.k)),
+      noticeDismiss: (b) => a._notices.hook(b), // xbin's informational lines: a × that hides them by their words (agent-notices.js)
       repaint: () => a.requestUpdate(),
       other(b, depth) { return jobOther(b, this, depth); }, // the door's schedule_propose: its card, Enable (D346)
     };

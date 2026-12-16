@@ -30,6 +30,7 @@ import { newTool, foldTool } from './agent-tools.js';
 import { block, toolState, up } from './chat/blocks.js';
 import { changeSet, isPlanApproval, planText, planPath, inputCommand } from './chat/tools.js';
 import { joinParts } from './chat/copy.js';
+import { noticeKey, isDismissed } from './bx-dismiss.js';
 
 // bump b's version and its enclosing subagent cards' (their bodies render it)
 const bump = (b) => { for (let x = b; x; x = x.up) x.v++; };
@@ -200,9 +201,9 @@ export class Fold {
         this.blocks.push(nb);
         break;
       }
-      case 'notice': // a line xbin says, not the agent (D175: the start moved the layer to a new base)
+      case 'notice': // a line xbin says, not the agent (D175: the start moved the layer to a new base); `info`: information alone (noticeOffer)
         foldStatus(this.st, e);
-        this.blocks.push(this._new({ kind: 'notice', text: d.text || '' }));
+        this.blocks.push(this._new({ kind: 'notice', text: d.text || '', ...(d.info === true ? { info: true } : {}) }));
         break;
     }
     return this;
@@ -312,7 +313,7 @@ function toBlock(b) {
     case 'turn':
       return block('turn', k, { turn: b.turn, stopReason: b.stopReason || '', usage: b.usage || null, error: b.error || '' });
     case 'notice':
-      return block('notice', k, { text: b.text });
+      return block('notice', k, { text: b.text, ...(b.info ? { info: true } : {}) });
     case 'gap':
       return block('gap', k, {});
   }
@@ -372,6 +373,22 @@ export function transcriptOf(fold) {
   const login = fold.st.last && fold.st.last.login;
   if (login && login.needed) tail.push(block('signin', 'signin', { provider: login.provider || '', command: login.command || '', methods: [], device: null }));
   return { blocks, tail, plan: blocks.findLast((x) => x.kind === 'plan') || null, usage: fold.st.usage || null };
+}
+
+/**
+ * noticeOffer(b, d) → whether the person may hide a notice of the tab's
+ * (the kit's block, blockOf) and whether they did: null — no × — for a line
+ * xbind did not mark as information alone (`info`: a sign-in that failed, a
+ * trust question, a session that ended and why, a refusal; every line of a
+ * log from before the mark, a past session's too: shown as it was), for a
+ * line that is a button or says something went wrong, and for one without
+ * words; else {key, hidden}: its words (bx-dismiss.js noticeKey) and
+ * whether d — the person's dismissals, null while unread — holds them.
+ */
+export function noticeOffer(b, d) {
+  if (!b || b.kind !== 'notice' || b.info !== true || b.action || b.tone) return null;
+  const key = noticeKey(b);
+  return key ? { key, hidden: isDismissed(d, 'notices', key) } : null;
 }
 
 /**
