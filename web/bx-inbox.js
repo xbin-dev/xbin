@@ -320,7 +320,7 @@ export class BxInbox extends LitElement {
         <option value="" ?selected=${!this._source}>All sources</option>
         ${srcs.map((s) => html`<option value=${s.source} ?selected=${this._source === s.source}>${s.title}${s.unread ? ` (${s.unread})` : ''}</option>`)}
       </select>
-      <span class="grow"></span>${acts}
+      ${acts}
     </div>`;
   }
 
@@ -335,23 +335,25 @@ export class BxInbox extends LitElement {
     const cur = this._cur && (rows.some((r) => r.id === this._cur) || st.inbox.history.has(this._cur)) ? this._cur : (this._view === 'history' ? st.inbox.past()[0]?.id : rows[0]?.id) || '';
     const unreadShown = rows.some((r) => r.state === 'unread');
     const hist = this._view === 'history';
-    return html`<div class="win" role=${this.page ? 'main' : 'dialog'} aria-label="Notifications" tabindex="-1" @keydown=${(e) => this._key(e)}>
-      <header>
-        ${hist ? html`<button class="quiet" data-back @click=${() => this._history(false)}><bx-icon name="arrow-left"></bx-icon>Inbox</button><h1>History</h1>`
-          : html`<h1>Notifications</h1><span class="sum" data-sum>${c.unread ? `${c.unread} unread` : 'Nothing unread'}</span>`}
-        <span class="grow"></span>
-        ${hist ? nothing : html`<button class="quiet" data-history @click=${() => this._history(true)} title="Dismissed, resolved and expired notifications, 30 days"><bx-icon name="clock"></bx-icon>History</button>`}
-        <button class="quiet icon" data-settings title="Notification settings" aria-label="Notification settings" @click=${() => this._settings()}><bx-icon name="settings"></bx-icon></button>
-        ${this.page ? html`<a class="home" href="/"><bx-icon name="arrow-left"></bx-icon>Workspace</a>`
-          : html`<button class="quiet icon x" data-close title="Close (Esc)" aria-label="Close notifications" @click=${() => this.close()}><bx-icon name="xmark"></bx-icon></button>`}
-      </header>
-      ${hist || st.state !== 'ready' || !live.length ? nothing : this._bar(live, html`
+    // Read all and Dismiss all act on what is shown: in the header on a desktop, beside the filters on a phone
+    const acts = hist || st.state !== 'ready' || !live.length ? nothing : html`<span class="acts">
         <button class="quiet" data-read-all ?disabled=${!unreadShown} title=${filtered ? 'Mark the notifications shown read' : 'Mark every notification read'}
           aria-label=${filtered ? 'Mark the notifications shown read' : 'Mark every notification read'}
           @click=${() => this.store.change('read', filtered ? { ids: shownIds.slice(0, 500) } : { all: true })}><bx-icon name="check"></bx-icon><span class="lbl">${filtered ? 'Read shown' : 'Read all'}</span></button>
         <button class="quiet" data-dismiss-all ?disabled=${!rows.length} title=${filtered ? 'Dismiss the notifications shown: they go to History' : 'Dismiss every notification: they go to History'}
           aria-label=${filtered ? 'Dismiss the notifications shown' : 'Dismiss every notification'}
-          @click=${() => this._change('dismiss', filtered ? { ids: shownIds.slice(0, 500) } : { all: true })}><bx-icon name="xmark"></bx-icon><span class="lbl">${filtered ? 'Dismiss shown' : 'Dismiss all'}</span></button>`)}
+          @click=${() => this._change('dismiss', filtered ? { ids: shownIds.slice(0, 500) } : { all: true })}><bx-icon name="xmark"></bx-icon><span class="lbl">${filtered ? 'Dismiss shown' : 'Dismiss all'}</span></button></span>`;
+    return html`<div class="win" role=${this.page ? 'main' : 'dialog'} aria-label="Notifications" tabindex="-1" @keydown=${(e) => this._key(e)}>
+      <header>
+        ${hist ? html`<button class="quiet" data-back @click=${() => this._history(false)}><bx-icon name="arrow-left"></bx-icon>Inbox</button><h1>History</h1>`
+          : html`<h1>Notifications</h1><span class="sum" data-sum>${c.unread ? `${c.unread} unread` : 'Nothing unread'}</span>`}
+        <span class="grow"></span>${this.full ? nothing : acts}
+        ${hist ? nothing : html`<button class="quiet" data-history @click=${() => this._history(true)} title="Dismissed, resolved and expired notifications, 30 days"><bx-icon name="clock"></bx-icon>History</button>`}
+        <button class="quiet icon" data-settings title="Notification settings" aria-label="Notification settings" @click=${() => this._settings()}><bx-icon name="settings"></bx-icon></button>
+        ${this.page ? html`<a class="home" href="/"><bx-icon name="arrow-left"></bx-icon>Workspace</a>`
+          : html`<button class="quiet icon x" data-close title="Close (Esc)" aria-label="Close notifications" @click=${() => this.close()}><bx-icon name="xmark"></bx-icon></button>`}
+      </header>
+      ${hist || st.state !== 'ready' || !live.length ? nothing : this._bar(live, this.full ? acts : nothing)}
       ${this._undo ? html`<div class="msg" role="status" data-undo><span>${this._undo.text}</span><button data-undo-btn @click=${() => this._undoIt()}>Undo</button></div>` : nothing}
       ${st.error ? html`<div class="msg bad" role="alert" data-error><bx-icon name="warning"></bx-icon><span>${st.error}</span></div>` : nothing}
       <div class="list" tabindex="-1">${this._list(rows, cur)}</div>

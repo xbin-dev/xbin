@@ -67,7 +67,7 @@ select { box-sizing: border-box; min-height: ${F.ctl}; padding: 0 6px; min-width
 a { color: inherit; }
 
 .win { box-sizing: border-box; display: flex; flex-direction: column;
-  width: min(max(640px, 38vw), 920px, calc(100vw - 16px)); max-height: min(860px, calc(100vh - ${F.top} - 12px));
+  width: min(max(680px, 38vw), 920px, calc(100vw - 16px)); max-height: min(860px, calc(100vh - ${F.top} - 12px));
   background: ${F.panel}; border: 1px solid ${F.strong}; border-radius: ${F.r}; box-shadow: ${F.shadow}; }
 :host([full]) .win, :host([page]) .win { width: auto; height: 100%; max-height: none; border-width: 0; border-radius: 0; box-shadow: none; }
 :host([page]) .win { max-width: 1120px; margin: 0 auto; border-width: 0 1px; }
@@ -89,6 +89,8 @@ header button.x:hover bx-icon { color: inherit; }
 .seg button:last-child { border-radius: 0 ${F.r} ${F.r} 0; }
 .seg button[aria-pressed="true"] { z-index: 1; font-weight: 600; color: ${F.selText}; background: ${F.sel}; border-color: ${F.accent}; }
 .seg button:focus-visible { z-index: 2; }
+.acts { display: inline-flex; gap: 2px; }
+.bar .acts { margin-left: auto; }
 .seg .k { ${F.meta} color: ${F.muted}; font-variant-numeric: tabular-nums; }
 .seg button[aria-pressed="true"] .k { color: inherit; }
 
@@ -115,7 +117,7 @@ header button.x:hover bx-icon { color: inherit; }
 .gh button { margin-left: auto; min-height: 22px; width: 24px; min-width: 24px; padding: 0; }
 
 .rows { list-style: none; margin: 0; padding: 0 0 4px; }
-.row { display: grid; grid-template-columns: 16px minmax(96px, 2fr) minmax(0, 3fr) 28px 48px 28px; column-gap: 10px; align-items: center;
+.row { display: grid; grid-template-columns: 16px minmax(96px, 1fr) minmax(0, 1fr) 28px 48px 28px; column-gap: 10px; align-items: center;
   box-sizing: border-box; min-height: ${F.row}; padding: 0 4px 0 12px; }
 .row:hover { background: ${F.hover}; }
 .row .open { grid-column: 1 / 6; display: grid; grid-template-columns: subgrid; align-items: center; min-width: 0; min-height: ${F.row};
@@ -134,7 +136,7 @@ header button.x:hover bx-icon { color: inherit; }
 .row.quiet .t { font-weight: 450; }
 .row .st { ${F.micro} color: ${F.muted}; white-space: nowrap; }
 .row .restore { grid-column: 6; min-height: 24px; padding: 0 8px; font-weight: 450; }
-.row.hist { grid-template-columns: 80px minmax(96px, 2fr) minmax(0, 3fr) 28px 48px max-content; }
+.row.hist { grid-template-columns: 80px minmax(96px, 1fr) minmax(0, 1fr) 28px 48px max-content; }
 .row .pl { ${F.mono} color: ${F.muted}; }
 .more { display: flex; padding: 2px 12px 6px 38px; }
 .more button { min-height: 24px; font-weight: 450; color: ${F.muted}; }

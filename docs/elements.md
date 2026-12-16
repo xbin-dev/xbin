@@ -1415,7 +1415,7 @@ the settings window is: the routes answer the person's own session, never
 a tile's frame. Older shells and older xbinds:
 [compat.md](/docs/compat.md) §The notification inbox.
 
-**The panel.** A window hung under the chip — `min(max(640px, 38vw),
+**The panel.** A window hung under the chip — `min(max(680px, 38vw),
 920px)` wide, as tall as its rows up to 860 px; on a narrow screen the
 whole page under the top bar. What waits for the person comes first
 (**Needs you**, wearing the mark), then each **source** — a tile (its
