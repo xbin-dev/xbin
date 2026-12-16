@@ -15,6 +15,9 @@ final class AgentScreenModel {
     let workspace: WorkspaceModel
     var cwd: String?
     var sessionID: String?
+    /// A past session shown read-only (its transcript from history, D345:
+    /// a sub-agent that ended): nothing to follow, no composer.
+    private(set) var historyID: String?
     var providerID: String?
     /// The session is on the tile's fresh home (D255): its sign-in banner says where a login goes.
     var homeIsFresh = false
@@ -93,11 +96,12 @@ final class AgentScreenModel {
     /// window's: the user may be in another window when a session starts).
     @ObservationIgnored private weak var nav: WorkspaceNav?
 
-    init(workspace: WorkspaceModel, nav: WorkspaceNav, cwd: String?, sessionID: String?) {
+    init(workspace: WorkspaceModel, nav: WorkspaceNav, cwd: String?, sessionID: String?, historyID: String? = nil) {
         self.workspace = workspace
         self.nav = nav
         self.cwd = cwd
         self.sessionID = sessionID
+        self.historyID = historyID
         reviews = ReviewLoader(client: workspace.agents)
         openedByAgentView = sessionID == nil && (cwd.map { workspace.takeOpenedByAgentView($0) } ?? false)
         // The person's own words handed over by their workspace agent's
@@ -121,21 +125,37 @@ final class AgentScreenModel {
         review = ReviewRequest(set: set, index: index)
     }
     var provider: AgentProvider? { providers.first { $0.id == providerID } }
-    /// What the launcher offers (D340): the coding agents the person didn't
-    /// hide, their default first. A session already running, or a past one
-    /// resumed, is unaffected.
-    var offered: [AgentProvider] { AgentOffer.offered(providers, defaultID: startPrefs?.harness ?? "") }
+    /// What the launcher offers (D340, D342): the coding agents that can
+    /// start on the tile and the person didn't hide, the row xbind marks
+    /// default first. A session already running, or a past one resumed, is
+    /// unaffected.
+    var offered: [AgentProvider] { AgentOffer.offered(providers, savedDefault: startPrefs?.harness ?? "") }
     var hiddenNames: [String] { AgentOffer.hiddenNames(providers) }
+    /// The ones that can't start there, each with xbind's reason: said, never offered.
+    var notOffered: [String] { AgentOffer.notOffered(providers).map(AgentOffer.notOfferedLine) }
     var state: AgentSessionState? { rows.loaded ? rows.state : nil }
     var ended: Bool { rows.ended }
 
     func load() async {
         do {
             async let prefs = client.prefs()
-            providers = try await client.providers()
+            // what may start on the tile, the rest with why not, the default marked (D229, D342)
+            providers = try await client.providers(cwd: cwd, all: true)
             startPrefs = await prefs
-            if let id = sessionID {
-                let snap = try await client.session(id)
+            if let h = historyID {
+                // a past session, read-only (a sub-agent's that ended, D345)
+                try await loadHistory(h)
+            } else if let id = sessionID {
+                let snap: SessionSnapshot
+                do {
+                    snap = try await client.session(id)
+                } catch let e as AgentAPIError where e.isNotFound {
+                    // gone: its transcript from history, read-only (a sub-agent that ended, D345; a scheduled job's run, D346)
+                    guard (try? await loadHistory(id)) != nil else { throw e }
+                    historyID = id
+                    sessionID = nil
+                    return
+                }
                 cwd = snap.session.cwd
                 providerID = snap.session.provider
                 homeIsFresh = snap.session.homeIsFresh
@@ -143,7 +163,8 @@ final class AgentScreenModel {
                 attach(id)
                 if waitsForSignin { await loadSignIns() }
             } else if let cwd {
-                history = (try? await client.history(cwd: cwd)) ?? []
+                // (a scheduled job's runs are listed under their job, D346)
+                history = ((try? await client.history(cwd: cwd)) ?? []).filter { $0.job.isEmpty }
                 // Eager: the session exists before the first prompt, so the
                 // pickers and slash commands load while the user types (§13)
                 // — never for a launcher the workspace agent's view opened.
@@ -157,9 +178,17 @@ final class AgentScreenModel {
         }
     }
 
+    /// A past session's transcript, read-only.
+    private func loadHistory(_ id: String) async throws {
+        let t = try await client.historyTranscript(id)
+        cwd = cwd ?? t.meta.cwd
+        providerID = t.meta.provider
+        rows.apply(AgentWindow(events: t.events), ended: true)
+    }
+
     /// The launcher's offer again (a change in Settings → Coding agents, D340).
     func reloadOffer() async {
-        async let p: [AgentProvider]? = try? await client.providers()
+        async let p: [AgentProvider]? = try? await client.providers(cwd: cwd, all: true)
         async let sp: AgentStartPrefs? = client.prefs()
         if let list = await p { providers = list }
         startPrefs = await sp
@@ -546,6 +575,13 @@ final class AgentScreenModel {
         nav?.restarted(from: old, to: new)
         tabLink?.shows(session: new)
     }
+
+    /// Another session of the tile on its own screen, in this window (a
+    /// sub-agent's card's Open, D345).
+    func openSession(_ id: String) {
+        guard let nav else { return }
+        workspace.open(.agent(cwd: cwd, session: id), in: nav)
+    }
 }
 
 /// The ACP agent, full screen, transcript only (§13, §15): diffs, tool
@@ -554,6 +590,8 @@ struct AgentScreen: View {
     let workspace: WorkspaceModel
     var cwd: String?
     var sessionID: String?
+    /// A past session, read-only (``AgentScreenModel/historyID``).
+    var historyID: String? = nil
 
     @State private var model: AgentScreenModel?
     /// This window's navigation.
@@ -570,7 +608,7 @@ struct AgentScreen: View {
     var body: some View {
         Group {
             if let m = model {
-                if m.sessionID == nil { AgentLauncher(model: m) } else { session(m) }
+                if m.sessionID == nil, m.historyID == nil { AgentLauncher(model: m) } else { session(m) }
             } else {
                 ProgressView()
             }
@@ -580,7 +618,7 @@ struct AgentScreen: View {
         .toolbar(fullScreen ? .hidden : .visible, for: .navigationBar)
         .task {
             if model == nil {
-                let m = AgentScreenModel(workspace: workspace, nav: nav, cwd: cwd, sessionID: sessionID)
+                let m = AgentScreenModel(workspace: workspace, nav: nav, cwd: cwd, sessionID: sessionID, historyID: historyID)
                 m.tabLink = tab
                 model = m
                 await m.load()
@@ -625,17 +663,25 @@ struct AgentScreen: View {
             AgentTranscriptList(model: m)
                 .background(XbinColor.surface)
                 .sheet(item: Binding(get: { m.review }, set: { m.review = $0 })) { r in ChangeReviewSheet(request: r, source: m.reviewSource) }
-            // the stream's trouble, an error, the ended state, xbin's slash menu and what a command came to (D316)
-            AgentComposerLines(model: m)
-            // a draft the workspace agent's view handed over: labelled as its
-            // suggestion until the person edits or sends it (D233)
-            AgentSuggestedDraft(model: m)
-            composer(m)
+            if m.historyID == nil {
+                // the stream's trouble, an error, the ended state, xbin's slash menu and what a command came to (D316)
+                AgentComposerLines(model: m)
+                // a draft the workspace agent's view handed over: labelled as its
+                // suggestion until the person edits or sends it (D233)
+                AgentSuggestedDraft(model: m)
+                composer(m)
+            } else {
+                // a past session: read-only, said under its transcript
+                Text(verbatim: m.error ?? AgentSubagentWords.historyLine)
+                    .font(.footnote).foregroundStyle(m.error == nil ? XbinColor.muted : XbinColor.danger)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                    .accessibilityIdentifier("agent-history-line")
+            }
         }
         .modifier(AttachPickers(picker: m.picker))
         .modifier(AgentCommandSheets(model: m))
         .toolbar {
-            if tab == nil || panelActive {
+            if (tab == nil || panelActive) && m.historyID == nil {
             ToolbarItemGroup(placement: .primaryAction) {
                 if let pickers = m.state?.pickers(provider: m.provider), !pickers.isEmpty {
                     Menu {
@@ -730,98 +776,6 @@ struct AgentScreen: View {
     }
 }
 
-/// A session the person's workspace agent started whose coding agent is
-/// signed out (D267): it waits for its person — the agent can't sign it in,
-/// and is never handed a link, a code or a key — and the brief they approved
-/// is held, sent once it is signed in. Where they have a saved sign-in that
-/// would serve it, "Use my … sign-in in this session" puts it in: their own
-/// tap, armed like Allow (600 ms after it shows, the app in front). Where
-/// they have none, the sign-in is made on the web (the guided sign-in isn't
-/// the app's), or on this tile in a terminal.
-struct AgentSigninWait: View {
-    let model: AgentScreenModel
-    /// The tile's own sign-in, in a terminal (the app's existing one).
-    let signInHere: () -> Void
-    @State private var arming = AgentArming()
-    @Environment(\.scenePhase) private var phase
-    @Environment(SceneModel.self) private var scene: SceneModel?
-
-    /// The web's words on the card of a session the agent started.
-    static let held = "Your workspace agent started this session and reads what it prints: a sign-in goes into it only when you choose it here. A brief you approved for it that it couldn't take signed out is sent once it is signed in."
-    /// The app's: where a sign-in is made when none is saved (D340: in
-    /// Settings → Sign-ins — once saved it is offered here).
-    static let onWeb = "Save a sign-in in Settings → Sign-ins and it is offered here, or open this session on the web: a sign-in made on its card there goes into it."
-    static let trustOnWeb = "Whether you trust this tile's source is answered on the web, on this session's card."
-
-    var body: some View {
-        let m = model
-        let name = m.provider?.name ?? StartWords.providerNames[m.providerID ?? ""] ?? m.providerID ?? ""
-        let row = StartWords.signinRow(id: m.sessionID ?? "", tile: m.cwd ?? "", provider: m.providerID ?? "", providerName: m.provider?.name ?? "")
-        VStack(alignment: .leading, spacing: 8) {
-            Label { Text(verbatim: row.title).font(.subheadline.weight(.semibold)) } icon: { Image(systemName: "person.badge.key") }
-                .accessibilityIdentifier("agent-signin-wait")
-            AgentChipFlow(spacing: 10) {
-                ForEach(Array((row.chips + row.parts).enumerated()), id: \.offset) { _, p in
-                    Text(verbatim: p).font(.caption).foregroundStyle(XbinColor.muted)
-                }
-            }
-            Text(verbatim: Self.held).font(.footnote).fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("agent-signin-held")
-            if let sg = m.usableSignIn {
-                if m.signInHere.map({ $0.inject }) ?? true {
-                    Button { if arming.armed { Task { await m.useSignIn(sg) } } } label: {
-                        Text(verbatim: "Use my \(sg.name) sign-in in this session").frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .xbinPrimary()
-                    .disabled(!arming.armed || m.restarting)
-                    .accessibilityHint(arming.armed ? Text(verbatim: "") : Text("Available in a moment"))
-                    .accessibilityIdentifier("agent-signin-use")
-                    .onAppear { arming.arm(settle: 0.4) }
-                } else if m.signInHere?.trust == true {
-                    Text(verbatim: "On this tile xbin asks first whether you trust its source. \(Self.trustOnWeb)").font(.footnote)
-                        .accessibilityIdentifier("agent-signin-trust")
-                } else {
-                    Text(verbatim: "Your saved sign-in \(sg.name) can't go into this session: \(m.signInHere?.why ?? "").").font(.footnote)
-                        .accessibilityIdentifier("agent-signin-not-here")
-                }
-            } else {
-                if let stale = m.staleSignIn {
-                    // the default that can't serve any more: said, never offered (the web's card's words)
-                    Text(verbatim: stale.refusedAt != nil ? "\(name) refused your saved sign-in \(stale.name) when a session last used it: sign in again — the new one becomes your default."
-                         : "Your saved sign-in \(stale.name) expired: sign in again.").font(.footnote)
-                        .accessibilityIdentifier("agent-signin-stale")
-                }
-                Text(verbatim: Self.onWeb).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("agent-signin-on-web")
-                // straight to this coding agent's sign-ins (D340); the card reads them again once one is saved
-                if let p = m.providerID, !p.isEmpty {
-                    Button("Save a sign-in in Settings") { scene?.openSettings(.signIns(p)) }
-                        .xbinSecondary()
-                        .accessibilityIdentifier("agent-signin-settings")
-                }
-                if m.signInCommand != nil {
-                    Button("Sign in on this tile", action: signInHere).xbinSecondary()
-                    Text(AgentSignInWords.tileOnly).font(.footnote).foregroundStyle(.secondary)
-                    if m.homeIsFresh { Text(AgentSignInWords.freshHome).font(.footnote) }
-                }
-            }
-            if let p = m.signInProblem {
-                Label { Text(verbatim: p) } icon: { Image(systemName: "exclamationmark.octagon") }
-                    .font(.footnote).foregroundStyle(XbinColor.danger)
-                    .accessibilityIdentifier("agent-signin-problem")
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(XbinColor.warnBackground)
-        .onChange(of: phase) { _, p in if p == .active { arming.arm() } else { arming.disarm() } }
-        .onChange(of: m.usableSignIn?.id) { _, _ in arming.arm() }
-        // a sign-in saved or changed in Settings (D340): what this card offers, read again
-        .onChange(of: m.workspace.codingAgentsChanged) { _, _ in Task { await m.loadSignIns() } }
-        .task(id: m.sessionID) { if m.usableSignIn == nil, m.signInHere == nil { await m.loadSignIns() } }
-    }
-}
-
 /// The transcript: the loaded rows (a list that holds the reader's place
 /// through loads and unloads, D130), the activity line, the jump-to-latest
 /// pill. Its own view, so a keystroke in the composer re-renders none of it
@@ -884,22 +838,32 @@ struct AgentItemView: View {
         let rows = model.rows
         switch item {
         case .message(let msg):
+            // Copy as Markdown by every message, the person's and the agent's (2026-12-16): its source as plain
+            // text — every part of one ACP message joined (the web's messageText); a message still being written
+            // copies what has arrived (read at the tap)
+            let copy: @MainActor () -> String = { model.rows.window.markdown(ofMessage: msg.id) }
             MessageView(message: AgentChat.message(msg, status: msg.open ? rows.status : .idle, ended: msg.open && rows.ended,
                                                    agentName: rows.agentName ?? model.provider?.name ?? "Agent",
                                                    blocks: { model.memo.blocks(id: msg.id, text: $0) }),
                         onLink: { url in UIApplication.shared.open(url) }) {
-                // Copy under the bubble (#34): an agent's Markdown as rich
-                // text, with its lists, tables and links; a prompt as it is.
-                if !msg.text.isEmpty { MessageCopyMenu(text: msg.text, markdown: msg.role != .user) }
+                if !msg.text.isEmpty { CopyMarkdownButton(text: copy) }
             }
+            .accessibilityAction(named: Text(CopyWords.label)) { let t = copy(); if !t.isEmpty { XbinPasteboard.copyMarkdown(t) } }
         case .thought(let t):
             ThinkingView(thinking: AgentChat.thinking(t, status: t.done ? .idle : rows.status, ended: !t.done && rows.ended),
                          isOpen: isOpen)
+        case .tool(let t) where t.sub != nil:
+            // xbin Agent's agent_spawn: the call is its sub-agent's card (D345)
+            SubagentCardView(model: model, view: SubagentView(t.sub!, task: t.rawInput?["task"]?.string ?? ""), isOpen: isOpen)
+        case .subagent(let c):
+            SubagentCardView(model: model, view: SubagentView(c.sub), isOpen: isOpen)
         case .tool(let t):
             ToolCardView(card: AgentChat.toolCard(t), isOpen: isOpen,
                          hasContent: AgentChat.hasContent(t), onOpen: { model.detail = t }) {
                 ToolContentView(tool: t, model: model)
             }
+            // a job the agent proposed (D346): its card, Enable the one tap
+            if let id = AgentChat.jobProposal(t) { AgentJobProposalCard(workspace: model.workspace, jobID: id) }
         case .plan(let p):
             PlanView(plan: AgentChat.plan(p))
         case .permission(let p):
@@ -992,133 +956,5 @@ struct ToolDetailSheet: View {
                 if let set { FileReviewScreen(set: set, source: source, index: i, onDone: { dismiss() }) }
             }
         }
-    }
-}
-
-/// A draft that came from the workspace agent's view (D233): what a model
-/// wrote, so the app says whose it is — "Suggested by your agent's page —
-/// not your words" — wherever it shows it, until the person edits it or
-/// presses Send. Nothing sends it.
-struct AgentSuggestedDraft: View {
-    let model: AgentScreenModel
-    /// The launcher has no composer yet: the text itself shows here.
-    var showsText = false
-
-    var body: some View {
-        if model.suggestionShown {
-            VStack(alignment: .leading, spacing: 4) {
-                Label {
-                    Text(verbatim: AgentBridge.draftLabel).font(.caption.weight(.bold))
-                } icon: {
-                    Image(systemName: "exclamationmark.bubble").font(.caption)
-                }
-                .foregroundStyle(XbinColor.warn)
-                if showsText {
-                    Text(verbatim: model.draft).font(.callout).lineLimit(8).frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(8).background(XbinColor.surface2, in: .xbinPlate)
-                }
-                Text(verbatim: AgentBridge.draftNote).font(.caption).foregroundStyle(XbinColor.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(XbinColor.warnBackground)
-            .overlay(alignment: .leading) { Rectangle().fill(XbinColor.warn).frame(width: 3) }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("agent-draft-suggested")
-        }
-    }
-}
-
-/// No session yet: pick the agent (created eagerly), or resume one from
-/// history (D75).
-struct AgentLauncher: View {
-    let model: AgentScreenModel
-
-    var body: some View {
-        List {
-            if model.cwd == nil {
-                Text("Open an agent from a tile (its menu → Agent here).").foregroundStyle(.secondary)
-            }
-            if model.suggestionShown {
-                // what waits for the session picked below — shown, never sent by being handed over
-                Section { AgentSuggestedDraft(model: model, showsText: true).listRowInsets(EdgeInsets()) }
-            }
-            Section("Start") {
-                ForEach(model.offered) { p in
-                    Button {
-                        Task { await model.create(provider: p.id) }
-                    } label: {
-                        Label { Text(verbatim: p.name) } icon: { Image(systemName: XbinGlyphs.symbol("agent")) }
-                    }
-                    .disabled(model.starting || model.cwd == nil)
-                    .accessibilityIdentifier("agent-start:\(p.id)")
-                }
-                // the ones the person hid (D340): named, and the way to the setting
-                HiddenAgentsLine(names: model.hiddenNames, allHidden: model.offered.isEmpty)
-            }
-            if !model.history.isEmpty {
-                Section("Resume") {
-                    ForEach(model.history) { h in
-                        Button {
-                            Task { await model.create(provider: h.provider, resume: h.id) }
-                        } label: {
-                            VStack(alignment: .leading) {
-                                Text(verbatim: h.name.isEmpty ? h.preview : h.name).lineLimit(2)
-                                Text(verbatim: "\(h.provider) · \(h.turns) turns").font(.caption).foregroundStyle(.secondary)
-                                // a resume xbind would refuse (D271): its words, and nothing to tap — the coding agent's own
-                                // copy of the conversation isn't in the home a session gets now
-                                if !h.resumeGone.isEmpty {
-                                    Text(verbatim: "Can't be resumed: \(h.resumeGone)").font(.caption).foregroundStyle(XbinColor.warn)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                        .accessibilityIdentifier("agent-resume-gone")
-                                }
-                            }
-                        }
-                        .disabled(!h.resumable || model.starting)
-                    }
-                }
-            }
-            if let e = model.error {
-                // a start xbind refused, in its words (a limit: which, whose, what to do — D320): whole, selectable
-                Section {
-                    Text(verbatim: e).foregroundStyle(XbinColor.danger)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                        .accessibilityIdentifier("agent-start-error")
-                }
-            }
-        }
-        .overlay { if model.starting { ProgressView() } }
-        .onChange(of: model.workspace.codingAgentsChanged) { _, _ in Task { await model.reloadOffer() } }
-    }
-}
-
-/// A message held for the running turn's end (D197), over the composer:
-/// what it says (a preview), and × to take it back into the composer.
-struct QueuedChip: View {
-    let item: QueuedMessage
-    let onTakeBack: @MainActor () -> Void
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: XbinIcons.UI.queued).font(.caption).foregroundStyle(XbinColor.muted)
-            Text(verbatim: item.text.isEmpty ? item.files.joined(separator: ", ") : item.text)
-                .font(.footnote).lineLimit(1).truncationMode(.tail).frame(maxWidth: 220, alignment: .leading)
-            Button(action: onTakeBack) {
-                Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(XbinColor.muted)
-                    .frame(width: 22, height: 22).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Take back")
-        }
-        .padding(.leading, 10)
-        .padding(.trailing, 4)
-        .padding(.vertical, 4)
-        .background(XbinColor.surface, in: .xbinPlate)
-        .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: "Queued: " + item.text))
-        .accessibilityIdentifier("queued-chip")
     }
 }

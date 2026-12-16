@@ -774,7 +774,7 @@ public enum StartWords {
 
     /// The coding agents' names where a row carries only the id (a session
     /// row: GET /term/sessions) — the web's PROVIDER_NAMES.
-    public static let providerNames: [String: String] = ["claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "opencode": "OpenCode"]
+    public static let providerNames: [String: String] = ["xbin": "xbin Agent", "claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "opencode": "OpenCode"]
 
     /// A session the person's workspace agent started that waits for their
     /// sign-in, as its row of what waits (the web's batch, `needsSignin`):

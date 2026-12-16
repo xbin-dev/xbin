@@ -587,3 +587,19 @@ public enum ChatFormat {
         }
     }
 }
+
+/// A message's Copy as Markdown, in the web's words (chat/copy.js
+/// COPY_WORDS): the button's label, then "Copied" for 1.5 s.
+public enum CopyWords {
+    public static let label = "Copy as Markdown"
+    public static let done = "Copied"
+    public static let doneSeconds = 1.5
+
+    /// The one action of a message's `actions` drawn as its direct copy
+    /// button: the first `button` with a `copy` (a message's Copy as
+    /// Markdown); nil: none. The rest stay behind the ⋯, which lists the
+    /// copy too (a second way in).
+    public static func copyAction<T>(_ buttons: [T], copy: (T) -> String?) -> Int? {
+        buttons.firstIndex { !(copy($0) ?? "").isEmpty }
+    }
+}

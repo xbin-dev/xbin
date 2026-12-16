@@ -425,6 +425,9 @@ const HS = [
     modes: [{ id: 'default', name: 'Ask before acting', asks: true }, { id: 'autoEdit', name: 'Auto edit', asks: false }, { id: 'yolo', name: 'YOLO', asks: false, explicit: true }], models: [{ id: '' }] },
   { id: 'opencode', name: 'OpenCode', defaultMode: '', modelsKnown: true, noSignIn: true,
     modes: [{ id: '', name: 'its own default', asks: false }, { id: 'build', name: 'build', asks: false }, { id: 'plan', name: 'plan', asks: false }], models: [{ id: '' }, { id: 'xbin/small', from: 'tile' }] },
+  // xbin Agent (D342): the workspace's models only, no sign-in, its two modes
+  { id: 'xbin', name: 'xbin Agent', defaultMode: 'auto', modelsKnown: true, noSignIn: true, signIn: 'connector',
+    modes: [{ id: 'auto', name: 'Work without asking', asks: false }, { id: 'ask', name: 'Ask before changes', asks: true }], models: [{ id: '' }, { id: 'xbin/big', from: 'connector' }] },
 ];
 const BRIEF = 'Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.';
 const st = (session = {}, o = {}) => ({ id: 'rq_st', user: 'ana', agent: 'xbin/wsagent', kind: 'session', method: 'POST', target: '/api/xbin/term/sessions', tile: 'apps/eui',

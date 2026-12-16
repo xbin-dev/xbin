@@ -31,19 +31,22 @@ func summarize(_ it: TranscriptItem) -> JSONValue {
     switch it {
     case .message(let m):
         var o: JSONValue = ["kind": "msg", "role": .string(m.role.rawValue), "text": .string(m.text), "mid": .string(m.messageId)]
-        if !m.files.isEmpty, case .object(var obj) = o {
-            obj["files"] = .array(m.files.map { .string($0.name) })
+        if case .object(var obj) = o {
+            if !m.files.isEmpty { obj["files"] = .array(m.files.map { .string($0.name) }) }
+            // who sent it, and the sub-agent it is about (D334, D345)
+            if !m.from.isEmpty { obj["from"] = .string(m.from) }
+            if !m.child.isEmpty { obj["child"] = .string(m.child) }
             o = .object(obj)
         }
         return o
     case .thought(let t):
         return ["kind": "thought", "text": .string(t.text), "done": .bool(t.done), "ms": .number(Double(t.endedAt - t.startedAt))]
     case .tool(let t):
-        return ["kind": "tool", "id": .string(t.toolCallId), "title": .string(t.title), "tk": .string(t.kind.rawValue), "status": .string(t.status.rawValue),
-                "name": .string(t.name), "label": .string(t.label), "parent": .string(t.parent), "subagent": .bool(t.isSubagent),
-                "output": .string(t.output), "exitCode": .of(t.exitCode), "headline": .string(t.headline), "command": .string(t.command),
-                "plan": .bool(t.isPlanApproval), "files": t.files.map { .array($0.changes.map { .string($0.path) }) } ?? .null,
-                "children": t.isSubagent ? .array(t.children.map(summarize)) : .null]
+        if let sub = t.sub, case .object(var o) = summarize(tool: t) {
+            o["sub"] = summarize(SubagentView(sub, task: t.rawInput?["task"]?.string ?? ""))
+            return .object(o)
+        }
+        return summarize(tool: t)
     case .plan(let p):
         return ["kind": "plan", "entries": .array(p.entries.map { .string($0.content + ":" + $0.status.rawValue) })]
     case .permission(let c):
@@ -57,5 +60,23 @@ func summarize(_ it: TranscriptItem) -> JSONValue {
         return ["kind": "turn", "turn": .of(d.turn), "stopReason": .string(d.stopReason.rawValue), "error": .of(d.error)]
     case .gap:
         return ["kind": "gap"]
+    case .subagent(let c):
+        guard case .object(var o) = summarize(SubagentView(c.sub)) else { return .null }
+        o["kind"] = "sub"
+        return .object(o)
     }
+}
+
+/// A sub-agent's card as the parity script summarizes the web's (agent-fold.js `subBlock`).
+func summarize(_ v: SubagentView) -> JSONValue {
+    ["ref": .string(v.ref), "title": .string(v.title), "provider": .string(v.provider), "state": .string(v.state.rawValue),
+     "phase": .string(v.phase), "needs": .string(v.needs), "task": .string(v.task), "answer": .string(v.answer), "peek": .string(v.peek)]
+}
+
+func summarize(tool t: ToolCall) -> JSONValue {
+    ["kind": "tool", "id": .string(t.toolCallId), "title": .string(t.title), "tk": .string(t.kind.rawValue), "status": .string(t.status.rawValue),
+     "name": .string(t.name), "label": .string(t.label), "parent": .string(t.parent), "subagent": .bool(t.isSubagent),
+     "output": .string(t.output), "exitCode": .of(t.exitCode), "headline": .string(t.headline), "command": .string(t.command),
+     "plan": .bool(t.isPlanApproval), "files": t.files.map { .array($0.changes.map { .string($0.path) }) } ?? .null,
+     "children": t.isSubagent ? .array(t.children.map(summarize)) : .null]
 }

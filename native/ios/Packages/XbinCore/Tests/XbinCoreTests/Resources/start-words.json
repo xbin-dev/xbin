@@ -184,6 +184,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -230,6 +259,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -459,6 +492,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -694,6 +731,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -929,6 +970,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -1161,6 +1206,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -1383,6 +1432,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -1605,6 +1658,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -1840,6 +1897,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -2062,6 +2123,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -2427,6 +2492,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -2479,6 +2573,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -2693,6 +2791,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -2915,6 +3017,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -3295,6 +3401,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -3529,6 +3664,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -3779,6 +3918,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -4349,6 +4492,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -4731,6 +4903,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -4951,6 +5152,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -5342,6 +5547,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -5721,6 +5955,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -6679,6 +6942,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -6737,6 +7029,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -6950,6 +7246,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -7320,6 +7620,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -7709,6 +8038,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -7780,6 +8138,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -8188,6 +8550,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -9319,6 +9685,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -9365,6 +9760,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -9740,6 +10139,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -9787,6 +10215,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -10025,6 +10457,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -10252,6 +10688,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -10507,6 +10947,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -10750,6 +11194,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -11136,6 +11584,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -11366,6 +11843,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -12707,6 +13188,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -12765,6 +13275,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -13142,6 +13656,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -13382,6 +13925,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -13777,6 +14324,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -13828,6 +14404,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -14059,6 +14639,10 @@
          {
           "value": "opencode",
           "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
          }
         ],
         "warn": ""
@@ -15986,6 +16570,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -16189,6 +16802,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -16408,6 +17050,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -19101,6 +19772,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -19353,6 +20053,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -19609,6 +20338,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -19862,6 +20620,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -20122,6 +20909,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -20380,6 +21196,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -20594,6 +21439,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -20850,6 +21724,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -21053,6 +21956,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -21259,6 +22191,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -21482,6 +22443,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -21686,6 +22676,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -21894,6 +22913,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -22098,6 +23146,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -22306,6 +23383,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -22509,6 +23615,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -22763,6 +23898,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -23040,6 +24204,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -23295,6 +24488,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -23502,6 +24724,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -23762,6 +25013,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -24139,6 +25419,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -24585,6 +25894,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -24845,6 +26183,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -25103,6 +26470,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }
@@ -25898,6 +27294,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -26212,6 +27637,35 @@
            "from": "tile"
           }
          ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
         }
        ]
       },
@@ -26405,6 +27859,35 @@
           {
            "id": "xbin/small",
            "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
           }
          ]
         }

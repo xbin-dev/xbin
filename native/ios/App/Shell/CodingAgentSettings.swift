@@ -68,6 +68,7 @@ struct CodingAgentsView: View {
 
     var body: some View {
         let rows = model.rows
+        let versions = CodingAgents.showsVersions(rows)
         Form {
             Section {
                 if rows.isEmpty, model.loaded {
@@ -78,7 +79,7 @@ struct CodingAgentsView: View {
                     ProgressView().frame(maxWidth: .infinity)
                 }
                 ForEach(rows) { r in
-                    CodingAgentRowView(row: r, busy: model.busy == r.id, problem: model.problems[r.id] ?? "",
+                    CodingAgentRowView(row: r, busy: model.busy == r.id, problem: model.problems[r.id] ?? "", showVersion: versions,
                                        makeDefault: { Task { await model.makeDefault(r.id) } },
                                        setShown: { on in Task { await model.setHidden(r.id, !on) } },
                                        open: { router.open(.agent(r.id)) })
@@ -87,12 +88,15 @@ struct CodingAgentsView: View {
                 CodingAgentsColumns()
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    if model.prefsKnown, model.prefs.harness.isEmpty, !rows.isEmpty {
-                        Text(verbatim: CodingAgents.Words.noneDefault).accessibilityIdentifier("coding-agents-no-default")
+                    // none picked: xbind's default, said as xbin's (D342); nothing can start: none
+                    let footer = CodingAgents.defaultFooter(rows, prefs: model.prefs, prefsKnown: model.prefsKnown)
+                    if !footer.isEmpty {
+                        Text(verbatim: footer).accessibilityIdentifier("coding-agents-no-default")
                     }
                     Text(verbatim: CodingAgents.Words.shownFooter)
                 }
             }
+            if !rows.isEmpty { SubagentsSection(model: model) }
             Section {
                 Button { router.open(.signIns(nil)) } label: {
                     SettingsLinkLabel(title: CodingAgents.Words.signinsTitle, symbol: "person.badge.key", count: signInsNeedingYou)
@@ -100,6 +104,10 @@ struct CodingAgentsView: View {
                 .tint(XbinColor.text)
                 .accessibilityIdentifier("coding-agents-signins")
             }
+            // the person's scheduled jobs across tiles (D346)
+            PersonJobsSection(workspace: model.workspace)
+            // an admin's: the workspace's own settings for coding agents (D344, D346)
+            if model.turnHold != nil || model.jobsSwitch != nil { WorkspaceAgentsSection(model: model) }
         }
         .concreteBackground()
         .navigationTitle(CodingAgents.Words.title)
@@ -133,6 +141,8 @@ struct CodingAgentRowView: View {
     let row: CodingAgentRow
     let busy: Bool
     let problem: String
+    /// The rows show their versions (only where a CLI other than xbin Agent has one, D342).
+    var showVersion = true
     let makeDefault: () -> Void
     let setShown: (Bool) -> Void
     let open: () -> Void
@@ -159,8 +169,9 @@ struct CodingAgentRowView: View {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(verbatim: name).font(.body.weight(.semibold))
                                     .foregroundStyle(row.hidden ? XbinColor.muted : XbinColor.text)
-                                if !row.agent.version.isEmpty {
+                                if showVersion, !row.agent.version.isEmpty {
                                     Text(verbatim: row.agent.version).font(XbinFont.code).foregroundStyle(XbinColor.muted)
+                                        .lineLimit(1).truncationMode(.middle)
                                         .accessibilityLabel(Text(verbatim: "\(CodingAgents.Words.version) \(row.agent.version)"))
                                 }
                             }
@@ -201,10 +212,17 @@ struct CodingAgentSignInLabel: View {
 
     var body: some View {
         if state.kind != .unknown {
-            HStack(spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: symbol).font(.caption).foregroundStyle(tone).accessibilityHidden(true)
-                Text(verbatim: state.words).font(.caption).foregroundStyle(state.needsYou ? XbinColor.text : XbinColor.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: state.words).font(.caption).foregroundStyle(state.needsYou ? XbinColor.text : XbinColor.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    // why it can't run (xbin Agent without a model, D342): xbind's sentence, a line of its own
+                    if !state.reason.isEmpty {
+                        Text(verbatim: state.reason).font(.caption2).foregroundStyle(XbinColor.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 if !state.name.isEmpty { AgentTag(text: state.name, symbol: "key") }
             }
             .padding(.horizontal, state.needsYou ? 6 : 0)
@@ -223,14 +241,15 @@ struct CodingAgentSignInLabel: View {
         case .connector: return "server.rack"
         case .own: return "person.crop.circle"
         case .needed: return "person.badge.key"
-        case .unavailable: return "nosign"
+        case .unavailable, .notAvailable: return "nosign"
+        case .workspaceModels: return "server.rack"
         case .unsaved, .unknown: return "key"
         }
     }
 
     private var tone: Color {
         switch state.kind {
-        case .refused, .expired, .needed: return XbinColor.warn
+        case .refused, .expired, .needed, .notAvailable: return XbinColor.warn
         case .unavailable: return XbinColor.danger
         case .saved: return XbinColor.ok
         default: return XbinColor.muted
@@ -273,7 +292,11 @@ struct CodingAgentDetailView: View {
             if let r = model.row(id) {
                 head(r)
                 starts(r)
-                if let h = model.signins?.harness(id) {
+                if r.agent.connectorOnly {
+                    // xbin Agent (D342): no sign-in of any kind — the workspace's models
+                    Section { Text(verbatim: CodingAgents.Words.noSignIn(r.agent.name, unavailable: r.agent.unavailable)).font(.footnote)
+                        .foregroundStyle(XbinColor.muted).accessibilityIdentifier("agent-detail-no-signin") }
+                } else if let h = model.signins?.harness(id) {
                     SignInsSection(model: model, harness: h, canChange: (model.signins?.whyNot ?? "").isEmpty) { adding = $0 }
                 }
             } else if model.loaded {

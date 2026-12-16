@@ -195,35 +195,53 @@ struct ActionsMenu: View {
     }
 }
 
-/// A message's ⋯ with one line, Copy, for a transcript the app draws
-/// itself (the Agent tab): an agent's Markdown goes on the pasteboard as
-/// rich text beside its plain text (#34), a person's text as it is.
-public struct MessageCopyMenu: View {
-    let text: String
-    let markdown: Bool
+/// A message's Copy as Markdown (the owner's, 2026-12-16; the web's
+/// chat/views.js copyView): a direct button by the message — the person's
+/// and the agent's — that puts its markdown source on the pasteboard as
+/// plain text only, so a paste anywhere is the markdown; a message still
+/// being written copies what has arrived (`text` is read at the tap). It
+/// shows "Copied" with a check for 1.5 s. `copy` puts the text (default:
+/// ``XbinPasteboard/copyMarkdown(_:)``; a tile's goes through its services).
+public struct CopyMarkdownButton: View {
+    let label: String
+    let text: @MainActor () -> String
+    let copy: @MainActor (String) -> Void
+    @State private var copiedAt: Date?
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 30
 
-    public init(text: String, markdown: Bool) {
+    public init(label: String = CopyWords.label, text: @escaping @MainActor () -> String,
+                copy: @escaping @MainActor (String) -> Void = { XbinPasteboard.copyMarkdown($0) }) {
+        self.label = label
         self.text = text
-        self.markdown = markdown
+        self.copy = copy
     }
 
     public var body: some View {
-        Menu {
-            Button("Copy", systemImage: "doc.on.doc") {
-                if markdown { XbinPasteboard.copyMarkdown(text) } else { UIPasteboard.general.string = text }
+        let done = copiedAt != nil
+        Button {
+            let t = text()
+            guard !t.isEmpty else { return }
+            copy(t)
+            let at = Date()
+            copiedAt = at
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(CopyWords.doneSeconds))
+                if copiedAt == at { copiedAt = nil }
             }
         } label: {
-            Image(systemName: XbinIcons.UI.more)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(XbinColor.muted)
-                .frame(minWidth: side, minHeight: side * 0.8)
-                .contentShape(Rectangle())
+            HStack(spacing: 4) {
+                Image(systemName: done ? XbinIcons.UI.checkmark : "doc.on.doc")
+                    .font(.footnote.weight(.semibold))
+                if done { Text(CopyWords.done).font(.caption) }
+            }
+            .foregroundStyle(done ? XbinColor.ok : XbinColor.muted)
+            .frame(minWidth: side, minHeight: side * 0.8)
+            .contentShape(Rectangle())
         }
-        .menuStyle(.button)
         .buttonStyle(.borderless)
         .fixedSize()
-        .accessibilityLabel("Message actions")
+        .accessibilityLabel(Text(verbatim: done ? CopyWords.done : label))
+        .accessibilityIdentifier("copy-markdown")
     }
 }
 

@@ -9,6 +9,7 @@ import Foundation
 /// | `xbin://<ws>/c/<tile>[#fragment]` | ``tile(workspace:tile:fragment:)`` |
 /// | `xbin://<ws>/term/<session>` | ``terminal(workspace:session:)`` |
 /// | `xbin://<ws>/agent/<session>` | ``agent(workspace:session:)`` |
+/// | `xbin://<ws>/agent-jobs/<id>` | ``agentJob(workspace:id:)`` (D346) |
 /// | `xbin://<ws>/xbin/<page>` | ``page(workspace:page:)`` |
 /// | `xbin://<ws>/xbin/agent#r=<id>` (`cs=`, `ts=`, `c=`, `needs`, `first`) | ``workspaceAgent(workspace:route:)`` (D241) |
 /// | `xbin://enroll?u=<server>&c=<code>` | ``enroll(server:code:)`` |
@@ -29,6 +30,9 @@ public enum DeepLink: Sendable, Hashable {
     case tile(workspace: String, tile: String, fragment: String?)
     case terminal(workspace: String, session: String)
     case agent(workspace: String, session: String)
+    /// One of the person's scheduled tile-agent jobs (D346): a push about a
+    /// run that started no session, or a job switched off, links it.
+    case agentJob(workspace: String, id: String)
     /// One of xbind's own pages (D181): the app opens it in a web view of
     /// its own, signed in, once the workspace says it serves it.
     case page(workspace: String, page: XbindPage)
@@ -66,7 +70,7 @@ public enum DeepLink: Sendable, Hashable {
     /// The workspace the link targets, when it targets one.
     public var workspace: String? {
         switch self {
-        case .workspace(let w), .tile(let w, _, _), .terminal(let w, _), .agent(let w, _), .page(let w, _), .workspaceAgent(let w, _): return w
+        case .workspace(let w), .tile(let w, _, _), .terminal(let w, _), .agent(let w, _), .agentJob(let w, _), .page(let w, _), .workspaceAgent(let w, _): return w
         case .enroll, .tunnelEnroll, .sso, .ssoError: return nil
         }
     }
@@ -127,6 +131,9 @@ public enum DeepLink: Sendable, Hashable {
         case "term", "agent":
             guard rest.count == 1 else { throw Invalid(reason: "\(kind): expected one session id") }
             self = kind == "term" ? .terminal(workspace: ws, session: rest[0]) : .agent(workspace: ws, session: rest[0])
+        case "agent-jobs":
+            guard rest.count == 1 else { throw Invalid(reason: "agent-jobs: expected one job id") }
+            self = .agentJob(workspace: ws, id: rest[0])
         case "xbin":
             guard rest.count == 1 else { throw Invalid(reason: "xbin: expected one page") }
             guard let page = XbindPage(linkName: rest[0]) else { throw Invalid(reason: "unknown xbind page \(rest[0])") }
@@ -176,6 +183,8 @@ public enum DeepLink: Sendable, Hashable {
             return "xbin://\(w)/term/\(Self.encodeSegment(s))"
         case .agent(let w, let s):
             return "xbin://\(w)/agent/\(Self.encodeSegment(s))"
+        case .agentJob(let w, let id):
+            return "xbin://\(w)/agent-jobs/\(Self.encodeSegment(id))"
         case .page(let w, let page):
             return "xbin://\(w)/\(page.link)"
         case .workspaceAgent(let w, let route):

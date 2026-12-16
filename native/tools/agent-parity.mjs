@@ -39,19 +39,27 @@ const slash = await import(pathToFileURL(path.join(repo, 'web/agent-slash.js')))
 
 // the Agent tab's blocks: its fold (web/agent-fold.js — bx-agent renders
 // Fold.blocks since D124; a page of the log folds the same, D130)
-const { Fold } = await import(pathToFileURL(path.join(repo, 'web/agent-fold.js')));
+const { Fold, subBlock } = await import(pathToFileURL(path.join(repo, 'web/agent-fold.js')));
 function blocksOf(events) {
   return new Fold([...events].sort((a, b) => a.seq - b.seq)).blocks;
+}
+// a sub-agent's card (D345): the chat kit's agent block subBlock makes of a `subagent` event's fields
+function subSum(v) {
+  return { ref: v.ref, title: v.title, provider: v.provider, state: v.state, phase: v.phase, needs: v.needs, task: v.task, answer: v.answer, peek: v.peek };
 }
 function summarize(b) {
   const o = { kind: b.kind };
   switch (b.kind) {
-    case 'msg': Object.assign(o, { role: b.role, text: b.text, mid: b.mid }); if (b.files) o.files = b.files.map((f) => f.name); break;
+    case 'msg': Object.assign(o, { role: b.role, text: b.text, mid: b.mid }); if (b.files) o.files = b.files.map((f) => f.name);
+      if (b.from) o.from = b.from; if (b.child) o.child = b.child; break; // who sent it, the sub-agent it is about (D334, D345)
     case 'thought': Object.assign(o, { text: b.text, done: b.done, ms: (b.t1 || 0) - (b.t0 || 0) }); break;
     case 'tool': Object.assign(o, { id: b.id, title: b.title, tk: b.tk, status: b.status, name: b.name, label: b.label, parent: b.parent,
       subagent: b.subagent, output: b.output, exitCode: b.exitCode, headline: kit.headline(b.rec), command: tools.commandOf(b),
       plan: tools.isPlanApproval(b), files: b.files ? b.files.changes.map((c) => c.path) : null,
-      children: b.children ? b.children.map(summarize) : null }); break;
+      children: b.children ? b.children.map(summarize) : null });
+      if (b.sub) o.sub = subSum(subBlock('', b.sub, b.rawInput && typeof b.rawInput.task === 'string' ? b.rawInput.task : ''));
+      break;
+    case 'sub': Object.assign(o, subSum(subBlock('', b.d, ''))); break;
     case 'plan': Object.assign(o, { entries: b.entries.map((e) => e.content + ':' + e.status) }); break;
     case 'perm': Object.assign(o, { pid: b.pid, by: b.by, optionId: b.optionId, plan: tools.isPlanApproval(b.tool) }); break;
     case 'ask': Object.assign(o, { eid: b.eid, action: b.action, by: b.by, fields: tools.formFields(b.schema).map((f) => f.key) }); break;

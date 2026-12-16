@@ -69,6 +69,8 @@ enum SessionsFocus: Hashable, Codable {
     case deployments
     /// A tool: the change proposals to the tile.
     case prs
+    /// A tool: the person's scheduled jobs on the tile (D346), with one opened (a push's `agent-jobs/<id>`).
+    case scheduled(String?)
 }
 
 /// One panel of a window's stack.

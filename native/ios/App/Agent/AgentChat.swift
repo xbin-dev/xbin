@@ -34,8 +34,9 @@ enum AgentChat {
         let files = m.files.map { ChatFile(name: $0.name, mime: $0.mime) }
         // a message the running turn took mid-turn (D197) says so beside its time
         let time = [m.ts > 0 ? ChatFormat.time(.int(m.ts)) : nil, m.steered ? "taken in mid-turn" : nil].compactMap { $0 }
-        // a prompt the person's workspace agent sent, in its words or xbin's preset ones (D334): said as its sender
-        let from = user && m.from == "agent" ? AgentFrom.words(preset: m.preset) : nil
+        // who sent a prompt when the person didn't, as its sender: their workspace agent, in its words or xbin's
+        // preset ones (D334); xbin about a sub-agent, or the session that started this sub-agent (D345)
+        let from = user ? m.fromWords : nil
         return ChatMessage(id: m.id, role: user ? .user : .assistant, sender: user ? from : agentName, text: m.text,
                            markdown: user ? nil : blocks(m.text), streaming: m.isStreaming(status: status, ended: ended),
                            time: time.isEmpty ? nil : time.joined(separator: " · "), files: files)
@@ -79,6 +80,13 @@ enum AgentChat {
         if t.isSubagent, t.subagentSteps > 0 { chips.append(ChatChip(text: "\(t.subagentSteps) steps", tone: .muted)) }
         return ChatToolCard(id: t.id, title: t.headline, icon: t.isSubagent ? "agent" : icon(t.kind),
                             family: t.isSubagent ? "agent" : t.kind.rawValue, state: toolState(t.status), chips: chips)
+    }
+
+    /// A scheduled job an agent proposed (D346: a `schedule_propose` call
+    /// whose text names `xbin-job:<id>`): its id, for the card with Enable.
+    static func jobProposal(_ t: ToolCall) -> String? {
+        let id = AgentJobs.proposal(named: [t.title, t.name, t.label], said: t.texts() + [t.output, t.rawOutput?.compactString ?? ""])
+        return id.isEmpty ? nil : id
     }
 
     /// What a tool card shows when opened.

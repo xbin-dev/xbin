@@ -20,6 +20,9 @@ struct TileAgentStrip: View {
     let tile: TileInfo
 
     @State private var viewer = UUID()
+    /// The tile's saves held while an agent works on it (D344), read while
+    /// an agent session of the person's is on the tile.
+    @State private var hold: TileHoldModel?
     @Environment(WorkspaceNav.self) private var nav
     /// The tile's panel is in front, the app active: the last line is
     /// asked for only then.
@@ -33,6 +36,8 @@ struct TileAgentStrip: View {
         VStack(spacing: 0) {
             // (always there: the strip's appearing is the screen's, not the note's)
             Color.clear.frame(height: 0)
+            // "Reload held" and Reload now: the page doesn't reload while the agent works (D344)
+            if let hold { TileHoldBar(model: hold) }
             if let shown {
                 let name = note.name(shown.session.provider)
                 TileAgentStripRow(shown: shown, name: name, tileName: tile.title, open: {
@@ -51,6 +56,13 @@ struct TileAgentStrip: View {
         .onChange(of: visible) { _, now in note.setVisible(viewer, now) }
         // the session list loaded after the strip appeared (a launch straight into the tile)
         .onChange(of: workspace.tileSessions[tile.path]?.agents ?? 0) { _, n in note.agentsListed(n) }
+        .task(id: (workspace.tileSessions[tile.path]?.agents ?? 0) > 0) {
+            guard (workspace.tileSessions[tile.path]?.agents ?? 0) > 0 else { hold = nil; return }
+            let h = TileHoldModel(tile: tile.path, workspace: workspace)
+            hold = h
+            await h.load()
+            await h.follow()
+        }
         // VoiceOver hears the note when it comes or says something new (the
         // web's live region): the name and the words.
         .onChange(of: shown.map { "\($0.session.id) \($0.state.rawValue)" }, initial: true) { _, now in

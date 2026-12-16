@@ -176,7 +176,7 @@ public enum HandoffLink {
     public static func link(fromUserInfo info: [AnyHashable: Any]?) -> DeepLink? {
         guard let s = info?[linkKey] as? String, let l = try? DeepLink(string: s) else { return nil }
         switch l {
-        case .tile, .agent, .terminal, .workspace, .page, .workspaceAgent: return l
+        case .tile, .agent, .agentJob, .terminal, .workspace, .page, .workspaceAgent: return l
         case .enroll, .tunnelEnroll, .sso, .ssoError: return nil // never from an activity
         }
     }

@@ -117,6 +117,8 @@ public enum TileAgentNote {
         public var turn: Int?
         /// nil: the row doesn't say (another's listing; kept as it was).
         public var last: String?
+        /// A sub-agent (D345): the session that started it ("" none).
+        public var parent: String = ""
 
         public init(id: String, kind: String = "agent", provider: String = "", origin: String = "", status: String = "",
                     pending: Int = 0, questions: Int = 0, needsSignin: Bool = false, turn: Int? = nil, last: String? = nil) {
@@ -134,7 +136,7 @@ public enum TileAgentNote {
 
     struct Lenient: Decodable {
         var row: Row?
-        enum K: String, CodingKey { case id, kind, provider, origin, status, pending, questions, needsSignin, turn, last }
+        enum K: String, CodingKey { case id, kind, provider, origin, status, pending, questions, needsSignin, turn, last, parent }
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: K.self)
             func s(_ k: K) -> String? { (try? c.decodeIfPresent(String.self, forKey: k)) ?? nil }
@@ -144,6 +146,7 @@ public enum TileAgentNote {
                       pending: i(.pending) ?? 0, questions: i(.questions) ?? 0,
                       needsSignin: ((try? c.decodeIfPresent(Bool.self, forKey: .needsSignin)) ?? nil) == true,
                       turn: i(.turn), last: s(.last))
+            row?.parent = s(.parent) ?? ""
         }
     }
 

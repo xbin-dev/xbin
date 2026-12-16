@@ -160,7 +160,7 @@ final class XbinCodingAgentSettingsTests: XCTestCase {
             (try await e.server.agentPrefs()["harness"] as? String ?? "") == ""
         }
         XCTAssertTrue(e.until(10) { !button(e, "coding-agent-default:claude").isSelected }, "no Default mark on a hidden agent")
-        XCTAssertTrue(e.element("coding-agents-no-default").exists || e.until(5, { e.element("coding-agents-no-default").exists }), "the page says there is no default")
+        XCTAssertTrue(e.element("coding-agents-no-default").exists || e.until(5, { e.element("coding-agents-no-default").exists }), "the page says the default is no pick of theirs now (xbin's, D342, or none)")
         e.shot("agents-03-hidden")
         set(e, toggle(e, "coding-agent-shown:claude"), true)
         button(e, "settings-done").tap()
@@ -402,7 +402,7 @@ extension E2EServer {
     /// starting choices empty, none of the fake's sign-ins saved.
     func resetCodingAgents() async throws {
         var hs: [String: Any] = [:]
-        for id in ["claude", "codex", "gemini", "opencode", "fake"] { hs[id] = ["hidden": NSNull()] }
+        for id in ["xbin", "claude", "codex", "gemini", "opencode", "fake"] { hs[id] = ["hidden": NSNull()] }
         try await putAgentPrefs(["harnesses": hs])
         try await putAgentPrefs(["harness": "claude", "harnesses": ["claude": ["mode": NSNull(), "model": NSNull(), "options": NSNull()]]])
         for sg in try await fakeSignins() {

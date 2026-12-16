@@ -16,9 +16,10 @@ public struct XbinServices {
     /// A button's `copy` and a code block's copy button (default: the
     /// general pasteboard).
     public var copy: @MainActor (String) -> Void
-    /// A button's `copy` with `copyFormat: "markdown"` (#34): the Markdown
-    /// as rich text (HTML) and its plain text (default: both on the general
-    /// pasteboard, ``XbinPasteboard/copyMarkdown(_:)``).
+    /// A button's `copy` with `copyFormat: "markdown"`: the Markdown source,
+    /// as plain text only (default: ``XbinPasteboard/copyMarkdown(_:)``) —
+    /// a message's Copy as Markdown. (Until 2026-12-16 it was rich text
+    /// beside its plain text, #34; the owner asked for the raw markdown.)
     public var copyMarkdown: @MainActor (String) -> Void
     /// A tapped markdown link, after the tile's `link` event. The app opens
     /// it only when the tile has `cap:open-links` (§8.2); nil: never opened.
@@ -513,15 +514,13 @@ struct ConfirmHostModifier: ViewModifier {
             }
     }
 }
-/// The pasteboard's two forms of a Markdown text (#34): HTML, for the apps
-/// that keep headings, list numbers, tables and links, and its plain text.
+/// A message's Copy as Markdown: its Markdown source on the pasteboard as
+/// plain text, one flavour only — so a paste anywhere, a rich editor too, is
+/// the markdown the model or the person wrote, never a rendering of it (the
+/// web's chat/copy.js). Before 2026-12-16 it also put HTML (#34).
 public enum XbinPasteboard {
     @MainActor public static func copyMarkdown(_ source: String) {
-        let r = Markdown.pasteboard(markdown: source)
-        UIPasteboard.general.setItems([[
-            "public.html": Data(r.html.utf8), // UTType.html
-            "public.utf8-plain-text": r.plain, // UTType.utf8PlainText
-        ]])
+        UIPasteboard.general.setItems([["public.utf8-plain-text": source]]) // UTType.utf8PlainText, nothing else
     }
 }
 

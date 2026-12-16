@@ -28,6 +28,13 @@ final class CodingAgentsModel {
     /// What the last change came to, where it wasn't what was asked:
     /// xbind's words, by row or sign-in id.
     var problems: [String: String] = [:]
+    /// The workspace's policy switched sub-agents off for everyone (D345:
+    /// `GET /agents/policy` `subagents`).
+    private(set) var subagentsOff = false
+    /// The workspace's settings as an admin reads them (`GET
+    /// /workspace-settings`; nil: not read, or not an admin): the turn hold's
+    /// switch (D344) is shown from it.
+    private(set) var workspaceSettings: JSONValue?
 
     init(workspace: WorkspaceModel) {
         self.workspace = workspace
@@ -36,6 +43,17 @@ final class CodingAgentsModel {
     var rows: [CodingAgentRow] {
         CodingAgents.rows(agents, prefs: prefs, prefsKnown: prefsKnown, signins: signins?.all ?? [])
     }
+
+    /// The sub-agents' table (D345): a row per coding agent a sub-agent may run.
+    var subagentRows: [SubagentRow] { Subagents.rows(rows, prefs: prefs.subagents, signins: signins?.all ?? []) }
+
+    /// The person is an admin of the workspace: the workspace's own settings show.
+    var isAdmin: Bool { workspace.whoami?.admin ?? false }
+
+    /// The turn hold's switch (D344); nil: no row (not an admin, an xbind before it).
+    var turnHold: Bool? { isAdmin ? TileHoldWords.Setting.value(workspaceSettings) : nil }
+    /// Scheduled jobs' switch (D346: `agentJobs`); nil: no row.
+    var jobsSwitch: Bool? { isAdmin ? AgentJobWords.Setting.value(workspaceSettings) : nil }
 
     func row(_ id: String) -> CodingAgentRow? { rows.first { $0.id == id } }
 
@@ -48,7 +66,11 @@ final class CodingAgentsModel {
         async let p = get(DelegateRoute.providers)
         async let f = get(DelegateRoute.prefs)
         async let s = get(SignInRoute.list)
+        async let pol = get(APIRequest("GET", "/api/xbin/agents/policy"))
+        async let ws = isAdmin ? get(APIRequest("GET", "/api/xbin/workspace-settings")) : nil
         let (pj, fj, sj) = await (p, f, s)
+        subagentsOff = Subagents.policyOff(await pol)
+        workspaceSettings = await ws
         if let pj {
             agents = CodingAgent.list(pj)
             loadProblem = ""
@@ -97,6 +119,8 @@ final class CodingAgentsModel {
             workspace.codingAgentsChanged += 1 // (open launchers read their offer again)
             // what the provider rows say of `hidden` follows the answer
             agents = agents.map { a in var a = a; a.hidden = now.of(a.id).hidden; return a }
+            // and xbind's `default` row with it (D342: hiding the default, or picking none, moves it)
+            if let pj = await get(DelegateRoute.providers) { agents = CodingAgent.list(pj) }
             return now
         } catch {
             problems[id] = workspace.describe(error)
@@ -125,6 +149,40 @@ final class CodingAgentsModel {
     func setCredentials(_ id: String, _ value: String) async {
         guard let patch = CodingAgents.credentialsPatch(id, value) else { return }
         await put(id, patch)
+    }
+
+    // MARK: Sub-agents (D345)
+
+    func setSubagents(on: Bool) async { await put("subagents", Subagents.onPatch(on)) }
+    func setSubagentUse(_ id: String, _ use: SubagentRow.Use) async { await put("subagents", Subagents.usePatch(id, use)) }
+    func setSubagentHarness(_ id: String) async { await put("subagents", Subagents.harnessPatch(id)) }
+
+    // MARK: The workspace's (an admin's)
+
+    /// The turn hold (D344): `PUT /workspace-settings {agentTurnHold}`.
+    func setTurnHold(_ on: Bool) async { await putSetting("turn-hold", TileHoldWords.Setting.patch(on)) }
+    /// Scheduled jobs (D346): `PUT /workspace-settings {agentJobs}`.
+    func setJobsSwitch(_ on: Bool) async { await putSetting("agent-jobs", AgentJobWords.Setting.patch(on)) }
+
+    /// One workspace setting, then the settings read again: what xbind keeps is the state.
+    private func putSetting(_ key: String, _ patch: JSONValue) async {
+        guard busy.isEmpty else { return }
+        busy = key
+        problems[key] = nil
+        defer { busy = "" }
+        do {
+            let r = try await workspace.auth.send(APIRequest("PUT", "/api/xbin/workspace-settings", headers: ["Content-Type": "application/json"],
+                                                             body: Data(patch.jsonString.utf8)))
+            guard r.isSuccess else {
+                problems[key] = (try? r.json())?["error"]?.stringValue ?? CodingAgents.Words.unsavedChange
+                Haptics.failed()
+                return
+            }
+            workspaceSettings = await get(APIRequest("GET", "/api/xbin/workspace-settings")) ?? workspaceSettings
+        } catch {
+            problems[key] = workspace.describe(error)
+            Haptics.failed()
+        }
     }
 
     // MARK: Saved sign-ins

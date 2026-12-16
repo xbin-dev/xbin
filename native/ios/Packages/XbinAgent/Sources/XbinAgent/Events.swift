@@ -57,6 +57,8 @@ public enum AgentEventType: String, Sendable, CaseIterable {
     case gap
     /// The messages held for the running turn's end (D197): state, not a row.
     case queue
+    /// A sub-agent of this session as xbind follows it (D345): its card.
+    case subagent
 }
 
 public enum AgentEventPayload: Sendable, Hashable {
@@ -74,6 +76,8 @@ public enum AgentEventPayload: Sendable, Hashable {
     case status(StatusUpdate)
     case gap(before: UInt64)
     case queue(QueueUpdate)
+    /// xbin's, not the agent's (D345): a sub-agent of this session moved.
+    case subagent(SubagentInfo)
     /// A type this client does not know, or a known type whose data is unreadable.
     case unknown(type: String, data: JSONValue)
 
@@ -94,6 +98,7 @@ public enum AgentEventPayload: Sendable, Hashable {
         case .status: self = .status(StatusUpdate(json: d))
         case .gap: self = .gap(before: d["before"]?.uint64 ?? 0)
         case .queue: self = .queue(QueueUpdate(json: d))
+        case .subagent: self = (d["id"]?.string ?? "").isEmpty ? .unknown(type: type, data: d) : .subagent(SubagentInfo(json: d))
         case nil: self = .unknown(type: type, data: d)
         }
     }

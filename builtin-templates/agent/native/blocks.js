@@ -44,13 +44,20 @@ function blockTpl(b, depth = 0) {
   return nothing;
 }
 
-const copyRich = () => { try { return !!native.supports?.('button', 2); } catch { return false; } };
+// a message's Copy as Markdown (the owner's, 2026-12-16): its markdown source on the pasteboard as plain text
+// only — `copyFormat: "markdown"`, which an app with button rev 2 copies so (and draws as a button by the message,
+// "Copied" after a tap); an older app copies the text as it is, which is the same text
+const copyFmt = () => { try { return native.supports?.('button', 2) ? 'markdown' : undefined; } catch { return undefined; } };
+export const COPY_MD = 'Copy as Markdown';
+export const copyTpl = (text) => html`<button icon="copy" copy=${text} copyFormat=${copyFmt() || nothing}>${COPY_MD}</button>`;
 
 export const thinkTpl = (b, o) => html`<thinking text=${b.text} ?live=${b.live} seconds=${b.live ? nothing : b.ms ? secs(b.ms) : nothing}
   open=${isOpen(b.id, b.live)} @toggle=${setOpen(b.id)} muted=${m(o)}/>`;
 export const assistantTpl = (b, o) => html`<message role="assistant" markdown text=${b.text} muted=${m(o)}>
-  <actions><button icon="copy" copy=${b.text} copyFormat=${copyRich() ? 'markdown' : nothing}>Copy</button></actions></message>`;
-export const draftTpl = (b) => html`<message role="assistant" markdown streaming text=${b.text}/>`;
+  <actions>${copyTpl(b.text)}</actions></message>`;
+// (an answer still being written copies what has arrived)
+export const draftTpl = (b) => html`<message role="assistant" markdown streaming text=${b.text}>
+  ${b.text ? html`<actions>${copyTpl(b.text)}</actions>` : nothing}</message>`;
 
 export function noticeTpl(b, o) {
   const lines = b.text.split('\n');

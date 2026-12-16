@@ -148,7 +148,7 @@ struct BuildChooser: View {
                 Text("An agent builds it in \(tile) — you can watch and steer it as it works.")
             }
             Section("Agent") {
-                let offer = AgentOffer.offered(providers, defaultID: startPrefs?.harness ?? "")
+                let offer = AgentOffer.offered(providers, savedDefault: startPrefs?.harness ?? "")
                 if offer.isEmpty, providers.isEmpty {
                     if loaded {
                         Text("No agents are set up in this workspace.").foregroundStyle(.secondary)
@@ -170,6 +170,11 @@ struct BuildChooser: View {
                 }
                 // the ones the person hid (D340): named, and the way to the setting
                 HiddenAgentsLine(names: AgentOffer.hiddenNames(providers), allHidden: offer.isEmpty)
+                // the ones that can't start here, each with xbind's reason (D229; D342: xbin Agent without a model)
+                ForEach(AgentOffer.notOffered(providers).map(AgentOffer.notOfferedLine), id: \.self) { line in
+                    Text(verbatim: line).font(.footnote).foregroundStyle(XbinColor.muted)
+                        .accessibilityIdentifier("build-not-offered")
+                }
             }
             if let error {
                 Section { Label { Text(verbatim: error) } icon: { Image(systemName: XbinGlyphs.symbol("error")) }.foregroundStyle(XbinColor.danger) }
@@ -199,11 +204,11 @@ struct BuildChooser: View {
         // a change in Settings → Coding agents (D340): the offer again, the pick kept while it is offered
         .onChange(of: workspace.codingAgentsChanged) { _, _ in
             Task {
-                async let p: [AgentProvider]? = try? await workspace.agents.providers()
+                async let p: [AgentProvider]? = try? await workspace.agents.providers(cwd: tile, all: true)
                 async let sp: AgentStartPrefs? = workspace.agents.prefs()
                 if let list = await p { providers = list }
                 startPrefs = await sp
-                let offer = AgentOffer.offered(providers, defaultID: startPrefs?.harness ?? "")
+                let offer = AgentOffer.offered(providers, savedDefault: startPrefs?.harness ?? "")
                 if !offer.contains(where: { $0.id == provider }) { provider = offer.first?.id }
             }
         }
@@ -211,10 +216,10 @@ struct BuildChooser: View {
             guard !loaded else { return }
             do {
                 async let prefs = workspace.agents.prefs()
-                providers = try await workspace.agents.providers()
+                providers = try await workspace.agents.providers(cwd: tile, all: true)
                 startPrefs = await prefs
-                // preselected: the person's default, else the first offered
-                provider = provider ?? AgentOffer.offered(providers, defaultID: startPrefs?.harness ?? "").first?.id
+                // preselected: the row xbind marks default (D342), offered first
+                provider = provider ?? AgentOffer.offered(providers, savedDefault: startPrefs?.harness ?? "").first?.id
             } catch {
                 self.error = workspace.describe(error)
             }

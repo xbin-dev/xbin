@@ -5,6 +5,12 @@ import Foundation
 // keeps no session ids of its own and neither does the app — the terminal's
 // sessions sheet and the Needs-you inbox read this list.
 
+/// What waits for the person on a session's row (D345): the session
+/// itself, or a sub-agent of it.
+public enum NestedNeeds: Sendable, Equatable {
+    case selfNeeds, child
+}
+
 /// One live session of the caller.
 public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
     public enum Kind: String, Sendable { case shell, agent }
@@ -56,6 +62,11 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
     /// started whose coding agent says it is signed out — it waits for its
     /// person to sign in, its brief held until they do. Only they can.
     public var needsSignin: Bool
+    /// A sub-agent (D345): the session that started it (xbin Agent's, for
+    /// the same person); "" otherwise. Lists nest it under that session.
+    public var parent: String = ""
+    /// A scheduled job's run (D346): the job's id ("" none).
+    public var job: String = ""
 
     public init(id: String, cwd: String, net: String = "", label: String = "", scopes: [TermScope] = [], gpu: String = "none",
                 api: Bool = true, name: String = "", created: Date? = nil, lastActive: Date? = nil, clients: Int = 0,
@@ -218,7 +229,7 @@ public enum TermDirectory {
 
         enum K: String, CodingKey {
             case id, cwd, net, label, scopes, gpu, api, name, created, lastActive, clients, envHeld, kind, vm
-            case provider, mode, model, status, pending, questions, deployment, purpose, origin, home, needsSignin
+            case provider, mode, model, status, pending, questions, deployment, purpose, origin, home, needsSignin, parent, job
         }
 
         /// `home: {mode, …}` — only the mode is read here.
@@ -242,6 +253,8 @@ public enum TermDirectory {
                 questions: i(.questions), deployment: s(.deployment), purpose: s(.purpose), origin: s(.origin),
                 home: (((try? c.decodeIfPresent(Home.self, forKey: .home)) ?? nil)?.mode).flatMap { SessionHomeWords.known($0) } ?? "",
                 needsSignin: b(.needsSignin) ?? false)
+            entry?.parent = s(.parent)
+            entry?.job = s(.job)
         }
     }
 
@@ -281,12 +294,40 @@ public enum TermDirectory {
     }
 
     /// The shell sessions of one tile, most recently active first (the
-    /// sheet's order), then agents.
+    /// sheet's order), then agents — a sub-agent (D345) right after the
+    /// session that started it (``nested(_:)``).
     public static func forTile(_ entries: [TermDirectoryEntry], cwd: String) -> [TermDirectoryEntry] {
-        entries.filter { $0.cwd == cwd }.sorted { a, b in
+        nested(entries.filter { $0.cwd == cwd }.sorted { a, b in
             if a.kind != b.kind { return a.kind == .shell }
             return (a.lastActive ?? .distantPast) > (b.lastActive ?? .distantPast)
+        })
+    }
+
+    /// The rows in their order, each sub-agent (D345) moved right after its
+    /// parent and its siblings (in their order); one whose parent isn't
+    /// listed stays where it is.
+    public static func nested(_ rows: [TermDirectoryEntry]) -> [TermDirectoryEntry] {
+        let ids = Set(rows.map(\.id))
+        let children = Dictionary(grouping: rows.filter { !$0.parent.isEmpty && ids.contains($0.parent) && $0.parent != $0.id }, by: \.parent)
+        var out: [TermDirectoryEntry] = []
+        var placed = Set<String>()
+        func put(_ r: TermDirectoryEntry) {
+            guard placed.insert(r.id).inserted else { return }
+            out.append(r)
+            for c in children[r.id] ?? [] { put(c) }
         }
+        for r in rows where r.parent.isEmpty || !ids.contains(r.parent) || r.parent == r.id { put(r) }
+        for r in rows { put(r) } // (a loop of parents: each still listed once)
+        return out
+    }
+
+    /// What a session's row says waits for the person (D345, the web's
+    /// tabNeeds): `.selfNeeds` when it waits for them, `.child` when a
+    /// sub-agent of it does, nil otherwise.
+    public static func needs(_ id: String, in entries: [TermDirectoryEntry]) -> NestedNeeds? {
+        guard let e = entries.first(where: { $0.id == id }) else { return nil }
+        if e.needsYou { return .selfNeeds }
+        return entries.contains { $0.parent == id && $0.needsYou } ? .child : nil
     }
 
     /// What runs on each tile (component path → its sessions, counted):

@@ -1119,7 +1119,7 @@
       "text",
       "markdown"
      ],
-     "doc": "`markdown`: `copy` is Markdown, put on the pasteboard as rich text (HTML: headings, lists with their numbers, tables, links) beside its plain text; `text` (the default): as it is",
+     "doc": "`markdown`: `copy` is a message's Markdown source, put on the pasteboard as it is, as plain text only, so a paste anywhere is the markdown (a message's Copy as Markdown; the app also draws a message's one copy action as a button by it, \"Copied\" after a tap); until 2026-12-16 it was put as rich text (HTML) beside its plain text; `text` (the default): as it is",
      "since": 2
     }
    },

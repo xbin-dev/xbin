@@ -1825,6 +1825,35 @@ enum AgentDemoData {
           "from": "tile"
          }
         ]
+       },
+       {
+        "id": "xbin",
+        "name": "xbin Agent",
+        "defaultMode": "auto",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "modes": [
+         {
+          "id": "auto",
+          "name": "Work without asking",
+          "asks": false
+         },
+         {
+          "id": "ask",
+          "name": "Ask before changes",
+          "asks": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
+         }
+        ]
        }
       ]
      },
@@ -2016,6 +2045,35 @@ enum AgentDemoData {
          {
           "id": "xbin/small",
           "from": "tile"
+         }
+        ]
+       },
+       {
+        "id": "xbin",
+        "name": "xbin Agent",
+        "defaultMode": "auto",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "modes": [
+         {
+          "id": "auto",
+          "name": "Work without asking",
+          "asks": false
+         },
+         {
+          "id": "ask",
+          "name": "Ask before changes",
+          "asks": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
          }
         ]
        }
@@ -2353,6 +2411,35 @@ enum AgentDemoData {
           "from": "tile"
          }
         ]
+       },
+       {
+        "id": "xbin",
+        "name": "xbin Agent",
+        "defaultMode": "auto",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "modes": [
+         {
+          "id": "auto",
+          "name": "Work without asking",
+          "asks": false
+         },
+         {
+          "id": "ask",
+          "name": "Ask before changes",
+          "asks": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
+         }
+        ]
        }
       ]
      },
@@ -2563,6 +2650,35 @@ enum AgentDemoData {
          {
           "id": "xbin/small",
           "from": "tile"
+         }
+        ]
+       },
+       {
+        "id": "xbin",
+        "name": "xbin Agent",
+        "defaultMode": "auto",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "modes": [
+         {
+          "id": "auto",
+          "name": "Work without asking",
+          "asks": false
+         },
+         {
+          "id": "ask",
+          "name": "Ask before changes",
+          "asks": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
          }
         ]
        }
@@ -2897,6 +3013,35 @@ enum AgentDemoData {
           "from": "tile"
          }
         ]
+       },
+       {
+        "id": "xbin",
+        "name": "xbin Agent",
+        "defaultMode": "auto",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "modes": [
+         {
+          "id": "auto",
+          "name": "Work without asking",
+          "asks": false
+         },
+         {
+          "id": "ask",
+          "name": "Ask before changes",
+          "asks": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
+         }
+        ]
        }
       ]
      },
@@ -3090,6 +3235,35 @@ enum AgentDemoData {
           "from": "tile"
          }
         ]
+       },
+       {
+        "id": "xbin",
+        "name": "xbin Agent",
+        "defaultMode": "auto",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "modes": [
+         {
+          "id": "auto",
+          "name": "Work without asking",
+          "asks": false
+         },
+         {
+          "id": "ask",
+          "name": "Ask before changes",
+          "asks": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
+         }
+        ]
        }
       ]
      },
@@ -3281,6 +3455,35 @@ enum AgentDemoData {
          {
           "id": "xbin/small",
           "from": "tile"
+         }
+        ]
+       },
+       {
+        "id": "xbin",
+        "name": "xbin Agent",
+        "defaultMode": "auto",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "modes": [
+         {
+          "id": "auto",
+          "name": "Work without asking",
+          "asks": false
+         },
+         {
+          "id": "ask",
+          "name": "Ask before changes",
+          "asks": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
          }
         ]
        }
@@ -3800,6 +4003,35 @@ enum AgentDemoData {
           "from": "tile"
          }
         ]
+       },
+       {
+        "id": "xbin",
+        "name": "xbin Agent",
+        "defaultMode": "auto",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "modes": [
+         {
+          "id": "auto",
+          "name": "Work without asking",
+          "asks": false
+         },
+         {
+          "id": "ask",
+          "name": "Ask before changes",
+          "asks": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
+         }
+        ]
        }
       ]
      },
@@ -4094,6 +4326,35 @@ enum AgentDemoData {
          {
           "id": "xbin/small",
           "from": "tile"
+         }
+        ]
+       },
+       {
+        "id": "xbin",
+        "name": "xbin Agent",
+        "defaultMode": "auto",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "modes": [
+         {
+          "id": "auto",
+          "name": "Work without asking",
+          "asks": false
+         },
+         {
+          "id": "ask",
+          "name": "Ask before changes",
+          "asks": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
          }
         ]
        }
@@ -4401,6 +4662,35 @@ enum AgentDemoData {
           "from": "tile"
          }
         ]
+       },
+       {
+        "id": "xbin",
+        "name": "xbin Agent",
+        "defaultMode": "auto",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "modes": [
+         {
+          "id": "auto",
+          "name": "Work without asking",
+          "asks": false
+         },
+         {
+          "id": "ask",
+          "name": "Ask before changes",
+          "asks": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
+         }
+        ]
        }
       ]
      },
@@ -4599,6 +4889,35 @@ enum AgentDemoData {
          {
           "id": "xbin/small",
           "from": "tile"
+         }
+        ]
+       },
+       {
+        "id": "xbin",
+        "name": "xbin Agent",
+        "defaultMode": "auto",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "modes": [
+         {
+          "id": "auto",
+          "name": "Work without asking",
+          "asks": false
+         },
+         {
+          "id": "ask",
+          "name": "Ask before changes",
+          "asks": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
          }
         ]
        }
@@ -4835,6 +5154,35 @@ enum AgentDemoData {
          {
           "id": "xbin/small",
           "from": "tile"
+         }
+        ]
+       },
+       {
+        "id": "xbin",
+        "name": "xbin Agent",
+        "defaultMode": "auto",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "modes": [
+         {
+          "id": "auto",
+          "name": "Work without asking",
+          "asks": false
+         },
+         {
+          "id": "ask",
+          "name": "Ask before changes",
+          "asks": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
          }
         ]
        }
@@ -5151,6 +5499,35 @@ enum AgentDemoData {
           "from": "tile"
          }
         ]
+       },
+       {
+        "id": "xbin",
+        "name": "xbin Agent",
+        "defaultMode": "auto",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "modes": [
+         {
+          "id": "auto",
+          "name": "Work without asking",
+          "asks": false
+         },
+         {
+          "id": "ask",
+          "name": "Ask before changes",
+          "asks": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
+         }
+        ]
        }
       ]
      },
@@ -5344,6 +5721,35 @@ enum AgentDemoData {
          {
           "id": "xbin/small",
           "from": "tile"
+         }
+        ]
+       },
+       {
+        "id": "xbin",
+        "name": "xbin Agent",
+        "defaultMode": "auto",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "modes": [
+         {
+          "id": "auto",
+          "name": "Work without asking",
+          "asks": false
+         },
+         {
+          "id": "ask",
+          "name": "Ask before changes",
+          "asks": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
          }
         ]
        }

@@ -83,7 +83,8 @@ import Testing
             }
         }
         // the fake sends no plan (TranscriptTests covers it); gap is a follow stream's;
-        // queue (D197) postdates the captures (QueueTests covers it)
-        #expect(seen == Set(AgentEventType.allCases.map(\.rawValue)).subtracting(["gap", "plan", "queue"]))
+        // queue (D197) and subagent (D345) postdate the captures (QueueTests, SubagentTests and the
+        // hand-written xbinsub corpus cover them)
+        #expect(seen == Set(AgentEventType.allCases.map(\.rawValue)).subtracting(["gap", "plan", "queue", "subagent"]))
     }
 }

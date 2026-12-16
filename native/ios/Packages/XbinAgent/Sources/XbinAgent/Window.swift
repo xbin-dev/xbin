@@ -375,6 +375,10 @@ public struct AgentWindow: Sendable {
     /// The last status reported after `seq`.
     public func lastStatus(after seq: UInt64) -> SessionStatus? { statusSeq > seq ? state.status : nil }
 
+    /// A loaded message's markdown, for its Copy as Markdown (its parts in
+    /// the loaded items joined: ``AgentTranscript/markdown(ofMessage:)``).
+    public func markdown(ofMessage id: String) -> String { AgentTranscript.markdown(ofMessage: id, in: items) }
+
     /// Finds a loaded item anywhere (subagents included) by id.
     public func item(id: String) -> TranscriptItem? {
         for s in segs { if let it = s.fold.item(id: id) { return it } }

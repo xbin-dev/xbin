@@ -11,7 +11,7 @@
 // a block their way, the transcript's end, the toolbar, the menu, the composer.
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import { ui, ctx, fail, guard, push, clip, base, thumb, raw, IMAGE, draftKey, draftOf, setDraft, clearer } from './ui.js';
-import { isOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl } from './blocks.js'; // the rows both native views draw
+import { isOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl, copyTpl } from './blocks.js'; // the rows both native views draw
 import { KEEP, winOf, more, anchors, scrolled, edge, pillOf, jump, chatDrawn } from './win.js'; // the window of rows it draws (D130)
 export { chatDrawn };
 import { MAX_ATTACH, fmtBytes } from '../model/actions.js';
@@ -78,7 +78,7 @@ function userTpl(b) {
         src: ok && IMAGE.test(f.mime) ? (/webp$/.test(f.mime) ? raw(v.run.id, f.path) : thumb(v.run.id, f.path)) : undefined,
       })) : nothing}>
     <actions>
-      ${b.text ? html`<button icon="copy" copy=${b.text}>Copy</button>` : nothing}
+      ${b.text ? copyTpl(b.text) : nothing}
       ${repeat(files.filter((x) => x.linked), (x) => x.f.path, (x) => html`<button icon="folder"
         @tap=${() => openFile(v.run.id, x.f.path)}>${`Open ${base(x.f.path)}`}</button>`)}
     </actions>
