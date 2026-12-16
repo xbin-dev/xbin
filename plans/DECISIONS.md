@@ -6128,8 +6128,29 @@ here: cut from the old end, never reword.
     console's frame deleting; re-applying bindings on a restore; Disable
     as an alias of `hidden` (existing `disabled` tiles and the wire stay
     as they are).
+  - **The surfaces, as built.** A tile's managers delete it from its tile
+    menu, **Admin ▸ Delete…**, never offered for the chrome and the
+    essential tiles. The dialog is xbind's own (`/vendor/bx-tile-delete.js`),
+    so an older xbind's shell says it is not offered. It reads the preview
+    and shows, before anything can be typed, the refusal with what to do,
+    or the plan; the path is typed; the red button is never focused,
+    never answers Enter, and takes Space or a click only once it has been
+    seen. An admin may tick wipe now, typing the path twice. The deleter
+    gets a notice with Undo while the record stands. The admin console's
+    **runtime → deleted tiles** shows each record and its acts: Restore,
+    then a preselected checklist of the bindings and grants to re-apply
+    and one button; the recovery archive's sheet (an optional password
+    with Generate, shown once and never kept; the password in the POST
+    body alone; the browser's own download through a one-time link);
+    Postpone; Wipe now, a red confirmation with the path typed. The
+    components list's "switched off" filter is where a disabled tile is
+    found again. `bx tile …` does the same from a terminal, with no
+    password ever on a command line.
   - **Mine, not confirmed by the owner:** a tile's managers may delete
-    (not admins alone); the path is free at once.
+    (not admins alone); the path is free at once; Undo re-applies the
+    bindings and grants without a checklist where the console's Restore
+    asks; only the deleter gets the notice; a generated archive password
+    is 150 bits of Crockford base32.
 
 - **D354 — The agent trajectory model, its truth per source, and capture**
   (2026-12-16; the owner: "build a deep diagnostic agent context UI …

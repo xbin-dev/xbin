@@ -252,7 +252,7 @@ async function topbarMenu(browser) {
   check(inSub?.sub && /^(Disable|Enable|Unhide)$/.test(inSub.label), `ArrowRight: into the Admin submenu, its first line focused (${JSON.stringify(inSub)})`);
   await page.keyboard.press('ArrowDown');
   const second = await focused();
-  check(second?.sub && second.label === 'Hide', `ArrowDown moves within it (${JSON.stringify(second)})`);
+  check(second?.sub && second.label === 'Delete…', `ArrowDown moves within it: Delete… under Disable (D351) (${JSON.stringify(second)})`);
   await page.keyboard.press('ArrowLeft');
   await sleep(150);
   const back = await focused();

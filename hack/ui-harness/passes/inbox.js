@@ -25,10 +25,11 @@
 //  11. 390×844: the panel is the page under the top bar;
 //  12. an older xbind: /vendor/bx-inbox.js missing → no chip; the routes
 //      missing (404) → no chip;
-//  13–17. (inbox-places.js) a row opens its exact place — the workspace
+//  13–18. (inbox-places.js) a row opens its exact place — the workspace
 //      agent's conversation, a scheduled job; a tile agent's notify_user row
 //      under its tile; the phone top bar at 320–430 px; the one alert that
-//      points a shell without the chip to /xbin/inbox.
+//      points a shell without the chip to /xbin/inbox; a row of a tile
+//      switched off, and of one deleted (D351): kept, marked, never a 404.
 // Screenshots inbox-*-<theme>.png; INBOX_SHOTS=<dir> also writes the review
 // set there (1440×900 and 2560×1440 at 1.5×, dark and light: empty, one
 // row, a hundred rows in several groups, sticky popups, history, the
@@ -469,6 +470,7 @@ async function inbox(browser) {
   await places.job(browser, check);
   await places.door(browser, check);
   await places.topBar(browser, check);
+  await places.gone(browser, check);
   if (process.env.INBOX_SHOTS) await reviewShots(browser, process.env.INBOX_SHOTS);
   log(`inbox: screenshots in ${OUT}`);
   done();

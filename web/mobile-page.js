@@ -30,7 +30,8 @@ class BxMobilePage extends LitElement {
     this.store.subscribe(() => { this._rev++; });
     this.store.busyWhen(() => !!document.querySelector('[data-drag-shield]'));
     this.store.onOpen = (id) => this._open(id);
-    this.store.onTileReload = (path) => this.renderRoot.querySelector('bx-mobile-screen')?.reload(path);
+    // (after the page drew the tiles as read again: a switched-off tile's card has no frame to reload)
+    this.store.onTileReload = (path) => this.updateComplete.then(() => this.renderRoot.querySelector('bx-mobile-screen')?.reload(path));
     addEventListener('hashchange', () => { this._id = fragment(); });
   }
   connectedCallback() { super.connectedCallback(); this.store.load(); }

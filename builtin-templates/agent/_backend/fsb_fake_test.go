@@ -60,6 +60,10 @@ type fsbManager struct {
 	Ring        int           // an exec's output ring (0 = 1 MiB); it keeps between Ring and 2×Ring bytes
 	FileMax     int64         // limits.fileMax (0 = 64 MiB)
 	StdinMax    int           // limits.stdinMax (0 = 1 MiB): a stdin POST's body, a stdio socket's frame
+	// SlowStart, when set, is how late a shell command reaches its first
+	// statement (0: at once) — a test's stand-in for a loaded host, where a
+	// command's timeout has begun to count before its shell has run a line.
+	SlowStart func(cmd string) time.Duration
 	// Harnesses are what hello says its image has (nil = the scripted
 	// "fake" agent, fsbFakeHarness; empty = none).
 	Harnesses []fsbHarness
@@ -1308,7 +1312,13 @@ func (m *fsbManager) command(b *fsbBox, q fsbCmdReq) (*exec.Cmd, error) {
 	if len(q.Argv) > 0 {
 		c = exec.Command(q.Argv[0], q.Argv[1:]...) // exec-ok: a test fixture; the "sandbox" is a host directory
 	} else {
-		c = exec.Command("sh", "-c", q.Cmd) // exec-ok: a test fixture (see above)
+		cmd := q.Cmd
+		if m.SlowStart != nil {
+			if d := m.SlowStart(cmd); d > 0 {
+				cmd = fmt.Sprintf("sleep %.3f; %s", d.Seconds(), cmd)
+			}
+		}
+		c = exec.Command("sh", "-c", cmd) // exec-ok: a test fixture (see above)
 	}
 	c.Dir = cwd
 	c.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + b.Home, "PWD=" + cwd, "LANG=C.UTF-8",

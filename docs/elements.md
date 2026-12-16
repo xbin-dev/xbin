@@ -1677,6 +1677,21 @@ the default card. A save of the tile's code reloads its card. The cards
 keep one DOM order whatever their order on the screen, so a move never
 reloads a frame.
 
+**Tiles switched off or gone (D351).** A card whose tile is switched off
+after it was placed (disabled or hidden) keeps its place and size and is
+a static card in the editor's own look — never a frame of the tile:
+"Switched off (disabled): an admin enables it again in the admin console.
+Its terminals and agent sessions keep working." Enabling the tile brings
+the live card back where it was. A card whose tile is no longer a
+component (deleted, or not readable by this person) is drawn the same
+way: "No longer in this workspace, or not shared with you", or, where the
+host holds the tile's deleted record (`data.deleted`, `GET /tiles/deleted`:
+workspace admins and the tile's recorded managers), "No longer in this
+workspace: deleted on <date>; it can be restored until <date>". Both move
+and go like any card; Open the tile is off for them. No picker offers a
+switched-off tile, and adding one (a sidebar row behind *show hidden*, an
+older shell's picker) adds no card and says why in the bar.
+
 Gestures and keys: drag a card by its title bar to move it (the others
 reflow; the place it lands is outlined; Escape cancels), its corner to
 resize it (it snaps to columns and rows within the tile's range; a chip
@@ -1692,10 +1707,10 @@ html`<bx-mobile-screen .data=${{ screen, kind: 'personal', components, status }}
 
 | Property | |
 |---|---|
-| `data` | `screen` (as shown: an org screen with its draft applied), `kind` (`personal` \| `org`), `org` (`{org, rev, updatedBy, updatedAt, canEdit, canMeta, draft, newer}`), `components` (`GET /components`), `status`, `building`, `prompts`, `adminOrgs`, `recent`, `whoLabel(id)` |
+| `data` | `screen` (as shown: an org screen with its draft applied), `kind` (`personal` \| `org`), `org` (`{org, rev, updatedBy, updatedAt, canEdit, canMeta, draft, newer}`), `components` (`GET /components`), `status`, `building`, `prompts`, `adminOrgs`, `recent`, `whoLabel(id)`, `deleted` (`GET /tiles/deleted`'s records, optional: a gone card's dates) |
 | `ops` | `edit(fn)` (fn(screen) → screen), `meta({name?, icon?})`, `remove()`, `enterDraft()`, `discardDraft()`, `publish(force)`, `copy()`, `share(org)` — each → `{ok, message?}`; `pickTile(anchor, onScreen)` → a path (the host's picker; without it the element's own), `openTile(path)` |
 | `width` | `phone` \| `ipad` |
-| methods | `addTile(path)`, `reload(path)`, `testApi()` (`cards` — order, size, place, `state` — `selected`, `select(path)`, `card(path)`, `frame(path)`, `width`, `setWidth`, `scale`) |
+| methods | `addTile(path)`, `reload(path)`, `testApi()` (`cards` — order, size, place, `state` (`off` \| `gone` for a switched-off or missing tile, with `words` and `deleted`) — `selected`, `select(path)`, `card(path)`, `frame(path)`, `width`, `setWidth`, `scale`) |
 
 The element holds no layout: each host keeps the writer's rules
 (`/vendor/mobile-screens.js`; the page's store is `/vendor/mobile-store.js`,
@@ -1779,11 +1794,24 @@ html`<bx-inbox ?open=${open} ?full=${narrow} .titleOf=${(tile) => title}
 |---|---|
 | `open`, `page`, `full` | shown under a chip; the page variant (no Close, a link back to the workspace); the whole page under the top bar |
 | `titleOf(tile)` | a tile's title for its source heading (else the page reads `GET /components`) |
+| `tileState(tile)` | the host's: `null` (listed, or not known yet) \| `{state: disabled \| hidden \| gone, at?, wipesAt?, wiping?}` — a row of such a tile is marked (D351, below). Without it the page reads `GET /components` itself, and `GET /tiles/deleted` for a tile it misses |
 | `bx-inbox-open {row, target}` | cancelable, composed: a row opened (in the panel or a popup); `target` is where its link leads (`{kind: tile \| session \| wsagent \| jobs \| page \| none, …, href}`). Taken (`preventDefault`): the host lands there and the panel closes; untaken: the row's `href` is followed |
 | `bx-inbox-close {how}` | `key`, `button`, `outside` or `open`: a host gives the focus back to its chip unless the person clicked elsewhere or opened a row |
 | `bx-inbox-show` | the popups' "N more in your inbox" |
 | `inboxStore()` | `/vendor/inbox-client.js`: the page's one store — `state` (`ready`, `off` with `why`: no inbox for this person here), `inbox.counts`, `chip()` `{shown, unread, needsYou, label}`, `subscribe(cb)`, `atSource` (the host's `(row) → bool`), `change(op, selector)`, `open(row)` |
-| `testApi()` | the panel's: `live()`, `history()`, `drawn()`, `setFilter`, `setSource`, `showHistory`, `open(id)`, `dismiss(id)`, `restore(id)`; the popups': `shown()`, `more`, `close(id)` |
+| `testApi()` | the panel's: `live()`, `history()`, `drawn()` (each with `mark`), `markShown`, `note`, `setFilter`, `setSource`, `showHistory`, `open(id)`, `dismiss(id)`, `restore(id)`; the popups': `shown()`, `more`, `close(id)` |
+
+**A tile switched off or deleted (D351).** A row stays whatever happens to
+its tile: a deleted tile's rows stay listed and readable (its heading falls
+back to the path). A row whose tile — the one its link opens (a tile, a
+session, a job), or the row's `tile` for a link to one of xbind's pages —
+is switched off or no longer a component wears a small mark beside its
+source: "switched off", "deleted" (where the deleted record is known) or
+"no longer here". In the shell, opening it lands as any row does and the
+route strip says what became of the tile; `/xbin/inbox` says so in one
+line instead of following the link. xbind's rows about a deleted tile link
+`c/tiles/admin/#deleted=<id>`: the admin console's Deleted tiles, at that
+record. Under 600 px `/xbin/inbox` takes the phone layout.
 
 **Settings › Notifications** (`<bx-inbox-prefs>`, `/vendor/inbox-prefs.js`,
 joined with the shell's Dismissed row): each source the person has heard
@@ -1791,6 +1819,52 @@ from, when it last sent and how many of its rows are kept, and its cap —
 All, Up to normal, Quiet (a muted tile), Off — saved as it is clicked,
 with Unmute on a capped one; quiet hours, kept with the preferences and
 said to do nothing yet.
+
+## Deleting a tile (shell chrome, D351)
+
+A tile's managers — a workspace admin, its user-owner, an admin of its
+owning org — delete it from its tile menu, **Admin ▸ Delete…** (never
+offered for the chrome and the essential tiles under `tiles/`). The dialog
+is xbind's, `/vendor/bx-tile-delete.js`, which the shell loads when it is
+first asked for (`shell/shell-delete.js`; an older xbind has none, and the
+shell says so). It reads `GET /tiles/delete-preview` and shows, before
+anything can be typed, either why this tile can't be deleted (a system
+component — switch it off instead —, a tile holding others, an offloaded
+one, an act under way) or what deleting it does: what stops, every binding
+and grant that is unbound and revoked — both directions, by name — what
+is held and until which date, how many people have data in it (each
+downloads their own from Your partitions), what is never held or wiped and
+what a restore doesn't bring back. Then the tile's path, typed: the red
+**Delete** button is enabled only then, is never the focused control,
+never answers Enter, and takes a click (or Space on it) only once it has
+been in front of the person a moment. A workspace admin may tick **Wipe
+now instead of in 7 days**, which asks for the path a second time below
+the plain words of what that destroys.
+
+After it the tile's card leaves every screen — its place is kept, so a
+restore brings it back where it was — and a notice above the canvas stands
+for as long as the record does: **Undo** restores the tile in place and
+re-applies every binding and grant the delete unbound, as the person,
+through the ordinary routes, saying row by row what couldn't be (a wipe
+asked at once has no Undo). A link to a deleted tile says it was deleted,
+by whom, and until when it can be restored.
+
+What a tile sees: nothing of its own changes until it is deleted; then its
+frames get the bare `reload` and it is gone (a direct URL to it answers
+404); the tiles that were bound to it, or granted it, get `grants` events
+and their bindings to it are unbound. Nothing calls a tile on its way out:
+data it keeps in other tiles is theirs, and stays.
+
+The same acts elsewhere: the admin console's **runtime → deleted tiles**
+(`/vendor/bx-tiles-deleted.js`: every record, its wipe's date and state,
+Restore with the bindings and grants ticked to re-apply in one click,
+Download… its recovery archive with an optional password — *Generate*
+makes one, shown once, which xbin does not keep —, Postpone…, Wipe now…;
+`#deleted=<id>` opens one), a person's **Your partitions** (Download my
+data from a deleted partitioned tile, until its wipe), and `bx tile
+delete | deleted | restore | wipe | postpone | archive`
+([bx.md](/docs/bx.md) §Deleting a tile). The routes:
+[protocol/tiles.md](/docs/protocol/tiles.md) §Deleting a tile.
 
 ## Status & notifications
 

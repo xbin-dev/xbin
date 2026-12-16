@@ -1337,6 +1337,28 @@ What existing senders and apps see:
   boots the previous release on a workspace holding a tile). It may make a
   new tile at the path; this xbind then refuses that record's restore until
   the path is free again.
+- **The surfaces (phase 3).** An **older shell has no Delete…**: its tile
+  menu offers Disable as before, and a workspace that keeps it deletes from
+  the admin console and `bx` — both new with this release, the console's
+  tab arriving with `bx builtin update` like the shell's line (rule 4: new
+  siblings, `shell/shell-delete.js` and `tiles/admin/tabs/deleted.js`,
+  imported relatively by files that keep their names). The dialog, the
+  console's tab, its sheets and the partitions page's card are xbind's own
+  modules (`/vendor/bx-tile-delete.js`, `/vendor/bx-tiles-deleted.js`,
+  `/vendor/tiles-deleted-sheets.js`, `/vendor/tile-delete-words.js`,
+  `/vendor/tile-delete-css.js`, `/vendor/partitions-deleted.js`), which
+  the scaffold imports only when first asked for, so a **current shell or
+  console on an older xbind** (a downgrade) draws as before and its
+  Delete… or Deleted tiles says in one line that this xbind doesn't offer
+  it yet. An xbind whose routes are older than a control — the wipe's
+  `wipe`, `postpone` and `archive` routes, a GPG recipient — answers a
+  plain 404 or 405 (or 501): the control says the same, and `bx` exits 6
+  with those words. The `deleted-tiles` event now also reaches the admin
+  console's frame an admin drives (additive). The components list's
+  lifecycle filter and its *switched off* count find the switched-off
+  tiles the shell no longer lists. Nothing is written by any of it but
+  through the routes above, and a person's dismissed Undo notices
+  (`localStorage`, this browser only).
 
 ## Diagnose context (D355)
 

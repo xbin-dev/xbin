@@ -44,6 +44,11 @@ export const stateTitle = (st, rt) => [st, ...(st === 'failed' ? retryWords(rt) 
 // compState(k, b): the state column's word — the backend's state, else idle
 // (a runtime that isn't running) or static (no backend).
 export const compState = (k, b) => (b ? b.state || 'idle' : k.runtime && k.runtime !== 'static' ? 'idle' : 'static');
+// compLife(k): the lifecycle facet — 'off' for a switched-off tile
+// (disabled, or hidden: out of every listing the shell draws, D351; this
+// list is where an admin finds it to enable it again), 'offloaded', 'on'.
+export const compLife = (k) => (k.state === 'disabled' || k.state === 'hidden' ? 'off' : k.state === 'offloaded' || k.state === 'offloaded-full' ? 'offloaded' : 'on');
+export const LIFE_WORDS = { off: 'switched off', on: 'switched on', offloaded: 'offloaded' };
 // the state column's order, the ones that need a look first
 export const STATE_ORDER = ['failed', 'starting', 'building', 'healthy', 'idle', 'static'];
 

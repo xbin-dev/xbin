@@ -434,15 +434,33 @@ type deletedEvent struct {
 	Op   string `json:"op"`
 	ID   string `json:"id"`
 	Tile string `json:"tile"`
+	// console: the admin console's frame under an admin's own login — its
+	// Deleted tiles tab follows the event (b.adminConsoleOf; nil: none).
+	console func(auth.Principal) bool
 }
 
-// VisibleTo: workspace admins' own sockets only.
-func (deletedEvent) VisibleTo(p auth.Principal) bool {
-	return p.IsAdmin() && p.Component == "" && p.Agent == ""
+// VisibleTo: workspace admins' own sockets, and the admin console's frame
+// an admin drives (the frame stands in for its person: AdminFrameDriver).
+func (e deletedEvent) VisibleTo(p auth.Principal) bool {
+	if p.IsAdmin() && p.Component == "" && p.Agent == "" {
+		return true
+	}
+	return e.console != nil && e.console(p)
+}
+
+// adminConsoleOf reports whether p is the admin console's frame minted under
+// a workspace admin's own login (never a terminal's or agent's frame, never
+// view-as, never a tile without xbin admin).
+func (b *Broker) adminConsoleOf(p auth.Principal) bool {
+	if p.Component == "" || p.Agent != "" {
+		return false
+	}
+	d, ok := b.AdminFrameDriver(p)
+	return ok && b.IsAdmin(d)
 }
 
 func (b *Broker) publishDeleted(op string, rec *tiledelete.Record) {
-	b.Hub.Publish(events.Event{Type: "deleted-tiles", Data: deletedEvent{Op: op, ID: rec.ID, Tile: rec.Tile}})
+	b.Hub.Publish(events.Event{Type: "deleted-tiles", Data: deletedEvent{Op: op, ID: rec.ID, Tile: rec.Tile, console: b.adminConsoleOf}})
 }
 
 // archiverOf is the archiver bound for tile's backups now (its own @archive

@@ -46,6 +46,7 @@ import { html, nothing } from 'lit';
 import { frontWindow } from './zorder.js';
 import { offloaded, unlisted } from './menus.js';
 import { parseRoute, buildRoute, sameRoute, validTile, cleanAt, sessionId } from './route.js';
+import { deletedWords } from './shell-delete.js'; // a link to a tile that was deleted says so (D351)
 
 // followRoute(shell) → stop: take the page's URL as the place to land on once
 // the layout and the components are in, and every back/forward after.
@@ -108,7 +109,7 @@ function applyRoute(s, r) {
   s._routeTile = '';
   if (r.tile) {
     const c = validTile(r.tile) ? s._components.find((x) => x.path === r.tile) : null;
-    if (!c) msgs.push(`The tile ${r.tile} doesn’t exist, or you don’t have access to it — ask its owner or a workspace admin.`);
+    if (!c) { s._routeMissing = r.tile; msgs.push(deletedWords(s, r.tile) || `The tile ${r.tile} doesn’t exist, or you don’t have access to it — ask its owner or a workspace admin.`); }
     else if (offloaded(c)) msgs.push(`The tile ${r.tile} is offloaded (archived): it opens again once an admin restores it.`);
     else if (unlisted(c)) msgs.push(`The tile ${r.tile} is switched off (${c.state}): it is on no screen until an admin enables it again in the admin console. Its terminals and agent sessions keep working.`);
     else {
@@ -158,7 +159,7 @@ function current(s) {
     s._routeFront = s._front;
     if (s._front?.startsWith('tile:')) s._routeTile = s._front.slice(5);
   }
-  const tile = s._routeTile && s._tiles.some((o) => o.path === s._routeTile) ? s._routeTile : '';
+  const tile = s._routeTile && (s._shownTiles ?? s._tiles).some((o) => o.path === s._routeTile) ? s._routeTile : ''; // (a deleted tile's kept place is no place shown)
   return { screen: s._active || '', tile, at: tile ? cleanAt(s._canvas?.frameFor(tile)?.hash) : '' };
 }
 
