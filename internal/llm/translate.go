@@ -19,7 +19,9 @@ package llm
 // OpenAI's hosted tools (left out of the tool list: web search, file
 // search, the code interpreter …). A "custom" (free-form) tool becomes a
 // function tool with one string argument, input, and its call comes back
-// as a custom_tool_call.
+// as a custom_tool_call. A namespace of tools (Codex's MCP servers) becomes
+// functions of their own, and a call to one comes back as the namespace's
+// (translate_ns.go).
 //
 // Errors need no translation: an upstream's refusal of a chat completion
 // — a context-length error among them — is an OpenAI-shaped error on
@@ -304,6 +306,7 @@ type respItem struct {
 	text   strings.Builder // a message's or the reasoning's text; a call's arguments
 	callID string
 	name   string
+	space  string // a call's namespace ("" none): the tool is the one of that name in it (translate_ns.go)
 	upID   string // a call's id as the upstream gave it ("" when it gave none)
 
 	// a message's content parts, in the order they first appeared: its
@@ -353,13 +356,21 @@ func (it *respItem) object(done bool) map[string]any {
 		if done {
 			input = customInput(it.text.String())
 		}
-		return map[string]any{"id": it.id, "type": "custom_tool_call", "status": status, "call_id": it.callID, "name": it.name, "input": input}
+		return it.inSpace(map[string]any{"id": it.id, "type": "custom_tool_call", "status": status, "call_id": it.callID, "name": it.name, "input": input})
 	}
 	args := ""
 	if done {
 		args = it.text.String()
 	}
-	return map[string]any{"id": it.id, "type": "function_call", "status": status, "call_id": it.callID, "name": it.name, "arguments": args}
+	return it.inSpace(map[string]any{"id": it.id, "type": "function_call", "status": status, "call_id": it.callID, "name": it.name, "arguments": args})
+}
+
+// inSpace is a call item with its namespace, when it has one.
+func (it *respItem) inSpace(item map[string]any) map[string]any {
+	if it.space != "" {
+		item["namespace"] = it.space
+	}
+	return item
 }
 
 // customInput is a free-form tool's input out of the one-argument call the
@@ -664,11 +675,15 @@ func (t *respWriter) delta(d *chatDelta) {
 		}
 		if it == nil {
 			kind, prefix := "function_call", "fc"
-			if t.x.custom[tc.Function.Name] {
+			name, space, custom := tc.Function.Name, "", t.x.custom[tc.Function.Name]
+			if nt, ok := t.x.ns.callee(name); ok { // a function standing for a tool in a namespace: the namespace's call
+				name, space, custom = nt.name, nt.space, nt.custom
+			}
+			if custom {
 				kind, prefix = "custom_tool_call", "ctc"
 			}
 			it = t.add(kind, prefix)
-			it.callID, it.upID, it.name = tc.ID, tc.ID, tc.Function.Name
+			it.callID, it.upID, it.name, it.space = tc.ID, tc.ID, name, space
 			if it.callID == "" {
 				it.callID = "call_" + it.id
 			}

@@ -22,6 +22,7 @@ type xlate struct {
 	stream   bool
 	model    string          // as the caller named it: echoed in the answer
 	custom   map[string]bool // tools that were "custom" (free-form): their calls go back as custom_tool_call
+	ns       *nsNames        // the namespaces' tools, named for chat (translate_ns.go)
 	tools    any             // the request's tools, echoed in the response object
 	parallel bool            // its parallel_tool_calls
 	truncate bool            // it asked for truncation: "auto"
@@ -182,6 +183,7 @@ func responsesToChat(body []byte, asked, upstreamModel, mint string, opt XlateOp
 		x.drop("truncation")
 	}
 
+	x.namespaceTools(in["tools"]) // first: an earlier call into a namespace is named as its tool is now
 	var msgs []chatMsg
 	if isSet("instructions") {
 		var s string
@@ -200,7 +202,6 @@ func responsesToChat(body []byte, asked, upstreamModel, mint string, opt XlateOp
 	if len(msgs) == 0 {
 		return nil, nil, xlateRefuse("the request has no input")
 	}
-	out["messages"] = msgs
 
 	tools, ref := xlateTools(in, x)
 	if ref != nil {
@@ -208,6 +209,13 @@ func responsesToChat(body []byte, asked, upstreamModel, mint string, opt XlateOp
 	}
 	if len(tools.chat) > 0 {
 		out["tools"] = tools.chat
+		if tools.groups != "" { // what the tool groups are for: after the system messages the conversation begins with (Codex's prompt is one)
+			lead := 0
+			for lead < len(msgs) && msgs[lead].Role == "system" {
+				lead++
+			}
+			msgs = slices.Insert(msgs, lead, chatMsg{Role: "system", Content: tools.groups})
+		}
 		if tools.choice != nil {
 			out["tool_choice"] = tools.choice
 		}
@@ -215,6 +223,7 @@ func responsesToChat(body []byte, asked, upstreamModel, mint string, opt XlateOp
 			out["parallel_tool_calls"] = in["parallel_tool_calls"]
 		}
 	}
+	out["messages"] = msgs
 	if isSet("parallel_tool_calls") {
 		_ = json.Unmarshal(in["parallel_tool_calls"], &x.parallel)
 	}
@@ -306,59 +315,81 @@ func responsesToChat(body []byte, asked, upstreamModel, mint string, opt XlateOp
 // chatTools is a request's tools as chat completions takes them.
 type chatTools struct {
 	chat   []any
-	choice any // tool_choice, nil for the upstream's default
+	choice any    // tool_choice, nil for the upstream's default
+	groups string // what the namespaces of the tools offered are for: a system message ("" none)
 }
 
+// toolRef is a tool offered: its name, its namespace ("" none), and the
+// name chat knows it by.
+type toolRef struct{ space, name, chat string }
+
 // xlateTools maps the request's tools and tool_choice. Function tools pass;
-// a custom (free-form) tool becomes a function of one string argument; a
-// hosted tool (web_search, local_shell, mcp, image_generation… — OpenAI's
-// own service) is dropped, and said, when it is merely offered — and the
-// request is refused when the caller requires it.
+// a custom (free-form) tool becomes a function of one string argument; each
+// function and custom tool in a namespace becomes one under the name x.ns
+// gave it (translate_ns.go); a hosted tool (web_search, local_shell, mcp,
+// image_generation… — OpenAI's own service) is dropped, and said, when it
+// is merely offered — and the request is refused when the caller requires
+// it.
 func xlateTools(in map[string]json.RawMessage, x *xlate) (chatTools, *refusal) {
 	var out chatTools
-	var names []string // of out.chat, in step
-	hosted := map[string]bool{}
+	var refs []toolRef           // of out.chat, in step
+	about := map[string]string{} // a namespace's description
 	if rawSet(in["tools"]) {
 		var tools []map[string]json.RawMessage
 		if json.Unmarshal(in["tools"], &tools) != nil {
 			return out, xlateRefuse("tools must be a list")
 		}
 		x.tools = in["tools"]
-		for _, t := range tools {
-			var typ, name, desc string
-			_ = json.Unmarshal(t["type"], &typ)
-			_ = json.Unmarshal(t["name"], &name)
-			_ = json.Unmarshal(t["description"], &desc)
-			fn := map[string]any{"name": name}
-			if desc != "" {
-				fn["description"] = desc
+		add := func(t map[string]json.RawMessage, space string) *refusal {
+			fn, ref, ref2 := chatFunction(t, space, x)
+			if ref2 != nil || fn == nil {
+				return ref2
 			}
-			switch typ {
-			case "function":
-				if rawSet(t["parameters"]) {
-					fn["parameters"] = t["parameters"]
+			out.chat = append(out.chat, fn)
+			refs = append(refs, ref)
+			return nil
+		}
+		for _, t := range tools {
+			var typ string
+			_ = json.Unmarshal(t["type"], &typ)
+			if typ != "namespace" {
+				if r := add(t, ""); r != nil {
+					return out, r
 				}
-				if rawSet(t["strict"]) {
-					fn["strict"] = t["strict"]
-				}
-			case "custom": // free-form text in: one string argument
-				x.custom[name] = true
-				fn["parameters"] = map[string]any{"type": "object", "required": []string{"input"},
-					"properties": map[string]any{"input": map[string]any{"type": "string", "description": "the tool's input, as plain text"}}}
-			default:
-				hosted[typ] = true
-				x.drop("tools." + typ)
 				continue
 			}
+			var name, desc string
+			var inner []map[string]json.RawMessage
+			_ = json.Unmarshal(t["name"], &name)
+			_ = json.Unmarshal(t["description"], &desc)
 			if name == "" {
-				return out, xlateRefuse("a %s tool has no name", typ)
+				return out, xlateRefuse("a namespace tool has no name")
 			}
-			out.chat = append(out.chat, map[string]any{"type": "function", "function": fn})
-			names = append(names, name)
+			if rawSet(t["tools"]) && json.Unmarshal(t["tools"], &inner) != nil {
+				return out, xlateRefuse("the namespace %q: its tools must be a list", name)
+			}
+			if about[name] == "" { // a namespace listed twice: its tools are one group
+				about[name] = desc
+			}
+			for _, it := range inner {
+				if r := add(it, name); r != nil {
+					return out, r
+				}
+			}
 		}
 	}
-	if !rawSet(in["tool_choice"]) {
+	offered := func() (chatTools, *refusal) { // what the groups of the tools offered are for
+		var order []string
+		for _, r := range refs {
+			if r.space != "" && !slices.Contains(order, r.space) {
+				order = append(order, r.space)
+			}
+		}
+		out.groups = groupsNote(order, about)
 		return out, nil
+	}
+	if !rawSet(in["tool_choice"]) {
+		return offered()
 	}
 	var mode string
 	if json.Unmarshal(in["tool_choice"], &mode) == nil {
@@ -368,41 +399,98 @@ func xlateTools(in map[string]json.RawMessage, x *xlate) (chatTools, *refusal) {
 		case len(out.chat) > 0:
 			out.choice = mode
 		}
-		return out, nil
+		return offered()
 	}
+	type named struct{ Type, Name, Namespace string }
 	var tc struct {
-		Type, Name, Mode string
-		Tools            []struct{ Type, Name string }
+		Type, Name, Mode, Namespace string
+		Tools                       []named
 	}
 	if json.Unmarshal(in["tool_choice"], &tc) != nil || tc.Type == "" {
 		return out, xlateRefuse("tool_choice must be a string or an object with a type")
 	}
 	switch tc.Type {
 	case "function", "custom":
-		if !slices.Contains(names, tc.Name) {
+		i := slices.IndexFunc(refs, func(r toolRef) bool { return r.name == tc.Name && r.space == tc.Namespace })
+		switch {
+		case i < 0 && tc.Namespace != "":
+			return out, xlateRefuse("tool_choice names the tool %q of the namespace %q, which is not among the request's tools", tc.Name, tc.Namespace)
+		case i < 0:
 			return out, xlateRefuse("tool_choice names the tool %q, which is not among the request's tools", tc.Name)
 		}
-		out.choice = map[string]any{"type": "function", "function": map[string]any{"name": tc.Name}}
+		out.choice = map[string]any{"type": "function", "function": map[string]any{"name": refs[i].chat}}
 	case "allowed_tools": // a subset of the tools: only those are offered
 		var keep []any
-		for i, n := range names {
-			if slices.ContainsFunc(tc.Tools, func(a struct{ Type, Name string }) bool {
-				return (a.Type == "function" || a.Type == "custom") && a.Name == n
+		var kept []toolRef
+		for i, r := range refs {
+			if slices.ContainsFunc(tc.Tools, func(a named) bool {
+				return (a.Type == "function" || a.Type == "custom") && a.Name == r.name && a.Namespace == r.space
 			}) {
 				keep = append(keep, out.chat[i])
+				kept = append(kept, r)
 			}
 		}
 		if len(keep) == 0 && tc.Mode == "required" {
 			return out, xlateRefuse("tool_choice requires one of its allowed_tools, and none of them can be called here (hosted tools are OpenAI's own service)")
 		}
-		out.chat = keep
+		out.chat, refs = keep, kept
 		if tc.Mode != "" && len(keep) > 0 {
 			out.choice = tc.Mode
 		}
 	default:
 		return out, xlateRefuse("tool_choice requires the hosted tool %q, which is OpenAI's own service", tc.Type)
 	}
-	return out, nil
+	return offered()
+}
+
+// chatFunction is one function or custom tool of the request — of the
+// namespace space, or of none ("") — as a chat function tool; nil, and
+// said (dropped), for a tool of any other type.
+func chatFunction(t map[string]json.RawMessage, space string, x *xlate) (any, toolRef, *refusal) {
+	var typ, name, desc string
+	_ = json.Unmarshal(t["type"], &typ)
+	_ = json.Unmarshal(t["name"], &name)
+	_ = json.Unmarshal(t["description"], &desc)
+	ref := toolRef{space: space, name: name, chat: name}
+	switch typ {
+	case "function", "custom":
+	default: // a hosted tool; in a namespace, any other (a namespace in a namespace: no call could name its tools)
+		if space != "" {
+			x.drop("tools.namespace." + typ)
+		} else {
+			x.drop("tools." + typ)
+		}
+		return nil, ref, nil
+	}
+	if name == "" {
+		if space != "" {
+			return nil, ref, xlateRefuse("a %s tool in the namespace %q has no name", typ, space)
+		}
+		return nil, ref, xlateRefuse("a %s tool has no name", typ)
+	}
+	if space != "" {
+		ref.chat = x.toolName(space, name, typ == "custom")
+		desc = strings.TrimSpace(groupMark(space) + " " + desc)
+	}
+	fn := map[string]any{"name": ref.chat}
+	if desc != "" {
+		fn["description"] = desc
+	}
+	if typ == "function" {
+		if rawSet(t["parameters"]) {
+			fn["parameters"] = t["parameters"]
+		}
+		if rawSet(t["strict"]) {
+			fn["strict"] = t["strict"]
+		}
+	} else { // free-form text in: one string argument
+		if space == "" {
+			x.custom[name] = true
+		}
+		fn["parameters"] = map[string]any{"type": "object", "required": []string{"input"},
+			"properties": map[string]any{"input": map[string]any{"type": "string", "description": "the tool's input, as plain text"}}}
+	}
+	return map[string]any{"type": "function", "function": fn}, ref, nil
 }
 
 // xlateInput turns Responses input — a string, or a list of items — into
@@ -498,11 +586,11 @@ func xlateInput(raw json.RawMessage, x *xlate, replay bool) ([]chatMsg, *refusal
 				orphan()
 				out = append(out, chatMsg{Role: role, Content: content})
 			}
-		case "function_call":
-			call(str1(it, "call_id"), str1(it, "name"), str1(it, "arguments"))
+		case "function_call": // a call into a namespace by the name its tool has here (translate_ns.go)
+			call(str1(it, "call_id"), x.toolName(str1(it, "namespace"), str1(it, "name"), false), str1(it, "arguments"))
 		case "custom_tool_call":
 			args, _ := json.Marshal(map[string]string{"input": str1(it, "input")})
-			call(str1(it, "call_id"), str1(it, "name"), string(args))
+			call(str1(it, "call_id"), x.toolName(str1(it, "namespace"), str1(it, "name"), true), string(args))
 		case "function_call_output", "custom_tool_call_output":
 			flush()
 			orphan()
