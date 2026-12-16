@@ -51,6 +51,7 @@ const TILES = [
   { path: 'apps/scm-github', span: 4, rows: 3, template: 'scm-github' },
   { path: 'apps/bridge', span: 2, rows: 3, seeded: true }, // the seed's copy of agent-messaging-bridge (the channels pass's)
   { path: 'apps/starter', span: 2, rows: 3, template: 'starter' },
+  { path: 'tiles/admin', span: 4, rows: 3, seeded: true }, // the workspace's admin console (the scaffold, served from source)
 ];
 
 const api = (ctx, method, p, data) => ctx.request.fetch(`${URL}${p}`, { method, ...(data !== undefined ? { data } : {}) });
@@ -201,8 +202,19 @@ async function mobileCards(browser) {
     const c = cards.find((x) => x.path === t.path);
     check(c?.live && c.state === 'widget', `${t.path}: its own card draws (${c ? `${c.state}, ${c.span} × ${c.rows}` : 'not on the screen'})`);
   }
+  // each card done loading: its own look (data), or the app's empty or error look — never the loading one
+  const settled = await until(async () => {
+    for (const c of cards) {
+      const f = frameOf(page, c.path);
+      if (f && await f.evaluate(() => window.xbnPreview?.widgetView?.cardState?.state === 'loading').catch(() => true)) return false;
+    }
+    return true;
+  }, 60000, 500);
+  check(!!settled, 'every card is done loading (none left in the app\'s loading look)');
   for (const c of cards) {
     const f = frameOf(page, c.path);
+    // a card in the app's empty or error look is drawn by the app, not by its tree: nothing of the tile's to measure
+    if (f && await f.evaluate(() => !!window.xbnPreview?.widgetView?.cardState?.state).catch(() => false)) continue;
     // what the card drew against its box (bx lint --native's measure, cmd/bx/native-probe.mjs): the extent
     // of the widget view's children, or what spills past the clipped box
     const fit = f ? await f.evaluate(() => {
@@ -220,9 +232,8 @@ async function mobileCards(browser) {
   }
 
   // ---- 2. the agent's card: the person's own, refreshed by its tile-changed ----
-  const agentNow = await widgetJSON(page, 'apps/agent');
-  check(/Which branch should I tag/.test(agentNow), 'the agent\'s card shows the question that waits for the person');
-  check(/"label":"Running","value":"1"/.test(agentNow), 'and one conversation running');
+  check(await frameWait(page, 'apps/agent', /Which branch should I tag/), 'the agent\'s card shows the question that waits for the person');
+  check(await frameWait(page, 'apps/agent', /"label":"Running","value":"1"/), 'and one conversation running');
   await review(page, 'mobile-cards-phone');
   const answered = await api(P.ctx, 'POST', `/api/apps/agent/runs/${conv.question}/message`, { text: 'main' });
   check(answered.ok(), `the question answered (${answered.status()})`);
