@@ -351,7 +351,7 @@ func (t *tileTranslator) toolResult(m *Message, replay bool) {
 		content = append(content, map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": text}})
 	}
 	u := map[string]any{"sessionUpdate": acp.UpToolCallUpdate, "toolCallId": id, "status": status, "content": content}
-	if st.name == "bash" {
+	if st.name == "bash" || st.name == "bash_output" || st.name == "bash_kill" { // a command's output, as a terminal's
 		meta := map[string]any{"terminal_output": map[string]any{"data": m.Content}}
 		if code, ok := tileExitCode(m.Content); ok {
 			meta["terminal_exit"] = map[string]any{"exit_code": code}

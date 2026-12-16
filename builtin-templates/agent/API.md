@@ -4893,8 +4893,8 @@ approval), `_meta.terminal_output_delta` for a command's output as it comes,
 and `status: "completed" | "failed"` with `content` — for a write or an edit
 a `diff` block `{path, oldText, newText}` (the whole file before and after
 where it could be read, else the edit's own texts; kept with the session for
-a replay) — and the result as text; a command's result also as
-`_meta.terminal_output` and `_meta.terminal_exit.exit_code`. `plan`
+a replay) — and the result as text; the result of `bash`, `bash_output` and `bash_kill`
+also as `_meta.terminal_output` and `_meta.terminal_exit.exit_code`. `plan`
 `{entries: [{content, priority: "medium", status}]}` from the todo tool (an
 item in progress shows its `activeForm`). `usage_update` `{used, size}`
 after each model call (`size` 0 while the window isn't known).
