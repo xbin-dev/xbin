@@ -107,11 +107,10 @@ func (st *State) jobTileWhyNot(tile string) string {
 }
 
 // xbinWhyNot is why xbin Agent can't serve p on tile now ("" it can): the
-// tile's orgs' coding-agent rules, then — where this xbind's catalog has
-// the provider stream's entry (D342) — whether the workspace's LLM
-// connector can serve the person there (term.Manager's
-// ConnectorOnlyWhyNot, asked through an interface so this file builds
-// before that stream is merged).
+// tile's orgs' coding-agent rules, then whether it can run for the person
+// there at all (term.Manager.ConnectorOnlyWhyNot: no model connected, the
+// connector switched off for coding agents, no model the person may use,
+// its program missing) — one sentence, the skip's reason.
 func (st *State) xbinWhyNot(p auth.Principal, tile string) string {
 	prov, ok := agent.Lookup(agentjobs.Provider)
 	if !ok {
@@ -120,10 +119,5 @@ func (st *State) xbinWhyNot(p auth.Principal, tile string) string {
 	if err := st.Term.HarnessAllowed(p, tile, prov.ID); err != nil {
 		return err.Error()
 	}
-	if c, ok := any(st.Term).(interface {
-		ConnectorOnlyWhyNot(userID, tile string, prov agent.Provider) string
-	}); ok {
-		return c.ConnectorOnlyWhyNot(p.UserID, tile, prov)
-	}
-	return ""
+	return st.Term.ConnectorOnlyWhyNot(p.UserID, tile, prov)
 }

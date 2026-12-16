@@ -41,15 +41,18 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/xbin-dev/xbin/sdk/acp"
 )
 
-// Provider is the coding agent a run starts: xbin Agent (D342). Its entry in
-// the provider catalog is the provider stream's; a run asks for it by id.
-const Provider = "xbin"
+// Provider is the coding agent a run starts: xbin Agent (D342).
+const Provider = acp.XbinAgentID
 
 // HandsOff is the mode a run's session starts in: xbin Agent's "work
-// without asking" (its AutoMode). Nobody is there to approve a step, and
-// the sandbox bounds what it reaches (D312).
+// without asking" (its AutoMode; what it opens in in a sandbox by the
+// catalog, InSandbox) — named outright, so a run never asks, sandbox or
+// not. Nobody is there to approve a step, and the sandbox bounds what it
+// reaches (D312).
 const HandsOff = "auto"
 
 // A job's states.
