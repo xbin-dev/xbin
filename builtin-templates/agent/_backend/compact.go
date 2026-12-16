@@ -86,7 +86,7 @@ func (e *Engine) tokenBudget(ctx context.Context, cfg Config) (int, string) {
 // compacted a 1 M-token model's conversation at 32 000 tokens (D329, round
 // three).
 func (e *Engine) budget(ctx context.Context, cfg Config, overhead int) budgetFacts {
-	gateway := e.ag != nil && !e.ag.noGateway
+	gateway := e.ag != nil && (!e.ag.noGateway || tileMode()) // a tile's coding agent reads its connector's list (tile_llm.go)
 	var model string
 	var win windowFact
 	if gateway {
@@ -103,6 +103,8 @@ func (e *Engine) budget(ctx context.Context, cfg Config, overhead int) budgetFac
 	switch {
 	case !gateway:
 		win = windowFact{From: windowAssumed}
+	case !win.known() && tileMode(): // never "no compaction" for a tile's coding agent (tile_llm.go)
+		return tileUnknownBudget(model, overhead, win)
 	case !win.known():
 		if set > 0 {
 			return budgetFacts{From: wsBudgetFrom(set, win, model), Window: win}

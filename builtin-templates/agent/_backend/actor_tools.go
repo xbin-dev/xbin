@@ -114,6 +114,10 @@ func (e *Engine) execTools(ctx context.Context, ts *turnState, calls []toolCall,
 			return true
 		}
 	}
+	if !approved && e.tileParks(ts, calls) { // a tile agent's "Ask before changes" (tile_perm.go)
+		e.parkApproval(ts, calls, "")
+		return true
+	}
 	if cfg.Approve && !approved {
 		for _, tc := range calls {
 			if sideEffect(tc.Function.Name, cfg) {
@@ -227,6 +231,12 @@ func (e *Engine) runToolBatch(ctx context.Context, ts *turnState, calls []toolCa
 func (e *Engine) runOneTool(ctx context.Context, ts *turnState, tc toolCall) string {
 	cfg := ts.cfg
 	args, _ := callArgs(tc, ts.own)
+	if tileMode() { // a malformed call is an error the model corrects (tile_tools.go)
+		var bad string
+		if args, bad = tileCallArgs(ts, tc); bad != "" {
+			return capToolResult("error: " + bad)
+		}
+	}
 	tctx := ctx
 	timeout := e.ag.toolTimeoutFor(ctx, ts.run, cfg, tc.Function.Name, args) // cfg.ToolTimeout; longer for a stdio MCP call asked to wait (mcp_session.go)
 	if timeout > 0 {

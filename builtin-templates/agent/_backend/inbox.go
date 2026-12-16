@@ -55,6 +55,10 @@ type inboxBody struct {
 	// Park is the park a verdict answers (pendingState.Park): applied to
 	// that park only, and dropped once it is gone.
 	Park string `json:"park,omitempty"`
+	// Reject, on an approve row: the parked calls the person rejected one
+	// by one — answered with a refusal while the rest run (a tile agent's
+	// "Ask before changes", tile_perm.go).
+	Reject []string `json:"reject,omitempty"`
 	// Grant is how a grant was allowed (grants.go): "once" | "hour".
 	Grant  string `json:"grant,omitempty"`
 	Reason string `json:"reason,omitempty"`

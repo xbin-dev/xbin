@@ -244,6 +244,7 @@ func toolSpecs(cfg Config, depth int, mcp []toolSpec) []toolSpec {
 		specs = append(specs, subagentToolSpecs(cfg, depth)...)
 	}
 	specs = append(specs, mcp...)
+	specs = tileToolSpecs(depth, specs) // a tile agent's ask_user and todo (tile_tools.go)
 	if len(cfg.Deny) == 0 {
 		return specs
 	}
@@ -525,6 +526,9 @@ func (ag *Agent) runTool(ctx context.Context, run *Run, cfg Config, name string,
 	}
 	if strings.HasPrefix(name, "mcp:") {
 		return ag.mcpCall(ctx, run, cfg, name, args)
+	}
+	if isTileTool(name) {
+		return ag.runTileTool(ctx, name, args) // tile_tools.go
 	}
 	return "", fmt.Errorf("unknown tool %q", name)
 }

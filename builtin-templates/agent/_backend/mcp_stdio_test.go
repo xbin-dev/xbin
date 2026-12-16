@@ -162,7 +162,7 @@ func procGone(pid int) bool {
 		return errors.Is(err, os.ErrNotExist)
 	}
 	i := bytes.LastIndexByte(b, ')')
-	return i > 0 && i+2 < len(b) && b[i+2] == 'Z'
+	return i > 0 && i+2 < len(b) && (b[i+2] == 'Z' || b[i+2] == 'X') // a zombie, or dead and about to be gone
 }
 
 // noticed waits until the transport has seen its process end.
@@ -185,13 +185,16 @@ func (s *stdioServer) noticed(t *testing.T) {
 
 func waitGone(t *testing.T, what string, pid int) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !procGone(pid) && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
+	// one observation decides: procGone is not monotonic while a process
+	// exits (its task list unreadable for a moment, its leader not yet a
+	// zombie), and asking twice once failed a full run in 80 ms — the loop
+	// saw it gone, the check after it saw it running
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if procGone(pid) {
+			return
+		}
 	}
-	if !procGone(pid) {
-		t.Fatalf("%s (pid %d) still runs", what, pid)
-	}
+	t.Fatalf("%s (pid %d) still runs", what, pid)
 }
 
 // --- the tests --------------------------------------------------------------------------------------
@@ -469,8 +472,11 @@ func TestMCPStdioOversizedOutput(t *testing.T) {
 	if len(out) != 100<<10 {
 		t.Fatalf("an answer under the limit: %d bytes", len(out))
 	}
-	if c := capToolResult(out); len(c) > maxToolResult+256 || !strings.Contains(c, "bytes elided") {
-		t.Fatalf("not capped as a tool result: %d bytes", len(c))
+	// capped once, as every tool result in tile mode: at 50 KiB, the whole
+	// kept in a file the result names (toolenv_size.go) — mcp_content.go
+	// cuts nothing first (mcpInlineCaps)
+	if c := capToolResult(out); len(c) > tileResultBytes+2<<10 || len(c) >= len(out) || !strings.Contains(c, "read it with read") {
+		t.Fatalf("not capped as a tool result: %d bytes: %.300s", len(c), c[max(0, len(c)-300):])
 	}
 }
 

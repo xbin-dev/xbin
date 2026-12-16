@@ -370,6 +370,9 @@ func currentClasses() *classState {
 	if wsMode() { // a workspace agent: its one fixed class, nothing stored (ws_mode.go)
 		return wsClasses
 	}
+	if tileMode() { // a tile's coding agent: likewise (tile_prompt.go)
+		return tileClassState()
+	}
 	if confIn() != nil {
 		refreshConfClasses() // a person's partition follows conf (conf.go)
 	}
@@ -393,7 +396,12 @@ func loadClasses(d *DB) *classState {
 // classOf is a conversation's class. Never fails: cfg.Class names a stored
 // class; unknown or "" resolves from cfg.Toolset to a built-in. Held to the
 // lane the conversation started in (clampTo).
-func classOf(cfg Config) agentClass { return currentClasses().classOf(cfg) }
+func classOf(cfg Config) agentClass {
+	if tileMode() { // a tile's coding agent: every conversation is in its one class (tile_prompt.go)
+		return tileClassState().list[0]
+	}
+	return currentClasses().classOf(cfg)
+}
 
 // classOf is cfg's class in this set (the package classOf: the set in
 // force). The lane it is held to is cfg.Toolset; a config from before

@@ -17,7 +17,7 @@ import (
 // builtin-templates/agent/_backend/tile_mode.go) and not the stub that
 // exits 3. TestXbinAgentRealBinary skips while it is false: turn it on
 // with the merge that makes tile mode real (D342).
-const xbinTileModeBuilt = false
+const xbinTileModeBuilt = true
 
 // covers D342 — xbin Agent end to end on the real program: an xbind as a
 // release runs (this tree's binary with the release's sealed builds beside
@@ -108,14 +108,20 @@ func TestXbinAgentRealBinary(t *testing.T) {
 	}
 	var again struct{ ID, Provider string }
 	d.Must(t, "POST", "/api/xbin/term/sessions", map[string]any{"cwd": tile, "kind": "agent", "resume": hist[0].ID}, 200, alice).Decode(t, &again)
+	// session/load streamed the earlier turn back: its prompt and its answer
+	// are in the resumed session's log (the hub says `replayed` once; the
+	// log keeps the entries: internal/term/agentpage.go)
 	since = 0
-	xbindtest.Eventually(t, 2*time.Minute, "the resumed session", func() (bool, string) {
+	var replayed strings.Builder
+	xbindtest.Eventually(t, 2*time.Minute, "the resumed session's replay", func() (bool, string) {
 		for _, e := range read(again.ID) {
-			if e.Type == "replayed" {
-				return true, ""
+			if e.Type == "message.delta" {
+				s, _ := e.Data["text"].(string)
+				replayed.WriteString(fmt.Sprintf("[%v] %s\n", e.Data["role"], s))
 			}
 		}
-		return false, status(again.ID)
+		r := replayed.String()
+		return strings.Contains(r, "[user] hello") && strings.Contains(r, "Hello from the fake model") && status(again.ID) == "idle", r
 	})
 	b, _ := json.Marshal(again)
 	if again.Provider != "xbin" {

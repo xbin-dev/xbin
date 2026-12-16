@@ -46,6 +46,9 @@ var llmClient = xbin.Client
 // (docs/overview/11-interfaces.md; rebinding restarts the backend). Nothing
 // bound ⇒ the legacy gateway, which works where the old grant still stands.
 func llmProviders() []llmProvider {
+	if tileMode() { // a tile's coding agent: the workspace's LLM connector alone (tile_llm.go)
+		return tileProviders()
+	}
 	var eps []struct {
 		Provider string `json:"provider"`
 		Instance string `json:"instance"`
@@ -432,6 +435,9 @@ func dropCatalog() {
 // listModels is one provider's GET /v1/models, and — the LLM connector's —
 // the upstreams whose own lists it couldn't read yet (upstreams_not_read).
 func listModels(ctx context.Context, p llmProvider) ([]catalogModel, []string, error) {
+	if ms, ok := tileEnvModels(); ok { // a tile's coding agent: the list xbind gave, with no request (tile_llm.go)
+		return ms, nil, nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, modelLookupTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.URL+llm.PathModels, nil)
