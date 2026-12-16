@@ -484,6 +484,33 @@ essential tiles are never deleted. `POST /restore` (a backup's) of a
 deleted tile's path is refused while its record exists and no tile stands
 there: what is held is newer than any backup.
 
+**Where people do it.** In the shell, a tile's menu, **Admin ▸ Delete…**
+(its managers; never offered for the chrome and the essential tiles): a
+dialog that reads the preview first and shows, before anything can be
+typed, why this tile can't be deleted (a system component, a tile holding
+others, an offloaded one, an act under way) or what deleting it does —
+what stops, every binding and grant unbound in both directions by name,
+what is held and until which date, people's data in it (each person
+downloads their own), what is never held. Then the tile's path, typed; the
+red Delete button is never the focused one and never answers Enter. A
+workspace admin may tick *Wipe now instead of in 7 days*, which asks for
+the path a second time below what that destroys. After it the card leaves
+every screen (its place kept, so a restore brings it back where it was)
+and a notice with **Undo** stands for as long as the record does: Undo
+restores the tile and re-applies every binding and grant the delete
+unbound, as the person, saying what couldn't be. The admin console's
+**runtime → deleted tiles** lists every record — tile, who deleted it and
+when, the wipe's date and countdown, its state — with **Restore** (then
+the bindings and grants, ticked, re-applied in one click), **Download…**
+(the recovery archive: an optional password with *Generate*, shown once),
+**Postpone…** and **Wipe now…**; `#deleted=<id>` opens one record. A
+person whose partition a deleted tile holds downloads their own data from
+Your partitions until the wipe. From a terminal: `bx tile delete |
+deleted | restore | wipe | postpone | archive`. **Disable** stays the
+lighter act: the tile leaves the listing, its terminals and agent sessions
+keep working, and it is enabled again from the admin console's components
+list (its *switched off* filter finds it).
+
 ## Scheduled backups (LC-5)
 
 Schedules are **owner jobs on the existing cron engine**, persisted in
@@ -596,7 +623,7 @@ thing to read (or have an agent read) after upgrading the daemon.
 | action | API | CLI |
 |---|---|---|
 | set state | `POST /api/xbin/lifecycle {component, state}` | `bx enable\|disable <c>`, `bx offload <c> [--full]` |
-| delete, restore | `GET /api/xbin/tiles/delete-preview?tile=`, `POST /tiles/delete {tile, confirm}`, `GET /tiles/deleted`, `POST /tiles/deleted/{id}/restore` | — (a later release) |
+| delete, restore | `GET /api/xbin/tiles/delete-preview?tile=`, `POST /tiles/delete {tile, confirm}`, `GET /tiles/deleted`, `POST /tiles/deleted/{id}/restore` | `bx tile delete <c> [--wipe-now]`, `bx tile deleted`, `bx tile restore <id\|c>`, `bx tile wipe\|postpone\|archive <id>` |
 | back up now | `POST /api/xbin/backup {component}` | `bx backup <c>` |
 | list versions | `GET /api/xbin/backups?component=` | `bx backups <c>` |
 | restore | `POST /api/xbin/restore {component, version?, file?}` | `bx restore <c> [--version v] [--file path]` |

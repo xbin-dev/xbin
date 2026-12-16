@@ -786,8 +786,20 @@ one's archives (archives made before sealing carry no key, and are listed
 as before).
 
 The admin-only event `deleted-tiles` `{op: deleted | restored, id, tile}`
-reaches workspace admins' own sockets; the tile's frames get the bare
+reaches workspace admins' own sockets and the admin console's frame an
+admin drives (its Deleted tiles tab follows it; never a non-admin's
+console, a terminal's frame or view-as); the tile's frames get the bare
 `reload`, and `grants` and `users` follow the unbinding.
+
+Where people do it (the surfaces, D351): the shell's tile menu, **Admin ▸
+Delete…** (its managers; the plan from the preview before anything is
+typed, the path typed, and for a workspace admin *Wipe now instead of in 7
+days* with the path typed again), then a notice with **Undo** — a restore
+that re-applies every offered binding and grant as the person — for as
+long as the record stands; the admin console's **runtime → deleted
+tiles** (`#deleted=<id>` opens a record: the link of xbind's inbox rows
+about it); `bx tile delete | deleted | restore | wipe | postpone |
+archive` ([bx.md](/docs/bx.md) §Deleting a tile).
 
 ## Tile reports
 
