@@ -149,6 +149,7 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
  *   blocks: ChatBlock[]|null,   // its transcript; null: not loaded (the view asks ChatCtx.loadAgent once opened)
  *   tail?: ChatBlock[],         // what it waits on a person for (a perm, an ask), drawn on its card
  *   provider?: string,          // a coding agent's name, when one drives it
+ *   peek?: string,              // a line of its answer for its folded card ('' none)
  * }} AgentBlock
  */
 

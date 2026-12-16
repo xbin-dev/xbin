@@ -48,10 +48,12 @@ export class BxHarnessPrefs extends LitElement {
   };
 
   static styles = [unsafeCSS(settingsCssText), unsafeCSS(liveCssText), unsafeCSS(harnessCssText), css`
-    .bxs-table.sub.dim tbody { opacity: 0.6; }
-    .bxs-table.sub .seg { display: inline-flex; gap: 12px; flex-wrap: wrap; }
-    .bxs-table.sub .seg label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-    .bxs-table.sub .sub-note { display: block; font-weight: 400; color: var(--bx-muted, #A3A6B6); }
+    .bxs-table.subs.dim tbody { opacity: 0.6; }
+    .bxs-table.subs > tbody > tr > th { border-bottom: 0; border-top: 1px solid var(--bx-border, #33353F); padding: 6px 16px 6px 0; white-space: normal; }
+    .bxs-table.subs > tbody > tr:first-child > th { border-top: 0; }
+    .bxs-table.subs .seg { display: inline-flex; gap: 12px; flex-wrap: wrap; }
+    .bxs-table.subs .seg label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .bxs-table.subs .sub-note { display: block; font-weight: 400; color: var(--bx-muted, #A3A6B6); }
   `];
 
   constructor() {
@@ -264,7 +266,7 @@ export class BxHarnessPrefs extends LitElement {
         <div class="bxs-ctl"><label class="bxs-switch"><input type="checkbox" role="switch" data-sub-on aria-labelledby="hp-sub" .checked=${sp.on && !off} ?disabled=${ro || off}
           @change=${(e) => put('sub:on', { on: e.target.checked })}><span class="bxs-track"></span></label></div></div>
       ${msg ? html`<div class="why ${msg.tone}" role="status"><bx-icon name=${ICON[msg.tone] || 'info'}></bx-icon><span>${msg.text}</span></div>` : nothing}
-      ${list.length ? html`<table class="bxs-table sub ${sp.on && !off ? '' : 'dim'}" aria-label="What sub-agents run on">
+      ${list.length ? html`<table class="bxs-table subs ${sp.on && !off ? '' : 'dim'}" aria-label="What sub-agents run on">
         <thead><tr><th>Coding agent</th><th>Runs on</th><th class="c-dflt">Default</th></tr></thead>
         <tbody>${list.map((r) => html`<tr data-sub=${r.id}>
             <th scope="row">${r.name}${r.note ? html`<span class="sub-note" data-sub-note>${r.note}</span>` : nothing}</th>

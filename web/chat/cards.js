@@ -383,7 +383,7 @@ export function agentView(b, ctx, depth = 0, child = () => nothing) {
   // (what waits for its person wears the needs-you mark, D313)
   return html`<details class="bxc-tool bxc-sub bxc-agent ${b.state === 'running' ? WORKING : b.state === 'approval' ? 'bx-needs-you' : ''}" data-state=${b.state || ''} data-ref=${b.ref ?? nothing} ?open=${open} @toggle=${(e) => toggled(e, b, ctx, 'body', dflt)}>
     <summary title=${b.task || ''}><bx-icon class="bxc-ic" name="agent"></bx-icon>
-      <span class="bxc-title">${b.provider ? html`<span class="bxc-muted">${b.provider}</span> ` : nothing}${b.title || 'A sub-conversation'}</span>
+      <span class="bxc-title">${b.provider ? html`<span class="bxc-muted">${b.provider}</span> ` : nothing}${b.title || 'A sub-conversation'}${b.peek && !open ? html`<span class="bxc-sub" data-peek>${b.peek}</span>` : nothing}</span>
       ${b.ref ? html`<span class="bxc-ref">#${b.ref}</span>` : nothing}
       ${b.state === 'running' ? html`<span class="bxc-spin"></span>` : nothing}
       ${b.state === 'running' && b.phase ? html`<span class="bxc-st">${b.phase}</span>` : b.state === 'approval' && b.phase ? html`<span class="bxc-st bxc-warn">${b.phase}</span>`
