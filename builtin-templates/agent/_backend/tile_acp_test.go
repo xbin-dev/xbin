@@ -24,7 +24,9 @@ func TestTileACPTurn(t *testing.T) {
 	env := tileTestEnv(t, f)
 	cwd := t.TempDir()
 	writeFile(t, filepath.Join(cwd, "AGENTS.md"), "Use tabs in this tile.")
-	h, err := startTile(t, env, cwd, tileStart{})
+	// xbind's door, as it hands it over (a stdio server: taken once the stdio transport is in)
+	door := acp.MCPServer{Name: "xbin", Command: "/opt/xbin/bin/bx", Args: []string{"__agent-mcp", "--sock", "/tmp/xbin-door-s1/mcp.sock"}, Env: []acp.EnvVar{}}
+	h, err := startTile(t, env, cwd, tileStart{mcp: []acp.MCPServer{door}})
 	if err != nil {
 		t.Fatal(err)
 	}

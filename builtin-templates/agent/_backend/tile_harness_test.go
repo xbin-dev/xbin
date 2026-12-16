@@ -317,6 +317,7 @@ type tileStart struct {
 	resume  string
 	mode    string
 	options map[string]string
+	mcp     []acp.MCPServer
 }
 
 // startTile runs a fresh agent process (tileServe over pipes) and opens a
@@ -351,7 +352,7 @@ func startTile(t *testing.T, env tileEnv, cwd string, st tileStart) (*tileHarnes
 		}
 	}()
 	prov := acp.Provider{ID: "xbin", Name: "xbin Agent", Driver: "acp"} // no default mode: the session's own (a resume keeps it)
-	err := h.c.Start(context.Background(), acp.Config{Provider: prov, Mode: st.mode, Options: st.options, ResumeID: st.resume, Cwd: cwd,
+	err := h.c.Start(context.Background(), acp.Config{Provider: prov, Mode: st.mode, Options: st.options, ResumeID: st.resume, Cwd: cwd, MCPServers: st.mcp,
 		Spawn: spawn, Perms: h.perms, Version: "test", Log: func(s string) { h.mu.Lock(); h.logs = append(h.logs, s); h.mu.Unlock() }})
 	t.Cleanup(func() { h.close() })
 	return h, err
