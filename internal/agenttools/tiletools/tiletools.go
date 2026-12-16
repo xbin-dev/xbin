@@ -1,12 +1,12 @@
 // Package tiletools is the door's tools for a tile's runtime and its
-// deployments (D343): tile_status, tile_logs, tile_deploy and
+// deployments (D343): tile_status, tile_build, tile_logs, tile_deploy and
 // tile_deployment, which every agent session is given through xbind's one
 // MCP server (internal/agenttools).
 //
 // A tool is judged exactly as the same `bx` command run in that session:
 // each request it makes is one of xbind's own API routes — the ones behind
-// `bx status`, `bx logs`, `bx deploy`, `bx promote`, `bx rollback` and `bx
-// deployment` — served in-process as the session's principal (what its
+// `bx status`, `bx build`, `bx logs`, `bx deploy`, `bx promote`, `bx
+// rollback` and `bx deployment` — served in-process as the session's principal (what its
 // terminal token authenticates as at that moment, agenttools.Session.Who)
 // through every gate the API has (server.ServeAPIAs). No rule is copied
 // here: what the plane refuses, the tool refuses, in the plane's words.
@@ -20,8 +20,10 @@
 // operation in progress (flight.go).
 //
 // A session without the tile API (a code-only session) has no principal:
-// it is offered tile_status alone, in a reduced form whose facts boot
-// answers for its own tile (Deps.Bare).
+// it is offered tile_status, in a reduced form whose facts boot answers for
+// its own tile (Deps.Bare), and tile_build, which boot runs for its own
+// tile (Deps.BareBuild): a build is what its saves do at its turn's end
+// anyway (D344). Nothing else of these tools.
 package tiletools
 
 import (
@@ -38,6 +40,8 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/agenttools"
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/runner"
+	"github.com/xbin-dev/xbin/internal/turnhold"
 )
 
 // Deps is what the tools need of xbind.
@@ -51,6 +55,11 @@ type Deps struct {
 	// a code-only session's tile_status says it has no tile API, nothing
 	// more.
 	Bare func(person, tile string) (Bare, error)
+	// BareBuild is a code-only session's tile_build: build now of its own
+	// tile, while its person may still open a terminal there, with the
+	// refusals a build now has for anyone (live reload paused, a target
+	// assigned a branch). nil: a code-only session isn't offered tile_build.
+	BareBuild func(ctx context.Context, person, tile string) (runner.BuildResult, error)
 	// Now is the clock (nil: time.Now).
 	Now func() time.Time
 }
@@ -66,19 +75,18 @@ type Bare struct {
 	State      string // its backend: static | idle | building | healthy | failed | crash-looping
 	Gen        int
 	Error      string // its last error, at most 2 KiB
+	// Hold is the tile's hold while an agent works (D344); nil: none.
+	Hold *turnhold.Status
 }
 
-// Register adds the tools to r. tile_build and the held state of a tile
-// (D344, ta/hold) join them here once that work is merged: see the marked
-// places in this file and in status.go.
+// Register adds the tools to r.
 func Register(r *agenttools.Registry, d Deps) {
 	t := newTools(d)
 	r.MustRegister(t.statusTool())
+	r.MustRegister(t.buildTool())
 	r.MustRegister(t.logsTool())
 	r.MustRegister(t.deployTool())
 	r.MustRegister(t.deploymentTool())
-	// ---- D344's place (ta/hold): r.MustRegister(t.buildTool()) — build and
-	// reload now, offered to code-only sessions too ----
 }
 
 // tools holds what every tool shares: xbind, the clock, and the operations

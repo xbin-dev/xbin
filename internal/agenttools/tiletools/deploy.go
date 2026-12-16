@@ -145,7 +145,7 @@ func (t *tools) deploy(ctx context.Context, s agenttools.Session, args json.RawM
 	key := "deploy|" + s.ID + "|" + a.To
 	op := a
 	op.WaitSeconds = nil
-	return t.fly(ctx, p, key, a.what(), canon(op), "tile_deploy "+a.line(), budget, func(ctx context.Context) prep {
+	return t.fly(ctx, p, key, a.what(), canon(op), "tile_deploy "+a.line(), "", budget, func(ctx context.Context) prep {
 		return t.deployRun(ctx, p, s, a)
 	}), nil
 }

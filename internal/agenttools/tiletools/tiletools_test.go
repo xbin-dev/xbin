@@ -311,13 +311,13 @@ func TestOfferedAndInstructions(t *testing.T) {
 		}
 		return strings.Join(n, ",")
 	}
-	if got := list(s); got != "xbin_docs,tile_status,tile_logs,tile_deploy,tile_deployment" {
+	if got := list(s); got != "xbin_docs,tile_status,tile_build,tile_logs,tile_deploy,tile_deployment" {
 		t.Fatalf("a session with the tile API: %s", got)
 	}
 	codeOnly := s
 	codeOnly.API, codeOnly.Principal = false, nil
 	if got := list(codeOnly); got != "xbin_docs,tile_status" {
-		t.Fatalf("a code-only session: %s", got)
+		t.Fatalf("a code-only session, no build for it: %s", got)
 	}
 	ins := r.Instructions(s)
 	if len(ins) > 2000 || !strings.Contains(ins, "person_asked") || !strings.Contains(ins, "tile_logs") {

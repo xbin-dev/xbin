@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/agenttools"
+	"github.com/xbin-dev/xbin/internal/turnhold"
 )
 
 const statusSchema = `{"type":"object","properties":{` +
@@ -28,8 +29,8 @@ func (t *tools) statusTool() agenttools.Tool {
 			"session's calls reach. Call it before testing or debugging, and when a change seems not to have taken effect. " +
 			"For a backend's output use tile_logs.",
 		Schema: json.RawMessage(statusSchema),
-		Rules: "Where saves go: on a tile without deployments every save rebuilds and reloads what people use. tile_status says where saves " +
-			"go now and what each deployment runs; check it before deciding a fix didn't work. A backend's output is tile_logs.",
+		Rules: "Where saves go: on a tile without deployments, saves reach what people use. tile_status says where saves go now and what " +
+			"each deployment runs; check it before deciding a fix didn't work. A backend's output is tile_logs.",
 		Offered: func(s agenttools.Session) bool { return s.Tile != "" },
 		Handle:  t.status,
 	}
@@ -69,8 +70,9 @@ type statusFacts struct {
 	Partition        string     `json:"partition,omitempty"`
 	Deployments      []depFacts `json:"deployments,omitempty"`
 	TileAPI          bool       `json:"tileAPI"`
-	// ---- D344's place (ta/hold): the held state — held, by how many
-	// sessions, the files changed meanwhile — goes here ----
+	// Hold is the tile's hold while an agent works (D344): held, the files
+	// saved meanwhile, the sessions working, a build now running.
+	Hold *turnhold.Status `json:"hold,omitempty"`
 }
 
 type backendFacts struct {
@@ -145,16 +147,20 @@ func (t *tools) status(ctx context.Context, s agenttools.Session, args json.RawM
 	if dep == "" {
 		dep = firstNonEmpty(ts.Deployment, target)
 	}
-	return t.statusAnswer(s, st, &ts, dep, target), nil
+	var hold *turnhold.Status
+	if h, ok := t.hold(ctx, p, s); ok {
+		hold = &h
+	}
+	return t.statusAnswer(s, st, &ts, dep, target, hold), nil
 }
 
 // statusAnswer words the state for a model: the reported backend first,
 // then where saves go and where this session's calls go, the deployments,
 // what is deploying, and what to do next.
-func (t *tools) statusAnswer(s agenttools.Session, st *depState, ts *tileStatus, dep, target string) agenttools.Result {
+func (t *tools) statusAnswer(s agenttools.Session, st *depState, ts *tileStatus, dep, target string, hold *turnhold.Status) agenttools.Result {
 	p := st.primary()
 	f := statusFacts{Tile: st.Tile, Record: st.Record, Primary: p, ProtectedPrimary: st.ProtectedPrimary, Session: target,
-		TileAPI: true, Partition: ts.Partition}
+		TileAPI: true, Partition: ts.Partition, Hold: hold}
 	var b strings.Builder
 	role := ""
 	if dep == p {
@@ -189,6 +195,11 @@ func (t *tools) statusAnswer(s agenttools.Session, st *depState, ts *tileStatus,
 		fmt.Fprintf(&b, "%s, %s%s: no backend running (it starts on its first request, or after a save).\n", st.Tile, dep, role)
 	}
 	b.WriteString(t.savesLine(st) + "\n")
+	if hold != nil {
+		if l := holdLine(*hold); l != "" {
+			b.WriteString(l + "\n")
+		}
+	}
 	f.Saves = savesFacts{Reach: st.LiveReload, Paused: st.Record && st.LiveReload == ""}
 	if !st.Record {
 		f.Saves.Reach = p
@@ -228,8 +239,6 @@ func (t *tools) statusAnswer(s agenttools.Session, st *depState, ts *tileStatus,
 			fmt.Fprintf(&b, "Waiting behind it on %s: %d more.\n", d.Name, n)
 		}
 	}
-	// ---- D344's place (ta/hold): "Held: …" — a save neither reloads
-	// nor rebuilds while an agent works; the files changed meanwhile ----
 	if next := t.statusNext(st, &f, dep, target); next != "" {
 		b.WriteString("\n" + next)
 	}
@@ -332,6 +341,7 @@ func (t *tools) bareStatus(s agenttools.Session) agenttools.Result {
 	f.Record, f.Primary = bare.Record, bare.Primary
 	f.Saves = savesFacts{Reach: bare.LiveReload, Paused: bare.LiveReload == ""}
 	f.Backend = backendFacts{Deployment: bare.Deployment, State: bare.State, Gen: bare.Gen, Error: bare.Error}
+	f.Hold = bare.Hold
 	var b strings.Builder
 	switch {
 	case !bare.Backend:
@@ -356,8 +366,12 @@ func (t *tools) bareStatus(s agenttools.Session) agenttools.Result {
 	default:
 		fmt.Fprintf(&b, "Saves reach %s only (live reload follows it); %s is the primary.\n", bare.LiveReload, bare.Primary)
 	}
-	// ---- D344's place (ta/hold): the held state, for a code-only session too ----
-	b.WriteString("This session has no tile API: it can't read logs or manage deployments (a session opened with the tile API can).")
+	if bare.Hold != nil {
+		if l := holdLine(*bare.Hold); l != "" {
+			b.WriteString(l + "\n")
+		}
+	}
+	b.WriteString("This session has no tile API: it can't read logs or manage deployments (a session opened with the tile API can); tile_build builds the tile now.")
 	return result(b.String(), f)
 }
 

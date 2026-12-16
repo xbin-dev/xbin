@@ -45,6 +45,7 @@ type flight struct {
 	what  string // "a deploy of the work tree onto dev", for the sentences
 	args  string // the arguments that started it, canonical
 	again string // the call that joins it: "tile_deploy to=dev"
+	busy  string // what its request phase is doing, said while it runs
 	start time.Time
 	stop  context.CancelFunc // cancels the request phase
 	done  chan struct{}      // closed when the request phase has ended
@@ -70,11 +71,12 @@ func done(r agenttools.Result) prep { return prep{res: &r} }
 
 // fly runs the operation run under key, or joins the one in flight there,
 // and answers within budget. args is the call's arguments, canonical; what
-// and again word the operation and the call that joins it.
-func (t *tools) fly(ctx context.Context, p auth.Principal, key, what, args, again string, budget time.Duration,
+// and again word the operation and the call that joins it, busy what its
+// request phase does while it runs ("" for the preparing of a deploy).
+func (t *tools) fly(ctx context.Context, p auth.Principal, key, what, args, again, busy string, budget time.Duration,
 	run func(ctx context.Context) prep) agenttools.Result {
 	deadline := t.now().Add(budget)
-	f, joined := t.flightAt(key, what, args, again, run)
+	f, joined := t.flightAt(key, what, args, again, busy, run)
 	var note string
 	if joined {
 		note = fmt.Sprintf("Joined %s that this session started %s ago; no second one was started.", f.what, words(t.now().Sub(f.start)))
@@ -125,7 +127,7 @@ func (t *tools) fly(ctx context.Context, p auth.Principal, key, what, args, agai
 
 // flightAt is the flight at key: the one in flight (joined), or a new one
 // whose request phase it starts.
-func (t *tools) flightAt(key, what, args, again string, run func(ctx context.Context) prep) (*flight, bool) {
+func (t *tools) flightAt(key, what, args, again, busy string, run func(ctx context.Context) prep) (*flight, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	now := t.now()
@@ -142,7 +144,7 @@ func (t *tools) flightAt(key, what, args, again string, run func(ctx context.Con
 		return f, true
 	}
 	ctx, stop := context.WithTimeout(context.Background(), prepMax)
-	f := &flight{key: key, what: what, args: args, again: again, start: now, stop: stop, done: make(chan struct{})}
+	f := &flight{key: key, what: what, args: args, again: again, busy: busy, start: now, stop: stop, done: make(chan struct{})}
 	t.flights[key] = f
 	go func() {
 		defer close(f.done)
@@ -177,7 +179,8 @@ func (t *tools) stillRunning(f *flight, e *depEntry, note string) agenttools.Res
 	facts := map[string]any{"running": true, "operation": f.what, "seconds": int(t.now().Sub(f.start) / time.Second), "again": f.again}
 	var text string
 	if e == nil {
-		text = fmt.Sprintf("%s%s is still being prepared (%s so far: a checkpoint of the work tree can take a while).", note, upper(f.what), took)
+		busy := firstNonEmpty(f.busy, "is still being prepared (a checkpoint of the work tree can take a while)")
+		text = fmt.Sprintf("%s%s %s; %s so far.", note, upper(f.what), busy, took)
 	} else {
 		phase := e.Result
 		if e.Phase != "" {

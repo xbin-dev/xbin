@@ -193,7 +193,7 @@ func (t *tools) deployment(ctx context.Context, s agenttools.Session, args json.
 	op.WaitSeconds = nil
 	what := map[string]string{"add": "adding the deployment " + a.Name, "remove": "removing " + a.Name, "branch": "setting " + a.Name + "'s branch",
 		"reset": "resetting " + a.Name + "'s data", "run_now": "running " + a.Job + " on " + a.Name}[a.Action]
-	return t.fly(ctx, p, "deployment|"+a.Action+"|"+s.ID+"|"+a.Name, what, canon(op), "tile_deployment "+a.line(), budget,
+	return t.fly(ctx, p, "deployment|"+a.Action+"|"+s.ID+"|"+a.Name, what, canon(op), "tile_deployment "+a.line(), "is still running", budget,
 		func(ctx context.Context) prep { return t.depRun(ctx, p, s, a) }), nil
 }
 
