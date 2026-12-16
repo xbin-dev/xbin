@@ -12,8 +12,11 @@ import XbinRenderer
 /// app's caps and the saved state injected at document start. The runtime
 /// posts JSON strings to the `xbn` handler; TreeStore applies them; the
 /// renderer draws the tree and sends events back with callAsyncJavaScript.
-/// No tree within 5 s, a crash, a bad patch or an unsupported primitive
-/// falls back to the web tile (§7.6).
+/// A slow start never falls back to the web tile by itself (D348): the
+/// tile's screen says "Still loading", why, and offers the web page for
+/// this visit (``NativeTileLifecycle``); a network failure keeps what the
+/// device has, with Retry. A module error, a bad patch, an unsupported
+/// primitive, a second crash, an HTTP refusal fall back (§7.6).
 ///
 /// The caps ask for the tile's widget too (D125): its `target:"widget"`
 /// trees land in `store.widget`, drawn by a phone screen's card through
@@ -31,6 +34,9 @@ final class NativeTileRuntime: NSObject {
     /// The card size the widget is drawn at (the runtime is told).
     private(set) var widgetSize: CardSize
     var lifecycle = NativeTileLifecycle()
+    /// While loading: the code download's progress (packs, D349), for the
+    /// stuck bar's "Downloading code: N of M files".
+    var codeProgress: PackLibrary.Progress?
     var title: String?
     var shareItems: [Any]?
     var tileDialog: TileDialog?
@@ -44,7 +50,7 @@ final class NativeTileRuntime: NSObject {
     @ObservationIgnored private let widgets: WidgetCache
     @ObservationIgnored private var storeObservation: TreeStoreObservation?
     @ObservationIgnored private var widgetObservation: TreeStoreObservation?
-    @ObservationIgnored private var timeout: Task<Void, Never>?
+    @ObservationIgnored private var watch: Task<Void, Never>?
     @ObservationIgnored private var widgetProbe: Task<Void, Never>?
     @ObservationIgnored private var widgetRemounts = 3
     @ObservationIgnored private var limits = SpawnLimits()
@@ -121,19 +127,29 @@ final class NativeTileRuntime: NSObject {
         }
         lifecycle.start(at: Date())
         webView.load(URLRequest(url: url))
-        armTimeout()
+        watchLoading()
     }
 
-    /// Falls back to the web page when the lifecycle's deadline passes —
-    /// re-armed when the document loads, which moves the deadline.
-    private func armTimeout() {
-        timeout?.cancel()
-        guard let deadline = lifecycle.deadline else { return }
-        timeout = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
-            guard let self, !Task.isCancelled else { return }
-            if self.lifecycle.check(at: Date()) { self.fallBack() }
+    /// While loading, follows the code download (the stuck bar's words);
+    /// ends once the tile is live, unreachable or fell back.
+    private func watchLoading() {
+        watch?.cancel()
+        watch = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.lifecycle.isLoading else { break }
+                let p = await self.workspace.packs.progress(of: self.tile.path)
+                if p != self.codeProgress { self.codeProgress = p }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            if let self, self.codeProgress != nil { self.codeProgress = nil }
         }
+    }
+
+    /// Retry after the workspace couldn't be reached (the bar's button,
+    /// the workspace reachable again): a new open.
+    func retry() {
+        guard !stopped, lifecycle.unreachable != nil else { return }
+        reload()
     }
 
     /// Caps and state before any page script (tree.md §1), then the tile ↔
@@ -149,7 +165,7 @@ final class NativeTileRuntime: NSObject {
     func stop() {
         guard !stopped else { return }
         stopped = true
-        timeout?.cancel()
+        watch?.cancel()
         widgetProbe?.cancel()
         hatches.stopAll()
         workspace.schemeHandler.unregister(webView)
@@ -169,6 +185,7 @@ final class NativeTileRuntime: NSObject {
         widgetProbe = nil
         widgetRemounts = 3
         lifecycle = NativeTileLifecycle()
+        codeProgress = nil
         hatches.reloadPages()
         Self.install(RuntimeScript.startScripts(caps: caps, state: store.savedState), in: webView.configuration.userContentController)
         start()
@@ -441,7 +458,7 @@ final class NativeTileRuntime: NSObject {
     }
 
     private func fallBack() {
-        timeout?.cancel()
+        watch?.cancel()
         let banner = lifecycle.fallback?.banner ?? "Showing the web page."
         if case .store(let f)? = lifecycle.fallback { print("xbin native \(tile.path): \(f)") }
         onFallback?(banner)
@@ -478,24 +495,44 @@ extension NativeTileRuntime: WKNavigationDelegate, WKScriptMessageHandler {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         lifecycle.loaded(at: Date())
-        armTimeout()
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
-        fail(.loadFailed(error.localizedDescription))
+        loadFailed(error)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
-        fail(.loadFailed(error.localizedDescription))
+        loadFailed(error)
     }
 
+    /// The runtime document didn't load: a network failure keeps what the
+    /// device has, with Retry (D348) — the web page would fail the same way;
+    /// anything else falls back. A navigation another load replaced
+    /// (a reload, Retry) is no failure.
+    private func loadFailed(_ error: any Error) {
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain, ns.code == NSURLErrorCancelled { return }
+        lifecycle.loadFailed(error.localizedDescription, network: NetworkFailure.isNetwork(error))
+        if lifecycle.isFallback { fallBack() }
+    }
+
+    /// WebKit's process died: restarted once in an open (memory pressure
+    /// takes hidden documents), the web page the second time.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        fail(.crashed)
+        guard !stopped else { return }
+        if lifecycle.crashed() {
+            store.reset()
+            Self.install(RuntimeScript.startScripts(caps: caps, state: store.savedState), in: webView.configuration.userContentController)
+            start()
+        } else {
+            fallBack()
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
         if let h = navigationResponse.response as? HTTPURLResponse, !(200..<300).contains(h.statusCode) {
-            fail(.loadFailed("HTTP \(h.statusCode)"))
+            lifecycle.loadFailed("HTTP \(h.statusCode)", network: false)
+            fallBack()
             return .cancel
         }
         return .allow
@@ -578,8 +615,14 @@ struct NativeTileScreen: View {
                         .environment(\.xbinHostMenu, sizeClass == .compact ? hostMenu : nil)
                         .modifier(AttachPickers(picker: rt.hatches.attach.picker))
                         .overlay(alignment: .bottom) { AttachStatusView(flow: rt.hatches.attach) }
+                } else if let why = rt.lifecycle.unreachable {
+                    // (D348) what the device kept, with Retry — never the web page, which would fail the same way
+                    ProgressView().controlSize(.large).opacity(0)
+                        .overlay(alignment: .bottom) { UnreachableBar(message: why) { rt.retry() } }
                 } else {
-                    ProgressView().controlSize(.large)
+                    NativeLoadingView(workspace: workspace, runtime: rt) {
+                        fallBack("")
+                    }
                 }
             }
         }
@@ -647,6 +690,32 @@ struct NativeTileScreen: View {
         }
         .sheet(isPresented: Binding(get: { runtime?.shareItems != nil }, set: { if !$0 { runtime?.shareItems = nil } })) {
             ShareSheet(items: runtime?.shareItems ?? [])
+        }
+    }
+}
+
+/// A native tile loading (D348): the spinner, and once nothing has shown
+/// for ``NativeTileLifecycle/stuckAfter`` the stuck bar — why, and the web
+/// page for this visit if the person wants it. Nothing opens by itself.
+struct NativeLoadingView: View {
+    let workspace: WorkspaceModel
+    let runtime: NativeTileRuntime
+    /// The web page for this visit (the person's tap).
+    let openWeb: () -> Void
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let lc = runtime.lifecycle
+            ZStack(alignment: .bottom) {
+                ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
+                if lc.isStuck(at: ctx.date, keptShown: false) {
+                    StuckBar(reason: NativeStuckReason.pick(online: NetworkWatch.shared.online, documentLoaded: lc.documentLoaded,
+                                                            waited: lc.waited(at: ctx.date), download: runtime.codeProgress,
+                                                            build: workspace.building[runtime.tile.path]),
+                             openWeb: openWeb)
+                        .transition(.opacity)
+                }
+            }
         }
     }
 }

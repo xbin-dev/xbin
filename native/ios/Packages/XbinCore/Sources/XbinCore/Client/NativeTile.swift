@@ -1,9 +1,11 @@
 import Foundation
 
 // A native tile's life in the app (plans/native.md §7.2, §7.6; native/spec/
-// tree.md): the hidden runtime document loads, a tree must mount within 5 s,
-// and anything fatal falls back to the web tile with a quiet banner. The
-// WebKit side is app code; the decisions are here.
+// tree.md): the hidden runtime document loads and the tile mounts a tree;
+// a slow one is "stuck" (the person may open the web page, D348), a
+// network failure keeps what the device has with Retry, and only a hard
+// failure falls back to the web tile with a quiet banner. The WebKit side
+// is app code; the decisions are here.
 
 /// A native view drawn inside the app's own navigation stack (D189): what
 /// its screen's appear and disappear mean.
@@ -18,25 +20,33 @@ public enum NativeHostedStack {
     }
 }
 
-/// Loading → live, or → the web tile.
+/// Loading → live; → unreachable (a network failure: what the device
+/// kept, with Retry); → the web tile only for a hard failure (D348).
+///
+/// **Slowness never opens the web page by itself.** A tile with nothing to
+/// show after ``stuckAfter`` (``stuckAfterWithKept`` while a kept copy is
+/// shown) is *stuck*: the panel says "Still loading", why when it knows
+/// (``NativeStuckReason``), and offers the web page for this visit — the
+/// person decides. What still opens the web page with its banner: a module
+/// that fails to load, a tree that needs what this app lacks, a bad patch,
+/// the runtime crashing again after a restart, the runtime document refused
+/// (an HTTP error), native views switched off.
 public struct NativeTileLifecycle: Sendable, Equatable {
-    /// No tree within this long after the runtime document has loaded: the
-    /// tile's own start-up, which is what the fallback judges.
-    public static let mountTimeout: TimeInterval = 5
-    /// The runtime document itself (the WebContent process, the request)
-    /// gets this long to load; a failed load reports at once (loadFailed).
-    /// Counting the load in mountTimeout made a busy device — a full UI test
-    /// run — fall back to the web page with nothing wrong with the tile.
-    public static let loadTimeout: TimeInterval = 30
+    /// Nothing to show this long after the open: stuck.
+    public static let stuckAfter: TimeInterval = 6
+    /// …this long while a kept copy is shown (it shows something).
+    public static let stuckAfterWithKept: TimeInterval = 12
+    /// The runtime's WebKit process may die this many times in one open
+    /// before the web page opens: the first is restarted.
+    public static let crashLimit = 2
 
     public enum Fallback: Sendable, Equatable {
-        /// No `mount` in time.
-        case timeout
-        /// The runtime document didn't load (network, 404, a refused frame token).
+        /// The runtime document was refused (an HTTP error, a bad URL).
         case loadFailed(String)
-        /// The WebKit process for the runtime died.
+        /// The WebKit process for the runtime died again after a restart.
         case crashed
-        /// The store failed (a bad patch, a fatal runtime error, an unsupported primitive).
+        /// The store failed (a bad patch, a fatal runtime error, a module
+        /// that failed to load, an unsupported primitive).
         case store(TreeStoreFailure)
         /// The remote kill switch, or an xbind without runtime documents.
         case disabled
@@ -44,7 +54,6 @@ public struct NativeTileLifecycle: Sendable, Equatable {
         /// The banner over the web tile.
         public var banner: String {
             switch self {
-            case .timeout: return "The native view didn't start in time — showing the web page."
             case .loadFailed(let m): return "The native view couldn't load (\(m)) — showing the web page."
             case .crashed: return "The native view stopped — showing the web page."
             case .store(let f):
@@ -62,51 +71,92 @@ public struct NativeTileLifecycle: Sendable, Equatable {
         case idle
         case loading(since: Date)
         case live
+        /// The way to the workspace failed (offline, a tunnel that can't
+        /// come up): what the device kept stays, with Retry. Not a fallback:
+        /// the web page would fail the same way.
+        case unreachable(String)
         case fallback(Fallback)
     }
 
     public private(set) var phase: Phase = .idle
-    /// The runtime document finished loading (the mount clock runs from then).
+    /// The runtime document finished loading.
     public private(set) var documentLoaded = false
+    /// When this open began (a restart after a crash keeps it; Retry and a
+    /// reload start a new one).
+    public private(set) var openedAt: Date?
+    /// The WebKit process deaths in this open.
+    public private(set) var crashes = 0
 
     public init() {}
 
+    /// The runtime document is being loaded (an open, a reload, Retry, a
+    /// restart after a crash).
     public mutating func start(at now: Date) {
         if case .fallback = phase { return }
         phase = .loading(since: now)
         documentLoaded = false
+        if openedAt == nil { openedAt = now }
     }
 
-    /// The runtime document loaded: from now the tile has mountTimeout to
-    /// send its first tree.
+    /// The runtime document loaded.
     public mutating func loaded(at now: Date) {
-        guard case .loading = phase, !documentLoaded else { return }
+        guard case .loading = phase else { return }
         documentLoaded = true
-        phase = .loading(since: now)
-    }
-
-    /// When the timeout fires, if the tile is still loading.
-    public var deadline: Date? {
-        if case .loading(let since) = phase {
-            return since.addingTimeInterval(documentLoaded ? Self.mountTimeout : Self.loadTimeout)
-        }
-        return nil
     }
 
     /// The store mounted a tree.
     public mutating func mounted() {
         switch phase {
-        case .loading, .idle: phase = .live
+        case .loading, .idle, .unreachable: phase = .live
         default: break
         }
     }
 
-    /// The timer fired: true when this was the fallback (still no tree).
-    @discardableResult
-    public mutating func check(at now: Date) -> Bool {
-        guard let d = deadline, now >= d else { return false }
-        phase = .fallback(.timeout)
+    /// When the open counts as stuck, if it is still loading.
+    public func stuckAt(keptShown: Bool) -> Date? {
+        guard case .loading = phase, let o = openedAt else { return nil }
+        return o.addingTimeInterval(keptShown ? Self.stuckAfterWithKept : Self.stuckAfter)
+    }
+
+    /// Loading for too long with nothing (new) to show.
+    public func isStuck(at now: Date, keptShown: Bool) -> Bool {
+        guard let d = stuckAt(keptShown: keptShown) else { return false }
+        return now >= d
+    }
+
+    /// Seconds since the open (the stuck bar's "Waiting for the workspace").
+    public func waited(at now: Date) -> TimeInterval { openedAt.map { max(0, now.timeIntervalSince($0)) } ?? 0 }
+
+    /// The runtime document's load failed: a network failure is
+    /// ``Phase/unreachable(_:)``; anything else falls back.
+    public mutating func loadFailed(_ why: String, network: Bool) {
+        if case .fallback = phase { return }
+        if network {
+            if phase != .live { phase = .unreachable(why) }
+        } else {
+            phase = .fallback(.loadFailed(why))
+        }
+    }
+
+    /// The WebKit process died: true to restart it, false when it fell
+    /// back (the limit).
+    public mutating func crashed() -> Bool {
+        if case .fallback = phase { return false }
+        crashes += 1
+        if crashes >= Self.crashLimit {
+            phase = .fallback(.crashed)
+            return false
+        }
         return true
+    }
+
+    /// Retry (after unreachable), or a reload: a new open.
+    public mutating func reopen() {
+        if case .fallback = phase { return }
+        openedAt = nil
+        crashes = 0
+        phase = .idle
+        documentLoaded = false
     }
 
     public mutating func fail(_ why: Fallback) {
@@ -116,6 +166,42 @@ public struct NativeTileLifecycle: Sendable, Equatable {
 
     public var isFallback: Bool { if case .fallback = phase { return true } else { return false } }
     public var fallback: Fallback? { if case .fallback(let f) = phase { return f } else { return nil } }
+    public var isLoading: Bool { if case .loading = phase { return true } else { return false } }
+    public var unreachable: String? { if case .unreachable(let w) = phase { return w } else { return nil } }
+}
+
+/// Why a native tile is still loading (D348), in the stuck bar's words —
+/// the first that applies: offline; its code downloading; its backend
+/// being built or starting; the runtime document not loaded yet; else the
+/// tile hasn't drawn.
+public enum NativeStuckReason: Sendable, Equatable {
+    case offline
+    case downloadingCode(done: Int, total: Int)
+    case backendBuilding
+    case backendStarting
+    case waitingForWorkspace(seconds: Int)
+    case notDrawnYet
+
+    public static func pick(online: Bool, documentLoaded: Bool, waited: TimeInterval,
+                            download: PackLibrary.Progress?, build: AppEvent.BuildPhase?) -> NativeStuckReason {
+        if !online { return .offline }
+        if let d = download, d.total > 0 { return .downloadingCode(done: d.done, total: d.total) }
+        if build == .start { return .backendBuilding }
+        if build == .starting { return .backendStarting }
+        if !documentLoaded { return .waitingForWorkspace(seconds: Int(waited.rounded(.down))) }
+        return .notDrawnYet
+    }
+
+    public var words: String {
+        switch self {
+        case .offline: return "Offline"
+        case .downloadingCode(let d, let t): return "Downloading code: \(d) of \(t) files"
+        case .backendBuilding: return "Its backend is being built"
+        case .backendStarting: return "Its backend is starting"
+        case .waitingForWorkspace(let s): return "Waiting for the workspace (\(s) s)"
+        case .notDrawnYet: return "The tile hasn't drawn yet"
+        }
+    }
 }
 
 /// What the app does with a runtime's `{op:"call"}` (tree.md §5 `call`).

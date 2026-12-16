@@ -201,6 +201,27 @@ struct TerminalKeyboardSettingsView: View {
 @MainActor final class NativeTileRuntime {
     let widgetModel = XbinTreeModel(store: TreeStore())
     var widgetServices: XbinServices { XbinServices() }
+    var lifecycle = NativeTileLifecycle()
+    func retry() {}
+}
+
+// Tiles/PackHash.swift (CryptoKit's SHA-256; D349)
+enum PackHash {
+    static let hex: @Sendable (Data) -> String = { SHA256Hex.hex($0) }
+}
+
+// Tiles/NetworkWatch.swift (Network.framework's NWPathMonitor; D348)
+@MainActor @Observable final class NetworkWatch {
+    static let shared = NetworkWatch()
+    private(set) var path = NetworkPath.unknown
+    var online: Bool { path.satisfied }
+    var mayPreload: Bool { PreloadSetting.current.allows(satisfied: path.satisfied, constrained: path.constrained, expensive: path.expensive) }
+}
+extension PreloadSetting {
+    static var current: PreloadSetting {
+        get { UserDefaults.standard.string(forKey: key).flatMap(PreloadSetting.init(rawValue:)) ?? fallback }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
+    }
 }
 
 // Tiles/TileSchemeHandler.swift

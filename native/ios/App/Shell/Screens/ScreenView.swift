@@ -24,7 +24,8 @@ struct ScreenView: View {
 
     // A card's height (`cardHeight`): a wide one is as tall, twice as wide
     // (D128: compact; and it grows with large text).
-    static let spacing: CGFloat = XbinWidgetMetrics.spacing
+    // D348: 8-point margins and gaps, the app's own title bar over each card.
+    static let spacing: CGFloat = MobileGrid.gap
     static let corner: CGFloat = XbinWidgetMetrics.cornerRadius
 
     private var screen: ScreenInfo? { workspace.home.screen(screenID) }
@@ -113,10 +114,10 @@ struct ScreenView: View {
                         ForEach(row.cards) { c in card(c) }
                         if row.cards.count == 1, row.cards[0].size == .small { Color.clear.frame(maxWidth: .infinity) }
                     }
-                    .frame(height: cardHeight)
+                    .frame(height: cardHeight + MobileGrid.titleBar)
                 }
             }
-            .padding(XbinWidgetMetrics.margin)
+            .padding(MobileGrid.margin)
         }
         .background(XbinColor.background)
         .refreshable { await workspace.refresh() }
@@ -124,7 +125,7 @@ struct ScreenView: View {
 
     @ViewBuilder private func card(_ c: MobileScreens.Card) -> some View {
         let tile = workspace.tile(c.path) ?? TileInfo(path: c.path)
-        TileCard(tile: tile, size: c.size, workspace: workspace)
+        TileCard(tile: tile, size: c.size, workspace: workspace) { workspace.open(.tile(c.path), in: nav) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // A Base Two card: the panel, square corners, a hairline edge;
             // the admin console's card carries the yellow part tab, as the
@@ -132,7 +133,6 @@ struct ScreenView: View {
             .xbinCard()
             .xbinPartTab(tile.path == "tiles/admin" ? .admin : nil)
             .contentShape(RoundedRectangle(cornerRadius: Self.corner, style: .circular))
-            .onTapGesture { workspace.open(.tile(c.path), in: nav) }
             .contextMenu { TileMenu(workspace: workspace, tile: tile) { workspace.open($0, in: nav) } }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: tile.title))

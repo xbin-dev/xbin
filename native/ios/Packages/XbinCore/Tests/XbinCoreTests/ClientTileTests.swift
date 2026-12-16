@@ -274,37 +274,51 @@ import Testing
         #expect(NativeHostedStack.fragment(nil, handled: nil) == nil && NativeHostedStack.fragment("", handled: nil) == nil)
     }
 
+    /// D348: slowness is a "stuck" signal, never a fallback by itself;
+    /// a network failure keeps what the device has; one crash restarts.
     @Test func lifecycle() {
         let t0 = Date(timeIntervalSince1970: 100)
         var l = NativeTileLifecycle()
         l.start(at: t0)
-        // the document's load has its own, longer limit (a busy device)…
-        #expect(l.deadline == t0.addingTimeInterval(30))
-        let loading = l.check(at: t0.addingTimeInterval(12))
-        #expect(!loading)
-        // …and the tile's start-up is timed from the load
-        l.loaded(at: t0.addingTimeInterval(12))
-        #expect(l.deadline == t0.addingTimeInterval(17))
-        l.loaded(at: t0.addingTimeInterval(16))                            // once: a second load event doesn't extend it
-        #expect(l.deadline == t0.addingTimeInterval(17))
-        let early = l.check(at: t0.addingTimeInterval(16.9))
-        #expect(!early)
+        #expect(l.stuckAt(keptShown: false) == t0.addingTimeInterval(6))
+        #expect(l.stuckAt(keptShown: true) == t0.addingTimeInterval(12))
+        #expect(!l.isStuck(at: t0.addingTimeInterval(5.9), keptShown: false))
+        #expect(l.isStuck(at: t0.addingTimeInterval(6), keptShown: false))
+        #expect(!l.isStuck(at: t0.addingTimeInterval(11), keptShown: true))
+        // the document's load doesn't move the clock: the person waits from the open
+        l.loaded(at: t0.addingTimeInterval(4))
+        #expect(l.documentLoaded && l.stuckAt(keptShown: false) == t0.addingTimeInterval(6))
+        // stuck for a minute: still loading, never the web page by itself
+        #expect(l.isStuck(at: t0.addingTimeInterval(60), keptShown: false) && !l.isFallback && l.isLoading)
+        #expect(l.waited(at: t0.addingTimeInterval(9.5)) == 9.5)
         l.mounted()
-        let late = l.check(at: t0.addingTimeInterval(60))
-        #expect(l.phase == .live && !late)
+        #expect(l.phase == .live && !l.isStuck(at: t0.addingTimeInterval(90), keptShown: false))
 
-        var hung = NativeTileLifecycle()                                   // a load that never ends still falls back
-        hung.start(at: t0)
-        let hungFired = hung.check(at: t0.addingTimeInterval(30))
-        #expect(hungFired && hung.fallback == .timeout)
+        // a network failure: unreachable (kept copy + Retry), not the web page; Retry is a new open
+        var off = NativeTileLifecycle()
+        off.start(at: t0)
+        off.loadFailed("The Internet connection appears to be offline.", network: true)
+        #expect(off.unreachable != nil && !off.isFallback && off.stuckAt(keptShown: false) == nil)
+        off.reopen()
+        off.start(at: t0.addingTimeInterval(30))
+        #expect(off.isLoading && off.stuckAt(keptShown: false) == t0.addingTimeInterval(36))
+        // an HTTP refusal of the document is a hard failure
+        var refused = NativeTileLifecycle()
+        refused.start(at: t0)
+        refused.loadFailed("HTTP 404", network: false)
+        #expect(refused.fallback == .loadFailed("HTTP 404"))
 
-        var slow = NativeTileLifecycle()
-        slow.start(at: t0)
-        slow.loaded(at: t0)
-        let fired = slow.check(at: t0.addingTimeInterval(5))
-        #expect(fired && slow.fallback == .timeout)
-        slow.mounted()                                                     // too late: stays on the web tile
-        #expect(slow.isFallback)
+        // a crash restarts once; the second falls back
+        var crash = NativeTileLifecycle()
+        crash.start(at: t0)
+        let restart = crash.crashed()
+        #expect(restart && !crash.isFallback)
+        crash.start(at: t0.addingTimeInterval(3))
+        #expect(crash.openedAt == t0, "a restart keeps the open's clock")
+        let again = crash.crashed()
+        #expect(!again && crash.fallback == .crashed)
+        crash.mounted()                                                    // too late: stays on the web tile
+        #expect(crash.isFallback)
 
         var bad = NativeTileLifecycle()
         bad.start(at: t0)
@@ -312,6 +326,23 @@ import Testing
         #expect(bad.fallback?.banner.contains("Update the app") == true)
         bad.fail(.crashed)                                                 // the first reason stays
         if case .store = bad.fallback! {} else { Issue.record("reason replaced") }
+    }
+
+    /// The stuck bar's reason: the first that applies, in its words (no "·").
+    @Test func stuckReasons() {
+        typealias R = NativeStuckReason
+        #expect(R.pick(online: false, documentLoaded: false, waited: 3, download: .init(done: 1, total: 4), build: .start) == .offline)
+        #expect(R.pick(online: true, documentLoaded: false, waited: 3, download: .init(done: 14, total: 104), build: .start)
+            == .downloadingCode(done: 14, total: 104))
+        #expect(R.pick(online: true, documentLoaded: false, waited: 3, download: .init(done: 0, total: 0), build: .start) == .backendBuilding)
+        #expect(R.pick(online: true, documentLoaded: true, waited: 3, download: nil, build: .starting) == .backendStarting)
+        #expect(R.pick(online: true, documentLoaded: false, waited: 7.8, download: nil, build: nil) == .waitingForWorkspace(seconds: 7))
+        #expect(R.pick(online: true, documentLoaded: true, waited: 7.8, download: nil, build: .ok) == .notDrawnYet)
+        #expect(R.downloadingCode(done: 14, total: 104).words == "Downloading code: 14 of 104 files")
+        #expect(R.waitingForWorkspace(seconds: 9).words == "Waiting for the workspace (9 s)")
+        for r in [R.offline, .backendBuilding, .backendStarting, .notDrawnYet, .downloadingCode(done: 1, total: 2)] {
+            #expect(!r.words.contains("·"))
+        }
     }
 
     @Test func callPolicy() {

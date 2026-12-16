@@ -1292,9 +1292,10 @@ and reports:
   the widget's included: lint renders it small, then wide, and a finding
   about it starts with `widget` (`widget-tag`: a primitive a widget may not
   use);
-- how long the first tree took (the app falls back to the web page after
-  5 s without one), the tree's size, and which app revision each primitive
-  and feature flag needs;
+- how long the first tree took (after about 6 s without one the app says
+  "Still loading" and offers the web page; an app before D348 fell back to
+  it after 5 s), the tree's size, and which app revision each primitive and
+  feature flag needs;
 - the manifest's `"mobile"` key (D348): a part xbind left out is a warning
   (`mobile: …`), and the card entry's imports are checked like the entry's;
 - the tile's pack (D349, [native.md §Packs](/docs/native.md)): its files and

@@ -39,11 +39,25 @@ final class NativeRuntimePool {
     @ObservationIgnored private var screens: [Key: [UUID: (String) -> Void]] = [:]
     @ObservationIgnored private var failedAt: [Key: Date] = [:]
     @ObservationIgnored private var memoryWarning: NSObjectProtocol?
+    @ObservationIgnored private var reachable: NSObjectProtocol?
 
     private init() {
         memoryWarning = NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
         ) { _ in MainActor.assumeIsolated { NativeRuntimePool.shared.trim() } }
+        // The workspace is reachable again (D213): runtimes that couldn't reach it retry (D348).
+        reachable = NotificationCenter.default.addObserver(forName: .xbinWorkspaceReachable, object: nil, queue: .main) { note in
+            let ws = note.object as? String
+            MainActor.assumeIsolated { NativeRuntimePool.shared.retryUnreachable(workspace: ws) }
+        }
+    }
+
+    /// Runtimes of `workspace` (nil: every one) whose document couldn't
+    /// reach it load again.
+    func retryUnreachable(workspace: String?) {
+        for (key, rt) in runtimes where workspace == nil || key.workspace == workspace {
+            if rt.lifecycle.unreachable != nil { rt.retry() }
+        }
     }
 
     /// `workspace`'s widget cache.

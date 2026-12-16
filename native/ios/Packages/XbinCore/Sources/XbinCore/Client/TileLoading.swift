@@ -29,6 +29,18 @@ public enum TileSurface: Sendable, Equatable {
         guard tile.opensNatively, !tile.isPaused, let v = serverRuntime, v >= 1, !forceWeb, !runtimeOff else { return .web }
         return .native
     }
+
+    /// ``pick(_:serverRuntime:forceWeb:runtimeOff:)`` once it can be known:
+    /// nil while whoami hasn't been read, or the tile isn't in a catalog that
+    /// hasn't loaded yet — a restored tile then waits a moment rather than
+    /// open its web page and swap to the native view when they land (D348).
+    /// The person's choice of the web page needs neither.
+    public static func pickWhenKnown(_ tile: TileInfo?, whoamiLoaded: Bool, catalogLoaded: Bool, serverRuntime: Int?,
+                                     forceWeb: Bool = false, runtimeOff: Bool = false) -> TileSurface? {
+        if forceWeb || runtimeOff { return .web }
+        guard whoamiLoaded, let tile else { return catalogLoaded && whoamiLoaded ? .web : nil }
+        return pick(tile, serverRuntime: serverRuntime)
+    }
 }
 
 public enum TileScheme {

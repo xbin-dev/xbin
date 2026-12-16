@@ -147,10 +147,11 @@ private struct WorkspaceHeader: View {
         HStack(spacing: 7) {
             BrandIcon(workspace: workspace, size: 22)
             Text(verbatim: workspace.title).font(.headline).lineLimit(1).truncationMode(.middle)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("workspace-header")
+            // Home painted from the device reads again underneath (D348): one quiet mark
+            if let m = workspace.refreshMark { RefreshMark(state: m) }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("workspace-header")
     }
 }
 

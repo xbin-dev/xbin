@@ -11,11 +11,20 @@ import XbinCore
 /// through unchanged but for cookies, CSP sandbox included, so each page
 /// stays an opaque origin. A 401 on a replayable request renews the frame
 /// token once (the session behind it was re-signed) and retries.
+///
+/// A native runtime's module requests are answered from the device when
+/// the workspace serves packs (D349, docs/native.md §Packs): its document's
+/// `X-XBin-Native-Pack` names the pack; a file that pack lists comes from
+/// the workspace's ``PackLibrary`` (kept by hash, fetched by hash and
+/// checked when missing); anything else — the document itself, a file the
+/// pack doesn't list, a failed fetch — goes to the network as before.
 @MainActor
 final class TileSchemeHandler: NSObject, WKURLSchemeHandler {
     private weak var workspace: WorkspaceModel?
     /// Web view → the tile it shows (its frame token signs every request).
     private var tiles: [ObjectIdentifier: String] = [:]
+    /// Web view → the pack its runtime document named (D349).
+    private var packs: [ObjectIdentifier: String] = [:]
     private var loads: [ObjectIdentifier: StreamingLoad] = [:]
     /// The task each key stands for now. A key is an ObjectIdentifier — an
     /// address, reused by a later task once WebKit frees a stopped one — so
@@ -38,7 +47,10 @@ final class TileSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     func register(_ webView: WKWebView, tile: String) { tiles[ObjectIdentifier(webView)] = tile }
-    func unregister(_ webView: WKWebView) { tiles[ObjectIdentifier(webView)] = nil }
+    func unregister(_ webView: WKWebView) {
+        tiles[ObjectIdentifier(webView)] = nil
+        packs[ObjectIdentifier(webView)] = nil
+    }
 
     func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
         let key = ObjectIdentifier(urlSchemeTask)
@@ -52,9 +64,50 @@ final class TileSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
         let request = urlSchemeTask.request
+        let view = ObjectIdentifier(webView)
+        // A module of a pack the device holds (or fetches by hash): from the device.
+        if ws.packsServed, (request.httpMethod ?? "GET").uppercased() == "GET", let pack = packs[view],
+           let packKey = PackKey.of(serverPath: path, tile: tile) {
+            let library = ws.packs
+            Task {
+                if let hit = await library.answer(tile: tile, pack: pack, key: packKey) {
+                    self.serveFromDevice(task, key, serial, data: hit.data, file: hit.file, request: request)
+                } else {
+                    await self.load(task, key, serial, request: request, body: nil, path: path, tile: tile, in: ws, attempt: 0, view: view)
+                }
+            }
+            return
+        }
         Task {
             let body = await Self.body(of: request)
-            await self.load(task, key, serial, request: request, body: body, path: path, tile: tile, in: ws, attempt: 0)
+            await self.load(task, key, serial, request: request, body: body, path: path, tile: tile, in: ws, attempt: 0, view: view)
+        }
+    }
+
+    /// A pack's file answered from the device, as xbind answers it by hash.
+    private func serveFromDevice(_ task: UncheckedTask, _ key: ObjectIdentifier, _ serial: Int, data: Data, file: PackManifest.File,
+                                 request: URLRequest) {
+        guard serials[key] == serial, let url = request.url,
+              let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                         headerFields: PackRoute.responseHeaders(file, requestHeaders: request.allHTTPHeaderFields ?? [:]))
+        else { return }
+        serials[key] = nil
+        task.task.didReceive(resp)
+        task.task.didReceive(data)
+        task.task.didFinish()
+    }
+
+    /// A runtime document named its pack: the web view's later requests are
+    /// answered from it, and what the device lacks of it is fetched now, a
+    /// few files at a time (the document's imports then find them there).
+    private func documentNamed(_ pack: String, view: ObjectIdentifier, tile: String, in ws: WorkspaceModel) {
+        guard ws.packsServed, tiles[view] == tile else { return }
+        packs[view] = pack
+        let library = ws.packs
+        Task {
+            await library.documentNamed(pack, tile: tile)
+            let held = await library.holds(pack)
+            if !held { await library.ensure(tile: tile, pack: pack) }
         }
     }
 
@@ -66,7 +119,7 @@ final class TileSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     private func load(_ task: UncheckedTask, _ key: ObjectIdentifier, _ serial: Int, request: URLRequest, body: Data?, path: String,
-                      tile: String, in ws: WorkspaceModel, attempt: Int) async {
+                      tile: String, in ws: WorkspaceModel, attempt: Int, view: ObjectIdentifier) async {
         let token: String
         do {
             token = attempt == 0 ? try await ws.frameTokens.token(for: tile) : try await ws.frameTokens.renew(tile)
@@ -110,9 +163,10 @@ final class TileSchemeHandler: NSObject, WKURLSchemeHandler {
                             // The frame token died with its session: renew it and ask again.
                             self.loads.removeValue(forKey: key)?.cancel()
                             Task { await ws.frameTokens.invalidate(tile, token: token) }
-                            Task { await self.load(task, key, serial, request: request, body: body, path: path, tile: tile, in: ws, attempt: 1) }
+                            Task { await self.load(task, key, serial, request: request, body: body, path: path, tile: tile, in: ws, attempt: 1, view: view) }
                             return
                         }
+                        if let pack = PackRoute.pack(fromHeaders: headers) { self.documentNamed(pack, view: view, tile: tile, in: ws) }
                         guard let pageURL,
                               let resp = HTTPURLResponse(url: pageURL, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)
                         else { return }

@@ -45,8 +45,21 @@ final class WorkspaceModel: Identifiable {
     /// Which of xbind's own pages this workspace serves (D181), as far as
     /// its feature list said; absent = not asked yet.
     private(set) var pages: [XbindPage: XbindPageAvailability] = [:]
-    /// Home has loaded once (screens can say "gone" rather than "loading").
+    /// Home has loaded once (screens can say "gone" rather than "loading") —
+    /// from the device's snapshot or the network (D348).
     var homeLoaded = false
+    /// The catalog came (from the snapshot or the network): a tile it
+    /// doesn't list is unknown, not yet to come (``surfaceWhenKnown(for:)``).
+    var catalogLoaded = false
+    /// The last refresh couldn't reach the workspace: Home and the screens
+    /// say "Offline" and keep showing what they have (D348).
+    var offline = false
+    /// When the snapshot Home was painted from was taken (nil: none).
+    var paintedAt: Date?
+    /// The answers Home is built from, as they came: what the snapshot keeps.
+    @ObservationIgnored var raw = HomeRaw()
+    /// The workspace's packs of native code on the device (D349).
+    @ObservationIgnored private(set) lazy var packs: PackLibrary = makePacks()
     var sessions: [TermDirectoryEntry] = [] {
         didSet { if sessions != oldValue { tileSessions = TermDirectory.byTile(sessions) } }
     }
@@ -128,6 +141,8 @@ final class WorkspaceModel: Identifiable {
             guard let t = FrameTokenRoute.token(from: j) else { throw APIError(status: 500, message: "no frame token") }
             return t
         }
+        // Home paints at once from what the device kept (D348); refresh() reads it again underneath.
+        restoreSnapshot()
     }
 
     /// The transport a record gets when none is given: its tunnel when it
@@ -205,8 +220,11 @@ final class WorkspaceModel: Identifiable {
         loading = true
         defer { loading = false }
         do {
-            let who = Whoami(json: try await auth.json(APIRequest("GET", "/api/xbin/whoami")))
+            let whoJSON = try await auth.json(APIRequest("GET", "/api/xbin/whoami"))
+            let who = Whoami(json: whoJSON)
             whoami = who
+            raw.whoami = whoJSON
+            offline = false
             signInProblem = nil
             lastError = nil
             if !who.userID.isEmpty, who.userID != record.user.id || (who.name != record.user.name && !who.name.isEmpty) {
@@ -219,15 +237,30 @@ final class WorkspaceModel: Identifiable {
             async let mob = auth.send(APIRequest("GET", MobileScreens.path))
             async let report = auth.json(APIRequest("GET", TileStatuses.path))
             async let theme = auth.send(APIRequest("GET", AppearancePref.path))
-            catalog = Catalog(json: try await comps)
-            shared = SharedScreens(json: try? await scr)
-            layout = PersonalLayout(json: await loadLayout())
-            if let r = try? await mob { mobile = MobileScreens(json: r.status == 200 ? try? r.json() : nil) }
-            if let r = try? await report { statuses = TileStatuses(json: r) }
+            let compsJSON = try await comps
+            catalog = Catalog(json: compsJSON)
+            raw.components = compsJSON
+            catalogLoaded = true
+            let scrJSON = try? await scr
+            shared = SharedScreens(json: scrJSON)
+            raw.screens = scrJSON
+            let layoutJSON = await loadLayout()
+            layout = PersonalLayout(json: layoutJSON)
+            raw.layout = layoutJSON
+            if let r = try? await mob {
+                let legacy = r.status == 200 ? try? r.json() : nil
+                mobile = MobileScreens(json: legacy)
+                raw.legacy = legacy
+            }
+            if let r = try? await report {
+                statuses = TileStatuses(json: r)
+                raw.report = r
+            }
             if let r = try? await theme, r.status == 200 || r.status == 404 {
                 appearance = AppearancePref(json: r.status == 200 ? try? r.json() : nil)
             }
             rebuildHome()
+            saveSnapshot()
             await refreshBranding()
             await refreshSessions()
             await probePartitionsPage()
@@ -239,6 +272,7 @@ final class WorkspaceModel: Identifiable {
             lastError = e.description
         } catch {
             lastError = describe(error)
+            offline = NetworkFailure.isNetwork(error)
         }
     }
 
@@ -246,11 +280,13 @@ final class WorkspaceModel: Identifiable {
     func reloadScreens(key: String) async {
         if key == MobileScreens.key {
             guard let r = try? await auth.send(APIRequest("GET", MobileScreens.path)), r.status == 200 || r.status == 404 else { return }
-            mobile = MobileScreens(json: r.status == 200 ? try? r.json() : nil)
+            raw.legacy = r.status == 200 ? try? r.json() : nil
+            mobile = MobileScreens(json: raw.legacy)
+            rebuildHome()
+            saveSnapshot()
         } else {
-            layout = PersonalLayout(json: await loadLayout())
+            layoutChanged(await loadLayout())
         }
-        rebuildHome()
     }
 
     /// Re-reads the person's theme (a `prefs` event said it changed).
@@ -329,7 +365,10 @@ final class WorkspaceModel: Identifiable {
             throw APIError(status: 400, message: "Enter a name with letters or digits.")
         }
         _ = try await auth.call(req)
-        if let comps = try? await auth.json(APIRequest("GET", "/api/xbin/components")) { catalog = Catalog(json: comps) }
+        if let comps = try? await auth.json(APIRequest("GET", "/api/xbin/components")) {
+            catalog = Catalog(json: comps)
+            raw.components = comps
+        }
         if let id = onScreen, home.screen(id)?.kind == .personal,
            let r = try? await auth.send(APIRequest("GET", LayoutPref.path)), r.status == 200,
            let next = LayoutPref.adding(tile: path, toScreen: id, in: try? r.json()) {
@@ -521,7 +560,9 @@ final class WorkspaceModel: Identifiable {
         let next = Catalog(json: j)
         guard next != catalog else { return }
         catalog = next
+        raw.components = j
         rebuildHome()
+        saveSnapshot()
         await probePartitionsPage()
     }
 
@@ -780,6 +821,7 @@ final class WorkspaceModel: Identifiable {
         NativeStateFile.removeAll(workspace: id)
         NativeRuntimePool.shared.forget(workspace: id)
         tileMeta.removeAll()
+        clearDeviceCache()
     }
 }
 

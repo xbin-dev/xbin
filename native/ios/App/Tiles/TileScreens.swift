@@ -12,17 +12,26 @@ struct TileScreen: View {
     var subpath: String = ""
     var fragment: String?
 
+    /// The web page for this visit: why (a hard failure's banner), or ""
+    /// when the person chose it (D348: a slow native view's stuck bar).
     @State private var forcedWeb: String?
 
     var body: some View {
         let info = Self.info(workspace, path)
         VStack(spacing: 0) {
-            switch forcedWeb != nil ? TileSurface.web : workspace.surfaceKind(for: info) {
-            case .native:
+            switch forcedWeb != nil ? TileSurface.web : workspace.surfaceWhenKnown(for: info) {
+            case .native?:
                 // A deep link's fragment reaches the native view too (D189).
                 NativeTileScreen(workspace: workspace, tile: info, fragment: fragment) { reason in forcedWeb = reason }
-            case .web:
-                WebTileScreen(workspace: workspace, tile: info, subpath: subpath, fragment: fragment, banner: forcedWeb)
+            case .web?:
+                WebTileScreen(workspace: workspace, tile: info, subpath: subpath, fragment: fragment,
+                              banner: forcedWeb.flatMap { $0.isEmpty ? nil : $0 })
+            case nil:
+                // A restored tile before whoami and the catalog are known
+                // (no snapshot on the device yet): a moment's wait, never
+                // its web page first and then the native view (D348).
+                ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .navigationTitle(Text(verbatim: info.title))
             }
             // A coding agent at work on the tile says so under it (D301): the
             // tile is that much shorter while it does.

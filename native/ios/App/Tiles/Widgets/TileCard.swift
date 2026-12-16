@@ -2,70 +2,78 @@ import SwiftUI
 import XbinCore
 import XbinRenderer
 
-/// One tile on a phone screen (D125): the tile's native widget when it has
-/// sent one, else the standard card, with the tile's sessions badged in
-/// its corner (D128). The screen grid (App/Shell/Screens) draws every tile
-/// through this.
+/// One tile on a mobile screen (D125, D348): the app's title bar (the
+/// tile's name and marks; a tap opens the tile) over the card's body — the
+/// tile's own card when it draws one (its widget tree), else the default
+/// body (its status line; a tap anywhere opens the tile).
 ///
 /// A native tile's card runs the tile's runtime while it is on screen
 /// (``NativeRuntimePool``: a few at most, least recently used first out)
-/// and draws the widget live; otherwise — the pool's room is taken, the
-/// runtime is still starting, the app just launched — the widget it drew
-/// last (``WidgetCache``), which doesn't take taps. A tile that draws no
-/// widget, or whose widget just failed to render, gets the standard card. The grid gives either one its frame, its
-/// card background and its tap (open the tile); taps on the widget's
-/// controls go to the tile instead (`target:"widget"` events).
+/// and draws its card live; otherwise — the pool's room is taken, the
+/// runtime is still starting, the app just launched — the card it drew last
+/// (``WidgetCache``), which says it is a kept copy and doesn't take taps
+/// until the tile runs (the control kit makes kept cards act: its seam is
+/// ``CachedWidget``). A tile that draws no card of its own, or whose card
+/// just failed to render, gets the default body. Taps on the card's
+/// controls go to the tile (`target:"widget"` events); only the bar
+/// navigates.
 struct TileCard: View {
     let tile: TileInfo
+    /// The widget's size class (span ≤ 2: small): what an app before D348
+    /// told a tile, and what `widget()` still reads.
     let size: CardSize
     let workspace: WorkspaceModel
+    /// Opens the tile (the bar's tap; the default body's).
+    let open: () -> Void
 
     /// On screen as far as the pool knows (appeared and scrolled into view).
     @State private var shown = false
 
     var body: some View {
         let native = workspace.surfaceKind(for: tile) == .native
-        let pool = NativeRuntimePool.shared
-        let live = native ? pool.runtime(workspace, tile.path) : nil
-        Group {
-            if live?.widgetModel.failure != nil {
-                // The widget's render failed (the runtime is asked for its
-                // last good tree): the standard card meanwhile.
-                StandardCard(tile: tile, size: size, workspace: workspace)
-            } else if let rt = live, rt.widgetModel.root != nil {
-                XbinTreeView(model: rt.widgetModel, services: rt.widgetServices,
-                             options: XbinRenderOptions(compact: size))
-                    .xbinWidgetInset()
-                    .id(ObjectIdentifier(rt))
-            } else if native, let snap = pool.widgets(workspace).snapshot(tile.path, size: size) {
-                CachedWidget(snapshot: snap)
-                    .xbinWidgetInset()
-                    .id(snap.at)
-            } else {
-                StandardCard(tile: tile, size: size, workspace: workspace)
-            }
-        }
-        // What runs on the tile (D128), in the card's corner — over the
-        // widget, never inside its tree; it takes no taps (the card's do) —
-        // after the partitioned marker (D181), the web sidebar's order.
-        .overlay(alignment: .bottomTrailing) {
-            let s = workspace.tileSessions[tile.path]
-            if tile.isPartitioned || s?.isEmpty == false {
-                HStack(spacing: 6) {
-                    if tile.isPartitioned { PartitionMark(size: 9, label: tile.partition?.markTitle) }
-                    if let s, !s.isEmpty { SessionsBadge(sessions: s) }
-                }
-                .padding(8).allowsHitTesting(false)
-            }
+        VStack(spacing: 0) {
+            CardTitleBar(workspace: workspace, tile: tile, open: open)
+            content(native: native)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .clipped()
         }
         .onAppear { setShown(native) }
         .onDisappear { setShown(false) }
         .onScrollVisibilityChange(threshold: 0.2) { setShown($0 && native) }
         // Paused (a partition mode switch waiting for a manager, D181): the
-        // standard card, and the widget's runtime goes; it comes back when
-        // the card next scrolls into view.
+        // default body, and the card's runtime goes; it comes back when the
+        // card next scrolls into view.
         .onChange(of: native) { _, now in if !now { setShown(false) } }
-        .onChange(of: size) { if shown { pool.resize(workspace, tile.path, size: size) } }
+        .onChange(of: size) { if shown { NativeRuntimePool.shared.resize(workspace, tile.path, size: size) } }
+    }
+
+    @ViewBuilder private func content(native: Bool) -> some View {
+        let pool = NativeRuntimePool.shared
+        let live = native ? pool.runtime(workspace, tile.path) : nil
+        if live?.widgetModel.failure != nil {
+            // The card's render failed (the runtime is asked for its last
+            // good tree): the default body meanwhile.
+            defaultBody
+        } else if let rt = live, rt.widgetModel.root != nil {
+            XbinTreeView(model: rt.widgetModel, services: rt.widgetServices, options: XbinRenderOptions(compact: size))
+                .padding(MobileGrid.inset)
+                .id(ObjectIdentifier(rt))
+        } else if native, let snap = pool.widgets(workspace).snapshot(tile.path, size: size) {
+            CachedWidget(snapshot: snap)
+                .padding(MobileGrid.inset)
+                .overlay(alignment: .bottomTrailing) { KeptCopyNote(at: snap.at).padding(4) }
+                .id(snap.at)
+        } else {
+            defaultBody
+        }
+    }
+
+    private var defaultBody: some View {
+        DefaultCardBody(workspace: workspace, tile: tile)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: open)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: Text("Open")) { open() }
     }
 
     private func setShown(_ on: Bool) {
@@ -79,9 +87,11 @@ struct TileCard: View {
     }
 }
 
-/// The widget a tile drew last, while its runtime isn't live: drawn as it
-/// was, without taps (the card's tap opens the tile).
-private struct CachedWidget: View {
+/// The card a tile drew last, while its runtime isn't live: drawn as it
+/// was, without taps. SEAM (the control kit, nx/mobile-kit): declarative
+/// actions the app runs without the runtime make such a card act — the
+/// kit's renderer then takes services here and `allowsHitTesting` goes.
+struct CachedWidget: View {
     @State private var model: XbinTreeModel
     private let size: CardSize
 

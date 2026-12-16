@@ -205,9 +205,14 @@ sends only the changes — **an unchanged render sends nothing**. So keep
 state in plain variables and re-render after every change or poll (the
 examples' `paint()`); there is no component model to learn.
 
-**Render something at once.** The app shows the web page instead if no tree
-arrives within 5 s of opening, and a backend can take seconds to start: a
-screen with `<progress label="loading…"/>` is enough.
+**Render something at once.** A tile that has drawn nothing about 6 s after
+it was opened gets a quiet "Still loading" bar under its spinner — why, when
+the app knows (its code downloading, its backend being built or starting, the
+workspace not answering yet, the tile not having drawn), and a button to open
+its web page for this visit. The app never switches to the web page by itself
+for slowness (D348), so a tile that waits on its backend before drawing looks
+stuck: a screen with `<progress label="loading…"/>` is enough, and shows at
+once.
 
 ### Keys
 
@@ -1315,18 +1320,28 @@ The app shows the tile's **web page** instead, with a short banner and the
 reason in the tile's report, when:
 
 - `native.js` fails to load (a syntax error, a missing import);
-- no tree arrives within 5 s of opening, or the first render throws (a later
-  render that throws keeps the previous tree);
+- the first render throws (a later render that throws keeps the previous
+  tree);
 - the tree needs something this app lacks — a primitive, a prop newer than
   the app's revision of it, a feature flag (an older app: "update the app for
   the native view");
-- the runtime crashes, or native views are switched off: by the user (the
+- the runtime crashes again after the app restarted it once, the runtime
+  document is refused (an HTTP error), or native views are switched off: by
+  the user (the
   app's Settings), for the whole workspace by an admin (admin console →
   workspace → xbin app; `whoami` then says `native: {runtime: 0}`, see
   [elements.md](/docs/elements.md) §Native app UI — an app showing the
   workspace follows the switch at once), or for an app build with a known
   problem (the app's remote switch — so a bad app release falls back to web
   pages without an update).
+
+Slowness is never a reason (D348, since the app's mobile screens): a tile
+that hasn't drawn after about 6 s — 12 s while the app shows the tile's kept
+copy — gets the "Still loading" bar described under `render()`, and the
+person decides. A network failure (offline, a tunnel that can't come up)
+keeps what the app has, with Retry, instead: the web page would fail the
+same way. An app before D348 still falls back when no tree arrives within
+5 s of the runtime document loading.
 
 Shipped apps lag behind xbind by months. The vocabulary only grows
 ([compat.md](/docs/compat.md)): a new prop or event raises its primitive's
