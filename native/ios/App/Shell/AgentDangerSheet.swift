@@ -49,25 +49,27 @@ struct AgentHazardBand: View {
     let edge: String
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            XbinColor.hazardDark
-            HazardStripes().fill(XbinColor.danger)
-            HStack(spacing: 28) {
-                ForEach(0..<10, id: \.self) { _ in
-                    Text(verbatim: DangerWords.band).font(.caption2.weight(.bold)).foregroundStyle(XbinColor.hazardInk)
-                        .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(XbinColor.hazardDark)
+        // the band's size is the sheet's width and 26 pt — never the words': they are overlays, clipped (a ZStack would
+        // take the row of words' own width and widen the whole sheet past the screen)
+        XbinColor.hazardDark
+            .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26)
+            .overlay { HazardStripes().fill(XbinColor.danger) }
+            .overlay(alignment: .leading) {
+                HStack(spacing: 28) {
+                    ForEach(0..<10, id: \.self) { _ in
+                        Text(verbatim: DangerWords.band).font(.caption2.weight(.bold)).foregroundStyle(XbinColor.hazardInk)
+                            .padding(.horizontal, 8).padding(.vertical, 2)
+                            .background(XbinColor.hazardDark)
+                    }
                 }
+                .fixedSize()
+                .padding(.leading, 12)
             }
-            .fixedSize()
-            .padding(.leading, 12)
-        }
-        .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26, alignment: .leading)
-        .clipped()
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // (chrome: at the largest sizes the words it is about keep the room)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "Danger"))
-        .accessibilityIdentifier("danger-band-\(edge)")
+            .clipped()
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // (chrome: at the largest sizes the words it is about keep the room)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: "Danger"))
+            .accessibilityIdentifier("danger-band-\(edge)")
     }
 }
 
