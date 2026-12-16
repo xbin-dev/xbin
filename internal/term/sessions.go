@@ -74,8 +74,11 @@ type SessionInfo struct {
 	// unsandboxed?, confined?, trust?, docs} — "home: yours", or "home:
 	// fresh here" on a tile whose source its person has not trusted.
 	// Absent where xbind decides nothing (no rule wired).
-	Home     *SessionHome `json:"home,omitempty"`
-	personal bool         // a person's session on a partitioned tile (Personal)
+	Home *SessionHome `json:"home,omitempty"`
+	// Job is set by xbind only: the scheduled job this session is a run of
+	// (D346, GET /agent/jobs/<id>); absent on every other session.
+	Job      string `json:"job,omitempty"`
+	personal bool   // a person's session on a partitioned tile (Personal)
 }
 
 // Personal reports a person's session on a partitioned tile — in their
@@ -104,6 +107,7 @@ func (s *Session) info() SessionInfo {
 	if st := s.agent; st != nil {
 		st.mu.Lock()
 		si.Kind, si.Provider, si.Mode, si.Model, si.Status = KindAgent, st.provider.ID, st.mode, st.model, st.status
+		si.Job = st.job // a scheduled job's run (D346)
 		si.NeedsSignin = st.waitsSigninLocked(s.origin)
 		st.mu.Unlock()
 		si.LLM, si.LLMOffered = st.llmServes(), st.llmOffered()

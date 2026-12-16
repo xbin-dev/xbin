@@ -48,6 +48,9 @@ type Session struct {
 	// its person (a workspace agent, D229).
 	Parent string
 	Origin string
+	// Job is the scheduled job this session is a run of ("": none; D346) —
+	// a session xbind started with nobody connected.
+	Job string
 	// Principal is what the same `bx` command run in this session would
 	// authenticate as — its terminal token's principal (the tile acting as
 	// itself, attributed to the person), resolved at each call. ok false:

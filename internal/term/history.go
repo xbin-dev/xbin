@@ -56,7 +56,10 @@ func HistoryOf(p auth.Principal) HistoryScope {
 // OwnHistory is home's scope as the person themselves.
 func OwnHistory(home string) HistoryScope { return HistoryScope{Home: home} }
 
-const historyKeep = 20 // past sessions kept per (user × tile)
+const (
+	historyKeep    = 20 // past sessions kept per (user × tile), runs of scheduled jobs aside
+	historyKeepJob = 10 // runs kept per scheduled job (D346)
+)
 
 // HistoryMeta is one past session (GET /api/xbin/agent/history).
 type HistoryMeta struct {
@@ -95,6 +98,10 @@ type HistoryMeta struct {
 	// not find the coding agent's copy of the conversation now
 	// (Manager.ResumeGone).
 	ResumeGone string `json:"resumeGone,omitempty"`
+	// Job: the scheduled job the session was a run of (D346). A job's runs
+	// are kept apart from the person's own sessions: historyKeepJob of each
+	// job, never pushing theirs out.
+	Job string `json:"job,omitempty"`
 }
 
 // ErrSigninHistory refuses an admin viewing as a person on a past session
@@ -159,7 +166,7 @@ func (m *Manager) saveHistory(s *Session) bool {
 		Created: born.UTC().Format(time.RFC3339), Ended: time.Now().UTC().Format(time.RFC3339),
 		Turns: turns, Preview: firstPrompt(evs), ACPSessionID: acpID, Loadable: loadable && acpID != "",
 		Deployment: s.target.Deployment, Origin: originOf(s.origin), Agent: s.origin,
-		Signin: s.carriesSignin(), Home: s.historyHome(), HomeKept: s.homeKept(),
+		Signin: s.carriesSignin(), Home: s.historyHome(), HomeKept: s.homeKept(), Job: st.job,
 	}, Events: evs}
 	dir := m.sessionHistoryDir(s)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -375,23 +382,32 @@ func (m *Manager) DeleteHistory(h HistoryScope, id string) error {
 	return os.Remove(path)
 }
 
-// pruneHistory keeps the newest historyKeep entries in a tile's dir.
+// pruneHistory keeps the newest historyKeep entries in a tile's dir — and,
+// apart from them, the newest historyKeepJob runs of each scheduled job
+// (D346): a job that runs every quarter of an hour never pushes its
+// person's own sessions out.
 func (m *Manager) pruneHistory(dir string) {
 	ents, _ := os.ReadDir(dir)
 	type ent struct{ path, ended string }
-	var all []ent
+	groups := map[string][]ent{} // "" the person's own; a job's id its runs
 	for _, e := range ents {
 		if !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
 		p := filepath.Join(dir, e.Name())
 		if meta, ok := readHistoryMeta(p); ok {
-			all = append(all, ent{p, meta.Ended})
+			groups[meta.Job] = append(groups[meta.Job], ent{p, meta.Ended})
 		}
 	}
-	sort.Slice(all, func(i, j int) bool { return all[i].ended > all[j].ended })
-	for _, e := range all[min(len(all), historyKeep):] {
-		_ = os.Remove(e.path)
+	for job, all := range groups {
+		keep := historyKeep
+		if job != "" {
+			keep = historyKeepJob
+		}
+		sort.Slice(all, func(i, j int) bool { return all[i].ended > all[j].ended })
+		for _, e := range all[min(len(all), keep):] {
+			_ = os.Remove(e.path)
+		}
 	}
 }
 

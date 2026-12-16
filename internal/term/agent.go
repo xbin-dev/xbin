@@ -142,6 +142,7 @@ type agentState struct {
 	brief     *briefHold          // the brief of a workspace agent's start, until a turn of it ran (signinwait.go); under mu
 	pubWait   bool                // wait as last handed to OnStatus (agentstatus.go); under mu
 	exit      *agentExit          // how its process ended, for a start that failed (agentstart.go)
+	job       string              // the scheduled job it is a run of (AgentOpen.Job, D346), fixed at start
 
 	// titled: the session's name is its coding agent's own title (set below
 	// when nobody had named it), not a person's or a start's words — a name
@@ -212,6 +213,7 @@ type AgentOpen struct {
 	// replaces: a restart — the session it ends first; admitted by the
 	// restart itself, or xbind's own (sessiontoken.go)
 	replaces *Session
+	Job      string // the scheduled job it is a run of (internal/agentjobs, D346): xbind's scheduler sets it, never a request
 }
 
 // OpenAgentWith is OpenAgent with the sandbox pickers.
@@ -336,7 +338,7 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 		m.partOpened(&o)
 		return SessionInfo{}, code, err
 	}
-	s, err := m.createAgent(o, prov, mode, options, resumeID, resume)
+	s, err := m.createAgent(o, prov, mode, options, resumeID, resume, a.Job)
 	m.partOpened(&o) // registered or failed: a stop sees it now (partitionhold.go)
 	if err != nil {
 		if errors.Is(err, errLimit) {
@@ -436,7 +438,7 @@ var (
 // createAgent is create() for the agent kind: pipes instead of a PTY, the
 // driver started in the background (the session reports `starting` until
 // the handshake is done — a prompt waits for it).
-func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, options map[string]string, resumeID, resumed string) (*Session, error) {
+func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, options map[string]string, resumeID, resumed, job string) (*Session, error) {
 	dir, rel, homeDir, token, revokeTok, err := m.prepare(&o)
 	if err != nil {
 		return nil, err
@@ -500,7 +502,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	}
 	st := &agentState{log: agent.NewLog(0, 0), perms: agent.NewPermissions(), provider: prov,
 		ready: make(chan struct{}), done: make(chan struct{}), gone: make(chan struct{}), mode: mode, status: agent.StatusStarting, resumed: resumed,
-		attachDir: attachDir, replay: replayState{on: resumeID != ""}, llm: o.llm, llmChoice: o.llmChoice, exit: newAgentExit()}
+		attachDir: attachDir, replay: replayState{on: resumeID != ""}, llm: o.llm, llmChoice: o.llmChoice, exit: newAgentExit(), job: job}
 	s := &Session{
 		ID: id, Cwd: rel, tile: o.onTile(rel), Net: o.net, cmd: cmd, kind: KindAgent, agent: st, pgid: postStart == nil, vm: o.vm,
 		NetNote: o.netNote, Label: o.label, Scopes: o.scopes,
