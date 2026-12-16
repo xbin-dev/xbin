@@ -182,8 +182,8 @@ final class PushManager {
     /// person turned one off for that workspace (D241, AgentNotifyPrefs) —
     /// and, where the workspace has the notification inbox (D347), `inbox`:
     /// the background push that names rows handled elsewhere
-    /// (`inbox.clear`), which xbind doesn't send yet. Never on an older
-    /// xbind: its registration stays what it was.
+    /// (`inbox.clear`). Never on an older xbind: its registration stays
+    /// what it was.
     func kinds(_ w: WorkspaceModel) -> [String] {
         AgentNotifications.shared.prefs(w).kinds(base: Self.kinds) + (w.inbox.enabled ? [InboxRoute.pushKind] : [])
     }
