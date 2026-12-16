@@ -12,11 +12,12 @@ func ptr(b bool) *bool { return &b }
 
 // sw is the settings with these switches and the imports defaults.
 func sw(base, consent, confirm bool) Settings {
-	return Settings{BaseAutoUpdate: base, PartitionConsent: consent, CredentialResetConfirm: confirm, Imports: DefaultImports()}
+	return Settings{BaseAutoUpdate: base, PartitionConsent: consent, CredentialResetConfirm: confirm, AgentTurnHold: true, Imports: DefaultImports()}
 }
 
-// failSafe is s with imports as a file that can't be read leaves them.
-func failSafe(s Settings) Settings { s.Imports = importsFailSafe(); return s }
+// failSafe is s with imports and the turn hold as a file that can't be
+// read leaves them (the turn hold off: every save builds, as before it).
+func failSafe(s Settings) Settings { s.Imports, s.AgentTurnHold = importsFailSafe(), false; return s }
 
 // put writes a file the way an editor's save or an older xbind does —
 // atomically, so its stamp changes whatever its size and mtime.
@@ -138,10 +139,10 @@ func TestUnreadableFile(t *testing.T) {
 		s, p, _ := newStore(t)
 		put(t, p, doc)
 		st, probs := s.Load()
-		if len(probs) != 5 || st != failSafe(sw(false, true, true)) || probs.Of(KeyImports) == nil || !strings.Contains(probs.Of().Error(), "data/workspace-settings.json isn't a JSON object") {
+		if len(probs) != 6 || st != failSafe(sw(false, true, true)) || probs.Of(KeyImports) == nil || !strings.Contains(probs.Of().Error(), "data/workspace-settings.json isn't a JSON object") {
 			t.Fatalf("%q: %+v %v", doc, st, probs)
 		}
-		if s.BaseAutoUpdate() || s.HarnessAutoUpdate() {
+		if s.BaseAutoUpdate() || s.HarnessAutoUpdate() || s.AgentTurnHold() {
 			t.Fatalf("%q: a hook says on for an unreadable file", doc)
 		}
 		if _, _, err := s.Apply(Patch{BaseAutoUpdate: ptr(false)}); err == nil || !strings.Contains(err.Error(), "not overwritten") {
@@ -385,4 +386,26 @@ func mustJSON(v any) string {
 		panic(err)
 	}
 	return string(b)
+}
+
+// agentTurnHold (D344): on by default, persisted off, and off while its
+// value can't be read — every save builds then, as before the setting.
+func TestAgentTurnHold(t *testing.T) {
+	s, p, _ := newStore(t)
+	if !s.AgentTurnHold() {
+		t.Fatal("the turn hold is off by default")
+	}
+	if _, st, err := s.Apply(Patch{AgentTurnHold: ptr(false)}); err != nil || st.AgentTurnHold {
+		t.Fatalf("set off: %+v %v", st, err)
+	}
+	if New(p).AgentTurnHold() {
+		t.Fatal("off didn't persist")
+	}
+	put(t, p, `{"agentTurnHold": "yes"}`)
+	if st, probs := New(p).Load(); st.AgentTurnHold || probs[KeyAgentTurnHold] == "" || !st.BaseAutoUpdate {
+		t.Fatalf("an unreadable value: %+v %v", st, probs)
+	}
+	if got := (Patch{AgentTurnHold: ptr(true)}).Keys(); strings.Join(got, ",") != KeyAgentTurnHold {
+		t.Fatalf("Patch.Keys = %v", got)
+	}
 }

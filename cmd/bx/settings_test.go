@@ -84,6 +84,8 @@ func TestBxSettingsSet(t *testing.T) {
 		{[]string{"--no-base-auto-update"}, map[string]bool{"baseAutoUpdate": false}},
 		{[]string{"--partition-consent=on", "--no-credential-reset-confirm"}, map[string]bool{"partitionConsent": true, "credentialResetConfirm": false}},
 		{[]string{"baseAutoUpdate", "OFF"}, map[string]bool{"baseAutoUpdate": false}},
+		{[]string{"agent-turn-hold", "off"}, map[string]bool{"agentTurnHold": false}}, // D344
+		{[]string{"--agent-turn-hold"}, map[string]bool{"agentTurnHold": true}},
 	} {
 		got, err := parseSettingsSet(tc.args)
 		if err != nil || !reflect.DeepEqual(got, tc.want) {
