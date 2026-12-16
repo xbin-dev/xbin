@@ -121,7 +121,8 @@ export function tokensTab(I) {
   if (!at) return nothing;
   const total = Math.max(1, at.total);
   const r = I.call.request.recipe;
-  const breaker = at.cachedUpTo >= 0 && at.cachedUpTo < r.length ? r[at.cachedUpTo] : null;
+  // the first part (not the JSON around it) the cache did not cover
+  const breaker = at.cachedUpTo >= 0 && at.cachedUpTo < r.length ? r.slice(at.cachedUpTo).find((e) => e.h) || null : null;
   return html`<div class="scroll">
     <div class="sec"><h4>The prompt: ${tok(at.total)} tokens, the provider's count</h4>
       <div class="bar2" style="height:14px">${at.groups.map((g) => html`<i style="width:${(g.tokens / total) * 100}%;background:var(${GROUP_TOKENS[g.group]})" title=${`${GROUP_WORDS[g.group]} ${tok(g.tokens)}`}></i>`)}<i style="flex:1;background:var(--bx-border)" title="JSON around the parts"></i></div>
@@ -132,7 +133,8 @@ export function tokensTab(I) {
     <div class="sec"><h4>The cached prefix</h4>
       ${at.cached === null ? html`<p class="m">Not known: the provider did not say how much it read from its cache.</p>`
         : html`<p>${tok(at.cached)} of ${tok(at.total)} tokens (${pct(at.cached / total)}) were read from the provider's cache: the request's first ${at.cachedUpTo} entries, up to byte ${at.cachedAt}.</p>
-          ${breaker && breaker.h ? html`<p>The first part after it: <button class="lnk" @click=${() => I.goPart(breaker.h)}>${kindWords(breaker.kind)}, ${I.label(breaker.h)}</button>. A change there or before it makes the provider read everything after it again.</p>` : nothing}`}
+          ${breaker && breaker.h ? html`<p>The first part after it: <button class="lnk" @click=${() => I.goPart(breaker.h)}>${kindWords(breaker.kind)}, ${I.label(breaker.h)}</button>. A change there or before it makes the provider read everything after it again.</p>` : nothing}
+          ${at.cached === 0 && I.call.n > 1 ? html`<p>Nothing came from the cache: the Diff tab, against the call before, shows the first part that changed (a part's new version near the start of the prompt breaks the cache for everything after it).</p>` : nothing}`}
     </div>
     <div class="sec"><h4>The largest parts</h4><ul class="dl">${I.attTop.map((p) => html`<li @click=${() => I.goPart(p.h)}><span class="d">${tok(p.tokens)}</span><i class="sw" style="background:var(${GROUP_TOKENS[p.group]})"></i>
       <span>${kindWords(p.kind)}</span><span class="t">${I.label(p.h)}</span><span class="m">${pct(p.share)}${p.cached ? ', cached' : ''}${p.count > 1 ? `, ${p.count} times` : ''}</span></li>`)}</ul></div>

@@ -450,7 +450,8 @@ export function mount(el, api) {
     if (a === null) return;
     // a finding, a fold or a session too small to see at this zoom: zoom so it takes a third of the view
     if (r && (b - a) * S.view.k < 60) {
-      S.view.k = Math.min(kMax(), Math.max(S.view.k, plotW() / 3 / Math.max(0.5, b - a)));
+      // a third of the view, but with the calls around it in sight (at least 40 in call mode)
+      S.view.k = Math.min(kMax(), M.x.mode === 'calls' ? plotW() / 40 : Infinity, Math.max(S.view.k, plotW() / 3 / Math.max(0.5, b - a)));
       centerOn((a + b) / 2);
       return;
     }
