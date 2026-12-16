@@ -14,6 +14,8 @@ struct RowView: View {
     @Environment(\.xbin) private var cx
     @Environment(\.xbinPlacement) private var placement
     @Environment(\.xbinConfirm) private var confirm
+    /// Its action runs (D350): a spinner at the trailing end, taps held.
+    @State private var running = false
 
     var body: some View {
         let p = node.props
@@ -21,20 +23,25 @@ struct RowView: View {
         let buttons = actions.all
         let content = node.children.filter { $0.type != "actions" }
         let disabled = p.bool("disabled")
-        let tappable = node.listens(to: "tap") && !disabled
+        // rev 2 (D350): a row with an action is a button too
+        let tappable = (node.listens(to: "tap") || p.has("action")) && !disabled
+        let tap: @MainActor () -> Void = { cx?.act(node, "tap", confirm: confirm) { running = $0 } }
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 4) {
                 if tappable {
                     if placement == .list {
-                        Button { cx?.emit(node, "tap") } label: { RowLabel(props: p).contentShape(Rectangle()) }
+                        Button { tap() } label: { RowLabel(props: p).contentShape(Rectangle()) }
                             .foregroundStyle(XbinColor.text)
+                            .disabled(running)
                     } else {
-                        Button { cx?.emit(node, "tap") } label: { RowLabel(props: p).contentShape(Rectangle()) }
+                        Button { tap() } label: { RowLabel(props: p).contentShape(Rectangle()) }
                             .buttonStyle(.plain)
+                            .disabled(running)
                     }
                 } else {
                     RowLabel(props: p)
                 }
+                if running { ProgressView().controlSize(.small) }
                 if !buttons.isEmpty {
                     // Its own hit target beside the row's tap (borderless,
                     // so a List doesn't fold it into the row's button).

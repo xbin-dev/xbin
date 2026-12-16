@@ -21,13 +21,18 @@ public enum XbinVocabulary {
         // actions, sheet, split — and menu and transcript below; split rev 3,
         // D208: halves)
         "fragment": 1, "nav": 1, "screen": 2, "toolbar": 2, "section": 1, "stack": 1, "list": 2,
-        "row": 1, "actions": 2, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 2, "split": 3,
+        // row rev 2 (D350): `action`
+        "row": 2, "actions": 2, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 2, "split": 3,
         "spacer": 1, "divider": 1,
         // 8.2 content
         "text": 1, "markdown": 1, "image": 1, "icon": 1, "badge": 1, "notice": 1, "progress": 1,
         "chart": 1, "code": 1, "empty": 1,
-        // 8.3 controls
-        "button": 2, "toggle": 1, "field": 1, "picker": 1, "menu": 2,
+        // 8.3 controls (D350: button rev 3 — style, size, action; toggle
+        // and picker rev 2 — action)
+        "button": 3, "toggle": 2, "field": 1, "picker": 2, "menu": 2,
+        // the control kit (D350): cards and dense screens
+        "grid": 1, "group": 1, "stat": 1, "kv": 1, "meter": 1, "time": 1, "avatar": 1, "stepper": 1, "slider": 1,
+        "skeleton": 1,
         // 8.4 the chat family (D233, the workspace agent in the app:
         // transcript rev 3 — card, request and session as children, the
         // empty slot; question rev 2 — rows, "Something else", pages; plan
@@ -43,8 +48,18 @@ public enum XbinVocabulary {
         "terminal": 1, "canvas": 2,
     ]
 
-    /// Feature flags within primitives (`chart.area`, `markdown.tables`).
-    public static let features = ["chart.area", "markdown.tables"]
+    /// Feature flags within primitives (`chart.area`, `markdown.tables`,
+    /// D350's `chart.donut` and `chart.stackedBar`).
+    public static let features = ["chart.area", "chart.donut", "chart.stackedBar", "markdown.tables"]
+
+    /// The primitives a card of a mobile screen may use (D350, vocab.json
+    /// `card.prims`): the widget's, the kit's and the controls that work in
+    /// place.
+    public static let cardPrimitives: Set<String> = [
+        "stack", "text", "icon", "badge", "chart", "progress", "button", "row",
+        "grid", "group", "stat", "kv", "meter", "time", "avatar", "stepper", "slider", "skeleton",
+        "toggle", "picker", "field", "menu", "divider", "spacer", "notice", "image", "empty", "markdown",
+    ]
 
     /// The caps to inject into each runtime document
     /// (``RuntimeScript/documentStart(caps:state:)``): everything this
@@ -89,6 +104,8 @@ public enum XbinVocabulary {
         "toggle": ["change": Report(prop: "value")],
         "field": ["input": Report(prop: "value"), "change": Report(prop: "value"), "submit": Report(prop: "value")],
         "picker": ["change": Report(prop: "value")],
+        "stepper": ["change": Report(prop: "value")],
+        "slider": ["change": Report(prop: "value")],
         "thinking": ["toggle": Report(prop: "open")],
         "toolcard": ["toggle": Report(prop: "open")],
         "composer": ["input": Report(prop: "value"), "send": Report(prop: "value")],

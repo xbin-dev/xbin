@@ -13,7 +13,9 @@ public struct XbinChart: View {
     public init(model: ChartModel) { self.model = model }
 
     public var body: some View {
-        if model.isEmpty {
+        if model.kind == .donut && !model.slices.isEmpty {
+            XbinDonut(model: model) // D350: a ring of slices, drawn with shapes
+        } else if model.isEmpty {
             Text("no data")
                 .font(.footnote)
                 .foregroundStyle(XbinColor.muted)
@@ -129,7 +131,11 @@ private struct PointMarks<X: Plottable>: ChartContent {
                 .opacity(0.22)
             LineMark(x: x, y: yv)
                 .foregroundStyle(by: sv)
-        case .line, .spark:
+        case .stackedBar:
+            // D350: one bar per x, its series stacked (Swift Charts stacks bars of one x by default)
+            BarMark(x: x, y: yv)
+                .foregroundStyle(by: sv)
+        case .line, .spark, .donut:
             LineMark(x: x, y: yv)
                 .foregroundStyle(by: sv)
                 .interpolationMethod(.monotone)
