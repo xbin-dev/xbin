@@ -156,7 +156,7 @@ async function traceTile(browser) {
     await msg.hover();
     await settle(page);
     const acts = await msg.locator('.bxc-acts .bxc-act').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')));
-    check(JSON.stringify(acts) === JSON.stringify(['Inspect request', 'Why?', 'Copy as Markdown']), `an agent message's actions: Inspect request, Why?, Copy as Markdown (${acts})`);
+    check(JSON.stringify(acts) === JSON.stringify(['Copy as Markdown', 'Inspect request', 'Why?']), `an agent message's actions: Copy as Markdown, Inspect request, Why? (${acts})`);
     const userActs = await page.locator(`${FRAME} .bxc-row[data-kind="user"] .bxc-acts .bxc-act`).first().evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')));
     check(JSON.stringify(userActs) === JSON.stringify(['Copy as Markdown']), `a person's message: its Copy alone (${userActs})`);
     await keep(page, `${FRAME} .pop`, `trace-tile-message-acts-${THEME}`);

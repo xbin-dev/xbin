@@ -17,7 +17,7 @@
  *   activityView, usageView the line under a running transcript, the usage
  *                           badge
  *   copyView(block, ctx)    a message's Copy as Markdown: by every message,
- *                           the person's and the agent's (copy.js); beside
+ *                           the person's and the agent's (copy.js); after
  *                           it on the agent's, where the host has the
  *                           context debugger (ChatCtx.diagnose), Inspect
  *                           request and Why?
@@ -156,12 +156,12 @@ const SHOWN_MS = { done: 1500, refused: 3000 }; // how long the button says how 
  */
 export function copyView(b, ctx = {}) {
   if (!messageMarkdown(b)) return nothing;
-  return html`<span class="bxc-acts">${b.kind === 'assistant' && ctx.diagnose ? diagnoseActs(b, ctx) : nothing}<button class="bxc-act" type="button" title=${COPY_WORDS.label} aria-label=${COPY_WORDS.label}
-    @click=${(e) => copyOne(e.currentTarget, b, ctx)}><bx-icon name="copy"></bx-icon></button><span class="bxc-cpw" role="status"></span></span>`;
+  return html`<span class="bxc-acts"><button class="bxc-act" type="button" title=${COPY_WORDS.label} aria-label=${COPY_WORDS.label}
+    @click=${(e) => copyOne(e.currentTarget, b, ctx)}><bx-icon name="copy"></bx-icon></button>${b.kind === 'assistant' && ctx.diagnose ? diagnoseActs(b, ctx) : nothing}<span class="bxc-cpw" role="status"></span></span>`;
 }
 
 // an agent's message's two entries into the context debugger (revision 8, ChatCtx.diagnose): what the model was sent
-// when it wrote this, and why it did — before the Copy, in the same row and its rules (shown with the pointer on the
+// when it wrote this, and why it did — after the Copy (the row's first button stays the Copy), in the same row and its rules (shown with the pointer on the
 // message or the keyboard on a button, always where nothing hovers, never part of a selection)
 function diagnoseActs(b, ctx) {
   const go = (e, at) => { e.preventDefault(); e.stopPropagation(); ctx.diagnose(b, { at }); };

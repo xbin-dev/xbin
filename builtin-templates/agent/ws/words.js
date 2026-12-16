@@ -68,6 +68,8 @@ export const W = Object.freeze({
   // a page's org marks: nothing takes them off — the way to is to delete the page and have it written again (API.md §Workspace mode)
   marksNote: (orgs) => `Marked with ${orgs.join(', ')}: it may hold their data, so sessions on a model their rules keep out can’t read it. Your edits keep the marks. To clear them, delete the page and have a session that holds none of their data write it again.`,
   whatCanItDo: 'What can it do?',
+  diagnose: 'Diagnose context', // the context debugger on this conversation (D355): the chrome opens it
+  diagnoseShort: 'Diagnose',
   // the app's native view (native/ws.js; D233)
   itCan: 'It can',
   itCant: 'It can’t',

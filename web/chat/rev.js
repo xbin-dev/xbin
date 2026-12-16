@@ -62,7 +62,7 @@
  *      where the host has it (ChatCtx.diagnose(block, {at})): a sub-agent's
  *      card (cards.js agentView, and a subagent call's) carries Diagnose
  *      (at 'context'); an agent's message carries Inspect request (at
- *      'request') and Why? (at 'why') before its Copy, in the same row and
+ *      'request') and Why? (at 'why') after its Copy, in the same row and
  *      its rules (views.js copyView); cards.js DIAGNOSE_WORDS. A host that
  *      doesn't set diagnose draws as before
  */

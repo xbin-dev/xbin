@@ -43,7 +43,12 @@
 //                                                   to xbind — nothing of a
 //                                                   sign-in is ever in this
 //                                                   page (D230)
-//     xbin:agent-waits          {ids, busy, draft} what waits for the
+//     xbin:agent-trace          {run | session, at?, view?}   the context
+//                                                   debugger (D355) on a
+//                                                   conversation of this
+//                                                   agent's, or a tile agent's
+//                                                   session
+//     xbin:agent-waits          {ids, busy, draft, run?} what waits for the
 //                                                   person's approval in the
 //                                                   conversation on screen
 //                                                   (xbind's ids, oldest
@@ -93,6 +98,7 @@ export const MSG = Object.freeze({
   signins: 'xbin:agent-signins',
   waits: 'xbin:agent-waits',
   docked: 'xbin:agent-docked',
+  trace: 'xbin:agent-trace',
 });
 
 /** WAITS_MAX: the most ids xbin:agent-waits carries (the chrome reads no more: agent-page-words.js). */
@@ -105,9 +111,31 @@ const XBIND_ID = /^[0-9a-f]{24}$/;
  * first, at most WAITS_MAX), and two booleans. Nothing else: the chrome
  * reads each item from xbind itself.
  */
-export function waitsMessage({ ids = [], busy = false, draft = false } = {}) {
+export function waitsMessage({ ids = [], busy = false, draft = false, run = null } = {}) {
   const list = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && XBIND_ID.test(x));
-  return { type: MSG.waits, ids: [...new Set(list)].slice(0, WAITS_MAX), busy: busy === true, draft: draft === true };
+  const m = { type: MSG.waits, ids: [...new Set(list)].slice(0, WAITS_MAX), busy: busy === true, draft: draft === true };
+  if (Number.isSafeInteger(run) && run > 0) m.run = run; // the conversation on screen: the chrome's Diagnose context (D355) opens on it
+  return m;
+}
+
+// a node of a trajectory (docs/protocol/trace.md: <kind>:<id>), a view's id
+const REF = /^(call|part|msg|tool|cmp|run|session|step|analysis|finding):[A-Za-z0-9._:-]{1,128}$/;
+const VIEW_ID = /^[a-z][a-z0-9._-]{0,63}$/;
+/**
+ * traceMessage({run, session, at, view}): ask the chrome for the context
+ * debugger (D355) — on one of this agent's conversations (run: the page's
+ * own debug/ the chrome frames) or on a tile agent's session (session: the
+ * chrome's own, over xbind's routes); at, the node to select first; view,
+ * the view to show. Null when neither is an id. It shows, and changes nothing.
+ */
+export function traceMessage({ run = null, session = '', at = '', view = '' } = {}) {
+  const m = { type: MSG.trace };
+  if (Number.isSafeInteger(run) && run > 0) m.run = run;
+  else if (typeof session === 'string' && SESSION.test(session)) m.session = session;
+  else return null;
+  if (typeof at === 'string' && REF.test(at)) m.at = at;
+  if (typeof view === 'string' && VIEW_ID.test(view)) m.view = view;
+  return m;
 }
 /** dockedOf(data): the chrome's xbin:agent-docked, read strictly — {expanded, focus, instead} — or null. */
 export function dockedOf(data) {

@@ -70,6 +70,7 @@ import '/vendor/agent-signin.js';
 import '/vendor/bx-agent-approve.js';
 import '/vendor/bx-agent-changes.js';
 import '/vendor/bx-agent-panels.js';
+import { dockTrace, traceOver, traceItem, dockTraceKey, traceCss } from '/vendor/agent-dock-trace.js'; // Diagnose context (D355)
 
 const PREF = '/prefs/agent-dock'; // {w}: the person's width for the dock
 
@@ -84,7 +85,7 @@ export class BxAgentDock extends LitElement {
     _foot: { state: true }, // what the foot read from xbind: {kind, id, title, key, data}
   };
 
-  static styles = [chromeCss, css`
+  static styles = [chromeCss, traceCss, css`
     :host { display: none; position: relative; flex: none; height: 100%; min-height: 0; background: var(--bx-bg, #0B0C12); border-left: 1px solid var(--bx-border-strong, #666A7E); }
     :host([open]) { display: flex; flex-direction: column; }
     :host([full]) { border-left: 0; width: 100% !important; }
@@ -122,6 +123,7 @@ export class BxAgentDock extends LitElement {
     this._queue = null; // Review all: [{kind, id}] still to show, and how many it began with (D250)
     this._creating = new Map(); // a "Create the tile" allowed here: request id → {path, until} until the agent's call made it (D281)
     this._waits = null; this._asked = ''; this._foot = null; // the foot (D302)
+    this._traceOver = null; // the agent's own context debugger, framed over the window (agent-dock-trace.js, D355)
     this._aside = new Set(); // ids the person set aside: a strip, while the dock lives — nothing declined
     this._decided = new Set(); // ids decided here, kept out of the foot until xbind's lists say so too
     this._epoch = 0; this._footWas = ''; this._told = undefined; this._footFocus = false;
@@ -500,7 +502,8 @@ export class BxAgentDock extends LitElement {
     if (!m) return;
     // what waits in the conversation on screen (D302): the foot shows it as xbind lists and reads it — it shows nothing in the tray
     // (the first since the frame loaded: the page hears the foot's state again — it may have missed the word sent at load)
-    if (m.type === 'waits') { if (!this._waits) this._told = undefined; this._waits = { ids: m.ids, busy: m.busy, draft: m.draft }; return; }
+    if (m.type === 'waits') { if (!this._waits) this._told = undefined; this._waits = { ids: m.ids, busy: m.busy, draft: m.draft, run: m.run || null }; return; }
+    if (m.type === 'trace') { dockTrace(this, m); return; } // the context debugger: it only shows
     if (m.type === 'review') this.review(m.kind, m.id);
     else if (m.type === 'session') {
       // a session that waits on a permission is answered here, in the tray (bx-agent-permits.js); a question, or one that waits on nothing, opens its tile
@@ -578,6 +581,7 @@ export class BxAgentDock extends LitElement {
   }
 
   _key(e) {
+    if (dockTraceKey(this, e)) return; // Ctrl/⌘+Shift+D
     if (e.key !== 'Escape') return;
     if (this._menu || this._tray) { this._menu = false; this._tray = false; e.stopPropagation(); }
   }
@@ -601,7 +605,8 @@ export class BxAgentDock extends LitElement {
         ${this.full ? nothing : html`<button class="quiet" data-close aria-label="Close the workspace agent" @click=${() => { this.open = false; }}><bx-icon name="xmark"></bx-icon></button>`}
       </header>
       ${this._menu ? html`<div class="menu" role="menu" @keydown=${this._key}>
-        ${[['approvals', 'Approvals'], ['activity', 'What my agent did'], ['prefs', 'Preferences']].map(([v, label]) => html`<button role="menuitem" data-view=${v} @click=${() => this.show(v)}>${label}</button>`)}</div>` : nothing}
+        ${[['approvals', 'Approvals'], ['activity', 'What my agent did'], ['prefs', 'Preferences'], traceItem(this)].filter(Boolean).map(([v, label]) => html`<button role="menuitem" data-view=${v}
+          @click=${() => (v === 'trace' ? dockTrace(this, { run: this._waits.run }) : this.show(v))}>${label}</button>`)}</div>` : nothing}
       <div class="body" @bx-agent-review=${(e) => { e.stopPropagation(); this.review(e.detail.kind, e.detail.id, '', true); }} @bx-agent-review-all=${(e) => { e.stopPropagation(); this.reviewAll(e.detail.items); }}
         @bx-agent-back=${() => { this._view = 'chat'; }}>
         ${this._tray ? html`<div class="tray" @keydown=${this._key}><bx-agent-needs></bx-agent-needs></div>` : nothing}
@@ -620,6 +625,7 @@ export class BxAgentDock extends LitElement {
       ${this._footView()}
       ${this._sheet ? html`<div class="over"><div class="scrim"></div>
         <bx-agent-approve .request=${this._sheet.req} .person=${this._person()} .position=${this._sheet.position} @bx-agent-done=${this._sheetDone}></bx-agent-approve></div>` : nothing}
+      ${traceOver(this)}
       <div class="sr" aria-live="polite">${live}</div>`;
   }
 }
