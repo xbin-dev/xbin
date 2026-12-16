@@ -61,6 +61,15 @@ public struct XbinServices {
     /// your agent what to do instead…" on its docked approval, D335); nil:
     /// only the person's tap does.
     public var composerFocus: XbinComposerFocus?
+    /// Runs a node's `action` (D350, native/spec/tree.md §14) — what a tap
+    /// or a control's change does when no live handler takes it: the app
+    /// checks it (``NativeAction/check(_:tile:known:valued:)``: a call only
+    /// to the tile's own API), runs it with the tile's own credential, and
+    /// answers what came of a call (nil for the other kinds, or a refusal).
+    /// The renderer has asked a call's `confirm` first and shows the
+    /// control busy meanwhile; a live runtime that listens hears `done`.
+    /// Nil: no action runs (previews, snapshots).
+    public var action: (@MainActor (XbinActionRequest) async -> NativeActionResult?)?
 
     @MainActor
     public init(
@@ -96,6 +105,33 @@ public final class XbinComposerFocus {
     public init() {}
 
     public func request() { asked &+= 1 }
+}
+
+/// A node's action to run (``XbinServices/action``): the action as the
+/// tile wrote it (the app checks it), the node, and for a control the value
+/// it changed to (a call carries it as the body's `value`) or a `kv`'s row.
+public struct XbinActionRequest: Sendable, Equatable {
+    /// The node's key.
+    public let key: String
+    /// The primitive (`button`, `stepper`, `kv`, …).
+    public let type: String
+    /// The action, as on the wire.
+    public let action: JSONValue
+    /// A valued control's new value (toggle, picker, stepper, slider).
+    public let value: JSONValue?
+    /// A `kv`'s tapped row.
+    public let index: Int?
+
+    public init(key: String, type: String, action: JSONValue, value: JSONValue? = nil, index: Int? = nil) {
+        self.key = key
+        self.type = type
+        self.action = action
+        self.value = value
+        self.index = index
+    }
+
+    /// Whether it follows a control's change (a call is the only kind there).
+    public var valued: Bool { NativeAction.valued.contains(type) }
 }
 
 /// A `terminal` element to draw.
@@ -182,11 +218,27 @@ public struct XbinRenderOptions: Sendable, Equatable {
     /// that stack instead of nesting a stack of its own — nested
     /// NavigationStacks share one bar and lose Back's state (D189).
     public var hostNavigation: Bool
+    /// D350: a card of a mobile screen in this box — drawn as a widget is
+    /// (``compact``, which it implies), its content inset 8 (the app's card
+    /// body) instead of 10. ``XbinCardGrid`` gives the box.
+    public var card: NativeCardBox?
+    /// D350: the runtime is live. False for a kept copy (a card drawn from
+    /// the app's cache while no runtime runs): every action runs and no JS
+    /// handler is asked, and a valued control whose call fails goes back to
+    /// its value.
+    public var live: Bool
+    /// D350: the clock a `time` reads (snapshots pin it); nil: the real one,
+    /// redrawn as it moves.
+    public var now: Date?
 
-    public init(inlineSheets: Bool = false, compact: CardSize? = nil, hostNavigation: Bool = false) {
+    public init(inlineSheets: Bool = false, compact: CardSize? = nil, hostNavigation: Bool = false,
+                card: NativeCardBox? = nil, live: Bool = true, now: Date? = nil) {
         self.inlineSheets = inlineSheets
-        self.compact = compact
+        self.compact = compact ?? card.map { $0.span <= 2 ? .small : .wide }
         self.hostNavigation = hostNavigation
+        self.card = card
+        self.live = live
+        self.now = now
     }
 }
 
@@ -226,6 +278,49 @@ final class XbinRenderContext {
                    _ payload: @escaping @Sendable (T) -> JSONValue) -> (@MainActor (T) -> Void)? {
         guard node.listens(to: type) else { return nil }
         return { [weak self] value in self?.emit(node, type, payload(value)) }
+    }
+
+    /// A tap or a control's change on a node that may carry an `action`
+    /// (D350, tree.md §14): the tile's handler wins while the runtime is
+    /// live; otherwise the node's action runs — a call's `confirm` asked
+    /// first, through the app's ``XbinServices/action``, the control busy
+    /// meanwhile (`running`) — and a live runtime that listens hears
+    /// `done`. A change of a controlled value is reported either way (the
+    /// runtime's shadow stays true); a kept copy's control whose call fails
+    /// goes back to its value.
+    func act(_ node: XbinNode, _ type: String, _ payload: JSONValue = [:], confirm: ConfirmHost?,
+             running: @escaping @MainActor (Bool) -> Void = { _ in }) {
+        let raw = NativeAction.of(type: node.type, props: node.props.raw, payload: payload)
+        let live = options.live
+        guard let raw, !(node.listens(to: type) && live) else {
+            emit(node, type, payload)
+            return
+        }
+        let before = type == "change" ? node.value("value") : nil
+        if type == "change" { emit(node, type, payload) }
+        guard let run = services.action else { return }
+        let index = payload["index"]?.intValue.map { Int($0) }
+        let req = XbinActionRequest(key: node.key, type: node.type, action: raw,
+                                    value: type == "change" ? payload["value"] : nil, index: index)
+        let go: @MainActor () -> Void = { [weak self] in
+            running(true)
+            Task { @MainActor in
+                let result = await run(req)
+                running(false)
+                guard let self, let result else { return }
+                if live && node.listens(to: "done") { self.emit(node, "done", result.donePayload(index: node.type == "kv" ? index : nil)) }
+                if !result.ok && !live, let before { self.model.revert(node.key, "value", to: before) }
+            }
+        }
+        // a call's confirmation (the app runs what was confirmed, nothing else)
+        if let c = raw["call"]?["confirm"], case .object = c {
+            confirm?.ask(ConfirmHost.Request(
+                title: Props.text(c["title"]) ?? "", message: Props.text(c["message"]),
+                label: Props.text(c["label"]) ?? node.props.nonEmpty("label") ?? "OK",
+                destructive: c["destructive"]?.boolValue ?? false, action: go))
+            return
+        }
+        go()
     }
 
     /// A tapped link in `node`'s text: the tile's `link` event, then the

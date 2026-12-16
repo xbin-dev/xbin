@@ -13,7 +13,10 @@
  *   <bx-agent-jobs tile="apps/crm" compact>   its start page: the table alone (a row opens the tab)
  *   <bx-agent-jobs all>                       Settings › Coding agents: every tile's, a Tile column
  *
- * open="<id>" opens that job. A session's link asks the window to show it
+ * open="<id>" opens that job, and show(id) does it again (a notification's
+ * agent-jobs/<job>, D347: the tile window's open({job})) — never closing it
+ * as a row's click would; its row is scrolled into view once listed. A
+ * session's link asks the window to show it
  * (bx-agent-jobs-session, cancelable: a window that takes it calls
  * preventDefault) and else is a plain link to the tile with it. The compact
  * table asks for the tab (bx-agent-jobs-open {id?}).
@@ -27,6 +30,7 @@ import { liveCssText } from '/vendor/bx-live.js';
 import { settingsCssText } from '/vendor/settings-css.js';
 import { jobsApi, outcomeOf, WHO_RUNS, liveClass, when, full, lastOf, openSessionHref, browserZone } from '/vendor/agent-jobs.js';
 import { seenWhile } from '/vendor/inbox-seen.js';
+import { openSessionTrace, TRACE_WORDS } from '/vendor/agent-trace.js'; // a run's session in the context debugger (D355)
 
 const FIELDS = ['name', 'cadence', 'timezone', 'deployment', 'limitMinutes', 'model', 'notify', 'prompt'];
 // a new job tells its person of failures, and when its agent tells them (D347): preselected
@@ -107,6 +111,9 @@ export class BxAgentJobs extends LitElement {
     .form textarea { max-width: none; min-height: 80px; font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
     .form .who { grid-column: 1 / -1; }
     a.open { color: var(--bx-link, var(--bx-accent, #8C9BFF)); }
+    button.link { min-height: 0; height: auto; margin-left: 8px; padding: 0; border: 0; background: none; color: var(--bx-link, var(--bx-accent, #8C9BFF)); cursor: pointer;
+      font: inherit; letter-spacing: inherit; }
+    button.link:hover { text-decoration: underline; }
     .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   `];
 
@@ -115,7 +122,7 @@ export class BxAgentJobs extends LitElement {
     this.tile = ''; this.all = false; this.compact = false; this.open = '';
     this.fetcher = null; this.events = null;
     this._v = null; this._err = ''; this._open = ''; this._draft = null; this._new = null; this._act = ''; this._msg = null;
-    this._run = 0;
+    this._run = 0; this._scrollTo = '';
   }
 
   get _api() { return jobsApi(this.fetcher); }
@@ -137,7 +144,28 @@ export class BxAgentJobs extends LitElement {
 
   willUpdate(ch) {
     if (ch.has('tile') || ch.has('all')) { if (ch.get('tile') !== undefined || ch.get('all') !== undefined) this._load(); }
-    if (ch.has('open') && this.open && this.open !== this._open) this._openJob(this.open);
+    if (ch.has('open') && this.open) { if (this.open !== this._open) this._openJob(this.open); this._scrollTo = this.open; }
+  }
+
+  /** show(id): that job open — never closed by it — and its row scrolled into view once listed (D347). */
+  show(id) {
+    if (!id || this.compact) return;
+    if (this._open !== id) this._openJob(id);
+    this._scrollTo = String(id);
+    this.requestUpdate();
+  }
+
+  updated() {
+    const id = this._scrollTo;
+    if (!id || !this._v) return;
+    const row = this.renderRoot.querySelector(`tr.jrow[data-job="${CSS.escape(id)}"]`);
+    if (!row && this._job(id)) return; // listed, drawn on the next update
+    this._scrollTo = '';
+    if (!row) return; // not one of the person's (gone): the table as it is
+    // the tab scrolls itself (its host); elsewhere the nearest scroller brings it in
+    if (this.scrollHeight > this.clientHeight) this.scrollTop += row.getBoundingClientRect().top - this.getBoundingClientRect().top - (this.renderRoot.querySelector('thead')?.offsetHeight || 0) - 8;
+    else row.scrollIntoView({ block: 'nearest' });
+    row.focus({ preventScroll: true });
   }
 
   async _follow() {
@@ -233,6 +261,12 @@ export class BxAgentJobs extends LitElement {
     if (this._ask('bx-agent-jobs-session', { tile, session })) e.preventDefault();
   }
 
+  // a run's session in the context debugger (D355): live, or — once it ended — its history; a session the debugger
+  // shows (a sub-agent of it) opens where this list's host opens sessions
+  _diagnose(j, r) {
+    openSessionTrace({ kind: 'session', id: r.session }, { title: `${j.name}: ${when(r.start)}`, show: (id) => this._ask('bx-agent-jobs-session', { tile: j.tile, session: id }) });
+  }
+
   // ---- drawing ----
 
   render() {
@@ -317,7 +351,8 @@ export class BxAgentJobs extends LitElement {
             <td class="when" title=${full(r.start)}>${when(r.start)}</td>
             <td><span class=${`bxs-chip ${o.tone}`}>${o.word}</span>${r.trigger === 'now' ? html` <span class="muted">Run now</span>` : r.trigger === 'missed' ? html` <span class="muted">missed while xbind was down</span>` : nothing}</td>
             <td class="said" title=${r.reason || r.summary || ''}>${r.reason || (r.summary || '').split('\n')[0] || html`<span class="muted">none</span>`}</td>
-            <td>${r.session ? html`<a class="open" data-session=${r.session} href=${openSessionHref(j.tile, r.session)} @click=${(e) => this._openSession(e, j.tile, r.session)}>Open</a>` : html`<span class="muted">none</span>`}</td></tr>`;
+            <td>${r.session ? html`<a class="open" data-session=${r.session} href=${openSessionHref(j.tile, r.session)} @click=${(e) => this._openSession(e, j.tile, r.session)}>Open</a>
+              <button class="link" data-diagnose=${r.session} title=${TRACE_WORDS.itemTitle} @click=${() => this._diagnose(j, r)}>${TRACE_WORDS.item}</button>` : html`<span class="muted">none</span>`}</td></tr>`;
         })}</tbody></table>` : html`<div class="muted">It hasn’t run yet.</div>`}</div>`;
   }
 

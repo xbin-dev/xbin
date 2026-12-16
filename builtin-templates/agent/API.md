@@ -4049,6 +4049,48 @@ the tile's code with `GET
 /api/xbin/code/file?component=<this tile>&file=API-projects.md`; a tile
 agent among the tile's own files.
 
+## Diagnose context
+
+The context debugger (D355; the trajectory model and its reads are
+[/docs/protocol/trace.md](/docs/protocol/trace.md)) opens on a
+conversation from its row's menu, a right-click on the top bar's title and
+its Diagnose button, a project's row, card and coordinator, a workflow
+row, a coding agent's card, the chat's Diagnose / Inspect request / Why?,
+Ctrl/⌘+Shift+D, and the address `#trace=<run>&…`. Where they are and what
+they say is `model/debug-menu.js` (set a place false to drop it).
+
+It is **this instance's own page in debug mode** — `index.html` at
+`#debug&trace=<run>` (then `&call=`, `&part=`, `&range=`, `&at=`, `&view=`),
+which `boot.js` hands to `debug/boot.js` — opened as a window of its own
+(`xbin.window({src: xbin.self, hash})`, `debug-open.js`), so it runs with the
+tile's own identity and never in xbin's chrome; the app shows the same page
+in a canvas. It needs xbind's debugger kit at `NEEDS.trace`
+(`model/debug-menu.js` `NEEDS_TRACE`): on an older xbind there is no entry,
+and a link says which xbind it needs. (Not a `debug/index.html`: a
+directory with its own index.html is a component of its own, refused this
+tile's API.)
+
+Yours to change, in `debug/`:
+
+- `debug/source.js` — where it reads: `GET /runs/{id}/trace/<read>` and
+  `POST /runs/{id}/trace/analyses` on this backend, through `xbin.fetch`.
+  Wrap a read to add fields from your own tables. A backend whose
+  `…/trace/head` is a plain 404 predates the debugger: the page says to
+  update the template.
+- `debug/ext.js` — your extensions, as data (`/vendor/trace/kit.js`
+  types them): views (a module exporting `mount(el, api)`), detectors
+  (`x.<name>`, pure), node kinds of your own journal (`x.<name>`, a theme
+  token for colour), provenance resolvers, menu items. The example adds a
+  "Tool time" view (`debug/ext-view.js`), an `x.slow-tool` detector and an
+  `x.render` node kind; copy one to start, or empty the list.
+- `debug/boot.js` — the page itself: the revision guard, the host's
+  `DbgCtx` (who reads: your part in the conversation; a coding agent's
+  session opens in its tile's window), what it says when it can't open.
+
+Who may open it: whoever sees the conversation — the trace routes answer
+the conversation's own readers (a viewer reads; a participant also starts
+analyses).
+
 ## Workspace mode
 
 The same backend is a person's **workspace agent** when xbind starts it
@@ -4872,6 +4914,7 @@ whole contract):
 | `xbin:open-session {session, tile}` | page → chrome | show a tile agent's session in its tile's window (`xbin.openSession`, D229) |
 | `xbin:open-session {session: "new", tile, draft}` | page → chrome | a redirect's "Hand this to <tile>'s own agent": a new session of the tile's own agent with a draft — the person's request as the page holds it (at most 8000 characters, plain text); xbin's chrome shows it labelled as text the agent's page suggests, for the person to read and edit, never as their own words — the tile's window opens on a new session's launcher, and the draft waits in the composer of the coding agent the person picks; nothing is started or sent by the message. A shell from before this gets a plain link to the tile |
 | `xbin:agent-context {tile}` \| `{screen}` | chrome → page | what the dock was opened about: the composer's context chip, one tap to remove, sent with the next message only, as its `context` field (`POST /runs/{id}/message {text, context}`) — the person's words stay their own; the chip above a sent message is drawn from the `context` the backend answers back |
+| `xbin:agent-conversation {id}` | chrome → page | show this conversation (a session's id, as digits): a notification's `xbin/agent#c=<id>` was opened (D347). Shown as a pick in the switcher shows it; said before the first session is shown (`boot.js` keeps it), it is the first one shown; one begun since the list was read is read again; one that isn't the person's, or is gone, opens the switcher saying so |
 
 A message in is taken only from the framing window, and read strictly (a
 path, a short name). Paused, the composer takes nothing ("Resume to send a
@@ -4953,8 +4996,12 @@ notice and sends nothing. There is no Allow, Deny, Pause or Resume in the
 view's tree, and it never uses the vocabulary's `approval` card.
 
 Addresses the app may open the view with, or navigate to (`#…`):
-`s=<session id>`, `about=<tile path>` and `screen=<name>` (the context
-chip), `scope`, `models`, `sessions`, `notebook`, `can`.
+`s=<session id>`, `c=<session id>` (a notification's: the push link's own
+fragment, `xbin/agent#c=<id>` — the first one shown when the view opens on
+it, the list read again when it began since, the sessions shown saying it
+is gone; the app may also say `xbin:agent-conversation {id}` through
+`xbin.native.on('agent', …)`), `about=<tile path>` and `screen=<name>`
+(the context chip), `scope`, `models`, `sessions`, `notebook`, `can`.
 
 **An older app.** Every node of this vocabulary is asked for first
 (`xbin.native.supports`), and has a fallback: a waiting request is a notice

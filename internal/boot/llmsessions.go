@@ -31,7 +31,7 @@ func (l llmSessions) Offer(ctx context.Context, user, tile, kind string) (term.L
 	if !ok {
 		return term.LLMOffer{}, false
 	}
-	out := term.LLMOffer{Agents: o.Agents, Terminals: o.Terminals, OpenAIEnv: o.OpenAIEnv, Wires: llmWires, Model: o.Model}
+	out := term.LLMOffer{Agents: o.Agents, Terminals: o.Terminals, OpenAIEnv: o.OpenAIEnv, Keep: o.Keep, Wires: llmWires, Model: o.Model}
 	for _, m := range o.Models {
 		out.Models = append(out.Models, sdkacp.ConnectorModel{ID: m.ID, Context: m.Context, Output: m.Output})
 	}
@@ -39,10 +39,16 @@ func (l llmSessions) Offer(ctx context.Context, user, tile, kind string) (term.L
 }
 
 func (l llmSessions) Mint(user, tile, deployment, label string, refused func(status int, code, message string)) (string, func(), error) {
+	return l.MintFor("", user, tile, deployment, label, refused)
+}
+
+// MintFor is Mint for session: the key names it, and its calls are that
+// session's (term.LLMSessionMinter, D354).
+func (l llmSessions) MintFor(session, user, tile, deployment, label string, refused func(status int, code, message string)) (string, func(), error) {
 	// a person's session key: it names the deployment the session targets
 	// and is theirs — not held to the edge policy a deployment's own
 	// backend is (llm/caller.go)
-	tok, g, revoke, err := l.svc.MintKey(llm.KeyGrant{User: user, Component: tile, Deployment: deployment, Label: label}, 0)
+	tok, g, revoke, err := l.svc.MintKey(llm.KeyGrant{User: user, Component: tile, Deployment: deployment, Label: label, Session: session}, 0)
 	if err != nil || refused == nil {
 		return tok, revoke, err
 	}

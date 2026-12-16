@@ -59,6 +59,7 @@ import { LADDER as EFFORT_LADDER, word as effortWord, configOptions as effortOpt
 import { steerWords } from './model/harness-ask.js'; // a coding harness's queued chips
 import { clsIcon } from './classes.js'; // a class's glyph (or its admin's emoji) before its name
 import { mountDirectMcp } from './mcp-direct.js'; // Settings → MCP: servers connected by URL
+import { traceReady, onTraceReady, openDebug, debugKey, debugMenu, followTrace, ENTRIES as DEBUG_AT, DEBUG_WORDS } from './debug-open.js'; // Diagnose context (D355)
 // The drawn glyphs (<bx-icon name>, D184). An xbind from before them serves
 // no /vendor/bx-icons.js: the buttons and badges keep their words.
 try { await import('/vendor/bx-icons.js'); } catch { /* an older xbind: words without glyphs */ }
@@ -225,7 +226,7 @@ function topTpl(v) {
   // a count shows once there is something to count
   const n = (k) => (k ? ` (${k})` : '');
   return html`${navTpl()}${t.crumb ? html`<a class="crumb" @click=${() => app.openAutomations(t.crumb.kind, t.crumb.id)}>Automations ›</a>` : ext.crumb(v) || nothing}
-    <span class="title" title=${r.title || ''}>${t.title}</span>
+    <span class="title" title=${r.title || ''} @contextmenu=${(e) => debugMenu(e, r.id, r.title || '')}>${t.title}</span>
     <span class="badge clsbadge" title=${t.cls.title}>${clsIcon(t.cls)}${t.cls.name}</span>
     ${hostedChipTpl(v)}
     ${t.cls.warn ? html`<span class="badge clswarn" title=${t.cls.warnTitle}><bx-icon name="warning"></bx-icon>${t.cls.warn}</span>` : nothing}
@@ -238,6 +239,7 @@ function topTpl(v) {
     ${t.learn ? html`<button class="btn ghost btnsm tmore" @click=${() => control('learn')} title="Distill this run into a reusable skill">Learn skill</button>` : nothing}
     ${t.memory != null ? html`<button class="btn ghost btnsm tmore" @click=${() => control('mem')} title="What the agent remembers">Memory${n(t.memory)}</button>` : nothing}
     <button class="btn ghost btnsm tmore" @click=${() => control('files')} title="This run's session files">Files${n(t.files)}</button>
+    ${traceReady() && DEBUG_AT.top ? html`<button class="btn ghost btnsm tmore" data-diagnose @click=${() => openDebug({ run: r.id, title: r.title || '' })} title=${DEBUG_WORDS.itemTitle}>${DEBUG_WORDS.top}</button>` : nothing}
     ${t.tree ? html`<span class="badge wfchip" @click=${() => control('wf')} title="open the workflow tree"><bx-icon name="branch"></bx-icon>tree</span>` : nothing}
     ${ext.top(v) || nothing}
     ${t.sharing || t.publish ? html`<button class="btn ghost btnsm sharepill ${t.share.tone}" @click=${() => openShare(t.shareRun, app.me, () => convs.load())}
@@ -683,6 +685,7 @@ $('prev-src').onclick = () => {
   selectFile(preview.path);
   openSettings('files');
 };
+document.addEventListener('keydown', (e) => { const v = session.current(); if (v) debugKey(e, v.run.id, v.run.title || ''); }); // Ctrl/⌘+Shift+D
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || $('newdlg').open || $('sbxdlg').open || settingsOpen) return;
   if (classPicker.open) { classPicker.close(); return; }
@@ -966,11 +969,12 @@ async function tabMcp(bd) {
 // --- start ------------------------------------------------------------------
 
 paint();
+onTraceReady(paint); // Diagnose context shows once this xbind is known to serve the debugger (debug-open.js)
 app.start();
 mountPartitionUI(app); // a partitioned instance's notices (partition-ui.js); nothing unpartitioned
 // A link to a conversation (#c=<id>) opens it; an invite (#join=…) joins it;
 // #auto[=kind:id] opens the Automations page — on load, and when the address
 // changes while the tile is open (model/router.js).
-const followHash = () => { app.follow(location.hash); };
+const followHash = () => { if (!followTrace(location.hash, (run) => app.select(run))) app.follow(location.hash); }; // #trace=<run>&…: its debugger too
 followHash();
 addEventListener('hashchange', followHash);

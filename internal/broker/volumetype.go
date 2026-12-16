@@ -200,6 +200,13 @@ func (b *Broker) recordMainHanded(rt resTarget, typ string) bool {
 // hand-out then refuses, and the blob plane's own no-follow opens
 // (blobfs.go) hold regardless.
 func (b *Broker) mountVolume(k resKeys, scope, typ string) (string, error) {
+	// a scope whose data a delete or restore is moving mounts nothing: a
+	// mount begun before its hold finishes first (tiledelete.go)
+	release, held := b.mountGate(scope)
+	defer release()
+	if held {
+		return "", errScopeHeldForDelete
+	}
 	dir, err := b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name, b.resSingleTenant(scope, typ))
 	if err != nil {
 		return "", err

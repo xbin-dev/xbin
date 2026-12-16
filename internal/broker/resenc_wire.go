@@ -347,6 +347,9 @@ func (b *Broker) forEachFileRes(fn func(scope, name, rtype string)) {
 		if b.inertSealedScope(scope) {
 			continue // a sealed tile no one has used yet: its first partition mounts what it reaches
 		}
+		if b.scopeHeldForDelete(scope) {
+			continue // its data is moving into or out of the holding area: nothing of it mounts (tiledelete.go)
+		}
 		res, _ := b.declaredFrom(scope, sm, util.MainDeployment)
 		do(scope, res)
 	}

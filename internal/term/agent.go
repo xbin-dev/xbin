@@ -421,6 +421,8 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		return nil, err
 	}
 	o.launch = &sbxLaunch{}
+	id := util.RandomToken(8) // before its LLM key: the key names the session (llmtrace.go, D354)
+	o.sessionID = id
 	if revokeTok, err = m.llmArm(&o, o.onTile(rel), &prov, revokeTok); err != nil { // the session's LLM key, ended with its token (llmhook.go)
 		revokeTok()
 		return nil, err
@@ -471,7 +473,6 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		m.sbxFail(o, o.onTile(rel), err)
 		return fail(fmt.Errorf("spawn agent host: %w", err))
 	}
-	id := util.RandomToken(8)
 	leaf := m.startLeaf(o, id, cmd.Process) // sbx.go: a VM's before the guest touches memory
 	var rl *relay.Relay
 	if postStart != nil {
@@ -494,7 +495,8 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	// the session carries, and the spawn frame's part
 	var signinSpawn *acp.SpawnSignin
 	st.signin, signinSpawn = m.signinTake(o.signin, id, rel, prov, o.llm != nil && o.llm.token != "" && o.llm.rule == sdkacp.UseConnector)
-	st.sub = o.sub.child(st) // a sub-agent: linked to its parent before it is listed (subagent.go, D345)
+	st.sub = o.sub.child(st)                                   // a sub-agent: linked to its parent before it is listed (subagent.go, D345)
+	m.traceOpen(o, s, agentProv{id: prov.ID, name: prov.Name}) // its model requests kept, or not, before its agent starts (llmtrace.go, D354)
 	if signinSpawn != nil && signinSpawn.KeyHome != nil && !m.Isolate {
 		d, rm := keyHomeDir() // isolation off: the daemon owns the key's directory, as it does the attachments'
 		signinSpawn.KeyHome.At = d
@@ -712,7 +714,9 @@ ended:
 	}
 	st.snap.close()
 	close(st.done)
-	m.noteUnsaved(s, m.saveHistory(s)) // the transcript outlives the session (history.go: read back, resume); one never saved is noted (agentended.go)
+	saved := m.saveHistory(s) // the transcript outlives the session (history.go: read back, resume)
+	m.traceClose(s, saved)    // …and so does what it sent its model, with it (llmtrace.go, D354)
+	m.noteUnsaved(s, saved)   // one never saved is noted (agentended.go)
 	onExit()
 	close(st.gone)
 	slog.Info("agent session ended", "id", s.ID, "uptime", time.Since(s.born).Round(time.Second), "exit", exitString(waitErr))

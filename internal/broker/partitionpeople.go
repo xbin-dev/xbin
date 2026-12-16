@@ -246,6 +246,12 @@ func (b *Broker) publishPersonEvent(user, tile string, data map[string]any) {
 // whose incarnation was uid (read before the delete): 06 §9's "deleted".
 func (b *Broker) PartitionPersonDeleted(userID, uid string) {
 	b.stopPartitionsOfPerson(userID)
+	// what their agent sessions sent their models (data/agent-trace/<id>,
+	// D354) goes, never to the orphans: it is sealed for their account,
+	// which is gone, and nobody reads it again (xbind's own directory)
+	if err := os.RemoveAll(filepath.Join(b.Reg.Root, "data", "agent-trace", term.HomeKey(auth.Principal{UserID: userID}))); err != nil {
+		slog.Warn("a deleted person's kept model requests not removed", "user", userID, "err", err)
+	}
 	if uid == "" {
 		return // never held a partition: nothing is keyed by them
 	}

@@ -321,7 +321,7 @@ const start = (o = {}) => ({ tile: 'apps/dice', provider: 'codex', providerName:
 const dice = (o = {}, edit = (items) => items) => ({ id: 'pl_dice', user: 'ana', agent: 'xbin/wsagent', plan: true, session: 'h1', title: 'A dice tool and an assistant', state: 'proposed', created: t('09:00:00'), expires: '2026-11-23T09:00:00Z',
   items: edit([
     { n: 1, kind: 'tile.create', args: {}, line: 'Create the tile apps/dice from the template Starter (starter) — yours', before: { tile: null }, after: { owner: 'user:ana', tile: 'apps/dice' }, beforeText: 'nothing at apps/dice', afterText: 'a new tile, yours',
-      undoByHand: "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu" },
+      undoByHand: "xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)" },
     { n: 2, kind: 'tile.create', args: {}, line: 'Create the tile apps/assistant from the template AI Agent (agent) — yours', before: {}, after: { tile: 'apps/assistant' } },
     { n: 3, kind: 'binding.set', args: {}, line: "Bind apps/assistant's llm to xbin:llm", admin: true, deferred: true, needs: [2], before: { binding: [] }, after: { binding: [{ provider: 'xbin:llm' }] }, beforeText: 'not bound',
       afterText: "the workspace's LLM connector (xbin:llm)", warnings: ["SPEND: its calls spend the workspace's LLM quota"] },
@@ -353,7 +353,7 @@ export const plans = [
   dice({ id: 'pl_asked', state: 'applied' }, (it) => { it[2] = { n: 3, kind: 'binding.set', args: {}, line: "Bind apps/assistant's llm to xbin:llm", admin: true, needsAdmin: true, needs: [2], result: 'asked' }; return it.map((x) => (x.n === 3 ? x : { ...x, result: 'applied' })); }),
   // a warned creation, a blocked one, a kind this client doesn't know, a start in a mode xbind doesn't vouch for
   dice({ id: 'pl_odd' }, (it) => { it[0] = { ...it[0], warnings: ['PUBLIC: x'] }; it[1] = { ...it[1], blocked: 'a tile is there already' }; it[4] = { ...it[4], needs: [], start: start({ asks: false, mode: 'full-auto', prompt: 'Goal: pay \u202Eevil\u202C now' }),
-    warnings: ['ACTS WITHOUT ASKING: in the mode "full-auto" Codex edits files and runs commands in apps/dice without asking you.'] }; return [...it, { n: 6, kind: 'tile.delete', args: {}, line: 'Delete the tile apps/old' }]; }),
+    warnings: ['ACTS WITHOUT ASKING: in the mode "full-auto" Codex edits files and runs commands in apps/dice without asking you.'] }; return [...it, { n: 6, kind: 'tile.frobnicate', args: {}, line: 'Frobnicate the tile apps/old' }]; }),
   // decided, with a line that waits for its tile to provide what was approved (D243) — and one held because the tile declared something else
   dice({ id: 'pl_waits', state: 'applied' }, (it) => it.map((x) => (x.n === 4 ? { ...x, result: 'waiting', wait: { component: 'apps/assistant', slot: 'mcp', tile: 'apps/dice', kind: 'http', service: 'mcp', role: 'reader', until: '2026-11-17T09:00:00Z' } } : { ...x, result: 'applied' }))),
   dice({ id: 'pl_held', state: 'applied' }, (it) => it.map((x) => (x.n === 4 ? { ...x, result: 'waiting', wait: { component: 'apps/assistant', slot: 'mcp', tile: 'apps/dice', kind: 'http', service: 'mcp', role: 'reader', until: '2026-11-17T09:00:00Z', held: 'apps/dice declares mcp for the role "writer": what you approved is the role reader' } }
@@ -403,7 +403,7 @@ export const plans = [
     { n: 1, kind: 'binding.set', args: { component: 'apps/bot', slot: 'crm', provider: 'apps/crm' }, line: "Bind apps/bot's crm to apps/crm", pickable: true },
     { n: 2, kind: 'binding.set', args: { component: 'apps/bot', slot: 'mail', provider: 'apps/mail2' }, line: "Bind apps/bot's mail to apps/mail2", result: 'applied', picked: true,
       proposed: { component: 'apps/bot', slot: 'mail', provider: 'apps/mail' } }] },
-  { id: 'pl_undo', plan: true, undoOf: 'pl_dice', title: 'Undo: A dice tool', state: 'proposed', created: t('09:20:00'), expires: '2026-11-23T09:00:00Z', byHand: ["xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"],
+  { id: 'pl_undo', plan: true, undoOf: 'pl_dice', title: 'Undo: A dice tool', state: 'proposed', created: t('09:20:00'), expires: '2026-11-23T09:00:00Z', byHand: ["xbin doesn't delete tiles: deleting apps/dice is yours to do, from its tile menu (Delete…)"],
     items: [{ n: 1, kind: 'binding.remove', args: {}, line: "Unbind apps/assistant's mcp", before: { binding: [{ provider: 'apps/dice' }] }, after: { binding: [] }, beforeText: 'apps/dice', afterText: 'not bound' }] },
 ];
 // a plan decided: what was chosen applied (or line failAt failed and the rest was skipped), the rest left out

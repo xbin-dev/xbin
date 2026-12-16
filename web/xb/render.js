@@ -27,6 +27,15 @@
  * Other hooks: view.oncopy(text) (default: the clipboard), view.loadImage(src)
  * → URL (default: src resolved against the document), view.onupload(node,
  * file) (composer attachments; default: none).
+ *
+ * The control kit (D350): view.onaction(node, action, {value, index}) runs a
+ * node's `action` as the app does (xb/actions.js; default: copy only) and
+ * resolves to what came back ({kind, ok, status, body}); view.live = false
+ * draws a kept copy — no runtime: every action runs, no JS handler is
+ * asked; view.now pins the clock a `time` reads (default: the real one,
+ * redrawn as it moves); view.locale its locale; view.cardState =
+ * {state: 'loading'|'error'|'empty', text} draws a card's state in the
+ * app's own look instead of its tree (cardState(), tree.md §15).
  */
 import { LitElement, html, css, nothing, repeat } from '/vendor/lit-all.min.js';
 import { applyOps, cloneJSON } from '/vendor/xb/rt-diff.js';
@@ -38,9 +47,11 @@ import { CONTENT, CONTENT_CSS } from '/vendor/xb/render-content.js';
 import { CONTROLS, CONTROLS_CSS, overlays, OVERLAY_CSS } from '/vendor/xb/render-controls.js';
 import { CHAT, CHAT_CSS } from '/vendor/xb/render-chat.js';
 import { AGENT, AGENT_CSS } from '/vendor/xb/render-agent.js';
+import { KIT, KIT_CSS } from '/vendor/xb/render-kit.js';
+import { actionOf } from '/vendor/xb/actions.js';
 import '/vendor/xb/render-chart.js';
 
-const R = { ...STRUCTURE, ...CONTENT, ...CONTROLS, ...CHAT, ...AGENT };
+const R = { ...STRUCTURE, ...CONTENT, ...CONTROLS, ...CHAT, ...AGENT, ...KIT };
 
 // Every primitive is an xb-<name> element (a plain custom element — the
 // view's shadow root styles them all), so the DOM reads like the tree.
@@ -92,6 +103,7 @@ class Cx {
   }
   on(n, type) { return Array.isArray(n.e) && n.e.includes(type); }
   emit(n, type, payload) { this.v.emit(n, type, payload); }
+  act(n, type, payload) { return this.v.act(n, type, payload); }
   ui(k) { return this.v.uiOf(k); }
   update() { this.v.requestUpdate(); }
 }
@@ -123,6 +135,11 @@ const BASE_CSS = css`
   .loose > * { flex-shrink: 0; }
   /* compact: a widget's card (tree.md §13) — a fixed size, tight margins, no scrolling */
   :host([compact]) .loose { overflow: hidden; padding: var(--xb-card-inset, 10px); gap: 8px; } /* a mobile screen's card: 8 (preview-host &card=, D348) */
+  /* a card's state in the app's own look (cardState, tree.md §15) */
+  .cstate { display: flex; flex-direction: column; gap: 8px; padding: var(--xb-card-inset, 10px); overflow: hidden; }
+  .cstate-line { display: flex; align-items: flex-start; gap: 6px; font: var(--xb-font-footnote); color: var(--xb-muted); }
+  .cstate-line.error { color: var(--xb-danger); }
+  .cstate-line .ic { width: 15px; height: 15px; flex: none; }
   pre { tab-size: 4; }
   button { font: inherit; color: inherit; letter-spacing: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
   button:disabled { cursor: default; }
@@ -147,9 +164,12 @@ export class XbView extends LitElement {
     theme: { reflect: true },
     text: { reflect: true },
     compact: { type: Boolean, reflect: true }, // draw a widget's card: tight, clipped (tree.md §13)
+    live: { type: Boolean }, // false: a kept copy, no runtime — actions run, handlers aren't asked (D350)
+    now: { type: Number }, // a pinned clock for `time` (ms); unset: the real one
+    cardState: { attribute: false }, // {state, text}: the card's state, drawn instead of its tree (§15)
   };
 
-  static styles = [TOKENS, TYPE_CLASSES, BASE_CSS, STRUCTURE_CSS, CONTENT_CSS, CONTROLS_CSS, CHAT_CSS, AGENT_CSS, OVERLAY_CSS];
+  static styles = [TOKENS, TYPE_CLASSES, BASE_CSS, STRUCTURE_CSS, CONTENT_CSS, CONTROLS_CSS, CHAT_CSS, AGENT_CSS, KIT_CSS, OVERLAY_CSS];
 
   constructor() {
     super();
@@ -161,6 +181,12 @@ export class XbView extends LitElement {
     this.oncopy = null;
     this.onupload = null;
     this.loadImage = null;
+    this.onaction = null;
+    this.live = true;
+    this.now = undefined;
+    this.locale = '';
+    this.cardState = null;
+    this.actions = []; // every action the view ran: {k, action, result}
     this.events = []; // every event the view sent: [k, type, payload, n]
     this._ui = new Map();
     this._images = new Map();
@@ -237,6 +263,43 @@ export class XbView extends LitElement {
     return true;
   }
 
+  // act(n, type, payload): a tap or a change on a node that may carry an
+  // `action` (D350, tree.md §14). A JS handler for it wins while the runtime
+  // is live; otherwise the view runs the action through the host (the app's
+  // executor), showing the node busy meanwhile, and a live runtime that
+  // listens hears `done`. A change of a controlled value is reported either
+  // way (the runtime's shadow stays true; an unbound one is the view's).
+  act(n, type, payload = {}) {
+    const a = actionOf(n, payload);
+    const listens = Array.isArray(n.e) && n.e.includes(type);
+    if (!a || (listens && this.live)) return this.emit(n, type, payload);
+    if (type === 'change') this.emit(n, type, payload);
+    const u = this.uiOf(payload.index == null ? n.k : `${n.k}#${payload.index}`);
+    if (u.acting) return false;
+    u.acting = true;
+    this.requestUpdate();
+    const run = typeof this.onaction === 'function' ? this.onaction : (_, x) => (x.copy != null ? this.copy(x.copy).then((ok) => ({ kind: 'copy', ok })) : { ok: false });
+    Promise.resolve().then(() => run(n, a, { value: payload.value, index: payload.index })).then((r) => {
+      this.actions.push({ k: n.k, action: a, result: r ?? null });
+      if (r?.kind === 'call' && !r.refused && !r.cancelled && this.live && Array.isArray(n.e) && n.e.includes('done')) {
+        const done = { status: r.status ?? 0, ok: !!r.ok, body: r.body ?? null };
+        if (n.t === 'kv') done.index = payload.index;
+        this.emit(n, 'done', done);
+      }
+    }, (e) => console.error('[xb-view] action failed', e)).finally(() => { u.acting = false; this.requestUpdate(); });
+    return true;
+  }
+
+  // clock(): what a `time` reads — the pinned `now`, else the real clock
+  // (the view redraws itself while relative times are on screen).
+  clock() { return Number.isFinite(this.now) ? this.now : Date.now(); }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._tick = setInterval(() => { if (!Number.isFinite(this.now) && this.renderRoot?.querySelector?.('xb-time')) this.requestUpdate(); }, 15000);
+  }
+  disconnectedCallback() { clearInterval(this._tick); super.disconnectedCallback(); }
+
   // ── services for primitives ─────────────────────────────────────────────
   async copy(text) {
     if (typeof this.oncopy === 'function') return this.oncopy(String(text));
@@ -300,7 +363,9 @@ export class XbView extends LitElement {
     this._shownNow = new Set();
     const r = this.root;
     const cx = new Cx(this, 'free', {});
-    const body = !r ? nothing : FULL.has(r.t) ? cx.node(r) : html`<div class="loose">${cx.node(r)}</div>`;
+    const cs = this.cardState;
+    const body = cs && ['loading', 'error', 'empty'].includes(cs.state) ? cardStateView(cs, cx)
+      : !r ? nothing : FULL.has(r.t) ? cx.node(r) : html`<div class="loose">${cx.node(r)}</div>`;
     return html`<div class="root" part="root">${body}</div>${overlays(this)}`;
   }
 
@@ -364,6 +429,16 @@ export class XbView extends LitElement {
   }
 
   cx(place = 'free') { return new Cx(this, place, {}); }
+}
+
+// cardStateView({state, text}): a card's state as the app draws it — loading
+// the house grey (a stat's and a line's shapes, never a spinner), error and
+// empty one line (tree.md §15).
+function cardStateView(cs, cx) {
+  const sk = (kind) => KIT.skeleton({ k: `#state-${kind}`, t: 'skeleton', p: { kind, lines: 2 } }, cx);
+  if (cs.state === 'loading') return html`<div class="cstate">${sk('stat')}${sk('text')}</div>`;
+  return html`<div class="cstate"><div class=${`cstate-line ${cs.state}`} role="status">${icon(cs.state === 'error' ? 'ui-alert' : 'info')}<span>${
+    cs.text || (cs.state === 'error' ? 'Could not load' : 'Nothing here')}</span></div></div>`;
 }
 
 // anchorChild(el, key): the child of a list/transcript element named by a

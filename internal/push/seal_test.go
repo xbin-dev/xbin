@@ -42,6 +42,8 @@ type vectorFile struct {
 	Invalid     []invalidVector `json:"invalid"`
 }
 
+func intp(n int) *int { return &n }
+
 func fixed(label string, n int) []byte {
 	h := sha256.Sum256([]byte("xbin-push-vector/" + label))
 	return h[:n]
@@ -58,6 +60,20 @@ func buildVectors(t *testing.T) vectorFile {
 		{"tile notification, unicode", Payload{V: 1, WS: "Zm9vYmFyYmF6cXV4", Kind: "tile.alert", Title: "Zürich 🚆 delay",
 			Body: "Your train is 5 min late — 次の電車 <b>&</b>\nplatform 7", Link: "c/apps/trains/#t=42"}},
 		{"test, empty link", Payload{V: 1, WS: "d3M", Kind: KindTest, Title: "xbin", Body: "Test notification"}},
+		// The inbox row's fields (D347; native/spec/push.md §2): after the
+		// fields an older app reads, which keep their bytes.
+		{"tile notification, inbox row", Payload{V: 1, WS: "Zm9vYmFyYmF6cXV4", Kind: "tile.question", Title: "A question about the offsite",
+			Body: "Which day works for everyone?", Link: "c/apps/agent/#c=42", CollapseID: "needs:42",
+			ID: "n_0p6v3m8k4s2g000cq1x7", Level: "important", Group: &PayloadGroup{Key: "c=42", Title: "Plan the offsite"}, Badge: intp(4)}},
+		{"agent turn, inbox row with xbind's group", Payload{V: 1, WS: "Zm9vYmFyYmF6cXV4", Kind: KindAgentTurn, Title: "Turn finished — calendar",
+			Body: "go test ./... passed", Link: "agent/s-1a2b", CollapseID: "agent:s-1a2b:turn",
+			ID: "n_0p6v3m8k4s2g000cq1x8", Level: "normal", Group: &PayloadGroup{Key: "agent/s-1a2b", Title: "calendar"}, Badge: intp(0)}},
+		{"quiet tile notification, no group", Payload{V: 1, WS: "d3M", Kind: "tile", Title: "Digest ready", Link: "c/apps/digest/",
+			ID: "n_0p6v3m8k4s2g000cq1x9", Level: "quiet", Badge: intp(2)}},
+		// The clearing push (D347, §4.1): a background push naming rows
+		// handled elsewhere — the two above, read on the web.
+		{"inbox clear, background", Payload{V: 1, WS: "Zm9vYmFyYmF6cXV4", Kind: KindInboxClear, Badge: intp(1),
+			Inbox: &PayloadInbox{V: 1, IDs: []string{"n_0p6v3m8k4s2g000cq1x7", "n_0p6v3m8k4s2g000cq1x9"}, Seq: 120}}},
 	}
 	out := vectorFile{Format: "xbin-push-v1",
 		Description: "X25519 + HKDF-SHA256(salt = epk || recipientPublic, info = \"xbin-push-v1\") + AES-256-GCM, no AAD. All binary values base64url without padding; plaintext is the exact UTF-8 JSON that was sealed. See native/spec/push.md."}

@@ -5951,6 +5951,34 @@ here: cut from the old end, never reword.
     notification). Left open: a session's own token can still call `POST
     /notify` and `POST /tile-report` directly from its shell, past the
     door's budgets (xbind's limits apply).
+  - **A notification lands on its exact place (web).** The workspace
+    agent's conversation: the chrome tells the agent's page
+    `xbin:agent-conversation {id}` (chrome → page, ids only, read
+    strictly; the page's boot keeps it until it listens), and the page
+    shows it as its own switcher's pick would. A scheduled job's row goes
+    through the shell's `?tile=&job=`. Partition notices open the page at
+    their tile. Not exact: a tile link with a path inside the tile. Old
+    shells learn of `/xbin/inbox` through one alert, kind `inbox-page`, on
+    D232's path — xbind cannot tell a shell with the bell from one without
+    (each workspace keeps its own copy, and looking for a file in it would
+    be wrong for a customised shell), so the alert is raised only while an
+    important row is unread or one waits, and never again once the person
+    dismissed it or opened the page; a current shell leaves the kind out.
+    Rejected: a side effect on `GET /xbin/inbox`; any surface an old shell
+    does not already render.
+  - **The app, as built.** The payload's row fields are drawn on the
+    device (the level and the thread never reach the relay). A tap opens,
+    then reads the row. "Handled elsewhere" rests on a sweep — on
+    activation, on background refresh and on each event — over a mirror
+    reconciled by `seq`, as the web's is: iOS rations background pushes
+    and drops them for a force-quit app, so the clearing push is a
+    best-effort extra, never the mechanism. A banner is held back only at
+    the exact place, using a native view's live fragment. The badge is
+    the union of inbox rows and Needs you, each thing once. The inbox
+    lives inside Needs you, the caps in Settings, and everything is gated
+    on `inbox/1`. Rejected: the notification-filtering entitlement;
+    persisting the mirror; marking read by group key instead of the rows'
+    own links; a separate Notifications tab.
   - **The web inbox, as built.** It is xbind's chrome
     (`/vendor/bx-inbox.js`), hooked by one scaffold sibling
     (`shell/shell-inbox.js`) and served as `/xbin/inbox` for a shell from
@@ -6033,6 +6061,76 @@ here: cut from the old end, never reword.
   - **Rejected.** Bundling or any rewrite (no build step, ever); packs
     computed at save time; every pack file treated as native-only.
 
+- **D350 — The native control kit: cards of the kit, actions the app runs**
+  (2026-12-16; the owner: "Build a whole set of prebuilt controls for
+  non-web rendering which may be useful for xbin tiles to build those more
+  widgety layouts, incl interactive/buttons … allow tiles to put content
+  into their mobile screen tiles (native) … mobile should always
+  paint-from-cache instantly … native code … should be able to have a form
+  of localstorage"; the full entry, with what was rejected:
+  [mobile-kit.md](mobile-kit.md)).
+  - **Decided.** Tiles draw rich interactive cards with a `kit` group of
+    primitives. An `action` is data the app runs itself — open an inner
+    screen, the web page, copy, share, or a call to the tile's OWN API
+    with the tile's own credential — so a card the app drew from its kept
+    copy still works with no runtime; while the runtime is live, a JS
+    handler wins. A card is the widget tree under the wire feature
+    `cards`, with a box. `ready()` lets the app swap its kept copy for the
+    runtime's tree by key, so a card paints from the copy at once and
+    changes only where the data did. `xbin.native.store` is a per-tile
+    store with fixed quotas (5 MiB a tile, 50 MiB a workspace). One spec,
+    two renderers, held level by shared vectors and fixtures; the grid a
+    card's box is cut from has one definition on the web
+    (`/vendor/xb/card-grid.js`).
+  - **Rejected.** An action language with conditions or chaining; actions
+    that reach another tile or xbind (a deciding route refuses a tile's
+    credential in any case, and a test holds it); a separate card tree;
+    probing free space for the store's size; a shimmering skeleton.
+
+- **D351 — Deleting a tile: the holding area, unbinding, restore**
+  (2026-12-16; the owner: "add tile disable, delete … delete - by default
+  disables tile and unbinds related tiles, related data wipe is scheduled
+  for one week later … tile removal should not require that a tile has a
+  backup dest bound", and on disabling: "just the tile listing must go from
+  the UI, can be re-enabled in admin tile"; the study:
+  ~/buxon-keep/2026-12-16/tile-lifecycle/findings.md; the full record:
+  [tile-delete.md](tile-delete.md)).
+  - **What it was.** xbind had no delete: the only removal was offload,
+    built to free disk, which archives first and so needs a bound archive.
+    Everything of a tile is keyed by its path, and a new tile at a removed
+    tile's path silently inherited its kv buckets, lifecycle state, agent
+    history, backup keys and archives.
+  - **Decided.** A switched-off tile (disabled or hidden) leaves every
+    listing and every screen's card, for everyone; screens keep its place,
+    its terminals and agent sessions keep working, a direct URL shows
+    xbind's switched-off page, and it is enabled again from the admin
+    console. Deleting is a tile manager's own act in their own session,
+    with the path typed; it needs no archive and destroys nothing. The
+    tile stops; every binding and grant naming it is unbound or revoked
+    and recorded; every store under its path or keys moves by rename into
+    `data/deleted/<id>/`, through one registry with a coverage test; its
+    names are released, so the path is free at once and a new tile there
+    inherits nothing. Every step is journaled first: a failure or a crash
+    before the commit is undone, and a boot says so. Until the wipe (D352)
+    a restore puts the tile back in place; rows that grant authority
+    (bindings, grants) are offered to the restorer, never applied. The one
+    mover renames between the two parent directories as they were opened —
+    each reached from the workspace root with no link on the way — and
+    never over something there, so a link a sandbox plants after the
+    mover looked cannot take a move out of the workspace.
+  - **Why.** A rename is O(1) per store whatever the tile's size, is
+    reversible, and closes the silent inheritance at a reused path.
+    Offering instead of applying keeps a restore from stepping around the
+    binding and grant checks.
+  - **Rejected.** Reserving the path for the seven days; a copy or a walk
+    on the request path; delete state in `xbin.json` or `users.json` (an
+    older xbind rewrites both and drops what it does not know); the admin
+    console's frame deleting; re-applying bindings on a restore; Disable
+    as an alias of `hidden` (existing `disabled` tiles and the wire stay
+    as they are).
+  - **Mine, not confirmed by the owner:** a tile's managers may delete
+    (not admins alone); the path is free at once.
+
 - **D354 — The agent trajectory model, its truth per source, and capture**
   (2026-12-16; the owner: "build a deep diagnostic agent context UI …
   ability to show at each message how each llm request looked like"; the
@@ -6060,6 +6158,30 @@ here: cut from the old end, never reword.
     (`web/trace/model/shapes.js`), from which the page, the typedefs and
     the Go and Swift fixture are generated; `internal/tracewire` is the Go
     seam every server meets at.
+  - **The connector's capture, as built.** Captures are sealed per
+    account through the workspace's vault — an HKDF subkey labelled
+    `agent-trace/<user>/<account stamp>`, AES-256-GCM per frame bound to
+    the session, the key derived per batch and never cached — so a sealed
+    vault stops both capture and reading at once, and a later account
+    under the same id reads nothing of an earlier one's. Files sit beside
+    the history tree (`data/agent-trace/…`) and share every one of its
+    deletion paths; a deletion is a directory operation, never a walk, and
+    the mapping from a history directory can never name the capture
+    tree's own root. Bodies are split on raw bytes into whole-message
+    recipes, never re-marshalled. Capture runs beside the relay and after
+    the call, through a sink that never blocks; the bytes the upstream and
+    the client receive are identical with it on or off. Reading needs the
+    session's own person, signed in as themselves (`ConnectorTraceAdmit`):
+    an admin's pass, view-as, a tile's, a session's or an LLM key's
+    credential, a workspace agent and a scheduled run read none. Rejected:
+    caching a person's key for the session (it would keep working while
+    the vault is sealed); a flat by-id layout (deleting one person's would
+    need a walk); a secret held only while the person is signed in (none
+    exists, and unattended sessions could not be captured). Not done:
+    sealing the existing agent-history files (a separate decision: it
+    changes existing data and what a downgrade sees). **Mine, not
+    confirmed by the owner:** on by default; 64 MiB a session; where the
+    switches live.
 
 - **D355 — The debugger kit: one shared codebase, three hosts** (2026-12-16;
   the owner: "as other agent stuff, shared codebase but eg for AgTT still
@@ -6072,6 +6194,19 @@ here: cut from the old end, never reword.
     xbind's chrome for tile agent sessions, an agent-template instance's
     own editable `debug/` page, and the sealed workspace agent's. It is
     loaded only when opened.
+  - **The entries, as built.** The agent template's debugger is its own
+    `index.html` in a debug mode (`#debug&trace=<run>`), opened with
+    `xbin.window({src: xbin.self, hash})`, with the builder's code in
+    `debug/` — not a `debug/index.html`: a directory holding an
+    `index.html` is a component of its own, whose frame token the tile's
+    API refuses. The sealed workspace agent's dock frames its page the
+    same way. For a tile agent session xbind's host reads the trace
+    routes and, where a session has none, builds the trajectory from the
+    event log with the kit's reducer, labelled "As xbind saw it over ACP";
+    a refusal is shown as one and never answered from the log. Entries are
+    gated on the kit's revision and on `debug/` being there, so none leads
+    to a refusal the UI already knew. Copy as Markdown stays a message's
+    first action.
 
 - **D356 — The analyst: a class of our own engine, and citations the host
   verifies** (2026-12-16; the owner: "ask why this agent did this thing at

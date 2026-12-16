@@ -101,7 +101,12 @@ extension Shape {
     public func fill<S: ShapeStyle>(_ content: S) -> some View { _V(self) }
     public func strokeBorder<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1) -> some View { _V(self) }
     public func strokeBorder<S: ShapeStyle>(_ content: S, style: StrokeStyle) -> some View { _V(self) }
+    // the control kit's ring and donut (D350)
+    public func stroke<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> some View { _V(self) }
+    public func stroke<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> some View { _V(self) }
+    public func trim(from startFraction: CGFloat = 0, to endFraction: CGFloat = 1) -> _TrimmedShape<Self> { _TrimmedShape() }
 }
+public struct _TrimmedShape<S: Shape>: Shape {}
 public enum RoundedCornerStyle: Sendable { case circular, continuous }
 public struct RoundedRectangle: Shape { public init(cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous) {} }
 public struct UnevenRoundedRectangle: Shape {

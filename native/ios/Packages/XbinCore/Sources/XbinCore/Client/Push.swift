@@ -101,9 +101,22 @@ public struct PushPayload: Sendable, Equatable {
     public var collapseID: String
     /// The workspace agent's kinds' own data (D241; ``AgentNoticeData``).
     public var agent: JSONValue?
+    // The notification's inbox row (D347; push.md §2): absent from an xbind
+    // without the inbox, and each left out when xbind had no room for it.
+    /// The row: `POST /notifications/<id>/read` on a tap ("" none).
+    public var id: String
+    /// quiet | normal | important (nil: none sent).
+    public var level: InboxLevel?
+    /// The place inside the source: the phone's thread.
+    public var group: InboxGroup?
+    /// `counts.badge` in this workspace.
+    public var badge: Int?
+    /// A clearing push's own data (`inbox.clear`, ``InboxClear``).
+    public var inbox: JSONValue?
 
     public init(ws: String, kind: String, title: String, body: String = "", link: String = "", collapseID: String = "",
-                agent: JSONValue? = nil) {
+                agent: JSONValue? = nil, id: String = "", level: InboxLevel? = nil, group: InboxGroup? = nil, badge: Int? = nil,
+                inbox: JSONValue? = nil) {
         self.ws = ws
         self.kind = kind
         self.title = title
@@ -111,15 +124,33 @@ public struct PushPayload: Sendable, Equatable {
         self.link = link
         self.collapseID = collapseID
         self.agent = agent
+        self.id = id
+        self.level = level
+        self.group = group
+        self.badge = badge
+        self.inbox = inbox
     }
 
     /// From the decrypted bytes; nil unless `v` is 1 (unknown fields ignored).
+    /// The row's fields are read only when well-formed: an id of xbind's
+    /// shape, a level of the three, a group with a key, a count.
     public init?(plaintext: Data) {
         guard let j = try? JSONValue(parsing: plaintext), j["v"]?.intValue == 1,
               let ws = j["ws"]?.stringValue, !ws.isEmpty else { return nil }
+        let id = j["id"]?.stringValue ?? ""
         self.init(ws: ws, kind: j["kind"]?.stringValue ?? "", title: j["title"]?.stringValue ?? "",
                   body: j["body"]?.stringValue ?? "", link: j["link"]?.stringValue ?? "",
-                  collapseID: j["collapseId"]?.stringValue ?? "", agent: j["agent"].flatMap { $0.objectValue != nil ? $0 : nil })
+                  collapseID: j["collapseId"]?.stringValue ?? "", agent: j["agent"].flatMap { $0.objectValue != nil ? $0 : nil },
+                  id: Self.isRowID(id) ? id : "", level: j["level"]?.stringValue.flatMap(InboxLevel.init(rawValue:)),
+                  group: InboxGroup(json: j["group"]), badge: j["badge"]?.intValue.map(AgentBadge.clamp),
+                  inbox: j["inbox"].flatMap { $0.objectValue != nil ? $0 : nil })
+    }
+
+    /// An inbox row's id as xbind makes them (`n_` and 20 of 0-9 a-v; up to
+    /// 64 URL-safe characters accepted, so a later shape still reads).
+    public static func isRowID(_ s: String) -> Bool {
+        (3...64).contains(s.count) && s.hasPrefix("n_")
+            && s.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-") }
     }
 
     public var typedKind: Kind { Kind(kind) }
@@ -133,8 +164,14 @@ public struct PushPayload: Sendable, Equatable {
         return (try? DeepLink(string: "\(DeepLink.scheme)://\(appWorkspace)/\(l)")) ?? base
     }
 
-    /// `userInfo` the extension attaches for the app (`{ws, kind, link}`).
-    public var userInfo: [String: String] { ["ws": ws, "kind": kind, "link": link] }
+    /// `userInfo` the extension attaches for the app (`{ws, kind, link}`,
+    /// and the row's id as `nid` when it has one — what a tap reads and the
+    /// sweep takes back by).
+    public var userInfo: [String: String] {
+        var u = ["ws": ws, "kind": kind, "link": link]
+        if !id.isEmpty { u["nid"] = id }
+        return u
+    }
 
     /// The xbind page the link names (`xbin/<page>`, D181), if it names
     /// one this app knows. Only xbind links its own pages: a tile's links
@@ -157,11 +194,26 @@ public struct PushPayload: Sendable, Equatable {
         return k.category
     }
 
-    /// The notification's group (`threadIdentifier`): the workspace (`ws`),
-    /// and xbind's notices linking one of its pages a group of their own
-    /// per page — what the person decides there stays together, apart from
-    /// the tiles' and agents' notifications.
-    public var threadID: String { page.map { "\(ws)/\($0.link)" } ?? ws }
+    /// The notification's group (`threadIdentifier`): xbind's notices
+    /// linking one of its pages a group of their own per page — what the
+    /// person decides there stays together. A push that carries its inbox
+    /// row (D347) threads per source and group, `<ws>/<tile>/<group key>`
+    /// — an agent template's conversation stacks together, apart from its
+    /// other conversations — and per tile without a group; xbind's own
+    /// groups name their place (`agent/<session>`, `agent-jobs/<job>`,
+    /// `xbin/agent`): `<ws>/<group key>`. Anything else: the workspace.
+    public var threadID: String {
+        if let page { return "\(ws)/\(page.link)" }
+        guard !id.isEmpty || level != nil || group != nil else { return ws }
+        var tile = ""
+        if case .tile(let t, _) = InboxPlace(link: link) { tile = t }
+        switch (tile.isEmpty, group?.key) {
+        case (false, let k?): return "\(ws)/\(tile)/\(k)"
+        case (false, nil): return "\(ws)/\(tile)"
+        case (true, let k?): return "\(ws)/\(k)"
+        case (true, nil): return ws
+        }
+    }
 }
 
 /// A registration as xbind reports it (`GET/POST /api/xbin/devices/push`).

@@ -17,7 +17,7 @@ export const DOC = new URL('../docs/native.md', import.meta.url);
 const VOCAB_URL = new URL('../web/xb/vocab.js', import.meta.url);
 
 // Group order and headings of the primitive tables.
-const GROUPS = ['structure', 'content', 'control', 'chat', 'escape'];
+const GROUPS = ['structure', 'content', 'control', 'kit', 'chat', 'escape'];
 
 // One line for primitives whose vocabulary entry carries no `doc`.
 const DESCRIBE = {

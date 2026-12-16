@@ -350,6 +350,7 @@ function subagentView(b, ctx, depth, child) {
   return html`<details class="bxc-tool bxc-sub ${running ? WORKING : ''}" data-state=${b.state || ''} ?open=${open} @toggle=${(e) => toggled(e, b, ctx, 'body', dflt)}>
     <summary><bx-icon class="bxc-ic" name="agent"></bx-icon>
       <span class="bxc-title" title=${prompt}>${kind ? html`<span class="bxc-muted">${kind}</span> ` : nothing}${headline(rec)}</span>
+      ${ctx.diagnose ? diagnoseButton(b, ctx) : nothing}
       ${lineEnd(b, steps ? html`<span class="bxc-oc bxc-steps">${steps} step${steps === 1 ? '' : 's'}</span>` : nothing)}</summary>
     ${open ? html`<div class="bxc-body">
       ${prompt ? html`<details class="bxc-raw"><summary>prompt</summary><div class="bxc-md" .innerHTML=${cached(b, 'prompt', () => md(prompt))}></div></details>` : nothing}
@@ -357,6 +358,25 @@ function subagentView(b, ctx, depth, child) {
       ${!running && hasContent(rec) ? html`<div class="bxc-answer">${recordContent(b, ctx)}</div>` : nothing}
     </div>` : nothing}
   </details>`;
+}
+
+/**
+ * The words of the context debugger's entries the kit draws (revision 8,
+ * ChatCtx.diagnose): a sub-agent card's Diagnose, an agent's message's
+ * Inspect request and Why? (views.js copyView).
+ */
+export const DIAGNOSE_WORDS = Object.freeze({
+  diagnose: 'Diagnose', diagnoseTitle: 'Diagnose context: open the context debugger on this agent\'s conversation',
+  inspect: 'Inspect request', inspectTitle: 'Inspect request: the model request that wrote this message, as it was sent',
+  why: 'Why?', whyTitle: 'Why? Ask why the agent did this here: the answer points at the words in its request',
+});
+
+// a sub-agent's Diagnose (revision 8, ChatCtx.diagnose): the context debugger on the conversation the card stands
+// for — a sub-conversation's own, a subagent call's place in this one. A press in the summary neither opens nor
+// closes the card
+function diagnoseButton(b, ctx) {
+  return html`<button class="bxc-more bxc-open" type="button" data-diagnose="context" title=${DIAGNOSE_WORDS.diagnoseTitle}
+    @click=${(e) => { e.preventDefault(); e.stopPropagation(); ctx.diagnose(b, { at: 'context' }); }}>${DIAGNOSE_WORDS.diagnose}<bx-icon name="chart"></bx-icon></button>`;
 }
 
 // ---- a sub-conversation -----------------------------------------------------------------
@@ -389,6 +409,7 @@ export function agentView(b, ctx, depth = 0, child = () => nothing) {
       ${b.state === 'running' && b.phase ? html`<span class="bxc-st">${b.phase}</span>` : b.state === 'approval' && b.needs ? html`<span class="bxc-st bxc-warn">${b.needs}</span>`
         : b.state === 'done' ? html`<span class="bxc-st">${steps || 'done'}</span>`
         : chip && b.state !== 'running' ? html`<span class="bxc-st ${toneClass(chip.tone)}">${toneIcon(chip.tone)}${chip.text}</span>` : nothing}
+      ${ctx.diagnose && b.ref ? diagnoseButton(b, ctx) : nothing}
       ${ctx.openAgent && b.ref ? html`<button class="bxc-more bxc-open" title="open this conversation on its own" @click=${(e) => { e.preventDefault(); ctx.openAgent(b); }}>open<bx-icon name="popout"></bx-icon></button>` : nothing}
       ${carets}</summary>
     ${open ? html`<div class="bxc-body">

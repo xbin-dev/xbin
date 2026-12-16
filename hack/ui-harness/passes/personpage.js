@@ -260,6 +260,16 @@ async function personPage(browser) {
       await A.page.locator(`${PAGE} section#binds tr[data-bind]`).count() === 0,
       `the admin's page shows none of dev1's rows or binds as the admin's (${JSON.stringify(amodel)})`);
     await shotEl(A.page, `${PAGE} section#partitions [data-tile="${NOTES}"]`, 'person-page-admin-card');
+    // a notification about a tile opens the page at its card (#tile=, the inbox's link: D347)
+    await A.page.setViewportSize({ width: 1400, height: 500 });
+    await A.page.goto(`${URL}/xbin/partitions#tile=${NOTES}`);
+    await acard.waitFor({ timeout: 15000 });
+    const at = await until(async () => A.page.locator(PAGE).evaluate((el, t) => {
+      const c = [...el.shadowRoot.querySelectorAll('.card[data-tile]')].find((x) => x.dataset.tile === t), r = c && c.getBoundingClientRect();
+      return c && el.shadowRoot.activeElement === c ? { top: Math.round(r.top), scrolled: Math.round(scrollY), h: innerHeight } : null;
+    }, NOTES), 'the card focused').catch(() => null);
+    check(!!at && at.top >= -1 && at.top < at.h - 40, `/xbin/partitions#tile=${NOTES}: the page at that tile's card, in view and focused (${JSON.stringify(at)})`);
+    await A.page.setViewportSize({ width: 1400, height: 900 });
     await brow.first().locator('button[data-act="unbind"]').click();
     await until(async () => (await brow.count()) === 0, 'the bind removed');
     check(!((await (await dev1('GET', '/partitions/binds')).json()).binds ?? []).length, 'removed: dev1 has none');

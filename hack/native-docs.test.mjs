@@ -2,8 +2,8 @@
 // the code: its generated tables equal what hack/native-docs.mjs makes from
 // web/xb/vocab.js; every template in its examples (and in the workspace
 // AGENTS.md "Native app UI" section) uses only primitives, props and events
-// the vocabulary has; the quick start is examples/counter-go/native.js and
-// renders the tree printed under it; complete examples render cleanly; and
+// the vocabulary has; the quick start is examples/counter-go/native.js (with
+// the card.js it imports) and renders the tree printed under it; complete examples render cleanly; and
 // every xbin.native member and xb-native.js export is documented.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -162,7 +162,10 @@ test('the quick start is examples/counter-go/native.js and renders the tree show
   try {
     const entry = join(dir, 'native.js');
     writeFileSync(entry, js.code);
-    const r = await runNative({ entry, data: { routes: { 'GET /api/apps/tile/count': { json: { count: 42 } } } } });
+    // the card entry it imports (D350), as the example ships it
+    writeFileSync(join(dir, 'card.js'), read('examples/counter-go/card.js'));
+    const r = await runNative({ entry, data: { routes: { 'GET /api/apps/tile/count': { json: { count: 42 } },
+      'GET /api/apps/tile/stats': { json: { count: 42, step: 1, goal: 100, history: [] } } } } });
     assert.deepEqual(r.errors, []);
     assert.deepEqual(r.tree, JSON.parse(tree.code));
   } finally { rmSync(dir, { recursive: true, force: true }); }

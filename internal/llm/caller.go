@@ -54,6 +54,10 @@ type Caller struct {
 	Admin bool
 	// Label is an LLM key's label ("" otherwise), for the log.
 	Label string
+	// Session is the session an LLM key was minted for (KeyGrant.Session;
+	// "" for every other caller): what its calls are attributed to, and
+	// kept with when that session is captured (capture.go).
+	Session string
 	// AgentSession is the agent session (handle) a component's call names
 	// (the X-XBin-Agent-Session header): a delegation holder's calls are
 	// held to that session's model by the policy boot installs.
@@ -125,7 +129,7 @@ func (s *Service) identify(r *http.Request, snap *snapshot) (Caller, *refusal) {
 			return Caller{}, refuse(http.StatusUnauthorized, "invalid_api_key",
 				"this LLM key is not valid (it expired or was revoked, its session ended, or its owner no longer has the access it was made under)")
 		}
-		c := Caller{User: g.User, Component: g.Component, Via: "key", Label: g.Label, Deployment: g.Deployment}
+		c := Caller{User: g.User, Component: g.Component, Via: "key", Label: g.Label, Deployment: g.Deployment, Session: g.Session}
 		// a key a tile's backend asked for is held to the tile's edge policy
 		// for the deployment it was minted in, on every call: a policy that
 		// changes, or a deployment that goes, takes its keys along. (A

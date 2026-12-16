@@ -19,6 +19,8 @@ struct TileCard: View {
     let tile: TileInfo
     let size: CardSize
     let workspace: WorkspaceModel
+    /// Opens the tile at an inner screen (a card's `open` action, D350).
+    var open: (String) -> Void = { _ in }
 
     /// On screen as far as the pool knows (appeared and scrolled into view).
     @State private var shown = false
@@ -26,19 +28,20 @@ struct TileCard: View {
     var body: some View {
         let native = workspace.surfaceKind(for: tile) == .native
         let pool = NativeRuntimePool.shared
-        let live = native ? pool.runtime(workspace, tile.path) : nil
+        let live = native && !CardActionRunner.keptOnly ? pool.runtime(workspace, tile.path) : nil
         Group {
             if live?.widgetModel.failure != nil {
                 // The widget's render failed (the runtime is asked for its
                 // last good tree): the standard card meanwhile.
                 StandardCard(tile: tile, size: size, workspace: workspace)
             } else if let rt = live, rt.widgetModel.root != nil {
-                XbinTreeView(model: rt.widgetModel, services: rt.widgetServices,
+                XbinTreeView(model: rt.widgetModel, services: services(refresh: { [weak rt] in rt?.call(.refresh("action")) }, base: rt.widgetServices),
                              options: XbinRenderOptions(compact: size))
                     .xbinWidgetInset()
                     .id(ObjectIdentifier(rt))
             } else if native, let snap = pool.widgets(workspace).snapshot(tile.path, size: size) {
-                CachedWidget(snapshot: snap)
+                // a kept copy (D350): its actions still run; a classic widget's taps open the tile
+                CachedWidget(snapshot: snap, services: services(refresh: {}, base: XbinServices()))
                     .xbinWidgetInset()
                     .id(snap.at)
             } else {
@@ -68,7 +71,16 @@ struct TileCard: View {
         .onChange(of: size) { if shown { pool.resize(workspace, tile.path, size: size) } }
     }
 
+    /// The card's services with its actions run by the app (D350).
+    private func services(refresh: @escaping @MainActor () -> Void, base: XbinServices) -> XbinServices {
+        var s = base
+        let runner = CardActionRunner(workspace: workspace, tile: tile.path, open: open, refresh: refresh)
+        s.action = { req in await runner.run(req) }
+        return s
+    }
+
     private func setShown(_ on: Bool) {
+        guard !CardActionRunner.keptOnly || !on else { return }
         guard on != shown else { return }
         shown = on
         if on {
@@ -84,16 +96,22 @@ struct TileCard: View {
 private struct CachedWidget: View {
     @State private var model: XbinTreeModel
     private let size: CardSize
+    private let services: XbinServices
+    /// A kit card's kept copy takes taps (its actions run without the
+    /// runtime, D350); a classic widget's doesn't (its controls need it).
+    private let acts: Bool
 
-    init(snapshot: WidgetStore.Snapshot) {
+    init(snapshot: WidgetStore.Snapshot, services: XbinServices) {
         let store = TreeStore()
         store.apply(.mount(version: snapshot.version, root: snapshot.root))
         _model = State(initialValue: XbinTreeModel(store: store))
         size = snapshot.size
+        self.services = services
+        acts = snapshot.root.hasActions
     }
 
     var body: some View {
-        XbinTreeView(model: model, options: XbinRenderOptions(compact: size))
-            .allowsHitTesting(false)
+        XbinTreeView(model: model, services: services, options: XbinRenderOptions(compact: size, live: false))
+            .allowsHitTesting(acts)
     }
 }

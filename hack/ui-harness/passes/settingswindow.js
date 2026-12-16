@@ -325,12 +325,30 @@ async function agentPrefs(browser, check) {
     const head = await A.page.locator(`${prefs} .ph`).isHidden();
     const cols = await A.page.locator(`${prefs} [data-modes]`).evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
     check(head && cols === 2, `the dock's Preferences element, without its head, each part a row of two columns (${head}, ${cols})`);
+    // A row the element draws after the filter matched — Admin changes, drawn from the agent's state once it is read,
+    // which under load came after the filter (settingsWindow@light, 2026-12-16) — is filtered as it is drawn: no
+    // reader and no frame sees it unfiltered. Made late on purpose: the state withdrawn (the row goes), the filter
+    // typed, the state back. lateRow(inFrame): the state comes back, and the row is read before any frame — or, drawn
+    // from inside an animation frame, read in that frame's next callback, before it paints (D341, D347)
+    const lateRow = (inFrame) => A.page.evaluate(async (frame) => {
+      const st = (await import('/vendor/agent-chrome-store.js')).agentStore();
+      const el = document.querySelector('bx-shell').shadowRoot.querySelector('bx-settings').shadowRoot.querySelector('bx-agent-prefs');
+      const row = () => el.shadowRoot.querySelector('[data-admin]');
+      const read = () => ({ drawn: !!row(), hidden: !!row() && row().hasAttribute('data-bxs-hide') });
+      const set = (on) => { st.state = { ...st.state, canAdminChanges: on }; st.emit(); };
+      set(false);
+      await el.updateComplete;
+      if (row()) return { drawn: true, gone: false };
+      if (!frame) { set(true); await el.updateComplete; const now = read(); await new Promise((r) => requestAnimationFrame(r)); return { ...now, afterFrame: read() }; }
+      return new Promise((res) => { requestAnimationFrame(() => set(true)); requestAnimationFrame(() => res(read())); });
+    }, inFrame);
     await A.page.locator(`${WIN} header .find input`).fill('web pages');
     const hit = await until(async () => { const h = await tw(A.page, (w) => w.hits); return h && h['workspace-agent'] ? h : null; }, 'hits').catch(() => null);
-    // a row the element draws after the filter matched (Admin changes, once the agent's state is read — late under
-    // load) is matched on the window's next frame: read the rows once that has happened, not between the two
-    const visible = () => A.page.locator(`${prefs} [data-bxs-row]:not([data-bxs-hide])`).evaluateAll((rs) => rs.map((r) => Object.keys(r.dataset).find((k) => k !== 'bxsRow')));
-    const shown = await until(async () => { const v = await visible(); return JSON.stringify(v) === '["netTools"]' ? v : null; }, 'only the matching row').catch(() => visible());
+    const late = await lateRow(false);
+    check(late.drawn && late.hidden, `a row drawn after the filter matched is filtered as it is drawn, before any frame (${JSON.stringify(late)})`);
+    const inFrame = await lateRow(true);
+    check(inFrame.drawn && inFrame.hidden, `…and one drawn inside an animation frame, before that frame paints (${JSON.stringify(inFrame)})`);
+    const shown = await A.page.locator(`${prefs} [data-bxs-row]:not([data-bxs-hide])`).evaluateAll((rs) => rs.map((r) => Object.keys(r.dataset).find((k) => k !== 'bxsRow')));
     check(hit && hit['workspace-agent'] === 1 && JSON.stringify(shown) === '["netTools"]', `the filter finds its row: "web pages" (${JSON.stringify(hit)}; ${shown})`);
     await A.page.locator(`${WIN} header .find input`).fill('');
     await settle(A.page);

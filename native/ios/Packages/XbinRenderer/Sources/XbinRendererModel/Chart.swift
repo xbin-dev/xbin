@@ -5,7 +5,9 @@ import XbinCore
 /// (web/xb/render-chart.js): points without a finite y (or, for number and
 /// time axes, a finite x) are dropped; category x values are their text.
 public struct ChartModel: Sendable, Equatable {
-    public enum Kind: String, Sendable, CaseIterable { case line, bar, area, spark }
+    /// D350: `donut` (the first series' points are slices, `[label, value]`)
+    /// and `stackedBar` (a bar per x, a segment per series).
+    public enum Kind: String, Sendable, CaseIterable { case line, bar, area, spark, donut, stackedBar }
     public enum XKind: String, Sendable, CaseIterable { case time, number, category }
     public enum YKind: String, Sendable, CaseIterable { case number, bytes, percent }
 
@@ -40,7 +42,8 @@ public struct ChartModel: Sendable, Equatable {
 
     public init(props: Props) {
         kind = Kind(rawValue: props.string("kind") ?? "") ?? .line
-        x = XKind(rawValue: props.string("x") ?? "") ?? .number
+        // a donut's points are [label, value]: categories, whatever `x` says
+        x = kind == .donut ? .category : XKind(rawValue: props.string("x") ?? "") ?? .number
         y = YKind(rawValue: props.string("y") ?? "") ?? .number
         height = XbinHeight(props.string("height"))?.points ?? (kind == .spark ? 36 : 160)
         let xk = x
@@ -79,11 +82,50 @@ public struct ChartModel: Sendable, Equatable {
         }
     }
 
-    /// The y range of all points.
+    /// The y range of all points (a stacked chart's: zero to its tallest
+    /// stack).
     public var yRange: ClosedRange<Double>? {
+        if kind == .stackedBar {
+            guard let top = stacks.map(\.total).max() else { return nil }
+            return 0...top
+        }
         let ys = series.flatMap { $0.points.map(\.y) }
         guard let lo = ys.min(), let hi = ys.max() else { return nil }
         return lo...hi
+    }
+
+    /// A donut's slices (D350): the first series' points with a value above
+    /// zero, as labels and values, and each one's share of the whole.
+    public var slices: [(label: String, value: Double, share: Double)] {
+        let pts = (series.first?.points ?? []).filter { $0.y > 0 }
+        let total = pts.reduce(0) { $0 + $1.y }
+        return pts.map { p in
+            let label: String
+            switch p.x {
+            case .category(let c): label = c
+            case .number(let n): label = ChartFormat.y(.number, n)
+            case .time(let d): label = "\(d)"
+            }
+            return (label, p.y, total > 0 ? p.y / total : 0)
+        }
+    }
+
+    /// A stacked bar chart's stacks (D350): each x in order (categories as
+    /// they come, numbers and times sorted) and the sum of its series'
+    /// values above zero.
+    public var stacks: [(x: X, total: Double)] {
+        var xs: [X] = []
+        for s in series { for p in s.points where !xs.contains(p.x) { xs.append(p.x) } }
+        if x != .category {
+            xs.sort { a, b in
+                switch (a, b) {
+                case (.number(let l), .number(let r)): return l < r
+                case (.time(let l), .time(let r)): return l < r
+                default: return false
+                }
+            }
+        }
+        return xs.map { xv in (xv, series.reduce(0) { $0 + max(0, $1.points.first { $0.x == xv }?.y ?? 0) }) }
     }
 
     /// The y axis's tick values, the reference renderer's (`frame()` in
@@ -94,7 +136,7 @@ public struct ChartModel: Sendable, Equatable {
     /// first and last tick are the axis's domain.
     public var yTicks: [Double] {
         guard kind != .spark, let r = yRange else { return [] }
-        let zero = kind == .area || kind == .bar
+        let zero = kind == .area || kind == .bar || kind == .stackedBar
         var unit = 1.0
         if y == .bytes {
             let m = max(abs(r.lowerBound), abs(r.upperBound))

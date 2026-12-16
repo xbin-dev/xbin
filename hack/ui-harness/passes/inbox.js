@@ -24,13 +24,18 @@
 //  10. /xbin/inbox lists the rows and opens one into the workspace;
 //  11. 390×844: the panel is the page under the top bar;
 //  12. an older xbind: /vendor/bx-inbox.js missing → no chip; the routes
-//      missing (404) → no chip.
+//      missing (404) → no chip;
+//  13–17. (inbox-places.js) a row opens its exact place — the workspace
+//      agent's conversation, a scheduled job; a tile agent's notify_user row
+//      under its tile; the phone top bar at 320–430 px; the one alert that
+//      points a shell without the chip to /xbin/inbox.
 // Screenshots inbox-*-<theme>.png; INBOX_SHOTS=<dir> also writes the review
 // set there (1440×900 and 2560×1440 at 1.5×, dark and light: empty, one
 // row, a hundred rows in several groups, sticky popups, history, the
 // settings section, 390×844).
 const path = require('path');
 const { URL, OUT, fs, sleep, log, THEME, login, closeCtx, sh, fr, waitFor, openShell, usePersonalScreen, openTile, tileFrame, shot, checker } = require('../lib');
+const places = require('./inbox-places');
 
 const A = 'apps/pinned', B = 'apps/leads', C = 'apps/offline';
 const CHIP = 'bx-shell .top button.chip.inbox';
@@ -370,7 +375,7 @@ function fakeRows(n) {
   const src = [
     ['apps/agent', 'tile', [['c=12', 'Plan the offsite'], ['c=31', 'Quarterly report'], ['proj=4', 'Website relaunch']]],
     ['apps/crm', 'tile', [['deal=88', 'Acme Corp renewal'], ['', '']]],
-    ['xbin', 'xbin', [['agent/s_9k2', 'fix the flaky build'], ['agent-jobs/j7', 'Nightly digest']]],
+    ['xbin', 'xbin', [['agent/s_9k2', 'fix the flaky build'], ['agent-jobs/0a1b2c3d4e5f6071', 'Nightly digest']]],
     ['wsagent', 'wsagent', [['xbin/agent', 'Your workspace agent']]],
     ['apps/mail', 'tile', [['', '']]],
   ];
@@ -382,7 +387,7 @@ function fakeRows(n) {
     const lvl = i % 17 === 3 ? 'important' : i % 7 === 5 ? 'quiet' : 'normal';
     const needs = i === 2 || i === 9 || i === 21;
     const tile = sender === 'tile' ? source : sender === 'xbin' ? 'apps/agent' : '';
-    const link = sender === 'tile' ? `c/${source}/#${key || 'x'}` : sender === 'xbin' ? (key.startsWith('agent/') ? key : 'agent-jobs/j7') : 'xbin/agent#r=0123456789abcdef01234567';
+    const link = sender === 'tile' ? `c/${source}/#${key || 'x'}` : sender === 'xbin' ? (key.startsWith('agent/') ? key : 'agent-jobs/0a1b2c3d4e5f6071') : 'xbin/agent#r=0123456789abcdef01234567';
     out.push({ id: `n_fake${String(i).padStart(4, '0')}`, sender, source, tile, ...(key ? { group: { key, title } } : {}), ref: `r${i}`, kind: 'tile.x',
       title: titles[i % titles.length], body: bodies[i % bodies.length], link, level: lvl, needs, state: i % 3 === 0 || i < 6 ? 'unread' : 'read',
       at: t - i * 1300, created: t - i * 1300 - 60, updated: t - i * 1300, count: i % 11 === 4 ? 3 : 1, seq: 1000 - i, via: '' });
@@ -451,12 +456,19 @@ async function reviewShots(browser, dir) {
 
 async function inbox(browser) {
   const { check, skip, done } = checker(`inbox-${THEME}`);
+  // INBOX_ONLY=topBar,job…: those parts of inbox-places.js alone (a quick look while working on one)
+  if (process.env.INBOX_ONLY) { for (const p of process.env.INBOX_ONLY.split(',')) await places[p](browser, check); done(); return; }
   await flow(browser, check);
   await settings(browser, check);
+  await places.pointer(browser, check); // (before admin opens /xbin/inbox below: that ends the pointer for good)
   await agentSeen(browser, check, skip);
   await inboxPage(browser, check);
   await narrow(browser, check);
   await older(browser, check);
+  await places.conversation(browser, check);
+  await places.job(browser, check);
+  await places.door(browser, check);
+  await places.topBar(browser, check);
   if (process.env.INBOX_SHOTS) await reviewShots(browser, process.env.INBOX_SHOTS);
   log(`inbox: screenshots in ${OUT}`);
   done();

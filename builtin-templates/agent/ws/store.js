@@ -167,7 +167,29 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     S.sessions = sessions;
     const last = prefs.ok && prefs.data.lastSession;
     await session.start();
-    await select(sessions.some((s) => s.id === last) ? last : sessions.find((s) => s.main).id);
+    // a conversation the chrome asked for meanwhile (a notification's) in place of the last one; one that isn't here is said
+    const want = wanted;
+    wanted = null;
+    booted = true;
+    const has = (id) => sessions.some((s) => s.id === id);
+    await select(want != null && has(want) ? want : has(last) ? last : sessions.find((s) => s.main).id);
+    if (want != null && !has(want)) gone();
+  }
+
+  // ---- a conversation the chrome names (xbin:agent-conversation: a notification's xbin/agent#c=<id>, D347) ------
+  // Before the first session is shown, boot shows it in its place; after, it is shown as a pick in the switcher shows
+  // it — the list read again first when it doesn't hold it (a conversation begun since it was read). One that isn't
+  // the person's, or is gone, opens the switcher saying so.
+  let wanted = null, booted = false;
+  function gone() { S.pop = 'sessions'; S.ses.err = W.conversationGone; paint(); }
+  async function showConversation(id) {
+    if (typeof id !== 'number' || !Number.isSafeInteger(id)) return false;
+    if (!booted) { wanted = id; return true; }
+    if (!S.sessions.some((s) => s.id === id)) await loadSessions();
+    if (!S.sessions.some((s) => s.id === id)) { gone(); return false; }
+    S.view = 'chat'; S.ses.err = '';
+    sessions.pick(id);
+    return true;
   }
 
   // ---- the conversation's changes, said once (the web's polite live region) ----------------------
@@ -285,7 +307,8 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     const running = !!(v && busy(v.run.status));
     if (S.awaitTurn && (running || answered(S.awaitTurn.users))) S.awaitTurn = false; // (the run says it from here)
     const queued = v ? session.queued().length > 0 : false; // (a message queued for when the turn ends starts the next one)
-    return { ids: waits().map((w) => w.id), busy: running || queued || S.sending || !!S.awaitTurn, draft: !!String(S.drafts.get(S.sel) || '').trim() };
+    return { ids: waits().map((w) => w.id), busy: running || queued || S.sending || !!S.awaitTurn, draft: !!String(S.drafts.get(S.sel) || '').trim(),
+      run: v && v.run ? Number(v.run.id) || null : null }; // the conversation on screen: the chrome's Diagnose context opens on it (D355)
   }
   // the agent answered after the person's newest message: the transcript holds more of their messages than `users`, and the
   // last line is not theirs
@@ -682,7 +705,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
 
   return {
     S, session, bag, soon, get layout() { return layout; }, place,
-    loadState, loadSessions, loadCards, loadConnection, loadEmpty, current, select, boot, opened, announce,
+    loadState, loadSessions, loadCards, loadConnection, loadEmpty, current, select, boot, opened, announce, showConversation,
     offline, paused, delegation, fill, send, stop, takeBack, composerNow, hint, hasUserMessage, replies, reply, waits, dockWaits, onDocked, onInstead, insteadIds,
     tileName, onContext, dropContext, contextNow, review, dismiss, openNeeds, chrome: (msg) => post(msg), startDefaults, signIn, signinsChanged, briefSave, briefStart,
     openScope, models, scope, counts, isPrivate, budget, sessions, openNotebook, notebook, showWhatCan,

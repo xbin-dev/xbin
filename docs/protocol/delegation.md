@@ -3266,13 +3266,26 @@ xbin:agent-open-signin    {harness}        show the sign-in for one coding
                                            page never sees a link, a code
                                            or a key (D230)
 xbin:agent-waits          {ids, busy,      what waits in the conversation on
-                           draft}          screen: request and change-set ids,
+                           draft, run?}    screen: request and change-set ids,
                                            oldest first, at most 16, each
                                            once; whether the agent's turn
                                            runs; whether the composer holds
                                            a draft — booleans. All of it
                                            well-formed or the message is
-                                           ignored (D302)
+                                           ignored (D302). run: that
+                                           conversation's run id, for the
+                                           dock's own Diagnose context (D355)
+xbin:agent-trace          {run | session,  the context debugger (D355), which
+                           at?, view?}     only shows: run — a conversation
+                                           of the agent's, its own page in
+                                           debug mode (#debug&trace=<run>),
+                                           framed by the chrome over the
+                                           window with the page's sandbox
+                                           and token; session — a tile
+                                           agent's session, in xbind's own
+                                           debugger (/vendor/trace/open.js).
+                                           at: a node (<kind>:<id>), view: a
+                                           view's id; nothing else is read
 xbin:copy                 {id, text, html} copy to the person's clipboard, as a
                                            tile's frame does it (protocol.md
                                            §Tile ↔ shell messaging, D199):
@@ -3394,7 +3407,15 @@ waited then, and the agent withdraws them before that turn — any other
 `xbin:agent-docked` disarms that; an older page ignores the field), and
 `{type: "xbin:agent-context", tile}`
 or `{…, screen}` when the dock was opened about a tile or a screen — once
-the frame has loaded, and when it changes. A shell opens it about a tile
+the frame has loaded, and when it changes — and `{type:
+"xbin:agent-conversation", id}` (the session's id, digits) when a
+notification of the workspace agent's (`xbin/agent#c=<id>`) was opened:
+the page shows that conversation as a pick in its switcher does, reading
+its list again when it doesn't hold it, and opens the switcher saying so
+when it is gone (D347). The dock (`conversation(id)`) says it once the
+frame has loaded, and once only; the page's boot keeps the word until the
+page listens. `/xbin/agent` takes a notification's link as it is —
+`#r=<id>`, `#cs=<id>`, `#needs`, `#c=<id>` — beside its query forms. A shell opens it about a tile
 from the chip (the window in front) and from a tile's menu, **Ask my agent
 about this tile** — shown where the chip is, and not before setup or while
 workspace agents are off.

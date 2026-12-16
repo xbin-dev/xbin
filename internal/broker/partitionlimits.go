@@ -304,3 +304,13 @@ func setOr(set, def int) int {
 	}
 	return def
 }
+
+// writePartitionLimits writes doc as data/partition-limits.json (a
+// delete's rows, tiledelete_rows.go); the caller holds b.plim.mu.
+func (b *Broker) writePartitionLimits(doc *limitsDoc) error {
+	bs, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return err
+	}
+	return fsutil.WriteFileAtomicIn(filepath.Join(b.Reg.Root, filepath.FromSlash(partitionLimitsRel)), append(bs, '\n'), 0o600)
+}

@@ -36,7 +36,7 @@ func member(id string, tiles ...string) auth.Principal {
 
 // traceRig is an agent rig whose xbin Agent is the scripted agent serving
 // the trace extension; open opens carol's session and waits for it.
-func traceRig(t *testing.T) (*agentRig, auth.Principal, string) {
+func xbinTraceRig(t *testing.T) (*agentRig, auth.Principal, string) {
 	r := newAgentRig(t)
 	r.m.LLM = newFakeLLM()
 	r.m.Env = func() []string { return []string{"XBIN_URL=http://127.0.0.1:1"} }
@@ -70,7 +70,7 @@ func readTrace(t *testing.T, src tracewire.Source, read, req string) (map[string
 // as the agent answered them, a frame of 1 MiB whole, a larger one
 // refused too_large, the analyses unsupported (xbind's, none yet).
 func TestXbinAgentTraceLive(t *testing.T) {
-	r, carol, id := traceRig(t)
+	r, carol, id := xbinTraceRig(t)
 	ctx := context.Background()
 	src, terr := r.m.SessionTrace(ctx, id, carol)
 	if terr != nil {
@@ -112,7 +112,7 @@ func TestXbinAgentTraceLive(t *testing.T) {
 // agent keeps none, and a shell, answer unsupported; the connector's hook
 // serves a session it captured.
 func TestTraceAccess(t *testing.T) {
-	r, carol, id := traceRig(t)
+	r, carol, id := xbinTraceRig(t)
 	ctx := context.Background()
 	for name, c := range map[string]struct {
 		p    auth.Principal
@@ -159,7 +159,7 @@ func TestTraceAccess(t *testing.T) {
 // conversation kept there, gone when it is not; kept while read, ended
 // once idle; another person's past session is none of theirs.
 func TestXbinAgentTraceHistory(t *testing.T) {
-	r, carol, id := traceRig(t)
+	r, carol, id := xbinTraceRig(t)
 	m := r.m
 	defer func(d time.Duration) { traceIdle = d }(traceIdle)
 	traceIdle = 200 * time.Millisecond

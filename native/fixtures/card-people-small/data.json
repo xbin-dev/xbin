@@ -1,0 +1,11 @@
+{
+  "about": "the on-call card of card-people at one column of two, 3 rows (D350): who, until when, and the facts; the phone copied from the card",
+  "self": "apps/oncall",
+  "card": "2x3",
+  "routes": {
+    "GET /api/apps/oncall/rota": {"json": {"now": {"name": "Maya Okafor", "photo": "avatars/maya.png", "phone": "+44 20 7946 0958", "until": "2026-09-22T09:00:00Z"}, "open": 2, "handover": "Sep 20",
+      "next": [{"name": "Lee Chen", "tone": "accent", "from": "2026-09-22T09:00:00Z"}]}}
+  },
+  "interactions": [{"select": "kv", "type": "tap", "payload": {"index": 0}, "target": "widget"}],
+  "expectActions": [{"kind": "copy", "ok": true, "copy": "+44 20 7946 0958"}]
+}

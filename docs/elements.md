@@ -3,7 +3,11 @@
 A **component** is a directory. It becomes visible to xbin when it contains
 an `index.html` (a view), a `xbin.json` (a manifest), or both. Its
 workspace-relative path *is* its identity — `mv` renames it, `cp -r` forks
-it, `rm -r` deletes it. There is no registry beyond the filesystem. A tile's
+it. Deleting it is a tile manager's act (`POST /api/xbin/tiles/delete`,
+[protocol/tiles.md](/docs/protocol/tiles.md) §Deleting a tile): everything
+xbind keeps of it is held aside and the path is free; a directory removed
+by hand (`rm -r`) leaves that state behind, keyed by its path. There is no
+registry beyond the filesystem. A tile's
 deployments ([tile-deployments.md](/docs/tile-deployments.md)) share its
 path and its principal; they are never components of their own.
 
@@ -1244,7 +1248,14 @@ inputs and editable text keep the native menu.)
   frames a full component path instead, subject to the same tile-access RBAC as
   any `<bx-frame>`. The window and the card are separate documents (no shared JS
   memory); coordinate through the shared backend / bus / kv. `closed` resolves
-  when the window closes.
+  when the window closes. `spec.hash` opens the page at that fragment (its
+  `location.hash`; D355: the agent template opens its context debugger with
+  `{src: xbin.self, hash: 'debug&trace=<run>'}` — its own page, its own
+  identity). Note that a sub-path directory holding its own `index.html` is a
+  component of its own (`apps/x/compose`): its document's `xbin.fetch` to
+  `/api/apps/x/…` is a call to another component, refused until granted —
+  a window that must act as the tile frames the tile itself (`spec.src`) with
+  a `hash` its page reads.
 
 - **`xbin.copy({text, html}) → Promise<boolean>`** — copy to the person's
   clipboard (D199): `text` is the plain flavour, `html` (optional) the rich
@@ -1307,6 +1318,39 @@ sheet from the same data spec (attributed to the tile, one at a time) and
 same traversal stripping and caps. Nothing changes in tile code; a tile page
 without the app keeps the in-frame fallbacks above.
 
+## Diagnose context: what opens the context debugger (D355)
+
+Every agent UI opens the same debugger kit ([protocol/trace.md](/docs/protocol/trace.md),
+[frontend-kit.md](/docs/frontend-kit.md) `/vendor/trace/…`); the menu item
+reads **Diagnose context** everywhere, and **Ctrl/⌘+Shift+D** in an agent
+view opens it on the conversation in view.
+
+- **A tile's window** (xbind's chrome, `web/agent-trace.js`): a right-click
+  on a tab — or the keyboard's menu key, Shift+F10 — opens its menu in the
+  window's `<bx-menu>`: Rename…, **Diagnose context** (an agent session's,
+  live or past; a shell has none), End session (a live one, as its ×) or
+  Close. Recent sessions' rows in the launcher carry a Diagnose button and
+  a right-click menu (Open the transcript, Resume, Diagnose context); a
+  scheduled job's run rows a Diagnose context link; the Agent tab's chat
+  the kit's Diagnose on a sub-agent's card and Inspect request / Why? on
+  the agent's messages (chat kit revision 8, `ChatCtx.diagnose`). It opens
+  `/vendor/trace/open.js`'s overlay over the page — its grey layout at once,
+  Esc and × close it, the focus goes back to the tab — on the session's
+  trace routes, or, where xbind serves none (a coding agent on its own
+  sign-in), its event log, said as "As xbind saw it over ACP". **Open in a
+  new tab** is `/xbin/trace#s=<session>&…` ([protocol/core.md](/docs/protocol/core.md)).
+  Only the person's own sessions are listed there, who are exactly who may
+  read a session's trace.
+- **An agent template instance** opens its own page in debug mode
+  (`#debug&trace=<run>&…`) as a window of its own (`xbin.window`): see the
+  template's API.md §Diagnose context.
+- **The workspace agent**: its page asks its dock (`xbin:agent-trace {run |
+  session, at?, view?}`, which only shows; [protocol/delegation.md](/docs/protocol/delegation.md)
+  §The chrome); the dock's ⋯ has Diagnose context for the conversation the
+  page says is on screen (`xbin:agent-waits`'s `run`), and frames the
+  agent's own page in debug mode over the window; a tile agent's card opens
+  xbind's own debugger on that session.
+
 ## The settings window (shell chrome, D341)
 
 A person's settings are one window, `<bx-settings>`: xbind's own chrome,
@@ -1331,7 +1375,9 @@ an element with class `bxs-row` (or the attribute `data-bxs-row`), in the
 section's light DOM or its open shadow roots — to those whose words hold
 every word typed; a section none of whose rows does is shown whole when its
 own title, line or `terms` do, and otherwise hidden and dimmed in the
-navigation. Esc closes the window, after it has taken back what was typed
+navigation. A row a section draws while the filter is on (its data read
+late) is filtered as it is drawn — before any frame paints it, and before
+any script reads it. Esc closes the window, after it has taken back what was typed
 and not yet saved (the filter's text, a field's); the arrow keys, Home and
 End move in the navigation; Tab stays inside; focus goes back to what had
 it. The last section shown is remembered per browser
@@ -1564,10 +1610,16 @@ bolt; quiet: a dashed square), the title, one line of the body, a count
 when later sends collapsed into it, its age, and Dismiss. **Opening** a
 row reads it everywhere and lands on its place through the shell's link
 grammar: `c/<tile>/#<frag>` the tile, its page at the fragment (`?tile=&at=`);
-`agent/<session>` the session in the tile's window; `xbin/agent#r=…`,
-`#cs=…`, `#needs` the workspace agent's dock on the request, the change
-set or Needs you; `agent-jobs/<job>` the tile's Scheduled tab;
-`xbin/<page>` xbind's page. Filters: All, Unread, Needs you, Important,
+`agent/<session>` the session in the tile's window (a tile agent's
+`notify_user` too: the tile's row, under the tile, the session its place);
+`xbin/agent#r=…`, `#cs=…`, `#needs` the workspace agent's dock on the
+request, the change set or Needs you; `xbin/agent#c=…` the dock on that
+conversation (`conversation(id)`: told to the agent's page once its frame
+has loaded, whether the dock was closed, open on another conversation, or
+its page still starting); `agent-jobs/<job>` the tile's Scheduled tab with
+that job open, its row scrolled into view (`?tile=&job=`); `xbin/<page>`
+xbind's page (`/xbin/partitions` at the tile's card when the notice names
+one). Filters: All, Unread, Needs you, Important,
 and a source. Read all and Dismiss all act on what is shown (everything,
 or the filter's rows); a source's heading reads, mutes (caps it Quiet)
 or dismisses it, a place's heading dismisses it; dismissing many can be

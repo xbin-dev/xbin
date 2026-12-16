@@ -58,6 +58,7 @@ function sessionCard(a, act) {
       <span class="wsc-st ${w.tone ? 'wsc-' + w.tone : ''}">${icon(w.glyph)}${w.word}</span>
       <button class="wsc-open ${w.waits ? 'primary' : ''}" ?disabled=${!a.session} title=${a.session ? `show this session in ${w.tile}` : 'its session isn’t open yet'}
         @click=${() => act.openSession(a)}>${w.button}${icon('external')}</button>
+      ${a.session && act.diagnoseSession ? html`<button class="wsc-open quiet" data-diagnose aria-label="Diagnose context" title="Diagnose context: the context debugger on this tile agent's session" @click=${() => act.diagnoseSession(a)}>${icon('chart')}</button>` : nothing}
     </div>
     ${w.line || w.note ? html`<div class="wsc-line">${w.line ? html`<span class="wsc-last">${w.line}</span>` : nothing}${w.note ? html` <b>${w.note}</b>` : nothing}</div>` : nothing}
     ${failuresView(failureLines(a, act.now()))}

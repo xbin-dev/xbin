@@ -250,7 +250,13 @@ var routeClasses = map[string]RouteClass{
 	"POST /builtins/import":  PrimaryOnly,
 	"POST /builtins/update":  PrimaryOnly,
 	"POST /lifecycle":        PrimaryOnly,
-	"POST /partitions/mode":  PrimaryOnly, // a tile manager's keep/switch, a person's act (plans/partitions/01 §2.5)
+	// deleting a tile (D351): a person's own act, never a tile's credential
+	"GET /tiles/delete-preview":        PrimaryOnly,
+	"POST /tiles/delete":               PrimaryOnly,
+	"GET /tiles/deleted":               PrimaryOnly,
+	"GET /tiles/deleted/{id}":          PrimaryOnly,
+	"POST /tiles/deleted/{id}/restore": PrimaryOnly,
+	"POST /partitions/mode":            PrimaryOnly, // a tile manager's keep/switch, a person's act (plans/partitions/01 §2.5)
 
 	// ---- grants, bindings, ownership and access ----
 	"GET /grants":                   Neutral,
@@ -371,6 +377,7 @@ var routeClasses = map[string]RouteClass{
 	"GET /agents/connection":                   PrimaryOnly,
 	"GET /agent/prefs":                         PrimaryOnly, // a person's agent preferences (D229)
 	"PUT /agent/prefs":                         PrimaryOnly,
+	"DELETE /agent/requests":                   PrimaryOnly,
 	"GET /agent/signins":                       PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
 	"POST /agent/signins":                      PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
 	"PUT /agent/signins/{id}":                  PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
@@ -580,6 +587,7 @@ var routeClasses = map[string]RouteClass{
 	"GET /delegate/workspace":                 PrimaryOnly,
 	"PUT /delegate/workspace":                 PrimaryOnly,
 	"POST /delegate/page/dismiss":             PrimaryOnly,
+	"POST /notifications/page/dismiss":        PrimaryOnly, // the person, or the shell they drive (D347)
 	"GET /delegate/audit":                     PrimaryOnly,
 	"POST /delegate/requests":                 PrimaryOnly,
 	"GET /delegate/requests":                  PrimaryOnly,

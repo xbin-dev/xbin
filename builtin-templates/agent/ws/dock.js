@@ -43,7 +43,12 @@
 //                                                   to xbind — nothing of a
 //                                                   sign-in is ever in this
 //                                                   page (D230)
-//     xbin:agent-waits          {ids, busy, draft} what waits for the
+//     xbin:agent-trace          {run | session, at?, view?}   the context
+//                                                   debugger (D355) on a
+//                                                   conversation of this
+//                                                   agent's, or a tile agent's
+//                                                   session
+//     xbin:agent-waits          {ids, busy, draft, run?} what waits for the
 //                                                   person's approval in the
 //                                                   conversation on screen
 //                                                   (xbind's ids, oldest
@@ -78,6 +83,15 @@
 //                                                   instead — their next
 //                                                   message takes the place
 //                                                   of what waits (D335)
+//     xbin:agent-conversation   {id}               show this conversation
+//                                                   (a session's id: a
+//                                                   notification's link,
+//                                                   xbin/agent#c=<id>,
+//                                                   D347) — as a pick in the
+//                                                   switcher shows it; one
+//                                                   begun since the list was
+//                                                   read is read again, one
+//                                                   that is gone is said
 //
 // A message in is taken only from the window that frames this page, read
 // strictly (a path, a short name), and decides nothing: a context chip is
@@ -93,7 +107,16 @@ export const MSG = Object.freeze({
   signins: 'xbin:agent-signins',
   waits: 'xbin:agent-waits',
   docked: 'xbin:agent-docked',
+  conversation: 'xbin:agent-conversation',
+  trace: 'xbin:agent-trace',
 });
+
+/** conversationOf(data): the chrome's xbin:agent-conversation, read strictly — the session's id (a number), or null. */
+export function conversationOf(data) {
+  if (!data || typeof data !== 'object' || data.type !== MSG.conversation) return null;
+  const id = typeof data.id === 'number' ? String(data.id) : data.id;
+  return typeof id === 'string' && /^[0-9]{1,15}$/.test(id) ? Number(id) : null;
+}
 
 /** WAITS_MAX: the most ids xbin:agent-waits carries (the chrome reads no more: agent-page-words.js). */
 export const WAITS_MAX = 16;
@@ -105,9 +128,31 @@ const XBIND_ID = /^[0-9a-f]{24}$/;
  * first, at most WAITS_MAX), and two booleans. Nothing else: the chrome
  * reads each item from xbind itself.
  */
-export function waitsMessage({ ids = [], busy = false, draft = false } = {}) {
+export function waitsMessage({ ids = [], busy = false, draft = false, run = null } = {}) {
   const list = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && XBIND_ID.test(x));
-  return { type: MSG.waits, ids: [...new Set(list)].slice(0, WAITS_MAX), busy: busy === true, draft: draft === true };
+  const m = { type: MSG.waits, ids: [...new Set(list)].slice(0, WAITS_MAX), busy: busy === true, draft: draft === true };
+  if (Number.isSafeInteger(run) && run > 0) m.run = run; // the conversation on screen: the chrome's Diagnose context (D355) opens on it
+  return m;
+}
+
+// a node of a trajectory (docs/protocol/trace.md: <kind>:<id>), a view's id
+const REF = /^(call|part|msg|tool|cmp|run|session|step|analysis|finding):[A-Za-z0-9._:-]{1,128}$/;
+const VIEW_ID = /^[a-z][a-z0-9._-]{0,63}$/;
+/**
+ * traceMessage({run, session, at, view}): ask the chrome for the context
+ * debugger (D355) — on one of this agent's conversations (run: the page's
+ * own debug/ the chrome frames) or on a tile agent's session (session: the
+ * chrome's own, over xbind's routes); at, the node to select first; view,
+ * the view to show. Null when neither is an id. It shows, and changes nothing.
+ */
+export function traceMessage({ run = null, session = '', at = '', view = '' } = {}) {
+  const m = { type: MSG.trace };
+  if (Number.isSafeInteger(run) && run > 0) m.run = run;
+  else if (typeof session === 'string' && SESSION.test(session)) m.session = session;
+  else return null;
+  if (typeof at === 'string' && REF.test(at)) m.at = at;
+  if (typeof view === 'string' && VIEW_ID.test(view)) m.view = view;
+  return m;
 }
 /** dockedOf(data): the chrome's xbin:agent-docked, read strictly — {expanded, focus, instead} — or null. */
 export function dockedOf(data) {
@@ -183,24 +228,29 @@ export async function showSession(session, tile, win = globalThis.window, draft)
 }
 
 /**
- * listen(onContext, win, onSignins, onDocked): take context messages from
- * the framing window — and its word that the person's saved sign-ins
- * changed (onSignins, no data), and whether it shows an approval in the
- * input's place (onDocked {expanded, focus}) — returns the unsubscribe.
+ * listen(onContext, win, onSignins, onDocked, onConversation): take context
+ * messages from the framing window — and its word that the person's saved
+ * sign-ins changed (onSignins, no data), whether it shows an approval in
+ * the input's place (onDocked {expanded, focus}), and a conversation it
+ * asks the page to show (onConversation(id)) — returns the unsubscribe.
  */
-export function listen(onContext, win = globalThis.window, onSignins = null, onDocked = null) {
+export function listen(onContext, win = globalThis.window, onSignins = null, onDocked = null, onConversation = null) {
   if (!win || typeof win.addEventListener !== 'function') return () => {};
   const h = (e) => {
     if (e.source !== win.parent) return; // only the chrome that frames this page
     if (onSignins && e.data && typeof e.data === 'object' && e.data.type === MSG.signins) { onSignins(); return; }
     const d = onDocked ? dockedOf(e.data) : null;
     if (d) { onDocked(d); return; }
+    const v = onConversation ? conversationOf(e.data) : null;
+    if (v != null) { onConversation(v); return; }
     const c = contextOf(e.data);
     if (c) onContext(c);
   };
   win.addEventListener('message', h);
-  // what the chrome said before this page listened (boot.js kept the last one: the dock tells a frame when it has loaded)
+  // what the chrome said before this page listened (boot.js kept the last of each: the dock tells a frame when it has loaded)
   const early = contextOf(win.wsEarlyContext);
   if (early) onContext(early);
+  const conv = onConversation ? conversationOf(win.wsEarlyConversation) : null;
+  if (conv != null) { win.wsEarlyConversation = null; onConversation(conv); }
   return () => win.removeEventListener('message', h);
 }

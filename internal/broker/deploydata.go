@@ -797,3 +797,39 @@ func (b *Broker) DropDeploymentFiles(tile, dep string) error {
 	_ = os.Remove(at(path.Dir(f.Derived))) // d/, once no deployment of the tile has state there
 	return errors.Join(errs...)
 }
+
+// ---- a tile's delete (D351): where its namespaces' keys put its data ----
+
+// deleteNamespaceRoots are the workspace-relative roots of scope's data
+// beyond main's keys — every deployment's and every person's partition's
+// namespace, and their volumes' type records — which a delete of the tile
+// rooting scope moves whole (tiledelete_stores.go). None for a scope whose
+// encoding is over the limit (it has no namespace beyond main).
+func deleteNamespaceRoots(scope string) []string {
+	if scope == "" || len(escS(scope)) > maxEscS {
+		return nil
+	}
+	es := escS(scope)
+	return []string{
+		path.Join("data/resources-enc", deploymentsLevel, es), path.Join("data/resources-enc", partitionsLevel, es),
+		path.Join("data/resource-types", deploymentsLevel, es), path.Join("data/resource-types", partitionsLevel, es),
+	}
+}
+
+// vaultPartitionsRel is the directory of every vault file of tile's
+// people's partitions (partVaultDir's, workspace-relative).
+func vaultPartitionsRel(tileKey string) string {
+	return path.Join("data/vault", partitionsLevel, tileKey)
+}
+
+// historyPartitionsRel holds people's partitions' agent history, by
+// partition key then TileKey (term history.go).
+var historyPartitionsRel = path.Join("data/agent-history", partitionsLevel)
+
+// deleteNamespaceCovers are deleteNamespaceRoots' and the partitions'
+// stores as patterns, for the delete's store registry.
+var deleteNamespaceCovers = []string{
+	path.Join("data/resources-enc", deploymentsLevel, "<escS>"), path.Join("data/resources-enc", partitionsLevel, "<escS>"),
+	path.Join("data/resource-types", deploymentsLevel, "<escS>"), path.Join("data/resource-types", partitionsLevel, "<escS>"),
+	path.Join("data/vault", partitionsLevel, "<TK>"), path.Join(historyPartitionsRel, "<pk>", "<TK>"),
+}

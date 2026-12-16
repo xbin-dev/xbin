@@ -1,0 +1,30 @@
+{
+  "about": "a home's card at full width, 6 rows (D350): a toggle, a segmented picker, a slider, a stepper and buttons in place on the card, each a declarative call the app sends to the tile's own API (PUT, PATCH with a body of its own, POST then a refresh); the tile hears each come back (@done)",
+  "self": "apps/home",
+  "card": "4x6",
+  "routes": {
+    "GET /api/apps/home/home": [
+      {"json": {"porch": true, "mode": "eco", "dimmer": 60, "fan": 2}},
+      {"json": {"porch": false, "mode": "away", "dimmer": 40, "fan": 0}}
+    ],
+    "PUT /api/apps/home/lights/porch": {"status": 204},
+    "PUT /api/apps/home/mode": {"json": {"ok": true}},
+    "PATCH /api/apps/home/lights/hall": {"json": {"ok": true}},
+    "PUT /api/apps/home/fan": {"status": 409, "json": {"error": "the fan is off at the wall"}},
+    "POST /api/apps/home/scenes/night": {"json": {"ok": true}}
+  },
+  "interactions": [
+    {"select": "toggle", "type": "change", "payload": {"value": false}, "target": "widget"},
+    {"select": "picker", "type": "change", "payload": {"value": "away"}, "target": "widget"},
+    {"select": "slider", "type": "change", "payload": {"value": 40}, "target": "widget"},
+    {"select": "stepper", "type": "change", "payload": {"value": 3}, "target": "widget", "note": "refused by the backend: the tile says so"},
+    {"select": "button[label=Night]", "type": "tap", "target": "widget", "note": "then a refresh"}
+  ],
+  "expectActions": [
+    {"kind": "call", "ok": true, "status": 204},
+    {"kind": "call", "ok": true, "status": 200},
+    {"kind": "call", "ok": true, "status": 200},
+    {"kind": "call", "ok": false, "status": 409},
+    {"kind": "call", "ok": true, "status": 200, "refresh": true}
+  ]
+}

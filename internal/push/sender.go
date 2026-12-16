@@ -162,11 +162,19 @@ func (d *sender) fanOut(n note) {
 		if !kindAllowed(dev.Kinds, n.kind) || dev.stale(e) {
 			continue
 		}
+		if n.clear != nil && (dev.DeviceID != n.device || !takesInbox(dev.Kinds)) {
+			continue // an inbox.clear is one registration's (inboxclear.go)
+		}
 		pub, err := ParsePublicKey(dev.PublicKey)
 		if err != nil {
 			continue
 		}
-		pt, err := fitRow(Payload{V: 1, WS: ws, Kind: n.kind, Title: n.title, Body: n.body, Link: n.link, CollapseID: n.collapse, Agent: n.agent}, n.row)
+		var pt []byte
+		if n.clear != nil {
+			pt, err = n.clear.payload(ws)
+		} else {
+			pt, err = fitRow(Payload{V: 1, WS: ws, Kind: n.kind, Title: n.title, Body: n.body, Link: n.link, CollapseID: n.collapse, Agent: n.agent}, n.row)
+		}
 		if err != nil {
 			continue
 		}

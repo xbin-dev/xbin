@@ -57,7 +57,7 @@ export const LINES = Object.freeze({
   create: (p) => `Create the tile ${p} from the template Starter (starter) — yours`,
   createBefore: (p) => `nothing at ${p}`,
   createAfter: 'a new tile, yours',
-  byHand: (p) => `xbin doesn't delete tiles: deleting ${p} is yours to do, from the tile's own menu.`,
+  byHand: (p) => `xbin doesn't delete tiles: deleting ${p} is yours to do, from its tile menu (Delete…).`,
   start: (p) => `Start a tile agent in ${p} — Claude Code, in its mode "auto", which acts without asking`,
   bind: (c, s, to) => `Bind ${c}'s ${s} to ${to}`,
 });

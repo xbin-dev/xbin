@@ -428,7 +428,7 @@ func merge(admin Settings, host *hostConfig) *snapshot {
 	}
 	s := &snapshot{enabled: true, people: PeopleAdmins, upstreams: map[string]effUpstream{}, aliases: map[string]string{},
 		locks: map[string]bool{}, defaults: Defaults{Roles: map[string]string{}},
-		sessions: sessionsInForce{Agents: true, Terminals: true}}
+		sessions: sessionsInForce{Agents: true, Terminals: true, Keep: true}}
 	s.sessions.lay(admin.Sessions, func(string) {})
 	if admin.Enabled != nil {
 		s.enabled = *admin.Enabled

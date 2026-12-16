@@ -140,6 +140,7 @@ extension View {
     public func accessibilityIdentifier(_ identifier: String) -> some View { _V(self) }
     public func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View { _V(self) }
     public func accessibilityAddTraits(_ traits: AccessibilityTraits) -> some View { _V(self) }
+    public func accessibilityAdjustableAction(_ handler: @escaping (AccessibilityAdjustmentDirection) -> Void) -> some View { _V(self) }
     public func onAppear(perform action: (() -> Void)? = nil) -> some View { _V(self) }
     public func onScrollVisibilityChange(threshold: Double = 0.5, _ action: @escaping (Bool) -> Void) -> some View { _V(self) }
     public func onTapGesture(count: Int = 1, perform action: @escaping () -> Void) -> some View { _V(self) }
@@ -188,7 +189,7 @@ public struct FillStyle: Sendable { public init(eoFill: Bool = false, antialiase
 public struct SymbolEffectOptions: Sendable { public static let `default` = SymbolEffectOptions() }
 public struct SafeAreaRegions: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let all = SafeAreaRegions(rawValue: 7), container = SafeAreaRegions(rawValue: 1), keyboard = SafeAreaRegions(rawValue: 2) }
 public enum VerticalEdge: Sendable { case top, bottom
-    public struct Set: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let all = Set(rawValue: 3) }
+    public struct Set: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let all = Set(rawValue: 3), top = Set(rawValue: 1), bottom = Set(rawValue: 2) }
 }
 public enum HorizontalEdge: Sendable { case leading, trailing }
 public struct SubmitTriggers: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let text = SubmitTriggers(rawValue: 1); public static let search = SubmitTriggers(rawValue: 2) }
@@ -280,3 +281,6 @@ public struct ScrollDismissesKeyboardMode: Sendable {
     public static let automatic = ScrollDismissesKeyboardMode(), immediately = ScrollDismissesKeyboardMode(),
         interactively = ScrollDismissesKeyboardMode(), never = ScrollDismissesKeyboardMode()
 }
+
+// The control kit's stepper (D350): VoiceOver's swipe up and down.
+public enum AccessibilityAdjustmentDirection: Sendable { case increment, decrement }

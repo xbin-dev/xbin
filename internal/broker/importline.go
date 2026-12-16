@@ -383,7 +383,7 @@ func (b *Broker) previewTileImport(p auth.Principal, op delegation.ChangeOp, pla
 		Line:   fmt.Sprintf("Import the tile %s from %s — %s", target, src.Shown, followWords(follow, own)),
 		Before: mustJSON(map[string]any{"tile": nil}), BeforeText: "nothing at " + target,
 		After: mustJSON(map[string]any{"tile": target, "owner": owner, "source": src.Spec, "follow": follow}), AfterText: "a new tile, " + whose,
-		UndoByHand: "xbin doesn't delete tiles: deleting " + target + " is yours to do, from the tile's own menu"}
+		UndoByHand: "xbin doesn't delete tiles: deleting " + target + " is yours to do, from its tile menu (Delete…)"}
 	pinned := follow != nil && follow.Kind == gitsrc.FollowPin
 	if pinned {
 		pv.Notes = []string{"CODE: it runs that repository's code"}

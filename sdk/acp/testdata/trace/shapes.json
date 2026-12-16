@@ -287,7 +287,8 @@
       "forbidden",
       "gone",
       "too_large",
-      "unsupported"
+      "unsupported",
+      "unavailable"
     ]
   },
   "unions": {
@@ -4301,7 +4302,8 @@
       "optional": [
         "outcome",
         "by",
-        "tool"
+        "tool",
+        "ref"
       ]
     },
     "steer": {

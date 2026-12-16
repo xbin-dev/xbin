@@ -1,0 +1,4 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"xs"},"c":[
+  {"k":"r.0","t":"text","p":{"style":"footnote","tone":"muted","lines":1,"text":"Living room target"}},
+  {"k":"r.1","t":"stepper","p":{"value":22,"min":16,"max":26,"step":0.5,"unit":"°C","action":{"call":{"method":"PUT","path":"/target","then":"refresh"}}}}
+]}}

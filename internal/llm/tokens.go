@@ -35,6 +35,11 @@ type KeyGrant struct {
 	Component string `json:"component,omitempty"` // the tile it was minted for or by
 	Label     string `json:"label,omitempty"`     // what it is for: a session id, a harness and run
 	Sandbox   string `json:"sandbox,omitempty"`   // the sandbox it was handed to, when one
+	// Session is the agent or terminal session the key was minted for (""
+	// none: a component's key): its calls are that session's, and only
+	// that session's (D354) — a sub-agent session holds a key of its own.
+	// Set by xbind when it mints the key, never by a caller.
+	Session string `json:"session,omitempty"`
 	// Deployment is the tile deployment the key was minted in or for ("" =
 	// the primary): the deployment of the backend that asked for it, or the
 	// one a person's session targets. A key a deployment's backend asked

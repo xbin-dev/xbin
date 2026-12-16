@@ -1,13 +1,18 @@
 {
-  "about": "examples/counter-go/native.js's widget, small: the count and a +1 tapped on the card itself — posts, reloads, shows 42",
+  "about": "examples/counter-go's card (card.js, imported by its native.js) in an app before the control kit (caps: no kit primitives), small: the card it always had — the count and a +1 tapped on the card itself, run by the tile — posts, reloads, shows 42",
   "self": "apps/counter-go",
   "widget": "small",
+  "caps": {"v": 1, "renderer": "swiftui", "app": "1.4 (98)", "prims": {"fragment": 1, "nav": 1, "screen": 2, "toolbar": 2, "section": 1, "stack": 1, "list": 2, "row": 1, "actions": 2, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 2, "split": 3, "spacer": 1, "divider": 1, "text": 1, "markdown": 1, "image": 1, "icon": 1, "badge": 1, "notice": 1, "progress": 1, "chart": 1, "code": 1, "empty": 1, "button": 2, "toggle": 1, "field": 1, "picker": 1, "menu": 2, "transcript": 3, "message": 2, "thinking": 2, "toolcard": 2, "approval": 1, "question": 2, "plan": 2, "diff": 1, "activity": 1, "step": 1, "composer": 2, "card": 2, "connection": 1, "request": 3, "session": 2, "terminal": 1, "canvas": 2}, "features": ["chart.area", "markdown.tables", "widget"]},
   "routes": {
     "GET /api/apps/counter-go/count": [
       {"json": {"count": 41}},
       {"json": {"count": 42}}
     ],
-    "POST /api/apps/counter-go/count": {"json": {"count": 42}, "delay": 150}
+    "POST /api/apps/counter-go/count": {"json": {"count": 42}, "delay": 150},
+    "GET /api/apps/counter-go/stats": [
+      {"json": {"count": 41, "step": 1, "goal": 50, "history": [{"at": 1789999700000, "by": "Ada Lovelace", "count": 41}, {"at": 1789998800000, "by": "apps/standup", "count": 40}, {"at": 1789995200000, "by": "Ada Lovelace", "count": 39}, {"at": 1789991600000, "by": "Grace Hopper", "count": 38}]}},
+      {"json": {"count": 42, "step": 1, "goal": 50, "history": [{"at": 1790000000000, "by": "Ada Lovelace", "count": 42}, {"at": 1789999700000, "by": "Ada Lovelace", "count": 41}, {"at": 1789998800000, "by": "apps/standup", "count": 40}, {"at": 1789995200000, "by": "Ada Lovelace", "count": 39}, {"at": 1789991600000, "by": "Grace Hopper", "count": 38}]}}
+    ]
   },
   "interactions": [
     {"select": "button[label=\"+1\"]", "type": "tap", "target": "widget", "note": "the widget's own +1, not the screen's"},

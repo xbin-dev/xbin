@@ -121,6 +121,10 @@ of `r.1`; `r.1.0:3.1` is slot 1 of the multi-root template item `3` renders;
 | `xbn.width(w)` | the screen the tile is drawn on is now `"compact"` (a phone, an iPad's narrow Split View) or `"regular"` wide (a horizontal size class); the tile hears it (`xbin.native.on('width')`) and lays out for it. The first one travels in `caps.width`. A runtime from before has no such function (call it as `xbn.width?.(…)`). Returns whether the class changed. |
 | `xbn.navigate(hash)` | a deep link into the running view (D189): the document's `location.hash` becomes `hash` (`"#c=42"`; the `#` is optional, `""` clears it) and `hashchange` fires — also when it was that hash already. The first link needs no call: the app loads the runtime document with the link's fragment (`/c/<tile>/?native=1#c=42`), so the tile reads `location.hash` as it starts. A runtime from before has no such function (call it as `xbn.navigate?.(…)`). Returns whether it navigated. |
 | `xbn.agent(msg)` | the app's chrome tells the tile it shows as the person's **workspace agent** something (D233): `msg` is an object `{type, …}` — `{"type": "xbin:agent-context", "tile": "apps/orders"}` or `{…, "screen": "<id>"}`: what the agent was opened about (once the view is up, and when it changes; neither field: nothing in particular). The tile hears it with `xbin.native.on('agent', fn)`. Only a runtime whose caps list the wire feature `agent` delivers it (§8); a runtime from before has no such function (call it as `xbn.agent?.(…)`). Returns whether a listener heard it. |
+| `xbn.open()` | a runtime the app opened for a card (`xbin.native.surface = 'card'` at document start, D348) imports the tile's full entry now, into the same document — when the person opens the tile or one of its inner screens from the card. A promise of whether it loaded. |
+| `xbn.card(box)` | the card is shown at another box (D350, §15): `box` is `{span, rows, cols, width, height}`; the tile hears `xbin.native.on('card')`, and `widgetsize` when the size class changed. Only with the wire feature `cards`. Returns whether the box changed. Call it as `xbn.card?.(…)`. |
+| `xbn.changed({keys})` | the tile's backend said its data changed (the `tile-changed` event, D349; §17): the tile hears `xbin.native.on('changed')` with `{keys}` (strings, at most 32; `[]`: anything may have). Only an app whose caps list `changed` calls it. Returns whether a listener heard it. Call it as `xbn.changed?.(…)`. |
+| `xbn.refresh(reason)` | the card is to refresh (D350): `"pull"` — the person pulled the screen of cards — or `"action"` — an action's call came back with `then: "refresh"` (§14). The tile hears `xbin.native.on('refresh')` with `{reason}`. Returns whether a listener heard it. Call it as `xbn.refresh?.(…)`. |
 
 The tile's handler receives `{type, value, ...payload}` (`value` is
 `payload.value`, possibly `undefined`).
@@ -176,9 +180,25 @@ applying `diff(a, b)` to `a` yields `b` over thousands of random trees.
 
 ### `meta`
 
-`{"op": "meta", "title"?: string|null, "icon"?: string|null, "badge"?: string|null}` —
+`{"op": "meta", "title"?: string|null, "icon"?: string|null, "badge"?: string|null, "live"?: "work"|"agent"|"needs"|null}` —
 `xbin.native.meta()`: the tile's title/icon/badge for the navigator and
-switcher. Only the fields given change; `null` clears one.
+switcher. Only the fields given change; `null` clears one. `live` (D350):
+the live mark the app draws on the card's title bar and the tile's bar
+(D313) — work goes on for it, a coding agent works on it, it waits for the
+person — beside the words that say so.
+
+### `ready`
+
+`{"op": "ready"}` — `xbin.native.ready()` (D350, §17): the tile shows real
+data now. Sent once per runtime, after the tree messages of the renders
+before it (the runtime flushes them first).
+
+### `cardState`
+
+`{"op": "cardState", "state": "loading"|"error"|"empty"|null, "text"?: string}` —
+`xbin.native.cardState()` (D350, §15): what the app draws over the card's
+tree in its own look; `null` clears it. `text` at most 200 characters. Sent
+only to an app whose caps list `cards`.
 
 ### `call`
 
@@ -190,6 +210,7 @@ UI acting on data the tile hands over; answer with `xbn.resolve(id, …)`:
 | `copy` | `{text}` | `true` when copied |
 | `share` | `{text?, url?, file?}` — `file` is a tile-relative path the app downloads with the frame token | `true` when shared, `false` when dismissed |
 | `open` | `{url}` — `https:` only (the runtime refuses others); the app also requires `cap:open-links` | `true` when opened; reject when not allowed |
+| `store` | `{op, key?, value?, prefix?}` — `xbin.native.store` (D350, §16); only to an app whose caps list `store` | `get`: the value or `null`; `set`: `true`; `delete`: whether it was there; `keys`: the keys with `prefix`, sorted. Reject with the error's message, which starts with its code (`bad-key:`, `bad-value:`, `too-big:`, `full:`, `bad-op:`) |
 | `agent` | `{msg}` — `xbin.native.agent(msg)` (D233): the workspace agent's view asks the app's chrome to show something of its own, **by id**. `msg` is one of the messages a workspace agent's page sends xbin's chrome (docs/protocol/delegation.md §The chrome): `{"type": "xbin:agent-open-request", "id"}` (the approval of one request), `{"type": "xbin:agent-open-changeset", "id"}` (the review of one change set), `{"type": "xbin:open-session", "session", "tile"[, "draft"]}` (one of the person's sessions on the app's own agent screen; `session: "new"` with `draft`: a new session of the tile's own agent with that text waiting, unsent, labelled as the agent's view's suggestion — never as the person's words), `{"type": "xbin:agent-open", "view"}` (`needs` \| `approvals` \| `activity`: a view that changes nothing — never Preferences) | `true` when the app showed it, `false` when it had nothing to show (an id that isn't the person's, an unknown `type` or `view`); reject for a tile the app doesn't show as the person's workspace agent |
 
 The runtime sends an `agent` call only when the caps list the wire feature
@@ -250,7 +271,7 @@ stays true (no handler runs; `xbn.event` returns `false`).
 | Primitive | Event → prop |
 |---|---|
 | `field`, `composer` | `input`/`change`/`submit`/`send` `{value}` → `value` |
-| `toggle`, `picker` | `change {value}` → `value` |
+| `toggle`, `picker`, `stepper`, `slider` | `change {value}` → `value` |
 | `tabs` | `change {key}` → `selected` |
 | `section` | `toggle {collapsed}` → `collapsed` |
 | `disclosure`, `thinking`, `toolcard` | `toggle {open}` → `open` |
@@ -327,6 +348,16 @@ calling it with nothing pending is cheap.
   of the tile it shows as the person's workspace agent; in any other tile's
   tree they are an inert line. A renderer without xbind (previews, the
   snapshot tests) draws a placeholder.
+- **D350's wire features** (like `widget`, not vocabulary ones): `cards` —
+  the app shows the widget as a card of its mobile screens: the card
+  vocabulary (`vocab.json` `card`), the box in `card` (§15), `cardState`
+  messages; `store` — the app keeps the tile's store and answers
+  `{op:"call", what:"store"}` (without it the store lives in the runtime's
+  memory); `changed` — the app delivers `tile-changed` with `xbn.changed`
+  (without it the runtime listens on its document's event stream, the
+  tile's own events only).
+- `card` (optional, with `cards`): the card's box `{span, rows, cols,
+  width, height}` (§15); later changes come as `xbn.card`.
 - `width` (optional, `"compact"` | `"regular"`): the horizontal size class of
   the screen the tile is drawn on; later changes come as `xbn.width`. Absent:
   the app doesn't say (an older app, a preview) — `xbin.native.width` is
@@ -350,6 +381,12 @@ calling it with nothing pending is cheap.
 | `on('width', fn)` | `fn(width)` after each `xbn.width` change; returns an unsubscribe function |
 | `agent(msg)` | `{op:"call", what:"agent", args:{msg}}` → a promise settled by `xbn.resolve`; rejects at once (no message) without the wire feature `agent`, or when `msg` is not an object with a string `type` |
 | `on('agent', fn)` | `fn(msg)` for each `xbn.agent(msg)` — delivered only with the wire feature `agent`; returns an unsubscribe function |
+| `card` / `on('card', fn)` | the card's box (§15), `null` without `cards` — `caps.card`, then `xbn.card` |
+| `ready()` | `{op:"ready"}`, once (§17) |
+| `cardState({state, text})` | `{op:"cardState"}` — only with `cards` |
+| `store` | `get`/`set`/`delete`/`keys` → `{op:"call", what:"store"}` with `store`, else memory (§16) |
+| `on('changed', fn)` | `fn({keys})` for each `xbn.changed` — or, without the wire feature `changed`, each `tile-changed` event of the tile on `xbin.events` |
+| `on('refresh', fn)` | `fn({reason})` for each `xbn.refresh` |
 
 ## 10. Props and values
 
@@ -471,3 +508,140 @@ the card; **a tap anywhere else opens the tile**.
 
 The vocabulary list, the feature name and the size classes are `vocab.json`
 `widget` (`{feature, sizes, prims}`).
+
+## 14. Actions
+
+`action` (D350; `vocab.json`: `button` rev 3, `row`, `toggle`, `picker` rev 2,
+`stat`, a `kv` row, `stepper`, `slider`) is what **the app** does when the
+person taps the node — or changes a valued control's value — whether or
+not the tile's runtime is live: a card drawn from a kept copy still
+responds. `web/xb/actions.js` is the reference; XbinCore's `NativeAction`
+answers the same; both are held to [`action-vectors.json`](action-vectors.json).
+
+**The wire.** A JSON object, the prop's value as the tile wrote it, with
+exactly one kind:
+
+| Kind | Value | The app |
+|---|---|---|
+| `open` | a route: the view's `location.hash` without `#` (a leading `#` is dropped); at most 512 characters, no control characters | opens the tile at that inner screen: a runtime started with that fragment (`/c/<tile>/?native=1#<route>`), or `xbn.navigate` on a live one (after `xbn.open()` for a runtime booted for its card) |
+| `web` | a path of the tile (`""`: its page) | opens the tile's web page at `/c/<tile>/<path>` — `pagePath` of `xb/tile-resource.js`; anything else is refused |
+| `copy` | text, at most 64 KiB | the clipboard |
+| `share` | `{text?, url?, file?}`, one at least: `text` at most 64 KiB, `url` an `http:`/`https:` URL, `file` a path of the tile (`assetPath`) | the share sheet; the file downloaded with the tile's frame token |
+| `call` | `{method?, path, body?, confirm?, then?}` | below |
+
+A `call`: `method` `POST` (the default), `PUT`, `PATCH` or `DELETE` (case
+does not matter); `path` resolves only to the tile's **own API** —
+`apiPath` of `xb/tile-resource.js`, the composer upload's rule: relative
+to `/api/<tile>/`, a root-relative `/x` under it too, or `/api/<tile>/…`
+itself; never another tile's or a nested tile's, never xbind's `/api/xbin/…`,
+no traversal, no scheme or host; a `frame` query parameter is dropped.
+`body` any JSON, sent as `application/json`; `confirm {title, message,
+label, destructive}` is asked first; `then: "refresh"` refreshes the card
+after a 2xx. Anything else (an unknown kind, two kinds, a `GET`, a path
+outside the tile's API, an unknown `then`) is **refused**: nothing runs. A
+valued control's (`toggle`, `picker`, `stepper`, `slider`) action is a
+`call` only, carrying the new value: an object body (or none) gets
+`value` — `{value: 22}`, `{"scene": "evening", "value": 40}` — any other
+body goes as it is.
+
+**When.** A user's event on a node with an action: `tap` (`kv`: `tap
+{index}`, the row's action), or `change {value}` for a valued control.
+While the runtime is live and the node listens to that event, the
+**handler wins**: the event goes to the tile (`xbn.event`) and the action
+doesn't run. Otherwise the app runs the action — still reporting a
+`change` of a controlled value to a live runtime, so its shadow stays true
+(§6). The control shows busy while it runs.
+
+**Credential.** A call goes with the tile's frame token (the one the app's
+scheme handler uses for the tile, renewed the same way), from the app's
+own transport — the person's session never. The routes that decide (an
+approval, a standing approval, the agent's switches, a change set) refuse
+a tile's credential (D233; `TestNativeActionCredentialDecidesNothing`),
+and an action can't name them anyway.
+
+**After a call.** To a live runtime whose node listens to `done`:
+`xbn.event(k, "done", {status, ok, body, index?}, n, target)` — `status`
+the HTTP status (`0`: no answer), `ok` a 2xx, `body` the answer's JSON
+(else its text, `null` when empty), `index` a `kv`'s row. A 2xx with
+`then: "refresh"`: `xbn.refresh("action")` to a live runtime; a kept copy
+is refreshed by the app (its runtime started, the card redrawn when its
+tree changed). A failed call shows on the control; a kept copy's valued
+control goes back to its value. Nothing is queued: offline, a call's
+control is disabled.
+
+## 15. Cards
+
+A card of the app's mobile screens (D350) is the tile's **widget tree**
+(§13) for an app whose caps list `widget` and `cards`: the same messages
+(`target: "widget"`), events and keys, with
+
+- **the box**: `caps.card` = `{span, rows, cols, width, height}` — the
+  columns of the screen's grid the card spans (1–12; at most `cols`), its
+  rows (1–8, or `"auto"`: the full width, its height following its content
+  up to 8 rows), the screen's columns, and the size in points of the
+  card's content: inside its 8-point inset, under the 28-point title bar the
+  app draws (the grid: docs/native.md §The grid and the card;
+  `xb/kit-format.js` `cardBox`, XbinRendererModel `XbinCardGrid`). Later
+  boxes come as `xbn.card(box)`. `widgetSize` follows the span (`small` up
+  to 2, else `wide`). Larger text grows the card by whole rows
+  (`grownRows`); the box keeps the person's span and rows.
+- **the card vocabulary**: `vocab.json` `card.prims`. A primitive outside
+  it is dropped with `widget-tag`. Without `cards`, a widget keeps §13's
+  list — a primitive of the vocabulary before D350 outside it is dropped
+  with `widget-tag` as before, and a kit primitive the app doesn't know is
+  `unsupported` (target `widget`): that app shows its standard card.
+- **its state**: `{op:"cardState"}` (§5) — the app draws `loading` (its grey
+  loading shapes), `error` or `empty` (one line: the `text`, else its own
+  words) over the tree, until a `null` state.
+- **an older kit**: an `unsupported` error about the widget from an app
+  with `cards` (a newer prop, a newer primitive) keeps the kept copy of the
+  card and says over it "Update the xbin app to show this tile's newest
+  card" (`NativeCardWords.updateApp`).
+
+## 16. The store
+
+`xbin.native.store` (D350): `get(key)`, `set(key, value)`, `delete(key)`,
+`keys(prefix?)`, each a promise. With the wire feature `store` each is a
+`{"op": "call", "what": "store", "args": {"op": "get"|"set"|"delete"|"keys",
+"key"?, "value"?, "prefix"?}}` the app answers (§5); without it, the
+runtime's memory answers (`xb/store-memory.js`), for the runtime's life.
+The rules, the same on both sides ([`store-vectors.json`](store-vectors.json);
+`web/xb/store-memory.js`, XbinCore `NativeTileStore`):
+
+- a key is a string of 1–200 UTF-16 units without control characters; a
+  value is JSON — the runtime refuses `undefined`, functions and
+  non-finite numbers before anything is sent (`bad-value`);
+- a value is at most 1 MiB, and a tile's store at most 5 MiB, counted as
+  the UTF-8 bytes of each key plus its value's JSON text as
+  `JSON.stringify` writes it (`too-big`, `full`; nothing changes);
+- past 50 MiB for the workspace, the app drops the least recently used
+  OTHER tiles' stores, whole;
+- a refusal rejects with `"<code>: <words>"`: `bad-key`, `bad-value`,
+  `too-big`, `full`, `bad-op`;
+- `keys` sorts by UTF-16 code units; `get` of a missing key is `null`.
+
+Never secrets. The app keeps it per (workspace, tile scope) in
+Application Support, out of backups, and clears a scope when the tile
+leaves `/components`, on a partition change, when the workspace is removed
+and at sign-out.
+
+## 17. Paint from the kept copy: `ready` and `changed`
+
+The app keeps the last tree each card and inner screen showed, and draws
+it at once next time while the runtime starts. Then:
+
+- a runtime that has sent `ready` (§5) once is a tile that says when its
+  data is real: from then on, while the app shows a kept copy, it applies
+  that runtime's trees **off screen** until the runtime's `ready`, and then
+  adopts the runtime's tree into the shown one as a patch of the
+  differences by key (XbinCore `TreeDiff.ops`, `TreeStore.adopt`): an
+  unchanged tree changes nothing on screen, a changed prop is one updated
+  node. The app remembers that the tile uses `ready`; a tile that never
+  sent it is shown at its first mount (and adopted by key the same way).
+- `tile-changed` (D349): with the wire feature `changed` the app follows
+  the workspace's events and calls `xbn.changed({keys})` on the tile's live
+  runtime; a kept copy whose tile changed is marked stale and refreshed
+  when it is visible. Without the feature (an older app, a preview) the
+  runtime subscribes to its own document's events when the tile listens
+  (`xbin.events`), and takes the tile's own `tile-changed` only.
+

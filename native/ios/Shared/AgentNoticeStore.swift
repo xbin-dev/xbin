@@ -74,5 +74,29 @@ enum AgentNoticeStore {
         if let d = try? JSONEncoder().encode(c) {
             Keychain.write(d, service: badgeService, account: badgeAccount, group: group, accessibility: .afterFirstUnlockThisDevice)
         }
+        setInboxAdjust(nil, workspace, group: group)
+    }
+
+    // The notification inbox (D347): a push carries xbind's count of the
+    // workspace's inbox (`badge`); the app's badge also counts what Needs
+    // you lists without a row, and once what several rows stand for. The
+    // app keeps the difference it last saw here, which the extension adds.
+    static let adjustAccount = "inbox-adjust"
+
+    static func inboxAdjust(_ workspace: String, group: String?) -> Int {
+        guard let d = Keychain.read(service: badgeService, account: adjustAccount, group: group),
+              let a = try? JSONDecoder().decode([String: Int].self, from: d) else { return 0 }
+        return Swift.max(-AgentBadge.max, Swift.min(AgentBadge.max, a[workspace] ?? 0))
+    }
+
+    static func setInboxAdjust(_ n: Int?, _ workspace: String, group: String?) {
+        var a: [String: Int] = [:]
+        if let d = Keychain.read(service: badgeService, account: adjustAccount, group: group),
+           let old = try? JSONDecoder().decode([String: Int].self, from: d) { a = old }
+        guard a[workspace] != n else { return }
+        a[workspace] = n
+        if let d = try? JSONEncoder().encode(a) {
+            Keychain.write(d, service: badgeService, account: adjustAccount, group: group, accessibility: .afterFirstUnlockThisDevice)
+        }
     }
 }

@@ -7,6 +7,7 @@
 // after the stream reported a change: agent.js paint), load() and shown.
 import { esc } from '/vendor/bx-kit.js';
 import * as actions from './model/actions.js';
+import { debugMenu } from './debug-open.js'; // a row's right-click: Diagnose context on that run (D355)
 
 const $ = (id) => document.getElementById(id);
 const num = (v) => Number(v) || 0;
@@ -129,7 +130,10 @@ export function makeWorkflow({ selectRun }) {
     walk(byParent.get(-1));
     const body = $('wf-body');
     body.innerHTML = out.join('') || '<div class="empty">no background runs</div>';
-    body.querySelectorAll('[data-n]').forEach((el) => el.onclick = () => selectRun(+el.dataset.n));
+    body.querySelectorAll('[data-n]').forEach((el) => {
+      el.onclick = () => selectRun(+el.dataset.n);
+      el.oncontextmenu = (e) => debugMenu(e, +el.dataset.n, el.textContent.trim().slice(0, 80), 'workflow');
+    });
   }
 
   function patchWorkflow(t) {

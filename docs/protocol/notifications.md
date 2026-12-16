@@ -37,6 +37,7 @@ POST   /notifications/read              a person, their own. {ids} | {source?, t
 POST   /notifications/dismiss           a person, their own. the same selector → {changed, counts, seq}
 POST   /notifications/restore           a person, their own. the same selector (history rows) → {changed, counts, seq}
 POST   /notifications/<id>/read         a person, their own. they opened it → {row, counts, seq}; 404 not theirs
+POST   /notifications/page/dismiss      the person, or the shell they drive. the alert naming /xbin/inbox ends for them, for good → {ok: true}
 GET    /notifications/prefs             a person, their own. → {sources, quietHours?, phoneQuiet?, caps, known}
 PUT    /notifications/prefs             a person, their own. {sources?, quietHours?, phoneQuiet?} (replaces) → as GET
 POST   /notify/resolve                  element: a tile (its backend; a frontend, terminal or person's partition for its own person). {ref | refs, user?, state?: resolved|read} → {ok: true}
@@ -153,9 +154,27 @@ already understand every form:
 |---|---|---|
 | `c/<tile>/` `c/<tile>/#<frag>` `c/<tile>/<path>?…` | `?tile=<tile>&at=<frag>` | `xbin://<ws>/c/<tile>#<frag>` |
 | `agent/<session>` | `?tile=<row.tile>&session=<session>` (the row's `tile` is the session's) | `xbin://<ws>/agent/<session>` |
-| `xbin/agent#r=<id>` (`#cs=`, `#c=`, `#needs`) | the workspace agent's dock, or `/xbin/agent#…` | `xbin://<ws>/xbin/agent#…` |
-| `xbin/partitions` | `/xbin/partitions` | `xbin://<ws>/xbin/partitions` |
-| `agent-jobs/<job>` | `?tile=<row.tile>&job=<job>`: the tile's window on Scheduled, the job open (a request taken on landing, like `session`) | not yet: the app opens the workspace |
+| `xbin/agent#r=<id>` (`#cs=`, `#needs`) | the workspace agent's dock on the request, the change set or Needs you; else `/xbin/agent#…` | `xbin://<ws>/xbin/agent#…` |
+| `xbin/agent#c=<conversation>` | the dock on that conversation — opened, the agent's page told once its frame has loaded (`xbin:agent-conversation`, [delegation.md](/docs/protocol/delegation.md) §The chrome); else `/xbin/agent#c=<conversation>`, which does the same | `xbin://<ws>/xbin/agent#c=…`: the native view's address `c=<id>` |
+| `xbin/partitions` | `/xbin/partitions`, at the card of the row's `tile` when it names one (`#tile=<tile>`) | `xbin://<ws>/xbin/partitions` |
+| `agent-jobs/<job>` | `?tile=<row.tile>&job=<job>`: the tile's window on Scheduled, the job open (a request taken on landing, like `session`) | `xbin://<ws>/agent-jobs/<job>`: the tile's Scheduled tool on that job |
+| `xbin/inbox` | `/xbin/inbox` | `xbin://<ws>/xbin/inbox`: Needs you's Notifications |
+
+Every form lands on its exact place — `xbin/partitions` with the row's
+`tile` at that tile's card (`/xbin/partitions#tile=<tile>`) — but one: a
+link with a path inside the tile (`c/<tile>/<path>?…#<frag>`) lands on the
+tile at the fragment alone (the shell's link carries a place in a tile as
+its fragment).
+
+**A shell without the chip.** A workspace keeps its own copy of the shell,
+so one from before the inbox's chip has none. Its person learns of
+`/xbin/inbox` through one alert: `GET /alerts` carries kind `inbox-page`
+(warn) for them — their own session, the shell they drive — while an
+important row of theirs is unread or a row waits for them (`counts.important`
+or `counts.needs`), its words naming `/xbin/inbox`, its `dismiss` the
+route above. Posting it — the alert's Dismiss, or `/xbin/inbox` itself as
+it loads — ends it for that person for good. A shell with the chip leaves
+the kind out (xbind can't tell the two apart).
 
 **Watching.** An agent turn that ends while its person watches is born
 `read` (`via` watch): watching is what xbind can know — one of the person's
@@ -166,11 +185,18 @@ carries all of the person's sessions, so a page showing a session marks its
 rows read itself: `POST /notifications/read {group: "agent/<session>"}`.
 xbind's web chrome does (docs/elements.md §The notification inbox): the
 Agent tab while a transcript is on screen (`{source: "xbin", group:
-"agent/<session>"}`), the workspace agent's dock while open (`{source:
+"agent/<session>"}`, and `{source: <tile>, group: "agent/<session>"}` for
+what the session sent through the door's `notify_user`), the workspace
+agent's dock while open (`{source:
 "wsagent"}`), a tile's Scheduled tab (`{source: "xbin", tile, group:
 "agent-jobs/<job>"}`) and `/xbin/partitions` (`{source: "xbin", group:
 "xbin/partitions"}`) — by `ids` where the page holds the rows, which also
 reads a scheduled run's row that links the session on screen.
+
+The iOS app does the same for the places its windows show (a session, a
+job, a tile at a fragment: the rows whose `link` names exactly that place,
+by `ids`), and holds a foreground banner back only at that place
+(native/spec/push.md §4).
 
 ## Groups
 
@@ -291,8 +317,46 @@ ones go in the room the relay's envelope leaves (the group's title first,
 then the group, the badge, the level and the id are left out when there
 is none). Which notifications are pushed is as before, except that a row
 the sender itself asked `quiet`, or one from a source the person capped
-`quiet` or `off`, isn't. Nothing is pushed when a row changes state in this
-phase: an app catches up with the sweep (foreground, background refresh).
+`quiet` or `off`, isn't.
+
+**Handled elsewhere: `inbox.clear`.** When rows of a person's leave
+`unread` — read or dismissed on the web or another device, read or
+resolved at their source, expired, put away past the inbox's bound — xbind
+sends a **background** push (nothing shown) naming them, so a phone takes
+those notifications off without being opened:
+
+```jsonc
+{ "v": 1, "ws": "…", "kind": "inbox.clear", "title": "", "body": "", "link": "", "collapseId": "",
+  "badge": 3,                                    // counts.badge after the change
+  "inbox": {"v": 1, "ids": ["n_…", "n_…"], "seq": 120} }   // 1–24 rows; the person's seq after the change
+```
+
+- It names the rows that may have been pushed: never one the change itself
+  added, nor one that never was (the sender asked `quiet`, or the person
+  capped its source `quiet`); nothing for a row already read, nor for a
+  change that makes a row unread (a send, a restore). An expiry is seen
+  when the person's inbox is next touched (nothing walks the rows).
+- It goes only to registrations whose `kinds` list `inbox` (`POST
+  /devices/push`; the app lists it where `inbox/1` is listed) — one that
+  lists no kinds takes every alert but never this — and never to the device
+  whose own session made the change (the row's `via`, `device:<its id>`):
+  it knows. Nothing while push is off, or where the relay doesn't list
+  background pushes.
+- Per registration at most one every 30 s, with up to 24 rows: one out of
+  its window gets the change's newest 24 at once; rows that leave unread
+  inside the window go with the next push at its end, with the newest
+  `badge` and `seq`; past 24 waiting the newest 24 stay. A bulk change
+  (Mark all read, Dismiss shown) is one push, and at most one more 30 s
+  later. What waits is in xbind's memory: a restart drops it.
+
+The route that made the change answers before any of this; the push is
+best-effort — iOS rations background pushes and delivers none to an app
+the person force-quit, and a dropped one is not resent. **The sweep is the
+mechanism, this push the shortcut**: an app catches up with `GET
+/notifications?since=` whenever it runs (foreground, background refresh,
+each `notifications` event), which takes off whatever a clearing push
+didn't. Wire format and a sealed vector: native/spec/push.md §4.1, §5 in
+the repository.
 
 ## Feature detection
 

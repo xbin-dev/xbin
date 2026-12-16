@@ -189,9 +189,16 @@ test('where each link form leads, in the shell and as a plain link', () => {
   assert.deepEqual(targetOf({ link: 'xbin/agent#cs=ff00' }).review, ['changeset', 'ff00']);
   assert.equal(targetOf({ link: 'xbin/agent#cs=ff00' }).href, '/xbin/agent?changes=ff00');
   assert.deepEqual(targetOf({ link: 'xbin/agent#needs' }), { kind: 'wsagent', view: 'needs', href: '/xbin/agent?view=needs' });
-  assert.deepEqual(targetOf({ link: 'xbin/agent#c=k9' }), { kind: 'wsagent', href: '/xbin/agent' });
+  // a conversation (D347): the dock on it; the plain link is the notification's own fragment, which /xbin/agent reads
+  assert.deepEqual(targetOf({ link: 'xbin/agent#c=1099511627790' }), { kind: 'wsagent', conversation: '1099511627790', href: '/xbin/agent#c=1099511627790' });
+  assert.deepEqual(targetOf({ link: 'xbin/agent#c=k9' }), { kind: 'wsagent', href: '/xbin/agent' }, 'a conversation is digits: anything else is the dock');
   assert.deepEqual(targetOf({ link: 'xbin/partitions' }), { kind: 'page', page: 'partitions', href: '/xbin/partitions' });
-  assert.deepEqual(targetOf({ link: 'agent-jobs/j7', tile: 'apps/crm' }), { kind: 'jobs', tile: 'apps/crm', job: 'j7', href: '/?tile=apps/crm' });
+  assert.deepEqual(targetOf({ link: 'xbin/partitions', tile: 'apps/notes' }), { kind: 'page', page: 'partitions', href: '/xbin/partitions#tile=apps/notes' }, 'a notice about a tile: the page at its card');
+  // a scheduled job: the shell's own link to its Scheduled tab with the job open (route.js ?tile=&job=)
+  assert.deepEqual(targetOf({ link: 'agent-jobs/0a1b2c3d4e5f6071', tile: 'apps/crm' }), { kind: 'jobs', tile: 'apps/crm', job: '0a1b2c3d4e5f6071', href: '/?tile=apps/crm&job=0a1b2c3d4e5f6071' });
+  assert.equal(targetOf({ link: 'agent-jobs/j7', tile: 'apps/crm' }).kind, 'none', 'not a job id as xbind mints them');
+  // the door's notify_user (D343): a tile's row that opens the session it came from
+  assert.deepEqual(targetOf({ sender: 'tile', source: 'apps/crm', link: 'agent/s_77', tile: 'apps/crm' }), { kind: 'session', tile: 'apps/crm', session: 's_77', href: '/?tile=apps/crm&session=s_77' });
   assert.equal(targetOf({ link: 'https://evil.example/' }).kind, 'none', 'nothing but the workspace-relative forms');
   assert.equal(targetOf({ link: '' }).kind, 'none');
   assert.deepEqual(placeOf(cleanRow(row({ link: 'agent/s9', tile: 'apps/x', source: 'xbin' }))), { source: 'xbin', group: 'agent/s9' });

@@ -14,7 +14,7 @@
 //
 // Everything is put back at the end (the termSets pass expects dev1 with no
 // personal sets).
-const { URL, login, closeCtx, settle, sh, waitSel, gotoTab, openShell, usePersonalScreen, shot, checker } = require('../lib');
+const { URL, login, closeCtx, settle, sh, waitFor, waitSel, gotoTab, openShell, usePersonalScreen, shot, checker } = require('../lib');
 
 const SET = 'harness-web';
 
@@ -99,8 +99,34 @@ async function personalPlane(browser) {
     check(pop.some(([v, dis]) => v === 'personal' && !dis) && pop.some(([v, dis, t]) => v === 'host' && dis && /outside your allowance/.test(t)),
       `the tile popover: personal offered, host "outside your allowance" (${JSON.stringify(pop.map(([v, dis]) => [v, dis]))})`);
     check(await d.page.locator('.admin-pop bx-tile-admin [data-readonly]').count() === 0, 'the popover is not read-only for the owner');
+    // its lifecycle section is the owner's too (POST /lifecycle takes a tile
+    // manager), though /auth-overview, where an admin's reads the state, isn't
+    await waitSel(d.page, '.admin-pop bx-tile-admin details[data-sec="lifecycle"] button.rm');
+    const lc = await d.page.locator('.admin-pop bx-tile-admin details[data-sec="lifecycle"]').innerText();
+    check(/enabled/.test(lc) && /disable/.test(lc) && !/workspace-admin only/.test(lc),
+      `the popover's lifecycle section offers disable to the tile's owner, who isn't a workspace admin (${JSON.stringify(lc)})`);
     await shot(d.page, 'personal-plane-popover', { fullPage: false });
     await sh(d.page, (t) => t.closeAdminWindow());
+    // switched off (D351, the owner's ruling of 2026-12-16): disabled, the
+    // tile leaves dev1's screen and the sidebar, the screen keeps its place,
+    // its terminal still opens; enabled, the card is back where it was
+    {
+      const T = 'apps/dev1-notes';
+      await sh(d.page, (t, p) => t.openTile(p), T);
+      await waitFor(d.page, (t, p) => !!t.frameFor(p), T, { label: 'the card is drawn' });
+      const at = await sh(d.page, (t, p) => JSON.stringify(t.openTiles.find((o) => o.path === p)), T);
+      r = await aj(d.ctx, 'POST', '/lifecycle', { component: T, state: 'disabled' });
+      check(r.status === 200, `dev1 disables their own tile (${r.status})`);
+      await waitFor(d.page, (t, p) => !t.frameFor(p), T, { label: 'the card leaves the screen', timeout: 15000 });
+      check(await d.page.locator(`bx-side .item[data-path="${T}"]`).count() === 0, 'a disabled tile is not in the sidebar');
+      check(await sh(d.page, (t, p) => JSON.stringify(t.openTiles.find((o) => o.path === p)), T) === at, `the screen keeps its place (${at})`);
+      const page = await d.ctx.request.get(`${URL}/c/${T}/`, { headers: { 'Sec-Fetch-Dest': 'document' } });
+      check(page.status() === 409 && /is switched off/.test(await page.text()), `its page, loaded directly, is xbind's switched-off page (${page.status()})`);
+      r = await aj(d.ctx, 'POST', '/lifecycle', { component: T, state: 'enabled' });
+      check(r.status === 200, `dev1 enables it again (${r.status})`);
+      await waitFor(d.page, (t, p) => !!t.frameFor(p), T, { label: 'the card is back', timeout: 15000 });
+      check(await sh(d.page, (t, p) => JSON.stringify(t.openTiles.find((o) => o.path === p)), T) === at, 'where it was');
+    }
     r = await aj(d.ctx, 'POST', '/bindings', { component: 'apps/dev1-notes', slot: 'net', provider: 'internet' });
     check(r.status === 200, `dev1 binds internet on their own tile (${r.status} ${JSON.stringify(r.body)})`);
     r = await aj(d.ctx, 'POST', '/bindings', { component: 'apps/dev1-notes', slot: 'net', provider: 'host' });

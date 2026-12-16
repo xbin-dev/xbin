@@ -513,6 +513,14 @@ func TestSealedRouteAnswers(t *testing.T) {
 		}
 	})
 
+	t.Run("deleting: a system component is switched off, never deleted (D351)", func(t *testing.T) {
+		on("GET /tiles/delete-preview", "POST /tiles/delete")
+		code, body := api("GET", "/tiles/delete-preview?tile="+probePath, nil)
+		expect(t, "GET /tiles/delete-preview", code, body, 200, `"refusal":`, "system component")
+		code, body = api("POST", "/tiles/delete", map[string]any{"tile": probePath, "confirm": probePath})
+		expect(t, "POST /tiles/delete", code, body, 400, "system component")
+	})
+
 	t.Run("backups: its data, through the workspace's archiver", func(t *testing.T) {
 		on("POST /backup", "POST /restore", "POST /backup-schedule", "DELETE /backup-schedule", "POST /backup/erase", "GET /backups")
 		// no archiver here: the answers are a tile's (the archive's content
