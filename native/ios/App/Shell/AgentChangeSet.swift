@@ -156,7 +156,7 @@ struct AgentChangeSetSheet: View {
             }
             arming.arm(settle: 0.4)
         }
-        .onChange(of: phase) { _, p in if p == .active { arming.arm() } else { arming.disarm() } }
+        .onChange(of: phase) { _, p in if p == .active { arming.arm(); goArming.arm() } else { arming.disarm(); goArming.disarm() } }
         // what Apply accepts of the person's sign-in moved — a line ticked or unticked, started without or back: it waits
         // again (D268)
         .onChange(of: onSignin) { _, _ in arming.arm() }

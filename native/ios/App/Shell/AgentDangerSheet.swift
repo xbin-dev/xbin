@@ -86,6 +86,8 @@ struct AgentDangerHeadline: View {
         Label { Text(verbatim: DangerWords.heading(set)).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true) }
             icon: { Image(systemName: "exclamationmark.triangle.fill") }
             .foregroundStyle(XbinColor.danger)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: DangerWords.heading(set)))
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("danger-heading")
     }
@@ -154,7 +156,7 @@ struct AgentDangerCard: View {
                 }
                 .font(.callout)
             }
-            if item.blocked.isEmpty {
+            if item.blocked.isEmpty, item.effects.isEmpty { // (xbind's facts say it already: the web's rule)
                 Text(verbatim: DangerWords.stays(item)).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
             if !item.why.isEmpty { AgentQuote(label: DangerWords.reason, text: item.why) }
