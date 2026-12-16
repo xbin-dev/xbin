@@ -103,13 +103,22 @@ func (r *Runner) BuildNow(ctx context.Context, c *registry.Component, dep string
 		s = r.existingStateOf(c.Path, dep) // another deployment's first build made it
 	}
 	if err == nil && s != nil {
-		// a failed rebuild leaves the generation before it serving, and
-		// Ensure answers that one: the state's sticky error says it failed
-		s.mu.Lock()
-		if s.lastErr != nil {
-			err = s.lastErr
+		// Ensure answers the generation that serves while another caller's
+		// build runs — one that caller took after this call marked the state
+		// dirty, so it reads these saves: its end is this call's answer.
+		// And a failed rebuild leaves the generation before it serving,
+		// which Ensure answers too: the state's sticky error says it failed.
+		if werr := waitBuilt(ctx, s); werr != nil {
+			err = werr
+		} else {
+			s.mu.Lock()
+			if s.lastErr != nil {
+				err = s.lastErr
+			} else if s.cur != nil {
+				inst = s.cur
+			}
+			s.mu.Unlock()
 		}
-		s.mu.Unlock()
 	}
 	if err == nil {
 		res.OK, res.Gen = true, inst.gen
@@ -140,6 +149,24 @@ func (r *Runner) BuildNow(ctx context.Context, c *registry.Component, dep string
 		res.Log = genLogLines(filepath.Join(r.Root, filepath.FromSlash(deploymentLog(c.Path, dep))), failed)
 	}
 	return res
+}
+
+// waitBuilt waits until no build of s runs (ctx bounds the wait).
+func waitBuilt(ctx context.Context, s *state) error {
+	for {
+		s.mu.Lock()
+		if !s.building {
+			s.mu.Unlock()
+			return nil
+		}
+		done := s.buildDone
+		s.mu.Unlock()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 }
 
 // RecentLog is the last n lines (at most 500, from its last 256 KiB) of

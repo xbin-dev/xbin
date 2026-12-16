@@ -101,27 +101,53 @@ func TestBuildNowNoBackend(t *testing.T) {
 	}
 }
 
-// A build now while a build runs waits for it, then builds again: what it
-// answers reads every save made before it was asked.
+// A build now while a build runs waits for it, then for the build that
+// follows it — whoever takes that one: Ensure answers the generation that
+// serves while another caller's build runs, and build now's answer is the
+// build that read its saves (a loaded machine once answered generation 1
+// while the Ensure goroutine built generation 2).
 func TestBuildNowAfterABuildUnderWay(t *testing.T) {
 	c := &registry.Component{Path: "apps/x", Manifest: registry.Manifest{Runtime: "go"}}
 	r, f, _ := newSeamRunner(t, c)
+	parked := func(what string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for f.parkedTile() == "" && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if f.parkedTile() == "" {
+			t.Fatalf("%s never parked", what)
+		}
+	}
 	f.holdNextBuild()
 	go func() { _, _ = r.Ensure(context.Background(), c) }()
-	deadline := time.Now().Add(5 * time.Second)
-	for f.parkedTile() == "" && time.Now().Before(deadline) {
-		time.Sleep(2 * time.Millisecond)
-	}
-	if f.parkedTile() == "" {
-		t.Fatal("the build never parked")
-	}
+	parked("the first build")
 	done := make(chan BuildResult, 1)
 	go func() { done <- r.BuildNow(context.Background(), c, "main") }()
-	time.Sleep(50 * time.Millisecond) // it is waiting on the parked build
+	// build now marked the state dirty: whoever takes the next build reads its saves
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		s := r.state("apps/x")
+		s.mu.Lock()
+		dirty := s.dirty
+		s.mu.Unlock()
+		if dirty {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("build now never marked the state")
+		}
+	}
+	// release the first build with the next one armed: it parks too, whoever takes it
+	f.mu.Lock()
+	first := f.release
+	f.release, f.parked, f.hold = nil, "", make(chan struct{})
+	f.mu.Unlock()
+	close(first)
+	parked("the second build")
 	select {
 	case res := <-done:
-		t.Fatalf("build now answered before the build under way ended: %+v", res)
-	default:
+		t.Fatalf("build now answered while the build that reads its saves runs: %+v", res)
+	case <-time.After(50 * time.Millisecond):
 	}
 	f.releaseBuild()
 	res := <-done
