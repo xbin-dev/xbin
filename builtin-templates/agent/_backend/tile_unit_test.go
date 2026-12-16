@@ -257,3 +257,24 @@ func TestTileMCPInstructions(t *testing.T) {
 		t.Fatal("a block with no instructions")
 	}
 }
+
+// TestTileMCPResultCaps: in tile mode an MCP result is cut once, by the
+// tile cap — an embedded text the AgTT caps (4 KiB, 8 KiB in all) would
+// cut is shown whole.
+func TestTileMCPResultCaps(t *testing.T) {
+	tileTest(t)
+	tileModeOn.Store(true)
+	big := strings.Repeat("a line of a build log\n", 1000) // 22 KB
+	res, _ := json.Marshal(map[string]any{"content": []any{
+		map[string]any{"type": "text", "text": "the build's log follows"},
+		map[string]any{"type": "resource", "resource": map[string]any{"uri": "file:///build.log", "mimeType": "text/plain", "text": big}},
+	}})
+	ag := &Agent{db: newTestDB(t)}
+	if out := ag.mcpResultText(context.Background(), nil, Config{}, "xbin", "tile_logs", res); !strings.Contains(out, big) {
+		t.Fatalf("the embedded log was cut before the tile cap: %d bytes", len(out))
+	}
+	tileModeOn.Store(false)
+	if out := ag.mcpResultText(context.Background(), nil, Config{}, "xbin", "tile_logs", res); strings.Contains(out, big) {
+		t.Fatal("outside tile mode the inline caps stay")
+	}
+}

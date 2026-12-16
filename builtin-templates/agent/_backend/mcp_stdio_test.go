@@ -469,9 +469,11 @@ func TestMCPStdioOversizedOutput(t *testing.T) {
 	if len(out) != 100<<10 {
 		t.Fatalf("an answer under the limit: %d bytes", len(out))
 	}
-	// capped as a tool result: in tile mode at 50 KiB, the whole kept in a file (toolenv_size.go)
-	if c := capToolResult(out); len(c) > tileResultBytes+2<<10 || len(c) >= len(out) {
-		t.Fatalf("not capped as a tool result: %d bytes", len(c))
+	// capped once, as every tool result in tile mode: at 50 KiB, the whole
+	// kept in a file the result names (toolenv_size.go) — mcp_content.go
+	// cuts nothing first (mcpInlineCaps)
+	if c := capToolResult(out); len(c) > tileResultBytes+2<<10 || len(c) >= len(out) || !strings.Contains(c, "read it with read") {
+		t.Fatalf("not capped as a tool result: %d bytes: %.300s", len(c), c[max(0, len(c)-300):])
 	}
 }
 

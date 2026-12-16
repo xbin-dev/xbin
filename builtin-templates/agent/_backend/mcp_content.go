@@ -45,6 +45,18 @@ const (
 	mcpShownLead = "images (shown to you after these tool results): "
 )
 
+// mcpInlineCaps are the inline caps in force: mcpInlineText and
+// mcpInlineTotal — but in tile mode an MCP result is capped once, as every
+// tool result there is (2,000 lines or 50 KiB, the rest in a spill file the
+// result names: toolenv_size.go), so the caps step aside for it: an
+// embedded text is shown up to that, and cut only by that.
+func mcpInlineCaps() (text, total int) {
+	if tileMode() {
+		return tileResultBytes, tileResultBytes
+	}
+	return mcpInlineText, mcpInlineTotal
+}
+
 // mcpBlock is one content block of a tools/call result. It decodes
 // leniently: a field of an unexpected type reads as empty, never failing the
 // whole result.
@@ -170,7 +182,8 @@ func mcpNoKeepLine(b mcpBlock, cantKeep string, inline *int) string {
 			return line
 		}
 		line := fmt.Sprintf("- %s was returned; %s", mcpDesc(b, len(t)), cantKeep)
-		if n := min(mcpInlineText, mcpInlineTotal-*inline); n >= 256 { // what the budget left of it
+		text, total := mcpInlineCaps()
+		if n := min(text, total-*inline); n >= 256 { // what the budget left of it
 			*inline += n
 			line += fmt.Sprintf(". Its first %s:\n%s", mcpSize(n), strings.ToValidUTF8(clip(t, n), ""))
 		}
@@ -185,7 +198,8 @@ func mcpNoKeepLine(b mcpBlock, cantKeep string, inline *int) string {
 
 // mcpInlineLine shows a small embedded text resource in place.
 func mcpInlineLine(b mcpBlock, t string, inline *int) (string, bool) {
-	if len(t) > mcpInlineText || *inline+len(t) > mcpInlineTotal || !utf8.ValidString(t) {
+	text, total := mcpInlineCaps()
+	if len(t) > text || *inline+len(t) > total || !utf8.ValidString(t) {
 		return "", false
 	}
 	*inline += len(t)
