@@ -188,6 +188,31 @@ func testSandboxWriteAndEdit(t *testing.T, side string) {
 			t.Fatalf("an edit wrote without ifMatch: %+v", c)
 		}
 	}
+	// the loose matches (toolenv_edit.go) and a miss's report, on either side
+	put(t, box, "q.txt", "say \u201chello\u201d \u2014 it\u2019s fine   \r\nnext line\t\r\nlast line here\r\n")
+	out, err = tool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "q.txt", "old_string": "say \"hello\" - it's fine", "new_string": "say \"bye\""})
+	if err != nil || !strings.Contains(out, "(1 replacement, matched with typographic quotes, dashes and spaces read as plain ones)") {
+		t.Fatalf("quotes and dashes: %q %v", out, err)
+	}
+	out, err = tool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "q.txt", "old_string": "say \"bye\"\nnext line\n", "new_string": "said\nand more\n"})
+	if err != nil || !strings.Contains(out, "matched with trailing whitespace ignored") {
+		t.Fatalf("trailing whitespace: %q %v", out, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(box.Workdir, "q.txt")); string(got) != "said\r\nand more\r\nlast line here\r\n" {
+		t.Fatalf("CRLF kept: %q", got)
+	}
+	_, err = tool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "q.txt", "old_string": "said\nand less\nlast line here", "new_string": "x"})
+	if err == nil || !strings.Contains(err.Error(), "The closest lines in ") || !strings.HasSuffix(err.Error(), "     1\tsaid\n     2\tand more\n     3\tlast line here") {
+		t.Fatalf("a miss: %v", err)
+	}
+	_, err = tool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "q.txt", "old_string": "something gone", "new_string": "said\nand more\nlast line of it"})
+	if err == nil || strings.Contains(err.Error(), "already applied") {
+		t.Fatalf("not applied: %v", err)
+	}
+	_, err = tool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "q.txt", "old_string": "something gone", "new_string": "said\nand more\nlast line here"})
+	if err == nil || !strings.Contains(err.Error(), "looks already applied") {
+		t.Fatalf("applied already: %v", err)
+	}
 	put(t, box, "img.png", "\x89PNG\r\n\x1a\n\x00\x00")
 	if _, err := tool(t, ag, r, cfg, "e", "edit", map[string]any{"path": "img.png", "old_string": "PNG", "new_string": "GIF"}); err == nil || !strings.Contains(err.Error(), "binary") {
 		t.Fatalf("editing a binary: %v", err)

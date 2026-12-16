@@ -310,27 +310,22 @@ func sbxEdit(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 		if looksBinary(data) {
 			return "", fmt.Errorf("%s is a binary file and cannot be edited as text", p)
 		}
-		content := string(data)
-		updated, n, err := applyEdit(content, oldS, newS, all, p, "read")
+		ed, err := applyEdit(string(data), oldS, newS, all, p, "read")
 		if err != nil {
 			return "", err
 		}
-		_, err = use.env().WriteFile(ctx, use.ID, at, strings.NewReader(updated), sbxWrite{IfMatch: orStr(etag, st.ETag)})
+		_, err = use.env().WriteFile(ctx, use.ID, at, strings.NewReader(ed.Updated), sbxWrite{IfMatch: orStr(etag, st.ETag)})
 		if sbxRefusal(err) == "precondition" && attempt == 0 {
 			continue // it changed between the read and the write: once more, from the top
 		}
 		if err != nil {
 			return "", err
 		}
-		what := "1 replacement"
-		if all && n > 1 {
-			what = fmt.Sprintf("%d replacements", n)
-		}
 		where := p
 		if at != p {
 			where = p + " → " + at
 		}
-		return fmt.Sprintf("edited %s (%s)\n%s", where, what, editSnippet(updated, strings.Index(content, oldS), newS)), nil
+		return fmt.Sprintf("edited %s (%s)\n%s", where, editWhat(ed, all), editSnippet(ed.Updated, ed.At, ed.Inserted)), nil
 	}
 }
 
