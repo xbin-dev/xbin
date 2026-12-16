@@ -86,7 +86,7 @@ export const joinScreens = (web, mobile) => [...(web ?? []), ...(mobile ?? [])];
 // presentation selector, skin tone, tags and joined pictographs, a flag, a
 // keycap — the rule xbind applies to org screens (broker ValidScreenIcon).
 export const SCREEN_ICON_MAX = 32;
-const ICON_PART = '\\p{Extended_Pictographic}[\\uFE0E\\uFE0F]?[\\u{1F3FB}-\\u{1F3FF}]?(?:[\\u{E0020}-\\u{E007E}]+\\u{E007F})?';
+const ICON_PART = '\\p{Extended_Pictographic}[\\uFE0E\\uFE0F]?[\\u{1F3FB}-\\u{1F3FF}]?(?:[\\u{E0020}-\\u{E007E}]+\\u{E007F})?'; // theme-ok: code points of the emoji rule (skin tones, tags), never an emoji in the UI
 const ICON_RE = new RegExp(`^(?:\\p{Regional_Indicator}{2}|[#*0-9]\\uFE0F?\\u20E3|${ICON_PART}(?:\\u200D${ICON_PART})*)$`, 'u');
 export function screenIcon(s) {
   const i = s?.icon;

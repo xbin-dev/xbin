@@ -572,6 +572,13 @@ func orders(w http.ResponseWriter, r *http.Request) {
   refreshed when visible, revalidating with `If-None-Match`, and the screen
   changes only where a refreshed tree differs. A tile that never calls it
   keeps working as now.
+- **In a tile's native code** (with the control kit, which brings the
+  per-tile store `xbin.native.store`): `cachedApi(path)` from
+  `/vendor/bx-kit.js` keeps `{etag, body}` per path in the store, sends
+  `If-None-Match` with the kept ETag, and on a `304` answers the kept body
+  marked `unchanged: true`; `xbin.native.on('changed', ({keys}) => …)`
+  hears the event for the running tile. Neither exists yet: until they
+  land, read with `xbin.fetch` and listen with `xbin.events`.
 
 ## The vocabulary
 

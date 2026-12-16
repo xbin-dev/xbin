@@ -692,6 +692,8 @@ var zsListingGoldens = []zsListing{
   "kind": "root",
   "name": "root (token)",
   "native": {
+    "card": 1,
+    "packs": 1,
     "runtime": 1
   },
   "personalTiles": true,
@@ -707,6 +709,8 @@ var zsListingGoldens = []zsListing{
   "kind": "user",
   "name": "",
   "native": {
+    "card": 1,
+    "packs": 1,
     "runtime": 1
   },
   "personal": {
@@ -732,6 +736,8 @@ var zsListingGoldens = []zsListing{
   "id": "apps/zsnode",
   "kind": "element",
   "native": {
+    "card": 1,
+    "packs": 1,
     "runtime": 1
   },
   "personalTiles": true,
