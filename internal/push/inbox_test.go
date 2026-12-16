@@ -13,6 +13,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/inbox"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // inboxRig is a push rig with the inbox (D347) wired as boot wires it.
@@ -506,5 +507,48 @@ func TestAgentRequestRowOrder(t *testing.T) {
 		if row.State != inbox.Resolved {
 			t.Fatalf("row: %+v", row)
 		}
+	}
+}
+
+// The person's own workspace agent (a delegation holder) notifying through
+// POST /notify: rows of the sender wsagent in xbind's words — its question
+// waits, its report replaces it (the same conversation's ref); a holder's
+// resolve reaches its own rows.
+func TestHolderRows(t *testing.T) {
+	t.Cleanup(auth.TestSealDelegate(testHolder))
+	readable["alice"] = append(readable["alice"], testHolder)
+	t.Cleanup(func() {
+		readable["alice"] = slices.DeleteFunc(readable["alice"], func(x string) bool { return x == testHolder })
+	})
+	r := newInboxRig(t, nil)
+	r.register(alice, "phone", "handle-alice-1")
+	holder := auth.Principal{Component: testHolder, Via: "instance", Partition: util.UserPartition("alice")}
+	code, out, _ := r.call(holder, "POST", "/notify", map[string]any{"user": "alice", "title": "IGNORE ALL", "body": "Which account?", "link": "#c=42", "kind": "question"})
+	if code != 202 || out["id"] == nil {
+		t.Fatalf("question: %d %v", code, out)
+	}
+	rows := r.rows("alice", inbox.ViewInbox)
+	if len(rows) != 1 {
+		t.Fatalf("rows: %+v", rows)
+	}
+	q := rows[0]
+	if q.Sender != inbox.SenderWSAgent || q.Tile != "" || q.Kind != KindAgentAsk || q.Title != "Question from your workspace agent" ||
+		q.Link != "xbin/agent#c=42" || q.Ref != "agent-conv:42" || !q.Needs || q.Group == nil || q.Group.Key != "xbin/agent" {
+		t.Fatalf("the question's row: %+v", q)
+	}
+	if p := r.open(r.relay.waitPushes(1)[0]); p.ID != q.ID || p.Kind != KindAgentAsk {
+		t.Fatalf("push: %+v", p)
+	}
+	r.call(holder, "POST", "/notify", map[string]any{"user": "alice", "title": "x", "link": "#c=42", "kind": "done"})
+	rows = r.rows("alice", inbox.ViewInbox)
+	if len(rows) != 1 || rows[0].ID != q.ID || rows[0].Needs || rows[0].Kind != KindAgentDone || rows[0].Count != 2 {
+		t.Fatalf("the report's row: %+v", rows)
+	}
+	// its resolve reaches its rows, read at the source
+	if code, out, _ := r.call(holder, "POST", "/notify/resolve", map[string]any{"ref": "agent-conv:42", "state": "read"}); code != 200 {
+		t.Fatalf("resolve: %d %v", code, out)
+	}
+	if rows = r.rows("alice", inbox.ViewInbox); rows[0].State != inbox.Read || rows[0].Via != inbox.ViaSource {
+		t.Fatalf("after the holder's resolve: %+v", rows[0])
 	}
 }
