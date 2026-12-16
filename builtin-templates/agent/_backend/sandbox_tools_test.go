@@ -151,11 +151,22 @@ func TestBashOutputShaping(t *testing.T) {
 		t.Fatal("durations")
 	}
 
+	forSides(t, testBashOutputShaping)
+}
+
+func testBashOutputShaping(t *testing.T, side string) {
 	ag := newTestAgent(t, newTestDB(t))
-	bindSbx(t, "apps/cs")
-	r, cfg, box := sbxRun(t, ag, "shape", "none")
-	out = mustTool(t, ag, r, cfg, "c1", "bash", map[string]any{"command": "seq 1 100000; echo to-stderr >&2; exit 3"})
-	if len(out) > bashMax+200 || !strings.HasPrefix(out, "1\n2\n3\n") || !strings.Contains(out, "bytes elided") ||
+	r, cfg, box := sideRun(t, ag, side, "shape", "none")
+	out := mustTool(t, ag, r, cfg, "c1", "bash", map[string]any{"command": "seq 1 100000; echo to-stderr >&2; exit 3"})
+	limit, elided := bashMax+200, "bytes elided"
+	if side == "local" { // OpenCode's numbers, the whole output in the job's file (toolenv_size.go)
+		limit, elided = tileResultBytes, "cut (" // "… lines 251–98301 cut (…); the whole output is in …"
+		if lineCount(out) > tileResultLines || !strings.Contains(out, "\n… lines 251–") || !strings.Contains(out, "; the whole output is in "+filepath.Dir(box.Workdir)+"/state/jobs/") ||
+			!strings.Contains(out, " — read it with read and offset 251, or grep it …\n") {
+			t.Fatalf("the cut (%d lines): %q", lineCount(out), out[max(0, strings.Index(out, "\n…")-20):][:300])
+		}
+	}
+	if len(out) > limit || !strings.HasPrefix(out, "1\n2\n3\n") || !strings.Contains(out, elided) ||
 		!strings.Contains(out, "100000\nto-stderr\n[exit 3 · ") || !strings.HasSuffix(out, " · job 1]") {
 		t.Fatalf("a long command (%d bytes): %q … %q", len(out), out[:40], out[len(out)-120:])
 	}
@@ -166,7 +177,12 @@ func TestBashOutputShaping(t *testing.T) {
 	}
 	// the same call again once it ended (TestBashReusesOnlyTheSameRequest has
 	// the rest): it runs again, as a job and an exec of its own
-	conn, _ := sbxDial("apps/cs", "")
+	var conn toolEnv
+	if side == "manager" {
+		conn, _ = sbxDial("apps/cs", "")
+	} else {
+		conn, _ = localEnvNow()
+	}
 	before, _ := conn.ExecList(context.Background(), box.ID)
 	if again := mustTool(t, ag, r, cfg, "c2", "bash", map[string]any{"command": "pwd; echo $TERM $NO_COLOR $PAGER $GIT_TERMINAL_PROMPT"}); !strings.Contains(again, "dumb 1 cat 0\n[exit 0") || !strings.HasSuffix(again, "job 3]") {
 		t.Fatalf("re-issued: %q", again)
@@ -191,10 +207,11 @@ func TestBashOutputShaping(t *testing.T) {
 
 // At its timeout a command goes on as a job; bash_output follows it from
 // where bash stopped, and says how it ended.
-func TestBashTimeoutBecomesAJob(t *testing.T) {
+func TestBashTimeoutBecomesAJob(t *testing.T) { forSides(t, testBashTimeoutBecomesAJob) }
+
+func testBashTimeoutBecomesAJob(t *testing.T, side string) {
 	ag := newTestAgent(t, newTestDB(t))
-	bindSbx(t, "apps/cs")
-	r, cfg, _ := sbxRun(t, ag, "slow", "none")
+	r, cfg, _ := sideRun(t, ag, side, "slow", "none")
 	out := mustTool(t, ag, r, cfg, "c1", "bash", map[string]any{"command": "echo early; sleep 1.5; echo late", "timeout_s": 1})
 	if !strings.HasPrefix(out, "early\n[still running after 1s · job 1 — bash_output") {
 		t.Fatalf("timed out: %q", out)
@@ -240,11 +257,12 @@ func TestBashTimeoutBecomesAJob(t *testing.T) {
 
 // A conversation runs at most maxRunningJobs commands at once; the table is
 // checked against the manager before a start is refused.
-func TestBashJobCap(t *testing.T) {
+func TestBashJobCap(t *testing.T) { forSides(t, testBashJobCap) }
+
+func testBashJobCap(t *testing.T, side string) {
 	ag := newTestAgent(t, newTestDB(t))
-	bindSbx(t, "apps/cs")
 	shortGrace(t)
-	r, cfg, _ := sbxRun(t, ag, "busy", "none")
+	r, cfg, _ := sideRun(t, ag, side, "busy", "none")
 	for i := 1; i <= maxRunningJobs; i++ {
 		cmd := "sleep 30"
 		if i == 1 {

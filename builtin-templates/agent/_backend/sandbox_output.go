@@ -24,11 +24,21 @@ type shaper struct {
 	head, tail       []byte
 	elided           int64 // bytes between head and tail: pushed out, skipped, or dropped by the ring
 	lead             int64 // bytes gone before anything was kept (a ring that dropped the start)
+	tile             tileShape
 }
 
-func newShaper() *shaper { return &shaper{headMax: bashHead, tailMax: bashTail} }
+// newShaper is a shaper for a bash result: a short head and a long tail —
+// in tile mode within 2,000 lines and 50 KiB, the cut naming the file the
+// whole output is in (toolenv_size.go).
+func newShaper() *shaper {
+	if tileMode() {
+		return &shaper{headMax: tileBashHead, tailMax: tileBashTail, tile: tileShape{on: true}}
+	}
+	return &shaper{headMax: bashHead, tailMax: bashTail}
+}
 
 func (s *shaper) write(p []byte) {
+	s.tile.count(p)
 	if n := s.headMax - len(s.head); n > 0 {
 		k := min(n, len(p))
 		s.head = append(s.head, p[:k]...)
@@ -55,6 +65,7 @@ func (s *shaper) skip(n int64) {
 	if n <= 0 {
 		return
 	}
+	s.tile.unknown = true // lines went by uncounted
 	if s.empty() {
 		s.lead += n
 		return
@@ -69,21 +80,26 @@ func (s *shaper) empty() bool { return len(s.head) == 0 && len(s.tail) == 0 && s
 func (s *shaper) String() string {
 	lead := ""
 	if s.lead > 0 {
-		lead = fmt.Sprintf("… %d earlier bytes are gone (the sandbox keeps only the latest output) …\n", s.lead)
+		lead = fmt.Sprintf("… %d earlier bytes are gone (%s keeps only the latest output) …\n", s.lead, byMode("the sandbox", "this agent"))
 	}
-	if s.elided == 0 {
-		return lead + cleanOutput(append(append([]byte(nil), s.head...), s.tail...))
+	head, tail, elided := s.head, s.tail, s.elided
+	if s.tile.on { // within the line cap too, cut at lines (toolenv_size.go)
+		head, tail, elided = s.tile.lines(head, tail, elided)
 	}
-	head := s.head
+	if elided == 0 {
+		return lead + cleanOutput(append(append([]byte(nil), head...), tail...))
+	}
 	for len(head) > 0 && !utf8.FullRune(head[lastRuneStart(head):]) {
 		head = head[:lastRuneStart(head)]
 	}
-	tail := s.tail
 	for len(tail) > 0 && !utf8.RuneStart(tail[0]) {
 		tail = tail[1:]
 	}
-	return lead + strings.TrimRight(cleanOutput(head), "\n") +
-		fmt.Sprintf("\n… %d bytes elided …\n", s.elided) + cleanOutput(tail)
+	marker := fmt.Sprintf("\n… %d bytes elided …\n", elided)
+	if s.tile.on {
+		marker = s.tile.marker(head, tail, elided)
+	}
+	return lead + strings.TrimRight(cleanOutput(head), "\n") + marker + cleanOutput(tail)
 }
 
 func lastRuneStart(b []byte) int {
@@ -153,7 +169,7 @@ func endWords(state string, code *int, signal string) string {
 	case state == "killed":
 		return "killed"
 	case state == "lost":
-		return "lost (its sandbox restarted, or went away)"
+		return byMode("lost (its sandbox restarted, or went away)", "ended with an earlier session of this agent (it restarted since)")
 	}
 	return state
 }
