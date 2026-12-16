@@ -170,6 +170,7 @@ const PASSES = {
   ]])) },
   tileAgentNote: { on: ['plain', 'light'] }, // D301: the agent note and the loading bar (the scripted agent: unisolated)
   turnHold: { on: ['plain', 'light'] }, // D344: the hold's chip, Reload now, the setting's row (the scripted agent: unisolated)
+  agentNotify: { on: ['plain'] }, // D347: notify_user through the real stack and xbind's inbox (the scripted model on llm-gw)
   agentJobs: { on: ['plain'] }, // D346: scheduled jobs — the start page's table, Run now, a proposal's card and Enable, the Scheduled tab, a job's view, both settings sections (the scripted agent: unisolated)
   importMoved: { on: ['plain', 'light'] }, // D297: a repository that moved, real backend (gitremote.js rename/take)
   bootIndicator: {}, // D298: the boot indicator (dark and light inside the pass)
