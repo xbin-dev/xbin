@@ -79,7 +79,7 @@ func (c *Client) openSession(ctx context.Context) error {
 		var ld SessionLoadResult
 		c.replaying.Store(true) // cleared by the read loop on the load's answer
 		err := c.conn.CallCtx(ctx, MSessionLoad, SessionLoadParams{SessionID: c.cfg.ResumeID, Cwd: c.cfg.Cwd, AdditionalDirectories: dirs,
-			MCPServers: []any{}, Meta: c.cfg.Provider.SessionMeta}, &ld)
+			MCPServers: c.mcpServers(), Meta: c.cfg.Provider.SessionMeta}, &ld)
 		if err != nil {
 			c.replaying.Store(false)
 			if re := (*Error)(nil); errors.As(err, &re) && !IsAuthRequired(err) && !IsAuthRefused(err) {
@@ -89,7 +89,7 @@ func (c *Client) openSession(ctx context.Context) error {
 			return fmt.Errorf("session/load: %w", c.authHint(deadlineHint(err, "reopen the session")))
 		}
 		sess = SessionNewResult{SessionID: c.cfg.ResumeID, Modes: ld.Modes, ConfigOptions: ld.ConfigOptions}
-	} else if err := c.conn.CallCtx(ctx, MSessionNew, SessionNewParams{Cwd: c.cfg.Cwd, AdditionalDirectories: dirs, MCPServers: []any{},
+	} else if err := c.conn.CallCtx(ctx, MSessionNew, SessionNewParams{Cwd: c.cfg.Cwd, AdditionalDirectories: dirs, MCPServers: c.mcpServers(),
 		Meta: c.cfg.Provider.SessionMeta}, &sess); err != nil {
 		return fmt.Errorf("session/new: %w", c.authHint(deadlineHint(err, "open a session")))
 	}
@@ -159,6 +159,23 @@ func (c *Client) sessionDirs() []string {
 		return nil
 	}
 	return append([]string(nil), c.cfg.Dirs...)
+}
+
+// mcpServers is Config.MCPServers for session/new and session/load: a list,
+// never null (the field is required), and no server's args or env null
+// either (an agent may refuse a null where the schema says array).
+func (c *Client) mcpServers() []any {
+	out := make([]any, 0, len(c.cfg.MCPServers))
+	for _, s := range c.cfg.MCPServers {
+		if s.Args == nil {
+			s.Args = []string{}
+		}
+		if s.Env == nil {
+			s.Env = []EnvVar{}
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 // modeOptionIs: the session has no modes of its own, and its config option
