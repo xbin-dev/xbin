@@ -451,6 +451,39 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   no longer in the workspace says so. An inbox row whose tile is switched
   off or deleted stays listed and readable, marked, and says what happened
   instead of opening a missing page (D351).
+- tiles: **deleted tiles are wiped** (D352) — 7 days after the delete; at
+  once when a workspace admin asks (`POST
+  /api/xbin/tiles/deleted/{id}/wipe`, with the path typed, or `wipe:
+  "now"` at the delete, which now begins the wipe); later when an admin
+  postpones it (`…/postpone {days: 1..30}`). **Keys first** — the tile's
+  backup keys tombstoned and dropped at the archiver by key (its archived
+  backups become unreadable), each encrypted volume's `gocryptfs.conf`,
+  the vault-sealed files — then the held data is overwritten where that
+  means something (ext4 or xfs on a local spinning disk; elsewhere the
+  record says why not, and nothing claims "shredded") and unlinked, in a
+  throwaway sandbox that sees that record's holding folder alone. A wipe
+  resumes forward after a crash and never goes back; a restore is refused
+  once it began. A wipe already due when xbind starts waits 24 hours from
+  that start, and the admins are told. One line in
+  `data/deleted/log.jsonl` records who deleted, who wiped, and what was
+  destroyed and how ([protocol/tile-wipe.md](/docs/protocol/tile-wipe.md)).
+- tiles: **the recovery archive** (D352) — `POST
+  /api/xbin/tiles/deleted/{id}/archive` answers a one-time link (60 s,
+  single use, this login's) to a raw tar of a deleted tile with its data
+  decrypted, streamed and never written to disk in the clear; with a
+  password it is an age file (`age -d -o x.tar x.tar.age` opens it). A
+  GPG recipient is not offered (501). People's partition data is never in
+  it: each person downloads their own (`part: "mine"`).
+- tiles, notifications: deleted-tile notices reach the inboxes of the
+  workspace's admins and the tile's managers — at the delete, a day
+  before the wipe, on the 24-hour wait, on a failed wipe, after it — and,
+  once, each person whose partition data a deleted tile holds. `GET
+  /tiles/deleted` gains `wipe` and `archive` and shows people the records
+  that hold their own data; `/alerts` gains kind `tile-wipe`; event
+  `deleted-tiles` gains ops `wiping`, `grace`, `postponed`, `wipe-failed`,
+  `wiped`. A deleted tile's page answers 410, "deleted on <date>"
+  (`X-XBin-Lifecycle: deleted`), for as long as its record stands and no
+  tile is at its path.
 - docs, vendor: **the agent trace protocol and the "Diagnose context"
   kit's contract** (D354, D355) —
   [protocol/trace.md](/docs/protocol/trace.md): the trajectory model, how
