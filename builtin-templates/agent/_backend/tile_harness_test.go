@@ -65,7 +65,7 @@ func (r *tileReq) system() string { return msgText(r.Msgs[0]) }
 func (r *tileReq) lastUser() string {
 	for i := len(r.Msgs) - 1; i >= 0; i-- {
 		if r.Msgs[i]["role"] == "user" {
-			return stripReminder(msgText(r.Msgs[i]))
+			return strings.TrimPrefix(stripReminder(msgText(r.Msgs[i])), tileStoppedNote+"\n")
 		}
 	}
 	return ""

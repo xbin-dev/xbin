@@ -693,6 +693,10 @@ type msgMeta struct {
 	// each (ws_instead.go, D335). The model reads it as xbin's line before
 	// their words.
 	Instead []wsInstead `json:"instead,omitempty"`
+	// Stopped, on a person's message to a tile's coding agent: xbin's line
+	// that the turn before it was stopped by them (tile_session.go). The
+	// model reads it before their words; the transcript never shows it.
+	Stopped string `json:"stopped,omitempty"`
 	// Harness, on a coding agent's rows: the call (a tool row) or the
 	// subagent call its text belongs to (an assistant row) — harness_view.go.
 	Harness *harnessMeta `json:"harness,omitempty"`

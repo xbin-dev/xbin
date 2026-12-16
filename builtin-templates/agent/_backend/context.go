@@ -95,6 +95,9 @@ func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]w
 				if line := wsInsteadLine(m); line != "" { // what it took the place of (ws_instead.go, D335)
 					s = line + "\n" + s
 				}
+				if line := tileStoppedLine(m); line != "" { // the turn before it, stopped by the person (tile_session.go)
+					s = line + "\n" + s
+				}
 				content = s
 			}
 			if s, ok := content.(string); ok && shared {
