@@ -30061,6 +30061,126 @@
     "stopReason": "end_turn",
     "error": null
    }
+  ],
+  "xbinsub": [
+   {
+    "kind": "msg",
+    "role": "user",
+    "text": "Fix the parser, with a helper",
+    "mid": ""
+   },
+   {
+    "kind": "msg",
+    "role": "agent",
+    "text": "I'll start a sub-agent for the parser.",
+    "mid": "m1"
+   },
+   {
+    "kind": "tool",
+    "id": "call1",
+    "title": "agent_spawn",
+    "tk": "other",
+    "status": "completed",
+    "name": "mcp__xbin__agent_spawn",
+    "label": "",
+    "parent": "",
+    "subagent": false,
+    "output": "",
+    "exitCode": null,
+    "headline": "agent_spawn",
+    "command": "",
+    "plan": false,
+    "files": null,
+    "children": null,
+    "sub": {
+     "ref": "s-child1",
+     "title": "Parser fix",
+     "provider": "Claude Code",
+     "state": "done",
+     "phase": "",
+     "needs": "",
+     "task": "Fix the paragraphs in parse.go",
+     "answer": "\nThe paragraphs now split on blank lines.\nTests pass.",
+     "peek": "The paragraphs now split on blank lines."
+    }
+   },
+   {
+    "kind": "msg",
+    "role": "agent",
+    "text": "It runs in the background.",
+    "mid": "m2"
+   },
+   {
+    "kind": "turn",
+    "turn": 1,
+    "stopReason": "end_turn",
+    "error": null
+   },
+   {
+    "kind": "msg",
+    "role": "user",
+    "text": "The sub-agent Parser fix (Claude Code) finished:\n\nThe paragraphs now split on blank lines.",
+    "mid": "",
+    "from": "subagent",
+    "child": "s-child1"
+   },
+   {
+    "kind": "msg",
+    "role": "user",
+    "text": "\nIt changed 2 files.",
+    "mid": "",
+    "from": "subagent",
+    "child": "s-child1"
+   },
+   {
+    "kind": "sub",
+    "ref": "s-child2",
+    "title": "Asker",
+    "provider": "Fake agent (tests)",
+    "state": "stopped",
+    "phase": "",
+    "needs": "",
+    "task": "perm please",
+    "answer": "",
+    "peek": ""
+   },
+   {
+    "kind": "msg",
+    "role": "agent",
+    "text": "A second one waits for you.",
+    "mid": "m3"
+   },
+   {
+    "kind": "sub",
+    "ref": "s-child3",
+    "title": "Sub-agent",
+    "provider": "codex",
+    "state": "error",
+    "phase": "",
+    "needs": "",
+    "task": "",
+    "answer": "*the session ended before it answered*",
+    "peek": "the session ended before it answered"
+   },
+   {
+    "kind": "msg",
+    "role": "user",
+    "text": "keep going",
+    "mid": "",
+    "from": "parent"
+   },
+   {
+    "kind": "msg",
+    "role": "user",
+    "text": "mine",
+    "mid": ""
+   },
+   {
+    "kind": "turn",
+    "turn": 2,
+    "stopReason": "end_turn",
+    "error": null
+   }
   ]
  }
 }

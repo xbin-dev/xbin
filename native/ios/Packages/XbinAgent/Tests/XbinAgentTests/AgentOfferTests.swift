@@ -35,20 +35,66 @@ import Testing
 
     @Test func theOfferLeavesTheHiddenOutAndPutsTheDefaultFirst() throws {
         let ps = try JSONValue.parse(catalog).list(AgentProvider.self) ?? []
-        #expect(AgentOffer.offered(ps).map(\.id) == ["claude", "gemini", "fake"])
-        #expect(AgentOffer.offered(ps, defaultID: "fake").map(\.id) == ["fake", "claude", "gemini"])
-        #expect(AgentOffer.offered(ps, defaultID: "claude").map(\.id) == ["claude", "gemini", "fake"])
+        // (an xbind before D342 marks no row default: the person's saved default, else the first offered)
+        #expect(AgentOffer.offered(ps).map(\.id) == ["claude", "fake"], "the hidden and the ones that can't start are left out")
+        #expect(AgentOffer.offered(ps, savedDefault: "fake").map(\.id) == ["fake", "claude"])
+        #expect(AgentOffer.offered(ps, savedDefault: "claude").map(\.id) == ["claude", "fake"])
         // a hidden default (a file written by hand) stays out; an unknown one changes nothing
-        #expect(AgentOffer.offered(ps, defaultID: "codex").map(\.id) == ["claude", "gemini", "fake"])
-        #expect(AgentOffer.offered(ps, defaultID: "nope").map(\.id) == ["claude", "gemini", "fake"])
+        #expect(AgentOffer.offered(ps, savedDefault: "codex").map(\.id) == ["claude", "fake"])
+        #expect(AgentOffer.offered(ps, savedDefault: "nope").map(\.id) == ["claude", "fake"])
         #expect(AgentOffer.hiddenNames(ps) == ["Codex", "OpenCode"])
-        // an older xbind hides nothing: everything is offered, as before
+        #expect(AgentOffer.notOffered(ps).map(\.id) == ["gemini"])
+        #expect(AgentOffer.notOfferedLine(ps[2]) == "Gemini CLI isn\u{2019}t offered here: the tile's orgs allow Claude Code only")
+        // an older xbind hides nothing: everything that can start is offered, as before
         let old = ps.map { p -> AgentProvider in
             var o = p.json.object ?? JSONObject()
             o["hidden"] = nil
             return AgentProvider(json: .object(o))!
         }
-        #expect(AgentOffer.offered(old).count == 5 && AgentOffer.hiddenNames(old).isEmpty)
+        #expect(AgentOffer.offered(old).count == 4 && AgentOffer.hiddenNames(old).isEmpty)
+    }
+
+    /// D342: xbind marks the row a start that names no coding agent opens on
+    /// (`default`); every launcher takes it — never the person's saved pick
+    /// or the first row of its own reckoning. xbin Agent, which runs on the
+    /// workspace's models alone, is listed with its reason where it can't.
+    @Test func theDefaultIsTheRowXbindMarks() throws {
+        let rows = try JSONValue.parse("""
+        [{"id":"xbin","name":"xbin Agent","modes":[{"id":"auto","name":"Work without asking"},{"id":"ask","name":"Ask before changes"}],
+          "defaultMode":"auto","hostProgram":true,"connectorOnly":true,"version":"0.4.0","default":true},
+         {"id":"claude","name":"Claude Code"},{"id":"codex","name":"Codex","hidden":true},{"id":"fake","name":"Fake agent (tests)"}]
+        """).list(AgentProvider.self) ?? []
+        #expect(rows[0].isDefault && rows[0].connectorOnly && rows[0].hostProgram && rows[0].available)
+        #expect(!rows[1].isDefault && !rows[1].connectorOnly && !rows[1].hostProgram)
+        #expect(AgentOffer.defaultRow(rows, savedDefault: "claude")?.id == "xbin", "xbind's mark, not the saved pick")
+        #expect(AgentOffer.offered(rows, savedDefault: "fake").map(\.id) == ["xbin", "claude", "fake"])
+        // the person's own default, as xbind marks it
+        var marked = rows.map { $0.json }
+        marked[0] = .object({ var o = marked[0].object!; o["default"] = nil; return o }())
+        marked[3] = .object({ var o = marked[3].object!; o["default"] = true; return o }())
+        let mine = marked.compactMap(AgentProvider.init(json:))
+        #expect(AgentOffer.offered(mine).map(\.id) == ["fake", "xbin", "claude"])
+        // xbin Agent without a model for the person: not offered, said with its reason; the default is another row
+        let none = try JSONValue.parse("""
+        [{"id":"xbin","name":"xbin Agent","connectorOnly":true,"hostProgram":true,"unavailable":"no language model is connected for you here: a workspace admin connects one in Settings, Language models."},
+         {"id":"claude","name":"Claude Code","default":true},{"id":"fake","name":"Fake agent (tests)"}]
+        """).list(AgentProvider.self) ?? []
+        #expect(AgentOffer.offered(none).map(\.id) == ["claude", "fake"])
+        #expect(AgentOffer.notOffered(none).map(\.id) == ["xbin"])
+        #expect(AgentOffer.notOfferedLine(none[0]).hasPrefix("xbin Agent isn\u{2019}t offered here: no language model"))
+        #expect(AgentOffer.defaultRow(none)?.id == "claude")
+        // nothing can start: no default
+        let nothing = try JSONValue.parse(#"[{"id":"xbin","name":"xbin Agent","unavailable":"x"}]"#).list(AgentProvider.self) ?? []
+        #expect(AgentOffer.defaultRow(nothing) == nil && AgentOffer.offered(nothing).isEmpty)
+    }
+
+    @Test func theClientAsksAboutTheTile() async throws {
+        let t = FakeTransport { _ in ok(#"[{"id":"xbin","name":"xbin Agent","default":true}]"#) }
+        let c = AgentClient(transport: t)
+        #expect(try await c.providers().first?.isDefault == true)
+        _ = try await c.providers(cwd: "apps/notes", all: true)
+        _ = try await c.providers(cwd: "apps/notes")
+        #expect(t.requests.map(\.target) == ["/api/xbin/agent/providers", "/api/xbin/agent/providers?cwd=apps/notes&all=1", "/api/xbin/agent/providers?cwd=apps/notes"])
     }
 
     @Test func readsPrefs() throws {

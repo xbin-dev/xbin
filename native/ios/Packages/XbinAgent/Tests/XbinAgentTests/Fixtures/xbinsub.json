@@ -1,0 +1,273 @@
+{
+ "about": "D345, written by hand from docs/protocol/agents.md: xbin Agent's agent_spawn — a sub-agent folded onto its spawn call (toolCallId), its later events merged; one without the call on a card of its own; xbind's messages about a sub-agent (from subagent, child) and to it (from parent) never merged",
+ "name": "xbinsub",
+ "events": [
+  {
+   "seq": 1,
+   "ts": 1795000000000,
+   "type": "status",
+   "data": {
+    "status": "starting"
+   }
+  },
+  {
+   "seq": 2,
+   "ts": 1795000000050,
+   "type": "status",
+   "data": {
+    "status": "idle",
+    "agent": {
+     "name": "xbin Agent",
+     "version": "0.4.0"
+    },
+    "currentMode": "auto",
+    "modes": [
+     {
+      "id": "auto",
+      "name": "Work without asking"
+     },
+     {
+      "id": "ask",
+      "name": "Ask before changes"
+     }
+    ]
+   }
+  },
+  {
+   "seq": 3,
+   "ts": 1795000000100,
+   "type": "message.delta",
+   "data": {
+    "role": "user",
+    "text": "Fix the parser, with a helper"
+   }
+  },
+  {
+   "seq": 4,
+   "ts": 1795000000150,
+   "type": "status",
+   "data": {
+    "status": "running",
+    "currentMode": "auto"
+   }
+  },
+  {
+   "seq": 5,
+   "ts": 1795000000200,
+   "type": "message.delta",
+   "data": {
+    "role": "agent",
+    "text": "I'll start a sub-agent for the parser.",
+    "messageId": "m1"
+   }
+  },
+  {
+   "seq": 6,
+   "ts": 1795000000250,
+   "type": "tool.call",
+   "data": {
+    "id": "call1",
+    "title": "agent_spawn",
+    "kind": "other",
+    "status": "in_progress",
+    "name": "mcp__xbin__agent_spawn",
+    "rawInput": {
+     "task": "Fix the paragraphs in parse.go",
+     "label": "Parser fix",
+     "wait": false
+    }
+   }
+  },
+  {
+   "seq": 7,
+   "ts": 1795000000300,
+   "type": "subagent",
+   "data": {
+    "id": "s-child1",
+    "toolCallId": "call1",
+    "label": "Parser fix",
+    "task": "Fix the paragraphs in parse.go",
+    "harness": "claude",
+    "harnessName": "Claude Code",
+    "state": "starting",
+    "turn": 0,
+    "runsOn": "connector",
+    "filesKnown": false
+   }
+  },
+  {
+   "seq": 8,
+   "ts": 1795000000350,
+   "type": "tool.update",
+   "data": {
+    "id": "call1",
+    "status": "completed",
+    "rawOutput": {
+     "id": "s-child1",
+     "state": "starting"
+    }
+   }
+  },
+  {
+   "seq": 9,
+   "ts": 1795000000400,
+   "type": "subagent",
+   "data": {
+    "id": "s-child1",
+    "toolCallId": "call1",
+    "state": "working",
+    "turn": 1
+   }
+  },
+  {
+   "seq": 10,
+   "ts": 1795000000450,
+   "type": "message.delta",
+   "data": {
+    "role": "agent",
+    "text": "It runs in the background.",
+    "messageId": "m2"
+   }
+  },
+  {
+   "seq": 11,
+   "ts": 1795000000500,
+   "type": "turn.end",
+   "data": {
+    "turn": 1,
+    "stopReason": "end_turn"
+   }
+  },
+  {
+   "seq": 12,
+   "ts": 1795000000550,
+   "type": "status",
+   "data": {
+    "status": "idle"
+   }
+  },
+  {
+   "seq": 13,
+   "ts": 1795000000600,
+   "type": "subagent",
+   "data": {
+    "id": "s-child1",
+    "toolCallId": "call1",
+    "state": "idle",
+    "stop": "end_turn",
+    "answer": "\nThe paragraphs now split on blank lines.\nTests pass.",
+    "files": 2,
+    "filesKnown": true
+   }
+  },
+  {
+   "seq": 14,
+   "ts": 1795000000650,
+   "type": "message.delta",
+   "data": {
+    "role": "user",
+    "text": "The sub-agent Parser fix (Claude Code) finished:\n\nThe paragraphs now split on blank lines.",
+    "from": "subagent",
+    "child": "s-child1"
+   }
+  },
+  {
+   "seq": 15,
+   "ts": 1795000000700,
+   "type": "message.delta",
+   "data": {
+    "role": "user",
+    "text": "\nIt changed 2 files.",
+    "from": "subagent",
+    "child": "s-child1"
+   }
+  },
+  {
+   "seq": 16,
+   "ts": 1795000000750,
+   "type": "status",
+   "data": {
+    "status": "running"
+   }
+  },
+  {
+   "seq": 17,
+   "ts": 1795000000800,
+   "type": "subagent",
+   "data": {
+    "id": "s-child2",
+    "label": "Asker",
+    "task": "perm please",
+    "harness": "fake",
+    "harnessName": "Fake agent (tests)",
+    "state": "needs",
+    "needs": "approval",
+    "turn": 1,
+    "runsOn": "signin",
+    "why": "",
+    "filesKnown": false
+   }
+  },
+  {
+   "seq": 18,
+   "ts": 1795000000850,
+   "type": "message.delta",
+   "data": {
+    "role": "agent",
+    "text": "A second one waits for you.",
+    "messageId": "m3"
+   }
+  },
+  {
+   "seq": 19,
+   "ts": 1795000000900,
+   "type": "subagent",
+   "data": {
+    "id": "s-child2",
+    "state": "idle",
+    "stop": "cancelled"
+   }
+  },
+  {
+   "seq": 20,
+   "ts": 1795000000950,
+   "type": "subagent",
+   "data": {
+    "id": "s-child3",
+    "label": "",
+    "harness": "codex",
+    "state": "ended",
+    "stop": "ended",
+    "error": "the session ended before it answered"
+   }
+  },
+  {
+   "seq": 21,
+   "ts": 1795000001000,
+   "type": "message.delta",
+   "data": {
+    "role": "user",
+    "text": "keep going",
+    "from": "parent"
+   }
+  },
+  {
+   "seq": 22,
+   "ts": 1795000001050,
+   "type": "message.delta",
+   "data": {
+    "role": "user",
+    "text": "mine"
+   }
+  },
+  {
+   "seq": 23,
+   "ts": 1795000001100,
+   "type": "turn.end",
+   "data": {
+    "turn": 2,
+    "stopReason": "end_turn"
+   }
+  }
+ ]
+}

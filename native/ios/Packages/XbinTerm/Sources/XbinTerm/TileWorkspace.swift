@@ -29,6 +29,9 @@ public struct SessionTab: Equatable, Sendable, Identifiable {
     /// The directory has listed its session at least once: only then does
     /// a listing without it mean it ended (a listing can race a new one).
     public var listed: Bool
+    /// A sub-agent's tab (D345): its parent session's id ("" none). Its tab
+    /// sits right after its parent's, and leads with ↳.
+    public var parent: String = ""
 
     public init(key: String, kind: Kind, session: String? = nil, name: String = "", provider: String = "", vm: Bool = false,
                 ended: Bool = false, listed: Bool = false) {
@@ -82,6 +85,7 @@ public struct SessionTabs: Equatable, Sendable {
             if let r = rows.first(where: { $0.id == s }) {
                 tabs[i].name = r.name
                 tabs[i].vm = r.vm
+                tabs[i].parent = r.parent
                 if r.kind == .agent, !r.provider.isEmpty { tabs[i].provider = r.provider }
                 tabs[i].listed = true
                 tabs[i].ended = false
@@ -90,9 +94,24 @@ public struct SessionTabs: Equatable, Sendable {
             }
         }
         for r in rows where tab(session: r.id) == nil && !closed.contains(r.id) {
-            tabs.append(SessionTab(key: nextKey(), kind: r.kind == .agent ? .agent : .shell, session: r.id, name: r.name,
-                                   provider: r.provider, vm: r.vm, listed: true))
+            var t = SessionTab(key: nextKey(), kind: r.kind == .agent ? .agent : .shell, session: r.id, name: r.name,
+                               provider: r.provider, vm: r.vm, listed: true)
+            t.parent = r.parent
+            // a sub-agent's tab goes right after its parent's and its siblings' (D345, the web's frame-ide.js sync)
+            if !r.parent.isEmpty, var at = tabs.firstIndex(where: { $0.session == r.parent }) {
+                while at + 1 < tabs.count, tabs[at + 1].parent == r.parent { at += 1 }
+                tabs.insert(t, at: at + 1)
+            } else {
+                tabs.append(t)
+            }
         }
+    }
+
+    /// What the tab of `key` says waits for the person (D345): its session,
+    /// or a sub-agent of it (the web's tab "needs you" on both).
+    public func needs(_ key: String, _ entries: [TermDirectoryEntry]) -> NestedNeeds? {
+        guard let t = tab(key), let s = t.session, !t.ended else { return nil }
+        return TermDirectory.needs(s, in: entries)
     }
 
     /// A tab for a new shell (its socket makes the session): its key.
@@ -176,11 +195,13 @@ public struct TileLauncher: Equatable, Sendable {
         /// RFC 3339.
         public var ended: String
         public var loadable: Bool
+        /// A sub-agent's (D345): the session that started it ("" none).
+        public var parent: String
 
         public init(id: String, provider: String, name: String = "", preview: String = "", turns: Int = 0, ended: String = "",
-                    loadable: Bool = false) {
+                    loadable: Bool = false, parent: String = "") {
             self.id = id; self.provider = provider; self.name = name; self.preview = preview; self.turns = turns
-            self.ended = ended; self.loadable = loadable
+            self.ended = ended; self.loadable = loadable; self.parent = parent
         }
     }
 
@@ -191,6 +212,8 @@ public struct TileLauncher: Equatable, Sendable {
         public var title: String
         public var subtitle: String
         public var resumable: Bool
+        /// A sub-agent's (D345), listed right after the session that started it.
+        public var sub: Bool = false
     }
 
     /// The VM switch, where VMs can run.
@@ -206,12 +229,16 @@ public struct TileLauncher: Equatable, Sendable {
     public var loadingAgents: Bool
     public var vm: VMSwitch?
     public var recent: [Recent]
+    /// The coding agents that can't start here, each in a line with xbind's
+    /// reason (`?all=1`, D229, D342): said, never offered.
+    public var notOffered: [String]
 
     /// `target`: what a new session calls, appended to each box's line
     /// (deploy-state.js `launcher().subtitle`, "· target: dev"; "" when
     /// the tile has no deployments).
     public init(tile: String, providers: [(id: String, name: String)], history: [Past], vmStatus: TermVMStatus?,
-                vmPref: Bool, target: String = "", now: Date = Date()) {
+                vmPref: Bool, target: String = "", notOffered: [String] = [], now: Date = Date()) {
+        self.notOffered = notOffered
         let vm = Self.wantVM(pref: vmPref, status: vmStatus)
         let tail = target.isEmpty ? "" : " " + target
         heading = "Start a session in \(tile)"
@@ -231,13 +258,29 @@ public struct TileLauncher: Equatable, Sendable {
             self.vm = nil
         }
         let name = { (id: String) in providers.first { $0.id == id }?.name ?? id }
-        recent = history.prefix(8).map { r in
+        recent = Self.nested(Array(history.prefix(8))).map { r in
             let title = !r.name.isEmpty ? r.name : !r.preview.isEmpty ? r.preview : "\(r.provider) session"
             let when = Self.ago(r.ended, now: now)
             return Recent(id: r.id, provider: r.provider, title: title,
                           subtitle: "\(name(r.provider)) · \(r.turns) turn\(r.turns == 1 ? "" : "s")\(when.isEmpty ? "" : " · " + when)",
-                          resumable: r.loadable)
+                          resumable: r.loadable, sub: !r.parent.isEmpty && history.contains { $0.id == r.parent })
         }
+    }
+
+    /// Past sessions in their order, a sub-agent's right after the one that
+    /// started it (D345); one whose parent isn't listed stays where it is.
+    static func nested(_ rows: [Past]) -> [Past] {
+        let ids = Set(rows.map(\.id))
+        var out: [Past] = []
+        var placed = Set<String>()
+        func put(_ r: Past) {
+            guard placed.insert(r.id).inserted else { return }
+            out.append(r)
+            for c in rows where c.parent == r.id { put(c) }
+        }
+        for r in rows where r.parent.isEmpty || !ids.contains(r.parent) { put(r) }
+        for r in rows { put(r) }
+        return out
     }
 
     /// Whether new sessions on the tile start in a VM sandbox: the user's

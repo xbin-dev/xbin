@@ -18,6 +18,9 @@ public struct MessageDelta: Sendable, Hashable {
     /// workspace agent; `preset`, xbin's own words it sent (D334).
     public var from = ""
     public var preset = ""
+    /// The sub-agent xbind's own message is about (`from: "subagent"`,
+    /// D345): such a message is never merged with another.
+    public var child = ""
 
     public init(role: MessageRole = .agent, text: String, messageId: String = "", parent: String = "",
                 attachments: [MessageAttachment] = [], steered: Bool = false) {
@@ -38,6 +41,7 @@ public struct MessageDelta: Sendable, Hashable {
         steered = d["steered"]?.bool ?? false
         from = d["from"]?.string ?? ""
         preset = d["preset"]?.string ?? ""
+        child = d["child"]?.string ?? ""
     }
 }
 

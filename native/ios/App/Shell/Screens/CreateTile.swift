@@ -148,7 +148,7 @@ struct BuildChooser: View {
                 Text("An agent builds it in \(tile) — you can watch and steer it as it works.")
             }
             Section("Agent") {
-                let offer = AgentOffer.offered(providers, defaultID: startPrefs?.harness ?? "")
+                let offer = AgentOffer.offered(providers, savedDefault: startPrefs?.harness ?? "")
                 if offer.isEmpty, providers.isEmpty {
                     if loaded {
                         Text("No agents are set up in this workspace.").foregroundStyle(.secondary)
@@ -203,7 +203,7 @@ struct BuildChooser: View {
                 async let sp: AgentStartPrefs? = workspace.agents.prefs()
                 if let list = await p { providers = list }
                 startPrefs = await sp
-                let offer = AgentOffer.offered(providers, defaultID: startPrefs?.harness ?? "")
+                let offer = AgentOffer.offered(providers, savedDefault: startPrefs?.harness ?? "")
                 if !offer.contains(where: { $0.id == provider }) { provider = offer.first?.id }
             }
         }
@@ -214,7 +214,7 @@ struct BuildChooser: View {
                 providers = try await workspace.agents.providers()
                 startPrefs = await prefs
                 // preselected: the person's default, else the first offered
-                provider = provider ?? AgentOffer.offered(providers, defaultID: startPrefs?.harness ?? "").first?.id
+                provider = provider ?? AgentOffer.offered(providers, savedDefault: startPrefs?.harness ?? "").first?.id
             } catch {
                 self.error = workspace.describe(error)
             }

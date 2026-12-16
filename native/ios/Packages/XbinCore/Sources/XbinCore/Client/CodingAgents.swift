@@ -81,9 +81,19 @@ public struct CodingAgent: Sendable, Equatable, Identifiable {
     public var savable: Bool
     public var llm: LLM?
     public var saved: Saved?
+    /// The row a new session that names no coding agent opens on, as xbind
+    /// says it (`default`, D342): the person's own pick, else xbin Agent
+    /// where it can start, else the first they haven't hidden.
+    public var isDefault: Bool
+    /// No sign-in of any kind: it runs on the workspace's LLM connector
+    /// alone (xbin Agent, D342).
+    public var connectorOnly: Bool
+    /// Its program is xbind's own: its version is xbind's (xbin Agent).
+    public var hostProgram: Bool
 
     public init(id: String, name: String = "", version: String = "", modes: [Mode] = [], defaultMode: String = "", hidden: Bool = false,
-                unavailable: String = "", savable: Bool = false, llm: LLM? = nil, saved: Saved? = nil) {
+                unavailable: String = "", savable: Bool = false, llm: LLM? = nil, saved: Saved? = nil, isDefault: Bool = false,
+                connectorOnly: Bool = false, hostProgram: Bool = false) {
         self.id = id
         self.name = name.isEmpty ? id : name
         self.version = version
@@ -94,6 +104,9 @@ public struct CodingAgent: Sendable, Equatable, Identifiable {
         self.savable = savable
         self.llm = llm
         self.saved = saved
+        self.isDefault = isDefault
+        self.connectorOnly = connectorOnly
+        self.hostProgram = hostProgram
     }
 
     /// One row; nil without an id. Every other field may be missing or of
@@ -115,7 +128,9 @@ public struct CodingAgent: Sendable, Equatable, Identifiable {
         }
         self.init(id: id, name: json["name"]?.stringValue ?? "", version: json["version"]?.stringValue ?? "", modes: modes,
                   defaultMode: json["defaultMode"]?.stringValue ?? "", hidden: json["hidden"]?.boolValue == true,
-                  unavailable: json["unavailable"]?.stringValue ?? "", savable: json["savable"]?.boolValue == true, llm: llm, saved: saved)
+                  unavailable: json["unavailable"]?.stringValue ?? "", savable: json["savable"]?.boolValue == true, llm: llm, saved: saved,
+                  isDefault: json["default"]?.boolValue == true, connectorOnly: json["connectorOnly"]?.boolValue == true,
+                  hostProgram: json["hostProgram"]?.boolValue == true)
     }
 
     /// `GET /agent/providers` → its rows, in its order ([] for anything
@@ -157,10 +172,13 @@ public struct CodingAgentPrefs: Sendable, Equatable {
     /// The agent a new session starts with ("" none yet).
     public var harness: String
     public var harnesses: [String: Harness]
+    /// The person's sub-agent switches (D345).
+    public var subagents: SubagentPrefs
 
-    public init(harness: String = "", harnesses: [String: Harness] = [:]) {
+    public init(harness: String = "", harnesses: [String: Harness] = [:], subagents: SubagentPrefs = SubagentPrefs()) {
         self.harness = harness
         self.harnesses = harnesses
+        self.subagents = subagents
     }
 
     /// The preferences as xbind answered them (a GET, or a PUT's answer);
@@ -177,6 +195,7 @@ public struct CodingAgentPrefs: Sendable, Equatable {
                              hidden: h["hidden"]?.boolValue == true, credentials: h["credentials"]?.stringValue ?? "")
         }
         harnesses = hs
+        subagents = SubagentPrefs(json: json?["subagents"])
     }
 
     public func of(_ id: String) -> Harness { harnesses[id] ?? Harness() }
@@ -203,6 +222,10 @@ public struct CodingAgentSignIn: Sendable, Equatable {
         case unavailable
         /// xbind keeps sign-ins for it and they saved none (nothing else known).
         case unsaved
+        /// It has no sign-in: it runs on the workspace's models (xbin Agent, D342).
+        case workspaceModels
+        /// It has no sign-in and the workspace's models can't serve the person (xbin Agent): `reason` says why.
+        case notAvailable
         /// Nothing is known.
         case unknown
     }
@@ -212,11 +235,14 @@ public struct CodingAgentSignIn: Sendable, Equatable {
     public var words: String
     /// The saved sign-in it names ("" none) — drawn as an element of its own.
     public var name: String
+    /// Why it can't run (`notAvailable`: xbind's sentence) — a line of its own ("" none).
+    public var reason: String
 
-    public init(kind: Kind, words: String, name: String = "") {
+    public init(kind: Kind, words: String, name: String = "", reason: String = "") {
         self.kind = kind
         self.words = words
         self.name = name
+        self.reason = reason
     }
 
     /// It waits for the person — the "needs you" mark: their default saved
@@ -235,6 +261,9 @@ public struct CodingAgentRow: Sendable, Equatable, Identifiable {
     public var signIn: CodingAgentSignIn
     /// Its saved sign-ins, the default first.
     public var signins: [SavedSignIn]
+    /// The person picked it as their default (`agent/prefs` harness); false
+    /// where it is the default only as xbind's while they picked none.
+    public var picked: Bool = false
 
     public var id: String { agent.id }
 }
@@ -251,16 +280,40 @@ public enum CodingAgents {
             let h = prefs.of(a.id)
             let hidden = prefsKnown ? h.hidden : a.hidden
             let mine = signins.filter { $0.harness == a.id }
-            return CodingAgentRow(agent: a, prefs: h, hidden: hidden, isDefault: !hidden && prefs.harness == a.id,
+            // the default: the person's own pick, else the row xbind says is the default (D342) — never decided here
+            let picked = prefsKnown && !prefs.harness.isEmpty && prefs.harness == a.id
+            let isDefault = prefsKnown && (prefs.harness.isEmpty ? a.isDefault : !hidden && picked)
+            return CodingAgentRow(agent: a, prefs: h, hidden: hidden, isDefault: isDefault,
                                   signIn: signIn(a, saved: signins, now: now, zone: zone),
-                                  signins: mine.filter(\.isDefault) + mine.filter { !$0.isDefault })
+                                  signins: mine.filter(\.isDefault) + mine.filter { !$0.isDefault }, picked: picked)
         }
+    }
+
+    /// Whether the rows show their versions (the web's Version column):
+    /// only where one of the CLIs has one — xbin Agent's, xbind's own,
+    /// alone would read "unknown" for every other row.
+    public static func showsVersions(_ rows: [CodingAgentRow]) -> Bool {
+        rows.contains { !$0.agent.version.isEmpty && !$0.agent.hostProgram }
+    }
+
+    /// The footer under the rows about the default: xbind's while the
+    /// person picked none ("" when they picked one; `Words.noneDefault`
+    /// when nothing can start).
+    public static func defaultFooter(_ rows: [CodingAgentRow], prefs: CodingAgentPrefs, prefsKnown: Bool) -> String {
+        guard prefsKnown, prefs.harness.isEmpty, !rows.isEmpty else { return "" }
+        guard let d = rows.first(where: \.isDefault) else { return Words.noneDefault }
+        return Words.xbinDefault(d.agent.name)
     }
 
     /// What `agent` signs in with for the person: their default saved
     /// sign-in (refused or expired said so), else what `llm` says a session
     /// of theirs would run on, else that they saved none where they could.
     public static func signIn(_ agent: CodingAgent, saved: [SavedSignIn], now: Date = Date(), zone: TimeZone = .current) -> CodingAgentSignIn {
+        // xbin Agent (D342): no sign-in of any kind — the workspace's models, or not at all
+        if agent.connectorOnly {
+            return agent.unavailable.isEmpty ? CodingAgentSignIn(kind: .workspaceModels, words: Words.workspaceModels)
+                : CodingAgentSignIn(kind: .notAvailable, words: Words.notAvailable, reason: agent.unavailable)
+        }
         if let d = saved.first(where: { $0.harness == agent.id && $0.isDefault }) {
             if d.refusedAt != nil { return CodingAgentSignIn(kind: .refused, words: capitalized(d.refusedWords(now: now, zone: zone)), name: d.name) }
             if d.expired(now: now) { return CodingAgentSignIn(kind: .expired, words: Words.expired, name: d.name) }
@@ -319,7 +372,8 @@ public enum CodingAgents {
     }
 
     public static func credentialsChoice(_ a: CodingAgent, _ h: CodingAgentPrefs.Harness) -> Choice? {
-        guard let l = a.llm, l.connector, !l.forced, l.use != "unavailable" else { return nil }
+        // (xbin Agent has no sign-in to choose: xbind refuses "own" for it, D342)
+        guard !a.connectorOnly, let l = a.llm, l.connector, !l.forced, l.use != "unavailable" else { return nil }
         return Choice(value: ["own", "connector"].contains(h.credentials) ? h.credentials : "",
                       options: [.init(value: "", name: "Workspace default"), .init(value: "own", name: "Your sign-in"),
                                 .init(value: "connector", name: "LLM by xbin")])
@@ -385,6 +439,15 @@ public enum CodingAgents {
         public static let shownFooter = "Hidden: left out when you start a session. Sessions that run keep running, and a start that names it still works."
         public static let none = "This workspace offers you no coding agent."
         public static let noneDefault = "No default yet: a new session starts with the one you pick."
+        /// The default while the person picked none (D342): xbind's.
+        public static func xbinDefault(_ name: String) -> String { "New sessions start \(name): xbin's default while you have picked none." }
+        /// xbin Agent's sign-in column (D342; the web's harness-words.js signinChip).
+        public static let workspaceModels = "Workspace models"
+        public static let notAvailable = "Not available"
+        /// An agent with no sign-in, on its page (the web's harness-prefs.js).
+        public static func noSignIn(_ name: String, unavailable: String) -> String {
+            "\(name) has no sign-in: it runs on the workspace's language models, metered to you." + (unavailable.isEmpty ? "" : " Not available now: \(unavailable)")
+        }
         public static let savedSignIn = "Saved sign-in"
         public static let expired = "Expired: sign in again"
         public static let connector = "Runs on the workspace's model"

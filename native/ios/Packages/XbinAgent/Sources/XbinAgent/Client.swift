@@ -111,9 +111,16 @@ public struct AgentClient: Sendable {
 
     // MARK: providers, sessions
 
-    /// `GET /agent/providers`.
-    public func providers() async throws -> [AgentProvider] {
-        try await get("/agent/providers").list(AgentProvider.self) ?? []
+    /// `GET /agent/providers` — with a tile, what may run there and, with
+    /// `all`, the rest too, each with why it can't (`unavailable`); the row
+    /// marked `default` is the one a start that names none opens on (D342).
+    public func providers(cwd: String? = nil, all: Bool = false) async throws -> [AgentProvider] {
+        var q: [(String, String)] = []
+        if let cwd, !cwd.isEmpty {
+            q.append(("cwd", cwd))
+            if all { q.append(("all", "1")) }
+        }
+        return try await get("/agent/providers", query: q).list(AgentProvider.self) ?? []
     }
 
     /// `GET /agent/prefs` — what the person's new sessions start with; nil

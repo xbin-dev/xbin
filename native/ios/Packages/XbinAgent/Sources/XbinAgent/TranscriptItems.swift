@@ -18,6 +18,9 @@ public enum TranscriptItem: Sendable, Hashable, Identifiable {
     case changes(TurnChanges)
     case turnEnd(TurnDivider)
     case gap(GapMarker)
+    /// A sub-agent (D345) whose card no tool call of the log holds: a card
+    /// of its own where its first event is.
+    case subagent(SubagentCard)
 
     public var id: String {
         switch self {
@@ -30,6 +33,7 @@ public enum TranscriptItem: Sendable, Hashable, Identifiable {
         case .changes(let x): x.id
         case .turnEnd(let x): x.id
         case .gap(let x): x.id
+        case .subagent(let x): x.id
         }
     }
 }
@@ -55,6 +59,13 @@ public struct Message: Sendable, Hashable, Identifiable {
     /// and, when it was xbin's own preset words, their name (`preset`).
     public var from = ""
     public var preset = ""
+    /// xbind's own message about this sub-agent of the session (`from:
+    /// "subagent"`, D345): never merged with another.
+    public var child = ""
+
+    /// Who sent it when the person didn't, on its bubble (nil: the person,
+    /// or the agent).
+    public var fromWords: String? { AgentFrom.words(from: from, preset: preset) }
 
     /// Text still streaming in: the open run of a session that runs a turn.
     public func isStreaming(status: SessionStatus, ended: Bool = false) -> Bool { open && !ended && status.isBusy }
@@ -103,6 +114,9 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
     public var files: FilesChanged?
     /// A subagent's own messages, thoughts and tool calls.
     public var children: [TranscriptItem] = []
+    /// The sub-agent this call started (xbin Agent's agent_spawn, D345): the
+    /// call is drawn as its card. nil: none.
+    public var sub: SubagentInfo?
     /// Unix ms of its first and latest event.
     public var startedAt: Int64 = 0
     public var updatedAt: Int64 = 0

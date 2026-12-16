@@ -266,6 +266,65 @@ public struct AgentTranscript: Sendable, Hashable {
         return s
     }
 
+    /// The markdown of a message, for its Copy as Markdown (the web's
+    /// agent-fold.js `messageText`): a person's words as they sent them;
+    /// the agent's text as it wrote it — the deltas of one message in order,
+    /// and where the agent names its messages (`messageId`), every part of
+    /// that message a thought or a call split into bubbles in that turn,
+    /// joined with a blank line (chat/copy.js `joinParts`) — never a
+    /// thought, a call or a notice. One still being written: what has
+    /// arrived. "" when no message has the id.
+    public func markdown(ofMessage id: String) -> String {
+        func find(_ list: [TranscriptItem]) -> ([TranscriptItem], Int)? {
+            for (i, it) in list.enumerated() {
+                if it.id == id {
+                    if case .message = it { return (list, i) }
+                    return nil
+                }
+                if case .tool(let t) = it, !t.children.isEmpty, let hit = find(t.children) { return hit }
+            }
+            return nil
+        }
+        guard let hit = find(items) else { return "" }
+        let (list, i) = hit
+        guard case .message(let m) = list[i] else { return "" }
+        guard m.role == .agent, !m.messageId.isEmpty else { return m.text }
+        func same(_ x: TranscriptItem) -> Bool {
+            if case .message(let o) = x { return o.role == .agent && o.messageId == m.messageId }
+            return false
+        }
+        func ends(_ x: TranscriptItem) -> Bool {
+            switch x {
+            case .turnEnd, .gap: return true
+            case .message: return !same(x)
+            default: return false
+            }
+        }
+        var lo = i, hi = i
+        var j = i - 1
+        while j >= 0, !ends(list[j]) { if same(list[j]) { lo = j }; j -= 1 }
+        j = i + 1
+        while j < list.count, !ends(list[j]) { if same(list[j]) { hi = j }; j += 1 }
+        let parts = list[lo...hi].compactMap { x -> String? in
+            if case .message(let o) = x, same(x) { return o.text }
+            return nil
+        }
+        return AgentTranscript.joinParts(parts)
+    }
+
+    /// The parts of one message as one text: each as written, a blank line
+    /// between two, none doubled (the web's chat/copy.js `joinParts`).
+    public static func joinParts(_ texts: [String]) -> String {
+        let parts = texts.filter { !$0.isEmpty }
+        guard parts.count > 1 else { return parts.first ?? "" }
+        return parts.enumerated().map { i, t in
+            guard i < parts.count - 1 else { return t }
+            var s = Substring(t)
+            while s.hasSuffix("\n") { s = s.dropLast() }
+            return String(s)
+        }.joined(separator: "\n\n")
+    }
+
     /// Finds an item anywhere (subagents included) by id.
     public func item(id: String) -> TranscriptItem? {
         func find(_ list: [TranscriptItem]) -> TranscriptItem? {
@@ -292,6 +351,7 @@ private struct Reducer: Sendable, Hashable {
     var plan: Path?
     var cur: Path? // the open top-level message/thought
     var boxCur: [String: Path] = [:] // a subagent's open message/thought, by the subagent's path
+    var subs: [String: Path] = [:] // a sub-agent's own card (D345), by its id, where no tool call holds it
     var epoch = 0 // turns ended so far: scopes tool ids
 
     static func key(_ p: Path) -> String { p.map(String.init).joined(separator: ".") }
@@ -379,6 +439,7 @@ private struct Reducer: Sendable, Hashable {
         byId = byId.mapValues(sh)
         perms = perms.mapValues(sh)
         asks = asks.mapValues(sh)
+        subs = subs.mapValues(sh)
         plan = plan.map(sh)
         cur = cur.map(sh)
         var bc: [String: Path] = [:]
@@ -399,7 +460,7 @@ private struct Reducer: Sendable, Hashable {
 
     mutating func fold(_ e: AgentEvent, into items: inout [TranscriptItem], state: inout AgentSessionState) {
         // a top-level thought ends when anything else arrives: that is its duration
-        if e.type != "thought.delta", e.type != "status", e.type != "files.changed", e.type != "queue", isThought(items, cur) {
+        if e.type != "thought.delta", e.type != "status", e.type != "files.changed", e.type != "queue", e.type != "subagent", isThought(items, cur) {
             endThought(&items, cur!, ts: e.ts)
         }
         switch e.payload {
@@ -408,11 +469,12 @@ private struct Reducer: Sendable, Hashable {
             if d.role == .user, d.parent.isEmpty, !d.steered { state.userPrompted(ts: e.ts) }
             delta(&items, e, parent: d.parent, text: d.text) { id in
                 .message(Message(id: id, role: d.role, messageId: d.messageId, text: d.text, parent: d.parent, ts: e.ts, open: true,
-                                 files: d.attachments, steered: d.steered, from: d.from, preset: d.preset))
+                                 files: d.attachments, steered: d.steered, from: d.from, preset: d.preset, child: d.child))
             } merge: { it in
-                // a steered message (D197) is a bubble of its own, as on the web; so is one of xbin's preset words (D334)
+                // a steered message (D197) is a bubble of its own, as on the web; so is one of xbin's preset words (D334),
+                // and xbind's own about a sub-agent (D345)
                 if case .message(var m) = it, m.role == d.role, m.messageId == d.messageId, m.files.isEmpty, d.attachments.isEmpty,
-                   !m.steered, !d.steered, m.from == d.from, m.preset.isEmpty, d.preset.isEmpty {
+                   !m.steered, !d.steered, m.from == d.from, m.preset.isEmpty, d.preset.isEmpty, m.child.isEmpty, d.child.isEmpty {
                     it = Self.hole
                     m.text += d.text
                     it = .message(m)
@@ -500,9 +562,33 @@ private struct Reducer: Sendable, Hashable {
             state.apply(s, ts: e.ts)
         case .queue(let q): // the held messages (D197): state, not a row
             state.queue = q.items
+        case .subagent(let d): // a sub-agent as xbind follows it (D345): the spawn call's card, else a card of its own
+            subagent(&items, e, d)
         case .unknown:
             break
         }
+    }
+
+    /// A `subagent` event: onto the agent_spawn call that started it (its
+    /// `toolCallId`), else onto its own card, made where its first event is.
+    mutating func subagent(_ items: inout [TranscriptItem], _ e: AgentEvent, _ d: SubagentInfo) {
+        if !d.toolCallId.isEmpty, let tp = byId[d.toolCallId] {
+            Self.update(&items, tp) { it in
+                if case .tool(var t) = it {
+                    if t.sub == nil { t.sub = d } else { t.sub?.merge(.object(d.json)) }
+                    it = .tool(t)
+                }
+            }
+            return
+        }
+        if let p = subs[d.id] {
+            Self.update(&items, p) { it in
+                if case .subagent(var c) = it { c.sub.merge(.object(d.json)); it = .subagent(c) }
+            }
+            return
+        }
+        items.append(.subagent(SubagentCard(id: "sub\(e.seq > 0 ? String(e.seq) : d.id)", sub: d)))
+        subs[d.id] = [items.count - 1]
     }
 
     /// A message or thought delta: into its subagent's children when `parent`

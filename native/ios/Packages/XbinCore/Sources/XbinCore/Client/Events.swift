@@ -17,6 +17,8 @@ import Foundation
 //   open app at once (plans/native.md §23);
 // - `deployments` (D127, D131) → a tile's sessions screen keeps its live
 //   reload and deployments state current (D132), and `pr` its PRs tool;
+// - `hold` (D344) → a tile held while a coding agent works on it: the
+//   "Reload held" chip where the app shows the tile's state by its agent;
 // - `partitions` with op `mode` (D181) → a tile's partition mode or switch
 //   request changed: re-read the catalog (the rows' marker, a paused
 //   tile's page instead of its native view).
@@ -56,6 +58,9 @@ public enum AppEvent: Sendable, Equatable {
     /// A change proposal to a tile opened, got a comment or was decided
     /// (`pr`, D48): the target tile's path, the proposal's number.
     case pr(component: String, n: Int)
+    /// A tile's hold moved (`hold`, D344): a coding agent works on it and
+    /// its saves wait, or the count of changed files, or a build now.
+    case hold(component: String, hold: TileHold)
     /// Partitioned tiles (`partitions`, D181): the tile and the event's
     /// `data.op` — `mode` (its partition mode or a switch request changed:
     /// its `/components` row's `partition` did too), `consent-needed`,
@@ -103,6 +108,9 @@ public enum AppEvent: Sendable, Equatable {
         case "deployments":
             guard !component.isEmpty, let d = j["data"], let op = d["op"]?.stringValue else { return .other(type: type) }
             return .deployments(DeploymentsEvent(component: component, op: op, data: d))
+        case "hold":
+            guard !component.isEmpty else { return .other(type: type) }
+            return .hold(component: component, hold: TileHold(json: j["data"]))
         case "pr":
             guard !component.isEmpty else { return .other(type: type) }
             return .pr(component: component, n: Int(j["data"]?["n"]?.intValue ?? 0))

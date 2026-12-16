@@ -273,7 +273,7 @@ final class TileWorkspaceModel: SessionTabHost {
 
     var launcher: TileLauncher {
         // what the launcher offers: the ones the person didn't hide, their default first
-        TileLauncher(tile: tile, providers: AgentOffer.offered(providers, defaultID: startPrefs?.harness ?? "").map { ($0.id, $0.name) },
+        TileLauncher(tile: tile, providers: AgentOffer.offered(providers, savedDefault: startPrefs?.harness ?? "").map { ($0.id, $0.name) },
                      history: history.filter { $0.cwd.isEmpty || $0.cwd == tile }.map {
                          TileLauncher.Past(id: $0.id, provider: $0.provider, name: $0.name, preview: $0.preview, turns: $0.turns,
                                            ended: $0.ended, loadable: $0.loadable)

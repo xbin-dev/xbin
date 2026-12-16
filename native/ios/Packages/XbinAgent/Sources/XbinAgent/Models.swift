@@ -23,8 +23,20 @@ public struct AgentProvider: JSONBacked, Sendable, Hashable, Identifiable {
     /// `harnesses.<id>.hidden`) — a launcher leaves it out; a start that
     /// names it still works. An xbind before D340 never says so.
     public let hidden: Bool
-    /// Why it can't start on the tile asked about (`?cwd=&all=1`; "" none).
+    /// Why it can't start on the tile asked about (`?cwd=&all=1`; "" none)
+    /// — and, read without a tile, why xbin Agent can't start for the
+    /// person (D342: no model connected for them).
     public let unavailable: String
+    /// The one row a start that names no coding agent opens on (D342:
+    /// `default` — the person's saved default where it can start, else xbin
+    /// Agent where it can, else the first that can and isn't hidden). xbind
+    /// decides it; a launcher takes it.
+    public let isDefault: Bool
+    /// It has no sign-in of any kind: it runs on the workspace's LLM
+    /// connector alone (xbin Agent, D342).
+    public let connectorOnly: Bool
+    /// Its program is xbind's own (xbin Agent, D342): its version is xbind's.
+    public let hostProgram: Bool
 
     public init?(json: JSONValue) {
         guard let id = json["id"]?.string, !id.isEmpty else { return nil }
@@ -37,7 +49,13 @@ public struct AgentProvider: JSONBacked, Sendable, Hashable, Identifiable {
         version = json["version"]?.string ?? ""
         hidden = json["hidden"]?.bool ?? false
         unavailable = json["unavailable"]?.string ?? ""
+        isDefault = json["default"]?.bool ?? false
+        connectorOnly = json["connectorOnly"]?.bool ?? false
+        hostProgram = json["hostProgram"]?.bool ?? false
     }
+
+    /// It can start where it was asked about.
+    public var available: Bool { unavailable.isEmpty }
 }
 
 /// What a person's agent preferences say a new session starts with
@@ -93,21 +111,46 @@ public struct AgentStartPrefs: Sendable, Hashable {
     }
 }
 
-/// What a launcher offers (D340): the coding agents the person hasn't
-/// hidden, their default first; the hidden ones are named on a line of
-/// their own that leads to Settings → Coding agents, so none is
-/// unreachable. A running session, or a past one resumed, is unaffected.
+/// What a launcher offers (D340, D342): the coding agents that can start
+/// there and the person hasn't hidden, the one xbind marks `default` first
+/// (the one a start that names none opens on — never decided here); the
+/// hidden ones are named on a line of their own that leads to Settings →
+/// Coding agents, so none is unreachable; the ones that can't start are
+/// listed with xbind's reason (`notOffered`), never offered. A running
+/// session, or a past one resumed, is unaffected.
 public enum AgentOffer {
-    public static func offered(_ providers: [AgentProvider], defaultID: String = "") -> [AgentProvider] {
-        let shown = providers.filter { !$0.hidden }
-        guard !defaultID.isEmpty, let i = shown.firstIndex(where: { $0.id == defaultID }), i > 0 else { return shown }
+    /// The row a start that names no coding agent opens on: the one xbind
+    /// marks `default`. An xbind before D342 marks none: then the person's
+    /// saved default where it is offered, else the first offered — the
+    /// pick the app made before. nil when nothing can start.
+    public static func defaultRow(_ providers: [AgentProvider], savedDefault: String = "") -> AgentProvider? {
+        if let d = providers.first(where: \.isDefault) { return d }
+        let shown = providers.filter { $0.available && !$0.hidden }
+        return shown.first { $0.id == savedDefault && !savedDefault.isEmpty } ?? shown.first
+    }
+
+    /// The coding agents a launcher offers, the default first.
+    public static func offered(_ providers: [AgentProvider], savedDefault: String = "") -> [AgentProvider] {
+        let shown = providers.filter { $0.available && !$0.hidden }
+        guard let d = defaultRow(providers, savedDefault: savedDefault), let i = shown.firstIndex(where: { $0.id == d.id }), i > 0 else { return shown }
         var out = shown
         out.insert(out.remove(at: i), at: 0)
         return out
     }
 
-    /// The names of the ones the person hid, in the catalog's order.
-    public static func hiddenNames(_ providers: [AgentProvider]) -> [String] { providers.filter(\.hidden).map(\.name) }
+    /// The names of the ones the person hid (that could start), in the catalog's order.
+    public static func hiddenNames(_ providers: [AgentProvider]) -> [String] { providers.filter { $0.hidden && $0.available }.map(\.name) }
+
+    /// The ones that can't start there, each with xbind's reason (`?all=1`;
+    /// xbin Agent's without a tile): said, never offered.
+    public static func notOffered(_ providers: [AgentProvider]) -> [AgentProvider] { providers.filter { !$0.available } }
+
+    /// A launcher's line for one that can't start: "xbin Agent isn't offered
+    /// here: no language model is connected for you." (the web's words).
+    public static func notOfferedLine(_ p: AgentProvider) -> String {
+        let why = p.unavailable.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "\(p.name) isn\u{2019}t offered here: \(why)"
+    }
 
     /// The request that starts a session of `provider` on `cwd` as the
     /// person's preferences say (a resumed session keeps its own: none of
@@ -185,6 +228,9 @@ public struct SessionInfo: JSONBacked, Sendable, Hashable, Identifiable {
     public let home: String
     /// "agent": the person's workspace agent started it ("" their own).
     public let origin: String
+    /// A sub-agent (D345): the session that started it (xbin Agent's, for
+    /// the same person, through the door's agent_spawn); "" otherwise.
+    public let parent: String
     /// It waits for its person's sign-in (D267: started by their agent, its
     /// coding agent signed out) — its brief held until they sign in.
     public let needsSignin: Bool
@@ -214,6 +260,7 @@ public struct SessionInfo: JSONBacked, Sendable, Hashable, Identifiable {
         let h = json["home"]?["mode"]?.string ?? ""
         home = h == "copy" ? "fresh" : h
         origin = json["origin"]?.string ?? ""
+        parent = json["parent"]?.string ?? ""
         needsSignin = json["needsSignin"]?.bool ?? false
     }
 
@@ -364,11 +411,17 @@ public struct HistoryEntry: JSONBacked, Sendable, Hashable, Identifiable {
     /// one, a tile not trusted now). xbind refuses such a resume (409); ""
     /// where it would find it.
     public let resumeGone: String
+    /// "agent": the person's workspace agent started it ("" their own).
+    public let origin: String
+    /// A sub-agent's (D345): the session that started it ("" none).
+    public let parent: String
 
     public init?(json: JSONValue) {
         guard let id = json["id"]?.string, !id.isEmpty else { return nil }
         self.json = json
         self.id = id
+        origin = json["origin"]?.string ?? ""
+        parent = json["parent"]?.string ?? ""
         cwd = json["cwd"]?.string ?? ""
         provider = json["provider"]?.string ?? ""
         mode = json["mode"]?.string ?? ""

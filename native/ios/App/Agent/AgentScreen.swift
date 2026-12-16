@@ -124,7 +124,7 @@ final class AgentScreenModel {
     /// What the launcher offers (D340): the coding agents the person didn't
     /// hide, their default first. A session already running, or a past one
     /// resumed, is unaffected.
-    var offered: [AgentProvider] { AgentOffer.offered(providers, defaultID: startPrefs?.harness ?? "") }
+    var offered: [AgentProvider] { AgentOffer.offered(providers, savedDefault: startPrefs?.harness ?? "") }
     var hiddenNames: [String] { AgentOffer.hiddenNames(providers) }
     var state: AgentSessionState? { rows.loaded ? rows.state : nil }
     var ended: Bool { rows.ended }
