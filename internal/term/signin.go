@@ -52,6 +52,27 @@ package term
 // same rule. Nothing but the person's own answer in xbin's chrome is
 // trust: not an admin's word, an owner's, the agent's, a page's.
 //
+// A SUB-AGENT of xbin Agent (D345, amending this rule; decided in one
+// place, subsignin.go decideSubSignin) is opened by its parent session's
+// own terminal token, which this rule never serves (condition 1). It
+// carries its person's saved sign-in only when all of these hold: (a) the
+// person switched sub-agents on and chose "my sign-in" for that harness
+// (Settings, Coding agents); (b) the PARENT session was opened by the
+// person themselves — their own signed-in session, app or device: never
+// one their workspace agent started, a scheduled run, view-as, a
+// terminal's token, the root token; (c) this rule would let that same
+// sign-in into a session of that harness the person opened themselves on
+// that tile right now (signinJudge). The person's switch is their standing
+// acceptance for their own sessions' sub-agents; it never extends to a
+// start by their workspace agent or a schedule, which keep their own rules
+// (D268). Otherwise the child runs on the workspace's LLM connector where
+// it can serve the harness, or doesn't start. What a child prints comes
+// back to its parent, whose model is the connector's: its answer is
+// scrubbed of the credential's exact value first — a guard against
+// accidents, not a boundary. A child that carries one keeps every
+// consequence below, and ends too when its person switches sub-agents off
+// or chooses the workspace's models for its harness.
+//
 // Otherwise the session starts without it and says why. A session that
 // carries one is its person's alone: no admin pass to drive or read it
 // (adminPass, viewAsBarred), and it is ended when the basis changes
@@ -140,113 +161,6 @@ type SessionSignin struct {
 	// Trust: it isn't used because the tile's source isn't only the
 	// person's own and they haven't said they trust it — what a card asks.
 	Trust *SigninTrust `json:"trust,omitempty"`
-}
-
-// SigninTrust is the question "do you trust this tile's source?", in
-// xbind's words: whose tile it is and who else can change it. Only xbin's
-// own chrome asks it, and only the person answers.
-type SigninTrust struct {
-	Tile string `json:"tile"`
-	Name string `json:"name,omitempty"`
-	// Basis is the token of what is asked about — the tile itself, its
-	// owner and everyone who can change it (signins.Source.Basis). The
-	// answer carries it back, and one for another basis is refused (409):
-	// the person trusts what they were shown.
-	Basis string `json:"basis"`
-	// OwnerKind: you | person | org | workspace. Owner is the owner's
-	// account or org id — what xbind enforces — and OwnerName its display
-	// name where it has another (shown beside the id, never instead).
-	// Admin: a workspace-owned tile, and the person administers the
-	// workspace.
-	OwnerKind string `json:"ownerKind"`
-	Owner     string `json:"owner,omitempty"`
-	OwnerName string `json:"ownerName,omitempty"`
-	Admin     bool   `json:"admin,omitempty"`
-	// Editors: the account ids of ALL the other people who can change the
-	// tile's code (the person must be able to see everyone they trust);
-	// Names their display names by id, where they have another.
-	Editors []string          `json:"editors,omitempty"`
-	Names   map[string]string `json:"names,omitempty"`
-	// Past: the others who could change the tile's code BEFORE and can't
-	// now — account ids and "org:<id>" (signins/past.go, D245) — and
-	// PastUntil when the last of them was last seen able to (Unix ms). A
-	// file they left would run in the person's sessions, so the tile asks
-	// for trust though it is only theirs now.
-	Past      []string `json:"past,omitempty"`
-	PastUntil int64    `json:"pastUntil,omitempty"`
-	// PastAdmins: the ones among Past who were workspace admins (they could
-	// change every tile). PastMore: and others the record had no room for.
-	// Through: an editor who can change the tile through a tile it lies in
-	// → that tile.
-	PastAdmins []string          `json:"pastAdmins,omitempty"`
-	PastMore   bool              `json:"pastMore,omitempty"`
-	Through    map[string]string `json:"through,omitempty"`
-	// Means: what the answer grants (signins.TrustMeans) — 2: the sign-in
-	// is used here, and this tile's code can change the person's home.
-	Means int `json:"means"`
-	// Allowed false: the workspace doesn't let people trust a tile's
-	// source — Forbidden says who can change that.
-	Allowed   bool   `json:"allowed"`
-	Forbidden string `json:"forbidden,omitempty"`
-}
-
-// trustNeed is src as a card asks about it.
-func trustNeed(src signins.Source, pol signins.TrustPolicy) *SigninTrust {
-	t := &SigninTrust{Tile: src.Tile, Name: src.Name, Basis: src.Basis(), OwnerKind: src.OwnerKind, Owner: src.OwnerID, OwnerName: src.OwnerName,
-		Admin: src.OwnerKind == "workspace" && src.Admin, Allowed: pol.Allowed,
-		Past: src.Past, PastUntil: src.PastUntil, PastAdmins: src.PastAdmins, PastMore: src.PastMore, Means: signins.TrustMeans}
-	if signins.CoEditorsNeedTrust {
-		t.Editors = src.Editors
-		if len(src.Through) > 0 {
-			t.Through = src.Through
-		}
-		if len(src.Names) > 0 {
-			t.Names = src.Names
-		}
-	}
-	switch {
-	case pol.Allowed:
-	case pol.Locked:
-		t.Forbidden = "Trusting a tile's source is switched off for this workspace — " + pol.Reason
-	default:
-		t.Forbidden = "Trusting a tile's source is switched off for this workspace — a workspace admin can change it"
-	}
-	return t
-}
-
-// SigninQuestion is the trust question for src as it stands (a card's
-// redraw after "this changed").
-func (m *Manager) SigninQuestion(src signins.Source, pol signins.TrustPolicy) *SigninTrust {
-	return trustNeed(src, pol)
-}
-
-// sourceWords says why src isn't only the person's own.
-func sourceWords(src signins.Source) string {
-	var parts []string
-	switch src.OwnerKind {
-	case "person": // account and org ids: what xbind enforces
-		parts = append(parts, "it belongs to "+src.OwnerID)
-	case "org":
-		parts = append(parts, "it belongs to the org "+src.OwnerID)
-	case "workspace":
-		if src.NotOwn {
-			parts = append(parts, "it belongs to the workspace")
-		}
-	}
-	if signins.CoEditorsNeedTrust && len(src.Editors) > 0 {
-		parts = append(parts, othersWords(src.Editors)+" can change it")
-	}
-	if len(src.Past) > 0 || src.PastMore { // before, if not now (signins/past.go)
-		who := othersWords(src.Past)
-		switch {
-		case len(src.Past) == 0:
-			who = "others"
-		case src.PastMore:
-			who += " and others"
-		}
-		parts = append(parts, who+" could change it until "+time.UnixMilli(src.PastUntil).UTC().Format("2006-01-02"))
-	}
-	return strings.Join(parts, ", and ")
 }
 
 // signinPlan is a new session's share (openOpts): what was decided before
@@ -394,6 +308,9 @@ func (m *Manager) SigninRule(p auth.Principal, tile string, prov agent.Provider)
 // signinPlanFor decides a new session's saved sign-in: which one, and
 // whether the rule lets it in. chosen: the start named the connector.
 func (m *Manager) signinPlanFor(p auth.Principal, o openOpts, rel string, prov agent.Provider, choice string, forced, chosen bool, d *DelegateStart) signinPlan {
+	if o.sub != nil { // a sub-agent of xbin Agent: decided by the rule's amendment above (subsignin.go)
+		return o.sub.plan
+	}
 	pl := signinPlan{choice: choice, user: p.UserID, origin: "person"}
 	if p.Agent != "" || o.origin != "" {
 		// a workspace agent's start — or the restart of one, by its person:

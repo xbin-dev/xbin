@@ -315,10 +315,18 @@ func (b *Broker) apiAgentsPolicyPut(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	patch, err := agentpolicy.ParsePatch(body, "credentials")
+	patch, err := agentpolicy.ParsePatch(body, "credentials", "subagents")
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error(), agentPolicyDocs)
 		return
+	}
+	sub, subSet := "", false // "coding agents may start sub-agents" (D345): "on" | "off" | null (on)
+	if raw, ok := body["subagents"]; ok {
+		subSet = true
+		if string(raw) != "null" && (json.Unmarshal(raw, &sub) != nil || sub != "on" && sub != "off") {
+			server.WriteError(w, http.StatusBadRequest, `subagents: "on" or "off" (whether coding agents may start sub-agents)`, agentPolicyDocs)
+			return
+		}
 	}
 	creds := ""
 	if raw, ok := body["credentials"]; ok && string(raw) != "null" {
@@ -330,6 +338,9 @@ func (b *Broker) apiAgentsPolicyPut(w http.ResponseWriter, r *http.Request) {
 		creds = agentpolicy.CredentialsOwnFirst
 	}
 	out, err := st.SetWorkspaceAgents(patch, creds, knownHarness)
+	if err == nil && subSet {
+		out, err = st.SetSubagents(sub != "off")
+	}
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error(), agentPolicyDocs)
 		return

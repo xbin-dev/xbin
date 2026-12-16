@@ -158,6 +158,7 @@ type llmOpts struct {
 	noLLM     bool           // a person whose terminals hold no tile API token (D17): no LLM key in one either
 	signin    signinPlan     // an agent session's saved sign-in, as decided (signin.go, D230)
 	program   sessionProgram // xbin Agent's program for an agent session, which runs on the connector alone (agentprog.go)
+	sub       *subOpen       // a sub-agent's start (subagent.go, D345): its sign-in was decided by subsignin.go
 }
 
 // llmKeyShape is an LLM key as it shows in text (internal/llm's KeyPrefix).

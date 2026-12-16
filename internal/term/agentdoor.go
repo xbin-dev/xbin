@@ -110,7 +110,7 @@ func (s *Session) doorCall(m *Manager, prov agent.Provider) acp.Door {
 func (s *Session) toolSession(m *Manager, prov agent.Provider) agenttools.Session {
 	return agenttools.Session{
 		ID: s.ID, Tile: s.tile, Cwd: s.Cwd, Person: s.homeKey, Provider: prov.ID, Net: s.Net,
-		API: s.api && s.token != "", Deployment: s.target.Deployment, Origin: s.origin,
+		API: s.api && s.token != "", Deployment: s.target.Deployment, Origin: s.origin, Parent: s.parentID(),
 		Principal: func() (auth.Principal, bool) { return m.sessionPrincipal(s) },
 	}
 }

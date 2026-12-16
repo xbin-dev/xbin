@@ -273,7 +273,7 @@ func (m *Manager) admitTokenOpen(p auth.Principal, replaces *Session) (release f
 // than ceil, the session the token was minted for, has (sessiontoken.go).
 func (m *Manager) agentOpts(p auth.Principal, tile string, a AgentOpen, resumedFresh bool, ceil *Session) openOpts {
 	o := m.openOptsFor(p, tile, a.Cwd, normalizeNet(a.Net), a.GPU, !a.NoAPI)
-	o.kind, o.vm = KindAgent, a.VM
+	o.kind, o.vm, o.sub = KindAgent, a.VM, a.sub
 	o.origin = cmp.Or(p.Agent, a.origin) // a delegate's open; a restart keeps its session's (delegate.go)
 	if keepsHome(a.home) || resumedFresh {
 		// it restarts, or resumes, a session that ran on this tile's fresh

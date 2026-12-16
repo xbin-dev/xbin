@@ -15,10 +15,15 @@
  * (the sign-in card, <bx-agent-signin>). The coding agents the workspace
  * switched off (GET /agents/policy `harnesses`) come last, dimmed, with
  * why. A change is announced to the page's launchers (bx-agent-prefs).
+ * Under the table, sub-agents (D345): "Let xbin Agent start other coding
+ * agents" — one switch, off by default — and per coding agent what its
+ * sub-agents run on (your sign-in, or the workspace's models: the
+ * default), with the coding agent a sub-agent starts on when none is
+ * named (subagent-words.js).
  *
- * testApi(): rows(), open(id), whenIdle().
+ * testApi(): rows(), subagents(), open(id), whenIdle().
  */
-import { LitElement, html, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
+import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { liveCssText } from '/vendor/bx-live.js';
 import { settingsCssText } from '/vendor/settings-css.js';
@@ -27,6 +32,7 @@ import { personRows, signinChip, modeChoice, neverWords, OFF_WORDS } from '/vend
 import { signinsApi, kindWords, dayWords, expiryWords, whyNot, nextStep } from '/vendor/agent-signins.js';
 import { agentPrefs, credentialsChoice } from '/vendor/agent-prefs.js';
 import { announcePrefs } from '/vendor/harness-hidden.js';
+import { SUB, subPrefsOf, subRows } from '/vendor/subagent-words.js';
 
 const API = '/api/xbin';
 const ICON = { bad: 'error', warn: 'warning', info: 'info', ok: 'ok' };
@@ -41,7 +47,14 @@ export class BxHarnessPrefs extends LitElement {
     _sm: { state: true }, // the sign-ins' own state: {renaming, removing, adding}
   };
 
-  static styles = [unsafeCSS(settingsCssText), unsafeCSS(liveCssText), unsafeCSS(harnessCssText)];
+  static styles = [unsafeCSS(settingsCssText), unsafeCSS(liveCssText), unsafeCSS(harnessCssText), css`
+    .bxs-table.subs.dim tbody { opacity: 0.6; }
+    .bxs-table.subs > tbody > tr > th { border-bottom: 0; border-top: 1px solid var(--bx-border, #33353F); padding: 6px 16px 6px 0; white-space: normal; }
+    .bxs-table.subs > tbody > tr:first-child > th { border-top: 0; }
+    .bxs-table.subs .seg { display: inline-flex; gap: 12px; flex-wrap: wrap; }
+    .bxs-table.subs .seg label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .bxs-table.subs .sub-note { display: block; font-weight: 400; color: var(--bx-muted, #A3A6B6); }
+  `];
 
   constructor() {
     super();
@@ -237,12 +250,42 @@ export class BxHarnessPrefs extends LitElement {
         ${rows.map((r) => this._row(r, withVer, span))}
       </table>` : html`<p class="bxs-note">This workspace runs no coding agent.</p>`}
       <p class="bxs-note">Hidden from you: your launchers leave it out, under Hidden by you. Starting it still works, and a session already running on it goes on.</p>
-    </div></div>`;
+    </div>${rows.length ? this._subagents(rows) : nothing}</div>`;
+  }
+
+  // ---- sub-agents (D345) ----
+
+  _subagents(rows) {
+    const sp = subPrefsOf(this._prefs), ro = !this._prefs || !!this._busy, off = !!this._pol && this._pol.subagents === 'off';
+    const list = subRows({ rows, prefs: this._prefs, signins: this._sig });
+    const msg = this._msg && this._msg.id === 'subagents' ? this._msg : null;
+    const put = (key, sub) => this._put(key, { subagents: sub }, 'subagents');
+    return html`<div class="bxs-block" data-setting="subagents">
+      <div class="bxs-row">
+        <div class="bxs-label"><span class="bxs-name" id="hp-sub">${SUB.name}</span><span class="bxs-about" data-sub-about>${off ? SUB.off : SUB.about}</span></div>
+        <div class="bxs-ctl"><label class="bxs-switch"><input type="checkbox" role="switch" data-sub-on aria-labelledby="hp-sub" .checked=${sp.on && !off} ?disabled=${ro || off}
+          @change=${(e) => put('sub:on', { on: e.target.checked })}><span class="bxs-track"></span></label></div></div>
+      ${msg ? html`<div class="why ${msg.tone}" role="status"><bx-icon name=${ICON[msg.tone] || 'info'}></bx-icon><span>${msg.text}</span></div>` : nothing}
+      ${list.length ? html`<table class="bxs-table subs ${sp.on && !off ? '' : 'dim'}" aria-label="What sub-agents run on">
+        <thead><tr><th>Coding agent</th><th>Runs on</th><th class="c-dflt">Default</th></tr></thead>
+        <tbody>${list.map((r) => html`<tr data-sub=${r.id}>
+            <th scope="row">${r.name}${r.note ? html`<span class="sub-note" data-sub-note>${r.note}</span>` : nothing}</th>
+            <td>${r.fixed ? html`<span class="muted">${SUB.modelsWord}</span>` : html`<span class="seg" role="radiogroup" aria-label=${`What ${r.name} sub-agents run on`}>
+              <label><input type="radio" name=${`hp-sub-${r.id}`} data-sub-use="signin" .checked=${r.use === 'signin'} ?disabled=${ro} @change=${() => put(`sub:${r.id}`, { use: { [r.id]: 'signin' } })}>${SUB.signinWord}</label>
+              <label><input type="radio" name=${`hp-sub-${r.id}`} data-sub-use="connector" .checked=${r.use === 'connector'} ?disabled=${ro} @change=${() => put(`sub:${r.id}`, { use: { [r.id]: null } })}>${SUB.modelsWord}</label></span>`}</td>
+            <td class="c-dflt"><input type="radio" name="hp-sub-dflt" data-sub-default .checked=${r.isDefault} ?disabled=${ro} aria-label=${`Start ${r.name} for a sub-agent that names none`}
+              @change=${() => put('sub:dflt', { harness: r.id })}></td></tr>`)}
+          <tr data-sub-first><th scope="row" class="muted">${SUB.firstWord}</th><td></td><td class="c-dflt"><input type="radio" name="hp-sub-dflt" data-sub-default .checked=${!sp.harness} ?disabled=${ro}
+            aria-label=${`For a sub-agent that names none, start ${SUB.firstWord.toLowerCase()}`} @change=${() => put('sub:dflt', { harness: null })}></td></tr>
+        </tbody></table>` : nothing}
+    </div>`;
   }
 
   testApi() {
     const s = this;
     return {
+      subagents: () => (s._provs ? subRows({ rows: personRows({ providers: s._provs, prefs: s._prefs, policy: s._pol }), prefs: s._prefs, signins: s._sig }) : []),
+      get sub() { return subPrefsOf(s._prefs); },
       rows: () => (s._provs ? personRows({ providers: s._provs, prefs: s._prefs, policy: s._pol }).map((r) => ({ id: r.id, hidden: r.hidden, isDefault: r.isDefault, off: r.off, version: r.version,
         signin: r.off ? null : signinChip(r.row, s._sig) })) : []),
       get prefs() { return s._prefs; },

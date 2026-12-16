@@ -287,5 +287,7 @@ test('a user bubble the workspace agent sent says so, and names xbin\'s preset',
   const { fromWords } = model;
   assert.equal(fromWords({ from: 'agent', preset: 'resume' }), 'xbin’s resume words, sent by your workspace agent');
   assert.equal(fromWords({ from: 'agent' }), 'sent by your workspace agent');
+  assert.equal(fromWords({ from: 'subagent' }), 'from a sub-agent of this session, sent by xbin'); // D345
+  assert.equal(fromWords({ from: 'parent' }), 'from the session that started this sub-agent');
   assert.ok(src('chat/views.js').includes("b.from === 'agent'"));
 });

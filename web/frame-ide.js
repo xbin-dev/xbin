@@ -244,7 +244,10 @@ export function setDock(ide, open, h = ide.dock.h) {
 // sync(ide, refs, keep): fit the layout to the sessions (`refs`, in tab
 // order): a session that's gone loses its tab, one no pane holds opens in
 // the focused pane; a tab `keep` refuses (a file of a tile that changed) goes.
-export function sync(ide, refs, keep = () => true) {
+// after (D345): a new session's ref → its parent session's ref — a
+// sub-agent's tab goes right after its parent's (and its siblings'), in
+// the parent's pane.
+export function sync(ide, refs, keep = () => true, after = null) {
   const live = new Set(refs);
   let changed = false;
   const out = clone(ide);
@@ -256,6 +259,16 @@ export function sync(ide, refs, keep = () => true) {
   const held = new Set(allTabs(out));
   for (const r of refs) {
     if (held.has(r)) continue;
+    const parent = after && after[r];
+    const at = parent ? leaves(out.tree).find((id) => out.panes[id]?.tabs.includes(parent)) : null;
+    if (at) {
+      const pt = out.panes[at].tabs;
+      let i = pt.indexOf(parent);
+      while (i + 1 < pt.length && after[pt[i + 1]] === parent) i++;
+      pt.splice(i + 1, 0, r);
+      changed = true;
+      continue;
+    }
     const p = out.panes[out.focus];
     p.tabs.push(r);
     if (!p.active || !p.tabs.includes(p.active)) p.active = r;

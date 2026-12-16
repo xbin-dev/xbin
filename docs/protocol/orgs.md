@@ -317,8 +317,8 @@ network sets, as before.
 GET    /agents/policy             a person, or admin/xbin:users (a tile's
                                    own credentials: 403). the workspace's
                                    bounds: {workspaceAgent, harnesses,
-                                   models, credentials, knownHarnesses,
-                                   canSet}. credentials: whose sign-in
+                                   models, credentials, subagents,
+                                   knownHarnesses, canSet}. credentials: whose sign-in
                                    serves a coding agent's model calls —
                                    "own-first" (the default: the person's
                                    own when they have one, else the LLM
@@ -330,11 +330,16 @@ GET    /agents/policy             a person, or admin/xbin:users (a tile's
                                    can't run on the connector isn't
                                    offered). "connector" is read as
                                    connector-only.
-                                   knownHarnesses: the ids a list may name;
-                                   canSet: the caller may PUT
+                                   subagents: "on" (the default) | "off" —
+                                   whether coding agents may start
+                                   sub-agents (D345: xbin Agent, for a person
+                                   who switched it on; agent-tools.md
+                                   §Sub-agents); the workspace's alone, no
+                                   org sets it. knownHarnesses: the ids a
+                                   list may name; canSet: the caller may PUT
 PUT    /agents/policy             admin/xbin:users. {workspaceAgent?,
                                    harnesses?, models?, web?, mcp?,
-                                   credentials?}: each
+                                   credentials?, subagents?}: each
                                    key named is set, the rest keep their
                                    value, null puts a rule back to its
                                    default → the view above. 400 an unknown
