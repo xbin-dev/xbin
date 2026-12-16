@@ -21,6 +21,7 @@ function register(P) {
   P.approvalHome = require('./passes/approvalhome').approvalHome; // D255: a workspace agent's start's Home line on the approval sheet — the tile's rows, fresh preselected, trust warned and armed; dark/light, 1400/430
   P.homeChoice = require('./passes/homechoice').homeChoice; // D255: the question before the first session on a tile that isn't only yours — both choices, Cancel, remembered (HARNESS_ISOLATE=1)
   P.richCopy = require('./passes/richcopy').richCopy; // D199/#26: copy with formatting — a right-click, xbin.copy, the agent's Copy; a coloured fence
+  P.copyMarkdown = require('./passes/copymarkdown').copyMarkdown; // a message's Copy as Markdown (kit revision 7): the Agent tab, the template's frame, the dock — text/plain alone; hover, focus, touch
   P.tiled = require('./passes/tiled').tiled; // D193: Tiled — one tile fills the screen, splits, dividers, swaps, a phone, an org screen's draft
   P.ideMove = require('./passes/idemove').ideMove; // D202: a session's element survives moves between panes and in the DOM; the dock's logs mount once; narrow folds
   P.agentDocs = require('./passes/agentdocs').agentDocs; // D201: the agent reads a PDF, writes a workbook, a deck and a document — previews, downloads, no sandbox

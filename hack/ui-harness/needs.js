@@ -103,6 +103,7 @@ const PASSES = {
   tilePrompts: {}, grantDismiss: {}, deviceTheme: {}, focusAnchor: {}, blocks: {},
   termHome: { on: ['plain', 'iso'] },
   richCopy: {}, tiled: {}, ideMove: {}, agentDocs: {}, codePanels: {}, tileIde: {},
+  copyMarkdown: { on: ['plain', 'light'] }, // a message's Copy as Markdown, in both themes
   codeEdit: { on: ['plain', 'light'] },
   limitsCaps: { needs: ['bigdisk'], skips: { plain: [
     /a real cap hit \(an OOM needs cgroup delegation/, // never here: test/limits drives the real OOM and quota path
