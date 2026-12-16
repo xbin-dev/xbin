@@ -88,7 +88,8 @@ func (m *Manager) HistoryTrace(p auth.Principal, h HistoryScope, id string) (tra
 	}
 	prov, _ := agent.Lookup(meta.Provider)
 	if !prov.HostProgram {
-		if m.ConnectorTrace != nil {
+		// the connector's capture: its own gate first (the source is no gate)
+		if m.ConnectorTrace != nil && m.ConnectorTraceAdmit(p, meta.ID) == nil {
 			if src, ok := m.ConnectorTrace(meta.ID); ok && src != nil {
 				return src, nil
 			}

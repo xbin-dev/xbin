@@ -118,10 +118,13 @@ func TestTraceAccess(t *testing.T) {
 		p    auth.Principal
 		code string
 	}{
+		// the route admits who may drive the session (an admin's pass, view-as as
+		// /events does); what its model was sent is its person's alone: the others
+		// it admits are answered unsupported (the event log is theirs to read)
 		"another person":            {member("dave", "apps/x"), tracewire.NotFound},
-		"an admin":                  {adminPerson("root"), tracewire.Forbidden},
-		"the owner token":           {auth.Principal{Owner: true}, tracewire.Forbidden},
-		"an admin viewing as carol": {auth.Principal{UserID: "carol", Via: "session", User: carol.User, Impersonator: "root"}, tracewire.Forbidden},
+		"an admin":                  {adminPerson("root"), tracewire.Unsupported},
+		"the owner token":           {auth.Principal{Owner: true}, tracewire.Unsupported},
+		"an admin viewing as carol": {auth.Principal{UserID: "carol", Via: "session", User: carol.User, Impersonator: "root"}, tracewire.Unsupported},
 		"carol, her level revoked":  {member("carol"), tracewire.Forbidden},
 	} {
 		if _, terr := r.m.SessionTrace(ctx, id, c.p); terr == nil || terr.Code != c.code {
@@ -146,6 +149,10 @@ func TestTraceAccess(t *testing.T) {
 		return json.RawMessage(`{"v":1}`), nil
 	})
 	r.m.ConnectorTrace = func(sid string) (tracewire.Source, bool) { return captured, sid == info.ID }
+	if _, terr := r.m.SessionTrace(ctx, info.ID, carol); terr == nil || terr.Code != tracewire.Unsupported {
+		t.Errorf("a capture the connector's gate does not admit (no capture kept): %v", terr)
+	}
+	r.m.LLMCapture = readerCapture{newFakeCapture(), "carol"}
 	if src, terr := r.m.SessionTrace(ctx, info.ID, carol); terr != nil {
 		t.Errorf("the connector's capture: %v", terr)
 	} else if raw, _ := src.Read(ctx, "head", nil); string(raw) != `{"v":1}` {

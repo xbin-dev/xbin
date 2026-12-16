@@ -119,7 +119,7 @@ func sameJSON(a, b []byte) bool {
 // covers D354 — xbind's trace routes for a tile agent session, live and
 // ended, over HTTP: the agent's answers relayed unchanged (each read's
 // shape), refusals as TraceErrors with their statuses, the analyses
-// unsupported; another admin refused (no pass into a trace), a person
+// unsupported; another admin admitted as /events admits but given none of the capture (unsupported: the event log), a person
 // without terminal level learning nothing, the history route in the
 // history's own scope.
 func TestTraceRoutes(t *testing.T) {
@@ -200,8 +200,8 @@ func TestTraceRoutes(t *testing.T) {
 	refused("analyses", c, b, 501, tracewire.Unsupported)
 	c, b = call("POST", base+"/analyses", `{"kind":"overview","target":{}}`, alice)
 	refused("analyse", c, b, 501, tracewire.Unsupported)
-	c, b = call("GET", base+"/head", "", dave)
-	refused("another admin", c, b, 403, tracewire.Forbidden)
+	c, b = call("GET", base+"/head", "", dave) // the route admits an admin's pass (as /events); the capture is alice's alone
+	refused("another admin", c, b, 501, tracewire.Unsupported)
 	c, b = call("GET", base+"/head", "", bob)
 	refused("another person", c, b, 404, tracewire.NotFound)
 	c, b = call("GET", "/term/sessions/nope/trace/head", "", alice)

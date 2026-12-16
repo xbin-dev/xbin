@@ -8,12 +8,17 @@ package term
 // (Manager.ConnectorTrace); else none — unsupported, and the debugger
 // draws what the event log holds. An ended session's: tracehist.go.
 //
-// Who reads: the session's own person, at terminal level on its tile —
-// MayDrive's rule without its admin pass, and never an admin viewing as
-// the person. A request is everything the model was shown (the prompts,
-// every tool result, the instruction files in the person's home), so the
-// pass an admin has into a member's sandbox on a shared tile does not
-// extend to it, and neither does who may see the session's live events.
+// Who reaches the routes: who may drive the session (MayDrive, its /events
+// rule). Who reads a capture: the session's own person — xbin Agent's at
+// terminal level on its tile, as themselves (never through an admin's pass,
+// never viewing as them); the connector's as its own gate says
+// (ConnectorTraceAdmit: its person, signed in as themselves). A request is
+// everything the model was shown (the prompts, every tool result, the
+// instruction files in the person's home), so the pass an admin has into a
+// member's sandbox on a shared tile does not extend to it: a reader the
+// route admits who may not read the capture is answered unsupported, and
+// the debugger draws the session's event log, which follows the session's
+// own rule.
 
 import (
 	"context"
@@ -21,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/tracewire"
@@ -42,32 +48,35 @@ func noAnalyses() *tracewire.Error {
 	return tracewire.Errorf(tracewire.Unsupported, "analyses of a tile agent session are not kept yet (D356)")
 }
 
-// MayTrace is the gate on a live session's trace for p: nil when p may
-// read it; not_found for an unknown session and for another person's
-// (whose existence is not theirs to learn), forbidden for an admin in
-// another person's session (no pass into a trace), for an admin viewing
-// as someone, and for its own person once their terminal level on the
-// tile was revoked.
+// MayTrace is the gate on a live session's trace routes for p: who may
+// drive it (MayDrive, the rule of its /events) — not_found for an unknown
+// session and for another person's (whose existence is not theirs to
+// learn, unless an admin), forbidden as MayDrive refuses otherwise. Being
+// admitted is not reading the capture (ownsTrace, ConnectorTraceAdmit).
 func (m *Manager) MayTrace(id string, p auth.Principal) *tracewire.Error {
+	err := m.MayDrive(id, p)
+	if err == nil {
+		return nil
+	}
 	m.mu.Lock()
 	s := m.sessions[id]
 	m.mu.Unlock()
-	if s == nil {
+	if s == nil || errors.Is(err, ErrNoSession) || s.homeKey != HomeKey(p) && !p.IsAdmin() && !p.ViewAs() {
 		return tracewire.Errorf(tracewire.NotFound, "no such session")
 	}
-	if p.ViewAs() {
-		return tracewire.Errorf(tracewire.Forbidden, "viewing as someone reads none of their sessions' model requests")
-	}
-	if s.homeKey != HomeKey(p) {
-		if p.IsAdmin() {
-			return tracewire.Errorf(tracewire.Forbidden, "session belongs to another user: what its model was sent is theirs to inspect — an admin's pass into sessions does not extend to it")
-		}
-		return tracewire.Errorf(tracewire.NotFound, "no such session")
-	}
-	if !p.CanTerminalTileVia(m.tileOf(s)) {
-		return tracewire.Errorf(tracewire.Forbidden, "terminal access to this tile was revoked")
-	}
-	return nil
+	return tracewire.Errorf(tracewire.Forbidden, strings.TrimPrefix(err.Error(), ErrForbidden.Error()+": "))
+}
+
+// ownsTrace: p reads xbin Agent's own trace of session s — its person, at
+// terminal level on its tile, as themselves: never through an admin's
+// pass, never viewing as them.
+func (m *Manager) ownsTrace(s *Session, p auth.Principal) bool {
+	return !p.ViewAs() && !p.ReadOnly() && s.homeKey == HomeKey(p) && p.CanTerminalTileVia(m.tileOf(s))
+}
+
+// notTheirsTrace: the route admits the reader, the capture is not theirs.
+func notTheirsTrace() *tracewire.Error {
+	return tracewire.Errorf(tracewire.Unsupported, "what this session's model was sent is its person's alone: what xbin saw over ACP (its event log) is what you may read")
 }
 
 // SessionTrace is the source of live session id's trace for p (MayTrace
@@ -94,9 +103,14 @@ func (m *Manager) SessionTrace(ctx context.Context, id string, p auth.Principal)
 	started := st.startErr == nil
 	st.mu.Unlock()
 	if c, ok := st.drv.(*sdkacp.Client); ok && started && c.TraceV() >= 1 {
+		if !m.ownsTrace(s, p) {
+			return nil, notTheirsTrace()
+		}
 		return acpTrace{c: c}, nil
 	}
-	if m.ConnectorTrace != nil {
+	// the connector's capture: its own gate first (the source is no gate) —
+	// refused, nothing kept, or no session: no capture for this reader
+	if m.ConnectorTrace != nil && m.ConnectorTraceAdmit(p, id) == nil {
 		if src, ok := m.ConnectorTrace(id); ok && src != nil {
 			return src, nil
 		}
