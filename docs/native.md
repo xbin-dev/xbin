@@ -437,6 +437,44 @@ declarative actions) is the control kit's — it lands with the app's new
 screens and is documented then; until it does, a card entry draws with
 `widget()`.
 
+### The grid and the card
+
+One description of a mobile screen's grid serves every drawer of it — the
+web editor (`/xbin/mobile`, the shell's Mobile screens), the preview's
+`&card=` (§Checking it) and the app: `/vendor/xb/card-grid.js`. All
+sizes are points.
+
+| | |
+|---|---|
+| Columns | `cols = max(4, floor(width / 96))`, rounded down to an even number, at most 12 — 4 on a 390 pt phone, 6 on a 744 pt iPad mini, 8 on an 820 pt iPad, 12 in landscape. Each column is `(width − 2·8 − (cols − 1)·8) / cols` wide: 87.5 pt on a phone, 93.5 on an iPad |
+| Rows | 44 pt; a card is 1–8 rows, or `"auto"` |
+| Gaps, margins | 8 pt between columns and rows; 8 pt at the screen's edges |
+| A card's box | `span·col + (span − 1)·8` wide, `rows·44 + (rows − 1)·8` tall; a span wider than the screen is its width. A 2 × 3 card on a phone is 183 × 148 |
+| `"auto"` | the whole width, and the rows its content needs (title bar, inset and content), up to 8 |
+| Flow | in order, never reordered: each card goes to the first place at or after the card before it — along that row, then the next row from its left — where its span and rows are free. A hole a card can't fill stays a hole |
+
+**The card** is drawn by the app (and the editor), never by the tile:
+
+- a **title bar**, 28 pt: the tile's name (its manifest's title, else the
+  last segment of its path) in 13 pt semibold, one line, then its marks —
+  a decision waiting for the person (the needs-you key and the warning
+  rule, D313), the status glyph of a `warn` or `error` status — and a
+  trailing chevron; while its backend builds or starts, the moving line on
+  the bar's top edge (`.bx-working`). The bar is the card's `panel-2`
+  colour over a 1 pt border; tapping it opens the tile.
+- the **body** under it: the tile's card (its card entry, else its
+  `widget()`), inset 8 pt, clipped, on the card's surface (`panel`); its
+  controls take taps, empty space does nothing.
+- the **default card**, for a tile without native code — and one whose
+  native code draws no card a few seconds after its first tree, or fails
+  to load: the title bar over one line, the tile's status message (its
+  glyph and colour for `warn` and `error`), else "Building…" or
+  "Starting…", else (the editor's words) what a tap does, "Opens its web
+  page". Its default size is 2 × 2; a tile with native code starts at
+  2 × 3, and a tile's `card` proposal wins over both.
+- corners 2 pt (Base Two), a 1 pt border; no icon plate, no path, no
+  "native" chip.
+
 ## Packs
 
 The app keeps a native tile's code on the device, by **content hash**, and
@@ -1392,6 +1430,19 @@ In a browser, open `/c/<tile>/?native=1&preview=1` (add `&theme=dark`,
 reference renderer draws the tile's native UI there, and
 it takes taps and typing. It is a preview of what the app draws, not a
 pixel-exact one.
+
+`&card=<span>x<rows>` (rows a number or `auto`, D348) draws the widget as a
+card of a mobile screen: the card's **body** — the box under the 28 pt
+title bar, which the app draws — at the top left, its content inset 8 pt,
+at the size §The grid and the card gives it on a phone (`&width=<pt>` for
+another screen: 820 for an iPad). An `auto` card's box follows its
+content. The widget is told the size class `small` for a span of 2 or
+less, else `wide`. A tile that has drawn no widget 3 s after its first tree
+has none: the box says so (the app shows its default card). The mobile
+screen editor frames each live card this way, with the person's access as
+`<bx-frame>` frames a tile, and hears from the frame what it drew —
+`{type: "xbn:card", state: "widget" | "none" | "error", height}` posted to
+its parent after each change (`height`: the body's content and inset, pt).
 
 ## Under the hood
 
