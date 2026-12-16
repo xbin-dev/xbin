@@ -70,6 +70,8 @@ final class XbinWidgetTests: XCTestCase {
         let card = e.card("apps/counter")
         XCTAssertTrue(card.waitForExistence(timeout: 20), "the counter's card")
         XCTAssertTrue(card.buttons["+1"].waitForExistence(timeout: 60), "the counter's card, live")
+        // the app keeps the card's tree on disk within 2 s of a change (WidgetCache)
+        try await Task.sleep(for: .seconds(4))
         e.app.terminate()
 
         let before = try await e.server.counter()
