@@ -129,8 +129,10 @@ export function markSpots(vol, st) {
     const m = marked.get(R.hash[i]);
     if (!m) continue;
     const b = best.get(R.hash[i]);
+    const near = (j) => Math.abs(R.xa[j] - m.x) + (R.xa[j] > m.x ? 0.5 : 0); // the copy that arrived at (or just before) the finding's calls
     const better = m.end ? b == null || R.xb[i] > R.xb[b] || (R.xb[i] === R.xb[b] && R.y[i] > R.y[b])
-      : b == null || R.xa[i] < R.xa[b] || (R.xa[i] === R.xa[b] && R.y[i] > R.y[b]);
+      : m.x != null ? b == null || near(i) < near(b) || (near(i) === near(b) && R.y[i] > R.y[b])
+        : b == null || R.xa[i] < R.xa[b] || (R.xa[i] === R.xa[b] && R.y[i] > R.y[b]);
     if (better) best.set(R.hash[i], i);
   }
   for (const [h, i] of best) { const m = marked.get(h); out.push({ x: m.end ? R.xb[i] : R.xa[i], y: R.y[i] + R.h[i] / 2, g: R.g[i], text: m.title, sev: m.sev }); }

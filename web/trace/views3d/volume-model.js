@@ -174,9 +174,10 @@ export function buildVolume({ index, lane, loaded, steps = [], t0 = 0 }) {
  */
 export function markedParts(vol, findings) {
   const out = new Map();
-  // a part a compaction dropped is named where it ends; any other where it began
-  for (const f of findings) for (const r of f.refs || []) if (r.startsWith('part:')) out.set(r.slice(5), { sev: f.severity, title: f.title, end: f.detector === 'compaction-lost' });
-  for (const r of vol.repeats.values()) if (!out.has(r.h)) out.set(r.h, { sev: 'warn', title: `the same ${r.kind} ${r.count} times in one request`, end: false });
+  // a part a compaction dropped is named where it ends; any other at the calls its finding is about, or where it repeated
+  const xOf = (n) => vol.columns.find((c) => c.n >= n)?.x0 ?? null;
+  for (const f of findings) for (const r of f.refs || []) if (r.startsWith('part:')) out.set(r.slice(5), { sev: f.severity, title: f.title, end: f.detector === 'compaction-lost', x: f.calls ? xOf(f.calls[0]) : null });
+  for (const r of vol.repeats.values()) if (!out.has(r.h)) out.set(r.h, { sev: 'warn', title: `the same ${r.kind} ${r.count} times in one request`, end: false, x: r.x });
   return out;
 }
 
