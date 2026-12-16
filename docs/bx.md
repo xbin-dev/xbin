@@ -1294,7 +1294,13 @@ and reports:
   use);
 - how long the first tree took (the app falls back to the web page after
   5 s without one), the tree's size, and which app revision each primitive
-  and feature flag needs.
+  and feature flag needs;
+- the manifest's `"mobile"` key (D348): a part xbind left out is a warning
+  (`mobile: …`), and the card entry's imports are checked like the entry's;
+- the tile's pack (D349, [native.md §Packs](/docs/native.md)): its files and
+  size, each file it skips (a warning, with why: it loads by URL, uncached)
+  and each `import()` it couldn't follow (name its targets in
+  `"mobile": {"files"}`) — from an xbind that serves packs.
 
 With no tile, `lint` checks every native tile and ends with the
 workspace's **native coverage** (which tiles have a native UI, which render

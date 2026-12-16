@@ -30,7 +30,7 @@
  * JSON strings); otherwise a preview host that called attach(post) or set
  * globalThis.xbnHost = {post}; otherwise messages queue until attach().
  * The app talks back through globalThis.xbn = {event, visibility, resolve,
- * frame, remount, widgetSize, navigate, width, agent}. createRuntime({post}) makes an independent runtime (node, tests);
+ * frame, remount, widgetSize, navigate, width, agent, open}. createRuntime({post}) makes an independent runtime (node, tests);
  * with {global: true} it becomes the one render() and globalThis.xbn use.
  *
  * FROZEN once shipped: the exports, the vocabulary and the wire format change
@@ -127,6 +127,7 @@ export const native = {
 //   xbn.navigate('#c=42')            a deep link: location.hash becomes it and hashchange fires
 //   xbn.width('compact'|'regular')   the screen changed width class (xbin.native.width)
 //   xbn.agent({type, …})             the app's chrome tells the workspace agent's view something (D233)
+//   xbn.open()                       a runtime booted for its card (boot's opts.screen): import the full entry now (D348)
 G.xbn = {
   event: (k, type, payload, n, target) => current$().xbn.event(k, type, payload, n, target),
   visibility: (s) => current$().xbn.visibility(s),
@@ -137,6 +138,7 @@ G.xbn = {
   navigate: (hash) => current$().xbn.navigate(hash),
   width: (w) => current$().xbn.width(w),
   agent: (msg) => current$().xbn.agent(msg),
+  open: () => openFull(),
 };
 
 let listening = false;
@@ -147,15 +149,35 @@ function listenForErrors() {
   G.addEventListener('unhandledrejection', (e) => current?.uncaught(e.reason, 'unhandled rejection'));
 }
 
-// boot(entry): import the tile's native module, reporting a load failure as
-// {op:"error", kind:"module"} (the app then shows the web page). `entry`
-// resolves against the document, e.g. boot('./native.js').
-export async function boot(entry) {
+// boot(entry, opts?): import the tile's native module, reporting a load
+// failure as {op:"error", kind:"module"} (the app then shows the web page).
+// `entry` resolves against the document, e.g. boot('./native.js'). opts.screen
+// is the tile's mobile card entry (its xbin.json "mobile": {"screen"}, D348),
+// which xbind's runtime document passes when the tile has one. An app that
+// opened this runtime for a card says so at document start (xbin.native.surface
+// = 'card'): the card entry is imported first, and the full entry only when the
+// app calls xbn.open() — once, into this same document, so what the two share
+// loads once. Every other runtime, every app before D348's included, imports
+// the full entry exactly as it always did.
+let openFull = () => Promise.resolve(false);
+export async function boot(entry, opts) {
   const rt = current$();
   const base = G.document?.baseURI ?? G.location?.href;
-  try {
-    await import(base ? new URL(entry, base).href : entry);
-  } catch (e) {
-    rt.moduleError(e, String(entry));
+  const load = async (spec) => {
+    try {
+      await import(base ? new URL(spec, base).href : spec);
+      return true;
+    } catch (e) {
+      rt.moduleError(e, String(spec));
+      return false;
+    }
+  };
+  const screen = typeof opts?.screen === 'string' ? opts.screen : '';
+  if (screen && injected()?.surface === 'card') {
+    let full = null;
+    openFull = () => (full ??= load(entry));
+    await load(screen);
+    return;
   }
+  await load(entry);
 }

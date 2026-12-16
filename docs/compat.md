@@ -162,7 +162,7 @@ between them only grows:
 | `/vendor/xb-native.js` | its exports and what they do: `html`, `render`, `repeat`, `nothing`, the template syntax and bindings, how keys derive from template positions, `native`, `createRuntime`, `attach`, `applyOps`, `boot`, `VOCAB` |
 | `xbin.native` | `caps`, `supports`, `meta`, `copy`, `share`, `open`, `state`, `saveState` |
 | the tree and the bridge | nodes `{k, t, p, e, c}`; the `mount` and `patch` messages and their ops; the `meta`, `call`, `state`, `error` and `diag` messages; the app's calls into the runtime (`event`, `visibility`, `resolve`, `frame`, `remount`); the injected `caps` and `state`. Receivers ignore fields and messages they do not know |
-| xbind's side | the runtime document `/c/<tile>/?native=1` (and `&preview=1`), `native: {entry}` in `/api/xbin/components`, `native: {runtime: 1}` in `/api/xbin/whoami`, the manifest's `"native"` key and the `native.js` convention |
+| xbind's side | the runtime document `/c/<tile>/?native=1` (and `&preview=1`), `native: {entry}` in `/api/xbin/components`, `native: {runtime: 1}` in `/api/xbin/whoami`, the manifest's `"native"` key and the `native.js` convention; since D348/D349 also `boot()`'s second argument `{screen}`, `xbn.open()`, the `"mobile"` key, packs (`?native=pack`, `?h=`, `/native/packs`, `X-XBin-Native-Pack`, the manifest's fields), `tile-changed` |
 
 - **New xbind, older app.** The runtime checks each render against the
   app's `caps`; a tree that needs a primitive, a prop revision or a feature
@@ -179,6 +179,53 @@ between them only grows:
   `preview-host.js`, `fixture.html`) follows the app's look for previews and
   tests; its internals and its pictures change freely (its URLs stay served,
   rule 3).
+
+## Mobile screens, packs and the changed signal (D348, D349)
+
+- **Additive.** `mode: "mobile"` on org screens, `orgMobile` and `icon` in
+  `GET /screens`, the manifest's `"mobile"` key, `native.pack` and `mobile`
+  in `/components`, `native.packs` and `native.card` in `whoami`,
+  `?native=pack`, `?h=` on tile and `/vendor/` files, `GET /native/packs`,
+  the `X-XBin-Native-Pack` header, `POST /tile-changed` and the
+  `tile-changed` event are new; nothing existing changed meaning. A
+  request without `?h=` is answered exactly as before (D299's validators).
+- **A tile with a single `native.js`, or `widget()`**, changes nothing: it
+  is a one-file pack automatically, its runtime document is byte for byte
+  what it was (a frozen golden in `internal/server`'s tests), and an app
+  that knows no card entry boots it as always. `"native"` keeps its meaning:
+  the card lives under a new key, which xbinds before D348 ignore.
+- **Old shells and mobile screens.** A shell scaffolded before D348 (the
+  baseline v0.3.79's included) never sees an org mobile screen (it reads
+  `org`, which holds web screens only). A person's mobile screens in the
+  layout pref carry `parked: true`, so such a shell lists them in no tab and
+  no tree row; its save keeps every per-screen and per-tile field, and drops
+  only top-level keys it doesn't know — so nothing of a mobile screen lives
+  there (`hack/mobile-screens.test.mjs` runs v0.3.79's code, frozen, over
+  such a layout). Two writes would let an old shell show one, and the app
+  never makes them: a layout of mobile screens alone (a web "Home" is
+  seeded first) and a `#screen:<id>` folder item for one (`#mobile:<id>`
+  instead). The current shell keeps them aside and writes them back.
+- **The current app** (before its new screens) reads `layout.screens`
+  whole and shows each screen's tiles, mode unread: a mobile screen shows
+  there as one more screen of its tiles — not broken, the screens of a phone
+  — and its edits (a new screen, a tile created on the phone) work on the
+  stored JSON with every other field kept, so it loses none. It reads `org`,
+  never `orgMobile`. A newer app with an older xbind is out of scope
+  (owner, 2026-11-21).
+- **A downgrade** to an xbind before D348: org mobile screens come back in
+  `org` (that xbind returns every org screen there) and an old shell shows
+  them as canvases of their tiles — their tiles were kept canvas-valid, so
+  they draw, read-only data loses nothing; that xbind refuses a `PUT
+  /screens/org` naming `mode: "mobile"` (400) and keeps the stored mode on
+  a PUT without one; its first write of `data/screens.json` (any org
+  screen or folder save) drops the org screens' `icon`s, a field it doesn't
+  know — the one thing a downgrade loses. Personal mobile screens and
+  their icons stay in the layout as above. `"mobile"` in a manifest is ignored, `?native=pack` answers the
+  tile's directory as any request without `?native=1` (its `index.html`, or
+  a 404), `?h=` is ignored (the file, revalidated), `/native/packs` and
+  `/tile-changed` are 404s: an app falls back to fetching files by URL and
+  `xbin.TileChanged` returns the 404 as an error (call it best-effort).
+  Nothing is written that a downgrade must undo.
 
 ## The app tunnel and device limits (D204)
 

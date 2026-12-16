@@ -620,6 +620,14 @@ load();
   `xbin.native.widgetSize` (`small`/`wide`, hear changes with
   `xbin.native.on('widgetsize', fn)`). Look at it: `bx preview --native
   <tile> --widget [--size wide]` ([native.md §Widgets](/docs/native.md)).
+- **Mobile screens** (optional): `"mobile": {"screen": "./native/card.js",
+  "card": {"span": 2, "rows": 3}, "screens": [{"route": "orders", "title":
+  "Orders"}]}` in `xbin.json` gives the app's screens a small card entry,
+  a proposed card size and inner screens (routes of your view's
+  `location.hash`). The app keeps your native files by hash (your pack: the
+  files your entries import, never bundled); a computed `import()` isn't in
+  it — list its targets in `"mobile": {"files": [...]}`. `bx lint --native`
+  reports the pack ([native.md §Mobile screens, §Packs](/docs/native.md)).
 - **Fallback**: a load error, no tree in 5 s, a throwing first render or
   anything an older app lacks shows the web page instead — keep
   `index.html` working and check both.
@@ -777,6 +785,10 @@ the browser tab's title; `info`/`ok` show on the sidebar entry only.
   pushes to that person's phone through the xbin app — only people who can
   read your tile, from your backend, rate-limited, muteable per tile. Use it for what they must act on (a
   question, an approval, a failure), never for routine events. /docs/sdk.md.
+- **Saying your data changed** so the app refreshes your cards instead of
+  polling: `xbin.TileChanged(ctx, "orders")` after a write (`POST
+  /api/xbin/tile-changed`; merged to one event a second), and answer reads
+  with `xbin.JSONETag(w, r, v)` so an unchanged one is a 304. /docs/sdk.md.
 
 ## Suggesting changes to other tiles (code PRs)
 

@@ -376,6 +376,203 @@ Check it without a phone: `bx native tree <tile> --widget [--size wide]`,
 `bx preview --native <tile> --widget [--size wide]` (a picture of the card),
 and `bx lint --native`, which renders the widget at both sizes.
 
+## Mobile screens: the card and inner screens
+
+The xbin app's screens are its own list (D348): **mobile screens**, which a
+person builds on the web (a screen display mode beside Canvas and Tiled) or
+in the app, each with an emoji. A tile on one is a card in a grid of
+columns about 96 pt wide — 4 on a phone, more on wider screens — and 44 pt
+rows. The tile says how it wants to show there with the manifest's
+`"mobile"` key; `"native"` keeps its meaning.
+
+```jsonc
+// xbin.json
+"mobile": {
+  "screen": "./native/card.js",          // the card entry (optional)
+  "card": { "span": 2, "rows": 3,         // the size it proposes: columns, rows
+            "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": "auto" } },
+  "screens": [ { "route": "orders", "title": "Orders", "icon": "list" } ],
+  "files": [ "native/", "model/fmt.js" ]  // more files for the pack (§Packs)
+}
+```
+
+- **`screen`** — a small module that draws the card. It runs in the tile's
+  one runtime: xbind's runtime document passes it to `boot()` as
+  `{screen: "./native/card.js"}`, and a runtime the app opened for a card
+  imports it **first**, alone; the full entry is imported into the same
+  document when the person opens the tile (`xbn.open()`), so the modules
+  both use load once. A card entry is cheap to start: the agent template's
+  full view is 115 files, its card can be one. Without `screen`, the card
+  is what `widget()` draws (§Widgets), or the app's default card. A runtime
+  an app opened for the whole tile, and every app before D348, imports the
+  full entry exactly as before. A path like the native entry's
+  (`.js`/`.mjs` inside the tile, safe segments), existing, not the backend's
+  entry; editing it reloads views without restarting the backend.
+- **`card`** — the size the tile proposes, and the range a person may set:
+  `span` 1–12 columns, `rows` 1–8 or `"auto"` (a full-width card whose
+  height follows its content, up to 8 rows). The person's choice is kept
+  on their screen (`tiles[].mobile` in the layout,
+  [protocol/workspace.md](/docs/protocol/workspace.md) §Mobile screens).
+  It applies to a tile with no native code too (its default card's size).
+- **`screens`** — the tile's **inner screens**: routes of its native view
+  the app can open directly, as panels over the screen (a card's action, a
+  long press, a notification). A route is the view's `location.hash`
+  without `#` — the deep links of §How it runs (`orders`, `c=42`), so a
+  view that reads its hash at start and on `hashchange` has inner screens
+  already. `title` 1–64 characters; `icon` an icon token name (§Icons);
+  at most 32, routes unique.
+- **`files`** — more files for the tile's pack, for what the entries load
+  by a computed `import()` (§Packs). A path ending in `/` lists that
+  directory's files (never `node_modules`, never hidden names; 512 entries
+  for all of them together). At most 64.
+
+A part that can't be used is left out — the rest stands — and said in
+`/api/xbin/components`' `mobile.problem` and by `bx lint --native`. The key
+is never a manifest error: the tile loads as before. `screen`, `screens`
+and `files` need a native entry (they run in its runtime); without one,
+only `card` applies.
+
+What the tile is told (`xbin.native.card`, a card's box, its state marks,
+declarative actions) is the control kit's — it lands with the app's new
+screens and is documented then; until it does, a card entry draws with
+`widget()`.
+
+## Packs
+
+The app keeps a native tile's code on the device, by **content hash**, and
+fetches only what changed — so a tile opens from what the phone already
+holds, on any network (D349). xbind computes the tile's **pack**: the files
+its runtime document loads, unchanged and unbundled (there is no build
+step), each named by the SHA-256 of its bytes.
+
+- **What is in it.** The native entry, the card entry, every file they
+  import inside the tile — static `import`, `export … from`, and `import()`
+  of a string literal or of a conditional whose branches are all literals
+  (`import(ws ? './ws.js' : './main.js')`) — followed transitively; the
+  files `mobile.files` names; and every `/vendor/` module they and the
+  document import (`/vendor/xb-native.js`, `/vendor/xbin-client.js` and
+  theirs), with bare specifiers resolved through the workspace's import map
+  as the document resolves them. An `import()` of anything else (a
+  variable, a concatenation) is not followed: the pack lists it under
+  `unfollowed` with its file and line — name its targets in `mobile.files`.
+  A file of another tile, a URL of another origin, a link out of the tile or
+  a bare specifier the map doesn't name is never in a pack.
+- **Limits.** 512 tile files, 8 MiB together, 2 MiB a file. A file past one
+  is listed under `skipped` with why and loads the way it always has, by its
+  URL — nothing breaks; it just isn't kept. `/vendor/` modules don't count.
+- **Never a walk.** A pack is computed when it is asked for — by the
+  runtime document, `?native=pack` or `/native/packs` — from the files the
+  entries reach and the `files` list only; never at boot, upgrade or save.
+  It is kept in memory per tile, deployment and code, and a save in the tile
+  (the watcher's save path, which opens nothing) makes the next request
+  compute it again.
+- **A single `native.js`** is a one-file pack. Nothing changes for it.
+
+**The routes** ([protocol/core.md](/docs/protocol/core.md),
+[protocol/workspace.md](/docs/protocol/workspace.md)):
+
+```text
+GET /c/<tile>/?native=1                → the runtime document; header X-XBin-Native-Pack: <pack>
+GET /c/<tile>/?native=pack             → the manifest (below), ETag "<pack>"; If-None-Match → 304
+GET /c/<tile>/<path>?h=<sha256>        → the file, immutable, if its bytes hash to h; else 409 {pack: "changed"}
+GET /vendor/<name>?h=<sha256>          → likewise for a /vendor/ module
+GET /api/xbin/native/packs?tiles=a,b   → {packs: {a: <pack>, b: <pack>}, errors: {…}} — a screen in one request
+```
+
+A deployment's are its own: `/c/<tile>+<name>/?native=pack` (gated as that
+deployment's documents), `<tile>+<name>` in `tiles=`. A person's partition
+shares its tile's code: one pack for every partition. Every route is gated
+exactly as the runtime document: whoever can't open the tile natively gets
+the same refusal.
+
+```jsonc
+// GET /c/apps/shop/?native=pack
+{ "v": 1, "pack": "9f2c…",                 // SHA-256 of this JSON with "pack": "" — the ETag
+  "entry": "native.js", "screen": "native/card.js",
+  "files":  { "native.js": { "h": "3b1e…", "size": 2210, "type": "text/javascript; charset=utf-8" },
+              "native/card.js": { … }, "model.js": { … }, "data/prices.json": { … } },
+  "vendor": { "/vendor/xb-native.js": { "h": "…", "size": 9100, "type": "text/javascript; charset=utf-8" }, … },
+  "size": 48211,                            // the tile files' bytes
+  "card": { "span": 2, "rows": 3 }, "screens": [ { "route": "orders", "title": "Orders" } ],
+  "skipped":    [ { "path": "data/big.json", "why": "over 2 MiB" } ],
+  "unfollowed": [ { "in": "native.js", "line": 38 } ] }
+```
+
+Hashes are lowercase hex SHA-256 throughout. The same files under the same
+names, the same entries and card give the same pack hash, whatever order
+they were found in; any change gives another.
+
+**What an app does with it** (the contract the app builds on):
+
+1. It learns the current pack: the runtime document's `X-XBin-Native-Pack`
+   on open (no extra request), or `GET /api/xbin/native/packs` for a whole
+   screen before its runtimes start.
+2. It holds manifests and files by hash (its own store, per workspace). If
+   it holds the manifest of the current pack, every module request of the
+   runtime document is answered from the device; the runtime document
+   itself is always fetched (it is small, `no-store`, and carries a fresh
+   frame token).
+3. Otherwise it fetches the manifest, then only the files it lacks, by
+   hash, a few at a time, and checks each file's SHA-256 before keeping it.
+4. A `409 {"pack": "changed"}` means the file changed since that manifest:
+   fetch the manifest again. A by-hash answer is always the bytes of that
+   hash — never other bytes under it — so nothing stale is ever kept.
+5. A module the manifest doesn't list (a computed `import()`, a skipped
+   file) loads as today, by its URL; tile files answer with a content ETag
+   (revalidate with `If-None-Match`).
+6. A `reload` event for the tile (a save) means "ask the pack hash again":
+   an unchanged hash costs nothing more.
+
+Under `--tile-assets=tokens` the document's module URLs go through the
+asset-token plane (`/c/~<token>/<tile>/<path>`), which takes `?h=` too; the
+manifest lists tile-relative paths, which the app maps from either URL.
+
+**Native-only files.** Saving the native entry, or the card entry, reloads
+native views without restarting the tile's backend (no backend reads them;
+§Live reload in [elements.md](/docs/elements.md) has the one exception).
+Every other file — the modules the entries import, `mobile.files` —
+restarts the backend as any edit always has: a backend may read those, and
+nothing proves it doesn't.
+
+## The changed signal
+
+A card that polls drains a phone; one that never refreshes is wrong. A
+tile's backend says when its data changed, and the app refreshes only then
+(D349):
+
+```go
+// after a write that changes what the tile shows
+if err := store.SaveOrder(o); err == nil {
+	_ = xbin.TileChanged(r.Context(), "orders", "order/"+o.ID)
+}
+
+// and answer reads under an ETag: an unchanged answer costs a 304
+func orders(w http.ResponseWriter, r *http.Request) {
+	xbin.JSONETag(w, r, store.Orders())
+}
+```
+
+- **`POST /api/xbin/tile-changed {keys?}`** ([protocol/tiles.md](/docs/protocol/tiles.md))
+  — the tile's own credential only: its backend, frame or terminal (a
+  system component's backend). `keys` say what changed, in the tile's own
+  words (at most 32, each up to 128 characters); none means anything may
+  have. xbind sends at most one event a second per tile and merges the
+  rest, so call it on every write.
+- **The event**: `{"type":"tile-changed","component":"apps/shop",
+  "data":{"keys":["orders"]}}` on `/ws/events`, to the people who can read
+  the tile and the tile's own frames and runtimes — never another tile's.
+  From a person's partition it carries `partition` and reaches that person
+  alone; from a non-primary deployment it names `deployment` and reaches
+  who may open it.
+- **ETags** pass through xbind's proxy both ways (`ETag`, `If-None-Match`,
+  `304`). `xbin.JSONETag` answers JSON under a strong ETag of its bytes, with
+  `Cache-Control: private, no-cache`.
+- **What an app does**: a live runtime hears the event (and refreshes as it
+  sees fit); a card the app shows from its cache is marked stale and
+  refreshed when visible, revalidating with `If-None-Match`, and the screen
+  changes only where a refreshed tree differs. A tile that never calls it
+  keeps working as now.
+
 ## The vocabulary
 
 Props are JSON values. In the tables a bare `name` is a string; `bool` and
@@ -1178,7 +1375,10 @@ bx preview --native apps/x --widget --out /tmp/x-card.png         # the widget's
 `widget-tag`, … each with the template's file, line and tag (a finding about
 the widget starts with `widget`) — plus uncaught errors, how long the first
 tree took, the tree's and the widget's sizes and which app revision each
-primitive needs. It renders the widget at both sizes.
+primitive needs. It renders the widget at both sizes. It also lints the
+card entry's imports, warns about a part of `"mobile"` xbind left out, and
+reports the pack: its files and size, what it skips (and why) and the
+`import()` calls it couldn't follow.
 
 In a browser, open `/c/<tile>/?native=1&preview=1` (add `&theme=dark`,
 `&text=large`, or `&widget=small`/`&widget=wide` for the widget's card): the
@@ -1199,6 +1399,9 @@ pixel-exact one.
   app's events for it name that target.
 - `/vendor/xb-native.js` also exports `createRuntime` (an independent runtime
   for tests), `attach` and `applyOps` (preview hosts), `boot` and `VOCAB`.
+  `boot(entry, {screen})` boots a card entry first when the app injected
+  `xbin.native.surface = 'card'` at document start, and imports the full
+  entry on `xbn.open()`; otherwise it imports the entry as `boot(entry)`.
   The reference renderer is `/vendor/xb/render.js` (`<xb-view>`); it follows
   the app's look and is for previews and tests, not for tiles to import
   ([frontend-kit.md](/docs/frontend-kit.md)).

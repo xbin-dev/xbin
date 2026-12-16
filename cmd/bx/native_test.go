@@ -285,6 +285,34 @@ func TestStaticLint(t *testing.T) {
 		t.Fatalf("bad declaration:\n%s", levels(fs))
 	}
 
+	// the mobile key (D348) and the pack (D349): a left-out part warns, the
+	// card entry's imports are linted too, the pack's size and gaps reported
+	withPack := fakeXbind{
+		"/c/apps/x/?native=1&preview=1": {200, fakeDoc},
+		"/c/apps/x/native.js":           {200, "import { html } from '/vendor/xb-native.js';"},
+		"/c/apps/x/card.js":             {200, "import './gone.js';"},
+		"/vendor/xb-native.js":          {200, "export const html = 1"},
+		"/c/apps/x/?native=pack": {200, `{"v":1,"pack":"ab","entry":"native.js","files":{"native.js":{"h":"x","size":10,"type":"text/javascript"}},"vendor":{"/vendor/xb-native.js":{"h":"y","size":5}},"size":10,` +
+			`"skipped":[{"path":"big.json","why":"over 2 MiB"}],"unfollowed":[{"in":"native.js","line":3}]}`},
+	}
+	mob := nativeComp{Path: "apps/x", Native: native("native.js")}
+	mob.Mobile = &struct {
+		Screen  string `json:"screen"`
+		Problem string `json:"problem"`
+	}{"card.js", "mobile.card: span must be 1–12"}
+	fs = staticLint(withPack.get, mob)
+	for _, w := range []struct{ level, substr string }{
+		{"warn", "mobile: mobile.card: span must be 1–12"},
+		{"error", "import gone.js does not resolve"},
+		{"info", "pack: 1 file(s)"},
+		{"warn", "not in the pack: over 2 MiB"},
+		{"info", "import() of a computed specifier"},
+	} {
+		if !has(fs, w.level, w.substr) {
+			t.Errorf("mobile tile: no %s %q in\n%s", w.level, w.substr, levels(fs))
+		}
+	}
+
 	broken := fakeXbind{
 		"/c/apps/x/?native=1&preview=1": {200, fakeDoc},
 		"/c/apps/x/native.js":           {200, "import { m } from './missing.js';\nimport 'left-pad';\nimport '/vendor/nope.js';\nimport '../other/x.js';\nimport 'https://cdn.example/x.js';\nrender(html`<row tone=\"#abcdef\"/>`);\n"},
