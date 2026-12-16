@@ -13,9 +13,11 @@
  *     own API only, `then: "refresh"` as xbn.refresh, open as a deep link
  *     (xbn.navigate, after xbn.open() for a runtime booted for its card),
  *     web in a new tab, copy to the clipboard; share has no sheet here
- *   - cards: with `&card=<span>x<rows>` the caps list the wire feature
- *     `card` and the card's box ({span, rows, cols, width, height} on a
- *     phone, or `&width=`); cardState messages are drawn on the card
+ *   - cards: with a widget (&widget=, or the editor's &card=) the caps list
+ *     the wire feature `cards` and the card's box ({span, rows, cols, width,
+ *     height} on a phone, or `&width=`: &card='s, else 2 × 3 small and
+ *     4 × 3 wide) — `bx preview`/`lint`/`native tree --widget` play the
+ *     newest app; cardState messages are drawn on the card
  *   - `&now=<ISO time | ms>` pins the clock a `time` reads; `&kept=1` draws
  *     the trees as a kept copy (view.live = false: actions run, handlers
  *     aren't asked)
@@ -39,8 +41,14 @@ export function previewKit({ q, view, widgetView = null, note = () => {}, known 
     const c = inj.caps ?? fullCaps();
     const features = new Set(c.features || []);
     features.add('store');
-    if (box && features.has(VOCAB.widget.feature)) features.add(VOCAB.card.feature);
-    inj.caps = { ...c, features: [...features], ...(box && features.has(VOCAB.card.feature) ? { card: box } : {}) };
+    // a preview plays the newest app: a widget is a kit card (its box from
+    // &card=, else the size class's: small 2 × 3, wide 4 × 3)
+    let card = null;
+    if (features.has(VOCAB.widget.feature)) {
+      features.add(VOCAB.card.feature);
+      card = box ?? cardBox(c.widgetSize === 'wide' ? '4x3' : '2x3', width);
+    }
+    inj.caps = { ...c, features: [...features], ...(card ? { card } : {}) };
   }
 
   let seed = G.xbnPreviewSeed?.store ?? null;
