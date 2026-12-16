@@ -74,6 +74,10 @@ export const base = [scrollCss, css`
                color: var(--bx-muted); }
     .stat.warn { border-color: var(--bx-warn); }
     .stat.warn .n { color: var(--bx-warn); }
+    /* a count that filters (components: switched off, D351) */
+    button.stat { display: block; height: auto; text-align: left; cursor: pointer; color: inherit; font: inherit; letter-spacing: inherit; }
+    button.stat:hover { background: var(--bx-hover); }
+    button.stat.on { border-color: var(--bx-accent); }
     /* the vault's line: sealed or unconfigured is the danger outline, plaintext a warning, healthy one quiet line */
     .vault-banner { display: flex; gap: 8px; align-items: center; border-radius: var(--bx-radius);
       padding: 8px 12px; margin-bottom: 12px; font-weight: 600; }

@@ -78,7 +78,7 @@ export class BxAdmin extends WithDrafts(LitElement) {
       { id: 'components', label: 'components' },
       { id: 'resources', label: 'resources' },
       { id: 'sandboxes', label: 'sandboxes' }, { id: 'deployments', label: 'deployments' }, { id: 'limits', label: 'limits' },
-      { id: 'partitions', label: 'partitions' },
+      { id: 'partitions', label: 'partitions' }, { id: 'deleted', label: 'deleted tiles' },
       { id: 'backup', label: 'backup' },
       { id: 'cron', label: 'cron' },
     ] },
@@ -108,7 +108,7 @@ export class BxAdmin extends WithDrafts(LitElement) {
   // [tab, sub] the page's fragment names: #tab, or #tab/sub for a tab's
   // drill-in (organisations: #orgs/<id>).
   static fromHash() {
-    const [h, ...rest] = location.hash.replace(/^#/, '').split('/');
+    const [h, ...rest] = location.hash.replace(/^#/, '').replace(/^deleted=/, 'deleted/').split('/'); // #deleted=<id>: xbind's inbox rows (D351)
     // Back-compat: honor a couple of old hash ids so bookmarks don't 404.
     const alias = { overview: 'components', runtime: 'components', interfaces: 'providers', terminals: 'settings', policies: 'settings' };
     const want = alias[h] || h;
