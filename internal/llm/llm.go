@@ -16,8 +16,11 @@
 //   - The data plane sits behind one interface, Connector (plane.go): the
 //     in-daemon streaming proxy today.
 //
-// It interprets no model output, logs no request or response body and no
-// key, and only ever calls URLs that configuration names.
+// It logs no request or response body and no key, keeps no bodies of its
+// own, and only ever calls URLs that configuration names. An agent
+// session's calls are handed, once they ended, to the sink that keeps them
+// with that session, sealed, for its person alone (capture.go, D354;
+// internal/agenttrace): beside the relay, never in its way.
 package llm
 
 import (

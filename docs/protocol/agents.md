@@ -691,6 +691,13 @@ GET    /agent/prefs               a person's own session, app or device
 PUT    /agent/prefs               the same callers. a JSON merge patch (RFC
                                    7386) of them → the preferences now;
                                    400 says what was refused
+DELETE /agent/requests            the same callers. every model request the
+                                   LLM connector kept of your agent
+                                   sessions for Diagnose context (D354;
+                                   §Model requests kept for Diagnose
+                                   context below) is deleted — running
+                                   sessions' and ended ones'; their
+                                   transcripts stay → 204
 GET    /agents/connection?session=<id>[&whatIf=<model>]
                                    the page of a person's workspace agent
                                    (the holder's own frame, on its
@@ -747,8 +754,10 @@ What a person's agent sessions start with, kept by xbind per person
  "subagents": {"on": true,            // "Let xbin Agent start other coding agents" (D345); false: off, the default
                "harness": "codex",    //   the coding agent a sub-agent starts on when none is named; absent: the
                                       //   first that can run (the catalog's order, xbin Agent last, never a hidden one)
-               "use": {"claude": "signin"}}}   // per harness: "signin" (my sign-in) | "connector" (the workspace's
+               "use": {"claude": "signin"}},  // per harness: "signin" (my sign-in) | "connector" (the workspace's
                                       //   models, the default — a write of it removes the key)
+ "keepRequests": false}               // "Keep my agent sessions' model requests for Diagnose context" (D354);
+                                      //   absent: yes
 ```
 
 **`hidden`** (D340) is *Shown to me* off in the person's coding agents
@@ -798,6 +807,13 @@ agent on with xbin's words). Absent (never set, or `null` in a `PUT`) and
 "nudge-off"}`) and says `nudge: false` in the agent's `GET /delegate/state`.
 Only the person sets it, as every key here.
 
+**`keepRequests`** (D354) is *Keep my agent sessions' model requests for
+Diagnose context* (Settings, You, Coding agents): absent (never set, or
+`null` in a `PUT`) and `true` are yes; `false` is no — an agent session
+started then keeps none of its model requests, the person's running ones
+stop keeping at once, and the settings offer to delete what was kept
+(`DELETE /agent/requests`). §Model requests kept for Diagnose context.
+
 **What a start opens with** (D250, [delegation.md](/docs/protocol/delegation.md)
 → "The person's pick"): per field, this tile's remembered choice
 (`agentSessions.tiles`), then the person's preference (`agentSessions.
@@ -829,6 +845,37 @@ choice, `connector-first` uses the connector unless one of them says
 `own`, `connector-only` ignores both — as does a tile whose orgs set a
 `models` rule, where every session is connector-only. A user id given to a new person keeps the launcher's
 conveniences and resets `agentSessions` and `subagents`.
+
+### Model requests kept for Diagnose context
+
+An agent session whose coding agent runs on the workspace's LLM connector
+keeps its model requests for its person's "Diagnose context" (D354;
+[llm.md](/docs/llm.md#what-is-kept-of-an-agent-sessions-calls) for what is
+kept, [trace.md](/docs/protocol/trace.md) for how it is read):
+
+- **Attribution.** A session's id is made before its LLM key, and the key
+  names it: every call made with the key is that session's, never
+  another's — two sessions of one coding agent on one tile stay apart, and
+  a sub-agent session holds a key, and keeps requests, of its own.
+- **Decided at the start.** A session keeps them unless the workspace's
+  switch (`PUT /llm/config {"sessions": {"keep": false}}`, `bx llm
+  sessions keep=off`) or the person's (`keepRequests`) is off, or it is an
+  xbin Agent session (its engine keeps its own calls). Its first notice
+  says which: "Its model requests are kept, sealed, for your Diagnose
+  context (yours alone; Settings, Coding agents)." or "Its model requests
+  are not kept for Diagnose context: …". A switch turned off later stops a
+  running session's keeping at once.
+- **Who reads.** The session's own person, in their own session, app or
+  device (the root token, its own sessions'). Never an admin through the
+  pass they have into other people's sessions elsewhere, never someone
+  viewing as the person, never a tile's credentials, a terminal's or an
+  agent session's token, an LLM key or the person's workspace agent. The
+  trace routes of a session (`/api/xbin/term/sessions/<id>/trace/…`) and of
+  a history entry (`/api/xbin/agent/history/<id>/trace/…`) admit by this
+  rule for what the connector kept — not by who may drive the session or
+  follow its events.
+- **Kept and deleted with the history entry** (the newest 20 per person
+  and tile; 64 MiB a session at most), and by `DELETE /agent/requests`.
 
 ### The connection view
 
