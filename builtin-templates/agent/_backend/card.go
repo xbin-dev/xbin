@@ -130,20 +130,30 @@ func cardFor(c who) (cardView, error) {
 		}
 		v.RunningTop = append(v.RunningTop, row)
 	}
-	last, err := agent.db.queryRuns(`r WHERE r.parent_id=0 AND `+where+` AND r.status IN ('idle', 'done') AND r.result<>''
+	// the newest conversation at rest whose turn ended with an answer: its last words to the person
+	// (a coding agent's turn: its own text) — a run's result is no answer (it holds a park's question, an error)
+	last, err := agent.db.queryRuns(`r WHERE r.parent_id=0 AND `+where+` AND r.status IN ('idle', 'done')
 		AND NOT EXISTS (SELECT 1 FROM runs x WHERE x.root_id=r.id AND x.parent_id<>0 AND x.status IN `+cardBusy+`)
-		ORDER BY r.activity_ms DESC, r.id DESC LIMIT 1`, args...)
+		ORDER BY r.activity_ms DESC, r.id DESC LIMIT 5`, args...)
 	if err != nil {
 		return v, err
 	}
-	if len(last) == 1 {
-		x := last[0]
+	for _, x := range last {
+		text := agent.db.lastAssistant(x.ID)
+		if x.Engine == engineHarness {
+			if t := agent.db.harnessTurnText(x.ID); t != "(no answer)" {
+				text = t
+			}
+		}
+		if text = plainText(text); text == "" {
+			continue
+		}
 		at := x.ActivityMs
 		if at == 0 {
 			at = x.Updated * 1000
 		}
-		v.Last = &cardRow{Run: x.ID, Open: "c=" + strconv.FormatInt(x.ID, 10), Title: cardTitle(x),
-			Text: clip(plainText(x.Result), cardTextMax), At: at}
+		v.Last = &cardRow{Run: x.ID, Open: "c=" + strconv.FormatInt(x.ID, 10), Title: cardTitle(x), Text: clip(text, cardTextMax), At: at}
+		break
 	}
 	return v, nil
 }

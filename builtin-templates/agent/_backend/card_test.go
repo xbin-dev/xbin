@@ -25,6 +25,14 @@ func cardRun(t *testing.T, ag *Agent, title, status string, st runStamp, ms int6
 	return id
 }
 
+// sayAnswer: the agent's answer in a run's transcript
+func sayAnswer(t *testing.T, ag *Agent, run int64, text string) {
+	t.Helper()
+	if _, err := ag.db.addMessage(&Message{RunID: run, Role: "assistant", Content: text}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func cardOf(t *testing.T, mux *http.ServeMux, c caller, etag string) (cardView, string, int) {
 	t.Helper()
 	req := httptest.NewRequest("GET", "/card", nil)
@@ -56,8 +64,11 @@ func TestCardIsTheCallersOwn(t *testing.T) {
 	bobTeam := runStamp{Owner: "bob", Visibility: visTeam, TeamRole: roleParticipant, Origin: "chat"}
 	asks := cardRun(t, ag, "Release notes", statusWaiting, alice, 5_000_000, "Which branch should I tag?", `{"kind":"question","since":4900000}`)
 	works := cardRun(t, ag, "Fix the flaky test", statusRunning, alice, 4_000_000, "", "")
-	done := cardRun(t, ag, "Summarise the incident", statusIdle, alice, 3_000_000, "**Root cause**: a full disk on db-2.\n\nThree steps follow.", "")
-	_ = cardRun(t, ag, "Older answer", statusIdle, alice, 1_000_000, "old", "")
+	done := cardRun(t, ag, "Summarise the incident", statusIdle, alice, 3_000_000, "", "")
+	sayAnswer(t, ag, done, "**Root cause**: a full disk on db-2.\n\nThree steps follow.")
+	_ = cardRun(t, ag, "Older answer", statusIdle, alice, 1_000_000, "", "")
+	// at rest with no answer of its own (a run's result is a park's words, not an answer): never the last answer
+	_ = cardRun(t, ag, "Nothing said yet", statusIdle, alice, 3_500_000, "a parked question's words", "")
 	_ = cardRun(t, ag, "Bob's private work", statusRunning, bob, 6_000_000, "", "")
 	_ = cardRun(t, ag, "Bob's team work", statusRunning, bobTeam, 6_500_000, "", "")
 	// a conversation idle at its root while a subagent works below it is at work, not an answer
@@ -98,7 +109,8 @@ func TestCardIsTheCallersOwn(t *testing.T) {
 	}
 
 	// it answers: the card changes (a new ETag), and says so
-	if err := ag.db.setStatus(asks, statusIdle, 0, "Tagged v2.", ""); err != nil {
+	sayAnswer(t, ag, asks, "Tagged v2.")
+	if err := ag.db.setStatus(asks, statusIdle, 0, "Which branch should I tag?", ""); err != nil {
 		t.Fatal(err)
 	}
 	v2, tag2, code := cardOf(t, mux, asAlice, tag)
