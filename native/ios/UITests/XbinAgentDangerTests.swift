@@ -107,7 +107,11 @@ final class XbinAgentDangerTests: XCTestCase {
             e.wsScrollTo(tick)
             let go2 = e.app.buttons.matching(identifier: "danger-go").firstMatch
             XCTAssertFalse(go2.isEnabled, "disabled until the toggle names it")
-            tick.tap()
+            // a SwiftUI toggle outside a form turns on at its switch, not its label: tap the switch (the inner one where
+            // the system exposes it, else the trailing edge of the row)
+            let knob = tick.switches.firstMatch
+            if knob.exists { knob.tap() } else { tick.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap() }
+            XCTAssertTrue(e.until(5) { (tick.value as? String) == "1" }, "the toggle is on: \(String(describing: tick.value))")
             XCTAssertTrue(e.until(10) { go2.isEnabled }, "the toggle on: ready")
             shot(e, "disable")
             let decline2 = e.app.buttons.matching(identifier: "danger-decline").firstMatch
