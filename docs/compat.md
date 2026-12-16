@@ -1015,6 +1015,48 @@ proposal. A workspace that does neither behaves as before.
   the people who switched them on for themselves — set it off again
   (`PUT /agents/policy {"subagents": "off"}`).
 
+## The notification inbox (D347)
+
+Every notification a person gets is now also a row in their inbox, which
+xbind keeps under `data/inbox/inbox.db` ([protocol/notifications.md](/docs/protocol/notifications.md)).
+What existing senders and apps see:
+
+- **A tile that notifies changes nothing.** `POST /notify` without the new
+  fields (`level`, `group`, `expires`, `needs`) is pushed exactly as before:
+  the same kinds, link, collapse, payload fields and truncation, the same
+  limits and the same answers, which only gain `id` and `level` (and
+  `limited` past the tile's row budget, which lowers the row, never the
+  push). `xbin.NotifyUserWith` sends today's bytes when the new fields are
+  empty. The agent template's notifications are rows at `normal`.
+- **A muted tile** is a tile capped quiet: its notifications are kept in
+  the person's inbox, quiet, and still never pushed (they were dropped);
+  being stored, they count against the tile's 120-an-hour call limit
+  (they cost nothing before). `GET`/`PUT /push/prefs` read and write the
+  same mutes.
+- **xbind's own pushes** — agent sessions' requests, questions and turn
+  ends, scheduled jobs, partition and account notices, the workspace
+  agent's — go out as before; each is also a row.
+- **An old app** ignores the payload's new fields (`id`, `level`, `group`,
+  `badge`) and taps open the same links. It gets no new kind of push.
+- **An old shell** has no inbox view; the routes are there for the next
+  one. The event type `notifications` is new; clients ignore what they
+  don't know.
+- **Additive wire.** New routes `/notifications…` and `/notify/resolve`,
+  the `notifications` event, `inbox/1` in `GET /devices/push` and `GET
+  /whoami` `features`, and the SDK's `NotifyUserResult`,
+  `ResolveNotification` and `UserNotification`'s new fields (an older xbind
+  ignores them; a resolve against one wraps
+  `ErrNotificationsUnsupported`).
+- **Nothing walks.** Opening the store reads no row; a person's rows are
+  read, pruned and expired when that person's inbox is touched. A store
+  that can't be opened leaves the workspace without the inbox (said in the
+  log; the routes answer 503) and every notification pushed as before.
+- **A downgrade.** An xbind before D347 never reads `data/inbox/` (left as
+  it is) and pushes as it did; the mutes are in `push.json` as it reads
+  them, because every cap change is written there too. A tile muted or
+  unmuted on the older xbind is taken over at the person's next touch after
+  the upgrade. What was notified while downgraded has no row.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

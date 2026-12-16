@@ -774,9 +774,14 @@ the browser tab's title; `info`/`ok` show on the sidebar entry only.
   health matters, re-report it on startup once you've checked your deps.
 - **Reaching a person who is away** is a different channel: `xbin.NotifyUser(ctx,
   user, title, body, link)` (Go SDK; any backend runtime: `POST /api/xbin/notify`)
-  pushes to that person's phone through the xbin app — only people who can
-  read your tile, from your backend, rate-limited, muteable per tile. Use it for what they must act on (a
-  question, an approval, a failure), never for routine events. /docs/sdk.md.
+  puts a row in that person's notification inbox (kept, shared by their
+  devices, dismissable, with history) and pushes to their phone through the
+  xbin app — only people who can read your tile, from your backend,
+  rate-limited, muteable per tile. `NotifyUserWith` sets a level (quiet: inbox
+  only; normal; important, budgeted), a group, `Needs` for one that waits for
+  their answer, and `ResolveNotification` takes it back when it no longer
+  stands. Use it for what they must act on or asked to know (a question, an
+  approval, a failure), never for routine events. /docs/sdk.md.
 
 ## Suggesting changes to other tiles (code PRs)
 

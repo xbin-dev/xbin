@@ -889,8 +889,8 @@ primary.
   completions refuse it), some edges are blocked outright, and a write to
   another scope's resource is refused.
 - **Side effects are held.** `NotifyUser` answers success but nothing is sent
-  (the developers see "would notify" in the Deployments panel); `Status` and
-  `Notify` show only in that panel.
+  or kept in anyone's inbox (the developers see "would notify" in the
+  Deployments panel); `Status` and `Notify` show only in that panel.
 - **Registrations are the deployment's own.** `Subscribe` and a cron
   registration fire for the deployment that made them, never the primary,
   unless a tile manager switched its deliveries off (the answer then says
@@ -971,45 +971,84 @@ A sender that retries puts its own key in `data` — the id of the event it
 passes on, say — and the addressee dedupes by that key too; otherwise,
 don't retry.
 
-### Notifying a person on their phone
+### Notifying a person — their inbox and their phone
 
-`xbin.NotifyUser` sends a push notification to a person's xbin app devices —
-for the moments that need them while they are away: a question, an approval,
-a failed run. It is the platform's `POST /api/xbin/notify`
-(docs/protocol/devices.md §Push notifications), so node/python backends can call
-that route directly with the same body. Notify from the **backend**: a tile's
-frontend (and a shell in the tile) may notify only the person using it.
+`xbin.NotifyUser` notifies a person for the moments that need them while
+they are away: a question, an approval, a failed run, a result they asked to
+be told about. Each notification becomes a row in the person's
+**notification inbox** — kept by xbind, shared by every device of theirs
+(read on the web is read on the phone), with 30 days of history — and a push
+to their xbin app devices. It is the platform's `POST /api/xbin/notify`
+(docs/protocol/notifications.md; the push: docs/protocol/devices.md §Push
+notifications), so node/python backends call that route with the same body.
+Notify from the **backend**: a tile's frontend (and a shell in the tile) may
+notify only the person using it.
 
 ```go
 u := xbin.Caller(r).User // the person who started it
 err := xbin.NotifyUser(ctx, u, "Approval needed", "Deploy v2.3 to prod?", "#approvals/17")
 
-// every field: kind (devices can filter on tile.<kind>) and collapseId
-// (a later notification with the same id replaces the earlier one)
-err = xbin.NotifyUserWith(ctx, xbin.UserNotification{User: u, Title: "3 failed runs",
-	Body: "nightly-backup, sync, report", Link: "#runs", Kind: "failure", CollapseID: "failed-runs"})
+// every field: kind (devices can filter on tile.<kind>), collapseId (a later
+// notification with the same id replaces the earlier one — its ref), and
+// the inbox's: level, group, expires, needs
+res, err := xbin.NotifyUserResult(ctx, xbin.UserNotification{User: u, Title: "Deploy v2.3 to prod?",
+	Body: "3 services, 1 migration", Link: "#approvals/17", Kind: "approval", CollapseID: "approval-17",
+	Level: xbin.NotificationImportant, Group: "approvals", GroupTitle: "Approvals", Needs: true})
 if errors.Is(err, xbin.ErrNotifyRateLimited) { /* back off */ }
+// res.ID: the row; res.Level: what it was stored as; res.Limited: your budget lowered it
+
+// decided in the tile: it no longer waits — off the person's inbox on every device
+err = xbin.ResolveNotification(ctx, "", "approval-17", xbin.NotificationResolved)
+// …or the person opened it in the tile: read everywhere
+err = xbin.ResolveNotification(ctx, u, "approval-17", xbin.NotificationRead)
 ```
 
 - The person must be able to **read this tile** — anyone else (and an
   unknown or disabled account) is refused with 403. The notification names
-  your tile; tapping it opens the tile at `Link` (`#fragment`, `?query` or a
-  path inside the tile — never another URL; `..` segments are refused, even
-  percent-encoded).
-- **Best-effort.** A nil error means xbind accepted it. Nothing is sent when
-  the workspace has push off, the person registered no device for it, muted
-  your tile, or has had too many notifications from tiles this hour (240
-  deliveries — one per device — in bursts of 40, across every tile — over it
-  they are dropped, not refused, so no tile learns what the others send);
-  delivery is asynchronous with retries.
-- **Rate-limited**: 120 an hour per tile (bursts of 20); over it,
+  your tile; opening it (in the web shell or from the phone) opens the tile
+  at `Link` (`#fragment`, `?query` or a path inside the tile — never another
+  URL; `..` segments are refused, even percent-encoded).
+- **Levels.** `NotificationQuiet`: in the inbox only — not counted, never
+  pushed (an FYI). `NotificationNormal`, the default: counted, pushed.
+  `NotificationImportant`: counted and shown first; acting late would cost
+  the person. Use important sparingly: its budget is small.
+- **Group** is the place inside your tile it belongs to (a conversation, a
+  project): the web groups by it and the phone threads by it. **Needs**
+  marks a notification that waits for the person's answer: it stays in their
+  inbox until you `ResolveNotification` it (or they dismiss it), read or
+  not. **Expires** is when it stops mattering: it then leaves the inbox by
+  itself. `ResolveNotification` with no user resolves it for everyone you
+  sent it to; from a frontend, for its person only.
+- **Budgets: nothing is lost.** Per person, your tile may store 30 normal
+  notifications an hour (10 at once), 6 important an hour and 20 a day, and
+  120 quiet an hour. Over a budget the notification is stored a level lower
+  (important → normal → quiet), marked limited and saying why; past the
+  quiet one an hour's notifications collapse into one "N more" row.
+  `NotifyUserResult` says what your notification was stored as, and
+  `Limited` when your budget lowered it — never what other tiles send. A
+  tile that keeps going past its important budget is held to normal for a
+  day.
+- **The person decides.** They can cap your tile at normal, quiet (a muted
+  tile: kept in the inbox, never pushed) or off (nothing kept: `res.ID` is
+  ""), and dismiss what you send.
+- **Pushes are best-effort.** Nothing is pushed when the workspace has push
+  off, the person registered no device for it, muted your tile, or has had
+  too many notifications from tiles this hour (240 deliveries — one per
+  device — in bursts of 40, across every tile — over it they are dropped,
+  not refused, so no tile learns what the others send); the inbox row is
+  kept either way.
+- **Rate-limited**: 120 calls an hour per tile (bursts of 20); over it,
   `ErrNotifyRateLimited` (429, `Retry-After`). Notify for things a person
-  must act on, not for every event — a summary with a `CollapseID` beats a
-  stream.
+  must act on or asked to know, not for every event — a summary with a
+  `CollapseID` beats a stream.
 - Plain text only, short: titles over 120 characters and bodies over 1000
   are cut. The content is sealed end to end to the device; the push relay
   never sees it.
-- `xbin.Notify(level, message)` is different: a toast in the web shell.
+- **On an older xbind** (no `inbox/1` feature) the new fields are ignored,
+  `NotifyUserResult` answers an empty `ID`, and `ResolveNotification`
+  returns an error wrapping `xbin.ErrNotificationsUnsupported`.
+- `xbin.Notify(level, message)` is different: a toast in the web shell,
+  gone in seconds, never stored.
 
 ### Is a person still one of this tile's users? — `xbin.AccessOf`
 

@@ -8,8 +8,8 @@ routes a person's web shell and app read and change them with, the
 `notifications` event, an app's sweep, the budgets and preferences, and
 `POST /notify/resolve`, by which a tile says one of its notifications was
 seen or no longer stands. How a tile sends one (`POST /notify`, the push
-plane): [devices.md](/docs/protocol/devices.md#push-notifications); the SDK:
-[sdk.md](/docs/sdk.md#notifications).
+plane): [devices.md](/docs/protocol/devices.md) §Push notifications; the
+SDK: [sdk.md](/docs/sdk.md) §Notifying a person.
 
 Every notification a person gets becomes a **row** of theirs, whether push
 is on or not and whether they have a device or not:
