@@ -226,7 +226,8 @@ export class BxHarnessPrefs extends LitElement {
     if (this._err) return html`<div class="bxs-rows"><div class="bxs-block"><div class="banner bad" role="status"><bx-icon name="error"></bx-icon><span>${this._err}</span><button @click=${() => this._load()}>Try again</button></div></div></div>`;
     if (!this._provs) return html`<div class="bxs-rows"><div class="bxs-block muted" role="status">Reading your coding agents…</div></div>`;
     const rows = personRows({ providers: this._provs, prefs: this._prefs, policy: this._pol });
-    const withVer = rows.some((r) => r.version), span = withVer ? 6 : 5;
+    // (a Version column only where one of the CLIs has one: xbin Agent's, xbind's own, alone would read "unknown" four times)
+    const withVer = rows.some((r) => r.version && !r.row.hostProgram), span = withVer ? 6 : 5;
     const top = this._msg && !this._msg.id ? this._msg : null;
     return html`<div class="bxs-rows"><div class="bxs-block" data-setting="harness-prefs">
       ${this._prefs === null ? html`<div class="banner info" role="status"><bx-icon name="info"></bx-icon><span>Your coding agents are set in your own session only: not while you view the workspace as someone else.</span></div>` : nothing}

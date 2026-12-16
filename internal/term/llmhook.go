@@ -57,6 +57,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sandbox/relay"
+	"github.com/xbin-dev/xbin/internal/xbinagent"
 	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
 
@@ -141,16 +142,22 @@ type LLMHook struct {
 	// (llmDoorPort) and reaches the connector there. nil ⇒ such a session
 	// gets no connector.
 	LLMDoor func() string
+	// XbinProgram is the program of xbin Agent, the coding agent that runs
+	// on the connector alone (D342, agentprog.go): bound beside bx into
+	// every agent session's sandbox, run by an xbin session. nil ⇒ none:
+	// xbin Agent is unavailable.
+	XbinProgram *xbinagent.Program
 
 	llmSeen llmLogins // which providers each home was last found signed in to
 }
 
 // llmOpts is a new session's share (openOpts).
 type llmOpts struct {
-	llm       *llmSession // the session's hold on the connector (llmArm); nil = none
-	llmChoice string      // an agent session's own choice of who serves it ("" | connector | own)
-	noLLM     bool        // a person whose terminals hold no tile API token (D17): no LLM key in one either
-	signin    signinPlan  // an agent session's saved sign-in, as decided (signin.go, D230)
+	llm       *llmSession    // the session's hold on the connector (llmArm); nil = none
+	llmChoice string         // an agent session's own choice of who serves it ("" | connector | own)
+	noLLM     bool           // a person whose terminals hold no tile API token (D17): no LLM key in one either
+	signin    signinPlan     // an agent session's saved sign-in, as decided (signin.go, D230)
+	program   sessionProgram // xbin Agent's program for an agent session, which runs on the connector alone (agentprog.go)
 }
 
 // llmKeyShape is an LLM key as it shows in text (internal/llm's KeyPrefix).

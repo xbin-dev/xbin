@@ -84,6 +84,7 @@ async function harnessPrefs(browser) {
     // ---- 1. the table ----
     const ids = await page.locator(`${EL} tbody[data-harness]`).evaluateAll((ts) => ts.map((t) => t.dataset.harness));
     const heads = await page.locator(`${EL} table.ht thead th`).allInnerTexts();
+    // (no Version column here: no CLI has a version unisolated, and xbin Agent's alone — xbind's — doesn't make one)
     check(JSON.stringify(ids) === JSON.stringify(['xbin', 'claude', 'codex', 'gemini', 'opencode', 'fake']) && JSON.stringify(heads.slice(0, 4)) === JSON.stringify(['Coding agent', 'Sign-in', 'Default', 'Shown to me']),
       `a row a coding agent, in the catalog's order (xbin Agent first, D342); Coding agent, Sign-in, Default, Shown to me (${ids}; ${heads})`);
     const chips = await page.locator(`${EL} [data-signin-chip]`).allInnerTexts();

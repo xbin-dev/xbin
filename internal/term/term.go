@@ -42,7 +42,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/termwire"
 	"github.com/xbin-dev/xbin/internal/util"
 	"github.com/xbin-dev/xbin/internal/vm"
-	"github.com/xbin-dev/xbin/internal/xbinagent"
 )
 
 // (The limits on open sessions are the governors': sesslimit.go, D320.)
@@ -182,10 +181,6 @@ type Manager struct {
 	// tile's orgs and the workspace (D229; the broker's, wired by boot). A
 	// running session is never asked again. nil ⇒ every harness may run.
 	AgentGate func(p auth.Principal, tile, harness string) error
-	// XbinProgram is xbin Agent's program (D342, agentprog.go): bound
-	// beside bx into every agent session's sandbox, run by an xbin
-	// session. nil ⇒ none: xbin Agent is unavailable.
-	XbinProgram *xbinagent.Program
 
 	// AgentTools answers every agent session's MCP calls (D343,
 	// agentdoor.go); nil: the door's server answers that there are none.
@@ -416,7 +411,6 @@ type openOpts struct {
 	homeAsk    bool              // the client asks which home first: no answer ⇒ NeedsHomeError, nothing started (D255)
 	origin     string            // "" or the sealed component opening it for its person (delegate.go)
 	byToken    string            // the TermRef of the session token opening it ("" = a person's own credential; sessiontoken.go)
-	program    sessionProgram    // an agent session's xbin Agent program (agentprog.go)
 	llmOpts                      // its hold on the LLM connector, when it gets one (llmhook.go)
 }
 
@@ -622,8 +616,7 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 		binds = scopedBindsViewHome(m.Root, o.onTile(rel), rel, home, viewDir, o.readable, m.ExtraBinds)
 	}
 	if o.kind == KindAgent { // the daemon's own bx, read-only, is the entry (agent.go)
-		binds = append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true}) // bind-ok: the daemon's own bx, located at boot beside xbind
-		binds = append(binds, o.program.binds()...)                                      // xbin Agent's program beside it (agentprog.go)
+		binds = append(append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true}), o.program.binds()...) // bind-ok: the daemon's own bx, located at boot beside xbind; xbin Agent's program beside it (agentprog.go)
 	}
 	var hm harness.Mount // the coding agents' store, once the base is known (harness.go): held while it runs
 	dropView := func() {

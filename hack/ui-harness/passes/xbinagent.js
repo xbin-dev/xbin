@@ -83,8 +83,6 @@ async function xbinAgent(browser) {
     const id = await fr(page, TILE, (f) => f.agent().sessionId);
     const row = ((await get(`/term/sessions?cwd=${enc(TILE)}`)) || []).find((s) => s.id === id) || {};
     check(/printenv: tile/.test(said) && row.provider === 'xbin', `it takes a prompt: runs in tile mode (${said.slice(0, 80)}; ${row.provider} ${row.mode})`);
-    const tabs = await page.locator(`${FRAME} .tab, ${FRAME} [role=tab]`).allInnerTexts().catch(() => []);
-    check(tabs.some((x) => /xbin Agent/.test(x)), `its tab is called xbin Agent (${tabs.map((x) => x.replace(/\s+/g, ' ').trim()).join(' | ')})`);
     await settle(page);
     await shotEl(page, `${FRAME} .pop`, `xbin-agent-tab-${THEME}`);
 
@@ -98,6 +96,14 @@ async function xbinAgent(browser) {
     await fr(page, TILE, (f, t, hid) => f.resumeHistory(hid), id);
     const again = await until(async () => { const s = ((await get(`/term/sessions?cwd=${enc(TILE)}`)) || []).find((x) => x.provider === 'xbin' && x.id !== id); return s || null; }, 'resumed').catch(() => null);
     check(!!again, `it resumes (${again && again.id})`);
+    await endSessions();
+    // a tab nobody named (the agent titles a session after its first turn) is called by its coding agent's name
+    await fr(page, TILE, (f) => f.startKind('agent', 'xbin'));
+    await until(async () => (await fr(page, TILE, (f) => f.agent()?.sessionId)), 'the card\'s session').catch(() => {});
+    const tabs = (await page.locator(`${FRAME} [role=tab]`).allInnerTexts().catch(() => [])).map((x) => x.replace(/\s+/g, ' ').trim());
+    check(tabs.some((x) => /^xbin Agent/.test(x)), `its tab is called xbin Agent, with the agent mark (${tabs.join(' | ')})`);
+    await settle(page);
+    await shotEl(page, `${FRAME} .pop`, `xbin-agent-new-tab-${THEME}`);
     await endSessions();
 
     // ---- 4. settings ----
