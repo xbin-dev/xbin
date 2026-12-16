@@ -144,8 +144,10 @@ final class XbinAgentJobsTests: XCTestCase {
         XCTAssertTrue(e.until(20) { row.label.contains(words) }, "the row's last outcome is the server's (\(words)): \(row.label)")
         row.tap()
         let runRow = e.app.otherElements.matching(identifier: "job-run:\(runID)").firstMatch
-        XCTAssertTrue(runRow.waitForExistence(timeout: 15), "the run in the job's last runs")
+        // (the last runs are the sheet's last section: a lazy form makes the row once scrolled to)
+        XCTAssertTrue(button(e, "job-done").waitForExistence(timeout: 15), "the job's view")
         reveal(e, runRow)
+        XCTAssertTrue(runRow.exists, "the run in the job's last runs")
         XCTAssertTrue(runRow.buttons.matching(identifier: "job-outcome").firstMatch.exists || runRow.staticTexts[words].exists || runRow.label.contains(words),
                       "its outcome: \(runRow.label)")
         e.shot("jobs-02-job-view")

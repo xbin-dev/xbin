@@ -48,12 +48,23 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
 
     @MainActor private func shot(_ e: E2E, _ n: String) { e.shot("tap-\(n)") }
 
-    /// Scrolls the page in front until `element` can be tapped.
+    /// Scrolls the page in front until `element` can be tapped — and is
+    /// below a sheet's bar, which takes a touch XCUITest calls hittable
+    /// (native/AGENTS.md: "A control is tapped only once it is wholly below a
+    /// sheet's bar"): one near the top is dragged a little down.
     @MainActor private func reveal(_ e: E2E, _ element: XCUIElement, up: Bool = true, file: StaticString = #filePath, line: UInt = #line) {
         var tries = 0
         while !(element.exists && e.hittableInWindow(element)), tries < 14 {
             if up { e.app.swipeUp(velocity: .slow) } else { e.app.swipeDown(velocity: .slow) }
             tries += 1
+        }
+        let h = e.app.windows.firstMatch.frame.height
+        var nudges = 0
+        while element.exists, element.frame.minY < 170 || element.frame.maxY > h - 120, nudges < 4 {
+            let down = element.frame.minY < 170
+            let from = e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.45 : 0.6))
+            from.press(forDuration: 0.05, thenDragTo: e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.65 : 0.4)))
+            nudges += 1
         }
         e.settled(element)
         XCTAssertTrue(element.exists && e.hittableInWindow(element), "\(element) in reach", file: file, line: line)
