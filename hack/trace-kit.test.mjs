@@ -700,3 +700,54 @@ test('a sub-agent\'s wait for its person is drawn on its session\'s row', () => 
   assert.equal(M.sessions[0].waits.length, 1);
   assert.ok(!M.events.some((e) => e.s.seq === 99999), 'not in the events lane: on the session\'s row');
 });
+
+// ---- the hosts' trunk: a connector's capture and its event log; inferred compactions; refusals ----
+
+test('a connector capture\'s steps and its event log\'s, beside each other', async () => {
+  const conn = SynthSource({ seed: 7, calls: 300, flavor: 'connector' });
+  const capSteps = conn.sync.steps({ limit: 2000 }).items.filter((s) => ['msg', 'tool', 'error', 'spawn'].includes(s.kind));
+  const capture = { ...conn, steps: async (req = {}) => { const from = req.from ?? 1; const items = capSteps.slice(from - 1, from - 1 + (req.limit ?? 1000)); return { from, next: from - 1 + items.length < capSteps.length ? from + items.length : null, total: capSteps.length, items }; } };
+  const acp = synth({ seed: 7, calls: 300, flavor: 'acp' });
+  const src = composeSource({ trace: capture, log: async () => 'the log', fromLog: () => acp.sync });
+  const h = await src.head();
+  assert.equal(h.source, 'connector');
+  assert.ok(src.merged, 'auto: a connector\'s capture takes the log beside it');
+  const d = new Dbg({ source: src, host: { close() {} } });
+  await d.load();
+  const st = d.steps;
+  assert.ok(st.of('approval').length > 0 && st.of('turnEnd').length > 0, 'the log\'s approvals and turn ends');
+  assert.ok(st.of('approval').every((s) => s.seq > 1000000), 'numbered apart from the capture\'s');
+  const ap = st.of('approval')[0];
+  assert.equal(st.tools.get(ap.tool)?.approval, ap.seq, 'the capture\'s tool call takes the log\'s approval');
+  const ids = st.of('tool').map((s) => s.id);
+  assert.equal(new Set(ids).size, ids.length, 'a tool call once: the capture\'s, matched by its id');
+  assert.equal(st.of('msg').filter((s) => s.seq > 1000000).length, 0, 'the messages are the capture\'s');
+  assert.ok(st.list.length === d.head.totals.steps || st.list.length > capSteps.length, 'more than the capture alone');
+  d.destroy();
+});
+
+test('a connector capture\'s compactions are read from its requests, drawn inferred', async () => {
+  const { inferCompaction } = await import('../web/trace/model/infer.js');
+  const conn = SynthSource({ seed: 7, calls: 400, flavor: 'connector' });
+  const noCmp = { ...conn, steps: async (req) => { const p = conn.sync.steps(req); return { ...p, items: p.items.filter((s) => s.kind !== 'compaction') }; } };
+  const truth = conn.sync.steps({ limit: 2000 }).items.filter((s) => s.kind === 'compaction');
+  assert.ok(truth.length > 0, 'synth compacts');
+  const d = new Dbg({ source: noCmp, host: { close() {} }, extras: { builtins: [], run: null, infer: inferCompaction } });
+  await d.load();
+  for (let i = 0; i < 300 && !d.inferred; i++) await new Promise((r) => setTimeout(r, 10));
+  const got = d.steps.compactions;
+  assert.ok(got.length > 0 && got.every((c) => c.reason === 'inferred' && c.truth === 'inferred' && c.seq > 2000000), `inferred: ${got.length}`);
+  const at = new Set(truth.map((c) => c.after));
+  assert.ok(got.some((c) => at.has(c.after)), 'where the capture shrank');
+  const M = buildModel({ calls: d.calls, steps: d.steps, head: d.head }, { mode: 'calls' });
+  assert.equal(M.x.folds.length, got.length, 'each a fold');
+  d.destroy();
+});
+
+test('a sealed vault is a refusal of its own', async () => {
+  const src = HttpSource('/t', async () => ({ ok: false, status: 503, json: async () => { throw new Error('no body'); } }));
+  await assert.rejects(src.head(), (e) => e.code === 'unavailable' && e.status === 503);
+  const d = new Dbg({ source: { head: async () => { const e = new Error('sealed'); e.status = 503; e.body = null; throw e; } }, host: { close() {} } });
+  await d.load();
+  assert.equal(d.error.code, 'unavailable', 'a transport\'s 503 with no TraceError');
+});

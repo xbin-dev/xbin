@@ -19,6 +19,14 @@
  *   citeCheck()       → Promise<{verifyCites, partReader} | null>: an
  *                     analysis's citations checked again on display
  *                     (/vendor/trace/model/cite.js, D356).
+ *   compactionInference() → Promise<inferCompaction | null>: a connector's
+ *                     capture holds no compaction of the harness's own — the
+ *                     kit reads them from successive requests where the
+ *                     prompt shrank (/vendor/trace/model/infer.js) and draws
+ *                     them as folds marked inferred.
+ *   views3d()         → Promise<ViewDef[]>: the 3D views
+ *                     (/vendor/trace/views3d/index.js VIEWS3D) — [] on an
+ *                     xbind that has none (the import fails: tolerated).
  */
 
 /** @type {import('./kit.js').TraceExt[]} */
@@ -28,6 +36,20 @@ export const EXTENSIONS = [];
 export async function detectors() {
   const m = await import('./detect/index.js');
   return { defs: m.DETECTORS, run: m.runDetectors };
+}
+
+/** @returns {Promise<function | null>} model/infer.js's inferCompaction */
+export async function compactionInference() {
+  const m = await import('./model/infer.js');
+  return m.inferCompaction;
+}
+
+/** @returns {Promise<object[]>} the 3D views' ViewDefs, or none */
+export async function views3d() {
+  try {
+    const m = await import('./views3d/index.js');
+    return Array.isArray(m.VIEWS3D) ? m.VIEWS3D : [];
+  } catch { return []; }
 }
 
 /** @returns {Promise<{verifyCites: function, partReader: function} | null>} */

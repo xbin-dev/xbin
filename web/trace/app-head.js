@@ -16,7 +16,8 @@ const SOURCE_WORDS = { engine: 'our engine, captured', connector: 'through the L
 export function topBar(app) {
   const d = app.dbg, h = d.head;
   const t = h.totals;
-  const tr = truthOf(h.source === 'acp' && h.truth === 'unknown' ? 'acp' : h.truth, h.notes); // the event log alone: what xbind saw over ACP
+  // the event log alone (the source's word, or the host's: DbgCtx.truth): what xbind saw over ACP
+  const tr = truthOf(h.truth === 'unknown' && (h.source === 'acp' || app.host?.truth === 'acp') ? 'acp' : h.truth, h.notes);
   const cachedShare = t.cached !== null && t.in > 0 ? t.cached / t.in : -1;
   const wall = (h.t1 ?? (h.t0 + (d.calls.count ? d.calls.num('at', d.calls.count) + d.calls.num('ms', d.calls.count) : 0))) - h.t0;
   let timer = 0;
@@ -119,6 +120,7 @@ const ERRORS = {
   unreachable: ['The trajectory could not be reached', 'Check the connection, then try again.'],
   too_large: ['The answer was too large', 'The source refused to send it in one answer.'],
   bad_request: ['The source refused the request', 'This kit and the source disagree on the protocol: update xbind or the agent\'s template.'],
+  unavailable: ['The workspace\'s vault is sealed', 'This trajectory\'s requests are kept sealed in the vault: ask again once the vault is unsealed.'],
 };
 
 export function errorView(app, err) {

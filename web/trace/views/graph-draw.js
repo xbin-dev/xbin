@@ -258,6 +258,8 @@ function drawFolds(G, l, Y, base) {
     const hb = bn ? Math.max(0, M.calls.num('in', bn)) : 0, ha = an ? Math.max(0, M.calls.num('in', an)) : 0;
     const edge = c.tight ? C.danger : C.warn;
     const sel = G.selCmp === c.id;
+    const inferred = c.reason === 'inferred'; // read from two requests, not seen: dashed
+    if (inferred) ctx.setLineDash([4, 3]);
     if (xb - xa >= 6 && M.x.mode === 'calls') {
       // every group's band flows from the stack before to the stack after
       ctx.globalAlpha = 0.5;
@@ -279,7 +281,7 @@ function drawFolds(G, l, Y, base) {
         ctx.fillStyle = edge;
         ctx.font = G.F.meta;
         ctx.textBaseline = 'bottom';
-        const t = fit(ctx, c.savedTokens ? `−${tok(hb - ha)}` : c.id, xb - xa + 30);
+        const t = fit(ctx, `${inferred ? 'inferred ' : ''}−${tok(Math.max(0, hb - ha))}`, xb - xa + 40);
         ctx.fillText(t, xa, Math.min(Y(hb), Y(ha)) - 3);
       }
     } else {
@@ -294,6 +296,7 @@ function drawFolds(G, l, Y, base) {
       const y = Y(Math.max(hb, ha)) - 3;
       ctx.beginPath(); ctx.moveTo(x - 5, y - 7); ctx.lineTo(x + 5, y - 7); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
     }
+    ctx.setLineDash([]);
     G.hits.push({ x0: Math.min(xa, (xa + xb) / 2 - 5), y0: l.y, x1: Math.max(xb, (xa + xb) / 2 + 5), y1: base, ref: `cmp:${c.id}`, kind: 'cmp', item: c, prio: 1 });
   }
 }

@@ -33,7 +33,7 @@ export class TraceFail extends Error {
   get code() { return this.body.code; }
 }
 
-const CODE_OF = { 400: 'bad_request', 403: 'forbidden', 404: 'not_found', 410: 'gone', 413: 'too_large', 501: 'unsupported' };
+const CODE_OF = { 400: 'bad_request', 403: 'forbidden', 404: 'not_found', 410: 'gone', 413: 'too_large', 501: 'unsupported', 503: 'unavailable' };
 
 /** A read's request object as a query string (docs/protocol/trace.md: arrays comma-separated, `hashes` as `h`). */
 export function queryOf(req = {}, skip = []) {

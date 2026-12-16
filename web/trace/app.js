@@ -85,6 +85,15 @@ export class BxTrace extends LitElement {
       exts.push(ext);
     }
     this._defs = this._viewDefs(exts);
+    // the 3D views, where this xbind has them (a module that is not there leaves the debugger as it is)
+    DEFAULTS.views3d().then((views) => {
+      if (!views?.length || !this.dbg) return;
+      const ext = { id: 'xbin.3d', views };
+      const p = problemsOf(ext);
+      if (p.length) { this._banners.push({ id: ext.id, problems: p }); this._tick++; return; }
+      this._defs = this._viewDefs([...exts, ext]);
+      this._tick++;
+    }, () => {});
     this.dbg = new Dbg({
       source: opts.source, host: opts.host,
       kinds: exts.flatMap((e) => e.kinds || []), provenance: exts.flatMap((e) => e.provenance || []), menus: exts.flatMap((e) => e.menus || []),
@@ -93,7 +102,13 @@ export class BxTrace extends LitElement {
     });
     this.dbg.t.open = this._openedAt;
     const st = typeof opts.state === 'string' ? decodeState(opts.state) : opts.state || {};
-    this._want = { view: st.view || opts.view || null, ref: refOfState(st) || opts.at || null, range: st.part && st.range ? { h: st.part, start: st.range[0], end: st.range[1] } : null };
+    const at = refOfState(st) || (typeof opts.at === 'string' && opts.at ? opts.at : null);
+    let range = st.part && st.range ? { h: st.part, start: st.range[0], end: st.range[1] } : null;
+    if (!range && Array.isArray(opts.range) && opts.range.length === 2 && /^part:[0-9a-f]{64}$/.test(at || '')) range = { h: at.slice(5), start: opts.range[0], end: opts.range[1] };
+    let view = st.view || opts.view || null;
+    const why = view === 'why'; // "Why?": the Analyses view, asking about the ref
+    if (why) view = 'analyses';
+    this._want = { view, ref: at, range, why, given: !!at };
     const d = this.dbg;
     const paint = () => { this._tick++; };
     for (const e of ['phase', 'head', 'findings', 'analyses', 'search']) d.on(e, paint);
@@ -112,11 +127,12 @@ export class BxTrace extends LitElement {
 
   /** The defaults' detectors and citation check (defaults.js), each loaded on its own: one that fails leaves the other. */
   async _extras() {
-    const [det, cite] = await Promise.all([
+    const [det, cite, infer] = await Promise.all([
       DEFAULTS.detectors().catch((e) => { console.warn('bx-trace: the built-in detectors did not load', e); return null; }),
       DEFAULTS.citeCheck().catch((e) => { console.warn('bx-trace: the citation check did not load', e); return null; }),
+      DEFAULTS.compactionInference().catch((e) => { console.warn('bx-trace: the compaction inference did not load', e); return null; }),
     ]);
-    return { builtins: det?.defs || [], run: det?.run || null, cite };
+    return { builtins: det?.defs || [], run: det?.run || null, cite, infer };
   }
 
   _viewDefs(exts) {
@@ -149,14 +165,42 @@ export class BxTrace extends LitElement {
   _onReady() {
     if (this._readyDone) return; // 'phase' says ready again as the rest arrives: the first time only
     this._readyDone = true;
-    const w = this._want;
+    const w = this._want || {};
     this._want = null;
-    if (w?.view) this.show(w.view);
-    const ref = w?.ref || (this.dbg.calls.count ? `call:${this.dbg.calls.count}` : null);
-    if (ref) this.dbg.select(ref, w?.range || null);
+    const d = this.dbg;
+    if (w.view) this.show(w.view);
+    // a ref the host gave is selected once what it names is read (a tool call, a message: the timeline); one that names
+    // nothing here (message ids differ between sources) opens the debugger with nothing selected, and no error
+    const apply = () => {
+      if (d._dead) return;
+      const ok = w.ref && this._known(w.ref);
+      const ref = ok ? w.ref : w.given ? null : d.calls.count ? `call:${d.calls.count}` : null;
+      if (ref) d.select(ref, w.range || null);
+      if (w.why) this.why(ok ? targetOf(ref, d, w.range) : {});
+      this._tick++;
+    };
+    if (w.ref && /^(tool|msg|step|cmp|finding|session):/.test(w.ref) && !d.t.all) d.loaded.then(apply); else apply();
     this._tick++;
     // the keys work at once: the graph takes the focus when it is there, else the frame
     this.updateComplete.then(() => setTimeout(() => this.renderRoot.querySelector('.app')?.focus({ preventScroll: true }), 50));
+  }
+
+  /** Whether a ref names something in this trajectory (a part is taken on trust: it is read when shown). */
+  _known(ref) {
+    const d = this.dbg, [k, id] = refParts(ref);
+    switch (k) {
+      case 'call': { const n = Number(id); return Number.isSafeInteger(n) && n >= 1 && n <= d.calls.count; }
+      case 'tool': return d.steps.tools.has(id);
+      case 'msg': return d.steps.msgs.has(id);
+      case 'step': return d.steps.bySeq.has(Number(id));
+      case 'cmp': return d.steps.compactions.some((c) => c.id === id);
+      case 'run': return !!d.head?.runs?.some((r) => r.id === id);
+      case 'session': return !!d.head?.sessions?.some((s) => s.id === id);
+      case 'part': return /^[0-9a-f]{64}$/.test(id);
+      case 'finding': return d.findings.some((f) => f.id === id);
+      case 'analysis': return d.analyses.some((a) => a.id === id);
+      default: return false;
+    }
   }
 
   /** Focus a view (its own choice of element), else the frame: the keys never fall out of the debugger. */
@@ -448,5 +492,16 @@ export class BxTrace extends LitElement {
 }
 
 const safe = (f) => { try { return f(); } catch { return false; } };
+
+/** What "Why?" asks about for a ref: an analysis's Target. */
+function targetOf(ref, d, range) {
+  const [k, id] = refParts(ref);
+  const n = d.callOf(ref) || undefined;
+  if (k === 'call') return { call: Number(id) };
+  if (k === 'tool') return { tool: id, call: n };
+  if (k === 'msg') return { msg: id, call: n };
+  if (k === 'part') return range ? { part: id, start: range.start, end: range.end, call: n } : { part: id, call: n };
+  return n ? { call: n } : {};
+}
 
 if (!customElements.get('bx-trace')) customElements.define('bx-trace', BxTrace);

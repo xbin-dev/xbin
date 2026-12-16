@@ -61,6 +61,8 @@ export class Dbg {
     this.search = { q: '', hits: [], mask: null, busy: false, total: 0, error: '' };
     this._subs = new Map();
     this._dead = false;
+    /** Resolves once the head, the call index and the timeline are read (or the read failed). */
+    this.loaded = new Promise((r) => { this._loaded = r; });
     this._unwatch = null;
   }
 
@@ -77,8 +79,10 @@ export class Dbg {
 
   _fail(e, what) {
     this.phase = 'error';
-    this.error = { code: e?.body?.code || e?.code || 'unreachable', text: e?.body?.error || e?.message || String(e), what, status: e?.status || 0 };
+    const status = e?.status || 0;
+    this.error = { code: e?.body?.code || e?.code || CODE_OF[status] || 'unreachable', text: e?.body?.error || e?.message || String(e), what, status };
     this.emit('phase', this.phase);
+    this._loaded?.();
   }
 
   async load() {
@@ -98,6 +102,8 @@ export class Dbg {
     this.t.all = now();
     this.note = '';
     this.emit('phase', this.phase);
+    this._loaded();
+    this._inferCompactions();
     this._loadFindings();
     this._loadAnalyses();
     if (typeof this.src.watch === 'function' && this.head.caps?.watch) {
@@ -217,6 +223,36 @@ export class Dbg {
     if (ov) want.push(ov.id);
     for (const a of this.analyses) if (a.kind === 'why' && a.status === 'done' && want.length < 12) want.push(a.id);
     await Promise.all(want.map((id) => this.readAnalysis(id)));
+  }
+
+  /**
+   * A connector's capture holds no compaction of the harness's own: read
+   * them from successive requests of a run (model/infer.js) where the prompt
+   * shrank, and add each as a step of reason and truth `inferred` (the graph
+   * draws it as a fold, dashed). At most 200 places are looked at.
+   */
+  async _inferCompactions() {
+    if (this.head?.source !== 'connector' || this.steps.compactions.length || !this.calls.count) return;
+    const infer = (await this.extras)?.infer;
+    if (typeof infer !== 'function' || this._dead) return;
+    const c = this.calls, cand = [];
+    for (let n = 2; n <= c.count && cand.length < 200; n++) {
+      const p = c.stepInRun(n, -1);
+      if (!p) continue;
+      const a = c.num('in', p), b = c.num('in', n);
+      if ((a > 0 && b >= 0 && b < a * 0.85) || c.flag(n, 'compacted')) cand.push([p, n]);
+    }
+    const out = [];
+    for (const [p, n] of cand) {
+      if (this._dead) return;
+      try {
+        const [A, B] = await Promise.all([this.src.whole(p), this.src.whole(n)]);
+        const msgOf = (h) => { const m = this.parts.meta(h); return m?.source?.kind === 'msg' ? m.source.id : ''; };
+        const r = infer({ ...A, recipe: A.request.recipe }, { ...B, recipe: B.request.recipe }, { seq: INFERRED + n, id: `inferred-${n}`, msgOf });
+        if (r?.compacted && r.step) out.push({ ...r.step, seq: INFERRED + n, run: r.step.run || B.run, at: r.step.at || B.at, before: r.step.before || p, after: r.step.after || n, reason: 'inferred', truth: 'inferred' });
+      } catch { /* a call that cannot be read: no fold drawn there */ }
+    }
+    if (out.length && !this._dead) { this.inferred = out.length; this.steps.add({ items: out }); this.emit('steps', this.steps); }
   }
 
   /** Read one analysis whole (kept), and index its citations by part. */
@@ -376,6 +412,12 @@ export class Dbg {
     return null;
   }
 }
+
+/** A refusal's code from its HTTP status, for a transport that answered no TraceError. */
+const CODE_OF = { 400: 'bad_request', 403: 'forbidden', 404: 'not_found', 410: 'gone', 413: 'too_large', 501: 'unsupported', 503: 'unavailable' };
+
+/** Where the kit numbers the steps it adds: compactions inferred from a capture's requests (2,000,000 + the call after). */
+const INFERRED = 2000000;
 
 const SEV = { bad: 0, warn: 1, info: 2 };
 function sortFindings(l) {
