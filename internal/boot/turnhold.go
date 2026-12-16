@@ -241,31 +241,46 @@ type tileHold struct {
 	LiveReload string `json:"liveReload"`
 }
 
-// buildRequest resolves a /tile-build request's tile (?tile=, default the
-// caller's own) and judges it (MayBuildNow): the tile, its component, the
-// deployment live reload follows ("" while paused), or the refusal written.
-func (st *State) buildRequest(w http.ResponseWriter, r *http.Request, change bool) (*registry.Component, string, bool) {
-	p := auth.PrincipalOf(r)
+// writeBuildRefusal answers resolveBuild's refusal (a sealed component's
+// names the sealed page).
+func (st *State) writeBuildRefusal(w http.ResponseWriter, r *http.Request, err error) {
+	var e *dpe
+	if !errors.As(err, &e) {
+		server.WriteError(w, http.StatusInternalServerError, err.Error(), buildDocs)
+		return
+	}
 	tile := strings.Trim(r.URL.Query().Get("tile"), "/")
+	if tile == "" {
+		tile = auth.PrincipalOf(r).Component
+	}
+	if e.Status == http.StatusBadRequest && util.SealedPath(tile) {
+		server.WriteError(w, e.Status, e.Msg, server.SealedDocs)
+		return
+	}
+	writeDeployError(w, e)
+}
+
+// resolveBuild resolves the tile a build now or a hold read names (default:
+// p's own tile) and judges p (MayBuildNow): the tile's component and the
+// deployment live reload follows ("" while paused), or the refusal (400 a
+// sealed component or tile+name, 404 unknown, 403 who may).
+func (st *State) resolveBuild(p auth.Principal, tile string, change bool) (*registry.Component, string, *dpe) {
+	tile = strings.Trim(tile, "/")
 	if tile == "" {
 		tile = p.Component
 	}
 	if tile == "" {
-		server.WriteError(w, http.StatusBadRequest, "name the tile: ?tile=<path> (a tile's own terminal and agent sessions may leave it out)", buildDocs)
-		return nil, "", false
+		return nil, "", &dpe{Status: http.StatusBadRequest, Msg: "name the tile: ?tile=<path> (a tile's own terminal and agent sessions may leave it out)"}
 	}
 	if util.QueryTileQualified(tile, func(c string) bool { _, ok := st.Reg.Component(c); return ok }) {
-		writeDeployError(w, &dpe{Status: http.StatusBadRequest, Msg: util.QueryRefMsg})
-		return nil, "", false
+		return nil, "", &dpe{Status: http.StatusBadRequest, Msg: util.QueryRefMsg}
 	}
 	if util.SealedPath(tile) {
-		server.WriteError(w, http.StatusBadRequest, util.SealedRefusal(tile, "it always runs the xbin release's code: nothing of it builds"), server.SealedDocs)
-		return nil, "", false
+		return nil, "", &dpe{Status: http.StatusBadRequest, Kind: deployments.KindPolicy, Msg: util.SealedRefusal(tile, "it always runs the xbin release's code: nothing of it builds")}
 	}
 	c, ok := st.Reg.Component(tile)
 	if !ok || c.IsTemplate() {
-		server.WriteError(w, http.StatusNotFound, "no such tile: "+tile, buildDocs)
-		return nil, "", false
+		return nil, "", &dpe{Status: http.StatusNotFound, Msg: "no such tile: " + tile}
 	}
 	dep, attached := util.MainDeployment, true
 	if st.Deployments != nil {
@@ -279,13 +294,40 @@ func (st *State) buildRequest(w http.ResponseWriter, r *http.Request, change boo
 		}
 	}
 	if err := st.mayBuildNow(p, tile, judged, change); err != nil {
-		writeDeployErr(w, err)
-		return nil, "", false
+		var e *dpe
+		if errors.As(err, &e) {
+			return nil, "", e
+		}
+		return nil, "", &dpe{Status: http.StatusForbidden, Kind: deployments.KindAuthority, Msg: err.Error()}
 	}
 	if !attached {
 		dep = ""
 	}
-	return c, dep, true
+	return c, dep, nil
+}
+
+// tileBuildAs is build now as p asks it — what POST /tile-build does, for
+// a caller that is no HTTP request (the door's tile_build, D343): judged
+// as reload now is (MayBuildNow), then the tracker's BuildNow. A refusal,
+// a paused live reload or a branch-assigned target is a *deployments.Error
+// (its Status the route's); a build that ran answers its result, ok or not.
+func (st *State) tileBuildAs(ctx context.Context, p auth.Principal, tile string) (runner.BuildResult, error) {
+	c, _, e := st.resolveBuild(p, tile, true)
+	if e != nil {
+		return runner.BuildResult{}, e
+	}
+	return st.turnHold.BuildNow(ctx, c.Path)
+}
+
+// tileHoldAs is the tile's hold as p may read it — GET /tile-build's
+// answer, for the door's tile_status (D343): held, the changed files, the
+// sessions working, the deployment saves drive.
+func (st *State) tileHoldAs(p auth.Principal, tile string) (tileHold, error) {
+	c, dep, e := st.resolveBuild(p, tile, false)
+	if e != nil {
+		return tileHold{}, e
+	}
+	return tileHold{Tile: c.Path, Status: st.turnHold.StatusOf(c.Path), LiveReload: dep}, nil
 }
 
 // mayBuildNow is the plane's MayBuildNow; without a plane, terminal level
@@ -303,32 +345,24 @@ func (st *State) mayBuildNow(p auth.Principal, tile, dep string, change bool) er
 // GET /tile-build?tile=: the tile's hold — for the tile window's chip and
 // tools; who may build it now may read it.
 func (st *State) apiTileHold(w http.ResponseWriter, r *http.Request) {
-	c, dep, ok := st.buildRequest(w, r, false)
-	if !ok {
+	h, err := st.tileHoldAs(auth.PrincipalOf(r), r.URL.Query().Get("tile"))
+	if err != nil {
+		st.writeBuildRefusal(w, r, err)
 		return
 	}
-	server.WriteJSON(w, http.StatusOK, tileHold{Tile: c.Path, Status: st.turnHold.StatusOf(c.Path), LiveReload: dep})
+	server.WriteJSON(w, http.StatusOK, h)
 }
 
 // POST /tile-build?tile=: build and reload the tile now, wait, answer the
 // result (200 whether the build succeeded or not: ok says it).
 func (st *State) apiTileBuild(w http.ResponseWriter, r *http.Request) {
-	c, _, ok := st.buildRequest(w, r, true)
-	if !ok {
-		return
+	res, err := st.tileBuildAs(r.Context(), auth.PrincipalOf(r), r.URL.Query().Get("tile"))
+	switch {
+	case err == nil:
+		server.WriteJSON(w, http.StatusOK, res)
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		server.WriteError(w, http.StatusGatewayTimeout, "stopped waiting for the build: it goes on", buildDocs)
+	default:
+		st.writeBuildRefusal(w, r, err)
 	}
-	res, err := st.turnHold.BuildNow(r.Context(), c.Path)
-	if err != nil {
-		var e *dpe
-		switch {
-		case errors.As(err, &e):
-			writeDeployError(w, e)
-		case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-			server.WriteError(w, http.StatusGatewayTimeout, "stopped waiting for the build of "+c.Path+": it goes on", buildDocs)
-		default:
-			server.WriteError(w, http.StatusInternalServerError, err.Error(), buildDocs)
-		}
-		return
-	}
-	server.WriteJSON(w, http.StatusOK, res)
 }
