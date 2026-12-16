@@ -330,3 +330,35 @@ func (r *Registry) AsideDirs() []Aside {
 	slices.SortFunc(out, func(x, y Aside) int { return strings.Compare(y.Dir, x.Dir) })
 	return out
 }
+
+// NameStorePatterns are the stores named after a storage name, as patterns
+// ("data/vault/<CK>.json"): what a tile's delete must move (broker
+// tiledelete_stores.go checks it covers each).
+func NameStorePatterns() []string {
+	out := make([]string, 0, len(nameStores))
+	for _, s := range nameStores {
+		out = append(out, s.dir+"/<CK>"+s.suffix)
+	}
+	return append(out, "data/resources/<SK>", "data/resources-enc/<SK>")
+}
+
+// RuntimeStorePatterns are the stores a create moves aside (runtimeStores),
+// as patterns: what a tile's delete must move too.
+func RuntimeStorePatterns() []string {
+	return []string{".xbin/term/<CK>", ".xbin/env/<CK>", ".xbin/build/<CK>", ".xbin/cache/tile/<CK>", ".xbin/log/<CK>.log",
+		".xbin/sbx/<CK>", ".xbin/term/<DirKey>", "data/prefs/<user>/<CK>.json", "data/prefs/<user>/<DirKey>.json",
+		"data/prefs/<user>/.deployments/<TK>"}
+}
+
+// RuntimeStoresOf is what a create at path would move aside and leave
+// (runtimeStores, every claimed path under it): none after a delete.
+func (r *Registry) RuntimeStoresOf(path string) (move, kept []string) {
+	return r.runtimeStores(path, nil)
+}
+
+// StoresUnder is what xbind keeps under path's names that a new tile there
+// would read (unexplainedUnder, its scope data key's data whoever holds it):
+// none after a delete.
+func (r *Registry) StoresUnder(path string) []string {
+	return present(r.Root, append(localStores(util.CompKey(path)), scopeStores(util.ScopeKey(path))...))
+}

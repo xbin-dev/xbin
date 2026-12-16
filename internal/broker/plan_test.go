@@ -177,7 +177,7 @@ func TestPlanLinesAreClosed(t *testing.T) {
 	w := changeSetWorld(t)
 	planTemplates(t, w)
 	for _, bad := range []string{
-		`[{"kind":"tile.delete","args":{"path":"apps/x"}}]`,
+		`[{"kind":"tile.frobnicate","args":{"path":"apps/x"}}]`,
 		`[{"kind":"tile.create","args":{"template":"tool"}}]`,
 		`[{"kind":"tile.create","args":{"template":"tool","path":"apps/a b"}}]`,
 		`[{"kind":"tile.create","args":{"template":"tool","path":"apps/n","owner":"user:alice"}}]`,

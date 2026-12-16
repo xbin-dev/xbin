@@ -386,6 +386,12 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /builtins/import":  GlobalOnlyRefused,
 	"POST /builtins/update":  GlobalOnlyRefused,
 	"POST /lifecycle":        GlobalOnlyRefused,
+	// deleting a tile (D351): a person's own act, never a tile's credential
+	"GET /tiles/delete-preview":        GlobalOnlyRefused,
+	"POST /tiles/delete":               GlobalOnlyRefused,
+	"GET /tiles/deleted":               GlobalOnlyRefused,
+	"GET /tiles/deleted/{id}":          GlobalOnlyRefused,
+	"POST /tiles/deleted/{id}/restore": GlobalOnlyRefused,
 
 	// ---- grants, bindings, ownership and access ----
 	"GET /grants":                   PartitionNeutral,

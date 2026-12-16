@@ -714,3 +714,48 @@ func (b *Broker) unusedTile(tile string) bool {
 	_, err := os.Lstat(b.ledgerTileDir(tile)) // walk-ok: data/partitions is xbind's own
 	return errors.Is(err, fs.ErrNotExist)
 }
+
+// forgetTile drops tile's record from memory (a delete moves its file into
+// the holding area, tiledelete_steps.go): a new tile at the path is decided
+// as one that never had a record. Its hold goes with it.
+func (pm *partitionModes) forgetTile(tile string) {
+	pm.settleMu.Lock()
+	defer pm.settleMu.Unlock()
+	pm.mu.Lock()
+	delete(pm.recs, tile)
+	delete(pm.unread, util.TileKey(tile))
+	pm.mu.Unlock()
+	pm.heldMu.Lock()
+	delete(pm.held, tile)
+	pm.heldMu.Unlock()
+}
+
+// readTile reads tile's record file again (a rollback or a restore moved it
+// back), as load reads each.
+func (pm *partitionModes) readTile(tile string) {
+	pm.settleMu.Lock()
+	defer pm.settleMu.Unlock()
+	key := util.TileKey(tile)
+	b, err := os.ReadFile(filepath.Join(pm.dir(tile), modeFile)) // xbind's own record
+	if errNotExist(err) {
+		return
+	}
+	var rec modeRecord
+	switch {
+	case err != nil:
+	case json.Unmarshal(b, &rec) != nil:
+		err = errors.New("it doesn't parse")
+	case rec.Schema != modeSchema:
+		err = fmt.Errorf("schema %d, this xbind reads %d", rec.Schema, modeSchema)
+	case util.TileKey(rec.Tile) != key:
+		err = errors.New("it names another tile than its directory's")
+	}
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	if err != nil {
+		slog.Error("partitions: a mode record this xbind can't read; its tile is held and the record kept", "dir", key, "err", err)
+		pm.unread[key] = err.Error()
+		return
+	}
+	pm.recs[rec.Tile] = &rec
+}

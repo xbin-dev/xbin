@@ -106,7 +106,7 @@ test('a request from another person says who asks; its lines start as any line d
 
 test('a kind this page does not know is shown and never ticked', () => {
   const cs = dice();
-  cs.items.push({ n: 6, kind: 'tile.delete', line: 'Delete the tile apps/dice' });
+  cs.items.push({ n: 6, kind: 'tile.frobnicate', line: 'Frobnicate the tile apps/dice' });
   assert.equal(W.lineState(cs.items[5]), 'unknown');
   assert.equal(W.canTick(cs, [1, 2], cs.items[5]), false);
   assert.ok(!W.planTicks(cs).includes(6));

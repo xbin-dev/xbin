@@ -672,6 +672,11 @@ func (s *Server) serveQualified(w http.ResponseWriter, r *http.Request, cleaned 
 	if q.dep == q.primary && q.err == nil && s.servePartitionSwitchPage(w, r, owner, path.Join(owner, q.rest)) {
 		return true
 	}
+	// every deployment of a switched-off tile is stopped: its documents are
+	// the switched-off page too (disabledpage.go)
+	if q.err == nil && s.serveDisabledPage(w, r, owner, path.Join(owner, q.rest)) {
+		return true
+	}
 	if q.err != nil {
 		http.Error(w, q.err.Error(), http.StatusNotFound)
 		return true

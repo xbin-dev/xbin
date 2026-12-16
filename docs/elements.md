@@ -3,7 +3,11 @@
 A **component** is a directory. It becomes visible to xbin when it contains
 an `index.html` (a view), a `xbin.json` (a manifest), or both. Its
 workspace-relative path *is* its identity — `mv` renames it, `cp -r` forks
-it, `rm -r` deletes it. There is no registry beyond the filesystem. A tile's
+it. Deleting it is a tile manager's act (`POST /api/xbin/tiles/delete`,
+[protocol/tiles.md](/docs/protocol/tiles.md) §Deleting a tile): everything
+xbind keeps of it is held aside and the path is free; a directory removed
+by hand (`rm -r`) leaves that state behind, keyed by its path. There is no
+registry beyond the filesystem. A tile's
 deployments ([tile-deployments.md](/docs/tile-deployments.md)) share its
 path and its principal; they are never components of their own.
 

@@ -8,7 +8,7 @@
 // tile deployments line (absent in the zero state).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canvasMenuItems, openTileItems, tileMenuItems, offloaded, hidden,
+import { canvasMenuItems, openTileItems, tileMenuItems, offloaded, hidden, unlisted, shownTiles, keepUnlisted, disableQuestion,
   useDeployLookup, deploySummary, deployHint, deployCheckpoint, deployFailed,
   deployNames, shownDeployment, deployMenu } from '../workspace-template/shell/menus.js';
 
@@ -20,6 +20,7 @@ const comps = [
   { path: 'apps/d', state: 'offloaded' },
   { path: 'lib/t', template: true },
   { path: 'apps/e', state: 'enabled' },
+  { path: 'apps/f', state: 'disabled' },
 ];
 const state = (over = {}) => ({
   orgScreen: null, draft: null, owners: [{ value: 'user:me', label: '— me (personal) —' }], components: comps,
@@ -145,10 +146,12 @@ test('open-tile submenu: find box, recents, the rest sorted, open ones disabled'
   assert.equal(byLabel(items, 'b').keywords, 'apps/b', 'the full path is searchable');
   byLabel(items, 'e').action();
   assert.deepEqual(calls, [['openTile', 'apps/e']]);
+  // a switched-off tile (disabled f, hidden c) is never offered: opened, it would draw no card (D351)
   const shown = openTileItems(state({ showHidden: true }), a);
-  assert.ok(byLabel(shown, 'c'), 'show-hidden lists hidden tiles');
-  const many = openTileItems(state({ recent: ['apps/e', 'apps/b', 'apps/c'], tiles: [] }), a);
-  assert.deepEqual(labels(many).slice(1), ['<header>', 'e', 'b', 'a'], 'recents keep their order; hidden c is not readable');
+  assert.equal(byLabel(shown, 'c'), undefined, 'show-hidden lists no hidden tile here');
+  assert.equal(byLabel(shown, 'f'), undefined, 'nor a disabled one');
+  const many = openTileItems(state({ recent: ['apps/e', 'apps/b', 'apps/c', 'apps/f'], tiles: [] }), a);
+  assert.deepEqual(labels(many).slice(1), ['<header>', 'e', 'b', 'a'], 'recents keep their order; hidden c and disabled f are not readable');
 });
 
 test('tile menu: panels, open/closed lines, view mode', () => {
@@ -183,17 +186,24 @@ test('tile menu: the admin block per lifecycle state', () => {
   const admin = { canAdminTile: () => true };
   const { a, calls } = spy();
   const enabled = tileMenuItems('apps/a', state(admin), a);
-  assert.deepEqual(adminLines(enabled), ['Disable', 'Hide', '<sep>',
+  assert.deepEqual(adminLines(enabled), ['Disable', '<sep>',
     'Access…', 'Runtime…', 'Vault…', 'Roles & grants…', 'Interfaces…', 'Backup…', 'Cron…']);
   assertInOrder(enabled, ['Open full page', '<sep>', '<header>', 'New screen', '<sep>', 'Admin'], 'Admin ▸ is last, under the workspace section');
   assert.equal(labels(enabled).at(-1), 'Admin');
   assert.equal(byLabel(enabled, 'Disable'), undefined, 'no admin line at the top level');
   assert.equal(adminLine(enabled, 'Disable').danger, true);
   adminLine(enabled, 'Disable').action();
-  adminLine(enabled, 'Hide').action();
   adminLine(enabled, 'Interfaces…').action();
-  assert.deepEqual(calls.filter((c) => c[0] !== 'confirm'), [['lifecycle', 'apps/a', 'disabled'], ['lifecycle', 'apps/a', 'hidden'], ['openAdminWin', 'apps/a', 'interfaces']]);
-  assert.equal(calls.filter((c) => c[0] === 'confirm').length, 2, 'both destructive lines confirm first');
+  assert.deepEqual(calls.filter((c) => c[0] !== 'confirm'), [['lifecycle', 'apps/a', 'disabled'], ['openAdminWin', 'apps/a', 'interfaces']]);
+  assert.deepEqual(calls.filter((c) => c[0] === 'confirm'), [['confirm', disableQuestion('apps/a')]], 'Disable asks first, in the owner\'s words');
+  assert.match(disableQuestion('apps/a'), /stops now.*leaves everyone's screens.*admin console.*terminals and agent sessions keep working/);
+  assert.equal(adminLine(enabled, 'Hide'), undefined, 'Hide is offered no more: Disable takes a tile out of every listing');
+  const disabledT = tileMenuItems('apps/f', state({ ...admin, tiles: [{ path: 'apps/a' }, { path: 'apps/f' }] }), a);
+  assert.ok(adminLine(disabledT, 'Enable'), 'a disabled tile is offered Enable');
+  assert.deepEqual(grid(disabledT).cells.map((c) => c.label), ['terminal', 'logs', 'source', 'proposals'], 'its terminals still open');
+  for (const l of ['Close on this screen', 'Open on this screen', 'Unpin into a window']) {
+    assert.equal(byLabel(disabledT, l), undefined, `no card to open or close: no ${l}`);
+  }
   const hiddenT = tileMenuItems('apps/c', state(admin), a);
   assert.ok(adminLine(hiddenT, 'Unhide'));
   assert.equal(byLabel(hiddenT, 'Admin').hint, 'hidden', 'the Admin row names a state other than enabled');
@@ -259,7 +269,7 @@ test('tile menu: the deployments line from the summary', () => {
   assert.equal(live.hint, 'main follows the work tree');
   const admin = tileMenuItems('apps/a', state({ components: withSummary(pinnedSum), deployState: () => undefined, canAdminTile: () => true }), a);
   assertInOrder(admin, ['Open full page', DEP, '<sep>', '<header>', 'Open tile', 'Admin'], 'among the tile\'s own lines, before the workspace section and Admin');
-  assert.deepEqual(adminLines(admin), ['Disable', 'Hide', '<sep>', 'Access…', 'Runtime…', 'Vault…', 'Roles & grants…', 'Interfaces…', 'Backup…', 'Cron…']);
+  assert.deepEqual(adminLines(admin), ['Disable', '<sep>', 'Access…', 'Runtime…', 'Vault…', 'Roles & grants…', 'Interfaces…', 'Backup…', 'Cron…']);
 });
 
 // covers 10-ux §7 — once the state is loaded it decides: the checkpoint in
@@ -433,4 +443,21 @@ test('the workspace section (D247): the same lines in the canvas menu and every 
   const busiest = tileMenuItems('apps/a', state({ canAdminTile: () => true, tiles: [{ path: 'apps/a' }], tiledItems: () => [{ label: 'Rotate split' }, { label: 'Swap with sibling' }],
     components: withSummary(pinnedSum), deployState: () => undefined }), a);
   assert.ok(busiest.filter((it) => !it.kind || it.kind === 'grid').length <= 12, `at most twelve rows (${JSON.stringify(labels(busiest))})`);
+});
+
+// covers D351 phase 0 (the owner's ruling of 2026-12-16): a disabled or hidden
+// tile leaves every listing and the screens' cards, and a screen keeps its
+// place, so enabling brings the card back where it was
+test('switched-off tiles: unlisted, not drawn, kept in the screen', () => {
+  assert.deepEqual(comps.filter(unlisted).map((c) => c.path), ['apps/c', 'apps/f'], 'disabled and hidden; offloaded is its own case');
+  assert.equal(unlisted(undefined), false);
+  const screen = [{ path: 'apps/a', x: 0, y: 0 }, { path: 'apps/f', x: 24, y: 0 }, { path: 'apps/e', x: 0, y: 12 }];
+  assert.deepEqual(shownTiles(screen, comps).map((o) => o.path), ['apps/a', 'apps/e'], 'the disabled card is not drawn');
+  assert.equal(shownTiles(screen, comps.filter((c) => !unlisted(c))), screen, 'nothing switched off: the same array');
+  // the canvas moved a and closed e: f stays where it was
+  const next = keepUnlisted([{ path: 'apps/a', x: 4, y: 0 }], screen, comps);
+  assert.deepEqual(next, [{ path: 'apps/a', x: 4, y: 0 }, { path: 'apps/f', x: 24, y: 0 }]);
+  // enabled again: the card is drawn where it was
+  const back = comps.map((c) => (c.path === 'apps/f' ? { ...c, state: 'enabled' } : c));
+  assert.deepEqual(shownTiles(next, back).map((o) => [o.path, o.x]), [['apps/a', 4], ['apps/f', 24]]);
 });

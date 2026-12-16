@@ -79,6 +79,9 @@ func (b *Broker) Provision() {
 		if b.inertSealedScope(scope) {
 			continue // a sealed tile no one has used yet: nothing of it at a rescan
 		}
+		if b.scopeHeldForDelete(scope) {
+			continue // its data is moving into or out of the holding area (tiledelete.go)
+		}
 		res, err := b.declaredFrom(scope, sm, util.MainDeployment)
 		if err != nil {
 			slog.Warn("provision: main's declarations", "scope", scope, "err", err)

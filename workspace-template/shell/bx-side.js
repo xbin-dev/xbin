@@ -18,7 +18,7 @@ import { LitElement, html, nothing } from 'lit';
 import { pathHas } from '/vendor/bx-kit.js';
 import { LongPress, prBadge, isScreenItem, isOrgScreenItem, screenIdOf, scopeOf, ownerKeyOf, worstStatus,
   followDeployments, wantDeployState, partitionMark, statusIcon } from './shell-kit.js';
-import { offloaded, hidden } from './menus.js';
+import { offloaded, unlisted } from './menus.js';
 import { ago } from './rev-draft.js';
 import { sideCss, statusCss, prbCss, partCss } from './shell-css.js';
 import { flaggedIn, promptWords } from './prompts.js';
@@ -81,7 +81,7 @@ export class BxSide extends LitElement {
       if (c.path === 'root') continue; // framing root inside root recurses
       if (c.template) continue; // blueprints aren't openable tiles (instantiate via Tile Manager)
       if (offloaded(c)) continue; // archived — restore from the admin console
-      if (hidden(c) && !s.showHidden) continue; // D42: behind the show-hidden toggle
+      if (unlisted(c) && !s.showHidden) continue; // disabled or hidden (D42, D351): behind the show-hidden toggle
       if (filed.has(c.path)) continue; // shown under its personal folder instead
       const key = ownerKeyOf(c, s.myId);
       sec(key, key === 'mine' ? 'mine' : key === 'workspace' ? 'workspace' : key.slice(4)).comps.push(c);
@@ -308,7 +308,7 @@ export class BxSide extends LitElement {
       + (st ? `${c.path} — ${st.level}${st.message ? ': ' + st.message : ''}`
         : (c.manifestError ? `${c.path} — manifest error: ${c.manifestError}` : c.path)) + (pq?.n ? ` — ${promptWords(pq)}` : '');
     return html`
-      <div class="item ${this._isOpen(c.path) ? 'open' : ''} ${this._dropBefore === c.path ? 'dropinto' : ''} ${st ? 'st-' + st.level : ''} ${hidden(c) ? 'hid' : ''}"
+      <div class="item ${this._isOpen(c.path) ? 'open' : ''} ${this._dropBefore === c.path ? 'dropinto' : ''} ${st ? 'st-' + st.level : ''} ${unlisted(c) ? 'hid' : ''}"
            data-path=${c.path}
            draggable=${this._s.mobile ? 'false' : 'true'}
            style=${depth ? `padding-left:${12 + depth * 12}px` : nothing}
@@ -323,7 +323,7 @@ export class BxSide extends LitElement {
              e.preventDefault(); e.stopPropagation(); this._dropBefore = c.path; } }}
            @dragleave=${() => { if (this._dropBefore === c.path) this._dropBefore = null; }}
            @drop=${(e) => this._dropOnItem(e, c.path, folderId, ctxKey)}
-           @click=${() => this._a.toggle?.(c.path)}>
+           @click=${(e) => (unlisted(c) ? this._a.tileMenu?.(e, c.path) : this._a.toggle?.(c.path))}>
         <span class="tic">${icon ? html`<bx-icon name=${icon}></bx-icon>` : APP_ICON}</span>
         <span class="nm">${shown}</span>
         ${meta?.badge ? html`<span class="tbadge">${meta.badge}</span>` : nothing}
@@ -332,7 +332,7 @@ export class BxSide extends LitElement {
         ${prBadge(this._s.prs?.[c.path])}
         ${st ? statusIcon(st.level) : nothing}
         ${c.manifestError ? html`<bx-icon class="err" name="warning" label="manifest error"></bx-icon>` : nothing}
-        ${hidden(c) ? html`<span class="hidb">hidden</span>` : nothing}
+        ${unlisted(c) ? html`<span class="hidb">${c.state}</span>` : nothing}
         ${partitionMark(c)}
         <button class="more" title="tile menu" aria-label=${`tile menu: ${c.path}`} @pointerdown=${(e) => e.stopPropagation()}
                 @click=${(e) => { e.stopPropagation(); this._a.tileMenu?.(e, c.path, e.currentTarget.getBoundingClientRect()); }}><bx-icon name="ellipsis"></bx-icon></button>
@@ -515,7 +515,7 @@ export class BxSide extends LitElement {
           ${this._childFolders(null, top).map((f) => this._folderTemplate(f, 0, top))}
           ${this._sectionsTemplate()}
           ${s.hiddenCount ? html`<button class="hidtoggle"
-              title="hidden tiles are disabled; manage them in the tile admin or the admin console"
+              title="disabled and hidden tiles are switched off and on no screen; an admin enables them in the admin console, a tile's manager from its menu here"
               @click=${() => a.toggleShowHidden?.()}>
             ${s.showHidden ? 'hide' : 'show'} hidden (${s.hiddenCount})</button>` : nothing}
           ${this._sideEmptyMsg()}

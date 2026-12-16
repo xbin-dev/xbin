@@ -344,6 +344,30 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   {keys?}` and the `tile-changed` event; sdk: `xbin.TileChanged`,
   `xbin.JSONETag`. `bx lint --native` learns the `"mobile"` key and
   reports the pack.
+- shell: **a switched-off tile leaves the workspace's listings** (D351) —
+  a disabled tile leaves every screen, the sidebar (behind *show hidden*)
+  and *Open tile*, for everyone; a screen keeps its place, so enabling
+  brings the card back where it was; its terminals and agent sessions keep
+  working. Hidden tiles do the same, and the tile menu offers Disable
+  alone. A page or frame load of a disabled or hidden tile is xbind's own
+  page saying so and who enables it (409, `X-XBin-Lifecycle`); its other
+  files are served as before. Existing workspaces get the listing change
+  with `bx builtin update`; the page reaches every shell at once
+  ([compat.md](/docs/compat.md)). The tile popover's lifecycle section
+  works for the tile's managers, not only workspace admins, and the admin
+  console asks before it disables or hides a tile.
+- tiles: **deleting a tile** (D351) — `GET /tiles/delete-preview`,
+  `POST /tiles/delete`, `GET /tiles/deleted`, `GET /tiles/deleted/{id}`,
+  `POST /tiles/deleted/{id}/restore`: a tile manager's own act in their
+  own session, with the path typed; no archive needed. The tile stops,
+  what was bound to or from it is unbound and recorded, and everything of
+  it is held aside in `data/deleted/` until its wipe; the path is free at
+  once and a new tile there inherits nothing; a restore puts it back in
+  place and offers the bindings and grants to re-apply
+  ([protocol/tiles.md](/docs/protocol/tiles.md), "Deleting a tile").
+  `GET /backups` leaves out a deleted tile's versions (`hidden`); `POST
+  /restore` of a deleted tile's path with no tile there is 409. Event
+  `deleted-tiles` (admins); alerts kind `tile-delete`.
 - docs, vendor: **the agent trace protocol and the "Diagnose context"
   kit's contract** (D354, D355) —
   [protocol/trace.md](/docs/protocol/trace.md): the trajectory model, how

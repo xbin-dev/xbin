@@ -6033,6 +6033,50 @@ here: cut from the old end, never reword.
   - **Rejected.** Bundling or any rewrite (no build step, ever); packs
     computed at save time; every pack file treated as native-only.
 
+- **D351 — Deleting a tile: the holding area, unbinding, restore**
+  (2026-12-16; the owner: "add tile disable, delete … delete - by default
+  disables tile and unbinds related tiles, related data wipe is scheduled
+  for one week later … tile removal should not require that a tile has a
+  backup dest bound", and on disabling: "just the tile listing must go from
+  the UI, can be re-enabled in admin tile"; the study:
+  ~/buxon-keep/2026-12-16/tile-lifecycle/findings.md; the full record:
+  [tile-delete.md](tile-delete.md)).
+  - **What it was.** xbind had no delete: the only removal was offload,
+    built to free disk, which archives first and so needs a bound archive.
+    Everything of a tile is keyed by its path, and a new tile at a removed
+    tile's path silently inherited its kv buckets, lifecycle state, agent
+    history, backup keys and archives.
+  - **Decided.** A switched-off tile (disabled or hidden) leaves every
+    listing and every screen's card, for everyone; screens keep its place,
+    its terminals and agent sessions keep working, a direct URL shows
+    xbind's switched-off page, and it is enabled again from the admin
+    console. Deleting is a tile manager's own act in their own session,
+    with the path typed; it needs no archive and destroys nothing. The
+    tile stops; every binding and grant naming it is unbound or revoked
+    and recorded; every store under its path or keys moves by rename into
+    `data/deleted/<id>/`, through one registry with a coverage test; its
+    names are released, so the path is free at once and a new tile there
+    inherits nothing. Every step is journaled first: a failure or a crash
+    before the commit is undone, and a boot says so. Until the wipe (D352)
+    a restore puts the tile back in place; rows that grant authority
+    (bindings, grants) are offered to the restorer, never applied. The one
+    mover renames between the two parent directories as they were opened —
+    each reached from the workspace root with no link on the way — and
+    never over something there, so a link a sandbox plants after the
+    mover looked cannot take a move out of the workspace.
+  - **Why.** A rename is O(1) per store whatever the tile's size, is
+    reversible, and closes the silent inheritance at a reused path.
+    Offering instead of applying keeps a restore from stepping around the
+    binding and grant checks.
+  - **Rejected.** Reserving the path for the seven days; a copy or a walk
+    on the request path; delete state in `xbin.json` or `users.json` (an
+    older xbind rewrites both and drops what it does not know); the admin
+    console's frame deleting; re-applying bindings on a restore; Disable
+    as an alias of `hidden` (existing `disabled` tiles and the wire stay
+    as they are).
+  - **Mine, not confirmed by the owner:** a tile's managers may delete
+    (not admins alone); the path is free at once.
+
 - **D354 — The agent trajectory model, its truth per source, and capture**
   (2026-12-16; the owner: "build a deep diagnostic agent context UI …
   ability to show at each message how each llm request looked like"; the

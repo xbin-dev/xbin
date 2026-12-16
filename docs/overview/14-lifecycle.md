@@ -57,6 +57,23 @@ friendly one:
 - The grants panel skips offloaded components' `uses` (they make no live
   requests), and a component held by encryption (below) is treated like
   disabled at spawn.
+- **A switched-off tile leaves the shell** (D351, the owner's ruling of
+  2026-12-16): a `disabled` or `hidden` tile is out of every listing the
+  shell draws — the sidebar (behind its *show hidden* toggle), *Open tile*
+  and every screen's card — for everyone. A screen keeps the tile's place,
+  so enabling it brings its card back where it was. It waits in the admin
+  console (Runtime → components, with **enable**), where a workspace admin
+  switches it on again; its managers can from its tile menu too (the
+  sidebar's *show hidden*), or with `bx enable`. Its **terminals and agent
+  sessions keep working** — that is how a tile is repaired — and are not
+  ended by the disable. A document of the tile loaded directly (a bookmark,
+  *Open full page*, an older shell or the app still drawing its card) is
+  xbind's own page saying it is switched off and who switches it on again
+  (409, `X-XBin-Lifecycle`; its scripts, styles and other files are served
+  as before). The workspace chrome, the essential tiles under `tiles/` and
+  the system components never get that page. `hidden` (D42) now reads the same in the shell, so
+  the shell offers Disable alone; the state, `bx hide` and the admin
+  console keep it.
 - **A manager tile's sandboxes stop too** (D120): disabling, hiding or
   offloading a tile that runs tile sandboxes stops them, their state kept.
   Removing the tile altogether stops them the same way at the next rescan
@@ -64,10 +81,16 @@ friendly one:
   non-admin can't create a tile over; a workspace admin deletes them in the
   admin console (runtime → sandboxes).
 
-Transitions are **admin-only** (`POST /api/xbin/lifecycle {component,
-state}`, `bx enable|disable|offload|restore`). Enable⇄disable is a pure
-state flip; the heavy transitions run their work *before* the state flips,
-so a failure leaves the component untouched.
+Transitions are **the owner's** (`POST /api/xbin/lifecycle {component,
+state}`, `bx enable|disable|offload|restore`; D24): a workspace admin, the
+tile's user-owner, or an admin of the organisation that owns it — its
+**tile managers**
+([tile-deployments.md](/docs/tile-deployments.md)) — so an org admin can
+stop their runaway tile without paging a workspace admin. A tile holding
+the `xbin` admin capability or `xbin:users` at writer (the admin console)
+passes too, for every tile. Enable⇄disable is a pure state flip; the heavy
+transitions run their work *before* the state flips, so a failure leaves
+the component untouched.
 
 Pausing a tile's **live reload** is not a lifecycle state: such a tile stays
 `enabled` and keeps serving, from a checkpoint
@@ -405,6 +428,62 @@ answers what that restore left out, as `POST /restore` does (`dataErased`,
 before removing anything; beyond `main` it frees the kv data, and file
 resources stay on disk.
 
+## Deleting a tile (D351)
+
+Deleting is not offload: it needs **no archiver**, and nothing is destroyed
+when it happens. A tile manager — a workspace admin, the tile's
+user-owner, an admin of its owning org — deletes a tile in their own
+session, typing its path (`POST /api/xbin/tiles/delete`; a tile's backend,
+frame, terminal or agent session, cron, bus and the workspace agent never
+can). In order, each step written into the delete's journal first:
+
+1. the tile is disabled, so nothing starts it again; every deployment's
+   backend and every person's partition stop, its tile sandboxes stop, its
+   terminal and agent sessions end (their transcripts saved), its scheduled
+   agent jobs leave the scheduler; no new session opens on it meanwhile;
+2. its encrypted volumes are unmounted and held;
+3. everything bound to it, and its own bindings, are **unbound**; every
+   grant naming it, either way, is **revoked**; its people's entries, its
+   cron jobs, bus subscriptions, backup schedule, agent level and limits
+   are taken out — each recorded;
+4. every store xbind keeps under its path or a key of it **moves by rename**
+   into the holding area `data/deleted/<id>/` (`.xbin/deleted/<id>/` for
+   `.xbin`'s stores when `.xbin` is another filesystem): its source and
+   `.git`, its scope's data, kv buckets (copied, still sealed, then
+   dropped), vaults, deployments and checkpoints, people's partitions,
+   terminal layers, builds, logs, prefs, agent history and jobs, PRs, its
+   import, its backup keys. Each move is one rename: a delete costs the
+   same for a tile of tens of gigabytes;
+5. its names are released: **the path is free at once**, and a new tile
+   there starts with nothing of the old one — no kv bucket, vault, data,
+   layer, history, lifecycle row or backup key, and none of its archives
+   in `GET /backups`.
+
+A failure before the commit undoes every step, newest first; a boot that
+finds a delete left open undoes it, and says so (`/alerts` kind
+`tile-delete`). After the commit nothing rolls back.
+
+Until the wipe — due 7 days after the delete, or at once when a workspace
+admin asks (a second typed confirmation); the wipe itself, keys first, is a
+later release's — **restore** puts the tile back in place
+(`POST /api/xbin/tiles/deleted/{id}/restore`, an admin or one of the
+managers it had): the reverse moves, its rows, its jobs (on as they were),
+its names, the lifecycle state it had. What was unbound is offered back,
+never applied: each binding and grant is re-applied through the usual
+routes, as the restorer, under their checks. A restore is refused while
+the path, its names or one of its stores' places is taken; delete the tile
+that took it first.
+
+What a delete never touches, and every record says so: people's homes and
+the fresh homes made for the tile (theirs); data it stored in other tiles
+through their APIs (theirs); archives made before backups were sealed (no
+key erases them). v1 refuses, with nothing done, a tile holding other
+tiles, an offloaded one, a store on another filesystem than the holding
+area, and an act under way on it; system components, the chrome and the
+essential tiles are never deleted. `POST /restore` (a backup's) of a
+deleted tile's path is refused while its record exists and no tile stands
+there: what is held is newer than any backup.
+
 ## Scheduled backups (LC-5)
 
 Schedules are **owner jobs on the existing cron engine**, persisted in
@@ -517,6 +596,7 @@ thing to read (or have an agent read) after upgrading the daemon.
 | action | API | CLI |
 |---|---|---|
 | set state | `POST /api/xbin/lifecycle {component, state}` | `bx enable\|disable <c>`, `bx offload <c> [--full]` |
+| delete, restore | `GET /api/xbin/tiles/delete-preview?tile=`, `POST /tiles/delete {tile, confirm}`, `GET /tiles/deleted`, `POST /tiles/deleted/{id}/restore` | — (a later release) |
 | back up now | `POST /api/xbin/backup {component}` | `bx backup <c>` |
 | list versions | `GET /api/xbin/backups?component=` | `bx backups <c>` |
 | restore | `POST /api/xbin/restore {component, version?, file?}` | `bx restore <c> [--version v] [--file path]` |
@@ -527,7 +607,8 @@ thing to read (or have an agent read) after upgrading the daemon.
 | templates | `GET /templates`, `POST /templates/new` | `bx template ls`, `bx template new <source> [as <path>] [--no-partition]` |
 | fork / git | `POST /clone`, `GET /git/remote-info`, `POST /git/import` | Tile Manager UI |
 
-Everything above is admin-gated except catalog/template *listing* (any
+Everything above is admin-gated except setting the state, deleting and
+restoring (a tile's managers, above), catalog/template *listing* (any
 authenticated principal) and the template git repos (readable by any
 principal — they're embedded, identical-everywhere sources with no
 secrets). All of it is driveable from the admin tile's **backup** tab and

@@ -156,7 +156,7 @@ import Testing
     /// whatever the person's rights, alone or with every other line.
     @Test func unknownKindsAreNeverActionable() throws {
         let cs = try #require(AdminChangeSet(json: try JSONValue(parsing: """
-        {"id":"x","plan":true,"state":"proposed","items":[{"n":1,"kind":"tile.create","line":"a"},{"n":2,"kind":"tile.delete","line":"b"},{"n":3,"kind":"future.kind","line":"c","needs":[1]}]}
+        {"id":"x","plan":true,"state":"proposed","items":[{"n":1,"kind":"tile.create","line":"a"},{"n":2,"kind":"tile.frobnicate","line":"b"},{"n":3,"kind":"future.kind","line":"c","needs":[1]}]}
         """)))
         #expect(PlanWords.planTicks(cs) == [1])
         #expect(PlanWords.keepTicks(cs, ticks: [1, 2, 3]) == [1])

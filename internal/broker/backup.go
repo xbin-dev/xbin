@@ -607,8 +607,44 @@ func (b *Broker) apiBackupList(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadGateway, "archiver: "+firstLine(string(body)))
 		return
 	}
+	body = hideHeldVersions(body, b.heldBackupKeys()) // a deleted tile's archives are no one's to list (D351)
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(body) // pass the archiver's version list through
+}
+
+// hideHeldVersions drops from an archiver's version list every version
+// sealed under a backup key a deleted tile's record holds — the archives of
+// a tile deleted from this path, which a new tile there must not list or
+// restore — and says how many went (hidden). A list with none of them is
+// passed through as it came.
+func hideHeldVersions(body []byte, held map[string]bool) []byte {
+	if len(held) == 0 {
+		return body
+	}
+	var doc map[string]json.RawMessage
+	var vs []map[string]any
+	if json.Unmarshal(body, &doc) != nil || json.Unmarshal(doc["versions"], &vs) != nil {
+		return body
+	}
+	kept := vs[:0]
+	n := 0
+	for _, v := range vs {
+		if id, _ := v["subkey"].(string); id != "" && held[id] {
+			n++
+			continue
+		}
+		kept = append(kept, v)
+	}
+	if n == 0 {
+		return body
+	}
+	doc["versions"], _ = json.Marshal(kept)
+	doc["hidden"], _ = json.Marshal(n)
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return body
+	}
+	return out
 }
 
 func (b *Broker) apiRestore(w http.ResponseWriter, r *http.Request) {
@@ -622,6 +658,17 @@ func (b *Broker) apiRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	if !b.nameHeldRefusal(w, auth.PrincipalOf(r), body.Component) { // its archive key and stores are another tile's (tilenames.go)
 		return
+	}
+	// A tile deleted from this path, with no tile there since, comes back
+	// from its holding area, which is newer than any backup (D351).
+	if comp := strings.Trim(body.Component, "/"); body.File == "" {
+		if _, there := b.Reg.Component(comp); !there {
+			if recs := b.deletedRecordsFor(comp); len(recs) > 0 {
+				server.WriteError(w, http.StatusConflict, comp+" was deleted and is held until its wipe (record "+recs[0].ID+
+					"): restore it from the deleted tiles (POST /tiles/deleted/"+recs[0].ID+"/restore) — what is held is newer than any backup", tileDeleteDocs)
+				return
+			}
+		}
 	}
 	// Restore a single file: stream it back without touching live state.
 	// xbind extracts it (an archiver can't read a sealed archive).
