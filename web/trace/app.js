@@ -85,15 +85,6 @@ export class BxTrace extends LitElement {
       exts.push(ext);
     }
     this._defs = this._viewDefs(exts);
-    // the 3D views, where this xbind has them (a module that is not there leaves the debugger as it is)
-    DEFAULTS.views3d().then((views) => {
-      if (!views?.length || !this.dbg) return;
-      const ext = { id: 'xbin.3d', views };
-      const p = problemsOf(ext);
-      if (p.length) { this._banners.push({ id: ext.id, problems: p }); this._tick++; return; }
-      this._defs = this._viewDefs([...exts, ext]);
-      this._tick++;
-    }, () => {});
     this.dbg = new Dbg({
       source: opts.source, host: opts.host,
       kinds: exts.flatMap((e) => e.kinds || []), provenance: exts.flatMap((e) => e.provenance || []), menus: exts.flatMap((e) => e.menus || []),

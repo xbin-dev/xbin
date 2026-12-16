@@ -29,6 +29,8 @@ import { CALL_COLS } from './model/shapes.js';
 import { refParts } from './words.js';
 
 const now = () => globalThis.performance?.now?.() ?? 0;
+/** A task's turn: reads a source answers from memory resolve as microtasks, and back to back they would hold the page's frames. */
+const task = () => new Promise((r) => setTimeout(r, 0));
 
 export class Dbg {
   constructor({ source, host, kinds = [], provenance = [], menus = [], detectors = [], extras = null }) {
@@ -139,6 +141,7 @@ export class Dbg {
       this._ready();
       this.emit('index', this.calls);
       next = page.next;
+      if (next !== null) await task(); // a source that answers at once (in memory) would starve the page's frames
     }
   }
 
@@ -159,6 +162,7 @@ export class Dbg {
       if (!this.head.totals.calls) this._ready();
       this.emit('steps', this.steps);
       next = page.next;
+      if (next !== null) await task();
     }
     this.t.steps = now();
   }
@@ -247,6 +251,7 @@ export class Dbg {
     const out = [];
     for (const [p, n] of cand) {
       if (this._dead) return;
+      await task(); // many reads back to back: let the page draw between them
       try {
         const [A, B] = await Promise.all([this.src.whole(p), this.src.whole(n)]);
         const msgOf = (h) => { const m = this.parts.meta(h); return m?.source?.kind === 'msg' ? m.source.id : ''; };

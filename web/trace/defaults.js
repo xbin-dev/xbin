@@ -2,14 +2,18 @@
  * trace/defaults.js — what the kit adds to every debugger by default
  * (/vendor/trace/defaults.js, D355; kit revision 2): the one place that
  * names the pieces other modules of the kit build — the built-in
- * detectors and their runner, the citation check, and (wired at their
- * merge) the 3D views.
+ * detectors and their runner, the citation check, the compaction
+ * inference, the 3D views.
  *
  * Nothing here is imported until the debugger opens, and each piece is
  * behind a function so its module loads only when it is first wanted:
  *
  *   EXTENSIONS        TraceExt[] added before the host's own (checked like
- *                     theirs: checkExt). A view's `load()` is its lazy import.
+ *                     theirs: checkExt). A view's `load()` is its lazy import:
+ *                     the 3D views (views3d/index.js VIEWS3D — the context
+ *                     volume, the influence map, the state path) cost their
+ *                     ViewDefs here; their code and the WebGL2 renderer
+ *                     (gl/) load when a tab of theirs first opens.
  *   detectors()       → Promise<{defs, run} | null>: the built-in detectors
  *                     (/vendor/trace/detect/index.js DETECTORS) and the runner
  *                     the kit calls with them and every extension's
@@ -24,13 +28,11 @@
  *                     kit reads them from successive requests where the
  *                     prompt shrank (/vendor/trace/model/infer.js) and draws
  *                     them as folds marked inferred.
- *   views3d()         → Promise<ViewDef[]>: the 3D views
- *                     (/vendor/trace/views3d/index.js VIEWS3D) — [] on an
- *                     xbind that has none (the import fails: tolerated).
  */
+import { VIEWS3D } from './views3d/index.js';
 
 /** @type {import('./kit.js').TraceExt[]} */
-export const EXTENSIONS = [];
+export const EXTENSIONS = [{ id: 'views3d', views: VIEWS3D }];
 
 /** @returns {Promise<{defs: object[], run: function} | null>} */
 export async function detectors() {
@@ -42,14 +44,6 @@ export async function detectors() {
 export async function compactionInference() {
   const m = await import('./model/infer.js');
   return m.inferCompaction;
-}
-
-/** @returns {Promise<object[]>} the 3D views' ViewDefs, or none */
-export async function views3d() {
-  try {
-    const m = await import('./views3d/index.js');
-    return Array.isArray(m.VIEWS3D) ? m.VIEWS3D : [];
-  } catch { return []; }
 }
 
 /** @returns {Promise<{verifyCites: function, partReader: function} | null>} */
