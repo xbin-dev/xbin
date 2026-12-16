@@ -45,6 +45,9 @@ type Agent struct {
 	// wakeKeep: a person's partition's way back, kept while it idles
 	// (resume_keep.go).
 	wakeKeep wakeKeeper
+	// card tells the app when the tile's card may show something else
+	// (card.go); nil: never (tests, a workspace agent, tile mode).
+	card *cardSignal
 }
 
 var agent *Agent
@@ -150,7 +153,11 @@ func boot() *Engine {
 		_ = db.putSetting("config", string(b))
 	}
 	loadClasses(db)
+	if !wsMode() && !tileMode() { // the sealed workspace agent is no tile on a screen; tile mode serves no card
+		agent.card = newCardSignal(xbin.TileChanged)
+	}
 	eng := newEngine(db, agent, newGatewayLLM(), dbPath+".engine")
+	eng.hub.card = agent.card.event
 	eng.hold.open = openSelfHold
 	eng.Start()
 	if wsMode() { // a workspace agent has none of the below: what it started is caught up with instead (ws_notify.go)

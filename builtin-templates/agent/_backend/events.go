@@ -60,6 +60,9 @@ type eventHub struct {
 	// tap sees every published event (nil: none) — a host's engine forwards
 	// its hosted conversations' events to the global instance (hosted_engine.go).
 	tap func(*Event)
+	// card sees every published event too (nil: none): the card's changed
+	// signal picks out what the card shows (card.go).
+	card func(*Event)
 
 	mu    sync.Mutex
 	seq   int64
@@ -145,6 +148,9 @@ func (h *eventHub) publish(ev *Event) {
 	if h.tap != nil {
 		h.tap(ev)
 	}
+	if h.card != nil {
+		h.card(ev)
+	}
 }
 
 // visibleTo: a run-list event reaches only those who may see the run.
@@ -171,6 +177,9 @@ func (h *eventHub) publishTo(match func(*subscriber) bool, ev *Event) {
 	h.mu.Unlock()
 	for _, s := range targets {
 		s.push(ev)
+	}
+	if h.card != nil {
+		h.card(ev)
 	}
 }
 

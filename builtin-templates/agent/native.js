@@ -17,6 +17,10 @@
 // 4 s apart, until a 404 or an answer decides — never the normal view because
 // a first start is slow.
 import { pageMode } from './model/mode.js';
+// the tile's card on the app's mobile screens (xbin.json "mobile"): booted
+// alone for a card, and here so a runtime opened for the whole tile draws it
+// too — it draws nothing for a sealed path or an app without the kit's cards
+import './native/card.js';
 
 const sealed = /^xbin\/[^/]+$/.test(globalThis.xbin?.self ?? '');
 

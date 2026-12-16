@@ -28,9 +28,10 @@
 //                   was deleted, revoked, could not be read) takes it off
 //   pop             the nav's back (native/main.js) cuts the stack; the model
 //                   follows the new top
-//   link(address)   a deep link (#c=, #auto, #proj, #join=) builds the stack
-//                   afresh: #c=42 is [list, chat 42] (its parents under a
-//                   subagent once its view says them)
+//   link(address)   a deep link (#c=, #auto, #proj, #join=, and the card's
+//                   #new and #list) builds the stack afresh: #c=42 is
+//                   [list, chat 42] (its parents under a subagent once its
+//                   view says them)
 //   saved()/restore a restarted runtime comes back to the same stack
 //                   (xbin.native.saveState: {hash, nav})
 //
@@ -233,8 +234,13 @@ export function openProjects(pid) {
 }
 
 // link: an address (a deep link's fragment, a hash) builds the stack afresh.
+// Two more are this view's own, for the card's inner screens (xbin.json
+// "mobile", native/card.js): #new — the new chat screen (the web's home is
+// that page already) — and #list, the conversation list (the root: so is
+// any address the router doesn't know).
 export function link(address) {
   const app = ctx.app;
+  if (/^#?new$/.test(String(address || ''))) { setStack([{ kind: 'new' }]); follow(); paint(); return Promise.resolve(); }
   const to = router.parse(address);
   if (to.join) { setStack([]); paint(); return app.join(to.join); }
   if (to.conv != null) setStack([{ kind: 'chat', run: to.conv, up: true }]);

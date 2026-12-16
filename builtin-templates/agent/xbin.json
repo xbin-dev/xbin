@@ -29,6 +29,21 @@
 
   "runtime": "go",
 
+  // Its card on the xbin app's mobile screens (D350; docs/native.md §Mobile
+  // screens, API.md "The card"): native/card.js, booted alone — what waits
+  // for the person, what runs for them, New chat. Full width and as tall as
+  // it needs; a person may make it 2 columns (the counts and the top need).
+  // The inner screens are routes of the native view (native/nav.js link()).
+  "mobile": {
+    "screen": "./native/card.js",
+    "card": { "span": 4, "rows": "auto", "min": { "span": 2, "rows": 2 }, "max": { "span": 8, "rows": "auto" } },
+    "screens": [
+      { "route": "list", "title": "Conversations", "icon": "chat" },
+      { "route": "new", "title": "New chat", "icon": "pencil" },
+      { "route": "auto", "title": "Automations", "icon": "clock" }
+    ]
+  },
+
   // What a person's workspace agent (docs/auth.md §Delegation) may do here
   // for them: read. It sees the conversations the person sees and may not
   // write — xbind refuses its POST, PUT, PATCH and DELETE before they get
