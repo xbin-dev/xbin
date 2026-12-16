@@ -207,7 +207,7 @@ export const KIT_CSS = css`
   .kv-row + .kv-row { border-top: 0.5px solid var(--xb-separator); }
   .kv-row.tap { cursor: pointer; }
   .kv-row.tap:active { background: var(--xb-fill); }
-  .kv-k { flex: 0 1 auto; color: var(--xb-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kv-k { flex: 0 0 auto; max-width: 45%; color: var(--xb-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .kv-v { flex: 1 1 auto; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .kv-row.tap .kv-v:not([class*="tone-"]) { color: var(--xb-accent-text); }
   .kv-g, .kv-spin { width: 14px; height: 14px; flex: none; align-self: center; color: var(--xb-muted); }
@@ -224,7 +224,8 @@ export const KIT_CSS = css`
   .mt-text { display: flex; flex-direction: column; min-width: 0; font: var(--xb-font-footnote); }
   xb-meter.m-ring .mt-fig { font: var(--xb-font-headline); color: var(--xb-text); }
 
-  xb-time { display: inline-block; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  xb-time { display: inline-block; white-space: nowrap; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  xb-stack.h > xb-time { flex: 0 1 auto; }
   xb-stack:not(.h) > xb-time { display: block; }
 
   xb-avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden; border-radius: var(--xb-radius);

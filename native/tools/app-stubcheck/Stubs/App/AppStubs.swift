@@ -201,6 +201,7 @@ struct TerminalKeyboardSettingsView: View {
 @MainActor final class NativeTileRuntime {
     let widgetModel = XbinTreeModel(store: TreeStore())
     var widgetServices: XbinServices { XbinServices() }
+    func call(_ c: RuntimeCall) {}
 }
 
 // Tiles/TileSchemeHandler.swift

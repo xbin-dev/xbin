@@ -15,18 +15,19 @@ function paint() {
     ${r ? repeat(r.next, (p) => p.name, (p) => html`<row title=${p.name} subtitle=${p.from}/>`) : html`<progress/>`}
   </section></screen>`);
   if (!r) { widget(html`<skeleton kind="row"/>`); return; }
+  const small = (native.card?.span ?? 2) < 4;
   const who = html`<stack axis="h" gap="s" align="center">
-    <avatar name=${r.now.name} src=${r.now.photo} size="l"/>
+    <avatar name=${r.now.name} src=${r.now.photo} size=${small ? 'm' : 'l'}/>
     <stack gap="none">
       <text style="headline" lines="1">${r.now.name}</text>
-      <stack axis="h" gap="xs"><text style="footnote" tone="muted">until</text><time at=${r.now.until} format="datetime" style="footnote" tone="muted"/></stack>
+      <stack axis="h" gap="xs"><text style="footnote" tone="muted">until</text><time at=${r.now.until} format=${small ? 'date' : 'datetime'} style="footnote" tone="muted"/></stack>
     </stack>
   </stack>`;
   const facts = html`<kv rows=${[
     { label: 'Phone', value: r.now.phone, mono: true, action: { copy: r.now.phone } },
     { label: 'Page', value: 'Send', tone: 'warn', action: { call: { method: 'POST', path: '/page', body: { who: r.now.name }, confirm: { title: `Page ${r.now.name}?`, message: 'Their phone rings until they acknowledge.', label: 'Page', destructive: false } } } },
   ]} @done=${(e) => { note = e.ok ? 'Paged' : 'The page failed'; paint(); }}/>`;
-  if ((native.card?.span ?? 2) < 4) { widget(html`<stack gap="s">${who}${facts}</stack>`); return; }
+  if (small) { widget(html`<stack gap="s">${who}${facts}</stack>`); return; }
   widget(html`<stack gap="s">
     ${who}
     <grid columns="2" gap="s">

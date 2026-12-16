@@ -28,7 +28,7 @@ async function load() {
   if (s) native.ready();
 }
 
-// An app before the kit (no `stat`): its card, with the +1 the tile runs.
+// An app that shows no kit cards (no `cards`): its card, with the +1 the tile runs.
 async function inc() {
   busy = true; paint();
   try { await selfApi('/count', { method: 'POST' }); await load(); } finally { busy = false; paint(); }
@@ -43,7 +43,7 @@ function classic() {
 }
 
 export function paintCard() {
-  if (!native.supports('stat')) { classic(); return; }
+  if (!native.supports('cards')) { classic(); return; }
   if (!s) { widget(html`<grid columns="2"><skeleton kind="stat"/><skeleton kind="chart"/></grid>`); return; }
   const box = native.card ?? (native.widgetSize === 'wide' ? { span: 4, rows: 3 } : { span: 2, rows: 3 });
   const rows = box.rows === 'auto' ? 8 : box.rows;
@@ -59,9 +59,11 @@ export function paintCard() {
   const goal = html`<meter label="Goal" kind="ring" value=${s.count} max=${s.goal} detail=${`${s.count} of ${s.goal}`}
     tone=${s.count >= s.goal ? 'ok' : 'accent'}/>`;
   const last = s.history[0];
+  const reset = html`<button style="plain" size="s" role="destructive" icon="trash"
+    action=${{ call: { path: '/reset', confirm: { title: 'Reset the counter?', message: 'The count and its history go.', label: 'Reset', destructive: true }, then: 'refresh' } }}>Reset</button>`;
   widget(html`<stack gap="s">
     <grid columns="2" gap="m">${count}${goal}</grid>
-    <stack axis="h" gap="s" align="center">${plus}<spacer/>
+    <stack axis="h" gap="s" align="center">${plus}${rows >= 6 ? reset : ''}<spacer/>
       <stepper label="Goal" value=${s.goal} min=${10} max=${1000} step=${10} action=${{ call: { method: 'PUT', path: '/goal' } }}/>
     </stack>
     ${rows >= 5 ? html`<slider label="Step" value=${s.step} min=${1} max=${10} step=${1} action=${{ call: { method: 'PUT', path: '/step', then: 'refresh' } }}/>` : nothing}
@@ -72,8 +74,6 @@ export function paintCard() {
     ${rows >= 6 && s.history.length > 1 ? html`<group title="Earlier">
       <kv rows=${s.history.slice(1, 4).map((h) => ({ label: `${h.count}`, value: h.by, action: { open: 'history' } }))}/>
     </group>` : nothing}
-    ${rows >= 6 ? html`<button style="plain" size="s" role="destructive" icon="trash"
-      action=${{ call: { path: '/reset', confirm: { title: 'Reset the counter?', message: 'The count and its history go.', label: 'Reset', destructive: true }, then: 'refresh' } }}>Reset</button>` : nothing}
   </stack>`);
 }
 const paint = paintCard;

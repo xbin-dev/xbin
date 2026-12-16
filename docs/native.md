@@ -782,8 +782,8 @@ The checks against the app's revisions stay authoritative (§Fallback):
   uses a kit primitive, an `action`, a button's `style` or `size` there is
   reported `unsupported` for the widget, and that app shows its standard
   card for the tile — never half of yours; your screen is not touched.
-  Branch on `xbin.native.supports('stat')` (or `supports('cards')`) for a
-  card that works there too — `examples/counter-go/card.js` draws the card
+  Branch on `xbin.native.supports('cards')` for a card that works there
+  too — `examples/counter-go/card.js` draws the card
   it always had.
 - **An app with an older kit** (a later prop it doesn't know) keeps showing
   its kept copy of the card and says over it "Update the xbin app to show

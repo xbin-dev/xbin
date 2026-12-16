@@ -170,7 +170,7 @@ struct KVNodeView: View {
         let label = Props.text(r["label"]) ?? ""
         let value = Props.text(r["value"]) ?? ""
         let line = HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(verbatim: label).foregroundStyle(XbinColor.muted).lineLimit(1)
+            Text(verbatim: label).foregroundStyle(XbinColor.muted).lineLimit(1).layoutPriority(1)
             Spacer(minLength: 4)
             Text(verbatim: value)
                 .font(r["mono"]?.boolValue == true ? XbinFont.mono(.subheadline) : .subheadline)
@@ -288,7 +288,6 @@ struct TimeNodeView: View {
         .foregroundStyle(color)
         .monospacedDigit()
         .lineLimit(1)
-        .fixedSize(horizontal: true, vertical: false)
     }
 
     /// What a `time` shows: relative words (the date past 6 days), else the

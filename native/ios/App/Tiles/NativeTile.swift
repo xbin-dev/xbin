@@ -79,7 +79,8 @@ final class NativeTileRuntime: NSObject {
         widgetModel = XbinTreeModel(store: store.widget ?? TreeStore())
         hatches = TileHatches(workspace: workspace, tile: tile)
         let config = WebTileController.configuration(for: workspace, bridge: false)
-        var caps = XbinVocabulary.caps(app: AppInfo.version, renderer: "ios").withWidget(size: widgetSize)
+        // D350: the widget is drawn as a kit card in today's card box (CardActionRunner.box)
+        var caps = XbinVocabulary.caps(app: AppInfo.version, renderer: "ios").withCard(CardActionRunner.box(widgetSize))
         // The screen's width class until a screen shows the tile and says
         // (setWidth): a phone's is compact, an iPad's regular at full width.
         caps.width = UIDevice.current.userInterfaceIdiom == .phone ? .compact : .regular
@@ -221,7 +222,9 @@ final class NativeTileRuntime: NSObject {
         guard size != widgetSize else { return }
         widgetSize = size
         caps.widgetSize = size
+        caps.card = CardActionRunner.box(size)
         call(.widgetSize(size))
+        call(.card(CardActionRunner.box(size)))
     }
 
     /// The screen showing the tile is `width` wide now (a size class): the
