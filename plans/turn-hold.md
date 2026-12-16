@@ -51,6 +51,14 @@ event, then `ChangedSaved`).
   the generation before it, as a failed save does.
 - One workspace setting, `agentTurnHold`, on by default, turns it off; off
   while unreadable (today's behaviour is the fail-safe).
+- A save made as the turn ends, or just before a build now, reaches the
+  router only after the watcher's debounce — after the release or the
+  build that already read it. The tracker remembers when its own last
+  drive of a tile began; a batch whose every save was seen before that
+  (and that needs no rebuild the drive didn't do) is neither driven again
+  nor remembered. The watcher's batch time is at or after each of its
+  writes, so this never drops a save the drive could have missed: a
+  watcher running late only costs the second reload it used to cost.
 
 **Why.** An agent's turn saves many times; each save rebuilt and reloaded
 the tile, interrupting the people using it with half-done states and
@@ -66,4 +74,6 @@ not files changed (a turn that only read builds nothing). A rule of its own
 for who may build now (reload now's row already says who changes what a
 tile runs). Releasing at the cancel request rather than the cancelled
 turn's end (the agent may still be writing; a wedged cancel is one Reload
-now away).
+now away). Holding the tile a fixed moment longer after the last session
+lets go, to catch the late batch (a guess at the watcher's delay: too short
+under load, and a delay on every turn's build otherwise).

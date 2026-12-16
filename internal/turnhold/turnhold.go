@@ -65,7 +65,16 @@ type Tracker struct {
 
 	mu     sync.Mutex
 	tiles  map[string]*tileHold
-	closed chan struct{} // Follow's end (Close)
+	drove  map[string]drive // a tile's last drive by the tracker itself (covered)
+	closed chan struct{}    // Follow's end (Close)
+}
+
+// drive is when the tracker itself last drove a tile's saves — a release,
+// or a build now that ran — taken before the drive read anything, and
+// whether it rebuilt the backend.
+type drive struct {
+	at      time.Time
+	restart bool
 }
 
 // tileHold is one tile's holders and withheld saves.
@@ -100,9 +109,10 @@ type Withheld struct {
 
 // flight is one build now, shared by every caller that joins it.
 type flight struct {
-	done chan struct{}
-	res  runner.BuildResult
-	err  error
+	done  chan struct{}
+	began time.Time // before the build read anything (covered)
+	res   runner.BuildResult
+	err   error
 }
 
 // shown is a tile's hold as its event says it.
@@ -192,13 +202,29 @@ func (t *Tracker) Hold(tile, id, ref string, on bool) {
 // Withhold is the save router's question for one batch's changes of a
 // tile: held (and the setting on), the batch is remembered — paths, asked
 // only then, are its files, tile-relative — and true is answered: the
-// router drives nothing for it. Otherwise false, and the router drives it.
+// router drives nothing for it. Otherwise false, and the router drives it
+// — unless the tracker's own last drive of the tile already took the batch
+// in (covered): true then too, and nothing is remembered.
 func (t *Tracker) Withhold(tile string, restart bool, saved time.Time, paths func() []string) bool {
-	// the in-memory question first: a save of a tile nobody holds — every
+	held, covered := t.withhold(tile, restart, saved, paths)
+	return held || covered
+}
+
+// withhold is Withhold, saying which it was: the batch was remembered for
+// a held tile (held), or the tracker's own last drive of the tile already
+// took it in (covered) — then it is neither driven nor remembered.
+func (t *Tracker) withhold(tile string, restart bool, saved time.Time, paths func() []string) (held, covered bool) {
+	// the in-memory questions first: a save of a tile nobody holds — every
 	// save of a workspace with no agent at work — reads nothing from disk
 	// (D119d's save path), not even the setting
-	if t == nil || !t.holds(tile) || !t.enabled() {
-		return false
+	if t == nil {
+		return false, false
+	}
+	if t.covered(tile, restart, saved) {
+		return false, true
+	}
+	if !t.holds(tile) || !t.enabled() {
+		return false, false
 	}
 	var ps []string
 	if paths != nil {
@@ -208,11 +234,11 @@ func (t *Tracker) Withhold(tile string, restart bool, saved time.Time, paths fun
 	defer t.mu.Unlock()
 	th := t.tiles[tile]
 	if th == nil || len(th.holders) == 0 { // let go meanwhile: the router drives it
-		return false
+		return false, false
 	}
 	th.w.add(ps, restart, saved)
 	t.changedLocked(tile, th)
-	return true
+	return true, false
 }
 
 // holds reports whether any session holds tile.
@@ -221,6 +247,40 @@ func (t *Tracker) holds(tile string) bool {
 	defer t.mu.Unlock()
 	th := t.tiles[tile]
 	return th != nil && len(th.holders) > 0
+}
+
+// covered reports a batch that the tracker's own last drive of tile
+// already took in: nothing more is driven or remembered for it. The watcher
+// hands a save over only after its debounce, so a save made as a turn ends
+// — or just before a build now — arrives after the release or the build
+// that read it, and driving it again would reload and rebuild the tile a
+// second time for nothing. A batch is covered when every save in it was
+// written before that drive began (saved, the watcher's batch time, is at
+// or after each of its writes — so this never drops a save the drive could
+// have missed; a watcher that ran late only costs the extra reload) and the
+// drive rebuilt the backend if the batch would. A batch with a later save
+// ends the question: batches arrive in the order they were saved.
+func (t *Tracker) covered(tile string, restart bool, saved time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	d, ok := t.drove[tile]
+	if !ok {
+		return false
+	}
+	if saved.IsZero() || saved.After(d.at) {
+		delete(t.drove, tile)
+		return false
+	}
+	return d.restart || !restart
+}
+
+// droveLocked records that the tracker drives tile's saves itself, from at
+// on (covered).
+func (t *Tracker) droveLocked(tile string, at time.Time, restart bool) {
+	if t.drove == nil {
+		t.drove = map[string]drive{}
+	}
+	t.drove[tile] = drive{at: at, restart: restart}
 }
 
 // Recheck applies the setting as it is now: turned off, every tile's
@@ -238,7 +298,9 @@ func (t *Tracker) Recheck() {
 	t.mu.Lock()
 	for tile, th := range t.tiles {
 		if !on && !th.w.empty() {
-			out = append(out, rel{tile, th.w.take()})
+			w := th.w.take()
+			t.droveLocked(tile, time.Now(), w.Restart)
+			out = append(out, rel{tile, w})
 		}
 		t.changedLocked(tile, th)
 	}
@@ -395,7 +457,7 @@ func (t *Tracker) build(ctx context.Context, tile, ref string) (runner.BuildResu
 		if th == nil {
 			th = t.tileLocked(tile)
 		}
-		f := &flight{done: make(chan struct{})}
+		f := &flight{done: make(chan struct{}), began: time.Now()}
 		th.flight = f
 		w := th.w // what it builds: cleared, given back if it never ran
 		th.w = withheld{}
@@ -425,6 +487,8 @@ func (t *Tracker) fly(tile string, th *tileHold, f *flight, w withheld) {
 	th.flight = nil
 	if f.err != nil {
 		th.w.merge(w)
+	} else {
+		t.droveLocked(tile, f.began, true) // it built and reloaded what was saved before it began
 	}
 	rw, release := t.releaseLocked(tile, th)
 	t.changedLocked(tile, th)
@@ -466,7 +530,9 @@ func (t *Tracker) releaseLocked(tile string, th *tileHold) (Withheld, bool) {
 	if th.flight != nil || th.w.empty() || t.Release == nil {
 		return Withheld{}, false
 	}
-	return th.w.take(), true
+	w := th.w.take()
+	t.droveLocked(tile, time.Now(), w.Restart) // before Release reads anything
+	return w, true
 }
 
 // changedLocked schedules tile's event (coalesced), and drops an entry that

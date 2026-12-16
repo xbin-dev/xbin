@@ -55,6 +55,39 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 		}
 	})
 
+	// The watcher hands a save over only after its debounce: one made as the
+	// turn ends arrives after the release, which already read it.
+	t.Run("a save in the turn's last moment is not built a second time", func(t *testing.T) {
+		const tile = "apps/h-late"
+		x.pyTile(t, tile, "v0")
+		mark := x.mark()
+		id := x.open(t, tile, "yolo")
+		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt; sleep 1 ||| printf late > late.txt")
+		x.turnEnds(t, id, 1)
+		x.served(t, tile, "v1")
+		x.quiet()
+		if n, r := x.count(mark, "build-start", tile), x.count(mark, "reload", tile); n != 1 || r != 1 {
+			t.Fatalf("%d builds and %d reloads for a turn whose last save came as it ended, want one each", n, r)
+		}
+		if st := x.st.turnHold.StatusOf(tile); st.Held || st.Changed != 0 {
+			t.Errorf("the tile after the turn: %+v", st)
+		}
+	})
+
+	t.Run("a turn whose only save comes as it ends still builds", func(t *testing.T) {
+		const tile = "apps/h-only-late"
+		x.pyTile(t, tile, "v0")
+		mark := x.mark()
+		id := x.open(t, tile, "yolo")
+		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt")
+		x.turnEnds(t, id, 1)
+		x.served(t, tile, "v1")
+		x.quiet()
+		if n, r := x.count(mark, "build-start", tile), x.count(mark, "reload", tile); n != 1 || r != 1 {
+			t.Fatalf("%d builds and %d reloads for a turn that saved once as it ended, want one each", n, r)
+		}
+	})
+
 	t.Run("a queued follow-up keeps the tile held", func(t *testing.T) {
 		const tile = "apps/h-queue"
 		x.pyTile(t, tile, "v0")

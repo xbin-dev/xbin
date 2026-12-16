@@ -69,7 +69,111 @@ func (r *rig) releases(tile string) []Withheld {
 
 func paths(ps ...string) func() []string { return func() []string { return ps } }
 
+// t0 is a save's time in tests that drive nothing before it: far in the
+// past, so after a release or a build now it reads as saved before them.
 var t0 = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+
+// later is a time after every earlier time.Now(): a save made now.
+func later() time.Time {
+	was := time.Now()
+	for {
+		if now := time.Now(); now.After(was) {
+			return now
+		}
+	}
+}
+
+// A save made as a turn ends reaches the router only after the watcher's
+// debounce — after the release that already read it. It is neither driven
+// a second time nor remembered; a save made after the release is driven
+// as any save.
+func TestLateBatchAfterAReleaseIsCovered(t *testing.T) {
+	r := newRig()
+	tr := r.t
+	tr.Hold("apps/x", "s1", "r1", true)
+	tr.Withhold("apps/x", true, later(), paths("a.go"))
+	late := later() // written before the turn ended; its batch is still in the watcher
+	tr.Hold("apps/x", "s1", "r1", false)
+	if got := r.releases("apps/x"); len(got) != 1 {
+		t.Fatalf("releases: %+v", got)
+	}
+	if held, covered := tr.withhold("apps/x", true, late, paths("b.go")); held || !covered {
+		t.Fatalf("the late batch: held %v, covered %v; want covered", held, covered)
+	}
+	if !tr.Withhold("apps/x", false, late, paths("b.css")) {
+		t.Fatal("the router was told to drive a batch the release already took in")
+	}
+	if st := tr.StatusOf("apps/x"); st.Changed != 0 || st.Held {
+		t.Fatalf("status after a covered batch: %+v", st)
+	}
+	if got := r.releases("apps/x"); len(got) != 1 {
+		t.Fatalf("a covered batch released again: %+v", got)
+	}
+	if tr.Withhold("apps/x", true, later(), paths("c.go")) {
+		t.Fatal("a save made after the release was not driven")
+	}
+	if n := len(tr.drove); n != 0 {
+		t.Errorf("%d drives kept after a later save", n)
+	}
+}
+
+// A release that only reloaded frames (no backend change waited) does not
+// cover a late batch that changes the backend: that one still rebuilds.
+func TestLateBatchNeedingARebuildIsDriven(t *testing.T) {
+	r := newRig()
+	tr := r.t
+	tr.Hold("apps/x", "s1", "r1", true)
+	tr.Withhold("apps/x", false, later(), paths("index.html"))
+	late := later()
+	tr.Hold("apps/x", "s1", "r1", false)
+	if got := r.releases("apps/x"); len(got) != 1 || got[0].Restart {
+		t.Fatalf("releases: %+v", got)
+	}
+	if held, covered := tr.withhold("apps/x", true, late, paths("main.go")); held || covered {
+		t.Fatalf("a late backend change after a reload-only release: held %v, covered %v; want driven", held, covered)
+	}
+	if held, covered := tr.withhold("apps/x", false, late, paths("style.css")); held || !covered {
+		t.Fatalf("a late static change after that release: held %v, covered %v; want covered", held, covered)
+	}
+}
+
+// A build now covers what was saved before it began — not what was saved
+// during or after it, and nothing when it never ran.
+func TestBuildNowCoversWhatWasSavedBeforeIt(t *testing.T) {
+	r := newRig()
+	tr := r.t
+	tr.Hold("apps/x", "s1", "r1", true)
+	tr.Withhold("apps/x", true, later(), paths("a.go"))
+	late := later()
+	if _, err := tr.BuildNow(context.Background(), "apps/x"); err != nil {
+		t.Fatal(err)
+	}
+	if held, covered := tr.withhold("apps/x", true, late, paths("b.go")); held || !covered {
+		t.Fatalf("a batch saved before the build: held %v, covered %v; want covered", held, covered)
+	}
+	if st := tr.StatusOf("apps/x"); st.Changed != 0 || !st.Held {
+		t.Fatalf("status: %+v", st)
+	}
+	if held, covered := tr.withhold("apps/x", true, later(), paths("c.go")); !held || covered {
+		t.Fatalf("a save after the build: held %v, covered %v; want held", held, covered)
+	}
+	// a build that never ran covers nothing
+	r.mu.Lock()
+	r.buildErr = errors.New("live reload is paused")
+	r.mu.Unlock()
+	late = later()
+	if _, err := tr.BuildNow(context.Background(), "apps/x"); err == nil {
+		t.Fatal("the build ran")
+	}
+	if held, covered := tr.withhold("apps/x", true, late, paths("d.go")); !held || covered {
+		t.Fatalf("a batch saved before a build that never ran: held %v, covered %v; want held", held, covered)
+	}
+	tr.Hold("apps/x", "s1", "r1", false)
+	got := r.releases("apps/x")
+	if len(got) != 1 || !reflect.DeepEqual(got[0].Paths, []string{"c.go", "d.go"}) {
+		t.Fatalf("the release: %+v", got)
+	}
+}
 
 func TestHoldWithholdsAndReleasesOnce(t *testing.T) {
 	r := newRig()
@@ -115,7 +219,7 @@ func TestHoldWithholdsAndReleasesOnce(t *testing.T) {
 	if st := tr.StatusOf("apps/x"); st.Held || st.Changed != 0 || st.Sessions != 0 || st.Since != "" {
 		t.Fatalf("status after the release: %+v", st)
 	}
-	if tr.Withhold("apps/x", true, t0, paths("a.go")) {
+	if tr.Withhold("apps/x", true, later(), paths("a.go")) {
 		t.Fatal("a released tile's save was withheld")
 	}
 	if n := len(tr.tiles); n != 0 {
@@ -202,7 +306,7 @@ func TestSettingOff(t *testing.T) {
 	// on again: the session still works, so saves wait again
 	r.on.Store(true)
 	tr.Recheck()
-	if !tr.Withhold("apps/x", true, t0, paths("c.go")) {
+	if held, _ := tr.withhold("apps/x", true, later(), paths("c.go")); !held {
 		t.Fatal("not withheld after the setting came back on")
 	}
 	tr.Hold("apps/x", "s1", "r1", false)
@@ -473,7 +577,9 @@ func TestConcurrentHoldsSavesBuilds(t *testing.T) {
 					tr.Hold(tile, id, "r"+id, rnd.Intn(2) == 0)
 				case 2, 3:
 					p := "f" + strconv.FormatInt(seq.Add(1), 10)
-					if tr.Withhold(tile, true, t0, paths(p)) {
+					// remembered saves only: one the tracker's own drive already
+					// took in (covered) is, rightly, in no later release or build
+					if held, _ := tr.withhold(tile, true, time.Now(), paths(p)); held {
 						mu.Lock()
 						withheld[tile+"/"+p] = true
 						mu.Unlock()
