@@ -384,3 +384,23 @@ func noise(i, n int) string {
 	}
 	return b.String()[:n]
 }
+
+// covers D354 — nothing is written after a deletion: a call still being
+// written and the session's end note, both after its capture was dropped,
+// make no file again.
+func TestCaptureNoWriteAfterDrop(t *testing.T) {
+	r := newRig(t)
+	key := r.session(sessA, "kim", true)
+	r.call(key, "/v1/chat/completions", chatReq("main/gpt-5", "D1"))
+	r.store.Flush(5e9)
+	c := r.store.at(sessA)
+	c.mu.Lock() // the writer and the end note stall behind it
+	r.call(key, "/v1/chat/completions", chatReq("main/gpt-5", "D2"))
+	r.store.Close(sessA, "late", true) // its end note waits for the lock…
+	r.store.Drop(sessA, c.path)        // …while the history entry is deleted
+	c.mu.Unlock()
+	r.store.Flush(5e9)
+	if _, err := os.Stat(c.path); !os.IsNotExist(err) {
+		t.Fatalf("a write after the deletion made the file again: %v", err)
+	}
+}

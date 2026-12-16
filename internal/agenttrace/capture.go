@@ -134,8 +134,10 @@ type batch struct {
 }
 
 // put writes b at the end of the file and indexes what it holds. c.mu held.
+// A capture that was dropped (its history entry deleted) writes nothing
+// more: no write lands after a deletion and makes the file again.
 func (c *capture) put(b *batch) error {
-	if b.buf.Len() == 0 {
+	if b.buf.Len() == 0 || c.dropped.Load() {
 		return nil
 	}
 	var pre bytes.Buffer
