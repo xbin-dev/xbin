@@ -46,3 +46,18 @@ func wsDangerOutcome(it xbin.ChangeSetItem) string {
 	}
 	return ""
 }
+
+// wsDangerDeclined is what a plan its person turned down whole says of its
+// lines that would have deleted or switched off a tile ("" for any other):
+// nothing happened, and it is not proposed again unasked.
+func wsDangerDeclined(cs wsChangeSet) string {
+	if cs.State != "rejected" {
+		return ""
+	}
+	for _, it := range cs.Items {
+		if wsDangerKind(it.Kind) {
+			return "\nYour person declined this plan: no tile was deleted or switched off. Don't propose it again unless they ask for it."
+		}
+	}
+	return ""
+}

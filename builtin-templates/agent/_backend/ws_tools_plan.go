@@ -690,6 +690,7 @@ func (ag *Agent) wsPlanDecided(ctx context.Context, s *wsSession, r *wsReq, cs w
 	if failed > 0 {
 		b.WriteString("\nA line failed, so the lines after it were skipped and the earlier ones stay. Say which, in xbin's words, and what you would propose instead — don't file the skipped steps as single requests.")
 	}
+	b.WriteString(wsDangerDeclined(cs)) // a plan that would have deleted or switched off a tile, turned down whole (ws_tools_danger.go)
 	for _, it := range cs.Items {
 		if it.Kind == "agent.start" && it.Result == "failed" && it.Cause == "limit" { // the limit was reached after it was proposed (D329)
 			fmt.Fprintf(&b, "\nLine %d met your person's session limit: %s — then propose that line again.", it.N, wsLimitWords)
