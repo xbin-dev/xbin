@@ -33,10 +33,15 @@ struct InboxNotificationsSection: View {
             }
             ForEach(sources) { src in
                 InboxSourceRow(title: InboxWords.source(src.source, title: workspace.tile(src.tile)?.title), unread: src.unread)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 2, trailing: 16))
+                    .listRowSeparator(.hidden, edges: .bottom)
                 ForEach(src.groups) { g in
                     if !g.title.isEmpty {
+                        // a line over its rows, not a row of its own height
                         Text(verbatim: g.title).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
-                            .lineLimit(1).padding(.leading, 18)
+                            .lineLimit(1).padding(.leading, 22)
+                            .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 16))
+                            .listRowSeparator(.hidden)
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("inbox-group:\(src.source)/\(g.key)")
                     }
@@ -196,6 +201,8 @@ struct InboxHistoryView: View {
                     .swipeActions(edge: .trailing) {
                         Button(InboxWords.restore) { Task { await inbox.change(.restore, .ids([r.id])) } }.tint(XbinColor.accent)
                     }
+                    // (a container: its own identifier, the Restore button keeps its)
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("inbox-history-row:\(r.id)")
                 }
                 if !inbox.historyCursor.isEmpty {

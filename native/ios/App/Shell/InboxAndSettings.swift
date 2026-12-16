@@ -755,7 +755,7 @@ struct SettingsView: View {
                         // the notification inbox's sources and their caps, shared with the web — a muted tile's way back (D347)
                         if w.inbox.enabled {
                             NavigationLink { InboxPrefsView(workspace: w) } label: {
-                                Label("Sources", systemImage: "slider.horizontal.3")
+                                Label("Sources and quiet hours", systemImage: "slider.horizontal.3")
                             }
                             .accessibilityIdentifier("settings-inbox-sources")
                         }

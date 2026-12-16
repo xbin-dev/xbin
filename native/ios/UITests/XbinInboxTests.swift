@@ -228,7 +228,7 @@ final class XbinInboxTests: XCTestCase {
             e.goHome()
             _ = try await e.server.tileNotify("apps/welcome", title: "E2E mute me", collapse: "mute")
             e.expect(e.notifyBanner("E2E mute me"), 90, "the banner")
-            e.toBackground()
+            // its actions from the banner while it is up (the app stays in front: Mute acts in the background)
             e.notifyActions("E2E mute me", until: "Mute this tile")
             let mute = e.springboard.buttons["Mute this tile"]
             e.expect(mute, 15, "Mute this tile")

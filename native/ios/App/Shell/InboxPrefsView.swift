@@ -28,7 +28,7 @@ struct InboxPrefsView: View {
                 } header: {
                     Text("Sources")
                 } footer: {
-                    Text("Quiet keeps a source's notifications in your inbox without counting them or sending them to your phone. A tile you muted from a notification is Quiet here: pick All to hear from it again. Your web inbox uses the same settings.")
+                    Text("All: as a source sends them, important ones time-sensitive. Up to normal: an important one comes as normal. Quiet: kept in your inbox, not counted, never sent to your phone; a tile you muted from a notification is Quiet here: pick All to hear from it again. Off: nothing kept. Your web inbox uses the same settings.")
                 }
                 Section {
                     let q = InboxWords.quietHours(p.quietHours)
@@ -36,8 +36,6 @@ struct InboxPrefsView: View {
                         .accessibilityIdentifier("inbox-quiet-hours")
                     Text(verbatim: q.note).font(.footnote).foregroundStyle(XbinColor.muted)
                         .accessibilityIdentifier("inbox-quiet-hours-note")
-                } header: {
-                    Text("Quiet hours")
                 }
             } else if loaded {
                 Text(verbatim: inbox.problem.isEmpty ? "Your notification settings couldn't be read." : inbox.problem)
@@ -51,7 +49,7 @@ struct InboxPrefsView: View {
             }
         }
         .concreteBackground()
-        .navigationTitle("Sources")
+        .navigationTitle("Notifications")
         .refreshable { await inbox.loadPrefs() }
         .task {
             await inbox.loadPrefs()
@@ -74,13 +72,19 @@ private struct InboxCapRow: View {
     }
 
     var body: some View {
-        Picker(selection: selection) {
-            ForEach(caps, id: \.self) { c in Text(InboxWords.cap(c).name).tag(c) }
-        } label: {
-            label
+        // the source on the left, its cap on the right, on one row
+        HStack(alignment: .center, spacing: 8) {
+            label.frame(maxWidth: .infinity, alignment: .leading)
+            Picker(selection: selection) {
+                ForEach(caps, id: \.self) { c in Text(InboxWords.cap(c).name).tag(c) }
+            } label: {
+                Text(verbatim: InboxWords.source(known.source, title: workspace.tile(known.tile)?.title))
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityIdentifier("inbox-cap:\(known.source)")
         }
-        .pickerStyle(.menu)
-        .accessibilityIdentifier("inbox-cap:\(known.source)")
     }
 
     @ViewBuilder private var label: some View {
@@ -96,7 +100,6 @@ private struct InboxCapRow: View {
                 Text(verbatim: known.rows == 1 ? "1 notification kept" : "\(known.rows) notifications kept")
                     .font(.caption).foregroundStyle(XbinColor.muted)
             }
-            Text(verbatim: InboxWords.cap(cap).means).font(.caption).foregroundStyle(XbinColor.muted)
         }
     }
 
