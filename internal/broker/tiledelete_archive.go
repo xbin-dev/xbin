@@ -245,7 +245,7 @@ func archiveFileName(rec *tiledelete.Record, part string, encrypted bool) string
 
 // openWords is how the downloaded file is opened, in a person's words: the
 // unencrypted companion of the README inside (the UI shows it beside the
-// link; docs/protocol/tiles.md says it too).
+// link; docs/protocol/tile-wipe.md says it too).
 func openWords(file string, encrypted bool) string {
 	if !encrypted {
 		return "a plain tar: tar -xf " + file
@@ -264,37 +264,37 @@ func (b *Broker) apiTileArchiveTicket(w http.ResponseWriter, r *http.Request) {
 	}
 	rec, err := b.tdel().area.Load(r.PathValue("id"))
 	if err != nil || !b.mayRestore(p, rec) && !b.hasPartitionIn(p, rec) {
-		server.WriteError(w, http.StatusNotFound, "no such deleted tile", tileDeleteDocs)
+		server.WriteError(w, http.StatusNotFound, "no such deleted tile", tileWipeDocs)
 		return
 	}
 	var body archiveBody
 	if err := server.DecodeJSON(r, &body); err != nil {
-		server.WriteError(w, http.StatusBadRequest, "need {password?, recipient?, part?}", tileDeleteDocs)
+		server.WriteError(w, http.StatusBadRequest, "need {password?, recipient?, part?}", tileWipeDocs)
 		return
 	}
 	switch {
 	case body.Recipient != "":
-		server.WriteError(w, http.StatusNotImplemented, "encrypting to a GPG key isn't built in this version: give a password (the archive is then an age file, opened with `age -d`)", tileDeleteDocs)
+		server.WriteError(w, http.StatusNotImplemented, "encrypting to a GPG key isn't built in this version: give a password (the archive is then an age file, opened with `age -d`)", tileWipeDocs)
 		return
 	case body.Part != "" && body.Part != partMine:
-		server.WriteError(w, http.StatusBadRequest, `part is "mine" or absent`, tileDeleteDocs)
+		server.WriteError(w, http.StatusBadRequest, `part is "mine" or absent`, tileWipeDocs)
 		return
 	case body.Part == partMine && !b.hasPartitionIn(p, rec):
-		server.WriteError(w, http.StatusForbidden, "this deleted tile holds no partition of yours", tileDeleteDocs)
+		server.WriteError(w, http.StatusForbidden, "this deleted tile holds no partition of yours", tileWipeDocs)
 		return
 	case body.Part == "" && !b.IsAdmin(p):
-		server.WriteError(w, http.StatusForbidden, "a deleted tile's archive is a workspace admin's to download (people's own data: part \"mine\")", tileDeleteDocs)
+		server.WriteError(w, http.StatusForbidden, "a deleted tile's archive is a workspace admin's to download (people's own data: part \"mine\")", tileWipeDocs)
 		return
 	case len(body.Password) > maxArchivePassword:
-		server.WriteError(w, http.StatusBadRequest, fmt.Sprintf("a password of at most %d bytes", maxArchivePassword), tileDeleteDocs)
+		server.WriteError(w, http.StatusBadRequest, fmt.Sprintf("a password of at most %d bytes", maxArchivePassword), tileWipeDocs)
 		return
 	case rec.State != tiledelete.Deleted:
 		server.WriteJSON(w, http.StatusConflict, map[string]any{"error": fmt.Sprintf("the deleted tile %s is %s: its archive is gone with its data", rec.Tile, rec.State),
-			"state": rec.State, "docs": tileDeleteDocs})
+			"state": rec.State, "docs": tileWipeDocs})
 		return
 	}
 	if p.Gen == "" {
-		server.WriteError(w, http.StatusForbidden, "a download link is bound to a session: this credential names none", tileDeleteDocs)
+		server.WriteError(w, http.StatusForbidden, "a download link is bound to a session: this credential names none", tileWipeDocs)
 		return
 	}
 	t := &archiveTicket{id: rec.ID, part: body.Part, user: p.UserID, owner: p.Owner && p.UserID == "", gen: p.Gen,
@@ -304,7 +304,7 @@ func (b *Broker) apiTileArchiveTicket(w http.ResponseWriter, r *http.Request) {
 	}
 	tok, err := mintArchiveTicket(t)
 	if err != nil {
-		server.WriteError(w, http.StatusInternalServerError, err.Error(), tileDeleteDocs)
+		server.WriteError(w, http.StatusInternalServerError, err.Error(), tileWipeDocs)
 		return
 	}
 	enc := body.Password != ""
@@ -324,17 +324,17 @@ func (b *Broker) apiTileArchive(w http.ResponseWriter, r *http.Request) {
 	}
 	t, ok := takeArchiveTicket(r.PathValue("ticket"))
 	if !ok || t.id != r.PathValue("id") || !t.sameSession(p) {
-		server.WriteError(w, http.StatusNotFound, "no such download link: it lives 60 seconds, once, for the session that asked for it — ask for another", tileDeleteDocs)
+		server.WriteError(w, http.StatusNotFound, "no such download link: it lives 60 seconds, once, for the session that asked for it — ask for another", tileWipeDocs)
 		return
 	}
 	defer clear(t.password)
 	rec, err := b.tdel().area.Load(t.id)
 	switch {
 	case err != nil:
-		server.WriteError(w, http.StatusNotFound, "no such deleted tile", tileDeleteDocs)
+		server.WriteError(w, http.StatusNotFound, "no such deleted tile", tileWipeDocs)
 		return
 	case t.part == partMine && !b.hasPartitionIn(p, rec), t.part == "" && !b.IsAdmin(p):
-		server.WriteError(w, http.StatusForbidden, "not yours to download", tileDeleteDocs)
+		server.WriteError(w, http.StatusForbidden, "not yours to download", tileWipeDocs)
 		return
 	}
 	ctx, cancel := context.WithCancel(r.Context())
@@ -343,16 +343,16 @@ func (b *Broker) apiTileArchive(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var es *tiledelete.ErrState
 		if errors.As(err, &es) {
-			server.WriteJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "state": es.State, "docs": tileDeleteDocs})
+			server.WriteJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "state": es.State, "docs": tileWipeDocs})
 			return
 		}
-		server.WriteError(w, http.StatusInternalServerError, err.Error(), tileDeleteDocs)
+		server.WriteError(w, http.StatusInternalServerError, err.Error(), tileWipeDocs)
 		return
 	}
 	defer b.endArchive(rec.ID, run)
 	src, err := b.archiveSources(rec, t.part, p.UserID)
 	if err != nil {
-		server.WriteError(w, http.StatusConflict, err.Error(), tileDeleteDocs)
+		server.WriteError(w, http.StatusConflict, err.Error(), tileWipeDocs)
 		return
 	}
 	enc := len(t.password) > 0

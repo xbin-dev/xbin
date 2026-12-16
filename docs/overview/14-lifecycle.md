@@ -503,7 +503,7 @@ journaled: a crash goes on forward, a failure is retried and said. Before
 it, a workspace admin downloads the tile's **recovery archive** (a raw
 tar, its data decrypted, optionally an age file encrypted to a
 password); people's partition data is never in it — each person
-downloads their own. docs/protocol/tiles.md §The wipe says what it never
+downloads their own. docs/protocol/tile-wipe.md §The wipe says what it never
 reaches.
 
 **Where people do it.** In the shell, a tile's menu, **Admin ▸ Delete…**

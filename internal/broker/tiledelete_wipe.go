@@ -16,7 +16,7 @@ package broker
 // xbind runs (POST …/wipe, POST /tiles/delete {wipe: "now"}) is not
 // overdue: it begins in the request.
 //
-// Routes (docs/protocol/tiles.md §Deleting a tile):
+// Routes (docs/protocol/tile-wipe.md):
 //
 //	POST /tiles/deleted/{id}/wipe {confirm}       a workspace admin: the wipe begins now (202)
 //	POST /tiles/deleted/{id}/postpone {days}      a workspace admin: the wipe days later
@@ -37,6 +37,10 @@ import (
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/tiledelete"
 )
+
+// tileWipeDocs is the protocol page every refusal of the wipe's and the
+// archive's routes points at.
+const tileWipeDocs = "/docs/protocol/tile-wipe.md"
 
 // WipeClock is how the wipe service reads the time and sets its timer
 // (tests drive it).
@@ -425,11 +429,11 @@ func (b *Broker) loadForAdmin(w http.ResponseWriter, r *http.Request, what strin
 	}
 	rec, err := b.tdel().area.Load(r.PathValue("id"))
 	if err != nil || !b.mayRestore(p, rec) {
-		server.WriteError(w, http.StatusNotFound, "no such deleted tile", tileDeleteDocs)
+		server.WriteError(w, http.StatusNotFound, "no such deleted tile", tileWipeDocs)
 		return p, nil, false
 	}
 	if !b.IsAdmin(p) {
-		server.WriteError(w, http.StatusForbidden, what+" is a workspace admin's act", tileDeleteDocs)
+		server.WriteError(w, http.StatusForbidden, what+" is a workspace admin's act", tileWipeDocs)
 		return p, nil, false
 	}
 	return p, rec, true
@@ -443,12 +447,12 @@ func (b *Broker) apiTileWipe(w http.ResponseWriter, r *http.Request) {
 	}
 	var body wipeBody
 	if err := server.DecodeJSON(r, &body); err != nil {
-		server.WriteError(w, http.StatusBadRequest, "need {confirm}", tileDeleteDocs)
+		server.WriteError(w, http.StatusBadRequest, "need {confirm}", tileWipeDocs)
 		return
 	}
 	if body.Confirm != rec.Tile {
 		server.WriteJSON(w, http.StatusConflict, map[string]any{"error": "wiping can't be undone: type the tile's path to confirm: " + rec.Tile,
-			"confirm": rec.Tile, "docs": tileDeleteDocs})
+			"confirm": rec.Tile, "docs": tileWipeDocs})
 		return
 	}
 	who := whoOf(p, b.wipeNow())
@@ -456,13 +460,13 @@ func (b *Broker) apiTileWipe(w http.ResponseWriter, r *http.Request) {
 	var es *tiledelete.ErrState
 	switch {
 	case errors.As(err, &es):
-		server.WriteJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "state": es.State, "docs": tileDeleteDocs})
+		server.WriteJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "state": es.State, "docs": tileWipeDocs})
 		return
 	case errors.Is(err, tiledelete.ErrNotFound):
-		server.WriteError(w, http.StatusNotFound, "no such deleted tile", tileDeleteDocs)
+		server.WriteError(w, http.StatusNotFound, "no such deleted tile", tileWipeDocs)
 		return
 	case err != nil:
-		server.WriteError(w, http.StatusInternalServerError, err.Error(), tileDeleteDocs)
+		server.WriteError(w, http.StatusInternalServerError, err.Error(), tileWipeDocs)
 		return
 	}
 	server.WriteJSON(w, http.StatusAccepted, map[string]any{"id": got.ID, "tile": got.Tile, "state": got.State, "wipe": b.wipeView(got)})
@@ -480,7 +484,7 @@ func (b *Broker) apiTilePostpone(w http.ResponseWriter, r *http.Request) {
 	}
 	var body postponeBody
 	if err := server.DecodeJSON(r, &body); err != nil || body.Days < 1 || body.Days > tiledelete.MaxPostponeDays {
-		server.WriteError(w, http.StatusBadRequest, fmt.Sprintf("need {days: 1..%d}", tiledelete.MaxPostponeDays), tileDeleteDocs)
+		server.WriteError(w, http.StatusBadRequest, fmt.Sprintf("need {days: 1..%d}", tiledelete.MaxPostponeDays), tileWipeDocs)
 		return
 	}
 	now := b.wipeNow()
@@ -490,10 +494,10 @@ func (b *Broker) apiTilePostpone(w http.ResponseWriter, r *http.Request) {
 	var es *tiledelete.ErrState
 	switch {
 	case errors.As(err, &es):
-		server.WriteJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "state": es.State, "docs": tileDeleteDocs})
+		server.WriteJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "state": es.State, "docs": tileWipeDocs})
 		return
 	case err != nil:
-		server.WriteError(w, http.StatusInternalServerError, err.Error(), tileDeleteDocs)
+		server.WriteError(w, http.StatusInternalServerError, err.Error(), tileWipeDocs)
 		return
 	}
 	slog.Warn("tile wipe: postponed", "tile", got.Tile, "id", got.ID, "by", whoOf(p, now).Name(), "days", body.Days, "until", got.WipeAt)
