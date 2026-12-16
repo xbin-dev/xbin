@@ -627,7 +627,17 @@ func TestDeleteWhoMay(t *testing.T) {
 			t.Errorf("restore by %s: %d", c.name, code)
 		}
 	}
-	if code, out := f.restore(alice, rec.ID); code != 200 {
+	// a wipe asked at once began in the delete (D352): nothing restores it
+	if code, out := f.restore(alice, rec.ID); code != 409 || out["state"] != string(tiledelete.Wiping) {
+		t.Errorf("restore by a recorded manager of a tile whose wipe began: %d %v", code, out)
+	}
+	// a delete without it: the recorded manager restores
+	f2 := newDelFx(t)
+	code, out = f2.delete(principalFor(t, f2.st, "alice"), `{"tile":"`+delTile+`","confirm":"`+delTile+`"}`)
+	if code != 200 {
+		t.Fatalf("delete: %d %v", code, out)
+	}
+	if code, out := f2.restore(principalFor(t, f2.st, "alice"), out["id"].(string)); code != 200 {
 		t.Errorf("restore by a recorded manager: %d %v", code, out)
 	}
 }

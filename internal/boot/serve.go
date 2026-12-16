@@ -45,6 +45,11 @@ func (st *State) serve(ctx context.Context) error {
 		return fmt.Errorf("%s", clash) // every route is registered by now (server/sealed.go)
 	}
 	st.Server.SetPreviewHandler(handler) // a render's requests enter where a browser's do
+	if brk != nil {
+		// deleted tiles' wipes: one timer over the records (D352); the first
+		// pass gives a wipe already due 24 hours from this start
+		brk.StartTileWipes(broker.EnvWipeOptions())
+	}
 
 	// Gateway socket: element backends call other elements / xbin APIs here
 	// with their instance tokens (plans/auth.md §3). Same handler, same auth.
@@ -189,6 +194,9 @@ func (st *State) serve(ctx context.Context) error {
 	st.stopWatch()     // then: a save's batch would otherwise rebuild what StopAll stops, or write after it
 	// the holds' follow of the workspace setting ends with the watch (turnhold.go)
 	st.turnHold.Close()
+	if brk != nil {
+		brk.StopTileWipes() // a wipe's step under way is cut at its next check; the next start goes on (D352)
+	}
 
 	run.GoVersions.Stop()   // the D166 check's lists end with xbind; a first pass resumes on the next boot
 	run.StopActiveHistory() // before the backends stop: no point counts the shutdown

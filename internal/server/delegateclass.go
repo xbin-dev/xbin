@@ -395,11 +395,18 @@ var delegateClasses = map[string]delegateRow{
 	"GET /tiles/deleted":               dNever(neverDelete),
 	"GET /tiles/deleted/{id}":          dNever(neverDelete),
 	"POST /tiles/deleted/{id}/restore": dNever(neverDelete),
-	"POST /create":                     dNever(neverCode),
-	"POST /clone":                      dNever(neverCode),
-	"POST /git/import":                 dNever(neverCode),
-	"POST /imports/attach":             dNever(neverCode), // nor does a tile that exists start following a repository by a call (D292)
-	"POST /imports":                    dNever(neverCode), // an imported tile is made by a plan line a person approves, never by a call (D288)
+	// the wipe (D352): wiping now and postponing are a workspace admin's
+	// own acts; a recovery archive is a person's own download — never the
+	// workspace agent's
+	"POST /tiles/deleted/{id}/wipe":            dNever(neverDelete),
+	"POST /tiles/deleted/{id}/postpone":        dNever(neverDelete),
+	"POST /tiles/deleted/{id}/archive":         dNever(neverDelete),
+	"GET /tiles/deleted/{id}/archive/{ticket}": dNever(neverDelete),
+	"POST /create":         dNever(neverCode),
+	"POST /clone":          dNever(neverCode),
+	"POST /git/import":     dNever(neverCode),
+	"POST /imports/attach": dNever(neverCode), // nor does a tile that exists start following a repository by a call (D292)
+	"POST /imports":        dNever(neverCode), // an imported tile is made by a plan line a person approves, never by a call (D288)
 	// an imported tile's update, roll back, settings, stop following and a
 	// version fetched for its diff: plan lines a person approves (D291)
 	"POST /imports/update":   dNever(neverCode),

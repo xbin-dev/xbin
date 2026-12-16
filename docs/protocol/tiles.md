@@ -693,9 +693,10 @@ rename into the holding area `data/deleted/<id>/` (`.xbin/deleted/<id>/`
 for the stores under `.xbin` when `.xbin` is on another filesystem), and
 its names are released: **the path is free at once**, and a new tile there
 inherits nothing — no kv bucket, vault, data, deployment or terminal state,
-agent history or job, lifecycle row or backup key. Nothing is destroyed:
-until the wipe (a later release; due 7 days after the delete) the tile is
-**restored in place**. No backup destination is involved. Each step is
+agent history or job, lifecycle row or backup key. Nothing is destroyed at
+the delete: until its **wipe** (D352, 7 days after the delete; below) the
+tile is **restored in place**, and a workspace admin can download its
+**recovery archive**. No backup destination is involved. Each step is
 journaled first: a failure before the commit undoes everything, and a boot
 that finds a delete left open undoes it and says so (`/alerts` kind
 `tile-delete`). An older xbind never reads `data/deleted/`.
@@ -729,8 +730,9 @@ POST   /tiles/delete                 a tile manager. body {tile, confirm,
                                      otherwise). wipe: "now" — a workspace
                                      admin only (403), with confirmWipe the
                                      path again (409 {error, confirmWipe}) —
-                                     records the wipe due at once. → {id,
-                                     tile, state: deleted, wipesAt, wipeNow,
+                                     begins the wipe at once (state wiping).
+                                     → {id, tile, state: deleted | wiping,
+                                     wipesAt, wipeNow,
                                      unbound: {bindings, grants}, moved: [the
                                      paths moved], kept: [what stays
                                      elsewhere, and why]}. Refused with
@@ -747,16 +749,43 @@ GET    /tiles/deleted                a workspace admin (every record) or a
                                      person recorded as one of the tile's
                                      managers when it was deleted (theirs).
                                      {deleted: [{id, tile, state: deleting |
-                                     deleted | restoring | failed, at, by:
-                                     {user?, owner?, via}, committed,
-                                     wipesAt, wipeNow, owner, unbound, kept,
-                                     partitions, backupKeys, stores, error?,
-                                     restoreError?}], unreadable?: {id:
-                                     why} (admins)}, newest first.
+                                     deleted | restoring | failed | wiping,
+                                     at, by: {user?, owner?, via},
+                                     committed, wipesAt, wipeNow, owner,
+                                     unbound, kept, partitions, backupKeys,
+                                     stores, error?, restoreError?, wipe?,
+                                     archive, postponed?}], unreadable?:
+                                     {id: why} (admins)}, newest first.
+                                     wipe (D352): {at, overdueSince?, state:
+                                     scheduled | grace | wiping | failed,
+                                     error?, nextTry?, failures?, keysGone?,
+                                     began?, by?, steps?: {done, of}, shred:
+                                     {viable, why}} — at is when it runs
+                                     (scheduled, grace) or began (wiping,
+                                     failed); grace: it was due when xbind
+                                     started and waits 24 hours from that
+                                     start; failed: a step failed (error),
+                                     tried again at nextTry; keysGone: its
+                                     keys are destroyed, its data
+                                     unreadable whatever is left; shred:
+                                     whether its holding roots' filesystems
+                                     make an overwrite mean something, and
+                                     why in words. archive: {available (the
+                                     whole tile's, for this caller: a
+                                     workspace admin while it is deleted),
+                                     partitions (how many people's it
+                                     holds), mine (the caller's own is in
+                                     it)}. postponed: [{by, days, from, to}].
+                                     A person whose partition data it holds,
+                                     neither admin nor manager, gets the
+                                     record as {id, tile, state, committed,
+                                     wipe: {at, state}, archive, mine: true}.
 GET    /tiles/deleted/{id}           the same callers. The record, with its
                                      journal: [{n, op, store, from?, to?,
-                                     done, undone?}]. 404 for one the caller
-                                     may not see.
+                                     done, undone?}] and, once its wipe
+                                     began, wipeSteps: [{n, op, target?,
+                                     done, note?, at?}]. 404 for one the
+                                     caller may not see.
 POST   /tiles/deleted/{id}/restore   the same callers. The tile back in
                                      place, in the lifecycle state it had:
                                      its stores moved back, its rows put
@@ -774,8 +803,155 @@ POST   /tiles/deleted/{id}/restore   the same callers. The tile back in
                                      place of one of its stores is taken (the
                                      record stays deleted, restoreError says
                                      why), or the record isn't deleted (one
-                                     restore wins a race: {error, state}).
+                                     restore wins a race: {error, state};
+                                     once its wipe began, nothing restores
+                                     it).
+POST   /tiles/deleted/{id}/wipe      a workspace admin, in their own session
+                                     or the admin console they drive — never
+                                     a manager alone (403). body {confirm}:
+                                     the tile's path (409 {error, confirm}).
+                                     The wipe begins now: 202 {id, tile,
+                                     state: wiping, wipe}. It runs in the
+                                     background; once it ends the record is
+                                     gone and data/deleted/log.jsonl keeps
+                                     its line. 409 {error, state} when the
+                                     record isn't deleted (a restore or a
+                                     wipe won the race).
+POST   /tiles/deleted/{id}/postpone  a workspace admin, as wipe. body {days:
+                                     1..30} (400 otherwise): the wipe runs
+                                     that many days later than it would, or
+                                     than now when that is later; a grace
+                                     ends with it. → {id, tile, state, wipe}.
+                                     409 {error, state} once it began.
+POST   /tiles/deleted/{id}/archive   a workspace admin (the whole tile's
+                                     archive), or — with part: "mine" — a
+                                     person whose partition data it holds
+                                     (theirs, and nobody else's). body
+                                     {password?, recipient?, part?}. → {url,
+                                     expires, file, encrypted?: "age", open}:
+                                     url is a one-time link (below) that
+                                     lives 60 seconds, for the session that
+                                     asked; open says how the file opens, in
+                                     words. password: the archive is an age
+                                     file encrypted to it (age's scrypt
+                                     passphrase recipient,
+                                     https://age-encryption.org; at most
+                                     1024 bytes). recipient (an OpenPGP key):
+                                     501, not built — use a password. 403 for
+                                     someone else's, 409 {error, state} once
+                                     the wipe began, 404 for a record the
+                                     caller may not see.
+GET    /tiles/deleted/{id}/archive/{ticket}
+                                     the session the link was made for. The
+                                     archive, streamed (Content-Disposition:
+                                     attachment; application/x-tar, or
+                                     application/octet-stream for an age
+                                     file). The link is spent by its first
+                                     use, whoever tries it; an unknown,
+                                     spent, expired or another session's
+                                     link: 404. 409 when the wipe began
+                                     meanwhile; a wipe asked now cuts a
+                                     download under way (the stream ends
+                                     short: no tar or age reader takes it
+                                     whole).
 ```
+
+A password never travels in a URL and is never logged: it is posted to
+`POST …/archive`, kept in xbind's memory with its link for 60 seconds at
+most, and gone once the download ends.
+
+### What the recovery archive holds
+
+A raw tar — not a backup archive — whose first entry, `README.txt`, says
+what is in it and what is not, and why. The tile's own (a workspace
+admin's): `deleted.json` (the delete's record: who deleted it and when,
+what was unbound and revoked, both directions), `source/` (its directory:
+code, `.git`, everything), `term/<layer>/` (its terminal layers),
+`data/files/<resource>/` (each filesystem or sqlite resource, **decrypted**),
+`data/kv/<resource>/<key>` (each kv value, decrypted, a file per key, named
+by the key path-escaped, RFC 3986), `data/plain/` (data from before
+resources were encrypted), `deployments/record.json`,
+`deployments/checkpoints.git/` and `deployments/<name>/files|kv/…` (each
+deployment's data, decrypted), `prs/`. Never in it: people's own data in
+their partitions (each person downloads theirs, `part: "mine"`), the
+tile's vault values (secrets), its backup keys, people's agent
+conversations and preferences, its runtime (build output, caches, logs,
+tile sandboxes, pinned deployment trees), data it stored in other tiles.
+A person's own (`part: "mine"`): `partition/<deployment>/records/`,
+`partition/<deployment>/files|kv/…` (decrypted), `term/` (their terminal
+layers in it), `agent-history/`.
+
+Decrypted data needs the vault unsealed (409 otherwise). The tar is made
+by confined tools from the held tree (a throwaway sandbox that sees only
+that directory, read-only) and streamed; nothing is written to disk in
+plaintext. With a password the stream is an age file: open it with the
+age tool, `age -d -o x.tar x.tar.age` (it asks for the password), then
+`tar -xf x.tar` — or `age -d x.tar.age | tar -xf -`; rage and the age
+libraries open it too.
+
+### The wipe
+
+A deleted tile's held data is wiped once its time comes (D352): 7 days
+after the delete, at once when a workspace admin asks (`wipe: "now"` at
+the delete, `POST …/wipe` later), later when one postpones it. **A wipe
+that was already due when xbind started waits 24 hours from that start**,
+and its admins and managers are told at once: someone who relied on the
+week (a host snapshot restored, an xbind that was down) can still restore,
+download or postpone it. A restart inside those 24 hours doesn't lengthen
+them. Once a wipe begins nothing goes back: no restore, no archive, no
+postpone.
+
+The wipe is journaled step by step in the record (`wipeSteps`); a crash or
+a restart goes on forward; a step that fails leaves it `failed` with the
+reason (`/alerts` kind `tile-wipe`, crit) and is tried again — after 1, 5
+and 15 minutes, an hour, then every 6 hours. In order:
+
+1. Nothing of it is downloaded or mounted any more.
+2. **Its backup keys** are erased: tombstoned in
+   `data/vault/.backup-keys/erased.json` (a restore of one of its archives
+   says why it can't), their files destroyed, and the archiver bound when
+   it was deleted asked to delete every version sealed under them
+   (`POST /archive/erase`). Every archive of it sealed under them is
+   unreadable from then on, wherever a copy is.
+3. **Each encrypted volume's key** — its `gocryptfs.conf`: main's, each
+   deployment's, each person's partition's — is destroyed. Its ciphertext
+   is unreadable from then on.
+4. What the vault's own key seals — its vault values, its kv copy, its
+   namespaces' kv files — is removed. `keysGone` is set: from here the
+   record says its data is unreadable even if a later step fails.
+5. Where a holding root's filesystem makes it mean something, every file
+   with one link is **overwritten** once with zeros (confined).
+6. Everything held is **unlinked** (confined).
+7. One line in `data/deleted/log.jsonl`: `{op: "wiped", id, tile, by (who
+   asked it at once, or {via: "schedule"}), at, deleted: {who deleted it,
+   when}, began, destroyed: [what each step destroyed, how], shred: [{hold,
+   viable, why}], note}`. Then its admins and managers are told, and the
+   record goes.
+
+**What "shredded" means where.** An overwrite reaches the blocks a file
+had only on ext4 or xfs on a local spinning disk; there each file with
+one link is overwritten before it is unlinked (on xfs, blocks a file
+shares with a copy are copied on write and not reached). Everywhere else
+it is not done, and the record says why: btrfs, zfs, bcachefs (copy on
+write: the old blocks and every snapshot's stay), f2fs (log-structured),
+cephfs, nfs, smb (network filesystems: the servers decide where a write
+lands; replicas and snapshots keep old data), an overlay or FUSE (the
+filesystem beneath decides), tmpfs (memory), a solid-state disk (its
+controller remaps blocks), a loop device. There the guarantee is the keys:
+a volume whose `gocryptfs.conf` is gone, an archive whose backup key is
+erased, can't be read by anyone — as far as that one small file left no
+copy on the medium (on a copy-on-write filesystem it may have), and even
+then only with the vault passphrase.
+
+**What a wipe never reaches**, said in its line: people's homes and the
+fresh homes made for the tile (theirs); data it stored in other tiles
+through their APIs (theirs); the freed pages of `data/kv.db` that held its
+kv values (sealed under the vault's key, until the database reuses them);
+archives made before backups were sealed (plain tars: no key erases them —
+delete them at the archiver); key bundles exported earlier (`bx backup keys
+export`), which still open its archives with the vault passphrase; and,
+off the filesystems above, the blocks a filesystem or disk keeps of what
+was unlinked.
 
 `POST /restore` (a backup's) of a path whose tile was deleted, with no
 tile there since, is refused (409, naming the record): what is held is
@@ -785,9 +961,22 @@ sealed under a backup key a deleted tile's record holds, and says how many
 one's archives (archives made before sealing carry no key, and are listed
 as before).
 
-The admin-only event `deleted-tiles` `{op: deleted | restored, id, tile}`
-reaches workspace admins' own sockets; the tile's frames get the bare
-`reload`, and `grants` and `users` follow the unbinding.
+The admin-only event `deleted-tiles` `{op: deleted | restored | wiping |
+grace | postponed | wipe-failed | wiped, id, tile}` reaches workspace
+admins' own sockets; the tile's frames get the bare `reload`, and `grants`
+and `users` follow the unbinding.
+
+People are told through their inbox (sender `xbin`, group
+`xbin/deleted/<id>`, docs/protocol/notifications.md), each once: the
+workspace's admins, the root token's inbox and the tile's recorded managers
+at the delete (kind `tile.deleted`, "wiped on <date>", link
+`c/tiles/admin/#deleted/<id>`), a day before the wipe (`tile.wipe-soon`,
+important), when a wipe waits its 24 hours after a start
+(`tile.wipe-grace`, important), on a failed wipe (`tile.wipe-failed`,
+important, waiting on them; resolved once the wipe ends) and after it
+(`tile.wiped`); each person whose partition data it holds at the delete
+(`tile.deleted-mine`, link `xbin/partitions#deleted/<id>`, where they
+download theirs) and after the wipe.
 
 ## Tile reports
 

@@ -215,6 +215,7 @@ GET /tile-status	read	tile:byComponent
 GET /tiles/delete-preview	never
 GET /tiles/deleted	never
 GET /tiles/deleted/{id}	never
+GET /tiles/deleted/{id}/archive/{ticket}	never
 GET /users	never
 GET /users-directory	never
 GET /users/{id}/devices	never
@@ -406,7 +407,10 @@ POST /tile-names/assign	never
 POST /tile-names/release	never
 POST /tile-report	never
 POST /tiles/delete	never
+POST /tiles/deleted/{id}/archive	never
+POST /tiles/deleted/{id}/postpone	never
 POST /tiles/deleted/{id}/restore	never
+POST /tiles/deleted/{id}/wipe	never
 POST /users	never
 POST /users/{id}/invite	never
 POST /vault-rekey	never
