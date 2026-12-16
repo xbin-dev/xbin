@@ -475,6 +475,27 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   ⋯, its sessions popover, its messages and the dock's ⋯. Nothing of the
   debugger loads until it is opened. `xbin.window` gains `spec.hash`
   ([elements.md](/docs/elements.md), "Diagnose context").
+- LLM connector, agent sessions: **what a coding agent sends its model is
+  kept with its session, for its person alone** (D354) — an agent session
+  whose coding agent runs on the workspace's LLM connector (Codex,
+  OpenCode, …) keeps, with the session, exactly what it sent and what the
+  connector sent on, with each call's attempts, timing and answer, for
+  "Diagnose context". It is sealed under a key the vault derives for that
+  person's account; only they read it, signed in as themselves — no
+  admin, no view-as, no tile's or session's credential; it is deleted
+  with the session's history entry and is at most 64 MiB a session. While
+  the vault is sealed nothing is written and nothing can be read; a
+  workspace without a vault keeps nothing. On by default: Settings → You
+  → Coding agents switches it off for you and offers to delete what was
+  kept (`keepRequests` in `/agent/prefs`, `DELETE
+  /api/xbin/agent/requests`); Settings → Workspace → Coding agents, `bx
+  llm sessions keep=off` or the host file's `sessions.keep` switches it
+  off for everyone. xbin Agent keeps its own. The connector itself still
+  keeps no bodies ([llm.md](/docs/llm.md), "What is kept of an agent
+  session's calls"). Additive: `KeyGrant.session`; `sessions.keep` in
+  `GET/PUT /llm/config`; the trace refusal `unavailable` (503). An agent
+  session's id now exists before its LLM key, and every connector call
+  made with a session's key is attributed to exactly that session.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

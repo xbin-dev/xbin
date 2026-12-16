@@ -6158,6 +6158,30 @@ here: cut from the old end, never reword.
     (`web/trace/model/shapes.js`), from which the page, the typedefs and
     the Go and Swift fixture are generated; `internal/tracewire` is the Go
     seam every server meets at.
+  - **The connector's capture, as built.** Captures are sealed per
+    account through the workspace's vault — an HKDF subkey labelled
+    `agent-trace/<user>/<account stamp>`, AES-256-GCM per frame bound to
+    the session, the key derived per batch and never cached — so a sealed
+    vault stops both capture and reading at once, and a later account
+    under the same id reads nothing of an earlier one's. Files sit beside
+    the history tree (`data/agent-trace/…`) and share every one of its
+    deletion paths; a deletion is a directory operation, never a walk, and
+    the mapping from a history directory can never name the capture
+    tree's own root. Bodies are split on raw bytes into whole-message
+    recipes, never re-marshalled. Capture runs beside the relay and after
+    the call, through a sink that never blocks; the bytes the upstream and
+    the client receive are identical with it on or off. Reading needs the
+    session's own person, signed in as themselves (`ConnectorTraceAdmit`):
+    an admin's pass, view-as, a tile's, a session's or an LLM key's
+    credential, a workspace agent and a scheduled run read none. Rejected:
+    caching a person's key for the session (it would keep working while
+    the vault is sealed); a flat by-id layout (deleting one person's would
+    need a walk); a secret held only while the person is signed in (none
+    exists, and unattended sessions could not be captured). Not done:
+    sealing the existing agent-history files (a separate decision: it
+    changes existing data and what a downgrade sees). **Mine, not
+    confirmed by the owner:** on by default; 64 MiB a session; where the
+    switches live.
 
 - **D355 — The debugger kit: one shared codebase, three hosts** (2026-12-16;
   the owner: "as other agent stuff, shared codebase but eg for AgTT still

@@ -95,17 +95,19 @@ const (
 func (m *Manager) tracePathOf(histPath string) string {
 	data := filepath.Join(m.Root, "data")
 	rel, err := filepath.Rel(filepath.Join(data, historyTree), histPath)
-	if err != nil || strings.HasPrefix(rel, "..") {
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
 		return ""
 	}
 	return filepath.Join(data, traceTree, strings.TrimSuffix(rel, ".json")+traceExt)
 }
 
-// traceDirOf is the capture directory beside history directory dir.
+// traceDirOf is the capture directory beside history directory dir: a
+// directory INSIDE the history tree — never the tree's own root, whose
+// twin is everyone's captures (traceRemoveDir removes what this names).
 func (m *Manager) traceDirOf(dir string) string {
 	data := filepath.Join(m.Root, "data")
 	rel, err := filepath.Rel(filepath.Join(data, historyTree), dir)
-	if err != nil || strings.HasPrefix(rel, "..") {
+	if err != nil || rel == "." || rel == "" || !filepath.IsLocal(rel) {
 		return ""
 	}
 	return filepath.Join(data, traceTree, rel)

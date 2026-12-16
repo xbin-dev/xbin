@@ -321,3 +321,54 @@ func TestTraceAdmitTerm(t *testing.T) {
 	}
 	_ = time.Second
 }
+
+// The capture path beside a history path is a place INSIDE the capture
+// tree and nothing else: the history tree's own root, a path outside it
+// and a path that climbs out name no capture directory — so the removal of
+// "the captures beside this history directory" can never be the removal of
+// everyone's.
+func TestTracePathsStayInside(t *testing.T) {
+	m := NewManager(t.TempDir(), nil)
+	data := filepath.Join(m.Root, "data")
+	hist, trace := filepath.Join(data, historyTree), filepath.Join(data, traceTree)
+	for _, dir := range []string{hist, hist + string(filepath.Separator), filepath.Join(hist, "."), data, m.Root, "/", "",
+		filepath.Join(hist, ".."), filepath.Join(hist, "..", traceTree), filepath.Join(hist, "kim", "..", ".."), filepath.Join(data, historyTree+"-other", "kim")} {
+		if got := m.traceDirOf(dir); got != "" {
+			t.Errorf("traceDirOf(%q) = %q: it must name nothing", dir, got)
+		}
+		if got := m.tracePathOf(dir); got != "" && (got == trace+traceExt || !strings.HasPrefix(got, trace+string(filepath.Separator))) {
+			t.Errorf("tracePathOf(%q) = %q: outside the capture tree", dir, got)
+		}
+	}
+	for dir, want := range map[string]string{
+		filepath.Join(hist, "kim"):                   filepath.Join(trace, "kim"),
+		filepath.Join(hist, "kim", "apps_x"):         filepath.Join(trace, "kim", "apps_x"),
+		filepath.Join(hist, "..kim"):                 filepath.Join(trace, "..kim"), // a name that starts with dots is still a name
+		filepath.Join(hist, ".partitions", "p", "t"): filepath.Join(trace, ".partitions", "p", "t"),
+	} {
+		if got := m.traceDirOf(dir); got != want {
+			t.Errorf("traceDirOf(%q) = %q, want %q", dir, got, want)
+		}
+	}
+	if got, want := m.tracePathOf(filepath.Join(hist, "kim", "apps_x", "abc.json")), filepath.Join(trace, "kim", "apps_x", "abc"+traceExt); got != want {
+		t.Errorf("tracePathOf: %q, want %q", got, want)
+	}
+	// and the remover removes nothing for a directory that names none
+	keep := filepath.Join(trace, "kim", "apps_x")
+	if err := os.MkdirAll(keep, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{hist, data, filepath.Join(hist, "..")} {
+		m.traceRemoveDir(dir)
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatalf("a removal that named no capture directory removed captures: %v", err)
+	}
+	m.traceRemoveDir(filepath.Join(hist, "kim"))
+	if _, err := os.Stat(filepath.Join(trace, "kim")); !os.IsNotExist(err) {
+		t.Fatalf("kim's captures were not removed: %v", err)
+	}
+	if _, err := os.Stat(trace); err != nil {
+		t.Fatalf("the capture tree itself went: %v", err)
+	}
+}
