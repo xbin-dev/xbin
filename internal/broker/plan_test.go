@@ -479,6 +479,8 @@ func TestPersonalLinesNeedNoAdmin(t *testing.T) {
 		op(ChangeBindingRemove, map[string]any{"component": a, "slot": "mcp"})
 		op(ChangeOrgShare, map[string]any{"org": "fin", "tile": a, "level": "read"})
 		op(ChangeLimitsSet, map[string]any{"tile": a, "kind": "memMiB", "value": 4096})
+		op(ChangeTileDisable, map[string]any{"tile": a}) // (D353: a tile's manager's own act)
+		op(ChangeTileDelete, map[string]any{"tile": a})
 		for _, owner := range []string{"", "org:fin"} {
 			for _, tpl := range []string{"tool", "assistant", "nope"} {
 				op(ChangeTileCreate, map[string]any{"template": tpl, "path": a + "/new", "owner": owner})
@@ -505,7 +507,7 @@ func TestPersonalLinesNeedNoAdmin(t *testing.T) {
 			if err != nil || got.Blocked != "" {
 				t.Errorf("%s: %s %s is called personal, and takes an admin's rights: %v %q", user, o.Kind, o.Args, err, got.Blocked)
 			}
-			if !slices.Contains([]string{ChangeTileCreate, ChangeBindingSet, ChangeBindingRemove}, o.Kind) {
+			if !slices.Contains([]string{ChangeTileCreate, ChangeBindingSet, ChangeBindingRemove, ChangeTileDisable, ChangeTileDelete}, o.Kind) {
 				t.Errorf("%s: a %s line is called personal", user, o.Kind)
 			}
 		}
@@ -515,7 +517,8 @@ func TestPersonalLinesNeedNoAdmin(t *testing.T) {
 		t.Errorf("an admin creating in an org they are no member of: admin %v blocked %q err %v", pv.Admin, pv.Blocked, err)
 	}
 	// the corpus reaches the personal lines there are
-	for _, k := range []string{"bob tile.create", "bob binding.set", "bob binding.remove", "alice tile.create", "alice binding.set", "alice binding.remove"} {
+	for _, k := range []string{"bob tile.create", "bob binding.set", "bob binding.remove", "alice tile.create", "alice binding.set", "alice binding.remove",
+		"bob tile.disable", "bob tile.delete", "alice tile.disable", "alice tile.delete"} {
 		if personal[k] == 0 {
 			t.Errorf("no personal %s line in the corpus: the property is checked on nothing (%v)", k, personal)
 		}
