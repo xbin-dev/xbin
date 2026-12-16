@@ -449,11 +449,19 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
         resize: none; border-radius: 0; border: 0;
       }
     }
+    /* a text chip's glyph (settings, docs, sign out): shown in its word's place on a phone only */
+    .top .chip > bx-icon.alone { display: none; }
     @media (max-width: 480px) {
-      /* a phone: the chips fit, and the workspace's title keeps some room */
+      /* a phone (320–480 px): every chip fits, nothing clips — the mark alone (no wordmark, no title: the tab
+         carries the workspace's name), and the text chips as their glyph, still named for a screen reader */
       .top { gap: 4px; padding: 0 6px; }
       .top .ws-chip { display: none; }
       .top a.chip, .top button.chip { padding: 0 6px; }
+      .logo svg.lockup { width: 24px; }
+      .logo svg.word, .logo .ws-title { display: none; }
+      .top .chip > bx-icon.alone { display: inline-flex; }
+      .top .chip > .lbl.phone-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .top a.chip.glyph, .top button.chip.glyph { width: var(--bx-control-h, 28px); padding: 0; justify-content: center; }
     }
 `];
 
