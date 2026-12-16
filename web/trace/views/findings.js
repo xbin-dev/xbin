@@ -8,7 +8,7 @@
  */
 import { html, render, nothing } from '/vendor/lit-all.min.js';
 import { styleTag } from './css.js';
-import { SEVERITIES, SEVERITY_WORDS, refParts, stepWords } from '../words.js';
+import { SEVERITIES, SEVERITY_WORDS, refParts, stepWords, kindWords } from '../words.js';
 
 const CSS = `
 .grp h4 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 6px 12px; background: var(--bx-panel); border-bottom: 1px solid var(--bx-border);
@@ -41,7 +41,11 @@ export function mount(el, api) {
     const [k, id] = refParts(r);
     if (k === 'step') { const s = api.steps.bySeq.get(Number(id)); return s ? stepWords(s) : r; }
     if (k === 'tool') { const s = api.steps.tools.get(id); return s ? `${s.name} (${id})` : r; }
-    if (k === 'part') { const m = api.parts.meta(id); return m ? `part: ${api.provLabel(m)}` : `part ${id.slice(0, 10)}`; }
+    if (k === 'part') {
+      const m = api.parts.meta(id);
+      if (!m) return `part ${id.slice(0, 10)}`;
+      return m.source?.kind && m.source.kind !== 'unknown' ? `${kindWords(m.kind)}: ${api.provLabel(m)}` : kindWords(m.kind);
+    }
     if (k === 'cmp') return `compaction ${id}`;
     if (k === 'msg') return `message ${id}`;
     return r;

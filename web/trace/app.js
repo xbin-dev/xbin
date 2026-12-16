@@ -156,7 +156,7 @@ export class BxTrace extends LitElement {
     if (ref) this.dbg.select(ref, w?.range || null);
     this._tick++;
     // the keys work at once: the graph takes the focus when it is there, else the frame
-    this.updateComplete.then(() => setTimeout(() => this._focusView(this._active('main')), 50));
+    this.updateComplete.then(() => setTimeout(() => this.renderRoot.querySelector('.app')?.focus({ preventScroll: true }), 50));
   }
 
   /** Focus a view (its own choice of element), else the frame: the keys never fall out of the debugger. */
@@ -339,6 +339,8 @@ export class BxTrace extends LitElement {
     const view = this._shown().find((v) => v.key === e.key && !e.altKey && !e.shiftKey);
     if (view) { this.show(view.id); e.preventDefault(); return; }
     if (own && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', ' ', 'PageUp', 'PageDown'].includes(e.key)) return;
+    const graph = this._views.get('graph');
+    if (graph && !graph.el.hidden && '+=-_0tl'.includes(e.key) && e.key.length === 1 && graph.handle?.key?.(e)) return; // the graph's zoom and axis, wherever the focus is
     switch (e.key) {
       case 'ArrowRight': return go(navTarget(d, e.shiftKey ? 'turn' : 'call', 1, { anyRun: e.altKey }));
       case 'ArrowLeft': return go(navTarget(d, e.shiftKey ? 'turn' : 'call', -1, { anyRun: e.altKey }));

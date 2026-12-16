@@ -550,13 +550,26 @@ function drawPhases(G, l) {
   }
 }
 
+/** Where a finding without calls sits (an event-log trajectory's): the span of its tool calls and steps. */
+function refExtent(M, refs) {
+  let lo = Infinity, hi = -Infinity;
+  for (const r of refs || []) {
+    const i = r.indexOf(':'), k = r.slice(0, i), id = r.slice(i + 1);
+    let u = null, u1 = null;
+    if (k === 'tool' && M.toolU.has(id)) u = u1 = M.toolU.get(id);
+    else if (k === 'step') { const e = M.events.find((x) => x.s.seq === Number(id)) || M.marks.find((x) => x.s.seq === Number(id)); if (e) { u = e.u; u1 = e.u1 ?? e.u; } }
+    if (u !== null) { lo = Math.min(lo, u); hi = Math.max(hi, u1); }
+  }
+  return Number.isFinite(lo) ? [lo, hi] : null;
+}
+
 function drawFindings(G, l) {
   const { ctx, C, M } = G;
   const rows = [-Infinity, -Infinity, -Infinity];
   for (const f of G.findings) {
-    const r = f.calls || null;
+    const r = f.calls && M.calls.count ? [M.x.u0(f.calls[0]), M.x.u1(f.calls[1])] : refExtent(M, f.refs);
     if (!r) continue;
-    const a = px(G, M.x.u0(r[0])) - 1, b = Math.max(a + 8, px(G, M.x.u1(r[1])) + 1);
+    const a = px(G, r[0]) - 1, b = Math.max(a + 8, px(G, r[1]) + 1);
     let row = rows.findIndex((end) => a > end + 1);
     if (row < 0) row = 2;
     rows[row] = b;
@@ -624,19 +637,29 @@ function drawAxis(G, l) {
     const x = Math.round(px(G, t.u)) + 0.5;
     if (x < G.plot.x0 || x > G.plot.x0 + G.plot.w) continue;
     ctx.moveTo(x, l.y); ctx.lineTo(x, l.y + 4);
-    ctx.fillText(M.x.mode === 'calls' ? String(t.n) : clock(M.head.t0 + t.t), x + 3, l.y + l.h / 2 + 1);
   }
   ctx.stroke();
+  const labels = () => { // over the breaks, on the lane's colour
+    for (const t of ticks) {
+      const x = Math.round(px(G, t.u)) + 0.5;
+      if (x < G.plot.x0 || x > G.plot.x0 + G.plot.w) continue;
+      tag(ctx, C, M.x.mode === 'calls' ? String(t.n) : clock(M.head.t0 + t.t), x + 3, l.y + l.h / 2 - 6, C.subtle);
+    }
+  };
   ctx.fillStyle = C.subtle;
   ctx.fillText(M.x.mode === 'calls' ? 'call' : 'time (UTC)', 6, l.y + l.h / 2 + 1);
   // idle gaps drawn short: a break, and how long it was
+  let lastBreak = -Infinity;
   for (const b of M.x.breaks) {
     const x = px(G, b.u);
-    if (x < G.plot.x0 || x > G.plot.x0 + G.plot.w) continue;
+    if (x < G.plot.x0 || x > G.plot.x0 + G.plot.w || x - lastBreak < 16) continue; // dense: one mark where they crowd
+    lastBreak = x;
     ctx.strokeStyle = C.muted;
     ctx.beginPath(); ctx.moveTo(x - 4, l.y + 2); ctx.lineTo(x, l.y + 8); ctx.lineTo(x - 4, l.y + 14); ctx.moveTo(x + 2, l.y + 2); ctx.lineTo(x + 6, l.y + 8); ctx.lineTo(x + 2, l.y + 14); ctx.stroke();
     if (G.view.k * (M.x.idle / 1000) > 70) { ctx.fillStyle = C.muted; ctx.fillText(`idle ${dur(b.ms)}`, x + 10, l.y + l.h / 2 + 1); }
   }
+  ctx.textBaseline = 'top';
+  labels();
 }
 
 function drawMini(G, l) {

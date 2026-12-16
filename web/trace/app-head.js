@@ -16,7 +16,7 @@ const SOURCE_WORDS = { engine: 'our engine, captured', connector: 'through the L
 export function topBar(app) {
   const d = app.dbg, h = d.head;
   const t = h.totals;
-  const tr = truthOf(h.truth, h.notes);
+  const tr = truthOf(h.source === 'acp' && h.truth === 'unknown' ? 'acp' : h.truth, h.notes); // the event log alone: what xbind saw over ACP
   const cachedShare = t.cached !== null && t.in > 0 ? t.cached / t.in : -1;
   const wall = (h.t1 ?? (h.t0 + (d.calls.count ? d.calls.num('at', d.calls.count) + d.calls.num('ms', d.calls.count) : 0))) - h.t0;
   let timer = 0;

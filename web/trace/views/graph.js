@@ -279,8 +279,9 @@ export function mount(el, api) {
     const u = ((x - GUTTER) / plotW()) * S.M.x.total;
     centerOn(u);
   }
-  canvas.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+  /** The graph's own keys (the canvas's, and the app's while the graph is in view): + − 0 t l. */
+  function key(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || !S.M) return false;
     const mid = GUTTER + plotW() / 2;
     const cx = api.current() ? Math.min(GUTTER + plotW(), Math.max(GUTTER, GUTTER + (S.M.x.u0(api.current()) - S.view.u0) * S.view.k)) : mid;
     if (e.key === '+' || e.key === '=') { zoomAt(1.6, cx); e.preventDefault(); e.stopPropagation(); }
@@ -288,7 +289,10 @@ export function mount(el, api) {
     else if (e.key === '0') { fit(); S.dirty = true; schedule(); e.preventDefault(); e.stopPropagation(); }
     else if (e.key === 't') { setMode(S.mode === 'calls' ? 'time' : 'calls'); e.preventDefault(); e.stopPropagation(); }
     else if (e.key === 'l') { S.log = !S.log; S.dirty = true; schedule(); paintBar(); e.preventDefault(); e.stopPropagation(); }
-  });
+    else return false;
+    return true;
+  }
+  canvas.addEventListener('keydown', key);
 
   // ---- the tooltip ----
   function showTip(h, x, y) {
@@ -358,13 +362,14 @@ export function mount(el, api) {
     const seg = (on, label, f, title) => html`<button aria-pressed=${on ? 'true' : 'false'} title=${title || label} @click=${f}>${label}</button>`;
     render(html`
       <span class="lbl">Axis</span>
-      <span class="seg">${seg(S.mode === 'calls', 'Calls', () => setMode('calls'), 'one column a call (t)')}${seg(S.mode === 'time', 'Time', () => setMode('time'), 'real time, idle over a minute drawn short (t)')}</span>
+      ${api.calls.count ? html`<span class="seg">${seg(S.mode === 'calls', 'Calls', () => setMode('calls'), 'one column a call (t)')}${seg(S.mode === 'time', 'Time', () => setMode('time'), 'real time, idle over a minute drawn short (t)')}</span>`
+        : html`<span class="m" title="no model call was seen: the timeline by time, idle over a minute drawn short">time</span>`}
       <span class="lbl">Tokens</span>
       <span class="seg">${seg(!S.log, 'Linear', () => { S.log = false; S.dirty = true; schedule(); paintBar(); })}${seg(S.log, 'Log', () => { S.log = true; S.dirty = true; schedule(); paintBar(); }, 'logarithmic (l)')}</span>
-      <span class="lbl">Strip</span>
+      ${api.calls.count ? html`<span class="lbl">Strip</span>
       <select aria-label="The strip under the lanes" @change=${(e) => { S.dim = e.target.value; S.dimMax = dimMax(api.calls, S.dim); S.dirty = true; schedule(); }}>
         ${DIM_NAMES.map((d) => html`<option value=${d} ?selected=${d === S.dim}>${dimLabel(d)}</option>`)}
-      </select>
+      </select>` : nothing}
       <span class="sp"></span>
       <button class="ib" title="Zoom out (−)" aria-label="Zoom out" @click=${() => zoomAt(1 / 1.6, GUTTER + plotW() / 2)}><bx-icon name="minus"></bx-icon></button>
       <button class="ib" title="Zoom in (+)" aria-label="Zoom in" @click=${() => zoomAt(1.6, GUTTER + plotW() / 2)}><bx-icon name="plus"></bx-icon></button>
@@ -452,6 +457,7 @@ export function mount(el, api) {
     select() { follow(); paintBar(); S.dirty = true; schedule(); },
     update() { rebuild(); },
     focus() { canvas.focus({ preventScroll: true }); },
+    key,
     destroy() { ro.disconnect(); for (const f of offs) f(); cancelAnimationFrame(S.raf); clearTimeout(wantTimer); },
     /** For the UI harness: the frame times, and hands on the view. */
     test() {
