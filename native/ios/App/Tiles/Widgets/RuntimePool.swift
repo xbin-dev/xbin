@@ -139,6 +139,7 @@ final class NativeRuntimePool {
     func refresh(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox) {
         let key = Key(workspace: workspace.id, tile: tile.path)
         if let rt = runtimes[key] { rt.call(.refresh("action")); return }
+        guard !CardActionRunner.keptOnly else { return } // Debug's kept-only cards start no runtime
         failedAt[key] = nil
         show(workspace, tile, size: size, box: box)
         policy.hide(key)
