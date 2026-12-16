@@ -656,6 +656,28 @@ GET  /xbin/inbox                  the inbox page (D347, docs/elements.md
                                  by link. The surface for a shell whose
                                  scaffold predates the chip. Headers,
                                  sign-in and /vendor/ as /xbin/partitions
+GET  /xbin/trace                  the context debugger's page (D355,
+                                 protocol/trace.md, "Diagnose context"):
+                                 xbind's own static page — web/trace.html
+                                 as shipped, no transform — a tile agent
+                                 session's trajectory, read through
+                                 /api/xbin/term/sessions/<id>/trace/… and
+                                 /api/xbin/agent/history/<id>/trace/…
+                                 (else its /events, said as "as xbind saw
+                                 it over ACP") with the signed-in person's
+                                 session; #s=<session> (a live session) or
+                                 #h=<history id> (an ended one), then
+                                 &call=<n>, &part=<hash>, &range=a-b
+                                 (UTF-16 units of that part's text),
+                                 &view=<id> say what it shows first; a
+                                 changed fragment opens what it names. The
+                                 surface for a deep link and a new tab; the
+                                 Agent tab opens the same debugger over
+                                 the page (/vendor/trace/open.js).
+                                 Headers, sign-in and /vendor/ as
+                                 /xbin/partitions; its CSP adds worker-src
+                                 'self' (the kit's module worker), and
+                                 nothing else
 ANY  /api/<component-path>/<p>   → component backend (see below)
 ANY  /api/xbin/<p>              → xbind's own API (protocol.md §xbind API)
 ANY  /api/~<ticket>/<p>         → a path ticket's prefix of one tile's API

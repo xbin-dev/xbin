@@ -448,6 +448,22 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   xbin cannot see. `infer.js`: a harness's own compaction read from two of
   its requests. The protocol's `ask` event may carry `ref` (a sub-agent's
   wait for its person).
+- agent sessions, agent template, workspace agent: **"Diagnose context"
+  on every agent** (D355) — right-click (or Shift+F10) a tile window's tab
+  for a menu with Rename…, Diagnose context and End session or Close; the
+  context debugger is also on Recent sessions, scheduled job runs,
+  sub-agent cards and tabs, and Ctrl/⌘+Shift+D; `/xbin/trace#s=<session>`
+  (`#h=<history id>`) opens it as a page of its own. The chat kit's
+  revision 8 adds `ChatCtx.diagnose`: Diagnose on sub-agent cards, and
+  Inspect request and Why? beside a message's Copy as Markdown (a host
+  that does not set it renders as before). The agent template has its own
+  context debugger — its page at `#debug&trace=<run>`, opened from the
+  conversation's row menu, the title, projects, workflows, coding-agent
+  cards, messages and the shortcut — which builders extend in
+  `debug/ext.js` and `debug/source.js`. The workspace agent has it in its
+  ⋯, its sessions popover, its messages and the dock's ⋯. Nothing of the
+  debugger loads until it is opened. `xbin.window` gains `spec.hash`
+  ([elements.md](/docs/elements.md), "Diagnose context").
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

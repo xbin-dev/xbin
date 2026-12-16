@@ -3266,13 +3266,26 @@ xbin:agent-open-signin    {harness}        show the sign-in for one coding
                                            page never sees a link, a code
                                            or a key (D230)
 xbin:agent-waits          {ids, busy,      what waits in the conversation on
-                           draft}          screen: request and change-set ids,
+                           draft, run?}    screen: request and change-set ids,
                                            oldest first, at most 16, each
                                            once; whether the agent's turn
                                            runs; whether the composer holds
                                            a draft — booleans. All of it
                                            well-formed or the message is
-                                           ignored (D302)
+                                           ignored (D302). run: that
+                                           conversation's run id, for the
+                                           dock's own Diagnose context (D355)
+xbin:agent-trace          {run | session,  the context debugger (D355), which
+                           at?, view?}     only shows: run — a conversation
+                                           of the agent's, its own page in
+                                           debug mode (#debug&trace=<run>),
+                                           framed by the chrome over the
+                                           window with the page's sandbox
+                                           and token; session — a tile
+                                           agent's session, in xbind's own
+                                           debugger (/vendor/trace/open.js).
+                                           at: a node (<kind>:<id>), view: a
+                                           view's id; nothing else is read
 xbin:copy                 {id, text, html} copy to the person's clipboard, as a
                                            tile's frame does it (protocol.md
                                            §Tile ↔ shell messaging, D199):

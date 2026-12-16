@@ -15,6 +15,7 @@ import * as actions from './model/actions.js';
 import { hostedRowChip } from './hosted-ui.js'; // a non-secure conversation's warning chip
 import { kindOf } from './model/harness-start.js';
 import { kidsWords } from './model/harness-child.js';
+import { traceReady, openDebug } from './debug-open.js'; // Diagnose context (D355): the conversation's debugger window
 
 /**
  * @param list  ConvList (conv-list.js)
@@ -84,10 +85,10 @@ function menuTpl(list, ui) {
   if (!m) return nothing;
   const r = list.find(m.id) || (list.results || []).find((x) => x.id === m.id);
   if (!r) return nothing;
-  const item = (label, action, cls = '') => html`<div class="mi ${cls}" @click=${() => { ui.closeMenu(); ui.act(action, r); }}>${label}</div>`;
+  const item = (label, action, cls = '') => html`<div class="mi ${cls}" data-action=${action} @click=${() => { ui.closeMenu(); ui.act(action, r); }}>${label}</div>`;
   return html`<div class="mback" @click=${() => ui.closeMenu()} @contextmenu=${(e) => { e.preventDefault(); ui.closeMenu(); }}></div>
     <div class="rowmenu" style="left:${m.x}px;top:${m.y}px">
-      ${rowMenu(r, { publish: true }).map((i) => item(i.label, i.action, i.cls))}
+      ${rowMenu(r, { publish: true, trace: traceReady() }).map((i) => item(i.label, i.action, i.cls))}
     </div>`;
 }
 
@@ -130,6 +131,7 @@ export function makeSideUI(d) {
         if (action === 'archive') await actions.archive(d.convs, r);
         if (action === 'unfinished') await actions.dismissUnfinished(r.id);
         if (action === 'share') d.share(r);
+        if (action === 'diagnose') openDebug({ run: r.id, title: r.title || '' });
         if (action === 'leave' && confirm(`Leave "${r.title}"?`)) {
           await actions.leave(d.convs, r, d.me().user);
           if (ui.sel === r.id) d.goHome();

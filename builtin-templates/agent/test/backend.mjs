@@ -37,7 +37,7 @@ export const THEME = '<style>:root{--bx-border:#ccc;--bx-panel:#fff;--bx-panel-2
 
 export async function serveTile(ctx, { realMarked = false, noKit = false } = {}) {
   const modules = new Set([...readdirSync(tileDir).filter((f) => f.endsWith('.js')),
-    ...['model', 'native'].flatMap((d) => readdirSync(join(tileDir, d)).filter((f) => f.endsWith('.js')).map((f) => `${d}/${f}`))]);
+    ...['model', 'native', 'debug'].flatMap((d) => readdirSync(join(tileDir, d)).filter((f) => f.endsWith('.js')).map((f) => `${d}/${f}`))]);
   await ctx.route(`${ORIGIN}/**`, (route) => {
     let path = new URL(route.request().url()).pathname.replace(/^\//, '') || 'index.html';
     if (path !== 'index.html' && !modules.has(path)) return route.fulfill({ status: 404, body: '' });

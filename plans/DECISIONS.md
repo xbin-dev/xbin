@@ -6170,6 +6170,19 @@ here: cut from the old end, never reword.
     xbind's chrome for tile agent sessions, an agent-template instance's
     own editable `debug/` page, and the sealed workspace agent's. It is
     loaded only when opened.
+  - **The entries, as built.** The agent template's debugger is its own
+    `index.html` in a debug mode (`#debug&trace=<run>`), opened with
+    `xbin.window({src: xbin.self, hash})`, with the builder's code in
+    `debug/` — not a `debug/index.html`: a directory holding an
+    `index.html` is a component of its own, whose frame token the tile's
+    API refuses. The sealed workspace agent's dock frames its page the
+    same way. For a tile agent session xbind's host reads the trace
+    routes and, where a session has none, builds the trajectory from the
+    event log with the kit's reducer, labelled "As xbind saw it over ACP";
+    a refusal is shown as one and never answered from the log. Entries are
+    gated on the kit's revision and on `debug/` being there, so none leads
+    to a refusal the UI already knew. Copy as Markdown stays a message's
+    first action.
 
 - **D356 — The analyst: a class of our own engine, and citations the host
   verifies** (2026-12-16; the owner: "ask why this agent did this thing at

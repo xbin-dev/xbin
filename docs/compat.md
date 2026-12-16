@@ -1300,6 +1300,28 @@ What existing senders and apps see:
   new tile at the path; this xbind then refuses that record's restore until
   the path is free again.
 
+## Diagnose context (D355)
+
+- **Chat kit revision 8** is additive: the kit draws Diagnose, Inspect
+  request and Why? only for a host that sets `ChatCtx.diagnose`. An agent
+  template instance from before it (and any tile's chat) sets none and
+  draws exactly as before; Copy as Markdown stays its row's first button.
+- **An instance from before the debugger** has no entry anywhere and no
+  `debug/`: nothing changes for it until its template update is merged.
+  An instance with the update shows its entries only where this xbind
+  serves the debugger kit it needs (`/vendor/trace/rev.js` `TRACE` ≥ its
+  `NEEDS.trace`) and its `debug/` is there; on an older xbind a deep link
+  to its debugger says which xbind it needs. Its backend without trace
+  routes (a plain 404 on `…/trace/head`) is said as "update the template".
+- **Shells:** nothing of it is scaffold code. The tile window's tab menu,
+  the launcher's and the jobs' entries and the overlay are xbind's own
+  modules; `xbin.window`'s `spec.hash` is carried by `<bx-frame>` (an older
+  shell passes the `#` through in the path it frames, as it always did).
+- **The workspace agent's page** gains `xbin:agent-trace` and a `run` in
+  `xbin:agent-waits`; an older dock ignores both (it reads only the fields
+  it knows), and an older page sends neither: the dock's ⋯ then has no
+  Diagnose context.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

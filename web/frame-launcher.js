@@ -27,6 +27,7 @@ import { mountedFrames } from '/vendor/events-socket.js';
 import { plainDraft, DRAFT_FROM } from '/vendor/agent-chrome-words.js';
 import { splitHidden, openHarnessSettings, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
 import '/vendor/bx-agent-jobs.js'; // the start page's Scheduled table (D346)
+import { recentMenu, openSessionTrace, TRACE_WORDS } from '/vendor/agent-trace.js'; // a recent session's Diagnose context (D355)
 
 const prefs = makeStore();
 // the person changed what they are offered (the settings window's Coding agents): every launcher draws again
@@ -330,7 +331,7 @@ export function launcher(f) {
     <bx-agent-jobs class="ljobs" tile=${f.src} compact @bx-agent-jobs-open=${(e) => { f._jobOpen = e.detail?.id || ''; f.open({ layout: 'jobs' }); }}></bx-agent-jobs>
     ${recent.length ? html`<div class="lrecent">
       <div class="lhead">Recent sessions</div>
-      ${recent.map((r) => html`<div class="lrow">
+      ${recent.map((r) => html`<div class="lrow" @contextmenu=${(e) => recentMenu(f, e, r, { open: (x) => openHistory(f, x), resume: (x) => resumeHistory(f, x) })}>
         <button class="lopen" title="open the transcript (read-only)" @click=${() => openHistory(f, r)}>
           <span class="lname">${rowTitle(r)}</span>
           <span class="lsub">${provName(f, r.provider)} · ${r.turns} turn${r.turns === 1 ? '' : 's'} · ${ago(r.ended)}${r.origin === 'agent' ? ' · started by your agent' : ''}</span></button>
@@ -339,6 +340,8 @@ export function launcher(f) {
           : r.resumeGone // xbind says why its coding agent's own copy isn't where a session would run now (D271): no Resume that could only be refused
             ? html`<span class="lsub" data-resume-gone title=${r.resumeGone}>can’t be resumed</span>`
             : html`<span class="lsub" title="this agent cannot reopen a session">read-only</span>`}
+        <button class="lresume ldiag" data-diagnose title=${TRACE_WORDS.itemTitle} aria-label=${TRACE_WORDS.item}
+          @click=${() => openSessionTrace({ kind: 'history', id: r.id }, { title: rowTitle(r), show: (id) => { f.open({ session: id }); return true; } })}><bx-icon name="chart"></bx-icon></button>
       </div>`)}
     </div>` : nothing}
   </div>`;
@@ -394,6 +397,7 @@ export const launcherCss = css`
     color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028);
     border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
   .launcher .lresume:hover { background: var(--bx-hover, #2A2B34); }
+  .launcher .ldiag { display: inline-flex; align-items: center; padding: 0 6px; color: var(--bx-muted, #A3A6B6); }
   .launcher .lbase { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 460px;
     padding: 8px 12px; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     background: var(--bx-info-bg, #30323B); color: var(--bx-text, #E9EAF0); }
