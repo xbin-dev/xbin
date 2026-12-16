@@ -193,6 +193,51 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   so it doesn't carry the stopped work on; a model whose window xbind's
   list leaves out gets it from the connector's own list instead of an
   assumed budget for the whole session.
+- notifications: **every notification a person gets is now also a row in
+  their notification inbox** (D347), kept by xbind and shared by all their
+  devices: read anywhere is read everywhere, with dismiss, restore and 30
+  days of history. `GET /api/xbin/notifications` (inbox and history views,
+  filters, `?since=` for an app's sweep), `/notifications/counts`,
+  `POST /notifications/read|dismiss|restore`, `/notifications/{id}/read`,
+  `GET|PUT /notifications/prefs`, and the `notifications` event to the
+  person's own sockets; `inbox/1` in `GET /devices/push` and `GET /whoami`
+  `features` ([protocol/notifications.md](/docs/protocol/notifications.md)).
+- notify: `POST /api/xbin/notify` takes optional `level` (quiet | normal |
+  important), `group {key, title}`, `expires` and `needs`, and its answer
+  gains `id`, `level` and `limited`; new `POST /api/xbin/notify/resolve`
+  (a tile says its notification was seen at the source or no longer
+  stands). Rows are budgeted per tile and person: over a budget the row is
+  stored a level lower, never lost. Without the new fields a notification
+  is pushed exactly as before. sdk: `UserNotification` gains `Level`,
+  `Group`, `GroupTitle`, `Expires`, `Needs`; new `NotifyUserResult`,
+  `ResolveNotification`, `ErrNotificationsUnsupported`.
+- push: a muted tile is a tile capped quiet — its notifications are kept
+  in the person's inbox as quiet rows and still not pushed (they now count
+  against the tile's 120-an-hour `/notify` limit); the sealed payload
+  gains `id`, `level`, `group` and `badge` after today's fields (older
+  apps ignore them).
+- screens: **mobile screens** (D348) — an org screen may be a mobile
+  screen (`PUT /screens/org {mode:"mobile"}`), the xbin app's own list;
+  `GET /screens` returns these in `orgMobile`, never in `org`; a web
+  screen never becomes a mobile one. A person's are screens of the layout
+  pref with `mode:"mobile"`, `parked:true`, each tile's placement in
+  `tiles[].mobile`, filed as `#mobile:<id>`; the shell keeps them aside
+  and writes them back
+  ([protocol/workspace.md](/docs/protocol/workspace.md), "Mobile screens").
+  Every screen may carry an `icon`, one emoji.
+- manifest: new `"mobile"` key (a card entry, the card's size and range,
+  inner screens, pack files; [native.md](/docs/native.md), "Mobile
+  screens"); never a manifest error, `/components` lists its usable part
+  as `mobile`. The runtime document passes a tile's card entry to `boot()`;
+  a tile without one is unchanged.
+- native: **packs** (D349) — `GET /c/<tile>/?native=pack`, files by
+  `?h=<sha256>` (tile and `/vendor/`), `GET /api/xbin/native/packs?tiles=`,
+  an `X-XBin-Native-Pack` header on runtime documents, `/components`
+  `native.pack`, `whoami` `native:{runtime, packs, card}`
+  ([native.md](/docs/native.md), "Packs"). `POST /api/xbin/tile-changed
+  {keys?}` and the `tile-changed` event; sdk: `xbin.TileChanged`,
+  `xbin.JSONETag`. `bx lint --native` learns the `"mobile"` key and
+  reports the pack.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

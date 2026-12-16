@@ -5893,3 +5893,86 @@ here: cut from the old end, never reword.
     open terminals); catch-up runs per missed tick, or polling; a second
     copy of the route rules inside the tools; triggers, webhooks and
     watchers (not asked for).
+
+- **D347 — The notification inbox: every notification is a row of its
+  person's, persistent, levelled, with a read and dismissed state all
+  their devices share** (2026-12-16; the owner: "can we add a (persistent,
+  dismissable) notifications system in the webapp beyond the short popups?
+  … generally open in one place should dismiss others, with option to see
+  history in web" and "Can agents set urgency/persistence level?"; the
+  study: ~/buxon-keep/2026-12-16/notifications/findings.md; the full
+  record: plans/notifications.md).
+  - **What it was.** A notification was a phone push and nothing else:
+    `POST /notify` queued it, nothing was stored, no event told the web,
+    and no read state was shared. No sender could set a level.
+  - **Decided.** `internal/inbox` keeps a row per person per notification
+    in one bbolt file (`data/inbox/inbox.db`, created by the first write,
+    never rewritten at boot): sender, source, tile, group, ref, kind,
+    title, body, link, level, needs, expiry, state. States are unread,
+    read, dismissed, resolved (by the source) and expired; a send with the
+    same (sender, tile, ref) takes the row over. Levels are quiet, normal
+    (every existing sender) and important; there is no critical level.
+    Every sender writes its row before its push, push on or off: tiles'
+    `/notify`, agent sessions (requests after their grace, turn ends born
+    read while the person's own client follows the session), scheduled
+    jobs, partition, account and import notices, the workspace agent (its
+    take-back becomes a resolve). Phones get the same pushes and budgets;
+    the payload gains `id`, `level`, `group`, `badge`. A muted tile is one
+    capped quiet: stored, never pushed. Over a budget a row is stored one
+    level lower and marked, never dropped. Only the person reads their
+    inbox — no admin route — and the `notifications` event reaches only
+    their own sockets. The SDK gains levels, groups, expiry, needs and
+    `ResolveNotification`.
+  - **Rejected.** Per-person JSON files (a whole rewrite on every send and
+    read mark); dropping over-budget notifications; an admin pass into
+    someone's inbox; detecting "watching" for the web's Agent tab on the
+    server (the tab says what it shows); narrowing who receives a tile's
+    status, toast and build events here (a wider, separate decision).
+
+- **D348 — Mobile screens are their own kind, and every screen may carry
+  an emoji** (2026-12-16; the owner: "iOS screens should be separate from
+  web screens (after build when I open my app the screens list should be
+  empty), web should be able to build 'mobile' screens … should be
+  possible to set emoji on screens"; the study:
+  ~/buxon-keep/2026-12-16/mobile-screens/findings.md; the full record:
+  plans/mobile-screens.md).
+  - **Decided.** A mobile screen is a screen with mode `mobile`. A
+    person's lives in the layout pref, marked `parked`, with each tile's
+    placement in `tiles[].mobile {i, span, rows}` and filed as
+    `#mobile:<id>` — per-screen fields only, never a layout of mobile
+    screens alone — so a shell that does not know the mode keeps the data
+    and shows it nowhere (checked against v0.3.79's). An org's comes back
+    in a new `orgMobile` list old clients ignore. Web and mobile screens
+    never convert into each other: the web offers a copy. `icon` is one
+    emoji on any screen and never a revision. A tile's manifest gains a
+    `"mobile"` key — a card entry, the card's proposed size and range,
+    inner screens, pack files — and `"native"` keeps its meaning; the
+    runtime document boots the card entry first for a card runtime and is
+    byte for byte what it was for a tile without the key.
+  - **Rejected.** A separate store for mobile screens (it would duplicate
+    folders, sharing and drafts); converting in place (a web screen would
+    vanish from the web); a top-level layout key (an old shell's save
+    drops it); an object under `"native"` (an older xbind would drop the
+    tile's native UI).
+
+- **D349 — Native code as content-addressed packs, and a tile's "my data
+  changed"** (2026-12-16; the owner: "make their contents/code fetchable
+  from the backend as a pack of multiple js files … shipped from backend
+  content-addressed and cached somewhat aggresively … only fully refresh
+  the tiles when there is a legit change coming from the backend").
+  - **What it was.** A native entry could already import any file of its
+    tile; the app cached nothing and downloaded the whole import graph at
+    every start (the agent template's view: about 117 requests, 1.4 MB).
+  - **Decided.** A pack is the tile's own files, unbundled and unchanged,
+    named by SHA-256, found by following imports from the entries in Go —
+    computed on request, never by a walk, never at boot or save, under
+    limits (512 files, 8 MiB, 2 MiB a file). It is served as a manifest
+    (`?native=pack`), by hash as immutable only when the bytes match (409
+    otherwise), for several tiles at once, and named in a header on the
+    runtime document. Only the native entry and the card entry reload
+    native views without restarting the backend. A tile's backend says
+    its data changed with `POST /tile-changed`, an event with an explicit
+    audience (the tile's readers) and a merged rate; the SDK gains
+    `TileChanged` and `JSONETag`.
+  - **Rejected.** Bundling or any rewrite (no build step, ever); packs
+    computed at save time; every pack file treated as native-only.
