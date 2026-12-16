@@ -42,7 +42,7 @@ const paint = () => {
     ${counter()}
     <screen title="History" style="list"><section>
       ${history === null ? html`<progress label="loading…"/>` : !history.length ? html`<empty icon="clock" title="No increments yet"/>`
-        : repeat(history, (h) => h.at, (h) => html`<row title=${String(h.count)} subtitle=${h.by} detail=${new Date(h.at).toISOString().slice(11, 16)} mono="title"/>`)}
+        : repeat(history, (h) => h.at, (h) => html`<row title=${String(h.count)} subtitle=${h.by} detail=${new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} mono="title"/>`)}
     </section></screen>
   </nav>`);
 };
