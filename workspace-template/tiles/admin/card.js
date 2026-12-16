@@ -84,7 +84,7 @@ function paint() {
   widget(html`<stack gap="s">
     <grid columns="3" gap="s">${alerts}
       <stat label="Switched off" value=${c.off.length} action=${{ web: '#components' }}/>
-      <stat label="Deleted" value=${c.deleted.length} delta=${first?.wipesAt ? 'held until wiped' : undefined} deltaTone="muted"/>
+      <stat label="Deleted" value=${c.deleted.length} delta=${first?.wipesAt ? 'held until wiped' : undefined} deltaTone="muted" action=${{ web: '#deleted' }}/>
     </grid>
     ${room ? repeat(c.alerts.slice(0, room), (a, i) => `${a.kind}:${a.tile}:${i}`, (a) => alertLine(a, 1)) : nothing}
     ${first && rows >= 4 ? html`<stack axis="h" gap="xs" align="center">

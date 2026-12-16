@@ -2,7 +2,7 @@
   {"k":"r.0","t":"grid","p":{"columns":3,"gap":"s"},"c":[
     {"k":"r.0.0","t":"stat","p":{"label":"Alerts","value":"4","delta":"3 need you","deltaTone":"danger","action":{"web":""}}},
     {"k":"r.0.1","t":"stat","p":{"label":"Switched off","value":"2","action":{"web":"#components"}}},
-    {"k":"r.0.2","t":"stat","p":{"label":"Deleted","value":"2","delta":"held until wiped","deltaTone":"muted"}}
+    {"k":"r.0.2","t":"stat","p":{"label":"Deleted","value":"2","delta":"held until wiped","deltaTone":"muted","action":{"web":"#deleted"}}}
   ]},
   {"k":"r.1:disk::0","t":"stack","p":{"axis":"h","gap":"xs","align":"start"},"c":[
     {"k":"r.1:disk::0.0","t":"icon","p":{"name":"error","tone":"danger"}},

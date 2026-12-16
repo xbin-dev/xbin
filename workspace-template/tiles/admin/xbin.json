@@ -31,6 +31,7 @@
     "screens": [
       { "route": "components", "title": "Components", "icon": "box" },
       { "route": "users", "title": "Users", "icon": "people" },
+      { "route": "deleted", "title": "Deleted tiles", "icon": "trash" },
       { "route": "settings", "title": "Settings", "icon": "gear" }
     ]
   }
