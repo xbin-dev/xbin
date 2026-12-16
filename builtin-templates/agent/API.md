@@ -2416,7 +2416,8 @@ for its tail); a cut result says which lines were cut and names the file the
 whole of it is in — the job's output file, the file read, or
 `<state>/tool-output/tool-<time>-<n>.txt` (the newest 64 kept) for anything
 else — and how to read the rest (`read` with an offset, or `grep`). `<state>`
-is the session's state directory, `~/.local/state/xbin-agent/<session>/`.
+is the session's own folder under `~/.local/state/xbin-agent/` (the
+person's home).
 
 **`browser_check`** (D136). The target is a sandbox path (a directory:
 its `index.html`), `session:<file>` (copied to
