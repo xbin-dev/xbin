@@ -1682,7 +1682,10 @@ hours; decided and withdrawn ones are kept a day, 200 a person at most.
 **What a start leaves out, xbind fills.** A start may name only its tile
 (`{cwd, kind: "agent"}`): the harness is the person's default for agent-
 started sessions among those the tile's orgs allow (D300) — the one their
-preference lets start unasked; without one, the first, in the catalog's
+preference lets start unasked; without one, xbin Agent wherever it can
+start there (D342: its program is there and the workspace's LLM connector
+serves the person on the tile — where it can't, it isn't among the
+harnesses at all); without it, the first, in the catalog's
 order, that runs on the person's own sign-in: a login a session saw there
 (`signIn: "own"` — never where a rule gives that coding agent the
 connector) or a saved sign-in the start's approval offers

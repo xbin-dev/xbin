@@ -256,7 +256,11 @@ shape for both:
 
 ```jsonc
 {"workspaceAgent": "on",              // "on" | "off": may people's workspace agents work on these tiles
- "harnesses": "any",                  // "any" | ["claude", "codex"] — ids of GET /agent/providers; [] allows none
+ "harnesses": "any",                  // "any" | ["claude", "codex"] — ids of GET /agent/providers; [] allows none.
+                                      //   A stored list allows the coding agents xbind's catalog didn't have
+                                      //   when it was stored (D342: xbin Agent is added to it as it is read;
+                                      //   writing the list records the catalog, and leaving one out is then
+                                      //   a choice) — never added to []
  "models": "any",                     // "any" | "private" | ["local", "hosted/small"] — LLM connector ids:
                                       //   an upstream (all its models) or upstream/model; "private": a model
                                       //   of an upstream the connector marks private

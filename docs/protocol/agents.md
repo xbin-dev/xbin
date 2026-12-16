@@ -219,15 +219,57 @@ GET    /agent/providers?cwd=<tile>
                                    last looked (absent before any did). A
                                    hint for a launcher: the session itself
                                    decides (SessionInfo llm). cwd: the tile
-                                   the session would open on
+                                   the session would open on.
+                                   default (D342): true on the one row a
+                                   start that names no coding agent opens
+                                   on for the caller there — their saved
+                                   default coding agent (agent/prefs
+                                   harness) where it can start, else xbin
+                                   Agent where it can start and they
+                                   haven't hidden it, else the first that
+                                   can start and isn't hidden (catalog
+                                   order), else the first that can start;
+                                   absent on every row when none can.
+                                   Clients take it, never decide it.
+                                   xbin Agent (id xbin, first in the
+                                   catalog) is the row with hostProgram:
+                                   true (its program is xbind's own, bound
+                                   into the session's sandbox) and
+                                   connectorOnly: true (no sign-in of any
+                                   kind: no login, signin, keys; it runs on
+                                   the workspace's LLM connector alone).
+                                   Where the connector can't serve the
+                                   caller — none set up, off for coding
+                                   agents, no model they may use there —
+                                   or its program can't be had, it is
+                                   unavailable: with cwd, like a harness
+                                   the tile's rules keep out (&all=1:
+                                   unavailable, one sentence with what an
+                                   admin does); without cwd its row
+                                   carries unavailable. Its version is
+                                   xbind's.
 POST   /term/sessions             terminal-level on the tile (a shell's own
                                    terminal token counts; an agent
                                    sandbox's never — 403). {cwd, kind:"agent",
-                                   provider, mode?, model?, options?, net?,
+                                   provider?, mode?, model?, options?, net?,
                                    api?, gpu?, name?, resume?, llm?} → SessionInfo
                                    (kind agent, status starting): an AGENT
                                    SESSION — the tile's sandbox runs the
                                    provider's ACP adapter instead of a shell.
+                                   No provider (and no resume): the one GET
+                                   /agent/providers?cwd= marks default
+                                   (D342; an xbind before it: 400). xbin
+                                   Agent: 409 with the providers route's
+                                   sentence where it is unavailable, and
+                                   for llm: "own" (it has none); it runs
+                                   xbind's own program alone in argv, with
+                                   XBIN_AGENT_MODE=tile, XBIN_LLM_URL,
+                                   XBIN_LLM_KEY, XBIN_LLM_MODEL and
+                                   XBIN_LLM_MODELS (JSON
+                                   [{id,name?,context?,output?}]); a
+                                   development xbind compiling it says so
+                                   in the session (a notice) and starts it
+                                   when built.
                                    resume: a past session id (GET
                                    /agent/history) to reopen — provider, mode
                                    and name carry over, the agent replays the
@@ -658,7 +700,8 @@ What a person's agent sessions start with, kept by xbind per person
    "claude": {"mode": "acceptEdits",  //   a mode of the harness, never an explicit (bypass) one
               "model": "opus",        //   the model option's value
               "options": {"effort": "high"},   // the agent's other settings, by option id
-              "credentials": "own"},  //   "own" | "connector"; absent: the workspace's default
+              "credentials": "own"},  //   "own" | "connector"; absent: the workspace's default ("own" is refused
+                                      //   for xbin Agent, which has no sign-in: D342)
    "gemini": {"hidden": true}},       //   not offered to me (D340): launchers leave it out
  "agentSessions": {                   // sessions your workspace agent starts on tiles
    "start": "ask",                    //   "ask" (default): it asks you first | "allow"

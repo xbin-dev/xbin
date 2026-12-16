@@ -879,6 +879,60 @@ read-only bind.
 - **Additive wire:** `GET /agent/harnesses?peek=1` (the same answer,
   without counting as an admin opening the section).
 
+## xbin Agent, the default coding agent (D342)
+
+xbin Agent is a fifth coding agent, first in the catalog: the workspace
+agent's own build started as a tile's coding agent, on the workspace's
+LLM connector only.
+
+- **A new default, for people who never chose one, where a model is
+  connected.** A start that names no coding agent — the tile window's
+  launcher and Agent tab, `bx agent run` without `--provider` or
+  `XBIN_AGENT_PROVIDER`, `POST /term/sessions` without `provider`, a
+  start by the person's workspace agent — opens xbin Agent wherever it can
+  run for that person on that tile. It can't (and the pick is exactly what
+  it was) without a connector, with `bx llm sessions agents=off`, where no
+  model the person may use there is offered, where a harness list keeps
+  it out, or in an install that lacks its build. **A choice a person
+  saved still wins**: their default coding agent (Settings, Coding agents,
+  or the launcher's last pick — `harness` in their agent preferences), the
+  one remembered for a tile and their preference for the sessions their
+  agent starts; so does a start that names one. To keep the old default
+  for everyone: switch xbin Agent off (Settings, Workspace, Coding agents,
+  Shown, or leave `xbin` out of `PUT /agents/policy` `harnesses`); for
+  one person: pick another default, or hide it.
+- **Stored harness lists** (the workspace's bounds, an org's own rules, a
+  pin) were written before xbin Agent existed: each that allows anything
+  shows it as it is read — nothing about the other four changes, and an
+  empty list stays empty. `users.json` gains `agentCatalog` (the catalog
+  the lists knew) at the store's next write; from then on a list that
+  leaves xbin Agent out is a choice. An older xbind ignores the key and
+  drops it when it writes the file; one that reads a list naming `xbin`
+  refuses a change to those rules that keeps the list (it knows no such
+  harness) until the list is set again — set it on the older xbind, or
+  upgrade again.
+- **Nothing new on the base image, nothing downloaded.** Its program is
+  the workspace agent's release build, which every release already ships
+  (`bin/sealed/wsagent-<id>`): every agent session's sandbox gets it
+  read-only at `/opt/xbin/bin/xbin-agent` (`/opt/xbin` is xbind's), the
+  version is xbind's, and a tile sandbox pinned to an older base image
+  runs it all the same (a static file). An install without that build
+  lists xbin Agent as unavailable, with why. A development xbind compiles
+  it once into `.xbin/build/xbin-agent/<id>/` (xbind's own data) and
+  removes the builds of other sources there.
+- **Additive wire.** A provider row gains `default` (on the one row a
+  start that names none opens on), `hostProgram` and `connectorOnly` (on
+  xbin Agent's), and xbin Agent's row may carry `unavailable` without
+  `?cwd=`; clients that ignore them offer xbin Agent like any coding
+  agent, and its start is refused with the reason where it can't run.
+  `GET /agent/harnesses` gains a first row with `partOf: "xbin"` (its
+  update and use answer 409). `GET /agents/policy`'s `knownHarnesses`
+  gains `xbin`. `POST /term/sessions` takes no `provider` (it was a 400).
+- **Old clients.** The iOS app and old shells list xbin Agent from `GET
+  /agent/providers` with its name and modes; an old launcher that picks
+  the first row it is offered opens it where it can run, as the server's
+  default does.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

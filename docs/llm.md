@@ -659,6 +659,7 @@ connector in its environment. What each harness gets:
 
 | Harness | Through the connector | What xbind sets |
 |---|---|---|
+| xbin Agent | only — it has no sign-in of its own (D342) | `XBIN_LLM_URL`, `XBIN_LLM_KEY` (the session's key), `XBIN_LLM_MODEL` (the default model) and `XBIN_LLM_MODELS` (the models offered with their context windows, as JSON) — always: the connector alone serves it, as under `connector-only` below, whatever anyone chose. Where the connector can't serve the person (none set up, `agents=off`, no model they may use on that tile) it is unavailable, and said so with what an admin does |
 | OpenCode | yes — beside the person's own providers | an inline config (`OPENCODE_CONFIG_CONTENT`) declaring the provider **LLM by xbin** with the connector's models, so they can always be picked; its `model` — what makes it the session's default — only when the connector serves the session |
 | Codex | yes — in place of a sign-in; on an upstream without a Responses API through the connector's translation (§Responses on a chat-only upstream) | codex-acp's gateway sign-in (`DEFAULT_AUTH_REQUEST`) and the connector as the session's model provider, with its model (`CODEX_CONFIG`, `MODEL_PROVIDER`) — over the person's `config.toml` — only when the connector serves the session |
 | Claude Code | not yet | nothing: it speaks Anthropic's Messages wire, which the connector doesn't relay yet. It runs on the person's own sign-in |
