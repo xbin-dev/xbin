@@ -103,6 +103,7 @@ final class WorkspaceEvents {
     private var prSubs: [UUID: TileSub] = [:]
     private struct HoldSub { let tile: String; let cont: AsyncStream<TileHold?>.Continuation }
     private var holdSubs: [UUID: HoldSub] = [:]
+    private var jobSubs: [UUID: AsyncStream<AgentJobsEvent?>.Continuation] = [:]
 
     /// `endpoint` (default: the session's server, ``WorkspaceAuth/origin``)
     /// answers where each connection attempt goes; when it throws (a tunnel
@@ -227,6 +228,20 @@ final class WorkspaceEvents {
         return stream
     }
 
+    /// The person's `agent-jobs` events (D346: a scheduled job of theirs
+    /// changed or went), and nil after the socket reconnected (re-read):
+    /// for the Scheduled lists and the proposal cards. Ends when the
+    /// iterating task is cancelled.
+    func agentJobs() -> AsyncStream<AgentJobsEvent?> {
+        let (stream, cont) = AsyncStream<AgentJobsEvent?>.makeStream(bufferingPolicy: .bufferingNewest(16))
+        let key = UUID()
+        jobSubs[key] = cont
+        cont.onTermination = { [weak self] _ in
+            Task { @MainActor in self?.jobSubs[key] = nil }
+        }
+        return stream
+    }
+
     /// Open tiles that follow reloads (tests, diagnostics).
     var followedTiles: [String] { reloadSubs.values.map(\.tile) }
 
@@ -306,7 +321,7 @@ final class WorkspaceEvents {
                 for sub in sessionSubs.values { sub.cont.yield(.resync) }
                 for sub in deploySubs.values { sub.cont.yield(nil) }
                 for sub in holdSubs.values { sub.cont.yield(nil) }
-                AgentJobsFeed.post(nil, from: self)
+                for c in jobSubs.values { c.yield(nil) }
                 for sub in prSubs.values { sub.cont.yield(()) }
             }
             if failedSinceOpen {
@@ -376,7 +391,7 @@ final class WorkspaceEvents {
             let tile = ReloadTargets.trimmed(component)
             for sub in prSubs.values where sub.tile == tile { sub.cont.yield(()) }
         case .agentJobs(let e): // a scheduled job of the person's (D346): its lists and cards
-            AgentJobsFeed.post(e, from: self)
+            for c in jobSubs.values { c.yield(e) }
         case .hold(let component, let h):
             let tile = ReloadTargets.trimmed(component)
             for sub in holdSubs.values where sub.tile == tile { sub.cont.yield(h) }

@@ -8,7 +8,7 @@ import XbinCore
 /// changed by the person's own taps only: switch on (with the device's
 /// IANA zone) and off, Run now, Save, Remove, New job. What an act came to
 /// is said in xbind's words; the list is read again after each, and on the
-/// `agent-jobs` event (``AgentJobsFeed``). The words and the requests are
+/// `agent-jobs` event (``WorkspaceEvents/agentJobs()``). The words and the requests are
 /// XbinCore's (AgentJobs, AgentJobWords, AgentJobRoute), tested on Linux.
 @MainActor
 @Observable
@@ -83,7 +83,7 @@ final class AgentJobsModel {
 
     /// Follows the workspace's `agent-jobs` events until cancelled.
     func follow() async {
-        for await e in AgentJobsFeed.stream(for: workspace.events) { apply(e) }
+        for await e in workspace.events.agentJobs() { apply(e) }
     }
 
     // MARK: The person's acts
@@ -207,43 +207,8 @@ final class AgentJobCardModel {
 
     /// Follows this job's `agent-jobs` events until cancelled.
     func follow() async {
-        for await e in AgentJobsFeed.stream(for: workspace.events) where e == nil || e?.id == id {
+        for await e in workspace.events.agentJobs() where e == nil || e?.id == id {
             await load()
         }
-    }
-}
-
-/// The workspace's `agent-jobs` events, handed on to whatever shows jobs:
-/// WorkspaceEvents posts each (and nil once its socket came back: re-read),
-/// keyed by that socket's owner; each list and card iterates a stream.
-@MainActor
-final class AgentJobsFeed {
-    private static var feeds: [ObjectIdentifier: AgentJobsFeed] = [:]
-    private var subs: [UUID: AsyncStream<AgentJobsEvent?>.Continuation] = [:]
-
-    private static func feed(_ events: WorkspaceEvents) -> AgentJobsFeed {
-        let k = ObjectIdentifier(events)
-        if let f = feeds[k] { return f }
-        let f = AgentJobsFeed()
-        feeds[k] = f
-        return f
-    }
-
-    /// An event (nil: the socket reconnected), from WorkspaceEvents.
-    static func post(_ e: AgentJobsEvent?, from events: WorkspaceEvents) {
-        for c in feed(events).subs.values { c.yield(e) }
-    }
-
-    /// The events of `events`' workspace as they come; ends when the
-    /// iterating task is cancelled.
-    static func stream(for events: WorkspaceEvents) -> AsyncStream<AgentJobsEvent?> {
-        let f = feed(events)
-        let (stream, cont) = AsyncStream<AgentJobsEvent?>.makeStream(bufferingPolicy: .bufferingNewest(16))
-        let key = UUID()
-        f.subs[key] = cont
-        cont.onTermination = { _ in
-            Task { @MainActor in f.subs[key] = nil }
-        }
-        return stream
     }
 }

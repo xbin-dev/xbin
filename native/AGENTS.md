@@ -1877,8 +1877,8 @@ bx-agent-jobs.js, agent-job-card.js):
 - **`App/Model/AgentJobsModel.swift`** — one tile's jobs or all of the
   person's, read and changed with the device's session (the person's own
   acts: on/off, Run now, Save, New job, Remove); `AgentJobCardModel` (one
-  proposal); `AgentJobsFeed` (WorkspaceEvents posts each `agent-jobs`
-  event, nil after a reconnect; lists and cards follow it).
+  proposal); both follow `WorkspaceEvents.agentJobs()` (each `agent-jobs`
+  event, nil after a reconnect).
 - **`App/Shell/Screens/AgentJobs.swift`** — `TileScheduledView` (the
   tile's Scheduled list), `PersonJobsSection`/`PersonJobsView` (Settings ›
   Coding agents), `AgentJobRow`, `AgentJobProposalCard` (under the call in
