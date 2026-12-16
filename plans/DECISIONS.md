@@ -5606,16 +5606,19 @@ here: cut from the old end, never reword.
   especially as it's much less bloated that opencode", then "Do all phases
   and one release at the end, default tile agent to xbin agent"; the plan
   and the reading behind it: ~/buxon-keep/2026-12-16/xbin-tile-agent/).
-  - **What it is.** A fifth entry of the provider catalog, id `xbin`,
-    "xbin Agent": the agent template's backend
+  - **What it is.** A fifth entry of the provider catalog, id `xbin`
+    (`acp.XbinAgentID`), "xbin Agent": the agent template's backend
     (builtin-templates/agent/_backend) in a third mode,
     `XBIN_AGENT_MODE=tile` — one process that speaks ACP as an agent on its
     stdio inside the tile's sandbox, started by the agent host like the
     other four. Its program is the sealed build every release already
-    ships for the workspace agent, bound read-only into the sandbox beside
-    `bx`: nothing is added to the base image, and its version is xbind's.
-    Its model is the workspace's LLM connector with the session's own key,
-    and nothing else: it has no sign-in.
+    ships for the workspace agent, bound read-only beside `bx` at
+    `/opt/xbin/bin/xbin-agent` in every agent sandbox, a VM sandbox and one
+    pinned to an older base image included: nothing is added to the base
+    image, and its version is xbind's. A development xbind compiles it
+    once, through the runner's own path for a sealed backend. Its model is
+    the workspace's LLM connector with the session's own key and nothing
+    else (`ConnectorOnly`): it has no sign-in.
   - **Why inside the sandbox, as a mode of the same engine.** Everything a
     tile agent session is — the Agent tab, the tile strip, the iOS screen,
     the queue, history and resume, pushes, the workspace agent's cards —
@@ -5624,26 +5627,75 @@ here: cut from the old end, never reword.
     on tile sandboxes and a bridge back to ACP. And one loop is the
     standing rule (plans/agent-dedupe.md): compaction, retries, the
     connector's holds and effort handling are not written twice.
-  - **What the engine gained for it.** An ACP agent side; a seam for where
-    file and command tools run, with a local side (it had none: every file
-    and command tool went over HTTP to a sandbox manager); a sqlite file
-    per session in the person's home; a tile class and a coding prompt
-    that reads `AGENTS.md` and `CLAUDE.md`; a todo list drawn as the plan;
-    two modes, `auto` "Work without asking" (the default in xbin's
-    sandbox, D312) and `ask` "Ask before changes"; a stdio transport for
-    MCP. Against OpenCode 2.5.1, read in source: its result sizes (2,000
-    lines or 50 KiB, the rest in a file the marker names) and its edit
-    matching chain were taken; it has no LSP, no read-before-edit check
-    and no todo list by default, so none of those was a gap.
-  - **The default.** Where nobody named a coding agent and xbin Agent is
-    available to the person on the tile (a model is connected), it is the
+  - **What the engine gained for it.**
+    - *An ACP agent side* (`tile_*.go`): initialize, session/new,
+      session/load (the stored transcript replayed as the updates a live
+      turn made), prompt, cancel, steering, set_mode, model and effort as
+      config options; the engine's own events translated to message and
+      thought chunks, tool calls with kind, locations and whole-file
+      diffs, live command output, plans, usage and a title. It reuses the
+      engine's approval park (with a per-call reject), boundary delivery,
+      compaction and wires. A turn that stops on an error says so in
+      words and the session goes on.
+    - *A seam for where file and command tools run* (`toolEnv`: the ten
+      manager operations the tools use), with a local side reached only
+      in tile mode — the engine had none: every file and command tool went
+      over HTTP to a sandbox manager, which is unchanged for AgTT,
+      Projects and the workspace agent. Local commands run in the login
+      shell (bash when it isn't POSIX) with no TTY, in their own process
+      group, their output in a bounded, segmented spool under the
+      session's folder; jobs end with the session and read as such after a
+      restart.
+    - *One sqlite file per session* in the person's home
+      (`~/.local/state/xbin-agent/xa-<id>.db`, pruned at 60 days or 200
+      sessions) — per session, not per person: the engine's lock lets one
+      process drive a database, and one person runs several at once.
+    - *A tile class and a coding prompt* that reads `AGENTS.md` and
+      `CLAUDE.md` from the directory up to the workspace root; a todo list
+      drawn as the plan; images on read and in prompts; a stdio transport
+      for MCP (tile mode only: anywhere else a stdio server would be the
+      backend executing a program named by data), with a session's servers
+      taken from its ACP client and their instructions in the prompt.
+    - *Two modes*, `auto` "Work without asking" (the default in xbin's
+      sandbox, D312) and `ask` "Ask before changes".
+    - *The model client*: the existing wire codecs over the connector's
+      URL and key; the model list and context windows handed over in the
+      environment (`XBIN_LLM_MODELS`), an unknown window given an assumed
+      budget instead of no compaction at all, and a provider's overflow
+      error answered by compacting once and retrying.
+  - **Against OpenCode 2.5.1, read in source.** Taken: its result sizes
+    (2,000 lines or 50 KiB, the rest in a file the marker names) and its
+    edit matching chain (exact, then CRLF as LF, typographic characters as
+    plain ones, trailing whitespace ignored; a miss names the closest
+    lines) — the latter in every mode of the template. Not gaps, though
+    often assumed: it has no LSP, no read-before-edit check, no todo list
+    by default, and shows MCP tools only inside its `execute` tool.
+  - **The default.** Where nobody named a coding agent and xbin Agent can
+    start for the person on the tile (a model is connected), it is the
     pick; a choice a person saved still wins. It outranks "the first agent
     the person is signed in to": the owner's word was the default, not a
-    fallback. Where no model is connected it is listed as unavailable with
-    the reason, and the pick is what it was.
+    fallback. The server says the default (`default` on the providers
+    row) and clients take it. Where no model is connected it is listed as
+    unavailable with one sentence that says what an admin does, and the
+    pick is what it was. A harness list stored before a coding agent
+    existed allows it (`users.json` `agentCatalog` records what the
+    catalog had; an empty list stays empty): xbin Agent is shown in
+    existing workspaces, and leaving it out afterwards is a choice.
+  - **Where it is deliberately absent.** `acp.Providers()` stays the four
+    CLIs on the image's PATH (`acp.Catalog()` is every entry): agent
+    template and coding-sandbox instances already in workspaces are
+    rebuilt against this SDK and must not offer a program their sandbox
+    images lack.
   - **Rejected.** A new small agent (a second loop); the engine's own
-    coding-agent code for sub-agents (D345); a patch tool, a plan-first
-    mode, skills and slash commands (later: none blocks the outcome).
+    coding-agent code for sub-agents (D345); one database per person; a
+    higher-level tool interface (it would duplicate the tools); native
+    glob and grep (two behaviours beside the manager's); a boot migration
+    that rewrites `users.json`; clients computing the default; a patch
+    tool, a plan-first mode, skills and slash commands (later: none blocks
+    the outcome).
+  - **Known limits.** In `ask` every MCP tool asks (the MCP client keeps
+    no read-only hint); the engine's research sub-runs are not offered in
+    tile mode (they need the coordinator kit's code reader).
 
 - **D343 — The door: one MCP server from xbind for every tile agent
   session** (2026-12-16; the owner: "all tile-agents should have access to
@@ -5653,71 +5705,180 @@ here: cut from the old end, never reword.
     name one stdio MCP server, `xbin`: the daemon's own bx (`__agent-mcp
     --sock <path>`, an empty environment), for every catalog provider,
     isolated or not. `bx __agent-mcp` is a relay that knows nothing: it
-    passes `initialize`, `tools/list` and `tools/call` to the session's
-    agent host over a per-session unix socket (0600 in a 0700 directory
-    under the sandbox's private /tmp; with isolation off a temporary
-    directory of xbind's own, removed with the session). The host turns
-    each call into a request of its own on the session's ACP pipe,
-    `_xbin/mcp`, under ids of its own namespace, and the daemon answers
-    per session from a registry (internal/agenttools): each tool an
-    offered-to-this-session predicate, a rules paragraph for the server's
-    instructions, and a handler that acts with the session's terminal
-    token's principal — what the same `bx` command there authenticates as.
+    passes `initialize`, `tools/list` and `tools/call` (and a client's
+    `notifications/cancelled`, rebuilt from its request id) to the
+    session's agent host over a per-session unix socket (0600 in a 0700
+    directory under the sandbox's private /tmp, the peer's uid checked;
+    with isolation off a temporary directory of xbind's own, removed with
+    the session). The host turns each call into a request of its own on
+    the session's ACP pipe, `_xbin/mcp`, under ids of its own namespace,
+    and the daemon answers per session from a registry
+    (internal/agenttools): each tool an offered-to-this-session predicate,
+    a rules paragraph for the server's instructions, and a handler that
+    acts with the session's terminal token's principal — what the same
+    `bx` command there authenticates as.
+  - **The tools.** `xbin_docs`; `tile_status`, `tile_build`, `tile_logs`,
+    `tile_deploy`, `tile_deployment`. The tile tools reach xbind only
+    through its own API routes, served in-process as that principal
+    (`server.ServeAPIAs`: the admission a request gets after
+    authentication, then every gate behind /api/), so each is judged
+    exactly as the same `bx` command — no rule exists twice.
+    `person_asked: true` stands for `--yes` wherever `bx` asks a person
+    (a move onto the primary, a removal, a data reset); a protected
+    primary refuses with it and without it. Manager acts are not offered.
+    A session without the tile API gets a reduced `tile_status` and a
+    build of its own tile, gated on its person's terminal access: a build
+    is what its saves do at its turn's end anyway.
+  - **No call blocks long.** Codex gives up on an MCP call after about a
+    minute and ACP cannot raise that, so every tool answers within 45 s
+    by default (`wait_seconds` up to 600): an operation still running
+    says so, and the same call again joins it and starts nothing new.
   - **Why.** It works in every network scope, `none` included, with no
     token in the agent's hands; which session calls is the pipe the frame
     arrived on, never anything in the frame; one implementation serves
     every agent; and the server's instructions reach agents in existing
     workspaces, whose AGENTS.md is written once and never again.
-  - **Bounds.** Only those three methods pass, at the relay, the host and
-    the daemon; 4 MiB a frame, 8 calls a session at the host and 16 at the
+  - **Bounds.** Only those methods pass, at the relay, the host and the
+    daemon; 4 MiB a frame, 8 calls a session at the host and 16 at the
     daemon, 15 and 20 minutes a call; a tool's failure — unknown, not
     offered, bad arguments, a panic — is a tool error and never the
     session's end; calls are logged with the session and the tool, never
     the arguments. An `_xbin/*` frame from the agent is still dropped, and
     a request of the agent's under an id of the host's namespace refused.
+  - **What the four real agents do with it** (probed on the v0.3.98
+    image): all accept the server and connect at session start. Claude
+    Code names the tools `mcp__xbin__<tool>`; Gemini CLI by name; Codex
+    offers the server as one Responses tool of type `namespace`; OpenCode
+    shows them only inside its `execute` tool. Structured content repeats
+    the text as its first member, because some clients hand their model
+    the structured content alone.
   - **Gemini CLI** starts no MCP server in a folder it doesn't trust, so
     its sessions start with `GEMINI_CLI_TRUST_WORKSPACE=true`
     (`Provider.MCPEnv`): it then also reads the tile's `.gemini/`
     settings, `GEMINI.md`, hooks and skills — what the other agents
     already do with their project files — and takes the mode it is given
     (untrusted it refused every mode but `default`).
+  - **Tool namespaces on a chat-only upstream** (amending D244): the
+    connector's Responses-to-chat translation dropped every tool that was
+    not a function, so Codex on such an upstream saw none of xbind's
+    tools. Each tool in a namespace is now a chat function
+    `<namespace>__<tool>` (hashed when taken or invalid), a call comes
+    back with the tool's name and its namespace, the namespaces'
+    descriptions go once into a system message, and the mapping is
+    rebuilt from each request (the translation stays stateless).
   - **Rejected.** An HTTP MCP endpoint on xbind (unreachable in scope
     `none`, and it needs a bearer an agent could leak); a token on the
     socket; an abstract socket (bound per network namespace, not per
     user); a fixed path (collides without isolation); passing other MCP
-    methods or ACP frames through; logic in the relay.
+    methods or ACP frames through; logic in the relay; calling the
+    deployments plane directly from the tools (it would skip the API's
+    gates); a `trustedFolders.json` in the person's home for Gemini.
 
 - **D344 — A tile is held while an agent works** (2026-12-16; the owner:
   "auto-refresh/rebuild on save when agents are working should be paused
   when agent rounds are active … by default build should happen at the end
   of acp turn iff files changed (essentially pause auto-rebuild/reload on
-  save during active tile agent round)").
+  save during active tile agent round)"; the full record:
+  plans/turn-hold.md).
   - **Decided.** While any agent session on a tile is working, a save
     there neither reloads frames nor rebuilds the backend: xbind remembers
     that the tile changed. When the last working session stops — its turn
     ends, it stops to ask the person, it ends or crashes — and saves were
-    withheld, one reload and one rebuild. In memory, beside the save
-    router; not D119's pause, which pins a checkpoint, persists and needs
-    isolation, and which this leaves alone. A person's own saves during a
-    turn wait too, with a "Reload held" chip and Reload now as their one
-    click; an agent builds on demand with a tool; a session's own request
-    to its tile builds first. One workspace setting, `agentTurnHold`,
-    turns it off.
+    withheld, one reload and one rebuild, through the save router's own
+    drive. In memory, beside the save router (internal/turnhold); not
+    D119's pause, which pins a checkpoint, persists and needs isolation,
+    and which this leaves alone. The hold is taken before the agent has
+    the prompt and stays on while messages are queued. A person's own
+    saves during a turn wait too, with a "Reload held" chip and Reload now
+    as their one click; build now (`POST /tile-build`, `bx build`,
+    `tile_build`) is judged by reload now's row of the authority table; a
+    session's own request to its tile builds first and says how in
+    `X-XBin-Build`. One workspace setting, `agentTurnHold`, turns it off.
+  - **A save made as the turn ends** reaches the router only after the
+    watcher's debounce, after the release that already read it: the
+    tracker remembers when its own last drive of a tile began, and a batch
+    whose every save was seen before that is neither driven again nor
+    remembered. Found with xbin Agent, which ends its turns right after
+    its last write.
+  - **Rejected.** Reusing D119's pause; holding on the session's status
+    alone (gaps build in between); building at every turn end whether or
+    not files changed; a rule of its own for who may build now; releasing
+    at the cancel request; a fixed delay after the last session lets go.
 
 - **D345 — Sub-agents of xbin Agent are tile agent sessions of their own**
   (2026-12-16; the owner: "Xbin Agent for Tile Agent should be able to
   spawn subagents as ACP harnesses (with user signin) when enabled").
   - **Decided.** A sub-agent is an ordinary agent session xbind starts on
     the same tile for the same person, as a child of the calling session,
-    through the door's tools — never the engine's own coding-agent code,
-    which is tied to sandbox managers. The child is a sandbox of its own:
-    its sign-in never passes through the parent's process, it shows
-    wherever sessions show, and its questions go to the person, never to
-    the parent.
+    through the door's `agent_spawn`, `agent_message`, `agent_status` and
+    `agent_cancel` — never the engine's own coding-agent code, which is
+    tied to sandbox managers. It is opened with the parent's own terminal
+    token as its opener, as that session's `bx agent run` would open it:
+    the parent's tile, directory, deployment, network and tile API, never
+    wider; in its harness's work mode; never able to start sub-agents
+    itself. The child is a sandbox of its own: its sign-in never passes
+    through the parent's process, it shows wherever sessions show, and its
+    questions go to the person, never to the parent — nothing here goes
+    through a token, so agent tokens stay refused for driving sessions.
+  - **What it runs on** is decided in one place (internal/term
+    subsignin.go `decideSubSignin`), an amendment to the sign-in rule
+    (D230): the person's saved sign-in only when they switched sub-agents
+    on and chose "my sign-in" for that harness, the PARENT was opened by
+    the person themselves (their own signed-in session, app or device —
+    not their workspace agent, a schedule, `bx agent run`, view-as or the
+    root token), and the rule would let that sign-in into a session they
+    open there; else the workspace's connector where it can serve the
+    harness; else the start is refused in one sentence that says what to
+    change. The person's switch is their standing acceptance for their own
+    sessions' sub-agents and never extends to a start by their workspace
+    agent or a schedule (D268, D346). What a child says is scrubbed of
+    its credential's exact value before the parent reads it: a guard
+    against accidents, not a boundary.
+  - **Results** reach the parent exactly once — as a waiting call's
+    answer, or as a message through the person's queue-and-steer path
+    marked from a sub-agent, so an idle parent starts a turn on it. A
+    child's wait for its person is told to the parent once a turn.
+  - **Limits and switches.** 3 working and 8 open per parent; children
+    count in the person's session pool; they end with the parent and 30
+    minutes after their last delivered result. The workspace's policy
+    allows sub-agents by default; a person's switch is off by default,
+    with the choice per harness beside it.
+  - **Rejected.** Opening children as the person's own principal (wider
+    than the parent: an admin's tier, the person's default network);
+    extending the switch to starts by the workspace agent or a schedule;
+    treating the CLI's own login in the home as "my sign-in".
 
 - **D346 — Scheduled tile-agent jobs** (2026-12-16; the owner: "be able to
   setup cron-tile-agent jobs. Full Projects are not in scope").
-  - **Decided.** A job is a prompt xbind runs as a tile agent turn on a
-    schedule, as a session of its owner's with nobody connected: xbin
-    Agent on the workspace's models, never a saved sign-in. An agent only
-    proposes a job; a person enables it.
+  - **Decided.** A job is a person's prompt that xbind runs as a tile
+    agent turn on a schedule (5-field cron or `@every`, at least 15
+    minutes apart): a session of its owner's with nobody connected, xbin
+    Agent in `auto`, on the workspace's models. The session is opened
+    through the person's own open path as `auth.ScheduledPrincipal` — the
+    owner with Via "cron": never presented over HTTP, never carrying a
+    saved sign-in (the sign-in rule refuses it, and so does the
+    sub-agents' amendment for its children), never passing as the person's
+    own session. Every run is judged when it starts, in one function
+    (internal/agentjobs start.go `admit`): the job is on, its previous run
+    ended, the workspace's switch, the owner's account, the tile, the
+    owner's terminal level there, xbin Agent's availability. A check that
+    fails is a skip with its reason; three in a row for the same reason
+    switch the job off and tell the owner once.
+  - **The scheduler** is one loop with one timer. What a run covers is
+    written down before its session opens, so no due time runs twice;
+    due times missed while xbind was down become one run.
+  - **An agent only proposes** (`schedule_propose`, `schedule_list`,
+    `schedule_remove`: the job routes served as the session). Enabling,
+    editing and Run now are a person's own signed-in act — a terminal's or
+    an agent session's token is refused, or an agent could enable its own
+    proposal.
+  - **Consequence accepted.** A run's changes build when its turn ends
+    like any agent turn's, so on a tile without deployments they go live
+    unattended; a job can be bound to a deployment such as `dev`.
+  - **Limits.** 8 jobs a person per tile, one run of a job at a time, 4
+    runs at once in the workspace, a time limit of 30 minutes a run by
+    default; one workspace setting, `agentJobs`.
+  - **Rejected.** Reusing the broker's cron element principal (it cannot
+    open terminals); catch-up runs per missed tick, or polling; a second
+    copy of the route rules inside the tools; triggers, webhooks and
+    watchers (not asked for).

@@ -10,6 +10,175 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-16
+
+- agent sessions: **xbin Agent** (`xbin`), xbin's own coding agent — the
+  agent template's engine started as a tile's coding agent — is the fifth
+  coding agent and **the default wherever a model is connected** (D342).
+  It works on the tile's files and commands directly, like the other
+  four, on the workspace's LLM connector only (no sign-in of any kind), in
+  `auto` (Work without asking) inside a sandbox and `ask` (Ask before
+  changes) without isolation; its version is xbind's. Its program is the
+  release's own build, bound read-only at `/opt/xbin/bin/xbin-agent` in
+  every agent sandbox, a tile pinned to an older base image included —
+  nothing was added to the base image. Where no model is connected it is
+  listed as unavailable with the reason, and the default is what it was.
+  A coding agent a person saved as their default still wins
+  ([harnesses.md](/docs/harnesses.md), [protocol/agents.md](/docs/protocol/agents.md)).
+- `GET /agent/providers`: new `default` on the row a start that names no
+  coding agent opens on (clients take it instead of computing a pick);
+  `hostProgram` and `connectorOnly` on xbin Agent's row; its `unavailable`
+  also without `?cwd=`, as one sentence with what an admin does.
+- `POST /term/sessions`: `provider` is optional; absent, xbind starts the
+  default. xbin Agent is refused with 409 where it is unavailable, and for
+  `llm: "own"`.
+- `bx agent run`: without `--provider` or `XBIN_AGENT_PROVIDER`, the
+  default — xbin Agent where it can run (was `claude`).
+- `GET /agent/harnesses`: the first row is xbin Agent with `partOf: "xbin"`
+  (`active.source: "xbind"`); update and use answer 409. Settings, Coding
+  agents shows it as "Part of xbin" and "Workspace models".
+- agents policy: a harness list stored before a coding agent existed
+  allows it — xbin Agent is shown in existing workspaces without anyone's
+  earlier choices changing; `users.json` gains `agentCatalog`; an empty
+  list stays empty. Agent preferences: `credentials: "own"` is refused for
+  xbin Agent.
+- agents: **every coding agent session gets one MCP server from xbind**,
+  `xbin` (`bx __agent-mcp`), named in its `session/new` and `session/load`
+  for every provider (D343). It works in every network scope, `none`
+  included, with no token, and its tools act as the session with exactly
+  the rights of `bx` in its terminal: `xbin_docs` (xbind's docs listed,
+  read and searched), `tile_status`, `tile_build`, `tile_logs`,
+  `tile_deploy` and `tile_deployment` — the tile's state and logs, a build
+  now, deploys, promotions, rollbacks and deployments
+  ([agent-tools.md](/docs/agent-tools.md); worked sequences in
+  [tile-deployments.md](/docs/tile-deployments.md#for-coding-agents);
+  frames in [protocol/agents.md](/docs/protocol/agents.md), "The door").
+  A tool moves code onto the primary, removes a deployment or resets its
+  data only with `person_asked: true` (the person asked for it in this
+  conversation), as `bx` does only with `--yes`. The tools answer within
+  45 s (`wait_seconds` up to 600): an operation still running says so, and
+  the same call again joins it. A session without the tile API gets
+  `tile_status` and `tile_build` for its own tile.
+- agents: Gemini CLI sessions start with `GEMINI_CLI_TRUST_WORKSPACE=true`,
+  because it starts no MCP server in a folder it doesn't trust. It now
+  also reads the tile's `.gemini/` settings, `GEMINI.md`, hooks and
+  skills, and takes the mode it is given (untrusted, it refused every mode
+  but `default`).
+- agent host: an `_xbin/*` request from an agent is answered "method not
+  found" (still never passed on), and an agent request whose id starts
+  `_xbin/` is refused.
+- agents: **while a coding agent works on a tile, its saves wait** (D344).
+  From the moment a session takes a prompt until its turn ends or it
+  stops to ask its person — people's own saves in that time too — a save
+  neither reloads frames nor rebuilds the backend; frames reload and the
+  backend rebuilds once, at the end of the turn, with today's `reload` and
+  `build-*` events. A tile whose live reload a person paused is untouched
+  ([compat.md](/docs/compat.md), "Held while an agent works").
+- api: `GET /api/xbin/tile-build?tile=` returns a tile's hold; `POST`
+  builds and reloads now, waits, and returns the result (ok, phase, error,
+  first log lines, generation, duration), judged as reload now is.
+  `/tile-status` gains `hold`; new event `hold`
+  ([protocol/runtime.md](/docs/protocol/runtime.md), "Build now and the
+  turn hold"). A holding agent session's own call to its tile builds what
+  it saved first; the answer carries `X-XBin-Build`, and
+  `X-XBin-Build-Error` after a failed build.
+- bx: new `bx build [<tile>] [--json]`; `bx settings` knows
+  `agent-turn-hold` and `agent-jobs`; `bx agent jobs
+  list|add|show|on|off|run|remove`.
+- settings: workspace settings `agentTurnHold` and `agentJobs`, both on by
+  default, in `/workspace-settings`, Settings › Workspace › Coding agents
+  and `bx settings`. `agentTurnHold` off restores a build on every save.
+- shell: the tile window's status bar shows "Reload held" with the count
+  of changed files and Reload now while saves wait (`/vendor/frame-hold.js`).
+- agent sessions: **xbin Agent can start sub-agents** (D345) — the door's
+  `agent_spawn`, `agent_message`, `agent_status`, `agent_cancel`, for a
+  person who switches it on (Settings, Coding agents; off by default).
+  Sub-agents are sessions of their own on the same tile, opened as the
+  session's own `bx agent run` would, never wider; their results come back
+  once (as a waiting call's answer, or as a message marked
+  `from: "subagent"`), and their questions go to the person
+  ([agent-tools.md](/docs/agent-tools.md#sub-agents-agent_spawn-agent_message-agent_status-agent_cancel)).
+- sign-ins: a sub-agent carries your saved sign-in only when you chose
+  "My sign-in" for its coding agent, opened xbin Agent yourself, and the
+  sign-in rule allows it on that tile; otherwise it runs on the
+  workspace's models, or doesn't start and says why. What it says is
+  scrubbed of the credential before xbin Agent reads it (a guard against
+  accidents, not a boundary)
+  ([agent-signins.md](/docs/agent-signins.md#sub-agents-of-xbin-agent)).
+- agent preferences: `subagents: {on, harness?, use}`; agents policy:
+  `subagents: "on" | "off"` (workspace, allowed by default). Session
+  directory and history: rows and entries gain `parent` and `job`; agent
+  events gain `subagent`; `message.delta` gains
+  `from: "subagent" | "parent" | "schedule"` and `child`.
+- agents: **scheduled jobs** (D346). A prompt xbin Agent runs on a tile on
+  a schedule (5-field cron or `@every`, at least 15 minutes apart), as a
+  new session of yours with nobody connected: on the workspace's models,
+  in its work-without-asking mode, never with a saved sign-in. At every
+  run xbind checks your account, your terminal level on the tile, the tile
+  and the model; a check that fails skips the run and says why, and three
+  skips in a row switch the job off and tell you once. A run's summary and
+  outcome stay on the job, its transcript in history, and you get one
+  notification. Its changes build when its turn ends, like any agent
+  turn's: bind a job to a deployment such as `dev` to keep it off what
+  people use. 8 jobs a person per tile, one run of a job at a time, 4 runs
+  at once in the workspace. The tile window's **Scheduled** tool,
+  Settings › Coding agents, `bx agent jobs`, `/api/xbin/agent/jobs…` and
+  the `agent-jobs` event ([agent-jobs.md](/docs/agent-jobs.md),
+  [protocol/agent-jobs.md](/docs/protocol/agent-jobs.md)). xbin Agent
+  only proposes one (`schedule_propose`, `schedule_list`,
+  `schedule_remove`): a proposal runs nothing and shows as a card with
+  **Enable**, which only you can press, in your own session.
+- llm: on an upstream with chat completions only, a Responses call's tool
+  namespaces are translated too — each tool in one is offered as a
+  function `<namespace>__<tool>` (`mcp__xbin__xbin_docs`; hashed when that
+  name is taken or over 64 characters) and the model's call comes back as
+  the namespace's call; the namespaces' descriptions go once into a system
+  message. Codex sessions on such an upstream now reach xbind's own tools,
+  their MCP servers' tools and Codex's own sub-agent and goal tools —
+  before, every namespace was dropped
+  ([llm.md](/docs/llm.md), "Responses on a chat-only upstream").
+- **Copy as Markdown on every message** (chat kit revision 7). The tile's
+  Agent tab, the agent template and the workspace agent's page show one
+  small button by every message — yours and the agent's, in sub-agents'
+  and past sessions' transcripts too. It puts the message's markdown
+  source on the clipboard as plain text alone, so a paste anywhere, a rich
+  editor too, is the markdown as written. An agent message a tool call
+  split is copied whole; a message still streaming copies what has
+  arrived. The agent template's answer Copy used to write its rendering as
+  HTML beside the text (D199); it now writes the text alone. Ctrl/⌘+C on a
+  selection is unchanged. For builders: `/vendor/chat/copy.js`, `views.js`
+  `copyView`, `ChatCtx.markdownOf` and `copyText`; the kit no longer calls
+  `ChatCtx.copyMessage`; `xbin.copy({text})` without `html` writes
+  text/plain alone; the workspace agent's dock answers its page's
+  `xbin.copy`.
+- chat kit: an agent card says `needs` and wears the needs-you mark while
+  it waits for its person, and shows `peek` folded
+  ([frontend-kit.md](/docs/frontend-kit.md)). Agent tab: an unnamed agent
+  tab shows its coding agent's name; a sub-agent's tab sits after its
+  parent's, with "needs you" on both.
+- agent template: `XBIN_AGENT_MODE=tile` runs the engine as a tile's
+  coding agent speaking ACP on stdio (load with replay, prompt, cancel,
+  steering, modes `auto`/`ask`, options `model`/`effort`); its coding
+  tools work in the tile's sandbox directly with no sandbox manager,
+  results are capped at 2,000 lines or 50 KiB with the whole of a cut
+  result in a file it names, and its sessions are kept in
+  `~/.local/state/xbin-agent/`. A session's MCP servers come from its ACP
+  client, stdio ones included; nowhere else can a stdio server be named or
+  started.
+- agent template: `edit` and `file_edit`, when the exact text isn't in the
+  file, match with the file's CRLF read as LF, then typographic quotes,
+  dashes and spaces read as plain ones, then trailing whitespace ignored
+  (a loose match must be unique too, and the answer says how it matched);
+  a miss shows the closest lines or says the edit looks already applied.
+  An MCP tool result marked `isError` now reaches the model as a failed
+  tool, and `tools/list` follows `nextCursor` — for every MCP server.
+- sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
+  `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
+  `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
+  `Catalog()` (every entry, xbin Agent first; `Providers()` is still the
+  four CLIs on the image's PATH), `ConnectorModelEnv`,
+  `ConnectorModelsEnv`, `Prompt.Child`.
+
 ## 2026-12-15
 
 - **Base image: agent harnesses updated** — claude-code 2.1.347, codex
