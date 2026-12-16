@@ -877,3 +877,96 @@ func TestBackupRestoreRefusedWhileHeld(t *testing.T) {
 		t.Fatalf("restore of a held tile from a backup: %d %s", w.Code, w.Body)
 	}
 }
+
+// covers D351 — every undo is idempotent: a crash after a rollback undid
+// every step but before it wrote one of them down (the acts done twice at
+// the next boot) leaves the workspace as it was before the delete.
+func TestRollbackUndoesTwice(t *testing.T) {
+	f := newDelFx(t)
+	before := wsSnapshot(t, f.root)
+	probe := newDelFx(t)
+	_, out := probe.delete(probe.admin(), `{"tile":"`+delTile+`","confirm":"`+delTile+`"}`)
+	rec, _ := probe.b.tdel().area.Load(out["id"].(string))
+	last := len(rec.Journal) - 1
+	testDeleteCrash = func(n int, ph string) bool { return n == last && ph == "done" }
+	code, _ := f.delete(f.admin(), `{"tile":"`+delTile+`","confirm":"`+delTile+`"}`)
+	testDeleteCrash = nil
+	if code != 500 {
+		t.Fatalf("killed: %d", code)
+	}
+	f.b.Close()
+	f.open()
+	recs, _ := f.b.tdel().area.List()
+	if len(recs) != 1 {
+		t.Fatalf("records: %d", len(recs))
+	}
+	open := recs[0]
+	c := &delCtx{b: f.b, area: f.b.tdel().area, rec: open, t: f.b.targetOfRecord(open)}
+	for i := len(open.Journal) - 1; i >= 0; i-- {
+		if err := c.undo(&open.Journal[i]); err != nil { // the acts, none written down
+			t.Fatalf("first undo of %s %s: %v", open.Journal[i].Op, open.Journal[i].From, err)
+		}
+	}
+	f.b.RecoverTileDeletes() // the boot: every step undone again
+	if recs, _ := f.b.tdel().area.List(); len(recs) != 0 {
+		t.Fatalf("records left: %+v", recs[0].Error)
+	}
+	for rel, body := range f.planted {
+		if f.read(rel) != body {
+			t.Errorf("not back: %s", rel)
+		}
+	}
+	if got := f.wsNames(delTile); len(got) != 9 {
+		t.Errorf("rows naming it: %v", got)
+	}
+	var diff []string
+	for _, d := range snapshotDiff(before, wsSnapshot(t, f.root)) {
+		if !strings.Contains(d, tiledelete.Dir+"/") && !strings.Contains(d, "xbin.json") && !strings.Contains(d, "data/") {
+			diff = append(diff, d)
+		}
+	}
+	if len(diff) > 0 {
+		t.Errorf("not as it was:\n  %s", strings.Join(diff, "\n  "))
+	}
+}
+
+// covers D351 — a restore that finds the place of one of its stores taken
+// midway (a file made there by hand since) moves everything it took back
+// into the holding area: the record is deleted again, saying why, and
+// the file in the way is untouched; once it is gone, the restore works.
+func TestRestoreMidwayTakenPutsBack(t *testing.T) {
+	f := newDelFx(t)
+	code, out := f.delete(f.admin(), `{"tile":"`+delTile+`","confirm":"`+delTile+`"}`)
+	if code != 200 {
+		t.Fatal(code)
+	}
+	id := out["id"].(string)
+	in := "data/vault/" + util.CompKey(delTile) + ".json"
+	nsWrite(t, f.root, map[string]string{in: "made by hand since"})
+	code, out = f.restore(f.admin(), id)
+	if code != 409 || !strings.Contains(fmt.Sprint(out["error"]), "taken") {
+		t.Fatalf("restore over a taken place: %d %v", code, out)
+	}
+	rec, _ := f.b.tdel().area.Load(id)
+	if rec.State != tiledelete.Deleted || rec.Restore == nil || !strings.Contains(rec.Restore.Error, "taken") {
+		t.Fatalf("record after the failed restore: %s %+v", rec.State, rec.Restore)
+	}
+	if f.read(in) != "made by hand since" {
+		t.Fatal("the file in the way was touched")
+	}
+	for _, s := range rec.Journal {
+		if s.Undone {
+			t.Errorf("a step left undone: %s %s", s.Op, s.From)
+		}
+	}
+	must(t, os.Remove(filepath.Join(f.root, filepath.FromSlash(in))))
+	f.assertHeld(nil) // everything the failed restore took is back in the area
+	if code, out := f.restore(f.admin(), id); code != 200 {
+		t.Fatalf("restore once the place is free: %d %v", code, out)
+	}
+	for rel, body := range f.planted {
+		if f.read(rel) != body {
+			t.Errorf("not back: %s", rel)
+		}
+	}
+}
