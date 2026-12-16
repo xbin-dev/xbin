@@ -420,6 +420,7 @@ func (m *Manager) pruneHistory(dir string) {
 // with isolation off, the attachments and door directories (the agent
 // hosts go with xbind, and the sessions' own teardown will not run).
 func (m *Manager) FlushAgents() {
+	defer m.CloseTraceReaders() // past sessions' trace readers end with xbind (tracehist.go)
 	for _, s := range m.sorted() {
 		if s.agent != nil {
 			m.saveHistory(s)

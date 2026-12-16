@@ -375,3 +375,28 @@ func traceEnv(env []string) []string {
 	}
 	return append(out, "XBIN_AGENT_MODE="+traceModeValue)
 }
+
+// CloseTraceReaders ends every trace reader now (xbind's shutdown, with
+// FlushAgents; tests) and waits for each to be gone.
+func (m *Manager) CloseTraceReaders() {
+	t := &m.traces
+	t.mu.Lock()
+	var ends []func()
+	for k, r := range t.m {
+		select {
+		case <-r.ready:
+		default:
+			continue // still starting: it ends idle, its first read done
+		}
+		r.dead = true
+		if r.idle != nil {
+			r.idle.Stop()
+		}
+		ends = append(ends, r.end)
+		delete(t.m, k)
+	}
+	t.mu.Unlock()
+	for _, end := range ends {
+		end()
+	}
+}

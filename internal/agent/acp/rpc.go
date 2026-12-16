@@ -5,9 +5,10 @@
 // reach the sandbox through the host (_xbin/attach), the host's log lines
 // (_xbin/log) land in the session log, and a signed-out agent names the
 // terminal login on the tile. types.go keeps xbind's own frames, daemon ⇄
-// host (_xbin/*), which never reach an agent; everything else here is the
-// SDK's, re-exported so the host (internal/agent/host) and the scripted
-// agent (hack/fakeacp) speak the very same codec.
+// host (_xbin/*), which never reach an agent (but xbin Agent's trace
+// reads, D354); everything else here is the SDK's, re-exported so the host
+// (internal/agent/host) and the scripted agent (hack/fakeacp) speak the
+// very same codec.
 package acp
 
 import (
