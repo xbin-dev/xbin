@@ -33,13 +33,19 @@ import (
 )
 
 // EvNotice is an agent session event xbin itself logs, not the agent: a line
-// the session's clients show muted ({text}; docs/protocol.md). Today one: the
-// session's start moved the tile's layer to a new base (D175).
+// the session's clients show muted ({text, info?}; docs/protocol/agents.md):
+// the session's start moved the tile's layer to a new base (D175), who
+// serves its model calls, what it signs in with, why it ended, …
 const EvNotice = "notice"
 
-// noticeData is EvNotice's payload.
+// noticeData is EvNotice's payload. Info marks a line that is information
+// alone — it asks nothing of the person and says nothing went wrong — which
+// a client may let its person hide (the Agent tab's "Don't show this
+// again", by the line's words). Set only where xbin writes such a line; a
+// notice without it (every one of an older xbind's) is never hidden.
 type noticeData struct {
 	Text string `json:"text"`
+	Info bool   `json:"info,omitempty"`
 }
 
 // baseState is the Manager's share of base auto-update (zero value ready).
@@ -193,7 +199,7 @@ func (m *Manager) waitMoved() {
 // went may have been a shell user's.
 func (s *Session) sayBaseMoved(m *Manager, key, layer string) {
 	note := baseMovedNote(layer)
-	s.logEvent(m, agent.New(EvNotice, noticeData{Text: note}))
+	s.logEvent(m, agent.New(EvNotice, noticeData{Text: note, Info: true}))
 	s.agent.note(note)
 	m.noteMove(key, layer)
 }

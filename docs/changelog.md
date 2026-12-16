@@ -162,6 +162,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   restart of the browser no longer lose them (the shell unmounts the
   windows of a screen that is not shown, and the box went with them).
   Text only; files staged for a message are not kept.
+- Agent tab: xbin's informational lines at the top of a session (who
+  serves its model calls, the saved sign-in it uses, why the connector
+  doesn't serve it) have a × ("Don't show this again"): it hides the line
+  in that session and every later one that says the same words, on all
+  your devices; Settings, Notifications counts them and Show dismissed
+  brings them back. A line that asks something or says something went
+  wrong never gets one. `notice` events gain `info`; the chat kit gains
+  `ChatCtx.noticeDismiss`; the `dismissed` pref gains the kind `notices`
+  ([compat.md](/docs/compat.md), "Hidden agent notices").
 - chat kit: an agent card says `needs` and wears the needs-you mark while
   it waits for its person, and shows `peek` folded
   ([frontend-kit.md](/docs/frontend-kit.md)). Agent tab: an unnamed agent

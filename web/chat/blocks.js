@@ -268,6 +268,8 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
  *   md?: boolean,                            // its text is markdown
  *   fold?: boolean, title?: string,          // folded to its heading (title, else its first line) until the reader opens it
  *   action?: {label: string, title?: string}, // the line is a button: pressing it tells the host (ChatCtx.act)
+ *   info?: boolean,                          // information alone — it asks nothing, nothing went wrong: a host may let
+ *                                            // its reader hide it (ChatCtx.noticeDismiss); the kit's views don't read it
  * }} NoticeBlock
  */
 
@@ -604,6 +606,14 @@ export function cached(b, slot, fn) {
  *           messages, its Copy drawn only for a host that has this. From revision 7 every message has its Copy as
  *           Markdown and this is not called (a page written for both kits keeps it for the older one)
  * @property {(block: NoticeBlock) => void} [act]  a notice's `action` was pressed
+ * @property {(block: NoticeBlock) => ({hidden?: boolean, label?: string, title?: string, dismiss: () => void}|null)} [noticeDismiss]
+ *           the reader may hide this line of the host's (views.js noticeView; asked for a line that is no `action` and
+ *           whose tone is not 'bad' — never offered on those): null, no control; `hidden`, the host hides it now — the
+ *           view draws nothing, its row stays; else the line carries a × (label, default "Don't show this again";
+ *           title, what pressing it does) whose press calls dismiss(). A row is drawn again for a changed answer only
+ *           when its block's v or ctx.rev moved: the host moves rev for its notices when what it hides changed, and
+ *           puts the focus where it belongs once the pressed line is gone. Left out (every host but the Agent tab):
+ *           the lines are drawn as ever
  * @property {(block: AgentBlock) => void} [openAgent]  show the sub-conversation on its own
  * @property {(block: AgentBlock, again?: boolean) => void} [loadAgent]  its blocks are wanted (the card was opened; again: after an error)
  * @property {(block: AgentBlock) => string} [agentError]  why they could not be read ('' no error)

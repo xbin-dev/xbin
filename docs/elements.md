@@ -994,15 +994,30 @@ organisations tile and the admin console still show it. With nothing
 left that the viewer hasn't dismissed, the element renders nothing — no
 count, no restore line; the shell's settings window, under
 **Notifications**, has **Show dismissed (N)**, which brings back everything
-dismissed (requests, rows and warning banners).
+dismissed (requests, rows, warning banners, limit prompts and the Agent
+tab's notices), with a count of each kind.
 The dismissals are the viewer's pref `dismissed` in the bucket the page's
 `xbin.fetch` reaches (the shell's, in the workspace root page;
 [protocol/workspace.md](/docs/protocol/workspace.md) `/prefs`):
 
 ```json
 {"grants":   {"<from>|<target>|<role>": "<dismissed at, ISO 8601>"},
- "bindings": {"<component>|<slot>|<kind>": "<dismissed at>"}}
+ "bindings": {"<component>|<slot>|<kind>": "<dismissed at>"},
+ "alerts":   {"<kind>|<message>": "<dismissed at>"},
+ "limits":   {"<tile>|<kind>|<ask>": "<dismissed at>"},
+ "notices":  {"<the line's words>": "<dismissed at>"}}
 ```
+
+`notices` are the lines xbin says in a tile's Agent tab that it marks as
+information alone (`info`, [protocol/agents.md](/docs/protocol/agents.md)
+→ `notice`): their × — **Don't show this again** — hides the line in that
+session and in every session that says the same words (white space runs
+count as one space); a line whose words differ (another sign-in's name,
+another reason) shows. The server lists no notices to prune them against,
+so the newest 100 are kept and one older than 180 days goes; the Agent
+tab renews a dismissal it applies once it is 30 days old, so a line still
+said stays hidden. A kind an older shell doesn't know is still counted
+and brought back by its Show dismissed (it goes over the file's `KINDS`).
 
 A request whose key changes — another role, another target — is a new one
 and shows again; a dismissal of something the server no longer lists

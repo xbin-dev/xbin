@@ -128,6 +128,14 @@ export const chatCssText = `
   .bxc-notice.bxc-nmd { white-space: normal; }
   .bxc-notice.bxc-nmd .bxc-md { flex: 1; min-width: 0; color: var(--bx-text, #E9EAF0); font: ${F.ui}; }
   .bxc-notice button.bxc-more { font: inherit; letter-spacing: inherit; text-align: left; overflow-wrap: anywhere; }
+  /* a line's × (views.js noticeView, ChatCtx.noticeDismiss): a message's Copy's look and rules — at the line's top
+     right, the text flowing around the room kept for it, the line holding it (it grows no taller: the button reaches
+     into the line's own margins); shown with the pointer on the line or the keyboard on it */
+  .bxc-notice:has(> .bxc-acts) { display: flow-root; }
+  .bxc-notice > .bxc-acts { float: right; margin: -2px 0 -2px 8px; }
+  .bxc-notice.bxc-line > .bxc-acts { float: none; order: 1; margin: -2px 0 -2px auto; align-self: center; }
+  .bxc-nfold > summary > .bxc-acts { margin: -2px 0 -2px 8px; }
+  .bxc-notice:hover .bxc-act { opacity: 1; }
   .bxc-nfold > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
   .bxc-nfold > summary::-webkit-details-marker { display: none; }
   .bxc-nfold:not([open]) > summary .bxc-cd, .bxc-nfold[open] > summary .bxc-cr { display: none; }

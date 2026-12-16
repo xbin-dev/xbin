@@ -283,7 +283,7 @@ const HOST = [
   ['appearance', 10, 'Appearance', () => 'How the workspace looks, on all your devices or in this browser alone.', appearanceSection],
   ['account', 20, 'Account', () => 'Who you are signed in as, and your password.', (s, c) => html`${c ? nothing : accountCss}${accountMenu(s)}`, isPerson],
   ['devices', 30, 'Devices', () => 'Phones and tablets signed in with the xbin app, each with a key of its own unlocked by Face ID.', devicesSection, isPerson],
-  ['notifications', 70, 'Notifications', () => 'The warnings, grant requests, interfaces to bind and limit prompts you dismissed.', notificationsRows],
+  ['notifications', 70, 'Notifications', () => 'The warnings, grant requests, interfaces to bind, limit prompts and agent notices you dismissed.', notificationsRows],
   ['screen', 80, 'This screen', (s) => `Share the screen you are on${s._screen?.name ? `, ${s._screen.name},` : ''} with the workspace or an organisation.`,
     screenSection, (s) => !!(s._isAdmin || s._adminOrgs?.size)],
 ];

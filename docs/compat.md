@@ -1111,6 +1111,27 @@ What existing senders and apps see:
   unmuted on the older xbind is taken over at the person's next touch after
   the upgrade. What was notified while downgraded has no row.
 
+## Hidden agent notices
+
+- **Additive wire.** A `notice` event gains `info: true` where xbin
+  writes a line that is information alone
+  ([protocol/agents.md](/docs/protocol/agents.md) → `notice`); a client
+  that doesn't know it shows the line as before. The person's `dismissed`
+  pref gains a kind, `notices` (the line's words → when), in the shell's
+  bucket ([elements.md](/docs/elements.md) `<bx-grants>` → Dismiss).
+- **Old transcripts.** Lines logged before the mark — a past session's,
+  a resumed one's replay — carry no `info` and are never hidden, nor
+  offered the ×: they show as they did.
+- **An older shell** (its own copy of `shell/shell-alerts.js`) counts the
+  new kind in its settings window's Dismissed and brings it back with
+  Show dismissed: both go over `/vendor/bx-dismiss.js`'s `KINDS`, which
+  holds it; its count chip names the kind `notices`. A current shell
+  imports nothing new from xbind's modules, so it runs on an older xbind
+  too (which neither offers nor counts the kind).
+- **Downgrading:** an older xbind's pages keep the `notices` key as they
+  read and write the pref (they keep a kind they don't know), and draw
+  every line.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

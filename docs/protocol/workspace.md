@@ -51,7 +51,11 @@ DELETE /prefs/<key>               remove it
                                    and interfaces to bind the person
                                    dismissed, {grants:{"from|target|role":
                                    at}, bindings:{"component|slot|kind":
-                                   at}} (docs/elements.md §bx-grants).
+                                   at}, alerts, limits, notices} (docs/
+                                   elements.md §bx-grants); `notices` are
+                                   the Agent tab's hidden lines, by their
+                                   words ({"<words>": at}: the newest 100,
+                                   none older than 180 days).
                                    And `editor` {autosave: false} turns
                                    the tile window's autosave off for the
                                    person (D286; absent: on).
