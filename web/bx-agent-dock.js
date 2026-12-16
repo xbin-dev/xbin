@@ -58,6 +58,7 @@ import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore, call } from '/vendor/agent-chrome-store.js';
+import { seenWhile } from '/vendor/inbox-seen.js';
 import { infoFor, refreshFrameInfo, frameSource, SANDBOX } from '/vendor/frame-info.js';
 import { CHOICES, DRAFT_FROM, SIGNINS_MESSAGE, clampDock, dockStart, contextMessage, dockState, handoffLink, pageMessage, dockedMessage } from '/vendor/agent-chrome-words.js';
 import { batch } from '/vendor/agent-start-words.js';
@@ -138,11 +139,12 @@ export class BxAgentDock extends LitElement {
     window.addEventListener('resize', this._onResize);
     this._onResize();
     call(PREF).then((r) => { if (r.ok && r.data && Number(r.data.w)) this._w = clampDock(r.data.w, window.innerWidth); });
+    this._offSeen = seenWhile(this, () => (this.open ? { source: 'wsagent' } : null)); // open and on screen: the agent's notifications are read (D347)
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._off?.();
+    this._off?.(); this._offSeen?.();
     window.removeEventListener('message', this._onMsg);
     window.removeEventListener('resize', this._onResize);
     this._dialog?.remove(); this._dialog = null;

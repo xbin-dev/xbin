@@ -163,6 +163,13 @@ own clients holds the session's event stream open (`GET
 follow`). The web's Agent tab reads its session from `/ws/events`, which
 carries all of the person's sessions, so a page showing a session marks its
 rows read itself: `POST /notifications/read {group: "agent/<session>"}`.
+xbind's web chrome does (docs/elements.md §The notification inbox): the
+Agent tab while a transcript is on screen (`{source: "xbin", group:
+"agent/<session>"}`), the workspace agent's dock while open (`{source:
+"wsagent"}`), a tile's Scheduled tab (`{source: "xbin", tile, group:
+"agent-jobs/<job>"}`) and `/xbin/partitions` (`{source: "xbin", group:
+"xbin/partitions"}`) — by `ids` where the page holds the rows, which also
+reads a scheduled run's row that links the session on screen.
 
 ## Groups
 

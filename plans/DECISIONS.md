@@ -5928,6 +5928,23 @@ here: cut from the old end, never reword.
     someone's inbox; detecting "watching" for the web's Agent tab on the
     server (the tab says what it shows); narrowing who receives a tile's
     status, toast and build events here (a wider, separate decision).
+  - **The web inbox, as built.** It is xbind's chrome
+    (`/vendor/bx-inbox.js`), hooked by one scaffold sibling
+    (`shell/shell-inbox.js`) and served as `/xbin/inbox` for a shell from
+    before it. One store per page holds the live rows (at most 300) and
+    reconciles by `seq`: a row is taken only when its seq is higher than
+    the one held, a `reset` drops held rows it does not list, the person's
+    own changes are drawn first and reverted when refused; the page
+    follows the event and sweeps after a reconnect. Popups go by level —
+    normal is short and none at its source, important stays, quiet raises
+    nothing — and closing one leaves the row unread. The web reports what
+    it shows, because xbind cannot know: the Agent tab, the dock, the
+    Scheduled tab and the partitions page mark their rows read while on
+    screen. Settings joins xbind's sources and quiet hours with the
+    shell's Dismissed row through a registry field, `joins`. Rejected: a
+    second Notifications section; a popup's × dismissing the row; confirm
+    dialogs for a bulk dismiss (Undo instead); counts recomputed in the
+    client.
 
 - **D348 — Mobile screens are their own kind, and every screen may carry
   an emoji** (2026-12-16; the owner: "iOS screens should be separate from
@@ -5954,6 +5971,22 @@ here: cut from the old end, never reword.
     vanish from the web); a top-level layout key (an old shell's save
     drops it); an object under `"native"` (an older xbind would drop the
     tile's native UI).
+  - **The web editor, as built.** One xbind-owned element,
+    `<bx-mobile-screen>`, hosted by the shell and by `/xbin/mobile`, so
+    every workspace gets the editor whatever its scaffold; it holds no
+    layout, and its hosts write by the protocol's rules, which live in one
+    pure module (`/vendor/mobile-screens.js`). The grid is described once
+    (`/vendor/xb/card-grid.js`) for the editor, the preview's `&card=` and
+    the app. A live card is the tile's own runtime document in a sandboxed
+    frame, framed and tokened exactly as `<bx-frame>` frames a tile, which
+    tells the editor what it drew (`xbn:card`); the title bar is the
+    app's chrome and is never drawn by the tile. A person's drafts of org
+    mobile screens live in a prefs key of their own, `mobileDrafts`
+    (shells fork what they find under `drafts.org` into web screens).
+    Cards keep a fixed DOM order, so a move never reloads a live card.
+    Rejected: a shell-only editor (old scaffolds would never get it);
+    drafts in memory only (D55 keeps drafts across reloads); an inline
+    import map on `/xbin/mobile` (no inline script under its CSP).
 
 - **D349 — Native code as content-addressed packs, and a tile's "my data
   changed"** (2026-12-16; the owner: "make their contents/code fetchable

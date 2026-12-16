@@ -1127,12 +1127,39 @@ What existing senders and apps see:
   agent's — go out as before; each is also a row.
 - **An old app** ignores the payload's new fields (`id`, `level`, `group`,
   `badge`) and taps open the same links. It gets no new kind of push.
-- **An old shell** has no inbox view; the routes are there for the next
-  one. The event type `notifications` is new; clients ignore what they
-  don't know.
+- **An old shell** (rule 4: the scaffold isn't rewritten at boot) has no
+  chip: the inbox is on `/xbin/inbox`, xbind's own page, which needs no
+  scaffold — the list, its filters, History and Restore, a row opening
+  its place in the workspace by link (`/?tile=…&at=…`, `&session=…`,
+  `/xbin/agent?request=…`). Nothing an old shell does changes: no route,
+  prefs key or alert it reads is different. The event type
+  `notifications` is new; clients ignore what they don't know. A shell
+  with the settings window (D341) gets xbind's Notifications rows in its
+  Notifications section, above its own Dismissed row (the window joins
+  the two: `joins` in `/vendor/settings-registry.js`); one without the
+  window keeps its small menu as it was.
+- **The scaffold's new file is a sibling**: `shell/shell-inbox.js`,
+  imported relatively by `bx-shell.js`, which keeps its name. Everything
+  it shows is xbind's (`/vendor/bx-inbox.js` and what it loads: the panel,
+  the popups, the chip's look), loaded when the shell starts. Tiles'
+  toasts (`xbin.notify`) are the shell's own, as before, and separate.
+- **A current shell on an older xbind** (a downgrade): the import of
+  `/vendor/bx-inbox.js` fails and the shell draws no chip; where the
+  module is there but the inbox isn't this person's to read — the routes
+  answer 404 (no inbox), 403 (a view of someone else) or 503 (a store
+  that couldn't open) — no chip either. The rest of the top bar is as it
+  was.
+- **The web reads what it shows.** The Agent tab with a session's
+  transcript on screen, the workspace agent's dock open, a tile's
+  Scheduled tab and `/xbin/partitions` mark the rows of what they show
+  read (`POST /notifications/read`, the person's own session): a page
+  tells xbind, which can't know what a tab shows. Two new browser keys:
+  `localStorage['xbin-inbox-filter']` (the panel's filter) and
+  `['xbin-inbox-closed']` (the popups closed in this browser).
 - **Additive wire.** New routes `/notifications…` and `/notify/resolve`,
-  the `notifications` event, `inbox/1` in `GET /devices/push` and `GET
-  /whoami` `features`, and the SDK's `NotifyUserResult`,
+  the page `GET /xbin/inbox` (rule 2) and its modules under `/vendor/`
+  (rule 3), the `notifications` event, `inbox/1` in `GET /devices/push`
+  and `GET /whoami` `features`, and the SDK's `NotifyUserResult`,
   `ResolveNotification` and `UserNotification`'s new fields (an older xbind
   ignores them; a resolve against one wraps
   `ErrNotificationsUnsupported`).

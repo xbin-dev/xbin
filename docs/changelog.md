@@ -234,6 +234,29 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   against the tile's 120-an-hour `/notify` limit); the sealed payload
   gains `id`, `level`, `group` and `badge` after today's fields (older
   apps ignore them).
+- web shell: **the notification inbox** (D347) — a bell in the top bar
+  (`shell/shell-inbox.js`, xbind's `/vendor/bx-inbox.js`) counts a
+  person's unread notifications and wears the needs-you mark while one
+  that waits is unread. Its panel lists them by source and place (Needs
+  you first), opens a row on its place — a tile at its fragment, an agent
+  session, the workspace agent's dock, a tile's Scheduled tab — and reads
+  it everywhere; dismisses one, a place, a source or what is shown (with
+  Undo); filters; 30 days of History with Restore
+  ([elements.md](/docs/elements.md), "The notification inbox"). A shell
+  from before the chip has it as a page, `GET /xbin/inbox`
+  ([protocol/core.md](/docs/protocol/core.md)); `bx builtin update` brings
+  the chip.
+- web shell: popups by level — a normal notification pops up briefly
+  unless the person is at its source, an important one stays until opened,
+  read or dismissed anywhere (three at most, then "N more in your inbox"),
+  a quiet one raises nothing; reading it in another tab or on the phone
+  closes it. `xbin.notify` toasts are unchanged.
+- settings window: Notifications gains xbind's rows — each source's cap
+  (All, Up to normal, Quiet, Off), Unmute for a tile muted on the phone,
+  quiet hours (stored; nothing follows them yet) — above the shell's
+  Dismissed row; a registry section may `joins` the host's section of the
+  same id. The Agent tab, the workspace agent's dock, a tile's Scheduled
+  tab and `/xbin/partitions` mark the notifications of what they show read.
 - screens: **mobile screens** (D348) — an org screen may be a mobile
   screen (`PUT /screens/org {mode:"mobile"}`), the xbin app's own list;
   `GET /screens` returns these in `orgMobile`, never in `org`; a web
@@ -248,6 +271,30 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   screens"); never a manifest error, `/components` lists its usable part
   as `mobile`. The runtime document passes a tile's card entry to `boot()`;
   a tile without one is unchanged.
+- shell: **mobile screens are built on the web** (D348) — the sidebar's
+  Mobile screens group lists yours and your organisations', each with its
+  emoji, and opens one in an editor that draws the phone's grid as the app
+  will: each card is the app's title bar over the tile's own live card, or
+  its status line. Drag to reorder, resize by corners that snap within the
+  tile's `mobile.card` range, keys for every action, an iPad width. Layout
+  ▸ Mobile copy makes a new mobile screen from a web screen's tiles in
+  reading order; the web screen is untouched
+  ([elements.md](/docs/elements.md), "The mobile screen editor"). Every
+  screen may carry one emoji: Emoji… in a tab's menu; the tabs and the
+  sidebar show it. `bx builtin update` brings the group, the editor,
+  Mobile copy and the emoji to an existing shell; `GET
+  /xbin/mobile[#<screen>]` is the same editor as xbind's own page, for any
+  shell. The shell's prefs bucket gains `mobileDrafts` (a person's unsaved
+  drafts of org mobile screens).
+- native: the preview's `&card=<span>x<rows>[&width=<pt>]` draws a widget
+  as a mobile screen's card body at the app's grid size and posts
+  `xbn:card` to a framing parent; the grid is one module,
+  `/vendor/xb/card-grid.js` ([native.md](/docs/native.md), "The grid and
+  the card"). Fixed: under `--tile-assets=origins` a browser opening
+  `/c/<tile>/?native=1` was served on the workspace's origin, where its
+  modules could not load; it is sent to the tile's own origin, as the
+  tile's `index.html` is (the app and `bx` are unchanged). A `<bx-menu>`
+  whose first line is a find box opens with the cursor in it.
 - native: **packs** (D349) — `GET /c/<tile>/?native=pack`, files by
   `?h=<sha256>` (tile and `/vendor/`), `GET /api/xbin/native/packs?tiles=`,
   an `X-XBin-Native-Pack` header on runtime documents, `/components`

@@ -16,6 +16,7 @@
  */
 import { LitElement, html } from '/vendor/lit-all.min.js';
 import { onEvent, onReconnect } from '/vendor/events-socket.js';
+import { seenWhile } from '/vendor/inbox-seen.js';
 import {
   loadPage, call, errorText, modeBody, switchedText, resetConfirm, credentialOutcome, plural,
 } from '/vendor/partitions-kit.js';
@@ -59,6 +60,7 @@ export class BxPartitionsPage extends LitElement {
     // consent prompts, mode changes of tiles they read) and the policies
     this._offs.push(onEvent((e) => { if (e?.type === 'partitions' || e?.type === 'policies') this.soon(); }));
     this._offs.push(onReconnect(() => this.soon()));
+    this._offs.push(seenWhile(this, () => ({ source: 'xbin', group: 'xbin/partitions' }))); // the page on screen: its notices are read (D347)
   }
 
   disconnectedCallback() {

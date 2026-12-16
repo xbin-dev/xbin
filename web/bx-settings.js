@@ -198,12 +198,15 @@ export class BxSettings extends LitElement {
 
   _ctx() { return { me: this._who, page: this.page }; }
 
-  // every section, the host's and xbind's, in the groups' order, then each one's order
+  // every section, the host's and xbind's, in the groups' order, then each one's order; a host section and one of
+  // xbind's with the same id: the host's — unless xbind's `joins` it, when they are one section, xbind's rows first
   get _all() {
     const host = (Array.isArray(this.hostSections) ? this.hostSections : []).filter((s) => s && s.id && s.el)
       .map((s, i) => ({ order: 100, ...s, group: GROUPS.some((g) => g.id === s.group) ? s.group : 'you', i: 100 + i }));
-    const ids = new Set(host.map((s) => s.id));
-    return [...host, ...this._own.filter((s) => !ids.has(s.id))]
+    const joins = new Map(this._own.filter((s) => s.joins).map((s) => [s.id, s]));
+    const ids = new Set(host.filter((s) => !joins.has(s.id)).map((s) => s.id));
+    const own = this._own.filter((s) => !ids.has(s.id)).map((s) => { const h = host.find((x) => x.id === s.id); return h ? { ...s, hostEl: h.el, hb: h } : s; });
+    return [...host.filter((s) => !joins.has(s.id)), ...own]
       .filter((s) => s.group !== 'workspace' || this._admin)
       .sort((a, b) => groupAt(a.group) - groupAt(b.group) || (a.order ?? 100) - (b.order ?? 100) || a.i - b.i);
   }
@@ -213,6 +216,9 @@ export class BxSettings extends LitElement {
   }
 
   _elOf(s) { return s ? (s.own ? this._els.get(s.id) : s.el) : null; }
+
+  // every element a section shows: its own, and the host's it joins
+  _elsOf(s) { return [this._elOf(s), s && s.hostEl].filter(Boolean); }
 
   _ensure(s) {
     if (!s || !s.own || this._els.has(s.id) || this._loading.has(s.id) || this._fail.has(s.id)) return;
@@ -304,8 +310,8 @@ export class BxSettings extends LitElement {
     const ws = words(this._q);
     const hits = {};
     for (const s of this._all) {
-      const el = this._elOf(s);
-      const rows = el ? rowsOf(el) : [];
+      const els = this._elsOf(s);
+      const rows = els.flatMap((el) => rowsOf(el));
       const each = rows.map((r) => hit(r.textContent, ws));
       // the rows that have the words; none, and the section's own words have them: all of it
       const whole = !each.some(Boolean) && hit(`${s.title} ${s.about || ''} ${s.terms || ''}`, ws);
@@ -316,14 +322,14 @@ export class BxSettings extends LitElement {
         if (on) n++;
       });
       hits[s.id] = rows.length ? n : whole ? 1 : 0;
-      if (el) { this._mo.observe(el, { childList: true, subtree: true, characterData: true }); if (el.shadowRoot) this._mo.observe(el.shadowRoot, { childList: true, subtree: true, characterData: true }); }
+      for (const el of els) { this._mo.observe(el, { childList: true, subtree: true, characterData: true }); if (el.shadowRoot) this._mo.observe(el.shadowRoot, { childList: true, subtree: true, characterData: true }); }
     }
     this._marked = true;
     if (JSON.stringify(hits) !== JSON.stringify(this._hits)) this._hits = hits;
   }
 
   _unmark() {
-    for (const s of this._all) { const el = this._elOf(s); if (el) for (const r of rowsOf(el)) r.removeAttribute('data-bxs-hide'); }
+    for (const s of this._all) for (const el of this._elsOf(s)) for (const r of rowsOf(el)) r.removeAttribute('data-bxs-hide');
     this._marked = false;
     this._mo.disconnect();
     this._hits = null;
@@ -334,8 +340,8 @@ export class BxSettings extends LitElement {
     const all = this._all, cur = this._cur(all);
     for (const s of this._q ? all : [cur]) this._ensure(s);
     // each section's element into its place
-    for (const slot of this.renderRoot.querySelectorAll('[data-slot]')) {
-      const s = all.find((x) => x.id === slot.dataset.slot), el = this._elOf(s);
+    for (const slot of this.renderRoot.querySelectorAll('[data-slot], [data-slot-host]')) {
+      const s = all.find((x) => x.id === (slot.dataset.slot ?? slot.dataset.slotHost)), el = slot.dataset.slot != null ? this._elOf(s) : s && s.hostEl;
       if (!el) continue;
       el.settings = this._api;
       if (el.parentNode !== slot) slot.replaceChildren(el);
@@ -349,7 +355,7 @@ export class BxSettings extends LitElement {
   }
 
   _navItem(s, cur) {
-    const b = s.own ? s.b : s, count = Number(b && b.count) || 0, needs = !!(b && b.needs);
+    const b = s.own ? (s.b || s.hb) : s, count = Number(b && b.count) || 0, needs = !!(b && b.needs);
     const dim = !!(this._q && this._hits && !this._hits[s.id]);
     const on = cur && cur.id === s.id;
     return html`<li><button class="item ${needs ? 'bx-needs-you' : ''} ${dim ? 'dim' : ''}" data-id=${s.id} data-dim=${dim ? 'true' : nothing}
@@ -371,7 +377,7 @@ export class BxSettings extends LitElement {
     return html`<section class="sec" data-sec=${s.id} aria-labelledby=${`st-${s.id}`} ?hidden=${hidden}>
       <h2 id=${`st-${s.id}`}>${s.title}</h2>${s.about ? html`<p class="about">${s.about}</p>` : nothing}
       ${el ? nothing : html`<div class="loading" role="status">${why ? `This section didn't load: ${why}` : 'Loading…'}</div>`}
-      <div class="body" data-slot=${s.id}></div></section>`;
+      <div class="body" data-slot=${s.id}></div>${s.hostEl ? html`<div class="body" data-slot-host=${s.id}></div>` : nothing}</section>`;
   }
 
   _main(all, cur) {
@@ -429,8 +435,8 @@ export class BxSettings extends LitElement {
       get filter() { return s._q; },
       get hits() { return s._hits ? { ...s._hits } : null; },
       sections: () => s._all.map((x) => {
-        const b = x.own ? x.b : x;
-        return { id: x.id, group: x.group, title: x.title, own: !!x.own, count: Number(b && b.count) || 0, needs: !!(b && b.needs), dim: !!(s._q && s._hits && !s._hits[x.id]) };
+        const b = x.own ? (x.b || x.hb) : x;
+        return { id: x.id, group: x.group, title: x.title, own: !!x.own, joined: !!x.hostEl, count: Number(b && b.count) || 0, needs: !!(b && b.needs), dim: !!(s._q && s._hits && !s._hits[x.id]) };
       }),
       setFilter(q) { const i = s.renderRoot.querySelector('header .find input'); if (i) i.value = q; s._q = String(q || '').trim() ? String(q) : ''; return s.updateComplete; },
       show: (id) => s.show(id),

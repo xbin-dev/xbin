@@ -43,7 +43,8 @@ const { fakeDelegation } = require('./agentchrome');
 const WIN = 'bx-shell bx-settings';
 const CHIP = 'bx-shell .top button.chip.settings';
 const ITEM = (id) => `${WIN} nav button.item[data-id="${id}"]`;
-const OWN = ['coding-agents', 'sign-ins', 'workspace-coding-agents', 'admin-console']; // xbind's own sections here (no workspace agent in the seed)
+// xbind's own sections here (no workspace agent in the seed); Notifications is xbind's joined by the shell's (D347)
+const OWN = ['coding-agents', 'sign-ins', 'notifications', 'workspace-coding-agents', 'admin-console'];
 const YOU = ['appearance', 'account', 'devices', 'coding-agents', 'sign-ins', 'notifications', 'screen'];
 const WORKSPACE = ['workspace-coding-agents', 'admin-console'];
 
@@ -326,7 +327,10 @@ async function agentPrefs(browser, check) {
     check(head && cols === 2, `the dock's Preferences element, without its head, each part a row of two columns (${head}, ${cols})`);
     await A.page.locator(`${WIN} header .find input`).fill('web pages');
     const hit = await until(async () => { const h = await tw(A.page, (w) => w.hits); return h && h['workspace-agent'] ? h : null; }, 'hits').catch(() => null);
-    const shown = await A.page.locator(`${prefs} [data-bxs-row]:not([data-bxs-hide])`).evaluateAll((rs) => rs.map((r) => Object.keys(r.dataset).find((k) => k !== 'bxsRow')));
+    // a row the element draws after the filter matched (Admin changes, once the agent's state is read — late under
+    // load) is matched on the window's next frame: read the rows once that has happened, not between the two
+    const visible = () => A.page.locator(`${prefs} [data-bxs-row]:not([data-bxs-hide])`).evaluateAll((rs) => rs.map((r) => Object.keys(r.dataset).find((k) => k !== 'bxsRow')));
+    const shown = await until(async () => { const v = await visible(); return JSON.stringify(v) === '["netTools"]' ? v : null; }, 'only the matching row').catch(() => visible());
     check(hit && hit['workspace-agent'] === 1 && JSON.stringify(shown) === '["netTools"]', `the filter finds its row: "web pages" (${JSON.stringify(hit)}; ${shown})`);
     await A.page.locator(`${WIN} header .find input`).fill('');
     await settle(A.page);

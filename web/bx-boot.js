@@ -25,7 +25,7 @@
 // equal: hack/boot-indicator.test.mjs). bx-shell wherever it is; xbind's
 // pages' elements only as the body's child (bx-agent-dock and bx-settings
 // are also parts of the shell, drawn in its shadow root).
-export const ROOTS = ['bx-shell', 'bx-agent-dock', 'bx-llm-page', 'bx-system-page', 'bx-limits-page', 'bx-partitions-page', 'bx-devices-page', 'bx-settings'];
+export const ROOTS = ['bx-shell', 'bx-agent-dock', 'bx-llm-page', 'bx-system-page', 'bx-limits-page', 'bx-partitions-page', 'bx-devices-page', 'bx-settings', 'bx-inbox'];
 export const rootSelector = ROOTS.map((n) => (n === 'bx-shell' ? `${n}:not(:defined)` : `body > ${n}:not(:defined)`)).join(', ');
 
 // How long a page may take before the second line appears (ms since the

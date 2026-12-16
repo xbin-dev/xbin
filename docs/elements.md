@@ -1369,10 +1369,11 @@ shell does, for its font size) so the window still fits the viewport.
 |---|---|
 | `id` | the section's id: the remembered section, the page's fragment, `openSettings(id)` |
 | `group` | `you` (the person's own) or `workspace` (listed for workspace admins only) |
-| `order` | its place in its group, in one list with the host's (the shell's: appearance 10, account 20, devices 30, notifications 70, this screen 80; xbind's: coding agents 40, sign-ins 50, workspace agent 60; in Workspace, coding agents 50, admin console 90) |
+| `order` | its place in its group, in one list with the host's (the shell's: appearance 10, account 20, devices 30, notifications 70, this screen 80; xbind's: coding agents 40, sign-ins 50, workspace agent 60, notifications 70; in Workspace, coding agents 50, admin console 90) |
 | `title`, `about` | the navigation's name; the one line under the section's title, what is in it |
 | `admin` | `true`: workspace admins only |
 | `terms` | more words the filter shows the section by, for rows it can't see |
+| `joins` | `true`: a host section with the same id is shown inside this one, under xbind's rows (its count chip too, when this one has none) |
 | `when(ctx)` | listed at all (a boolean, or a promise of one); `ctx` is `{me, page}` |
 | `badge(ctx)` | `{count, needs, note}` or `null` (or a promise): the item's count chip, `needs` its needs-you mark, `note` the chip's words |
 | `load(ctx)` | a promise of the section's element, created once a window; import its module here, never at the top |
@@ -1381,7 +1382,10 @@ A **host section** is `{id, group, order, title, about, el, count?, needs?,
 note?}` in `hostSections`: an element the host built and keeps current
 (the shell draws each with lit into a `<div>` of its own, again on every
 render while the window is open). A host section and one of xbind's with
-the same id: the host's is shown.
+the same id: the host's is shown — unless xbind's `joins` it, when the two
+are one section, xbind's element first and the host's under it (the
+filter searches both). Notifications is one: xbind's sources and quiet
+hours, then the shell's Dismissed row.
 
 **What a section element gets.** It is put under the section's title,
 inside the window's shadow root, so markup in its **light DOM** wears the
@@ -1408,7 +1412,9 @@ The classes, [design.md](/docs/design.md) §Settings rows:
 xbind's own sections today: **Coding agents** (`<bx-harness-prefs>`,
 below), **Sign-ins** (`<bx-agent-signin view="manage"
 bare>`), **Workspace agent** (`<bx-agent-prefs layout="settings">`, for a
-person who has one — the dock keeps its own Preferences) and, for admins,
+person who has one — the dock keeps its own Preferences), **Notifications**
+(`<bx-inbox-prefs>`, below §The notification inbox; with the shell's own
+rows) and, for admins,
 **Coding agents** of the workspace (`<bx-harness-admin>`, below) and
 **Admin console** (one row that opens `tiles/admin` on the person's screen
 through the shell's `bx-open-tile`, or its link `/?tile=tiles/admin`
@@ -1527,6 +1533,91 @@ The element holds no layout: each host keeps the writer's rules
 (`/vendor/mobile-screens.js`; the page's store is `/vendor/mobile-store.js`,
 the shell's `shell/shell-mobile.js`).
 
+## The notification inbox (shell chrome, D347)
+
+What a person is sent — a tile's `xbin.NotifyUser`
+([sdk.md](/docs/sdk.md) §Notifying a person), xbind's own notices about
+their agent sessions, scheduled jobs and partitions, their workspace
+agent's requests — is a row of their **inbox**, which xbind keeps
+([protocol/notifications.md](/docs/protocol/notifications.md)). The web
+shows it as xbind's own chrome, served at `/vendor/bx-inbox.js`: the
+scaffold's `shell/shell-inbox.js` puts a **bell** in the top bar (left of
+the workspace agent's chip) — the unread count beside it as an element of
+its own, and the one needs-you mark (`.bx-needs-you`) while a row that
+waits for the person is unread — the panel under it, and the popups;
+`/xbin/inbox` shows the same panel as a page, for a shell without the
+chip ([protocol/core.md](/docs/protocol/core.md)). It is shell-only, as
+the settings window is: the routes answer the person's own session, never
+a tile's frame. Older shells and older xbinds:
+[compat.md](/docs/compat.md) §The notification inbox.
+
+**The panel.** A window hung under the chip — `min(max(680px, 38vw),
+920px)` wide, as tall as its rows up to 860 px; on a narrow screen the
+whole page under the top bar. What waits for the person comes first
+(**Needs you**, wearing the mark), then each **source** — a tile (its
+title, its path), xbin (agent sessions, scheduled jobs), the workspace
+agent — and the **places** in it (a row's `group`: a conversation, a
+session, a job), important and unread first, then newest; a place shows
+six rows and folds the rest ("N more"). A row is separate elements in one
+aligned grid: its level's glyph (unread: a filled square; important: a
+bolt; quiet: a dashed square), the title, one line of the body, a count
+when later sends collapsed into it, its age, and Dismiss. **Opening** a
+row reads it everywhere and lands on its place through the shell's link
+grammar: `c/<tile>/#<frag>` the tile, its page at the fragment (`?tile=&at=`);
+`agent/<session>` the session in the tile's window; `xbin/agent#r=…`,
+`#cs=…`, `#needs` the workspace agent's dock on the request, the change
+set or Needs you; `agent-jobs/<job>` the tile's Scheduled tab;
+`xbin/<page>` xbind's page. Filters: All, Unread, Needs you, Important,
+and a source. Read all and Dismiss all act on what is shown (everything,
+or the filter's rows); a source's heading reads, mutes (caps it Quiet)
+or dismisses it, a place's heading dismisses it; dismissing many can be
+undone for ten seconds. **History** (30 days) lists dismissed, resolved
+and expired rows, each with Restore. Opening the panel reads nothing.
+Keys: ↑ ↓ Home End between rows, Enter opens, Delete dismisses, Esc
+closes (focus back on the chip).
+
+**Popups**, under the chip, in the toast look: a `normal` row raises a
+short one (6.5 s, held while the pointer or focus is on it) unless the
+person is already at its source (its tile is the window in front, or its
+place is on screen); an `important` one stays until the row is opened,
+read or dismissed anywhere — another tab, the phone — or closed here
+(three at most, then "N more in your inbox"); `quiet` raises nothing.
+Closing one leaves the row unread in the inbox and keeps it closed in
+this browser until a new send into it. Toasts from `xbin.notify` are the
+shell's own and separate.
+
+**Seen where it is shown.** xbind can't know what a page shows, so the
+chrome that shows a row's source reads its rows: the Agent tab while a
+session's transcript is on screen, the workspace agent's dock while open,
+a tile's Scheduled tab, `/xbin/partitions` (`/vendor/inbox-seen.js`:
+`seenWhile(el, () => selector)`). A tile does the same for its own places
+with `xbin.ResolveNotification(…, NotificationRead)`.
+
+```js
+import '/vendor/bx-inbox.js';   // <bx-inbox>, <bx-inbox-popups>; inboxStore(), chipCssText, targetOf
+html`<bx-inbox ?open=${open} ?full=${narrow} .titleOf=${(tile) => title}
+  @bx-inbox-open=${(e) => { if (land(e.detail.target)) e.preventDefault(); }}
+  @bx-inbox-close=${() => { open = false; }}></bx-inbox>
+  <bx-inbox-popups ?full=${narrow} ?hidden=${open} @bx-inbox-show=${() => { open = true; }}></bx-inbox-popups>`;
+```
+
+| | |
+|---|---|
+| `open`, `page`, `full` | shown under a chip; the page variant (no Close, a link back to the workspace); the whole page under the top bar |
+| `titleOf(tile)` | a tile's title for its source heading (else the page reads `GET /components`) |
+| `bx-inbox-open {row, target}` | cancelable, composed: a row opened (in the panel or a popup); `target` is where its link leads (`{kind: tile \| session \| wsagent \| jobs \| page \| none, …, href}`). Taken (`preventDefault`): the host lands there and the panel closes; untaken: the row's `href` is followed |
+| `bx-inbox-close {how}` | `key`, `button`, `outside` or `open`: a host gives the focus back to its chip unless the person clicked elsewhere or opened a row |
+| `bx-inbox-show` | the popups' "N more in your inbox" |
+| `inboxStore()` | `/vendor/inbox-client.js`: the page's one store — `state` (`ready`, `off` with `why`: no inbox for this person here), `inbox.counts`, `chip()` `{shown, unread, needsYou, label}`, `subscribe(cb)`, `atSource` (the host's `(row) → bool`), `change(op, selector)`, `open(row)` |
+| `testApi()` | the panel's: `live()`, `history()`, `drawn()`, `setFilter`, `setSource`, `showHistory`, `open(id)`, `dismiss(id)`, `restore(id)`; the popups': `shown()`, `more`, `close(id)` |
+
+**Settings › Notifications** (`<bx-inbox-prefs>`, `/vendor/inbox-prefs.js`,
+joined with the shell's Dismissed row): each source the person has heard
+from, when it last sent and how many of its rows are kept, and its cap —
+All, Up to normal, Quiet (a muted tile), Off — saved as it is clicked,
+with Unmute on a capped one; quiet hours, kept with the preferences and
+said to do nothing yet.
+
 ## Status & notifications
 
 A tile tells the workspace how it's doing over a small self-scoped channel; the
@@ -1539,7 +1630,9 @@ tab for `warn`/`error`, and the level's word in the browser-tab title.
   **clears** it (or use `xbin.clearStatus()`); `ok` with a message shows the
   healthy glyph. Sticky until you change it — clear it when the condition passes.
 - **`xbin.notify(level, message)`** — a **one-shot** notification (toast) that
-  fades; does not change the persistent status.
+  fades; does not change the persistent status. It is not kept anywhere: a
+  notification a person should find later is `xbin.NotifyUser`, a row of
+  their inbox (§The notification inbox above).
 - Backend equivalents: `xbin.Status` / `xbin.ClearStatus` / `xbin.Notify`
   (SDK). Both planes POST `/api/xbin/tile-report` ([protocol/tiles.md](/docs/protocol/tiles.md)).
 

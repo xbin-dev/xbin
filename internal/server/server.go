@@ -334,6 +334,7 @@ func (s *Server) Handler() http.Handler {
 	handle("GET "+AgentPagePath, s.authed(http.HandlerFunc(s.handleAgentPage)))       // the workspace agent's chrome (agentpage.go, D232)
 	handle("GET "+SettingsPagePath, s.authed(http.HandlerFunc(s.handleSettingsPage))) // the settings window as a page (settingspage.go, D341)
 	handle("GET "+MobilePagePath, s.authed(http.HandlerFunc(s.handleMobilePage)))     // the mobile screens page (mobilepage.go, D348)
+	handle("GET "+InboxPagePath, s.authed(http.HandlerFunc(s.handleInboxPage)))       // the notification inbox as a page (inboxpage.go, D347)
 
 	handle("/api/", s.authedAPI(http.HandlerFunc(s.handleAPI)))
 
