@@ -6,6 +6,6 @@
       {"k":"r.0.1.1","t":"time","p":{"at":1790001000000,"style":"subheadline","tone":"accent"}}
     ]}
   ]},
-  {"k":"r.1","t":"text","p":{"style":"footnote","tone":"muted","text":"2 more today"}},
+  {"k":"r.1","t":"text","p":{"style":"footnote","tone":"muted","lines":1,"text":"2 more today"}},
   {"k":"r.2","t":"button","p":{"style":"filled","size":"s","icon":"clock","action":{"call":{"path":"/events/quick","body":{"title":"Hold"},"then":"refresh"}},"label":"Hold next slot"}}
 ]}}

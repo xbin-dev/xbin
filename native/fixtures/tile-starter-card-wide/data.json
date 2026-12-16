@@ -1,7 +1,7 @@
 {
-  "about": "the starter's card made wide (4 × 3): the tile's path as a fact the app copies on a tap",
+  "about": "the starter's card made wide (4 × 4): the tile's path as a fact the app copies on a tap",
   "self": "apps/starter",
-  "card": "4x3",
+  "card": "4x4",
   "routes": {},
   "calls": {
     "copy": true

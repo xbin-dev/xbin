@@ -248,7 +248,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `tile-scm-github-card` | the scm-github template's card (`card.js`, D350) at 4 × 4, signed in in the person's partition, from the kept copy (a 304): their open pull requests in a line (open, failing, approved; All opens `#pulls`) and one `kv` line each — its number and checks in words, its title in their tone — opening its screen in the tile (`#pr=<owner>/<repo>/<n>`) |
 | `tile-scm-github-card-small` | the same card at one column, 3 rows, in today's app: the open count, none failing, the newest one in a line; a webhook (tile-changed) reloads it |
 | `tile-starter-card` | the starter template's card (`card.js`, D350): the smallest correct card a builder copies — drawn at once, `ready()`, a line of words and Open the page (`web`); its `native.js` shows the page in a `canvas` |
-| `tile-starter-card-wide` | the same card made wide (4 × 3): the tile's path as a fact the app copies on a tap |
+| `tile-starter-card-wide` | the same card made wide and taller (4 × 4): the tile's path as a fact the app copies on a tap (a 4 × 3 card holds the words and the button alone) |
 | `tile-admin-card` | the workspace admin console's card (`tiles/admin/card.js`, D350) at 4 × 4: from the copy kept in the store, then xbind's own reads (the tile has no backend): the alerts worst first with the needs-you mark (`meta` `live: needs`), the tiles switched off, the deleted ones and the next wipe (`time`); Alerts opens the console's page (`web`) |
 | `tile-admin-card-small` | the same card at one column, 3 rows, in today's app: all clear, then a pull (`refresh`) brings the low-disk alert in its words |
 

@@ -101,7 +101,7 @@ export function paintCard() {
     const more = rest.filter((e) => e.day === today).length;
     widget(html`<stack gap="s">
       ${first ? next(first, today, false) : none}
-      ${box.rows === 2 ? nothing : html`<text style="footnote" tone="muted">${more ? `${more} more today` : 'Nothing more today'}</text>`}
+      ${box.rows === 2 ? nothing : html`<text style="footnote" tone="muted" lines="1">${more ? `${more} more today` : 'Nothing more today'}</text>`}
       <button style="filled" size="s" icon="clock" action=${hold}>Hold next slot</button>
     </stack>`);
     return;
@@ -120,7 +120,7 @@ export function paintCard() {
       <button style="filled" size="s" icon="plus" action=${{ open: 'new' }}>New event</button>
       <button style="bordered" size="s" icon="clock" action=${hold}>Hold next slot</button>
       <spacer/>
-      ${left > 0 ? html`<text style="footnote" tone="muted">${`${left} more`}</text>` : nothing}
+      ${left > 0 ? html`<text style="footnote" tone="muted" lines="1">${`${left} more`}</text>` : nothing}
     </stack>
   </stack>`);
 }
