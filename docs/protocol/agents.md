@@ -5,7 +5,8 @@ conventions every route shares (authentication, tokens, headers) and the
 index of these topic pages. This page:
 the session directory (`/term/sessions`: terminals and coding
 agent sessions), agent providers and their sign-in, prompts, queues,
-permissions, diffs, agent history, and the agent session event log.
+permissions, diffs, agent history, the door (xbind's MCP server for every
+agent session), and the agent session event log.
 
 Rows are paths below `/api/xbin/`; the words before the first full stop
 of a row say who may call it.
@@ -803,6 +804,75 @@ every tile they can read, as one workspace agent session would see them:
 - The route answers the person its credential names: their own session, or
   their workspace agent's. An org the caller is no member of and none of
   whose tiles they read is never named.
+
+## The door: xbind's MCP server for every agent session
+
+Every agent session's coding agent is given one MCP server by xbind, for
+every provider, in `session/new` and `session/load` (so in every new,
+resumed and restarted session) — the tools it offers are
+[agent-tools.md](/docs/agent-tools.md) (D343):
+
+```json
+{"name": "xbin", "command": "/opt/xbin/bin/bx",
+ "args": ["__agent-mcp", "--sock", "/tmp/xbin-door-<session>/mcp.sock"], "env": []}
+```
+
+`command` is the daemon's own `bx`, bound read-only into the sandbox as
+the agent host is (with isolation off: xbind's `bx` beside it, and the
+socket in a fresh `xbin-door-*` directory of xbind's temporary directory,
+removed with the session). It needs no token and no network: it works in
+every network scope, `none` included. What an agent needs in its
+environment to start the servers it is given comes with it: Gemini CLI,
+which starts none in a folder it doesn't trust, gets
+`GEMINI_CLI_TRUST_WORKSPACE=true` (its consequences:
+[agent-tools.md](/docs/agent-tools.md#how-an-agent-sees-it)).
+
+A call travels: the agent's MCP client (stdio, JSON-RPC 2.0, a message a
+line) → `bx __agent-mcp`, which relays `initialize`, `tools/list` and
+`tools/call`, answers `ping` itself, drops notifications and answers any
+other method "method not found" (a 2026 client's `server/discover` probe
+among them: it then initializes) → the session's agent host, over a unix
+socket (`0600`, in a `0700` directory under the sandbox's own `/tmp` that
+the host makes, the peer's uid checked) → the daemon, as a request of the
+host's own on the session's ACP pipe:
+
+| Frame | Direction | |
+|---|---|---|
+| `_xbin/spawn` `{…, mcpSock}` | daemon → host | where the host listens; it listens before it starts the agent |
+| `_xbin/mcp` `{method, params}` | host → daemon, request | one MCP call; `method` is `initialize`, `tools/list` or `tools/call`; its id is the host's own (`"_xbin/mcp/<n>"`); the answer is the MCP result, or a JSON-RPC error |
+| `_xbin/mcp-cancel` `{id}` | host → daemon | that call's client went away, or its time ran out: what runs for it is cancelled |
+
+Who can call what:
+
+- **The daemon answers as the session the frame arrived on** — its tile,
+  person, provider, network scope, tile API and target deployment —
+  never as anything the frame says. A tool acts with exactly the rights
+  the session's own `bx` has: the principal of its terminal token, resolved
+  at each call. A session without the tile API (`api: false`) has no
+  principal, so a tool that needs one is not offered to it.
+- **Only the host speaks for the door.** An `_xbin/*` frame from the agent
+  is dropped (a request answered "method not found"), and a request of the
+  agent's under an id starting `_xbin/` is refused: the daemon's answers to
+  the host's ids are taken by the host and never reach the agent.
+- **Nothing else passes.** Only the three methods reach the daemon; a
+  frame on the socket is at most 4 MiB and the daemon's answer 2 MiB (a
+  tool's text is cut at 512 KiB, saying so); 8 calls run at once per
+  session (16 at the daemon) and one runs at most 15 minutes, cancelled
+  when its client disconnects.
+- **A tool's failure is its answer.** An unknown tool, one the session
+  isn't offered, bad arguments, the tool's error or crash: an MCP result
+  with `isError`, never a protocol error, and the session goes on.
+- **Logged.** Each `initialize` (the client's name and asked revision),
+  `tools/list` and tool call is in xbind's log with the session's id and
+  the tool's name, never the arguments.
+
+The server is `xbin` (`serverInfo.version` is xbind's), with the `tools`
+capability and `instructions` written for the session: what the server is,
+then the rules of each tool it is offered. It answers `initialize` with the
+client's revision when it is one of `2024-11-05`, `2025-03-26`,
+`2025-06-18` and `2025-11-25`, else `2025-11-25`. When the socket can't be
+set up the session runs without it, and its log says why ("xbin's tools are
+not available in this session: …").
 
 ## Agent session events
 

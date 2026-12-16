@@ -85,6 +85,9 @@ overview is the map that puts them in context.
   what runs (built in, or a release installed here), checking and updating
   to the latest, switching back, auto-update, and what leaves the host;
   its routes are in [protocol/harnesses.md](/docs/protocol/harnesses.md)
+- [agent-tools.md](/docs/agent-tools.md) — xbind's tools for coding agents
+  (D343): the one MCP server, `xbin`, every agent session on a tile is
+  given — what its tools do, as the session, in every network scope
 - [agent-signins.md](/docs/agent-signins.md) — coding-agent sign-ins held
   by xbind (D230): sign in to Claude Code once (or paste a key for Codex,
   Gemini, OpenCode), which sessions use it, the rule for shared tiles, who

@@ -32,6 +32,8 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 	case strings.HasPrefix(text, "commands "): // advertise these slash commands instead (Claude Code's commands_changed)
 		f.update(map[string]any{"sessionUpdate": acp.UpAvailableCmds, "availableCommands": commandsOf(strings.TrimPrefix(text, "commands "))})
 		f.say("commands: " + strings.TrimSpace(strings.TrimPrefix(text, "commands ")))
+	case strings.HasPrefix(text, "mcp"): // the MCP client of the session's servers (mcp.go)
+		f.mcpTurn(text)
 	case stepsOf(text) != nil: // a coding agent's work in an asking mode: commands, each asked for (steps.go)
 		if !f.steps(mode, stepsOf(text)) {
 			return

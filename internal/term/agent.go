@@ -124,6 +124,7 @@ type agentState struct {
 	published sdkacp.Summary      // the last summary handed to OnStatus (agentstatus.go)
 	prompting atomic.Bool         // a prompt is being taken (ReservePrompt)
 	attachDir string              // the daemon's attachments dir (isolation off), removed with the session
+	doorDir   string              // the door's socket directory (isolation off, agentdoor.go), removed with the session
 	replay    replayState         // a resume's replay, logged but not published one by one (agentpage.go); under mu
 	queue     []queueItem         // messages held for the running turn's end (agentqueue.go, D197); under mu
 	flushing  bool                // the queue is being sent as a prompt; under mu
@@ -521,10 +522,11 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		s.cleanup = func() { sandboxCleanup(); rm() }
 	}
 	st.redact = s.redact
-	drv := acp.NewFor(func(h acp.HelloParams) {
+	door := m.openDoor(s, prov) // xbind's MCP server for the agent (agentdoor.go, D343)
+	drv := acp.NewSession(func(h acp.HelloParams) {
 		s.llmHello(m, h)    // who serves its model calls (llmhook.go)
 		s.signinHello(m, h) // what it signs in with (signin.go)
-	})
+	}, door.call)
 	st.drv = drv // before the session is visible: info() and the API read it
 	if m.beforeRegister != nil {
 		m.beforeRegister()
@@ -557,6 +559,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	for _, k := range sortedKeys(reach.Env) {
 		agentEnv = append(agentEnv, k+"="+reach.Env[k])
 	}
+	agentEnv = append(agentEnv, door.env...) // what it needs to start xbind's MCP server (agentdoor.go)
 	spawn := func(ctx context.Context, cfg agent.Config) (*agent.Process, error) {
 		llm, err := m.llmSpawn(o, prov, cfg.Env) // the connector's environment, settled by the host (llmhook.go)
 		if err != nil {
@@ -564,7 +567,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		}
 		// the saved sign-in rides this one frame, to the agent's process alone (signin.go)
 		params, _ := json.Marshal(acp.SpawnParams{Argv: cfg.Argv, Env: cfg.Env, Cwd: start, AttachDir: attachDir, LLM: llm,
-			Signin: signinSpawn, LoginFiles: prov.LoginFiles})
+			Signin: signinSpawn, LoginFiles: prov.LoginFiles, MCPSock: door.sock})
 		if err := acp.Encode(stdin, &acp.Message{Method: acp.MXbinSpawn, Params: params}); err != nil {
 			return nil, err
 		}
@@ -586,7 +589,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		Strict: o.origin != "",
 		// a saved sign-in in its environment: the adapter's probe isn't
 		// believed, a key it wants through authenticate is handed over
-		Credential: s.signinCredential(m, prov, signinSpawn)}
+		Credential: s.signinCredential(m, prov, signinSpawn), MCPServers: door.servers}
 	if onAgentConfig != nil {
 		onAgentConfig(cfg)
 	}

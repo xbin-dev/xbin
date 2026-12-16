@@ -47,6 +47,8 @@ type Host struct {
 
 	keyHome string // the agent's private key directory, removed at the end (signin.go)
 
+	door *door // xbind's MCP server for the agent (door.go, D343); nil = none
+
 	mu       sync.Mutex
 	terms    map[string]*terminal
 	nextTerm int
@@ -66,6 +68,7 @@ func New(in io.Reader, out io.Writer, stderr io.Writer) *Host {
 func (h *Host) Run() int {
 	defer h.dropAttachments()
 	defer h.dropKeyHome() // a saved key's private directory (signin.go)
+	defer h.closeDoor()   // the MCP socket and the calls still waiting (door.go)
 	h.reaper = StartReaper()
 	term := make(chan os.Signal, 1)
 	signal.Notify(term, unix.SIGTERM, unix.SIGINT)
@@ -116,9 +119,11 @@ func (h *Host) Run() int {
 }
 
 // daemonLoop reads the daemon's frames: the first must be _xbin/spawn;
-// _xbin/attach is answered here (attach.go); the rest go to the agent as
-// they are.
+// _xbin/attach is answered here (attach.go), and the answers to the host's
+// own requests (door.go) are taken here; the rest go to the agent as they
+// are.
 func (h *Host) daemonLoop() {
+	defer h.closeDoor() // the daemon is gone: nothing will answer a call
 	dec := acp.NewDecoder(h.in)
 	for {
 		m, err := dec.Next()
@@ -127,6 +132,10 @@ func (h *Host) daemonLoop() {
 				continue
 			}
 			return
+		}
+		if m.IsResponse() && hostID(m.ID) { // the host's, never the agent's (agentLoop refuses such ids)
+			h.doorAnswer(m)
+			continue
 		}
 		if m.Method == acp.MXbinAttach && m.IsRequest() { // answered here, in order: the prompt naming it follows
 			var p acp.AttachParams
@@ -172,6 +181,12 @@ func (h *Host) spawn(p acp.SpawnParams) error {
 	for _, line := range seedOpencode(p.Argv, p.Env, p.Cwd) { // opencode.go: no package install of its own at start (D306)
 		h.note(line)
 	}
+	if p.MCPSock != "" { // listening before the agent starts its MCP server (door.go)
+		if err := h.openDoor(p.MCPSock); err != nil {
+			h.note("door: " + err.Error())
+			_ = h.daemon.Notify(acp.MXbinLog, acp.LogParams{Text: "xbin's tools are not available in this session: " + err.Error()})
+		}
+	}
 	cmd := exec.Command(p.Argv[0], p.Argv[1:]...)
 	cmd.Env = p.Env
 	cmd.Dir = p.Cwd
@@ -202,9 +217,12 @@ func (h *Host) spawn(p acp.SpawnParams) error {
 // agentLoop reads the agent's frames: fs/* and terminal/* requests are
 // answered here; everything else goes to the daemon as it is — but never a
 // frame of the host's own vocabulary (_xbin/*): only the host says who
-// serves the session's model calls (_xbin/hello) or writes the host's log
-// lines, so one from the agent is dropped and noted. A line that is not a
-// frame is reported to the daemon as a log line.
+// serves the session's model calls (_xbin/hello), writes the host's log
+// lines or relays an MCP call (_xbin/mcp, door.go), so one from the agent
+// is dropped and noted (a request answered "method not found"). Nor a
+// request under an id of the host's own namespace (hostID): the daemon's
+// answer to it would be taken for the host's. A line that is not a frame
+// is reported to the daemon as a log line.
 func (h *Host) agentLoop() {
 	dec := acp.NewDecoder(h.agentR)
 	for {
@@ -218,6 +236,14 @@ func (h *Host) agentLoop() {
 		}
 		if strings.HasPrefix(m.Method, acp.XbinPrefix) {
 			h.note("dropped a " + m.Method + " frame from the agent: those are the host's own")
+			if m.IsRequest() {
+				_ = h.agent.Reply(m.ID, nil, &acp.Error{Code: acp.ErrNotFound, Message: "method not found: " + m.Method})
+			}
+			continue
+		}
+		if m.IsRequest() && hostID(m.ID) {
+			h.note("refused a " + m.Method + " request from the agent: its id is of the host's own namespace (" + doorIDPrefix + "…)")
+			_ = h.agent.Reply(m.ID, nil, &acp.Error{Code: acp.ErrInvalidReq, Message: "request ids starting " + doorIDPrefix + " are the agent host's"})
 			continue
 		}
 		if m.IsRequest() && h.serves(m.Method) {
