@@ -14,7 +14,7 @@ import (
 var fieldKinds = map[string]string{
 	"Uses": "tile", "Interfaces": "tile", "Deps": "tile", "Limits": "tile",
 	"Template": "inbound", "Exposes": "inbound", "Expose": "inbound", "Provides": "inbound", "Chrome": "inbound", "Agent": "inbound",
-	"Runtime": "code", "Entry": "code", "Setup": "code", "AlwaysOn": "code", "VM": "code", "Inject": "code", "Native": "code",
+	"Runtime": "code", "Entry": "code", "Setup": "code", "AlwaysOn": "code", "VM": "code", "Inject": "code", "Native": "code", "Mobile": "code",
 	"Partition": "code", "PartitionMail": "code", "PartitionNote": "code",
 	"Title": "code", "Icon": "code",
 }
